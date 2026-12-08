@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 13:43:09 CET
+Last regenerated: 2026-12-08 13:50:47 CET
 
 ## Summary
 
-- Commits: 23
+- Commits: 25
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-08 13:43:09 CET
 ## Graph
 
 ```
-* 933d777 2026-12-08 alneb  (HEAD -> main) M1: Authelia gate modes (Remote-User only from a trusted proxy, never cross-site)
+* 3cd28e2 2026-12-08 alneb  (HEAD -> main) M1: native library API with signed stream/cover URLs; shared playback; cold start fixed
+* bd9cf88 2026-12-08 alneb  docs: HISTORY.md
+* 933d777 2026-12-08 alneb  M1: Authelia gate modes (Remote-User only from a trusted proxy, never cross-site)
 * 4b21db7 2026-12-08 alneb  docs: HISTORY.md
 * d53ce24 2026-12-08 alneb  M1: OIDC login, sessions, chorus-api with typed Authed<S> extractor
 * fbf6373 2026-12-08 alneb  docs: HISTORY.md
@@ -39,6 +41,38 @@ Last regenerated: 2026-12-08 13:43:09 CET
 ```
 
 ## Commits with stats
+
+### 3cd28e2 — M1: native library API with signed stream/cover URLs; shared playback; cold start fixed
+
+- Author: alneb
+- Date: 2026-12-08
+
+ Cargo.lock                                     |   7 +-
+ crates/chorus-api/Cargo.toml                   |   2 +
+ crates/chorus-api/src/lib.rs                   |  24 +-
+ crates/chorus-api/src/library.rs               | 338 +++++++++++++++++++++++++
+ crates/chorus-api/tests/auth.rs                |  22 +-
+ crates/chorus-api/tests/library.rs             | 129 ++++++++++
+ crates/chorus-auth/src/lib.rs                  |  99 ++++++--
+ crates/chorus-server/src/main.rs               |  13 +-
+ crates/chorus-services/Cargo.toml              |   9 +
+ crates/chorus-services/src/lib.rs              |   1 +
+ crates/chorus-services/src/playback.rs         | 136 ++++++++++
+ crates/chorus-store/src/lib.rs                 |  20 +-
+ crates/chorus-subsonic/Cargo.toml              |   6 +-
+ crates/chorus-subsonic/src/lib.rs              |  83 ++----
+ docs/INDEX.md                                  |   1 +
+ docs/design/API.md                             |  65 +++++
+ docs/memory/sessions/session-001-2026-12-08.md |   9 +-
+ 17 files changed, 859 insertions(+), 105 deletions(-)
+
+### bd9cf88 — docs: HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 30 +++++++++++++++++++++++++++---
+ 1 file changed, 27 insertions(+), 3 deletions(-)
 
 ### 933d777 — M1: Authelia gate modes (Remote-User only from a trusted proxy, never cross-site)
 
