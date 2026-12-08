@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 12:16:12 CET
+Last regenerated: 2026-12-08 12:44:34 CET
 
 ## Summary
 
-- Commits: 7
+- Commits: 9
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-08 12:16:12 CET
 ## Graph
 
 ```
-* 497bbc1 2026-12-08 alneb  (HEAD -> main) M1: store + scanner
+* 559fc57 2026-12-08 alneb  (HEAD -> main) docs: owner's M1 decisions (OpenSubsonic first; library read-only in M1)
+* bd9bf4f 2026-12-08 alneb  docs: HISTORY.md
+* 497bbc1 2026-12-08 alneb  M1: store + scanner
 * 8093c88 2026-12-08 alneb  docs: HISTORY.md
 * a16a239 2026-12-08 alneb  M0 complete: owner's design decisions recorded (server-side album colour, Inter only, ambient on Now Playing + album, 4 presets)
 * 8b8e434 2026-12-08 alneb  docs: HISTORY.md
@@ -23,6 +25,25 @@ Last regenerated: 2026-12-08 12:16:12 CET
 ```
 
 ## Commits with stats
+
+### 559fc57 — docs: owner's M1 decisions (OpenSubsonic first; library read-only in M1)
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/memory/decisions_owner.md                     |     6 +
+ docs/memory/sessions/session-001-2026-12-08.md     |     7 +
+ ...n-001-c6fb2963-32fa-4b81-a011-01a5622706d9.json |  1954 ++
+ ...ion-001-c6fb2963-32fa-4b81-a011-01a5622706d9.md | 19369 +++++++++++++++++++
+ 4 files changed, 21336 insertions(+)
+
+### bd9bf4f — docs: HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 84 ++++++++++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 81 insertions(+), 3 deletions(-)
 
 ### 497bbc1 — M1: store + scanner
 
@@ -238,7 +259,5 @@ Last regenerated: 2026-12-08 12:16:12 CET
 ```
 ## main
  M docs/HISTORY.md
-?? docs/memory/sessions/session-001-c6fb2963-32fa-4b81-a011-01a5622706d9.json
-?? docs/memory/sessions/session-001-c6fb2963-32fa-4b81-a011-01a5622706d9.md
 ?? docs/scripts/test_guard.py
 ```
