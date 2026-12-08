@@ -58,9 +58,10 @@ for _ in $(seq 50); do curl -s -o /dev/null "$CHORUS/rest/getOpenSubsonicExtensi
 
 JAR="$WORK/jar"
 # Steps 1-2 as a function: a fresh browser (cookie jar) logs in at Dex; prints chorus's callback URL.
+# $1: the login path (default /auth/oidc/login; step 3b adds a return_to).
 dex_login() {
   rm -f "$JAR"
-  AUTH_URL=$(curl -s -o /dev/null -w '%{redirect_url}' -c "$JAR" "$CHORUS/auth/oidc/login")
+  AUTH_URL=$(curl -s -o /dev/null -w '%{redirect_url}' -c "$JAR" "$CHORUS${1:-/auth/oidc/login}")
   [[ "$AUTH_URL" == "$DEX/auth"* && "$AUTH_URL" == *code_challenge=* && "$AUTH_URL" == *nonce=* ]] || { say "bad redirect: $AUTH_URL"; exit 1; }
   grep -q chorus_oidc "$JAR" || { say "no login-binding cookie"; exit 1; }
   LOGIN_URL=$(curl -s -L -o /dev/null -w '%{url_effective}' -b "$JAR" -c "$JAR" "$AUTH_URL")
@@ -83,10 +84,11 @@ CODE=$(curl -s -o "$WORK/cb.body" -w '%{http_code}' -b "$JAR" -c "$JAR" "$CALLBA
 [[ "$CODE" == 403 ]] || { say "expected 403 for a takeover by name, got $CODE"; cat "$WORK/cb.body"; exit 1; }
 sqlite3 "$WORK/chorus.db" "DELETE FROM user WHERE name = 'owner'"
 
-say "3b. without that account, the callback creates it from the claim, verifies the ID token, sets a session"
-CALLBACK=$(dex_login)
+say "3b. without that account, the callback creates it from the claim, verifies the ID token, sets a session, and returns to /pair?code=…"
+CALLBACK=$(dex_login "/auth/oidc/login?return_to=%2Fpair%3Fcode%3DBCDF-GHJK")
 HEADERS=$(curl -s -D - -o "$WORK/cb.body" -b "$JAR" -c "$JAR" "$CALLBACK")
 grep -qi '^set-cookie: chorus_session=' <<<"$HEADERS" || { say "no session cookie"; cat "$WORK/cb.body"; tail -5 "$WORK/chorusd.log"; exit 1; }
+grep -qi '^location: /pair?code=BCDF-GHJK' <<<"$HEADERS" || { say "did not return to /pair"; grep -i '^location' <<<"$HEADERS"; exit 1; }
 
 say "4. /api/me with the cookie"
 ME=$(curl -s -b "$JAR" "$CHORUS/api/me")
