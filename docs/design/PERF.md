@@ -1,0 +1,115 @@
+# Performance: the harness, the budgets, and the measurements
+
+PLAN §3.5 promises these budgets at **100k tracks**:
+
+| Budget | Limit |
+|---|---|
+| Cold start (process start → an authenticated answer) | < 1 s |
+| p99 API latency on the LAN | < 30 ms |
+| First audio byte, direct file | < 150 ms |
+| First audio byte, transcoded | < 400 ms |
+| Resident memory | < 200 MiB |
+
+(Search has its own target in §3.5: under 10 ms at 100k tracks.)
+
+## The harness (`crates/chorus-perf`)
+
+```sh
+bash docs/scripts/perf.sh                 # release build + 100k-track run; exit 1 if a budget is missed
+bash docs/scripts/perf.sh --tracks 5000   # a quick shakedown
+./target/release/chorus-perf --help       # --requests, --concurrency, --rebuild, --work-dir, --chorusd
+```
+
+**Why not criterion** (which the plan named): criterion benchmarks functions inside one
+process. These budgets are about a whole process (cold start, peak RSS) and about HTTP as
+clients see it (p99 under concurrent load, the first audio byte). The runner therefore drives
+the **real release `chorusd` binary** over real HTTP. criterion can still come later for
+micro-benchmarks of hot functions, if a regression needs one.
+
+**Stages** (each logged with its name):
+
+1. **Prepare the synthetic library**, cached as `target/perf/synth-<n>-v<GENERATOR_VERSION>.db`
+   (100k: about 53 s to build).
+   - `synth.rs` is deterministic (a fixed-seed xorshift), so every run and every commit sees the
+     same library.
+   - The shape is skewed like a real collection:
+     - 1–8 albums per artist (most have 1–3), 6–18 tracks per album, some albums with two discs;
+     - 1 album in 12 is a "Various Artists" compilation, 1 track in 8 has a `feat.`/`&` credit;
+     - names mix in diacritics, and the codecs are mixed.
+   - Three real FLAC files (sine tones made with ffmpeg, 60 s each) are appended, so the
+     stream budgets measure real I/O and a real transcode.
+   - A `perf` user and a `perf-runner` device are created; the throwaway key sits next to the
+     cache.
+2. **Copy to a fresh run dir** (`target/perf/run/`), so every run starts from identical bytes.
+3. **Cold start.** Spawn `chorusd serve`, then poll `/api/me` every 2 ms until it answers 200.
+   The time covers migrations, `Store::warm`, the bind and the first authentication. The OS page
+   cache is warm (the DB was just copied), and dropping it needs root: this is a "process-cold"
+   start, not a "disk-cold" one.
+4. **Load.** 11 request kinds × `--requests` (default 200), interleaved, from `--concurrency`
+   (default 8) clients:
+   - album pages (all four orders) and single albums;
+   - artist pages and single artists;
+   - single tracks, search, sync pages, the queue;
+   - Subsonic `getAlbumList2`, `getAlbum` and `search3`, authenticated with `apiKey`.
+
+   A request is timed until its whole body has arrived. A 404 counts as an answer (ids are
+   random); any other failure fails the run.
+5. **First audio byte.** A direct stream of one real file, then a **cold** transcode
+   (`format=opus&max_kbps=96`) of another, each timed to the first body chunk.
+6. **Memory:** `VmRSS` and `VmHWM` (the peak) from `/proc/<pid>/status`; the budget is checked
+   against the peak.
+7. **Report:** per-endpoint p50/p95/p99/max (nearest-rank) and the budget table, printed and
+   written to `target/perf/report.json`.
+
+It isn't in `gate.sh`: a 100k run takes minutes the first time. Run it before a milestone closes
+and after any change to queries, the store or the server's start-up.
+
+## Measurements
+
+Machine: the owner's laptop (Fedora 44, Linux 7.3). chorusd release build, loopback HTTP.
+
+### Baseline: 2026-12-08, the commit that added the harness: two budgets MISSED
+
+100,003 tracks, 7,723 releases, 2,951 artists. DB 97 MB.
+
+| endpoint | p50 ms | p95 ms | p99 ms | max ms |
+|---|---:|---:|---:|---:|
+| album | 11.4 | 16.5 | 17.6 | 19.2 |
+| albums page | 56.7 | 80.6 | 89.6 | 98.3 |
+| artist | 2.7 | 3.8 | 5.4 | 6.0 |
+| artists page | 2.7 | 4.5 | 5.7 | 6.0 |
+| queue | 0.4 | 1.1 | 2.3 | 3.0 |
+| search | 168.5 | 213.2 | 233.8 | 240.9 |
+| subsonic album | 11.5 | 16.2 | 17.4 | 19.6 |
+| subsonic albumList2 | 64.6 | 80.9 | 89.5 | 102.1 |
+| subsonic search3 | 176.9 | 210.5 | 236.8 | 242.7 |
+| sync page | 26.5 | 39.6 | 45.2 | 46.3 |
+| track | 10.6 | 15.7 | 17.2 | 19.3 |
+| **ALL** | 14.5 | 189.9 | **210.4** | 242.7 |
+
+| budget | limit | measured | |
+|---|---:|---:|---|
+| cold start | 1000 ms | 109.8 ms | ok |
+| p99 API latency | 30 ms | 210.4 ms | **MISSED** |
+| first byte, direct | 150 ms | 1.1 ms | ok |
+| first byte, transcoded | 400 ms | 108.3 ms | ok |
+| peak RSS | 200 MiB | 767 MiB | **MISSED** |
+
+At 5k tracks the same harness met every budget (p99 15 ms, RSS 57 MiB): the problems only show
+at scale, which is why the harness exists.
+
+**Diagnosis:**
+
+1. **Expensive columns are computed before the `LIMIT`.** The album list and track queries
+   compute correlated subqueries for every candidate row (the credit `group_concat`, the track
+   count, the duration sum), then sort, then keep 50. A page of 50 albums therefore pays for all
+   7,723 releases. A search for a common word ("night") does the same for about 10k tracks, and
+   the search route runs three such queries.
+2. **`(?1 IS NULL OR t.id = ?1)` defeats the indexes.** One prepared statement served single
+   tracks, album tracks and search alike, so its plan can't assume any argument: fetching one
+   track scanned all 100k.
+3. **Memory** follows from (1): wide sorts over whole tables, held in memory
+   (`temp_store=memory`), across 8 concurrent readers. On top of that come mmap (up to the 97 MB
+   file) and a 16 MB page cache per connection.
+
+_Updated in [session-002](../memory/sessions/session-002-2026-12-08.md) — 2026-12-08._

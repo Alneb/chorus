@@ -1,0 +1,509 @@
+//! chorus-perf: checks PLAN §3.5's performance budgets against the **real release `chorusd`
+//! binary** serving a synthetic library (100k tracks by default).
+//!
+//! ```sh
+//! cargo build --release -p chorus-server -p chorus-perf
+//! ./target/release/chorus-perf                 # or: bash docs/scripts/perf.sh
+//! ```
+//!
+//! Why a runner and not criterion: the budgets are about a whole process (cold start, peak RSS)
+//! and about HTTP as clients see it (p99 under concurrent load, first audio byte), which an
+//! in-process micro-benchmark can't observe. Stages are named and logged; the exit status is
+//! non-zero when any budget is missed. Details and past results: `docs/design/PERF.md`.
+
+mod synth;
+
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, Result, bail};
+use chorus_auth::new_api_key;
+use chorus_domain::audio::Codec;
+use chorus_domain::device::DeviceKind;
+use chorus_domain::path::LibPath;
+use chorus_domain::time::{DurationMs, UnixMs};
+use chorus_store::{NewLocalFile, ScanCounts, Store, StoreOptions, TagArtist, TagFacts};
+use clap::Parser;
+use futures_util::StreamExt;
+use serde::Serialize;
+use tokio::process::{Child, Command};
+
+#[derive(Debug, Parser)]
+#[command(about = "Check chorus's performance budgets (PLAN §3.5) against a synthetic library")]
+struct Args {
+    /// Synthetic library size.
+    #[arg(long, default_value_t = 100_000)]
+    tracks: usize,
+    /// Where the cached synthetic database, the run copy and reports go.
+    #[arg(long, default_value = "target/perf")]
+    work_dir: PathBuf,
+    /// The server binary under test (build it with `--release`).
+    #[arg(long, default_value = "target/release/chorusd")]
+    chorusd: PathBuf,
+    /// Requests per endpoint kind.
+    #[arg(long, default_value_t = 200)]
+    requests: usize,
+    /// Concurrent clients during the load stage.
+    #[arg(long, default_value_t = 8)]
+    concurrency: usize,
+    /// Rebuild the synthetic database even if a cached one exists.
+    #[arg(long)]
+    rebuild: bool,
+}
+
+/// PLAN §3.5. Change them only with the owner's agreement: they are the product's promise.
+const COLD_START: Duration = Duration::from_secs(1);
+const P99: Duration = Duration::from_millis(30);
+const FIRST_BYTE_DIRECT: Duration = Duration::from_millis(150);
+const FIRST_BYTE_TRANSCODED: Duration = Duration::from_millis(400);
+const RSS_MIB: u64 = 200;
+
+/// Real audio files added to the synthetic library, for the first-byte budgets.
+const REAL_FILES: u32 = 3;
+
+fn stage(name: &str) {
+    eprintln!("\n== perf: {name}");
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let args = Args::parse();
+    std::fs::create_dir_all(&args.work_dir)?;
+    if !args.chorusd.exists() {
+        bail!("{} not found: build it with `cargo build --release -p chorus-server`", args.chorusd.display());
+    }
+
+    stage("prepare the synthetic library (cached per size and generator version)");
+    let cached = prepare(&args).await?;
+
+    stage("copy it to a fresh run directory (every run starts from the same bytes)");
+    let run = args.work_dir.join("run");
+    let _ = std::fs::remove_dir_all(&run);
+    std::fs::create_dir_all(&run)?;
+    for ext in ["db", "key", "device"] {
+        std::fs::copy(cached.with_extension(ext), run.join(format!("chorus.{ext}")))?;
+    }
+    let db = run.join("chorus.db");
+    let key = std::fs::read_to_string(run.join("chorus.device"))?.trim().to_owned();
+    let counts = {
+        let store = Store::open(&db, &StoreOptions::default()).await?;
+        store.counts().await?
+    };
+    eprintln!("library: {} files, {} releases, {} artists", counts.files, counts.releases, counts.artists);
+
+    stage("cold start: spawn chorusd, time until the first authenticated answer");
+    let port = free_port()?;
+    let base = format!("http://127.0.0.1:{port}");
+    let http = reqwest::Client::builder().pool_max_idle_per_host(64).build()?;
+    let started = Instant::now();
+    let mut server = spawn(&args, &run, port)?;
+    let cold = wait_ready(&http, &base, &key, &mut server).await?;
+    eprintln!("cold start: {} ms", cold.as_millis());
+
+    stage("load: mixed API + Subsonic requests from concurrent clients");
+    let targets = Targets { tracks: counts.files, albums: counts.releases, artists: counts.artists };
+    let samples = load(&http, &base, &key, targets, args.requests, args.concurrency).await?;
+    let failures: Vec<_> = samples.iter().filter(|s| !s.ok).collect();
+    if let Some(f) = failures.first() {
+        eprintln!("{} requests failed; first: {} {}", failures.len(), f.kind, f.url);
+    }
+
+    stage("first audio byte: a direct file, then a cold transcode");
+    let (direct, transcoded) = first_bytes(&http, &base, &key, counts.files).await?;
+
+    stage("memory: the server's resident set after the load");
+    let pid = server.id().context("chorusd exited")?;
+    let (rss, peak) = rss_mib(pid)?;
+    let _ = server.kill().await;
+    eprintln!("total wall time with the server up: {:.1} s", started.elapsed().as_secs_f64());
+
+    let report = Report::new(&args, cold, &samples, direct, transcoded, rss, peak);
+    report.print();
+    let path = args.work_dir.join("report.json");
+    std::fs::write(&path, serde_json::to_string_pretty(&report)?)?;
+    eprintln!("\nreport: {}", path.display());
+    if !failures.is_empty() {
+        bail!("{} requests failed (see {})", failures.len(), run.join("chorusd.log").display());
+    }
+    if report.budgets.iter().any(|b| !b.met) {
+        bail!("budgets missed");
+    }
+    eprintln!("== perf: all budgets met");
+    Ok(())
+}
+
+/// The cached synthetic database for this size (`.db`, its `server.key` as `.key`, the device
+/// key as `.device`), built when missing.
+async fn prepare(args: &Args) -> Result<PathBuf> {
+    let cached = args.work_dir.join(format!("synth-{}-v{}.db", args.tracks, synth::GENERATOR_VERSION));
+    let lib = args.work_dir.join("lib");
+    if cached.exists() && !args.rebuild {
+        eprintln!("using {}", cached.display());
+        return Ok(cached);
+    }
+    for ext in ["db", "db-wal", "db-shm", "key", "device"] {
+        let _ = std::fs::remove_file(cached.with_extension(ext));
+    }
+    synth::build(&cached, args.tracks).await?;
+    let store = Store::open(&cached, &StoreOptions::default()).await?;
+    add_real_files(&store, &lib).await?;
+    let mut tx = store.write().await?;
+    let owner = tx.create_user("perf", true).await?;
+    let kind = DeviceKind::ChorusApp;
+    let device = tx.create_device(owner, "perf-runner", kind, kind.default_scopes(), true).await?;
+    let (key, hash) = new_api_key()?;
+    tx.add_api_key(device, &hash).await?;
+    tx.commit().await?;
+    // Closing checkpoints the WAL into the main file, so copying `.db` alone is a full copy.
+    store.close().await;
+    // A throwaway credential for a throwaway database; written so reruns can reuse the cache.
+    std::fs::write(cached.with_extension("device"), key.expose())?;
+    chorus_auth::ServerKey::load_or_create(&cached.with_extension("key"))?;
+    Ok(cached)
+}
+
+/// A few real FLAC files (a sine tone from ffmpeg) at the end of the library, so the stream
+/// budgets measure real I/O and a real transcode. They get the highest track ids.
+async fn add_real_files(store: &Store, lib: &Path) -> Result<()> {
+    let dir = lib.join("Perf/Tone/Real (2026)");
+    std::fs::create_dir_all(&dir)?;
+    let scan = store.begin_scan().await?;
+    let mut tx = store.write().await?;
+    for n in 1..=REAL_FILES {
+        let rel = format!("Perf/Tone/Real (2026)/{n:02} Tone {n}.flac");
+        let out = lib.join(&rel);
+        let status = Command::new("ffmpeg")
+            .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+            .arg(format!("sine=frequency={}:duration=60", 220 * n))
+            .args(["-ac", "2", "-ar", "44100", "-c:a", "flac"])
+            .arg(&out)
+            .status()
+            .await
+            .context("run ffmpeg (needed for the real stream files)")?;
+        if !status.success() {
+            bail!("ffmpeg failed making {}", out.display());
+        }
+        let artist = vec![TagArtist { name: "Perf Tone".into(), join: String::new(), mbid: None }];
+        let file = NewLocalFile {
+            path: LibPath::existing(&rel)?,
+            codec: Codec::Flac,
+            size: std::fs::metadata(&out)?.len(),
+            mtime: UnixMs(1),
+            duration: Some(DurationMs(60_000)),
+            bitrate_kbps: Some(700),
+            sample_rate: Some(44_100),
+            channels: Some(2),
+            has_lrc: false,
+            tags: TagFacts {
+                title: format!("Tone {n}"),
+                artists: artist.clone(),
+                album: "Real".into(),
+                album_artists: artist,
+                disc: None,
+                track: Some(n),
+                year: Some(2026),
+                recording_mbid: None,
+                release_mbid: None,
+                isrc: None,
+            },
+        };
+        tx.upsert_local_file(&file, scan).await?;
+    }
+    tx.commit().await?;
+    let n = u64::from(REAL_FILES);
+    store.finish_scan(scan, ScanCounts { seen: n, read: n, new: n, gone: 0, errors: 0 }, None).await?;
+    Ok(())
+}
+
+fn free_port() -> Result<u16> {
+    let l = std::net::TcpListener::bind("127.0.0.1:0")?;
+    Ok(l.local_addr()?.port())
+}
+
+fn spawn(args: &Args, run: &Path, port: u16) -> Result<Child> {
+    let log = std::fs::File::create(run.join("chorusd.log"))?;
+    let lib = args.work_dir.join("lib");
+    Command::new(&args.chorusd)
+        .arg("--db")
+        .arg(run.join("chorus.db"))
+        .arg("--server-key")
+        .arg(run.join("chorus.key"))
+        .arg("serve")
+        .arg("--root")
+        .arg(std::fs::canonicalize(&lib)?)
+        .arg("--listen")
+        .arg(format!("127.0.0.1:{port}"))
+        .arg("--transcode-cache")
+        .arg(run.join("cache"))
+        .env("RUST_LOG", "info")
+        .stdout(Stdio::null())
+        .stderr(log)
+        .kill_on_drop(true)
+        .spawn()
+        .with_context(|| format!("spawn {}", args.chorusd.display()))
+}
+
+/// Poll `/api/me` every 2 ms until it answers 200; the elapsed time is the cold start
+/// (process start → serving an authenticated request: migrations, warm-up, bind).
+async fn wait_ready(http: &reqwest::Client, base: &str, key: &str, server: &mut Child) -> Result<Duration> {
+    let t = Instant::now();
+    loop {
+        if let Ok(r) = http.get(format!("{base}/api/me")).bearer_auth(key).send().await
+            && r.status().is_success()
+        {
+            return Ok(t.elapsed());
+        }
+        if let Some(status) = server.try_wait()? {
+            bail!("chorusd exited during start-up ({status}); see target/perf/run/chorusd.log");
+        }
+        if t.elapsed() > Duration::from_secs(30) {
+            bail!("chorusd did not answer within 30 s");
+        }
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Targets {
+    tracks: u64,
+    albums: u64,
+    artists: u64,
+}
+
+/// One measured request.
+#[derive(Debug, Clone)]
+struct Sample {
+    kind: &'static str,
+    url: String,
+    took: Duration,
+    ok: bool,
+}
+
+const SEARCH_WORDS: &[&str] =
+    &["night", "swim", "riv", "glass", "summ", "gho", "lumiere", "oceano", "senal", "ar", "rós"];
+
+/// Every request of the load stage, interleaved (so no endpoint gets a warm streak).
+fn requests(t: Targets, per_kind: usize, key: &str) -> Vec<(&'static str, String)> {
+    let mut rng = synth::Rng::new(0x5eed);
+    let mut out = Vec::new();
+    let id = |rng: &mut synth::Rng, max: u64| 1 + rng.next() % max.max(1);
+    let orders = ["newest", "name", "artist", "random"];
+    for _ in 0..per_kind {
+        let page = rng.next() % (t.albums / 50).max(1) * 50;
+        let order = *rng.pick(&orders);
+        out.push(("albums page", format!("/api/library/albums?order={order}&offset={page}&limit=50")));
+        out.push(("album", format!("/api/library/albums/{}", id(&mut rng, t.albums))));
+        let apage = rng.next() % (t.artists / 50).max(1) * 50;
+        out.push(("artists page", format!("/api/library/artists?offset={apage}&limit=50")));
+        out.push(("artist", format!("/api/library/artists/{}", id(&mut rng, t.artists))));
+        out.push(("track", format!("/api/library/tracks/{}", id(&mut rng, t.tracks))));
+        out.push(("search", format!("/api/search?q={}&limit=20", rng.pick(SEARCH_WORDS))));
+        out.push(("sync page", format!("/api/sync?since={}&limit=500", rng.next() % t.tracks.max(1))));
+        out.push(("queue", "/api/queue".to_owned()));
+        let sub = format!("apiKey={key}&f=json&v=1.16.1&c=perf");
+        out.push(("subsonic albumList2", format!("/rest/getAlbumList2?type=newest&size=50&offset={page}&{sub}")));
+        out.push(("subsonic album", format!("/rest/getAlbum?id=al-{}&{sub}", id(&mut rng, t.albums))));
+        out.push(("subsonic search3", format!("/rest/search3?query={}&{sub}", rng.pick(SEARCH_WORDS))));
+    }
+    out
+}
+
+async fn load(
+    http: &reqwest::Client,
+    base: &str,
+    key: &str,
+    t: Targets,
+    per_kind: usize,
+    concurrency: usize,
+) -> Result<Vec<Sample>> {
+    let reqs = Arc::new(requests(t, per_kind, key));
+    let next = Arc::new(AtomicUsize::new(0));
+    let total = reqs.len();
+    let t0 = Instant::now();
+    let mut workers = Vec::new();
+    for _ in 0..concurrency.max(1) {
+        let (http, base, key, reqs, next) = (http.clone(), base.to_owned(), key.to_owned(), reqs.clone(), next.clone());
+        workers.push(tokio::spawn(async move {
+            let mut mine = Vec::new();
+            loop {
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                let Some((kind, path)) = reqs.get(i) else { break };
+                let url = format!("{base}{path}");
+                let t = Instant::now();
+                let ok = match http.get(&url).bearer_auth(&key).send().await {
+                    // The whole body: a client hasn't got its answer until it has all of it.
+                    Ok(r) => {
+                        let fine = r.status().is_success() || r.status() == reqwest::StatusCode::NOT_FOUND;
+                        r.bytes().await.is_ok() && fine
+                    }
+                    Err(_) => false,
+                };
+                mine.push(Sample { kind, url: path.clone(), took: t.elapsed(), ok });
+            }
+            mine
+        }));
+    }
+    let mut all = Vec::with_capacity(total);
+    for w in workers {
+        all.extend(w.await?);
+    }
+    let secs = t0.elapsed().as_secs_f64();
+    let rate = u128::try_from(total).unwrap_or(0) * 1000 / t0.elapsed().as_millis().max(1);
+    eprintln!("{total} requests in {secs:.1} s ({rate} req/s)");
+    Ok(all)
+}
+
+/// Time to the first body byte of a direct stream and of a cold transcode, on the real files
+/// (the last `REAL_FILES` track ids).
+async fn first_bytes(http: &reqwest::Client, base: &str, key: &str, tracks: u64) -> Result<(Duration, Duration)> {
+    let stream_url = |id: u64| async move {
+        let v: serde_json::Value =
+            http.get(format!("{base}/api/library/tracks/{id}")).bearer_auth(key).send().await?.json().await?;
+        let title = v["title"].as_str().unwrap_or_default().to_owned();
+        if !title.starts_with("Tone") {
+            bail!("track {id} is {title:?}, not one of the real tone files");
+        }
+        let url = v["stream_url"].as_str().context("no stream_url")?.to_owned();
+        Ok::<_, anyhow::Error>(format!("{base}{url}"))
+    };
+    let first = |url: String| async move {
+        let t = Instant::now();
+        let resp = http.get(&url).send().await?.error_for_status()?;
+        let mut body = resp.bytes_stream();
+        body.next().await.context("empty stream")??;
+        Ok::<_, anyhow::Error>(t.elapsed())
+    };
+    let direct = first(stream_url(tracks).await?).await?;
+    let transcoded = first(stream_url(tracks - 1).await? + "&format=opus&max_kbps=96").await?;
+    eprintln!("first byte: direct {} ms, transcoded {} ms", direct.as_millis(), transcoded.as_millis());
+    Ok((direct, transcoded))
+}
+
+/// (current, peak) resident set of `pid` in MiB, from `/proc/<pid>/status`.
+fn rss_mib(pid: u32) -> Result<(u64, u64)> {
+    let status = std::fs::read_to_string(format!("/proc/{pid}/status"))?;
+    let kib = |field: &str| {
+        status
+            .lines()
+            .find_map(|l| l.strip_prefix(field))
+            .and_then(|v| v.split_whitespace().next())
+            .and_then(|v| v.parse::<u64>().ok())
+            .with_context(|| format!("{field} missing from /proc/{pid}/status"))
+    };
+    Ok((kib("VmRSS:")? / 1024, kib("VmHWM:")? / 1024))
+}
+
+#[derive(Debug, Serialize)]
+struct Percentiles {
+    kind: String,
+    n: usize,
+    p50_ms: f64,
+    p95_ms: f64,
+    p99_ms: f64,
+    max_ms: f64,
+}
+
+impl Percentiles {
+    fn of(kind: &str, mut d: Vec<Duration>) -> Self {
+        d.sort_unstable();
+        // Nearest-rank, in per-mille so it stays integer: the smallest sample with at least that
+        // share of the samples at or below it.
+        let at = |per_mille: usize| {
+            let rank = (per_mille * d.len()).div_ceil(1000);
+            d.get(rank.saturating_sub(1)).map_or(0.0, |x| x.as_secs_f64() * 1000.0)
+        };
+        Self { kind: kind.to_owned(), n: d.len(), p50_ms: at(500), p95_ms: at(950), p99_ms: at(990), max_ms: at(1000) }
+    }
+}
+
+/// A budget and how this run did against it.
+#[derive(Debug, Serialize)]
+struct Budget {
+    name: &'static str,
+    limit: String,
+    measured: String,
+    met: bool,
+}
+
+impl Budget {
+    fn time(name: &'static str, limit: Duration, measured: Duration) -> Self {
+        Self {
+            name,
+            limit: format!("{} ms", limit.as_millis()),
+            measured: format!("{:.1} ms", measured.as_secs_f64() * 1000.0),
+            met: measured <= limit,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+struct Report {
+    tracks: usize,
+    requests: usize,
+    concurrency: usize,
+    rss_mib: u64,
+    peak_rss_mib: u64,
+    endpoints: Vec<Percentiles>,
+    budgets: Vec<Budget>,
+}
+
+impl Report {
+    fn new(
+        args: &Args,
+        cold: Duration,
+        samples: &[Sample],
+        direct: Duration,
+        transcoded: Duration,
+        rss: u64,
+        peak: u64,
+    ) -> Self {
+        let mut kinds: Vec<&str> = samples.iter().map(|s| s.kind).collect();
+        kinds.sort_unstable();
+        kinds.dedup();
+        let mut endpoints: Vec<Percentiles> = kinds
+            .iter()
+            .map(|k| Percentiles::of(k, samples.iter().filter(|s| s.kind == *k).map(|s| s.took).collect()))
+            .collect();
+        let all = Percentiles::of("ALL", samples.iter().map(|s| s.took).collect());
+        let p99 = Duration::from_secs_f64(all.p99_ms / 1000.0);
+        endpoints.push(all);
+        let budgets = vec![
+            Budget::time("cold start", COLD_START, cold),
+            Budget::time("p99 API latency (all requests)", P99, p99),
+            Budget::time("first audio byte, direct", FIRST_BYTE_DIRECT, direct),
+            Budget::time("first audio byte, transcoded", FIRST_BYTE_TRANSCODED, transcoded),
+            Budget {
+                name: "peak RSS",
+                limit: format!("{RSS_MIB} MiB"),
+                measured: format!("{peak} MiB"),
+                met: peak <= RSS_MIB,
+            },
+        ];
+        Self {
+            tracks: args.tracks,
+            requests: samples.len(),
+            concurrency: args.concurrency,
+            rss_mib: rss,
+            peak_rss_mib: peak,
+            endpoints,
+            budgets,
+        }
+    }
+
+    fn print(&self) {
+        println!("\n| endpoint | n | p50 ms | p95 ms | p99 ms | max ms |\n|---|---:|---:|---:|---:|---:|");
+        for e in &self.endpoints {
+            println!(
+                "| {} | {} | {:.1} | {:.1} | {:.1} | {:.1} |",
+                e.kind, e.n, e.p50_ms, e.p95_ms, e.p99_ms, e.max_ms
+            );
+        }
+        println!("\n| budget | limit | measured | |\n|---|---:|---:|---|");
+        for b in &self.budgets {
+            println!("| {} | {} | {} | {} |", b.name, b.limit, b.measured, if b.met { "ok" } else { "**MISSED**" });
+        }
+    }
+}
