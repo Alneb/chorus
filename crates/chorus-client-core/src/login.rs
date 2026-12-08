@@ -1,0 +1,432 @@
+//! Logging a device in to a chorus server; every path ends in a long-lived device API key
+//! (docs/design/AUTH.md §"Device pairing", §"IdP device flow").
+//!
+//! * **Pairing** ([`Server::pair_start`], [`Server::pair_poll`]): chorusd's own RFC 8628-shaped
+//!   flow; a signed-in person approves the shown code at `<server>/pair`.
+//! * **IdP device flow** ([`Idp`]): RFC 8628 at the identity provider as the public client the
+//!   server names, run by the `openidconnect` crate; the ID token is then exchanged at chorusd
+//!   ([`Server::idp_exchange`]).
+//!
+//! Pairing polls with [`wait_for`], which honours `interval` and `slow_down` the same way.
+
+use std::future::Future;
+use std::time::Duration;
+
+use chorus_domain::device::DeviceKind;
+use openidconnect::core::{
+    CoreAuthDisplay, CoreClaimName, CoreClaimType, CoreClient, CoreClientAuthMethod, CoreDeviceAuthorizationResponse,
+    CoreGrantType, CoreJsonWebKey, CoreJweContentEncryptionAlgorithm, CoreJweKeyManagementAlgorithm, CoreResponseMode,
+    CoreResponseType, CoreSubjectIdentifierType,
+};
+use openidconnect::{
+    AdditionalProviderMetadata, AuthType, ClientId, DeviceAuthorizationUrl, DeviceCodeErrorResponseType, IssuerUrl,
+    ProviderMetadata, RequestTokenError, Scope,
+};
+use reqwest::{StatusCode, Url};
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+
+/// RFC 8628 §3.5: without a server-given interval, `slow_down` adds 5 s.
+const SLOW_DOWN_STEP: Duration = Duration::from_secs(5);
+
+#[derive(Debug, Error)]
+pub enum LoginError {
+    #[error("{0} is not a valid server URL (use https://host[:port])")]
+    BadUrl(String),
+    #[error("HTTP: {0}")]
+    Http(#[from] reqwest::Error),
+    #[error("the server answered {status}: {message}")]
+    Refused { status: StatusCode, message: String },
+    #[error("the request was denied")]
+    Denied,
+    #[error("the code expired before anyone approved it; start again")]
+    Expired,
+    #[error("the login failed: {0}")]
+    Grant(String),
+    #[error("{0}")]
+    Unsupported(String),
+}
+
+/// Which device logins a server offers (`device_login` in `GET /api/auth/methods`).
+#[derive(Debug, Clone, Deserialize)]
+pub struct Methods {
+    pub pairing: bool,
+    pub idp_device: Option<IdpDeviceInfo>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct IdpDeviceInfo {
+    pub issuer: String,
+    pub client_id: String,
+    pub scopes: String,
+}
+
+/// RFC 8628 §3.2's response, from chorusd or the IdP.
+#[derive(Debug, Clone, Deserialize)]
+pub struct DeviceAuthorization {
+    pub device_code: String,
+    pub user_code: String,
+    pub verification_uri: String,
+    pub verification_uri_complete: Option<String>,
+    pub expires_in: u64,
+    /// Seconds between polls (RFC 8628 default 5).
+    #[serde(default = "default_interval")]
+    pub interval: u64,
+}
+
+const fn default_interval() -> u64 {
+    5
+}
+
+/// A new device and its API key (shown once by the server: store it).
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct IssuedKey {
+    pub api_key: String,
+    pub device_id: i64,
+    /// The name the server registered (it may add a suffix like " (2)" on a clash).
+    pub device_name: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct AuthMethods {
+    device_login: Methods,
+}
+
+#[derive(Debug, Deserialize)]
+struct Me {
+    user: String,
+}
+
+/// One poll's answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Poll<T> {
+    Done(T),
+    Pending,
+    /// Poll slower: the new interval if the server gave one.
+    SlowDown(Option<Duration>),
+    Denied,
+    Expired,
+    /// Any other error code, with its description.
+    Failed(String),
+}
+
+#[derive(Debug, Deserialize)]
+struct GrantError {
+    error: String,
+    #[serde(default)]
+    error_description: Option<String>,
+    #[serde(default)]
+    interval: Option<u64>,
+}
+
+impl<T> Poll<T> {
+    /// RFC 8628 §3.5 error codes (both chorusd and IdPs use them).
+    fn from_error(e: GrantError) -> Self {
+        match e.error.as_str() {
+            "authorization_pending" => Self::Pending,
+            "slow_down" => Self::SlowDown(e.interval.map(Duration::from_secs)),
+            "access_denied" => Self::Denied,
+            "expired_token" => Self::Expired,
+            _ => Self::Failed(match e.error_description {
+                Some(d) => format!("{}: {d}", e.error),
+                None => e.error,
+            }),
+        }
+    }
+}
+
+/// Poll until done, honouring `interval` and `slow_down`; give up at `expires_in`.
+pub async fn wait_for<T, F, Fut>(interval: Duration, expires_in: Duration, mut poll: F) -> Result<T, LoginError>
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = Result<Poll<T>, LoginError>>,
+{
+    let deadline = tokio::time::Instant::now() + expires_in;
+    let mut interval = interval;
+    loop {
+        tokio::time::sleep(interval).await;
+        if tokio::time::Instant::now() >= deadline {
+            return Err(LoginError::Expired);
+        }
+        match poll().await? {
+            Poll::Done(t) => return Ok(t),
+            Poll::Pending => {}
+            Poll::SlowDown(given) => interval = given.unwrap_or(interval + SLOW_DOWN_STEP).max(interval),
+            Poll::Denied => return Err(LoginError::Denied),
+            Poll::Expired => return Err(LoginError::Expired),
+            Poll::Failed(why) => return Err(LoginError::Grant(why)),
+        }
+    }
+}
+
+fn client() -> Result<reqwest::Client, LoginError> {
+    Ok(reqwest::Client::builder()
+        .timeout(Duration::from_secs(20))
+        .user_agent(concat!("chorus/", env!("CARGO_PKG_VERSION")))
+        .build()?)
+}
+
+/// An error body from chorusd (`{"error": "..."}`) or plain text, as a [`LoginError`].
+async fn refused(resp: reqwest::Response) -> LoginError {
+    let status = resp.status();
+    let text = resp.text().await.unwrap_or_default();
+    let message = serde_json::from_str::<serde_json::Value>(&text)
+        .ok()
+        .and_then(|v| v.get("error").and_then(|e| e.as_str()).map(str::to_owned))
+        .unwrap_or(text);
+    LoginError::Refused { status, message }
+}
+
+/// A 200 with `T`, or a 400 with an RFC 8628 error; anything else is refused.
+async fn poll_response<T: serde::de::DeserializeOwned>(resp: reqwest::Response) -> Result<Poll<T>, LoginError> {
+    match resp.status() {
+        StatusCode::OK => Ok(Poll::Done(resp.json().await?)),
+        StatusCode::BAD_REQUEST | StatusCode::UNAUTHORIZED => {
+            let status = resp.status();
+            let text = resp.text().await.unwrap_or_default();
+            serde_json::from_str::<GrantError>(&text)
+                .map(Poll::from_error)
+                .map_err(|_| LoginError::Refused { status, message: text })
+        }
+        _ => Err(refused(resp).await),
+    }
+}
+
+/// A chorus server.
+#[derive(Debug, Clone)]
+pub struct Server {
+    base: Url,
+    http: reqwest::Client,
+}
+
+impl Server {
+    pub fn new(url: &str) -> Result<Self, LoginError> {
+        let mut base = Url::parse(url.trim()).map_err(|_| LoginError::BadUrl(url.to_owned()))?;
+        if !matches!(base.scheme(), "http" | "https") || base.cannot_be_a_base() {
+            return Err(LoginError::BadUrl(url.to_owned()));
+        }
+        if !base.path().ends_with('/') {
+            base.set_path(&format!("{}/", base.path()));
+        }
+        Ok(Self { base, http: client()? })
+    }
+
+    pub fn url(&self) -> &Url {
+        &self.base
+    }
+
+    fn at(&self, path: &str) -> Result<Url, LoginError> {
+        self.base.join(path.trim_start_matches('/')).map_err(|_| LoginError::BadUrl(path.to_owned()))
+    }
+
+    /// A URL the server returned, made absolute (it may be relative, e.g. `/pair`).
+    pub fn resolve(&self, url: &str) -> String {
+        self.base.join(url).map_or_else(|_| url.to_owned(), |u| u.to_string())
+    }
+
+    pub async fn methods(&self) -> Result<Methods, LoginError> {
+        let resp = self.http.get(self.at("api/auth/methods")?).send().await?;
+        if resp.status() != StatusCode::OK {
+            return Err(refused(resp).await);
+        }
+        Ok(resp.json::<AuthMethods>().await?.device_login)
+    }
+
+    /// Who a device key belongs to (`GET /api/me`); also proves the key works before it is stored.
+    pub async fn whoami(&self, api_key: &str) -> Result<String, LoginError> {
+        let resp = self.http.get(self.at("api/me")?).bearer_auth(api_key).send().await?;
+        if resp.status() != StatusCode::OK {
+            return Err(refused(resp).await);
+        }
+        Ok(resp.json::<Me>().await?.user)
+    }
+
+    pub async fn pair_start(&self, device_name: &str, kind: DeviceKind) -> Result<DeviceAuthorization, LoginError> {
+        let body = serde_json::json!({ "device_name": device_name, "kind": kind.as_str() });
+        let resp = self.http.post(self.at("api/auth/device/start")?).json(&body).send().await?;
+        if resp.status() != StatusCode::OK {
+            return Err(refused(resp).await);
+        }
+        Ok(resp.json().await?)
+    }
+
+    pub async fn pair_poll(&self, device_code: &str) -> Result<Poll<IssuedKey>, LoginError> {
+        let body = serde_json::json!({ "device_code": device_code });
+        poll_response(self.http.post(self.at("api/auth/device/token")?).json(&body).send().await?).await
+    }
+
+    pub async fn idp_exchange(
+        &self,
+        id_token: &str,
+        device_name: &str,
+        kind: DeviceKind,
+    ) -> Result<IssuedKey, LoginError> {
+        let body = serde_json::json!({ "id_token": id_token, "device_name": device_name, "kind": kind.as_str() });
+        let resp = self.http.post(self.at("api/auth/oidc/device-exchange")?).json(&body).send().await?;
+        if resp.status() != StatusCode::OK {
+            return Err(refused(resp).await);
+        }
+        Ok(resp.json().await?)
+    }
+}
+
+/// `device_authorization_endpoint` from discovery (not in openidconnect's core metadata).
+#[derive(Debug, Clone, Deserialize, Serialize)]
+struct DeviceEndpoint {
+    device_authorization_endpoint: Option<DeviceAuthorizationUrl>,
+}
+impl AdditionalProviderMetadata for DeviceEndpoint {}
+
+type DeviceProviderMetadata = ProviderMetadata<
+    DeviceEndpoint,
+    CoreAuthDisplay,
+    CoreClientAuthMethod,
+    CoreClaimName,
+    CoreClaimType,
+    CoreGrantType,
+    CoreJweContentEncryptionAlgorithm,
+    CoreJweKeyManagementAlgorithm,
+    CoreJsonWebKey,
+    CoreResponseMode,
+    CoreResponseType,
+    CoreSubjectIdentifierType,
+>;
+
+/// The IdP's device grant, run with the `openidconnect` crate (its RFC 8628 client polls and
+/// honours `slow_down`) as the public client the chorus server named.
+#[derive(Debug, Clone, Copy)]
+pub struct Idp;
+
+impl Idp {
+    /// Discover the IdP, get a device code, call `show` with it, poll until the person has
+    /// approved, and return the raw ID token (chorusd verifies it; the client doesn't need to).
+    pub async fn login(info: &IdpDeviceInfo, show: impl FnOnce(&DeviceAuthorization)) -> Result<String, LoginError> {
+        let http = openidconnect::reqwest::ClientBuilder::new()
+            // Never follow redirects from the IdP (SSRF hardening, the crate's advice).
+            .redirect(openidconnect::reqwest::redirect::Policy::none())
+            .timeout(Duration::from_secs(20))
+            .build()?;
+        let issuer = IssuerUrl::new(info.issuer.clone()).map_err(|_| LoginError::BadUrl(info.issuer.clone()))?;
+        let meta = DeviceProviderMetadata::discover_async(issuer, &http)
+            .await
+            .map_err(|e| LoginError::Grant(format!("discovering {}: {e}", info.issuer)))?;
+        let endpoint = meta.additional_metadata().device_authorization_endpoint.clone().ok_or_else(|| {
+            LoginError::Unsupported(format!("{} offers no device_authorization_endpoint; use pairing", info.issuer))
+        })?;
+        let client = CoreClient::from_provider_metadata(meta, ClientId::new(info.client_id.clone()), None)
+            .set_device_authorization_url(endpoint)
+            .set_auth_type(AuthType::RequestBody);
+        let mut request = client.exchange_device_code();
+        for scope in info.scopes.split_whitespace().filter(|s| *s != "openid") {
+            request = request.add_scope(Scope::new(scope.to_owned()));
+        }
+        let details: CoreDeviceAuthorizationResponse =
+            request.request_async(&http).await.map_err(|e| LoginError::Grant(grant_error(&e)))?;
+        show(&DeviceAuthorization {
+            device_code: String::new(),
+            user_code: details.user_code().secret().clone(),
+            verification_uri: details.verification_uri().to_string(),
+            verification_uri_complete: details.verification_uri_complete().map(|u| u.secret().clone()),
+            expires_in: details.expires_in().as_secs(),
+            interval: details.interval().as_secs(),
+        });
+        let tokens = client
+            .exchange_device_access_token(&details)
+            .map_err(|e| LoginError::Grant(e.to_string()))?
+            .request_async(&http, tokio::time::sleep, None)
+            .await
+            .map_err(|e| match &e {
+                RequestTokenError::ServerResponse(r) => match r.error() {
+                    DeviceCodeErrorResponseType::AccessDenied => LoginError::Denied,
+                    DeviceCodeErrorResponseType::ExpiredToken => LoginError::Expired,
+                    _ => LoginError::Grant(grant_error(&e)),
+                },
+                _ => LoginError::Grant(grant_error(&e)),
+            })?;
+        tokens
+            .extra_fields()
+            .id_token()
+            .map(ToString::to_string)
+            .ok_or_else(|| LoginError::Grant("the IdP returned no ID token (is the `openid` scope allowed?)".into()))
+    }
+}
+
+/// An error and its causes on one line.
+fn grant_error(e: &dyn std::error::Error) -> String {
+    let mut out = e.to_string();
+    let mut cause = e.source();
+    while let Some(c) = cause {
+        out.push_str(": ");
+        out.push_str(&c.to_string());
+        cause = c.source();
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use super::*;
+
+    type Answer = std::future::Ready<Result<Poll<u8>, LoginError>>;
+
+    /// A scripted poll: returns the answers in order and records when each poll happened.
+    fn scripted(answers: Vec<Poll<u8>>) -> (impl FnMut() -> Answer, Arc<Mutex<Vec<u64>>>) {
+        let times = Arc::new(Mutex::new(Vec::new()));
+        let (t, start) = (times.clone(), tokio::time::Instant::now());
+        let mut answers = answers.into_iter();
+        let f = move || {
+            t.lock().unwrap().push(start.elapsed().as_secs());
+            std::future::ready(Ok(answers.next().unwrap_or(Poll::Pending)))
+        };
+        (f, times)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn polling_honours_interval_and_slow_down() {
+        let (f, times) = scripted(vec![
+            Poll::Pending,
+            Poll::SlowDown(None),
+            Poll::SlowDown(Some(Duration::from_secs(30))),
+            Poll::Done(7),
+        ]);
+        let got = wait_for(Duration::from_secs(5), Duration::from_secs(600), f).await.unwrap();
+        assert_eq!(got, 7);
+        assert_eq!(*times.lock().unwrap(), vec![5, 10, 20, 50], "5 s, then +5 s, then the server's 30 s");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn polling_stops_on_denial_expiry_and_deadline() {
+        let (f, _) = scripted(vec![Poll::Pending, Poll::Denied]);
+        assert!(matches!(wait_for(Duration::from_secs(5), Duration::from_secs(600), f).await, Err(LoginError::Denied)));
+        let (f, _) = scripted(vec![Poll::Expired]);
+        assert!(matches!(
+            wait_for(Duration::from_secs(5), Duration::from_secs(600), f).await,
+            Err(LoginError::Expired)
+        ));
+        let (f, times) = scripted(vec![]);
+        assert!(matches!(wait_for(Duration::from_secs(5), Duration::from_secs(12), f).await, Err(LoginError::Expired)));
+        assert_eq!(*times.lock().unwrap(), vec![5, 10], "no poll after the deadline");
+    }
+
+    #[test]
+    fn grant_errors_map_to_polls() {
+        let e = |s: &str| Poll::<()>::from_error(serde_json::from_str(s).unwrap());
+        assert_eq!(e(r#"{"error":"authorization_pending"}"#), Poll::Pending);
+        assert_eq!(e(r#"{"error":"slow_down","interval":10}"#), Poll::SlowDown(Some(Duration::from_secs(10))));
+        assert_eq!(e(r#"{"error":"access_denied"}"#), Poll::Denied);
+        assert_eq!(e(r#"{"error":"expired_token"}"#), Poll::Expired);
+        assert_eq!(e(r#"{"error":"invalid_grant","error_description":"x"}"#), Poll::Failed("invalid_grant: x".into()));
+    }
+
+    #[test]
+    fn server_urls_resolve_relative_pages() {
+        let s = Server::new("https://music.example/chorus").unwrap();
+        assert_eq!(s.at("api/me").unwrap().as_str(), "https://music.example/chorus/api/me");
+        assert_eq!(s.resolve("/pair"), "https://music.example/pair");
+        assert_eq!(s.resolve("https://other/pair"), "https://other/pair");
+        assert!(Server::new("ftp://x").is_err());
+        assert!(Server::new("not a url").is_err());
+    }
+}

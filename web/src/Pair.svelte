@@ -1,0 +1,57 @@
+<script lang="ts">
+  // /pair: approve or deny a device pairing (docs/design/AUTH.md §"Device pairing").
+  // Bare on purpose (owner, session 004): unstyled semantic HTML; design comes with M7.
+  // The person must be signed in (session cookie, or the trusted proxy's user).
+  import { api, type Schemas } from "./lib/api/client";
+
+  let code = $state(new URLSearchParams(window.location.search).get("code") ?? "");
+  let pending: Schemas["PendingPairing"] | null = $state(null);
+  let result = $state("");
+
+  async function show(): Promise<void> {
+    pending = null;
+    const { data, error } = await api.POST("/api/auth/device/pending", { body: { user_code: code } });
+    if (data === undefined) {
+      result = error.error;
+      return;
+    }
+    pending = data;
+    result = "";
+  }
+
+  async function decide(approve: boolean): Promise<void> {
+    const path = approve ? "/api/auth/device/approve" : "/api/auth/device/deny";
+    const { data, error } = await api.POST(path, { body: { user_code: code } });
+    pending = null;
+    if (data === undefined) {
+      result = error.error;
+      return;
+    }
+    result = approve
+      ? `Approved: "${data.device_name}" will receive its key in a few seconds.`
+      : `Denied: "${data.device_name}" gets no key.`;
+  }
+</script>
+
+<main>
+  <h1>Pair a device</h1>
+  <form
+    onsubmit={(e) => {
+      e.preventDefault();
+      void show();
+    }}
+  >
+    <label>Code shown on the device <input name="code" bind:value={code} autocomplete="off" /></label>
+    <button type="submit">Look up</button>
+  </form>
+  {#if pending !== null}
+    <p>
+      "{pending.device_name}" ({pending.kind}) asks to use your account. It asked {pending.age} s
+      ago from {pending.requested_from ?? "an unknown address"}; the code expires in
+      {pending.expires_in} s. Approve only a device you are setting up right now.
+    </p>
+    <button type="button" onclick={() => void decide(true)}>Approve</button>
+    <button type="button" onclick={() => void decide(false)}>Deny</button>
+  {/if}
+  <p role="status">{result}</p>
+</main>

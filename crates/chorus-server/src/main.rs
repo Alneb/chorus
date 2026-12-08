@@ -14,6 +14,8 @@ use std::sync::Arc;
 use anyhow::Context;
 use chorus_api::ApiState;
 use chorus_api::mode::{AuthMode, Deployment, ProxyTrust};
+use chorus_api::pairing::{DeviceLogin, IdpDevice};
+use chorus_auth::device_flow::DeviceTokens;
 use chorus_auth::oidc::{Oidc, OidcPolicy};
 use chorus_auth::password::hash_password;
 use chorus_auth::{Authenticator, ServerKey, app_password, register_device};
@@ -129,10 +131,15 @@ struct OidcArgs {
     /// per account). Off: a login whose name is taken is refused.
     #[arg(long, env = "CHORUS_OIDC_LINK_EXISTING")]
     oidc_link_existing: bool,
+    /// The public client the TUI runs the IdP device flow as; its ID tokens are exchanged for
+    /// device keys at `/api/auth/oidc/device-exchange` (docs/design/AUTH.md §"IdP device flow").
+    #[arg(long, env = "CHORUS_OIDC_DEVICE_CLIENT_ID", default_value = chorus_auth::device_flow::DEFAULT_DEVICE_CLIENT_ID)]
+    oidc_device_client_id: String,
 }
 
 impl OidcArgs {
-    async fn discover(self) -> anyhow::Result<Oidc> {
+    /// The browser login and the IdP device flow (an OIDC mode needs both).
+    async fn discover(self) -> anyhow::Result<(Oidc, IdpDevice)> {
         let issuer = self.oidc_issuer.context("an OIDC mode needs --oidc-issuer")?;
         let secret = self.oidc_client_secret_file.as_deref().map(read_secret).transpose()?;
         let redirect = format!("{}/auth/oidc/callback", self.public_url.trim_end_matches('/'));
@@ -141,7 +148,9 @@ impl OidcArgs {
             admin_group: self.oidc_admin_group,
             link_existing: self.oidc_link_existing,
         };
-        Ok(Oidc::discover(&issuer, &self.oidc_client_id, secret, &redirect, policy).await?)
+        let tokens = DeviceTokens::discover(&issuer, &self.oidc_device_client_id).await?;
+        let device = IdpDevice { tokens, policy: policy.clone() };
+        Ok((Oidc::discover(&issuer, &self.oidc_client_id, secret, &redirect, policy).await?, device))
     }
 }
 
@@ -196,12 +205,20 @@ async fn serve(
         auth,
         transcoder: transcoder.clone(),
     });
-    let deployment = match auth_mode {
-        AuthMode::Local => Deployment::local(),
-        AuthMode::Oidc => Deployment::Oidc(oidc.discover().await?),
-        AuthMode::OidcGated => Deployment::OidcGated(oidc.discover().await?),
+    let public_url = oidc.public_url.clone();
+    // The IdP device flow exists in the OIDC modes only; pairing works in every mode.
+    let (deployment, idp_device) = match auth_mode {
+        AuthMode::Local => (Deployment::local(), None),
+        AuthMode::Oidc => {
+            let (o, d) = oidc.discover().await?;
+            (Deployment::Oidc(o), Some(d))
+        }
+        AuthMode::OidcGated => {
+            let (o, d) = oidc.discover().await?;
+            (Deployment::OidcGated(o), Some(d))
+        }
         AuthMode::ProxyHeader => {
-            Deployment::ProxyHeader(ProxyTrust { trusted_proxies, admin_group: proxy_admin_group })
+            (Deployment::ProxyHeader(ProxyTrust { trusted_proxies, admin_group: proxy_admin_group }), None)
         }
     };
     tracing::info!(mode = %auth_mode, logins = ?auth_mode.login_methods(), "auth mode");
@@ -217,6 +234,7 @@ async fn serve(
         secure_cookies: !insecure_cookies,
         public_origin,
         logouts: tokio::sync::watch::Sender::new(0),
+        device_login: DeviceLogin::new(Some(public_url), idp_device),
     });
     // The span records the method and *path* only: Subsonic puts credentials in the query
     // string (p=, t=, s=, apiKey=), so the URI must never reach a log, at any level.

@@ -20,7 +20,9 @@
 //! * [`password`]: local passwords (argon2id), so chorus works without an identity provider.
 //! * [`oidc`]: OpenID Connect login.
 
+pub mod device_flow;
 pub mod oidc;
+pub mod pairing;
 pub mod password;
 
 use std::io::Write;

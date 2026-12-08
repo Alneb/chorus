@@ -34,7 +34,7 @@ use crate::sync::Push;
     modifiers(&SecuritySchemes),
     components(schemas(Push, ClientMsg)),
     tags(
-        (name = "auth", description = "Who is calling; browser login"),
+        (name = "auth", description = "Who is calling; browser login; device pairing and the IdP device flow"),
         (name = "library", description = "Browse and search (read-only)"),
         (name = "media", description = "Signed stream and cover URLs (no headers needed)"),
         (name = "connect", description = "The shared play queue (Chorus Connect)"),

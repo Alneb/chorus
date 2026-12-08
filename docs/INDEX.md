@@ -10,7 +10,7 @@
 - [design/DESIGN-UI.md](design/DESIGN-UI.md) — the design direction (draft): record-sleeve idea, inherited Atlas/fileparty rules, 14 innovations, type, wireframes, open questions
 - [design/STORE.md](design/STORE.md) — the store (schema, single writer, `WriteTx` + change log, offline sqlx) and the scanner (identity from tags, stages, measurements on the real library)
 - [design/SUBSONIC.md](design/SUBSONIC.md) — the OpenSubsonic adapter: methods that work, ids, XML/JSON, temporary auth, how to run it for Symfonium/Feishin, measurements
-- [design/AUTH.md](design/AUTH.md) — devices, scopes, hashed API keys, derived app passwords (and why not hashed), signed URLs, revocation by generation, log hygiene, the `chorusd user/device` commands; OIDC login, linking policy, sessions, `Authed<S>`, the Dex end-to-end test
+- [design/AUTH.md](design/AUTH.md) — devices, scopes, hashed API keys, derived app passwords (and why not hashed), signed URLs, revocation by generation, log hygiene, the `chorusd user/device` commands; OIDC login, linking policy, sessions, `Authed<S>`, the Dex end-to-end test; device logins (native pairing, the IdP device flow, `chorus login`) with the prior art surveyed
 - [design/API.md](design/API.md) — the native API: library routes, signed stream/cover URLs, the shared playback module, performance (cold first request fixed)
 - [design/SYNC.md](design/SYNC.md) — sync: change notifications, `GET /api/sync` cursors and resets, the `/api/events` WebSocket push (privacy, coalescing, 4401 on revocation), measurements
 - [design/CONNECT.md](design/CONNECT.md) — Chorus Connect: the versioned per-user queue (REST, 409 on stale), the live hub (presence, takeover, transfer, remote control) on the events socket, the owner's Spotify-style choices
@@ -51,6 +51,7 @@
 ## Scripts
 - `scripts/gate.sh` — the quality gate (fmt, clippy pedantic `-D warnings`, tests, sqlx offline data check; web/Android stages switch on when present)
 - `scripts/oidc-e2e.sh` — a real OIDC login (Dex in podman) against a real chorusd, scripted with curl; run after touching OIDC code
+- `scripts/oidc-device-e2e.sh` — the real `chorus login` TUI through Dex's device flow and through native pairing; run after touching device-login code
 - `scripts/sqlx-prepare.sh` — regenerate `.sqlx/` after changing a query or migration (`--check` verifies)
 - `scripts/update-history.sh` — regenerate HISTORY.md after every commit
 - `scripts/perf.sh` — release build + the performance budgets at 100k tracks (see design/PERF.md)
@@ -58,3 +59,4 @@
 
 _Updated in [session-001](memory/sessions/session-001-2026-12-08.md) and [session-002](memory/sessions/session-002-2026-12-08.md) — 2026-12-08._
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (ADR 0006 amended)._
+_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (device logins)._

@@ -189,10 +189,111 @@ The read-only review found nine issues (session-004 log); #1 was a false positiv
 - **Crates used:** `argon2` (RustCrypto, MIT/Apache-2.0) and `rpassword` (Apache-2.0); credited in docs/CREDITS.md.
 - **Considered, not used:** `governor` (GCRA, keyed limiters). It counts every request, while chorus must count **failures** and clear them on success, and the hand-written limiter is ~60 lines with tests.
 
+## Device logins (part 4, session 004): every path ends in a device API key
+The owner decided: "a login flow can give it an api key as well", with no access/refresh tokens. So both flows below end with a device (kind and scopes as in "The model") and its `chk_` key, returned **once** in the final response. Revoking works as for every device.
+
+### Prior art surveyed (owner's rule: look before building)
+| System | What it does | What we take | What we avoid |
+|---|---|---|---|
+| RFC 8628 (device authorization grant) | device code + user code, poll with `authorization_pending` / `slow_down` / `access_denied` / `expired_token` | the whole wire shape, so one client poll loop serves chorusd and any IdP | — |
+| GitHub (`gh auth login`) | 8 chars `XXXX-XXXX`, 15 min, poll every 5 s | the code format; a one-click URL beside the typed code | 15 min: 10 min is enough on a LAN, and shortens the phishing window |
+| Jellyfin Quick Connect | 6-char code shown on the new client, approved from any signed-in client | approval from an existing session, which works in every deployment mode | short codes with no visible limit. The owner's homeserver WAF kill-switches `/QuickConnect/*` (server-config SECURITY-REVIEW S10: pre-auth surface no native client needs). Our start endpoint is rate-limited, and our codes are 2^34.6 |
+| plex.tv/link | 4-char code typed on a web page | — | 4 characters: guessable without a strict entry limit |
+| Spotify / YouTube on TVs | QR code or short code; the phone shows which device asks | show the requesting device's name, kind, address and age before approving | auto-approving from a link: the person must press Approve |
+| Tailscale login links | one URL to click, approve in the browser | `verification_uri_complete` (`/pair?code=…`) prefills the code | the link alone never approves |
+| Authelia ≥ 4.39 | implements RFC 8628 (`urn:ietf:params:oauth:grant-type:device_code`, release v4.39.0, PR #8082); endpoint in discovery as `device_authorization_endpoint` | the IdP device flow below | — |
+| `openidconnect` crate (already used for the browser login) | an RFC 8628 client with polling and `slow_down` | the TUI's IdP device flow uses it, not hand-written OAuth | — |
+
+Lessons applied to the design:
+1. The approve page shows **where and when** the request came from. That is RFC 8628 §5.4's remote-phishing defence: an attacker starts a pairing and sends you the code.
+2. **Entering a wrong code has a budget:** 10 wrong codes per person per 10 minutes, then 429. Approving a stranger's code would put *their* device on *your* account.
+3. **Starting a pairing is rate-limited** to 10 per minute per peer address, and live requests are capped at 1,000.
+4. An approval is always a deliberate POST from a signed-in person. It is never a GET, and never comes from a device key.
+
+### Native pairing (all deployment modes)
+```
+device                                   chorusd                        person (signed in)
+POST /api/auth/device/start  ─────────▶  device_code (secret), user_code, /pair?code=…
+                                                                ◀──── opens /pair, POST …/pending (sees name, kind, address, age)
+POST /api/auth/device/token  ─────────▶  400 authorization_pending
+                                                                ◀──── POST …/approve (or …/deny)
+POST /api/auth/device/token  ─────────▶  200 {device_id, device_name, kind, scopes, api_key, app_password}   (once)
+```
+- **Codes** (`chorus-auth::pairing`):
+  - **Device code:** `chd_` + 64 hex (256 random bits). Only its blake3 hash is kept, so a heap dump yields nothing redeemable.
+  - **User code:** 8 letters from RFC 8628 §6.1's 20 consonants (`BCDFGHJKLMNPQRSTVWXZ`), shown `XXXX-XXXX`. The alphabet has no vowels, so no words, and no 0/O or 1/I/L. Typing is lenient: case, dashes and spaces are ignored.
+- **Timing:** a request lives 10 minutes and may be polled every 5 s. A faster poll gets `slow_down`, and the interval grows by 5 s each time and never shrinks. An expired request still answers `expired_token` for 10 more minutes, then `invalid_grant`.
+- **State:** pending requests live in memory only, as the OIDC pending logins do. They are bounded (1,000; a flood drops the oldest) and one-shot: a delivered approval or denial is removed, so a second poll gets `invalid_grant`. A restart forgets pending pairings, and the device simply starts again.
+- **Who may approve:** a browser session (password login in `local`, OIDC otherwise) or the trusted proxy's user (`proxy-header`).
+  - **A device key is refused (403).** A stolen key must not mint more keys.
+  - `Sec-Fetch-Site: cross-site` is refused too. The session cookie is `SameSite=Lax`, so a cross-site POST carries no cookie anyway.
+- **Rate limits:** `start` allows 10 per minute per TCP peer. Wrong user codes allow 10 per person per 10 minutes (on `pending`, `approve`, `deny`).
+- **The approval page:** `<public_url>/pair`. It is bare semantic HTML with no styling (owner decision; design waits for M7): a code field prefilled from `?code=`, Look up, then Approve / Deny with the device's name, kind, address and age.
+- **The key response** is the same body as `POST /api/auth/token` (`NewDeviceKey`). Device names are unique per user. A pairing or IdP-flow login whose name is taken gets a suffix (`laptop TUI (2)`, up to 9) instead of failing after the person approved. `chorus login` then calls `/api/me` with the new key, which proves the key works and gives the user name to store.
+- **The approval is logged** as `pairing decided` (user, device, kind, address, approve).
+
+### IdP device flow (oidc modes)
+```
+TUI ── RFC 8628 at the IdP, as public client `chorus-tui` (scopes openid profile groups) ──▶ ID token
+TUI ── POST /api/auth/oidc/device-exchange {id_token, device_name, kind} ──▶ chorusd ──▶ {api_key …} (once)
+```
+- `GET /api/auth/methods` says whether it's on, in `device_login`: `{pairing: true, idp_device: {issuer, client_id, scopes} | null}` (from `DeviceLogin::methods()`).
+- **Verification** (`chorus-auth::device_flow`):
+  - the signature against the IdP's JWKS, the issuer and the expiry, as for the browser login;
+  - the **audience is `--oidc-device-client-id`** (default `chorus-tui`), not chorus's own client;
+  - **no nonce.** The device grant's authorization request carries only `client_id` and `scope` (RFC 8628 §3.1), so nothing could bind a nonce. Replay is bounded instead by the next two rules;
+  - `iat` at most **5 minutes** old (60 s of clock skew tolerated into the future);
+  - **one-shot:** a token's hash is remembered until it could no longer pass the age check.
+- **The user** comes from the browser login's `resolve_user` (allowed group, linking, admin group), so both logins map a person identically.
+- **The client** (`chorus-client-core::login::Idp`) uses `openidconnect`'s device grant. The server only needs the issuer to discover the JWKS; the TUI discovers `device_authorization_endpoint` itself and says so clearly if the IdP has none.
+
+### The TUI: `chorus login <server-url> [--method pair|idp] [--name …]`
+- By default it uses the IdP flow when the server offers one, otherwise pairing.
+- It prints the code and the page, polls, and stores the key in `<config dir>/chorus/credentials.json` (Linux: `~/.config/chorus/`), keyed by server URL. The file is written mode 0600 to a temp file and renamed into place.
+
+### Authelia client for the device grant (deploy-time snippet, not yet tested against Authelia)
+```yaml
+identity_providers:
+  oidc:
+    clients:
+      - client_id: chorus-tui
+        client_name: chorus TUI
+        public: true                      # no secret; Authelia requires client_secret to be empty
+        token_endpoint_auth_method: none
+        authorization_policy: two_factor
+        grant_types: [urn:ietf:params:oauth:grant-type:device_code]
+        scopes: [openid, profile, groups]
+```
+Check the key names against Authelia's client reference for the deployed version (≥ 4.39) before using it; the snippet is from its documentation, not from a run. Registering it on homeserver is the deploy session's job, with the owner's yes. server-config is not touched here.
+
+### Dex (the end-to-end test's IdP)
+The public client needs `redirectURIs: ['/device/callback']`, the **relative** path. Dex sends its device flow through `/auth` with that literal `redirect_uri`, and answers "Unregistered redirect_uri" otherwise (found by the test).
+
+### Tests
+- **Unit:** codes and alphabet; lenient parsing; one-shot delivery; denial; `slow_down` growth; expiry and the grace period; the flood cap; the limiters; ID-token audience, age, future `iat`, forged signature and replay (tokens minted with a test RSA key, `chorus-auth` feature `test-util`); the client poll loop (paused clock: 5 s, +5 s, the server's 30 s; deadline); credentials 0600.
+- **Integration** (`crates/chorus-api/tests/pairing.rs`):
+  - the happy path's key works as a bearer on `/api/me`, and a second poll gets `invalid_grant`;
+  - deny; expiry; a device key, no credentials and a cross-site request can't approve;
+  - `requested_from`; the wrong-code budget; `slow_down`; the start rate limit;
+  - ID-token exchange: OK and linked, replay, wrong audience, 6 minutes old, not in the allowed group, not configured.
+- **End to end:** `bash docs/scripts/oidc-device-e2e.sh` runs Dex v2.44 in podman with the real `chorus` binary.
+  - **A:** `chorus login --method idp`, the code entered at Dex, the key works.
+  - **B:** an OIDC browser session approves `chorus login --method pair`, and the key works.
+  - It also checks the credentials file is 0600 and that no `chk_`/`chd_` value reached the server log.
+  - **PASS** (2026-12-08). Not in `gate.sh` (it needs podman).
+
+### Failure modes and limits
+- **Behind a reverse proxy,** the TCP peer is the proxy (the owner's homeserver review S9 saw the same with Jellyfin). The start limit then becomes one shared budget, and the approve page shows the proxy's address. Using `X-Forwarded-For` from trusted proxies is a follow-up for the deployment-mode work, which owns the trusted-proxy list.
+- **The web UI isn't served by chorusd yet** (M7). Until then `/pair` needs the web build served at the same origin, or the API (`/api/auth/device/pending|approve`) can be called with a session, as the e2e test does.
+- **The IdP device flow is only as strong as the IdP's own approval page.** Device-code phishing at the IdP is outside chorus's control. Authelia's `two_factor` policy and explicit consent help.
+- **A restart drops pending pairings** (in memory by design). The TUI then reports `invalid_grant`, and the person starts again.
+
 ## Next (rest of M1 auth)
-- Native pairing (`/api/auth/device/*`) and the IdP device flow (`/api/auth/oidc/*`): another agent, in a worktree, to merge.
+- Short-lived access tokens + rotating refresh tokens: **dropped** (owner, session 004: device API keys for every login).
+- Pairing by QR code from the phone app (the `verification_uri_complete` is already there).
 - Registering chorus as a client in Authelia on homeserver: the deploy session, with your yes.
 
 _Updated in [session-001](../memory/sessions/session-001-2026-12-08.md) — 2026-12-08._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (deployment modes)._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (modes built, password login, review fixes)._
+_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (device logins)._

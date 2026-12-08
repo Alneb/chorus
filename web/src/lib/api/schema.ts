@@ -5,6 +5,91 @@
 export type Brand<T, B extends string> = T & { readonly __brand: B };
 
 export interface paths {
+    "/api/auth/device/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve a pairing: the device's next poll receives an API key for the signed-in user. */
+        post: operations["device_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/device/deny": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Deny a pairing: the device's next poll gets `access_denied`. */
+        post: operations["device_deny"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/device/pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What the pairing behind a user code asks for (shown before approving). */
+        post: operations["device_pending"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/device/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start a pairing (RFC 8628 §3.1–3.2). No credentials; rate-limited per peer address. */
+        post: operations["device_start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/device/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Poll a pairing (RFC 8628 §3.4–3.5). Approved: the device is created and its key returned, once. */
+        post: operations["device_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/methods": {
         parameters: {
             query?: never;
@@ -19,6 +104,27 @@ export interface paths {
         get: operations["methods"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/oidc/device-exchange": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Trade an ID token from the IdP device flow for a device key. Audience = the device client id
+         *     (`--oidc-device-client-id`); no nonce (the device grant has none); at most 5 minutes old; each
+         *     token works once. The user is mapped like a browser login (allowed group, linking, admin group).
+         */
+        post: operations["oidc_device_exchange"];
         delete?: never;
         options?: never;
         head?: never;
@@ -369,6 +475,8 @@ export interface components {
         };
         /** @description What this server offers for signing in, so a client can pick without guessing. */
         AuthMethods: {
+            /** @description Device logins (pairing, the IdP device flow): see `crate::pairing`. */
+            device_login: components["schemas"]["DeviceLoginMethods"];
             /** @description The human logins, in order of preference. */
             methods: components["schemas"]["LoginMethod"][];
             mode: components["schemas"]["AuthMode"];
@@ -505,6 +613,17 @@ export interface components {
             /** @enum {string} */
             type: "command";
         };
+        DeviceExchange: {
+            device_name: string;
+            /** @description The ID token the IdP issued to the device client. */
+            id_token: string;
+            kind: components["schemas"]["DeviceKind"];
+        };
+        /**
+         * @description RFC 8628 §3.5 error codes (plus RFC 6749's `invalid_grant` for an unknown device code).
+         * @enum {string}
+         */
+        DeviceGrantError: "authorization_pending" | "slow_down" | "access_denied" | "expired_token" | "invalid_grant";
         /**
          * Format: int64
          * @description A Device id (chorus's own; not interchangeable with other kinds).
@@ -512,6 +631,50 @@ export interface components {
         DeviceId: Brand<number, "DeviceId">;
         /** @enum {string} */
         DeviceKind: "chorus_app" | "subsonic_app" | "scrobbler" | "capture";
+        /** @description Which device logins this server offers. */
+        DeviceLoginMethods: {
+            idp_device?: components["schemas"]["IdpDeviceInfo"] | null;
+            /** @description Native pairing (`/api/auth/device/*`): always on. */
+            pairing: boolean;
+        };
+        DeviceStart: {
+            /** @description A name the person approving will recognise ("chorus TUI on laptop"). */
+            device_name: string;
+            kind: components["schemas"]["DeviceKind"];
+        };
+        /** @description RFC 8628 §3.2's device authorization response. */
+        DeviceStarted: {
+            /** @description The secret to poll with. Keep it; never show it. */
+            device_code: string;
+            /**
+             * Format: int64
+             * @description Seconds until the request expires.
+             */
+            expires_in: number;
+            /**
+             * Format: int64
+             * @description Seconds to wait between polls.
+             */
+            interval: number;
+            /** @description What the person types on the approval page, `XXXX-XXXX`. */
+            user_code: string;
+            verification_uri: string;
+            /** @description The approval page with the code filled in (for a QR code or a click). */
+            verification_uri_complete: string;
+        };
+        /** @description 400 from the token endpoint, in RFC 8628's shape. */
+        DeviceTokenRefusal: {
+            error: components["schemas"]["DeviceGrantError"];
+            error_description: string;
+            /**
+             * Format: int64
+             * @description With `slow_down`: the interval (seconds) to keep from now on.
+             */
+            interval?: number | null;
+        };
+        DeviceTokenRequest: {
+            device_code: string;
+        };
         Edit: {
             /** @description The version the client last saw. */
             expect: components["schemas"]["QueueVersion"];
@@ -552,6 +715,14 @@ export interface components {
         } | {
             /** @enum {string} */
             kind: "stop";
+        };
+        /** @description Where and as whom to run the device grant at the IdP. */
+        IdpDeviceInfo: {
+            /** @description The public client to run the device grant as. */
+            client_id: string;
+            /** @description Discover the IdP at `<issuer>/.well-known/openid-configuration`. */
+            issuer: string;
+            scopes: string;
         };
         /**
          * Format: int64
@@ -620,6 +791,21 @@ export interface components {
         PasswordLogin: {
             password: string;
             username: string;
+        };
+        /** @description A pairing waiting for a decision. */
+        PendingPairing: {
+            /**
+             * Format: int64
+             * @description Seconds since the device asked.
+             */
+            age: number;
+            device_name: string;
+            /** Format: int64 */
+            expires_in: number;
+            kind: components["schemas"]["DeviceKind"];
+            /** @description The address the device asked from (the proxy's, behind a reverse proxy). Check it is yours. */
+            requested_from?: string | null;
+            user_code: string;
         };
         /** @description The player as everyone sees it. */
         PlayerView: {
@@ -830,6 +1016,9 @@ export interface components {
          * @description A wall-clock instant: milliseconds since the Unix epoch, UTC.
          */
         UnixMs: number;
+        UserCodeBody: {
+            user_code: string;
+        };
         /**
          * Format: int64
          * @description A User id (chorus's own; not interchangeable with other kinds).
@@ -860,8 +1049,15 @@ export type SchemaClientMsg = components['schemas']['ClientMsg'];
 export type SchemaCodec = components['schemas']['Codec'];
 export type SchemaCommand = components['schemas']['Command'];
 export type SchemaConnectOut = components['schemas']['ConnectOut'];
+export type SchemaDeviceExchange = components['schemas']['DeviceExchange'];
+export type SchemaDeviceGrantError = components['schemas']['DeviceGrantError'];
 export type SchemaDeviceId = components['schemas']['DeviceId'];
 export type SchemaDeviceKind = components['schemas']['DeviceKind'];
+export type SchemaDeviceLoginMethods = components['schemas']['DeviceLoginMethods'];
+export type SchemaDeviceStart = components['schemas']['DeviceStart'];
+export type SchemaDeviceStarted = components['schemas']['DeviceStarted'];
+export type SchemaDeviceTokenRefusal = components['schemas']['DeviceTokenRefusal'];
+export type SchemaDeviceTokenRequest = components['schemas']['DeviceTokenRequest'];
 export type SchemaEdit = components['schemas']['Edit'];
 export type SchemaEndpointId = components['schemas']['EndpointId'];
 export type SchemaEndpointView = components['schemas']['EndpointView'];
@@ -869,6 +1065,7 @@ export type SchemaEntry = components['schemas']['Entry'];
 export type SchemaEntryId = components['schemas']['EntryId'];
 export type SchemaErrorBody = components['schemas']['ErrorBody'];
 export type SchemaHandoff = components['schemas']['Handoff'];
+export type SchemaIdpDeviceInfo = components['schemas']['IdpDeviceInfo'];
 export type SchemaListenId = components['schemas']['ListenId'];
 export type SchemaLoginMethod = components['schemas']['LoginMethod'];
 export type SchemaMe = components['schemas']['Me'];
@@ -877,6 +1074,7 @@ export type SchemaOp = components['schemas']['Op'];
 export type SchemaPageAlbumDto = components['schemas']['Page_AlbumDto'];
 export type SchemaPageArtistDto = components['schemas']['Page_ArtistDto'];
 export type SchemaPasswordLogin = components['schemas']['PasswordLogin'];
+export type SchemaPendingPairing = components['schemas']['PendingPairing'];
 export type SchemaPlayerView = components['schemas']['PlayerView'];
 export type SchemaPlaylistId = components['schemas']['PlaylistId'];
 export type SchemaPush = components['schemas']['Push'];
@@ -898,10 +1096,277 @@ export type SchemaTokenRequest = components['schemas']['TokenRequest'];
 export type SchemaTrackDto = components['schemas']['TrackDto'];
 export type SchemaTrackId = components['schemas']['TrackId'];
 export type SchemaUnixMs = components['schemas']['UnixMs'];
+export type SchemaUserCodeBody = components['schemas']['UserCodeBody'];
 export type SchemaUserId = components['schemas']['UserId'];
 export type SchemaVia = components['schemas']['Via'];
 export type $defs = Record<string, never>;
 export interface operations {
+    device_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserCodeBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingPairing"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description a device key, or a cross-site request */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    device_deny: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserCodeBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingPairing"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    device_pending: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserCodeBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingPairing"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description a device key, or a cross-site request */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no such pending code */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description already decided */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description too many wrong codes */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    device_start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceStart"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceStarted"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description too many pairings from this address; wait a minute */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    device_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceTokenRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewDeviceKey"];
+                };
+            };
+            /** @description RFC 8628: authorization_pending, slow_down, access_denied, expired_token, invalid_grant */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceTokenRefusal"];
+                };
+            };
+        };
+    };
     methods: {
         parameters: {
             query?: never;
@@ -917,6 +1382,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuthMethods"];
+                };
+            };
+        };
+    };
+    oidc_device_exchange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceExchange"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewDeviceKey"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description the ID token is invalid, too old or already used */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description this identity may not use chorus */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no IdP device flow configured */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

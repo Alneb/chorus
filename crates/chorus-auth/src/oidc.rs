@@ -172,12 +172,7 @@ impl Oidc {
         redirect: &str,
         policy: OidcPolicy,
     ) -> Result<Self, OidcError> {
-        let http = openidconnect::reqwest::ClientBuilder::new()
-            // Never follow redirects from the IdP's back channel (SSRF hardening, crate advice).
-            .redirect(openidconnect::reqwest::redirect::Policy::none())
-            .timeout(Duration::from_secs(15))
-            .build()
-            .map_err(|e| OidcError::Config(e.to_string()))?;
+        let http = back_channel()?;
         let issuer_url =
             IssuerUrl::new(issuer.to_owned()).map_err(|e| OidcError::Config(format!("issuer URL: {e}")))?;
         let meta = CoreProviderMetadata::discover_async(issuer_url, &http)
@@ -254,6 +249,16 @@ impl Oidc {
             groups: claims.additional_claims().groups.clone(),
         })
     }
+}
+
+/// The HTTP client for the IdP's back channel: never follows redirects (SSRF hardening, crate
+/// advice), 15 s timeout. Shared with the device flow (`device_flow.rs`).
+pub(crate) fn back_channel() -> Result<openidconnect::reqwest::Client, OidcError> {
+    openidconnect::reqwest::ClientBuilder::new()
+        .redirect(openidconnect::reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(15))
+        .build()
+        .map_err(|e| OidcError::Config(e.to_string()))
 }
 
 /// Apply [`OidcPolicy`] and the linking rules in the module docs: the chorus user for an identity.

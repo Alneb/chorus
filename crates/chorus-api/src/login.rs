@@ -38,6 +38,8 @@ pub struct AuthMethods {
     /// A browser without a session should go straight to `GET /auth/oidc/login` (no chorus login
     /// page in this mode).
     pub redirect_to_idp: bool,
+    /// Device logins (pairing, the IdP device flow): see `crate::pairing`.
+    pub device_login: crate::pairing::DeviceLoginMethods,
 }
 
 /// The deployment mode and its login methods. Public: a client asks this before it has any
@@ -46,7 +48,12 @@ pub struct AuthMethods {
     responses((status = 200, body = AuthMethods)))]
 pub async fn methods(State(state): State<Arc<ApiState>>) -> axum::Json<AuthMethods> {
     let mode = state.deployment.mode();
-    axum::Json(AuthMethods { mode, methods: mode.login_methods().to_vec(), redirect_to_idp: mode.redirects_to_idp() })
+    axum::Json(AuthMethods {
+        mode,
+        methods: mode.login_methods().to_vec(),
+        redirect_to_idp: mode.redirects_to_idp(),
+        device_login: state.device_login.methods(),
+    })
 }
 
 /// A login route this mode doesn't offer: 404 with the mode named, so the client can ask
@@ -275,6 +282,21 @@ pub struct NewDeviceKey {
     pub app_password: Option<String>,
 }
 
+impl NewDeviceKey {
+    /// The body for a device just registered (every login path that issues a key uses this).
+    pub(crate) fn new(key: &chorus_auth::ServerKey, new: &chorus_auth::NewDevice) -> Self {
+        let d = &new.device;
+        Self {
+            device_id: d.id,
+            device_name: d.name.clone(),
+            kind: d.kind,
+            scopes: d.scopes.clone(),
+            api_key: new.api_key.expose().clone(),
+            app_password: d.legacy_login.then(|| app_password(key, d).expose().clone()),
+        }
+    }
+}
+
 /// Exchange a username and password for a new device API key (mode `local` only). For the TUI
 /// and apps; the key works in every mode afterwards and is revoked like any device.
 #[utoipa::path(post, path = "/api/auth/token", tag = "auth", security(()), request_body = TokenRequest,
@@ -300,13 +322,5 @@ pub async fn token(State(state): State<Arc<ApiState>>, peer: Peer, Json(req): Js
     };
     let d = &new.device;
     info!(user = %user.name, device = d.id.raw(), kind = %d.kind, "device registered with a password");
-    let body = NewDeviceKey {
-        device_id: d.id,
-        device_name: d.name.clone(),
-        kind: d.kind,
-        scopes: d.scopes.clone(),
-        api_key: new.api_key.expose().clone(),
-        app_password: d.legacy_login.then(|| app_password(&state.key, d).expose().clone()),
-    };
-    (StatusCode::CREATED, Json(body)).into_response()
+    (StatusCode::CREATED, Json(NewDeviceKey::new(&state.key, &new))).into_response()
 }

@@ -1,0 +1,244 @@
+//! The server side of the **IdP device flow** (RFC 8628 at the identity provider): a client with
+//! no browser (the TUI) runs the device grant against the IdP itself, as the public client
+//! `--oidc-device-client-id` (default `chorus-tui`), and hands chorus the **ID token** it got.
+//! chorus verifies it here, maps the person with the browser login's [`resolve_user`] policy and
+//! issues a device API key (owner decision: every login ends in a long-lived device key).
+//!
+//! What is checked, and why it differs from the browser login (`oidc.rs`):
+//! * signature against the IdP's JWKS, issuer, expiry: the same as the browser login;
+//! * audience = the **device client id**, not chorus's own client: the token was issued to the TUI;
+//! * **no nonce**: the device grant has no authorization request that could carry one (RFC 8628
+//!   §3.1 sends only `client_id` and `scope`), so there is nothing to compare. Replay is bounded
+//!   instead by the next two rules;
+//! * `iat` at most [`MAX_ID_TOKEN_AGE`] old (and not from the future beyond [`CLOCK_SKEW`]): an
+//!   ID token found later in a log or a shell history can't be turned into a key;
+//! * **one-shot**: each accepted token's hash is remembered until it could no longer pass the
+//!   age check, so the same token can't mint a second device.
+//!
+//! [`resolve_user`]: crate::oidc::resolve_user
+
+use std::collections::HashMap;
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use chrono::{DateTime, TimeDelta, Utc};
+use openidconnect::core::{
+    CoreGenderClaim, CoreJsonWebKey, CoreJweContentEncryptionAlgorithm, CoreJwsSigningAlgorithm, CoreProviderMetadata,
+};
+use openidconnect::{ClientId, IdToken, IdTokenVerifier, IssuerUrl, JsonWebKeySet, Nonce};
+
+use crate::hash_api_key;
+use crate::oidc::{GroupsClaim, Identity, OidcError, back_channel};
+
+/// The default client id of chorus's own device-flow client (registered at the IdP as public).
+pub const DEFAULT_DEVICE_CLIENT_ID: &str = "chorus-tui";
+/// An ID token older than this is refused: the exchange happens seconds after the device grant.
+pub const MAX_ID_TOKEN_AGE: Duration = Duration::from_secs(300);
+/// Tolerated clock difference between chorus and the IdP for `iat` in the future.
+pub const CLOCK_SKEW: Duration = Duration::from_secs(60);
+/// Bound on remembered (spent) tokens; each is forgotten after [`MAX_ID_TOKEN_AGE`] + skew anyway.
+const SPENT_MAX: usize = 1000;
+
+type DeviceIdToken = IdToken<GroupsClaim, CoreGenderClaim, CoreJweContentEncryptionAlgorithm, CoreJwsSigningAlgorithm>;
+
+/// Verifies ID tokens the device client brings, and remembers which were spent.
+pub struct DeviceTokens {
+    issuer: String,
+    client_id: String,
+    verifier: IdTokenVerifier<'static, CoreJsonWebKey>,
+    spent: Mutex<HashMap<[u8; 32], Instant>>,
+}
+
+impl std::fmt::Debug for DeviceTokens {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DeviceTokens")
+            .field("issuer", &self.issuer)
+            .field("client_id", &self.client_id)
+            .finish_non_exhaustive()
+    }
+}
+
+impl DeviceTokens {
+    /// From the IdP's discovery document (its JWKS is fetched once, like the browser login's).
+    pub async fn discover(issuer: &str, client_id: &str) -> Result<Self, OidcError> {
+        let http = back_channel()?;
+        let issuer_url =
+            IssuerUrl::new(issuer.to_owned()).map_err(|e| OidcError::Config(format!("issuer URL: {e}")))?;
+        let meta = CoreProviderMetadata::discover_async(issuer_url, &http)
+            .await
+            .map_err(|e| OidcError::Discovery { issuer: issuer.to_owned(), reason: e.to_string() })?;
+        Self::new(issuer, client_id, meta.jwks().clone())
+    }
+
+    /// From parts (tests use a local key set).
+    pub fn new(issuer: &str, client_id: &str, jwks: JsonWebKeySet<CoreJsonWebKey>) -> Result<Self, OidcError> {
+        let issuer_url =
+            IssuerUrl::new(issuer.to_owned()).map_err(|e| OidcError::Config(format!("issuer URL: {e}")))?;
+        let verifier = IdTokenVerifier::new_public_client(ClientId::new(client_id.to_owned()), issuer_url, jwks);
+        Ok(Self {
+            issuer: issuer.to_owned(),
+            client_id: client_id.to_owned(),
+            verifier,
+            spent: Mutex::new(HashMap::new()),
+        })
+    }
+
+    pub fn issuer(&self) -> &str {
+        &self.issuer
+    }
+
+    pub fn client_id(&self) -> &str {
+        &self.client_id
+    }
+
+    /// Verify a device-flow ID token (see the module docs) and spend it.
+    pub fn verify(&self, id_token: &str) -> Result<Identity, OidcError> {
+        self.verify_at(id_token, Utc::now(), Instant::now())
+    }
+
+    fn verify_at(&self, id_token: &str, now: DateTime<Utc>, mono: Instant) -> Result<Identity, OidcError> {
+        let max_age = TimeDelta::from_std(MAX_ID_TOKEN_AGE).unwrap_or(TimeDelta::MAX);
+        let skew = TimeDelta::from_std(CLOCK_SKEW).unwrap_or(TimeDelta::MAX);
+        let token: DeviceIdToken =
+            id_token.trim().parse().map_err(|e| OidcError::IdToken(format!("not a JWT: {e}")))?;
+        let verifier = self.verifier.clone().set_time_fn(move || now).set_issue_time_verifier_fn(move |iat| {
+            if now - iat > max_age {
+                Err(format!(
+                    "issued {}s ago; log in again (at most {}s)",
+                    (now - iat).num_seconds(),
+                    max_age.num_seconds()
+                ))
+            } else if iat - now > skew {
+                Err("issued in the future; check the clocks of chorus and the IdP".to_owned())
+            } else {
+                Ok(())
+            }
+        });
+        // No nonce: the device grant has no authorization request to bind one to (module docs).
+        let no_nonce = |_: Option<&Nonce>| Ok(());
+        let claims = token.claims(&verifier, no_nonce).map_err(|e| OidcError::IdToken(e.to_string()))?;
+        let identity = Identity {
+            issuer: self.issuer.clone(),
+            subject: claims.subject().to_string(),
+            username: claims
+                .preferred_username()
+                .map(|u| u.to_string())
+                .or_else(|| claims.name().and_then(|n| n.get(None)).map(|n| n.to_string())),
+            groups: claims.additional_claims().groups.clone(),
+        };
+        self.spend(id_token.trim(), mono)?;
+        Ok(identity)
+    }
+
+    /// Remember a verified token; refuse one seen before.
+    fn spend(&self, id_token: &str, now: Instant) -> Result<(), OidcError> {
+        let keep = MAX_ID_TOKEN_AGE + CLOCK_SKEW;
+        let mut spent = self.spent.lock().unwrap_or_else(PoisonError::into_inner);
+        spent.retain(|_, at| now.saturating_duration_since(*at) < keep);
+        let hash = hash_api_key(id_token);
+        if spent.contains_key(&hash) {
+            return Err(OidcError::IdToken("this ID token was already exchanged; log in again".into()));
+        }
+        if spent.len() >= SPENT_MAX
+            && let Some(oldest) = spent.iter().min_by_key(|(_, at)| **at).map(|(k, _)| *k)
+        {
+            // Forgetting the oldest only re-opens a token that is about to fail the age check.
+            spent.remove(&oldest);
+        }
+        spent.insert(hash, now);
+        Ok(())
+    }
+}
+
+/// A test IdP: an RSA key, its JWKS and an ID-token minter (for this crate's and chorus-api's
+/// tests; the key is a test-only key committed in `tests/data`).
+#[cfg(any(test, feature = "test-util"))]
+pub mod test_idp {
+    use openidconnect::core::CoreRsaPrivateSigningKey;
+    use openidconnect::{
+        Audience, EndUserName, EndUserUsername, IdTokenClaims, JsonWebKeyId, LocalizedClaim, PrivateSigningKey,
+        StandardClaims, SubjectIdentifier,
+    };
+
+    use super::{
+        CoreJsonWebKey, CoreJwsSigningAlgorithm, DateTime, DeviceIdToken, GroupsClaim, IdToken, IssuerUrl,
+        JsonWebKeySet, TimeDelta, Utc,
+    };
+
+    const TEST_RSA_PEM: &str = include_str!("../tests/data/test-rsa.pem");
+    pub const ISSUER: &str = "https://idp.test";
+
+    fn signing_key() -> CoreRsaPrivateSigningKey {
+        #[allow(clippy::expect_used)]
+        CoreRsaPrivateSigningKey::from_pem(TEST_RSA_PEM, Some(JsonWebKeyId::new("k1".into()))).expect("test key")
+    }
+
+    pub fn jwks() -> JsonWebKeySet<CoreJsonWebKey> {
+        JsonWebKeySet::new(vec![signing_key().as_verification_key()])
+    }
+
+    /// Mint an ID token as the test IdP would, issued at `iat` for audience `aud`. Panics only on
+    /// a broken test key (test code).
+    #[allow(clippy::expect_used, clippy::missing_panics_doc)]
+    pub fn mint(aud: &str, sub: &str, name: &str, groups: &[&str], iat: DateTime<Utc>) -> String {
+        let mut display = LocalizedClaim::new();
+        display.insert(None, EndUserName::new(name.to_owned()));
+        let claims = IdTokenClaims::new(
+            IssuerUrl::new(ISSUER.into()).expect("issuer"),
+            vec![Audience::new(aud.into())],
+            iat + TimeDelta::minutes(10),
+            iat,
+            StandardClaims::new(SubjectIdentifier::new(sub.into()))
+                .set_preferred_username(Some(EndUserUsername::new(name.into())))
+                .set_name(Some(display)),
+            GroupsClaim { groups: groups.iter().map(|g| (*g).to_owned()).collect() },
+        );
+        let token: DeviceIdToken =
+            IdToken::new(claims, &signing_key(), CoreJwsSigningAlgorithm::RsaSsaPkcs1V15Sha256, None, None)
+                .expect("signing");
+        token.to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::test_idp::{ISSUER, jwks, mint};
+    use super::*;
+
+    fn tokens() -> DeviceTokens {
+        DeviceTokens::new(ISSUER, DEFAULT_DEVICE_CLIENT_ID, jwks()).unwrap()
+    }
+
+    #[test]
+    fn a_fresh_token_for_the_device_client_is_accepted_once() {
+        let t = tokens();
+        let now = Utc::now();
+        let jwt = mint("chorus-tui", "s1", "owner", &["music"], now - TimeDelta::seconds(20));
+        let id = t.verify_at(&jwt, now, Instant::now()).unwrap();
+        assert_eq!((id.subject.as_str(), id.username.as_deref()), ("s1", Some("owner")));
+        assert_eq!((id.issuer.as_str(), id.groups.as_slice()), (ISSUER, ["music".to_owned()].as_slice()));
+        let again = t.verify_at(&jwt, now, Instant::now()).unwrap_err();
+        assert!(again.to_string().contains("already exchanged"), "{again}");
+    }
+
+    #[test]
+    fn wrong_audience_old_future_and_forged_tokens_are_refused() {
+        let t = tokens();
+        let now = Utc::now();
+        let check = |jwt: &str, want: &str| {
+            let e = t.verify_at(jwt, now, Instant::now()).unwrap_err().to_string();
+            assert!(e.contains(want), "{e} should mention {want}");
+        };
+        check(&mint("chorus", "s1", "owner", &[], now), "audience");
+        check(&mint("chorus-tui", "s1", "owner", &[], now - TimeDelta::seconds(301)), "issued");
+        check(&mint("chorus-tui", "s1", "owner", &[], now + TimeDelta::seconds(120)), "future");
+        // A valid token with one signature character changed. Not the last one: its low bits are
+        // base64 padding, so flipping A/B there can decode to the same bytes (a flaky test once).
+        let jwt = mint("chorus-tui", "s1", "owner", &[], now);
+        let at = jwt.rfind('.').unwrap() + 10;
+        let swapped = if jwt.as_bytes()[at] == b'A' { "B" } else { "A" };
+        let forged = format!("{}{swapped}{}", &jwt[..at], &jwt[at + 1..]);
+        check(&forged, "Signature");
+        check("not.a.jwt", "JWT");
+    }
+}

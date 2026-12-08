@@ -49,8 +49,13 @@ LICENSE file at the moment code is copied.
 ## Reimplemented from specifications (no code copied)
 - ListenBrainz API (`/1/submit-listens`, `validate-token`) and the Audioscrobbler protocol.
 - OpenSubsonic API and extensions (spec: Apache-2.0).
+- RFC 8628 (OAuth 2.0 device authorization grant) for native pairing. Prior art surveyed, no code copied: GitHub's device flow (code format), Jellyfin Quick Connect, plex.tv/link, TV device logins, Tailscale login links (docs/design/AUTH.md §"Device logins").
+
+## Libraries doing protocol work behind our adapters
+- [openidconnect](https://github.com/ramosbugs/openidconnect-rs) (MIT): the browser login, ID-token verification, and the TUI's IdP device grant (`chorus-client-core::login::Idp`).
 - LB Radio prompt grammar (troi is GPL-2.0-only, so its code is **not** used).
 
 _Updated in [session-001](memory/sessions/session-001-2026-12-08.md) — 2026-12-08._
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M6↔M7)._
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (auth crates and designs)._
+_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (device logins)._

@@ -52,6 +52,12 @@ fn every_route_is_described() {
         "/auth/oidc/login",
         "/auth/oidc/callback",
         "/auth/logout",
+        "/api/auth/device/start",
+        "/api/auth/device/pending",
+        "/api/auth/device/approve",
+        "/api/auth/device/deny",
+        "/api/auth/device/token",
+        "/api/auth/oidc/device-exchange",
     ] {
         assert!(paths.contains(&p), "{p} missing from {paths:?}");
     }

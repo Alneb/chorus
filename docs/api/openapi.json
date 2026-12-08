@@ -10,6 +10,346 @@
     "version": "0.0.1"
   },
   "paths": {
+    "/api/auth/device/approve": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Approve a pairing: the device's next poll receives an API key for the signed-in user.",
+        "operationId": "device_approve",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserCodeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingPairing"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "a device key, or a cross-site request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/auth/device/deny": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Deny a pairing: the device's next poll gets `access_denied`.",
+        "operationId": "device_deny",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserCodeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingPairing"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/auth/device/pending": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "What the pairing behind a user code asks for (shown before approving).",
+        "operationId": "device_pending",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserCodeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingPairing"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "a device key, or a cross-site request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such pending code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "already decided",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too many wrong codes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/auth/device/start": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Start a pairing (RFC 8628 §3.1–3.2). No credentials; rate-limited per peer address.",
+        "operationId": "device_start",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceStarted"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too many pairings from this address; wait a minute",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
+    "/api/auth/device/token": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Poll a pairing (RFC 8628 §3.4–3.5). Approved: the device is created and its key returned, once.",
+        "operationId": "device_token",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewDeviceKey"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "RFC 8628: authorization_pending, slow_down, access_denied, expired_token, invalid_grant",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceTokenRefusal"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
     "/api/auth/methods": {
       "get": {
         "tags": [
@@ -23,6 +363,78 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AuthMethods"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
+    "/api/auth/oidc/device-exchange": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Trade an ID token from the IdP device flow for a device key. Audience = the device client id\n(`--oidc-device-client-id`); no nonce (the device grant has none); at most 5 minutes old; each\ntoken works once. The user is mapped like a browser login (allowed group, linking, admin group).",
+        "operationId": "oidc_device_exchange",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceExchange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewDeviceKey"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "the ID token is invalid, too old or already used",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "this identity may not use chorus",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no IdP device flow configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -1226,9 +1638,14 @@
         "required": [
           "mode",
           "methods",
-          "redirect_to_idp"
+          "redirect_to_idp",
+          "device_login"
         ],
         "properties": {
+          "device_login": {
+            "$ref": "#/components/schemas/DeviceLoginMethods",
+            "description": "Device logins (pairing, the IdP device flow): see `crate::pairing`."
+          },
           "methods": {
             "type": "array",
             "items": {
@@ -1755,6 +2172,37 @@
         ],
         "description": "Server → client."
       },
+      "DeviceExchange": {
+        "type": "object",
+        "required": [
+          "id_token",
+          "device_name",
+          "kind"
+        ],
+        "properties": {
+          "device_name": {
+            "type": "string"
+          },
+          "id_token": {
+            "type": "string",
+            "description": "The ID token the IdP issued to the device client."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DeviceKind"
+          }
+        }
+      },
+      "DeviceGrantError": {
+        "type": "string",
+        "description": "RFC 8628 §3.5 error codes (plus RFC 6749's `invalid_grant` for an unknown device code).",
+        "enum": [
+          "authorization_pending",
+          "slow_down",
+          "access_denied",
+          "expired_token",
+          "invalid_grant"
+        ]
+      },
       "DeviceId": {
         "type": "integer",
         "format": "int64",
@@ -1768,6 +2216,123 @@
           "scrobbler",
           "capture"
         ]
+      },
+      "DeviceLoginMethods": {
+        "type": "object",
+        "description": "Which device logins this server offers.",
+        "required": [
+          "pairing"
+        ],
+        "properties": {
+          "idp_device": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IdpDeviceInfo",
+                "description": "The IdP device flow, when an IdP is configured."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pairing": {
+            "type": "boolean",
+            "description": "Native pairing (`/api/auth/device/*`): always on."
+          }
+        }
+      },
+      "DeviceStart": {
+        "type": "object",
+        "required": [
+          "device_name",
+          "kind"
+        ],
+        "properties": {
+          "device_name": {
+            "type": "string",
+            "description": "A name the person approving will recognise (\"chorus TUI on laptop\")."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DeviceKind"
+          }
+        }
+      },
+      "DeviceStarted": {
+        "type": "object",
+        "description": "RFC 8628 §3.2's device authorization response.",
+        "required": [
+          "device_code",
+          "user_code",
+          "verification_uri",
+          "verification_uri_complete",
+          "expires_in",
+          "interval"
+        ],
+        "properties": {
+          "device_code": {
+            "type": "string",
+            "description": "The secret to poll with. Keep it; never show it."
+          },
+          "expires_in": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds until the request expires.",
+            "minimum": 0
+          },
+          "interval": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds to wait between polls.",
+            "minimum": 0
+          },
+          "user_code": {
+            "type": "string",
+            "description": "What the person types on the approval page, `XXXX-XXXX`."
+          },
+          "verification_uri": {
+            "type": "string"
+          },
+          "verification_uri_complete": {
+            "type": "string",
+            "description": "The approval page with the code filled in (for a QR code or a click)."
+          }
+        }
+      },
+      "DeviceTokenRefusal": {
+        "type": "object",
+        "description": "400 from the token endpoint, in RFC 8628's shape.",
+        "required": [
+          "error",
+          "error_description"
+        ],
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/DeviceGrantError"
+          },
+          "error_description": {
+            "type": "string"
+          },
+          "interval": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "With `slow_down`: the interval (seconds) to keep from now on.",
+            "minimum": 0
+          }
+        }
+      },
+      "DeviceTokenRequest": {
+        "type": "object",
+        "required": [
+          "device_code"
+        ],
+        "properties": {
+          "device_code": {
+            "type": "string"
+          }
+        }
       },
       "Edit": {
         "type": "object",
@@ -1899,6 +2464,28 @@
           }
         ],
         "description": "The server moving playback between endpoints (see [`Command`])."
+      },
+      "IdpDeviceInfo": {
+        "type": "object",
+        "description": "Where and as whom to run the device grant at the IdP.",
+        "required": [
+          "issuer",
+          "client_id",
+          "scopes"
+        ],
+        "properties": {
+          "client_id": {
+            "type": "string",
+            "description": "The public client to run the device grant as."
+          },
+          "issuer": {
+            "type": "string",
+            "description": "Discover the IdP at `<issuer>/.well-known/openid-configuration`."
+          },
+          "scopes": {
+            "type": "string"
+          }
+        }
       },
       "ListenId": {
         "type": "integer",
@@ -2121,6 +2708,46 @@
             "type": "string"
           },
           "username": {
+            "type": "string"
+          }
+        }
+      },
+      "PendingPairing": {
+        "type": "object",
+        "description": "A pairing waiting for a decision.",
+        "required": [
+          "user_code",
+          "device_name",
+          "kind",
+          "age",
+          "expires_in"
+        ],
+        "properties": {
+          "age": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds since the device asked.",
+            "minimum": 0
+          },
+          "device_name": {
+            "type": "string"
+          },
+          "expires_in": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DeviceKind"
+          },
+          "requested_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The address the device asked from (the proxy's, behind a reverse proxy). Check it is yours."
+          },
+          "user_code": {
             "type": "string"
           }
         }
@@ -2838,6 +3465,17 @@
         "format": "int64",
         "description": "A wall-clock instant: milliseconds since the Unix epoch, UTC."
       },
+      "UserCodeBody": {
+        "type": "object",
+        "required": [
+          "user_code"
+        ],
+        "properties": {
+          "user_code": {
+            "type": "string"
+          }
+        }
+      },
       "UserId": {
         "type": "integer",
         "format": "int64",
@@ -2871,7 +3509,7 @@
   "tags": [
     {
       "name": "auth",
-      "description": "Who is calling; browser login"
+      "description": "Who is calling; browser login; device pairing and the IdP device flow"
     },
     {
       "name": "library",

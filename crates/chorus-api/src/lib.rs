@@ -14,6 +14,7 @@ pub mod library;
 pub mod login;
 pub mod mode;
 pub mod openapi;
+pub mod pairing;
 pub mod queue;
 pub mod sync;
 
@@ -67,6 +68,8 @@ pub struct ApiState {
     pub public_origin: String,
     /// Bumped on every logout, so open event sockets re-check their credentials at once.
     pub logouts: tokio::sync::watch::Sender<u64>,
+    /// Device logins: native pairing and the IdP device flow (see [`pairing`]).
+    pub device_login: pairing::DeviceLogin,
 }
 
 /// The origin (`scheme://host[:port]`, lowercase) of an `http(s)` URL; `None` if it isn't one.
@@ -99,6 +102,12 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(login::token))
         .routes(routes!(login::logout))
         .routes(routes!(me))
+        .routes(routes!(pairing::device_start))
+        .routes(routes!(pairing::device_pending))
+        .routes(routes!(pairing::device_approve))
+        .routes(routes!(pairing::device_deny))
+        .routes(routes!(pairing::device_token))
+        .routes(routes!(pairing::oidc_device_exchange))
         .routes(routes!(library::artists))
         .routes(routes!(library::artist))
         .routes(routes!(library::albums))

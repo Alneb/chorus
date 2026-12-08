@@ -37,6 +37,7 @@ pub fn state(store: Store, dir: &std::path::Path, deployment: Deployment, secure
         secure_cookies,
         public_origin: "http://127.0.0.1:4533".into(),
         logouts: tokio::sync::watch::Sender::new(0),
+        device_login: chorus_api::pairing::DeviceLogin::new(None, None),
     }
 }
 
