@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 22:26:15 CET
+Last regenerated: 2026-12-08 22:35:30 CET
 
 ## Summary
 
-- Commits: 100
+- Commits: 102
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-08 22:26:15 CET
 ## Graph
 
 ```
-* 667f891 2026-12-08 alneb  (HEAD -> main) store+auth: sink accounts (migration 0003) with credentials sealed under the server key; claim only enabled sinks; outbox wake, now-playing forwarding seam, relink sweep; Last.fm poll_session
+* 93f5c51 2026-12-08 alneb  (HEAD -> main) server: forward listens to each user's ListenBrainz/Last.fm account (AccountSink over the core's ScrobbleSink), outbox and now-playing tasks, chorusd sink and import commands, relink after scans
+* 5ed0ac1 2026-12-08 alneb  docs: update HISTORY.md
+* 667f891 2026-12-08 alneb  store+auth: sink accounts (migration 0003) with credentials sealed under the server key; claim only enabled sinks; outbox wake, now-playing forwarding seam, relink sweep; Last.fm poll_session
 * 23ac23d 2026-12-08 alneb  docs: update HISTORY.md
 * a48ccf4 2026-12-08 alneb  docs: session 004 (M2 merge, wiring agent)
 *   3a4f5bd 2026-12-08 alneb  merge: auth follow-ups (forwarded-for from trusted proxies, OIDC return_to), LB/Last.fm sinks, history importers
@@ -118,6 +120,34 @@ Last regenerated: 2026-12-08 22:26:15 CET
 ```
 
 ## Commits with stats
+
+### 93f5c51 — server: forward listens to each user's ListenBrainz/Last.fm account (AccountSink over the core's ScrobbleSink), outbox and now-playing tasks, chorusd sink and import commands, relink after scans
+
+- Author: alneb
+- Date: 2026-12-08
+
+ ...943824f4aeb6d1b88b64417a59b71f054e53588f86.json |  26 ++
+ Cargo.lock                                         |   4 +
+ crates/chorus-domain/src/listen.rs                 |  33 ++
+ crates/chorus-server/Cargo.toml                    |  11 +
+ crates/chorus-server/src/import.rs                 | 194 +++++++++++
+ crates/chorus-server/src/lib.rs                    |  35 ++
+ crates/chorus-server/src/main.rs                   | 125 +++++--
+ crates/chorus-server/src/sink_cmd.rs               | 243 ++++++++++++++
+ crates/chorus-server/src/sinks.rs                  | 366 +++++++++++++++++++++
+ crates/chorus-server/tests/import.rs               |  77 +++++
+ crates/chorus-server/tests/sinks.rs                | 234 +++++++++++++
+ crates/chorus-store/src/scrobble.rs                |  11 +
+ docs/memory/sessions/session-004-2026-12-08.md     |   1 +
+ 13 files changed, 1331 insertions(+), 29 deletions(-)
+
+### 5ed0ac1 — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 51 ++++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 48 insertions(+), 3 deletions(-)
 
 ### 667f891 — store+auth: sink accounts (migration 0003) with credentials sealed under the server key; claim only enabled sinks; outbox wake, now-playing forwarding seam, relink sweep; Last.fm poll_session
 
