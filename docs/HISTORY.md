@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 21:44:47 CET
+Last regenerated: 2026-12-08 21:59:39 CET
 
 ## Summary
 
-- Commits: 86
+- Commits: 89
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,12 +13,17 @@ Last regenerated: 2026-12-08 21:44:47 CET
 ## Graph
 
 ```
-* fa5ef4d 2026-12-08 alneb  (HEAD -> main) services: scrobble use cases (submit, library_listen, play_events with split listens, now playing), resolver v1 (MBID, ISRC, normalised text; MusicBrainz seam), outbox worker over a ScrobbleSink trait; dedup also by artist+title and by pre-resolved links; store test-util fixtures
+* bc0cb4c 2026-12-08 alneb  (HEAD -> main) ingress: ListenBrainz /1/ (submit-listens, validate-token, user listens + playing-now) and Last.fm 2.0 (getMobileSession, track.scrobble, updateNowPlaying) in chorus-lb, mounted by chorusd; Subsonic scrobble records listens and now playing; POST /api/plays + GET /api/listens (OpenAPI blessed, TS regenerated); device_for_api_key shared; SCROBBLES.md ingress, setup, failure modes, open questions
+| * d7999ef 2026-12-08 alneb  (worktree-agent-a9b91d2974e2ae67c) test: oidc-e2e.sh checks return_to against Dex (login from /pair lands back on /pair?code=…); PASS
+| * 4630801 2026-12-08 alneb  providers: ListenBrainz and Last.fm scrobble sinks, streaming history importers
+| * b9bbb85 2026-12-08 alneb  auth: client address behind trusted proxies (--forwarded-for-from) and OIDC return_to
+|/  
+* 1cf2ce5 2026-12-08 alneb  docs: session 004 log (M2 checkpoint 3)
+* b8d43dc 2026-12-08 alneb  docs: update HISTORY.md
+* fa5ef4d 2026-12-08 alneb  services: scrobble use cases (submit, library_listen, play_events with split listens, now playing), resolver v1 (MBID, ISRC, normalised text; MusicBrainz seam), outbox worker over a ScrobbleSink trait; dedup also by artist+title and by pre-resolved links; store test-util fixtures
 * 10fbf62 2026-12-08 alneb  docs: session 004 log (M2 checkpoints 1-2)
 * f2df449 2026-12-08 alneb  docs: update HISTORY.md
 * 5e808a0 2026-12-08 alneb  store: migration 0002_scrobbles (play, play_event, listen, listen_link, scrobble_sink, outbox, sink_ack); play events judged in the write tx, listens deduped by same_listen, per-key links with change log, outbox claim/settle/release with acks
-| * 07b94b8 2026-12-08 alneb  (worktree-agent-a9b91d2974e2ae67c) auth: client address behind trusted proxies (--forwarded-for-from) and OIDC return_to
-|/  
 * 8b9449d 2026-12-08 alneb  docs: update HISTORY.md
 * 638deaa 2026-12-08 alneb  domain: M2 scrobble model: PlayEvent/PlayId/EventSeq, judge (heard-time rule + Maloja split), ListenText/ListenOrigin/NewListen, same_listen dedup, LinkMethod/Link, outbox Delivery state machine; property tests; SCROBBLES.md prior art + model
 * e00d5d9 2026-12-08 alneb  docs: update HISTORY.md
@@ -104,6 +109,54 @@ Last regenerated: 2026-12-08 21:44:47 CET
 ```
 
 ## Commits with stats
+
+### bc0cb4c — ingress: ListenBrainz /1/ (submit-listens, validate-token, user listens + playing-now) and Last.fm 2.0 (getMobileSession, track.scrobble, updateNowPlaying) in chorus-lb, mounted by chorusd; Subsonic scrobble records listens and now playing; POST /api/plays + GET /api/listens (OpenAPI blessed, TS regenerated); device_for_api_key shared; SCROBBLES.md ingress, setup, failure modes, open questions
+
+- Author: alneb
+- Date: 2026-12-08
+
+ Cargo.lock                             |  16 ++
+ Cargo.toml                             |   1 +
+ crates/chorus-api/Cargo.toml           |   1 +
+ crates/chorus-api/src/lib.rs           |  13 +-
+ crates/chorus-api/src/openapi.rs       |   1 +
+ crates/chorus-api/src/plays.rs         | 184 +++++++++++++
+ crates/chorus-api/tests/common/mod.rs  |   1 +
+ crates/chorus-api/tests/connect.rs     |   1 +
+ crates/chorus-api/tests/library.rs     |   1 +
+ crates/chorus-api/tests/plays.rs       |  80 ++++++
+ crates/chorus-api/tests/sync.rs        |   1 +
+ crates/chorus-auth/src/lib.rs          |  11 +
+ crates/chorus-domain/src/openapi.rs    |   1 +
+ crates/chorus-lb/Cargo.toml            |  16 ++
+ crates/chorus-lb/src/audioscrobbler.rs | 392 ++++++++++++++++++++++++++++
+ crates/chorus-lb/src/lib.rs            |  78 +++++-
+ crates/chorus-lb/src/listenbrainz.rs   | 453 +++++++++++++++++++++++++++++++++
+ crates/chorus-lb/tests/http.rs         | 253 ++++++++++++++++++
+ crates/chorus-server/Cargo.toml        |   1 +
+ crates/chorus-server/src/main.rs       |  12 +-
+ crates/chorus-subsonic/src/lib.rs      |  83 +++++-
+ crates/chorus-subsonic/tests/http.rs   |  39 ++-
+ docs/api/openapi.json                  | 417 ++++++++++++++++++++++++++++++
+ docs/design/SCROBBLES.md               |  75 +++++-
+ web/src/lib/api/schema.ts              | 208 +++++++++++++++
+ 25 files changed, 2312 insertions(+), 27 deletions(-)
+
+### 1cf2ce5 — docs: session 004 log (M2 checkpoint 3)
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/memory/sessions/session-004-2026-12-08.md | 1 +
+ 1 file changed, 1 insertion(+)
+
+### b8d43dc — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 45 +++++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 41 insertions(+), 4 deletions(-)
 
 ### fa5ef4d — services: scrobble use cases (submit, library_listen, play_events with split listens, now playing), resolver v1 (MBID, ISRC, normalised text; MusicBrainz seam), outbox worker over a ScrobbleSink trait; dedup also by artist+title and by pre-resolved links; store test-util fixtures
 
