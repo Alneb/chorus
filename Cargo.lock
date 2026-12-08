@@ -511,6 +511,7 @@ dependencies = [
  "chorus-store",
  "chorus-subsonic",
  "clap",
+ "lofty",
  "reqwest",
  "rpassword",
  "serde_json",

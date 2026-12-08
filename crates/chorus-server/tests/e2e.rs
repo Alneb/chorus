@@ -11,6 +11,10 @@
 //!    are held without any request (Last.fm keeps getting them);
 //! 5. `import` of a history file twice → the same count both times, nothing forwarded;
 //! 6. SIGTERM → the server and its delivery task stop cleanly.
+//!
+//! A second scenario covers likes and deletes against a scanned library (one tagged WAV): a
+//! Subsonic star reaches ListenBrainz feedback and Last.fm love exactly once, unstar removes
+//! both, and a deleted listen becomes one LB `delete-listen` while Last.fm is left untouched.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 #[path = "../../chorus-providers/tests/mock/mod.rs"]
@@ -20,7 +24,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU16, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU16, AtomicU64, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use axum::http::StatusCode;
@@ -294,4 +298,144 @@ async fn listens_flow_out_to_both_services_and_survive_outages_and_revocation() 
     for secret in [LB_TOKEN, "test-session-key", "test-shared-secret"] {
         assert!(!log.contains(secret), "{secret} in the log");
     }
+}
+
+/// A one-second silent WAV with ID3 tags (title, artist, album, recording MBID): a real file the
+/// scanner indexes, written without ffmpeg.
+fn tagged_wav(path: &Path, title: &str, mbid: &str) {
+    use lofty::config::WriteOptions;
+    use lofty::file::TaggedFileExt;
+    use lofty::tag::{Accessor, ItemKey, Tag, TagExt, TagType};
+    let (rate, samples) = (8_000_u32, 8_000_u32);
+    let data = samples * 2;
+    let mut wav = Vec::with_capacity(44 + data as usize);
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&(36 + data).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt ");
+    wav.extend_from_slice(&16_u32.to_le_bytes());
+    wav.extend_from_slice(&1_u16.to_le_bytes()); // PCM
+    wav.extend_from_slice(&1_u16.to_le_bytes()); // mono
+    wav.extend_from_slice(&rate.to_le_bytes());
+    wav.extend_from_slice(&(rate * 2).to_le_bytes());
+    wav.extend_from_slice(&2_u16.to_le_bytes());
+    wav.extend_from_slice(&16_u16.to_le_bytes());
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&data.to_le_bytes());
+    wav.resize(44 + data as usize, 0);
+    std::fs::write(path, wav).unwrap();
+    let mut tag = Tag::new(TagType::Id3v2);
+    tag.set_title(title.to_owned());
+    tag.set_artist("Caribou".to_owned());
+    tag.set_album("Swim".to_owned());
+    assert!(tag.insert_text(ItemKey::MusicBrainzRecordingId, mbid.to_owned()));
+    tag.save_to_path(path, WriteOptions::default()).unwrap();
+    let back = lofty::read_from_path(path).unwrap();
+    assert_eq!(back.primary_tag().or(back.first_tag()).and_then(Accessor::title).as_deref(), Some(title));
+}
+
+fn lb_feedback(m: &Mock, score: i64) -> Vec<serde_json::Value> {
+    m.seen()
+        .iter()
+        .filter(|s| s.path == "/1/feedback/recording-feedback")
+        .map(Seen::json)
+        .filter(|v| v["score"] == score)
+        .collect()
+}
+
+fn lb_likes_answer(s: &Seen, listened_at: &AtomicU64) -> mock::Reply {
+    match s.path.as_str() {
+        "/1/validate-token" => {
+            ok(r#"{"code":200,"message":"Token valid.","valid":true,"user_name":"synthetic-lb-user"}"#)
+        }
+        // The read-back a delete starts with: the listen as LB would list it, with its MSID.
+        "/1/user/synthetic-lb-user/listens" => ok(&json!({"payload": {"count": 1, "user_id": "synthetic-lb-user", "listens": [
+            {"listened_at": listened_at.load(Ordering::SeqCst), "recording_msid": "11111111-2222-3333-4444-555555555555",
+             "track_metadata": {"artist_name": "Burial", "track_name": "Archangel"}}]}})
+        .to_string()),
+        _ => ok(r#"{"status":"ok"}"#),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn likes_and_deletes_reach_the_services_once() {
+    const MBID: &str = "4c6a6a3e-61c9-4f7a-8dd4-07c7f0bd2c4e";
+    let listened_at = Arc::new(AtomicU64::new(0));
+    let at = listened_at.clone();
+    let lb = Mock::start(move |s| lb_likes_answer(s, &at)).await;
+    let polls = Arc::new(AtomicUsize::new(0));
+    let lfm = Mock::start(move |s| lfm_answer(&polls, s)).await;
+    let env = Env { dir: tempfile::tempdir().unwrap(), lb, lfm };
+    std::fs::write(env.dir.path().join("lastfm.secret"), "test-shared-secret\n").unwrap();
+    let library = env.dir.path().join("library");
+    std::fs::create_dir_all(library.join("Caribou/Swim")).unwrap();
+    tagged_wav(&library.join("Caribou/Swim/01 Odessa.wav"), "Odessa", MBID);
+
+    env.run(&["user", "add", "owner", "--admin"]);
+    let key_of = |out: &str| out.split_whitespace().find(|w| w.starts_with("chk_")).expect("an API key").to_owned();
+    let pano = key_of(&env.run(&["device", "add", "--user", "owner", "--name", "pano", "--kind", "scrobbler"]));
+    let app = key_of(&env.run(&["device", "add", "--user", "owner", "--name", "symfonium", "--kind", "subsonic_app"]));
+    env.run_stdin(&["sink", "lb", "set", "owner", "--token-stdin"], &format!("{LB_TOKEN}\n"));
+    env.run(&["sink", "lastfm", "link", "owner", "--poll-secs", "1", "--timeout-secs", "30"]);
+    let scanned = env.run(&["scan", "--root", library.to_str().unwrap()]);
+    assert!(scanned.contains('1'), "{scanned}");
+
+    let (mut server, base) = env.serve(&library).await;
+    let http = reqwest::Client::new();
+    let rest = |method: &str, q: &str| format!("{base}/rest/{method}?apiKey={app}&f=json&v=1.16.1&c=e2e{q}");
+    let songs: serde_json::Value = http.get(rest("search3", "&query=")).send().await.unwrap().json().await.unwrap();
+    let song = songs["subsonic-response"]["searchResult3"]["song"][0].clone();
+    assert_eq!(song["title"], "Odessa", "{songs}");
+    let id = song["id"].as_str().unwrap().to_owned();
+
+    // 1. Star in a Subsonic app: one LB feedback (by MBID, score 1) and one Last.fm love.
+    let r: serde_json::Value = http.get(rest("star", &format!("&id={id}"))).send().await.unwrap().json().await.unwrap();
+    assert_eq!(r["subsonic-response"]["status"], "ok", "{r}");
+    until("love at both", 20, || {
+        lb_feedback(&env.lb, 1).len() == 1 && lfm_calls(&env.lfm, "track.love", "Odessa") == 1
+    })
+    .await;
+    assert_eq!(lb_feedback(&env.lb, 1)[0]["recording_mbid"], MBID);
+    let r: serde_json::Value = http.get(rest("getStarred2", "")).send().await.unwrap().json().await.unwrap();
+    assert_eq!(r["subsonic-response"]["starred2"]["song"][0]["id"], json!(id), "{r}");
+    // Starring again changes nothing and sends nothing.
+    http.get(rest("star", &format!("&id={id}"))).send().await.unwrap();
+    tokio::time::sleep(Duration::from_millis(2_500)).await;
+    assert_eq!(lb_feedback(&env.lb, 1).len(), 1, "never twice");
+    assert_eq!(lfm_calls(&env.lfm, "track.love", "Odessa"), 1, "never twice");
+
+    // 2. Unstar: the feedback is removed (score 0) and the love undone, once each.
+    http.get(rest("unstar", &format!("&id={id}"))).send().await.unwrap();
+    until("unlove at both", 20, || {
+        lb_feedback(&env.lb, 0).len() == 1 && lfm_calls(&env.lfm, "track.unlove", "Odessa") == 1
+    })
+    .await;
+
+    // 3. A listen both services acknowledged, then deleted: LB delete-listen once, Last.fm untouched.
+    let now_s = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    listened_at.store(now_s - 300, Ordering::SeqCst);
+    submit(&http, &base, &pano, "single", "Archangel", 300).await;
+    until("acknowledged by both", 20, || {
+        let list = env.sink_list();
+        list.lines().filter(|l| l.contains("sent 1 pending 0")).count() == 2
+    })
+    .await;
+    let listens: serde_json::Value =
+        http.get(format!("{base}/api/listens")).bearer_auth(&pano).send().await.unwrap().json().await.unwrap();
+    let listen = listens.as_array().unwrap().iter().find(|l| l["title"] == "Archangel").unwrap().clone();
+    let lfm_before = env.lfm.seen().len();
+    let answer = http.delete(format!("{base}/api/listens/{}", listen["id"])).bearer_auth(&pano).send().await.unwrap();
+    assert_eq!(answer.status(), 200);
+    let body: serde_json::Value = answer.json().await.unwrap();
+    assert_eq!((body["deleting_at"].clone(), body["kept_at"].clone()), (json!(["listenbrainz"]), json!(["lastfm"])));
+    let deletes = || env.lb.seen().into_iter().filter(|s| s.path == "/1/delete-listen").collect::<Vec<_>>();
+    until("delete-listen at LB", 20, || deletes().len() == 1).await;
+    let d = deletes()[0].json();
+    assert_eq!(d, json!({"listened_at": now_s - 300, "recording_msid": "11111111-2222-3333-4444-555555555555"}));
+    tokio::time::sleep(Duration::from_millis(2_500)).await;
+    assert_eq!(deletes().len(), 1, "never twice");
+    assert_eq!(env.lfm.seen().len(), lfm_before, "Last.fm has no delete: untouched");
+
+    let pid = server.id().to_string();
+    assert!(Command::new("kill").args(["-TERM", &pid]).status().unwrap().success());
+    assert!(server.wait().unwrap().success());
 }
