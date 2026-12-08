@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 14:06:22 CET
+Last regenerated: 2026-12-08 14:16:45 CET
 
 ## Summary
 
-- Commits: 27
+- Commits: 29
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-08 14:06:22 CET
 ## Graph
 
 ```
-* 5f93c51 2026-12-08 alneb  (HEAD -> main) M1: sync — /api/sync cursors over the change log, /api/events WebSocket push
+* 6600e53 2026-12-08 alneb  (HEAD -> main) M1: Chorus Connect — versioned per-user queue (REST, 409 on stale) and live hub on the events socket
+* 17e9494 2026-12-08 alneb  docs: HISTORY.md
+* 5f93c51 2026-12-08 alneb  M1: sync — /api/sync cursors over the change log, /api/events WebSocket push
 * 2315fc4 2026-12-08 alneb  docs: HISTORY.md
 * 3cd28e2 2026-12-08 alneb  M1: native library API with signed stream/cover URLs; shared playback; cold start fixed
 * bd9cf88 2026-12-08 alneb  docs: HISTORY.md
@@ -43,6 +45,49 @@ Last regenerated: 2026-12-08 14:06:22 CET
 ```
 
 ## Commits with stats
+
+### 6600e53 — M1: Chorus Connect — versioned per-user queue (REST, 409 on stale) and live hub on the events socket
+
+- Author: alneb
+- Date: 2026-12-08
+
+ ...b04c4f2e715c76b40dabbef31db169b072c6bfedb8.json |  38 ++
+ ...2cdbe548fb9fb3d924f6d5cc0030446e5a3f8fa6d0.json |  12 +
+ ...b7c3262c377110680d34270c2177057faa2ac08cd2.json |  26 ++
+ ...49ce409dbfc086bb0fe15fe62695a44ef9024796d7.json |  26 ++
+ ...f59a92239c8cddc6e84594794c328da5498900fc4b.json |  12 +
+ Cargo.lock                                         |   2 +
+ crates/chorus-api/Cargo.toml                       |   2 +-
+ crates/chorus-api/src/lib.rs                       |   4 +
+ crates/chorus-api/src/queue.rs                     | 104 +++++
+ crates/chorus-api/src/sync.rs                      |  81 +++-
+ crates/chorus-api/tests/auth.rs                    |   1 +
+ crates/chorus-api/tests/connect.rs                 | 217 ++++++++++
+ crates/chorus-api/tests/library.rs                 |   1 +
+ crates/chorus-api/tests/sync.rs                    |  11 +-
+ crates/chorus-domain/src/lib.rs                    |   2 +
+ crates/chorus-domain/src/queue.rs                  | 341 +++++++++++++++
+ crates/chorus-server/src/main.rs                   |   1 +
+ crates/chorus-services/Cargo.toml                  |   2 +
+ crates/chorus-services/src/connect.rs              | 467 +++++++++++++++++++++
+ crates/chorus-services/src/lib.rs                  |   1 +
+ crates/chorus-store/migrations/0005_queue.sql      |  14 +
+ crates/chorus-store/src/lib.rs                     |  38 +-
+ crates/chorus-store/src/library.rs                 |  33 +-
+ crates/chorus-store/src/queue.rs                   | 208 +++++++++
+ docs/INDEX.md                                      |   1 +
+ docs/design/CONNECT.md                             | 127 ++++++
+ docs/memory/decisions_owner.md                     |   6 +
+ docs/memory/sessions/session-001-2026-12-08.md     |   9 +-
+ 28 files changed, 1742 insertions(+), 45 deletions(-)
+
+### 17e9494 — docs: HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 38 +++++++++++++++++++++++++++++++++++---
+ 1 file changed, 35 insertions(+), 3 deletions(-)
 
 ### 5f93c51 — M1: sync — /api/sync cursors over the change log, /api/events WebSocket push
 
