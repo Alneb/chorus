@@ -8,7 +8,7 @@ PLAN §3.5 promises these budgets at **100k tracks**:
 | p99 API latency on the LAN | < 30 ms |
 | First audio byte, direct file | < 150 ms |
 | First audio byte, transcoded | < 400 ms |
-| Memory (measured as peak PSS; see "RSS vs PSS") | < 200 MiB |
+| Memory (measured as peak PSS; see "RSS vs PSS") | < 256 MiB (was 200; raised by the owner on 2026-12-08 for the search index) |
 
 (Search has its own target in §3.5: under 10 ms at 100k tracks.)
 
@@ -227,6 +227,41 @@ tracks). About 0.7 s of that is reading the library; the rest is building the in
 - **Memory.** Peak PSS rose from 111 to 190 MiB (anonymous 42 → 100 MiB). During a rebuild the
   raw rows, the documents and the new index all exist at once, next to the live index. This is
   the closest budget now.
+
+### Packed reads (same session)
+
+- **Change:** the large tables are read as one JSON row each (`json_group_array`) and parsed with
+  serde_json. No new dependency, no `unsafe`.
+- **Result:** fetching drops from ~550 ms to ~110 ms, plus ~30 ms of parsing.
+- **Pitfall found:** an `ORDER BY` *inside* the aggregate makes SQLite sort the whole table
+  (0.81 s for `recording_alias`, against 0.03 s unordered). Ordering moved to Rust.
+- **What's left in a build:**
+
+  | stage | time |
+  |---|---:|
+  | Rust grouping and document assembly | ~200 ms |
+  | index build | ~120 ms |
+  | `library_generation` and connection start | ~50 ms |
+
+- **Perf run:**
+
+  | measure | result |
+  |---|---:|
+  | cold start | 52 ms |
+  | search p50 / p95 | 5.4 / 12.4 ms |
+  | first searches after start-up wait | ~0.58 s (was ~0.87 s) |
+  | p99 of all requests | 13.3 ms |
+  | peak PSS | 220 MiB (anonymous 126 MiB) |
+
+- **Memory: the owner accepted more RAM for speed** ("a bit more of ram is a worthy sacrifice for
+  speed, I don't want to overcomplicate this"). The budget is now 256 MiB PSS.
+  - Why it's higher: during a rebuild the parsed rows, the grouped names, the documents and the
+    new index all coexist next to the live index.
+  - About 30 MiB of the peak is glibc's per-thread arenas keeping freed memory.
+    `MALLOC_ARENA_MAX=2` cut the peak to 185 MiB but doubled p50 latency (2.4 → 5.0 ms), so it
+    was rejected.
+  - If memory matters later: move strings into documents instead of cloning them, share album
+    and credit names between documents, or switch allocator (a new dependency).
 
 ## Build profile (2026-12-08)
 

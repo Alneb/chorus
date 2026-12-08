@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT json_group_array(json_array(t.id, t.release_id, t.recording_id, rec.created_at)) AS \"j!: String\"\n                   FROM track t JOIN recording rec ON rec.id = t.recording_id",
+  "describe": {
+    "columns": [
+      {
+        "name": "j!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "9211e605ff7261090665a34d189cd02233f9485c3bb80308c2019d79d7212f86"
+}

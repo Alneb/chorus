@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT json_group_array(json_array(release_id, text, is_primary)) AS \"j!: String\"\n                   FROM release_alias",
+  "describe": {
+    "columns": [
+      {
+        "name": "j!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "c3d7716d9fc38207c0f3dbf730ef7b926407fd35793bf100866b35a2c871ffaa"
+}

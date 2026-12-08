@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT json_group_array(json_array(artist_id, text, is_primary)) AS \"j!: String\"\n                   FROM artist_alias",
+  "describe": {
+    "columns": [
+      {
+        "name": "j!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "7f689ba6a108901f9d19563f8f1f0c3184871e72f40d12425e338933fff3adaa"
+}

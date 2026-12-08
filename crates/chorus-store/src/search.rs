@@ -1,9 +1,12 @@
 //! The documents the search index is built from (chorus-search), read in one pass.
 //!
-//! **Flat reads, joined in Rust.** Each table is read once, whole, in its primary-key order (a
-//! straight B-tree walk), and grouped by owner here. The first version used four correlated
-//! `group_concat` subqueries per track: 805 ms at 100k tracks, against about a quarter of that
-//! for flat reads (docs/design/PERF.md § "In-memory search").
+//! **Whole tables, packed into one row.** Each large table is read once, whole, as a single
+//! JSON array (`json_group_array(json_array(…))`), parsed with serde_json and grouped
+//! by owner here. Why: sqlx costs about 1.8 µs per *row* (each value is copied with
+//! `sqlite3_value_dup`, boxed, and sent over a channel from the connection's worker thread), so
+//! 400k rows cost about 0.6 s, while SQLite builds the same data as one 3 MB row in about 25 ms.
+//! The SQL is still checked against the schema at compile time; the tuple shapes are checked by
+//! serde at run time and by the store tests. Measurements: docs/design/PERF.md § "In-memory search".
 //!
 //! Importance signals are computed here too (meanings: chorus-search `Signals`): `library_depth`
 //! (recordings crediting the first artist) and `footprint` (releases per recording, tracks per
@@ -13,13 +16,16 @@ use std::collections::HashMap;
 
 use chorus_search::{Doc, Field, Library, Signals};
 
-use crate::{Result, Store};
+use crate::{Result, Store, StoreError};
 
-/// Names of one owner, primary first (the order the tables give within an owner is by text).
+/// A packed alias row: (owner, text, is_primary).
+type NameRow = (i64, String, u8);
+
+/// Names of one owner, primary first.
 type Names = HashMap<i64, Vec<String>>;
 
-/// Group `(owner, text, is_primary)` rows, rows of one owner adjacent, into names with the
-/// primary spelling first.
+/// Group `(owner, text, is_primary)` rows, in any order, into names with the primary spelling
+/// first.
 fn names(rows: impl IntoIterator<Item = (i64, String, bool)>) -> Names {
     let mut out: Names = HashMap::new();
     for (owner, text, primary) in rows {
@@ -42,15 +48,21 @@ impl Credit {
     }
 }
 
-/// Group `(owner, artist, credited_as)` rows, in `(owner, position)` order, into credits.
-fn credits(rows: impl IntoIterator<Item = (i64, i64, String)>) -> HashMap<i64, Credit> {
-    let mut out: HashMap<i64, Credit> = HashMap::new();
-    for (owner, artist, name) in rows {
-        let c = out.entry(owner).or_default();
-        c.artists.push(artist);
-        c.names.push(name);
+/// Group `(owner, position, artist, credited_as)` rows, in any order, into credits in
+/// position order.
+fn credits(rows: Vec<(i64, u32, i64, String)>) -> HashMap<i64, Credit> {
+    let mut by_owner: HashMap<i64, Vec<(u32, i64, String)>> = HashMap::new();
+    for (owner, position, artist, name) in rows {
+        by_owner.entry(owner).or_default().push((position, artist, name));
     }
-    out
+    by_owner
+        .into_iter()
+        .map(|(owner, mut parts)| {
+            parts.sort_unstable_by_key(|p| p.0);
+            let (artists, names) = parts.into_iter().map(|(_, a, n)| (a, n)).unzip();
+            (owner, Credit { names, artists })
+        })
+        .collect()
 }
 
 fn push_all(out: &mut Vec<(Field, String)>, field: Field, texts: Option<&Vec<String>>) {
@@ -66,50 +78,65 @@ struct NameTables {
     recording_credits: HashMap<i64, Credit>,
 }
 
+/// Parse a table packed by `json_group_array` (see the module docs). A shape mismatch means the
+/// query and the tuple type disagree: a bug, reported like any corrupt value.
+fn unpack<T: for<'de> serde::Deserialize<'de>>(table: &'static str, json: &str) -> Result<Vec<T>> {
+    serde_json::from_str(json).map_err(|e| StoreError::Corrupt { table, column: "(packed rows)", value: e.to_string() })
+}
+
 impl Store {
     async fn name_tables(&self) -> Result<NameTables> {
         let db = self.reader();
-        let artist_names = names(
-            sqlx::query!(r#"SELECT artist_id AS "o!: i64", text, is_primary AS "p!: bool" FROM artist_alias"#)
-                .fetch_all(db)
-                .await?
-                .into_iter()
-                .map(|r| (r.o, r.text, r.p)),
-        );
-        let release_names = names(
-            sqlx::query!(r#"SELECT release_id AS "o!: i64", text, is_primary AS "p!: bool" FROM release_alias"#)
-                .fetch_all(db)
-                .await?
-                .into_iter()
-                .map(|r| (r.o, r.text, r.p)),
-        );
-        let recording_names = names(
-            sqlx::query!(r#"SELECT recording_id AS "o!: i64", text, is_primary AS "p!: bool" FROM recording_alias"#)
-                .fetch_all(db)
-                .await?
-                .into_iter()
-                .map(|r| (r.o, r.text, r.p)),
-        );
-        let release_credits = credits(
-            sqlx::query!(
-                r#"SELECT release_id AS "o!: i64", artist_id AS "a!: i64", credited_as FROM release_credit
-                   ORDER BY release_id, position"#
+        // Rows are (owner, text, is_primary), in no particular order. No ORDER BY anywhere here:
+        // inside an aggregate it makes SQLite sort the whole table (0.8 s for recording_alias
+        // against 0.03 s unordered), and the grouping below needs no order.
+        let named = |rows: Vec<NameRow>| names(rows.into_iter().map(|(o, t, p)| (o, t, p != 0)));
+        let artist_names = named(unpack(
+            "artist_alias",
+            &sqlx::query_scalar!(
+                r#"SELECT json_group_array(json_array(artist_id, text, is_primary)) AS "j!: String"
+                   FROM artist_alias"#
             )
-            .fetch_all(db)
-            .await?
-            .into_iter()
-            .map(|r| (r.o, r.a, r.credited_as)),
-        );
-        let recording_credits = credits(
-            sqlx::query!(
-                r#"SELECT recording_id AS "o!: i64", artist_id AS "a!: i64", credited_as FROM recording_credit
-                   ORDER BY recording_id, position"#
+            .fetch_one(db)
+            .await?,
+        )?);
+        let release_names = named(unpack(
+            "release_alias",
+            &sqlx::query_scalar!(
+                r#"SELECT json_group_array(json_array(release_id, text, is_primary)) AS "j!: String"
+                   FROM release_alias"#
             )
-            .fetch_all(db)
-            .await?
-            .into_iter()
-            .map(|r| (r.o, r.a, r.credited_as)),
-        );
+            .fetch_one(db)
+            .await?,
+        )?);
+        let recording_names = named(unpack(
+            "recording_alias",
+            &sqlx::query_scalar!(
+                r#"SELECT json_group_array(json_array(recording_id, text, is_primary)) AS "j!: String"
+                   FROM recording_alias"#
+            )
+            .fetch_one(db)
+            .await?,
+        )?);
+        // Rows are (owner, position, artist, credited_as); `credits` sorts each owner's by position.
+        let release_credits = credits(unpack::<(i64, u32, i64, String)>(
+            "release_credit",
+            &sqlx::query_scalar!(
+                r#"SELECT json_group_array(json_array(release_id, position, artist_id, credited_as)) AS "j!: String"
+                   FROM release_credit"#
+            )
+            .fetch_one(db)
+            .await?,
+        )?);
+        let recording_credits = credits(unpack::<(i64, u32, i64, String)>(
+            "recording_credit",
+            &sqlx::query_scalar!(
+                r#"SELECT json_group_array(json_array(recording_id, position, artist_id, credited_as)) AS "j!: String"
+                   FROM recording_credit"#
+            )
+            .fetch_one(db)
+            .await?,
+        )?);
 
         Ok(NameTables { artist_names, release_names, recording_names, release_credits, recording_credits })
     }
@@ -130,20 +157,25 @@ impl Store {
         }
         let depth_of = |artist: Option<i64>| artist.and_then(|a| depth.get(&a).copied()).unwrap_or(0);
 
-        let track_rows = sqlx::query!(
-            r#"SELECT t.id AS "id!: i64", t.release_id AS "rel!: i64", t.recording_id AS "rec!: i64",
-                      rec.created_at AS "added!: i64"
-               FROM track t JOIN recording rec ON rec.id = t.recording_id ORDER BY t.id"#
-        )
-        .fetch_all(db)
-        .await?;
+        // Rows are (track, release, recording, added_ms), sorted here by track id (the index's
+        // final tie-break is document order).
+        let mut track_rows = unpack::<(i64, i64, i64, i64)>(
+            "track",
+            &sqlx::query_scalar!(
+                r#"SELECT json_group_array(json_array(t.id, t.release_id, t.recording_id, rec.created_at)) AS "j!: String"
+                   FROM track t JOIN recording rec ON rec.id = t.recording_id"#
+            )
+            .fetch_one(db)
+            .await?,
+        )?;
+        track_rows.sort_unstable_by_key(|t| t.0);
 
         // Footprints: releases per recording, tracks per release, releases per artist.
         let mut releases_of_recording: HashMap<i64, u32> = HashMap::new();
         let mut tracks_of_release: HashMap<i64, u32> = HashMap::new();
-        for t in &track_rows {
-            *releases_of_recording.entry(t.rec).or_default() += 1;
-            *tracks_of_release.entry(t.rel).or_default() += 1;
+        for &(_, rel, rec, _) in &track_rows {
+            *releases_of_recording.entry(rec).or_default() += 1;
+            *tracks_of_release.entry(rel).or_default() += 1;
         }
         let mut releases_of_artist: HashMap<i64, u32> = HashMap::new();
         for c in release_credits.values() {
@@ -191,18 +223,18 @@ impl Store {
 
         let tracks = track_rows
             .into_iter()
-            .map(|r| {
-                let credit = recording_credits.get(&r.rec);
+            .map(|(id, rel, rec, added_ms)| {
+                let credit = recording_credits.get(&rec);
                 let mut fields = Vec::new();
-                push_all(&mut fields, Field::Name, recording_names.get(&r.rec));
+                push_all(&mut fields, Field::Name, recording_names.get(&rec));
                 push_all(&mut fields, Field::Credit, credit.map(|c| &c.names));
-                push_all(&mut fields, Field::Album, release_names.get(&r.rel));
+                push_all(&mut fields, Field::Album, release_names.get(&rel));
                 let signals = Signals {
                     library_depth: depth_of(credit.and_then(Credit::first)),
-                    added_ms: r.added,
-                    footprint: count(&releases_of_recording, r.rec),
+                    added_ms,
+                    footprint: count(&releases_of_recording, rec),
                 };
-                Doc { id: r.id, fields, signals }
+                Doc { id, fields, signals }
             })
             .collect();
 

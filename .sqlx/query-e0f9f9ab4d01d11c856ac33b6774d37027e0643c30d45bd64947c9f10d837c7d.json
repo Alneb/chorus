@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT json_group_array(json_array(recording_id, text, is_primary)) AS \"j!: String\"\n                   FROM recording_alias",
+  "describe": {
+    "columns": [
+      {
+        "name": "j!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "e0f9f9ab4d01d11c856ac33b6774d37027e0643c30d45bd64947c9f10d837c7d"
+}

@@ -59,8 +59,9 @@ const COLD_START: Duration = Duration::from_secs(1);
 const P99: Duration = Duration::from_millis(30);
 const FIRST_BYTE_DIRECT: Duration = Duration::from_millis(150);
 const FIRST_BYTE_TRANSCODED: Duration = Duration::from_millis(400);
-/// Checked against peak **PSS**, not RSS: see [`Memory`].
-const MEMORY_MIB: u64 = 200;
+/// Checked against peak **PSS**, not RSS: see [`Memory`]. Raised from 200 by the owner on
+/// 2026-12-08: the in-memory search index costs RAM and buys speed (docs/design/PERF.md).
+const MEMORY_MIB: u64 = 256;
 
 /// Real audio files added to the synthetic library, for the first-byte budgets.
 const REAL_FILES: u32 = 3;

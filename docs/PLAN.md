@@ -205,7 +205,7 @@ chorus (bin)       wires everything; one binary, one SQLite DB, files on disk ar
   - cold start under 1 s;
   - p99 API latency under 30 ms on the LAN;
   - first audio byte under 150 ms direct, under 400 ms transcoded;
-  - RSS under 200 MB at 100k tracks.
+  - memory under 256 MiB at 100k tracks, measured as peak PSS. It was 200 MB RSS; the owner raised it on 2026-12-08 to make room for the in-memory search index ("a bit more of ram is a worthy sacrifice for speed"). See design/PERF.md.
 
 ### 3.6 Jobs and providers
 - **Jobs:** a `JobKind` enum (Scan, Identify, Acquire, Transcode, Analyze, Import, SyncSink…). Each kind has its own concurrency limit and priority.
