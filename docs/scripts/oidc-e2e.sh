@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # oidc-e2e.sh: log in to a real chorusd through a real OpenID Connect provider (Dex in podman),
 # with the browser's part scripted in curl. Proves discovery, PKCE, the code exchange, ID-token
-# verification, user linking, the session cookie and /api/me end to end.
+# verification, the login-binding cookie, the account rules (no takeover through the `name` claim),
+# the session cookie and /api/me end to end.
 #
 #   bash docs/scripts/oidc-e2e.sh            # needs podman, network for the first image pull
 #
@@ -50,28 +51,40 @@ say "building and starting chorusd with OIDC"
 cargo build -q --release -p chorus-server --manifest-path "$ROOT/Cargo.toml"
 "$ROOT/target/release/chorusd" --db "$WORK/chorus.db" user add owner --admin >/dev/null 2>&1
 NO_COLOR=1 "$ROOT/target/release/chorusd" --db "$WORK/chorus.db" serve --root "$WORK/lib" --listen 127.0.0.1:47534 \
-  --auth-mode oidc --oidc-issuer "$DEX" --oidc-client-id chorus --oidc-client-secret-file "$WORK/client-secret" \
+  --auth-mode oidc --oidc-link-existing --oidc-issuer "$DEX" --oidc-client-id chorus --oidc-client-secret-file "$WORK/client-secret" \
   --public-url "$CHORUS" --insecure-cookies > "$WORK/chorusd.log" 2>&1 &
 CPID=$!
 for _ in $(seq 50); do curl -s -o /dev/null "$CHORUS/rest/getOpenSubsonicExtensions" && break; sleep 0.2; done
 
 JAR="$WORK/jar"
-say "1. /auth/oidc/login redirects to Dex with PKCE"
-AUTH_URL=$(curl -s -o /dev/null -w '%{redirect_url}' -c "$JAR" "$CHORUS/auth/oidc/login")
-[[ "$AUTH_URL" == "$DEX/auth"* && "$AUTH_URL" == *code_challenge=* && "$AUTH_URL" == *nonce=* ]] || { say "bad redirect: $AUTH_URL"; exit 1; }
+# Steps 1-2 as a function: a fresh browser (cookie jar) logs in at Dex; prints chorus's callback URL.
+dex_login() {
+  rm -f "$JAR"
+  AUTH_URL=$(curl -s -o /dev/null -w '%{redirect_url}' -c "$JAR" "$CHORUS/auth/oidc/login")
+  [[ "$AUTH_URL" == "$DEX/auth"* && "$AUTH_URL" == *code_challenge=* && "$AUTH_URL" == *nonce=* ]] || { say "bad redirect: $AUTH_URL"; exit 1; }
+  grep -q chorus_oidc "$JAR" || { say "no login-binding cookie"; exit 1; }
+  LOGIN_URL=$(curl -s -L -o /dev/null -w '%{url_effective}' -b "$JAR" -c "$JAR" "$AUTH_URL")
+  [[ -n "${E2E_DEBUG:-}" ]] && say "login form at: $LOGIN_URL"
+  CALLBACK=$(curl -s -o "$WORK/login.body" -w '%{redirect_url}' -b "$JAR" -c "$JAR" \
+    --data-urlencode login=owner@example.test --data-urlencode password=password "$LOGIN_URL")
+  # Dex may bounce through /approval once more before redirecting to us.
+  while [[ "$CALLBACK" == "$DEX"* ]]; do
+    CALLBACK=$(curl -s -o /dev/null -w '%{redirect_url}' -b "$JAR" -c "$JAR" "$CALLBACK")
+  done
+  [[ "$CALLBACK" == "$CHORUS/auth/oidc/callback?"* ]] || { say "no callback to chorus: $CALLBACK"; grep -o -i -E "invalid[^<]*|error[^<]*" "$WORK/login.body" | head -3; exit 1; }
+  echo "$CALLBACK"
+}
 
-say "2. Dex shows its login form; post the static user's credentials"
-LOGIN_URL=$(curl -s -L -o /dev/null -w '%{url_effective}' -b "$JAR" -c "$JAR" "$AUTH_URL")
-[[ -n "${E2E_DEBUG:-}" ]] && say "login form at: $LOGIN_URL"
-CALLBACK=$(curl -s -o "$WORK/login.body" -w '%{redirect_url}' -b "$JAR" -c "$JAR" \
-  --data-urlencode login=owner@example.test --data-urlencode password=password "$LOGIN_URL")
-# Dex may bounce through /approval once more before redirecting to us.
-while [[ "$CALLBACK" == "$DEX"* ]]; do
-  CALLBACK=$(curl -s -o /dev/null -w '%{redirect_url}' -b "$JAR" -c "$JAR" "$CALLBACK")
-done
-[[ "$CALLBACK" == "$CHORUS/auth/oidc/callback?"* ]] || { say "no callback to chorus: $CALLBACK"; grep -o -i -E "invalid[^<]*|error[^<]*" "$WORK/login.body" | head -3; exit 1; }
+say "1-2. /auth/oidc/login → Dex (PKCE, nonce, binding cookie) → login form → callback"
+CALLBACK=$(dex_login)
 
-say "3. the callback exchanges the code, verifies the ID token and sets a session cookie"
+say "3a. Dex sends only the \`name\` claim, which never links the existing account: refused (403)"
+CODE=$(curl -s -o "$WORK/cb.body" -w '%{http_code}' -b "$JAR" -c "$JAR" "$CALLBACK")
+[[ "$CODE" == 403 ]] || { say "expected 403 for a takeover by name, got $CODE"; cat "$WORK/cb.body"; exit 1; }
+sqlite3 "$WORK/chorus.db" "DELETE FROM user WHERE name = 'owner'"
+
+say "3b. without that account, the callback creates it from the claim, verifies the ID token, sets a session"
+CALLBACK=$(dex_login)
 HEADERS=$(curl -s -D - -o "$WORK/cb.body" -b "$JAR" -c "$JAR" "$CALLBACK")
 grep -qi '^set-cookie: chorus_session=' <<<"$HEADERS" || { say "no session cookie"; cat "$WORK/cb.body"; tail -5 "$WORK/chorusd.log"; exit 1; }
 
@@ -80,9 +93,11 @@ ME=$(curl -s -b "$JAR" "$CHORUS/api/me")
 echo "   $ME"
 [[ "$ME" == *'"user":"owner"'* && "$ME" == *'"via":"session"'* ]] || { say "unexpected /api/me"; exit 1; }
 
-say "5. replaying the same callback (code + state) is refused"
+say "5. replaying the same callback (code + state) is refused, from another browser and from this one"
 REPLAY=$(curl -s -o /dev/null -w '%{http_code}' "$CALLBACK")
-[[ "$REPLAY" == 401 ]] || { say "replay answered $REPLAY"; exit 1; }
+[[ "$REPLAY" == 401 ]] || { say "replay without the binding cookie answered $REPLAY"; exit 1; }
+REPLAY=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" "$CALLBACK")
+[[ "$REPLAY" == 401 ]] || { say "replay in the same browser answered $REPLAY"; exit 1; }
 
 say "6. logout ends the session"
 curl -s -o /dev/null -X POST -b "$JAR" -c "$JAR" "$CHORUS/auth/logout"

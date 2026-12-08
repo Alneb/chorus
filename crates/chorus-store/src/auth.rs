@@ -32,6 +32,29 @@ pub struct UserRow {
     pub id: Id<User>,
     pub name: String,
     pub is_admin: bool,
+    /// Bumped by "log out everywhere"; part of every URL signed for this user's sessions.
+    pub generation: i64,
+}
+
+impl UserRow {
+    fn from_db(id: i64, name: String, is_admin: i64, generation: i64) -> Self {
+        Self { id: Id::from_raw(id), name, is_admin: is_admin == 1, generation }
+    }
+}
+
+/// What [`WriteTx::link_oidc_identity`] did, decided inside one write transaction (so two first
+/// logins can't race each other into a takeover).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OidcLink {
+    /// The identity was already linked (also when a concurrent first login just linked it).
+    Known(UserRow),
+    /// Linked to the existing account of that name (only when linking by name is allowed).
+    LinkedByName(UserRow),
+    /// A new account.
+    Created(UserRow),
+    /// An account of that name exists, and linking by name is off or it already has an identity
+    /// from this issuer.
+    NameTaken(String),
 }
 
 /// A user with their stored password hash, for a password login.
@@ -109,6 +132,7 @@ struct RawDevice {
     user_id: i64,
     user_name: String,
     is_admin: i64,
+    user_generation: i64,
     name: String,
     kind: String,
     scopes: String,
@@ -128,7 +152,7 @@ impl RawDevice {
         })?;
         Ok(DeviceRow {
             id: Id::from_raw(self.id),
-            user: UserRow { id: Id::from_raw(self.user_id), name: self.user_name, is_admin: self.is_admin == 1 },
+            user: UserRow::from_db(self.user_id, self.user_name, self.is_admin, self.user_generation),
             name: self.name,
             kind,
             scopes: scopes_from_text(&self.scopes)?,
@@ -260,20 +284,30 @@ impl Store {
     }
 
     pub async fn user_by_name(&self, name: &str) -> Result<Option<UserRow>> {
-        let r = sqlx::query!(r#"SELECT id AS "id!: i64", name, is_admin FROM user WHERE name = ?"#, name)
+        let r = sqlx::query!(r#"SELECT id AS "id!: i64", name, is_admin, generation FROM user WHERE name = ?"#, name)
             .fetch_optional(self.reader())
             .await?;
-        Ok(r.map(|r| UserRow { id: Id::from_raw(r.id), name: r.name, is_admin: r.is_admin == 1 }))
+        Ok(r.map(|r| UserRow::from_db(r.id, r.name, r.is_admin, r.generation)))
+    }
+
+    pub async fn user_by_id(&self, user: Id<User>) -> Result<Option<UserRow>> {
+        let u = user.raw();
+        let r = sqlx::query!(r#"SELECT id AS "id!: i64", name, is_admin, generation FROM user WHERE id = ?"#, u)
+            .fetch_optional(self.reader())
+            .await?;
+        Ok(r.map(|r| UserRow::from_db(r.id, r.name, r.is_admin, r.generation)))
     }
 
     /// A user and their password hash, by name (the first step of a password login).
     pub async fn password_by_name(&self, name: &str) -> Result<Option<PasswordRow>> {
-        let r =
-            sqlx::query!(r#"SELECT id AS "id!: i64", name, is_admin, password_hash FROM user WHERE name = ?"#, name)
-                .fetch_optional(self.reader())
-                .await?;
+        let r = sqlx::query!(
+            r#"SELECT id AS "id!: i64", name, is_admin, generation, password_hash FROM user WHERE name = ?"#,
+            name
+        )
+        .fetch_optional(self.reader())
+        .await?;
         Ok(r.map(|r| PasswordRow {
-            user: UserRow { id: Id::from_raw(r.id), name: r.name, is_admin: r.is_admin == 1 },
+            user: UserRow::from_db(r.id, r.name, r.is_admin, r.generation),
             hash: r.password_hash,
         }))
     }
@@ -283,7 +317,7 @@ impl Store {
         let h = hash.as_slice();
         let r = sqlx::query_as!(
             RawDevice,
-            r#"SELECT d.id AS "id!: i64", u.id AS "user_id!: i64", u.name AS user_name, u.is_admin, d.name, d.kind, d.scopes,
+            r#"SELECT d.id AS "id!: i64", u.id AS "user_id!: i64", u.name AS user_name, u.is_admin, u.generation AS user_generation, d.name, d.kind, d.scopes,
                       d.legacy_login AS legacy, d.generation, d.created_at AS created,
                       d.last_seen_at AS last_seen, d.revoked_at AS revoked
                FROM api_key k JOIN device d ON d.id = k.device_id JOIN user u ON u.id = d.user_id
@@ -299,7 +333,7 @@ impl Store {
     pub async fn legacy_devices(&self, user_name: &str) -> Result<Vec<DeviceRow>> {
         let rows = sqlx::query_as!(
             RawDevice,
-            r#"SELECT d.id AS "id!: i64", u.id AS "user_id!: i64", u.name AS user_name, u.is_admin, d.name, d.kind, d.scopes,
+            r#"SELECT d.id AS "id!: i64", u.id AS "user_id!: i64", u.name AS user_name, u.is_admin, u.generation AS user_generation, d.name, d.kind, d.scopes,
                       d.legacy_login AS legacy, d.generation, d.created_at AS created,
                       d.last_seen_at AS last_seen, d.revoked_at AS revoked
                FROM device d JOIN user u ON u.id = d.user_id
@@ -316,7 +350,7 @@ impl Store {
     pub async fn devices(&self) -> Result<Vec<DeviceRow>> {
         let rows = sqlx::query_as!(
             RawDevice,
-            r#"SELECT d.id AS "id!: i64", u.id AS "user_id!: i64", u.name AS user_name, u.is_admin, d.name, d.kind, d.scopes,
+            r#"SELECT d.id AS "id!: i64", u.id AS "user_id!: i64", u.name AS user_name, u.is_admin, u.generation AS user_generation, d.name, d.kind, d.scopes,
                       d.legacy_login AS legacy, d.generation, d.created_at AS created,
                       d.last_seen_at AS last_seen, d.revoked_at AS revoked
                FROM device d JOIN user u ON u.id = d.user_id ORDER BY u.name, d.id"#
@@ -330,7 +364,7 @@ impl Store {
         let d = id.raw();
         let r = sqlx::query_as!(
             RawDevice,
-            r#"SELECT d.id AS "id!: i64", u.id AS "user_id!: i64", u.name AS user_name, u.is_admin, d.name, d.kind, d.scopes,
+            r#"SELECT d.id AS "id!: i64", u.id AS "user_id!: i64", u.name AS user_name, u.is_admin, u.generation AS user_generation, d.name, d.kind, d.scopes,
                       d.legacy_login AS legacy, d.generation, d.created_at AS created,
                       d.last_seen_at AS last_seen, d.revoked_at AS revoked
                FROM device d JOIN user u ON u.id = d.user_id WHERE d.id = ?"#,
@@ -411,6 +445,74 @@ impl WriteTx {
         Ok(())
     }
 
+    /// "Log out everywhere": delete every session of `user` and bump its generation, which kills
+    /// URLs signed for those sessions. Returns how many sessions there were; `None` if no such user.
+    pub async fn logout_user(&mut self, user: Id<User>) -> Result<Option<u64>> {
+        let u = user.raw();
+        let bumped = sqlx::query!("UPDATE user SET generation = generation + 1 WHERE id = ?", u)
+            .execute(self.conn())
+            .await?
+            .rows_affected();
+        if bumped == 0 {
+            return Ok(None);
+        }
+        let n = sqlx::query!("DELETE FROM session WHERE user_id = ?", u).execute(self.conn()).await?.rows_affected();
+        Ok(Some(n))
+    }
+
+    /// Resolve an OIDC identity to an account, all in this transaction (see [`OidcLink`]).
+    /// `link_by_name`: an existing account to link on first login (the caller passes the
+    /// `preferred_username` only when the operator allowed it); `new_name`: the name for a new one.
+    pub async fn link_oidc_identity(
+        &mut self,
+        issuer: &str,
+        subject: &str,
+        link_by_name: Option<&str>,
+        new_name: &str,
+    ) -> Result<OidcLink> {
+        let known = sqlx::query!(
+            r#"SELECT u.id AS "id!: i64", u.name, u.is_admin, u.generation FROM oidc_identity i JOIN user u ON u.id = i.user_id
+               WHERE i.issuer = ? AND i.subject = ?"#,
+            issuer,
+            subject
+        )
+        .fetch_optional(self.conn())
+        .await?;
+        if let Some(r) = known {
+            return Ok(OidcLink::Known(UserRow::from_db(r.id, r.name, r.is_admin, r.generation)));
+        }
+        if let Some(name) = link_by_name
+            && let Some(user) = self.user_by_name_tx(name).await?
+        {
+            let u = user.id.raw();
+            let linked = sqlx::query_scalar!(
+                r#"SELECT EXISTS (SELECT 1 FROM oidc_identity WHERE user_id = ? AND issuer = ?) AS "x!: bool""#,
+                u,
+                issuer
+            )
+            .fetch_one(self.conn())
+            .await?;
+            if linked {
+                return Ok(OidcLink::NameTaken(user.name));
+            }
+            self.link_identity(issuer, subject, user.id).await?;
+            return Ok(OidcLink::LinkedByName(user));
+        }
+        if self.user_by_name_tx(new_name).await?.is_some() {
+            return Ok(OidcLink::NameTaken(new_name.to_owned()));
+        }
+        let id = self.create_user(new_name, false).await?;
+        self.link_identity(issuer, subject, id).await?;
+        Ok(OidcLink::Created(UserRow { id, name: new_name.to_owned(), is_admin: false, generation: 1 }))
+    }
+
+    async fn user_by_name_tx(&mut self, name: &str) -> Result<Option<UserRow>> {
+        let r = sqlx::query!(r#"SELECT id AS "id!: i64", name, is_admin, generation FROM user WHERE name = ?"#, name)
+            .fetch_optional(self.conn())
+            .await?;
+        Ok(r.map(|r| UserRow::from_db(r.id, r.name, r.is_admin, r.generation)))
+    }
+
     /// Drop expired sessions; returns how many.
     pub async fn purge_sessions(&mut self) -> Result<u64> {
         let now = self.now().0;
@@ -422,41 +524,32 @@ impl Store {
     /// The user an OpenID Connect identity is linked to.
     pub async fn user_by_identity(&self, issuer: &str, subject: &str) -> Result<Option<UserRow>> {
         let r = sqlx::query!(
-            r#"SELECT u.id AS "id!: i64", u.name, u.is_admin FROM oidc_identity i JOIN user u ON u.id = i.user_id
+            r#"SELECT u.id AS "id!: i64", u.name, u.is_admin, u.generation FROM oidc_identity i JOIN user u ON u.id = i.user_id
                WHERE i.issuer = ? AND i.subject = ?"#,
             issuer,
             subject
         )
         .fetch_optional(self.reader())
         .await?;
-        Ok(r.map(|r| UserRow { id: Id::from_raw(r.id), name: r.name, is_admin: r.is_admin == 1 }))
+        Ok(r.map(|r| UserRow::from_db(r.id, r.name, r.is_admin, r.generation)))
     }
 
-    /// Whether a user already has an identity from this issuer (a name match must not hijack it).
-    pub async fn user_has_identity(&self, user: Id<User>, issuer: &str) -> Result<bool> {
-        let u = user.raw();
-        Ok(sqlx::query_scalar!(
-            r#"SELECT EXISTS (SELECT 1 FROM oidc_identity WHERE user_id = ? AND issuer = ?) AS "x!: bool""#,
-            u,
-            issuer
-        )
-        .fetch_one(self.reader())
-        .await?)
-    }
-
-    /// A live (unexpired) session by token hash.
-    pub async fn session(&self, hash: &[u8; 32], now_ms: i64) -> Result<Option<SessionRow>> {
+    /// A live session by token hash: unexpired (sliding) and created after `created_after` (the
+    /// absolute lifetime).
+    pub async fn session(&self, hash: &[u8; 32], now_ms: i64, created_after: i64) -> Result<Option<SessionRow>> {
         let h = hash.as_slice();
         let r = sqlx::query!(
-            r#"SELECT u.id AS "id!: i64", u.name, u.is_admin, s.expires_at, s.last_used_at FROM session s JOIN user u ON u.id = s.user_id
-               WHERE s.hash = ? AND s.expires_at > ?"#,
+            r#"SELECT u.id AS "id!: i64", u.name, u.is_admin, u.generation, s.expires_at, s.last_used_at
+               FROM session s JOIN user u ON u.id = s.user_id
+               WHERE s.hash = ? AND s.expires_at > ? AND s.created_at > ?"#,
             h,
-            now_ms
+            now_ms,
+            created_after
         )
         .fetch_optional(self.reader())
         .await?;
         Ok(r.map(|r| SessionRow {
-            user: UserRow { id: Id::from_raw(r.id), name: r.name, is_admin: r.is_admin == 1 },
+            user: UserRow::from_db(r.id, r.name, r.is_admin, r.generation),
             expires_ms: r.expires_at,
             last_used_ms: r.last_used_at,
         }))
@@ -532,17 +625,64 @@ mod tests {
         tx.commit().await.unwrap();
         assert_eq!(store.user_by_identity("https://auth.example", "sub-1").await.unwrap().unwrap().id, u);
         assert!(store.user_by_identity("https://other", "sub-1").await.unwrap().is_none());
-        assert!(store.user_has_identity(u, "https://auth.example").await.unwrap());
-        assert!(store.session(&[1; 32], 9_999).await.unwrap().is_some());
-        assert!(store.session(&[1; 32], 10_000).await.unwrap().is_none(), "expired");
+        assert!(store.session(&[1; 32], 9_999, i64::MIN).await.unwrap().is_some());
+        assert!(store.session(&[1; 32], 10_000, i64::MIN).await.unwrap().is_none(), "expired");
         let mut tx = store.write().await.unwrap();
         tx.touch_session(&[1; 32], 20_000).await.unwrap();
         tx.commit().await.unwrap();
-        assert!(store.session(&[1; 32], 15_000).await.unwrap().is_some(), "slid");
+        assert!(store.session(&[1; 32], 15_000, i64::MIN).await.unwrap().is_some(), "slid");
         let mut tx = store.write().await.unwrap();
         tx.delete_session(&[1; 32]).await.unwrap();
         tx.commit().await.unwrap();
-        assert!(store.session(&[1; 32], 0).await.unwrap().is_none());
+        assert!(store.session(&[1; 32], 0, i64::MIN).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn sessions_have_an_absolute_lifetime_and_logout_everywhere() {
+        let (store, _dir) = store().await;
+        let mut tx = store.write().await.unwrap();
+        let u = tx.create_user("owner", false).await.unwrap();
+        tx.create_session(&[1; 32], u, SessionMethod::Oidc, i64::MAX).await.unwrap();
+        tx.create_session(&[2; 32], u, SessionMethod::Password, i64::MAX).await.unwrap();
+        tx.commit().await.unwrap();
+        let created = crate::now().0;
+        assert!(store.session(&[1; 32], 0, created - 60_000).await.unwrap().is_some());
+        assert!(store.session(&[1; 32], 0, created + 60_000).await.unwrap().is_none(), "too old, however slid");
+        assert_eq!(store.user_by_id(u).await.unwrap().unwrap().generation, 1);
+
+        let mut tx = store.write().await.unwrap();
+        assert_eq!(tx.logout_user(u).await.unwrap(), Some(2));
+        assert_eq!(tx.logout_user(Id::from_raw(99)).await.unwrap(), None);
+        tx.commit().await.unwrap();
+        assert!(store.session(&[2; 32], 0, i64::MIN).await.unwrap().is_none());
+        assert_eq!(store.user_by_id(u).await.unwrap().unwrap().generation, 2, "signed URLs die too");
+    }
+
+    #[tokio::test]
+    async fn oidc_linking_is_decided_inside_the_transaction() {
+        let (store, _dir) = store().await;
+        let mut tx = store.write().await.unwrap();
+        let owner = tx.create_user("owner", true).await.unwrap();
+        // Linking by name is off: an existing name is refused, never taken.
+        assert_eq!(
+            tx.link_oidc_identity("iss", "s1", None, "owner").await.unwrap(),
+            OidcLink::NameTaken("owner".into())
+        );
+        // On: the first identity links the account...
+        let linked = tx.link_oidc_identity("iss", "s1", Some("owner"), "owner").await.unwrap();
+        assert!(matches!(&linked, OidcLink::LinkedByName(u) if u.id == owner && u.is_admin));
+        // ...the same subject again is simply known...
+        assert!(
+            matches!(tx.link_oidc_identity("iss", "s1", None, "x").await.unwrap(), OidcLink::Known(u) if u.id == owner)
+        );
+        // ...and a second subject of the same issuer can't take it over.
+        let other = tx.link_oidc_identity("iss", "s2", Some("owner"), "owner").await.unwrap();
+        assert_eq!(other, OidcLink::NameTaken("owner".into()));
+        assert!(matches!(tx.link_oidc_identity("iss", "s3", None, "guest").await.unwrap(), OidcLink::Created(_)));
+        // The UNIQUE index backs it: one identity per issuer per account.
+        assert!(tx.link_identity("iss", "s4", owner).await.is_err());
+        tx.link_identity("other-iss", "s1", owner).await.unwrap();
+        tx.commit().await.unwrap();
     }
 
     #[tokio::test]

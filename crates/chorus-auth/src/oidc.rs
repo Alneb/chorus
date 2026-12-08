@@ -8,10 +8,19 @@
 //! **Which chorus user a login becomes** ([`OidcPolicy`], [`resolve_user`]):
 //! 1. a linked `(iss, sub)` → that user;
 //! 2. else, if `allowed_group` is set and the login isn't in it → refused;
-//! 3. else a user named like `preferred_username` that has **no** identity from this issuer yet →
-//!    linked (first login of the existing owner account); a user already linked to another
-//!    subject of this issuer is never taken over;
-//! 4. else a new user with that name.
+//! 3. else, **only with `link_existing`** (`--oidc-link-existing`), a user named exactly like the
+//!    `preferred_username` claim that has **no** identity from this issuer yet → linked (first
+//!    login of the existing owner account). The editable `name` claim never links. A user already
+//!    linked to another subject of this issuer is never taken over (a UNIQUE index backs this);
+//! 4. else a new user named `preferred_username`, else `name` (Dex sends only `name`); if that
+//!    name is taken, refused.
+//!
+//! Steps 1, 3 and 4 run in one write transaction, so two racing first logins can't both link.
+//!
+//! **The login is bound to the browser that started it:** [`Oidc::begin`] returns the `state`,
+//! which the caller puts in a short-lived cookie; [`Oidc::finish`] requires the callback's
+//! `state` to match it (login CSRF: otherwise an attacker could finish *their* login in the
+//! victim's browser).
 //!
 //! Then `admin_group` membership sets the admin flag on every login (the IdP is the source of
 //! truth for roles). E-mail is never used to match (ADR 0006).
@@ -20,7 +29,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use chorus_store::{Store, UserRow};
+use chorus_store::{OidcLink, Store, UserRow};
 use openidconnect::core::{
     CoreAuthDisplay, CoreAuthPrompt, CoreErrorResponseType, CoreGenderClaim, CoreJsonWebKey,
     CoreJweContentEncryptionAlgorithm, CoreJwsSigningAlgorithm, CoreProviderMetadata, CoreResponseType,
@@ -75,6 +84,12 @@ type OidcClient = Client<
 
 #[derive(Debug, Error)]
 pub enum OidcError {
+    #[error("the login was started in another browser (state cookie missing or different)")]
+    StateMismatch,
+    #[error(
+        "an account named `{0}` already exists; it is linked only with --oidc-link-existing, and only if it has no identity from this IdP yet"
+    )]
+    NameTaken(String),
     #[error("OIDC configuration: {0}")]
     Config(String),
     #[error("OIDC discovery at {issuer} failed: {reason}")]
@@ -100,6 +115,10 @@ pub struct OidcPolicy {
     pub allowed_group: Option<String>,
     /// Members of this group are chorus admins.
     pub admin_group: Option<String>,
+    /// Link a first login to an existing account with the same `preferred_username`
+    /// (`--oidc-link-existing`). Off by default: an IdP whose users can pick their username would
+    /// otherwise hand out existing accounts.
+    pub link_existing: bool,
 }
 
 /// What a verified login says about the person.
@@ -107,7 +126,10 @@ pub struct OidcPolicy {
 pub struct Identity {
     pub issuer: String,
     pub subject: String,
-    pub username: Option<String>,
+    /// The `preferred_username` claim: the only one trusted to link an existing account.
+    pub preferred_username: Option<String>,
+    /// The `name` claim: a fallback for naming a *new* account (Dex sends only this).
+    pub name: Option<String>,
     pub groups: Vec<String>,
 }
 
@@ -173,8 +195,9 @@ impl Oidc {
         Ok(Self { client, http, issuer: issuer.to_owned(), pending: Mutex::new(HashMap::new()), policy })
     }
 
-    /// Start a login: the URL to send the browser to. The state, PKCE verifier and nonce stay here.
-    pub fn begin(&self) -> String {
+    /// Start a login: (the URL to send the browser to, the `state` to bind to this browser in a
+    /// cookie). The PKCE verifier and nonce stay here.
+    pub fn begin(&self) -> (String, String) {
         let (challenge, verifier) = PkceCodeChallenge::new_random_sha256();
         let (url, state, nonce) = self
             .client
@@ -196,11 +219,15 @@ impl Oidc {
             }
         }
         pending.insert(state.secret().clone(), Pending { verifier, nonce, started: Instant::now() });
-        url.to_string()
+        (url.to_string(), state.secret().clone())
     }
 
-    /// Finish a login from the callback's `code` and `state`: exchange, verify, return who it is.
-    pub async fn finish(&self, code: &str, state: &str) -> Result<Identity, OidcError> {
+    /// Finish a login from the callback's `code` and `state` and the browser's state cookie:
+    /// check the binding, exchange, verify, return who it is.
+    pub async fn finish(&self, code: &str, state: &str, cookie_state: Option<&str>) -> Result<Identity, OidcError> {
+        if !cookie_state.is_some_and(|c| crate::ct_eq(c.as_bytes(), state.as_bytes())) {
+            return Err(OidcError::StateMismatch);
+        }
         let pending = {
             let mut map = self.pending.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             map.remove(state).filter(|p| p.started.elapsed() < PENDING_TTL).ok_or(OidcError::UnknownState)?
@@ -221,12 +248,9 @@ impl Oidc {
         Ok(Identity {
             issuer: self.issuer.clone(),
             subject: claims.subject().to_string(),
-            // `preferred_username` (Authelia, Keycloak, Authentik), else `name` (Dex sends only
-            // that). Found by the Dex end-to-end test. E-mail is never used.
-            username: claims
-                .preferred_username()
-                .map(|u| u.to_string())
-                .or_else(|| claims.name().and_then(|n| n.get(None)).map(|n| n.to_string())),
+            // E-mail is never used.
+            preferred_username: claims.preferred_username().map(|u| u.to_string()),
+            name: claims.name().and_then(|n| n.get(None)).map(|n| n.to_string()),
             groups: claims.additional_claims().groups.clone(),
         })
     }
@@ -235,13 +259,17 @@ impl Oidc {
 /// Apply [`OidcPolicy`] and the linking rules in the module docs: the chorus user for an identity.
 pub async fn resolve_user(store: &Store, policy: &OidcPolicy, id: &Identity) -> Result<UserRow, OidcError> {
     let linked = store.user_by_identity(&id.issuer, &id.subject).await.map_err(AuthError::from)?;
-    let user = if let Some(u) = linked { u } else { link_new_identity(store, policy, id).await? };
-    // Allowed-group membership is re-checked on every login, not only the first.
+    // Allowed-group membership is checked on every login, before anything is created or linked.
     if let Some(g) = &policy.allowed_group
-        && !id.in_group(policy.allowed_group.as_deref())
+        && !id.in_group(Some(g))
     {
-        return Err(OidcError::NotAllowed { user: user.name, group: g.clone() });
+        let user = linked.map_or_else(|| id.subject.clone(), |u| u.name);
+        return Err(OidcError::NotAllowed { user, group: g.clone() });
     }
+    let user = match linked {
+        Some(u) => u,
+        None => link_new_identity(store, policy, id).await?,
+    };
     if policy.admin_group.is_some() {
         let admin = id.in_group(policy.admin_group.as_deref());
         if admin != user.is_admin {
@@ -255,41 +283,32 @@ pub async fn resolve_user(store: &Store, policy: &OidcPolicy, id: &Identity) -> 
     Ok(user)
 }
 
-/// First login of an identity: apply the allowed group, then link a same-named unlinked user or
-/// create one (rules 2–4 in the module docs).
+fn claim(c: Option<&String>) -> Option<&str> {
+    c.map(|s| s.trim()).filter(|s| !s.is_empty())
+}
+
+/// First login of an identity (rules 3–4 in the module docs), in one write transaction.
 async fn link_new_identity(store: &Store, policy: &OidcPolicy, id: &Identity) -> Result<UserRow, OidcError> {
-    let name = id
-        .username
-        .as_deref()
-        .map(str::trim)
-        .filter(|n| !n.is_empty())
-        .ok_or_else(|| OidcError::NoUsername(id.subject.clone()))?;
-    if let Some(g) = &policy.allowed_group
-        && !id.in_group(policy.allowed_group.as_deref())
-    {
-        return Err(OidcError::NotAllowed { user: name.to_owned(), group: g.clone() });
-    }
-    let existing = store.user_by_name(name).await.map_err(AuthError::from)?;
+    let preferred = claim(id.preferred_username.as_ref());
+    let new_name =
+        preferred.or_else(|| claim(id.name.as_ref())).ok_or_else(|| OidcError::NoUsername(id.subject.clone()))?;
+    let link_by_name = if policy.link_existing { preferred } else { None };
     let mut tx = store.write().await.map_err(AuthError::from)?;
-    let user_id = match &existing {
-        Some(u) if !store.user_has_identity(u.id, &id.issuer).await.map_err(AuthError::from)? => {
-            info!(user = %u.name, issuer = %id.issuer, "linking an existing user to its first OIDC identity");
-            u.id
-        }
-        Some(u) => {
-            return Err(OidcError::Config(format!(
-                "user `{}` is already linked to another identity of {}; refusing to take it over",
-                u.name, id.issuer
-            )));
-        }
-        None => {
-            info!(user = name, issuer = %id.issuer, "creating a user for a new OIDC identity");
-            tx.create_user(name, false).await.map_err(AuthError::from)?
-        }
-    };
-    tx.link_identity(&id.issuer, &id.subject, user_id).await.map_err(AuthError::from)?;
+    let outcome =
+        tx.link_oidc_identity(&id.issuer, &id.subject, link_by_name, new_name).await.map_err(AuthError::from)?;
     tx.commit().await.map_err(AuthError::from)?;
-    store.user_by_name(name).await.map_err(AuthError::from)?.ok_or_else(|| OidcError::NoUsername(id.subject.clone()))
+    match outcome {
+        OidcLink::Known(u) => Ok(u),
+        OidcLink::LinkedByName(u) => {
+            info!(user = %u.name, issuer = %id.issuer, "linked an existing user to its first OIDC identity");
+            Ok(u)
+        }
+        OidcLink::Created(u) => {
+            info!(user = %u.name, issuer = %id.issuer, "created a user for a new OIDC identity");
+            Ok(u)
+        }
+        OidcLink::NameTaken(name) => Err(OidcError::NameTaken(name)),
+    }
 }
 
 #[cfg(test)]
@@ -302,7 +321,8 @@ mod tests {
         Identity {
             issuer: "https://auth.test".into(),
             subject: sub.into(),
-            username: Some(name.into()),
+            preferred_username: Some(name.into()),
+            name: None,
             groups: groups.iter().map(|g| (*g).to_owned()).collect(),
         }
     }
@@ -314,7 +334,8 @@ mod tests {
         let mut tx = store.write().await.unwrap();
         let owner = tx.create_user("owner", false).await.unwrap();
         tx.commit().await.unwrap();
-        let policy = OidcPolicy { allowed_group: Some("music".into()), admin_group: Some("admins".into()) };
+        let policy =
+            OidcPolicy { allowed_group: Some("music".into()), admin_group: Some("admins".into()), link_existing: true };
 
         // First login of the existing account links it and applies the admin group.
         let u = resolve_user(&store, &policy, &ident("s1", "owner", &["music", "admins"])).await.unwrap();
@@ -334,7 +355,26 @@ mod tests {
         assert_ne!(guest.id, owner);
         // No username: refused with a clear error.
         let mut nameless = ident("s4", "x", &["music"]);
-        nameless.username = None;
+        nameless.preferred_username = None;
         assert!(matches!(resolve_user(&store, &policy, &nameless).await, Err(OidcError::NoUsername(_))));
+    }
+
+    #[tokio::test]
+    async fn existing_accounts_link_only_by_preferred_username_and_only_when_allowed() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("db"), &StoreOptions::default()).await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        tx.create_user("owner", true).await.unwrap();
+        tx.commit().await.unwrap();
+        let off = OidcPolicy::default();
+        assert!(matches!(resolve_user(&store, &off, &ident("s1", "owner", &[])).await, Err(OidcError::NameTaken(_))));
+        // With linking on, the editable `name` claim still never links.
+        let on = OidcPolicy { link_existing: true, ..OidcPolicy::default() };
+        let mut by_name = ident("s1", "x", &[]);
+        (by_name.preferred_username, by_name.name) = (None, Some("owner".into()));
+        assert!(matches!(resolve_user(&store, &on, &by_name).await, Err(OidcError::NameTaken(_))));
+        // `name` does name a *new* account (Dex).
+        by_name.name = Some("dex-user".into());
+        assert_eq!(resolve_user(&store, &on, &by_name).await.unwrap().name, "dex-user");
     }
 }

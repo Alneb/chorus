@@ -74,3 +74,42 @@ async fn each_mode_offers_its_logins_and_only_proxy_header_reads_remote_user() {
         assert_eq!(st, StatusCode::OK, "{mode}: {body}");
     }
 }
+
+#[tokio::test]
+async fn an_oidc_login_is_bound_to_the_browser_that_started_it() {
+    use chorus_auth::oidc::OidcError;
+    let dir = tempfile::tempdir().unwrap();
+    let app = router(Arc::new(state(store(dir.path()).await, dir.path(), deployment(AuthMode::Oidc).await, false)));
+    let resp = tower::ServiceExt::oneshot(app.clone(), Request::get("/auth/oidc/login").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::SEE_OTHER);
+    let location = resp.headers()[header::LOCATION].to_str().unwrap().to_owned();
+    let state_param = location.split(['?', '&']).find_map(|kv| kv.strip_prefix("state=")).unwrap().to_owned();
+    let cookie = resp.headers()[header::SET_COOKIE].to_str().unwrap().to_owned();
+    assert!(cookie.starts_with(&format!("chorus_oidc={state_param};")), "{cookie}");
+    assert!(cookie.contains("HttpOnly") && cookie.contains("Max-Age=600"), "{cookie}");
+
+    // The callback without the cookie (another browser) is refused, with a generic body.
+    let cb = format!("/auth/oidc/callback?code=c&state={state_param}");
+    let (st, body) = call(&app, Request::get(&cb).body(Body::empty()).unwrap()).await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+    assert!(body.contains("details in the server log"), "{body}");
+    // The IdP's error text is never reflected.
+    let marker = "%3Cscript%3Ealert(1)%3C%2Fscript%3E";
+    let (st, body) = call(
+        &app,
+        Request::get(format!("/auth/oidc/callback?error=x&error_description={marker}")).body(Body::empty()).unwrap(),
+    )
+    .await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+    assert!(!body.contains("alert"), "{body}");
+
+    // At the library level: the binding is checked before anything else.
+    let oidc = fake_oidc("http://127.0.0.1:4533").await;
+    let (_, st) = oidc.begin();
+    assert!(matches!(oidc.finish("c", &st, None).await, Err(OidcError::StateMismatch)));
+    assert!(matches!(oidc.finish("c", &st, Some("other")).await, Err(OidcError::StateMismatch)));
+    // With the right cookie it gets as far as the (fake, absent) token endpoint.
+    assert!(matches!(oidc.finish("c", &st, Some(&st)).await, Err(OidcError::Exchange(_))));
+}

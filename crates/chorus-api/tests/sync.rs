@@ -35,6 +35,8 @@ fn state(store: Store, dir: &std::path::Path) -> ApiState {
         deployment: Deployment::local(),
         connect: chorus_services::connect::Hub::new(),
         secure_cookies: false,
+        public_origin: "http://127.0.0.1:4533".into(),
+        logouts: tokio::sync::watch::Sender::new(0),
     }
 }
 
@@ -165,4 +167,38 @@ async fn push_announces_visible_changes_and_closes_on_revocation() {
     tx.commit().await.unwrap();
     assert_eq!(next_text(&mut ws, Duration::from_secs(2)).await, Some(Err(4401)));
     let _ = ws.close(None).await;
+}
+
+#[tokio::test]
+async fn a_session_socket_needs_the_public_origin_and_closes_at_logout() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(&dir.path().join("db"), &StoreOptions::default()).await.unwrap();
+    let mut tx = store.write().await.unwrap();
+    let owner = tx.create_user("owner", false).await.unwrap();
+    let hash = chorus_auth::hash_api_key("cookie-token");
+    tx.create_session(&hash, owner, chorus_store::SessionMethod::Password, i64::MAX).await.unwrap();
+    tx.commit().await.unwrap();
+    let app = router(Arc::new(state(store, dir.path())));
+    let http = app.clone();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await.unwrap();
+    });
+    let socket = |origin: &str| {
+        let mut req = format!("ws://{addr}/api/events").into_client_request().unwrap();
+        req.headers_mut().insert(header::COOKIE, "chorus_session=cookie-token".parse().unwrap());
+        req.headers_mut().insert(header::ORIGIN, origin.parse().unwrap());
+        tokio_tungstenite::connect_async(req)
+    };
+
+    // A sibling subdomain's page riding the cookie is refused before the upgrade.
+    assert!(socket("http://evil.127.0.0.1:4533").await.is_err(), "foreign origin");
+    let (mut ws, _) = socket("http://127.0.0.1:4533").await.unwrap();
+    assert_eq!(next_text(&mut ws, Duration::from_secs(2)).await.unwrap().unwrap()["type"], "hello");
+
+    // Logging out wakes the socket at once (not after the 60 s re-check).
+    let out = Request::post("/auth/logout").header(header::COOKIE, "chorus_session=cookie-token");
+    assert_eq!(http.oneshot(out.body(Body::empty()).unwrap()).await.unwrap().status(), StatusCode::NO_CONTENT);
+    assert_eq!(next_text(&mut ws, Duration::from_secs(2)).await, Some(Err(4401)));
 }

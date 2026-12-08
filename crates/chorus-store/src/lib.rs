@@ -33,7 +33,7 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePo
 use thiserror::Error;
 use tokio::sync::watch;
 
-pub use auth::{DeviceRow, PasswordRow, SEEN_EVERY_MS, Seen, SessionMethod, SessionRow, UserRow};
+pub use auth::{DeviceRow, OidcLink, PasswordRow, SEEN_EVERY_MS, Seen, SessionMethod, SessionRow, UserRow};
 pub use browse::{AlbumOrder, AlbumRow, ArtistRow, PlayableFile, TrackRow};
 pub use library::{FileFingerprint, LibraryCounts, NewLocalFile, TagArtist, TagFacts};
 pub use queue::{QueueRefusal, StoredQueue};

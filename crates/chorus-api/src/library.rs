@@ -146,7 +146,7 @@ impl Urls {
     fn for_principal(p: &Principal) -> Self {
         let signer = p.allows(Scope::Stream).then(|| match p {
             Principal::Device(d) => Signer::device(d),
-            Principal::Session(u) | Principal::Proxy(u) => Signer::User { id: u.id },
+            Principal::Session(u) | Principal::Proxy(u) => Signer::user(u),
         });
         Self { signer, exp: UnixMs(now_ms() + URL_TTL_MS) }
     }
@@ -328,8 +328,8 @@ pub struct Signed {
     offset: Option<u32>,
 }
 
-/// Check a signed URL against the store's *current* state of its signer: a revoked device, or one
-/// that lost the `stream` scope, is refused even before expiry.
+/// Check a signed URL against the store's *current* state of its signer: a revoked device, one
+/// that lost the `stream` scope, or a user logged out everywhere is refused even before expiry.
 async fn check_signed(state: &ApiState, resource: &str, q: &Signed) -> Result<(), ApiError> {
     let (signer, device) = match SignerTag::parse(&q.s).ok_or(ApiError::Unauthenticated)? {
         SignerTag::Device(id) => {
@@ -339,7 +339,11 @@ async fn check_signed(state: &ApiState, resource: &str, q: &Signed) -> Result<()
             }
             (Signer::device(&d), Some(d))
         }
-        SignerTag::User(id) => (Signer::User { id }, None),
+        SignerTag::User(id) => {
+            // The user's current generation: "log out everywhere" (or deleting the user) kills it.
+            let u = state.store.user_by_id(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::Unauthenticated)?;
+            (Signer::user(&u), None)
+        }
     };
     if !verify_signature(&state.key, resource, &signer, UnixMs(q.exp), &q.sig, UnixMs(now_ms())) {
         return Err(ApiError::Unauthenticated);

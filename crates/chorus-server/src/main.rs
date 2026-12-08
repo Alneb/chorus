@@ -125,6 +125,10 @@ struct OidcArgs {
     /// Members of this IdP group are chorus admins.
     #[arg(long, env = "CHORUS_OIDC_ADMIN_GROUP")]
     oidc_admin_group: Option<String>,
+    /// Link a first OIDC login to an existing account with the same `preferred_username` (once
+    /// per account). Off: a login whose name is taken is refused.
+    #[arg(long, env = "CHORUS_OIDC_LINK_EXISTING")]
+    oidc_link_existing: bool,
 }
 
 impl OidcArgs {
@@ -132,7 +136,11 @@ impl OidcArgs {
         let issuer = self.oidc_issuer.context("an OIDC mode needs --oidc-issuer")?;
         let secret = self.oidc_client_secret_file.as_deref().map(read_secret).transpose()?;
         let redirect = format!("{}/auth/oidc/callback", self.public_url.trim_end_matches('/'));
-        let policy = OidcPolicy { allowed_group: self.oidc_allowed_group, admin_group: self.oidc_admin_group };
+        let policy = OidcPolicy {
+            allowed_group: self.oidc_allowed_group,
+            admin_group: self.oidc_admin_group,
+            link_existing: self.oidc_link_existing,
+        };
         Ok(Oidc::discover(&issuer, &self.oidc_client_id, secret, &redirect, policy).await?)
     }
 }
@@ -158,6 +166,15 @@ async fn serve(
         proxy_admin_group,
     } = args;
     chorus_api::mode::validate(auth_mode, oidc.oidc_issuer.is_some(), &trusted_proxies).map_err(anyhow::Error::msg)?;
+    // Plain cookies are for development on this machine only: refused anywhere else.
+    anyhow::ensure!(
+        !insecure_cookies || listen.ip().to_canonical().is_loopback(),
+        "--insecure-cookies is only allowed when listening on loopback (127.0.0.1 or ::1), not {listen}"
+    );
+    let public_origin = chorus_api::origin_of(&oidc.public_url)
+        .with_context(|| format!("--public-url {} must be an http(s) URL", oidc.public_url))?;
+    // A dual-stack listener reports IPv4 peers as ::ffff:a.b.c.d; both sides are compared canonical.
+    let trusted_proxies: Vec<_> = trusted_proxies.into_iter().map(|ip| ip.to_canonical()).collect();
     let root = LibRoot::new(root).context("the library root must be an absolute path")?;
     if scan {
         Scanner::new(store.clone(), root.clone()).scan().await?;
@@ -198,6 +215,8 @@ async fn serve(
         deployment,
         connect: chorus_services::connect::Hub::new(),
         secure_cookies: !insecure_cookies,
+        public_origin,
+        logouts: tokio::sync::watch::Sender::new(0),
     });
     // The span records the method and *path* only: Subsonic puts credentials in the query
     // string (p=, t=, s=, apiKey=), so the URI must never reach a log, at any level.
@@ -244,6 +263,10 @@ enum UserCmd {
         #[arg(long)]
         password_stdin: bool,
     },
+    /// Log a user out everywhere: delete every browser session and invalidate the URLs signed
+    /// for them. Devices keep working (revoke those with `chorusd device revoke`). A running
+    /// server notices within a minute (open sockets re-check on their next timer).
+    Logout { name: String },
 }
 
 #[derive(Debug, Subcommand)]
@@ -311,6 +334,13 @@ async fn user_cmd(store: &Store, cmd: UserCmd) -> anyhow::Result<()> {
             tx.set_password_hash(user.id, Some(&phc)).await?;
             tx.commit().await?;
             println!("password set for {name} (used only with --auth-mode local)");
+        }
+        UserCmd::Logout { name } => {
+            let user = store.user_by_name(&name).await?.with_context(|| format!("no user `{name}`"))?;
+            let mut tx = store.write().await?;
+            let n = tx.logout_user(user.id).await?.with_context(|| format!("user `{name}` vanished"))?;
+            tx.commit().await?;
+            println!("{name} logged out everywhere: {n} session(s) ended, session-signed URLs invalidated");
         }
     }
     Ok(())

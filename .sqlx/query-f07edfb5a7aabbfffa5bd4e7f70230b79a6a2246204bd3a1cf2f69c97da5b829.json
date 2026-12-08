@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT d.id AS \"id!: i64\", u.id AS \"user_id!: i64\", u.name AS user_name, u.is_admin, d.name, d.kind, d.scopes,\n                      d.legacy_login AS legacy, d.generation, d.created_at AS created,\n                      d.last_seen_at AS last_seen, d.revoked_at AS revoked\n               FROM device d JOIN user u ON u.id = d.user_id\n               WHERE u.name = ? AND d.legacy_login = 1 AND d.revoked_at IS NULL\n               ORDER BY d.id",
+  "query": "SELECT d.id AS \"id!: i64\", u.id AS \"user_id!: i64\", u.name AS user_name, u.is_admin, u.generation AS user_generation, d.name, d.kind, d.scopes,\n                      d.legacy_login AS legacy, d.generation, d.created_at AS created,\n                      d.last_seen_at AS last_seen, d.revoked_at AS revoked\n               FROM api_key k JOIN device d ON d.id = k.device_id JOIN user u ON u.id = d.user_id\n               WHERE k.hash = ? AND d.revoked_at IS NULL",
   "describe": {
     "columns": [
       {
@@ -48,8 +48,19 @@
         }
       },
       {
-        "name": "name",
+        "name": "user_generation",
         "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "user",
+            "name": "generation"
+          }
+        }
+      },
+      {
+        "name": "name",
+        "ordinal": 5,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -60,7 +71,7 @@
       },
       {
         "name": "kind",
-        "ordinal": 5,
+        "ordinal": 6,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -71,7 +82,7 @@
       },
       {
         "name": "scopes",
-        "ordinal": 6,
+        "ordinal": 7,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -82,7 +93,7 @@
       },
       {
         "name": "legacy",
-        "ordinal": 7,
+        "ordinal": 8,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -93,7 +104,7 @@
       },
       {
         "name": "generation",
-        "ordinal": 8,
+        "ordinal": 9,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -104,7 +115,7 @@
       },
       {
         "name": "created",
-        "ordinal": 9,
+        "ordinal": 10,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -115,7 +126,7 @@
       },
       {
         "name": "last_seen",
-        "ordinal": 10,
+        "ordinal": 11,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -126,7 +137,7 @@
       },
       {
         "name": "revoked",
-        "ordinal": 11,
+        "ordinal": 12,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -150,9 +161,10 @@
       false,
       false,
       false,
+      false,
       true,
       true
     ]
   },
-  "hash": "415bb24ede1cc6498414f95aeac946e6c44c60133a3f64c40c0bf56d1705112b"
+  "hash": "f07edfb5a7aabbfffa5bd4e7f70230b79a6a2246204bd3a1cf2f69c97da5b829"
 }

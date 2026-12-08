@@ -31,7 +31,7 @@ use chorus_domain::entity::{Device, User};
 use chorus_domain::id::Id;
 use chorus_domain::secret::Secret;
 use chorus_domain::time::UnixMs;
-use chorus_store::{DeviceRow, Store, StoreError};
+use chorus_store::{DeviceRow, Store, StoreError, UserRow};
 use hmac::{Hmac, KeyInit, Mac};
 use md5::{Digest, Md5};
 use sha2::Sha256;
@@ -183,6 +183,9 @@ pub async fn register_device(
 
 /// Browser sessions last this long without use; each use slides the expiry.
 pub const SESSION_TTL_MS: i64 = 30 * 24 * 3600 * 1000;
+/// No session outlives this, however often it is used: a person removed from the IdP's allowed
+/// group (or whose password changed) is signed out within this bound at the latest.
+pub const SESSION_MAX_AGE_MS: i64 = 90 * 24 * 3600 * 1000;
 
 /// A new session token: (the cookie value, the hash to store).
 pub fn new_session_token() -> Result<(Secret<String>, [u8; 32]), AuthError> {
@@ -198,16 +201,17 @@ pub fn app_password(key: &ServerKey, device: &DeviceRow) -> Secret<String> {
 }
 
 /// Constant-time equality.
-fn ct_eq(a: &[u8], b: &[u8]) -> bool {
+pub(crate) fn ct_eq(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0_u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
 /// Who a signed URL was issued to. A device's URLs die with its generation (revocation); a
-/// browser session's URLs are signed for its user and simply expire (keep their lifetime short).
+/// browser session's URLs are signed for its user and die with the user's generation ("log out
+/// everywhere", `chorusd user logout`), or when the user is deleted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Signer {
     Device { id: Id<Device>, generation: i64 },
-    User { id: Id<User> },
+    User { id: Id<User>, generation: i64 },
 }
 
 impl Signer {
@@ -215,19 +219,23 @@ impl Signer {
         Self::Device { id: d.id, generation: d.generation }
     }
 
+    pub fn user(u: &UserRow) -> Self {
+        Self::User { id: u.id, generation: u.generation }
+    }
+
     /// The compact form carried in the URL: `d42` or `u7`. (The generation is not in the URL:
     /// the server looks up the device's current one, which is the point.)
     pub fn tag(&self) -> String {
         match self {
             Self::Device { id, .. } => format!("d{}", id.raw()),
-            Self::User { id } => format!("u{}", id.raw()),
+            Self::User { id, .. } => format!("u{}", id.raw()),
         }
     }
 
     fn bytes(&self) -> [u8; 17] {
         let (kind, id, generation) = match *self {
             Self::Device { id, generation } => (b'd', id.raw(), generation),
-            Self::User { id } => (b'u', id.raw(), 0),
+            Self::User { id, generation } => (b'u', id.raw(), generation),
         };
         let mut out = [0_u8; 17];
         out[0] = kind;
@@ -267,6 +275,9 @@ pub fn sign(key: &ServerKey, resource: &str, signer: &Signer, exp: UnixMs) -> St
 pub fn verify_signature(key: &ServerKey, resource: &str, signer: &Signer, exp: UnixMs, sig: &str, now: UnixMs) -> bool {
     now < exp && ct_eq(sign(key, resource, signer, exp).as_bytes(), sig.as_bytes())
 }
+
+/// Legacy-login candidates checked per attempt, whatever the user has (see `subsonic`).
+const LEGACY_SLOTS: usize = 8;
 
 /// The credentials a Subsonic request carries.
 #[derive(Debug, Default, Clone, Copy)]
@@ -324,12 +335,21 @@ impl Authenticator {
             }
             _ => return Ok(Err(Refusal::Malformed)),
         };
-        for d in self.store.legacy_devices(user).await? {
-            if check(app_password(&self.key, &d).expose()) {
-                return Ok(Ok(d));
+        // Constant work: every candidate is checked (no early return) and the list is padded to
+        // LEGACY_SLOTS with throwaway passwords, so the time doesn't tell whether the user exists
+        // or how many devices it has (a user with more devices than slots costs a little more).
+        let devices = self.store.legacy_devices(user).await?;
+        let mut found = None;
+        for slot in 0..devices.len().max(LEGACY_SLOTS) {
+            let (pw, device) = match devices.get(slot) {
+                Some(d) => (app_password(&self.key, d), Some(d)),
+                None => (Secret::new(hex::encode(&self.key.mac(&[b"padding", &slot.to_le_bytes()])[..16])), None),
+            };
+            if check(pw.expose()) && found.is_none() {
+                found = device;
             }
         }
-        Ok(Err(Refusal::WrongCredentials))
+        Ok(found.cloned().ok_or(Refusal::WrongCredentials))
     }
 }
 
@@ -415,7 +435,7 @@ mod tests {
         assert!(verify_signature(&auth.key, "stream/1", &signer, exp, &sig, UnixMs(1_000)));
         assert!(!verify_signature(&auth.key, "stream/2", &signer, exp, &sig, UnixMs(1_000)), "other resource");
         assert!(!verify_signature(&auth.key, "stream/1", &signer, exp, &sig, UnixMs(2_000)), "expired");
-        let user = Signer::User { id: dev.user.id };
+        let user = Signer::user(&dev.user);
         assert!(!verify_signature(&auth.key, "stream/1", &user, exp, &sig, UnixMs(1_000)), "other signer");
         assert_eq!(SignerTag::parse(&signer.tag()), Some(SignerTag::Device(dev.id)));
         assert_eq!(SignerTag::parse("x1"), None);

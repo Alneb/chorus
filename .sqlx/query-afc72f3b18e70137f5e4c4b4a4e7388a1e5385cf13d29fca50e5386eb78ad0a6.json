@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT u.id AS \"id!: i64\", u.name, u.is_admin, s.expires_at, s.last_used_at FROM session s JOIN user u ON u.id = s.user_id\n               WHERE s.hash = ? AND s.expires_at > ?",
+  "query": "SELECT u.id AS \"id!: i64\", u.name, u.is_admin, u.generation, s.expires_at, s.last_used_at\n               FROM session s JOIN user u ON u.id = s.user_id\n               WHERE s.hash = ? AND s.expires_at > ? AND s.created_at > ?",
   "describe": {
     "columns": [
       {
@@ -37,8 +37,19 @@
         }
       },
       {
-        "name": "expires_at",
+        "name": "generation",
         "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "user",
+            "name": "generation"
+          }
+        }
+      },
+      {
+        "name": "expires_at",
+        "ordinal": 4,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -49,7 +60,7 @@
       },
       {
         "name": "last_used_at",
-        "ordinal": 4,
+        "ordinal": 5,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -60,9 +71,10 @@
       }
     ],
     "parameters": {
-      "Right": 2
+      "Right": 3
     },
     "nullable": [
+      false,
       false,
       false,
       false,
@@ -70,5 +82,5 @@
       false
     ]
   },
-  "hash": "89dfffa9189e5963e833f2c3560ed3aebf719a489d4da8bfee3793f825e87c09"
+  "hash": "afc72f3b18e70137f5e4c4b4a4e7388a1e5385cf13d29fca50e5386eb78ad0a6"
 }

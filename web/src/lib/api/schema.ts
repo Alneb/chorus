@@ -250,7 +250,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** End the browser session (idempotent). */
+        /** End the browser session (idempotent). Open event sockets of that session close at once. */
         post: operations["logout"];
         delete?: never;
         options?: never;
@@ -282,7 +282,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Start a browser login at the identity provider. */
+        /**
+         * Start a browser login at the identity provider; binds it to this browser with a short-lived
+         *     cookie holding the OIDC `state`.
+         */
         get: operations["oidc_login"];
         put?: never;
         post?: never;
@@ -1010,6 +1013,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description a browser session from another origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     albums: {
@@ -1413,21 +1425,27 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
-            /** @description the IdP refused */
+            /** @description the login failed (refused by the IdP, expired, or started in another browser) */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
             /** @description this identity may not use chorus */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
         };
     };
@@ -1440,7 +1458,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description to the identity provider */
+            /** @description to the identity provider; sets the login-binding cookie */
             303: {
                 headers: {
                     [name: string]: unknown;

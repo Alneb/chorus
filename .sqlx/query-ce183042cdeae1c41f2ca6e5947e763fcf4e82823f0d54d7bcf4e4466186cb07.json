@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE user SET generation = generation + 1 WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "ce183042cdeae1c41f2ca6e5947e763fcf4e82823f0d54d7bcf4e4466186cb07"
+}

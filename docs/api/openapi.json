@@ -136,6 +136,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "a browser session from another origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -766,7 +776,7 @@
         "tags": [
           "auth"
         ],
-        "summary": "End the browser session (idempotent).",
+        "summary": "End the browser session (idempotent). Open event sockets of that session close at once.",
         "operationId": "logout",
         "responses": {
           "204": {}
@@ -822,13 +832,34 @@
             "description": "logged in: session cookie set, redirect to `/`"
           },
           "400": {
-            "description": "missing code or state"
+            "description": "missing code or state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "401": {
-            "description": "the IdP refused"
+            "description": "the login failed (refused by the IdP, expired, or started in another browser)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "403": {
-            "description": "this identity may not use chorus"
+            "description": "this identity may not use chorus",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -841,11 +872,11 @@
         "tags": [
           "auth"
         ],
-        "summary": "Start a browser login at the identity provider.",
+        "summary": "Start a browser login at the identity provider; binds it to this browser with a short-lived\ncookie holding the OIDC `state`.",
         "operationId": "oidc_login",
         "responses": {
           "303": {
-            "description": "to the identity provider"
+            "description": "to the identity provider; sets the login-binding cookie"
           },
           "404": {
             "description": "not an OIDC mode",

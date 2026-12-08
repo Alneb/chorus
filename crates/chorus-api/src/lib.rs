@@ -28,7 +28,7 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use chorus_auth::oidc::Oidc;
-use chorus_auth::{SESSION_TTL_MS, ServerKey, hash_api_key};
+use chorus_auth::{SESSION_MAX_AGE_MS, SESSION_TTL_MS, ServerKey, hash_api_key};
 use chorus_domain::path::LibRoot;
 use chorus_domain::scope::{RequiredScope, Scope, presets};
 use chorus_services::transcode::Transcoder;
@@ -62,6 +62,19 @@ pub struct ApiState {
     pub connect: chorus_services::connect::Hub,
     /// Secure cookies (`__Host-`, `Secure`). Off only for plain-HTTP development on loopback.
     pub secure_cookies: bool,
+    /// `scheme://host[:port]` of `--public-url`: the only `Origin` a browser session may open the
+    /// event socket from (see [`origin_of`]).
+    pub public_origin: String,
+    /// Bumped on every logout, so open event sockets re-check their credentials at once.
+    pub logouts: tokio::sync::watch::Sender<u64>,
+}
+
+/// The origin (`scheme://host[:port]`, lowercase) of an `http(s)` URL; `None` if it isn't one.
+pub fn origin_of(url: &str) -> Option<String> {
+    let (scheme, rest) = url.trim().split_once("://")?;
+    let scheme = scheme.to_ascii_lowercase();
+    let authority = rest.split(['/', '?', '#']).next().filter(|a| !a.is_empty() && !a.contains('@'))?;
+    matches!(scheme.as_str(), "http" | "https").then(|| format!("{scheme}://{}", authority.to_ascii_lowercase()))
 }
 
 impl ApiState {
@@ -176,6 +189,8 @@ pub enum ApiError {
     /// Too many failed logins for this username from this peer.
     TooManyAttempts(std::time::Duration),
     Conflict(String),
+    /// A cookie-authenticated WebSocket from a page outside `--public-url`.
+    BadOrigin,
     Internal,
 }
 
@@ -198,6 +213,9 @@ impl IntoResponse for ApiError {
                     .into_response();
             }
             Self::Conflict(why) => (StatusCode::CONFLICT, why),
+            Self::BadOrigin => {
+                (StatusCode::FORBIDDEN, "this origin may not use the session; open chorus at its public URL".to_owned())
+            }
             Self::Internal => (StatusCode::INTERNAL_SERVER_ERROR, "internal error; see the server log".to_owned()),
         };
         (status, axum::Json(ErrorBody { error: msg })).into_response()
@@ -244,7 +262,12 @@ pub(crate) async fn principal(
     let Some(token) = cookie(headers, state.cookie_name()) else { return proxy_principal(state, headers, peer).await };
     let hash = hash_api_key(token);
     let now = now_ms();
-    let session = state.store.session(&hash, now).await.map_err(|e| internal(&e))?.ok_or(ApiError::Unauthenticated)?;
+    let session = state
+        .store
+        .session(&hash, now, now - SESSION_MAX_AGE_MS)
+        .await
+        .map_err(|e| internal(&e))?
+        .ok_or(ApiError::Unauthenticated)?;
     // Slide the expiry at most once a minute, so reads don't all become writes.
     if now - session.last_used_ms > 60_000 {
         let mut tx = state.store.write().await.map_err(|e| internal(&e))?;
@@ -360,5 +383,14 @@ mod tests {
         h.append(header::COOKIE, HeaderValue::from_static("a=1; chorus_session=abc; b=2"));
         assert_eq!(cookie(&h, "chorus_session"), Some("abc"));
         assert_eq!(cookie(&h, "missing"), None);
+    }
+
+    #[test]
+    fn origins_are_scheme_and_authority() {
+        assert_eq!(origin_of("https://Music.Example.org/").as_deref(), Some("https://music.example.org"));
+        assert_eq!(origin_of("http://127.0.0.1:4533/x?y").as_deref(), Some("http://127.0.0.1:4533"));
+        assert_eq!(origin_of("ftp://x"), None);
+        assert_eq!(origin_of("https://user@evil"), None);
+        assert_eq!(origin_of("music.example.org"), None);
     }
 }

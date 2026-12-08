@@ -127,3 +127,31 @@ async fn proxy_header_mode_trusts_only_its_proxy() {
     let (st, _) = call(&app, req(proxy, "stranger")).await;
     assert_eq!(st, StatusCode::UNAUTHORIZED, "the proxy can't create accounts");
 }
+
+#[tokio::test]
+async fn logout_everywhere_kills_sessions_and_session_signed_urls() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = common::store(dir.path()).await;
+    let mut tx = store.write().await.unwrap();
+    let owner = tx.create_user("owner", false).await.unwrap();
+    tx.create_session(&hash_api_key("cookie-token"), owner, chorus_store::SessionMethod::Oidc, i64::MAX).await.unwrap();
+    tx.commit().await.unwrap();
+    let app = router(Arc::new(state(store.clone(), dir.path(), Deployment::local(), false)));
+    let key = chorus_auth::ServerKey::load_or_create(&dir.path().join("server.key")).unwrap();
+    let user = store.user_by_id(owner).await.unwrap().unwrap();
+    let (signer, exp) = (chorus_auth::Signer::user(&user), chorus_domain::time::UnixMs(i64::MAX / 2));
+    let url =
+        format!("/cover/1?s={}&exp={}&sig={}", signer.tag(), exp.0, chorus_auth::sign(&key, "cover/1", &signer, exp));
+    let me =
+        || Request::get("/api/me").header(header::COOKIE, "chorus_session=cookie-token").body(Body::empty()).unwrap();
+
+    assert_eq!(call(&app, me()).await.0, StatusCode::OK);
+    // A valid signature gets past the check (there is no album 1, hence 404, not 401).
+    assert_eq!(call(&app, Request::get(&url).body(Body::empty()).unwrap()).await.0, StatusCode::NOT_FOUND);
+
+    let mut tx = store.write().await.unwrap();
+    assert_eq!(tx.logout_user(owner).await.unwrap(), Some(1));
+    tx.commit().await.unwrap();
+    assert_eq!(call(&app, me()).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(call(&app, Request::get(&url).body(Body::empty()).unwrap()).await.0, StatusCode::UNAUTHORIZED);
+}

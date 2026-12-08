@@ -11,8 +11,12 @@
 //! **Push.** The WebSocket sends `{"type":"changed","latest":N}` when something the user may see
 //! was committed; the client then pulls. It carries no data, so it can't leak or go stale, and a
 //! client that misses a push just pulls later. Bursts (a scan commits hundreds of batches) are
-//! coalesced by [`PUSH_COALESCE`]. The connection re-authenticates on every push and every
-//! [`REAUTH_EVERY`], so revoking a device or ending a session closes its socket (code 4401).
+//! coalesced by [`PUSH_COALESCE`]. The connection re-authenticates on every push, every
+//! [`REAUTH_EVERY`] and at once on any logout in this process, so revoking a device or ending a
+//! session closes its socket (code 4401); the re-checked principal replaces the old one, so a
+//! lost scope or admin flag applies to the next Connect command. A browser session may open the
+//! socket only from `--public-url`'s origin (a sibling subdomain's page could otherwise ride the
+//! cookie: cookies don't care about ports or, for `SameSite`, about subdomains).
 //! Chorus Connect's messages share this socket (see [`Push`] and `ClientMsg`).
 
 use std::net::IpAddr;
@@ -22,8 +26,8 @@ use std::time::Duration;
 use axum::Json;
 use axum::extract::ws::{CloseFrame, Message, Utf8Bytes, WebSocket, WebSocketUpgrade};
 use axum::extract::{Query, State};
-use axum::http::HeaderMap;
-use axum::response::Response;
+use axum::http::{HeaderMap, header};
+use axum::response::{IntoResponse, Response};
 use chorus_domain::change::Change;
 use chorus_domain::entity::User;
 use chorus_domain::id::Id;
@@ -162,7 +166,8 @@ pub enum SyncPush {
 #[utoipa::path(get, path = "/api/events", tag = "sync",
     security(("device_key" = ["library"]), ("session" = [])),
     responses((status = 101, description = "WebSocket upgrade; then `Push` / `ClientMsg` text frames"),
-        (status = 401, body = crate::ErrorBody)))]
+        (status = 401, body = crate::ErrorBody),
+        (status = 403, body = crate::ErrorBody, description = "a browser session from another origin")))]
 pub async fn events(
     auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
@@ -170,6 +175,10 @@ pub async fn events(
     ws: WebSocketUpgrade,
 ) -> Response {
     let peer = auth.peer;
+    if !origin_allowed(&auth.principal, &headers, &state.public_origin) {
+        warn!(user = %auth.principal.user().name, "refused an event socket from a foreign origin");
+        return ApiError::BadOrigin.into_response();
+    }
     ws.on_upgrade(move |socket| async move {
         let user = auth.principal.user().name.clone();
         debug!(%user, "event socket opened");
@@ -179,7 +188,7 @@ pub async fn events(
             Principal::Session(_) | Principal::Proxy(_) => None,
         };
         let (endpoint, outbox) = state.connect.join(uid, device);
-        let why = push_loop(socket, &state, &auth.principal, &headers, peer, (endpoint, outbox)).await;
+        let why = push_loop(socket, &state, auth.principal, &headers, peer, (endpoint, outbox)).await;
         // Always leave the room, however the loop ended, so a dead socket never stays "playing".
         if let Some(SavePosition(ms)) = state.connect.leave(uid, endpoint, now()) {
             save_position(&state, uid, ms).await;
@@ -188,18 +197,32 @@ pub async fn events(
     })
 }
 
+/// Cookie-borne principals (sessions, and proxy identities, which ride the proxy's cookie) need
+/// a same-origin `Origin`; device keys are sent explicitly, so a foreign page can't use them.
+fn origin_allowed(who: &Principal, headers: &HeaderMap, public_origin: &str) -> bool {
+    match who {
+        Principal::Device(_) => true,
+        Principal::Session(_) | Principal::Proxy(_) => headers
+            .get(header::ORIGIN)
+            .and_then(|o| o.to_str().ok())
+            .and_then(crate::origin_of)
+            .is_some_and(|o| o == public_origin),
+    }
+}
+
 /// Why the loop ended (logged at debug; none of these are server faults except `store`).
 type Closed = &'static str;
 
 async fn push_loop(
     mut socket: WebSocket,
     state: &ApiState,
-    who: &Principal,
+    mut who: Principal,
     headers: &HeaderMap,
     peer: Option<IpAddr>,
     (endpoint, mut outbox): (EndpointId, mpsc::Receiver<ConnectOut>),
 ) -> Result<(), Closed> {
     let user = who.user().id;
+    let mut logouts = state.logouts.subscribe();
     let mut seqs = state.store.subscribe();
     let mut pushed = *seqs.borrow_and_update();
     send(&mut socket, &Push::Sync(SyncPush::Hello { latest: pushed })).await?;
@@ -211,7 +234,7 @@ async fn push_loop(
                 changed.map_err(|_| "store closed")?;
                 sleep(PUSH_COALESCE).await;
                 let latest = *seqs.borrow_and_update();
-                still_allowed(&mut socket, state, who, headers, peer).await?;
+                who = still_allowed(&mut socket, state, &who, headers, peer).await?;
                 checked = Instant::now();
                 let visible = state.store.has_changes_since(user, pushed).await.map_err(|e| {
                     warn!(error = %e, "event socket: change lookup failed");
@@ -224,10 +247,15 @@ async fn push_loop(
             }
             _ = ping.tick() => {
                 if checked.elapsed() >= REAUTH_EVERY {
-                    still_allowed(&mut socket, state, who, headers, peer).await?;
+                    who = still_allowed(&mut socket, state, &who, headers, peer).await?;
                     checked = Instant::now();
                 }
                 socket.send(Message::Ping(Vec::new().into())).await.map_err(|_| "send failed")?;
+            }
+            changed = logouts.changed() => {
+                changed.map_err(|_| "server shutting down")?;
+                who = still_allowed(&mut socket, state, &who, headers, peer).await?;
+                checked = Instant::now();
             }
             out = outbox.recv() => {
                 // The hub holds the sender until we leave, so `None` can't happen while looping.
@@ -237,7 +265,7 @@ async fn push_loop(
             msg = socket.recv() => match msg {
                 Some(Ok(Message::Close(_)) | Err(_)) | None => return Err("client left"),
                 Some(Ok(Message::Text(text))) => {
-                    if let Err(message) = client_message(state, who, endpoint, &text).await {
+                    if let Err(message) = client_message(state, &who, endpoint, &text).await {
                         send(&mut socket, &Push::Sync(SyncPush::Error { message })).await?;
                     }
                 }
@@ -283,20 +311,20 @@ fn now() -> UnixMs {
     UnixMs(crate::now_ms())
 }
 
-/// Re-run authentication with the upgrade request's credentials. A failure (revoked key, expired
-/// or logged-out session, a different user, lost scope) closes the socket with 4401.
+/// Re-run authentication with the upgrade request's credentials: the fresh principal, or (revoked
+/// key, expired or logged-out session, a different user, lost scope) close the socket with 4401.
 async fn still_allowed(
     socket: &mut WebSocket,
     state: &ApiState,
     who: &Principal,
     headers: &HeaderMap,
     peer: Option<IpAddr>,
-) -> Result<(), Closed> {
-    let ok = principal(state, headers, peer)
-        .await
-        .is_ok_and(|now| now.user().id == who.user().id && now.allows(Scope::Library));
-    if ok {
-        return Ok(());
+) -> Result<Principal, Closed> {
+    if let Ok(now) = principal(state, headers, peer).await
+        && now.user().id == who.user().id
+        && now.allows(Scope::Library)
+    {
+        return Ok(now);
     }
     let frame =
         CloseFrame { code: CLOSE_UNAUTHENTICATED, reason: Utf8Bytes::from_static("credentials no longer valid") };
@@ -323,7 +351,7 @@ mod tests {
 
     #[test]
     fn changes_outside_the_credentials_scopes_are_dropped() {
-        let user = UserRow { id: Id::from_raw(1), name: "owner".into(), is_admin: false };
+        let user = UserRow { id: Id::from_raw(1), name: "owner".into(), is_admin: false, generation: 1 };
         let library_only = Principal::Device(DeviceRow {
             id: Id::from_raw(1),
             user,

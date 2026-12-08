@@ -82,6 +82,8 @@ async fn browse_then_play_and_cover_through_signed_urls() {
         deployment: Deployment::local(),
         connect: chorus_services::connect::Hub::new(),
         secure_cookies: true,
+        public_origin: "http://127.0.0.1:4533".into(),
+        logouts: tokio::sync::watch::Sender::new(0),
     };
     let app = router(Arc::new(state));
     let key = key.expose().clone();
