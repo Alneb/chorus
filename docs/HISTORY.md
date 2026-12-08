@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 13:50:47 CET
+Last regenerated: 2026-12-08 14:06:22 CET
 
 ## Summary
 
-- Commits: 25
+- Commits: 27
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-08 13:50:47 CET
 ## Graph
 
 ```
-* 3cd28e2 2026-12-08 alneb  (HEAD -> main) M1: native library API with signed stream/cover URLs; shared playback; cold start fixed
+* 5f93c51 2026-12-08 alneb  (HEAD -> main) M1: sync — /api/sync cursors over the change log, /api/events WebSocket push
+* 2315fc4 2026-12-08 alneb  docs: HISTORY.md
+* 3cd28e2 2026-12-08 alneb  M1: native library API with signed stream/cover URLs; shared playback; cold start fixed
 * bd9cf88 2026-12-08 alneb  docs: HISTORY.md
 * 933d777 2026-12-08 alneb  M1: Authelia gate modes (Remote-User only from a trusted proxy, never cross-site)
 * 4b21db7 2026-12-08 alneb  docs: HISTORY.md
@@ -41,6 +43,36 @@ Last regenerated: 2026-12-08 13:50:47 CET
 ```
 
 ## Commits with stats
+
+### 5f93c51 — M1: sync — /api/sync cursors over the change log, /api/events WebSocket push
+
+- Author: alneb
+- Date: 2026-12-08
+
+ ...3980bde7d3fbdb19c139249e297503c29683995262.json |  28 +++
+ ...fbbab4e5dc0526808d117824fa18d4cda0e3187914.json |  50 ++++
+ ...2a19b4ec23d8afe0ecfa28b1f0ee3ee2f3643ac6b7.json |  21 ++
+ Cargo.lock                                         |  46 +++-
+ crates/chorus-api/Cargo.toml                       |   4 +-
+ crates/chorus-api/src/lib.rs                       |  13 +-
+ crates/chorus-api/src/sync.rs                      | 264 +++++++++++++++++++++
+ crates/chorus-api/tests/sync.rs                    | 161 +++++++++++++
+ crates/chorus-domain/src/change.rs                 |  35 ++-
+ crates/chorus-store/src/lib.rs                     |   2 +
+ crates/chorus-store/src/sync.rs                    | 177 ++++++++++++++
+ docs/INDEX.md                                      |   1 +
+ docs/design/API.md                                 |   2 +-
+ docs/design/SYNC.md                                | 115 +++++++++
+ docs/memory/sessions/session-001-2026-12-08.md     |  10 +-
+ 15 files changed, 919 insertions(+), 10 deletions(-)
+
+### 2315fc4 — docs: HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 40 +++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 37 insertions(+), 3 deletions(-)
 
 ### 3cd28e2 — M1: native library API with signed stream/cover URLs; shared playback; cold start fixed
 
