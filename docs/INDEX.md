@@ -8,6 +8,7 @@
 - [ARCHITECTURE.md](ARCHITECTURE.md) — shape, hexagonal layers, the type-architecture table (which mistake each type makes impossible), sync, Connect, scrobbles, perf budgets, auth
 - [DEPLOY.md](DEPLOY.md) — homeserver survey (service model, gate toolbox, OIDC clients, fence) and the draft chorus deployment; nothing applied
 - [design/DESIGN-UI.md](design/DESIGN-UI.md) — the design direction (draft): record-sleeve idea, inherited Atlas/fileparty rules, 14 innovations, type, wireframes, open questions
+- [design/STORE.md](design/STORE.md) — the store (schema, single writer, `WriteTx` + change log, offline sqlx) and the scanner (identity from tags, stages, measurements on the real library)
 - [CREDITS.md](CREDITS.md) — code copied with notices, planned sources by milestone, specs reimplemented
 - [HISTORY.md](HISTORY.md) — generated from the git log by `scripts/update-history.sh`
 
@@ -19,6 +20,7 @@
 - [adr/0005-scrobble-hub.md](adr/0005-scrobble-hub.md) — chorus as the scrobble hub, events vs listens
 - [adr/0006-auth-oidc-gate.md](adr/0006-auth-oidc-gate.md) — OIDC, chorus tokens, signed URLs, gate modes
 - [adr/0007-client-core.md](adr/0007-client-core.md) — one Rust client-core; Android via UniFFI + Compose + Media3
+- [adr/0008-single-writer-pool-and-offline-sqlx.md](adr/0008-single-writer-pool-and-offline-sqlx.md) — a one-connection write pool is the single writer; `sqlx::query!` with committed `.sqlx/` offline data
 
 ## Research (2026-12-08)
 - [research/00-existing-systems.md](research/00-existing-systems.md) — coldstore's music subsystem, tuna, Jellyfin, Atlas: what chorus absorbs
@@ -37,7 +39,8 @@
 - Svelte 5 + Vite skeleton with TypeScript stricter than Atlas (`tsconfig.json` comments each flag) and eslint `strict-type-checked` with `as`/`!`/`any` banned; a negative test proved the rules fire (session 001)
 
 ## Scripts
-- `scripts/gate.sh` — the quality gate (fmt, clippy pedantic `-D warnings`, tests; web/Android stages switch on later)
+- `scripts/gate.sh` — the quality gate (fmt, clippy pedantic `-D warnings`, tests, sqlx offline data check; web/Android stages switch on when present)
+- `scripts/sqlx-prepare.sh` — regenerate `.sqlx/` after changing a query or migration (`--check` verifies)
 - `scripts/update-history.sh` — regenerate HISTORY.md after every commit
 - `scripts/save_transcript.py`, `render_session.sh`, `remind_session_log.py`, `usage_guard.py`, `usagelib.py`, `log_notification.py` — session tooling mirrored from `~/.claude/hooks/`
 

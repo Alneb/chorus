@@ -20,6 +20,7 @@
 //! | [`secret`] | a token printed in a log |
 //! | [`scope`] | an API route without an authorisation requirement |
 //! | [`change`] | an entity whose changes never reach the clients' sync |
+//! | [`wire`] | an enum spelled one way in SQL and another in JSON |
 
 pub mod asset;
 pub mod audio;
@@ -37,3 +38,4 @@ pub mod scope;
 pub mod secret;
 pub mod time;
 pub mod why;
+pub mod wire;

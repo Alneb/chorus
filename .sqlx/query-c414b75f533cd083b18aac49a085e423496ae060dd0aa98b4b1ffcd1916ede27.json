@@ -1,0 +1,42 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT (SELECT COUNT(*) FROM artist) AS \"artists!: i64\",\n                      (SELECT COUNT(*) FROM release) AS \"releases!: i64\",\n                      (SELECT COUNT(*) FROM recording) AS \"recordings!: i64\",\n                      (SELECT COUNT(*) FROM local_file) AS \"files!: i64\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "artists!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "releases!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "recordings!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "files!: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "c414b75f533cd083b18aac49a085e423496ae060dd0aa98b4b1ffcd1916ede27"
+}

@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM local_file WHERE seen_scan <> ?\n               RETURNING (SELECT recording_id FROM track WHERE track.id = local_file.track_id) AS \"rec: i64\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "rec: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "recording_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "704c0bca13c8af10884b42b5c2bb094a29784f620d794c61041ce3231524ddbc"
+}

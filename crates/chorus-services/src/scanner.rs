@@ -1,0 +1,507 @@
+//! The library scanner: files on disk → the library index.
+//!
+//! Stages, each logged by name (the house rule: long jobs narrate themselves):
+//! 1. **walk**: list audio files under the library root with their size and mtime. Unreadable
+//!    entries are logged and counted, never fatal.
+//! 2. **diff**: compare with the index's fingerprints. Unchanged files (same size and mtime) are
+//!    only marked as seen; their tags are not re-read. This is what makes a rescan of an
+//!    unchanged 100k library cost a directory walk and one indexed UPDATE per file.
+//! 3. **read**: read tags and audio properties of new/changed files with lofty, in parallel on
+//!    the blocking pool, and write them in batched transactions (one commit per batch, so the
+//!    change log gets one row per touched entity per batch, not per file).
+//! 4. **sweep**: only when the walk completed, remove files the scan did not see, then entities
+//!    left without files. A walk that failed part-way never deletes anything.
+//!
+//! The scanner only *reads* the library. It never writes tags or moves files (that is the
+//! organiser's job, behind the review typestate in chorus-domain's `pipeline`).
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Instant, UNIX_EPOCH};
+
+use chorus_domain::audio::Codec;
+use chorus_domain::id::{Isrc, Mbid};
+use chorus_domain::path::{LibPath, LibRoot};
+use chorus_domain::time::{DurationMs, UnixMs};
+use chorus_store::{FileFingerprint, NewLocalFile, ScanCounts, Store, StoreError, TagArtist, TagFacts};
+use lofty::config::{ParseOptions, ParsingMode};
+use lofty::file::{AudioFile, FileType, TaggedFile, TaggedFileExt};
+use lofty::probe::Probe;
+use lofty::tag::{ItemKey, Tag};
+use thiserror::Error;
+use tokio::task::JoinSet;
+use tracing::{info, warn};
+
+/// Files per write transaction. Big enough to amortise commits, small enough that progress shows.
+const BATCH: usize = 256;
+
+/// Extensions worth opening. lofty identifies the real format from the content; this list only
+/// keeps the walk from probing cover images, lyrics and playlists.
+const AUDIO_EXTENSIONS: &[&str] =
+    &["flac", "mp3", "ogg", "oga", "opus", "m4a", "mp4", "aac", "wav", "aif", "aiff", "wv", "ape", "mpc", "spx"];
+
+#[derive(Debug, Error)]
+pub enum ScanError {
+    #[error("library root {0:?} is not a readable directory")]
+    Root(PathBuf),
+    #[error(transparent)]
+    Store(#[from] StoreError),
+}
+
+/// The result of a scan, also written to the `scan` table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScanReport {
+    pub counts: ScanCounts,
+    pub millis: u128,
+}
+
+/// A file found by the walk.
+#[derive(Debug, Clone)]
+struct Found {
+    rel: LibPath,
+    key: String,
+    fp: FileFingerprint,
+}
+
+/// Scans one library root into the store.
+#[derive(Debug, Clone)]
+pub struct Scanner {
+    store: Store,
+    root: Arc<LibRoot>,
+    workers: usize,
+}
+
+impl Scanner {
+    pub fn new(store: Store, root: LibRoot) -> Self {
+        let workers = std::thread::available_parallelism().map_or(4, std::num::NonZero::get);
+        Self { store, root: Arc::new(root), workers }
+    }
+
+    /// Run a full scan (stages in the module docs).
+    pub async fn scan(&self) -> Result<ScanReport, ScanError> {
+        let started = Instant::now();
+        let root = self.root.as_path().to_path_buf();
+        if !root.is_dir() {
+            return Err(ScanError::Root(root));
+        }
+        let scan = self.store.begin_scan().await?;
+        let mut counts = ScanCounts::default();
+
+        info!(stage = "walk", root = %root.display(), "listing audio files");
+        let r = Arc::clone(&self.root);
+        let (found, walk_errors) = tokio::task::spawn_blocking(move || walk(&r))
+            .await
+            .unwrap_or_else(|e| (Vec::new(), vec![format!("walk task failed: {e}")]));
+        for e in &walk_errors {
+            warn!(stage = "walk", error = %e, "skipped an entry");
+        }
+        counts.seen = found.len() as u64;
+        counts.errors += walk_errors.len() as u64;
+        info!(stage = "walk", files = counts.seen, errors = walk_errors.len(), "walk finished");
+
+        info!(stage = "diff", "comparing with the index (size + mtime)");
+        let known = self.store.fingerprints().await?;
+        let (unchanged, to_read) = diff(found, &known);
+        info!(stage = "diff", unchanged = unchanged.len(), to_read = to_read.len(), "diff finished");
+        for chunk in unchanged.chunks(BATCH * 8) {
+            let mut tx = self.store.write().await?;
+            tx.touch_files(scan, chunk).await?;
+            tx.commit().await?;
+        }
+
+        info!(stage = "read", files = to_read.len(), workers = self.workers, "reading tags");
+        for (i, batch) in to_read.chunks(BATCH).enumerate() {
+            let read_started = Instant::now();
+            let read = self.read_batch(batch).await;
+            let read_ms = read_started.elapsed().as_millis();
+            let write_started = Instant::now();
+            let mut tx = self.store.write().await?;
+            for item in read {
+                match item {
+                    Ok(file) => {
+                        if !known.contains_key(&path_key(&file.path)) {
+                            counts.new += 1;
+                        }
+                        tx.upsert_local_file(&file, scan).await?;
+                        counts.read += 1;
+                    }
+                    Err(e) => {
+                        warn!(stage = "read", error = %e, "could not read a file; it stays out of the index");
+                        counts.errors += 1;
+                    }
+                }
+            }
+            tx.commit().await?;
+            let write_ms = write_started.elapsed().as_millis();
+            info!(
+                stage = "read",
+                batch = i + 1,
+                done = counts.read,
+                of = to_read.len(),
+                read_ms,
+                write_ms,
+                "batch committed"
+            );
+        }
+
+        if walk_errors.is_empty() {
+            info!(stage = "sweep", "removing files the scan did not see");
+            let mut tx = self.store.write().await?;
+            counts.gone = tx.remove_unseen(scan).await?;
+            let pruned = tx.prune_orphans().await?;
+            tx.commit().await?;
+            info!(stage = "sweep", gone = counts.gone, pruned, "sweep finished");
+        } else {
+            warn!(stage = "sweep", "skipped: the walk was incomplete, so missing files may only be unreadable");
+        }
+
+        self.store.finish_scan(scan, counts, None).await?;
+        let millis = started.elapsed().as_millis();
+        info!(
+            stage = "done",
+            seen = counts.seen,
+            read = counts.read,
+            new = counts.new,
+            gone = counts.gone,
+            errors = counts.errors,
+            millis,
+            "scan finished"
+        );
+        Ok(ScanReport { counts, millis })
+    }
+
+    /// Read a batch in parallel on the blocking pool, keeping the batch's order.
+    async fn read_batch(&self, batch: &[Found]) -> Vec<Result<NewLocalFile, String>> {
+        let per_worker = batch.len().div_ceil(self.workers).max(1);
+        let mut set = JoinSet::new();
+        for (n, part) in batch.chunks(per_worker).enumerate() {
+            let part = part.to_vec();
+            let root = Arc::clone(&self.root);
+            set.spawn_blocking(move || (n, part.iter().map(|f| read_file(&root, f)).collect::<Vec<_>>()));
+        }
+        let mut parts = Vec::new();
+        while let Some(joined) = set.join_next().await {
+            match joined {
+                Ok(p) => parts.push(p),
+                Err(e) => parts.push((usize::MAX, vec![Err(format!("reader task failed: {e}"))])),
+            }
+        }
+        parts.sort_by_key(|(n, _)| *n);
+        parts.into_iter().flat_map(|(_, v)| v).collect()
+    }
+}
+
+/// The index key of a library path (the `local_file.path` column).
+fn path_key(p: &LibPath) -> String {
+    p.as_path().to_string_lossy().into_owned()
+}
+
+/// A tool's hidden entry, by shape: a single leading dot, then a letter, and no spaces
+/// (`.tuna-incoming`, `.stfolder`, `.Trash-1000`). A bare leading dot is not enough: the owner's
+/// library has Metallica's "...And Justice For All", and ".38 Special" is a band.
+fn is_hidden(name: &std::ffi::OsStr) -> bool {
+    let Some(n) = name.to_str() else { return false };
+    let mut chars = n.chars();
+    chars.next() == Some('.')
+        && chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && !n.contains(char::is_whitespace)
+}
+
+fn is_audio(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| AUDIO_EXTENSIONS.iter().any(|a| a.eq_ignore_ascii_case(e)))
+}
+
+fn mtime_ms(meta: &std::fs::Metadata) -> UnixMs {
+    let ms = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
+    UnixMs(ms)
+}
+
+/// Stage 1: list audio files with their fingerprints. Returns the files and the entries that
+/// could not be read (each one a log line).
+fn walk(root: &LibRoot) -> (Vec<Found>, Vec<String>) {
+    let mut found = Vec::new();
+    let mut errors = Vec::new();
+    // Hidden entries (".tuna-incoming/", ".stfolder/") are other programs' work in progress:
+    // the first real scan met four half-downloaded `.temp.opus` files there. See `is_hidden` for
+    // why a leading dot alone is not enough. The root itself is exempt (depth 0).
+    let walker = walkdir::WalkDir::new(root.as_path())
+        .follow_links(false)
+        .into_iter()
+        .filter_entry(|e| e.depth() == 0 || !is_hidden(e.file_name()));
+    for entry in walker {
+        let entry = match entry {
+            Ok(e) => e,
+            Err(e) => {
+                errors.push(e.to_string());
+                continue;
+            }
+        };
+        if !entry.file_type().is_file() || !is_audio(entry.path()) {
+            continue;
+        }
+        let rel = match root.relativise(entry.path()) {
+            Ok(r) => r,
+            Err(e) => {
+                errors.push(e.to_string());
+                continue;
+            }
+        };
+        if rel.as_path().to_str().is_none() {
+            errors.push(format!("not UTF-8, skipped: {}", entry.path().display()));
+            continue;
+        }
+        match entry.metadata() {
+            Ok(m) => {
+                let key = path_key(&rel);
+                found.push(Found { rel, key, fp: FileFingerprint { size: m.len(), mtime: mtime_ms(&m) } });
+            }
+            Err(e) => errors.push(format!("{}: {e}", entry.path().display())),
+        }
+    }
+    found.sort_by(|a, b| a.key.cmp(&b.key));
+    (found, errors)
+}
+
+/// Stage 2: split into (unchanged keys, files to read).
+fn diff(found: Vec<Found>, known: &HashMap<String, FileFingerprint>) -> (Vec<String>, Vec<Found>) {
+    let mut unchanged = Vec::new();
+    let mut to_read = Vec::new();
+    for f in found {
+        if known.get(&f.key) == Some(&f.fp) {
+            unchanged.push(f.key);
+        } else {
+            to_read.push(f);
+        }
+    }
+    (unchanged, to_read)
+}
+
+/// Stage 3, one file: tags + properties → [`NewLocalFile`].
+fn read_file(root: &LibRoot, f: &Found) -> Result<NewLocalFile, String> {
+    let abs = root.join(&f.rel);
+    let opts = ParseOptions::new().read_cover_art(false).parsing_mode(ParsingMode::Relaxed);
+    let tagged: TaggedFile =
+        Probe::open(&abs).and_then(|p| p.options(opts).read()).map_err(|e| format!("{}: {e}", abs.display()))?;
+    let props = tagged.properties();
+    let tag = tagged.primary_tag().or_else(|| tagged.first_tag());
+    let duration = u64::try_from(props.duration().as_millis()).ok().filter(|d| *d > 0).map(DurationMs);
+    Ok(NewLocalFile {
+        codec: codec_of(tagged.file_type()),
+        size: f.fp.size,
+        mtime: f.fp.mtime,
+        duration,
+        bitrate_kbps: props.audio_bitrate().or(props.overall_bitrate()).filter(|b| *b > 0),
+        sample_rate: props.sample_rate().filter(|r| *r > 0),
+        channels: props.channels().filter(|c| *c > 0),
+        has_lrc: abs.with_extension("lrc").is_file(),
+        tags: facts_from_tag(tag, &f.rel),
+        path: f.rel.clone(),
+    })
+}
+
+/// lofty's container type → chorus's codec. MP4 can hold ALAC as well as AAC; calling it AAC is
+/// the safe side (lossy is never re-encoded; a mislabelled ALAC only loses an Opus copy).
+fn codec_of(t: FileType) -> Codec {
+    match t {
+        FileType::Flac => Codec::Flac,
+        FileType::Mpeg => Codec::Mp3,
+        FileType::Mp4 | FileType::Aac => Codec::Aac,
+        FileType::Opus => Codec::Opus,
+        FileType::Vorbis => Codec::Vorbis,
+        FileType::Wav => Codec::Wav,
+        FileType::Aiff => Codec::Aiff,
+        FileType::WavPack => Codec::WavPack,
+        FileType::Ape => Codec::Ape,
+        _ => Codec::Other,
+    }
+}
+
+const UNKNOWN_ARTIST: &str = "Unknown artist";
+
+/// A non-blank, trimmed tag value.
+fn text(tag: Option<&Tag>, key: ItemKey) -> Option<String> {
+    tag?.get_string(key).map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned)
+}
+
+/// The leading number of "3", "03", "3/12" (track and disc fields come in all three shapes).
+fn leading_number(s: &str) -> Option<u32> {
+    let digits: String = s.trim().chars().take_while(char::is_ascii_digit).collect();
+    digits.parse().ok()
+}
+
+/// The year from "2007", "2007-10-29" or "2007-10-29T00:00:00".
+fn year_of(s: &str) -> Option<i32> {
+    let y: String = s.trim().chars().take(4).collect();
+    if y.len() == 4 && y.chars().all(|c| c.is_ascii_digit()) { y.parse().ok() } else { None }
+}
+
+/// Build credit parts. With several names (a multi-valued ARTISTS tag), the join phrases are
+/// recovered from the display string when it contains the names in order ("A feat. B" with
+/// names `[A, B]` → joins `[" feat. ", ""]`); otherwise ", " and " & " are used.
+fn credit(
+    display: Option<String>,
+    names: Vec<String>,
+    mbids: &[Mbid<chorus_domain::entity::Artist>],
+) -> Vec<TagArtist> {
+    let names: Vec<String> = names.into_iter().map(|n| n.trim().to_owned()).filter(|n| !n.is_empty()).collect();
+    // MBIDs are only trusted positionally when there is exactly one per credited name.
+    let count = names.len().max(1);
+    let mbid_at = |i: usize| if mbids.len() == count { mbids.get(i).copied() } else { None };
+    if names.len() <= 1 {
+        let name = display.or_else(|| names.into_iter().next()).unwrap_or_else(|| UNKNOWN_ARTIST.to_owned());
+        return vec![TagArtist { name, join: String::new(), mbid: mbid_at(0) }];
+    }
+    let joins = display.as_deref().and_then(|d| joins_from_display(d, &names));
+    let last = names.len() - 1;
+    names
+        .into_iter()
+        .enumerate()
+        .map(|(i, name)| {
+            let join = match &joins {
+                Some(j) => j[i].clone(),
+                None if i == last => String::new(),
+                None if i + 1 == last => " & ".to_owned(),
+                None => ", ".to_owned(),
+            };
+            TagArtist { name, join, mbid: mbid_at(i) }
+        })
+        .collect()
+}
+
+/// Find each name in order inside `display`; the text between consecutive names is the join.
+fn joins_from_display(display: &str, names: &[String]) -> Option<Vec<String>> {
+    let mut rest = display;
+    let mut joins = Vec::with_capacity(names.len());
+    for (i, name) in names.iter().enumerate() {
+        let at = rest.find(name.as_str())?;
+        if i == 0 && at != 0 {
+            return None;
+        }
+        if i > 0 {
+            joins.push(rest[..at].to_owned());
+        }
+        rest = &rest[at + name.len()..];
+    }
+    joins.push(rest.to_owned()); // trailing text after the last name (normally empty)
+    Some(joins)
+}
+
+/// What the tags say, with the gaps filled from the path (title ← file stem, album ← folder).
+pub(crate) fn facts_from_tag(tag: Option<&Tag>, rel: &LibPath) -> TagFacts {
+    let path = rel.as_path();
+    let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let folder = path.parent().and_then(Path::file_name).map(|s| s.to_string_lossy().into_owned());
+
+    let title = text(tag, ItemKey::TrackTitle).unwrap_or(stem);
+    let album = text(tag, ItemKey::AlbumTitle).or(folder).unwrap_or_else(|| title.clone());
+
+    let artist_mbids: Vec<_> = tag
+        .map(|t| t.get_strings(ItemKey::MusicBrainzArtistId).filter_map(|s| Mbid::parse(s.trim()).ok()).collect())
+        .unwrap_or_default();
+    let names: Vec<String> =
+        tag.map(|t| t.get_strings(ItemKey::TrackArtists).map(str::to_owned).collect()).unwrap_or_default();
+    let artists = credit(text(tag, ItemKey::TrackArtist), names, &artist_mbids);
+    let album_artists = match text(tag, ItemKey::AlbumArtist) {
+        Some(a) => credit(Some(a), Vec::new(), &[]),
+        None => artists.clone(),
+    };
+
+    TagFacts {
+        title,
+        artists,
+        album,
+        album_artists,
+        disc: text(tag, ItemKey::DiscNumber).as_deref().and_then(leading_number),
+        track: text(tag, ItemKey::TrackNumber).as_deref().and_then(leading_number),
+        year: text(tag, ItemKey::Year)
+            .or_else(|| text(tag, ItemKey::RecordingDate))
+            .or_else(|| text(tag, ItemKey::ReleaseDate))
+            .as_deref()
+            .and_then(year_of),
+        recording_mbid: text(tag, ItemKey::MusicBrainzRecordingId).and_then(|s| Mbid::parse(&s).ok()),
+        release_mbid: text(tag, ItemKey::MusicBrainzReleaseId).and_then(|s| Mbid::parse(&s).ok()),
+        isrc: text(tag, ItemKey::Isrc).and_then(|s| Isrc::parse(&s).ok()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use lofty::tag::TagType;
+
+    use super::*;
+
+    fn names(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| (*s).to_owned()).collect()
+    }
+
+    #[test]
+    fn join_phrases_come_from_the_display_string() {
+        let c =
+            credit(Some("Daft Punk feat. Pharrell Williams".into()), names(&["Daft Punk", "Pharrell Williams"]), &[]);
+        assert_eq!(c[0].join, " feat. ");
+        assert_eq!(c[1].join, "");
+        // Names not found in order: fall back to ", " / " & ".
+        let c = credit(Some("Various".into()), names(&["A", "B", "C"]), &[]);
+        let joins: Vec<_> = c.iter().map(|p| p.join.as_str()).collect();
+        assert_eq!(joins, [", ", " & ", ""]);
+    }
+
+    #[test]
+    fn hidden_work_in_progress_is_not_walked() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = LibRoot::new(dir.path()).unwrap();
+        std::fs::create_dir_all(dir.path().join("YT/.tuna-incoming")).unwrap();
+        std::fs::write(dir.path().join("YT/.tuna-incoming/a.temp.opus"), b"x").unwrap();
+        std::fs::write(dir.path().join("YT/b.opus"), b"x").unwrap();
+        std::fs::write(dir.path().join("YT/cover.png"), b"x").unwrap();
+        // Real album and band names that start with dots (regressions from the owner's library).
+        std::fs::create_dir_all(dir.path().join("Metallica/...And Justice For All")).unwrap();
+        std::fs::write(dir.path().join("Metallica/...And Justice For All/8.ogg"), b"x").unwrap();
+        std::fs::create_dir_all(dir.path().join(".38 Special")).unwrap();
+        std::fs::write(dir.path().join(".38 Special/a.mp3"), b"x").unwrap();
+        let (found, errors) = walk(&root);
+        assert_eq!(errors, Vec::<String>::new());
+        let keys: Vec<_> = found.iter().map(|f| f.key.as_str()).collect();
+        assert_eq!(keys, [".38 Special/a.mp3", "Metallica/...And Justice For All/8.ogg", "YT/b.opus"]);
+    }
+
+    #[test]
+    fn a_single_artist_string_is_never_split() {
+        let c = credit(Some("Simon & Garfunkel".into()), Vec::new(), &[]);
+        assert_eq!(c.len(), 1);
+        assert_eq!(c[0].name, "Simon & Garfunkel");
+    }
+
+    #[test]
+    fn gaps_are_filled_from_the_path() {
+        let rel = LibPath::existing("Sync/OSTs/Hollow Knight/1.04 - Dirtmouth.opus").unwrap();
+        let f = facts_from_tag(None, &rel);
+        assert_eq!(f.title, "1.04 - Dirtmouth");
+        assert_eq!(f.album, "Hollow Knight");
+        assert_eq!(f.artists[0].name, UNKNOWN_ARTIST);
+    }
+
+    #[test]
+    fn numbers_and_years_in_their_usual_shapes() {
+        let mut tag = Tag::new(TagType::VorbisComments);
+        tag.insert_text(ItemKey::TrackTitle, " Archangel ".into());
+        tag.insert_text(ItemKey::TrackArtist, "Burial".into());
+        tag.insert_text(ItemKey::TrackNumber, "02/13".into());
+        tag.insert_text(ItemKey::DiscNumber, "1".into());
+        tag.insert_text(ItemKey::RecordingDate, "2007-10-29".into());
+        tag.insert_text(ItemKey::Isrc, "GB-DCB-07-00002".into());
+        let rel = LibPath::existing("Sync/x.ogg").unwrap();
+        let f = facts_from_tag(Some(&tag), &rel);
+        assert_eq!(f.title, "Archangel");
+        assert_eq!((f.disc, f.track, f.year), (Some(1), Some(2), Some(2007)));
+        assert_eq!(f.isrc.map(|i| i.as_str().to_owned()).as_deref(), Some("GBDCB0700002"));
+        assert_eq!(f.album_artists[0].name, "Burial"); // no album artist tag → track artist
+    }
+}

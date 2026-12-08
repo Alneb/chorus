@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT a.id AS \"id!: i64\" FROM artist a JOIN artist_alias al ON al.artist_id = a.id\n               WHERE al.text = ? COLLATE NOCASE AND (a.mbid IS NULL OR ? IS NULL OR a.mbid = ?)\n               ORDER BY a.id LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "artist",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "8f586b9664b18414c3620b7b2427713b970b538149c36f92d5d30f720482b8e6"
+}

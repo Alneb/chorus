@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO artist_alias (artist_id, text, source, is_primary) VALUES (1, ?, ?, 0)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "dc10cddc667ccd3ffcfb6b3a2d463b2bb785223e6202204263df8f44d900b8a0"
+}

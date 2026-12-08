@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM artist WHERE NOT EXISTS (SELECT 1 FROM recording_credit c WHERE c.artist_id = artist.id)\n                                    AND NOT EXISTS (SELECT 1 FROM release_credit c WHERE c.artist_id = artist.id)\n               RETURNING id AS \"id!: i64\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "artist",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "393316d2fee3d3fd487996f0a2d860010d142e541bb73468b3af78c82e62ef16"
+}

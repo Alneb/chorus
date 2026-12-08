@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM track WHERE NOT EXISTS (SELECT 1 FROM local_file f WHERE f.track_id = track.id)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": []
+  },
+  "hash": "3a8e9863d347df1c27adee9919d77c8db39e1ff52d99a8237905474923979e8d"
+}

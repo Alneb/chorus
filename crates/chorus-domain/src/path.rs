@@ -23,28 +23,24 @@ use crate::name::SafeName;
 /// The longest full relative path, in UTF-16 units (the owner's stated constraint).
 pub const MAX_PATH_UTF16: usize = 255;
 
-/// The library's trees.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
-pub enum Tree {
-    /// `ORIGINALS/`: the lossless archive (RIPS, DOWNLOADS, OSTs). Never re-encoded.
-    Originals,
-    /// `Sync/`: lossy copies, the tree devices play.
-    Sync,
-    /// `SORT/`: the inbox, where arrivals wait for triage.
-    Inbox,
-    /// `Discover/`: trial tracks that expire unless liked.
-    Discover,
+crate::wire_enum! {
+    /// The library's trees. The wire name is the directory name on disk.
+    pub enum Tree {
+        /// `ORIGINALS/`: the lossless archive (RIPS, DOWNLOADS, OSTs). Never re-encoded.
+        Originals = "ORIGINALS",
+        /// `Sync/`: lossy copies, the tree devices play.
+        Sync = "Sync",
+        /// `SORT/`: the inbox, where arrivals wait for triage.
+        Inbox = "SORT",
+        /// `Discover/`: trial tracks that expire unless liked.
+        Discover = "Discover",
+    }
 }
 
 impl Tree {
-    /// The directory name on disk.
+    /// The directory name on disk (the same string as the wire name).
     pub const fn dir(self) -> &'static str {
-        match self {
-            Self::Originals => "ORIGINALS",
-            Self::Sync => "Sync",
-            Self::Inbox => "SORT",
-            Self::Discover => "Discover",
-        }
+        self.as_str()
     }
 }
 
@@ -105,7 +101,7 @@ impl LibPath {
     /// The tree this path lives in, if its first component names one.
     pub fn tree(&self) -> Option<Tree> {
         let first = self.0.components().next()?;
-        [Tree::Originals, Tree::Sync, Tree::Inbox, Tree::Discover].into_iter().find(|t| first.as_os_str() == t.dir())
+        Tree::parse(first.as_os_str().to_str()?)
     }
 }
 

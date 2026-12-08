@@ -1,0 +1,110 @@
+# The store (chorus-store) and the scanner
+
+_M1, first part. Written in session 001 (2026-12-08), when the store and scanner were first run against the owner's real library._
+
+## What it is
+`chorus-store` is the only code that talks SQL. Everything else (services, jobs, adapters) calls its
+repository methods, and they take and return chorus-domain types. `chorus-services::scanner` is the
+first user: it turns the files on disk into the library index.
+
+## Database shape (migration `0001_library.sql`)
+| Table | Holds | Rebuildable by a rescan? |
+|---|---|---|
+| `user` | accounts (multi-user ready, one owner today) | no |
+| `artist`, `artist_alias` | artists; every spelling of a name, with exactly one primary | yes |
+| `release_group`, `release`, `release_alias`, `release_credit` | albums (MusicBrainz model) | yes |
+| `recording`, `recording_alias`, `recording_credit` | the listened-to unit | yes |
+| `track` | a recording on a release (disc, number; both nullable, not unique: messy tags) | yes |
+| `local_file` | one `Asset::LocalFile`: path, tree, codec, size, mtime, audio properties, `.lrc` sidecar, scan generation | yes |
+| `change` | the change log that clients sync from | n/a |
+| `scan` | every scan run with its counts | n/a |
+
+**Rules, and why:**
+- **`STRICT` tables.** SQLite otherwise stores a string in an integer column without complaint.
+- **Enum columns have `CHECK (… IN (…))`** using the wire names from chorus-domain's `wire_enum!`.
+  The test `the_schema_accepts_every_domain_enum_value` inserts every `Codec::ALL`, `AliasSource::ALL` and `Tree::ALL` value.
+  So adding a variant without a migration fails the gate.
+- **Names are aliases, never columns** (Koito's pattern). A partial unique index (`WHERE is_primary = 1`) enforces one primary per entity, mirroring `Aliases` in the domain.
+- **Credits are ordered parts** with join phrases. The display string is derived, never stored.
+- **Times are Unix milliseconds.**
+- **`change.seq` is `AUTOINCREMENT`**, so a sequence number is never reused, even after compaction deletes the newest rows. A client's sync cursor can never point at a different change.
+
+## The single writer
+- The **write pool has exactly one connection**, so our own writers are serialised by construction and never fight over the lock with `SQLITE_BUSY`.
+  Every write transaction starts with `BEGIN IMMEDIATE`, so it never fails half-way upgrading a read lock.
+- The **read pool** (8 connections, `read_only`) never waits on the writer: WAL lets readers see the last commit.
+- The plan said "a writer task with a channel". A one-connection pool is the same thing with less code: the pool *is* the queue.
+  If batching many small writes from different callers into one transaction ever matters (scrobble bursts), a task in front of the pool can be added without changing the `WriteTx` API.
+- **Pragmas:**
+  - WAL;
+  - `synchronous = NORMAL` (durable except the last commits before a power cut, which a rescan or a client resend recovers);
+  - foreign keys on; 5 s busy timeout;
+  - 256 MB `mmap_size`; 16 MB page cache per connection; `temp_store = memory`;
+  - `PRAGMA optimize` on close.
+
+## `WriteTx`: the change log can't be forgotten
+- Repository methods that change synced data are `impl WriteTx` methods, and each calls `record(Change)` next to its SQL.
+- `commit()` writes the recorded changes into `change` **in the same transaction**, then announces the newest `seq` on a `tokio::sync::watch` channel (the WebSocket push, later in M1).
+- Changes are de-duplicated per transaction: a batch touching one artist 40 times logs it once.
+- A dropped `WriteTx` rolls back, and logs nothing.
+
+## Compile-time-checked queries
+- Every query is `sqlx::query!` or `query_scalar!`, checked against the real schema.
+- Builds use the committed offline data in `.sqlx/` (`SQLX_OFFLINE=true` in `.cargo/config.toml`), so no database is needed to compile.
+- **After changing a query or a migration, run `bash docs/scripts/sqlx-prepare.sh`.** It builds `target/sqlx-dev.db` from the migrations and rewrites `.sqlx/`. Commit the result.
+- The gate runs it with `--check`, so stale offline data fails the gate.
+- sqlx-cli 0.9.1 is installed with `cargo install sqlx-cli --no-default-features --features sqlite,completions --locked`.
+
+## Identity from tags (until MusicBrainz matching, M4)
+- **Artist:** by MBID, else by any alias with the same text, ignoring case, else a new artist.
+- **Release:** by MBID, else by `tag_key` = normalised (album-artist credit, album).
+- **Recording:** by MBID, else by `tag_key` = release key + normalised (artist credit, title, disc.track).
+  - The **track position is in the key** so that several "Untitled" or "Interlude" tracks on one album don't merge.
+  - The **same album in two trees does merge**: a Spotify `.ogg` and a YT `.opus` of one track are one recording with two assets, which is what tiers and dedup need.
+- **Same album, different release MBIDs → one release** (keeps the first MBID). Merging is the safe direction; telling editions apart is M4's job.
+  A regression test covers it, because the first real scan crashed on exactly this.
+- **One artist string is never split** ("Simon & Garfunkel", "AC/DC"). A multi-valued `ARTISTS` tag gives real parts.
+  Join phrases are recovered from the display string when it contains the names in order ("Metric feat. Brie Larson" → `[" feat. ", ""]`); otherwise ", " / " & ".
+- **Gaps are filled from the path:** a missing title becomes the file stem, a missing album the folder name, a missing artist "Unknown artist".
+
+## The scanner
+Its stages are logged by name with counts and timings:
+1. **walk:** lists audio files by extension (lofty then identifies the real format from the content).
+   - **Skips tools' hidden entries by their shape:** one leading dot, then a letter, no spaces (`.tuna-incoming`, `.stfolder`, `.Trash-1000`).
+   - A bare leading dot is not enough: the library has Metallica's "...And Justice For All", and ".38 Special" is a band. That first version wrongly skipped the Metallica album.
+2. **diff:** compares against the index's size + mtime fingerprints. Unchanged files are only stamped with the new scan generation.
+3. **read:** lofty in parallel on the blocking pool (one worker per core), cover art not loaded, relaxed parsing. Written in transactions of 256 files.
+   An unreadable file is logged with its path and counted, never fatal.
+4. **sweep:** only if the walk had no errors. Removes files the scan didn't see, then tracks, recordings, releases and artists left with nothing.
+   - **M2 must guard this:** a recording with listens or likes must survive as "not playable", not be deleted.
+
+## Measured on the real library (2026-12-08, `~/Music` = the laptop's mirror of `Sync/`)
+| | |
+|---|---|
+| Audio files found | **2,739** (matches coldstore's recorded count exactly) |
+| Indexed | 2,739 files → 2,731 recordings, 825 releases, 597 artists |
+| Codecs | 1,951 Vorbis (Spotify), 788 Opus (YT) |
+| First scan | 8.1 s cold (most of it two batches at 2.6–4.1 s of cold disk reads); writes 30–90 ms per 256 files |
+| Rescan, nothing changed | **63 ms** |
+| `.lrc` sidecars | 2,256 files have one |
+| Recordings with an MBID in the tags | 225 |
+| Tracks without a number | 51 |
+| Merged copies (one recording, two files) | 8, all correct: Spotify + YT copies, an OST copy, and one true duplicate file (Metallica "To Live Is To Die" under two names), which triage should surface |
+| Multi-artist credits with recovered join phrases | 15 |
+| Unreadable | 0 after skipping tuna's 4 half-downloaded `.temp.opus` files |
+
+Run it yourself (read-only on the library):
+```
+cargo build --release -p chorus-server
+./target/release/chorusd --db /tmp/chorus.db scan --root ~/Music
+./target/release/chorusd --db /tmp/chorus.db stats
+```
+
+## Next in M1
+- FTS5 search over aliases;
+- the native API (axum + OpenAPI), then OpenSubsonic;
+- streaming and the transcode cache;
+- auth; sync (`GET /api/sync?since=`) on top of `change`; Connect;
+- the perf harness with a synthetic 100k library.
+
+_Updated in [session-001](../memory/sessions/session-001-2026-12-08.md) — 2026-12-08._

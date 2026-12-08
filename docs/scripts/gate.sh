@@ -22,6 +22,8 @@ if [[ "$only" == all || "$only" == rust ]]; then
   cargo clippy --workspace --all-targets -- -D warnings
   stage "tests (unit + property tests)"
   cargo test --workspace
+  stage "sqlx offline data matches the queries and migrations (.sqlx/)"
+  bash "$here/sqlx-prepare.sh" --check
 fi
 
 if [[ "$only" == all || "$only" == web ]] && [[ -f web/package.json ]]; then

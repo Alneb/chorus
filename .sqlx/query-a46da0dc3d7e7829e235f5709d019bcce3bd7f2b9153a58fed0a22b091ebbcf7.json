@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO local_file (path, tree, track_id, codec, size, mtime_ms, duration_ms, bitrate_kbps,\n                                     sample_rate, channels, has_lrc, seen_scan, scanned_at)\n             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)\n             ON CONFLICT (path) DO UPDATE SET\n                tree = excluded.tree, track_id = excluded.track_id, codec = excluded.codec,\n                size = excluded.size, mtime_ms = excluded.mtime_ms, duration_ms = excluded.duration_ms,\n                bitrate_kbps = excluded.bitrate_kbps, sample_rate = excluded.sample_rate,\n                channels = excluded.channels, has_lrc = excluded.has_lrc,\n                seen_scan = excluded.seen_scan, scanned_at = excluded.scanned_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 13
+    },
+    "nullable": []
+  },
+  "hash": "a46da0dc3d7e7829e235f5709d019bcce3bd7f2b9153a58fed0a22b091ebbcf7"
+}

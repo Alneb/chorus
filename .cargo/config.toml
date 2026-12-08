@@ -1,0 +1,3 @@
+# Build against the committed offline query data (.sqlx/); docs/scripts/sqlx-prepare.sh regenerates it.
+[env]
+SQLX_OFFLINE = "true"

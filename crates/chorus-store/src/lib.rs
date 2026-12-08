@@ -1,6 +1,149 @@
 //! chorus-store: the SQLite store.
 //!
-//! Owns: sqlx repositories, migrations (STRICT tables), the `change` log appended in the same
-//! transaction as every write (docs/ARCHITECTURE.md §Sync), and the **single writer task**: all
-//! writes go through one channel and are batched into transactions, reads use a pool (WAL mode).
-//! Nothing outside this crate writes SQL. Built in milestone M1.
+//! **Shape** (docs/design/STORE.md has the long version):
+//! * One database file, WAL mode. **One writer**: a pool of exactly one connection, so writes are
+//!   serialised by construction (no `SQLITE_BUSY` between our own writers), and a separate pool
+//!   of read-only connections that never block on it (WAL lets readers see the last commit).
+//! * Every write goes through a [`WriteTx`]. Repository methods that change shared or user data
+//!   call [`WriteTx::record`] with the matching [`Change`]; [`WriteTx::commit`] appends those
+//!   changes to the `change` table *in the same transaction* and then announces the newest
+//!   sequence number on a [`tokio::sync::watch`] channel (the WebSocket's live push, M1 sync).
+//! * Queries are checked against the schema at compile time (`sqlx::query!`), from the
+//!   offline data in `.sqlx/` (regenerate with `docs/scripts/sqlx-prepare.sh` after changing a
+//!   query or a migration).
+//! * Rows are mapped to chorus-domain types at this boundary: an enum read back from the
+//!   database goes through its `wire_enum!` parser, and a value it doesn't know is a
+//!   [`StoreError::Corrupt`], never a silent default.
+
+mod library;
+mod scan;
+mod write;
+
+use std::path::Path;
+use std::str::FromStr;
+use std::time::Duration;
+
+use chorus_domain::time::UnixMs;
+use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePoolOptions, SqliteSynchronous};
+use thiserror::Error;
+use tokio::sync::watch;
+
+pub use library::{FileFingerprint, LibraryCounts, NewLocalFile, TagArtist, TagFacts};
+pub use scan::{ScanCounts, ScanId};
+pub use write::WriteTx;
+
+/// The migrations, embedded in the binary.
+static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
+
+#[derive(Debug, Error)]
+pub enum StoreError {
+    #[error("database error: {0}")]
+    Db(#[from] sqlx::Error),
+    #[error("migration failed: {0}")]
+    Migrate(#[from] sqlx::migrate::MigrateError),
+    /// A stored value that chorus-domain refuses (an unknown enum name, an invalid path). It means
+    /// the database was edited by hand or written by a newer chorus; it is never papered over.
+    #[error("corrupt value in {table}.{column}: {value:?}")]
+    Corrupt { table: &'static str, column: &'static str, value: String },
+}
+
+pub type Result<T, E = StoreError> = std::result::Result<T, E>;
+
+/// Tuning that rarely changes; defaults are chosen for a home server on an SSD.
+#[derive(Debug, Clone)]
+pub struct StoreOptions {
+    /// Read connections. Reads are cheap in WAL; a handful covers API + jobs.
+    pub readers: u32,
+    /// Memory-mapped I/O size (bytes). Reads of hot pages skip a copy.
+    pub mmap_size: u64,
+}
+
+impl Default for StoreOptions {
+    fn default() -> Self {
+        Self { readers: 8, mmap_size: 256 * 1024 * 1024 }
+    }
+}
+
+/// The store: a write pool of one connection, a read pool, and the change-log notifier.
+#[derive(Debug, Clone)]
+pub struct Store {
+    writer: SqlitePool,
+    reader: SqlitePool,
+    latest_seq: watch::Sender<i64>,
+}
+
+impl Store {
+    /// Open (creating if needed) the database at `path` and run pending migrations.
+    pub async fn open(path: &Path, opts: &StoreOptions) -> Result<Self> {
+        let base = SqliteConnectOptions::from_str("sqlite:")?
+            .filename(path)
+            .journal_mode(SqliteJournalMode::Wal)
+            // NORMAL is durable in WAL mode except for the last transactions before a power cut,
+            // which a rescan or a client resend recovers. FULL would fsync every commit.
+            .synchronous(SqliteSynchronous::Normal)
+            .foreign_keys(true)
+            .busy_timeout(Duration::from_secs(5))
+            .pragma("mmap_size", opts.mmap_size.to_string())
+            .pragma("temp_store", "memory")
+            .pragma("cache_size", "-16000"); // 16 MB page cache per connection
+
+        let writer = SqlitePoolOptions::new()
+            .max_connections(1)
+            .min_connections(1)
+            .connect_with(base.clone().create_if_missing(true).optimize_on_close(true, None))
+            .await?;
+        MIGRATOR.run(&writer).await?;
+
+        let reader =
+            SqlitePoolOptions::new().max_connections(opts.readers.max(1)).connect_with(base.read_only(true)).await?;
+
+        let seq = sqlx::query_scalar!(r#"SELECT COALESCE(MAX(seq), 0) AS "seq!: i64" FROM change"#)
+            .fetch_one(&reader)
+            .await?;
+        let (latest_seq, _) = watch::channel(seq);
+        Ok(Self { writer, reader, latest_seq })
+    }
+
+    /// Start a write transaction. `BEGIN IMMEDIATE` takes the write lock up front, so a
+    /// transaction never fails half-way on a lock upgrade.
+    pub async fn write(&self) -> Result<WriteTx> {
+        let tx = self.writer.begin_with("BEGIN IMMEDIATE").await?;
+        Ok(WriteTx::new(tx, now(), self.latest_seq.clone()))
+    }
+
+    /// Subscribe to the newest committed change sequence number.
+    pub fn subscribe(&self) -> watch::Receiver<i64> {
+        self.latest_seq.subscribe()
+    }
+
+    /// The read pool (repositories' read methods use it).
+    pub(crate) fn reader(&self) -> &SqlitePool {
+        &self.reader
+    }
+
+    /// Close both pools (flushes WAL, runs `PRAGMA optimize` on the writer).
+    pub async fn close(&self) {
+        self.reader.close().await;
+        self.writer.close().await;
+    }
+}
+
+/// The current wall-clock time.
+pub(crate) fn now() -> UnixMs {
+    let ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
+    UnixMs(ms)
+}
+
+#[cfg(test)]
+pub(crate) mod testutil {
+    use super::{Store, StoreOptions};
+
+    /// A fresh store in a temporary directory (kept alive by the returned guard).
+    pub async fn store() -> (Store, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("chorus.db"), &StoreOptions::default()).await.unwrap();
+        (store, dir)
+    }
+}

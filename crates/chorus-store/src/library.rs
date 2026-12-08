@@ -1,0 +1,664 @@
+//! The library index: artists, releases, recordings, tracks and local files.
+//!
+//! Everything here can be rebuilt from the files (a rescan); see the migration's header.
+//!
+//! **Identity from tags.** The scanner hands over [`NewLocalFile`]: what the file's tags say
+//! ([`TagFacts`]) plus its technical facts. Resolution, in order:
+//! * artist: by MBID, else by any alias with the same text (case-insensitive), else new;
+//! * release: by MBID, else by `tag_key` = normalised (album artist credit, album title), else new.
+//!   Files whose tags agree on album + album artist but carry *different* release MBIDs (two
+//!   editions tagged by different tools) land in one release, which keeps the first MBID. Found on
+//!   the owner's library in the first real scan; telling editions apart is MusicBrainz matching's
+//!   job (M4), and merging is the safe direction (a split can't be undone without user data loss);
+//! * recording: by MBID, else by `tag_key` = release key + normalised (artist credit, title,
+//!   disc.track), else new. The track position is part of the key on purpose: albums with several
+//!   tracks of the same title ("Untitled", "Interlude") must not merge. The same song in two trees
+//!   (an Opus and an Ogg copy of one album) *does* merge, which is exactly one recording with two
+//!   assets.
+//!
+//! Splitting "A feat. B" into two artists from a single tag string is deliberately **not** done
+//! here: guessing wrong ("AC/DC", "Simon & Garfunkel") is worse than one combined artist. Files
+//! with multi-valued ARTISTS tags give real parts; MusicBrainz matching (M4) fixes the rest.
+
+use std::collections::HashMap;
+
+use chorus_domain::audio::Codec;
+use chorus_domain::change::{Change, Op};
+use chorus_domain::credit::AliasSource;
+use chorus_domain::entity::{Artist, Recording, Release};
+use chorus_domain::id::{Id, Isrc, Mbid};
+use chorus_domain::listen::normalise;
+use chorus_domain::path::LibPath;
+use chorus_domain::time::{DurationMs, UnixMs};
+
+use crate::scan::ScanId;
+use crate::{Result, Store, StoreError, WriteTx};
+
+/// One credited artist as a file's tags name it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TagArtist {
+    pub name: String,
+    /// Text after this artist (`" & "`, `" feat. "`, `""` for the last).
+    pub join: String,
+    pub mbid: Option<Mbid<Artist>>,
+}
+
+/// What a file's tags say about the music. The scanner fills the gaps before handing it over
+/// (a missing title becomes the file name, a missing album the folder name), so every text here
+/// is non-blank; the schema's CHECK constraints back that up.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TagFacts {
+    pub title: String,
+    /// Non-empty, in credit order.
+    pub artists: Vec<TagArtist>,
+    pub album: String,
+    /// Non-empty; the scanner uses `artists` when the file has no album artist.
+    pub album_artists: Vec<TagArtist>,
+    pub disc: Option<u32>,
+    pub track: Option<u32>,
+    pub year: Option<i32>,
+    pub recording_mbid: Option<Mbid<Recording>>,
+    pub release_mbid: Option<Mbid<Release>>,
+    pub isrc: Option<Isrc>,
+}
+
+/// A file the scanner read, ready to be indexed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewLocalFile {
+    pub path: LibPath,
+    pub codec: Codec,
+    pub size: u64,
+    pub mtime: UnixMs,
+    pub duration: Option<DurationMs>,
+    pub bitrate_kbps: Option<u32>,
+    pub sample_rate: Option<u32>,
+    pub channels: Option<u8>,
+    pub has_lrc: bool,
+    pub tags: TagFacts,
+}
+
+/// What the scanner needs to decide whether a file changed without reading it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FileFingerprint {
+    pub size: u64,
+    pub mtime: UnixMs,
+}
+
+/// Library totals (status pages, scan logs, the real-data sanity check).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LibraryCounts {
+    pub artists: u64,
+    pub releases: u64,
+    pub recordings: u64,
+    pub files: u64,
+    /// Files per codec wire name, e.g. `("opus", 796)`.
+    pub by_codec: Vec<(String, u64)>,
+}
+
+/// The display string of a tag credit (same rule as `ArtistCredit::display`).
+fn credit_display(parts: &[TagArtist]) -> String {
+    parts.iter().fold(String::new(), |mut out, p| {
+        out.push_str(&p.name);
+        out.push_str(&p.join);
+        out
+    })
+}
+
+/// A key component: the normalised text, or the lower-cased raw text when normalising leaves
+/// nothing (a title made only of punctuation, like "!!!", must still have an identity).
+fn key_part(s: &str) -> String {
+    let n = normalise(s);
+    if n.is_empty() { s.trim().to_lowercase() } else { n }
+}
+
+/// Separator between key parts: a control character no tag text contains.
+const SEP: char = '\u{1f}';
+
+pub(crate) fn release_key(t: &TagFacts) -> String {
+    format!("{}{SEP}{}", key_part(&credit_display(&t.album_artists)), key_part(&t.album))
+}
+
+pub(crate) fn recording_key(t: &TagFacts) -> String {
+    let pos = match (t.disc, t.track) {
+        (_, None) => String::new(),
+        (d, Some(n)) => format!("{}.{n}", d.unwrap_or(1)),
+    };
+    format!("{}{SEP}{}{SEP}{}{SEP}{pos}", release_key(t), key_part(&credit_display(&t.artists)), key_part(&t.title))
+}
+
+fn u64_to_i64(v: u64) -> i64 {
+    i64::try_from(v).unwrap_or(i64::MAX)
+}
+
+fn path_str(p: &LibPath) -> Result<&str> {
+    p.as_path().to_str().ok_or_else(|| StoreError::Corrupt {
+        table: "local_file",
+        column: "path",
+        value: p.as_path().to_string_lossy().into_owned(),
+    })
+}
+
+impl WriteTx {
+    /// Index one scanned file: resolve (or create) its artists, release, recording and track,
+    /// then insert or update the `local_file` row. Records `Assets` for the recording (and for the
+    /// previous recording, when re-tagging moved the file to another one).
+    pub async fn upsert_local_file(&mut self, f: &NewLocalFile, scan: ScanId) -> Result<Id<Recording>> {
+        let release = self.resolve_release(&f.tags).await?;
+        let recording = self.resolve_recording(&f.tags, f.duration).await?;
+        let disc = f.tags.disc.map(i64::from);
+        let number = f.tags.track.map(i64::from);
+        let (rel, rec) = (release.raw(), recording.raw());
+        sqlx::query!(
+            "INSERT INTO track (release_id, recording_id, disc, number) VALUES (?, ?, ?, ?)
+             ON CONFLICT (release_id, recording_id) DO NOTHING",
+            rel,
+            rec,
+            disc,
+            number,
+        )
+        .execute(self.conn())
+        .await?;
+        let track = sqlx::query_scalar!(
+            r#"SELECT id AS "id!: i64" FROM track WHERE release_id = ? AND recording_id = ?"#,
+            rel,
+            rec
+        )
+        .fetch_one(self.conn())
+        .await?;
+
+        let path = path_str(&f.path)?;
+        let previous = sqlx::query_scalar!(
+            r#"SELECT t.recording_id AS "rec!: i64" FROM local_file f JOIN track t ON t.id = f.track_id WHERE f.path = ?"#,
+            path
+        )
+        .fetch_optional(self.conn())
+        .await?;
+
+        let tree = f.path.tree().map(chorus_domain::path::Tree::as_str);
+        let codec = f.codec.as_str();
+        let size = u64_to_i64(f.size);
+        let duration = f.duration.map(|d| u64_to_i64(d.0));
+        let bitrate = f.bitrate_kbps.map(i64::from);
+        let rate = f.sample_rate.map(i64::from);
+        let channels = f.channels.map(i64::from);
+        let now = self.now().0;
+        let seen = scan.raw();
+        sqlx::query!(
+            "INSERT INTO local_file (path, tree, track_id, codec, size, mtime_ms, duration_ms, bitrate_kbps,
+                                     sample_rate, channels, has_lrc, seen_scan, scanned_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT (path) DO UPDATE SET
+                tree = excluded.tree, track_id = excluded.track_id, codec = excluded.codec,
+                size = excluded.size, mtime_ms = excluded.mtime_ms, duration_ms = excluded.duration_ms,
+                bitrate_kbps = excluded.bitrate_kbps, sample_rate = excluded.sample_rate,
+                channels = excluded.channels, has_lrc = excluded.has_lrc,
+                seen_scan = excluded.seen_scan, scanned_at = excluded.scanned_at",
+            path,
+            tree,
+            track,
+            codec,
+            size,
+            f.mtime.0,
+            duration,
+            bitrate,
+            rate,
+            channels,
+            f.has_lrc,
+            seen,
+            now,
+        )
+        .execute(self.conn())
+        .await?;
+
+        self.record(Change::Assets { recording });
+        if let Some(prev) = previous.filter(|p| *p != rec) {
+            self.record(Change::Assets { recording: Id::from_raw(prev) });
+        }
+        Ok(recording)
+    }
+
+    /// Resolve every part of a tag credit to an artist, creating artists that don't exist yet.
+    async fn resolve_artists(&mut self, parts: &[TagArtist]) -> Result<Vec<Id<Artist>>> {
+        let mut ids = Vec::with_capacity(parts.len());
+        for p in parts {
+            ids.push(self.resolve_artist(p).await?);
+        }
+        Ok(ids)
+    }
+
+    async fn resolve_artist(&mut self, a: &TagArtist) -> Result<Id<Artist>> {
+        let mbid = a.mbid.map(|m| m.to_string());
+        if let Some(m) = &mbid
+            && let Some(id) = sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM artist WHERE mbid = ?"#, m)
+                .fetch_optional(self.conn())
+                .await?
+        {
+            self.add_artist_alias(id, &a.name).await?;
+            return Ok(Id::from_raw(id));
+        }
+        // Same name, and no conflicting MBID: the same artist. (Two different artists sharing a
+        // name are told apart by MusicBrainz later; tags alone can't.)
+        let by_name = sqlx::query_scalar!(
+            r#"SELECT a.id AS "id!: i64" FROM artist a JOIN artist_alias al ON al.artist_id = a.id
+               WHERE al.text = ? COLLATE NOCASE AND (a.mbid IS NULL OR ? IS NULL OR a.mbid = ?)
+               ORDER BY a.id LIMIT 1"#,
+            a.name,
+            mbid,
+            mbid
+        )
+        .fetch_optional(self.conn())
+        .await?;
+        if let Some(id) = by_name {
+            if mbid.is_some() {
+                sqlx::query!("UPDATE artist SET mbid = ? WHERE id = ? AND mbid IS NULL", mbid, id)
+                    .execute(self.conn())
+                    .await?;
+                self.record(Change::Artist { id: Id::from_raw(id), op: Op::Upsert });
+            }
+            self.add_artist_alias(id, &a.name).await?;
+            return Ok(Id::from_raw(id));
+        }
+        let now = self.now().0;
+        let id = sqlx::query_scalar!("INSERT INTO artist (mbid, created_at) VALUES (?, ?) RETURNING id", mbid, now)
+            .fetch_one(self.conn())
+            .await?;
+        self.insert_primary_alias(AliasTable::Artist, id, &a.name).await?;
+        self.record(Change::Artist { id: Id::from_raw(id), op: Op::Upsert });
+        Ok(Id::from_raw(id))
+    }
+
+    async fn resolve_release(&mut self, t: &TagFacts) -> Result<Id<Release>> {
+        let mbid = t.release_mbid.map(|m| m.to_string());
+        let key = release_key(t);
+        let found = sqlx::query_scalar!(
+            r#"SELECT id AS "id!: i64" FROM release WHERE mbid = ? OR tag_key = ? ORDER BY mbid IS NULL LIMIT 1"#,
+            mbid,
+            key
+        )
+        .fetch_optional(self.conn())
+        .await?;
+        if let Some(id) = found {
+            return Ok(Id::from_raw(id));
+        }
+        let artists = self.resolve_artists(&t.album_artists).await?;
+        let now = self.now().0;
+        let year = t.year.map(i64::from).filter(|y| (1000..=9999).contains(y));
+        // An MBID'd release still stores its tag key, so later untagged copies of it find it.
+        let id = sqlx::query_scalar!(
+            "INSERT INTO release (mbid, year, tag_key, created_at) VALUES (?, ?, ?, ?) RETURNING id",
+            mbid,
+            year,
+            key,
+            now
+        )
+        .fetch_one(self.conn())
+        .await?;
+        self.insert_primary_alias(AliasTable::Release, id, &t.album).await?;
+        self.insert_credit(CreditTable::Release, id, &t.album_artists, &artists).await?;
+        self.record(Change::Release { id: Id::from_raw(id), op: Op::Upsert });
+        Ok(Id::from_raw(id))
+    }
+
+    async fn resolve_recording(&mut self, t: &TagFacts, duration: Option<DurationMs>) -> Result<Id<Recording>> {
+        let mbid = t.recording_mbid.map(|m| m.to_string());
+        let key = recording_key(t);
+        let found = sqlx::query_scalar!(
+            r#"SELECT id AS "id!: i64" FROM recording WHERE mbid = ? OR tag_key = ? ORDER BY mbid IS NULL LIMIT 1"#,
+            mbid,
+            key
+        )
+        .fetch_optional(self.conn())
+        .await?;
+        if let Some(id) = found {
+            return Ok(Id::from_raw(id));
+        }
+        let artists = self.resolve_artists(&t.artists).await?;
+        let now = self.now().0;
+        let isrc = t.isrc.as_ref().map(Isrc::as_str);
+        let dur = duration.map(|d| u64_to_i64(d.0));
+        let id = sqlx::query_scalar!(
+            "INSERT INTO recording (mbid, isrc, duration_ms, tag_key, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id",
+            mbid,
+            isrc,
+            dur,
+            key,
+            now
+        )
+        .fetch_one(self.conn())
+        .await?;
+        self.insert_primary_alias(AliasTable::Recording, id, &t.title).await?;
+        self.insert_credit(CreditTable::Recording, id, &t.artists, &artists).await?;
+        self.record(Change::Recording { id: Id::from_raw(id), op: Op::Upsert });
+        Ok(Id::from_raw(id))
+    }
+
+    /// The first name of a new entity: primary, from the file's tags.
+    async fn insert_primary_alias(&mut self, table: AliasTable, id: i64, text: &str) -> Result<()> {
+        let src = AliasSource::FileTag.as_str();
+        match table {
+            AliasTable::Artist => {
+                sqlx::query!(
+                    "INSERT OR IGNORE INTO artist_alias (artist_id, text, source, is_primary) VALUES (?, ?, ?, 1)",
+                    id,
+                    text,
+                    src
+                )
+                .execute(self.conn())
+                .await?
+            }
+            AliasTable::Release => {
+                sqlx::query!(
+                    "INSERT OR IGNORE INTO release_alias (release_id, text, source, is_primary) VALUES (?, ?, ?, 1)",
+                    id,
+                    text,
+                    src
+                )
+                .execute(self.conn())
+                .await?
+            }
+            AliasTable::Recording => sqlx::query!(
+                "INSERT OR IGNORE INTO recording_alias (recording_id, text, source, is_primary) VALUES (?, ?, ?, 1)",
+                id,
+                text,
+                src
+            )
+            .execute(self.conn())
+            .await?,
+        };
+        Ok(())
+    }
+
+    /// Another spelling of an existing artist (non-primary; `Aliases::add`'s precedence rule
+    /// decides promotions when a better source arrives, in M4).
+    async fn add_artist_alias(&mut self, id: i64, text: &str) -> Result<()> {
+        let src = AliasSource::FileTag.as_str();
+        sqlx::query!(
+            "INSERT OR IGNORE INTO artist_alias (artist_id, text, source, is_primary) VALUES (?, ?, ?, 0)",
+            id,
+            text,
+            src
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(())
+    }
+
+    async fn insert_credit(
+        &mut self,
+        table: CreditTable,
+        owner: i64,
+        parts: &[TagArtist],
+        artists: &[Id<Artist>],
+    ) -> Result<()> {
+        for (pos, (p, a)) in parts.iter().zip(artists).enumerate() {
+            let pos = i64::try_from(pos).unwrap_or(i64::MAX);
+            let artist = a.raw();
+            match table {
+                CreditTable::Release => sqlx::query!(
+                    "INSERT INTO release_credit (release_id, position, artist_id, credited_as, join_phrase) VALUES (?, ?, ?, ?, ?)",
+                    owner,
+                    pos,
+                    artist,
+                    p.name,
+                    p.join
+                )
+                .execute(self.conn())
+                .await?,
+                CreditTable::Recording => sqlx::query!(
+                    "INSERT INTO recording_credit (recording_id, position, artist_id, credited_as, join_phrase) VALUES (?, ?, ?, ?, ?)",
+                    owner,
+                    pos,
+                    artist,
+                    p.name,
+                    p.join
+                )
+                .execute(self.conn())
+                .await?,
+            };
+        }
+        Ok(())
+    }
+
+    /// Delete index rows left without files: tracks, then recordings and releases without
+    /// tracks, then artists credited nowhere. Records a `Delete` for each.
+    ///
+    /// M2 adds listens and likes that point at recordings; from then on a recording with user
+    /// data must survive here (it becomes "not playable", not deleted). That migration must add the
+    /// `NOT EXISTS` guards below.
+    pub async fn prune_orphans(&mut self) -> Result<u64> {
+        let mut n =
+            sqlx::query!("DELETE FROM track WHERE NOT EXISTS (SELECT 1 FROM local_file f WHERE f.track_id = track.id)")
+                .execute(self.conn())
+                .await?
+                .rows_affected();
+        let recordings = sqlx::query_scalar!(
+            r#"DELETE FROM recording WHERE NOT EXISTS (SELECT 1 FROM track t WHERE t.recording_id = recording.id)
+               RETURNING id AS "id!: i64""#
+        )
+        .fetch_all(self.conn())
+        .await?;
+        for id in &recordings {
+            self.record(Change::Recording { id: Id::from_raw(*id), op: Op::Delete });
+        }
+        let releases = sqlx::query_scalar!(
+            r#"DELETE FROM release WHERE NOT EXISTS (SELECT 1 FROM track t WHERE t.release_id = release.id)
+               RETURNING id AS "id!: i64""#
+        )
+        .fetch_all(self.conn())
+        .await?;
+        for id in &releases {
+            self.record(Change::Release { id: Id::from_raw(*id), op: Op::Delete });
+        }
+        let artists = sqlx::query_scalar!(
+            r#"DELETE FROM artist WHERE NOT EXISTS (SELECT 1 FROM recording_credit c WHERE c.artist_id = artist.id)
+                                    AND NOT EXISTS (SELECT 1 FROM release_credit c WHERE c.artist_id = artist.id)
+               RETURNING id AS "id!: i64""#
+        )
+        .fetch_all(self.conn())
+        .await?;
+        for id in &artists {
+            self.record(Change::Artist { id: Id::from_raw(*id), op: Op::Delete });
+        }
+        n += (recordings.len() + releases.len() + artists.len()) as u64;
+        Ok(n)
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+enum AliasTable {
+    Artist,
+    Release,
+    Recording,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum CreditTable {
+    Release,
+    Recording,
+}
+
+impl Store {
+    /// Every indexed file's size and mtime, keyed by its library path (the scanner's fast path).
+    /// At 100k files this is ~10 MB, read once per scan.
+    pub async fn fingerprints(&self) -> Result<HashMap<String, FileFingerprint>> {
+        let rows = sqlx::query!(r#"SELECT path, size, mtime_ms FROM local_file"#).fetch_all(self.reader()).await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| {
+                let fp = FileFingerprint { size: u64::try_from(r.size).unwrap_or(0), mtime: UnixMs(r.mtime_ms) };
+                (r.path, fp)
+            })
+            .collect())
+    }
+
+    /// Library totals.
+    pub async fn counts(&self) -> Result<LibraryCounts> {
+        let r = sqlx::query!(
+            r#"SELECT (SELECT COUNT(*) FROM artist) AS "artists!: i64",
+                      (SELECT COUNT(*) FROM release) AS "releases!: i64",
+                      (SELECT COUNT(*) FROM recording) AS "recordings!: i64",
+                      (SELECT COUNT(*) FROM local_file) AS "files!: i64""#
+        )
+        .fetch_one(self.reader())
+        .await?;
+        let by_codec = sqlx::query!(
+            r#"SELECT codec, COUNT(*) AS "n!: i64" FROM local_file GROUP BY codec ORDER BY COUNT(*) DESC, codec"#
+        )
+        .fetch_all(self.reader())
+        .await?;
+        let mut out = Vec::with_capacity(by_codec.len());
+        for row in by_codec {
+            // Validate on the way out: a codec the domain doesn't know is corruption.
+            if Codec::parse(&row.codec).is_none() {
+                return Err(StoreError::Corrupt { table: "local_file", column: "codec", value: row.codec });
+            }
+            out.push((row.codec, u64::try_from(row.n).unwrap_or(0)));
+        }
+        let c = |v: i64| u64::try_from(v).unwrap_or(0);
+        Ok(LibraryCounts {
+            artists: c(r.artists),
+            releases: c(r.releases),
+            recordings: c(r.recordings),
+            files: c(r.files),
+            by_codec: out,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chorus_domain::path::LibPath;
+
+    use super::*;
+    use crate::testutil::store;
+
+    fn artist(name: &str) -> TagArtist {
+        TagArtist { name: name.into(), join: String::new(), mbid: None }
+    }
+
+    fn file(path: &str, title: &str, track: u32, codec: Codec) -> NewLocalFile {
+        NewLocalFile {
+            path: LibPath::existing(path).unwrap(),
+            codec,
+            size: 1000,
+            mtime: UnixMs(5),
+            duration: Some(DurationMs(200_000)),
+            bitrate_kbps: Some(160),
+            sample_rate: Some(48_000),
+            channels: Some(2),
+            has_lrc: false,
+            tags: TagFacts {
+                title: title.into(),
+                artists: vec![artist("Burial")],
+                album: "Untrue".into(),
+                album_artists: vec![artist("Burial")],
+                disc: Some(1),
+                track: Some(track),
+                year: Some(2007),
+                recording_mbid: None,
+                release_mbid: None,
+                isrc: None,
+            },
+        }
+    }
+
+    #[tokio::test]
+    async fn two_copies_of_one_album_share_recordings() {
+        let (store, _dir) = store().await;
+        let scan = store.begin_scan().await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        let a = tx
+            .upsert_local_file(&file("Sync/YT/Burial/Untrue/02.opus", "Archangel", 2, Codec::Opus), scan)
+            .await
+            .unwrap();
+        let b = tx
+            .upsert_local_file(&file("Sync/Spotify/Burial/Untrue/02.ogg", "Archangel", 2, Codec::Vorbis), scan)
+            .await
+            .unwrap();
+        // Same title on another track number: a different recording ("Untitled" ×3 must not merge).
+        let c = tx
+            .upsert_local_file(&file("Sync/YT/Burial/Untrue/03.opus", "Archangel", 3, Codec::Opus), scan)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(a, b);
+        assert_ne!(a, c);
+        let n = store.counts().await.unwrap();
+        assert_eq!((n.artists, n.releases, n.recordings, n.files), (1, 1, 2, 3));
+        assert_eq!(n.by_codec, vec![("opus".into(), 2), ("vorbis".into(), 1)]);
+    }
+
+    #[tokio::test]
+    async fn rescanning_a_file_updates_in_place_and_logs_both_recordings() {
+        let (store, _dir) = store().await;
+        let scan = store.begin_scan().await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        let first = tx.upsert_local_file(&file("Sync/x.opus", "Old title", 1, Codec::Opus), scan).await.unwrap();
+        tx.commit().await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        let second = tx.upsert_local_file(&file("Sync/x.opus", "New title", 1, Codec::Opus), scan).await.unwrap();
+        // New recording + Assets for it + Assets for the old one.
+        assert_eq!(tx.pending_changes(), 3);
+        tx.prune_orphans().await.unwrap();
+        tx.commit().await.unwrap();
+        assert_ne!(first, second);
+        let n = store.counts().await.unwrap();
+        assert_eq!((n.recordings, n.files), (1, 1));
+    }
+
+    #[tokio::test]
+    async fn artist_names_match_case_insensitively() {
+        let (store, _dir) = store().await;
+        let scan = store.begin_scan().await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        tx.upsert_local_file(&file("Sync/a.opus", "A", 1, Codec::Opus), scan).await.unwrap();
+        let mut other = file("Sync/b.opus", "B", 1, Codec::Opus);
+        other.tags.album = "Kindred".into();
+        other.tags.artists = vec![artist("BURIAL")];
+        other.tags.album_artists = vec![artist("BURIAL")];
+        tx.upsert_local_file(&other, scan).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(store.counts().await.unwrap().artists, 1);
+    }
+
+    #[tokio::test]
+    async fn same_album_with_different_release_mbids_is_one_release() {
+        // Regression from the owner's library (first real scan, 2026-12-08): two files of one
+        // album tagged with different release MBIDs crashed on a duplicate credit row.
+        let (store, _dir) = store().await;
+        let scan = store.begin_scan().await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        let mut a = file("Sync/a.opus", "A", 1, Codec::Opus);
+        a.tags.release_mbid = Some(Mbid::parse("f5093c06-23e3-404f-aeaa-40f72885ee3a").unwrap());
+        let mut b = file("Sync/b.opus", "B", 2, Codec::Opus);
+        b.tags.release_mbid = Some(Mbid::parse("0a8e97fd-457c-30bc-938a-2fba79cb04e7").unwrap());
+        tx.upsert_local_file(&a, scan).await.unwrap();
+        tx.upsert_local_file(&b, scan).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(store.counts().await.unwrap().releases, 1);
+    }
+
+    #[tokio::test]
+    async fn the_schema_accepts_every_domain_enum_value() {
+        // The CHECK constraints list wire names by hand; this keeps them in step with the enums.
+        let (store, _dir) = store().await;
+        let scan = store.begin_scan().await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        for (i, codec) in Codec::ALL.iter().enumerate() {
+            let f = file(&format!("Sync/{i}.x"), &format!("T{i}"), 1, *codec);
+            tx.upsert_local_file(&f, scan).await.unwrap();
+        }
+        for src in AliasSource::ALL {
+            let s = src.as_str();
+            sqlx::query!("INSERT INTO artist_alias (artist_id, text, source, is_primary) VALUES (1, ?, ?, 0)", s, s)
+                .execute(tx.conn())
+                .await
+                .unwrap();
+        }
+        for tree in chorus_domain::path::Tree::ALL {
+            let p = format!("{}/t.flac", tree.dir());
+            tx.upsert_local_file(&file(&p, "Tree test", 9, Codec::Flac), scan).await.unwrap();
+        }
+        tx.commit().await.unwrap();
+    }
+}

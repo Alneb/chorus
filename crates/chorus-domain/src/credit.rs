@@ -86,20 +86,22 @@ impl From<ArtistCredit> for Vec<CreditPart> {
     }
 }
 
-/// Where a spelling of a name came from. Decides precedence when choosing a primary alias:
-/// curated sources (the owner, MusicBrainz) beat incidental ones (an imported scrobble).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum AliasSource {
-    /// Typed or chosen by a user: always wins.
-    User,
-    MusicBrainz,
-    /// Read from the file's tags.
-    FileTag,
-    /// Learned from another provider (Deezer, Discogs, YouTube Music…).
-    Provider,
-    /// Seen in a scrobble (ours or imported).
-    Scrobble,
+crate::wire_enum! {
+    /// Where a spelling of a name came from. Decides precedence when choosing a primary alias:
+    /// curated sources (the owner, MusicBrainz) beat incidental ones (an imported scrobble).
+    /// Declaration order *is* the precedence (`Ord` is derived from it).
+    #[derive(PartialOrd, Ord)]
+    pub enum AliasSource {
+        /// Typed or chosen by a user: always wins.
+        User = "user",
+        MusicBrainz = "musicbrainz",
+        /// Read from the file's tags.
+        FileTag = "file_tag",
+        /// Learned from another provider (Deezer, Discogs, YouTube Music…).
+        Provider = "provider",
+        /// Seen in a scrobble (ours or imported).
+        Scrobble = "scrobble",
+    }
 }
 
 /// One spelling of a name.

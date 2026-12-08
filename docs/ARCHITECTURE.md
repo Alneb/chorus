@@ -57,6 +57,9 @@ Every row names a mistake that **does not compile** in chorus, and the module th
 | A token in a log | `Secret<T>`: no Display/Serialize, Debug prints `***`, zeroised | `secret.rs` |
 | A route without an authorisation requirement | `Authed<S: RequiredScope>` extractors (M1) over typed scopes | `scope.rs` |
 | An entity whose changes never sync | exhaustive `Change` with per-variant visibility | `change.rs` |
+| An enum spelled one way in SQL, another in JSON; a schema CHECK behind the enum | `wire_enum!`: one list of names; a store test inserts every `ALL` value | `wire.rs`, chorus-store tests |
+| A write that changes synced data without a change-log row | repository writes are `WriteTx` methods that `record` their `Change`; `commit` appends them in the same transaction | chorus-store `write.rs` |
+| SQL that doesn't match the schema | `sqlx::query!` checked at compile time (offline data in `.sqlx/`, checked by the gate) | chorus-store |
 
 ## Sync (one state everywhere)
 Every write appends a `Change` row in the same transaction. Clients call `GET /api/sync?since=<seq>`,
@@ -83,9 +86,10 @@ explained `Match`. A per-sink outbox forwards them to ListenBrainz and Last.fm. 
 | First audio byte, transcoded | < 400 ms |
 | RSS at 100k tracks | < 200 MB |
 
-How: SQLite WAL with a single writer task and a read pool; FTS5 search; a size+mtime fast-path scanner;
+How: SQLite WAL with a single writer (a one-connection pool, [ADR 0008](adr/0008-single-writer-pool-and-offline-sqlx.md)) and a read pool; FTS5 search; a size+mtime fast-path scanner;
 sendfile for direct streams; a disk cache for transcodes; content-addressed thumbnails. Details in
-[PLAN.md §3.5](PLAN.md).
+[PLAN.md §3.5](PLAN.md). The store and scanner in detail, with measurements on the real library: [design/STORE.md](design/STORE.md)
+(2,739 files indexed in 8 s cold; an unchanged rescan in 63 ms).
 
 ## Auth
 Generic OIDC (Authelia first), with chorus-issued per-device tokens, scoped third-party keys and

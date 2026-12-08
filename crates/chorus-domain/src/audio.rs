@@ -13,22 +13,22 @@ use serde::{Deserialize, Serialize};
 
 use crate::path::LibPath;
 
-/// An audio codec as identified by the scanner.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Codec {
-    Flac,
-    Alac,
-    Wav,
-    Aiff,
-    WavPack,
-    Ape,
-    Mp3,
-    Aac,
-    Opus,
-    Vorbis,
-    /// Recognised as audio, codec unknown. Treated as lossy (the safe side: never re-encoded).
-    Other,
+crate::wire_enum! {
+    /// An audio codec as identified by the scanner. Wire names are stored in the database.
+    pub enum Codec {
+        Flac = "flac",
+        Alac = "alac",
+        Wav = "wav",
+        Aiff = "aiff",
+        WavPack = "wavpack",
+        Ape = "ape",
+        Mp3 = "mp3",
+        Aac = "aac",
+        Opus = "opus",
+        Vorbis = "vorbis",
+        /// Recognised as audio, codec unknown. Treated as lossy (the safe side: never re-encoded).
+        Other = "other",
+    }
 }
 
 /// Whether a codec keeps all of the original signal.
