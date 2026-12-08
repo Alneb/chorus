@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO liked (user_id, recording_id, messy_key, artist, title, release, recording_mbid, feeling,\n                                          created_at, updated_at)\n                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 10
+    },
+    "nullable": []
+  },
+  "hash": "8c973d7fd2975de91b120094042762b626a7eccc5566ec4d8a32fc5bf21cab25"
+}

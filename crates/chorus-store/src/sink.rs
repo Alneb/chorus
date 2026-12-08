@@ -54,6 +54,8 @@ pub struct SinkSummary {
     pub last_error: Option<SinkError>,
     pub last_ok_at: Option<UnixMs>,
     pub deliveries: Vec<(DeliveryState, u64)>,
+    /// Likes and deletes for this account, per state (`sink_job`).
+    pub jobs: Vec<(DeliveryState, u64)>,
 }
 
 /// What happened when the account was last used (recorded by the forwarding adapter).
@@ -158,6 +160,7 @@ impl Store {
                 last_error: last_error(r.last_error.as_deref(), r.last_error_text, r.last_error_at)?,
                 last_ok_at: r.last_ok_at.map(UnixMs),
                 deliveries: self.user_outbox_counts(user, sink).await?,
+                jobs: self.user_job_counts(user, sink).await?,
             });
         }
         Ok(out)
@@ -308,7 +311,7 @@ impl WriteTx {
         )
         .execute(self.conn())
         .await?;
-        Ok(done.rows_affected() + self.release_held(user, sink).await?)
+        Ok(done.rows_affected() + self.retry_jobs_now(user, sink).await? + self.release_held(user, sink).await?)
     }
 }
 

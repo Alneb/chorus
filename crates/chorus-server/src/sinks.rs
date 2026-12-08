@@ -21,13 +21,14 @@ use std::time::Duration;
 
 use chorus_auth::seal::Sealer;
 use chorus_domain::id::UserId;
+use chorus_domain::like::Feeling;
 use chorus_domain::listen::ListenText;
-use chorus_domain::outbox::{AccountState, FailureClass, Outcome, Sink};
+use chorus_domain::outbox::{AccountState, FailureClass, Job, Outcome, Sink, delete_lookup_miss};
 use chorus_domain::retry::RetryClass;
 use chorus_domain::secret::Secret;
 use chorus_providers::http::ProviderError;
 use chorus_providers::lastfm::{self, ApiAccount, LastFm};
-use chorus_providers::listenbrainz::{self, ListenBrainz};
+use chorus_providers::listenbrainz::{self, Feedback, FeedbackTarget, ListenBrainz};
 use chorus_providers::scrobble::{ScrobbleSink as AccountClient, SinkListen};
 use chorus_services::scrobble::outbox::{ScrobbleSink, deliver_due};
 use chorus_services::scrobble::{NowPlayingReport, Scrobbles, now};
@@ -121,12 +122,64 @@ impl Client {
             Self::LastFm(c) => c.now_playing(text).await,
         }
     }
+
+    /// One outbox job. `account_name` is the user's name at the service (LB's listens are read
+    /// back by user name to find a listen's MSID).
+    async fn run_job(&self, job: &Job, account_name: &str) -> Outcome {
+        let done = match (self, job) {
+            (Self::Lb(c), Job::Feedback { feeling, recording_mbid, .. }) => match recording_mbid {
+                Some(m) => c.feedback(&FeedbackTarget::Mbid(m.to_string()), lb_feedback(*feeling)).await,
+                // Conservative (SINKS-IMPORTS open question 2): LB's MSID for a track chorus
+                // never sent is unknown, and guessing a recording would love the wrong one.
+                None => Err(ProviderError::permanent(
+                    "ListenBrainz feedback needs the recording's MBID; this track has none, so the like stays in chorus",
+                )),
+            },
+            (Self::LastFm(c), Job::Feedback { feeling, artist: Some(a), title: Some(t), .. }) => {
+                match ListenText::new(a, t, None) {
+                    Ok(text) => c.love(&text, Feeling::lastfm_loved(*feeling)).await,
+                    Err(e) => Err(ProviderError::permanent(format!("Last.fm love: {e}"))),
+                }
+            }
+            (Self::LastFm(_), Job::Feedback { .. }) => {
+                Err(ProviderError::permanent("Last.fm loves need an artist and a title; this like has only an MBID"))
+            }
+            (Self::Lb(c), Job::DeleteListen { listened_at, artist, title, acked_at }) => {
+                match c.find_msid(account_name, *listened_at, artist, title).await {
+                    Ok(Some(msid)) => c.delete_listen(*listened_at, &msid).await,
+                    Ok(None) => Err(ProviderError::new(
+                        delete_lookup_miss(*acked_at, now()),
+                        "ListenBrainz has no such listen (not stored yet, or deleted already)",
+                    )),
+                    Err(e) => Err(e),
+                }
+            }
+            // Never queued (`Sink::supports`); answered for completeness.
+            (Self::LastFm(_), Job::DeleteListen { .. }) => {
+                Err(ProviderError::permanent("Last.fm has no API to delete a scrobble"))
+            }
+        };
+        match done {
+            Ok(()) => Outcome::Accepted,
+            Err(e) => Outcome::Refused { class: e.class, reason: e.message },
+        }
+    }
+}
+
+const fn lb_feedback(f: Option<Feeling>) -> Feedback {
+    match f {
+        Some(Feeling::Love) => Feedback::Love,
+        Some(Feeling::Hate) => Feedback::Hate,
+        None => Feedback::Remove,
+    }
 }
 
 /// A user's client, for the account generation it was built from.
 #[derive(Debug, Clone)]
 struct Ready {
     generation: u32,
+    /// The user's name at the service.
+    account_name: String,
     client: Arc<Client>,
 }
 
@@ -161,7 +214,8 @@ impl AccountSink {
             return Err(refused(RetryClass::Auth, format!("the {} account needs new credentials", self.sink)));
         }
         let cached = self.clients.lock().unwrap_or_else(PoisonError::into_inner).get(&user).cloned();
-        if let Some(r) = cached.filter(|r| r.generation == account.generation) {
+        if let Some(r) = cached.filter(|r| r.generation == account.generation && r.account_name == account.account_name)
+        {
             return Ok(r);
         }
         let client = match self.build(&account) {
@@ -173,7 +227,11 @@ impl AccountSink {
                 return Err(refused(e.class, e.message));
             }
         };
-        let r = Ready { generation: account.generation, client: Arc::new(client) };
+        let r = Ready {
+            generation: account.generation,
+            account_name: account.account_name.clone(),
+            client: Arc::new(client),
+        };
         self.clients.lock().unwrap_or_else(PoisonError::into_inner).insert(user, r.clone());
         Ok(r)
     }
@@ -248,6 +306,23 @@ impl ScrobbleSink for AccountSink {
         let outcomes = ready.client.submit(&batch).await;
         self.note_outcomes(user, ready.generation, &outcomes).await;
         outcomes
+    }
+
+    async fn run_job(&self, user: UserId, job: &Job) -> Outcome {
+        let ready = match self.ready(user).await {
+            Ok(r) => r,
+            Err(o) => return o,
+        };
+        let outcome = ready.client.run_job(job, &ready.account_name).await;
+        match &outcome {
+            Outcome::Accepted => self.write_note(user, ready.generation, &SinkNote::Ok).await,
+            // A job refused for its own data (no MBID, nothing to delete) says nothing about the account.
+            Outcome::Refused { class: RetryClass::Permanent, .. } => {}
+            Outcome::Refused { class, reason } => {
+                self.note(user, ready.generation, &ProviderError::new(*class, reason.clone())).await;
+            }
+        }
+        outcome
     }
 
     async fn now_playing(&self, user: UserId, text: &ListenText) -> Result<(), RetryClass> {

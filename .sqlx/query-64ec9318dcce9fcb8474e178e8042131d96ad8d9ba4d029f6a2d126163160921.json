@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id AS \"id!: i64\", feeling FROM liked WHERE user_id = ? AND recording_id IS NULL AND messy_key IS NULL\n                   AND recording_mbid = ? ORDER BY updated_at DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "liked",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "feeling",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "liked",
+            "name": "feeling"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "64ec9318dcce9fcb8474e178e8042131d96ad8d9ba4d029f6a2d126163160921"
+}

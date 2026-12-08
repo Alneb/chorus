@@ -1,8 +1,12 @@
 //! Subsonic payload shapes (ID3 browsing model), built from chorus-store's read models.
 //! Field names follow the Subsonic/OpenSubsonic schema exactly (camelCase); durations are seconds.
+//!
+//! Every builder takes the calling user's [`Starred`] set: `starred` (the date it was starred) is
+//! per user, and Symfonium/Feishin read it on every song, album and artist they list.
 
 use chorus_domain::audio::Codec;
-use chorus_store::{AlbumRow, ArtistRow, TrackRow};
+use chorus_domain::time::UnixMs;
+use chorus_store::{AlbumRow, ArtistRow, Starred, TrackRow};
 use serde::Serialize;
 
 use crate::ids;
@@ -30,10 +34,25 @@ pub struct ArtistId3 {
     id: String,
     name: String,
     album_count: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    starred: Option<String>,
 }
 
-fn artist(a: &ArtistRow) -> ArtistId3 {
-    ArtistId3 { id: ids::artist(a.id), name: a.name.clone(), album_count: a.album_count }
+fn starred(at: Option<&UnixMs>) -> Option<String> {
+    at.map(|t| iso8601(t.0))
+}
+
+fn artist(a: &ArtistRow, st: &Starred) -> ArtistId3 {
+    ArtistId3 {
+        id: ids::artist(a.id),
+        name: a.name.clone(),
+        album_count: a.album_count,
+        starred: starred(st.artists.get(&a.id)),
+    }
+}
+
+pub fn artists(rows: &[ArtistRow], st: &Starred) -> Vec<ArtistId3> {
+    rows.iter().map(|a| artist(a, st)).collect()
 }
 
 #[derive(Debug, Serialize)]
@@ -64,7 +83,7 @@ fn index_letter(name: &str) -> String {
     }
 }
 
-pub fn artist_index(artists: &[ArtistRow]) -> ArtistsId3 {
+pub fn artist_index(artists: &[ArtistRow], st: &Starred) -> ArtistsId3 {
     let mut index: Vec<IndexId3> = Vec::new();
     let mut sorted: Vec<(String, &ArtistRow)> = artists.iter().map(|a| (index_letter(&a.name), a)).collect();
     sorted.sort_by(|(l1, a1), (l2, a2)| {
@@ -72,8 +91,8 @@ pub fn artist_index(artists: &[ArtistRow]) -> ArtistsId3 {
     });
     for (letter, a) in sorted {
         match index.last_mut() {
-            Some(last) if last.name == letter => last.artist.push(artist(a)),
-            _ => index.push(IndexId3 { name: letter, artist: vec![artist(a)] }),
+            Some(last) if last.name == letter => last.artist.push(artist(a, st)),
+            _ => index.push(IndexId3 { name: letter, artist: vec![artist(a, st)] }),
         }
     }
     ArtistsId3 { ignored_articles: IGNORED_ARTICLES.join(" "), index }
@@ -93,11 +112,13 @@ pub struct AlbumId3 {
     created: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     year: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    starred: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     song: Vec<Child>,
 }
 
-fn album(a: &AlbumRow) -> AlbumId3 {
+fn album(a: &AlbumRow, st: &Starred) -> AlbumId3 {
     AlbumId3 {
         id: ids::album(a.id),
         name: a.name.clone(),
@@ -108,16 +129,21 @@ fn album(a: &AlbumRow) -> AlbumId3 {
         duration: a.duration_ms / 1000,
         created: iso8601(a.created_ms),
         year: a.year,
+        starred: starred(st.albums.get(&a.id)),
         song: Vec::new(),
     }
 }
 
-pub fn albums(rows: &[AlbumRow]) -> Vec<AlbumId3> {
-    rows.iter().map(album).collect()
+pub fn albums(rows: &[AlbumRow], st: &Starred) -> Vec<AlbumId3> {
+    rows.iter().map(|a| album(a, st)).collect()
 }
 
-pub fn album_with_songs(a: &AlbumRow, tracks: &[TrackRow]) -> AlbumId3 {
-    AlbumId3 { song: tracks.iter().map(child).collect(), ..album(a) }
+pub fn songs(rows: &[TrackRow], st: &Starred) -> Vec<Child> {
+    rows.iter().map(|t| child(t, st)).collect()
+}
+
+pub fn album_with_songs(a: &AlbumRow, tracks: &[TrackRow], st: &Starred) -> AlbumId3 {
+    AlbumId3 { song: songs(tracks, st), ..album(a, st) }
 }
 
 #[derive(Debug, Serialize)]
@@ -128,8 +154,8 @@ pub struct ArtistWithAlbums {
     album: Vec<AlbumId3>,
 }
 
-pub fn artist_with_albums(a: &ArtistRow, rows: &[AlbumRow]) -> ArtistWithAlbums {
-    ArtistWithAlbums { artist: artist(a), album: albums(rows) }
+pub fn artist_with_albums(a: &ArtistRow, rows: &[AlbumRow], st: &Starred) -> ArtistWithAlbums {
+    ArtistWithAlbums { artist: artist(a, st), album: albums(rows, st) }
 }
 
 /// A song (`Child` in the Subsonic schema).
@@ -164,6 +190,8 @@ pub struct Child {
     kind: &'static str,
     media_type: &'static str,
     is_video: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    starred: Option<String>,
 }
 
 /// MIME type of a codec as stored (Opus and Vorbis live in Ogg containers).
@@ -181,7 +209,7 @@ const fn content_type(c: Codec) -> &'static str {
     }
 }
 
-pub fn child(t: &TrackRow) -> Child {
+pub fn child(t: &TrackRow, st: &Starred) -> Child {
     let suffix =
         std::path::Path::new(&t.path).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     Child {
@@ -206,6 +234,7 @@ pub fn child(t: &TrackRow) -> Child {
         kind: "music",
         media_type: "song",
         is_video: false,
+        starred: starred(st.tracks.get(&t.id)),
     }
 }
 
@@ -216,8 +245,13 @@ pub struct SearchResult3 {
     song: Vec<Child>,
 }
 
-pub fn search_result(a: &[ArtistRow], al: &[AlbumRow], s: &[TrackRow]) -> SearchResult3 {
-    SearchResult3 { artist: a.iter().map(artist).collect(), album: albums(al), song: s.iter().map(child).collect() }
+pub fn search_result(a: &[ArtistRow], al: &[AlbumRow], s: &[TrackRow], st: &Starred) -> SearchResult3 {
+    SearchResult3 { artist: artists(a, st), album: albums(al, st), song: songs(s, st) }
+}
+
+/// `getStarred2` (and `getStarred`, which chorus answers with the same ID3 shapes).
+pub fn starred_lists(a: &[ArtistRow], al: &[AlbumRow], s: &[TrackRow], st: &Starred) -> SearchResult3 {
+    search_result(a, al, s, st)
 }
 
 /// Unix milliseconds → `YYYY-MM-DDTHH:MM:SS.mmmZ` (UTC). Civil-from-days after Howard Hinnant's
@@ -256,7 +290,10 @@ mod tests {
     #[test]
     fn artists_are_indexed_by_letter_ignoring_articles() {
         let row = |id, name: &str| ArtistRow { id: Id::from_raw(id), name: name.into(), album_count: 1 };
-        let idx = artist_index(&[row(1, "The Beatles"), row(2, "Burial"), row(3, "!!!"), row(4, "Ágnes")]);
+        let idx = artist_index(
+            &[row(1, "The Beatles"), row(2, "Burial"), row(3, "!!!"), row(4, "Ágnes")],
+            &Starred::default(),
+        );
         let names: Vec<_> = idx.index.iter().map(|i| i.name.as_str()).collect();
         assert_eq!(names, ["#", "A", "B"]);
         assert_eq!(idx.index[2].artist.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["The Beatles", "Burial"]);

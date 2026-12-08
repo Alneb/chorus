@@ -59,9 +59,23 @@ pub enum Change {
         id: PlaylistId,
         op: Op,
     },
+    /// The user's feeling about a recording (love or hate; `delete` = none). Likes of tracks
+    /// not in the library aren't logged: no client could show them.
     Like {
         user: UserId,
         recording: RecordingId,
+        op: Op,
+    },
+    /// An album the user starred (Subsonic `star?albumId`).
+    AlbumStar {
+        user: UserId,
+        release: ReleaseId,
+        op: Op,
+    },
+    /// An artist the user starred (Subsonic `star?artistId`).
+    ArtistStar {
+        user: UserId,
+        artist: ArtistId,
         op: Op,
     },
     Listen {
@@ -95,6 +109,8 @@ impl Change {
             }
             Self::Playlist { user, .. }
             | Self::Like { user, .. }
+            | Self::AlbumStar { user, .. }
+            | Self::ArtistStar { user, .. }
             | Self::Listen { user, .. }
             | Self::Queue { user, .. }
             | Self::Device { user, .. }
@@ -113,7 +129,11 @@ impl Change {
             | Self::Recording { .. }
             | Self::Assets { .. }
             | Self::Device { .. } => Scope::Library,
-            Self::Playlist { .. } | Self::Like { .. } | Self::Queue { .. } => Scope::Playlists,
+            Self::Playlist { .. }
+            | Self::Like { .. }
+            | Self::AlbumStar { .. }
+            | Self::ArtistStar { .. }
+            | Self::Queue { .. } => Scope::Playlists,
             Self::Listen { .. } => Scope::Scrobble,
             Self::Request { .. } => Scope::Capture,
         }
@@ -128,6 +148,8 @@ impl Change {
             Self::Assets { .. } => "assets",
             Self::Playlist { .. } => "playlist",
             Self::Like { .. } => "like",
+            Self::AlbumStar { .. } => "album_star",
+            Self::ArtistStar { .. } => "artist_star",
             Self::Listen { .. } => "listen",
             Self::Queue { .. } => "queue",
             Self::Device { .. } => "device",

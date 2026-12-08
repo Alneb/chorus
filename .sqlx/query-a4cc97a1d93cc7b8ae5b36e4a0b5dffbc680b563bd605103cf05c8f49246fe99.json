@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO sink_job (user_id, sink, kind, subject, body, state, next_at, created_at, updated_at)\n                   VALUES (?1, ?2, ?3, ?4, ?5, 'pending', ?6, ?6, ?6)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "a4cc97a1d93cc7b8ae5b36e4a0b5dffbc680b563bd605103cf05c8f49246fe99"
+}

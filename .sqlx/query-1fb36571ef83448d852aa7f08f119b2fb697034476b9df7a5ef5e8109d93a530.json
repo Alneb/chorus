@@ -1,0 +1,98 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT feeling, recording_id, artist, title, release, recording_mbid, updated_at\n               FROM liked WHERE user_id = ? ORDER BY updated_at DESC, id DESC LIMIT ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "feeling",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "liked",
+            "name": "feeling"
+          }
+        }
+      },
+      {
+        "name": "recording_id",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "liked",
+            "name": "recording_id"
+          }
+        }
+      },
+      {
+        "name": "artist",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "liked",
+            "name": "artist"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "liked",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "release",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "liked",
+            "name": "release"
+          }
+        }
+      },
+      {
+        "name": "recording_mbid",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "liked",
+            "name": "recording_mbid"
+          }
+        }
+      },
+      {
+        "name": "updated_at",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "liked",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "1fb36571ef83448d852aa7f08f119b2fb697034476b9df7a5ef5e8109d93a530"
+}

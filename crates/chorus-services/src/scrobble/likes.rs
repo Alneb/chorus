@@ -1,0 +1,141 @@
+//! Likes and listen deletes: the use cases behind Subsonic `star`/`unstar`, ListenBrainz
+//! feedback and `delete-listen`, Last.fm `track.love`/`track.unlove` and the native API
+//! (docs/design/SCROBBLES.md §Likes, §Deletes).
+//!
+//! A like target is made concrete here: a recording when the library has it (directly, through
+//! the listen link of its text, or by the resolver), else the text or MBID the client named.
+//! The store keeps the row, logs the change and queues the feedback jobs in one transaction;
+//! the outbox task is then woken so the services hear about it soon.
+
+use chorus_domain::id::{ArtistId, ListenId, RecordingId, ReleaseId, TrackId, UserId};
+use chorus_domain::like::{Feeling, LikeTarget, after_unstar};
+use chorus_store::{DeletedListen, LikeKey, Store};
+use tracing::info;
+
+use super::{ScrobbleError, Scrobbles, resolve};
+
+/// What setting a like did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LikeResult {
+    /// The library recording it is about, if chorus knows it.
+    pub recording: Option<RecordingId>,
+    pub before: Option<Feeling>,
+    pub after: Option<Feeling>,
+    /// False when the feeling was already that (nothing logged or forwarded).
+    pub changed: bool,
+}
+
+impl Scrobbles {
+    /// The store's key for a target: the recording when chorus can find it, plus the text and
+    /// MBID that identify it outside the library.
+    async fn like_key(&self, user: UserId, target: LikeTarget) -> Result<LikeKey, ScrobbleError> {
+        let store = &self.store;
+        Ok(match target {
+            LikeTarget::Recording(r) => {
+                let text = store.recording_text(r).await?.ok_or(ScrobbleError::UnknownRecording(r.raw()))?;
+                LikeKey { recording: Some(r), recording_mbid: text.recording_mbid, text: Some(text) }
+            }
+            LikeTarget::Text(text) => {
+                let text = *text;
+                let recording = match store.link_of(user, &text.key()).await? {
+                    Some(link) => Some(link.recording),
+                    None => resolve::find(store, &text).await?.map(|l| l.found.target),
+                };
+                LikeKey { recording, recording_mbid: text.recording_mbid, text: Some(text) }
+            }
+            LikeTarget::Mbid(m) => match store.recording_by_mbid(m).await? {
+                Some(r) => {
+                    let text = store.recording_text(r).await?;
+                    LikeKey { recording: Some(r), text, recording_mbid: Some(m) }
+                }
+                None => LikeKey { recording: None, text: None, recording_mbid: Some(m) },
+            },
+        })
+    }
+
+    /// Set how `user` feels about `target` (`None` clears it).
+    pub async fn set_like(
+        &self,
+        user: UserId,
+        target: LikeTarget,
+        wish: Option<Feeling>,
+    ) -> Result<LikeResult, ScrobbleError> {
+        let key = self.like_key(user, target).await?;
+        let mut tx = self.store.write().await?;
+        let set = tx.set_like(user, &key, wish).await?;
+        tx.commit().await?;
+        if set.changed {
+            self.outbox_wake.notify_one();
+            info!(user = user.raw(), recording = ?key.recording.map(chorus_domain::id::Id::raw), ?wish, "like set");
+        }
+        Ok(LikeResult { recording: key.recording, before: set.before, after: wish, changed: set.changed })
+    }
+
+    /// Subsonic `star` (`on`) or `unstar` of a library track. Unstar clears a love but leaves a
+    /// hate (`after_unstar`): a hate is not a star.
+    pub async fn star_track(&self, user: UserId, track: TrackId, on: bool) -> Result<LikeResult, ScrobbleError> {
+        let recording = self.store.recording_of_track(track).await?.ok_or(ScrobbleError::UnknownTrack(track.raw()))?;
+        let wish =
+            if on { Some(Feeling::Love) } else { after_unstar(self.store.feeling_about(user, recording).await?) };
+        self.set_like(user, LikeTarget::Recording(recording), wish).await
+    }
+
+    /// Subsonic `star`/`unstar` of an album. Not forwarded (neither service has album loves).
+    pub async fn star_album(&self, user: UserId, release: ReleaseId, on: bool) -> Result<bool, ScrobbleError> {
+        let mut tx = self.store.write().await?;
+        let changed = tx.star_album(user, release, on).await?;
+        tx.commit().await?;
+        Ok(changed)
+    }
+
+    /// Subsonic `star`/`unstar` of an artist. Not forwarded.
+    pub async fn star_artist(&self, user: UserId, artist: ArtistId, on: bool) -> Result<bool, ScrobbleError> {
+        let mut tx = self.store.write().await?;
+        let changed = tx.star_artist(user, artist, on).await?;
+        tx.commit().await?;
+        Ok(changed)
+    }
+
+    /// Delete one of `user`'s listens; ListenBrainz is asked to delete it too if it had it.
+    /// `None` if the user has no such listen.
+    pub async fn delete_listen(&self, user: UserId, listen: ListenId) -> Result<Option<DeletedListen>, ScrobbleError> {
+        let mut tx = self.store.write().await?;
+        let done = tx.delete_listen(user, listen).await?;
+        tx.commit().await?;
+        if let Some(d) = &done {
+            if !d.deleting_at.is_empty() {
+                self.outbox_wake.notify_one();
+            }
+            info!(user = user.raw(), listen = listen.raw(), deleting_at = ?d.deleting_at, kept_at = ?d.kept_at, "listen deleted");
+        }
+        Ok(done)
+    }
+}
+
+/// Link `user`'s unlinked likes whose track the library now has (by MBID, by the link of their
+/// text, or by the resolver). Run after each scan. Returns how many were linked.
+pub async fn link_unlinked_likes(store: &Store, user: UserId, limit: u32) -> Result<u32, ScrobbleError> {
+    let mut linked = 0;
+    for like in store.unlinked_likes(user, limit).await? {
+        let mut found = match like.recording_mbid {
+            Some(m) => store.recording_by_mbid(m).await?,
+            None => None,
+        };
+        if found.is_none()
+            && let Some(text) = &like.text
+        {
+            found = match store.link_of(user, &text.key()).await? {
+                Some(l) => Some(l.recording),
+                None => resolve::find(store, text).await?.map(|l| l.found.target),
+            };
+        }
+        if let Some(r) = found {
+            let mut tx = store.write().await?;
+            if tx.link_like(user, like.id, r).await? {
+                linked += 1;
+            }
+            tx.commit().await?;
+        }
+    }
+    Ok(linked)
+}

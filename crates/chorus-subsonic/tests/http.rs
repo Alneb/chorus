@@ -180,3 +180,43 @@ async fn xml_is_the_default_format() {
     );
     assert!(xml.starts_with(r#"<?xml version="1.0" encoding="UTF-8"?><subsonic-response"#));
 }
+
+#[tokio::test]
+async fn stars_are_likes_and_show_on_every_listing() {
+    let (app, _dir, auth, pano, scrobbles) = fixture_with_scrobbles().await;
+    let auth = auth.as_str();
+    let owner = chorus_domain::id::Id::from_raw(1);
+    // A scrobbler key may not star (likes need `playlists`).
+    assert_eq!(json(&app, &format!("/rest/star?{pano}&id=tr-1")).await["error"]["code"], 50);
+    // A bad id changes nothing, even next to a good one.
+    assert_eq!(json(&app, &format!("/rest/star?{auth}&id=tr-1&id=tr-999")).await["error"]["code"], 70);
+    assert_eq!(scrobbles.store().likes(owner, 10).await.unwrap().len(), 0);
+    assert_eq!(json(&app, &format!("/rest/star?{auth}")).await["error"]["code"], 10);
+
+    assert_eq!(json(&app, &format!("/rest/star?{auth}&id=tr-1&albumId=al-1&artistId=ar-1")).await["status"], "ok");
+    let starred = json(&app, &format!("/rest/getStarred2?{auth}")).await;
+    let lists = &starred["starred2"];
+    assert_eq!(lists["song"][0]["title"], "Odessa", "{starred}");
+    assert_eq!(lists["album"][0]["name"], "Swim");
+    assert_eq!(lists["artist"][0]["name"], "Caribou");
+    assert!(lists["song"][0]["starred"].as_str().unwrap().ends_with('Z'));
+    let list = json(&app, &format!("/rest/getAlbumList2?{auth}&type=starred")).await;
+    assert_eq!(list["albumList2"]["album"][0]["name"], "Swim", "{list}");
+    let album = json(&app, &format!("/rest/getAlbum?{auth}&id=al-1")).await;
+    assert!(album["album"]["starred"].is_string() && album["album"]["song"][0]["starred"].is_string(), "{album}");
+    assert!(json(&app, &format!("/rest/getSong?{auth}&id=tr-1")).await["song"]["starred"].is_string());
+    assert!(
+        json(&app, &format!("/rest/search3?{auth}&query=")).await["searchResult3"]["song"][0]["starred"].is_string()
+    );
+    let likes = scrobbles.store().likes(owner, 10).await.unwrap();
+    assert_eq!(likes.len(), 1);
+    assert_eq!(likes[0].feeling, chorus_domain::like::Feeling::Love);
+
+    assert_eq!(json(&app, &format!("/rest/unstar?{auth}&id=tr-1&albumId=al-1")).await["status"], "ok");
+    let lists = json(&app, &format!("/rest/getStarred?{auth}")).await;
+    assert_eq!(lists["starred"]["song"].as_array().unwrap().len(), 0, "{lists}");
+    assert_eq!(lists["starred"]["album"].as_array().unwrap().len(), 0);
+    assert_eq!(lists["starred"]["artist"].as_array().unwrap().len(), 1);
+    assert!(json(&app, &format!("/rest/getSong?{auth}&id=tr-1")).await["song"].get("starred").is_none());
+    assert_eq!(scrobbles.store().likes(owner, 10).await.unwrap().len(), 0);
+}

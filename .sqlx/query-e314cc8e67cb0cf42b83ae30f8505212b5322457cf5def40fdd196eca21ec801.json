@@ -1,0 +1,33 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT state, COUNT(*) AS \"n!: i64\" FROM sink_job WHERE user_id = ? AND sink = ? GROUP BY state ORDER BY state",
+  "describe": {
+    "columns": [
+      {
+        "name": "state",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sink_job",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "name": "n!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "e314cc8e67cb0cf42b83ae30f8505212b5322457cf5def40fdd196eca21ec801"
+}

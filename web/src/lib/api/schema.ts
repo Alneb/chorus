@@ -559,6 +559,18 @@ export interface components {
             user: components["schemas"]["UserId"];
         } | {
             /** @enum {string} */
+            entity: "album_star";
+            op: components["schemas"]["Op"];
+            release: components["schemas"]["ReleaseId"];
+            user: components["schemas"]["UserId"];
+        } | {
+            artist: components["schemas"]["ArtistId"];
+            /** @enum {string} */
+            entity: "artist_star";
+            op: components["schemas"]["Op"];
+            user: components["schemas"]["UserId"];
+        } | {
+            /** @enum {string} */
             entity: "listen";
             id: components["schemas"]["ListenId"];
             op: components["schemas"]["Op"];

@@ -102,11 +102,18 @@ pub async fn link_unlinked(store: &Store, user: UserId, limit: u32) -> Result<u3
 }
 
 /// [`link_unlinked`] for every user with listens: run after each finished scan, as new
-/// recordings may match texts that found nothing before. Returns how many keys were linked.
+/// recordings may match texts that found nothing before; unlinked likes too. Returns how many
+/// keys and likes were linked.
 pub async fn link_unlinked_all(store: &Store, limit_per_user: u32) -> Result<u32, ScrobbleError> {
     let mut linked = 0;
     for user in store.users_with_listens().await? {
         linked += link_unlinked(store, user, limit_per_user).await?;
+    }
+    // Likes of tracks that weren't in the library (Last.fm loves, LB feedback by MBID).
+    for user in store.users_with_unlinked_likes().await? {
+        let n = super::likes::link_unlinked_likes(store, user, limit_per_user).await?;
+        info!(linked = n, "resolver: linked unlinked likes");
+        linked += n;
     }
     Ok(linked)
 }

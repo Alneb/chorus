@@ -1,0 +1,134 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT j.id AS \"id!: i64\", j.user_id, j.body, j.version, j.state, j.attempts, j.next_at, j.last_error,\n                      j.reason, j.updated_at\n               FROM sink_job j\n               WHERE j.sink = ?1 AND j.state = 'pending' AND j.next_at <= ?2\n                 AND EXISTS (SELECT 1 FROM scrobble_sink s WHERE s.user_id = j.user_id AND s.sink = j.sink AND s.enabled = 1)\n               ORDER BY j.id LIMIT ?3",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "sink_job",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "user_id",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "sink_job",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "name": "body",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sink_job",
+            "name": "body"
+          }
+        }
+      },
+      {
+        "name": "version",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "sink_job",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "name": "state",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sink_job",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "name": "attempts",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "sink_job",
+            "name": "attempts"
+          }
+        }
+      },
+      {
+        "name": "next_at",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "sink_job",
+            "name": "next_at"
+          }
+        }
+      },
+      {
+        "name": "last_error",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sink_job",
+            "name": "last_error"
+          }
+        }
+      },
+      {
+        "name": "reason",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sink_job",
+            "name": "reason"
+          }
+        }
+      },
+      {
+        "name": "updated_at",
+        "ordinal": 9,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "sink_job",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "61a3e055d0a475e2d3304e8bdb0ab970520edb1085b2260c9b8e8aca57e098cb"
+}

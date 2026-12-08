@@ -236,6 +236,17 @@ pub fn summary_line(s: &SinkSummary) -> String {
         count(DeliveryState::Held),
         count(DeliveryState::Failed),
     );
+    if !s.jobs.is_empty() {
+        let jobs = |st: DeliveryState| s.jobs.iter().find(|(d, _)| *d == st).map_or(0, |(_, n)| *n);
+        let _ = write!(
+            line,
+            "  likes/deletes: sent {} pending {} held {} failed {}",
+            jobs(DeliveryState::Sent),
+            jobs(DeliveryState::Pending),
+            jobs(DeliveryState::Held),
+            jobs(DeliveryState::Failed)
+        );
+    }
     if let Some(e) = &s.last_error {
         let _ = write!(line, "  last error ({}): {}", e.class.as_str(), e.text);
     }

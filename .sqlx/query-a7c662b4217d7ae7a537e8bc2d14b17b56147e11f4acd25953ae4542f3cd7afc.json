@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT feeling FROM liked WHERE user_id = ? AND recording_id = ? LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "feeling",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "liked",
+            "name": "feeling"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a7c662b4217d7ae7a537e8bc2d14b17b56147e11f4acd25953ae4542f3cd7afc"
+}

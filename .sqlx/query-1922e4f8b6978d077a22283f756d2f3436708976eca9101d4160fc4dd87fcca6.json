@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT sink FROM scrobble_sink WHERE user_id = ? AND enabled = 1 ORDER BY sink",
+  "describe": {
+    "columns": [
+      {
+        "name": "sink",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "scrobble_sink",
+            "name": "sink"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "1922e4f8b6978d077a22283f756d2f3436708976eca9101d4160fc4dd87fcca6"
+}

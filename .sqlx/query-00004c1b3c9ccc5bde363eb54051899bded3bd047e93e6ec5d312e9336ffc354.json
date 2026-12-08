@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT sink, acked_at FROM sink_ack WHERE listen_id = ? ORDER BY sink",
+  "describe": {
+    "columns": [
+      {
+        "name": "sink",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sink_ack",
+            "name": "sink"
+          }
+        }
+      },
+      {
+        "name": "acked_at",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "sink_ack",
+            "name": "acked_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "00004c1b3c9ccc5bde363eb54051899bded3bd047e93e6ec5d312e9336ffc354"
+}

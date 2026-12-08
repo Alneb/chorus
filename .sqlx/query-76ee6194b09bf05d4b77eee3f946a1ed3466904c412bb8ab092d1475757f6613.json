@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT listened_at, artist, title FROM listen WHERE id = ? AND user_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "listened_at",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "listened_at"
+          }
+        }
+      },
+      {
+        "name": "artist",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "artist"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "title"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "76ee6194b09bf05d4b77eee3f946a1ed3466904c412bb8ab092d1475757f6613"
+}

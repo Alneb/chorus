@@ -178,3 +178,22 @@ async fn now_playing_feedback_delete_and_token_checks() {
     let invalid = Mock::start(|_| ok(r#"{"code":200,"message":"Token invalid.","valid":false}"#)).await;
     assert_eq!(lb(&invalid).validate_token().await.unwrap(), TokenStatus::Invalid);
 }
+
+#[tokio::test]
+async fn a_listen_to_delete_is_found_by_time_and_text() {
+    let m = Mock::start(|s| {
+        assert_eq!(s.path, "/1/user/synthetic%20user/listens");
+        ok(r#"{"payload":{"count":3,"user_id":"synthetic user","listens":[
+            {"listened_at":1700000000,"recording_msid":"msid-other","track_metadata":{"artist_name":"Artist","track_name":"Other"}},
+            {"listened_at":1700000000,"recording_msid":"msid-right","track_metadata":{"artist_name":"ARTIST","track_name":"Song!"}},
+            {"listened_at":1699999000,"recording_msid":"msid-old","track_metadata":{"artist_name":"Artist","track_name":"Song"}}]}}"#)
+    })
+    .await;
+    let c = lb(&m);
+    let at = UnixMs(1_700_000_000_500);
+    assert_eq!(c.find_msid("synthetic user", at, "Artist", "Song").await.unwrap().as_deref(), Some("msid-right"));
+    assert_eq!(c.find_msid("synthetic user", at, "Artist", "Missing").await.unwrap(), None);
+    let seen = m.seen();
+    assert_eq!(seen[0].param("max_ts").as_deref(), Some("1700000001"), "exclusive bound just after the listen");
+    assert_eq!(seen[0].header("authorization").as_deref(), Some("Token test-token-not-real"));
+}

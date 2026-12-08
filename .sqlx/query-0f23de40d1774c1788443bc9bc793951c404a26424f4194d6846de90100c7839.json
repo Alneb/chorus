@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT release_id AS \"id!: i64\", starred_at FROM album_star WHERE user_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "album_star",
+            "name": "release_id"
+          }
+        }
+      },
+      {
+        "name": "starred_at",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "album_star",
+            "name": "starred_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "0f23de40d1774c1788443bc9bc793951c404a26424f4194d6846de90100c7839"
+}

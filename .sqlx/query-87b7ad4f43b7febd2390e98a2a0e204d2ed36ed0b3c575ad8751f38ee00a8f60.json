@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM liked WHERE user_id = ? AND recording_id IS NULL AND messy_key = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "87b7ad4f43b7febd2390e98a2a0e204d2ed36ed0b3c575ad8751f38ee00a8f60"
+}

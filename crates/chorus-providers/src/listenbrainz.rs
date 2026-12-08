@@ -19,7 +19,7 @@
 
 use std::sync::{Mutex, PoisonError};
 
-use chorus_domain::listen::ListenText;
+use chorus_domain::listen::{ListenText, normalise};
 use chorus_domain::outbox::{Outcome, Sink};
 use chorus_domain::retry::{RetryClass, classify_http};
 use chorus_domain::secret::Secret;
@@ -97,6 +97,32 @@ struct ErrorBody {
 }
 
 #[derive(Debug, Deserialize)]
+struct ListensPage {
+    payload: ListensPayload,
+}
+
+#[derive(Debug, Deserialize)]
+struct ListensPayload {
+    #[serde(default)]
+    listens: Vec<ListedListen>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ListedListen {
+    listened_at: Option<i64>,
+    recording_msid: Option<String>,
+    track_metadata: ListedText,
+}
+
+#[derive(Debug, Deserialize)]
+struct ListedText {
+    #[serde(default)]
+    artist_name: String,
+    #[serde(default)]
+    track_name: String,
+}
+
+#[derive(Debug, Deserialize)]
 struct ValidateBody {
     valid: bool,
     user_name: Option<String>,
@@ -134,6 +160,38 @@ impl ListenBrainz {
     pub async fn delete_listen(&self, listened_at: UnixMs, recording_msid: &str) -> Result<(), ProviderError> {
         let body = json!({ "listened_at": unix_seconds(listened_at), "recording_msid": recording_msid });
         self.send(self.http.post(format!("{}/1/delete-listen", self.base)).json(&body)).await.map(drop)
+    }
+
+    /// The `recording_msid` LB gave a listen of `user_name` at `listened_at` with this artist
+    /// and title, read back from `GET /1/user/{user}/listens`. LB's submit answer carries no
+    /// MSID, so a delete has to find it first. `None` if LB has no such listen (not stored yet,
+    /// or already deleted). Names are compared normalised, as LB may have trimmed them.
+    pub async fn find_msid(
+        &self,
+        user_name: &str,
+        listened_at: UnixMs,
+        artist: &str,
+        title: &str,
+    ) -> Result<Option<String>, ProviderError> {
+        let at = unix_seconds(listened_at);
+        let mut url = reqwest::Url::parse(&self.base)
+            .map_err(|e| ProviderError::permanent(format!("{SERVICE}: bad base URL: {e}")))?;
+        url.path_segments_mut()
+            .map_err(|()| ProviderError::permanent(format!("{SERVICE}: the base URL can't take a path")))?
+            .pop_if_empty()
+            .extend(["1", "user", user_name, "listens"]);
+        // `max_ts` is exclusive: everything at or before the listen, newest first.
+        url.query_pairs_mut().append_pair("max_ts", &(at + 1).to_string()).append_pair("count", "100");
+        let body = self.send(self.http.get(url)).await?;
+        let page: ListensPage = serde_json::from_str(&body)
+            .map_err(|e| ProviderError::transient(format!("{SERVICE}: unreadable listens answer: {e}")))?;
+        let (artist, title) = (normalise(artist), normalise(title));
+        Ok(page.payload.listens.into_iter().find_map(|l| {
+            let same = l.listened_at == Some(at)
+                && normalise(&l.track_metadata.artist_name) == artist
+                && normalise(&l.track_metadata.track_name) == title;
+            same.then_some(l.recording_msid).flatten()
+        }))
     }
 
     /// Love, hate or clear the feedback on a recording.

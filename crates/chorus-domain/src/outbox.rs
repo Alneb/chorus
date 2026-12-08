@@ -11,7 +11,16 @@
 //! * the service refused *this listen* → [`Delivery::Failed`], final, with the reason kept;
 //! * the credentials were refused → [`Delivery::Held`], until the user fixes the credentials
 //!   (retrying with a dead key only spams the service).
+//!
+//! Besides listens, the outbox carries [`Job`]s: a like to mirror (ListenBrainz feedback, Last.fm
+//! love/unlove) and a listen to delete at ListenBrainz. They go through the same [`Delivery`]
+//! machine, the same worker pass and the same account handling; only their payload differs.
 
+use serde::{Deserialize, Serialize};
+
+use crate::entity::Recording;
+use crate::id::Mbid;
+use crate::like::Feeling;
 use crate::retry::RetryClass;
 use crate::time::UnixMs;
 
@@ -23,7 +32,26 @@ crate::wire_enum! {
     }
 }
 
+crate::wire_enum! {
+    /// What a [`Job`] does (the `sink_job.kind` column).
+    pub enum JobKind {
+        /// Mirror a like: ListenBrainz feedback, Last.fm `track.love`/`track.unlove`.
+        Feedback = "feedback",
+        /// Delete a listen the service had acknowledged.
+        DeleteListen = "delete_listen",
+    }
+}
+
 impl Sink {
+    /// Whether the service can do this kind of job at all. Last.fm has no API to delete a
+    /// scrobble, so a deleted listen stays there (the API response says so).
+    pub const fn supports(self, kind: JobKind) -> bool {
+        match (self, kind) {
+            (_, JobKind::Feedback) | (Self::ListenBrainz, JobKind::DeleteListen) => true,
+            (Self::LastFm, JobKind::DeleteListen) => false,
+        }
+    }
+
     /// Most listens one submission may carry: ListenBrainz's `MAX_LISTENS_PER_REQUEST` and
     /// Last.fm's `track.scrobble` batch limit.
     pub const fn max_batch(self) -> usize {
@@ -99,6 +127,51 @@ pub enum Outcome {
         class: RetryClass,
         reason: String,
     },
+}
+
+/// A job for a sink other than delivering a listen. Its payload is frozen when it is queued, so
+/// it doesn't depend on rows that may change or vanish later (a deleted listen, a rescanned
+/// recording). Stored as JSON (`sink_job.body`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Job {
+    /// The user's feeling about a track, as it should be at the service now (`None`: cleared).
+    Feedback {
+        feeling: Option<Feeling>,
+        /// ListenBrainz needs it (feedback is by recording MBID or LB's own MSID, which chorus
+        /// doesn't have for a track it never sent).
+        recording_mbid: Option<Mbid<Recording>>,
+        /// Last.fm needs these (love is by artist and track name).
+        artist: Option<String>,
+        title: Option<String>,
+    },
+    /// Delete one listen at ListenBrainz. LB identifies it by `listened_at` (seconds) and its
+    /// own `recording_msid`, which its submit answer doesn't return: the sink looks the listen
+    /// up by time and text first.
+    DeleteListen { listened_at: UnixMs, artist: String, title: String, acked_at: UnixMs },
+}
+
+impl Job {
+    pub const fn kind(&self) -> JobKind {
+        match self {
+            Self::Feedback { .. } => JobKind::Feedback,
+            Self::DeleteListen { .. } => JobKind::DeleteListen,
+        }
+    }
+}
+
+/// How long after its acknowledgement a listen may still be missing from ListenBrainz's history
+/// (LB stores submissions asynchronously). Past this, "not found" means it is gone already.
+pub const DELETE_LOOKUP_GRACE_MS: i64 = 24 * 3600 * 1000;
+
+/// What a delete whose listen ListenBrainz can't find amounts to: try again later while LB may
+/// still be storing it, then give up (it was deleted there already, or never kept).
+pub const fn delete_lookup_miss(acked_at: UnixMs, now: UnixMs) -> RetryClass {
+    if now.0.saturating_sub(acked_at.0) > DELETE_LOOKUP_GRACE_MS {
+        RetryClass::Permanent
+    } else {
+        RetryClass::Transient
+    }
 }
 
 /// First retry after a transient failure.
@@ -219,6 +292,24 @@ mod tests {
         assert!(held.release(UnixMs(20)).due(UnixMs(20)));
         let failed = Delivery::new(UnixMs(0)).after(refused(RetryClass::Permanent), UnixMs(0));
         assert_eq!(failed.state(), DeliveryState::Failed);
+    }
+
+    #[test]
+    fn last_fm_cannot_delete_and_jobs_read_back() {
+        assert!(!Sink::LastFm.supports(JobKind::DeleteListen));
+        assert!(Sink::ListenBrainz.supports(JobKind::DeleteListen) && Sink::LastFm.supports(JobKind::Feedback));
+        let job = Job::Feedback { feeling: None, recording_mbid: None, artist: Some("a".into()), title: None };
+        let json = serde_json::to_string(&job).unwrap();
+        assert_eq!(json, r#"{"kind":"feedback","feeling":null,"recording_mbid":null,"artist":"a","title":null}"#);
+        assert_eq!(serde_json::from_str::<Job>(&json).unwrap(), job);
+        assert_eq!(job.kind(), JobKind::Feedback);
+    }
+
+    #[test]
+    fn a_missing_listen_is_retried_for_a_day_then_given_up() {
+        let acked = UnixMs(1_000);
+        assert_eq!(delete_lookup_miss(acked, UnixMs(1_000 + 3_600_000)), RetryClass::Transient);
+        assert_eq!(delete_lookup_miss(acked, UnixMs(1_000 + DELETE_LOOKUP_GRACE_MS + 1)), RetryClass::Permanent);
     }
 
     fn outcome() -> impl Strategy<Value = Outcome> {

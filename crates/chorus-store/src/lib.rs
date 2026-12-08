@@ -17,7 +17,9 @@
 
 mod auth;
 mod browse;
+mod jobs;
 mod library;
+mod like;
 mod queue;
 mod scan;
 mod scrobble;
@@ -37,12 +39,14 @@ use tokio::sync::watch;
 
 pub use auth::{DeviceRow, OidcLink, PasswordRow, SEEN_EVERY_MS, Seen, SessionMethod, SessionRow, UserRow};
 pub use browse::{AlbumOrder, AlbumRow, ArtistRow, PlayableFile, TrackRow};
+pub use jobs::{ClaimedJob, StoredJob};
 pub use library::{FileFingerprint, LibraryCounts, NewLocalFile, TagArtist, TagFacts};
+pub use like::{LikeKey, LikeSet, Starred, StoredLike, UnlinkedLike};
 pub use queue::{QueueRefusal, StoredQueue};
 pub use scan::{ScanCounts, ScanId};
 pub use scrobble::{
-    Claimed, ListenInsert, ListenRange, OutgoingListen, PlayHeader, PlayProgress, PlayRefusal, RecordingNames,
-    StoredLink, StoredListen, TrackListenFacts, UnlinkedKey,
+    Claimed, DeletedListen, ListenInsert, ListenRange, OutgoingListen, PlayHeader, PlayProgress, PlayRefusal,
+    RecordingNames, StoredLink, StoredListen, TrackListenFacts, UnlinkedKey,
 };
 pub use sink::{SinkAccount, SinkError, SinkNote, SinkSummary};
 pub use sync::{ChangeEntry, SyncWindow};

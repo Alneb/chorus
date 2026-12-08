@@ -1,0 +1,634 @@
+//! Likes and stars (tables `liked`, `album_star`, `artist_star`, migration 0004; the model is
+//! docs/design/SCROBBLES.md §Likes).
+//!
+//! One row per user and target: a library recording, or (while unlinked) a text key or a bare
+//! recording MBID. The store keeps that uniqueness inside the write transaction (the migration
+//! says why it isn't an index). Every like keeps its text, so a rescan that drops the recording
+//! leaves an unlinked like that links again later instead of losing it.
+//!
+//! Change log: a like of a library recording is `Change::Like` (private, scope `playlists`);
+//! unlinked likes aren't logged (no client can show them). Stars are `AlbumStar`/`ArtistStar`.
+//! Setting a like that changed also queues a feedback job for each enabled sink
+//! ([`WriteTx::queue_job`]); setting the same feeling again queues nothing.
+
+use std::collections::HashMap;
+
+use chorus_domain::change::{Change, Op};
+use chorus_domain::entity::Recording;
+use chorus_domain::id::{ArtistId, Id, Mbid, RecordingId, ReleaseId, TrackId, UserId};
+use chorus_domain::like::Feeling;
+use chorus_domain::listen::{ListenText, MessyKey};
+use chorus_domain::outbox::Job;
+use chorus_domain::time::UnixMs;
+
+use crate::{Result, Store, StoreError, WriteTx};
+
+fn corrupt(column: &'static str, value: impl Into<String>) -> StoreError {
+    StoreError::Corrupt { table: "liked", column, value: value.into() }
+}
+
+/// What to like, as the store keeps it: the recording if known, and always whatever text and
+/// MBID identify it outside the library (for linking later and for the services).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LikeKey {
+    pub recording: Option<RecordingId>,
+    pub text: Option<ListenText>,
+    pub recording_mbid: Option<Mbid<Recording>>,
+}
+
+impl LikeKey {
+    /// The outbox subject: what a newer wish replaces while a job is still queued.
+    fn subject(&self) -> Option<String> {
+        match (&self.recording, &self.text, &self.recording_mbid) {
+            (Some(r), _, _) => Some(format!("recording:{}", r.raw())),
+            (None, Some(t), _) => Some(format!("text:{}", t.key().as_str())),
+            (None, None, Some(m)) => Some(format!("mbid:{m}")),
+            (None, None, None) => None,
+        }
+    }
+}
+
+/// A stored like.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredLike {
+    pub feeling: Feeling,
+    pub recording: Option<RecordingId>,
+    pub artist: Option<String>,
+    pub title: Option<String>,
+    pub release: Option<String>,
+    pub recording_mbid: Option<Mbid<Recording>>,
+    pub updated_at: UnixMs,
+}
+
+/// An unlinked like, for the relink sweep.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnlinkedLike {
+    pub id: i64,
+    pub text: Option<ListenText>,
+    pub recording_mbid: Option<Mbid<Recording>>,
+}
+
+/// What [`WriteTx::set_like`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LikeSet {
+    /// The feeling before.
+    pub before: Option<Feeling>,
+    /// Whether anything changed (setting the same feeling again changes nothing).
+    pub changed: bool,
+}
+
+/// What a user starred, as Subsonic shows it (`starred` dates): tracks of loved recordings,
+/// starred albums and artists.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Starred {
+    pub tracks: HashMap<TrackId, UnixMs>,
+    pub albums: HashMap<ReleaseId, UnixMs>,
+    pub artists: HashMap<ArtistId, UnixMs>,
+}
+
+fn mbid(v: Option<String>) -> Result<Option<Mbid<Recording>>> {
+    v.map(|s| Mbid::parse(&s).map_err(|_| corrupt("recording_mbid", s))).transpose()
+}
+
+fn feeling(v: &str) -> Result<Feeling> {
+    Feeling::parse(v).ok_or_else(|| corrupt("feeling", v))
+}
+
+impl Store {
+    /// The user's likes, newest first.
+    pub async fn likes(&self, user: UserId, limit: u32) -> Result<Vec<StoredLike>> {
+        let (u, limit) = (user.raw(), i64::from(limit));
+        let rows = sqlx::query!(
+            r#"SELECT feeling, recording_id, artist, title, release, recording_mbid, updated_at
+               FROM liked WHERE user_id = ? ORDER BY updated_at DESC, id DESC LIMIT ?"#,
+            u,
+            limit
+        )
+        .fetch_all(self.reader())
+        .await?;
+        rows.into_iter()
+            .map(|r| {
+                Ok(StoredLike {
+                    feeling: feeling(&r.feeling)?,
+                    recording: r.recording_id.map(Id::from_raw),
+                    artist: r.artist,
+                    title: r.title,
+                    release: r.release,
+                    recording_mbid: mbid(r.recording_mbid)?,
+                    updated_at: UnixMs(r.updated_at),
+                })
+            })
+            .collect()
+    }
+
+    /// How the user feels about a library recording.
+    pub async fn feeling_about(&self, user: UserId, recording: RecordingId) -> Result<Option<Feeling>> {
+        let (u, r) = (user.raw(), recording.raw());
+        let f = sqlx::query_scalar!("SELECT feeling FROM liked WHERE user_id = ? AND recording_id = ? LIMIT 1", u, r)
+            .fetch_optional(self.reader())
+            .await?;
+        f.as_deref().map(feeling).transpose()
+    }
+
+    /// The recording a library track is.
+    pub async fn recording_of_track(&self, track: TrackId) -> Result<Option<RecordingId>> {
+        let t = track.raw();
+        let r = sqlx::query_scalar!(r#"SELECT recording_id AS "r!: i64" FROM track WHERE id = ?"#, t)
+            .fetch_optional(self.reader())
+            .await?;
+        Ok(r.map(Id::from_raw))
+    }
+
+    /// A library recording as the text of a like: the first track's facts (title, credit, album,
+    /// MBID). `None` when the recording is gone.
+    pub async fn recording_text(&self, recording: RecordingId) -> Result<Option<ListenText>> {
+        let r = recording.raw();
+        let track =
+            sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM track WHERE recording_id = ? ORDER BY id LIMIT 1"#, r)
+                .fetch_optional(self.reader())
+                .await?;
+        let Some(track) = track else { return Ok(None) };
+        Ok(self.track_listen_facts(Id::from_raw(track)).await?.map(|f| f.text))
+    }
+
+    /// Everything the user starred, for Subsonic's `starred` fields and `getStarred2`.
+    pub async fn starred(&self, user: UserId) -> Result<Starred> {
+        let u = user.raw();
+        let tracks = sqlx::query!(
+            r#"SELECT t.id AS "track!: i64", l.updated_at FROM liked l JOIN track t ON t.recording_id = l.recording_id
+               WHERE l.user_id = ? AND l.feeling = 'love'"#,
+            u
+        )
+        .fetch_all(self.reader())
+        .await?;
+        let albums =
+            sqlx::query!(r#"SELECT release_id AS "id!: i64", starred_at FROM album_star WHERE user_id = ?"#, u)
+                .fetch_all(self.reader())
+                .await?;
+        let artists =
+            sqlx::query!(r#"SELECT artist_id AS "id!: i64", starred_at FROM artist_star WHERE user_id = ?"#, u)
+                .fetch_all(self.reader())
+                .await?;
+        Ok(Starred {
+            tracks: tracks.into_iter().map(|r| (Id::from_raw(r.track), UnixMs(r.updated_at))).collect(),
+            albums: albums.into_iter().map(|r| (Id::from_raw(r.id), UnixMs(r.starred_at))).collect(),
+            artists: artists.into_iter().map(|r| (Id::from_raw(r.id), UnixMs(r.starred_at))).collect(),
+        })
+    }
+
+    /// Likes not linked to a library recording, oldest first (the relink sweep after a scan).
+    pub async fn unlinked_likes(&self, user: UserId, limit: u32) -> Result<Vec<UnlinkedLike>> {
+        let (u, limit) = (user.raw(), i64::from(limit));
+        let rows = sqlx::query!(
+            r#"SELECT id AS "id!: i64", artist, title, release, recording_mbid FROM liked
+               WHERE user_id = ? AND recording_id IS NULL ORDER BY id LIMIT ?"#,
+            u,
+            limit
+        )
+        .fetch_all(self.reader())
+        .await?;
+        rows.into_iter()
+            .map(|r| {
+                let mbid = mbid(r.recording_mbid)?;
+                let text = match (r.artist, r.title) {
+                    (Some(a), Some(t)) => {
+                        let mut text = ListenText::new(&a, &t, r.release.as_deref())
+                            .map_err(|e| corrupt("artist/title", e.to_string()))?;
+                        text.recording_mbid = mbid;
+                        Some(text)
+                    }
+                    _ => None,
+                };
+                Ok(UnlinkedLike { id: r.id, text, recording_mbid: mbid })
+            })
+            .collect()
+    }
+
+    /// Users with unlinked likes (the sweep after a scan).
+    pub async fn users_with_unlinked_likes(&self) -> Result<Vec<UserId>> {
+        let ids = sqlx::query_scalar!(
+            r#"SELECT DISTINCT user_id AS "u!: i64" FROM liked WHERE recording_id IS NULL ORDER BY user_id"#
+        )
+        .fetch_all(self.reader())
+        .await?;
+        Ok(ids.into_iter().map(Id::from_raw).collect())
+    }
+}
+
+/// The row a like target is stored in, if any: by recording, else by text key, else by MBID
+/// (the last two only among unlinked rows).
+struct Existing {
+    id: i64,
+    feeling: Feeling,
+}
+
+impl WriteTx {
+    async fn find_like(&mut self, user: UserId, key: &LikeKey) -> Result<Option<Existing>> {
+        let u = user.raw();
+        let row = if let Some(r) = key.recording {
+            let r = r.raw();
+            sqlx::query!(
+                r#"SELECT id AS "id!: i64", feeling FROM liked WHERE user_id = ? AND recording_id = ? ORDER BY updated_at DESC LIMIT 1"#,
+                u,
+                r
+            )
+            .fetch_optional(self.conn())
+            .await?
+            .map(|r| (r.id, r.feeling))
+        } else if let Some(t) = &key.text {
+            let k = t.key();
+            let k = k.as_str();
+            sqlx::query!(
+                r#"SELECT id AS "id!: i64", feeling FROM liked WHERE user_id = ? AND recording_id IS NULL AND messy_key = ?
+                   ORDER BY updated_at DESC LIMIT 1"#,
+                u,
+                k
+            )
+            .fetch_optional(self.conn())
+            .await?
+            .map(|r| (r.id, r.feeling))
+        } else if let Some(m) = key.recording_mbid {
+            let m = m.to_string();
+            sqlx::query!(
+                r#"SELECT id AS "id!: i64", feeling FROM liked WHERE user_id = ? AND recording_id IS NULL AND messy_key IS NULL
+                   AND recording_mbid = ? ORDER BY updated_at DESC LIMIT 1"#,
+                u,
+                m
+            )
+            .fetch_optional(self.conn())
+            .await?
+            .map(|r| (r.id, r.feeling))
+        } else {
+            None
+        };
+        row.map(|(id, f)| Ok(Existing { id, feeling: feeling(&f)? })).transpose()
+    }
+
+    /// Set how `user` feels about `key` (`None` clears it). A change is logged (for a library
+    /// recording) and queued as feedback for every sink the user forwards to; an unlinked like
+    /// with the same text is folded into a recording like. A `key` naming nothing is refused as
+    /// corrupt input (the services layer never builds one).
+    pub async fn set_like(&mut self, user: UserId, key: &LikeKey, wish: Option<Feeling>) -> Result<LikeSet> {
+        let subject = key.subject().ok_or_else(|| corrupt("target", "a like without recording, text or MBID"))?;
+        let existing = self.find_like(user, key).await?;
+        let before = existing.as_ref().map(|e| e.feeling);
+        if before == wish {
+            return Ok(LikeSet { before, changed: false });
+        }
+        let (u, now) = (user.raw(), self.now().0);
+        match (wish, existing) {
+            (None, Some(e)) => {
+                sqlx::query!("DELETE FROM liked WHERE id = ?", e.id).execute(self.conn()).await?;
+            }
+            (Some(f), Some(e)) => {
+                let f = f.as_str();
+                sqlx::query!("UPDATE liked SET feeling = ?, updated_at = ? WHERE id = ?", f, now, e.id)
+                    .execute(self.conn())
+                    .await?;
+            }
+            (Some(f), None) => {
+                let rec = key.recording.map(Id::raw);
+                let k = key.text.as_ref().map(|t| t.key().as_str().to_owned());
+                let (artist, title, release) = match &key.text {
+                    Some(t) => (Some(t.artist()), Some(t.title()), t.release()),
+                    None => (None, None, None),
+                };
+                let m = key.recording_mbid.map(|m| m.to_string());
+                let f = f.as_str();
+                sqlx::query!(
+                    r#"INSERT INTO liked (user_id, recording_id, messy_key, artist, title, release, recording_mbid, feeling,
+                                          created_at, updated_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
+                    u,
+                    rec,
+                    k,
+                    artist,
+                    title,
+                    release,
+                    m,
+                    f,
+                    now,
+                    now
+                )
+                .execute(self.conn())
+                .await?;
+            }
+            // Both none is "unchanged", answered above.
+            (None, None) => return Ok(LikeSet { before, changed: false }),
+        }
+        if let (Some(_), Some(t)) = (key.recording, &key.text) {
+            // An earlier like of the same text (made before the track was in the library) is
+            // the same wish about the same thing: the recording like replaces it.
+            let k = t.key();
+            let k = k.as_str();
+            sqlx::query!("DELETE FROM liked WHERE user_id = ? AND recording_id IS NULL AND messy_key = ?", u, k)
+                .execute(self.conn())
+                .await?;
+        }
+        if let Some(recording) = key.recording {
+            let op = if wish.is_some() { Op::Upsert } else { Op::Delete };
+            self.record(Change::Like { user, recording, op });
+        }
+        let job = Job::Feedback {
+            feeling: wish,
+            recording_mbid: key.recording_mbid.or_else(|| key.text.as_ref().and_then(|t| t.recording_mbid)),
+            artist: key.text.as_ref().map(|t| t.artist().to_owned()),
+            title: key.text.as_ref().map(|t| t.title().to_owned()),
+        };
+        self.queue_job_for_enabled(user, &subject, &job).await?;
+        Ok(LikeSet { before, changed: true })
+    }
+
+    /// Link an unlinked like to a library recording (the sweep found it). If the user already
+    /// has a like of that recording, the newer of the two wins and the other row goes.
+    pub async fn link_like(&mut self, user: UserId, like: i64, recording: RecordingId) -> Result<bool> {
+        let (u, r) = (user.raw(), recording.raw());
+        let mine =
+            sqlx::query!("SELECT updated_at FROM liked WHERE id = ? AND user_id = ? AND recording_id IS NULL", like, u)
+                .fetch_optional(self.conn())
+                .await?;
+        let Some(mine) = mine else { return Ok(false) };
+        let other = sqlx::query!(
+            r#"SELECT id AS "id!: i64", updated_at FROM liked WHERE user_id = ? AND recording_id = ?"#,
+            u,
+            r
+        )
+        .fetch_optional(self.conn())
+        .await?;
+        match other {
+            Some(o) if o.updated_at >= mine.updated_at => {
+                sqlx::query!("DELETE FROM liked WHERE id = ?", like).execute(self.conn()).await?;
+                return Ok(false);
+            }
+            Some(o) => {
+                sqlx::query!("DELETE FROM liked WHERE id = ?", o.id).execute(self.conn()).await?;
+            }
+            None => {}
+        }
+        sqlx::query!("UPDATE liked SET recording_id = ? WHERE id = ?", r, like).execute(self.conn()).await?;
+        self.record(Change::Like { user, recording, op: Op::Upsert });
+        Ok(true)
+    }
+
+    /// Link every unlinked like of `user` with this text key (a listen's key was just linked).
+    pub(crate) async fn link_likes_by_key(
+        &mut self,
+        user: UserId,
+        key: &MessyKey,
+        recording: RecordingId,
+    ) -> Result<()> {
+        let (u, k) = (user.raw(), key.as_str());
+        let ids = sqlx::query_scalar!(
+            r#"SELECT id AS "id!: i64" FROM liked WHERE user_id = ? AND recording_id IS NULL AND messy_key = ?"#,
+            u,
+            k
+        )
+        .fetch_all(self.conn())
+        .await?;
+        for id in ids {
+            self.link_like(user, id, recording).await?;
+        }
+        Ok(())
+    }
+
+    /// Star an album (`true`) or take the star away. Returns whether anything changed.
+    pub async fn star_album(&mut self, user: UserId, release: ReleaseId, on: bool) -> Result<bool> {
+        let (u, r, now) = (user.raw(), release.raw(), self.now().0);
+        let done = if on {
+            sqlx::query!(
+                "INSERT OR IGNORE INTO album_star (user_id, release_id, starred_at) VALUES (?, ?, ?)",
+                u,
+                r,
+                now
+            )
+            .execute(self.conn())
+            .await?
+        } else {
+            sqlx::query!("DELETE FROM album_star WHERE user_id = ? AND release_id = ?", u, r)
+                .execute(self.conn())
+                .await?
+        };
+        let changed = done.rows_affected() > 0;
+        if changed {
+            self.record(Change::AlbumStar { user, release, op: if on { Op::Upsert } else { Op::Delete } });
+        }
+        Ok(changed)
+    }
+
+    /// Star an artist (`true`) or take the star away. Returns whether anything changed.
+    pub async fn star_artist(&mut self, user: UserId, artist: ArtistId, on: bool) -> Result<bool> {
+        let (u, a, now) = (user.raw(), artist.raw(), self.now().0);
+        let done = if on {
+            sqlx::query!(
+                "INSERT OR IGNORE INTO artist_star (user_id, artist_id, starred_at) VALUES (?, ?, ?)",
+                u,
+                a,
+                now
+            )
+            .execute(self.conn())
+            .await?
+        } else {
+            sqlx::query!("DELETE FROM artist_star WHERE user_id = ? AND artist_id = ?", u, a)
+                .execute(self.conn())
+                .await?
+        };
+        let changed = done.rows_affected() > 0;
+        if changed {
+            self.record(Change::ArtistStar { user, artist, op: if on { Op::Upsert } else { Op::Delete } });
+        }
+        Ok(changed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chorus_domain::audio::Codec;
+    use chorus_domain::device::DeviceKind;
+    use chorus_domain::link::{Link, LinkMethod};
+    use chorus_domain::listen::{ListenOrigin, NewListen};
+    use chorus_domain::outbox::{Delivery, DeliveryState, Outcome, Sink};
+
+    use super::*;
+    use crate::testutil::{add_file, file, store};
+
+    async fn owner(store: &Store) -> UserId {
+        let mut tx = store.write().await.unwrap();
+        let u = tx.create_user("owner", true).await.unwrap();
+        tx.set_sink(u, Sink::ListenBrainz, true).await.unwrap();
+        tx.set_sink(u, Sink::LastFm, true).await.unwrap();
+        tx.commit().await.unwrap();
+        u
+    }
+
+    async fn set(store: &Store, user: UserId, key: &LikeKey, f: Option<Feeling>) -> LikeSet {
+        let mut tx = store.write().await.unwrap();
+        let r = tx.set_like(user, key, f).await.unwrap();
+        tx.commit().await.unwrap();
+        r
+    }
+
+    fn text(title: &str) -> ListenText {
+        ListenText::new("Burial", title, Some("Untrue")).unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_like_is_logged_queued_once_per_sink_and_coalesced() {
+        let (store, _d) = store().await;
+        let (rec, track) = add_file(&store, &file("Sync/a.opus", "Archangel", 1, Codec::Opus)).await;
+        let user = owner(&store).await;
+        let key = LikeKey { recording: Some(rec), text: Some(text("Archangel")), recording_mbid: None };
+        let seq = *store.subscribe().borrow();
+        assert_eq!(set(&store, user, &key, Some(Feeling::Love)).await, LikeSet { before: None, changed: true });
+        assert!(*store.subscribe().borrow() > seq, "Change::Like logged");
+        assert!(!set(&store, user, &key, Some(Feeling::Love)).await.changed, "the same feeling again: nothing");
+        assert_eq!(store.feeling_about(user, rec).await.unwrap(), Some(Feeling::Love));
+        assert!(store.starred(user).await.unwrap().tracks.contains_key(&track));
+        // Unlove before anything was sent: the queued job now says "none", still one job per sink.
+        set(&store, user, &key, None).await;
+        for sink in [Sink::ListenBrainz, Sink::LastFm] {
+            let jobs = store.jobs(user, sink).await.unwrap();
+            assert_eq!(jobs.len(), 1, "{sink}: {jobs:?}");
+            assert_eq!(jobs[0].subject, format!("recording:{}", rec.raw()));
+            assert!(matches!(jobs[0].job, Job::Feedback { feeling: None, .. }));
+        }
+        assert_eq!(store.feeling_about(user, rec).await.unwrap(), None);
+        assert_eq!(store.likes(user, 10).await.unwrap().len(), 0);
+    }
+
+    #[tokio::test]
+    async fn a_job_sent_is_final_and_a_body_changed_in_flight_goes_again() {
+        let (store, _d) = store().await;
+        let (rec, _) = add_file(&store, &file("Sync/a.opus", "Archangel", 1, Codec::Opus)).await;
+        let user = owner(&store).await;
+        let key = LikeKey { recording: Some(rec), text: Some(text("Archangel")), recording_mbid: None };
+        set(&store, user, &key, Some(Feeling::Love)).await;
+        let now = UnixMs(crate::now().0 + 1_000);
+        let mut tx = store.write().await.unwrap();
+        let claimed = tx.claim_due_jobs(Sink::ListenBrainz, now, 10, 300_000).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(claimed.len(), 1);
+        // While the love is in flight the user unloves: the in-flight answer can't settle it.
+        set(&store, user, &key, None).await;
+        let sent = claimed[0].delivery.clone().after(Outcome::Accepted, now);
+        let mut tx = store.write().await.unwrap();
+        assert!(!tx.settle_job(claimed[0].id, claimed[0].version, &sent).await.unwrap());
+        let again = tx.claim_due_jobs(Sink::ListenBrainz, UnixMs(now.0 + 1_000), 10, 300_000).await.unwrap();
+        assert_eq!(again.len(), 1);
+        assert!(matches!(again[0].job, Job::Feedback { feeling: None, .. }));
+        assert!(tx.settle_job(again[0].id, again[0].version, &sent).await.unwrap());
+        tx.commit().await.unwrap();
+        // Sent is final: a new wish is a new job, and the old row is never touched again.
+        set(&store, user, &key, Some(Feeling::Hate)).await;
+        let jobs = store.jobs(user, Sink::ListenBrainz).await.unwrap();
+        assert_eq!(jobs.iter().map(|j| j.state).collect::<Vec<_>>(), [DeliveryState::Sent, DeliveryState::Pending]);
+        let mut tx = store.write().await.unwrap();
+        assert!(!tx.settle_job(jobs[0].id, again[0].version, &Delivery::new(now)).await.unwrap());
+        tx.commit().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn an_unlinked_like_links_when_its_text_does_and_survives_a_rescan() {
+        let (store, _d) = store().await;
+        let user = owner(&store).await;
+        let key = LikeKey { recording: None, text: Some(text("Archangel")), recording_mbid: None };
+        set(&store, user, &key, Some(Feeling::Love)).await;
+        assert_eq!(store.unlinked_likes(user, 10).await.unwrap().len(), 1);
+        // The track arrives; a listen of that text gets linked: the like follows.
+        let (rec, _) = add_file(&store, &file("Sync/a.opus", "Archangel", 1, Codec::Opus)).await;
+        let mut tx = store.write().await.unwrap();
+        let link = Link::new(rec, LinkMethod::LibraryText, "same artist and title").unwrap();
+        assert!(tx.link_key(user, &text("Archangel").key(), &link).await.unwrap());
+        tx.commit().await.unwrap();
+        assert_eq!(store.feeling_about(user, rec).await.unwrap(), Some(Feeling::Love));
+        assert_eq!(store.unlinked_likes(user, 10).await.unwrap().len(), 0);
+        // A rescan drops the recording: the like stays, unlinked, with its text.
+        let r = rec.raw();
+        let mut tx = store.write().await.unwrap();
+        sqlx::query!("DELETE FROM recording WHERE id = ?", r).execute(tx.conn()).await.unwrap();
+        tx.commit().await.unwrap();
+        let loose = store.unlinked_likes(user, 10).await.unwrap();
+        assert_eq!(loose.len(), 1);
+        assert_eq!(loose[0].text.as_ref().unwrap().title(), "Archangel");
+    }
+
+    #[tokio::test]
+    async fn liking_the_recording_folds_in_an_earlier_text_like() {
+        let (store, _d) = store().await;
+        let (rec, _) = add_file(&store, &file("Sync/a.opus", "Archangel", 1, Codec::Opus)).await;
+        let user = owner(&store).await;
+        set(
+            &store,
+            user,
+            &LikeKey { recording: None, text: Some(text("Archangel")), recording_mbid: None },
+            Some(Feeling::Hate),
+        )
+        .await;
+        let key = LikeKey { recording: Some(rec), text: Some(text("Archangel")), recording_mbid: None };
+        set(&store, user, &key, Some(Feeling::Love)).await;
+        let likes = store.likes(user, 10).await.unwrap();
+        assert_eq!(likes.len(), 1);
+        assert_eq!((likes[0].recording, likes[0].feeling), (Some(rec), Feeling::Love));
+    }
+
+    #[tokio::test]
+    async fn deleting_a_listen_queues_a_delete_only_where_it_was_acknowledged_and_possible() {
+        let (store, _d) = store().await;
+        let user = owner(&store).await;
+        let mut tx = store.write().await.unwrap();
+        let k = DeviceKind::Scrobbler;
+        let pano = tx.create_device(user, "pano", k, k.default_scopes(), false).await.unwrap();
+        let mut t = text("Archangel");
+        t.duration = Some(chorus_domain::time::DurationMs(240_000));
+        let l = NewListen {
+            user,
+            at: UnixMs(1_700_000_000_000),
+            text: t,
+            origin: ListenOrigin::External { client: pano },
+            recording: None,
+        };
+        let id = tx.insert_listen(&l, None, None).await.unwrap().id();
+        tx.commit().await.unwrap();
+        // Both services acknowledge it.
+        let now = UnixMs(crate::now().0 + 1_000);
+        let mut tx = store.write().await.unwrap();
+        for sink in [Sink::ListenBrainz, Sink::LastFm] {
+            let c = tx.claim_due(sink, now, 10, 1_000).await.unwrap();
+            assert!(tx.settle(id, sink, &c[0].delivery.clone().after(Outcome::Accepted, now), None).await.unwrap());
+        }
+        tx.commit().await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        let other = tx.create_user("someone", false).await.unwrap();
+        assert_eq!(tx.delete_listen(other, id).await.unwrap(), None, "only the owner's listen");
+        let done = tx.delete_listen(user, id).await.unwrap().unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(done.deleting_at, [Sink::ListenBrainz]);
+        assert_eq!(done.kept_at, [Sink::LastFm]);
+        let jobs = store.jobs(user, Sink::ListenBrainz).await.unwrap();
+        assert!(
+            matches!(&jobs[0].job, Job::DeleteListen { listened_at, title, .. } if listened_at.0 == 1_700_000_000_000 && title == "Archangel")
+        );
+        assert_eq!(store.jobs(user, Sink::LastFm).await.unwrap().len(), 0);
+        assert_eq!(store.recent_listens(user, crate::ListenRange::Latest, 10).await.unwrap().len(), 0);
+    }
+
+    #[tokio::test]
+    async fn stars_on_albums_and_artists_are_kept_and_logged() {
+        let (store, _d) = store().await;
+        add_file(&store, &file("Sync/a.opus", "Archangel", 1, Codec::Opus)).await;
+        let user = owner(&store).await;
+        let album = store.albums(crate::AlbumOrder::Newest, 0, 1).await.unwrap()[0].clone();
+        let artist = album.artist_id.unwrap();
+        let mut tx = store.write().await.unwrap();
+        assert!(tx.star_album(user, album.id, true).await.unwrap());
+        assert!(!tx.star_album(user, album.id, true).await.unwrap());
+        assert!(tx.star_artist(user, artist, true).await.unwrap());
+        assert_eq!(tx.pending_changes(), 2);
+        tx.commit().await.unwrap();
+        let s = store.starred(user).await.unwrap();
+        assert!(s.albums.contains_key(&album.id) && s.artists.contains_key(&artist) && s.tracks.is_empty());
+        let mut tx = store.write().await.unwrap();
+        assert!(tx.star_album(user, album.id, false).await.unwrap());
+        tx.commit().await.unwrap();
+        assert_eq!(store.starred(user).await.unwrap().albums.len(), 0);
+    }
+}

@@ -11,7 +11,10 @@
 //! * [`outbox`]: delivery to ListenBrainz/Last.fm through the [`outbox::ScrobbleSink`] seam.
 //!   [`Scrobbles::outbox_wake`] is notified whenever a forwarded listen is stored, so the
 //!   delivery task doesn't have to wait for its timer.
+//! * [`likes`]: love/hate per recording (Subsonic stars, ListenBrainz feedback, Last.fm loves,
+//!   the native API) and listen deletes, both mirrored to the services through the outbox.
 
+pub mod likes;
 pub mod outbox;
 pub mod resolve;
 
@@ -32,6 +35,8 @@ pub enum ScrobbleError {
     Store(#[from] StoreError),
     #[error("track {0} is not in the library")]
     UnknownTrack(i64),
+    #[error("recording {0} is not in the library")]
+    UnknownRecording(i64),
     #[error("{0}")]
     Refused(&'static str),
     /// A link without a usable reason (a bug in the resolver's wording).

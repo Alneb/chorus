@@ -1932,6 +1932,7 @@
           },
           {
             "type": "object",
+            "description": "The user's feeling about a recording (love or hate; `delete` = none). Likes of tracks\nnot in the library aren't logged: no client could show them.",
             "required": [
               "user",
               "recording",
@@ -1950,6 +1951,60 @@
               },
               "recording": {
                 "$ref": "#/components/schemas/RecordingId"
+              },
+              "user": {
+                "$ref": "#/components/schemas/UserId"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "An album the user starred (Subsonic `star?albumId`).",
+            "required": [
+              "user",
+              "release",
+              "op",
+              "entity"
+            ],
+            "properties": {
+              "entity": {
+                "type": "string",
+                "enum": [
+                  "album_star"
+                ]
+              },
+              "op": {
+                "$ref": "#/components/schemas/Op"
+              },
+              "release": {
+                "$ref": "#/components/schemas/ReleaseId"
+              },
+              "user": {
+                "$ref": "#/components/schemas/UserId"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "An artist the user starred (Subsonic `star?artistId`).",
+            "required": [
+              "user",
+              "artist",
+              "op",
+              "entity"
+            ],
+            "properties": {
+              "artist": {
+                "$ref": "#/components/schemas/ArtistId"
+              },
+              "entity": {
+                "type": "string",
+                "enum": [
+                  "artist_star"
+                ]
+              },
+              "op": {
+                "$ref": "#/components/schemas/Op"
               },
               "user": {
                 "$ref": "#/components/schemas/UserId"

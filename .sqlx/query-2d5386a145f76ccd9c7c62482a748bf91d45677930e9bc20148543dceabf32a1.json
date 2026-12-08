@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE sink_job SET state = ?, attempts = ?, next_at = ?, last_error = ?, reason = ?, updated_at = ?\n               WHERE id = ? AND version = ? AND state <> 'sent'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 8
+    },
+    "nullable": []
+  },
+  "hash": "2d5386a145f76ccd9c7c62482a748bf91d45677930e9bc20148543dceabf32a1"
+}

@@ -17,7 +17,7 @@ use chorus_domain::listen::{
     EndReason, EventSeq, ImportSource, ListenFacts, ListenOrigin, ListenText, MessyKey, NewListen, OriginKind,
     PlayEvent, PlayEventKind, PlayId, PlayVerdict, judge, same_listen,
 };
-use chorus_domain::outbox::{Delivery, DeliveryState, FailureClass, Sink};
+use chorus_domain::outbox::{Delivery, DeliveryState, FailureClass, Job, Sink};
 use chorus_domain::time::{DurationMs, Position, UnixMs};
 
 use crate::{Result, Store, StoreError, WriteTx};
@@ -855,6 +855,7 @@ impl WriteTx {
         for id in ids {
             self.record(Change::Listen { user, id: Id::from_raw(id), op: Op::Upsert });
         }
+        self.link_likes_by_key(user, key, link.found.target).await?;
         Ok(true)
     }
 
@@ -999,8 +1000,50 @@ impl WriteTx {
         )
         .execute(self.conn())
         .await?;
-        Ok(done.rows_affected())
+        Ok(done.rows_affected() + self.release_held_jobs(user, sink).await?)
     }
+
+    /// Delete one of `user`'s listens. Each service that acknowledged it and can delete
+    /// (ListenBrainz) gets a delete job, frozen with what it needs, queued in the same
+    /// transaction; the others (Last.fm) are reported as keeping it. Deliveries not yet sent are
+    /// dropped with the listen (the cascade). `None` if the user has no such listen.
+    pub async fn delete_listen(&mut self, user: UserId, listen: ListenId) -> Result<Option<DeletedListen>> {
+        let (u, l) = (user.raw(), listen.raw());
+        let row = sqlx::query!("SELECT listened_at, artist, title FROM listen WHERE id = ? AND user_id = ?", l, u)
+            .fetch_optional(self.conn())
+            .await?;
+        let Some(row) = row else { return Ok(None) };
+        let acks = sqlx::query!("SELECT sink, acked_at FROM sink_ack WHERE listen_id = ? ORDER BY sink", l)
+            .fetch_all(self.conn())
+            .await?;
+        let mut out = DeletedListen { deleting_at: Vec::new(), kept_at: Vec::new() };
+        for a in acks {
+            let sink = Sink::parse(&a.sink).ok_or_else(|| corrupt("sink_ack", "sink", &a.sink))?;
+            let job = Job::DeleteListen {
+                listened_at: UnixMs(row.listened_at),
+                artist: row.artist.clone(),
+                title: row.title.clone(),
+                acked_at: UnixMs(a.acked_at),
+            };
+            if self.queue_job(user, sink, &format!("listen:{l}"), &job).await? {
+                out.deleting_at.push(sink);
+            } else {
+                out.kept_at.push(sink);
+            }
+        }
+        sqlx::query!("DELETE FROM listen WHERE id = ?", l).execute(self.conn()).await?;
+        self.record(Change::Listen { user, id: listen, op: Op::Delete });
+        Ok(Some(out))
+    }
+}
+
+/// What deleting a listen did at the services that had it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeletedListen {
+    /// A delete is queued there.
+    pub deleting_at: Vec<Sink>,
+    /// The service can't delete (Last.fm): the listen stays there.
+    pub kept_at: Vec<Sink>,
 }
 
 #[cfg(test)]

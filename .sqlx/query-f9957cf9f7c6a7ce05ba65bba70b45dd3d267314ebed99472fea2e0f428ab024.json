@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT t.id AS \"track!: i64\", l.updated_at FROM liked l JOIN track t ON t.recording_id = l.recording_id\n               WHERE l.user_id = ? AND l.feeling = 'love'",
+  "describe": {
+    "columns": [
+      {
+        "name": "track!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "updated_at",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "liked",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "f9957cf9f7c6a7ce05ba65bba70b45dd3d267314ebed99472fea2e0f428ab024"
+}

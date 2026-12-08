@@ -5,9 +5,10 @@ use std::sync::Mutex;
 use chorus_domain::audio::Codec;
 use chorus_domain::device::DeviceKind;
 use chorus_domain::id::{Mbid, RecordingId};
+use chorus_domain::like::{Feeling, LikeTarget};
 use chorus_domain::link::LinkMethod;
 use chorus_domain::listen::{EndReason, EventSeq, ImportSource, PlayEventKind};
-use chorus_domain::outbox::{DeliveryState, Outcome, Sink};
+use chorus_domain::outbox::{DeliveryState, Job, Outcome, Sink};
 use chorus_domain::retry::RetryClass;
 use chorus_domain::time::Position;
 use chorus_store::ListenRange;
@@ -154,11 +155,12 @@ struct FakeSink {
     which: Sink,
     script: Mutex<Vec<Option<RetryClass>>>,
     calls: Mutex<Vec<usize>>,
+    jobs: Mutex<Vec<Job>>,
 }
 
 impl FakeSink {
     fn new(which: Sink, script: Vec<Option<RetryClass>>) -> Self {
-        Self { which, script: Mutex::new(script), calls: Mutex::default() }
+        Self { which, script: Mutex::new(script), calls: Mutex::default(), jobs: Mutex::default() }
     }
 }
 
@@ -181,6 +183,15 @@ impl ScrobbleSink for FakeSink {
 
     async fn now_playing(&self, _user: UserId, _text: &ListenText) -> Result<(), RetryClass> {
         Ok(())
+    }
+
+    async fn run_job(&self, _user: UserId, job: &Job) -> Outcome {
+        self.jobs.lock().unwrap().push(job.clone());
+        let next = {
+            let mut s = self.script.lock().unwrap();
+            if s.is_empty() { None } else { s.remove(0) }
+        };
+        next.map_or(Outcome::Accepted, |class| Outcome::Refused { class, reason: "scripted".into() })
     }
 }
 
@@ -242,4 +253,100 @@ async fn forwarded_listens_wake_the_outbox_and_new_tracks_are_reported_as_playin
     assert_eq!((first.user, first.text.title()), (w.user, "Near Dark"));
     assert_eq!(playing.recv().await.unwrap().text.title(), "Untrue", "the repeat of Near Dark is not forwarded");
     assert!(playing.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn a_star_reaches_each_service_once_and_an_unstar_follows() {
+    let w = world().await;
+    let wake = w.s.outbox_wake();
+    let r = w.s.star_track(w.user, w.track, true).await.unwrap();
+    assert_eq!((r.recording, r.before, r.after, r.changed), (Some(w.recording), None, Some(Feeling::Love), true));
+    tokio::time::timeout(std::time::Duration::from_secs(1), wake.notified()).await.expect("woken by a like");
+    assert!(!w.s.star_track(w.user, w.track, true).await.unwrap().changed, "starring again changes nothing");
+    let later = UnixMs(now().0 + 1_000);
+    for sink in [Sink::ListenBrainz, Sink::LastFm] {
+        let fake = FakeSink::new(sink, vec![]);
+        let r = deliver_due(w.s.store(), &fake, later).await.unwrap();
+        assert_eq!((r.jobs, r.sent), (1, 1), "{sink}");
+        let jobs = fake.jobs.lock().unwrap().clone();
+        let Job::Feedback { feeling, recording_mbid, artist, title } = &jobs[0] else { panic!("{jobs:?}") };
+        assert_eq!(*feeling, Some(Feeling::Love));
+        assert_eq!(recording_mbid.unwrap().to_string(), "4c6a6a3e-61c9-4f7a-8dd4-07c7f0bd2c4e");
+        assert_eq!((artist.as_deref(), title.as_deref()), (Some("Burial"), Some("Archangel")));
+        assert_eq!(deliver_due(w.s.store(), &fake, UnixMs(i64::MAX / 2)).await.unwrap().claimed, 0, "never resent");
+    }
+    let r = w.s.star_track(w.user, w.track, false).await.unwrap();
+    assert_eq!((r.before, r.after), (Some(Feeling::Love), None));
+    let lb = FakeSink::new(Sink::ListenBrainz, vec![]);
+    deliver_due(w.s.store(), &lb, UnixMs(now().0 + 1_000)).await.unwrap();
+    assert!(matches!(lb.jobs.lock().unwrap()[..], [Job::Feedback { feeling: None, .. }]));
+}
+
+#[tokio::test]
+async fn unstar_leaves_a_hate_and_text_likes_find_the_library() {
+    let w = world().await;
+    let hate = w.s.set_like(w.user, LikeTarget::Recording(w.recording), Some(Feeling::Hate)).await.unwrap();
+    assert!(hate.changed);
+    assert!(!w.s.star_track(w.user, w.track, false).await.unwrap().changed, "a hate is not a star");
+    assert_eq!(w.s.store().feeling_about(w.user, w.recording).await.unwrap(), Some(Feeling::Hate));
+    // A Last.fm love by text: the resolver finds the library recording.
+    let text = ListenText::new("Burial", "Near Dark", None).unwrap();
+    let r = w.s.set_like(w.user, LikeTarget::Text(Box::new(text)), Some(Feeling::Love)).await.unwrap();
+    assert!(r.recording.is_some());
+    // One the library doesn't have stays unlinked but is still forwarded.
+    let text = ListenText::new("Kode9", "Black Sun", None).unwrap();
+    let r = w.s.set_like(w.user, LikeTarget::Text(Box::new(text)), Some(Feeling::Love)).await.unwrap();
+    assert_eq!(r.recording, None);
+    assert_eq!(w.s.store().unlinked_likes(w.user, 10).await.unwrap().len(), 1);
+    let lfm = FakeSink::new(Sink::LastFm, vec![]);
+    let rep = deliver_due(w.s.store(), &lfm, UnixMs(now().0 + 1_000)).await.unwrap();
+    assert_eq!(rep.jobs, 3);
+    // The same track arrives in the library: the sweep after a scan links the like.
+    add_file(w.s.store(), &{
+        let mut f = file("Sync/black.opus", "Black Sun", 3, Codec::Opus);
+        f.tags.artists = vec![chorus_store::testutil::artist("Kode9")];
+        f
+    })
+    .await;
+    assert_eq!(super::likes::link_unlinked_likes(w.s.store(), w.user, 100).await.unwrap(), 1);
+    assert_eq!(w.s.store().unlinked_likes(w.user, 10).await.unwrap().len(), 0);
+}
+
+#[tokio::test]
+async fn a_deleted_listen_is_deleted_at_listenbrainz_only_if_it_had_it() {
+    let w = world().await;
+    let ids =
+        w.s.submit(&[
+            external(&w, 1_700_000_000_000, "Burial", "Archangel"),
+            external(&w, 1_700_000_900_000, "Burial", "Untrue"),
+        ])
+        .await
+        .unwrap();
+    // Only the first reaches ListenBrainz before the deletes; Last.fm gets both.
+    let at = UnixMs(now().0 + 1_000);
+    let lfm = FakeSink::new(Sink::LastFm, vec![]);
+    deliver_due(w.s.store(), &lfm, at).await.unwrap();
+    let mut tx = w.s.store().write().await.unwrap();
+    let claimed = tx.claim_due(Sink::ListenBrainz, at, 1, 1_000).await.unwrap();
+    tx.settle(
+        claimed[0].listen.id,
+        Sink::ListenBrainz,
+        &claimed[0].delivery.clone().after(Outcome::Accepted, at),
+        None,
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let done = w.s.delete_listen(w.user, ids[0].id()).await.unwrap().unwrap();
+    assert_eq!(
+        (done.deleting_at.as_slice(), done.kept_at.as_slice()),
+        ([Sink::ListenBrainz].as_slice(), [Sink::LastFm].as_slice())
+    );
+    let done = w.s.delete_listen(w.user, ids[1].id()).await.unwrap().unwrap();
+    assert_eq!(done.deleting_at.len(), 0, "never sent to ListenBrainz: nothing to delete there");
+    assert!(w.s.delete_listen(w.user, ids[1].id()).await.unwrap().is_none(), "already gone");
+    let lb = FakeSink::new(Sink::ListenBrainz, vec![]);
+    let r = deliver_due(w.s.store(), &lb, UnixMs(now().0 + 1_000)).await.unwrap();
+    assert_eq!((r.claimed, r.jobs, r.sent), (1, 1, 1), "one delete, and the undelivered listen went with its row");
+    assert!(matches!(&lb.jobs.lock().unwrap()[..], [Job::DeleteListen { title, .. }] if title == "Archangel"));
 }

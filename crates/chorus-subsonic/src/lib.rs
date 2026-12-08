@@ -6,8 +6,9 @@
 //! `maxBitRate`/`format`, `timeOffset` supported), `download` (always the original), `getCoverArt`
 //! (the album folder's cover image), `ping`, `getLicense`, `getOpenSubsonicExtensions`, and
 //! `scrobble` (M2: `submission=true` stores a listen counted by the app, `submission=false` sets
-//! "now playing"; docs/design/SCROBBLES.md). Later: playlists,
-//! stars, lyrics, `getSimilarSongs2`, the `chorus` extension (tiers, why, requests).
+//! "now playing"; docs/design/SCROBBLES.md), `star`/`unstar` (songs → likes mirrored to
+//! ListenBrainz/Last.fm; albums and artists kept as stars), `getStarred2`/`getStarred`, and a
+//! `starred` date on every song, album and artist listed. Later: playlists, ratings, lyrics, `getSimilarSongs2`, the `chorus` extension (tiers, why, requests).
 //!
 //! One route, `/rest/{method}` (with or without `.view`), dispatches on a [`Method`] enum: an
 //! unknown method is a clear error, and adding one means adding a variant and its match arm.
@@ -27,7 +28,7 @@ use axum::routing::any;
 use chorus_domain::path::LibRoot;
 use chorus_services::playback::{self, PlaybackError, StreamWish};
 use chorus_services::transcode::Transcoder;
-use chorus_store::{AlbumOrder, DeviceRow, Store};
+use chorus_store::{AlbumOrder, DeviceRow, Starred, Store};
 use tracing::warn;
 
 use crate::ids::SubsonicId;
@@ -71,6 +72,10 @@ enum Method {
     Download,
     GetCoverArt,
     Scrobble,
+    Star,
+    Unstar,
+    GetStarred,
+    GetStarred2,
 }
 
 impl Method {
@@ -90,6 +95,10 @@ impl Method {
             "download" => Self::Download,
             "getCoverArt" => Self::GetCoverArt,
             "scrobble" => Self::Scrobble,
+            "star" => Self::Star,
+            "unstar" => Self::Unstar,
+            "getStarred" => Self::GetStarred,
+            "getStarred2" => Self::GetStarred2,
             _ => return None,
         })
     }
@@ -106,9 +115,39 @@ impl Method {
             | Self::GetAlbum
             | Self::GetSong
             | Self::GetAlbumList2
-            | Self::Search3 => Access::Scope(Scope::Library),
+            | Self::Search3
+            | Self::GetStarred
+            | Self::GetStarred2 => Access::Scope(Scope::Library),
+            // Likes are personal library data, like playlists (`Scope::Playlists` covers likes).
+            Self::Star | Self::Unstar => Access::Scope(Scope::Playlists),
             Self::Stream | Self::Download | Self::GetCoverArt => Access::Scope(Scope::Stream),
             Self::Scrobble => Access::Scope(Scope::Scrobble),
+        }
+    }
+}
+
+impl Method {
+    /// Whether the answer lists songs, albums or artists (and so needs the user's stars).
+    const fn lists_media(self) -> bool {
+        match self {
+            Self::GetArtists
+            | Self::GetArtist
+            | Self::GetAlbum
+            | Self::GetSong
+            | Self::GetAlbumList2
+            | Self::Search3
+            | Self::GetStarred
+            | Self::GetStarred2 => true,
+            Self::Ping
+            | Self::GetLicense
+            | Self::GetOpenSubsonicExtensions
+            | Self::GetMusicFolders
+            | Self::Stream
+            | Self::Download
+            | Self::GetCoverArt
+            | Self::Scrobble
+            | Self::Star
+            | Self::Unstar => false,
         }
     }
 }
@@ -216,6 +255,11 @@ async fn dispatch(
     device: Option<&DeviceRow>,
 ) -> Result<Response, SubsonicError> {
     let store = &app.store;
+    // Per-user `starred` dates for whatever is listed (empty for public methods).
+    let st = match device {
+        Some(d) if method.lists_media() => store.starred(d.user.id).await.map_err(|e| internal(&e))?,
+        _ => Starred::default(),
+    };
     Ok(match method {
         Method::Ping => ok(f, None, None),
         Method::Scrobble => {
@@ -233,7 +277,7 @@ async fn dispatch(
         }
         Method::GetArtists => {
             let artists = store.artists().await.map_err(|e| internal(&e))?;
-            ok(f, Some("artists"), Some(to_value(&payload::artist_index(&artists))?))
+            ok(f, Some("artists"), Some(to_value(&payload::artist_index(&artists, &st))?))
         }
         Method::GetArtist => {
             let Some(SubsonicId::Artist(id)) = SubsonicId::parse(p.require("id")?) else {
@@ -242,7 +286,7 @@ async fn dispatch(
             let artist =
                 store.artist(id).await.map_err(|e| internal(&e))?.ok_or_else(|| SubsonicError::not_found("artist"))?;
             let albums = store.albums_by_artist(id).await.map_err(|e| internal(&e))?;
-            ok(f, Some("artist"), Some(to_value(&payload::artist_with_albums(&artist, &albums))?))
+            ok(f, Some("artist"), Some(to_value(&payload::artist_with_albums(&artist, &albums, &st))?))
         }
         Method::GetAlbum => {
             let Some(SubsonicId::Album(id)) = SubsonicId::parse(p.require("id")?) else {
@@ -251,15 +295,16 @@ async fn dispatch(
             let album =
                 store.album(id).await.map_err(|e| internal(&e))?.ok_or_else(|| SubsonicError::not_found("album"))?;
             let tracks = store.album_tracks(id).await.map_err(|e| internal(&e))?;
-            ok(f, Some("album"), Some(to_value(&payload::album_with_songs(&album, &tracks))?))
+            ok(f, Some("album"), Some(to_value(&payload::album_with_songs(&album, &tracks, &st))?))
         }
         Method::GetSong => {
             let Some(SubsonicId::Track(id)) = SubsonicId::parse(p.require("id")?) else {
                 return Err(SubsonicError::not_found("song"));
             };
             let t = store.track(id).await.map_err(|e| internal(&e))?.ok_or_else(|| SubsonicError::not_found("song"))?;
-            ok(f, Some("song"), Some(to_value(&payload::child(&t))?))
+            ok(f, Some("song"), Some(to_value(&payload::child(&t, &st))?))
         }
+        Method::GetAlbumList2 if p.require("type")? == "starred" => starred_albums(store, p, f, &st).await?,
         Method::GetAlbumList2 => {
             let order = match p.require("type")? {
                 "newest" | "recent" => AlbumOrder::Newest,
@@ -267,11 +312,11 @@ async fn dispatch(
                 "alphabeticalByArtist" => AlbumOrder::AlphabeticalByArtist,
                 "random" => AlbumOrder::Random,
                 other => {
-                    // frequent/highest/starred/byYear/byGenre need listens, ratings and genres (M2+).
+                    // frequent/highest/byYear/byGenre need play counts, ratings and genres (later).
                     return Err(SubsonicError::new(
                         ErrorCode::Generic,
                         format!(
-                            "album list type `{other}` is not supported yet; use newest, random or alphabeticalByName"
+                            "album list type `{other}` is not supported yet; use newest, random, starred or alphabeticalByName"
                         ),
                     ));
                 }
@@ -280,9 +325,17 @@ async fn dispatch(
                 .albums(order, p.number("offset", 0, u32::MAX), p.number("size", 10, 500))
                 .await
                 .map_err(|e| internal(&e))?;
-            ok(f, Some("albumList2"), Some(serde_json::json!({ "album": to_value(&payload::albums(&albums))? })))
+            ok(f, Some("albumList2"), Some(serde_json::json!({ "album": to_value(&payload::albums(&albums, &st))? })))
         }
-        Method::Search3 => search3(&app.search, p, f).await?,
+        Method::Search3 => search3(&app.search, p, f, &st).await?,
+        Method::Star | Method::Unstar => {
+            let device = device.ok_or_else(|| SubsonicError::new(ErrorCode::NotAuthorized, "star needs a device"))?;
+            star(app, p, device, method == Method::Star).await?;
+            ok(f, None, None)
+        }
+        Method::GetStarred | Method::GetStarred2 => {
+            starred(store, f, &st, if method == Method::GetStarred2 { "starred2" } else { "starred" }).await?
+        }
         Method::Stream => stream(app, p, req, false).await?,
         Method::Download => stream(app, p, req, true).await?,
         Method::GetCoverArt => cover(app, p, req).await?,
@@ -334,6 +387,68 @@ async fn scrobble(app: &SubsonicState, p: &Params, device: &DeviceRow) -> Result
     Ok(())
 }
 
+/// `getAlbumList2?type=starred`: the user's starred albums, paged.
+async fn starred_albums(store: &Store, p: &Params, f: Format, st: &Starred) -> Result<Response, SubsonicError> {
+    let mut ids: Vec<i64> = st.albums.keys().map(|a| a.raw()).collect();
+    ids.sort_unstable();
+    let rows = store.album_rows(&ids).await.map_err(|e| internal(&e))?;
+    let (offset, size) = (p.number("offset", 0, u32::MAX), p.number("size", 10, 500));
+    let page: Vec<_> = rows.into_iter().skip(offset as usize).take(size as usize).collect();
+    Ok(ok(f, Some("albumList2"), Some(serde_json::json!({ "album": to_value(&payload::albums(&page, st))? }))))
+}
+
+/// `getStarred2` / `getStarred` (`key`): everything the user starred, in the ID3 shapes.
+async fn starred(store: &Store, f: Format, st: &Starred, key: &str) -> Result<Response, SubsonicError> {
+    let sorted = |mut v: Vec<i64>| {
+        v.sort_unstable();
+        v
+    };
+    let artists = store.artist_rows(&sorted(st.artists.keys().map(|a| a.raw()).collect())).await;
+    let albums = store.album_rows(&sorted(st.albums.keys().map(|a| a.raw()).collect())).await;
+    let songs = store.track_rows(&sorted(st.tracks.keys().map(|t| t.raw()).collect())).await;
+    let (artists, albums, songs) =
+        (artists.map_err(|e| internal(&e))?, albums.map_err(|e| internal(&e))?, songs.map_err(|e| internal(&e))?);
+    Ok(ok(f, Some(key), Some(to_value(&payload::starred_lists(&artists, &albums, &songs, st))?)))
+}
+
+/// `star` / `unstar`: `id` (songs; an album or artist id is accepted there too), `albumId`,
+/// `artistId`, each repeatable. A song is a like of its recording, mirrored to ListenBrainz and
+/// Last.fm; unstar clears a love but not a hate. Albums and artists are stars kept in chorus.
+/// Every id is checked before anything is written, so a bad id changes nothing.
+async fn star(app: &SubsonicState, p: &Params, device: &DeviceRow, on: bool) -> Result<(), SubsonicError> {
+    let mut targets = Vec::new();
+    for raw in ["id", "albumId", "artistId"].iter().flat_map(|k| p.all(k)) {
+        let id = SubsonicId::parse(raw).ok_or_else(|| SubsonicError::not_found("song, album or artist"))?;
+        let exists = match id {
+            SubsonicId::Track(t) => app.store.track(t).await.map(|r| r.is_some()),
+            SubsonicId::Album(a) => app.store.album(a).await.map(|r| r.is_some()),
+            SubsonicId::Artist(a) => app.store.artist(a).await.map(|r| r.is_some()),
+        }
+        .map_err(|e| internal(&e))?;
+        if !exists {
+            return Err(SubsonicError::not_found("song, album or artist"));
+        }
+        targets.push(id);
+    }
+    if targets.is_empty() {
+        return Err(SubsonicError::missing("id"));
+    }
+    let user = device.user.id;
+    let fail = |e: &chorus_services::scrobble::ScrobbleError| {
+        warn!(error = %e, "star failed");
+        SubsonicError::new(ErrorCode::Generic, "star failed; see the server log")
+    };
+    for t in targets {
+        let r = match t {
+            SubsonicId::Track(track) => app.scrobbles.star_track(user, track, on).await.map(drop),
+            SubsonicId::Album(album) => app.scrobbles.star_album(user, album, on).await.map(drop),
+            SubsonicId::Artist(artist) => app.scrobbles.star_artist(user, artist, on).await.map(drop),
+        };
+        r.map_err(|e| fail(&e))?;
+    }
+    Ok(())
+}
+
 /// `stream` (original or transcode, per [`decide`]) and `download` (always the original).
 async fn stream(app: &SubsonicState, p: &Params, req: Request, download: bool) -> Result<Response, SubsonicError> {
     let Some(SubsonicId::Track(id)) = SubsonicId::parse(p.require("id")?) else {
@@ -356,7 +471,12 @@ async fn stream(app: &SubsonicState, p: &Params, req: Request, download: bool) -
     }
 }
 
-async fn search3(s: &chorus_services::search::Search, p: &Params, f: Format) -> Result<Response, SubsonicError> {
+async fn search3(
+    s: &chorus_services::search::Search,
+    p: &Params,
+    f: Format,
+    st: &Starred,
+) -> Result<Response, SubsonicError> {
     // Symfonium and others sync the whole library with an empty query; an empty (or
     // punctuation-only) query therefore lists everything, paged. Otherwise every word must match
     // as a prefix, accents ignored, best match first (docs/design/SEARCH.md).
@@ -373,7 +493,7 @@ async fn search3(s: &chorus_services::search::Search, p: &Params, f: Format) -> 
         .tracks(q, p.number("songCount", 20, 5000), p.number("songOffset", 0, u32::MAX))
         .await
         .map_err(|e| internal(&e))?;
-    Ok(ok(f, Some("searchResult3"), Some(to_value(&payload::search_result(&artists, &albums, &songs))?)))
+    Ok(ok(f, Some("searchResult3"), Some(to_value(&payload::search_result(&artists, &albums, &songs, st))?)))
 }
 
 /// Cover art: the album's folder image (`cover.*`, `folder.*`, `front.*`). Thumbnails (sizes,
