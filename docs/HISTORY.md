@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 22:41:39 CET
+Last regenerated: 2026-12-08 22:43:19 CET
 
 ## Summary
 
-- Commits: 104
+- Commits: 106
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-08 22:41:39 CET
 ## Graph
 
 ```
-* 601bf0d 2026-12-08 alneb  (HEAD -> main) test: end-to-end chorusd against mock ListenBrainz and Last.fm (forwarding once, outage and retry, revoked token held without requests, idempotent import, clean shutdown)
+* 17f9cb9 2026-12-08 alneb  (HEAD -> main) docs: sink accounts and forwarding (SCROBBLES.md), SINKS-IMPORTS open questions trimmed, DEPLOY (LB token, Last.fm API account), CREDITS, INDEX, ARCHITECTURE, PLAN, project memory; session log
+* 7fa96e9 2026-12-08 alneb  docs: update HISTORY.md
+* 601bf0d 2026-12-08 alneb  test: end-to-end chorusd against mock ListenBrainz and Last.fm (forwarding once, outage and retry, revoked token held without requests, idempotent import, clean shutdown)
 * 74bdea0 2026-12-08 alneb  docs: update HISTORY.md
 * 93f5c51 2026-12-08 alneb  server: forward listens to each user's ListenBrainz/Last.fm account (AccountSink over the core's ScrobbleSink), outbox and now-playing tasks, chorusd sink and import commands, relink after scans
 * 5ed0ac1 2026-12-08 alneb  docs: update HISTORY.md
@@ -122,6 +124,30 @@ Last regenerated: 2026-12-08 22:41:39 CET
 ```
 
 ## Commits with stats
+
+### 17f9cb9 — docs: sink accounts and forwarding (SCROBBLES.md), SINKS-IMPORTS open questions trimmed, DEPLOY (LB token, Last.fm API account), CREDITS, INDEX, ARCHITECTURE, PLAN, project memory; session log
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/ARCHITECTURE.md                           |  7 ++-
+ docs/CREDITS.md                                |  3 ++
+ docs/DEPLOY.md                                 |  8 +++
+ docs/INDEX.md                                  |  3 +-
+ docs/PLAN.md                                   |  3 +-
+ docs/design/SCROBBLES.md                       | 67 ++++++++++++++++++++++++--
+ docs/design/SINKS-IMPORTS.md                   | 17 ++++---
+ docs/memory/project_chorus.md                  |  5 +-
+ docs/memory/sessions/session-004-2026-12-08.md |  2 +
+ 9 files changed, 99 insertions(+), 16 deletions(-)
+
+### 7fa96e9 — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 25 ++++++++++++++++++++++---
+ 1 file changed, 22 insertions(+), 3 deletions(-)
 
 ### 601bf0d — test: end-to-end chorusd against mock ListenBrainz and Last.fm (forwarding once, outage and retry, revoked token held without requests, idempotent import, clean shutdown)
 
