@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 19:40:34 CET
+Last regenerated: 2026-12-08 21:21:13 CET
 
 ## Summary
 
-- Commits: 77
+- Commits: 79
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-08 19:40:34 CET
 ## Graph
 
 ```
-* a7df1e0 2026-12-08 alneb  (HEAD -> main) docs: session 004 (M2 agents launched)
+* d4f05a3 2026-12-08 alneb  (HEAD -> main) docs: session 004 (overnight plan)
+* e3b82b1 2026-12-08 alneb  docs: update HISTORY.md
+* a7df1e0 2026-12-08 alneb  docs: session 004 (M2 agents launched)
 * cb0c29e 2026-12-08 alneb  (worktree-agent-a9b91d2974e2ae67c) docs: update HISTORY.md
 * ee021af 2026-12-08 alneb  docs: M1 wrap-up: real-library scan and OIDC e2e on the squashed schema
 * 92ff9ac 2026-12-08 alneb  docs: update HISTORY.md
@@ -93,6 +95,22 @@ Last regenerated: 2026-12-08 19:40:34 CET
 ```
 
 ## Commits with stats
+
+### d4f05a3 — docs: session 004 (overnight plan)
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/memory/sessions/session-004-2026-12-08.md | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+### e3b82b1 — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 24 +++++++++++++++++++++---
+ 1 file changed, 21 insertions(+), 3 deletions(-)
 
 ### a7df1e0 — docs: session 004 (M2 agents launched)
 
@@ -1348,9 +1366,13 @@ Last regenerated: 2026-12-08 19:40:34 CET
 
 ```
 ## main
+ M crates/chorus-domain/src/lib.rs
+ M crates/chorus-domain/src/listen.rs
  M docs/HISTORY.md
  M docs/memory/sessions/session-003-bc96ae8e-7273-4147-910a-58f18404e66b.json
  M docs/memory/sessions/session-003-bc96ae8e-7273-4147-910a-58f18404e66b.md
+?? crates/chorus-domain/src/link.rs
+?? crates/chorus-domain/src/outbox.rs
 ?? docs/memory/sessions/session-004-6936c842-9f04-4e40-9d9e-7bf526843da4.json
 ?? docs/memory/sessions/session-004-6936c842-9f04-4e40-9d9e-7bf526843da4.md
 ```
