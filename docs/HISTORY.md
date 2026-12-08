@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 11:58:17 CET
+Last regenerated: 2026-12-08 12:16:12 CET
 
 ## Summary
 
-- Commits: 5
+- Commits: 7
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-08 11:58:17 CET
 ## Graph
 
 ```
-* a16a239 2026-12-08 alneb  (HEAD -> main) M0 complete: owner's design decisions recorded (server-side album colour, Inter only, ambient on Now Playing + album, 4 presets)
+* 497bbc1 2026-12-08 alneb  (HEAD -> main) M1: store + scanner
+* 8093c88 2026-12-08 alneb  docs: HISTORY.md
+* a16a239 2026-12-08 alneb  M0 complete: owner's design decisions recorded (server-side album colour, Inter only, ambient on Now Playing + album, 4 presets)
 * 8b8e434 2026-12-08 alneb  docs: HISTORY.md
 * 905ed7d 2026-12-08 alneb  M0: deploy survey, design study (DESIGN-UI + research 06), strict web skeleton in the gate
 * 298763e 2026-12-08 alneb  docs: HISTORY.md
@@ -21,6 +23,82 @@ Last regenerated: 2026-12-08 11:58:17 CET
 ```
 
 ## Commits with stats
+
+### 497bbc1 — M1: store + scanner
+
+- Author: alneb
+- Date: 2026-12-08
+
+ .cargo/config.toml                                 |    3 +
+ ...7b982ca998c049805f728ffd35102de835d0f556da.json |   12 +
+ ...a4e60972b42b2e1c6454b3ebe519006a90e9240b97.json |   26 +
+ ...32c5619bec45534561967af9f0b16ad2e884217a34.json |   12 +
+ ...dc3267f62b963fe3a5c07446373164cdec850c9e8c.json |   33 +
+ ...f3d03451b0fafcd9404d132949e9ba07b5998a8ce4.json |   21 +
+ ...28f6f957035a3b23d2495423937a5948e3dd0374f4.json |   21 +
+ ...220f1b8256dbfc489ff7f25c9b64cd3c26cca58a93.json |   12 +
+ ...e0316e888a2d2f71fba96e1489b34dd74b7916e2aa.json |   12 +
+ ...f0a2d860010d142e541bb73468b3af78c82e62ef16.json |   26 +
+ ...caaee130926c9cb66507c2a34277ead34b3e5db5ee.json |   12 +
+ ...9919d77c8db39e1ff52d99a8237905474923979e8d.json |   12 +
+ ...8f009fab44d4e75e569efbe739d6ff4ba596241f29.json |   12 +
+ ...6a77c0ebc21d8b69301bff7696c5e28dff66485870.json |   26 +
+ ...9cd9d3147da4781738b9518f995c0a2976b1b88631.json |   26 +
+ ...9ca7428a6dfcf18a873057e05dd681456b5d586f54.json |   12 +
+ ...d1949cd53b79a36d547f8979477fedfb90ee5d4fc8.json |   26 +
+ ...788c87a170c3506f3ec203b28beacede6ccf121744.json |   26 +
+ ...b5c2bb094a29784f620d794c61041ce3231524ddbc.json |   26 +
+ ...4ab1b2880e778bae4016af906ecbdf1f94f81f063d.json |   26 +
+ ...401506631c477b294f3e978469b214c301ed9cf03e.json |   26 +
+ ...3f58079e9c05776ee73ed88d587a6eaf7fb8f88c9e.json |   12 +
+ ...cd23d1bf7e9a83ea13799f47358cb9b90d8671dde9.json |   26 +
+ ...ac1e1fd41ace90ed7b7d9d3faae547a0b62054275b.json |   26 +
+ ...7b2427713b970b538149c36f92d5d30f720482b8e6.json |   26 +
+ ...709d019bcce3bd7f2b9153a58fed0a22b091ebbcf7.json |   12 +
+ ...a4467a2f1cd16f4adb20509684d4c34d2932367692.json |   12 +
+ ...ef950231f00d27947f5bc1f088bd7e5285412260c0.json |   50 +
+ ...49a085e423496ae060dd0aa98b4b1ffcd1916ede27.json |   42 +
+ ...3a2d463b2bb785223e6202204263df8f44d900b8a0.json |   12 +
+ ...368face5515cb65d64624500f9d42cc6469b8e4d68.json |   50 +
+ ...f5a92d0efcc1ef17e72920ecf4808eeafefb1a2a4b.json |   26 +
+ ...7d124806cfc18dbf72d8c9e0028dce037e9ed0e84f.json |   26 +
+ ...55568104aa72f9b4791c9d8450b31158f5cfda7d19.json |   12 +
+ ...a7ecf36dab5d9b20dfdd233d9de6ef44007794e4fb.json |   26 +
+ Cargo.lock                                         | 1798 ++++++++++++++++++--
+ Cargo.toml                                         |   13 +-
+ crates/chorus-domain/src/audio.rs                  |   32 +-
+ crates/chorus-domain/src/credit.rs                 |   30 +-
+ crates/chorus-domain/src/lib.rs                    |    2 +
+ crates/chorus-domain/src/path.rs                   |   34 +-
+ crates/chorus-domain/src/wire.rs                   |   92 +
+ crates/chorus-server/Cargo.toml                    |    8 +
+ crates/chorus-server/src/main.rs                   |   65 +-
+ crates/chorus-services/Cargo.toml                  |   11 +
+ crates/chorus-services/src/lib.rs                  |    2 +
+ crates/chorus-services/src/scanner.rs              |  507 ++++++
+ crates/chorus-store/Cargo.toml                     |   10 +
+ crates/chorus-store/migrations/0001_library.sql    |  174 ++
+ crates/chorus-store/src/lib.rs                     |  151 +-
+ crates/chorus-store/src/library.rs                 |  664 ++++++++
+ crates/chorus-store/src/scan.rs                    |  166 ++
+ crates/chorus-store/src/write.rs                   |  130 ++
+ docs/ARCHITECTURE.md                               |    8 +-
+ docs/INDEX.md                                      |    5 +-
+ .../0008-single-writer-pool-and-offline-sqlx.md    |   20 +
+ docs/design/STORE.md                               |  110 ++
+ docs/memory/project_chorus.md                      |    7 +-
+ docs/memory/sessions/session-001-2026-12-08.md     |   19 +
+ docs/scripts/gate.sh                               |    2 +
+ docs/scripts/sqlx-prepare.sh                       |   23 +
+ 61 files changed, 4622 insertions(+), 227 deletions(-)
+
+### 8093c88 — docs: HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 29 ++++++++++++++++++++++++++---
+ 1 file changed, 26 insertions(+), 3 deletions(-)
 
 ### a16a239 — M0 complete: owner's design decisions recorded (server-side album colour, Inter only, ambient on Now Playing + album, 4 presets)
 
