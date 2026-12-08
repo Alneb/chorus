@@ -24,7 +24,7 @@ LICENSE file at the moment code is copied.
 | Dedup and "real scrobble" heuristics | multi-scrobbler | MIT | M2 |
 | Normalisation and splitting rules | [Maloja](https://github.com/krateng/maloja) | GPL-3.0 | M2 |
 | MSID idea, reports, radio pipelines | [Alistral](https://github.com/RustyNova016/Alistral) | MIT | M2, M9 |
-| Wrapped / card ideas | [listendeck](https://github.com/snw-mint/listendeck) | GPL-3.0 | M7 |
+| Wrapped / card ideas | [listendeck](https://github.com/snw-mint/listendeck) | GPL-3.0 | M6 |
 | Sonic analysis (dependency) | bliss-audio | GPL-3.0-only (combinable with AGPL) | M9 |
 | Text-to-music embeddings | LAION CLAP weights | CC0 / Apache-2.0 | M9 |
 | Discovery fetch/match | Explo | MIT | M8 |
@@ -41,3 +41,4 @@ LICENSE file at the moment code is copied.
 - LB Radio prompt grammar (troi is GPL-2.0-only, so its code is **not** used).
 
 _Updated in [session-001](memory/sessions/session-001-2026-12-08.md) — 2026-12-08._
+_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M6↔M7)._

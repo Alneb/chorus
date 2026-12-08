@@ -39,7 +39,7 @@ _M1, session 001 (2026-12-08). It replaces the temporary single-password login. 
 - Verified: with `RUST_LOG=trace`, a request carrying a marker password left no trace of it in the log.
 - `Secret<T>` (no Display/Serialize, Debug prints `***`) wraps keys and passwords. `ServerKey`'s Debug prints `ServerKey(***)`.
 
-## Commands (on the server's shell; the web "Devices & keys" page comes with M7)
+## Commands (on the server's shell; the web "Devices & keys" page comes with M6)
 ```
 chorusd --db chorus.db user add owner --admin
 chorusd --db chorus.db device add --name "Symfonium on the phone"            # kind subsonic_app

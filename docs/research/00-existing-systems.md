@@ -2,7 +2,7 @@
 
 _Surveyed in session c25864f3 (an exploration agent over coldstore) and in session 001. This is the starting point chorus replaces or absorbs._
 
-## coldstore's music subsystem (to be moved into chorus in M5)
+## coldstore's music subsystem (inspiration for chorus's M5, which is designed from scratch)
 - **Design:** `coldstore/docs/design/MUSIC-SUBSYSTEM.md` (approved 2026-08-23) and `MUSIC-UI-REDESIGN.md` (triage one album at a time; browse by search).
 - **Library layout** on the SSD at `/ssd/media/<owner>/Music/`:
   - `ORIGINALS/` (lossless: `RIPS/`, `DOWNLOADS/`, `OSTs/`);
@@ -52,3 +52,4 @@ chorus replaces it for music; Jellyfin keeps video. A Finamp-compatible API subs
 - **TypeScript:** only `strict`, no eslint. chorus goes stricter.
 
 _Updated in [session-001](../memory/sessions/session-001-2026-12-08.md) — 2026-12-08._
+_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M5 from scratch)._

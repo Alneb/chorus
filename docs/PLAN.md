@@ -81,7 +81,7 @@ system to date, reusing compatible open-source code wherever it exists. **The ba
 1. chorus reads the disc ID → MusicBrainz → plays → scrobbles with MBIDs.
 2. "Rip to library" makes a verified rip (AccurateRip/CTDB) → FLAC in `ORIGINALS/` + Opus in `Sync/`.
 
-**E9. Triage and curation:** the coldstore pipeline (identify → review → tag → place), rewritten in Svelte, one album at a time.
+**E9. Triage and curation:** identify → review → tag → place, one album at a time. Designed from scratch at M5; coldstore's pipeline is one inspiration, not the template (owner, session 004: its quality is unknown).
 
 ---
 
@@ -380,9 +380,9 @@ chorus (bin)       wires everything; one binary, one SQLite DB, files on disk ar
 | 2 | Scrobbles: PlayEvents, Listen rule, LB/Audioscrobbler ingress, resolver, outbox, imports (LB, Last.fm, Maloja, Spotify export) | 4–6 |
 | 3 | client-core + chorus TUI (replaces tuna) | 6–9 |
 | 4 | Providers + metadata + lyrics | 5–8 |
-| 5 | Acquire/organize from coldstore, requests, triage UI; coldstore's music code removed | 6–9 |
-| 6 | Atlas capture plugin | 1–2 |
-| 7 | Web player + full web UI + stats/Wrapped | 5–7 |
+| 5 | Acquire/organize, **designed from scratch** (coldstore, beets, Picard, Lidarr… as inspiration only, not a port), requests, triage UI; coldstore's music code removed | 6–9 |
+| 6 | Web player + full web UI + stats/Wrapped | 5–7 |
+| 7 | Atlas capture plugin | 1–2 |
 | 8 | Discovery (stream tier, like-to-own) | 5–8 |
 | 9 | Radio/recommender | 6–9 |
 | 10 | Release radar + inbox | 2–3 |
@@ -450,6 +450,7 @@ Before copying from any project, check its exact licence. Code with no licence, 
 We **take parts, we don't fork** the server: nghe uses Postgres and its own conventions, so we copy its Subsonic types and handler logic where useful and keep coldstore's proven axum + SQLite + `util/http.rs` patterns.
 
 ### 13.3 coldstore's settled rules, carried into chorus (v1)
+_Session 004: M5 is designed from scratch, so these are candidates to re-check at M5, not commitments._
 - **Never re-encode lossy files.** Opus 128 is made only from lossless sources, and the lossless file stays in `ORIGINALS/` (now enforced by the `LosslessFile` type, §3.2).
 - **Never move existing files.** The 326 messy tracks get their tags fixed in place.
 - **FAT32/exFAT-safe names** within a 255-character path budget (`SafeName`, §3.2).
@@ -493,7 +494,7 @@ Deployment follows server-config's model:
 | What | Where |
 |---|---|
 | Music subsystem design and rules | `coldstore/docs/design/MUSIC-SUBSYSTEM.md`, `MUSIC-UI-REDESIGN.md` |
-| Music code to move | `coldstore/backend/src/music/**` (`acquire/*`, `identify.rs`, `discogs.rs`, `tags.rs`, `naming.rs`, `placement.rs`, `dedup.rs`, `lyrics.rs`, `art.rs`), `coldstore/backend/src/music.rs` |
+| Music code to study (M5 is designed from scratch) | `coldstore/backend/src/music/**` (`acquire/*`, `identify.rs`, `discogs.rs`, `tags.rs`, `naming.rs`, `placement.rs`, `dedup.rs`, `lyrics.rs`, `art.rs`), `coldstore/backend/src/music.rs` |
 | HTTP helper (keys over stdin, never on the command line) | `coldstore/backend/src/util/http.rs` |
 | YouTube Music helper (to be replaced by RustyPipe) | `coldstore/runtime/music/ytm_helper.py` |
 | Search-quality regression test | `coldstore/tools/music-ytm-corpus.py` |
@@ -504,3 +505,4 @@ Deployment follows server-config's model:
 | Deployment | `server-config/modules/service.nix`, `docs/MODULES.md`, `services/apps/jellyfin.nix` |
 
 _Updated in [session-001](memory/sessions/session-001-2026-12-08.md) — 2026-12-08._
+_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M5 from scratch, M6↔M7 swapped)._
