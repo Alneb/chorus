@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 15:08:54 CET
+Last regenerated: 2026-12-08 15:41:25 CET
 
 ## Summary
 
-- Commits: 37
+- Commits: 39
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-08 15:08:54 CET
 ## Graph
 
 ```
-* ecb5d1a 2026-12-08 alneb  (HEAD -> main) build: fat LTO release profile (22.6 -> 15.0 MB, latency unchanged)
+* d1a9d4c 2026-12-08 alneb  (HEAD -> main) M1: exact importance-ranked search in memory (chorus-search), FTS5 dropped
+* 5452822 2026-12-08 alneb  docs: update HISTORY.md
+* ecb5d1a 2026-12-08 alneb  build: fat LTO release profile (22.6 -> 15.0 MB, latency unchanged)
 * d714614 2026-12-08 alneb  docs: update HISTORY.md
 * ad3a97a 2026-12-08 alneb  perf: meet every 100k budget (ids-first browse, sync PK walk, PSS memory)
 * cef7e0f 2026-12-08 alneb  docs: HISTORY.md
@@ -53,6 +55,70 @@ Last regenerated: 2026-12-08 15:08:54 CET
 ```
 
 ## Commits with stats
+
+### d1a9d4c — M1: exact importance-ranked search in memory (chorus-search), FTS5 dropped
+
+- Author: alneb
+- Date: 2026-12-08
+
+ ...a3cc345bf26db162ed8b6fba8c48e9ad6e66b125f9.json |   26 +
+ ...e68a0636e4dff486400775b1ca3b84fe86a42295d8.json |   45 +
+ ...8f70d6c79b870cb8a3dc4e9d9b018e45cd154b8f61.json |   45 -
+ ...e1f8f01a4bb50b15f570257d81a14f8cc6e99c34b0.json |   62 +
+ ...561b4973d4e973b02e32565f9dee62b4050607bfe0.json |   50 +
+ ...76f5f1d974569dd103ee12e3f465bab4dcfa83b510.json |   12 -
+ ...74c76bbebbd3e15330943067e4bde16687df16eade.json |   26 -
+ ...5e757d36bec55aa0b0af9020e2be4a3035181ab7fd.json |   26 +
+ ...ad08edd6ce975e2ff0d6f857c4fd69b0558df9e313.json |   50 +
+ ...10b3e129608089ee4a034fba51c6a6ffcf98ebe46a.json |   38 +
+ ...258017db731d9c5305c5f4d2ac91713b07c68c0fcc.json |   50 +
+ ...c9e4653cad301f54cf55105b386ab1df3a4758df8d.json |   38 +
+ ...50e01e05bd6b9780f21b0581006f8ca95fa18690e3.json |   26 -
+ ...32555d35b6f1569c9c90bb24de9fa63ee1f3bde48d.json |   50 +
+ ...cc4c15d9398ac00aadd9b1ce95b82ec18dda88addf.json |   50 +
+ Cargo.lock                                         |    9 +
+ Cargo.toml                                         |    1 +
+ crates/chorus-api/src/lib.rs                       |    2 +
+ crates/chorus-api/src/library.rs                   |   10 +-
+ crates/chorus-api/tests/auth.rs                    |    1 +
+ crates/chorus-api/tests/connect.rs                 |    1 +
+ crates/chorus-api/tests/library.rs                 |    1 +
+ crates/chorus-api/tests/sync.rs                    |    1 +
+ crates/chorus-search/Cargo.toml                    |   13 +
+ crates/chorus-search/src/index.rs                  |  354 ++
+ crates/chorus-search/src/lib.rs                    |  194 +
+ crates/chorus-search/src/model.rs                  |   94 +
+ crates/chorus-search/src/text.rs                   |   62 +
+ crates/chorus-server/src/main.rs                   |   12 +-
+ crates/chorus-services/Cargo.toml                  |    1 +
+ crates/chorus-services/src/lib.rs                  |    1 +
+ crates/chorus-services/src/search.rs               |  263 ++
+ crates/chorus-store/Cargo.toml                     |    1 +
+ crates/chorus-store/migrations/0007_drop_fts.sql   |   21 +
+ crates/chorus-store/src/browse.rs                  |  165 +-
+ crates/chorus-store/src/lib.rs                     |    5 +-
+ crates/chorus-store/src/library.rs                 |   23 -
+ crates/chorus-store/src/search.rs                  |  227 +
+ crates/chorus-subsonic/src/lib.rs                  |   18 +-
+ crates/chorus-subsonic/tests/http.rs               |    3 +-
+ docs/INDEX.md                                      |    1 +
+ docs/design/PERF.md                                |   50 +
+ docs/design/SEARCH.md                              |  144 +
+ docs/memory/decisions_owner.md                     |   11 +
+ ...n-002-e16b1d10-3dfd-4a3f-b68a-2da01b5d8e5d.json |  434 ++
+ ...ion-002-e16b1d10-3dfd-4a3f-b68a-2da01b5d8e5d.md | 3612 ++++++++++++++-
+ docs/memory/sessions/session-003-2026-12-08.md     |   47 +
+ ...n-003-bc96ae8e-7273-4147-910a-58f18404e66b.json |  532 +++
+ ...ion-003-bc96ae8e-7273-4147-910a-58f18404e66b.md | 4889 ++++++++++++++++++++
+ 49 files changed, 11543 insertions(+), 254 deletions(-)
+
+### 5452822 — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 28 +++++++++++++++++++++++++---
+ 1 file changed, 25 insertions(+), 3 deletions(-)
 
 ### ecb5d1a — build: fat LTO release profile (22.6 -> 15.0 MB, latency unchanged)
 
