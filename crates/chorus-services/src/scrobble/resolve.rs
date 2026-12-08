@@ -1,0 +1,102 @@
+//! Resolver v1: link a listen's text (its MessyKey) to a library recording, with a reason.
+//!
+//! Steps, strongest first; the first that finds exactly one recording wins
+//! (docs/design/SCROBBLES.md §Linking):
+//! 1. the submitted recording MBID is in the library;
+//! 2. the submitted ISRC is on exactly one library recording;
+//! 3. the normalised artist credit and title equal exactly one library recording's (any alias of
+//!    the title), narrowed by the release when that leaves exactly one;
+//! 4. **seam:** a MusicBrainz search goes here in M4 (no network in M2).
+//!
+//! A link found here never overrides a person's link or a stronger one (`LinkMethod::may_replace`,
+//! enforced by the store), so running the resolver again is always safe.
+
+use chorus_domain::id::{RecordingId, UserId};
+use chorus_domain::link::{Link, LinkMethod};
+use chorus_domain::listen::{ListenText, normalise};
+use chorus_store::{RecordingNames, Store};
+use tracing::{debug, info};
+
+use super::ScrobbleError;
+
+/// Candidates fetched for the text step. A title word shared by more recordings than this is
+/// too common to decide on ("Intro"); the step then finds nothing, which is the honest answer.
+const TEXT_CANDIDATES: u32 = 200;
+
+/// Find a link for `text` in the library, without storing it.
+pub async fn find(store: &Store, text: &ListenText) -> Result<Option<Link>, ScrobbleError> {
+    if let Some(m) = text.recording_mbid
+        && let Some(r) = store.recording_by_mbid(m).await?
+    {
+        return Ok(Some(link(r, LinkMethod::Mbid, format!("recording MBID {m} is in the library"))?));
+    }
+    if let Some(isrc) = &text.isrc
+        && let [r] = store.recordings_by_isrc(isrc).await?.as_slice()
+    {
+        return Ok(Some(link(*r, LinkMethod::Isrc, format!("ISRC {} is on one library recording", isrc.as_str()))?));
+    }
+    by_text(store, text).await
+}
+
+/// Step 3: normalised artist and title, then the release to break ties.
+async fn by_text(store: &Store, text: &ListenText) -> Result<Option<Link>, ScrobbleError> {
+    let title = normalise(text.title());
+    // The longest word is the most selective for the LIKE prefilter; the comparison is exact.
+    let Some(word) = title.split(' ').max_by_key(|w| w.chars().count()) else { return Ok(None) };
+    let candidates = store.recordings_with_title_word(word, TEXT_CANDIDATES).await?;
+    let artist = normalise(text.artist());
+    let same: Vec<&RecordingNames> = candidates
+        .iter()
+        .filter(|c| c.titles.iter().any(|t| normalise(t) == title) && credit_matches(&normalise(&c.artist), &artist))
+        .collect();
+    let release = text.release().map(normalise);
+    let on_release: Vec<&&RecordingNames> = match &release {
+        Some(rel) => same.iter().filter(|c| c.releases.iter().any(|r| normalise(r) == *rel)).collect(),
+        None => Vec::new(),
+    };
+    let (who, why) = match (on_release.as_slice(), same.as_slice()) {
+        ([one], _) => (one.id, "artist, title and release match the library"),
+        (_, [one]) => (one.id, "artist and title match one library recording"),
+        (_, []) => return Ok(None),
+        (_, many) => {
+            debug!(candidates = many.len(), title = text.title(), "ambiguous text; left unlinked");
+            return Ok(None);
+        }
+    };
+    Ok(Some(link(who, LinkMethod::LibraryText, why.to_owned())?))
+}
+
+/// The submitted artist is the library's whole credit, or its first part ("Metric" for "Metric
+/// feat. Brie Larson"): scrobblers often send only the main artist.
+fn credit_matches(library: &str, submitted: &str) -> bool {
+    !submitted.is_empty()
+        && (library == submitted || library.strip_prefix(submitted).is_some_and(|rest| rest.starts_with(' ')))
+}
+
+fn link(r: RecordingId, method: LinkMethod, why: String) -> Result<Link, ScrobbleError> {
+    Ok(Link::new(r, method, why)?)
+}
+
+/// Find and store a link for `text`'s key (if the resolver finds one). Returns whether a link
+/// was stored or improved.
+pub async fn link_text(store: &Store, user: UserId, text: &ListenText) -> Result<bool, ScrobbleError> {
+    let Some(found) = find(store, text).await? else { return Ok(false) };
+    let mut tx = store.write().await?;
+    let changed = tx.link_key(user, &text.key(), &found).await?;
+    tx.commit().await?;
+    Ok(changed)
+}
+
+/// Try to link up to `limit` of `user`'s unlinked keys (after a scan added recordings, or on
+/// demand). Returns how many were linked.
+pub async fn link_unlinked(store: &Store, user: UserId, limit: u32) -> Result<u32, ScrobbleError> {
+    let keys = store.unlinked_keys(user, limit).await?;
+    let mut linked = 0;
+    for k in &keys {
+        if link_text(store, user, &k.text).await? {
+            linked += 1;
+        }
+    }
+    info!(looked_at = keys.len(), linked, "resolver: linked unlinked listen texts");
+    Ok(linked)
+}

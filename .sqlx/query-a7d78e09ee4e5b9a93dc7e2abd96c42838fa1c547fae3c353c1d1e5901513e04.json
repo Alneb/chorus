@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT l.id AS \"id!: i64\", l.listened_at, l.messy_key, l.origin, l.device_id, l.import_source, l.duration_ms,\n                      k.recording_id\n               FROM listen l\n               LEFT JOIN listen_link k ON k.user_id = l.user_id AND k.messy_key = l.messy_key\n               WHERE l.user_id = ?1 AND l.listened_at BETWEEN ?2 AND ?3 AND (l.messy_key = ?4 OR k.recording_id = ?5)",
+  "query": "SELECT l.id AS \"id!: i64\", l.listened_at, l.messy_key, l.artist, l.title, l.origin, l.device_id,\n                      l.import_source, l.duration_ms, k.recording_id\n               FROM listen l\n               LEFT JOIN listen_link k ON k.user_id = l.user_id AND k.messy_key = l.messy_key\n               WHERE l.user_id = ?1 AND l.listened_at BETWEEN ?2 AND ?3\n               ORDER BY abs(l.listened_at - ?4) LIMIT 1000",
   "describe": {
     "columns": [
       {
@@ -37,8 +37,30 @@
         }
       },
       {
-        "name": "origin",
+        "name": "artist",
         "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "artist"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "origin",
+        "ordinal": 5,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -49,7 +71,7 @@
       },
       {
         "name": "device_id",
-        "ordinal": 4,
+        "ordinal": 6,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -60,7 +82,7 @@
       },
       {
         "name": "import_source",
-        "ordinal": 5,
+        "ordinal": 7,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -71,7 +93,7 @@
       },
       {
         "name": "duration_ms",
-        "ordinal": 6,
+        "ordinal": 8,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -82,7 +104,7 @@
       },
       {
         "name": "recording_id",
-        "ordinal": 7,
+        "ordinal": 9,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -93,9 +115,11 @@
       }
     ],
     "parameters": {
-      "Right": 5
+      "Right": 4
     },
     "nullable": [
+      false,
+      false,
       false,
       false,
       false,
@@ -106,5 +130,5 @@
       true
     ]
   },
-  "hash": "62141d3289344736210021a4ad540e2bf0a6d58cfdb95e12ba5c64b4ed282a95"
+  "hash": "a7d78e09ee4e5b9a93dc7e2abd96c42838fa1c547fae3c353c1d1e5901513e04"
 }

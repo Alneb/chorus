@@ -353,6 +353,12 @@ impl ListenText {
     pub fn key(&self) -> MessyKey {
         MessyKey::of(&self.artist, &self.title, self.release.as_deref())
     }
+
+    /// The key without the release, for duplicate detection: scrobblers often omit the album
+    /// (Pano reads a notification) while our own clients always send it.
+    pub fn title_key(&self) -> MessyKey {
+        MessyKey::of(&self.artist, &self.title, None)
+    }
 }
 
 fn required(field: &'static str, s: &str) -> Result<String, ListenTextError> {
@@ -468,6 +474,8 @@ pub const SAME_LISTEN_WINDOW_MS: i64 = 30_000;
 pub struct ListenFacts<'a> {
     pub at: UnixMs,
     pub key: &'a MessyKey,
+    /// [`ListenText::title_key`].
+    pub title_key: &'a MessyKey,
     pub recording: Option<RecordingId>,
     pub origin: ListenOrigin,
     pub duration: Option<DurationMs>,
@@ -475,15 +483,17 @@ pub struct ListenFacts<'a> {
 
 /// Whether two listens are one play reported twice (docs/design/SCROBBLES.md §Dedup).
 ///
-/// They must be *of the same thing*: the same text key, or linked to the same recording (Pano
-/// says "Artist - Title (Remastered)", Symfonium sends our own tags). Then:
+/// They must be *of the same thing*: the same text key, the same artist and title (one source
+/// omitted the album), or linked to the same recording (Pano says "Artist - Title (Remastered)",
+/// Symfonium sends our own tags). Then:
 /// * within [`SAME_LISTEN_WINDOW_MS`] of each other: the same listen, whoever sent it;
 /// * from two *different* sources (multi-scrobbler's case: the phone app and Pano both saw the
 ///   play): also the same when one started while the other was playing, because clients stamp a
 ///   listen at different moments (start, threshold, end). The track length bounds that window;
 ///   without a length, only the 30 s window applies.
 pub fn same_listen(a: &ListenFacts<'_>, b: &ListenFacts<'_>) -> bool {
-    let same_thing = a.key == b.key || (a.recording.is_some() && a.recording == b.recording);
+    let same_thing =
+        a.key == b.key || a.title_key == b.title_key || (a.recording.is_some() && a.recording == b.recording);
     if !same_thing {
         return false;
     }
@@ -623,14 +633,28 @@ mod tests {
     fn the_same_play_from_two_sources_is_one_listen() {
         let key = MessyKey::of("Burial", "Archangel", None);
         let other = MessyKey::of("Burial", "Archangel (Remastered)", None);
+        let with_album = MessyKey::of("Burial", "Archangel", Some("Untrue"));
         let rec = Some(Id::from_raw(9));
         let pano = ListenOrigin::External { client: Id::from_raw(1) };
         let symfonium = ListenOrigin::External { client: Id::from_raw(2) };
         let len = Some(DurationMs(240_000));
-        let first = ListenFacts { at: UnixMs(1_000_000), key: &key, recording: rec, origin: pano, duration: len };
+        let first = ListenFacts {
+            at: UnixMs(1_000_000),
+            key: &key,
+            title_key: &key,
+            recording: rec,
+            origin: pano,
+            duration: len,
+        };
         // Symfonium stamped the end of the play; Pano the start; linked to the same recording.
-        let second =
-            ListenFacts { at: UnixMs(1_200_000), key: &other, recording: rec, origin: symfonium, duration: len };
+        let second = ListenFacts {
+            at: UnixMs(1_200_000),
+            key: &other,
+            title_key: &other,
+            recording: rec,
+            origin: symfonium,
+            duration: len,
+        };
         assert!(same_listen(&first, &second));
         // The same source 200 s apart played it twice.
         let again = ListenFacts { origin: pano, ..second };
@@ -639,8 +663,11 @@ mod tests {
         let soon = ListenFacts { at: UnixMs(1_020_000), ..again };
         assert!(same_listen(&first, &soon));
         // Different things never merge.
-        let unlike = ListenFacts { key: &other, recording: None, ..soon };
+        let unlike = ListenFacts { key: &other, title_key: &other, recording: None, ..soon };
         assert!(!same_listen(&first, &unlike));
+        // The phone sent the album, Pano didn't: still one play.
+        let phone = ListenFacts { key: &with_album, recording: None, origin: symfonium, ..first };
+        assert!(same_listen(&ListenFacts { recording: None, ..first }, &phone));
     }
 
     fn kind() -> impl Strategy<Value = PlayEventKind> {

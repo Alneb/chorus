@@ -179,9 +179,13 @@ pub(crate) fn now() -> UnixMs {
     UnixMs(ms)
 }
 
-#[cfg(test)]
-pub(crate) mod testutil {
+/// Fixtures for tests, here and in other crates (feature `test-util`).
+#[cfg(any(test, feature = "test-util"))]
+// Fixtures panic on failure by design: a broken fixture is a failed test.
+#[allow(clippy::unwrap_used, clippy::missing_panics_doc)]
+pub mod testutil {
     use chorus_domain::audio::Codec;
+    use chorus_domain::id::{Id, RecordingId, TrackId};
     use chorus_domain::path::LibPath;
     use chorus_domain::time::{DurationMs, UnixMs};
 
@@ -215,6 +219,20 @@ pub(crate) mod testutil {
                 isrc: None,
             },
         }
+    }
+
+    /// Index one file (its own scan) and return its recording and track.
+    pub async fn add_file(store: &Store, f: &NewLocalFile) -> (RecordingId, TrackId) {
+        let scan = store.begin_scan().await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        let rec = tx.upsert_local_file(f, scan).await.unwrap();
+        tx.commit().await.unwrap();
+        let path = f.path.as_path().to_string_lossy().into_owned();
+        let track = sqlx::query_scalar!(r#"SELECT track_id AS "id!: i64" FROM local_file WHERE path = ?"#, path)
+            .fetch_one(store.reader())
+            .await
+            .unwrap();
+        (rec, Id::from_raw(track))
     }
 
     /// A fresh store in a temporary directory (kept alive by the returned guard).

@@ -1,0 +1,216 @@
+//! The scrobble use cases end to end against a real (temporary) store, with a fake sink.
+
+use std::sync::Mutex;
+
+use chorus_domain::audio::Codec;
+use chorus_domain::device::DeviceKind;
+use chorus_domain::id::{Mbid, RecordingId};
+use chorus_domain::link::LinkMethod;
+use chorus_domain::listen::{EndReason, EventSeq, ImportSource, PlayEventKind};
+use chorus_domain::outbox::{DeliveryState, Outcome, Sink};
+use chorus_domain::retry::RetryClass;
+use chorus_domain::time::Position;
+use chorus_store::ListenRange;
+use chorus_store::testutil::{add_file, file, store};
+
+use super::outbox::{ScrobbleSink, deliver_due};
+use super::*;
+
+struct World {
+    s: Scrobbles,
+    user: UserId,
+    phone: DeviceId,
+    pano: DeviceId,
+    track: TrackId,
+    recording: RecordingId,
+    _dir: tempfile::TempDir,
+}
+
+async fn world() -> World {
+    let (store, dir) = store().await;
+    let mut f = file("Sync/archangel.opus", "Archangel", 1, Codec::Opus);
+    f.tags.recording_mbid = Some(Mbid::parse("4c6a6a3e-61c9-4f7a-8dd4-07c7f0bd2c4e").unwrap());
+    let (recording, track) = add_file(&store, &f).await;
+    add_file(&store, &file("Sync/near.opus", "Near Dark", 2, Codec::Opus)).await;
+    let mut tx = store.write().await.unwrap();
+    let user = tx.create_user("owner", true).await.unwrap();
+    let k = DeviceKind::ChorusApp;
+    let phone = tx.create_device(user, "phone", k, k.default_scopes(), false).await.unwrap();
+    let k = DeviceKind::Scrobbler;
+    let pano = tx.create_device(user, "pano", k, k.default_scopes(), false).await.unwrap();
+    tx.set_sink(user, Sink::ListenBrainz, true).await.unwrap();
+    tx.set_sink(user, Sink::LastFm, true).await.unwrap();
+    tx.commit().await.unwrap();
+    World { s: Scrobbles::new(store), user, phone, pano, track, recording, _dir: dir }
+}
+
+fn play() -> PlayId {
+    PlayId::parse("0b6b1f4e-2f0e-4d7e-b8f7-2b1f0a4f5c11").unwrap()
+}
+
+fn ev(w: &World, seq: u32, at: i64, kind: PlayEventKind) -> PlayEvent {
+    PlayEvent { device: w.phone, play: play(), seq: EventSeq(seq), at: UnixMs(at), kind }
+}
+
+fn external(w: &World, at: i64, artist: &str, title: &str) -> NewListen {
+    NewListen {
+        user: w.user,
+        at: UnixMs(at),
+        text: ListenText::new(artist, title, None).unwrap(),
+        origin: ListenOrigin::External { client: w.pano },
+        recording: None,
+    }
+}
+
+#[tokio::test]
+async fn a_play_counts_once_however_its_events_arrive() {
+    let w = world().await;
+    let start = 1_700_000_000_000;
+    // The library track is 200 s long; 60 s heard is not a listen yet.
+    let first = [ev(&w, 0, start, PlayEventKind::Started { at: Position(0) })];
+    let r = w.s.play_events(w.user, w.phone, play(), w.track, &first).await.unwrap();
+    assert_eq!((r.listens_total, r.new_listens.len()), (0, 0));
+    assert!(w.s.now_playing(w.user, UnixMs(start + 1_000)).is_some(), "an open play is now playing");
+    let more = [
+        ev(&w, 1, start + 120_000, PlayEventKind::Seeked { from: Position(120_000), to: Position(10_000) }),
+        ev(&w, 2, start + 130_000, PlayEventKind::Ended { at: Position(20_000), reason: EndReason::Stopped }),
+    ];
+    let r = w.s.play_events(w.user, w.phone, play(), w.track, &more).await.unwrap();
+    assert_eq!((r.heard, r.listens_total, r.new_listens.len(), r.ended), (130_000, 1, 1, true));
+    // The whole batch again, from a reconnecting client: nothing new.
+    let all = [first.as_slice(), &more].concat();
+    let r = w.s.play_events(w.user, w.phone, play(), w.track, &all).await.unwrap();
+    assert_eq!((r.new_events, r.new_listens.len(), r.listens_total), (0, 0, 1));
+    assert!(w.s.now_playing(w.user, UnixMs(start + 131_000)).is_none(), "an ended play is not");
+    let listens = w.s.store().recent_listens(w.user, ListenRange::Latest, 10).await.unwrap();
+    assert_eq!(listens.len(), 1);
+    assert_eq!((listens[0].at, listens[0].recording), (UnixMs(start), Some(w.recording)));
+    assert_eq!(listens[0].origin, ListenOrigin::Played { device: w.phone });
+}
+
+#[tokio::test]
+async fn pano_reporting_the_same_play_is_deduplicated() {
+    let w = world().await;
+    let start = 1_700_000_000_000;
+    let evs = [
+        ev(&w, 0, start, PlayEventKind::Started { at: Position(0) }),
+        ev(&w, 1, start + 200_000, PlayEventKind::Ended { at: Position(200_000), reason: EndReason::Completed }),
+    ];
+    w.s.play_events(w.user, w.phone, play(), w.track, &evs).await.unwrap();
+    // Pano saw the phone's notification and stamps the start too, 3 s off, with its own spelling.
+    let pano = external(&w, start + 3_000, "Burial", "Archangel");
+    let r = w.s.submit(&[pano]).await.unwrap();
+    assert!(matches!(r[0], ListenInsert::Duplicate(_)));
+    // A Subsonic app without `time` reports at the end; the start is estimated a length earlier.
+    let r = w.s.library_listen(w.user, w.pano, w.track, None).await.unwrap();
+    assert!(matches!(r, ListenInsert::Inserted(_)), "that one is now, so a new play");
+    assert_eq!(estimated_start(UnixMs(500_000), Some(DurationMs(200_000))), UnixMs(300_000));
+}
+
+#[tokio::test]
+async fn the_resolver_links_by_mbid_then_text_and_leaves_ambiguity_alone() {
+    let w = world().await;
+    // Text only, different case and punctuation: linked by text.
+    w.s.submit(&[external(&w, 1_000_000_000_000, "BURIAL", "near dark!")]).await.unwrap();
+    // An MBID beats the text, even with a different spelling.
+    let mut by_mbid = external(&w, 1_000_100_000_000, "Burial", "Archangel (Remastered)");
+    by_mbid.text.recording_mbid = Some(Mbid::parse("4c6a6a3e-61c9-4f7a-8dd4-07c7f0bd2c4e").unwrap());
+    w.s.submit(&[by_mbid.clone()]).await.unwrap();
+    // Something not in the library stays unlinked.
+    w.s.submit(&[external(&w, 1_000_200_000_000, "Burial", "Kindred")]).await.unwrap();
+    let store = w.s.store();
+    let near = store.link_of(w.user, &ListenText::new("Burial", "Near Dark", None).unwrap().key()).await.unwrap();
+    assert_eq!(near.map(|l| l.method), Some(LinkMethod::LibraryText));
+    let arch = store.link_of(w.user, &by_mbid.text.key()).await.unwrap().unwrap();
+    assert_eq!((arch.recording, arch.method), (w.recording, LinkMethod::Mbid));
+    assert_eq!(store.unlinked_keys(w.user, 10).await.unwrap().len(), 1);
+    assert_eq!(resolve::link_unlinked(store, w.user, 10).await.unwrap(), 0);
+    // A feat. credit matches its first artist only at a word boundary.
+    let mut f = file("Sync/feat.opus", "Help I'm Alive", 3, Codec::Opus);
+    f.tags.artists = vec![
+        chorus_store::TagArtist { name: "Metric".into(), join: " feat. ".into(), mbid: None },
+        chorus_store::TagArtist { name: "Brie".into(), join: String::new(), mbid: None },
+    ];
+    add_file(store, &f).await;
+    let found = resolve::find(store, &ListenText::new("metric", "help i m alive", None).unwrap()).await.unwrap();
+    assert!(found.is_some());
+    let found = resolve::find(store, &ListenText::new("met", "help i m alive", None).unwrap()).await.unwrap();
+    assert!(found.is_none());
+}
+
+#[tokio::test]
+async fn imports_are_stored_but_never_forwarded() {
+    let w = world().await;
+    let mut l = external(&w, 1_000_000_000_000, "Burial", "Archangel");
+    l.origin = ListenOrigin::Imported { source: ImportSource::LastFm };
+    w.s.submit(&[l]).await.unwrap();
+    let sink = FakeSink::new(Sink::ListenBrainz, vec![]);
+    let r = deliver_due(w.s.store(), &sink, UnixMs(i64::MAX / 2)).await.unwrap();
+    assert_eq!(r.claimed, 0);
+}
+
+/// A sink that answers from a script, one answer per call, and records what it was sent.
+struct FakeSink {
+    which: Sink,
+    script: Mutex<Vec<Option<RetryClass>>>,
+    calls: Mutex<Vec<usize>>,
+}
+
+impl FakeSink {
+    fn new(which: Sink, script: Vec<Option<RetryClass>>) -> Self {
+        Self { which, script: Mutex::new(script), calls: Mutex::default() }
+    }
+}
+
+// The trait is async because real sinks do HTTP; the fake answers at once.
+#[allow(clippy::unused_async_trait_impl)]
+impl ScrobbleSink for FakeSink {
+    fn sink(&self) -> Sink {
+        self.which
+    }
+
+    async fn submit(&self, _user: UserId, listens: &[chorus_store::OutgoingListen]) -> Vec<Outcome> {
+        self.calls.lock().unwrap().push(listens.len());
+        let next = {
+            let mut s = self.script.lock().unwrap();
+            if s.is_empty() { None } else { s.remove(0) }
+        };
+        let o = next.map_or(Outcome::Accepted, |class| Outcome::Refused { class, reason: "scripted".into() });
+        vec![o; listens.len()]
+    }
+
+    async fn now_playing(&self, _user: UserId, _text: &ListenText) -> Result<(), RetryClass> {
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn the_outbox_survives_an_outage_and_sends_each_listen_once() {
+    let w = world().await;
+    let listens: Vec<NewListen> =
+        (0..120).map(|i| external(&w, 1_000_000_000_000 + i * 1_000_000, "Burial", &format!("Track {i}"))).collect();
+    w.s.submit(&listens).await.unwrap();
+    // Last.fm takes 50 per request; the network is down for the first pass.
+    let lastfm = FakeSink::new(Sink::LastFm, vec![Some(RetryClass::Transient); 3]);
+    let t0 = super::now();
+    let r = deliver_due(w.s.store(), &lastfm, UnixMs(t0.0 + 1_000)).await.unwrap();
+    assert_eq!((r.claimed, r.retrying, r.sent), (120, 120, 0));
+    assert_eq!(*lastfm.calls.lock().unwrap(), [50, 50, 20]);
+    // Nothing is due until the backoff passes.
+    assert_eq!(deliver_due(w.s.store(), &lastfm, UnixMs(t0.0 + 2_000)).await.unwrap().claimed, 0);
+    let later = UnixMs(t0.0 + 10 * 60_000);
+    let r = deliver_due(w.s.store(), &lastfm, later).await.unwrap();
+    assert_eq!((r.claimed, r.sent), (120, 120));
+    assert_eq!(deliver_due(w.s.store(), &lastfm, UnixMs(i64::MAX / 2)).await.unwrap().claimed, 0, "never resent");
+    // ListenBrainz refuses the token: everything waits for new credentials.
+    let lb = FakeSink::new(Sink::ListenBrainz, vec![Some(RetryClass::Auth)]);
+    let r = deliver_due(w.s.store(), &lb, later).await.unwrap();
+    assert_eq!(r.held, 120);
+    assert_eq!(deliver_due(w.s.store(), &lb, UnixMs(i64::MAX / 2)).await.unwrap().claimed, 0);
+    let mut tx = w.s.store().write().await.unwrap();
+    tx.release_held(w.user, Sink::ListenBrainz).await.unwrap();
+    tx.commit().await.unwrap();
+    let r = deliver_due(w.s.store(), &lb, UnixMs(i64::MAX / 2)).await.unwrap();
+    assert_eq!(r.sent, 120);
+    assert_eq!(w.s.store().outbox_counts(Sink::ListenBrainz).await.unwrap(), [(DeliveryState::Sent, 120)]);
+}

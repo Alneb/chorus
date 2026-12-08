@@ -1,0 +1,242 @@
+//! Scrobbles: the use cases every ingress adapter calls (docs/design/SCROBBLES.md).
+//!
+//! * [`Scrobbles::submit`]: listens counted by the client (ListenBrainz API, Audioscrobbler,
+//!   Subsonic `scrobble`) or imported. Deduplicated by the store, then linked by the [`resolve`]r.
+//! * [`Scrobbles::play_events`]: raw events from our own clients; the store judges each play and
+//!   this module turns the listens it adds into stored listens.
+//! * [`Scrobbles::library_listen`]: a play of one of our tracks reported as counted (Subsonic).
+//! * Now playing: kept in memory per user ([`NowPlaying`]); it means nothing after a restart.
+//! * [`outbox`]: delivery to ListenBrainz/Last.fm through the [`outbox::ScrobbleSink`] seam.
+
+pub mod outbox;
+pub mod resolve;
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use chorus_domain::id::{DeviceId, ListenId, TrackId, UserId};
+use chorus_domain::listen::{ListenOrigin, ListenText, NewListen, PlayEvent, PlayId, split_listen_at};
+use chorus_domain::time::{DurationMs, UnixMs};
+use chorus_store::{ListenInsert, PlayHeader, PlayRefusal, Store, StoreError};
+use thiserror::Error;
+use tracing::{debug, info, warn};
+
+#[derive(Debug, Error)]
+pub enum ScrobbleError {
+    #[error(transparent)]
+    Store(#[from] StoreError),
+    #[error("track {0} is not in the library")]
+    UnknownTrack(i64),
+    #[error("{0}")]
+    Refused(&'static str),
+    /// A link without a usable reason (a bug in the resolver's wording).
+    #[error(transparent)]
+    Why(#[from] chorus_domain::why::WhyError),
+}
+
+/// Without a known length, a "now playing" report is forgotten after this long.
+const NOW_PLAYING_TTL_MS: i64 = 10 * 60 * 1000;
+
+/// What a user is playing right now, as last reported.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NowPlaying {
+    pub text: ListenText,
+    pub device: DeviceId,
+    pub since: UnixMs,
+}
+
+impl NowPlaying {
+    /// Still current at `now`: within the track's length (or 10 minutes when unknown).
+    fn current(&self, now: UnixMs) -> bool {
+        let ttl = self.text.duration.map_or(NOW_PLAYING_TTL_MS, |d| i64::try_from(d.0).unwrap_or(i64::MAX));
+        now.0.saturating_sub(self.since.0) <= ttl
+    }
+}
+
+/// The result of one batch of a play's events.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlayResult {
+    pub play: PlayId,
+    pub heard: u64,
+    pub ended: bool,
+    /// Listens this play has produced in all.
+    pub listens_total: u32,
+    /// Listens made by this batch.
+    pub new_listens: Vec<ListenId>,
+    pub new_events: u32,
+}
+
+/// The scrobble use cases. Cheap to clone.
+#[derive(Debug, Clone)]
+pub struct Scrobbles {
+    store: Store,
+    now_playing: Arc<Mutex<HashMap<UserId, NowPlaying>>>,
+}
+
+impl Scrobbles {
+    pub fn new(store: Store) -> Self {
+        Self { store, now_playing: Arc::default() }
+    }
+
+    pub const fn store(&self) -> &Store {
+        &self.store
+    }
+
+    /// Store listens counted elsewhere, all in one transaction (a ListenBrainz `import` is all or
+    /// nothing), then try to link the text of the new ones.
+    pub async fn submit(&self, listens: &[NewListen]) -> Result<Vec<ListenInsert>, ScrobbleError> {
+        // Resolve first (reads only), so a link can also catch a duplicate spelled differently.
+        let mut found = Vec::with_capacity(listens.len());
+        for l in listens {
+            let unlinked = l.recording.is_none() && self.store.link_of(l.user, &l.text.key()).await?.is_none();
+            found.push(if unlinked { resolve::find(&self.store, &l.text).await? } else { None });
+        }
+        let mut tx = self.store.write().await?;
+        let mut out = Vec::with_capacity(listens.len());
+        for (l, link) in listens.iter().zip(&found) {
+            out.push(tx.insert_listen(l, None, link.as_ref()).await?);
+        }
+        tx.commit().await?;
+        let inserted = out.iter().filter(|r| matches!(r, ListenInsert::Inserted(_))).count();
+        info!(submitted = listens.len(), inserted, duplicates = listens.len() - inserted, "listens stored");
+        if let Some(l) = listens.first() {
+            self.clear_now_playing_if(l.user, &l.text);
+        }
+        Ok(out)
+    }
+
+    /// A play of library track `track` that the client counted itself (Subsonic
+    /// `scrobble?submission=true`), started at `at`, or reported now at its end when `at` is
+    /// `None` ([`estimated_start`]).
+    pub async fn library_listen(
+        &self,
+        user: UserId,
+        device: DeviceId,
+        track: TrackId,
+        at: Option<UnixMs>,
+    ) -> Result<ListenInsert, ScrobbleError> {
+        let facts = self.store.track_listen_facts(track).await?.ok_or(ScrobbleError::UnknownTrack(track.raw()))?;
+        let text = facts.text;
+        let at = at.unwrap_or_else(|| estimated_start(now(), text.duration));
+        let listen = NewListen {
+            user,
+            at,
+            text,
+            origin: ListenOrigin::External { client: device },
+            recording: Some(facts.recording),
+        };
+        Ok(self.submit(std::slice::from_ref(&listen)).await?.remove(0))
+    }
+
+    /// The text of a library track (for "now playing" reports of library tracks).
+    pub async fn track_text(&self, track: TrackId) -> Result<ListenText, ScrobbleError> {
+        Ok(self.store.track_listen_facts(track).await?.ok_or(ScrobbleError::UnknownTrack(track.raw()))?.text)
+    }
+
+    /// Our clients' raw events for one play of `track`, from `device`. Resent events are
+    /// ignored; when the play crosses the listen rule (again, for a looped track), the new
+    /// listens are stored in the same transaction, stamped from the play's start.
+    pub async fn play_events(
+        &self,
+        user: UserId,
+        device: DeviceId,
+        play: PlayId,
+        track: TrackId,
+        events: &[PlayEvent],
+    ) -> Result<PlayResult, ScrobbleError> {
+        let facts = self.store.track_listen_facts(track).await?.ok_or(ScrobbleError::UnknownTrack(track.raw()))?;
+        let header = PlayHeader { user, device, play, track, duration: facts.text.duration };
+        let mut tx = self.store.write().await?;
+        let progress = match tx.append_play_events(&header, events).await? {
+            Ok(p) => p,
+            Err(r) => return Err(ScrobbleError::Refused(refusal(r))),
+        };
+        let v = progress.verdict;
+        let mut new_listens = Vec::new();
+        if v.listens > progress.emitted
+            && let Some(start) = v.started_at
+        {
+            for n in progress.emitted..v.listens {
+                let l = NewListen {
+                    user,
+                    at: split_listen_at(start, n, progress.duration.or(facts.text.duration)),
+                    text: facts.text.clone(),
+                    origin: ListenOrigin::Played { device },
+                    recording: Some(facts.recording),
+                };
+                match tx.insert_listen(&l, Some(play), None).await? {
+                    ListenInsert::Inserted(id) => new_listens.push(id),
+                    // Another source (Pano watching the same phone) got there first: one listen.
+                    ListenInsert::Duplicate(id) => debug!(listen = id.raw(), "play matched an existing listen"),
+                }
+            }
+            tx.set_listens_emitted(play, v.listens).await?;
+        }
+        tx.commit().await?;
+        if v.ended.is_some() {
+            self.clear_now_playing_if(user, &facts.text);
+        } else {
+            self.set_now_playing(
+                user,
+                NowPlaying { text: facts.text, device, since: v.started_at.unwrap_or(UnixMs(0)) },
+            );
+        }
+        Ok(PlayResult {
+            play,
+            heard: v.heard.get(),
+            ended: v.ended.is_some(),
+            listens_total: v.listens.max(progress.emitted),
+            new_listens,
+            new_events: progress.new_events,
+        })
+    }
+
+    pub fn set_now_playing(&self, user: UserId, np: NowPlaying) {
+        if let Ok(mut m) = self.now_playing.lock() {
+            m.insert(user, np);
+        } else {
+            warn!("now-playing map poisoned; report dropped");
+        }
+    }
+
+    /// What `user` is playing at `now`, if still current.
+    pub fn now_playing(&self, user: UserId, now: UnixMs) -> Option<NowPlaying> {
+        let m = self.now_playing.lock().ok()?;
+        m.get(&user).filter(|np| np.current(now)).cloned()
+    }
+
+    /// A listen of the track now playing ends the "now playing".
+    fn clear_now_playing_if(&self, user: UserId, text: &ListenText) {
+        if let Ok(mut m) = self.now_playing.lock()
+            && m.get(&user).is_some_and(|np| np.text.key() == text.key())
+        {
+            m.remove(&user);
+        }
+    }
+}
+
+const fn refusal(r: PlayRefusal) -> &'static str {
+    match r {
+        PlayRefusal::OtherDevice => "this play id belongs to another device",
+        PlayRefusal::OtherTrack => "this play id was started with another track",
+        PlayRefusal::MixedPlays => "events of one play must name that play",
+    }
+}
+
+/// The start of a listen reported without one (Subsonic `scrobble` without `time`): the
+/// report comes at the end of the play, so the start is estimated one track length earlier.
+pub fn estimated_start(reported: UnixMs, duration: Option<DurationMs>) -> UnixMs {
+    let back = duration.map_or(0, |d| i64::try_from(d.0).unwrap_or(0));
+    UnixMs(reported.0.saturating_sub(back))
+}
+
+/// The current wall-clock time.
+pub fn now() -> UnixMs {
+    let ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
+    UnixMs(ms)
+}
+
+#[cfg(test)]
+mod tests;

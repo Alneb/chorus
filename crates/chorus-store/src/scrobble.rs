@@ -648,13 +648,20 @@ impl WriteTx {
     }
 
     /// Store a listen unless it is a duplicate of one already stored (`same_listen`). A new
-    /// listen is linked when the submitter named its recording, appended to the change log, and
-    /// queued for each enabled sink when its origin is forwarded.
-    pub async fn insert_listen(&mut self, l: &NewListen, play: Option<PlayId>) -> Result<ListenInsert> {
+    /// listen's key is linked when the submitter named its recording (method `library`) or the
+    /// caller `resolved` it; it is appended to the change log, and queued for each enabled sink
+    /// when its origin is forwarded. A resolved link also counts for duplicate detection.
+    pub async fn insert_listen(
+        &mut self,
+        l: &NewListen,
+        play: Option<PlayId>,
+        resolved: Option<&Link>,
+    ) -> Result<ListenInsert> {
         let key = l.text.key();
-        let recording = match l.recording {
-            Some(r) => Some(r),
-            None => self.linked(l.user, &key).await?,
+        let recording = match (l.recording, resolved) {
+            (Some(r), _) => Some(r),
+            (None, Some(link)) => Some(link.found.target),
+            (None, None) => self.linked(l.user, &key).await?,
         };
         if let Some(dup) = self.find_duplicate(l, &key, recording).await? {
             return Ok(ListenInsert::Duplicate(dup));
@@ -708,6 +715,8 @@ impl WriteTx {
             let link =
                 Link::new(r, LinkMethod::Library, why).map_err(|e| corrupt("listen_link", "why", e.to_string()))?;
             self.link_key(l.user, &key, &link).await?;
+        } else if let Some(link) = resolved {
+            self.link_key(l.user, &key, link).await?;
         }
         if l.origin.forwarded() {
             self.enqueue(id, l.user).await?;
@@ -727,33 +736,44 @@ impl WriteTx {
         Ok(r.map(Id::from_raw))
     }
 
-    /// An already stored listen that is the same play as `l`.
+    /// An already stored listen that is the same play as `l`: every listen of the user within
+    /// [`DEDUP_HORIZON_MS`], compared by `same_listen` (keys, title keys and links are compared in
+    /// Rust, so a listen without an album still meets its twin with one).
     async fn find_duplicate(
         &mut self,
         l: &NewListen,
         key: &MessyKey,
         recording: Option<RecordingId>,
     ) -> Result<Option<ListenId>> {
-        let (user, k, rec) = (l.user.raw(), key.as_str(), recording.map(Id::raw));
+        let user = l.user.raw();
         let (from, to) = (l.at.0.saturating_sub(DEDUP_HORIZON_MS), l.at.0.saturating_add(DEDUP_HORIZON_MS));
         let rows = sqlx::query!(
-            r#"SELECT l.id AS "id!: i64", l.listened_at, l.messy_key, l.origin, l.device_id, l.import_source, l.duration_ms,
-                      k.recording_id
+            r#"SELECT l.id AS "id!: i64", l.listened_at, l.messy_key, l.artist, l.title, l.origin, l.device_id,
+                      l.import_source, l.duration_ms, k.recording_id
                FROM listen l
                LEFT JOIN listen_link k ON k.user_id = l.user_id AND k.messy_key = l.messy_key
-               WHERE l.user_id = ?1 AND l.listened_at BETWEEN ?2 AND ?3 AND (l.messy_key = ?4 OR k.recording_id = ?5)"#,
+               WHERE l.user_id = ?1 AND l.listened_at BETWEEN ?2 AND ?3
+               ORDER BY abs(l.listened_at - ?4) LIMIT 1000"#,
             user,
             from,
             to,
-            k,
-            rec
+            l.at.0
         )
         .fetch_all(self.conn())
         .await?;
-        let new = ListenFacts { at: l.at, key, recording, origin: l.origin, duration: l.text.duration };
+        let title_key = l.text.title_key();
+        let new = ListenFacts {
+            at: l.at,
+            key,
+            title_key: &title_key,
+            recording,
+            origin: l.origin,
+            duration: l.text.duration,
+        };
         for r in rows {
             let other_key =
                 MessyKey::from_stored(&r.messy_key).ok_or_else(|| corrupt("listen", "messy_key", &r.messy_key))?;
+            let other_title = MessyKey::of(&r.artist, &r.title, None);
             let kind = OriginKind::parse(&r.origin).ok_or_else(|| corrupt("listen", "origin", &r.origin))?;
             let source = r.import_source.as_deref().and_then(ImportSource::parse);
             let origin = ListenOrigin::from_parts(kind, r.device_id.map(Id::from_raw), source)
@@ -761,6 +781,7 @@ impl WriteTx {
             let old = ListenFacts {
                 at: UnixMs(r.listened_at),
                 key: &other_key,
+                title_key: &other_title,
                 recording: r.recording_id.map(Id::from_raw),
                 origin,
                 duration: duration(r.duration_ms),
@@ -1009,7 +1030,7 @@ mod tests {
 
     async fn insert(w: &World, l: &NewListen) -> ListenInsert {
         let mut tx = w.store.write().await.unwrap();
-        let r = tx.insert_listen(l, None).await.unwrap();
+        let r = tx.insert_listen(l, None, None).await.unwrap();
         tx.commit().await.unwrap();
         r
     }
@@ -1021,11 +1042,11 @@ mod tests {
         for (i, src) in ImportSource::ALL.iter().enumerate() {
             let mut l = listen(&w, i64::try_from(i).unwrap() * 1_000_000, ListenOrigin::Imported { source: *src }, "x");
             l.text = ListenText::new("a", &format!("t{i}"), None).unwrap();
-            assert!(matches!(tx.insert_listen(&l, None).await.unwrap(), ListenInsert::Inserted(_)));
+            assert!(matches!(tx.insert_listen(&l, None, None).await.unwrap(), ListenInsert::Inserted(_)));
         }
         for o in [ListenOrigin::Played { device: w.phone }, ListenOrigin::External { client: w.pano }] {
             let l = listen(&w, 9_000_000_000 + i64::from(o.kind() == OriginKind::Played) * 10_000_000, o, "y");
-            tx.insert_listen(&l, None).await.unwrap();
+            tx.insert_listen(&l, None, None).await.unwrap();
         }
         assert_eq!(OriginKind::ALL.len(), 3);
         for m in LinkMethod::ALL {
