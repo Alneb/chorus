@@ -61,6 +61,8 @@ wire_enum_schema!(
     crate::listen::ImportSource,
     crate::listen::OriginKind,
     crate::link::LinkMethod,
+    crate::like::Feeling,
+    crate::outbox::Sink,
 );
 
 #[cfg(test)]

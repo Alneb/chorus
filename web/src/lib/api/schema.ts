@@ -258,6 +258,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/likes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The user's likes, newest first. */
+        get: operations["list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/likes/{recording}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Love or hate a library recording. */
+        put: operations["put"];
+        post?: never;
+        /** Clear the feeling about a library recording. */
+        delete: operations["delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/listens": {
         parameters: {
             query?: never;
@@ -270,6 +305,23 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/listens/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete one of the user's listens. */
+        delete: operations["delete_listen"];
         options?: never;
         head?: never;
         patch?: never;
@@ -753,6 +805,8 @@ export interface components {
         ErrorBody: {
             error: string;
         };
+        /** @enum {string} */
+        Feeling: "love" | "hate";
         /** @description The server moving playback between endpoints (see [`Command`]). */
         Handoff: {
             /** @enum {string} */
@@ -771,6 +825,36 @@ export interface components {
             /** @description Discover the IdP at `<issuer>/.well-known/openid-configuration`. */
             issuer: string;
             scopes: string;
+        };
+        /** @description One like as clients see it. */
+        LikeDto: {
+            /** @description What the like was made with (always there unless it came as a bare MBID). */
+            artist?: string | null;
+            feeling: components["schemas"]["Feeling"];
+            recording?: components["schemas"]["RecordingId"] | null;
+            recording_mbid?: string | null;
+            release?: string | null;
+            title?: string | null;
+            updated_at: components["schemas"]["UnixMs"];
+        };
+        LikeIn: {
+            feeling: components["schemas"]["Feeling"];
+        };
+        /** @description What setting a like did. */
+        LikeOut: {
+            before?: components["schemas"]["Feeling"] | null;
+            /** @description False when it was already so: nothing was synced or sent to the services. */
+            changed: boolean;
+            feeling?: components["schemas"]["Feeling"] | null;
+            recording: components["schemas"]["RecordingId"];
+        };
+        /** @description What deleting a listen did. */
+        ListenDeleted: {
+            /** @description Services asked to delete it too (in the background, retried like any delivery). */
+            deleting_at: components["schemas"]["Sink"][];
+            id: components["schemas"]["ListenId"];
+            /** @description Services that had it and can't delete it (Last.fm): the listen stays there. */
+            kept_at: components["schemas"]["Sink"][];
         };
         /** @description One listen as clients see it. */
         ListenDto: {
@@ -1074,6 +1158,8 @@ export interface components {
             artists: components["schemas"]["ArtistDto"][];
             tracks: components["schemas"]["TrackDto"][];
         };
+        /** @enum {string} */
+        Sink: "listenbrainz" | "lastfm";
         SyncPage: {
             changes: components["schemas"]["ChangeDto"][];
             /**
@@ -1197,8 +1283,13 @@ export type SchemaEndpointView = components['schemas']['EndpointView'];
 export type SchemaEntry = components['schemas']['Entry'];
 export type SchemaEntryId = components['schemas']['EntryId'];
 export type SchemaErrorBody = components['schemas']['ErrorBody'];
+export type SchemaFeeling = components['schemas']['Feeling'];
 export type SchemaHandoff = components['schemas']['Handoff'];
 export type SchemaIdpDeviceInfo = components['schemas']['IdpDeviceInfo'];
+export type SchemaLikeDto = components['schemas']['LikeDto'];
+export type SchemaLikeIn = components['schemas']['LikeIn'];
+export type SchemaLikeOut = components['schemas']['LikeOut'];
+export type SchemaListenDeleted = components['schemas']['ListenDeleted'];
 export type SchemaListenDto = components['schemas']['ListenDto'];
 export type SchemaListenId = components['schemas']['ListenId'];
 export type SchemaLoginMethod = components['schemas']['LoginMethod'];
@@ -1231,6 +1322,7 @@ export type SchemaRepeat = components['schemas']['Repeat'];
 export type SchemaRequestId = components['schemas']['RequestId'];
 export type SchemaScope = components['schemas']['Scope'];
 export type SchemaSearchResult = components['schemas']['SearchResult'];
+export type SchemaSink = components['schemas']['Sink'];
 export type SchemaSyncPage = components['schemas']['SyncPage'];
 export type SchemaSyncPush = components['schemas']['SyncPush'];
 export type SchemaTokenRequest = components['schemas']['TokenRequest'];
@@ -1848,6 +1940,114 @@ export interface operations {
             };
         };
     };
+    list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description At most this many (default 500, at most 10,000). */
+                limit: number | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LikeDto"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recording: components["schemas"]["RecordingId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LikeIn"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LikeOut"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recording: components["schemas"]["RecordingId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LikeOut"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listens: {
         parameters: {
             query?: never;
@@ -1871,6 +2071,43 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_listen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["ListenId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListenDeleted"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

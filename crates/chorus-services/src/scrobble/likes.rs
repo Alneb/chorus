@@ -9,6 +9,7 @@
 
 use chorus_domain::id::{ArtistId, ListenId, RecordingId, ReleaseId, TrackId, UserId};
 use chorus_domain::like::{Feeling, LikeTarget, after_unstar};
+use chorus_domain::listen::{ListenText, MessyKey};
 use chorus_store::{DeletedListen, LikeKey, Store};
 use tracing::info;
 
@@ -60,8 +61,32 @@ impl Scrobbles {
         target: LikeTarget,
         wish: Option<Feeling>,
     ) -> Result<LikeResult, ScrobbleError> {
+        self.change_like(user, target, |_| wish).await
+    }
+
+    /// "No longer loved" (Subsonic `unstar`, Last.fm `track.unlove`): clears a love, leaves a
+    /// hate (`after_unstar`), decided inside the write transaction.
+    pub async fn unlove(&self, user: UserId, target: LikeTarget) -> Result<LikeResult, ScrobbleError> {
+        self.change_like(user, target, after_unstar).await
+    }
+
+    /// Subsonic `star` (`on`) or `unstar` of a library track.
+    pub async fn star_track(&self, user: UserId, track: TrackId, on: bool) -> Result<LikeResult, ScrobbleError> {
+        let recording = self.store.recording_of_track(track).await?.ok_or(ScrobbleError::UnknownTrack(track.raw()))?;
+        let target = LikeTarget::Recording(recording);
+        if on { self.set_like(user, target, Some(Feeling::Love)).await } else { self.unlove(user, target).await }
+    }
+
+    /// Resolve the target, then set the feeling `decide` picks from the current one.
+    async fn change_like(
+        &self,
+        user: UserId,
+        target: LikeTarget,
+        decide: impl FnOnce(Option<Feeling>) -> Option<Feeling>,
+    ) -> Result<LikeResult, ScrobbleError> {
         let key = self.like_key(user, target).await?;
         let mut tx = self.store.write().await?;
+        let wish = decide(tx.feeling_of(user, &key).await?);
         let set = tx.set_like(user, &key, wish).await?;
         tx.commit().await?;
         if set.changed {
@@ -71,13 +96,13 @@ impl Scrobbles {
         Ok(LikeResult { recording: key.recording, before: set.before, after: wish, changed: set.changed })
     }
 
-    /// Subsonic `star` (`on`) or `unstar` of a library track. Unstar clears a love but leaves a
-    /// hate (`after_unstar`): a hate is not a star.
-    pub async fn star_track(&self, user: UserId, track: TrackId, on: bool) -> Result<LikeResult, ScrobbleError> {
-        let recording = self.store.recording_of_track(track).await?.ok_or(ScrobbleError::UnknownTrack(track.raw()))?;
-        let wish =
-            if on { Some(Feeling::Love) } else { after_unstar(self.store.feeling_about(user, recording).await?) };
-        self.set_like(user, LikeTarget::Recording(recording), wish).await
+    /// A text of `user`'s for a key (ListenBrainz clients name a track by the MSID chorus gave
+    /// them, which is its key): from a stored listen, or from what is playing now.
+    pub async fn text_for_key(&self, user: UserId, key: &MessyKey) -> Result<Option<ListenText>, ScrobbleError> {
+        if let Some(t) = self.store.text_of_key(user, key).await? {
+            return Ok(Some(t));
+        }
+        Ok(self.now_playing(user, super::now()).map(|np| np.text).filter(|t| t.key() == *key))
     }
 
     /// Subsonic `star`/`unstar` of an album. Not forwarded (neither service has album loves).

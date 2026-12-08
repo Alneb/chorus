@@ -251,3 +251,84 @@ async fn audioscrobbler_session_scrobble_and_now_playing() {
     let (s, b) = send(&f.app, form("method=user.getInfo&format=json")).await;
     assert_eq!((s, json_of(&b)["error"].clone()), (StatusCode::BAD_REQUEST, json!(3)));
 }
+
+#[tokio::test]
+async fn feedback_by_msid_and_mbid_is_a_like_and_reads_back() {
+    let f = fixture().await;
+    // Pano: playing_now with return_msid, then love by that MSID.
+    let np = json!({ "listen_type": "playing_now", "payload": [{ "track_metadata": { "artist_name": "Burial", "track_name": "Archangel" } }] });
+    let (_, b) = send(&f.app, submit("/1/submit-listens?return_msid=true", Some(&f.key), &np)).await;
+    let msid = json_of(&b)["recording_msid"].as_str().unwrap().to_owned();
+    let love = json!({ "recording_msid": msid, "score": 1 });
+    let (s, b) = send(&f.app, submit("/1/feedback/recording-feedback", Some(&f.key), &love)).await;
+    assert_eq!((s, json_of(&b)), (StatusCode::OK, json!({ "status": "ok" })));
+    let likes = f.scrobbles.store().likes(f.user, 10).await.unwrap();
+    assert_eq!((likes.len(), likes[0].title.as_deref()), (1, Some("Archangel")));
+    // Queued for ListenBrainz (the user's only enabled sink).
+    assert_eq!(f.scrobbles.store().jobs(f.user, Sink::ListenBrainz).await.unwrap().len(), 1);
+    // By MBID (not in the library): kept too; a hate as a string score (clients differ).
+    let hate = json!({ "recording_mbid": "9f24c0f7-a644-4074-8fbd-a1dba03de129", "score": "-1" });
+    assert_eq!(send(&f.app, submit("/1/feedback/recording-feedback", Some(&f.key), &hate)).await.0, StatusCode::OK);
+    let (s, b) = send(&f.app, get("/1/feedback/user/owner/get-feedback?score=-1", Some(&f.key))).await;
+    let v = json_of(&b);
+    assert_eq!(s, StatusCode::OK, "{b}");
+    assert_eq!((v["total_count"].clone(), v["feedback"][0]["score"].clone()), (json!(1), json!(-1)));
+    assert_eq!(v["feedback"][0]["recording_mbid"], "9f24c0f7-a644-4074-8fbd-a1dba03de129");
+    let (_, b) = send(&f.app, get("/1/feedback/user/owner/get-feedback", Some(&f.key))).await;
+    let v = json_of(&b);
+    assert_eq!(v["total_count"], 2);
+    assert!(v["feedback"].as_array().unwrap().iter().any(|x| x["recording_msid"] == json!(msid)), "{v}");
+    // Remove by score 0.
+    let clear = json!({ "recording_msid": msid, "score": 0 });
+    assert_eq!(send(&f.app, submit("/1/feedback/recording-feedback", Some(&f.key), &clear)).await.0, StatusCode::OK);
+    assert_eq!(f.scrobbles.store().likes(f.user, 10).await.unwrap().len(), 1);
+    // Refusals: bad score, unknown MSID, neither id, no token, someone else's feedback.
+    for body in [
+        json!({ "recording_msid": msid, "score": 2 }),
+        json!({ "recording_msid": "00000000-0000-0000-0000-000000000000", "score": 1 }),
+        json!({ "score": 1 }),
+    ] {
+        let (s, b) = send(&f.app, submit("/1/feedback/recording-feedback", Some(&f.key), &body)).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{body} → {b}");
+    }
+    assert_eq!(send(&f.app, submit("/1/feedback/recording-feedback", None, &love)).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(send(&f.app, get("/1/feedback/user/other/get-feedback", Some(&f.key))).await.0, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn delete_listen_removes_it_by_time_and_msid() {
+    let f = fixture().await;
+    assert_eq!(
+        send(&f.app, submit("/1/submit-listens", Some(&f.key), &single(TS, "Archangel"))).await.0,
+        StatusCode::OK
+    );
+    let (_, b) = send(&f.app, get("/1/user/owner/listens", Some(&f.key))).await;
+    let listen = json_of(&b)["payload"]["listens"][0].clone();
+    let del = json!({ "listened_at": listen["listened_at"], "recording_msid": listen["recording_msid"] });
+    let (s, b) = send(&f.app, submit("/1/delete-listen", Some(&f.key), &del)).await;
+    assert_eq!((s, json_of(&b)), (StatusCode::OK, json!({ "status": "ok" })));
+    assert_eq!(f.scrobbles.store().recent_listens(f.user, ListenRange::Latest, 10).await.unwrap().len(), 0);
+    // Again: ok (nothing to do), like ListenBrainz. It was never sent to LB, so no job.
+    assert_eq!(send(&f.app, submit("/1/delete-listen", Some(&f.key), &del)).await.0, StatusCode::OK);
+    assert_eq!(f.scrobbles.store().jobs(f.user, Sink::ListenBrainz).await.unwrap().len(), 0);
+    let bad = json!({ "listened_at": TS });
+    assert_eq!(send(&f.app, submit("/1/delete-listen", Some(&f.key), &bad)).await.0, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn audioscrobbler_love_and_unlove() {
+    let f = fixture().await;
+    let sk = f.key.clone();
+    let (s, b) = send(&f.app, form(&format!("method=track.love&sk={sk}&artist=Burial&track=Archangel"))).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(b.contains(r#"<lfm status="ok"></lfm>"#), "{b}");
+    assert_eq!(f.scrobbles.store().likes(f.user, 10).await.unwrap().len(), 1);
+    let (s, b) =
+        send(&f.app, form(&format!("method=track.unlove&sk={sk}&artist=Burial&track=Archangel&format=json"))).await;
+    assert_eq!((s, json_of(&b)), (StatusCode::OK, json!({})));
+    assert_eq!(f.scrobbles.store().likes(f.user, 10).await.unwrap().len(), 0);
+    let (s, _) = send(&f.app, form(&format!("method=track.love&sk={sk}&artist=Burial"))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "a track is required");
+    let (s, _) = send(&f.app, form("method=track.love&sk=nope&artist=a&track=b")).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+}

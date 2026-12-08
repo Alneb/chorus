@@ -25,6 +25,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use chorus_domain::entity::{Artist, Recording, Release};
 use chorus_domain::id::{Isrc, Mbid};
+use chorus_domain::like::{Feeling, LikeTarget};
 use chorus_domain::listen::{ListenOrigin, ListenText, MessyKey, NewListen};
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_services::scrobble::{NowPlaying, now};
@@ -57,6 +58,9 @@ pub(crate) fn router() -> Router<Arc<LbState>> {
         .route("/1/validate-token/", get(validate))
         .route("/1/user/{user}/playing-now", get(playing_now))
         .route("/1/user/{user}/listens", get(listens))
+        .route("/1/feedback/recording-feedback", post(feedback))
+        .route("/1/feedback/user/{user}/get-feedback", get(get_feedback))
+        .route("/1/delete-listen", post(delete_listen))
         .layer(DefaultBodyLimit::max(MAX_PAYLOAD_SIZE + 4096))
 }
 
@@ -285,6 +289,11 @@ fn msid(key: &MessyKey) -> String {
     format!("{}-{}-{}-{}-{}", &h[..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32])
 }
 
+/// The key an MSID chorus handed out stands for (the inverse of [`msid`]).
+fn key_of_msid(msid: &str) -> Option<MessyKey> {
+    MessyKey::from_stored(&msid.trim().replace('-', "").to_ascii_lowercase())
+}
+
 #[derive(Debug, Deserialize)]
 struct ValidateQuery {
     token: Option<String>,
@@ -450,4 +459,130 @@ mod tests {
         assert_eq!(t.client.as_deref(), Some("Web Scrobbler 3.9"));
         assert_eq!(t.release_artist.as_deref(), Some("Burial"));
     }
+}
+
+// ───────────────────────────── feedback and deletes ─────────────────────────────
+
+#[derive(Debug, Deserialize)]
+struct FeedbackBody {
+    recording_mbid: Option<String>,
+    recording_msid: Option<String>,
+    score: Option<Value>,
+}
+
+fn internal_from(e: &chorus_services::scrobble::ScrobbleError) -> LbError {
+    warn!(error = %e, "ListenBrainz feedback/delete failed");
+    LbError::internal()
+}
+
+/// `POST /1/feedback/recording-feedback`: `score` 1 love, -1 hate, 0 remove, for a
+/// `recording_mbid` or a `recording_msid` (one chorus gave out: a listen's or `playing_now`'s
+/// key). Stored as a like and mirrored to the user's ListenBrainz and Last.fm.
+async fn feedback(State(state): State<Arc<LbState>>, headers: HeaderMap, body: Bytes) -> Result<Response, LbError> {
+    let device = authorised(&state, &headers).await?;
+    let b: FeedbackBody =
+        serde_json::from_slice(&body).map_err(|_| LbError::bad("Invalid JSON document submitted."))?;
+    let score = b.score.as_ref().and_then(integer).ok_or_else(|| LbError::bad("JSON document requires a score."))?;
+    let wish = Feeling::from_lb_score(score).map_err(|e| LbError::bad(e.to_string()))?;
+    let user = device.user.id;
+    let target = if let Some(m) = b.recording_mbid.as_deref().filter(|m| !m.trim().is_empty()) {
+        LikeTarget::Mbid(Mbid::parse(m.trim()).map_err(|_| LbError::bad("recording_mbid is not a valid UUID."))?)
+    } else if let Some(m) = b.recording_msid.as_deref() {
+        let key = key_of_msid(m).ok_or_else(|| LbError::bad("recording_msid is not a valid UUID."))?;
+        let text = state.scrobbles.text_for_key(user, &key).await.map_err(|e| internal_from(&e))?;
+        LikeTarget::Text(Box::new(text.ok_or_else(|| {
+            LbError::bad("chorus knows no listen with this recording_msid; send the recording_mbid instead.")
+        })?))
+    } else {
+        return Err(LbError::bad("JSON document must contain either recording_msid or recording_mbid."));
+    };
+    state.scrobbles.set_like(user, target, wish).await.map_err(|e| internal_from(&e))?;
+    Ok(axum::Json(json!({ "status": "ok" })).into_response())
+}
+
+#[derive(Debug, Deserialize)]
+struct GetFeedbackQuery {
+    score: Option<String>,
+    count: Option<String>,
+    offset: Option<String>,
+}
+
+/// `GET /1/feedback/user/{user}/get-feedback`: the user's likes, newest first (LB's shape;
+/// a key of that user only, like the listens).
+async fn get_feedback(
+    State(state): State<Arc<LbState>>,
+    Path(user): Path<String>,
+    Query(q): Query<GetFeedbackQuery>,
+    headers: HeaderMap,
+) -> Result<Response, LbError> {
+    let d = own_user(&state, &headers, &user).await?;
+    let num = |v: &Option<String>, name: &str| -> Result<Option<i64>, LbError> {
+        v.as_deref()
+            .map(|s| s.trim().parse::<i64>().map_err(|_| LbError::bad(format!("{name} must be an integer"))))
+            .transpose()
+    };
+    let only = num(&q.score, "score")?
+        .map(|s| Feeling::from_lb_score(s).map_err(|e| LbError::bad(e.to_string())))
+        .transpose()?
+        .flatten();
+    let count =
+        usize::try_from(num(&q.count, "count")?.unwrap_or(i64::from(DEFAULT_COUNT)).clamp(0, i64::from(MAX_COUNT)))
+            .unwrap_or(0);
+    let offset = usize::try_from(num(&q.offset, "offset")?.unwrap_or(0).max(0)).unwrap_or(0);
+    let likes = state.scrobbles.store().likes(d.user.id, 100_000).await.map_err(|e| {
+        warn!(error = %e, "reading likes failed");
+        LbError::internal()
+    })?;
+    let matching: Vec<_> = likes.into_iter().filter(|l| only.is_none_or(|f| l.feeling == f)).collect();
+    let page: Vec<Value> = matching
+        .iter()
+        .skip(offset)
+        .take(count)
+        .map(|l| {
+            let key =
+                l.artist.as_deref().zip(l.title.as_deref()).map(|(a, t)| MessyKey::of(a, t, l.release.as_deref()));
+            json!({
+                "created": to_secs(l.updated_at),
+                "recording_mbid": l.recording_mbid.map(|m| m.to_string()),
+                "recording_msid": key.as_ref().map(msid),
+                "score": Feeling::lb_score(Some(l.feeling)),
+                "user_id": d.user.name,
+            })
+        })
+        .collect();
+    Ok(axum::Json(json!({ "feedback": page, "count": page.len(), "offset": offset, "total_count": matching.len() }))
+        .into_response())
+}
+
+#[derive(Debug, Deserialize)]
+struct DeleteBody {
+    listened_at: Option<Value>,
+    recording_msid: Option<String>,
+}
+
+/// `POST /1/delete-listen`: `listened_at` (seconds) and `recording_msid` (the key chorus gave
+/// out). Deleted here at once; ListenBrainz is asked too if it had the listen. Answers ok when
+/// there is no such listen (LB doesn't check either), so a retried delete is harmless.
+async fn delete_listen(
+    State(state): State<Arc<LbState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Response, LbError> {
+    let device = authorised(&state, &headers).await?;
+    let b: DeleteBody = serde_json::from_slice(&body).map_err(|_| LbError::bad("Invalid JSON document submitted."))?;
+    let at = b.listened_at.as_ref().and_then(integer).ok_or_else(|| LbError::bad("listened_at is required."))?;
+    let key = b
+        .recording_msid
+        .as_deref()
+        .and_then(key_of_msid)
+        .ok_or_else(|| LbError::bad("recording_msid is required and must be a UUID."))?;
+    let user = device.user.id;
+    let found = state.scrobbles.store().listen_at_second(user, at, &key).await.map_err(|e| {
+        warn!(error = %e, "finding the listen to delete failed");
+        LbError::internal()
+    })?;
+    if let Some(id) = found {
+        state.scrobbles.delete_listen(user, id).await.map_err(|e| internal_from(&e))?;
+    }
+    Ok(axum::Json(json!({ "status": "ok" })).into_response())
 }

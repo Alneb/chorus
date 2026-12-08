@@ -451,6 +451,55 @@ impl Store {
             .collect()
     }
 
+    /// One stored text of `user`'s listens with this key (a ListenBrainz MSID names a key).
+    pub async fn text_of_key(&self, user: UserId, key: &MessyKey) -> Result<Option<ListenText>> {
+        let (u, k) = (user.raw(), key.as_str());
+        let r = sqlx::query!(
+            r#"SELECT artist, title, release, release_artist, track_number, duration_ms, recording_mbid, release_mbid,
+                      artist_mbids, isrc, client
+               FROM listen WHERE user_id = ? AND messy_key = ? ORDER BY id DESC LIMIT 1"#,
+            u,
+            k
+        )
+        .fetch_optional(self.reader())
+        .await?;
+        r.map(|r| {
+            RawText {
+                artist: r.artist,
+                title: r.title,
+                release: r.release,
+                release_artist: r.release_artist,
+                track_number: r.track_number,
+                duration_ms: r.duration_ms,
+                recording_mbid: r.recording_mbid,
+                release_mbid: r.release_mbid,
+                artist_mbids: r.artist_mbids,
+                isrc: r.isrc,
+                client: r.client,
+            }
+            .into_text("listen")
+        })
+        .transpose()
+    }
+
+    /// `user`'s listen with this key that started within the second `at_s` (ListenBrainz names a
+    /// listen by `listened_at` in seconds and its MSID).
+    pub async fn listen_at_second(&self, user: UserId, at_s: i64, key: &MessyKey) -> Result<Option<ListenId>> {
+        let (u, k) = (user.raw(), key.as_str());
+        let (from, to) = (at_s.saturating_mul(1000), at_s.saturating_mul(1000).saturating_add(999));
+        let id = sqlx::query_scalar!(
+            r#"SELECT id AS "id!: i64" FROM listen WHERE user_id = ? AND messy_key = ? AND listened_at BETWEEN ? AND ?
+               ORDER BY id LIMIT 1"#,
+            u,
+            k,
+            from,
+            to
+        )
+        .fetch_optional(self.reader())
+        .await?;
+        Ok(id.map(Id::from_raw))
+    }
+
     /// The library recording with this MBID.
     pub async fn recording_by_mbid(&self, mbid: Mbid<Recording>) -> Result<Option<RecordingId>> {
         let s = mbid.to_string();

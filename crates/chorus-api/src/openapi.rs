@@ -39,7 +39,8 @@ use crate::sync::Push;
         (name = "media", description = "Signed stream and cover URLs (no headers needed)"),
         (name = "connect", description = "The shared play queue (Chorus Connect)"),
         (name = "sync", description = "Change cursors and the event socket"),
-        (name = "scrobbles", description = "Raw play events from chorus clients, and the listens they count"),
+        (name = "scrobbles", description = "Raw play events from chorus clients, the listens they count, and deleting listens"),
+        (name = "likes", description = "Love or hate recordings; mirrored to ListenBrainz and Last.fm"),
     )
 )]
 #[derive(Debug)]

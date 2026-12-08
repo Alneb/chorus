@@ -24,6 +24,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::any;
 use chorus_domain::entity::Recording;
 use chorus_domain::id::Mbid;
+use chorus_domain::like::{Feeling, LikeTarget};
 use chorus_domain::listen::{ListenOrigin, ListenText, NewListen};
 use chorus_domain::time::DurationMs;
 use chorus_services::scrobble::{NowPlaying, now};
@@ -102,6 +103,8 @@ async fn handle(State(state): State<Arc<LbState>>, RawQuery(query): RawQuery, bo
         Some("auth.getmobilesession") => mobile_session(&state, &p).await,
         Some("track.scrobble") => scrobble(&state, &p).await,
         Some("track.updatenowplaying") => update_now_playing(&state, &p).await,
+        Some("track.love") => love(&state, &p, true).await,
+        Some("track.unlove") => love(&state, &p, false).await,
         _ => Err(Fault::InvalidMethod),
     };
     match result {
@@ -113,9 +116,18 @@ async fn handle(State(state): State<Arc<LbState>>, RawQuery(query): RawQuery, bo
 /// An answer, kept as data so it renders as XML or JSON from one description.
 #[derive(Debug)]
 enum Answer {
-    Session { name: String, key: String },
-    Scrobbles { items: Vec<Item>, accepted: usize, ignored: usize },
+    Session {
+        name: String,
+        key: String,
+    },
+    Scrobbles {
+        items: Vec<Item>,
+        accepted: usize,
+        ignored: usize,
+    },
     NowPlaying(Item),
+    /// `<lfm status="ok"/>` / `{}` (track.love, track.unlove).
+    Empty,
 }
 
 /// One track in an answer, with its ignored code (0 = accepted).
@@ -195,6 +207,7 @@ impl Answer {
                 json!({ "scrobbles": { "scrobble": list, "@attr": { "accepted": accepted, "ignored": ignored } } })
             }
             Self::NowPlaying(item) => json!({ "nowplaying": item.json() }),
+            Self::Empty => json!({}),
         }
     }
 
@@ -223,6 +236,7 @@ impl Answer {
                 item.xml(&mut out);
                 out.push_str("</nowplaying>");
             }
+            Self::Empty => {}
         }
         out.push_str("</lfm>");
         out
@@ -368,6 +382,27 @@ async fn update_now_playing(state: &LbState, p: &Params) -> Result<Answer, Fault
         }
         Err(code) => Ok(Answer::NowPlaying(echo(p, 0, None, code))),
     }
+}
+
+/// `track.love` / `track.unlove` (`artist`, `track`): a like of that text, linked to the
+/// library when chorus has the track, and mirrored to the user's Last.fm and ListenBrainz.
+/// Unlove clears a love but leaves a hate set through ListenBrainz.
+async fn love(state: &LbState, p: &Params, on: bool) -> Result<Answer, Fault> {
+    let d = session(state, p).await?;
+    let artist = p.get("artist").unwrap_or("");
+    let track = p.get("track").unwrap_or("");
+    let text = ListenText::new(artist, track, None).map_err(|_| Fault::InvalidParameters)?;
+    let target = LikeTarget::Text(Box::new(text));
+    let done = if on {
+        state.scrobbles.set_like(d.user.id, target, Some(Feeling::Love)).await
+    } else {
+        state.scrobbles.unlove(d.user.id, target).await
+    };
+    done.map_err(|e| {
+        warn!(error = %e, "storing a love failed");
+        Fault::OperationFailed
+    })?;
+    Ok(Answer::Empty)
 }
 
 #[cfg(test)]

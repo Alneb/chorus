@@ -264,6 +264,11 @@ impl WriteTx {
         row.map(|(id, f)| Ok(Existing { id, feeling: feeling(&f)? })).transpose()
     }
 
+    /// How `user` feels about `key` now (inside the transaction, so a decision based on it holds).
+    pub async fn feeling_of(&mut self, user: UserId, key: &LikeKey) -> Result<Option<Feeling>> {
+        Ok(self.find_like(user, key).await?.map(|e| e.feeling))
+    }
+
     /// Set how `user` feels about `key` (`None` clears it). A change is logged (for a library
     /// recording) and queued as feedback for every sink the user forwards to; an unlinked like
     /// with the same text is folded into a recording like. A `key` naming nothing is refused as

@@ -878,6 +878,188 @@
         ]
       }
     },
+    "/api/likes": {
+      "get": {
+        "tags": [
+          "likes"
+        ],
+        "summary": "The user's likes, newest first.",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "path",
+            "description": "At most this many (default 500, at most 10,000).",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LikeDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/likes/{recording}": {
+      "put": {
+        "tags": [
+          "likes"
+        ],
+        "summary": "Love or hate a library recording.",
+        "operationId": "put",
+        "parameters": [
+          {
+            "name": "recording",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RecordingId"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LikeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LikeOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "likes"
+        ],
+        "summary": "Clear the feeling about a library recording.",
+        "operationId": "delete",
+        "parameters": [
+          {
+            "name": "recording",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RecordingId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LikeOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/listens": {
       "get": {
         "tags": [
@@ -928,6 +1110,64 @@
             }
           },
           "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "scrobble"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/listens/{id}": {
+      "delete": {
+        "tags": [
+          "scrobbles"
+        ],
+        "summary": "Delete one of the user's listens.",
+        "operationId": "delete_listen",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ListenId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListenDeleted"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
             "content": {
               "application/json": {
                 "schema": {
@@ -2630,6 +2870,13 @@
           }
         }
       },
+      "Feeling": {
+        "type": "string",
+        "enum": [
+          "love",
+          "hate"
+        ]
+      },
       "Handoff": {
         "oneOf": [
           {
@@ -2694,6 +2941,135 @@
           },
           "scopes": {
             "type": "string"
+          }
+        }
+      },
+      "LikeDto": {
+        "type": "object",
+        "description": "One like as clients see it.",
+        "required": [
+          "feeling",
+          "updated_at"
+        ],
+        "properties": {
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the like was made with (always there unless it came as a bare MBID)."
+          },
+          "feeling": {
+            "$ref": "#/components/schemas/Feeling"
+          },
+          "recording": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RecordingId",
+                "description": "The library recording, when chorus has the track."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recording_mbid": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "release": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "$ref": "#/components/schemas/UnixMs"
+          }
+        }
+      },
+      "LikeIn": {
+        "type": "object",
+        "required": [
+          "feeling"
+        ],
+        "properties": {
+          "feeling": {
+            "$ref": "#/components/schemas/Feeling"
+          }
+        }
+      },
+      "LikeOut": {
+        "type": "object",
+        "description": "What setting a like did.",
+        "required": [
+          "recording",
+          "changed"
+        ],
+        "properties": {
+          "before": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Feeling"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "changed": {
+            "type": "boolean",
+            "description": "False when it was already so: nothing was synced or sent to the services."
+          },
+          "feeling": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Feeling",
+                "description": "The feeling now (`null`: none)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recording": {
+            "$ref": "#/components/schemas/RecordingId"
+          }
+        }
+      },
+      "ListenDeleted": {
+        "type": "object",
+        "description": "What deleting a listen did.",
+        "required": [
+          "id",
+          "deleting_at",
+          "kept_at"
+        ],
+        "properties": {
+          "deleting_at": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Sink"
+            },
+            "description": "Services asked to delete it too (in the background, retried like any delivery)."
+          },
+          "id": {
+            "$ref": "#/components/schemas/ListenId"
+          },
+          "kept_at": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Sink"
+            },
+            "description": "Services that had it and can't delete it (Last.fm): the listen stays there."
           }
         }
       },
@@ -3720,6 +4096,13 @@
           }
         }
       },
+      "Sink": {
+        "type": "string",
+        "enum": [
+          "listenbrainz",
+          "lastfm"
+        ]
+      },
       "SyncPage": {
         "type": "object",
         "required": [
@@ -4008,7 +4391,11 @@
     },
     {
       "name": "scrobbles",
-      "description": "Raw play events from chorus clients, and the listens they count"
+      "description": "Raw play events from chorus clients, the listens they count, and deleting listens"
+    },
+    {
+      "name": "likes",
+      "description": "Love or hate recordings; mirrored to ListenBrainz and Last.fm"
     }
   ]
 }
