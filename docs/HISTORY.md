@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 23:06:59 CET
+Last regenerated: 2026-12-08 23:15:38 CET
 
 ## Summary
 
-- Commits: 110
+- Commits: 112
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-08 23:06:59 CET
 ## Graph
 
 ```
-* a548c7d 2026-12-08 alneb  (HEAD -> main) scrobbles: likes (love/hate per recording, migration 0004), Subsonic star/unstar/getStarred2 and starred fields, likes and listen deletes mirrored through the outbox as typed jobs (LB feedback, Last.fm love/unlove, LB delete-listen)
+* ea60f3a 2026-12-08 alneb  (HEAD -> main) scrobbles: likes and deletes ingress: LB recording-feedback, get-feedback and delete-listen; Last.fm track.love/unlove; native /api/likes and DELETE /api/listens/{id} (OpenAPI blessed, TS regenerated)
+* 182e55d 2026-12-08 alneb  docs: update HISTORY.md
+* a548c7d 2026-12-08 alneb  scrobbles: likes (love/hate per recording, migration 0004), Subsonic star/unstar/getStarred2 and starred fields, likes and listen deletes mirrored through the outbox as typed jobs (LB feedback, Last.fm love/unlove, LB delete-listen)
 * 71ba122 2026-12-08 alneb  docs: update HISTORY.md
 * 0e69ad9 2026-12-08 alneb  docs: session 004 (wiring done, likes/deletes agent)
 * 4082d2e 2026-12-08 alneb  docs: update HISTORY.md
@@ -128,6 +130,36 @@ Last regenerated: 2026-12-08 23:06:59 CET
 ```
 
 ## Commits with stats
+
+### ea60f3a — scrobbles: likes and deletes ingress: LB recording-feedback, get-feedback and delete-listen; Last.fm track.love/unlove; native /api/likes and DELETE /api/listens/{id} (OpenAPI blessed, TS regenerated)
+
+- Author: alneb
+- Date: 2026-12-08
+
+ ...e67c19a0abc7abcf7b1a106b2dcc4ffa9942484a55.json | 146 ++++++++
+ ...769f6994575e3fe0735903afb832a52b4e770f98f9.json |  26 ++
+ crates/chorus-api/src/lib.rs                       |   4 +
+ crates/chorus-api/src/likes.rs                     | 166 +++++++++
+ crates/chorus-api/src/openapi.rs                   |   3 +-
+ crates/chorus-domain/src/openapi.rs                |   2 +
+ crates/chorus-lb/src/audioscrobbler.rs             |  39 ++-
+ crates/chorus-lb/src/listenbrainz.rs               | 135 +++++++
+ crates/chorus-lb/tests/http.rs                     |  81 +++++
+ crates/chorus-services/src/scrobble/likes.rs       |  39 ++-
+ crates/chorus-store/src/like.rs                    |   5 +
+ crates/chorus-store/src/scrobble.rs                |  49 +++
+ docs/api/openapi.json                              | 389 ++++++++++++++++++++-
+ docs/memory/sessions/session-004-2026-12-08.md     |   1 +
+ web/src/lib/api/schema.ts                          | 237 +++++++++++++
+ 15 files changed, 1311 insertions(+), 11 deletions(-)
+
+### 182e55d — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 86 +++++++++++++++++++++++++++++++++++++++++++++++++++++++--
+ 1 file changed, 83 insertions(+), 3 deletions(-)
 
 ### a548c7d — scrobbles: likes (love/hate per recording, migration 0004), Subsonic star/unstar/getStarred2 and starred fields, likes and listen deletes mirrored through the outbox as typed jobs (LB feedback, Last.fm love/unlove, LB delete-listen)
 
