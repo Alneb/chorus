@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT duration_ms FROM recording WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "duration_ms",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "duration_ms"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "f1bf4898f9f5f5a9eb8fb0943824f4aeb6d1b88b64417a59b71f054e53588f86"
+}

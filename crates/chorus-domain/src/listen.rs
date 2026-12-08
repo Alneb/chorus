@@ -192,6 +192,29 @@ pub fn counts_as_listen(heard: HeardMs, track: Option<DurationMs>) -> bool {
     }
 }
 
+/// The verdict on an imported row that says how long it was played but not whether it counted
+/// (Spotify's `ms_played`, docs/design/SINKS-IMPORTS.md §Spotify).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImportedPlay {
+    Listen,
+    NotAListen,
+    /// Under 4 minutes of a track whose length isn't known: it may or may not have counted.
+    /// Not stored; importing again after the library knows the track decides it.
+    Undecided,
+}
+
+/// The listen rule for an imported play. The service measured `played` itself, so it is taken
+/// as heard time; `track` is the length of the library recording the row links to, if any.
+pub fn judge_imported(played: DurationMs, track: Option<DurationMs>) -> ImportedPlay {
+    let heard = HeardMs(played.0);
+    match track {
+        Some(_) if counts_as_listen(heard, track) => ImportedPlay::Listen,
+        Some(_) => ImportedPlay::NotAListen,
+        None if heard.0 >= ALWAYS_COUNTS => ImportedPlay::Listen,
+        None => ImportedPlay::Undecided,
+    }
+}
+
 /// How many listens a play is worth: the rule above, then Maloja's split for plays longer than
 /// the track (a track looped by seeking back): every *whole* track length heard is one listen,
 /// and a remainder that passes the rule on its own is one more. With an unknown length there is
@@ -512,6 +535,16 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+
+    #[test]
+    fn imported_plays_count_by_the_same_rule_or_wait_for_a_length() {
+        let min = |m: u64| DurationMs(m * 60_000);
+        assert_eq!(judge_imported(min(4), None), ImportedPlay::Listen);
+        assert_eq!(judge_imported(min(3), None), ImportedPlay::Undecided);
+        assert_eq!(judge_imported(min(3), Some(min(4))), ImportedPlay::Listen, "3 of 4 minutes, ended with next");
+        assert_eq!(judge_imported(DurationMs(20_000), Some(min(4))), ImportedPlay::NotAListen);
+        assert_eq!(judge_imported(DurationMs(29_000), Some(DurationMs(29_000))), ImportedPlay::NotAListen);
+    }
     use crate::id::Id;
 
     fn at(ms: u64) -> Position {

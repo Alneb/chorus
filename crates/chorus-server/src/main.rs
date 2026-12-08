@@ -5,11 +5,14 @@
 //! * `chorusd serve` answers OpenSubsonic on `/rest`, authenticating **devices** (chorus-auth),
 //!   optionally scanning first;
 //! * `chorusd user add`, `chorusd device add|list|revoke|password` manage accounts and devices
-//!   from the server's shell (the "Devices & keys" page comes with the web UI).
+//!   from the server's shell (the "Devices & keys" page comes with the web UI);
+//! * `chorusd sink …` connects users' ListenBrainz/Last.fm accounts, which `serve` forwards
+//!   listens to; `chorusd import …` reads a listening history (docs/design/SCROBBLES.md).
 
 use std::path::PathBuf;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::Context;
 use chorus_api::ApiState;
@@ -21,9 +24,12 @@ use chorus_auth::password::hash_password;
 use chorus_auth::{Authenticator, ServerKey, app_password, register_device};
 use chorus_domain::device::DeviceKind;
 use chorus_domain::id::Id;
+use chorus_domain::listen::ImportSource;
 use chorus_domain::path::LibRoot;
 use chorus_domain::secret::Secret;
-use chorus_services::scanner::Scanner;
+use chorus_server::sink_cmd::SinkCmd;
+use chorus_server::sinks::{self, SinkArgs};
+use chorus_server::{import, read_secret, scan_and_relink};
 use chorus_services::transcode::Transcoder;
 use chorus_store::{Store, StoreOptions};
 use chorus_subsonic::SubsonicState;
@@ -41,6 +47,8 @@ struct Cli {
     /// database). Every app password and signed URL derives from it: back it up with the database.
     #[arg(long, env = "CHORUS_SERVER_KEY")]
     server_key: Option<PathBuf>,
+    #[command(flatten)]
+    sinks: SinkArgs,
     #[command(subcommand)]
     cmd: Cmd,
 }
@@ -67,6 +75,22 @@ enum Cmd {
     Device {
         #[command(subcommand)]
         cmd: DeviceCmd,
+    },
+    /// Users' ListenBrainz and Last.fm accounts, where listens are forwarded.
+    Sink {
+        #[command(subcommand)]
+        cmd: SinkCmd,
+    },
+    /// Import a listening history (never forwarded to ListenBrainz/Last.fm). Safe to run again:
+    /// listens already stored are recognised and skipped.
+    Import {
+        /// listenbrainz | lastfm | maloja | spotify
+        #[arg(value_parser = parse_import_source)]
+        format: ImportSource,
+        user: String,
+        /// Export files (a Spotify download folder is read whole).
+        #[arg(required = true)]
+        paths: Vec<PathBuf>,
     },
 }
 
@@ -110,6 +134,10 @@ struct ServeArgs {
     /// --trusted-proxy addresses count too (docs/design/AUTH.md §"Client address").
     #[arg(long = "forwarded-for-from", env = "CHORUS_FORWARDED_FOR_FROM", value_delimiter = ',')]
     forwarded_for_from: Vec<std::net::IpAddr>,
+    /// Seconds between outbox passes (listens due for ListenBrainz/Last.fm); a new listen also
+    /// starts a pass at once.
+    #[arg(long, env = "CHORUS_OUTBOX_INTERVAL_SECS", default_value_t = 30)]
+    outbox_interval_secs: u64,
 }
 
 /// OpenID Connect login (`--auth-mode oidc` and `oidc-gated`).
@@ -164,6 +192,7 @@ async fn serve(
     store: &Store,
     db: &std::path::Path,
     server_key: Option<&std::path::Path>,
+    sink_config: sinks::SinkConfig,
     args: ServeArgs,
 ) -> anyhow::Result<()> {
     let ServeArgs {
@@ -179,6 +208,7 @@ async fn serve(
         trusted_proxies,
         proxy_admin_group,
         forwarded_for_from,
+        outbox_interval_secs,
     } = args;
     chorus_api::mode::validate(auth_mode, oidc.oidc_issuer.is_some(), &trusted_proxies).map_err(anyhow::Error::msg)?;
     // Plain cookies are for development on this machine only: refused anywhere else.
@@ -201,7 +231,7 @@ async fn serve(
     }
     let root = LibRoot::new(root).context("the library root must be an absolute path")?;
     if scan {
-        Scanner::new(store.clone(), root.clone()).scan().await?;
+        scan_and_relink(store, root.clone()).await?;
     }
     let warm_ms = store.warm().await?;
     tracing::info!(warm_ms, "store warmed up");
@@ -224,21 +254,7 @@ async fn serve(
         scrobbles: scrobbles.clone(),
     });
     let public_url = oidc.public_url.clone();
-    // The IdP device flow exists in the OIDC modes only; pairing works in every mode.
-    let (deployment, idp_device) = match auth_mode {
-        AuthMode::Local => (Deployment::local(), None),
-        AuthMode::Oidc => {
-            let (o, d) = oidc.discover().await?;
-            (Deployment::Oidc(o), Some(d))
-        }
-        AuthMode::OidcGated => {
-            let (o, d) = oidc.discover().await?;
-            (Deployment::OidcGated(o), Some(d))
-        }
-        AuthMode::ProxyHeader => {
-            (Deployment::ProxyHeader(ProxyTrust { trusted_proxies, admin_group: proxy_admin_group }), None)
-        }
-    };
+    let (deployment, idp_device) = deployment(auth_mode, oidc, trusted_proxies, proxy_admin_group).await?;
     tracing::info!(mode = %auth_mode, logins = ?auth_mode.login_methods(), "auth mode");
     let api = Arc::new(ApiState {
         store: store.clone(),
@@ -256,6 +272,10 @@ async fn serve(
         scrobbles: scrobbles.clone(),
         forwarded_for,
     });
+    // Forwarding to each user's ListenBrainz/Last.fm accounts, stopped with the server.
+    let sealer = chorus_auth::seal::Sealer::for_sinks(&ServerKey::load_or_create(&key_file)?);
+    let forwarding =
+        sinks::Forwarding::start(&scrobbles, sealer, sink_config, Duration::from_secs(outbox_interval_secs.max(1)));
     let lb = Arc::new(chorus_lb::LbState { scrobbles });
     // The span records the method and *path* only: Subsonic puts credentials in the query
     // string (p=, t=, s=, apiKey=), so the URI must never reach a log, at any level.
@@ -270,8 +290,41 @@ async fn serve(
     );
     // Connect info gives handlers the TCP peer (the gate trusts only its proxy's address).
     let svc = app.into_make_service_with_connect_info::<std::net::SocketAddr>();
-    axum::serve(listener, svc).with_graceful_shutdown(shutdown()).await?;
+    let served = axum::serve(listener, svc).with_graceful_shutdown(shutdown()).await;
+    // Whatever ended the server, stop forwarding too.
+    forwarding.stop().await;
+    served?;
     Ok(())
+}
+
+/// `chorusd import`'s format, by its wire name.
+fn parse_import_source(s: &str) -> Result<ImportSource, String> {
+    ImportSource::parse(s).ok_or_else(|| {
+        let all: Vec<_> = ImportSource::ALL.iter().map(|m| m.as_str()).collect();
+        format!("unknown format `{s}`; use one of {}", all.join(", "))
+    })
+}
+
+/// The deployment for `mode`. The IdP device flow exists in the OIDC modes only; pairing works
+/// in every mode.
+async fn deployment(
+    mode: AuthMode,
+    oidc: OidcArgs,
+    trusted_proxies: Vec<std::net::IpAddr>,
+    admin_group: Option<String>,
+) -> anyhow::Result<(Deployment, Option<IdpDevice>)> {
+    Ok(match mode {
+        AuthMode::Local => (Deployment::local(), None),
+        AuthMode::Oidc => {
+            let (o, d) = oidc.discover().await?;
+            (Deployment::Oidc(o), Some(d))
+        }
+        AuthMode::OidcGated => {
+            let (o, d) = oidc.discover().await?;
+            (Deployment::OidcGated(o), Some(d))
+        }
+        AuthMode::ProxyHeader => (Deployment::ProxyHeader(ProxyTrust { trusted_proxies, admin_group }), None),
+    })
 }
 
 /// `--auth-mode`, by its wire name.
@@ -280,14 +333,6 @@ fn parse_auth_mode(s: &str) -> Result<AuthMode, String> {
         let all: Vec<_> = AuthMode::ALL.iter().map(|m| m.as_str()).collect();
         format!("unknown auth mode `{s}`; use one of {}", all.join(", "))
     })
-}
-
-/// Read a secret from a file: the first line, trimmed. The value is never logged.
-fn read_secret(path: &std::path::Path) -> anyhow::Result<String> {
-    let s = std::fs::read_to_string(path).with_context(|| format!("reading the secret file {}", path.display()))?;
-    let line = s.lines().next().unwrap_or("").trim().to_owned();
-    anyhow::ensure!(!line.is_empty(), "the secret file {} is empty", path.display());
-    Ok(line)
 }
 
 #[derive(Debug, Subcommand)]
@@ -344,15 +389,37 @@ async fn main() -> anyhow::Result<()> {
     match cli.cmd {
         Cmd::Scan { root } => {
             let root = LibRoot::new(root).context("the library root must be an absolute path")?;
-            Scanner::new(store.clone(), root).scan().await?;
+            scan_and_relink(&store, root).await?;
             print_stats(&store).await?;
         }
         Cmd::Stats => print_stats(&store).await?,
         Cmd::User { cmd } => user_cmd(&store, cmd).await?,
         Cmd::Device { cmd } => device_cmd(&store, &key_path(&cli.db, cli.server_key.as_deref()), cmd).await?,
-        Cmd::Serve(args) => serve(&store, &cli.db, cli.server_key.as_deref(), *args).await?,
+        Cmd::Sink { cmd } => {
+            let key = ServerKey::load_or_create(&key_path(&cli.db, cli.server_key.as_deref()))?;
+            chorus_server::sink_cmd::run(&store, &key, &cli.sinks.resolve()?, cmd).await?;
+        }
+        Cmd::Import { format, user, paths } => import_cmd(&store, format, &user, &paths).await?,
+        Cmd::Serve(args) => serve(&store, &cli.db, cli.server_key.as_deref(), cli.sinks.resolve()?, *args).await?,
     }
     store.close().await;
+    Ok(())
+}
+
+async fn import_cmd(store: &Store, format: ImportSource, user: &str, paths: &[PathBuf]) -> anyhow::Result<()> {
+    let id = store.user_by_name(user).await?.with_context(|| format!("no user `{user}`"))?.id;
+    let scrobbles = chorus_services::scrobble::Scrobbles::new(store.clone());
+    let (mut stored, mut known) = (0, 0);
+    for path in paths {
+        for file in import::files_for(format, path)? {
+            let r = import::import_file(&scrobbles, id, format, &file).await.with_context(|| {
+                format!("importing {} (listens before the error are kept; run again to finish)", file.display())
+            })?;
+            import::print_report(&r);
+            (stored, known) = (stored + r.inserted, known + r.duplicates);
+        }
+    }
+    println!("{user}: {stored} listens imported, {known} already there (imports are never forwarded)");
     Ok(())
 }
 

@@ -1,0 +1,234 @@
+//! The account adapter (`AccountSink`) between the core's outbox and the per-account clients,
+//! against local mock services (never the real ListenBrainz or Last.fm, never real credentials).
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+#[path = "../../chorus-providers/tests/mock/mod.rs"]
+mod mock;
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU16, Ordering};
+
+use axum::http::StatusCode;
+use chorus_auth::ServerKey;
+use chorus_auth::seal::Sealer;
+use chorus_domain::device::DeviceKind;
+use chorus_domain::id::{DeviceId, ListenId, UserId};
+use chorus_domain::listen::{ListenOrigin, ListenText, NewListen};
+use chorus_domain::outbox::{AccountState, Delivery, FailureClass, Sink};
+use chorus_domain::retry::RetryClass;
+use chorus_domain::secret::Secret;
+use chorus_domain::time::UnixMs;
+use chorus_server::sinks::{AccountSink, SinkArgs, SinkConfig};
+use chorus_services::scrobble::outbox::{ScrobbleSink, deliver_due};
+use chorus_services::scrobble::{Scrobbles, now};
+use chorus_store::Store;
+use mock::{Mock, Seen, ok};
+
+struct World {
+    scrobbles: Scrobbles,
+    user: UserId,
+    pano: DeviceId,
+    key: ServerKey,
+    dir: tempfile::TempDir,
+}
+
+impl World {
+    fn store(&self) -> &Store {
+        self.scrobbles.store()
+    }
+
+    async fn set_account(&self, sink: Sink, token: &str) {
+        let sealed = Sealer::for_sinks(&self.key).seal_sink(self.user, sink, &Secret::new(token.to_owned())).unwrap();
+        let mut tx = self.store().write().await.unwrap();
+        tx.put_sink_account(self.user, sink, "synthetic-user", &sealed).await.unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    /// A live listen (forwarded), `ago_s` seconds ago.
+    async fn listen(&self, title: &str, ago_s: i64) -> ListenId {
+        let l = NewListen {
+            user: self.user,
+            at: UnixMs(now().0 - ago_s * 1000),
+            text: ListenText::new("Burial", title, Some("Untrue")).unwrap(),
+            origin: ListenOrigin::External { client: self.pano },
+            recording: None,
+        };
+        self.scrobbles.submit(&[l]).await.unwrap()[0].id()
+    }
+
+    fn sink(&self, sink: Sink, config: SinkConfig) -> AccountSink {
+        AccountSink::new(sink, self.store().clone(), Arc::new(Sealer::for_sinks(&self.key)), Arc::new(config))
+    }
+
+    async fn delivery(&self, l: ListenId, sink: Sink) -> Delivery {
+        self.store().delivery(l, sink).await.unwrap().unwrap()
+    }
+}
+
+async fn world() -> World {
+    let (store, dir) = chorus_store::testutil::store().await;
+    let mut tx = store.write().await.unwrap();
+    let user = tx.create_user("owner", true).await.unwrap();
+    let k = DeviceKind::Scrobbler;
+    let pano = tx.create_device(user, "pano", k, k.default_scopes(), false).await.unwrap();
+    tx.commit().await.unwrap();
+    let key = ServerKey::load_or_create(&dir.path().join("server.key")).unwrap();
+    World { scrobbles: Scrobbles::new(store), user, pano, key, dir }
+}
+
+fn lb_config(m: &Mock) -> SinkConfig {
+    SinkConfig { lb_url: m.base.clone(), lastfm: None }
+}
+
+/// A ListenBrainz mock answering with the status in `status` (200 = ok).
+async fn lb_mock(status: Arc<AtomicU16>) -> Mock {
+    Mock::start(move |_| {
+        let s = status.load(Ordering::SeqCst);
+        if s == 200 {
+            ok(r#"{"status":"ok"}"#)
+        } else {
+            (StatusCode::from_u16(s).unwrap(), Vec::new(), r#"{"code":0,"error":"mock"}"#.to_owned())
+        }
+    })
+    .await
+}
+
+fn submits(m: &Mock) -> Vec<Seen> {
+    m.seen().into_iter().filter(|s| s.path == "/1/submit-listens").collect()
+}
+
+fn later(s: i64) -> UnixMs {
+    UnixMs(now().0 + s * 1000)
+}
+
+#[tokio::test]
+async fn listens_reach_the_users_account_once_and_outages_are_retried() {
+    let w = world().await;
+    let status = Arc::new(AtomicU16::new(503));
+    let m = lb_mock(status.clone()).await;
+    w.set_account(Sink::ListenBrainz, "test-token-not-real").await;
+    let sink = w.sink(Sink::ListenBrainz, lb_config(&m));
+    let listen = w.listen("Archangel", 600).await;
+
+    // Down: retried later, the account records why, nothing is lost.
+    let pass = deliver_due(w.store(), &sink, later(1)).await.unwrap();
+    assert_eq!((pass.claimed, pass.retrying), (1, 1));
+    assert!(matches!(w.delivery(listen, Sink::ListenBrainz).await, Delivery::Pending { attempts: 1, .. }));
+    let account = w.store().sink_account(w.user, Sink::ListenBrainz).await.unwrap().unwrap();
+    assert_eq!(
+        (account.state, account.last_error.map(|e| e.class)),
+        (AccountState::Active, Some(FailureClass::Transient))
+    );
+    assert_eq!(deliver_due(w.store(), &sink, later(2)).await.unwrap().claimed, 0, "not before the backoff");
+
+    // Back: sent once, with the user's token.
+    status.store(200, Ordering::SeqCst);
+    let pass = deliver_due(w.store(), &sink, later(120)).await.unwrap();
+    assert_eq!(pass.sent, 1);
+    assert_eq!(deliver_due(w.store(), &sink, later(100_000)).await.unwrap().claimed, 0);
+    let seen = submits(&m);
+    assert_eq!(seen.len(), 2, "one failed attempt, one success");
+    assert_eq!(seen[1].header("authorization").as_deref(), Some("Token test-token-not-real"));
+    assert_eq!(seen[1].json()["payload"][0]["track_metadata"]["track_name"], "Archangel");
+    let account = w.store().sink_account(w.user, Sink::ListenBrainz).await.unwrap().unwrap();
+    assert!(account.last_ok_at.is_some());
+}
+
+#[tokio::test]
+async fn a_revoked_token_holds_deliveries_without_asking_again_until_a_new_one_is_set() {
+    let w = world().await;
+    let status = Arc::new(AtomicU16::new(401));
+    let m = lb_mock(status.clone()).await;
+    w.set_account(Sink::ListenBrainz, "revoked-token").await;
+    let sink = w.sink(Sink::ListenBrainz, lb_config(&m));
+    let first = w.listen("Archangel", 900).await;
+    assert_eq!(deliver_due(w.store(), &sink, later(1)).await.unwrap().held, 1);
+    let a = w.store().sink_account(w.user, Sink::ListenBrainz).await.unwrap().unwrap();
+    assert_eq!(a.state, AccountState::NeedsAuth);
+
+    // More listens: held at once, no request (no spinning on a dead token).
+    let second = w.listen("Near Dark", 300).await;
+    assert_eq!(deliver_due(w.store(), &sink, later(2)).await.unwrap().held, 1);
+    assert_eq!(submits(&m).len(), 1, "only the first attempt reached the service");
+    assert_eq!(
+        sink.now_playing(w.user, &ListenText::new("Burial", "Untrue", None).unwrap()).await,
+        Err(RetryClass::Auth)
+    );
+    assert_eq!(m.seen().len(), 1, "now playing isn't sent with a dead token either");
+
+    // The user sets a new token: everything held goes, once.
+    status.store(200, Ordering::SeqCst);
+    w.set_account(Sink::ListenBrainz, "new-token").await;
+    let r = deliver_due(w.store(), &sink, later(3)).await.unwrap();
+    assert_eq!(r.sent, 2);
+    assert!(matches!(w.delivery(first, Sink::ListenBrainz).await, Delivery::Sent { .. }));
+    assert!(matches!(w.delivery(second, Sink::ListenBrainz).await, Delivery::Sent { .. }));
+    let last = submits(&m).pop().unwrap();
+    assert_eq!(last.header("authorization").as_deref(), Some("Token new-token"), "the new client is used");
+}
+
+#[tokio::test]
+async fn a_credential_that_cannot_be_opened_is_treated_as_revoked() {
+    let w = world().await;
+    let m = lb_mock(Arc::new(AtomicU16::new(200))).await;
+    w.set_account(Sink::ListenBrainz, "test-token-not-real").await;
+    // The server key was replaced (restored without its key file).
+    let other = ServerKey::load_or_create(&w.dir.path().join("other.key")).unwrap();
+    let sink = AccountSink::new(
+        Sink::ListenBrainz,
+        w.store().clone(),
+        Arc::new(Sealer::for_sinks(&other)),
+        Arc::new(lb_config(&m)),
+    );
+    w.listen("Archangel", 600).await;
+    assert_eq!(deliver_due(w.store(), &sink, later(1)).await.unwrap().held, 1);
+    assert!(m.seen().is_empty());
+    let a = w.store().sink_account(w.user, Sink::ListenBrainz).await.unwrap().unwrap();
+    assert_eq!(a.state, AccountState::NeedsAuth);
+    assert!(a.last_error.unwrap().text.contains("server.key"));
+}
+
+#[tokio::test]
+async fn last_fm_scrobbles_are_signed_with_the_users_session() {
+    let w = world().await;
+    let m = Mock::start(|s| match s.param("method").as_deref() {
+        Some("track.scrobble") => ok(
+            r##"{"scrobbles":{"@attr":{"accepted":1,"ignored":0},"scrobble":{"ignoredMessage":{"code":"0","#text":""}}}}"##,
+        ),
+        _ => ok(r#"{"nowplaying":{}}"#),
+    })
+    .await;
+    let secret = w.dir.path().join("lastfm.secret");
+    std::fs::write(&secret, "test-shared-secret\n").unwrap();
+    let args = SinkArgs {
+        lb_url: "http://127.0.0.1:9".into(),
+        lastfm_url: format!("{}/2.0/", m.base),
+        lastfm_auth_url: "https://auth.example.invalid/api/auth/".into(),
+        lastfm_api_key: Some("test-api-key".into()),
+        lastfm_secret_file: Some(secret),
+    };
+    w.set_account(Sink::LastFm, "test-session-key").await;
+    let sink = w.sink(Sink::LastFm, args.resolve().unwrap());
+    let l = w.listen("Archangel", 600).await;
+    assert_eq!(deliver_due(w.store(), &sink, later(1)).await.unwrap().sent, 1);
+    assert!(matches!(w.delivery(l, Sink::LastFm).await, Delivery::Sent { .. }));
+    sink.now_playing(w.user, &ListenText::new("Burial", "Untrue", None).unwrap()).await.unwrap();
+    let seen = m.seen();
+    assert_eq!(seen.len(), 2);
+    assert_eq!(seen[0].param("sk").as_deref(), Some("test-session-key"));
+    assert_eq!(seen[0].param("track[0]").as_deref(), Some("Archangel"));
+    assert!(seen[0].param("api_sig").is_some());
+    assert_eq!(seen[1].param("method").as_deref(), Some("track.updateNowPlaying"));
+}
+
+#[tokio::test]
+async fn half_a_last_fm_configuration_is_refused() {
+    let args = SinkArgs {
+        lb_url: String::new(),
+        lastfm_url: String::new(),
+        lastfm_auth_url: String::new(),
+        lastfm_api_key: Some("k".into()),
+        lastfm_secret_file: None,
+    };
+    assert!(args.resolve().is_err());
+}

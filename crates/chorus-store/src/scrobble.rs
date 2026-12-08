@@ -502,6 +502,16 @@ impl Store {
             .collect())
     }
 
+    /// A library recording's length, if known (deciding imported plays).
+    pub async fn recording_duration(&self, recording: RecordingId) -> Result<Option<DurationMs>> {
+        let r = recording.raw();
+        let d = sqlx::query_scalar!("SELECT duration_ms FROM recording WHERE id = ?", r)
+            .fetch_optional(self.reader())
+            .await?
+            .flatten();
+        Ok(duration(d))
+    }
+
     /// Users with at least one listen (the resolver's sweep after a scan).
     pub async fn users_with_listens(&self) -> Result<Vec<UserId>> {
         let ids = sqlx::query_scalar!(r#"SELECT DISTINCT user_id AS "u!: i64" FROM listen ORDER BY user_id"#)
@@ -1273,6 +1283,7 @@ mod tests {
         assert_eq!(c.len(), 1, "on again: the waiting delivery goes");
         assert_eq!(c[0].listen.id, l.id());
         assert_eq!(w.store.users_with_listens().await.unwrap(), vec![w.user]);
+        assert_eq!(w.store.recording_duration(w.recording).await.unwrap(), Some(DurationMs(200_000)));
     }
 
     #[tokio::test]
