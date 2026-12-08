@@ -1,0 +1,403 @@
+//! ListenBrainz as a scrobble sink: a thin client over its documented API
+//! (<https://listenbrainz.readthedocs.io/en/latest/users/api/core.html>, checked 2026-12-08).
+//!
+//! * `POST /1/submit-listens`: `single` (one listen), `import` (up to
+//!   [`MAX_LISTENS_PER_REQUEST`], each serialised listen at most [`MAX_LISTEN_SIZE`] bytes, the
+//!   whole body under `MAX_LISTEN_PAYLOAD_SIZE`), `playing_now` (no `listened_at`);
+//! * `POST /1/delete-listen` (`listened_at` + `recording_msid`; LB deletes it at the next hour);
+//! * `POST /1/feedback/recording-feedback` (`recording_mbid` or `recording_msid`, `score` 1 love,
+//!   -1 hate, 0 remove);
+//! * `GET /1/validate-token` (`{"valid": bool, "user_name": …}`, 200 either way).
+//!
+//! **Auth:** `Authorization: Token <token>`. **Rate limits:** every response carries
+//! `X-RateLimit-Remaining` and `X-RateLimit-Reset-In` (seconds). When the window is used up the
+//! client refuses further calls until it resets, without sending them; a 429 does the same.
+//!
+//! **A bad listen in a batch:** LB answers 400 for the whole request. The batch is then halved
+//! until the bad listens are isolated, so one malformed listen can't fail 999 good ones (about
+//! 2·log2(n) extra requests per bad listen).
+
+use std::sync::{Mutex, PoisonError};
+
+use chorus_domain::listen::ListenText;
+use chorus_domain::outbox::{Outcome, Sink};
+use chorus_domain::retry::{RetryClass, classify_http};
+use chorus_domain::secret::Secret;
+use chorus_domain::time::UnixMs;
+use reqwest::header::HeaderMap;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+
+use crate::http::{self, DEFAULT_RATE_LIMIT_WAIT_MS, ProviderError, now, retry_after};
+use crate::scrobble::{ScrobbleSink, SinkListen, all_refused, unix_seconds};
+
+/// The public instance.
+pub const DEFAULT_BASE_URL: &str = "https://api.listenbrainz.org";
+/// `MAX_LISTENS_PER_REQUEST`.
+pub const MAX_LISTENS_PER_REQUEST: usize = 1_000;
+/// `MAX_LISTEN_SIZE`: one listen, serialised, in bytes.
+pub const MAX_LISTEN_SIZE: usize = 10_240;
+/// `MAX_LISTEN_PAYLOAD_SIZE`: a whole request body, in bytes.
+pub const MAX_LISTEN_PAYLOAD_SIZE: usize = 10_240_000;
+/// `LISTEN_MINIMUM_TS`: listens before this (2002-10-01) are refused.
+pub const LISTEN_MINIMUM_TS: i64 = 1_033_430_400;
+const SERVICE: &str = "ListenBrainz";
+
+/// A ListenBrainz account (one user's token) on one server.
+#[derive(Debug)]
+pub struct ListenBrainz {
+    http: reqwest::Client,
+    base: String,
+    token: Secret<String>,
+    /// Calls are refused locally until this instant (the rate-limit window is used up).
+    blocked_until: Mutex<Option<UnixMs>>,
+}
+
+/// What `validate-token` said.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TokenStatus {
+    Valid { user_name: String },
+    Invalid,
+}
+
+/// A recording to give feedback on: LB accepts an MBID or, for unmapped listens, the MSID.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FeedbackTarget {
+    Mbid(String),
+    Msid(String),
+}
+
+/// `score`: 1, -1, 0.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Feedback {
+    Love,
+    Hate,
+    Remove,
+}
+
+impl Feedback {
+    const fn score(self) -> i8 {
+        match self {
+            Self::Love => 1,
+            Self::Hate => -1,
+            Self::Remove => 0,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+struct Submission<'a> {
+    listen_type: &'static str,
+    payload: &'a [Value],
+}
+
+#[derive(Debug, Deserialize)]
+struct ErrorBody {
+    error: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ValidateBody {
+    valid: bool,
+    user_name: Option<String>,
+}
+
+impl ListenBrainz {
+    /// A client for `base` (no trailing `/1/`; [`DEFAULT_BASE_URL`] for the public instance).
+    pub fn new(base: &str, token: Secret<String>) -> Result<Self, ProviderError> {
+        Ok(Self {
+            http: http::client()?,
+            base: base.trim_end_matches('/').to_owned(),
+            token,
+            blocked_until: Mutex::new(None),
+        })
+    }
+
+    /// Whether the token is valid, and whose it is.
+    pub async fn validate_token(&self) -> Result<TokenStatus, ProviderError> {
+        let resp = self.send(self.http.get(format!("{}/1/validate-token", self.base))).await?;
+        let body: ValidateBody = serde_json::from_str(&resp)
+            .map_err(|e| ProviderError::transient(format!("{SERVICE}: unreadable validate-token answer: {e}")))?;
+        Ok(match (body.valid, body.user_name) {
+            (true, Some(user_name)) => TokenStatus::Valid { user_name },
+            _ => TokenStatus::Invalid,
+        })
+    }
+
+    /// `playing_now` for one track.
+    pub async fn playing_now(&self, text: &ListenText) -> Result<(), ProviderError> {
+        let listen = json!({ "track_metadata": track_metadata(text) });
+        self.post_listens("playing_now", &[listen]).await
+    }
+
+    /// Delete a listen (LB needs its `recording_msid`, which it returned or exported).
+    pub async fn delete_listen(&self, listened_at: UnixMs, recording_msid: &str) -> Result<(), ProviderError> {
+        let body = json!({ "listened_at": unix_seconds(listened_at), "recording_msid": recording_msid });
+        self.send(self.http.post(format!("{}/1/delete-listen", self.base)).json(&body)).await.map(drop)
+    }
+
+    /// Love, hate or clear the feedback on a recording.
+    pub async fn feedback(&self, target: &FeedbackTarget, feedback: Feedback) -> Result<(), ProviderError> {
+        let mut body = Map::new();
+        match target {
+            FeedbackTarget::Mbid(m) => body.insert("recording_mbid".into(), m.clone().into()),
+            FeedbackTarget::Msid(m) => body.insert("recording_msid".into(), m.clone().into()),
+        };
+        body.insert("score".into(), feedback.score().into());
+        let url = format!("{}/1/feedback/recording-feedback", self.base);
+        self.send(self.http.post(url).json(&Value::Object(body))).await.map(drop)
+    }
+
+    /// Submit listens: `single` for one, `import` batches otherwise (see the module docs).
+    pub async fn submit_listens(&self, listens: &[SinkListen]) -> Vec<Outcome> {
+        let mut out = vec![Outcome::Accepted; listens.len()];
+        // Listens LB would refuse anyway are refused here, without a request.
+        let mut ready: Vec<(usize, Value)> = Vec::with_capacity(listens.len());
+        for (i, l) in listens.iter().enumerate() {
+            match listen_json(l) {
+                Ok(v) => ready.push((i, v)),
+                Err(e) => out[i] = Outcome::Refused { class: e.class, reason: e.message },
+            }
+        }
+        for chunk in chunks(&ready) {
+            let results = self.submit_chunk(chunk).await;
+            for ((i, _), o) in chunk.iter().zip(results) {
+                out[*i] = o;
+            }
+        }
+        out
+    }
+
+    /// One request's worth; on a 400 for several listens, halve and retry each half.
+    async fn submit_chunk(&self, chunk: &[(usize, Value)]) -> Vec<Outcome> {
+        let mut pending: Vec<&[(usize, Value)]> = vec![chunk];
+        let mut results: Vec<(usize, Outcome)> = Vec::with_capacity(chunk.len());
+        while let Some(part) = pending.pop() {
+            let values: Vec<Value> = part.iter().map(|(_, v)| v.clone()).collect();
+            let kind = if values.len() == 1 { "single" } else { "import" };
+            match self.post_listens(kind, &values).await {
+                Ok(()) => results.extend(part.iter().map(|(i, _)| (*i, Outcome::Accepted))),
+                Err(e) if e.class == RetryClass::Permanent && part.len() > 1 => {
+                    let (a, b) = part.split_at(part.len() / 2);
+                    pending.push(b);
+                    pending.push(a);
+                }
+                Err(e) => results.extend(part.iter().map(|(i, _)| (*i, all_refused(1, &e).remove(0)))),
+            }
+        }
+        results.sort_by_key(|(i, _)| *i);
+        results.into_iter().map(|(_, o)| o).collect()
+    }
+
+    async fn post_listens(&self, listen_type: &'static str, payload: &[Value]) -> Result<(), ProviderError> {
+        let body = Submission { listen_type, payload };
+        let url = format!("{}/1/submit-listens", self.base);
+        self.send(self.http.post(url).json(&body)).await.map(drop)
+    }
+
+    /// Send with the token, honouring and recording the rate limit; the body on success.
+    async fn send(&self, req: reqwest::RequestBuilder) -> Result<String, ProviderError> {
+        let start = now();
+        if let Some(until) = *self.blocked_until.lock().unwrap_or_else(PoisonError::into_inner)
+            && until > start
+        {
+            return Err(ProviderError::rate_limited(until, format!("{SERVICE}: rate limit window used up")));
+        }
+        let req = req.header(reqwest::header::AUTHORIZATION, format!("Token {}", self.token.expose()));
+        let resp = req.send().await.map_err(|e| ProviderError::from_transport(&e, SERVICE))?;
+        let status = resp.status().as_u16();
+        let headers = resp.headers().clone();
+        let at = now();
+        let reset = rate_limit_reset(&headers, at);
+        let body = resp.text().await.map_err(|e| ProviderError::from_transport(&e, SERVICE))?;
+        if let Some(until) = reset.window_empty {
+            *self.blocked_until.lock().unwrap_or_else(PoisonError::into_inner) = Some(until);
+        }
+        if (200..300).contains(&status) {
+            return Ok(body);
+        }
+        if (300..400).contains(&status) {
+            return Err(http::redirected(SERVICE, status));
+        }
+        let reason = serde_json::from_str::<ErrorBody>(&body).ok().and_then(|b| b.error).unwrap_or_default();
+        let message = format!("{SERVICE} answered {status}: {reason}");
+        if status == 429 {
+            let until = reset
+                .reset_at
+                .or_else(|| retry_after(&headers, at))
+                .unwrap_or(UnixMs(at.0 + DEFAULT_RATE_LIMIT_WAIT_MS));
+            *self.blocked_until.lock().unwrap_or_else(PoisonError::into_inner) = Some(until);
+            return Err(ProviderError::rate_limited(until, message));
+        }
+        Err(ProviderError::new(classify_http(status, at, None), message))
+    }
+}
+
+/// What the `X-RateLimit-*` headers say.
+struct RateHeaders {
+    /// When the current window ends.
+    reset_at: Option<UnixMs>,
+    /// `Some(reset)` when no requests remain in this window.
+    window_empty: Option<UnixMs>,
+}
+
+fn rate_limit_reset(headers: &HeaderMap, now: UnixMs) -> RateHeaders {
+    let num = |name: &str| headers.get(name)?.to_str().ok()?.trim().parse::<i64>().ok();
+    // `Reset-In` (seconds from now) works even with a wrong local clock; LB recommends it.
+    let reset_at = num("x-ratelimit-reset-in").map(|s| UnixMs(now.0.saturating_add(s.max(0) * 1000)));
+    let window_empty = (num("x-ratelimit-remaining") == Some(0)).then_some(reset_at).flatten();
+    RateHeaders { reset_at, window_empty }
+}
+
+/// `track_metadata` for a listen's text (the documented `additional_info` keys only).
+fn track_metadata(t: &ListenText) -> Value {
+    let mut info = Map::new();
+    info.insert("submission_client".into(), "chorus".into());
+    info.insert("submission_client_version".into(), env!("CARGO_PKG_VERSION").into());
+    if let Some(c) = &t.client {
+        info.insert("media_player".into(), c.clone().into());
+    }
+    if let Some(d) = t.duration {
+        info.insert("duration_ms".into(), d.0.into());
+    }
+    if let Some(m) = t.recording_mbid {
+        info.insert("recording_mbid".into(), m.to_string().into());
+    }
+    if let Some(m) = t.release_mbid {
+        info.insert("release_mbid".into(), m.to_string().into());
+    }
+    if !t.artist_mbids.is_empty() {
+        info.insert("artist_mbids".into(), t.artist_mbids.iter().map(ToString::to_string).collect::<Vec<_>>().into());
+    }
+    if let Some(i) = &t.isrc {
+        info.insert("isrc".into(), i.as_str().into());
+    }
+    if let Some(n) = t.track_number {
+        info.insert("tracknumber".into(), n.into());
+    }
+    let mut meta = Map::new();
+    meta.insert("artist_name".into(), t.artist().into());
+    meta.insert("track_name".into(), t.title().into());
+    if let Some(r) = t.release() {
+        meta.insert("release_name".into(), r.into());
+    }
+    meta.insert("additional_info".into(), Value::Object(info));
+    Value::Object(meta)
+}
+
+/// One listen as LB wants it, or why LB would refuse it.
+fn listen_json(l: &SinkListen) -> Result<Value, ProviderError> {
+    let ts = unix_seconds(l.at);
+    if ts < LISTEN_MINIMUM_TS {
+        return Err(ProviderError::permanent(format!(
+            "{SERVICE} refuses listens before 2002-10-01 (listened_at {ts})"
+        )));
+    }
+    let v = json!({ "listened_at": ts, "track_metadata": track_metadata(&l.text) });
+    if v.to_string().len() > MAX_LISTEN_SIZE {
+        return Err(ProviderError::permanent(format!("{SERVICE} refuses listens over {MAX_LISTEN_SIZE} bytes")));
+    }
+    Ok(v)
+}
+
+/// Requests of at most [`MAX_LISTENS_PER_REQUEST`] listens and [`MAX_LISTEN_PAYLOAD_SIZE`]
+/// bytes (with room for the envelope).
+fn chunks(ready: &[(usize, Value)]) -> Vec<&[(usize, Value)]> {
+    const ENVELOPE: usize = 64;
+    let mut out = Vec::new();
+    let (mut start, mut bytes) = (0, ENVELOPE);
+    for (i, (_, v)) in ready.iter().enumerate() {
+        let size = v.to_string().len() + 1;
+        if i > start && (i - start >= MAX_LISTENS_PER_REQUEST || bytes + size > MAX_LISTEN_PAYLOAD_SIZE) {
+            out.push(&ready[start..i]);
+            (start, bytes) = (i, ENVELOPE);
+        }
+        bytes += size;
+    }
+    if start < ready.len() {
+        out.push(&ready[start..]);
+    }
+    out
+}
+
+impl ScrobbleSink for ListenBrainz {
+    fn sink(&self) -> Sink {
+        Sink::ListenBrainz
+    }
+
+    async fn submit(&self, listens: &[SinkListen]) -> Vec<Outcome> {
+        self.submit_listens(listens).await
+    }
+
+    async fn now_playing(&self, text: &ListenText) -> Result<(), ProviderError> {
+        self.playing_now(text).await
+    }
+
+    /// LB feedback needs a recording MBID here; listens without one can be loved by MSID with
+    /// [`ListenBrainz::feedback`] once the core stores the MSID LB returned.
+    async fn set_love(&self, text: &ListenText, loved: bool) -> Result<(), ProviderError> {
+        let Some(mbid) = text.recording_mbid else {
+            return Err(ProviderError::permanent(format!(
+                "{SERVICE} feedback needs the recording's MBID; this track has none yet"
+            )));
+        };
+        let f = if loved { Feedback::Love } else { Feedback::Remove };
+        self.feedback(&FeedbackTarget::Mbid(mbid.to_string()), f).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn listen(at_s: i64, title: &str) -> SinkListen {
+        SinkListen { at: UnixMs(at_s * 1000), text: ListenText::new("Artist", title, Some("Album")).unwrap() }
+    }
+
+    #[test]
+    fn listens_carry_the_documented_fields() {
+        let mut l = listen(1_700_000_000, "Song");
+        l.text.duration = Some(chorus_domain::time::DurationMs(215_000));
+        l.text.track_number = Some(3);
+        let v = listen_json(&l).unwrap();
+        assert_eq!(v["listened_at"], 1_700_000_000);
+        assert_eq!(v["track_metadata"]["artist_name"], "Artist");
+        assert_eq!(v["track_metadata"]["release_name"], "Album");
+        assert_eq!(v["track_metadata"]["additional_info"]["duration_ms"], 215_000);
+        assert_eq!(v["track_metadata"]["additional_info"]["tracknumber"], 3);
+        assert_eq!(v["track_metadata"]["additional_info"]["submission_client"], "chorus");
+    }
+
+    #[test]
+    fn too_old_and_too_big_listens_are_refused_locally() {
+        assert_eq!(listen_json(&listen(1_000, "x")).unwrap_err().class, RetryClass::Permanent);
+        // Each field within chorus's 1,000-character limit, but 4-byte characters add up.
+        let wide = "😀".repeat(1_000);
+        let mut huge = listen(1_700_000_000, &wide);
+        huge.text = ListenText::new("Artist", &wide, Some(&wide)).unwrap();
+        huge.text.client = Some(wide.clone());
+        assert_eq!(listen_json(&huge).unwrap_err().class, RetryClass::Permanent);
+        assert!(listen_json(&listen(1_700_000_000, &"y".repeat(1_000))).is_ok());
+    }
+
+    #[test]
+    fn batches_respect_the_count_limit() {
+        let ready: Vec<(usize, Value)> = (0..2_500)
+            .map(|i| (i, listen_json(&listen(1_700_000_000 + i64::try_from(i).unwrap(), "s")).unwrap()))
+            .collect();
+        let sizes: Vec<usize> = chunks(&ready).iter().map(|c| c.len()).collect();
+        assert_eq!(sizes, [1_000, 1_000, 500]);
+        assert_eq!(chunks(&[]).len(), 0);
+    }
+
+    #[test]
+    fn rate_limit_headers_close_the_window() {
+        let mut h = HeaderMap::new();
+        h.insert("x-ratelimit-remaining", "0".parse().unwrap());
+        h.insert("x-ratelimit-reset-in", "12".parse().unwrap());
+        let r = rate_limit_reset(&h, UnixMs(1_000));
+        assert_eq!((r.reset_at, r.window_empty), (Some(UnixMs(13_000)), Some(UnixMs(13_000))));
+        h.insert("x-ratelimit-remaining", "5".parse().unwrap());
+        assert_eq!(rate_limit_reset(&h, UnixMs(1_000)).window_empty, None);
+    }
+}

@@ -1,0 +1,6 @@
+{"recenttracks": {"track": [
+  {"artist": {"mbid": "", "#text": "Synthetic Artist"}, "streamable": "0", "image": [], "mbid": "", "album": {"mbid": "", "#text": "Test Album"}, "name": "Playing Right Now", "@attr": {"nowplaying": "true"}, "url": "https://www.last.fm/music/x"},
+  {"artist": {"mbid": "", "#text": "Synthetic Artist"}, "streamable": "0", "image": [], "mbid": "", "album": {"mbid": "", "#text": "Test Album"}, "name": "First Song", "url": "https://www.last.fm/music/x", "date": {"uts": "1700000000", "#text": "14 Nov 2023, 22:13"}},
+  {"artist": {"url": "https://www.last.fm/music/y", "name": "Extended Artist", "image": [], "mbid": "a74b1b7f-71a5-4011-9441-d0b5e4122711"}, "loved": "1", "mbid": "8f3471b5-7e6a-48da-86a9-c1c07a0f47ae", "album": {"mbid": "", "#text": ""}, "name": "Second Song", "date": {"uts": "1700000300", "#text": "14 Nov 2023, 22:18"}},
+  {"artist": {"mbid": "", "#text": ""}, "mbid": "", "album": {"mbid": "", "#text": ""}, "name": "Nameless Artist Song", "date": {"uts": "1700000400", "#text": ""}}
+], "@attr": {"user": "synthetic-user", "totalPages": "3", "page": "1", "perPage": "200", "total": "404"}}}
