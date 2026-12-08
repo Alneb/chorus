@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 16:44:42 CET
+Last regenerated: 2026-12-08 16:48:06 CET
 
 ## Summary
 
-- Commits: 58
+- Commits: 62
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,11 @@ Last regenerated: 2026-12-08 16:44:42 CET
 ## Graph
 
 ```
-* d55e8fb 2026-12-08 alneb  (HEAD -> main) docs: owner principle: prior-art survey of open source before building anything new
+* a155532 2026-12-08 alneb  (HEAD -> main) auth: password login for --auth-mode local (argon2id, dummy-hash verify, per-user+peer limit), POST /auth/login, POST /api/auth/token, chorusd user passwd, web login form
+* 19500c2 2026-12-08 alneb  docs: reuse principle: incompatible licences are inspiration only
+* 8ea336e 2026-12-08 alneb  docs: reuse principle: licences are almost never a blocker (list the few exceptions)
+* 64ee162 2026-12-08 alneb  docs: update HISTORY.md
+* d55e8fb 2026-12-08 alneb  docs: owner principle: prior-art survey of open source before building anything new
 * 4e35c6d 2026-12-08 alneb  docs: update HISTORY.md
 * c3ab59d 2026-12-08 alneb  docs: owner principle: mine previous projects for ideas and lessons
 * 78ddba2 2026-12-08 alneb  docs: reuse principle: note GPL-2.0-only exclusion
@@ -76,6 +80,63 @@ Last regenerated: 2026-12-08 16:44:42 CET
 ```
 
 ## Commits with stats
+
+### a155532 — auth: password login for --auth-mode local (argon2id, dummy-hash verify, per-user+peer limit), POST /auth/login, POST /api/auth/token, chorusd user passwd, web login form
+
+- Author: alneb
+- Date: 2026-12-08
+
+ ...1afa33056e935b7ac098a65186677dc4eedce1ebfc.json |  62 +++++
+ ...49f7596468272a21be5011f42bb88a282bbdf2b3f3.json |  12 +
+ Cargo.lock                                         |  55 +++++
+ Cargo.toml                                         |   2 +
+ crates/chorus-api/src/lib.rs                       |  42 +++-
+ crates/chorus-api/src/login.rs                     | 135 ++++++++++-
+ crates/chorus-api/src/mode.rs                      |  25 +-
+ crates/chorus-api/tests/auth.rs                    |   6 +-
+ crates/chorus-api/tests/connect.rs                 |   2 +-
+ crates/chorus-api/tests/library.rs                 |   2 +-
+ crates/chorus-api/tests/modes.rs                   |   2 +-
+ crates/chorus-api/tests/password.rs                | 118 ++++++++++
+ crates/chorus-api/tests/sync.rs                    |   2 +-
+ crates/chorus-auth/Cargo.toml                      |   2 +
+ crates/chorus-auth/src/lib.rs                      |  63 ++++-
+ crates/chorus-auth/src/password.rs                 | 254 +++++++++++++++++++++
+ crates/chorus-server/Cargo.toml                    |   1 +
+ crates/chorus-server/src/main.rs                   |  45 +++-
+ crates/chorus-store/migrations/0009_passwords.sql  |   9 +
+ crates/chorus-store/src/auth.rs                    |  82 ++++++-
+ crates/chorus-store/src/lib.rs                     |   9 +-
+ docs/api/openapi.json                              | 242 ++++++++++++++++++++
+ docs/memory/sessions/session-004-2026-12-08.md     |   1 +
+ web/src/App.svelte                                 |   3 +-
+ web/src/lib/PasswordLogin.svelte                   |  44 ++++
+ web/src/lib/api/schema.ts                          | 188 +++++++++++++++
+ 26 files changed, 1369 insertions(+), 39 deletions(-)
+
+### 19500c2 — docs: reuse principle: incompatible licences are inspiration only
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/memory/decisions_owner.md | 1 +
+ 1 file changed, 1 insertion(+)
+
+### 8ea336e — docs: reuse principle: licences are almost never a blocker (list the few exceptions)
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/memory/decisions_owner.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+### 64ee162 — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 29 ++++++++++++++++++++++++++---
+ 1 file changed, 26 insertions(+), 3 deletions(-)
 
 ### d55e8fb — docs: owner principle: prior-art survey of open source before building anything new
 
@@ -1059,34 +1120,9 @@ Last regenerated: 2026-12-08 16:44:42 CET
 
 ```
 ## main
- M Cargo.lock
- M Cargo.toml
- M crates/chorus-api/src/lib.rs
- M crates/chorus-api/src/login.rs
- M crates/chorus-api/src/mode.rs
- M crates/chorus-api/tests/auth.rs
- M crates/chorus-api/tests/connect.rs
- M crates/chorus-api/tests/library.rs
- M crates/chorus-api/tests/modes.rs
- M crates/chorus-api/tests/sync.rs
- M crates/chorus-auth/Cargo.toml
- M crates/chorus-auth/src/lib.rs
- M crates/chorus-server/Cargo.toml
- M crates/chorus-server/src/main.rs
- M crates/chorus-store/src/auth.rs
- M crates/chorus-store/src/lib.rs
  M docs/HISTORY.md
- M docs/api/openapi.json
  M docs/memory/sessions/session-003-bc96ae8e-7273-4147-910a-58f18404e66b.json
  M docs/memory/sessions/session-003-bc96ae8e-7273-4147-910a-58f18404e66b.md
- M web/src/App.svelte
- M web/src/lib/api/schema.ts
-?? .sqlx/query-82496eb31cf8698d5444f01afa33056e935b7ac098a65186677dc4eedce1ebfc.json
-?? .sqlx/query-99a726ba4580d7e91d7cd749f7596468272a21be5011f42bb88a282bbdf2b3f3.json
-?? crates/chorus-api/tests/password.rs
-?? crates/chorus-auth/src/password.rs
-?? crates/chorus-store/migrations/0009_passwords.sql
 ?? docs/memory/sessions/session-004-6936c842-9f04-4e40-9d9e-7bf526843da4.json
 ?? docs/memory/sessions/session-004-6936c842-9f04-4e40-9d9e-7bf526843da4.md
-?? web/src/lib/PasswordLogin.svelte
 ```
