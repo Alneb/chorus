@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 13:39:19 CET
+Last regenerated: 2026-12-08 13:43:09 CET
 
 ## Summary
 
-- Commits: 21
+- Commits: 23
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-08 13:39:19 CET
 ## Graph
 
 ```
-* d53ce24 2026-12-08 alneb  (HEAD -> main) M1: OIDC login, sessions, chorus-api with typed Authed<S> extractor
+* 933d777 2026-12-08 alneb  (HEAD -> main) M1: Authelia gate modes (Remote-User only from a trusted proxy, never cross-site)
+* 4b21db7 2026-12-08 alneb  docs: HISTORY.md
+* d53ce24 2026-12-08 alneb  M1: OIDC login, sessions, chorus-api with typed Authed<S> extractor
 * fbf6373 2026-12-08 alneb  docs: HISTORY.md
 * 7717a6e 2026-12-08 alneb  M1: device auth (hashed API keys, derived app passwords, signed URLs, scopes)
 * 38ce2a1 2026-12-08 alneb  docs: HISTORY.md
@@ -37,6 +39,28 @@ Last regenerated: 2026-12-08 13:39:19 CET
 ```
 
 ## Commits with stats
+
+### 933d777 — M1: Authelia gate modes (Remote-User only from a trusted proxy, never cross-site)
+
+- Author: alneb
+- Date: 2026-12-08
+
+ crates/chorus-api/src/gate.rs                  | 112 +++++++++++++++++
+ crates/chorus-api/src/lib.rs                   |  49 ++++++--
+ crates/chorus-api/tests/auth.rs                |  33 ++++-
+ crates/chorus-server/src/main.rs               | 164 +++++++++++++++++--------
+ docs/DEPLOY.md                                 |   4 +-
+ docs/design/AUTH.md                            |  19 ++-
+ docs/memory/sessions/session-001-2026-12-08.md |   8 +-
+ 7 files changed, 322 insertions(+), 67 deletions(-)
+
+### 4b21db7 — docs: HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 49 ++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 46 insertions(+), 3 deletions(-)
 
 ### d53ce24 — M1: OIDC login, sessions, chorus-api with typed Authed<S> extractor
 
