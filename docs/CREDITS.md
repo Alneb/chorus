@@ -42,6 +42,7 @@ LICENSE file at the moment code is copied.
 | Password hashing (argon2id, PHC strings) | [argon2](https://github.com/RustCrypto/password-hashes) (RustCrypto) | MIT OR Apache-2.0 | M1 (session 004) |
 | Password prompt without echo (`chorusd user passwd`) | [rpassword](https://github.com/conradkleinespel/rpassword) | Apache-2.0 | M1 (session 004) |
 | OIDC client (discovery, PKCE, ID-token checks) | [openidconnect](https://github.com/ramosbugs/openidconnect-rs) | MIT | M1 (session 001) |
+| Sealing stored service credentials (XChaCha20-Poly1305 AEAD) | [chacha20poly1305](https://github.com/RustCrypto/AEADs) (RustCrypto) | Apache-2.0 OR MIT | M2 (session 004) |
 | Form/query decoding of Last.fm-style `/2.0/` requests | [serde_urlencoded](https://github.com/nox/serde_urlencoded) | MIT OR Apache-2.0 | M2 (session 004) |
 
 ## Designs learned from (no code copied)
@@ -50,6 +51,7 @@ LICENSE file at the moment code is copied.
 - Jellyfin's per-user lockout, as a counter-example: chorus limits per (username, peer) instead of disabling accounts.
 - Koito's history importers (MIT, `internal/importer/*.go`): the input shapes and Spotify field names for chorus's importers; its whole-file decodes, integer `listened_at` and `trackdone`-only Spotify rule were deliberately not followed (docs/design/SINKS-IMPORTS.md §Prior art).
 - File formats read at their source, no code copied: listenbrainz-server's `background/export.py` (GPL-2.0-or-later; the export zip and line format), Maloja's `export.py` / `sqldb.py` (GPL-3.0; the export keys).
+- Per-user sink credentials (docs/design/SCROBBLES.md §"Sink accounts"), session 004: Navidrome (GPL-3.0) `core/agents/session_keys.go` + `adapters/lastfm/agent.go`: credentials per user in a properties table, and dropping a rejected Last.fm session key only if it is still the current one (compare-and-delete); chorus keeps the idea as an account *generation* and seals the credential instead of storing it plain. multi-scrobbler (MIT): the Last.fm web-auth flow and its notes on free API keys and the two-week scrobble window.
 - pylast (Apache-2.0): cross-check of Last.fm's error codes and which are retryable; rustfm-scrobble (MIT): `format` stays out of the Last.fm signature.
 
 ## Reimplemented from specifications (no code copied)
@@ -73,3 +75,4 @@ _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M2 scrobbles)._
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (client address walk from fileparty)._
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (scrobble sinks and importers)._
+_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (chacha20poly1305; Navidrome and multi-scrobbler sink credentials)._

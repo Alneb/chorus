@@ -380,7 +380,7 @@ chorus (bin)       wires everything; one binary, one SQLite DB, files on disk ar
 |---|---|---|
 | 0 | Foundations: repo, all crates stubbed, domain types (§3.2) with property tests, ADRs, gate, CREDITS, `docs/research/`, homeserver media survey, **design study** | 3–4 |
 | 1 | Server core: store, scanner, native API + OpenAPI clients, OpenSubsonic, streaming/transcode cache, **auth (OIDC, passwords, device keys, signed URLs, deployment modes)**, sync, devices/Connect protocol, perf harness | 10–14 |
-| 2 | Scrobbles: PlayEvents, Listen rule, LB/Audioscrobbler ingress, resolver, outbox, imports (LB, Last.fm, Maloja, Spotify export). **Core done (session 004):** domain, schema `0002`, LB `/1/` + Last.fm `/2.0/` + Subsonic `scrobble` + `/api/plays` ingress, resolver v1, dedup, outbox state machine behind `ScrobbleSink`; see [design/SCROBBLES.md](design/SCROBBLES.md). **Left:** the HTTP sinks and importers (other agent), scheduling the outbox worker, the owner's open questions; Audioscrobbler 1.2 skipped | 4–6 |
+| 2 | Scrobbles: PlayEvents, Listen rule, LB/Audioscrobbler ingress, resolver, outbox, imports (LB, Last.fm, Maloja, Spotify export). **Core done (session 004):** domain, schema `0002`, LB `/1/` + Last.fm `/2.0/` + Subsonic `scrobble` + `/api/plays` ingress, resolver v1, dedup, outbox state machine behind `ScrobbleSink`; see [design/SCROBBLES.md](design/SCROBBLES.md). **Forwarding wired (session 004):** LB/Last.fm clients and importers (`chorus-providers`), per-user accounts sealed under the server key (`0003`), the outbox and now-playing tasks in `chorusd serve`, `chorusd sink …` / `chorusd import …`, an e2e test against mock services. **Left:** `/api/sinks` + the settings page (M6), the owner's Last.fm API account, the open questions in SCROBBLES.md; Audioscrobbler 1.2 skipped | 4–6 |
 | 3 | client-core + chorus TUI (replaces tuna) | 6–9 |
 | 4 | Providers + metadata + lyrics | 5–8 |
 | 5 | Acquire/organize, **designed from scratch** (coldstore, beets, Picard, Lidarr… as inspiration only, not a port), requests, triage UI; coldstore's music code removed | 6–9 |
@@ -511,3 +511,4 @@ _Updated in [session-001](memory/sessions/session-001-2026-12-08.md) — 2026-12
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M5 from scratch, M6↔M7 swapped)._
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (deployment modes)._
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M2 core status)._
+_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M2 forwarding wired)._

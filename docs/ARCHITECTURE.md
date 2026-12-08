@@ -87,7 +87,11 @@ Where the code is: the rules are pure functions in `chorus-domain` (`listen.rs`:
 listens (dedup inside the write transaction), links and the outbox. `chorus-services::scrobble` holds
 `Scrobbles` (one per server, shared by every adapter: it also keeps "now playing"), the resolver and the
 outbox pass over the `ScrobbleSink` trait. Adapters: `chorus-lb` (`/1/`, `/2.0/`), `chorus-subsonic`
-(`scrobble`), `chorus-api` (`/api/plays`, `/api/listens`). The HTTP sinks live in `chorus-providers`.
+(`scrobble`), `chorus-api` (`/api/plays`, `/api/listens`). The HTTP clients live in `chorus-providers`
+(one per account); `chorus-server::sinks::AccountSink` joins them to the core's per-service `ScrobbleSink`,
+with each user's credential sealed under the server key (`sink_account`, chorus-auth `seal`), and
+`chorusd serve` runs the outbox and now-playing tasks. `chorusd sink …` and `chorusd import …` manage
+accounts and histories.
 
 ## Performance budgets (enforced from M1 with criterion on a synthetic 100k-track library)
 | Measure | Budget |
@@ -112,3 +116,4 @@ See [design/AUTH.md](design/AUTH.md), [PLAN.md §6](PLAN.md) and [research/05](r
 _Updated in [session-001](memory/sessions/session-001-2026-12-08.md) — 2026-12-08._
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (auth modes)._
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (scrobbles)._
+_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (scrobble forwarding wired)._

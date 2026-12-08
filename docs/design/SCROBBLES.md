@@ -51,7 +51,7 @@ Earlier notes: [research/02](../research/02-servers-scrobblers-recommenders.md) 
 - A link is per **MessyKey**: `listen_link(user, key) → recording, method, confidence, why`. Every listen with that key follows it, so fixing one fixes all.
 - `LinkMethod`, strongest first: `manual` (1.0, never overwritten by the resolver) → `library` (1.0: our own track was played) → `mbid` (0.99) → `isrc` (0.95) → `library_text` (0.8). The resolver only replaces a link with an equal or stronger one.
 - Resolver v1 (`chorus_services::scrobble::resolve`, no network): MBID in the library → ISRC on exactly one library recording → normalised (artist, title) equal to exactly one library recording (any title alias; the submitted artist may be the whole credit or its first part at a word boundary, so "Metric" finds "Metric feat. Brie Larson"), narrowed by the release when that leaves one. Ambiguous text stays unlinked: an honest "don't know" beats a wrong link. **Seam:** a MusicBrainz search step goes after these in M4.
-- It runs **before** a submitted listen is stored, so its link also counts for dedup. `resolve::link_unlinked(user)` retries every unlinked key (to run after a scan adds recordings; not scheduled yet).
+- It runs **before** a submitted listen is stored, so its link also counts for dedup. `resolve::link_unlinked_all` retries every user's unlinked keys after each finished scan (`chorusd scan`, `chorusd serve --scan`), since the scan may have added the recording.
 - A library play (our client, or a Subsonic `scrobble` of our track id) links its key with method `library` at once.
 
 ### Dedup (`same_listen`)
@@ -81,7 +81,8 @@ A property test checks that once sent, a delivery stays sent whatever happens.
 **The worker** (`chorus_services::scrobble::outbox::deliver_due`): one pass claims every due delivery of a sink (pushing `next_at` out by a 5-minute lease, so a crash mid-send retries after the lease), groups them per user, submits batches of `Sink::max_batch()` (ListenBrainz 1,000, Last.fm 50), and stores each outcome in one transaction. A sink that answers for fewer listens than it was sent gets the missing ones treated as transient.
 **Never twice:** `settle` refuses to change a `sent` row, the acknowledgement is written in the same transaction (`sink_ack`), and `claim_due` skips any listen with an acknowledgement. The one remaining window is a crash after the service accepted and before our commit: the listen goes again after the lease. ListenBrainz and Last.fm both treat an identical (user, time, track) as the same scrobble, so that resend is harmless.
 **Which listens:** those stored while the user has the sink enabled (`scrobble_sink`), from origins `played` and `external`. Enabling a sink later does not replay history.
-**The seam:** `ScrobbleSink { sink(), submit(user, listens) -> Vec<Outcome>, now_playing(user, text) }`, implemented by the HTTP clients in `chorus-providers` (built by the other M2 agent); tests use a scripted fake. The pass is not scheduled in `chorusd` yet, because no sink exists on main.
+**The seam:** `ScrobbleSink { sink(), submit(user, listens) -> Vec<Outcome>, now_playing(user, text) }`, implemented in `chorus-server` by `AccountSink` over the per-account HTTP clients of `chorus-providers` (next section); service tests use a scripted fake.
+**Which users:** only those whose switch (`scrobble_sink.enabled`) is on: `claim_due` leaves a switched-off user's deliveries pending, untouched, until it is on again.
 
 ## Ingress
 
@@ -114,6 +115,53 @@ First create one key per app: `chorusd --db chorus.db device add --name "Pano Sc
 
 Menu names were not checked against the apps; the URL shapes were (Web Scrobbler's source; Pano setups documented by Tapedeck, Maloja and Koito). Revoke a key with `chorusd device revoke <id>` (ids from `chorusd device list`).
 
+## Sink accounts and forwarding
+
+_Added in session 004 (M2 wiring)._ The outbox above says *what* to deliver; this is *whose account* it goes to and *when*.
+
+### Prior art (surveyed 2026-12-08)
+| Project | How it keeps a user's LB token / Last.fm session key | Taken | Avoided |
+|---|---|---|---|
+| **Navidrome** (GPL-3.0; `core/agents/session_keys.go`, `adapters/lastfm/agent.go`, read at the source) | A `user_props` row per user and key (`LastFMSessionKey`, `ListenBrainzSessionKey`), **plain text**; Last.fm web auth through a callback page. On lfm error 9 it deletes the key in an `IMMEDIATE` transaction **only if it is still the key that failed**, so a re-link in between survives | The compare-before-disable rule (as a *generation* number), the per-user account model, web auth | Plain-text storage: a copy of the database would hand out both tokens |
+| **multi-scrobbler** (MIT; docs + `LastfmApiClient.ts`) | Config file for the LB token; the Last.fm session written to a JSON credentials file in its config folder after the web-auth callback | Web auth; its notes: since **2026-12-01 free Last.fm API keys can scrobble and send now playing but not read history**, and Last.fm refuses scrobbles older than ~2 weeks | Files beside the config (chorus has one database and one key file to back up) |
+| **Koito** (MIT) | Receives scrobbles; not a forwarder of user credentials, nothing to take here | — | — |
+| **chorus app passwords** (AUTH.md) | Derived from `server.key`, nothing stored | The principle: the database alone reveals nothing | — |
+
+**Why sealed in the database** (default; open question 7): the credential must be *usable* by the server, so it can't be hashed; sealing it under a key derived from `server.key` keeps the "DB leak alone reveals nothing" property the app passwords have, while a backup stays one database plus one key file. The AEAD is RustCrypto's `chacha20poly1305` (XChaCha20-Poly1305: random 192-bit nonces never collide in practice); writing our own crypto was never an option.
+
+### Model (migration `0003_sink_accounts.sql`, chorus-store `sink.rs`)
+- `scrobble_sink(user, sink, enabled)` (0002) stays the **switch**: on = listens are queued and claimed.
+- `sink_account(user, sink)` (cascades with the switch): `account_name` (the name at the service, for display), `sealed` (the credential), `generation` (bumped on every new credential), `state` (`active` | `needs_auth`), `last_error` class + text + time, `last_ok_at`.
+- **Sealing** (chorus-auth `seal.rs`): key = HMAC-SHA256(server key, "seal" ‖ "sink-credentials-v1") (the same length-prefixed derivation as app passwords, with its own label); stored as `0x01 ‖ nonce(24) ‖ ciphertext+tag`; the AAD names the purpose, user and sink, so a sealed value copied to another row does not open. A wrong `server.key` gives "can't be opened", handled as revoked (below).
+
+### The adapter (`chorus-server` `sinks.rs`)
+`AccountSink` implements the core's per-service `ScrobbleSink`. Per user it loads the account, opens the credential and keeps one provider client per (user, generation): the LB client remembers its rate-limit window, and a credential changed from the CLI takes effect on the next pass without a restart.
+- **Auth** (LB 401/403, lfm 4/9/…, a credential that can't be opened): the account is marked `needs_auth` *for the generation that failed only*; the deliveries become `held`. Every later delivery for that account is held **without a request**, and now playing is not sent: a revoked token never spins.
+- Other failures are recorded on the account (`last_error`) for the UI; the outbox retries them (transient, rate limit) or fails the listen (permanent).
+- Setting a new credential or `chorusd sink enable` makes the account active and **releases** the held deliveries.
+
+### Scheduling (`chorusd serve`)
+- **Outbox task:** one pass per sink at start, then every `--outbox-interval-secs` (default 30, the first backoff step) **or at once when a forwarded listen is stored** (`Scrobbles::outbox_wake`, a `Notify`). Stops on SIGTERM/Ctrl-C with the server; a request cut off mid-way is retried after its lease.
+- **Now playing:** `Scrobbles::set_now_playing` hands a *new* track (not every report of the same play) to a channel of 64; a task sends it to each active account, 15 s at most, failures logged and dropped (never queued, as Last.fm asks). A full channel drops reports.
+- **Last.fm** forwarding runs only with the installation's API account (`--lastfm-api-key`, `--lastfm-secret-file`); without it, Last.fm deliveries wait.
+- **Relinking:** after each finished scan (see Linking).
+
+### Commands
+| Command | Does |
+|---|---|
+| `chorusd sink lb set <user> [--token-stdin]` | Checks the token with `validate-token` at `--lb-url`, then seals and stores it with LB's user name; switch on; held deliveries released |
+| `chorusd sink lastfm link <user> [--poll-secs 5] [--timeout-secs 900]` | Last.fm web auth: `auth.getToken`, prints the approval URL, polls `auth.getSession` (lfm 14 = not yet), stores the session key sealed. Needs `--lastfm-api-key` + `--lastfm-secret-file` |
+| `chorusd sink list` | Every account: switch, state, deliveries sent/pending/held/failed, last error |
+| `chorusd sink disable / enable / remove / retry <user> <lb\|listenbrainz\|lastfm>` | Switch off (queued listens wait); on again (+ clears needs_auth, releases held); forget the account (credential deleted, queued listens wait); make every waiting delivery due now |
+| `chorusd import <listenbrainz\|lastfm\|maloja\|spotify> <user> <path>…` | A history file (a Spotify download folder is read whole) through the parsers of SINKS-IMPORTS.md into `Imported` listens; per-file report; never forwarded; idempotent |
+
+Service URLs are flags (`--lb-url`, `--lastfm-url`, `--lastfm-auth-url`, also as `CHORUS_*` env) so tests point at mocks. No `/api/sinks` endpoints or settings page yet (M6).
+
+### Imports
+- The parser runs on a blocking thread and feeds a bounded channel (2,000 rows); listens are stored in transactions of 500 through `Scrobbles::submit`, which resolves and dedups them.
+- **Idempotent:** a re-imported row has the same text and time, so `same_listen` returns the stored listen. Overlapping exports, or a history that overlaps live scrobbles, dedup the same way. A file that breaks half-way keeps what was stored before the error; running it again finishes it.
+- **Spotify** (`judge_imported`): ≥ 4 min played always counts; shorter plays count when the row links to a library recording of known length and pass the rule against it ("next" after 3 of 4 minutes counts); otherwise the row is **undecided**: not stored, counted in the report, and decided by importing again once the library knows the track. Rows under 15 s are skipped by the parser.
+
 ## Failure modes
 
 | What happens | What chorus does |
@@ -124,7 +172,13 @@ Menu names were not checked against the apps; the URL shapes were (Web Scrobbler
 | A seek to the end of a track | Not heard: heard time counts position *advance* between events only up to the seek's `from` |
 | A crashed player that never sends `ended` | The play counts up to its last event; nothing unreported is heard |
 | ListenBrainz/Last.fm down for days | Deliveries stay pending with backoff (30 s → 6 h); nothing is lost or failed |
-| A revoked LB token / Last.fm session | Deliveries become `held`; `release_held` after the user fixes the credentials (UI later) |
+| A revoked LB token / Last.fm session | The account becomes `needs_auth` (shown by `chorusd sink list`); deliveries are `held` with no further requests; a new token (`sink lb set`, `sink lastfm link`) or `sink enable` releases them |
+| A late "401" for a token already replaced | Ignored: the account is only marked for the generation that failed (Navidrome's compare-and-delete) |
+| `server.key` lost or replaced | Sealed credentials can't be opened: treated as revoked; set them again |
+| The database copied without `server.key` | The tokens in it are sealed: unreadable |
+| A sink switched off with listens queued | They wait, pending, and go when it is switched on again |
+| No Last.fm API account configured | Last.fm deliveries wait; ListenBrainz is unaffected |
+| An import run twice, or overlapping exports | Every row is a duplicate the second time: nothing stored twice, nothing forwarded |
 | A listen the service rejects as invalid | `failed`, with the reason kept for the UI |
 | chorus crashes after the service accepted, before our commit | Sent again after the 5-minute lease; both services dedup an identical scrobble |
 | A rescan removes a recording | Its links cascade away; listens keep their text and are linked again when it returns |
@@ -139,7 +193,12 @@ Conservative choices were made so work could continue; each is cheap to change.
 4. **Enabling a sink does not replay history.** Backfill on request (e.g. "send my last 2 weeks")? Last.fm refuses scrobbles older than ~2 weeks anyway.
 5. **Browser sessions can't post play events** (no device). The M6 web player should register a device per browser on first play; agree?
 6. **Links are per user.** With one owner this changes nothing; for several users, should a link found by MBID/ISRC be shared?
+7. **Where LB tokens and Last.fm session keys live.** Chosen: in the database, sealed (XChaCha20-Poly1305) under a key derived from `server.key` (see "Sink accounts"). Alternative: one file per user and service in the secrets folder (as the OIDC client secret). Keep sealed-in-DB?
+8. **A revoked token holds deliveries until the owner acts** (`chorusd sink lb set` / `sink enable`), with `chorusd sink list` as the only signal until the M6 settings page. Want an alert (the in-app alerts of PLAN §1) when an account needs new credentials?
+9. **`chorusd sink remove` keeps the queued listens** (pending, never sent while there is no account). Should removing also drop them (fail them as "account removed")?
+10. **Spotify rows under 4 minutes of tracks not in the library are not imported** (undecided). Alternatives: count them at Spotify's own 30 s "stream" threshold, or store them as "unverified" listens. Default: wait for the library (import again later).
+11. **`/api/sinks`** (list/set/disable from the web UI) was not built; the CLI covers it until M6. Build it before the settings page, or with it?
 
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M2: prior art and model)._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M2: ingress, outbox worker, app setup, failure modes, open questions)._
-
+_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (sink accounts, forwarding schedule, imports, open questions 7–11)._
