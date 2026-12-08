@@ -96,6 +96,8 @@ Its stages are logged by name with counts and timings:
 | Multi-artist credits with recovered join phrases | 15 |
 | Unreadable | 0 after skipping tuna's 4 half-downloaded `.temp.opus` files |
 
+**Rerun on the squashed schema (session 004, M1 wrap-up):** identical counts: 2,739 files → 2,731 recordings, 825 releases, 597 artists, 0 errors. First scan 4.7 s (warm disk), rescan 134 ms. A plain `find` sees 4 more audio files; all 4 are in tuna's hidden staging folder `YTMusic/Tracks/.tuna-incoming/`, which the scanner skips on purpose.
+
 Run it yourself (read-only on the library):
 ```
 cargo build --release -p chorus-server
