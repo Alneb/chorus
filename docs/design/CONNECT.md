@@ -2,7 +2,7 @@
 
 M1, session 001. Code:
 - `chorus-domain::queue`: the queue and its edits (pure; property-tested);
-- `chorus-store::queue`: storage and versioned edits; migration `0005_queue.sql`;
+- `chorus-store::queue`: storage and versioned edits; table `play_queue` in `0001_schema.sql`;
 - `chorus-services::connect`: the live hub (presence, active player, commands, transfer); a pure state machine;
 - `chorus-api::queue` (REST) and `chorus-api::sync` (the `/api/events` socket carries Connect).
 
@@ -127,3 +127,4 @@ The sync messages `hello` and `changed` share the socket (SYNC.md).
 - Volume is relayed but not part of `PlayerView`.
 
 _Updated in [session-001](../memory/sessions/session-001-2026-12-08.md) and [session-002](../memory/sessions/session-002-2026-12-08.md) — 2026-12-08._
+_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (migrations squashed)._

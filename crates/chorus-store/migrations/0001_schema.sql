@@ -1,4 +1,9 @@
--- chorus schema, part 1: users, the library index, the change log.
+-- chorus schema: users, the library index, the change log, devices and credentials, sessions,
+-- the play queue.
+--
+-- One file on purpose: migrations 0001–0010 of M1 development were squashed into this one before
+-- the first deployment (session 004; the old files are in git history up to commit a04f3ec).
+-- From here on migrations are permanent: never edit this file, add 0002_… instead.
 --
 -- Conventions (docs/design/STORE.md explains each):
 -- * Every table is STRICT: a TEXT can't land in an INTEGER column by accident.
@@ -9,14 +14,23 @@
 --   partial unique index, mirroring chorus-domain's `Aliases`.
 -- * Artist credits are ordered parts (MusicBrainz's model); the display string is never stored.
 -- * The files on disk are the library's truth. Everything in the "library index" section can be
---   rebuilt by a rescan; user data (later migrations: listens, likes, playlists) cannot.
+--   rebuilt by a rescan; user data (listens, likes, playlists, in later migrations) cannot.
 
 -- ───────────────────────────── users ─────────────────────────────
 
 CREATE TABLE user (
-    id          INTEGER PRIMARY KEY,
-    name        TEXT    NOT NULL UNIQUE CHECK (length(trim(name)) > 0),
-    created_at  INTEGER NOT NULL
+    id             INTEGER PRIMARY KEY,
+    name           TEXT    NOT NULL UNIQUE CHECK (length(trim(name)) > 0),
+    created_at     INTEGER NOT NULL,
+    is_admin       INTEGER NOT NULL DEFAULT 0 CHECK (is_admin IN (0, 1)),
+    -- A local password (docs/design/AUTH.md §Password login), as an argon2id PHC string
+    -- (`$argon2id$v=19$m=…,t=…,p=…$salt$hash`): the parameters travel with the hash, so they can
+    -- be raised without a migration. NULL = no password (OIDC, proxy or device keys only).
+    -- chorus-auth hashes and verifies; the store never sees a plaintext password.
+    password_hash  TEXT    CHECK (password_hash IS NULL OR password_hash LIKE '$argon2id$%'),
+    -- Part of every URL signed for this user's browser sessions. `chorusd user logout` bumps it,
+    -- so those URLs die with the sessions (as a device's do with its generation).
+    generation     INTEGER NOT NULL DEFAULT 1 CHECK (generation >= 1)
 ) STRICT;
 
 -- ───────────────────────────── library index ─────────────────────────────
@@ -77,6 +91,20 @@ CREATE TABLE release_credit (
     PRIMARY KEY (release_id, position)
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX release_credit_by_artist ON release_credit(artist_id);
+
+-- Indexes for the browse lists, found by the perf harness at 100k tracks (docs/design/PERF.md).
+-- Album pages select their 50 ids first, straight from an index, and only then compute the
+-- per-album columns (credit, track count, duration).
+
+-- "newest" order: created_at DESC, id DESC, read backwards.
+CREATE INDEX release_by_created ON release(created_at, id);
+
+-- "name" order: the primary alias, case-insensitively (the same collation the query sorts by).
+CREATE INDEX release_alias_primary_by_text ON release_alias(text COLLATE NOCASE, release_id) WHERE is_primary = 1;
+
+-- "artist" order: the first credited artist as it reads. Every release has one (the store
+-- refuses files that credit no album artist).
+CREATE INDEX release_credit_first_by_name ON release_credit(credited_as COLLATE NOCASE, release_id) WHERE position = 0;
 
 CREATE TABLE recording (
     id           INTEGER PRIMARY KEY,
@@ -171,4 +199,87 @@ CREATE TABLE scan (
     files_gone   INTEGER NOT NULL DEFAULT 0,
     errors       INTEGER NOT NULL DEFAULT 0,
     note         TEXT
+) STRICT;
+
+-- ───────────────────────────── devices and credentials ─────────────────────────────
+-- docs/design/AUTH.md.
+--
+-- * Every client is a **device** of a user, with a kind and a scope set. Revoking a device bumps
+--   its `generation`, which invalidates everything derived from it (app password, signed URLs)
+--   without a lookup table of revoked tokens.
+-- * **API keys** are stored as blake3 hashes only (keys are 256-bit random, so a fast hash is
+--   enough; nothing to brute-force). The key itself is shown once, at creation.
+-- * **App passwords** for legacy Subsonic token auth are not stored at all: they are derived as
+--   HMAC(server key, device id, generation) and recomputed when checking a login.
+-- * `oidc_identity` links an OpenID Connect subject to a user by (issuer, subject), never by
+--   e-mail (ADR 0006).
+
+CREATE TABLE device (
+    id            INTEGER PRIMARY KEY,
+    user_id       INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    name          TEXT    NOT NULL CHECK (length(trim(name)) > 0),
+    kind          TEXT    NOT NULL CHECK (kind IN ('chorus_app','subsonic_app','scrobbler','capture')),
+    -- Comma-separated `Scope` wire names (chorus-domain `scope.rs`); parsed and validated on read.
+    scopes        TEXT    NOT NULL,
+    -- Whether the derived app password (legacy Subsonic u/p and u/t/s) is accepted.
+    legacy_login  INTEGER NOT NULL DEFAULT 0 CHECK (legacy_login IN (0, 1)),
+    generation    INTEGER NOT NULL DEFAULT 1 CHECK (generation >= 1),
+    created_at    INTEGER NOT NULL,
+    last_seen_at  INTEGER,
+    revoked_at    INTEGER,
+    UNIQUE (user_id, name)
+) STRICT;
+
+CREATE TABLE api_key (
+    hash        BLOB    PRIMARY KEY CHECK (length(hash) = 32),
+    device_id   INTEGER NOT NULL REFERENCES device(id) ON DELETE CASCADE,
+    created_at  INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+CREATE INDEX api_key_by_device ON api_key(device_id);
+
+CREATE TABLE oidc_identity (
+    issuer      TEXT    NOT NULL,
+    subject     TEXT    NOT NULL,
+    user_id     INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    created_at  INTEGER NOT NULL,
+    PRIMARY KEY (issuer, subject)
+) STRICT, WITHOUT ROWID;
+-- One identity per issuer per user: a second subject of the same IdP can never be linked to an
+-- account that already has one, even if two first logins race (session-004 review, finding 3).
+CREATE UNIQUE INDEX oidc_identity_one_per_issuer ON oidc_identity(user_id, issuer);
+
+-- ───────────────────────────── browser sessions ─────────────────────────────
+-- docs/design/AUTH.md §Sessions.
+--
+-- A session is created by an OIDC login or a local password login. The cookie carries a
+-- 256-bit random token; only its blake3 hash is stored, so a database leak can't be replayed as
+-- a login. Sessions slide: each use (at most once a minute) pushes `expires_at` forward, up to an absolute
+-- lifetime enforced by the session query.
+
+CREATE TABLE session (
+    hash          BLOB    PRIMARY KEY CHECK (length(hash) = 32),
+    user_id       INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    -- How the session was established, for the "Devices & sessions" page and audits.
+    method        TEXT    NOT NULL CHECK (method IN ('oidc','local')),
+    created_at    INTEGER NOT NULL,
+    last_used_at  INTEGER NOT NULL,
+    expires_at    INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+CREATE INDEX session_by_user ON session(user_id);
+CREATE INDEX session_by_expiry ON session(expires_at);
+
+-- ───────────────────────────── the play queue ─────────────────────────────
+-- Chorus Connect. One per user (the owner's choice:
+-- Spotify's model). Stored as one JSON document: a queue is read and written whole, never
+-- queried inside, and one row keeps every edit atomic. `chorus_domain::queue::Queue` re-validates
+-- its invariants when the body is read back. `version` mirrors the body's version so a stale
+-- edit can be refused without parsing.
+CREATE TABLE play_queue (
+    user_id      INTEGER PRIMARY KEY REFERENCES user(id) ON DELETE CASCADE,
+    version      INTEGER NOT NULL,
+    body         TEXT    NOT NULL CHECK (json_valid(body)),
+    -- Where the player was in the current entry, for handing off and resuming. Reported by the
+    -- active player; not part of the version (position moves constantly, edits don't).
+    position_ms  INTEGER NOT NULL DEFAULT 0,
+    updated_at   INTEGER NOT NULL
 ) STRICT;

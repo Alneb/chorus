@@ -180,7 +180,7 @@ impl Store {
     /// One page of albums in the given order.
     ///
     /// Ids first, then [`Self::album_rows`] for just that page. Each order is its own static
-    /// query so SQLite can walk an index (migration 0006) instead of sorting every release with
+    /// query so SQLite can walk an index (`release_by_created` and friends in the schema) instead of sorting every release with
     /// its computed columns (docs/design/PERF.md).
     pub async fn albums(&self, order: AlbumOrder, offset: u32, size: u32) -> Result<Vec<AlbumRow>> {
         let (offset, size) = (i64::from(offset), i64::from(size));
@@ -205,7 +205,7 @@ impl Store {
                 .await?
             }
             AlbumOrder::AlphabeticalByArtist => {
-                // By the first credited artist, walking a partial index (migration 0006). Every
+                // By the first credited artist, walking a partial index (`release_credit_first_by_name`). Every
                 // release has a first credit (the store refuses uncredited files), so none is
                 // missing from this order.
                 sqlx::query_scalar!(

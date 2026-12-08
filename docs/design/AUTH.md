@@ -15,7 +15,7 @@ _M1, session 001 (2026-12-08). It replaces the temporary single-password login. 
 - **The server key** is 32 random bytes in `server.key` next to the DB (or `--server-key`), created on first use with mode 0600 (written to a temp file, then renamed).
   A wrong-length file is refused, never "fixed". **Back it up with the database.** Losing it changes every app password and signed URL; API keys survive, because they are stored as hashes.
 - **Revoking a device** bumps its `generation` and deletes its key hashes. Its keys, app password and every URL signed for it then stop working at once, with no revocation list.
-- **Users have a generation too** (migration 0010): URLs signed for a browser session carry `u<id>` and are checked against the user's current generation, which `chorusd user logout <name>` bumps.
+- **Users have a generation too** (`user.generation`): URLs signed for a browser session carry `u<id>` and are checked against the user's current generation, which `chorusd user logout <name>` bumps.
 - **`last_seen_at`** (session 004): every device auth path records it: API bearer keys, Subsonic `apiKey` and `u+t+s`/`u+p`, and URLs signed for a device (a Cast receiver *is* that device in use). It goes through one helper, `Store::note_device_seen`. It writes at most once a minute per device: the loaded row is checked first, and the UPDATE re-checks, so concurrent requests write once. A failed write is logged and never fails the request. `chorusd device list` shows it ("seen 5 min ago").
 
 ## Why app passwords are derived, not hashed (the owner asked)
@@ -81,7 +81,7 @@ chorusd --db chorus.db user logout owner          # every browser session + sess
 - **Username claim:** `preferred_username`, else `name` (Dex sends only `name`, which the end-to-end test found), but only `preferred_username` may link an existing account (see above).
 - **The login is bound to the browser** (review finding 2): `/auth/oidc/login` sets `__Host-chorus_oidc` (`chorus_oidc` with `--insecure-cookies`) to the OIDC `state`, for 10 minutes, HttpOnly, SameSite=Lax. The callback compares it in constant time *before* consuming the pending login, then clears it. Without it, an attacker could finish their own login in a victim's browser.
 - **Error bodies are generic** (finding 8). The callback never reflects `error_description`, and a refused identity gets "this identity may not use chorus"; the details go to the log only.
-- **Sessions** (migration 0004):
+- **Sessions** (table `session`):
   - a 256-bit random cookie token; only its blake3 hash is stored, with a 30-day sliding expiry (slid at most once a minute, so reads don't all become writes);
   - **an absolute lifetime of 90 days** (`SESSION_MAX_AGE_MS`, checked in the session query), however often it is used: someone removed from the allowed group is out within that bound at the latest (finding 4). For "now", use `chorusd user logout <name>`;
   - cookie `__Host-chorus_session; Secure; HttpOnly; SameSite=Lax; Path=/`. `--insecure-cookies` gives plain `chorus_session` and is **refused unless chorusd listens on loopback**;
@@ -143,7 +143,7 @@ chorusd --db chorus.db user logout owner          # every browser session + sess
 - **The homeserver mode doesn't use the header,** even though nginx sets it. The owner wants real OIDC sessions. nginx already clears client-sent `Remote-*` headers (server-config `modules/service.nix`), so the session-004 review's "forged header" finding doesn't apply on homeserver.
 
 ## Password login (mode `local` only; session 004)
-- **Storage** (migration 0009): `user.password_hash`, an argon2id PHC string (`$argon2id$v=19$m=19456,t=2,p=1$…`, the crate defaults = the OWASP baseline). A CHECK accepts only that prefix. The parameters travel with the hash, so raising them later needs no migration. NULL means no password (OIDC, proxy or keys only).
+- **Storage:** `user.password_hash`, an argon2id PHC string (`$argon2id$v=19$m=19456,t=2,p=1$…`, the crate defaults = the OWASP baseline). A CHECK accepts only that prefix. The parameters travel with the hash, so raising them later needs no migration. NULL means no password (OIDC, proxy or keys only).
 - **`chorusd user passwd <name>`**: two prompts without echo (rpassword), or the first line of stdin with `--password-stdin`. 8 characters minimum, 1024 bytes maximum.
 - **`POST /auth/login`** `{"username","password"}` → 204 + session cookie (session method `local`).
 - **`POST /api/auth/token`** `{"username","password","device_name","kind"}` → 201 with a new device: `api_key` (**shown once**), its scopes, and the app password for `subsonic_app`. A duplicate name gets 409, a blank one 400. This is how the TUI logs in without an IdP; the key then works in every mode.
@@ -162,7 +162,7 @@ The read-only review found nine issues (session-004 log); #1 was a false positiv
 | # | Finding | Fix |
 |---|---|---|
 | 2 | OIDC `state` not bound to the browser (login CSRF) | `__Host-chorus_oidc` state cookie, checked before the pending login is consumed |
-| 3 | First login could take over an account by the editable `name`; the check raced outside the write | Link only by `preferred_username`, only with `--oidc-link-existing`, inside one write tx; `UNIQUE (user_id, issuer)` (migration 0010) |
+| 3 | First login could take over an account by the editable `name`; the check raced outside the write | Link only by `preferred_username`, only with `--oidc-link-existing`, inside one write tx; `UNIQUE (user_id, issuer)` |
 | 4 | Sessions survive removal from the allowed group | 90-day absolute lifetime; `chorusd user logout <name>` |
 | 5 | `/api/events` had no Origin check (sibling subdomains could ride the cookie) | Cookie-borne principals (session, proxy) must come from `--public-url`'s origin, else 403; device keys are explicit and exempt |
 | 6 | URLs signed for a user (`u<id>`) couldn't be revoked | `user.generation` is in the signature; logout-everywhere bumps it; a deleted user's URLs fail |
@@ -297,3 +297,4 @@ _Updated in [session-001](../memory/sessions/session-001-2026-12-08.md) — 2026
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (deployment modes)._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (modes built, password login, review fixes)._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (device logins)._
+_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (migrations squashed)._

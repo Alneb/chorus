@@ -21,8 +21,9 @@ use chorus_domain::path::LibPath;
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_store::{NewLocalFile, ScanCounts, Store, StoreOptions, TagArtist, TagFacts};
 
-/// Bump when the generated shape changes (cached databases are keyed by it).
-pub const GENERATOR_VERSION: u32 = 1;
+/// Bump when the generated shape or the schema changes (cached databases are keyed by it).
+/// 2: the migrations were squashed into `0001_schema.sql`.
+pub const GENERATOR_VERSION: u32 = 2;
 
 /// Upserts per write transaction (the scanner batches the same way).
 const BATCH: usize = 1000;

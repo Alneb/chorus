@@ -1,4 +1,5 @@
-//! Users, devices and API-key hashes (migration 0003), sessions (0004) and password hashes (0009).
+//! Users, devices and API-key hashes, sessions and password hashes (tables `user`, `device`,
+//! `api_key`, `session` in `migrations/0001_schema.sql`).
 //! Secrets never reach this module: it stores key *hashes*, argon2id PHC strings and per-device
 //! generations; chorus-auth derives, hashes and checks the secrets.
 
@@ -74,7 +75,7 @@ pub enum SessionMethod {
 }
 
 impl SessionMethod {
-    /// The stored name. `Password` is stored as `local`, the name migration 0004 reserved for it.
+    /// The stored name. `Password` is stored as `local`, the name the `session.method` CHECK reserves for it.
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Oidc => "oidc",

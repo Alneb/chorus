@@ -290,6 +290,21 @@ Levers not yet tried, in order of expected value:
 3. **`target-cpu`:** `x86-64-v3` only if homeserver's CPU supports it.
 4. **A different allocator.**
 
+## M1 wrap-up rerun (session 004, 2026-12-08)
+
+After the auth work: deployment modes, password login, `last_seen_at` writes, user generations in signed URLs, constant-work `/rest` logins and device logins. Then again on the squashed schema (`0001_schema.sql`, cache `synth-100000-v2.db`). The machine was busy (load average 5–8.5 from other work).
+
+| run | cold start | p99 all | search p99 (start-up wait) | first byte direct / transcoded | peak PSS |
+|---|---:|---:|---:|---:|---:|
+| 1, old migrations | 74 ms | 13.8 ms | 730 ms | 3 / 390 ms | 200 MiB |
+| 2, old migrations | 75 ms | 13.8 ms | 742 ms | 0 / 150 ms | 214 MiB |
+| 3, old migrations | 74 ms | 11.3 ms | 809 ms | 0 / 101 ms | 199 MiB |
+| 4, **squashed schema** | 69 ms | 8.8 ms | 545 ms | 0 / 106 ms | 194 MiB |
+
+- **Every budget is met in every run.** The auth changes cost nothing visible in API latency.
+- **The 390 ms transcoded first byte** (run 1) was load noise: the next runs gave 150 and 101 ms, in line with the 108 ms recorded before.
+- **The search tail** is the first searches waiting for the index built after start-up (see "Packed reads"). It moved between 0.55 and 0.81 s with the machine's load. Run 4 matches the 0.58 s recorded before.
+
 ## RSS vs PSS (why the memory budget is measured as PSS)
 
 The 767 MiB baseline was not chorusd's own memory:
@@ -313,3 +328,4 @@ as unreachable at 100k with mmap on. The decision is recorded here and in sessio
 _Updated in [session-002](../memory/sessions/session-002-2026-12-08.md) — 2026-12-08._
 
 _Updated in [session-003](../memory/sessions/session-003-2026-12-08.md) — 2026-12-08._
+_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M1 wrap-up rerun)._

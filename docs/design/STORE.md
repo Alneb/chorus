@@ -7,7 +7,10 @@ _M1, first part. Written in session 001 (2026-12-08), when the store and scanner
 repository methods, and they take and return chorus-domain types. `chorus-services::scanner` is the
 first user: it turns the files on disk into the library index.
 
-## Database shape (migration `0001_library.sql`)
+## Database shape (`migrations/0001_schema.sql`)
+
+**The migrations were squashed** (session 004, before the first deployment): M1's development migrations 0001–0010 became one file, `0001_schema.sql`, with the final shape. A script built both on empty databases and compared every table, column, CHECK, foreign key and index: identical (37 objects). The old files are in git history up to `a04f3ec`. A database created before the squash won't open (sqlx refuses a changed migration 1): delete it and rescan. **From now on migrations are permanent:** never edit an applied one, add `0002_…`.
+
 | Table | Holds | Rebuildable by a rescan? |
 |---|---|---|
 | `user` | accounts (multi-user ready, one owner today) | no |
@@ -100,7 +103,7 @@ cargo build --release -p chorus-server
 ./target/release/chorusd --db /tmp/chorus.db stats
 ```
 
-## Search (migration 0002, FTS5)
+## Search (history: FTS5, since replaced by chorus-search; see SEARCH.md)
 - **Two external-content FTS5 indexes, kept in sync by triggers**, so no Rust path can forget to index:
   - `name_fts` over `name_doc`: one row per alias of every artist and release. Every spelling is searchable.
   - `recording_fts` over `recording_doc`: one row per recording with title + artist credit + release names in one text. A query mixing fields ("simon bridge", "king gizz shang") matches.
@@ -117,3 +120,4 @@ cargo build --release -p chorus-server
 - the perf harness with a synthetic 100k library.
 
 _Updated in [session-001](../memory/sessions/session-001-2026-12-08.md) — 2026-12-08._
+_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (migrations squashed)._

@@ -1,4 +1,4 @@
-//! Local passwords (migration 0009): argon2id hashing, a login check that costs the same whether
+//! Local passwords (`user.password_hash`): argon2id hashing, a login check that costs the same whether
 //! or not the user exists, and an in-memory limit on failed attempts. Design and failure modes:
 //! docs/design/AUTH.md §Password login.
 //!
