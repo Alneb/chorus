@@ -53,6 +53,10 @@ Every row names a mistake that **does not compile** in chorus, and the module th
 | A recommendation or match without an explanation | `Match<T>`/`Pick<T>` require a non-blank `Why` | `why.rs` |
 | A seek counted as listening | `HeardMs` is produced only by `PlayAccumulator`; the rule takes `HeardMs` | `time.rs`, `listen.rs` |
 | A client over-reporting position | heard time capped by wall time + 2 s | `listen.rs` |
+| A resent play event counted twice; events judged out of order | `judge` sorts by `EventSeq` and drops repeated seqs; the store keys events by (play, seq) | `listen.rs`, chorus-store `scrobble.rs` |
+| A listen without an origin, or an import forwarded to Last.fm | `ListenOrigin` (Played{device}/External{client}/Imported{source}); `forwarded()` is false for imports; schema CHECKs tie origin to its columns | `listen.rs`, `0002_scrobbles.sql` |
+| A weak automatic link overwriting a better or manual one | `LinkMethod::may_replace` (manual always wins; others only by higher confidence); `Link` needs a `Match` with a `Why` | `link.rs` |
+| A delivered scrobble sent again | `Delivery` state machine: `Sent` is terminal (`after`/`release` keep it); `settle` never updates a sent row; `sink_ack` excludes it from claims | `outbox.rs`, chorus-store `scrobble.rs` |
 | A transient error cached as "no match" | `RetryClass` on every provider error; only `Permanent` is cacheable | `retry.rs` |
 | A token in a log | `Secret<T>`: no Display/Serialize, Debug prints `***`, zeroised | `secret.rs` |
 | A route without an authorisation requirement | `Authed<S: RequiredScope>` extractors (M1) over typed scopes | `scope.rs` |
@@ -75,7 +79,15 @@ version number, so a handoff between devices is a compare-and-swap on that versi
 ## Scrobbles
 Raw `PlayEvent`s are kept apart from counted `Listen`s. The ListenBrainz-compatible and Audioscrobbler
 ingress makes chorus the hub. Listens are keyed by text (`MessyKey`) and linked to recordings with an
-explained `Match`. A per-sink outbox forwards them to ListenBrainz and Last.fm. See [PLAN.md §2](PLAN.md).
+explained `Match`. A per-sink outbox forwards them to ListenBrainz and Last.fm. See [PLAN.md §2](PLAN.md)
+and [design/SCROBBLES.md](design/SCROBBLES.md).
+
+Where the code is: the rules are pure functions in `chorus-domain` (`listen.rs`: `judge`, `counts_as_listen`,
+`same_listen`; `outbox.rs`: `Delivery::after`; `link.rs`). `chorus-store/src/scrobble.rs` stores plays,
+listens (dedup inside the write transaction), links and the outbox. `chorus-services::scrobble` holds
+`Scrobbles` (one per server, shared by every adapter: it also keeps "now playing"), the resolver and the
+outbox pass over the `ScrobbleSink` trait. Adapters: `chorus-lb` (`/1/`, `/2.0/`), `chorus-subsonic`
+(`scrobble`), `chorus-api` (`/api/plays`, `/api/listens`). The HTTP sinks live in `chorus-providers`.
 
 ## Performance budgets (enforced from M1 with criterion on a synthetic 100k-track library)
 | Measure | Budget |
@@ -99,3 +111,4 @@ See [design/AUTH.md](design/AUTH.md), [PLAN.md §6](PLAN.md) and [research/05](r
 
 _Updated in [session-001](memory/sessions/session-001-2026-12-08.md) — 2026-12-08._
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (auth modes)._
+_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (scrobbles)._

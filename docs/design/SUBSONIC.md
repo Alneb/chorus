@@ -13,7 +13,7 @@ _Built in session 001 (2026-12-08) after the owner chose "OpenSubsonic first". T
 | `stream` | the original (`ServeFile`: Range → 206, conditional requests), or an ffmpeg transcode when `maxBitRate`/`format` ask for it (see Transcoding). `timeOffset` supported (extension `transcodeOffset`) |
 | `download` | always the original file |
 | `getCoverArt` | the album folder's `cover|folder|front.{jpg,jpeg,png,webp}`; `Cache-Control: public, max-age=86400`. `size` is ignored (thumbnails come with the art pipeline) |
-| `scrobble` | accepted and answered OK; recorded from M2 |
+| `scrobble` | `submission=true` (default): a listen of each `id`, at `time` (ms) or one track length before now, linked to the track at once; `submission=false`: "now playing" only. Repeats are deduplicated. See [SCROBBLES.md](SCROBBLES.md) |
 
 Unknown methods answer **HTTP 404** with a Subsonic error saying "`<name>` is not implemented by chorus yet".
 
@@ -79,3 +79,4 @@ Point Symfonium or Feishin at `http://<host>:4533`, user `owner`, the device's a
   Covers ping, a wrong password, the album list, the album page, an empty-query search, a Range stream (206, 100 bytes), cover art, a typed-id mismatch (70), an unknown method (404), and the XML default.
 
 _Updated in [session-001](../memory/sessions/session-001-2026-12-08.md) — 2026-12-08._
+_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (scrobble)._

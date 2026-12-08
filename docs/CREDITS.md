@@ -41,13 +41,16 @@ LICENSE file at the moment code is copied.
 | Password hashing (argon2id, PHC strings) | [argon2](https://github.com/RustCrypto/password-hashes) (RustCrypto) | MIT OR Apache-2.0 | M1 (session 004) |
 | Password prompt without echo (`chorusd user passwd`) | [rpassword](https://github.com/conradkleinespel/rpassword) | Apache-2.0 | M1 (session 004) |
 | OIDC client (discovery, PKCE, ID-token checks) | [openidconnect](https://github.com/ramosbugs/openidconnect-rs) | MIT | M1 (session 001) |
+| Form/query decoding of Last.fm-style `/2.0/` requests | [serde_urlencoded](https://github.com/nox/serde_urlencoded) | MIT OR Apache-2.0 | M2 (session 004) |
 
 ## Designs learned from (no code copied)
+- Scrobbles (docs/design/SCROBBLES.md §Prior art), session 004: Maloja (GPL-3.0) for splitting a looped play into several listens; multi-scrobbler (MIT) for duplicate windows (exact/close/"during" a track) and reading recent listens before submitting; Koito and Tapedeck for the ListenBrainz-compatible base URLs clients expect; Web Scrobbler (MIT) for which responses it treats as success; Navidrome (GPL-3.0) for `submission=false` as now playing only.
 - Navidrome's reverse-proxy header trust (`ReverseProxyUserHeader` + whitelist) and its 0.65 cross-site advisory: chorus's `proxy-header` mode (docs/design/AUTH.md §Prior art).
 - Jellyfin's per-user lockout, as a counter-example: chorus limits per (username, peer) instead of disabling accounts.
 
 ## Reimplemented from specifications (no code copied)
-- ListenBrainz API (`/1/submit-listens`, `validate-token`) and the Audioscrobbler protocol.
+- ListenBrainz API (`/1/submit-listens`, `validate-token`, `user/{u}/listens`, `user/{u}/playing-now`): request shapes, limits and error texts from its documentation (ListenBrainz server is GPL-2.0-or-later; behaviour studied, no code used). Session 004.
+- Last.fm scrobble API 2.0 (`auth.getMobileSession`, `track.scrobble`, `track.updateNowPlaying`, error and ignored codes) from its documentation (via the lastfm-docs mirror). Session 004.
 - OpenSubsonic API and extensions (spec: Apache-2.0).
 - RFC 8628 (OAuth 2.0 device authorization grant) for native pairing. Prior art surveyed, no code copied: GitHub's device flow (code format), Jellyfin Quick Connect, plex.tv/link, TV device logins, Tailscale login links (docs/design/AUTH.md §"Device logins").
 
@@ -59,3 +62,4 @@ _Updated in [session-001](memory/sessions/session-001-2026-12-08.md) — 2026-12
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M6↔M7)._
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (auth crates and designs)._
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (device logins)._
+_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M2 scrobbles)._
