@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 13:15:43 CET
+Last regenerated: 2026-12-08 13:26:14 CET
 
 ## Summary
 
-- Commits: 17
+- Commits: 19
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-08 13:15:43 CET
 ## Graph
 
 ```
-* 97b3244 2026-12-08 alneb  (HEAD -> main) M1: stream transcoding with a disk cache (Opus/MP3, maxBitRate, format, timeOffset)
+* 7717a6e 2026-12-08 alneb  (HEAD -> main) M1: device auth (hashed API keys, derived app passwords, signed URLs, scopes)
+* 38ce2a1 2026-12-08 alneb  docs: HISTORY.md
+* 97b3244 2026-12-08 alneb  M1: stream transcoding with a disk cache (Opus/MP3, maxBitRate, format, timeOffset)
 * 4076750 2026-12-08 alneb  docs: HISTORY.md
 * 4734158 2026-12-08 alneb  M1: FTS5 search (accents ignored, prefix-as-you-type, trigger-maintained)
 * ea830ca 2026-12-08 alneb  docs: HISTORY.md
@@ -33,6 +35,55 @@ Last regenerated: 2026-12-08 13:15:43 CET
 ```
 
 ## Commits with stats
+
+### 7717a6e — M1: device auth (hashed API keys, derived app passwords, signed URLs, scopes)
+
+- Author: alneb
+- Date: 2026-12-08
+
+ ...39778c67fc276896bd34165f565eec30c833a91ce8.json |  26 ++
+ ...381a402654efa53e7f57441d21c062115ab7500b91.json |  26 ++
+ ...b23485860c43510a094dbd5bbe59ad59637f8656f5.json | 146 ++++++++++
+ ...151a11170af85d55829422e889b4d02dab67d9fc24.json |  50 ++++
+ ...3d45104d545a03c4951f5ac376458368cd523a3f43.json |  12 +
+ ...8fa55935a565e2ab345cc61d76b8046cd76de4f45d.json |  26 ++
+ ...0fda09e5cc36abb86551ffa9ad1434d32e99a11517.json | 146 ++++++++++
+ ...0aa3914c8b318749b404f849edfd8e8680cd7be2b1.json | 146 ++++++++++
+ ...91c4fe073299bc121d3db94a07ee7496d83cd9629d.json | 146 ++++++++++
+ ...1261fbb64b2f2636be24e852704335b59785cc72a1.json |  12 +
+ Cargo.lock                                         |  18 +-
+ Cargo.toml                                         |   4 +
+ crates/chorus-auth/Cargo.toml                      |  14 +
+ crates/chorus-auth/src/lib.rs                      | 319 ++++++++++++++++++++-
+ crates/chorus-domain/src/device.rs                 |  36 +++
+ crates/chorus-domain/src/lib.rs                    |   1 +
+ crates/chorus-domain/src/scope.rs                  |  39 ++-
+ crates/chorus-domain/src/wire.rs                   |   2 +-
+ crates/chorus-server/Cargo.toml                    |   1 +
+ crates/chorus-server/src/main.rs                   | 183 +++++++++---
+ crates/chorus-store/migrations/0003_auth.sql       |  44 +++
+ crates/chorus-store/src/auth.rs                    | 267 +++++++++++++++++
+ crates/chorus-store/src/lib.rs                     |   2 +
+ crates/chorus-subsonic/Cargo.toml                  |   3 +-
+ crates/chorus-subsonic/src/auth.rs                 | 129 ---------
+ crates/chorus-subsonic/src/lib.rs                  |  83 ++++--
+ crates/chorus-subsonic/src/response.rs             |   2 +
+ crates/chorus-subsonic/tests/http.rs               |  58 ++--
+ docs/INDEX.md                                      |   1 +
+ docs/design/AUTH.md                                |  66 +++++
+ docs/design/SUBSONIC.md                            |  17 +-
+ docs/memory/decisions_owner.md                     |   7 +
+ docs/memory/project_chorus.md                      |   6 +-
+ docs/memory/sessions/session-001-2026-12-08.md     |  15 +-
+ 34 files changed, 1808 insertions(+), 245 deletions(-)
+
+### 38ce2a1 — docs: HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 38 +++++++++++++++++++++++++++++++++++---
+ 1 file changed, 35 insertions(+), 3 deletions(-)
 
 ### 97b3244 — M1: stream transcoding with a disk cache (Opus/MP3, maxBitRate, format, timeOffset)
 
