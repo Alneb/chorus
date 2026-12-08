@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 12:44:34 CET
+Last regenerated: 2026-12-08 12:46:20 CET
 
 ## Summary
 
-- Commits: 9
+- Commits: 11
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-08 12:44:34 CET
 ## Graph
 
 ```
-* 559fc57 2026-12-08 alneb  (HEAD -> main) docs: owner's M1 decisions (OpenSubsonic first; library read-only in M1)
+* 9105932 2026-12-08 alneb  (HEAD -> main) M1: browse read models (artists, albums, tracks, search, best file, cover folder)
+* 856857f 2026-12-08 alneb  docs: HISTORY.md
+* 559fc57 2026-12-08 alneb  docs: owner's M1 decisions (OpenSubsonic first; library read-only in M1)
 * bd9bf4f 2026-12-08 alneb  docs: HISTORY.md
 * 497bbc1 2026-12-08 alneb  M1: store + scanner
 * 8093c88 2026-12-08 alneb  docs: HISTORY.md
@@ -25,6 +27,32 @@ Last regenerated: 2026-12-08 12:44:34 CET
 ```
 
 ## Commits with stats
+
+### 9105932 — M1: browse read models (artists, albums, tracks, search, best file, cover folder)
+
+- Author: alneb
+- Date: 2026-12-08
+
+ ...864d6e30b275d92d0d45d1cbce4c30ac52c6b58c6c.json |  95 +++++
+ ...369ea80313af40dbb547290d39cc8e91ef07002478.json |  95 +++++
+ ...a2e4c9ccfe4aceae8af76427cb5abdfe5d51090948.json |  83 +++++
+ ...79bde45dcf4ccf74cefd27562e9c88d819ccd7a350.json |  50 +++
+ ...1bd297acea56a4d7cb1562b1c3bc3d75f5a384aa2f.json |  45 +++
+ ...e069553714a14981e5bc6bb31a01fec83849b15c1c.json | 177 +++++++++
+ ...a85dffbfab351e7e5970f9c3a3bd7658516a83ae3c.json |  33 ++
+ ...3fe91489d8c73f47034d30f7dd0db19ea9643b3c1d.json |  26 ++
+ crates/chorus-store/src/browse.rs                  | 400 +++++++++++++++++++++
+ crates/chorus-store/src/lib.rs                     |   2 +
+ docs/memory/sessions/session-001-2026-12-08.md     |   4 +
+ 11 files changed, 1010 insertions(+)
+
+### 856857f — docs: HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 29 ++++++++++++++++++++++++-----
+ 1 file changed, 24 insertions(+), 5 deletions(-)
 
 ### 559fc57 — docs: owner's M1 decisions (OpenSubsonic first; library read-only in M1)
 
