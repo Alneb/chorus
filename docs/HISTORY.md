@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 19:31:58 CET
+Last regenerated: 2026-12-08 19:35:24 CET
 
 ## Summary
 
-- Commits: 73
+- Commits: 75
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-08 19:31:58 CET
 ## Graph
 
 ```
-* be95beb 2026-12-08 alneb  (HEAD -> main) store: squash M1 migrations 0001-0010 into 0001_schema.sql (verified identical schema, 37 objects); perf rerun after auth: all budgets met
+* ee021af 2026-12-08 alneb  (HEAD -> main) docs: M1 wrap-up: real-library scan and OIDC e2e on the squashed schema
+* 92ff9ac 2026-12-08 alneb  docs: update HISTORY.md
+* be95beb 2026-12-08 alneb  store: squash M1 migrations 0001-0010 into 0001_schema.sql (verified identical schema, 37 objects); perf rerun after auth: all budgets met
 * a04f3ec 2026-12-08 alneb  docs: update HISTORY.md
 * bfcac66 2026-12-08 alneb  docs: session 004 (agents resumed, device logins merged); web UI milestone references M7→M6
 * c9ab385 2026-12-08 alneb  auth: device logins after rebase onto main: Identity claims, UserRow.generation, --auth-mode in the e2e, a deterministic forged-signature test; gate and oidc-device-e2e PASS
@@ -89,6 +91,23 @@ Last regenerated: 2026-12-08 19:31:58 CET
 ```
 
 ## Commits with stats
+
+### ee021af — docs: M1 wrap-up: real-library scan and OIDC e2e on the squashed schema
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/design/STORE.md                           | 2 ++
+ docs/memory/sessions/session-004-2026-12-08.md | 3 +++
+ 2 files changed, 5 insertions(+)
+
+### 92ff9ac — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 51 +++++++++++++++++++++++++++++++++++++++++----------
+ 1 file changed, 41 insertions(+), 10 deletions(-)
 
 ### be95beb — store: squash M1 migrations 0001-0010 into 0001_schema.sql (verified identical schema, 37 objects); perf rerun after auth: all budgets met
 
