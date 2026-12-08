@@ -117,6 +117,9 @@ impl Deployment {
 /// the mode would silently ignore are refused too: a forgotten `--trusted-proxy` in an OIDC mode
 /// would suggest header trust that isn't there.
 pub fn validate(mode: AuthMode, has_oidc_issuer: bool, trusted_proxies: &[IpAddr]) -> Result<(), String> {
+    for ip in trusted_proxies {
+        crate::client_addr::check_proxy_addr(*ip).map_err(|e| format!("--trusted-proxy: {e}"))?;
+    }
     match (mode.needs_oidc(), has_oidc_issuer) {
         (true, false) => return Err(format!("--auth-mode {mode} needs --oidc-issuer <the IdP's issuer URL>")),
         (false, true) => {
@@ -177,5 +180,7 @@ mod tests {
         assert!(validate(AuthMode::ProxyHeader, false, &p).is_ok());
         assert!(validate(AuthMode::ProxyHeader, false, &[]).unwrap_err().contains("--trusted-proxy"));
         assert!(validate(AuthMode::ProxyHeader, true, &p).is_err());
+        let any: [IpAddr; 1] = ["0.0.0.0".parse().unwrap()];
+        assert!(validate(AuthMode::ProxyHeader, false, &any).unwrap_err().contains("can't be a proxy"));
     }
 }

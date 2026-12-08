@@ -107,9 +107,68 @@ async fn an_oidc_login_is_bound_to_the_browser_that_started_it() {
 
     // At the library level: the binding is checked before anything else.
     let oidc = fake_oidc("http://127.0.0.1:4533").await;
-    let (_, st) = oidc.begin();
+    let (_, st) = oidc.begin(None);
     assert!(matches!(oidc.finish("c", &st, None).await, Err(OidcError::StateMismatch)));
     assert!(matches!(oidc.finish("c", &st, Some("other")).await, Err(OidcError::StateMismatch)));
     // With the right cookie it gets as far as the (fake, absent) token endpoint.
     assert!(matches!(oidc.finish("c", &st, Some(&st)).await, Err(OidcError::Exchange(_))));
+}
+
+/// One OIDC browser login against the fake IdP, started with `return_to` (raw, URL-encoded by
+/// the caller); the callback's `Location`.
+async fn login_returning_to(return_to: Option<&str>) -> String {
+    let idp = common::fake_idp_with_tokens().await;
+    let public = "http://127.0.0.1:4533";
+    let redirect = format!("{public}/auth/oidc/callback");
+    let oidc = chorus_auth::oidc::Oidc::discover(
+        &idp.issuer,
+        "chorus",
+        None,
+        &redirect,
+        chorus_auth::oidc::OidcPolicy::default(),
+    )
+    .await
+    .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let app = router(Arc::new(state(store(dir.path()).await, dir.path(), Deployment::Oidc(oidc), false)));
+    let start = return_to.map_or_else(|| "/auth/oidc/login".to_owned(), |r| format!("/auth/oidc/login?return_to={r}"));
+    let resp = tower::ServiceExt::oneshot(app.clone(), Request::get(start).body(Body::empty()).unwrap()).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::SEE_OTHER);
+    let location = resp.headers()[header::LOCATION].to_str().unwrap().to_owned();
+    let param =
+        |name: &str| location.split(['?', '&']).find_map(|kv| kv.strip_prefix(&format!("{name}="))).unwrap().to_owned();
+    let (st, nonce) = (param("state"), param("nonce"));
+    let cookie = resp.headers()[header::SET_COOKIE].to_str().unwrap().split(';').next().unwrap().to_owned();
+    let jwt = chorus_auth::device_flow::test_idp::mint_for(
+        &idp.issuer,
+        "chorus",
+        Some(&nonce),
+        "sub-1",
+        "owner",
+        &[],
+        chrono::Utc::now(),
+    );
+    *idp.id_token.lock().unwrap() = Some(jwt);
+    let cb = Request::get(format!("/auth/oidc/callback?code=c&state={st}")).header(header::COOKIE, cookie);
+    let resp = tower::ServiceExt::oneshot(app, cb.body(Body::empty()).unwrap()).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::SEE_OTHER, "the login itself succeeds");
+    resp.headers()[header::LOCATION].to_str().unwrap().to_owned()
+}
+
+#[tokio::test]
+async fn an_oidc_login_returns_to_a_same_origin_path_only() {
+    assert_eq!(login_returning_to(None).await, "/");
+    assert_eq!(login_returning_to(Some("%2Fpair%3Fcode%3DBCDF-GHJK")).await, "/pair?code=BCDF-GHJK");
+    // Open-redirect attempts: the login still works and ends on `/`.
+    for evil in [
+        "%2F%2Fevil.example",         // //evil.example
+        "https%3A%2F%2Fevil.example", // absolute
+        "%2F%5Cevil.example",         // /\evil.example
+        "%5C%5Cevil.example",         // \\evil.example
+        "%2F%09%2Fevil.example",      // /<tab>/evil.example
+        "javascript%3Aalert(1)",
+        "%2Fauth%2Foidc%2Flogin", // a loop
+    ] {
+        assert_eq!(login_returning_to(Some(evil)).await, "/", "{evil}");
+    }
 }

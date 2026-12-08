@@ -7,6 +7,25 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+chorus-domain.workspace = true
+serde.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
+thiserror.workspace = true
+tracing.workspace = true
+md-5.workspace = true
+hex.workspace = true
+# The same reqwest as chorus-client-core and openidconnect (one HTTP stack in the binary).
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+httpdate = "1"
+# Spotify's `ts` (RFC 3339).
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+# Reading ListenBrainz export archives (decompression only needs flate2).
+zip = { version = "9.7.3", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+axum.workspace = true
+tempfile = "3"
 
 [lints]
 workspace = true

@@ -1,6 +1,16 @@
 //! chorus-providers: outside services behind capability traits.
 //!
 //! Traits: MetadataSource, ArtSource, LyricsSource, AcquireSource, SimilaritySource, ScrobbleSink,
-//! ReleaseFeed, LibraryImport. One shared HttpClient (per-host rate limits, TTL cache, a real
-//! User-Agent, every error classified with `chorus_domain::retry::RetryClass`). One crate per
-//! service will split out of here as they grow. Built from milestone M2/M4.
+//! ReleaseFeed, LibraryImport. One shared HTTP client ([`http`]: a real User-Agent, no redirects,
+//! timeouts, every error classified with `chorus_domain::retry::RetryClass`). One crate per
+//! service will split out of here as they grow.
+//!
+//! Built so far (M2, docs/design/SINKS-IMPORTS.md):
+//! * [`scrobble::ScrobbleSink`] with [`listenbrainz::ListenBrainz`] and [`lastfm::LastFm`];
+//! * [`import`]: streaming parsers for ListenBrainz, Last.fm, Maloja and Spotify histories.
+
+pub mod http;
+pub mod import;
+pub mod lastfm;
+pub mod listenbrainz;
+pub mod scrobble;

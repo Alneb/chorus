@@ -1,0 +1,37 @@
+{
+   "maloja": {
+      "export_time": 1700001000
+   },
+   "scrobbles": [
+      {
+         "time": 1700000000,
+         "track": {
+            "artists": ["Synthetic Artist", "Guest Singer"],
+            "title": "First Song",
+            "album": {"artists": ["Synthetic Artist"], "albumtitle": "Test Album"},
+            "length": 215
+         },
+         "duration": 200,
+         "origin": "client:synthetic",
+         "extra": {},
+         "rawscrobble": {}
+      },
+      {
+         "time": 1700000300,
+         "track": {"artists": ["Other Synthetic Band"], "title": "Second Song", "album": null, "length": null},
+         "duration": null,
+         "origin": null,
+         "extra": null,
+         "rawscrobble": null
+      },
+      {
+         "time": 1700000600,
+         "track": {"artists": [], "title": "No Artist", "album": null, "length": null},
+         "duration": null
+      },
+      {
+         "time": "yesterday",
+         "track": {"artists": ["Synthetic Artist"], "title": "Bad Time", "album": null, "length": null}
+      }
+   ]
+}

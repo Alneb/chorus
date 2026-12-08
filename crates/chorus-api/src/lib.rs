@@ -10,6 +10,7 @@
 //! **Login routes** (`/auth/*`, `/api/auth/*`) are in [`login`]; which ones a server offers
 //! depends on its deployment mode ([`mode`]).
 
+pub mod client_addr;
 pub mod library;
 pub mod login;
 pub mod mode;
@@ -73,6 +74,8 @@ pub struct ApiState {
     pub device_login: pairing::DeviceLogin,
     /// Play events and listens (see [`plays`]).
     pub scrobbles: chorus_services::scrobble::Scrobbles,
+    /// Proxies whose `X-Forwarded-For` names the client (see [`client_addr`]).
+    pub forwarded_for: client_addr::ForwardedFor,
 }
 
 /// The origin (`scheme://host[:port]`, lowercase) of an `http(s)` URL; `None` if it isn't one.
@@ -310,6 +313,7 @@ async fn proxy_principal(state: &ApiState, headers: &HeaderMap, peer: Option<IpA
 
 /// The TCP peer, if known (axum connect info), with IPv4-mapped IPv6 (`::ffff:a.b.c.d`)
 /// canonicalised to IPv4, so a dual-stack listener still matches `--trusted-proxy 10.0.0.2`.
+/// Only header trust keys on it; for "the client's address" use [`client_addr::ClientAddr`].
 #[derive(Debug, Clone, Copy)]
 pub struct Peer(pub Option<IpAddr>);
 

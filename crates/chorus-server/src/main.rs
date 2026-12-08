@@ -105,6 +105,11 @@ struct ServeArgs {
     /// proxy-header only: members of this `Remote-Groups` group are admins.
     #[arg(long, env = "CHORUS_PROXY_ADMIN_GROUP")]
     proxy_admin_group: Option<String>,
+    /// Any mode: address of a reverse proxy whose `X-Forwarded-For` names the client (repeatable),
+    /// for the pairing and password-login limits and the approval page. In proxy-header the
+    /// --trusted-proxy addresses count too (docs/design/AUTH.md §"Client address").
+    #[arg(long = "forwarded-for-from", env = "CHORUS_FORWARDED_FOR_FROM", value_delimiter = ',')]
+    forwarded_for_from: Vec<std::net::IpAddr>,
 }
 
 /// OpenID Connect login (`--auth-mode oidc` and `oidc-gated`).
@@ -173,6 +178,7 @@ async fn serve(
         auth_mode,
         trusted_proxies,
         proxy_admin_group,
+        forwarded_for_from,
     } = args;
     chorus_api::mode::validate(auth_mode, oidc.oidc_issuer.is_some(), &trusted_proxies).map_err(anyhow::Error::msg)?;
     // Plain cookies are for development on this machine only: refused anywhere else.
@@ -184,6 +190,15 @@ async fn serve(
         .with_context(|| format!("--public-url {} must be an http(s) URL", oidc.public_url))?;
     // A dual-stack listener reports IPv4 peers as ::ffff:a.b.c.d; both sides are compared canonical.
     let trusted_proxies: Vec<_> = trusted_proxies.into_iter().map(|ip| ip.to_canonical()).collect();
+    // A proxy trusted to vouch for a person is trusted to report the client's address too
+    // (`validate` allowed --trusted-proxy in proxy-header only).
+    let forwarded_for = chorus_api::client_addr::ForwardedFor::new(
+        forwarded_for_from.into_iter().chain(trusted_proxies.iter().copied()),
+    )
+    .map_err(|e| anyhow::anyhow!("--forwarded-for-from: {e}"))?;
+    if !forwarded_for.proxies().is_empty() {
+        tracing::info!(proxies = ?forwarded_for.proxies(), "X-Forwarded-For is read from these peers only");
+    }
     let root = LibRoot::new(root).context("the library root must be an absolute path")?;
     if scan {
         Scanner::new(store.clone(), root.clone()).scan().await?;
@@ -239,6 +254,7 @@ async fn serve(
         logouts: tokio::sync::watch::Sender::new(0),
         device_login: DeviceLogin::new(Some(public_url), idp_device),
         scrobbles: scrobbles.clone(),
+        forwarded_for,
     });
     let lb = Arc::new(chorus_lb::LbState { scrobbles });
     // The span records the method and *path* only: Subsonic puts credentials in the query

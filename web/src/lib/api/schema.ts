@@ -65,7 +65,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Start a pairing (RFC 8628 §3.1–3.2). No credentials; rate-limited per peer address. */
+        /** Start a pairing (RFC 8628 §3.1–3.2). No credentials; rate-limited per client address. */
         post: operations["device_start"];
         delete?: never;
         options?: never;
@@ -2144,7 +2144,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description logged in: session cookie set, redirect to `/` */
+            /** @description logged in: session cookie set, redirect to the login's `return_to` or `/` */
             303: {
                 headers: {
                     [name: string]: unknown;
@@ -2182,7 +2182,13 @@ export interface operations {
     };
     oidc_login: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Where to go after signing in: a same-origin path such as `/pair?code=ABCD-EFGH`. Anything
+                 *     else (another host, a scheme, `//…`, a backslash) is ignored and the login ends on `/`.
+                 */
+                return_to?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;

@@ -12,6 +12,7 @@ LICENSE file at the moment code is copied.
 | File in chorus | From | Licence | Since |
 |---|---|---|---|
 | `crates/chorus-domain/src/name.rs` | coldstore `backend/src/music/naming.rs` (our own project) | ours | M0 |
+| `crates/chorus-api/src/client_addr.rs` (the right-to-left `X-Forwarded-For` walk) | fileparty `crates/fp-auth/src/client_ip.rs` (the owner's project) | AGPL-3.0-or-later | M1 (session 004) |
 
 ## Planned sources (copied in later milestones; licence to re-check at copy time)
 | What | Project | Licence (2026-12-08) | Milestone |
@@ -47,15 +48,22 @@ LICENSE file at the moment code is copied.
 - Scrobbles (docs/design/SCROBBLES.md §Prior art), session 004: Maloja (GPL-3.0) for splitting a looped play into several listens; multi-scrobbler (MIT) for duplicate windows (exact/close/"during" a track) and reading recent listens before submitting; Koito and Tapedeck for the ListenBrainz-compatible base URLs clients expect; Web Scrobbler (MIT) for which responses it treats as success; Navidrome (GPL-3.0) for `submission=false` as now playing only.
 - Navidrome's reverse-proxy header trust (`ReverseProxyUserHeader` + whitelist) and its 0.65 cross-site advisory: chorus's `proxy-header` mode (docs/design/AUTH.md §Prior art).
 - Jellyfin's per-user lockout, as a counter-example: chorus limits per (username, peer) instead of disabling accounts.
+- Koito's history importers (MIT, `internal/importer/*.go`): the input shapes and Spotify field names for chorus's importers; its whole-file decodes, integer `listened_at` and `trackdone`-only Spotify rule were deliberately not followed (docs/design/SINKS-IMPORTS.md §Prior art).
+- File formats read at their source, no code copied: listenbrainz-server's `background/export.py` (GPL-2.0-or-later; the export zip and line format), Maloja's `export.py` / `sqldb.py` (GPL-3.0; the export keys).
+- pylast (Apache-2.0): cross-check of Last.fm's error codes and which are retryable; rustfm-scrobble (MIT): `format` stays out of the Last.fm signature.
 
 ## Reimplemented from specifications (no code copied)
 - ListenBrainz API (`/1/submit-listens`, `validate-token`, `user/{u}/listens`, `user/{u}/playing-now`): request shapes, limits and error texts from its documentation (ListenBrainz server is GPL-2.0-or-later; behaviour studied, no code used). Session 004.
 - Last.fm scrobble API 2.0 (`auth.getMobileSession`, `track.scrobble`, `track.updateNowPlaying`, error and ignored codes) from its documentation (via the lastfm-docs mirror). Session 004.
 - OpenSubsonic API and extensions (spec: Apache-2.0).
+- ListenBrainz client side: `submit-listens` (`single`, `import`, `playing_now`), `delete-listen`, `feedback/recording-feedback`, `validate-token`, the `X-RateLimit-*` headers (`chorus-providers::listenbrainz`).
+- Last.fm 2.0 web service: `track.scrobble`, `track.updateNowPlaying`, `track.love`/`unlove`, web auth (`auth.getToken`/`auth.getSession`), `user.getRecentTracks`, the `api_sig` recipe (`chorus-providers::lastfm`).
 - RFC 8628 (OAuth 2.0 device authorization grant) for native pairing. Prior art surveyed, no code copied: GitHub's device flow (code format), Jellyfin Quick Connect, plex.tv/link, TV device logins, Tailscale login links (docs/design/AUTH.md §"Device logins").
 
 ## Libraries doing protocol work behind our adapters
 - [openidconnect](https://github.com/ramosbugs/openidconnect-rs) (MIT): the browser login, ID-token verification, and the TUI's IdP device grant (`chorus-client-core::login::Idp`).
+- [reqwest](https://github.com/seanmonstar/reqwest) (MIT OR Apache-2.0): the HTTP client of `chorus-providers` (no redirects, timeouts, rustls).
+- [zip](https://github.com/zip-rs/zip2) (MIT): reading ListenBrainz export archives; [httpdate](https://github.com/pyfisch/httpdate) (MIT OR Apache-2.0): `Retry-After` dates; [chrono](https://github.com/chronotope/chrono) (MIT OR Apache-2.0): Spotify's RFC 3339 times; [md-5](https://github.com/RustCrypto/hashes) (MIT OR Apache-2.0): Last.fm signatures.
 - LB Radio prompt grammar (troi is GPL-2.0-only, so its code is **not** used).
 
 _Updated in [session-001](memory/sessions/session-001-2026-12-08.md) — 2026-12-08._
@@ -63,3 +71,5 @@ _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (auth crates and designs)._
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (device logins)._
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M2 scrobbles)._
+_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (client address walk from fileparty)._
+_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (scrobble sinks and importers)._

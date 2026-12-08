@@ -1,0 +1,403 @@
+//! Last.fm as a scrobble sink, plus the history fetch, over the 2.0 web service
+//! (<https://www.last.fm/api/scrobbling>, <https://www.last.fm/api/show/track.scrobble>,
+//! <https://www.last.fm/api/mobileauth> §4, checked 2026-12-08).
+//!
+//! * **Writes** (`track.scrobble`, `track.updateNowPlaying`, `track.love`, `track.unlove`) are
+//!   `POST`, form-encoded UTF-8, signed, with the user's session key `sk`.
+//! * **Signature** ([`sign`]): every parameter except `format` and `callback`, sorted by name
+//!   in byte order (so `artist[10]` sorts before `artist[1]`, as the docs warn), concatenated as
+//!   `<name><value>`, the shared secret appended, MD5, lowercase hex.
+//! * **Batches:** up to [`MAX_SCROBBLES_PER_REQUEST`] scrobbles in array notation.
+//! * **Session key:** the web-auth flow ([`LastFm::get_token`] → the person approves at
+//!   [`LastFm::auth_url`] → [`LastFm::get_session`]), not `auth.getMobileSession`: chorus never
+//!   sees the Last.fm password, and getMobileSession is documented "for standalone mobile devices
+//!   only". Session keys don't expire unless the person revokes them.
+//! * **Errors** are read from the body whatever the HTTP status (the docs: "you must inspect the
+//!   content of the response"): lfm codes 11 and 16 (and 8, operation failed) are transient, 29
+//!   is a rate limit, 9/4/10/13/14/15/26 are credential problems, the rest permanent. Ignored
+//!   scrobbles (`ignoredMessage` code 1–4) are permanent for that listen; code 5 (daily limit)
+//!   is a rate limit until the next UTC midnight.
+
+use std::collections::BTreeMap;
+
+use chorus_domain::listen::ListenText;
+use chorus_domain::outbox::{Outcome, Sink};
+use chorus_domain::retry::RetryClass;
+use chorus_domain::secret::Secret;
+use chorus_domain::time::UnixMs;
+use md5::{Digest, Md5};
+use serde_json::Value;
+
+use crate::http::{self, DEFAULT_RATE_LIMIT_WAIT_MS, ProviderError, now, retry_after};
+use crate::scrobble::{ScrobbleSink, SinkListen, all_refused, unix_seconds};
+
+/// The 2.0 web service root.
+pub const DEFAULT_BASE_URL: &str = "https://ws.audioscrobbler.com/2.0/";
+/// Where a person approves a token (web auth).
+pub const DEFAULT_AUTH_URL: &str = "https://www.last.fm/api/auth/";
+/// `track.scrobble` takes at most 50 per request.
+pub const MAX_SCROBBLES_PER_REQUEST: usize = 50;
+/// `user.getRecentTracks` pages hold at most 200.
+pub const MAX_RECENT_PER_PAGE: u32 = 200;
+const SERVICE: &str = "Last.fm";
+const DAY_MS: i64 = 86_400_000;
+
+/// The application's credentials (from last.fm/api/account/create), shared by every user.
+#[derive(Debug)]
+pub struct ApiAccount {
+    pub api_key: Secret<String>,
+    pub shared_secret: Secret<String>,
+}
+
+/// A user's session, from the web-auth flow.
+#[derive(Debug)]
+pub struct Session {
+    /// The Last.fm user name.
+    pub name: String,
+    pub key: Secret<String>,
+}
+
+/// A Last.fm client: the application's credentials, and a user's session key for writes.
+#[derive(Debug)]
+pub struct LastFm {
+    http: reqwest::Client,
+    base: String,
+    auth_url: String,
+    account: ApiAccount,
+    session: Option<Secret<String>>,
+}
+
+/// The `api_sig` of a request (see the module docs).
+pub fn sign(params: &BTreeMap<String, String>, shared_secret: &str) -> String {
+    let mut h = Md5::new();
+    for (k, v) in params.iter().filter(|(k, _)| k.as_str() != "format" && k.as_str() != "callback") {
+        h.update(k.as_bytes());
+        h.update(v.as_bytes());
+    }
+    h.update(shared_secret.as_bytes());
+    hex::encode(h.finalize())
+}
+
+/// The class of an lfm error code (<https://www.last.fm/api/errorcodes>, and the scrobbling
+/// guide's retry advice).
+fn classify_code(code: i64, now: UnixMs) -> RetryClass {
+    match code {
+        8 | 11 | 16 => RetryClass::Transient,
+        29 => RetryClass::RateLimited { until: UnixMs(now.0 + DEFAULT_RATE_LIMIT_WAIT_MS) },
+        4 | 9 | 10 | 13 | 14 | 15 | 26 => RetryClass::Auth,
+        _ => RetryClass::Permanent,
+    }
+}
+
+/// A number Last.fm may send as a JSON number or a string.
+fn int(v: &Value) -> Option<i64> {
+    v.as_i64().or_else(|| v.as_str()?.trim().parse().ok())
+}
+
+impl LastFm {
+    /// A client for `base` ([`DEFAULT_BASE_URL`]) and the approval page `auth_url`
+    /// ([`DEFAULT_AUTH_URL`]). Without a session only reads and the auth calls work.
+    pub fn new(
+        base: &str,
+        auth_url: &str,
+        account: ApiAccount,
+        session: Option<Secret<String>>,
+    ) -> Result<Self, ProviderError> {
+        Ok(Self { http: http::client()?, base: base.to_owned(), auth_url: auth_url.to_owned(), account, session })
+    }
+
+    /// Step 1 of web auth: a request token (valid for 60 minutes, unapproved).
+    pub async fn get_token(&self) -> Result<Secret<String>, ProviderError> {
+        let v = self.call("auth.getToken", BTreeMap::new(), Signed::Yes, Method::Get).await?;
+        v["token"]
+            .as_str()
+            .map(|t| Secret::new(t.to_owned()))
+            .ok_or_else(|| ProviderError::transient(format!("{SERVICE}: auth.getToken sent no token")))
+    }
+
+    /// Step 2: the page where the person approves `token` for this application.
+    pub fn auth_url(&self, token: &Secret<String>) -> String {
+        format!("{}?api_key={}&token={}", self.auth_url, self.account.api_key.expose(), token.expose())
+    }
+
+    /// Step 3: after approval, the session key (keep it; it doesn't expire).
+    pub async fn get_session(&self, token: &Secret<String>) -> Result<Session, ProviderError> {
+        let params = BTreeMap::from([("token".to_owned(), token.expose().clone())]);
+        let v = self.call("auth.getSession", params, Signed::Yes, Method::Get).await?;
+        let (Some(name), Some(key)) = (v["session"]["name"].as_str(), v["session"]["key"].as_str()) else {
+            return Err(ProviderError::transient(format!("{SERVICE}: auth.getSession sent no session")));
+        };
+        Ok(Session { name: name.to_owned(), key: Secret::new(key.to_owned()) })
+    }
+
+    /// One page of `user.getRecentTracks` (`extended=1`, oldest-first paging is the caller's),
+    /// as the raw JSON text, for [`crate::import::lastfm`] to parse. `from`/`to` in seconds.
+    pub async fn recent_tracks_page(
+        &self,
+        user: &str,
+        page: u32,
+        from: Option<i64>,
+        to: Option<i64>,
+    ) -> Result<String, ProviderError> {
+        let mut p = BTreeMap::from([
+            ("user".to_owned(), user.to_owned()),
+            ("page".to_owned(), page.max(1).to_string()),
+            ("limit".to_owned(), MAX_RECENT_PER_PAGE.to_string()),
+            ("extended".to_owned(), "1".to_owned()),
+        ]);
+        if let Some(f) = from {
+            p.insert("from".into(), f.to_string());
+        }
+        if let Some(t) = to {
+            p.insert("to".into(), t.to_string());
+        }
+        let v = self.call("user.getRecentTracks", p, Signed::No, Method::Get).await?;
+        Ok(v.to_string())
+    }
+
+    /// `track.updateNowPlaying`.
+    pub async fn update_now_playing(&self, text: &ListenText) -> Result<(), ProviderError> {
+        let mut p = BTreeMap::new();
+        track_params(&mut p, text, None);
+        self.write("track.updateNowPlaying", p).await.map(drop)
+    }
+
+    /// `track.love` / `track.unlove`.
+    pub async fn love(&self, text: &ListenText, loved: bool) -> Result<(), ProviderError> {
+        let p = BTreeMap::from([
+            ("artist".to_owned(), text.artist().to_owned()),
+            ("track".to_owned(), text.title().to_owned()),
+        ]);
+        self.write(if loved { "track.love" } else { "track.unlove" }, p).await.map(drop)
+    }
+
+    /// `track.scrobble` in batches of 50; one outcome per listen.
+    pub async fn scrobble(&self, listens: &[SinkListen]) -> Vec<Outcome> {
+        let mut out = Vec::with_capacity(listens.len());
+        for batch in listens.chunks(MAX_SCROBBLES_PER_REQUEST) {
+            let mut p = BTreeMap::new();
+            for (i, l) in batch.iter().enumerate() {
+                track_params(&mut p, &l.text, Some(i));
+                p.insert(format!("timestamp[{i}]"), unix_seconds(l.at).to_string());
+            }
+            match self.write("track.scrobble", p).await {
+                Ok(v) => out.extend(scrobble_outcomes(&v, batch.len(), now())),
+                Err(e) => out.extend(all_refused(batch.len(), &e)),
+            }
+        }
+        out
+    }
+
+    async fn write(&self, method: &str, params: BTreeMap<String, String>) -> Result<Value, ProviderError> {
+        let Some(sk) = &self.session else {
+            return Err(ProviderError::auth(format!("{SERVICE}: no session key; connect the account first")));
+        };
+        let mut params = params;
+        params.insert("sk".into(), sk.expose().clone());
+        self.call(method, params, Signed::Yes, Method::Post).await
+    }
+
+    /// One call: adds `method`, `api_key`, `api_sig` (if signed) and `format=json`; the parsed
+    /// body, or the classified error.
+    async fn call(
+        &self,
+        method: &str,
+        mut params: BTreeMap<String, String>,
+        signed: Signed,
+        how: Method,
+    ) -> Result<Value, ProviderError> {
+        params.insert("method".into(), method.to_owned());
+        params.insert("api_key".into(), self.account.api_key.expose().clone());
+        if matches!(signed, Signed::Yes) {
+            let sig = sign(&params, self.account.shared_secret.expose());
+            params.insert("api_sig".into(), sig);
+        }
+        params.insert("format".into(), "json".into());
+        let req = match how {
+            Method::Post => self.http.post(&self.base).form(&params),
+            Method::Get => self.http.get(&self.base).query(&params),
+        };
+        let resp = req.send().await.map_err(|e| ProviderError::from_transport(&e, SERVICE))?;
+        let status = resp.status().as_u16();
+        let headers = resp.headers().clone();
+        let body = resp.text().await.map_err(|e| ProviderError::from_transport(&e, SERVICE))?;
+        let at = now();
+        if (300..400).contains(&status) {
+            return Err(http::redirected(SERVICE, status));
+        }
+        let parsed: Option<Value> = serde_json::from_str(&body).ok();
+        if let Some(code) = parsed.as_ref().and_then(|v| v.get("error")).and_then(int) {
+            let msg = parsed.as_ref().and_then(|v| v["message"].as_str()).unwrap_or("").to_owned();
+            let mut class = classify_code(code, at);
+            if let (RetryClass::RateLimited { .. }, Some(until)) = (class, retry_after(&headers, at)) {
+                class = RetryClass::RateLimited { until };
+            }
+            return Err(ProviderError::new(class, format!("{SERVICE} {method}: error {code}: {msg}")));
+        }
+        match (status, parsed) {
+            (200..=299, Some(v)) => Ok(v),
+            (200..=299, None) => Err(ProviderError::transient(format!("{SERVICE} {method}: unreadable answer"))),
+            (429, _) => {
+                let until = retry_after(&headers, at).unwrap_or(UnixMs(at.0 + DEFAULT_RATE_LIMIT_WAIT_MS));
+                Err(ProviderError::rate_limited(until, format!("{SERVICE} {method}: 429")))
+            }
+            (s, _) => Err(ProviderError::new(
+                chorus_domain::retry::classify_http(s, at, None),
+                format!("{SERVICE} {method}: HTTP {s}"),
+            )),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Signed {
+    Yes,
+    No,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Method {
+    Get,
+    Post,
+}
+
+/// The track's parameters, in array notation when `index` is given.
+fn track_params(p: &mut BTreeMap<String, String>, t: &ListenText, index: Option<usize>) {
+    let name = |n: &str| index.map_or_else(|| n.to_owned(), |i| format!("{n}[{i}]"));
+    p.insert(name("artist"), t.artist().to_owned());
+    p.insert(name("track"), t.title().to_owned());
+    if let Some(r) = t.release() {
+        p.insert(name("album"), r.to_owned());
+    }
+    if let Some(a) = &t.release_artist {
+        p.insert(name("albumArtist"), a.clone());
+    }
+    if let Some(d) = t.duration {
+        p.insert(name("duration"), (d.0 / 1000).to_string());
+    }
+    if let Some(n) = t.track_number {
+        p.insert(name("trackNumber"), n.to_string());
+    }
+    if let Some(m) = t.recording_mbid {
+        p.insert(name("mbid"), m.to_string());
+    }
+}
+
+/// Per-listen outcomes from a `track.scrobble` answer. `scrobble` is an object for one scrobble
+/// and an array for several; codes may be numbers or strings.
+fn scrobble_outcomes(v: &Value, sent: usize, now: UnixMs) -> Vec<Outcome> {
+    let s = &v["scrobbles"]["scrobble"];
+    let items: Vec<&Value> = match s {
+        Value::Array(a) => a.iter().collect(),
+        Value::Object(_) => vec![s],
+        _ => Vec::new(),
+    };
+    if items.len() != sent {
+        // Can't tell which were taken. Accepted-all is the only safe reading that can't
+        // duplicate; anything else is reported, never silently retried.
+        let accepted = int(&v["scrobbles"]["@attr"]["accepted"]);
+        let all = accepted == i64::try_from(sent).ok();
+        let o = if all {
+            Outcome::Accepted
+        } else {
+            Outcome::Refused {
+                class: RetryClass::Permanent,
+                reason: format!("{SERVICE}: an answer for {} of {sent} scrobbles", items.len()),
+            }
+        };
+        return vec![o; sent];
+    }
+    items.into_iter().map(|item| ignored_outcome(&item["ignoredMessage"], now)).collect()
+}
+
+fn ignored_outcome(m: &Value, now: UnixMs) -> Outcome {
+    let code = int(&m["code"]).unwrap_or(0);
+    let refused = |class, why: &str| Outcome::Refused { class, reason: format!("{SERVICE} ignored it: {why}") };
+    match code {
+        0 => Outcome::Accepted,
+        1 => refused(RetryClass::Permanent, "artist filtered"),
+        2 => refused(RetryClass::Permanent, "track filtered"),
+        3 => refused(RetryClass::Permanent, "timestamp too far in the past"),
+        4 => refused(RetryClass::Permanent, "timestamp too far in the future"),
+        5 => refused(RetryClass::RateLimited { until: next_utc_midnight(now) }, "daily scrobble limit reached"),
+        _ => refused(RetryClass::Permanent, &format!("code {code}")),
+    }
+}
+
+fn next_utc_midnight(now: UnixMs) -> UnixMs {
+    UnixMs((now.0.div_euclid(DAY_MS) + 1) * DAY_MS)
+}
+
+impl ScrobbleSink for LastFm {
+    fn sink(&self) -> Sink {
+        Sink::LastFm
+    }
+
+    async fn submit(&self, listens: &[SinkListen]) -> Vec<Outcome> {
+        self.scrobble(listens).await
+    }
+
+    async fn now_playing(&self, text: &ListenText) -> Result<(), ProviderError> {
+        self.update_now_playing(text).await
+    }
+
+    async fn set_love(&self, text: &ListenText, loved: bool) -> Result<(), ProviderError> {
+        self.love(text, loved).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn signatures_follow_the_documented_recipe() {
+        // md5("api_keykmethodauth.getSessiontokents"), computed independently (Python hashlib).
+        let p = BTreeMap::from([
+            ("api_key".to_owned(), "k".to_owned()),
+            ("method".to_owned(), "auth.getSession".to_owned()),
+            ("token".to_owned(), "t".to_owned()),
+            ("format".to_owned(), "json".to_owned()),
+        ]);
+        assert_eq!(sign(&p, "s"), SIG_VECTOR);
+        // Byte order: artist[10] sorts before artist[1].
+        let keys: Vec<String> =
+            std::collections::BTreeSet::from(["artist[1]".to_owned(), "artist[10]".to_owned()]).into_iter().collect();
+        assert_eq!(keys, ["artist[10]", "artist[1]"]);
+    }
+
+    const SIG_VECTOR: &str = include_str!("../tests/data/lastfm-sig-vector.txt");
+
+    #[test]
+    fn error_codes_are_classified() {
+        let now = UnixMs(0);
+        assert_eq!(classify_code(9, now), RetryClass::Auth);
+        assert_eq!(classify_code(16, now), RetryClass::Transient);
+        assert!(matches!(classify_code(29, now), RetryClass::RateLimited { .. }));
+        assert_eq!(classify_code(6, now), RetryClass::Permanent);
+    }
+
+    #[test]
+    fn ignored_scrobbles_are_refused_one_by_one() {
+        let v = json!({"scrobbles": {"@attr": {"accepted": 1, "ignored": 2}, "scrobble": [
+            {"ignoredMessage": {"code": "0", "#text": ""}},
+            {"ignoredMessage": {"code": "3", "#text": "Timestamp too old"}},
+            {"ignoredMessage": {"code": 5, "#text": ""}},
+        ]}});
+        let now = UnixMs(DAY_MS * 3 + 5);
+        let o = scrobble_outcomes(&v, 3, now);
+        assert_eq!(o[0], Outcome::Accepted);
+        assert!(matches!(&o[1], Outcome::Refused { class: RetryClass::Permanent, .. }));
+        assert!(
+            matches!(&o[2], Outcome::Refused { class: RetryClass::RateLimited { until }, .. } if *until == UnixMs(DAY_MS * 4))
+        );
+        // One scrobble: an object, not an array.
+        let one = json!({"scrobbles": {"@attr": {"accepted": 1, "ignored": 0}, "scrobble": {"ignoredMessage": {"code": "0"}}}});
+        assert_eq!(scrobble_outcomes(&one, 1, now), [Outcome::Accepted]);
+        // A short answer that says all were accepted.
+        let short = json!({"scrobbles": {"@attr": {"accepted": "2", "ignored": "0"}}});
+        assert_eq!(scrobble_outcomes(&short, 2, now), [Outcome::Accepted, Outcome::Accepted]);
+    }
+}

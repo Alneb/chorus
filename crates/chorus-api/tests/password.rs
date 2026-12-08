@@ -116,3 +116,25 @@ async fn password_routes_answer_404_outside_local_mode() {
         assert_eq!(call(&app, post("/api/auth/token", &req)).await.0, StatusCode::NOT_FOUND, "{mode}");
     }
 }
+
+#[tokio::test]
+async fn behind_a_trusted_proxy_failures_count_per_forwarded_client() {
+    let dir = tempfile::tempdir().unwrap();
+    let logins = PasswordLogins::new(LoginLimiter::new(3, Duration::from_secs(600)));
+    let mut st = state(store_with_owner(dir.path()).await, dir.path(), Deployment::Local(logins), false);
+    st.forwarded_for = chorus_api::client_addr::ForwardedFor::new(["10.0.0.2".parse().unwrap()]).unwrap();
+    let app = router(Arc::new(st));
+    let via_proxy = |client: &str, password: &str| {
+        let r = Request::post("/auth/login")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("x-forwarded-for", client)
+            .body(Body::from(json!({"username": "owner", "password": password}).to_string()))
+            .unwrap();
+        from_peer(r, "10.0.0.2:40000")
+    };
+    for _ in 0..3 {
+        assert_eq!(call(&app, via_proxy("198.51.100.7", "guess guess")).await.0, StatusCode::UNAUTHORIZED);
+    }
+    assert_eq!(call(&app, via_proxy("198.51.100.7", PW)).await.0, StatusCode::TOO_MANY_REQUESTS, "locked");
+    assert_eq!(call(&app, via_proxy("198.51.100.8", PW)).await.0, StatusCode::NO_CONTENT, "another client behind it");
+}

@@ -3,7 +3,8 @@
 //! pairing" and §"IdP device flow".
 //!
 //! **Native pairing** (RFC 8628's shape, served by chorusd, works in every deployment mode):
-//! * `POST /api/auth/device/start` (no credentials, rate-limited per peer) → device code, user code;
+//! * `POST /api/auth/device/start` (no credentials, rate-limited per client address) → device code,
+//!   user code;
 //! * the person opens `/pair?code=…` while signed in and calls `pending`, then `approve` or `deny`.
 //!   The approver must be a **person**: a session or the trusted proxy's user, never a device key
 //!   (a stolen key must not be able to mint more keys);
@@ -35,11 +36,13 @@ use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 use utoipa::ToSchema;
 
+use crate::client_addr::ClientAddr;
 use crate::login::NewDeviceKey;
-use crate::{ApiState, Authed, ErrorBody, Peer, Principal};
+use crate::{ApiState, Authed, ErrorBody, Principal};
 
-/// Starts allowed per peer address per minute. Behind a reverse proxy every request has the
-/// proxy's address, so this becomes one shared budget (the request cap still bounds memory).
+/// Starts allowed per client address ([`ClientAddr`]) per minute. Behind a reverse proxy that
+/// isn't in `--forwarded-for-from`, every request has the proxy's address, so this becomes one
+/// shared budget (the request cap still bounds memory).
 const STARTS: Budget = Budget { max: 10, window: Duration::from_secs(60) };
 /// Wrong user codes a signed-in person may enter per 10 minutes. Short codes (Plex's 4, Jellyfin
 /// Quick Connect's 6 characters) need such a limit; ours have 2^34.6 values, but guessing should
@@ -104,7 +107,7 @@ struct Budget {
     window: Duration,
 }
 
-/// A fixed-window event counter per key (a peer address, a user).
+/// A fixed-window event counter per key (a client address, a user).
 #[derive(Debug)]
 struct Limiter<K> {
     budget: Budget,
@@ -250,20 +253,20 @@ fn internal(e: &dyn std::fmt::Display) -> Response {
     refuse(StatusCode::INTERNAL_SERVER_ERROR, "internal error; see the server log")
 }
 
-/// Start a pairing (RFC 8628 §3.1–3.2). No credentials; rate-limited per peer address.
+/// Start a pairing (RFC 8628 §3.1–3.2). No credentials; rate-limited per client address.
 #[utoipa::path(post, path = "/api/auth/device/start", tag = "auth", security(()), request_body = DeviceStart,
     responses((status = 200, body = DeviceStarted), (status = 400, body = ErrorBody),
         (status = 429, description = "too many pairings from this address; wait a minute", body = ErrorBody)))]
 pub(crate) async fn device_start(
     State(state): State<Arc<ApiState>>,
-    Peer(peer): Peer,
+    ClientAddr(client): ClientAddr,
     Json(body): Json<DeviceStart>,
 ) -> Response {
     let dl = &state.device_login;
-    if !dl.starts.hit(peer, Instant::now()) {
+    if !dl.starts.hit(client, Instant::now()) {
         return refuse(StatusCode::TOO_MANY_REQUESTS, "too many pairings from this address; wait a minute");
     }
-    let started = match dl.pairings.start(&body.device_name, body.kind, peer) {
+    let started = match dl.pairings.start(&body.device_name, body.kind, client) {
         Ok(Ok(s)) => s,
         Ok(Err(e)) => return refuse(StatusCode::BAD_REQUEST, e.to_string()),
         Err(e) => return internal(&e),

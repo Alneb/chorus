@@ -10,7 +10,7 @@
 - [design/DESIGN-UI.md](design/DESIGN-UI.md) — the design direction (draft): record-sleeve idea, inherited Atlas/fileparty rules, 14 innovations, type, wireframes, open questions
 - [design/STORE.md](design/STORE.md) — the store (schema, single writer, `WriteTx` + change log, offline sqlx) and the scanner (identity from tags, stages, measurements on the real library)
 - [design/SUBSONIC.md](design/SUBSONIC.md) — the OpenSubsonic adapter: methods that work, ids, XML/JSON, temporary auth, how to run it for Symfonium/Feishin, measurements
-- [design/AUTH.md](design/AUTH.md) — devices, scopes, hashed API keys, derived app passwords (and why not hashed), signed URLs, revocation by generation, log hygiene, the `chorusd user/device` commands; OIDC login, linking policy, sessions, `Authed<S>`, the Dex end-to-end test; device logins (native pairing, the IdP device flow, `chorus login`) with the prior art surveyed
+- [design/AUTH.md](design/AUTH.md) — devices, scopes, hashed API keys, derived app passwords (and why not hashed), signed URLs, revocation by generation, log hygiene, the `chorusd user/device` commands; OIDC login, linking policy, sessions, `Authed<S>`, the Dex end-to-end test; device logins (native pairing, the IdP device flow, `chorus login`) with the prior art surveyed; the client address behind trusted proxies (`--forwarded-for-from`) and the OIDC `return_to`
 - [design/SCROBBLES.md](design/SCROBBLES.md) — scrobbles (M2): prior art surveyed, play events vs listens, the listen rule, dedup, linking (resolver v1), the outbox state machine, every ingress endpoint (ListenBrainz `/1/`, Last.fm `/2.0/`, Subsonic `scrobble`, `/api/plays`), how to point Pano/Web Scrobbler/multi-scrobbler/Symfonium at chorus, failure modes, open questions for the owner
 - [design/API.md](design/API.md) — the native API: library routes, signed stream/cover URLs, the shared playback module, performance (cold first request fixed)
 - [design/SYNC.md](design/SYNC.md) — sync: change notifications, `GET /api/sync` cursors and resets, the `/api/events` WebSocket push (privacy, coalescing, 4401 on revocation), measurements
@@ -18,6 +18,7 @@
 - [design/OPENAPI.md](design/OPENAPI.md) — the OpenAPI 3.1 document (utoipa, routes and docs registered together), the committed snapshot `api/openapi.json`, the generated TypeScript client with branded ids, three wire bugs it found, why no Kotlin client (yet)
 - [api/openapi.json](api/openapi.json) — the API contract snapshot (generated; `CHORUS_BLESS=1 cargo test -p chorus-api --test openapi`)
 - [design/PERF.md](design/PERF.md) — the perf harness (`crates/chorus-perf`, `scripts/perf.sh`): synthetic 100k library, budgets vs the real binary, measurements and diagnoses over time
+- [design/SINKS-IMPORTS.md](design/SINKS-IMPORTS.md) — outgoing scrobble sinks (ListenBrainz, Last.fm: batching, signatures, rate limits, error classes) and the streaming history importers (ListenBrainz, Last.fm, Maloja, Spotify) in `chorus-providers`; prior art, failure modes, open questions
 - [design/SEARCH.md](design/SEARCH.md) — search: the in-memory index (`chorus-search`), the ranking criteria and model, freshness; why not FTS5
 - [CREDITS.md](CREDITS.md) — code copied with notices, planned sources by milestone, specs reimplemented
 - [HISTORY.md](HISTORY.md) — generated from the git log by `scripts/update-history.sh`
@@ -62,3 +63,4 @@ _Updated in [session-001](memory/sessions/session-001-2026-12-08.md) and [sessio
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (ADR 0006 amended)._
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (device logins)._
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (SCROBBLES.md)._
+_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (SINKS-IMPORTS.md)._

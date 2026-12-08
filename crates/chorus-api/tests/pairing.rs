@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
+use chorus_api::client_addr::ForwardedFor;
 use chorus_api::mode::Deployment;
 use chorus_api::pairing::{DeviceLogin, IdpDevice};
 use chorus_api::router;
@@ -34,6 +35,11 @@ struct Env {
 
 /// An app with one user `owner`, a browser session for it, and a device key.
 async fn env(device_login: DeviceLogin) -> Env {
+    env_behind(device_login, ForwardedFor::none()).await
+}
+
+/// [`env`] with these proxies' `X-Forwarded-For` believed.
+async fn env_behind(device_login: DeviceLogin, forwarded_for: ForwardedFor) -> Env {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(&dir.path().join("db"), &StoreOptions::default()).await.unwrap();
     let mut tx = store.write().await.unwrap();
@@ -46,6 +52,7 @@ async fn env(device_login: DeviceLogin) -> Env {
     tx.commit().await.unwrap();
     let mut state = common::state(store, dir.path(), Deployment::local(), false);
     state.device_login = device_login;
+    state.forwarded_for = forwarded_for;
     Env { app: router(Arc::new(state)), device_key: key.expose().clone(), _dir: dir }
 }
 
@@ -258,4 +265,46 @@ async fn idp_device_flow_tokens_become_device_keys() {
     assert_eq!(st, StatusCode::NOT_FOUND, "no IdP configured");
     let (_, m) = send(&plain.app, Request::get("/api/auth/methods").body(Body::empty()).unwrap()).await;
     assert_eq!(m["device_login"]["idp_device"], Value::Null);
+}
+
+/// Start a pairing from TCP peer `peer` with these `X-Forwarded-For` lines; the started body.
+async fn start_via(app: &axum::Router, peer: &str, xff: &[&str]) -> (StatusCode, Value) {
+    let mut r = Request::post("/api/auth/device/start").header(header::CONTENT_TYPE, "application/json");
+    for line in xff {
+        r = r.header("x-forwarded-for", *line);
+    }
+    let req = r.body(Body::from(json!({"device_name": "tv", "kind": "chorus_app"}).to_string())).unwrap();
+    send(app, common::from_peer(req, peer)).await
+}
+
+async fn requested_from(app: &axum::Router, started: &Value) -> Value {
+    let (_, info) =
+        post(app, "/api/auth/device/pending", Some(SESSION), &json!({"user_code": started["user_code"]})).await;
+    info["requested_from"].clone()
+}
+
+#[tokio::test]
+async fn behind_a_trusted_proxy_the_client_address_comes_from_x_forwarded_for() {
+    let proxy = ForwardedFor::new(["10.0.0.1".parse().unwrap()]).unwrap();
+    let e = env_behind(fast(Duration::from_secs(600)), proxy).await;
+
+    // nginx appended the real client to what the client sent.
+    let (st, s) = start_via(&e.app, "10.0.0.1:443", &["1.1.1.1, 198.51.100.4"]).await;
+    assert_eq!(st, StatusCode::OK, "{s}");
+    assert_eq!(requested_from(&e.app, &s).await, "198.51.100.4", "the rightmost untrusted hop");
+
+    // A direct client forging the header is shown as itself.
+    let (_, s) = start_via(&e.app, "192.0.2.9:5000", &["198.51.100.5"]).await;
+    assert_eq!(requested_from(&e.app, &s).await, "192.0.2.9", "untrusted peer: header ignored");
+
+    // Garbage: the walk stops at the proxy.
+    let (_, s) = start_via(&e.app, "10.0.0.1:443", &["not-an-ip"]).await;
+    assert_eq!(requested_from(&e.app, &s).await, "10.0.0.1");
+
+    // The start limit is per client, not one budget for everyone behind the proxy.
+    for _ in 0..9 {
+        assert_eq!(start_via(&e.app, "10.0.0.1:443", &["198.51.100.4"]).await.0, StatusCode::OK);
+    }
+    assert_eq!(start_via(&e.app, "10.0.0.1:443", &["198.51.100.4"]).await.0, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(start_via(&e.app, "10.0.0.1:443", &["198.51.100.6"]).await.0, StatusCode::OK, "another client");
 }
