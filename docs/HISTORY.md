@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 15:41:25 CET
+Last regenerated: 2026-12-08 16:06:26 CET
 
 ## Summary
 
-- Commits: 39
+- Commits: 41
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-08 15:41:25 CET
 ## Graph
 
 ```
-* d1a9d4c 2026-12-08 alneb  (HEAD -> main) M1: exact importance-ranked search in memory (chorus-search), FTS5 dropped
+* fa4b7f0 2026-12-08 alneb  (HEAD -> main) search: read the library as packed JSON rows (sqlx fetch 550 -> 110 ms); memory budget 256 MiB PSS (owner)
+* 203cdbb 2026-12-08 alneb  docs: update HISTORY.md
+* d1a9d4c 2026-12-08 alneb  M1: exact importance-ranked search in memory (chorus-search), FTS5 dropped
 * 5452822 2026-12-08 alneb  docs: update HISTORY.md
 * ecb5d1a 2026-12-08 alneb  build: fat LTO release profile (22.6 -> 15.0 MB, latency unchanged)
 * d714614 2026-12-08 alneb  docs: update HISTORY.md
@@ -55,6 +57,43 @@ Last regenerated: 2026-12-08 15:41:25 CET
 ```
 
 ## Commits with stats
+
+### fa4b7f0 — search: read the library as packed JSON rows (sqlx fetch 550 -> 110 ms); memory budget 256 MiB PSS (owner)
+
+- Author: alneb
+- Date: 2026-12-08
+
+ ...ee2ecca47572519baa840bc363ec3dc88efacbcb40.json |   21 +
+ ...e1f8f01a4bb50b15f570257d81a14f8cc6e99c34b0.json |   62 -
+ ...561b4973d4e973b02e32565f9dee62b4050607bfe0.json |   50 -
+ ...3f8f1f0c3184871e72f40d12425e338933fff3adaa.json |   21 +
+ ...ad08edd6ce975e2ff0d6f857c4fd69b0558df9e313.json |   50 -
+ ...258017db731d9c5305c5f4d2ac91713b07c68c0fcc.json |   50 -
+ ...4d189cd02233f9485c3bb80308c2019d79d7212f86.json |   21 +
+ ...32555d35b6f1569c9c90bb24de9fa63ee1f3bde48d.json |   50 -
+ ...cc4c15d9398ac00aadd9b1ce95b82ec18dda88addf.json |   50 -
+ ...f730ef7b926407fd35793bf100866b35a2c871ffaa.json |   21 +
+ ...3b6774d37027e0643c30d45bd64947c9f10d837c7d.json |   21 +
+ ...1a5aab080300e9541b4aeb49f5718638522414f468.json |   21 +
+ Cargo.lock                                         |    1 +
+ crates/chorus-perf/src/main.rs                     |    5 +-
+ crates/chorus-store/Cargo.toml                     |    1 +
+ crates/chorus-store/src/search.rs                  |  176 +-
+ docs/PLAN.md                                       |    2 +-
+ docs/design/PERF.md                                |   37 +-
+ docs/memory/decisions_owner.md                     |    7 +
+ docs/memory/sessions/session-003-2026-12-08.md     |    8 +
+ ...n-003-bc96ae8e-7273-4147-910a-58f18404e66b.json |  557 ++++
+ ...ion-003-bc96ae8e-7273-4147-910a-58f18404e66b.md | 3501 +++++++++++++++++++-
+ 22 files changed, 4344 insertions(+), 389 deletions(-)
+
+### 203cdbb — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 72 ++++++++++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 69 insertions(+), 3 deletions(-)
 
 ### d1a9d4c — M1: exact importance-ranked search in memory (chorus-search), FTS5 dropped
 
