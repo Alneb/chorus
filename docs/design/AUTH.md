@@ -57,10 +57,42 @@ chorusd --db chorus.db device revoke 3
 - Revoked device 1: its key → 44, its password → 40.
 - `server.key` is `-rw-------`. Neither secret appeared in the server log.
 
+## OIDC login (part 2, same session)
+- **`chorus-auth::oidc`:**
+  - provider-agnostic: discovery, authorization code + **PKCE (S256)** + nonce + state;
+  - the ID token is verified (signature via JWKS, issuer, audience, expiry, nonce);
+  - scopes `openid profile groups`;
+  - the back-channel HTTP client never follows redirects, with a 15 s timeout;
+  - pending logins live in memory (TTL 10 min, at most 1,000; one-shot: the state is removed on use, so a replayed callback is refused).
+- **Which chorus user a login becomes** (`resolve_user`):
+  1. a linked `(iss, sub)`;
+  2. else refused if not in `--oidc-allowed-group`;
+  3. else a same-named user **with no identity from that issuer yet** is linked (your existing `owner` account on first login). A user already linked to another subject is never taken over;
+  4. else a new user.
+
+  Allowed-group membership is re-checked on every login. `--oidc-admin-group` sets or clears admin on every login (the IdP owns roles). E-mail is never used.
+- **Username claim:** `preferred_username`, else `name`. Dex sends only `name`, which the end-to-end test found.
+- **Sessions** (migration 0004):
+  - a 256-bit random cookie token; only its blake3 hash is stored, with a 30-day sliding expiry (slid at most once a minute, so reads don't all become writes);
+  - cookie `__Host-chorus_session; Secure; HttpOnly; SameSite=Lax; Path=/`. `--insecure-cookies` gives plain `chorus_session` for HTTP development on loopback only;
+  - `POST /auth/logout` deletes it.
+- **`chorus-api` (first routes):**
+  - `/auth/oidc/login` → IdP → `/auth/oidc/callback` → cookie → `/`;
+  - `/auth/logout`;
+  - `GET /api/me`.
+- **`Authed<S: RequiredScope>`:** the extractor every `/api` handler takes.
+  - A principal is a session (first-party scopes, plus `admin` for admins) or a device (`Authorization: Bearer chk_…`, its own scopes).
+  - 401 without credentials, 403 with a missing scope; neither ever echoes a credential.
+- **Options** (`chorusd serve`): `--oidc-issuer`, `--oidc-client-id` (default `chorus`), `--oidc-client-secret-file`, `--public-url` (callback = `<url>/auth/oidc/callback`), `--oidc-allowed-group`, `--oidc-admin-group`, `--insecure-cookies`.
+- **End-to-end test against a real IdP:** `bash docs/scripts/oidc-e2e.sh`. It runs Dex v2.44 in podman on loopback and scripts the browser with curl.
+  It checks: redirect with PKCE → Dex login form → callback → code exchange + ID-token verification → linked to the existing `owner` (admin kept) → cookie → `/api/me` = `{"user":"owner","via":"session"}` → a replayed callback gets 401 → logout → 401 → no secret or code in the log.
+  **PASS** (2026-12-08). Not in `gate.sh` (it needs podman and an image pull); run it after touching OIDC code.
+  - Lesson: a bcrypt "example hash" recalled from memory did not match its password. The script now embeds one generated and checked with `bcrypt.checkpw`.
+
 ## Next (rest of M1 auth)
-- OIDC login (code + PKCE with discovery, linked by `(iss, sub)`), first against a local test identity provider (owner's choice), Authelia at deploy time.
-- The web BFF session cookie; short-lived access tokens + rotating refresh tokens for chorus apps; the device-code flow for the TUI.
+- Short-lived access tokens + rotating refresh tokens for chorus apps (or keep device API keys + signed URLs if that proves enough); the OAuth device-code flow for the TUI.
 - Gate modes (`none | authelia | authelia-strict`), trusting `Remote-User` only from the proxy.
-- `last_seen_at` updates (rate-limited, so reads don't turn into writes).
+- Registering chorus as a client in Authelia on homeserver: the deploy session, with your yes.
+- `last_seen_at` for devices (rate-limited like sessions).
 
 _Updated in [session-001](../memory/sessions/session-001-2026-12-08.md) — 2026-12-08._

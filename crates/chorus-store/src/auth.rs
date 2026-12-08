@@ -228,6 +228,127 @@ impl Store {
     }
 }
 
+/// A live browser session.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionRow {
+    pub user: UserRow,
+    pub expires_ms: i64,
+    pub last_used_ms: i64,
+}
+
+impl WriteTx {
+    /// Link an OpenID Connect identity to a user (idempotent).
+    pub async fn link_identity(&mut self, issuer: &str, subject: &str, user: Id<User>) -> Result<()> {
+        let (u, now) = (user.raw(), self.now().0);
+        sqlx::query!(
+            "INSERT INTO oidc_identity (issuer, subject, user_id, created_at) VALUES (?, ?, ?, ?)
+             ON CONFLICT (issuer, subject) DO NOTHING",
+            issuer,
+            subject,
+            u,
+            now
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(())
+    }
+
+    pub async fn set_admin(&mut self, user: Id<User>, is_admin: bool) -> Result<()> {
+        let u = user.raw();
+        sqlx::query!("UPDATE user SET is_admin = ? WHERE id = ?", is_admin, u).execute(self.conn()).await?;
+        Ok(())
+    }
+
+    /// Store a new session (by token hash).
+    pub async fn create_session(
+        &mut self,
+        hash: &[u8; 32],
+        user: Id<User>,
+        method: &str,
+        expires_ms: i64,
+    ) -> Result<()> {
+        let (h, u, now) = (hash.as_slice(), user.raw(), self.now().0);
+        sqlx::query!(
+            "INSERT INTO session (hash, user_id, method, created_at, last_used_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)",
+            h,
+            u,
+            method,
+            now,
+            now,
+            expires_ms
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(())
+    }
+
+    /// Slide a session's expiry forward.
+    pub async fn touch_session(&mut self, hash: &[u8; 32], expires_ms: i64) -> Result<()> {
+        let (h, now) = (hash.as_slice(), self.now().0);
+        sqlx::query!("UPDATE session SET last_used_at = ?, expires_at = ? WHERE hash = ?", now, expires_ms, h)
+            .execute(self.conn())
+            .await?;
+        Ok(())
+    }
+
+    pub async fn delete_session(&mut self, hash: &[u8; 32]) -> Result<()> {
+        let h = hash.as_slice();
+        sqlx::query!("DELETE FROM session WHERE hash = ?", h).execute(self.conn()).await?;
+        Ok(())
+    }
+
+    /// Drop expired sessions; returns how many.
+    pub async fn purge_sessions(&mut self) -> Result<u64> {
+        let now = self.now().0;
+        Ok(sqlx::query!("DELETE FROM session WHERE expires_at <= ?", now).execute(self.conn()).await?.rows_affected())
+    }
+}
+
+impl Store {
+    /// The user an OpenID Connect identity is linked to.
+    pub async fn user_by_identity(&self, issuer: &str, subject: &str) -> Result<Option<UserRow>> {
+        let r = sqlx::query!(
+            r#"SELECT u.id AS "id!: i64", u.name, u.is_admin FROM oidc_identity i JOIN user u ON u.id = i.user_id
+               WHERE i.issuer = ? AND i.subject = ?"#,
+            issuer,
+            subject
+        )
+        .fetch_optional(self.reader())
+        .await?;
+        Ok(r.map(|r| UserRow { id: Id::from_raw(r.id), name: r.name, is_admin: r.is_admin == 1 }))
+    }
+
+    /// Whether a user already has an identity from this issuer (a name match must not hijack it).
+    pub async fn user_has_identity(&self, user: Id<User>, issuer: &str) -> Result<bool> {
+        let u = user.raw();
+        Ok(sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT 1 FROM oidc_identity WHERE user_id = ? AND issuer = ?) AS "x!: bool""#,
+            u,
+            issuer
+        )
+        .fetch_one(self.reader())
+        .await?)
+    }
+
+    /// A live (unexpired) session by token hash.
+    pub async fn session(&self, hash: &[u8; 32], now_ms: i64) -> Result<Option<SessionRow>> {
+        let h = hash.as_slice();
+        let r = sqlx::query!(
+            r#"SELECT u.id AS "id!: i64", u.name, u.is_admin, s.expires_at, s.last_used_at FROM session s JOIN user u ON u.id = s.user_id
+               WHERE s.hash = ? AND s.expires_at > ?"#,
+            h,
+            now_ms
+        )
+        .fetch_optional(self.reader())
+        .await?;
+        Ok(r.map(|r| SessionRow {
+            user: UserRow { id: Id::from_raw(r.id), name: r.name, is_admin: r.is_admin == 1 },
+            expires_ms: r.expires_at,
+            last_used_ms: r.last_used_at,
+        }))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -256,6 +377,30 @@ mod tests {
         assert_eq!(store.legacy_devices("owner").await.unwrap().len(), 0);
         let dev = store.device(d).await.unwrap().unwrap();
         assert!(dev.revoked && dev.generation == 2 && !dev.allows(Scope::Stream));
+    }
+
+    #[tokio::test]
+    async fn identities_and_sessions() {
+        let (store, _dir) = store().await;
+        let mut tx = store.write().await.unwrap();
+        let u = tx.create_user("owner", false).await.unwrap();
+        tx.link_identity("https://auth.example", "sub-1", u).await.unwrap();
+        tx.link_identity("https://auth.example", "sub-1", u).await.unwrap(); // idempotent
+        tx.create_session(&[1; 32], u, "oidc", 10_000).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(store.user_by_identity("https://auth.example", "sub-1").await.unwrap().unwrap().id, u);
+        assert!(store.user_by_identity("https://other", "sub-1").await.unwrap().is_none());
+        assert!(store.user_has_identity(u, "https://auth.example").await.unwrap());
+        assert!(store.session(&[1; 32], 9_999).await.unwrap().is_some());
+        assert!(store.session(&[1; 32], 10_000).await.unwrap().is_none(), "expired");
+        let mut tx = store.write().await.unwrap();
+        tx.touch_session(&[1; 32], 20_000).await.unwrap();
+        tx.commit().await.unwrap();
+        assert!(store.session(&[1; 32], 15_000).await.unwrap().is_some(), "slid");
+        let mut tx = store.write().await.unwrap();
+        tx.delete_session(&[1; 32]).await.unwrap();
+        tx.commit().await.unwrap();
+        assert!(store.session(&[1; 32], 0).await.unwrap().is_none());
     }
 
     #[test]

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE session SET last_used_at = ?, expires_at = ? WHERE hash = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "3a25ec7b46ed84d1b961c6e323715c03afb1c915d36c27cd8c671f734f3dc049"
+}

@@ -12,6 +12,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::Context;
+use chorus_api::ApiState;
+use chorus_auth::oidc::{Oidc, OidcPolicy};
 use chorus_auth::{Authenticator, ServerKey, app_password, new_api_key};
 use chorus_domain::device::DeviceKind;
 use chorus_domain::id::Id;
@@ -68,6 +70,11 @@ enum Cmd {
         /// The ffmpeg binary.
         #[arg(long, env = "CHORUS_FFMPEG", default_value = "ffmpeg")]
         ffmpeg: PathBuf,
+        #[command(flatten)]
+        oidc: OidcArgs,
+        /// Plain-HTTP development only: session cookies without `Secure`/`__Host-`.
+        #[arg(long)]
+        insecure_cookies: bool,
     },
     /// Manage users.
     User {
@@ -79,6 +86,46 @@ enum Cmd {
         #[command(subcommand)]
         cmd: DeviceCmd,
     },
+}
+
+/// OpenID Connect login (all optional; without an issuer, OIDC routes answer 404).
+#[derive(Debug, clap::Args)]
+struct OidcArgs {
+    /// The IdP's issuer URL (discovery at `<issuer>/.well-known/openid-configuration`).
+    #[arg(long, env = "CHORUS_OIDC_ISSUER")]
+    oidc_issuer: Option<String>,
+    #[arg(long, env = "CHORUS_OIDC_CLIENT_ID", default_value = "chorus")]
+    oidc_client_id: String,
+    /// File holding the client secret (one line). Omit for a public client.
+    #[arg(long, env = "CHORUS_OIDC_CLIENT_SECRET_FILE")]
+    oidc_client_secret_file: Option<PathBuf>,
+    /// chorus's public base URL; the callback is `<url>/auth/oidc/callback`.
+    #[arg(long, env = "CHORUS_PUBLIC_URL", default_value = "http://127.0.0.1:4533")]
+    public_url: String,
+    /// Only members of this IdP group may log in.
+    #[arg(long, env = "CHORUS_OIDC_ALLOWED_GROUP")]
+    oidc_allowed_group: Option<String>,
+    /// Members of this IdP group are chorus admins.
+    #[arg(long, env = "CHORUS_OIDC_ADMIN_GROUP")]
+    oidc_admin_group: Option<String>,
+}
+
+impl OidcArgs {
+    async fn discover(self) -> anyhow::Result<Option<Oidc>> {
+        let Some(issuer) = self.oidc_issuer else { return Ok(None) };
+        let secret = self.oidc_client_secret_file.as_deref().map(read_secret).transpose()?;
+        let redirect = format!("{}/auth/oidc/callback", self.public_url.trim_end_matches('/'));
+        let policy = OidcPolicy { allowed_group: self.oidc_allowed_group, admin_group: self.oidc_admin_group };
+        Ok(Some(Oidc::discover(&issuer, &self.oidc_client_id, secret, &redirect, policy).await?))
+    }
+}
+
+/// Read a secret from a file: the first line, trimmed. The value is never logged.
+fn read_secret(path: &std::path::Path) -> anyhow::Result<String> {
+    let s = std::fs::read_to_string(path).with_context(|| format!("reading the secret file {}", path.display()))?;
+    let line = s.lines().next().unwrap_or("").trim().to_owned();
+    anyhow::ensure!(!line.is_empty(), "the secret file {} is empty", path.display());
+    Ok(line)
 }
 
 #[derive(Debug, Subcommand)]
@@ -130,7 +177,7 @@ async fn main() -> anyhow::Result<()> {
         Cmd::Stats => print_stats(&store).await?,
         Cmd::User { cmd } => user_cmd(&store, cmd).await?,
         Cmd::Device { cmd } => device_cmd(&store, &key_path(&cli.db, cli.server_key.as_deref()), cmd).await?,
-        Cmd::Serve { root, listen, scan, transcode_cache, transcode_cache_mib, ffmpeg } => {
+        Cmd::Serve { root, listen, scan, transcode_cache, transcode_cache_mib, ffmpeg, oidc, insecure_cookies } => {
             let root = LibRoot::new(root).context("the library root must be an absolute path")?;
             if scan {
                 Scanner::new(store.clone(), root.clone()).scan().await?;
@@ -143,14 +190,19 @@ async fn main() -> anyhow::Result<()> {
             let transcoder = Transcoder::new(ffmpeg, &cache, transcode_cache_mib * 1024 * 1024)
                 .with_context(|| format!("preparing the transcode cache {}", cache.display()))?;
             let state = Arc::new(SubsonicState { store: store.clone(), root, auth, transcoder });
+            let api = Arc::new(ApiState {
+                store: store.clone(),
+                oidc: oidc.discover().await?,
+                secure_cookies: !insecure_cookies,
+            });
             // The span records the method and *path* only: Subsonic puts credentials in the query
             // string (p=, t=, s=, apiKey=), so the URI must never reach a log, at any level.
             let trace = TraceLayer::new_for_http().make_span_with(|req: &axum::http::Request<axum::body::Body>| {
                 tracing::info_span!("http", method = %req.method(), path = %req.uri().path())
             });
-            let app = chorus_subsonic::router(state).layer(trace);
+            let app = chorus_subsonic::router(state).merge(chorus_api::router(api)).layer(trace);
             let listener = tokio::net::TcpListener::bind(listen).await.with_context(|| format!("binding {listen}"))?;
-            tracing::info!(%listen, "serving OpenSubsonic on /rest");
+            tracing::info!(%listen, "serving OpenSubsonic on /rest, the native API on /api and logins on /auth");
             axum::serve(listener, app).with_graceful_shutdown(shutdown()).await?;
         }
     }

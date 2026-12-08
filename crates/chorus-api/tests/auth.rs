@@ -1,0 +1,76 @@
+//! The `Authed<S>` extractor over real HTTP: bearer device keys, session cookies, scopes, logout.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::sync::Arc;
+
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use chorus_api::{ApiState, router};
+use chorus_auth::{hash_api_key, new_api_key};
+use chorus_domain::device::DeviceKind;
+use chorus_store::{Store, StoreOptions};
+use http_body_util::BodyExt;
+use tower::ServiceExt;
+
+async fn call(app: &axum::Router, req: Request<Body>) -> (StatusCode, String) {
+    let resp = app.clone().oneshot(req).await.unwrap();
+    let status = resp.status();
+    (status, String::from_utf8(resp.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap())
+}
+
+#[tokio::test]
+async fn bearer_keys_sessions_scopes_and_logout() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(&dir.path().join("db"), &StoreOptions::default()).await.unwrap();
+    let mut tx = store.write().await.unwrap();
+    let owner = tx.create_user("owner", true).await.unwrap();
+    let k = DeviceKind::ChorusApp;
+    let tui = tx.create_device(owner, "tui", k, k.default_scopes(), false).await.unwrap();
+    let (tui_key, h) = new_api_key().unwrap();
+    tx.add_api_key(tui, &h).await.unwrap();
+    let s = DeviceKind::Scrobbler;
+    let pano = tx.create_device(owner, "pano", s, s.default_scopes(), false).await.unwrap();
+    let (pano_key, h) = new_api_key().unwrap();
+    tx.add_api_key(pano, &h).await.unwrap();
+    tx.create_session(&hash_api_key("cookie-token"), owner, "oidc", i64::MAX).await.unwrap();
+    tx.commit().await.unwrap();
+    let app = router(Arc::new(ApiState { store, oidc: None, secure_cookies: false }));
+
+    let me = |auth: Option<String>, cookie: Option<&str>| {
+        let mut r = Request::get("/api/me");
+        if let Some(a) = auth {
+            r = r.header(header::AUTHORIZATION, a);
+        }
+        if let Some(c) = cookie {
+            r = r.header(header::COOKIE, c);
+        }
+        r.body(Body::empty()).unwrap()
+    };
+
+    let (st, body) = call(&app, me(None, None)).await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED, "{body}");
+    let (st, body) = call(&app, me(Some(format!("Bearer {}", tui_key.expose())), None)).await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(body.contains(r#""via":"device""#) && body.contains(r#""device":"tui""#), "{body}");
+    let (st, body) = call(&app, me(Some(format!("Bearer {}", pano_key.expose())), None)).await;
+    assert_eq!(st, StatusCode::FORBIDDEN, "a scrobbler has no `library` scope: {body}");
+    let (st, _) = call(&app, me(Some("Bearer chk_wrong".into()), None)).await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+
+    let (st, body) = call(&app, me(None, Some("x=1; chorus_session=cookie-token"))).await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(body.contains(r#""via":"session""#) && body.contains(r#""admin":true"#), "{body}");
+
+    let out = Request::post("/auth/logout")
+        .header(header::COOKIE, "chorus_session=cookie-token")
+        .body(Body::empty())
+        .unwrap();
+    let resp = app.clone().oneshot(out).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::NO_CONTENT);
+    assert!(resp.headers()[header::SET_COOKIE].to_str().unwrap().contains("Max-Age=0"));
+    let (st, _) = call(&app, me(None, Some("chorus_session=cookie-token"))).await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED, "the session is gone after logout");
+
+    let (st, body) = call(&app, Request::get("/auth/oidc/login").body(Body::empty()).unwrap()).await;
+    assert_eq!(st, StatusCode::NOT_FOUND, "{body}");
+}

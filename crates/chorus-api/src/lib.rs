@@ -1,5 +1,290 @@
-//! chorus-api: the native API adapter.
+//! chorus-api: the native API adapter (first routes: login and `/api/me`).
 //!
-//! JSON (zstd/br) REST + a WebSocket for change-log pushes and Chorus Connect, described with
-//! OpenAPI so the TypeScript and Kotlin clients are generated, never hand-written. DTOs are
-//! separate from domain types and DB rows. Built in milestone M1.
+//! Grows into JSON REST + a WebSocket (change-log pushes, Chorus Connect), described with OpenAPI
+//! so the TypeScript and Kotlin clients are generated. DTOs are separate from domain types and
+//! rows.
+//!
+//! **Authorisation is a type.** Every `/api` handler takes an [`Authed<S>`] extractor, where `S`
+//! is a chorus-domain scope type (`LibraryScope`, `AdminScope`…). A handler without one has no
+//! caller identity at all, and the extractor refuses requests whose principal lacks `S::SCOPE`. A
+//! principal is a browser session (cookie) or a device (`Authorization: Bearer chk_…`).
+//!
+//! **Login routes** (`/auth/*`): `GET /auth/oidc/login` → the IdP → `GET /auth/oidc/callback`
+//! → a session cookie → redirect to `/`. `POST /auth/logout` deletes the session.
+
+use std::marker::PhantomData;
+use std::sync::Arc;
+
+use axum::Router;
+use axum::extract::{FromRequestParts, Query, State};
+use axum::http::request::Parts;
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Redirect, Response};
+use axum::routing::{get, post};
+use chorus_auth::oidc::{Oidc, resolve_user};
+use chorus_auth::{SESSION_TTL_MS, hash_api_key, new_session_token};
+use chorus_domain::scope::{RequiredScope, Scope, presets};
+use chorus_store::{DeviceRow, Store, UserRow};
+use serde::{Deserialize, Serialize};
+use tracing::{info, warn};
+
+/// The session cookie's name. `__Host-` (when secure) pins it to this host, path `/`, HTTPS only.
+const COOKIE_SECURE: &str = "__Host-chorus_session";
+const COOKIE_PLAIN: &str = "chorus_session";
+
+/// What the API needs.
+#[derive(Debug)]
+pub struct ApiState {
+    pub store: Store,
+    /// `None` when no IdP is configured (OIDC routes then answer 404 with a reason).
+    pub oidc: Option<Oidc>,
+    /// Secure cookies (`__Host-`, `Secure`). Off only for plain-HTTP development on loopback.
+    pub secure_cookies: bool,
+}
+
+impl ApiState {
+    const fn cookie_name(&self) -> &'static str {
+        if self.secure_cookies { COOKIE_SECURE } else { COOKIE_PLAIN }
+    }
+}
+
+pub fn router(state: Arc<ApiState>) -> Router {
+    Router::new()
+        .route("/auth/oidc/login", get(oidc_login))
+        .route("/auth/oidc/callback", get(oidc_callback))
+        .route("/auth/logout", post(logout))
+        .route("/api/me", get(me))
+        .with_state(state)
+}
+
+/// Who is calling.
+#[derive(Debug, Clone)]
+pub enum Principal {
+    /// A browser session (first-party scopes; `admin` too for admins).
+    Session(UserRow),
+    /// A registered device with its own scopes.
+    Device(DeviceRow),
+}
+
+impl Principal {
+    pub fn user(&self) -> &UserRow {
+        match self {
+            Self::Session(u) => u,
+            Self::Device(d) => &d.user,
+        }
+    }
+
+    pub fn allows(&self, scope: Scope) -> bool {
+        match self {
+            Self::Session(u) => presets::FIRST_PARTY.contains(&scope) || (scope == Scope::Admin && u.is_admin),
+            Self::Device(d) => d.allows(scope),
+        }
+    }
+}
+
+/// A request authenticated *and* authorised for scope `S`.
+#[derive(Debug)]
+pub struct Authed<S: RequiredScope> {
+    pub principal: Principal,
+    scope: PhantomData<fn() -> S>,
+}
+
+/// Why a request was refused. Bodies say how to fix it; they never echo credentials.
+#[derive(Debug)]
+pub enum ApiError {
+    Unauthenticated,
+    Forbidden(Scope),
+    Internal,
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        let (status, msg) = match self {
+            Self::Unauthenticated => (
+                StatusCode::UNAUTHORIZED,
+                "log in (session cookie) or send `Authorization: Bearer <device API key>`".to_owned(),
+            ),
+            Self::Forbidden(s) => (StatusCode::FORBIDDEN, format!("this credential lacks the `{s}` scope")),
+            Self::Internal => (StatusCode::INTERNAL_SERVER_ERROR, "internal error; see the server log".to_owned()),
+        };
+        (status, axum::Json(serde_json::json!({ "error": msg }))).into_response()
+    }
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+}
+
+/// The value of a named cookie, from the `Cookie` headers.
+fn cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(';'))
+        .filter_map(|kv| kv.trim().split_once('='))
+        .find(|(k, _)| *k == name)
+        .map(|(_, v)| v)
+}
+
+async fn principal(state: &ApiState, headers: &HeaderMap) -> Result<Principal, ApiError> {
+    let internal = |e: &dyn std::fmt::Display| {
+        warn!(error = %e, "authentication lookup failed");
+        ApiError::Internal
+    };
+    if let Some(bearer) =
+        headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer "))
+    {
+        let device = state.store.device_by_key_hash(&hash_api_key(bearer.trim())).await.map_err(|e| internal(&e))?;
+        return device.map(Principal::Device).ok_or(ApiError::Unauthenticated);
+    }
+    let Some(token) = cookie(headers, state.cookie_name()) else { return Err(ApiError::Unauthenticated) };
+    let hash = hash_api_key(token);
+    let now = now_ms();
+    let session = state.store.session(&hash, now).await.map_err(|e| internal(&e))?.ok_or(ApiError::Unauthenticated)?;
+    // Slide the expiry at most once a minute, so reads don't all become writes.
+    if now - session.last_used_ms > 60_000 {
+        let mut tx = state.store.write().await.map_err(|e| internal(&e))?;
+        tx.touch_session(&hash, now + SESSION_TTL_MS).await.map_err(|e| internal(&e))?;
+        tx.commit().await.map_err(|e| internal(&e))?;
+    }
+    Ok(Principal::Session(session.user))
+}
+
+impl<S: RequiredScope> FromRequestParts<Arc<ApiState>> for Authed<S> {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &Arc<ApiState>) -> Result<Self, Self::Rejection> {
+        let p = principal(state, &parts.headers).await?;
+        if !p.allows(S::SCOPE) {
+            return Err(ApiError::Forbidden(S::SCOPE));
+        }
+        Ok(Self { principal: p, scope: PhantomData })
+    }
+}
+
+#[derive(Debug, Serialize)]
+struct Me {
+    user: String,
+    admin: bool,
+    /// `session` or `device`.
+    via: &'static str,
+    device: Option<String>,
+}
+
+/// Who am I. Any first-party principal has `library`; scrobbler-only devices get 403 here.
+async fn me(auth: Authed<chorus_domain::scope::LibraryScope>) -> axum::Json<Me> {
+    let p = &auth.principal;
+    axum::Json(Me {
+        user: p.user().name.clone(),
+        admin: p.user().is_admin,
+        via: match p {
+            Principal::Session(_) => "session",
+            Principal::Device(_) => "device",
+        },
+        device: match p {
+            Principal::Session(_) => None,
+            Principal::Device(d) => Some(d.name.clone()),
+        },
+    })
+}
+
+fn no_oidc() -> Response {
+    (StatusCode::NOT_FOUND, "OIDC login is not configured on this server (chorusd serve --oidc-issuer …)")
+        .into_response()
+}
+
+async fn oidc_login(State(state): State<Arc<ApiState>>) -> Response {
+    match &state.oidc {
+        Some(o) => Redirect::to(&o.begin()).into_response(),
+        None => no_oidc(),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct Callback {
+    code: Option<String>,
+    state: Option<String>,
+    error: Option<String>,
+    error_description: Option<String>,
+}
+
+async fn oidc_callback(State(state): State<Arc<ApiState>>, Query(cb): Query<Callback>) -> Response {
+    let Some(oidc) = &state.oidc else { return no_oidc() };
+    if let Some(e) = cb.error {
+        let why = cb.error_description.unwrap_or_default();
+        return (StatusCode::UNAUTHORIZED, format!("the identity provider refused the login: {e} {why}"))
+            .into_response();
+    }
+    let (Some(code), Some(st)) = (cb.code, cb.state) else {
+        return (StatusCode::BAD_REQUEST, "missing code or state; start again at /auth/oidc/login").into_response();
+    };
+    let user = match oidc.finish(&code, &st).await {
+        Ok(identity) => match resolve_user(&state.store, &oidc.policy, &identity).await {
+            Ok(u) => u,
+            Err(e) => return (StatusCode::FORBIDDEN, e.to_string()).into_response(),
+        },
+        Err(e) => {
+            warn!(error = %e, "OIDC login failed");
+            return (StatusCode::UNAUTHORIZED, e.to_string()).into_response();
+        }
+    };
+    match start_session(&state, &user).await {
+        Ok(cookie) => {
+            info!(user = %user.name, "logged in with OIDC");
+            ([(header::SET_COOKIE, cookie)], Redirect::to("/")).into_response()
+        }
+        Err(e) => e.into_response(),
+    }
+}
+
+async fn start_session(state: &ApiState, user: &UserRow) -> Result<HeaderValue, ApiError> {
+    let fail = |e: &dyn std::fmt::Display| {
+        warn!(error = %e, "could not create a session");
+        ApiError::Internal
+    };
+    let (token, hash) = new_session_token().map_err(|e| fail(&e))?;
+    let mut tx = state.store.write().await.map_err(|e| fail(&e))?;
+    tx.create_session(&hash, user.id, "oidc", now_ms() + SESSION_TTL_MS).await.map_err(|e| fail(&e))?;
+    tx.commit().await.map_err(|e| fail(&e))?;
+    let secure = if state.secure_cookies { "; Secure" } else { "" };
+    let value = format!(
+        "{}={}; Path=/; HttpOnly; SameSite=Lax; Max-Age={}{secure}",
+        state.cookie_name(),
+        token.expose(),
+        SESSION_TTL_MS / 1000
+    );
+    HeaderValue::from_str(&value).map_err(|e| fail(&e))
+}
+
+async fn logout(State(state): State<Arc<ApiState>>, headers: HeaderMap) -> Response {
+    if let Some(token) = cookie(&headers, state.cookie_name()) {
+        let hash = hash_api_key(token);
+        if let Ok(mut tx) = state.store.write().await
+            && tx.delete_session(&hash).await.is_ok()
+        {
+            let _ = tx.commit().await;
+        }
+    }
+    let secure = if state.secure_cookies { "; Secure" } else { "" };
+    let clear = format!("{}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0{secure}", state.cookie_name());
+    match HeaderValue::from_str(&clear) {
+        Ok(v) => ([(header::SET_COOKIE, v)], StatusCode::NO_CONTENT).into_response(),
+        Err(_) => StatusCode::NO_CONTENT.into_response(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cookies_are_found_among_others() {
+        let mut h = HeaderMap::new();
+        h.append(header::COOKIE, HeaderValue::from_static("a=1; chorus_session=abc; b=2"));
+        assert_eq!(cookie(&h, "chorus_session"), Some("abc"));
+        assert_eq!(cookie(&h, "missing"), None);
+    }
+}

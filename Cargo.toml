@@ -36,7 +36,9 @@ tokio-stream = "0.1"
 hmac = "0.13"
 sha2 = "0.11"
 getrandom = "0.4"
+openidconnect = { version = "4", default-features = false, features = ["reqwest", "rustls-tls"] }
 chorus-auth = { path = "crates/chorus-auth" }
+chorus-api = { path = "crates/chorus-api" }
 chorus-subsonic = { path = "crates/chorus-subsonic" }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"

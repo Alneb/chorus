@@ -19,6 +19,8 @@
 //! **Later in M1:** OIDC login (tested against a local test IdP first, the owner's choice), the
 //! web session cookie, short-lived access tokens, gate modes.
 
+pub mod oidc;
+
 use std::io::Write;
 use std::path::Path;
 
@@ -120,6 +122,16 @@ pub fn new_api_key() -> Result<(Secret<String>, [u8; 32]), AuthError> {
 
 pub fn hash_api_key(key: &str) -> [u8; 32] {
     *blake3::hash(key.as_bytes()).as_bytes()
+}
+
+/// Browser sessions last this long without use; each use slides the expiry.
+pub const SESSION_TTL_MS: i64 = 30 * 24 * 3600 * 1000;
+
+/// A new session token: (the cookie value, the hash to store).
+pub fn new_session_token() -> Result<(Secret<String>, [u8; 32]), AuthError> {
+    let token = hex::encode(random::<32>()?);
+    let hash = hash_api_key(&token);
+    Ok((Secret::new(token), hash))
 }
 
 /// The legacy-login password of a device: 32 hex chars, derived, never stored.
