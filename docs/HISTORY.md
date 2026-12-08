@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 22:46:57 CET
+Last regenerated: 2026-12-08 23:06:59 CET
 
 ## Summary
 
-- Commits: 108
+- Commits: 110
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-08 22:46:57 CET
 ## Graph
 
 ```
-* 0e69ad9 2026-12-08 alneb  (HEAD -> main) docs: session 004 (wiring done, likes/deletes agent)
+* a548c7d 2026-12-08 alneb  (HEAD -> main) scrobbles: likes (love/hate per recording, migration 0004), Subsonic star/unstar/getStarred2 and starred fields, likes and listen deletes mirrored through the outbox as typed jobs (LB feedback, Last.fm love/unlove, LB delete-listen)
+* 71ba122 2026-12-08 alneb  docs: update HISTORY.md
+* 0e69ad9 2026-12-08 alneb  docs: session 004 (wiring done, likes/deletes agent)
 * 4082d2e 2026-12-08 alneb  docs: update HISTORY.md
 * 17f9cb9 2026-12-08 alneb  docs: sink accounts and forwarding (SCROBBLES.md), SINKS-IMPORTS open questions trimmed, DEPLOY (LB token, Last.fm API account), CREDITS, INDEX, ARCHITECTURE, PLAN, project memory; session log
 * 7fa96e9 2026-12-08 alneb  docs: update HISTORY.md
@@ -126,6 +128,84 @@ Last regenerated: 2026-12-08 22:46:57 CET
 ```
 
 ## Commits with stats
+
+### a548c7d — scrobbles: likes (love/hate per recording, migration 0004), Subsonic star/unstar/getStarred2 and starred fields, likes and listen deletes mirrored through the outbox as typed jobs (LB feedback, Last.fm love/unlove, LB delete-listen)
+
+- Author: alneb
+- Date: 2026-12-08
+
+ ...b54051899bded3bd047e93e6ec5d312e9336ffc354.json |  38 ++
+ ...3903f227a5cdfef483730c77abaebf0cb86ac4ece9.json |  12 +
+ ...59bd9f09d07e6cd65d6175ca786d3ebe39d8c0307c.json |  12 +
+ ...c9bc793951c404a26424f4194d6846de90100c7839.json |  38 ++
+ ...ef8688b4aea7d75d6720b8f45ccf63f1745209f5de.json |  12 +
+ ...3f756d2f3436708976eca9101d4160fc4dd87fcca6.json |  26 +
+ ...d674c0314fb5334f546322e97f51c0fa38c0a5ca51.json |  26 +
+ ...f08f119b2fb697034476b9df7a5ef5e8109d93a530.json |  98 ++++
+ ...afa012dea263603d925c9a6146eab1f5167ca0b629.json |  12 +
+ ...482a748bf91d45677930e9bc20148543dceabf32a1.json |  12 +
+ ...88d772d7b96e27f35c99a543c38b40a1b062f74a6e.json |  12 +
+ ...c7495901d4e479e8b7c4d2f6f68dec4798b8548ce4.json |  12 +
+ ...c816c61c122e0cd10d1786d9ac0ee2a00cd807c24f.json |  26 +
+ ...1922332b72ba1a73e2c80d4891771e1344e00831ba.json |  12 +
+ ...dc981d32d8bd7b840d3384a420d96083a719f578d3.json |  12 +
+ ...f71a7be57dac3d26cad3d59477c79273626e01a088.json |  12 +
+ ...8bdb0ab970520edb1085b2260c9b8e8aca57e098cb.json | 134 +++++
+ ...78e8042131d96ad8d9ba4d029f6a2d126163160921.json |  38 ++
+ ...2512b326755a951a6521d0afbf67cf2396aaa7c573.json |  38 ++
+ ...e3f946a1ed3466904c412bb8ab092d1475757f6613.json |  50 ++
+ ...8a2a0e204d2ed36ed0b3c575ad8751f38ee00a8f60.json |  12 +
+ ...94042762b626a7eccc5566ec4d8a32fc5bf21cab25.json |  12 +
+ ...cb8f8ffc4688532f09ab0b1492dc1dead94b315497.json |  26 +
+ ...92d0823487bd2a0c7a39c9aabc11ab021ba074ca9f.json |  38 ++
+ ...2bd5d578135657e9283ab8a3f11e0a18f6150f7b08.json |  12 +
+ ...6d654cd48fcd8fb60be45b9001b47350e2a95da960.json |  12 +
+ ...e4a0b5dffbc680b563bd605103cf05c8f49246fe99.json |  12 +
+ ...bc2d14b17b56147e11f4acd25953ae4542f3cd7afc.json |  26 +
+ ...11bfbc2fbfbef3f3a9fe1369db6493fb6fd53f08b3.json |  26 +
+ ...88c552f6ec57812ea9a3d95de3cadf5348bc2c2866.json |  74 +++
+ ...cf73673930c522d14e46acf0833c72863e284f95f0.json |  74 +++
+ ...048366f08439bf84f43beab4c7c01a40ac59f80bc3.json |  38 ++
+ ...2401c702831c9b4ed11866a18fd8ab3ca931c87f88.json |  38 ++
+ ...7ffaff3faa658639760d735ea42020f7f3651ffac6.json |  12 +
+ ...e4ecbc6aaf478c5e0cfd224aba2947bb267675537a.json |  26 +
+ ...7b539c0d7252e9cf944757610636afa220a47b9162.json |  12 +
+ ...30f8505212b5322457cf5def40fdd196eca21ec801.json |  33 ++
+ ...bba70b45dd3d267314ebed99472fea2e0f428ab024.json |  38 ++
+ crates/chorus-domain/src/change.rs                 |  24 +-
+ crates/chorus-domain/src/lib.rs                    |   4 +-
+ crates/chorus-domain/src/like.rs                   |  96 ++++
+ crates/chorus-domain/src/outbox.rs                 |  91 +++
+ crates/chorus-providers/src/listenbrainz.rs        |  60 +-
+ crates/chorus-providers/tests/listenbrainz_sink.rs |  19 +
+ crates/chorus-server/src/sink_cmd.rs               |  11 +
+ crates/chorus-server/src/sinks.rs                  |  83 ++-
+ crates/chorus-services/src/scrobble/likes.rs       | 141 +++++
+ crates/chorus-services/src/scrobble/mod.rs         |   5 +
+ crates/chorus-services/src/scrobble/outbox.rs      |  64 ++-
+ crates/chorus-services/src/scrobble/resolve.rs     |   9 +-
+ crates/chorus-services/src/scrobble/tests.rs       | 111 +++-
+ crates/chorus-store/migrations/0004_likes.sql      |  84 +++
+ crates/chorus-store/src/jobs.rs                    | 273 +++++++++
+ crates/chorus-store/src/lib.rs                     |   8 +-
+ crates/chorus-store/src/like.rs                    | 634 +++++++++++++++++++++
+ crates/chorus-store/src/scrobble.rs                |  47 +-
+ crates/chorus-store/src/sink.rs                    |   5 +-
+ crates/chorus-subsonic/src/lib.rs                  | 148 ++++-
+ crates/chorus-subsonic/src/payload.rs              |  71 ++-
+ crates/chorus-subsonic/tests/http.rs               |  40 ++
+ docs/api/openapi.json                              |  55 ++
+ docs/memory/sessions/session-004-2026-12-08.md     |  11 +
+ web/src/lib/api/schema.ts                          |  12 +
+ 63 files changed, 3204 insertions(+), 55 deletions(-)
+
+### 71ba122 — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 24 +++++++++++++++++++++---
+ 1 file changed, 21 insertions(+), 3 deletions(-)
 
 ### 0e69ad9 — docs: session 004 (wiring done, likes/deletes agent)
 
