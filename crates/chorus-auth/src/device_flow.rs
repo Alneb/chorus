@@ -120,10 +120,9 @@ impl DeviceTokens {
         let identity = Identity {
             issuer: self.issuer.clone(),
             subject: claims.subject().to_string(),
-            username: claims
-                .preferred_username()
-                .map(|u| u.to_string())
-                .or_else(|| claims.name().and_then(|n| n.get(None)).map(|n| n.to_string())),
+            // The same claims as the browser login (oidc.rs): only `preferred_username` may link.
+            preferred_username: claims.preferred_username().map(|u| u.to_string()),
+            name: claims.name().and_then(|n| n.get(None)).map(|n| n.to_string()),
             groups: claims.additional_claims().groups.clone(),
         };
         self.spend(id_token.trim(), mono)?;
@@ -215,7 +214,7 @@ mod tests {
         let now = Utc::now();
         let jwt = mint("chorus-tui", "s1", "owner", &["music"], now - TimeDelta::seconds(20));
         let id = t.verify_at(&jwt, now, Instant::now()).unwrap();
-        assert_eq!((id.subject.as_str(), id.username.as_deref()), ("s1", Some("owner")));
+        assert_eq!((id.subject.as_str(), id.preferred_username.as_deref()), ("s1", Some("owner")));
         assert_eq!((id.issuer.as_str(), id.groups.as_slice()), (ISSUER, ["music".to_owned()].as_slice()));
         let again = t.verify_at(&jwt, now, Instant::now()).unwrap_err();
         assert!(again.to_string().contains("already exchanged"), "{again}");

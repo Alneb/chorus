@@ -68,11 +68,11 @@ BIN="$ROOT/target/debug"
 # No `user add`: the first OIDC login creates `owner` (linking an existing account needs
 # --oidc-link-existing and a preferred_username, which Dex v2.44 static users lack).
 NO_COLOR=1 "$BIN/chorusd" --db "$WORK/chorus.db" serve --root "$WORK/lib" --listen 127.0.0.1:47535 \
-  --oidc-issuer "$DEX" --oidc-client-id chorus --oidc-client-secret-file "$WORK/client-secret" \
+  --auth-mode oidc --oidc-issuer "$DEX" --oidc-client-id chorus --oidc-client-secret-file "$WORK/client-secret" \
   --oidc-device-client-id chorus-tui --public-url "$CHORUS" --insecure-cookies > "$WORK/chorusd.log" 2>&1 &
 CPID=$!
 for _ in $(seq 100); do curl -s -o /dev/null "$CHORUS/api/auth/device/methods" && break; sleep 0.2; done
-METHODS=$(curl -s "$CHORUS/api/auth/device/methods")
+METHODS=$(curl -s "$CHORUS/api/auth/methods") || { tail -5 "$WORK/chorusd.log"; fail "chorusd did not come up"; }
 echo "   $METHODS"
 [[ "$METHODS" == *'"client_id":"chorus-tui"'* ]] || { tail -5 "$WORK/chorusd.log"; fail "methods don't offer the IdP device flow"; }
 
