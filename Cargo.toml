@@ -14,6 +14,14 @@ edition = "2024"
 rust-version = "1.88"
 license = "AGPL-3.0-or-later"
 
+# Release builds: whole-program optimisation. `lto = "fat"` + one codegen unit let LLVM inline
+# across crates (sqlx, axum, the bundled SQLite C code is separate and unaffected). Panics keep
+# unwinding (a panicking request task must not kill the server) and symbols are kept, so crash
+# backtraces still name functions. Measured in docs/design/PERF.md ("Build profile").
+[profile.release]
+lto = "fat"
+codegen-units = 1
+
 [workspace.dependencies]
 chorus-domain = { path = "crates/chorus-domain" }
 chorus-store = { path = "crates/chorus-store" }

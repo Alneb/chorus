@@ -180,6 +180,33 @@ Also reported: peak anonymous RSS 15 MiB and peak RSS (`VmHWM`) 625 MiB. Through
 - **The transcoded first byte**, 108 ms, is almost all ffmpeg start-up plus the Opus encoder's
   look-ahead, which still leaves a comfortable margin.
 
+## Build profile (2026-12-08)
+
+Until now there was no `[profile.release]`, so chorusd built with cargo's defaults: opt-level 3,
+16 codegen units and no LTO. I tried `lto = "fat"` with `codegen-units = 1` and ran three 100k
+runs on each build:
+
+| build | binary | p99 (3 runs) | search p50 | req/s | cold start |
+|---|---:|---|---:|---:|---:|
+| default release | 22.6 MB | 15.2 / 15.1 / 14.9 ms | ~10.2 ms | ~2,240 | ~56 ms |
+| fat LTO, 1 CGU | 15.0 MB | 15.8 / 16.4 ms (+1 disturbed run) | ~11.0 ms | ~2,100 | ~55 ms |
+
+**Result: no latency gain within the noise, and the binary is 34 % smaller.**
+- The machine was loaded during the runs (load average around 5, from other work). One LTO run
+  was disturbed (p99 25.8 ms; the transcode first byte took 1.9 s), and it is left out of the
+  table.
+- LTO doesn't help because the hot path is SQLite's C code, the kernel and I/O, and none of
+  those are Rust code that LTO can inline.
+- **Kept:** the smaller deploy binary is worth the 2.5-minute release build.
+- **Unwinding and symbols are kept,** so a panicking request task stays isolated and crash
+  backtraces still name their functions.
+
+Levers not yet tried, in order of expected value:
+1. **Query shape:** see search, below.
+2. **PGO**, using this harness as the training load.
+3. **`target-cpu`:** `x86-64-v3` only if homeserver's CPU supports it.
+4. **A different allocator.**
+
 ## RSS vs PSS (why the memory budget is measured as PSS)
 
 The 767 MiB baseline was not chorusd's own memory:
