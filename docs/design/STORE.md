@@ -21,6 +21,9 @@ first user: it turns the files on disk into the library index.
 | `local_file` | one `Asset::LocalFile`: path, tree, codec, size, mtime, audio properties, `.lrc` sidecar, scan generation | yes |
 | `change` | the change log that clients sync from | n/a |
 | `scan` | every scan run with its counts | n/a |
+| `play`, `play_event` | raw playback (`0002_scrobbles.sql`, M2; [SCROBBLES.md](SCROBBLES.md)) | no |
+| `listen`, `listen_link` | counted listens with their submitted text; MessyKey → recording links | no |
+| `scrobble_sink`, `outbox`, `sink_ack` | forwarding to ListenBrainz/Last.fm, with the services' acknowledgements | no |
 
 **Rules, and why:**
 - **`STRICT` tables.** SQLite otherwise stores a string in an integer column without complaint.
@@ -79,7 +82,7 @@ Its stages are logged by name with counts and timings:
 3. **read:** lofty in parallel on the blocking pool (one worker per core), cover art not loaded, relaxed parsing. Written in transactions of 256 files.
    An unreadable file is logged with its path and counted, never fatal.
 4. **sweep:** only if the walk had no errors. Removes files the scan didn't see, then tracks, recordings, releases and artists left with nothing.
-   - **M2 must guard this:** a recording with listens or likes must survive as "not playable", not be deleted.
+   - **Listens are safe from it (M2):** listens never reference a recording; they keep their text and a MessyKey, and only `listen_link` points at the recording (ON DELETE CASCADE). A sweep unlinks; the resolver links again when the file comes back. Likes (later) still need a guard.
 
 ## Measured on the real library (2026-12-08, `~/Music` = the laptop's mirror of `Sync/`)
 | | |
@@ -123,3 +126,4 @@ cargo build --release -p chorus-server
 
 _Updated in [session-001](../memory/sessions/session-001-2026-12-08.md) — 2026-12-08._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (migrations squashed)._
+_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M2 scrobble tables)._

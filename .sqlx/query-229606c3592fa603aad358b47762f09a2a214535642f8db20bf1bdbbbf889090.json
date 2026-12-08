@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO scrobble_sink (user_id, sink, enabled, created_at) VALUES (?, ?, ?, ?)\n               ON CONFLICT (user_id, sink) DO UPDATE SET enabled = excluded.enabled",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "229606c3592fa603aad358b47762f09a2a214535642f8db20bf1bdbbbf889090"
+}

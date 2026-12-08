@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR IGNORE INTO play_event (play_id, seq, at, kind, position_ms, to_ms, reason) VALUES (?, ?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "d621ee892388195a9cfb1efccfbd44a7a4d935f8d3babdec2b24748c65d9f7ff"
+}

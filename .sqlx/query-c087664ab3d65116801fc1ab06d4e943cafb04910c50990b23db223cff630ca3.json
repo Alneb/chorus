@@ -1,0 +1,254 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT o.listen_id AS \"id!: i64\", o.state, o.attempts, o.next_at, o.last_error, o.reason, o.updated_at,\n                      l.user_id, l.listened_at, l.artist, l.title, l.release, l.release_artist, l.track_number, l.duration_ms,\n                      l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client\n               FROM outbox o JOIN listen l ON l.id = o.listen_id\n               WHERE o.sink = ?1 AND o.state = 'pending' AND o.next_at <= ?2\n                 AND NOT EXISTS (SELECT 1 FROM sink_ack a WHERE a.listen_id = o.listen_id AND a.sink = o.sink)\n               ORDER BY l.listened_at, l.id LIMIT ?3",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "outbox",
+            "name": "listen_id"
+          }
+        }
+      },
+      {
+        "name": "state",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "outbox",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "name": "attempts",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "outbox",
+            "name": "attempts"
+          }
+        }
+      },
+      {
+        "name": "next_at",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "outbox",
+            "name": "next_at"
+          }
+        }
+      },
+      {
+        "name": "last_error",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "outbox",
+            "name": "last_error"
+          }
+        }
+      },
+      {
+        "name": "reason",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "outbox",
+            "name": "reason"
+          }
+        }
+      },
+      {
+        "name": "updated_at",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "outbox",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "name": "user_id",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "name": "listened_at",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "listened_at"
+          }
+        }
+      },
+      {
+        "name": "artist",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "artist"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 10,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "release",
+        "ordinal": 11,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "release"
+          }
+        }
+      },
+      {
+        "name": "release_artist",
+        "ordinal": 12,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "release_artist"
+          }
+        }
+      },
+      {
+        "name": "track_number",
+        "ordinal": 13,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "track_number"
+          }
+        }
+      },
+      {
+        "name": "duration_ms",
+        "ordinal": 14,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "duration_ms"
+          }
+        }
+      },
+      {
+        "name": "recording_mbid",
+        "ordinal": 15,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "recording_mbid"
+          }
+        }
+      },
+      {
+        "name": "release_mbid",
+        "ordinal": 16,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "release_mbid"
+          }
+        }
+      },
+      {
+        "name": "artist_mbids",
+        "ordinal": 17,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "artist_mbids"
+          }
+        }
+      },
+      {
+        "name": "isrc",
+        "ordinal": 18,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "isrc"
+          }
+        }
+      },
+      {
+        "name": "client",
+        "ordinal": 19,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "client"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      null,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "c087664ab3d65116801fc1ab06d4e943cafb04910c50990b23db223cff630ca3"
+}

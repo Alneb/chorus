@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE play SET heard_ms = ?, ended = ?, started_at = COALESCE(?, started_at), updated_at = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "4cd32fd1e360b3bcf3e8919af5ebe1803c5d500c71b00450cc1f17b599d9835a"
+}

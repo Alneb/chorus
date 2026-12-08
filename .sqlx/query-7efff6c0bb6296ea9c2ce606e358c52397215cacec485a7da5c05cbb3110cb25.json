@@ -1,0 +1,124 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT t.recording_id AS \"recording!: i64\", t.number, rec.duration_ms, rec.mbid AS recording_mbid,\n                      rel.mbid AS release_mbid, rec.isrc,\n                      rca.text AS \"title!: String\", ra.text AS \"album!: String\",\n                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM recording_credit c WHERE c.recording_id = rec.id) AS \"artist: String\",\n                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM release_credit c WHERE c.release_id = rel.id) AS \"album_artist: String\"\n               FROM track t\n               JOIN recording rec ON rec.id = t.recording_id\n               JOIN recording_alias rca ON rca.recording_id = rec.id AND rca.is_primary = 1\n               JOIN release rel ON rel.id = t.release_id\n               JOIN release_alias ra ON ra.release_id = rel.id AND ra.is_primary = 1\n               WHERE t.id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "recording!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "recording_id"
+          }
+        }
+      },
+      {
+        "name": "number",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "name": "duration_ms",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "duration_ms"
+          }
+        }
+      },
+      {
+        "name": "recording_mbid",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "mbid"
+          }
+        }
+      },
+      {
+        "name": "release_mbid",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "mbid"
+          }
+        }
+      },
+      {
+        "name": "isrc",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "isrc"
+          }
+        }
+      },
+      {
+        "name": "title!: String",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recording_alias",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "name": "album!: String",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release_alias",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "name": "artist: String",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "album_artist: String",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "7efff6c0bb6296ea9c2ce606e358c52397215cacec485a7da5c05cbb3110cb25"
+}

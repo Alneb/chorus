@@ -1,0 +1,110 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT l.id AS \"id!: i64\", l.listened_at, l.messy_key, l.origin, l.device_id, l.import_source, l.duration_ms,\n                      k.recording_id\n               FROM listen l\n               LEFT JOIN listen_link k ON k.user_id = l.user_id AND k.messy_key = l.messy_key\n               WHERE l.user_id = ?1 AND l.listened_at BETWEEN ?2 AND ?3 AND (l.messy_key = ?4 OR k.recording_id = ?5)",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "listened_at",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "listened_at"
+          }
+        }
+      },
+      {
+        "name": "messy_key",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "messy_key"
+          }
+        }
+      },
+      {
+        "name": "origin",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "origin"
+          }
+        }
+      },
+      {
+        "name": "device_id",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "device_id"
+          }
+        }
+      },
+      {
+        "name": "import_source",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "import_source"
+          }
+        }
+      },
+      {
+        "name": "duration_ms",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "duration_ms"
+          }
+        }
+      },
+      {
+        "name": "recording_id",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "listen_link",
+            "name": "recording_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "62141d3289344736210021a4ad540e2bf0a6d58cfdb95e12ba5c64b4ed282a95"
+}

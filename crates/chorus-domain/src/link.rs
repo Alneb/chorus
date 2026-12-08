@@ -45,9 +45,11 @@ impl LinkMethod {
     }
 
     /// Whether a link found this way may replace an existing link found by `old`. The resolver
-    /// only ever improves a link, and never touches a person's choice.
+    /// only ever *improves* a link (an equal one keeps the first, so two library recordings with
+    /// the same text don't flip the link back and forth), and never touches a person's choice;
+    /// a person may always change it.
     pub fn may_replace(self, old: Self) -> bool {
-        old != Self::Manual && self.confidence() >= old.confidence()
+        self == Self::Manual || (old != Self::Manual && self.confidence() > old.confidence())
     }
 }
 
@@ -80,6 +82,8 @@ mod tests {
         assert!(!LinkMethod::Mbid.may_replace(LinkMethod::Manual));
         assert!(LinkMethod::Mbid.may_replace(LinkMethod::LibraryText));
         assert!(!LinkMethod::LibraryText.may_replace(LinkMethod::Isrc));
+        assert!(!LinkMethod::Library.may_replace(LinkMethod::Library));
+        assert!(LinkMethod::Manual.may_replace(LinkMethod::Manual));
         assert!(Link::new(Id::from_raw(1), LinkMethod::Isrc, " ").is_err());
         let l = Link::new(Id::from_raw(1), LinkMethod::Isrc, "ISRC GBAYE0601498").unwrap();
         assert!((l.found.confidence.get() - 0.95).abs() < f64::EPSILON);

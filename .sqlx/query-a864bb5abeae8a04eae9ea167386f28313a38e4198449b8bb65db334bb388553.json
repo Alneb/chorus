@@ -1,0 +1,86 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT seq, at, kind, position_ms, to_ms, reason FROM play_event WHERE play_id = ? ORDER BY seq",
+  "describe": {
+    "columns": [
+      {
+        "name": "seq",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "play_event",
+            "name": "seq"
+          }
+        }
+      },
+      {
+        "name": "at",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "play_event",
+            "name": "at"
+          }
+        }
+      },
+      {
+        "name": "kind",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "play_event",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "name": "position_ms",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "play_event",
+            "name": "position_ms"
+          }
+        }
+      },
+      {
+        "name": "to_ms",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "play_event",
+            "name": "to_ms"
+          }
+        }
+      },
+      {
+        "name": "reason",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "play_event",
+            "name": "reason"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "a864bb5abeae8a04eae9ea167386f28313a38e4198449b8bb65db334bb388553"
+}

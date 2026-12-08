@@ -1,0 +1,1247 @@
+//! Scrobbles: plays and their raw events, listens, links from text to recordings, and the
+//! outbox (tables in `migrations/0002_scrobbles.sql`; the model is docs/design/SCROBBLES.md).
+//!
+//! The rules live in chorus-domain (`judge`, `same_listen`, `LinkMethod::may_replace`,
+//! `Delivery::after`); this module applies them inside write transactions, where the single
+//! writer makes every check-then-write atomic.
+//!
+//! Change log: listens are private user data (`Change::Listen`, read scope `scrobble`), recorded on
+//! insert and on every relink (a listen's recording changed). Raw play events and outbox states
+//! are not synced: clients don't mirror them.
+
+use chorus_domain::change::{Change, Op};
+use chorus_domain::entity::{Artist, Recording, Release};
+use chorus_domain::id::{DeviceId, Id, Isrc, ListenId, Mbid, RecordingId, TrackId, UserId};
+use chorus_domain::link::{Link, LinkMethod};
+use chorus_domain::listen::{
+    EndReason, EventSeq, ImportSource, ListenFacts, ListenOrigin, ListenText, MessyKey, NewListen, OriginKind,
+    PlayEvent, PlayEventKind, PlayId, PlayVerdict, judge, same_listen,
+};
+use chorus_domain::outbox::{Delivery, DeliveryState, FailureClass, Sink};
+use chorus_domain::time::{DurationMs, Position, UnixMs};
+
+use crate::{Result, Store, StoreError, WriteTx};
+
+/// Duplicate detection looks this far either side of a new listen, at most. `same_listen` may
+/// allow up to one track length across sources; tracks over an hour only dedup within the hour.
+const DEDUP_HORIZON_MS: i64 = 3_600_000;
+
+fn corrupt(table: &'static str, column: &'static str, value: impl Into<String>) -> StoreError {
+    StoreError::Corrupt { table, column, value: value.into() }
+}
+
+fn ms(d: DurationMs) -> i64 {
+    i64::try_from(d.0).unwrap_or(i64::MAX)
+}
+
+fn duration(v: Option<i64>) -> Option<DurationMs> {
+    v.and_then(|v| u64::try_from(v).ok()).map(DurationMs)
+}
+
+// ───────────────────────────── text ─────────────────────────────
+
+/// The stored columns of a listen's text, mapped back to a [`ListenText`] in one place.
+struct RawText {
+    artist: String,
+    title: String,
+    release: Option<String>,
+    release_artist: Option<String>,
+    track_number: Option<i64>,
+    duration_ms: Option<i64>,
+    recording_mbid: Option<String>,
+    release_mbid: Option<String>,
+    artist_mbids: String,
+    isrc: Option<String>,
+    client: Option<String>,
+}
+
+fn mbid<T>(table: &'static str, column: &'static str, v: Option<String>) -> Result<Option<Mbid<T>>> {
+    v.map(|s| Mbid::parse(&s).map_err(|_| corrupt(table, column, s))).transpose()
+}
+
+impl RawText {
+    fn into_text(self, table: &'static str) -> Result<ListenText> {
+        let mut t = ListenText::new(&self.artist, &self.title, self.release.as_deref())
+            .map_err(|e| corrupt(table, "artist/title", e.to_string()))?;
+        t.release_artist = self.release_artist;
+        t.track_number = self.track_number.and_then(|n| u32::try_from(n).ok());
+        t.duration = duration(self.duration_ms);
+        t.recording_mbid = mbid::<Recording>(table, "recording_mbid", self.recording_mbid)?;
+        t.release_mbid = mbid::<Release>(table, "release_mbid", self.release_mbid)?;
+        let ids: Vec<String> =
+            serde_json::from_str(&self.artist_mbids).map_err(|_| corrupt(table, "artist_mbids", &self.artist_mbids))?;
+        t.artist_mbids = ids
+            .into_iter()
+            .map(|s| Mbid::<Artist>::parse(&s).map_err(|_| corrupt(table, "artist_mbids", s)))
+            .collect::<Result<_>>()?;
+        t.isrc = self.isrc.map(|s| Isrc::parse(&s).map_err(|_| corrupt(table, "isrc", s))).transpose()?;
+        t.client = self.client;
+        Ok(t)
+    }
+}
+
+/// A library track as a listen's text, with the recording it is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrackListenFacts {
+    pub track: TrackId,
+    pub recording: RecordingId,
+    pub text: ListenText,
+}
+
+// ───────────────────────────── plays ─────────────────────────────
+
+/// Who played what, for [`WriteTx::append_play_events`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlayHeader {
+    pub user: UserId,
+    pub device: DeviceId,
+    pub play: PlayId,
+    pub track: TrackId,
+    /// The track's length (the rule needs it).
+    pub duration: Option<DurationMs>,
+}
+
+/// Why events for a play were refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlayRefusal {
+    /// The play id is already used by another device (UUIDs don't collide by accident).
+    OtherDevice,
+    /// The play is known with another track: a play is one track.
+    OtherTrack,
+    /// An event names another play than the header.
+    MixedPlays,
+}
+
+/// Where a play stands after new events.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlayProgress {
+    pub verdict: PlayVerdict,
+    /// Listens already made from this play before these events.
+    pub emitted: u32,
+    /// Events that were new (the rest were resent).
+    pub new_events: u32,
+    /// The track, unless a rescan removed it since the play started.
+    pub track: Option<TrackId>,
+    pub duration: Option<DurationMs>,
+}
+
+/// The columns of one stored event.
+struct EventColumns {
+    kind: &'static str,
+    position: i64,
+    to: Option<i64>,
+    reason: Option<&'static str>,
+}
+
+fn columns(kind: PlayEventKind) -> EventColumns {
+    let p = |p: Position| i64::try_from(p.0).unwrap_or(i64::MAX);
+    let (position, to, reason) = match kind {
+        PlayEventKind::Started { at } | PlayEventKind::Paused { at } | PlayEventKind::Resumed { at } => {
+            (p(at), None, None)
+        }
+        PlayEventKind::Seeked { from, to } => (p(from), Some(p(to)), None),
+        PlayEventKind::Ended { at, reason } => (p(at), None, Some(reason.as_str())),
+    };
+    EventColumns { kind: kind.name(), position, to, reason }
+}
+
+fn event_kind(kind: &str, position: i64, to: Option<i64>, reason: Option<&str>) -> Option<PlayEventKind> {
+    let pos = |v: i64| u64::try_from(v).ok().map(Position);
+    let at = pos(position)?;
+    Some(match kind {
+        "started" => PlayEventKind::Started { at },
+        "paused" => PlayEventKind::Paused { at },
+        "resumed" => PlayEventKind::Resumed { at },
+        "seeked" => PlayEventKind::Seeked { from: at, to: pos(to?)? },
+        "ended" => PlayEventKind::Ended { at, reason: EndReason::parse(reason?)? },
+        _ => return None,
+    })
+}
+
+// ───────────────────────────── listens ─────────────────────────────
+
+/// What [`WriteTx::insert_listen`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ListenInsert {
+    Inserted(ListenId),
+    /// The same play was already stored (`same_listen`); nothing was written.
+    Duplicate(ListenId),
+}
+
+impl ListenInsert {
+    pub const fn id(self) -> ListenId {
+        match self {
+            Self::Inserted(id) | Self::Duplicate(id) => id,
+        }
+    }
+}
+
+/// A stored listen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredListen {
+    pub id: ListenId,
+    pub at: UnixMs,
+    pub inserted_at: UnixMs,
+    pub key: MessyKey,
+    pub text: ListenText,
+    pub origin: ListenOrigin,
+    /// Through the key's link, if linked.
+    pub recording: Option<RecordingId>,
+}
+
+/// Which listens [`Store::recent_listens`] returns (ListenBrainz's `min_ts`/`max_ts`, exclusive).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ListenRange {
+    Latest,
+    Before(UnixMs),
+    After(UnixMs),
+}
+
+/// A key with listens but no link yet, with one of its texts (for the resolver).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnlinkedKey {
+    pub key: MessyKey,
+    pub text: ListenText,
+}
+
+/// A stored link.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredLink {
+    pub recording: RecordingId,
+    pub method: LinkMethod,
+}
+
+/// A library recording's names, for matching a listen's text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecordingNames {
+    pub id: RecordingId,
+    /// Every alias of the title.
+    pub titles: Vec<String>,
+    /// The credit as it reads ("Metric feat. Brie Larson").
+    pub artist: String,
+    /// The primary names of the releases it is on.
+    pub releases: Vec<String>,
+}
+
+// ───────────────────────────── outbox ─────────────────────────────
+
+/// A listen ready to go to a sink.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OutgoingListen {
+    pub id: ListenId,
+    pub user: UserId,
+    pub at: UnixMs,
+    pub text: ListenText,
+}
+
+/// A delivery claimed by a worker: the listen and its delivery as it was before this attempt.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Claimed {
+    pub listen: OutgoingListen,
+    pub delivery: Delivery,
+}
+
+/// The stored columns of a delivery, mapped back in one place.
+struct RawDelivery {
+    state: String,
+    attempts: i64,
+    next_at: Option<i64>,
+    last_error: Option<String>,
+    reason: Option<String>,
+    updated_at: i64,
+}
+
+impl RawDelivery {
+    fn into_delivery(self) -> Result<Delivery> {
+        let bad = |c: &'static str, v: &str| corrupt("outbox", c, v);
+        let attempts = u32::try_from(self.attempts).map_err(|_| bad("attempts", &self.attempts.to_string()))?;
+        let last_error = self
+            .last_error
+            .as_deref()
+            .map(|e| FailureClass::parse(e).ok_or_else(|| bad("last_error", e)))
+            .transpose()?;
+        Ok(match DeliveryState::parse(&self.state).ok_or_else(|| bad("state", &self.state))? {
+            DeliveryState::Pending => Delivery::Pending {
+                attempts,
+                next_at: UnixMs(self.next_at.ok_or_else(|| bad("next_at", "NULL"))?),
+                last_error,
+            },
+            DeliveryState::Sent => Delivery::Sent { at: UnixMs(self.updated_at) },
+            DeliveryState::Failed => Delivery::Failed { attempts, reason: self.reason.unwrap_or_default() },
+            DeliveryState::Held => Delivery::Held { attempts },
+        })
+    }
+}
+
+/// The columns a delivery is stored as.
+struct DeliveryColumns {
+    state: &'static str,
+    attempts: i64,
+    next_at: Option<i64>,
+    last_error: Option<&'static str>,
+    reason: Option<String>,
+}
+
+fn delivery_columns(d: &Delivery) -> DeliveryColumns {
+    let (attempts, next_at, last_error, reason) = match d {
+        Delivery::Pending { attempts, next_at, last_error } => {
+            (*attempts, Some(next_at.0), last_error.map(FailureClass::as_str), None)
+        }
+        Delivery::Sent { .. } => (0, None, None, None),
+        Delivery::Failed { attempts, reason } => (*attempts, None, None, Some(reason.clone())),
+        Delivery::Held { attempts } => (*attempts, None, Some(FailureClass::Auth.as_str()), None),
+    };
+    DeliveryColumns { state: d.state().as_str(), attempts: i64::from(attempts), next_at, last_error, reason }
+}
+
+impl Store {
+    /// A library track as a listen's text: title, credit, album, album artist, number, length,
+    /// MBIDs and ISRC from the index.
+    pub async fn track_listen_facts(&self, track: TrackId) -> Result<Option<TrackListenFacts>> {
+        let raw = track.raw();
+        let r = sqlx::query!(
+            r#"SELECT t.recording_id AS "recording!: i64", t.number, rec.duration_ms, rec.mbid AS recording_mbid,
+                      rel.mbid AS release_mbid, rec.isrc,
+                      rca.text AS "title!: String", ra.text AS "album!: String",
+                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM recording_credit c WHERE c.recording_id = rec.id) AS "artist: String",
+                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM release_credit c WHERE c.release_id = rel.id) AS "album_artist: String"
+               FROM track t
+               JOIN recording rec ON rec.id = t.recording_id
+               JOIN recording_alias rca ON rca.recording_id = rec.id AND rca.is_primary = 1
+               JOIN release rel ON rel.id = t.release_id
+               JOIN release_alias ra ON ra.release_id = rel.id AND ra.is_primary = 1
+               WHERE t.id = ?"#,
+            raw
+        )
+        .fetch_optional(self.reader())
+        .await?;
+        let Some(r) = r else { return Ok(None) };
+        let text = RawText {
+            artist: r.artist.unwrap_or_default(),
+            title: r.title,
+            release: Some(r.album),
+            release_artist: r.album_artist,
+            track_number: r.number,
+            duration_ms: r.duration_ms,
+            recording_mbid: r.recording_mbid,
+            release_mbid: r.release_mbid,
+            artist_mbids: "[]".to_owned(),
+            isrc: r.isrc,
+            client: None,
+        }
+        .into_text("track")?;
+        Ok(Some(TrackListenFacts { track, recording: Id::from_raw(r.recording), text }))
+    }
+
+    /// A user's listens, newest first (ListenBrainz `GET /1/user/{u}/listens`).
+    pub async fn recent_listens(&self, user: UserId, range: ListenRange, count: u32) -> Result<Vec<StoredListen>> {
+        let (min, max) = match range {
+            ListenRange::Latest => (i64::MIN, i64::MAX),
+            ListenRange::Before(t) => (i64::MIN, t.0),
+            ListenRange::After(t) => (t.0, i64::MAX),
+        };
+        let (u, count) = (user.raw(), i64::from(count));
+        let rows = sqlx::query!(
+            r#"SELECT l.id AS "id!: i64", l.listened_at, l.created_at, l.messy_key, l.artist, l.title, l.release, l.release_artist,
+                      l.track_number, l.duration_ms, l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client,
+                      l.origin, l.device_id, l.import_source, k.recording_id
+               FROM listen l
+               LEFT JOIN listen_link k ON k.user_id = l.user_id AND k.messy_key = l.messy_key
+               WHERE l.user_id = ?1 AND l.listened_at > ?2 AND l.listened_at < ?3
+               ORDER BY l.listened_at DESC, l.id DESC LIMIT ?4"#,
+            u,
+            min,
+            max,
+            count
+        )
+        .fetch_all(self.reader())
+        .await?;
+        rows.into_iter()
+            .map(|r| {
+                let kind = OriginKind::parse(&r.origin).ok_or_else(|| corrupt("listen", "origin", &r.origin))?;
+                let source = r
+                    .import_source
+                    .as_deref()
+                    .map(|s| ImportSource::parse(s).ok_or_else(|| corrupt("listen", "import_source", s)))
+                    .transpose()?;
+                let origin = ListenOrigin::from_parts(kind, r.device_id.map(Id::from_raw), source)
+                    .ok_or_else(|| corrupt("listen", "origin", format!("{} without its device or source", r.origin)))?;
+                let key =
+                    MessyKey::from_stored(&r.messy_key).ok_or_else(|| corrupt("listen", "messy_key", &r.messy_key))?;
+                let text = RawText {
+                    artist: r.artist,
+                    title: r.title,
+                    release: r.release,
+                    release_artist: r.release_artist,
+                    track_number: r.track_number,
+                    duration_ms: r.duration_ms,
+                    recording_mbid: r.recording_mbid,
+                    release_mbid: r.release_mbid,
+                    artist_mbids: r.artist_mbids,
+                    isrc: r.isrc,
+                    client: r.client,
+                }
+                .into_text("listen")?;
+                Ok(StoredListen {
+                    id: Id::from_raw(r.id),
+                    at: UnixMs(r.listened_at),
+                    inserted_at: UnixMs(r.created_at),
+                    key,
+                    text,
+                    origin,
+                    recording: r.recording_id.map(Id::from_raw),
+                })
+            })
+            .collect()
+    }
+
+    /// The link of a key, if any.
+    pub async fn link_of(&self, user: UserId, key: &MessyKey) -> Result<Option<StoredLink>> {
+        let (u, k) = (user.raw(), key.as_str());
+        let r = sqlx::query!(
+            r#"SELECT recording_id AS "recording!: i64", method FROM listen_link WHERE user_id = ? AND messy_key = ?"#,
+            u,
+            k
+        )
+        .fetch_optional(self.reader())
+        .await?;
+        r.map(|r| {
+            let method = LinkMethod::parse(&r.method).ok_or_else(|| corrupt("listen_link", "method", &r.method))?;
+            Ok(StoredLink { recording: Id::from_raw(r.recording), method })
+        })
+        .transpose()
+    }
+
+    /// Keys with listens and no link, oldest listen first, one text each.
+    pub async fn unlinked_keys(&self, user: UserId, limit: u32) -> Result<Vec<UnlinkedKey>> {
+        let (u, limit) = (user.raw(), i64::from(limit));
+        let rows = sqlx::query!(
+            r#"SELECT l.messy_key, l.artist, l.title, l.release, l.release_artist, l.track_number, l.duration_ms,
+                      l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client
+               FROM listen l
+               WHERE l.id IN (SELECT MIN(l2.id) FROM listen l2 WHERE l2.user_id = ?1
+                                AND NOT EXISTS (SELECT 1 FROM listen_link k WHERE k.user_id = l2.user_id AND k.messy_key = l2.messy_key)
+                              GROUP BY l2.messy_key)
+               ORDER BY l.id LIMIT ?2"#,
+            u,
+            limit
+        )
+        .fetch_all(self.reader())
+        .await?;
+        rows.into_iter()
+            .map(|r| {
+                let key =
+                    MessyKey::from_stored(&r.messy_key).ok_or_else(|| corrupt("listen", "messy_key", &r.messy_key))?;
+                let text = RawText {
+                    artist: r.artist,
+                    title: r.title,
+                    release: r.release,
+                    release_artist: r.release_artist,
+                    track_number: r.track_number,
+                    duration_ms: r.duration_ms,
+                    recording_mbid: r.recording_mbid,
+                    release_mbid: r.release_mbid,
+                    artist_mbids: r.artist_mbids,
+                    isrc: r.isrc,
+                    client: r.client,
+                }
+                .into_text("listen")?;
+                Ok(UnlinkedKey { key, text })
+            })
+            .collect()
+    }
+
+    /// The library recording with this MBID.
+    pub async fn recording_by_mbid(&self, mbid: Mbid<Recording>) -> Result<Option<RecordingId>> {
+        let s = mbid.to_string();
+        let id = sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM recording WHERE mbid = ?"#, s)
+            .fetch_optional(self.reader())
+            .await?;
+        Ok(id.map(Id::from_raw))
+    }
+
+    /// Library recordings with this ISRC (at most a few).
+    pub async fn recordings_by_isrc(&self, isrc: &Isrc) -> Result<Vec<RecordingId>> {
+        let s = isrc.as_str();
+        let ids = sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM recording WHERE isrc = ? LIMIT 8"#, s)
+            .fetch_all(self.reader())
+            .await?;
+        Ok(ids.into_iter().map(Id::from_raw).collect())
+    }
+
+    /// Library recordings with an alias containing `word` (ASCII case-insensitive), with their
+    /// names, for the resolver to compare normalised. At most `limit`.
+    pub async fn recordings_with_title_word(&self, word: &str, limit: u32) -> Result<Vec<RecordingNames>> {
+        // LIKE wildcards in the word itself are escaped, so "100%" means the text "100%".
+        let pattern = format!("%{}%", word.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
+        let limit = i64::from(limit);
+        let rows = sqlx::query!(
+            r#"SELECT rec.id AS "id!: i64",
+                      (SELECT group_concat(a.text, char(31)) FROM recording_alias a WHERE a.recording_id = rec.id) AS "titles: String",
+                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM recording_credit c WHERE c.recording_id = rec.id) AS "artist: String",
+                      (SELECT group_concat(ra.text, char(31)) FROM track t JOIN release_alias ra ON ra.release_id = t.release_id AND ra.is_primary = 1
+                        WHERE t.recording_id = rec.id) AS "releases: String"
+               FROM recording rec
+               WHERE rec.id IN (SELECT DISTINCT a.recording_id FROM recording_alias a WHERE a.text LIKE ?1 ESCAPE '\' LIMIT ?2)"#,
+            pattern,
+            limit
+        )
+        .fetch_all(self.reader())
+        .await?;
+        let split = |s: Option<String>| -> Vec<String> {
+            s.map(|s| s.split('\x1f').map(str::to_owned).collect()).unwrap_or_default()
+        };
+        Ok(rows
+            .into_iter()
+            .map(|r| RecordingNames {
+                id: Id::from_raw(r.id),
+                titles: split(r.titles),
+                artist: r.artist.unwrap_or_default(),
+                releases: split(r.releases),
+            })
+            .collect())
+    }
+
+    /// A delivery's current state.
+    pub async fn delivery(&self, listen: ListenId, sink: Sink) -> Result<Option<Delivery>> {
+        let (l, s) = (listen.raw(), sink.as_str());
+        let r = sqlx::query_as!(
+            RawDelivery,
+            r#"SELECT state, attempts, next_at, last_error, reason, updated_at FROM outbox WHERE listen_id = ? AND sink = ?"#,
+            l,
+            s
+        )
+        .fetch_optional(self.reader())
+        .await?;
+        r.map(RawDelivery::into_delivery).transpose()
+    }
+
+    /// Deliveries per state for a sink (the settings page, tests).
+    pub async fn outbox_counts(&self, sink: Sink) -> Result<Vec<(DeliveryState, u64)>> {
+        let s = sink.as_str();
+        let rows = sqlx::query!(
+            r#"SELECT state, COUNT(*) AS "n!: i64" FROM outbox WHERE sink = ? GROUP BY state ORDER BY state"#,
+            s
+        )
+        .fetch_all(self.reader())
+        .await?;
+        rows.into_iter()
+            .map(|r| {
+                let st = DeliveryState::parse(&r.state).ok_or_else(|| corrupt("outbox", "state", &r.state))?;
+                Ok((st, u64::try_from(r.n).unwrap_or(0)))
+            })
+            .collect()
+    }
+}
+
+impl WriteTx {
+    /// Store a play's new events (resent ones are ignored), judge the whole play again, and
+    /// cache the verdict on the play. The caller makes the listens the verdict adds
+    /// (`verdict.listens - emitted`) and then calls [`Self::set_listens_emitted`].
+    pub async fn append_play_events(
+        &mut self,
+        h: &PlayHeader,
+        events: &[PlayEvent],
+    ) -> Result<std::result::Result<PlayProgress, PlayRefusal>> {
+        if events.iter().any(|e| e.play != h.play || e.device != h.device) {
+            return Ok(Err(PlayRefusal::MixedPlays));
+        }
+        let id = h.play.uuid().hyphenated().to_string();
+        let (user, device, track) = (h.user.raw(), h.device.raw(), h.track.raw());
+        let existing = sqlx::query!(
+            r#"SELECT user_id, device_id, track_id, duration_ms, listens_emitted FROM play WHERE id = ?"#,
+            id
+        )
+        .fetch_optional(self.conn())
+        .await?;
+        let (emitted, track_now, len) = match existing {
+            Some(p) if p.user_id != user || p.device_id != device => return Ok(Err(PlayRefusal::OtherDevice)),
+            Some(p) if p.track_id.is_some_and(|t| t != track) => return Ok(Err(PlayRefusal::OtherTrack)),
+            Some(p) => (
+                u32::try_from(p.listens_emitted).unwrap_or(u32::MAX),
+                p.track_id.map(Id::from_raw),
+                duration(p.duration_ms),
+            ),
+            None => {
+                let (now, len) = (self.now().0, h.duration.map(ms));
+                let first = events.iter().map(|e| e.at.0).min().unwrap_or(now);
+                sqlx::query!(
+                    "INSERT INTO play (id, user_id, device_id, track_id, duration_ms, started_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    id,
+                    user,
+                    device,
+                    track,
+                    len,
+                    first,
+                    now
+                )
+                .execute(self.conn())
+                .await?;
+                (0, Some(h.track), h.duration)
+            }
+        };
+        let mut new_events = 0;
+        for e in events {
+            let c = columns(e.kind);
+            let seq = i64::from(e.seq.0);
+            let at = e.at.0;
+            let done = sqlx::query!(
+                "INSERT OR IGNORE INTO play_event (play_id, seq, at, kind, position_ms, to_ms, reason) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                id,
+                seq,
+                at,
+                c.kind,
+                c.position,
+                c.to,
+                c.reason
+            )
+            .execute(self.conn())
+            .await?;
+            new_events += u32::try_from(done.rows_affected()).unwrap_or(0);
+        }
+        let all = self.play_events(h).await?;
+        let verdict = judge(&all, len);
+        let heard = i64::try_from(verdict.heard.get()).unwrap_or(i64::MAX);
+        let ended = verdict.ended.map(EndReason::as_str);
+        let started = verdict.started_at.map(|t| t.0);
+        let now = self.now().0;
+        sqlx::query!(
+            "UPDATE play SET heard_ms = ?, ended = ?, started_at = COALESCE(?, started_at), updated_at = ? WHERE id = ?",
+            heard,
+            ended,
+            started,
+            now,
+            id
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(Ok(PlayProgress { verdict, emitted, new_events, track: track_now, duration: len }))
+    }
+
+    /// Every stored event of a play.
+    async fn play_events(&mut self, h: &PlayHeader) -> Result<Vec<PlayEvent>> {
+        let id = h.play.uuid().hyphenated().to_string();
+        let rows = sqlx::query!(
+            r#"SELECT seq, at, kind, position_ms, to_ms, reason FROM play_event WHERE play_id = ? ORDER BY seq"#,
+            id
+        )
+        .fetch_all(self.conn())
+        .await?;
+        rows.into_iter()
+            .map(|r| {
+                let kind = event_kind(&r.kind, r.position_ms, r.to_ms, r.reason.as_deref())
+                    .ok_or_else(|| corrupt("play_event", "kind", &r.kind))?;
+                let seq = u32::try_from(r.seq).map_err(|_| corrupt("play_event", "seq", r.seq.to_string()))?;
+                Ok(PlayEvent { device: h.device, play: h.play, seq: EventSeq(seq), at: UnixMs(r.at), kind })
+            })
+            .collect()
+    }
+
+    /// Record that a play has produced `n` listens in all.
+    pub async fn set_listens_emitted(&mut self, play: PlayId, n: u32) -> Result<()> {
+        let id = play.uuid().hyphenated().to_string();
+        let n = i64::from(n);
+        sqlx::query!("UPDATE play SET listens_emitted = MAX(listens_emitted, ?) WHERE id = ?", n, id)
+            .execute(self.conn())
+            .await?;
+        Ok(())
+    }
+
+    /// Store a listen unless it is a duplicate of one already stored (`same_listen`). A new
+    /// listen is linked when the submitter named its recording, appended to the change log, and
+    /// queued for each enabled sink when its origin is forwarded.
+    pub async fn insert_listen(&mut self, l: &NewListen, play: Option<PlayId>) -> Result<ListenInsert> {
+        let key = l.text.key();
+        let recording = match l.recording {
+            Some(r) => Some(r),
+            None => self.linked(l.user, &key).await?,
+        };
+        if let Some(dup) = self.find_duplicate(l, &key, recording).await? {
+            return Ok(ListenInsert::Duplicate(dup));
+        }
+        let t = &l.text;
+        let (user, at, k) = (l.user.raw(), l.at.0, key.as_str());
+        let (artist, title, release) = (t.artist(), t.title(), t.release());
+        let number = t.track_number.map(i64::from);
+        let len = t.duration.map(ms);
+        let recording_mbid = t.recording_mbid.map(|m| m.to_string());
+        let release_mbid = t.release_mbid.map(|m| m.to_string());
+        let artist_mbids = serde_json::to_string(&t.artist_mbids.iter().map(ToString::to_string).collect::<Vec<_>>())
+            .map_err(|e| StoreError::Db(sqlx::Error::Encode(Box::new(e))))?;
+        let isrc = t.isrc.as_ref().map(Isrc::as_str);
+        let origin = l.origin.kind().as_str();
+        let device = l.origin.device().map(Id::raw);
+        let source = l.origin.import_source().map(ImportSource::as_str);
+        let play = play.map(|p| p.uuid().hyphenated().to_string());
+        let now = self.now().0;
+        let id = sqlx::query_scalar!(
+            r#"INSERT INTO listen (user_id, listened_at, messy_key, artist, title, release, release_artist, track_number,
+                                   duration_ms, recording_mbid, release_mbid, artist_mbids, isrc, client, origin, device_id,
+                                   import_source, play_id, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS "id!: i64""#,
+            user,
+            at,
+            k,
+            artist,
+            title,
+            release,
+            t.release_artist,
+            number,
+            len,
+            recording_mbid,
+            release_mbid,
+            artist_mbids,
+            isrc,
+            t.client,
+            origin,
+            device,
+            source,
+            play,
+            now
+        )
+        .fetch_one(self.conn())
+        .await?;
+        let id: ListenId = Id::from_raw(id);
+        self.record(Change::Listen { user: l.user, id, op: Op::Upsert });
+        if let Some(r) = l.recording {
+            let why = format!("played from the library as “{} – {}”", t.artist(), t.title());
+            let link =
+                Link::new(r, LinkMethod::Library, why).map_err(|e| corrupt("listen_link", "why", e.to_string()))?;
+            self.link_key(l.user, &key, &link).await?;
+        }
+        if l.origin.forwarded() {
+            self.enqueue(id, l.user).await?;
+        }
+        Ok(ListenInsert::Inserted(id))
+    }
+
+    async fn linked(&mut self, user: UserId, key: &MessyKey) -> Result<Option<RecordingId>> {
+        let (u, k) = (user.raw(), key.as_str());
+        let r = sqlx::query_scalar!(
+            r#"SELECT recording_id AS "r!: i64" FROM listen_link WHERE user_id = ? AND messy_key = ?"#,
+            u,
+            k
+        )
+        .fetch_optional(self.conn())
+        .await?;
+        Ok(r.map(Id::from_raw))
+    }
+
+    /// An already stored listen that is the same play as `l`.
+    async fn find_duplicate(
+        &mut self,
+        l: &NewListen,
+        key: &MessyKey,
+        recording: Option<RecordingId>,
+    ) -> Result<Option<ListenId>> {
+        let (user, k, rec) = (l.user.raw(), key.as_str(), recording.map(Id::raw));
+        let (from, to) = (l.at.0.saturating_sub(DEDUP_HORIZON_MS), l.at.0.saturating_add(DEDUP_HORIZON_MS));
+        let rows = sqlx::query!(
+            r#"SELECT l.id AS "id!: i64", l.listened_at, l.messy_key, l.origin, l.device_id, l.import_source, l.duration_ms,
+                      k.recording_id
+               FROM listen l
+               LEFT JOIN listen_link k ON k.user_id = l.user_id AND k.messy_key = l.messy_key
+               WHERE l.user_id = ?1 AND l.listened_at BETWEEN ?2 AND ?3 AND (l.messy_key = ?4 OR k.recording_id = ?5)"#,
+            user,
+            from,
+            to,
+            k,
+            rec
+        )
+        .fetch_all(self.conn())
+        .await?;
+        let new = ListenFacts { at: l.at, key, recording, origin: l.origin, duration: l.text.duration };
+        for r in rows {
+            let other_key =
+                MessyKey::from_stored(&r.messy_key).ok_or_else(|| corrupt("listen", "messy_key", &r.messy_key))?;
+            let kind = OriginKind::parse(&r.origin).ok_or_else(|| corrupt("listen", "origin", &r.origin))?;
+            let source = r.import_source.as_deref().and_then(ImportSource::parse);
+            let origin = ListenOrigin::from_parts(kind, r.device_id.map(Id::from_raw), source)
+                .ok_or_else(|| corrupt("listen", "origin", &r.origin))?;
+            let old = ListenFacts {
+                at: UnixMs(r.listened_at),
+                key: &other_key,
+                recording: r.recording_id.map(Id::from_raw),
+                origin,
+                duration: duration(r.duration_ms),
+            };
+            if same_listen(&new, &old) {
+                return Ok(Some(Id::from_raw(r.id)));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Link `key` to a recording for `user`, unless the existing link is stronger or a person's
+    /// (`LinkMethod::may_replace`). Every listen with the key follows; each is logged as changed.
+    /// Returns whether the link changed.
+    pub async fn link_key(&mut self, user: UserId, key: &MessyKey, link: &Link) -> Result<bool> {
+        let (u, k) = (user.raw(), key.as_str());
+        let old = sqlx::query!(
+            r#"SELECT recording_id AS "recording!: i64", method FROM listen_link WHERE user_id = ? AND messy_key = ?"#,
+            u,
+            k
+        )
+        .fetch_optional(self.conn())
+        .await?;
+        if let Some(old) = old {
+            let method = LinkMethod::parse(&old.method).ok_or_else(|| corrupt("listen_link", "method", &old.method))?;
+            let same = old.recording == link.found.target.raw() && method == link.method;
+            if same || !link.method.may_replace(method) {
+                return Ok(false);
+            }
+        }
+        let rec = link.found.target.raw();
+        let (method, confidence, why, now) =
+            (link.method.as_str(), link.found.confidence.get(), link.found.why.text(), self.now().0);
+        sqlx::query!(
+            r#"INSERT INTO listen_link (user_id, messy_key, recording_id, method, confidence, why, linked_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT (user_id, messy_key) DO UPDATE SET recording_id = excluded.recording_id, method = excluded.method,
+                   confidence = excluded.confidence, why = excluded.why, linked_at = excluded.linked_at"#,
+            u,
+            k,
+            rec,
+            method,
+            confidence,
+            why,
+            now
+        )
+        .execute(self.conn())
+        .await?;
+        let ids =
+            sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM listen WHERE user_id = ? AND messy_key = ?"#, u, k)
+                .fetch_all(self.conn())
+                .await?;
+        for id in ids {
+            self.record(Change::Listen { user, id: Id::from_raw(id), op: Op::Upsert });
+        }
+        Ok(true)
+    }
+
+    /// Queue a new listen for every sink the user has enabled.
+    async fn enqueue(&mut self, listen: ListenId, user: UserId) -> Result<()> {
+        let (l, u, now) = (listen.raw(), user.raw(), self.now().0);
+        sqlx::query!(
+            r#"INSERT OR IGNORE INTO outbox (listen_id, sink, state, attempts, next_at, updated_at)
+               SELECT ?1, sink, 'pending', 0, ?3, ?3 FROM scrobble_sink WHERE user_id = ?2 AND enabled = 1"#,
+            l,
+            u,
+            now
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(())
+    }
+
+    /// Turn forwarding to `sink` on or off for `user`. Off leaves queued deliveries where they
+    /// are (a worker skips them only if the sink client has no credentials; see SCROBBLES.md).
+    pub async fn set_sink(&mut self, user: UserId, sink: Sink, enabled: bool) -> Result<()> {
+        let (u, s, e, now) = (user.raw(), sink.as_str(), i64::from(enabled), self.now().0);
+        sqlx::query!(
+            r#"INSERT INTO scrobble_sink (user_id, sink, enabled, created_at) VALUES (?, ?, ?, ?)
+               ON CONFLICT (user_id, sink) DO UPDATE SET enabled = excluded.enabled"#,
+            u,
+            s,
+            e,
+            now
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(())
+    }
+
+    /// Claim up to `limit` deliveries to `sink` that are due at `now`, oldest listen first, and
+    /// push their `next_at` out by `lease_ms`, so a worker that dies mid-send leaves them to be
+    /// retried after the lease. A listen the sink has acknowledged is never claimed.
+    pub async fn claim_due(&mut self, sink: Sink, now: UnixMs, limit: u32, lease_ms: i64) -> Result<Vec<Claimed>> {
+        let (s, t, lim) = (sink.as_str(), now.0, i64::from(limit));
+        let rows = sqlx::query!(
+            r#"SELECT o.listen_id AS "id!: i64", o.state, o.attempts, o.next_at, o.last_error, o.reason, o.updated_at,
+                      l.user_id, l.listened_at, l.artist, l.title, l.release, l.release_artist, l.track_number, l.duration_ms,
+                      l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client
+               FROM outbox o JOIN listen l ON l.id = o.listen_id
+               WHERE o.sink = ?1 AND o.state = 'pending' AND o.next_at <= ?2
+                 AND NOT EXISTS (SELECT 1 FROM sink_ack a WHERE a.listen_id = o.listen_id AND a.sink = o.sink)
+               ORDER BY l.listened_at, l.id LIMIT ?3"#,
+            s,
+            t,
+            lim
+        )
+        .fetch_all(self.conn())
+        .await?;
+        let lease = t.saturating_add(lease_ms);
+        let mut out = Vec::with_capacity(rows.len());
+        for r in rows {
+            sqlx::query!("UPDATE outbox SET next_at = ? WHERE listen_id = ? AND sink = ?", lease, r.id, s)
+                .execute(self.conn())
+                .await?;
+            let delivery = RawDelivery {
+                state: r.state,
+                attempts: r.attempts,
+                next_at: r.next_at,
+                last_error: r.last_error,
+                reason: r.reason,
+                updated_at: r.updated_at,
+            }
+            .into_delivery()?;
+            let text = RawText {
+                artist: r.artist,
+                title: r.title,
+                release: r.release,
+                release_artist: r.release_artist,
+                track_number: r.track_number,
+                duration_ms: r.duration_ms,
+                recording_mbid: r.recording_mbid,
+                release_mbid: r.release_mbid,
+                artist_mbids: r.artist_mbids,
+                isrc: r.isrc,
+                client: r.client,
+            }
+            .into_text("listen")?;
+            let listen = OutgoingListen {
+                id: Id::from_raw(r.id),
+                user: Id::from_raw(r.user_id),
+                at: UnixMs(r.listened_at),
+                text,
+            };
+            out.push(Claimed { listen, delivery });
+        }
+        Ok(out)
+    }
+
+    /// Store a delivery's new state. A delivery already sent is never changed (returns false), and
+    /// becoming sent stores the acknowledgement in the same transaction.
+    pub async fn settle(&mut self, listen: ListenId, sink: Sink, d: &Delivery, note: Option<&str>) -> Result<bool> {
+        let (l, s, now) = (listen.raw(), sink.as_str(), self.now().0);
+        let c = delivery_columns(d);
+        let done = sqlx::query!(
+            r#"UPDATE outbox SET state = ?, attempts = ?, next_at = ?, last_error = ?, reason = ?, updated_at = ?
+               WHERE listen_id = ? AND sink = ? AND state <> 'sent'"#,
+            c.state,
+            c.attempts,
+            c.next_at,
+            c.last_error,
+            c.reason,
+            now,
+            l,
+            s
+        )
+        .execute(self.conn())
+        .await?;
+        if done.rows_affected() == 0 {
+            return Ok(false);
+        }
+        if let Delivery::Sent { at } = d {
+            sqlx::query!(
+                "INSERT OR IGNORE INTO sink_ack (listen_id, sink, acked_at, note) VALUES (?, ?, ?, ?)",
+                l,
+                s,
+                at.0,
+                note
+            )
+            .execute(self.conn())
+            .await?;
+        }
+        Ok(true)
+    }
+
+    /// The user fixed the credentials for `sink`: every held delivery is due again now.
+    pub async fn release_held(&mut self, user: UserId, sink: Sink) -> Result<u64> {
+        let (u, s, now) = (user.raw(), sink.as_str(), self.now().0);
+        let done = sqlx::query!(
+            r#"UPDATE outbox SET state = 'pending', next_at = ?1, updated_at = ?1
+               WHERE sink = ?2 AND state = 'held' AND listen_id IN (SELECT id FROM listen WHERE user_id = ?3)"#,
+            now,
+            s,
+            u
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(done.rows_affected())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chorus_domain::audio::Codec;
+    use chorus_domain::device::DeviceKind;
+    use chorus_domain::outbox::{Outcome, backoff};
+    use chorus_domain::retry::RetryClass;
+
+    use super::*;
+    use crate::testutil::{file, store};
+
+    struct World {
+        store: Store,
+        user: UserId,
+        phone: DeviceId,
+        pano: DeviceId,
+        track: TrackId,
+        recording: RecordingId,
+        _dir: tempfile::TempDir,
+    }
+
+    async fn world() -> World {
+        let (store, dir) = store().await;
+        let scan = store.begin_scan().await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        let recording = tx.upsert_local_file(&file("Sync/a.opus", "Archangel", 1, Codec::Opus), scan).await.unwrap();
+        let user = tx.create_user("owner", true).await.unwrap();
+        let k = DeviceKind::ChorusApp;
+        let phone = tx.create_device(user, "phone", k, k.default_scopes(), false).await.unwrap();
+        let k = DeviceKind::Scrobbler;
+        let pano = tx.create_device(user, "pano", k, k.default_scopes(), false).await.unwrap();
+        tx.commit().await.unwrap();
+        let r = recording.raw();
+        let track = sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM track WHERE recording_id = ?"#, r)
+            .fetch_one(store.reader())
+            .await
+            .unwrap();
+        World { store, user, phone, pano, track: Id::from_raw(track), recording, _dir: dir }
+    }
+
+    fn listen(w: &World, at: i64, origin: ListenOrigin, title: &str) -> NewListen {
+        let mut text = ListenText::new("Burial", title, Some("Untrue")).unwrap();
+        text.duration = Some(DurationMs(240_000));
+        NewListen { user: w.user, at: UnixMs(at), text, origin, recording: None }
+    }
+
+    async fn insert(w: &World, l: &NewListen) -> ListenInsert {
+        let mut tx = w.store.write().await.unwrap();
+        let r = tx.insert_listen(l, None).await.unwrap();
+        tx.commit().await.unwrap();
+        r
+    }
+
+    #[tokio::test]
+    async fn the_schema_accepts_every_scrobble_enum_value() {
+        let w = world().await;
+        let mut tx = w.store.write().await.unwrap();
+        for (i, src) in ImportSource::ALL.iter().enumerate() {
+            let mut l = listen(&w, i64::try_from(i).unwrap() * 1_000_000, ListenOrigin::Imported { source: *src }, "x");
+            l.text = ListenText::new("a", &format!("t{i}"), None).unwrap();
+            assert!(matches!(tx.insert_listen(&l, None).await.unwrap(), ListenInsert::Inserted(_)));
+        }
+        for o in [ListenOrigin::Played { device: w.phone }, ListenOrigin::External { client: w.pano }] {
+            let l = listen(&w, 9_000_000_000 + i64::from(o.kind() == OriginKind::Played) * 10_000_000, o, "y");
+            tx.insert_listen(&l, None).await.unwrap();
+        }
+        assert_eq!(OriginKind::ALL.len(), 3);
+        for m in LinkMethod::ALL {
+            let link = Link::new(w.recording, *m, "test").unwrap();
+            let key = MessyKey::of("k", m.as_str(), None);
+            sqlx::query!("DELETE FROM listen_link").execute(tx.conn()).await.unwrap();
+            assert!(tx.link_key(w.user, &key, &link).await.unwrap());
+        }
+        let (u, now) = (w.user.raw(), 1_i64);
+        for s in Sink::ALL {
+            tx.set_sink(w.user, *s, true).await.unwrap();
+        }
+        let l = sqlx::query_scalar!(r#"SELECT MIN(id) AS "id!: i64" FROM listen"#).fetch_one(tx.conn()).await.unwrap();
+        for (st, err) in DeliveryState::ALL.iter().zip(FailureClass::ALL.iter().cycle()) {
+            let (st, err) = (st.as_str(), err.as_str());
+            let next = (st == "pending").then_some(now);
+            let reason = (st == "failed").then_some("why");
+            sqlx::query!("DELETE FROM outbox").execute(tx.conn()).await.unwrap();
+            sqlx::query!(
+                "INSERT INTO outbox (listen_id, sink, state, next_at, last_error, reason, updated_at) VALUES (?, 'lastfm', ?, ?, ?, ?, 0)",
+                l,
+                st,
+                next,
+                err,
+                reason
+            )
+            .execute(tx.conn())
+            .await
+            .unwrap();
+        }
+        for e in FailureClass::ALL {
+            let e = e.as_str();
+            sqlx::query!("UPDATE outbox SET last_error = ?", e).execute(tx.conn()).await.unwrap();
+        }
+        for r in EndReason::ALL {
+            let (id, rs) = (format!("{u:036}"), r.as_str());
+            sqlx::query!(
+                "INSERT OR REPLACE INTO play (id, user_id, device_id, started_at, ended, updated_at) VALUES (?, ?, ?, 0, ?, 0)",
+                id,
+                u,
+                1,
+                rs
+            )
+            .execute(tx.conn())
+            .await
+            .unwrap();
+        }
+        tx.commit().await.unwrap();
+    }
+
+    fn ev(w: &World, play: PlayId, seq: u32, at: i64, kind: PlayEventKind) -> PlayEvent {
+        PlayEvent { device: w.phone, play, seq: EventSeq(seq), at: UnixMs(at), kind }
+    }
+
+    #[tokio::test]
+    async fn play_events_are_judged_again_and_resends_change_nothing() {
+        let w = world().await;
+        let play = PlayId::parse("6f1c2b1e-9a51-4d8e-9a43-1f0c7b2e5d10").unwrap();
+        let h = PlayHeader { user: w.user, device: w.phone, play, track: w.track, duration: Some(DurationMs(200_000)) };
+        let first = [ev(&w, play, 0, 1_000, PlayEventKind::Started { at: Position(0) })];
+        let rest = [
+            ev(&w, play, 1, 61_000, PlayEventKind::Paused { at: Position(60_000) }),
+            ev(&w, play, 2, 90_000, PlayEventKind::Resumed { at: Position(60_000) }),
+            ev(&w, play, 3, 140_000, PlayEventKind::Ended { at: Position(110_000), reason: EndReason::Skipped }),
+        ];
+        let mut tx = w.store.write().await.unwrap();
+        let p = tx.append_play_events(&h, &first).await.unwrap().unwrap();
+        assert_eq!((p.verdict.listens, p.new_events, p.emitted), (0, 1, 0));
+        let p = tx.append_play_events(&h, &[first.as_slice(), &rest].concat()).await.unwrap().unwrap();
+        assert_eq!((p.verdict.heard.get(), p.verdict.listens, p.new_events), (110_000, 1, 3));
+        assert_eq!(p.verdict.ended, Some(EndReason::Skipped));
+        tx.set_listens_emitted(play, 1).await.unwrap();
+        let p = tx.append_play_events(&h, &rest).await.unwrap().unwrap();
+        assert_eq!((p.new_events, p.emitted, p.track), (0, 1, Some(w.track)));
+        // The same play id from another device, or for another track, is refused.
+        let other = PlayHeader { device: w.pano, ..h };
+        let pano_ev = [PlayEvent { device: w.pano, ..first[0] }];
+        assert_eq!(tx.append_play_events(&other, &pano_ev).await.unwrap(), Err(PlayRefusal::OtherDevice));
+        let other = PlayHeader { track: Id::from_raw(999), ..h };
+        assert_eq!(tx.append_play_events(&other, &first).await.unwrap(), Err(PlayRefusal::OtherTrack));
+        tx.commit().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn duplicates_are_refused_within_the_window_and_across_sources() {
+        let w = world().await;
+        let pano = ListenOrigin::External { client: w.pano };
+        let phone = ListenOrigin::External { client: w.phone };
+        let a = insert(&w, &listen(&w, 1_000_000, pano, "Archangel")).await;
+        assert!(matches!(a, ListenInsert::Inserted(_)));
+        // The same source 20 s later: the same listen.
+        assert_eq!(insert(&w, &listen(&w, 1_020_000, pano, "Archangel!")).await, ListenInsert::Duplicate(a.id()));
+        // Another source stamping the end of the play (200 s later): the same listen.
+        assert_eq!(insert(&w, &listen(&w, 1_200_000, phone, "ARCHANGEL")).await, ListenInsert::Duplicate(a.id()));
+        // The same source 200 s later played it again.
+        let again = insert(&w, &listen(&w, 1_200_000, pano, "Archangel")).await;
+        assert!(matches!(again, ListenInsert::Inserted(_)));
+        // Something else at the same moment is its own listen (no Koito-style collapse).
+        assert!(matches!(insert(&w, &listen(&w, 1_000_000, pano, "Ghost Hardware")).await, ListenInsert::Inserted(_)));
+        let all = w.store.recent_listens(w.user, ListenRange::Latest, 10).await.unwrap();
+        assert_eq!(all.len(), 3);
+        assert_eq!(w.store.recent_listens(w.user, ListenRange::Before(UnixMs(1_200_000)), 10).await.unwrap().len(), 2);
+        assert_eq!(w.store.recent_listens(w.user, ListenRange::After(UnixMs(1_000_000)), 10).await.unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_link_follows_the_key_and_a_manual_one_wins() {
+        let w = world().await;
+        let pano = ListenOrigin::External { client: w.pano };
+        let a = insert(&w, &listen(&w, 1_000_000, pano, "Archangel")).await;
+        insert(&w, &listen(&w, 5_000_000, pano, "Archangel")).await;
+        let key = listen(&w, 0, pano, "Archangel").text.key();
+        assert_eq!(w.store.unlinked_keys(w.user, 10).await.unwrap().len(), 1);
+        let seq_before = *w.store.subscribe().borrow();
+        let mut tx = w.store.write().await.unwrap();
+        let guess = Link::new(w.recording, LinkMethod::LibraryText, "same artist and title").unwrap();
+        assert!(tx.link_key(w.user, &key, &guess).await.unwrap());
+        assert_eq!(tx.pending_changes(), 2, "both listens with the key are logged as changed");
+        let manual = Link::new(Id::from_raw(w.recording.raw()), LinkMethod::Manual, "the owner chose it").unwrap();
+        assert!(tx.link_key(w.user, &key, &manual).await.unwrap());
+        assert!(!tx.link_key(w.user, &key, &Link::new(w.recording, LinkMethod::Mbid, "mbid").unwrap()).await.unwrap());
+        tx.commit().await.unwrap();
+        assert!(*w.store.subscribe().borrow() > seq_before);
+        let all = w.store.recent_listens(w.user, ListenRange::Latest, 10).await.unwrap();
+        assert!(all.iter().all(|l| l.recording == Some(w.recording)));
+        assert_eq!(w.store.link_of(w.user, &key).await.unwrap().unwrap().method, LinkMethod::Manual);
+        assert_eq!(w.store.unlinked_keys(w.user, 10).await.unwrap().len(), 0);
+        // A rescan that drops the recording unlinks; the listens and their text stay.
+        let r = w.recording.raw();
+        let mut tx = w.store.write().await.unwrap();
+        sqlx::query!("DELETE FROM recording WHERE id = ?", r).execute(tx.conn()).await.unwrap();
+        tx.commit().await.unwrap();
+        let all = w.store.recent_listens(w.user, ListenRange::Latest, 10).await.unwrap();
+        assert_eq!(all.len(), 2);
+        assert!(all.iter().all(|l| l.recording.is_none()) && all.iter().any(|l| l.id == a.id()));
+    }
+
+    #[tokio::test]
+    async fn the_outbox_delivers_once_and_never_after_an_acknowledgement() {
+        let w = world().await;
+        let mut tx = w.store.write().await.unwrap();
+        tx.set_sink(w.user, Sink::ListenBrainz, true).await.unwrap();
+        tx.commit().await.unwrap();
+        let live = insert(&w, &listen(&w, 1_000_000, ListenOrigin::External { client: w.pano }, "Archangel")).await;
+        let imported = listen(&w, 9_000_000, ListenOrigin::Imported { source: ImportSource::ListenBrainz }, "Etched");
+        insert(&w, &imported).await;
+        assert_eq!(w.store.delivery(live.id(), Sink::LastFm).await.unwrap(), None, "lastfm is not enabled");
+
+        // Queued at the transaction's wall-clock time, so "now" is a little after it.
+        let now = UnixMs(crate::now().0 + 1_000);
+        let mut tx = w.store.write().await.unwrap();
+        let claimed = tx.claim_due(Sink::ListenBrainz, now, 10, 300_000).await.unwrap();
+        assert_eq!(claimed.len(), 1, "imports are never forwarded");
+        assert_eq!(claimed[0].listen.id, live.id());
+        // Claimed: not due again until the lease runs out.
+        assert_eq!(tx.claim_due(Sink::ListenBrainz, now, 10, 300_000).await.unwrap().len(), 0);
+        let failed = claimed[0]
+            .delivery
+            .clone()
+            .after(Outcome::Refused { class: RetryClass::Transient, reason: "503".into() }, now);
+        assert!(tx.settle(live.id(), Sink::ListenBrainz, &failed, None).await.unwrap());
+        tx.commit().await.unwrap();
+        assert_eq!(w.store.delivery(live.id(), Sink::ListenBrainz).await.unwrap(), Some(failed.clone()));
+
+        let later = UnixMs(now.0 + backoff(1));
+        let mut tx = w.store.write().await.unwrap();
+        let claimed = tx.claim_due(Sink::ListenBrainz, later, 10, 300_000).await.unwrap();
+        assert_eq!(claimed[0].delivery, failed);
+        let sent = claimed[0].delivery.clone().after(Outcome::Accepted, later);
+        assert!(tx.settle(live.id(), Sink::ListenBrainz, &sent, Some("ok")).await.unwrap());
+        // A late "failed" for the same listen can't un-send it.
+        let pending = Delivery::new(later);
+        assert!(!tx.settle(live.id(), Sink::ListenBrainz, &pending, None).await.unwrap());
+        tx.commit().await.unwrap();
+        let mut tx = w.store.write().await.unwrap();
+        assert_eq!(tx.claim_due(Sink::ListenBrainz, UnixMs(i64::MAX), 10, 1).await.unwrap().len(), 0);
+        tx.commit().await.unwrap();
+        let counts = w.store.outbox_counts(Sink::ListenBrainz).await.unwrap();
+        assert_eq!(counts, vec![(DeliveryState::Sent, 1)]);
+    }
+
+    #[tokio::test]
+    async fn held_deliveries_wait_for_new_credentials() {
+        let w = world().await;
+        let mut tx = w.store.write().await.unwrap();
+        tx.set_sink(w.user, Sink::LastFm, true).await.unwrap();
+        tx.commit().await.unwrap();
+        let l = insert(&w, &listen(&w, 1_000_000, ListenOrigin::Played { device: w.phone }, "Archangel")).await;
+        let mut tx = w.store.write().await.unwrap();
+        let c = tx.claim_due(Sink::LastFm, UnixMs(crate::now().0 + 1_000), 10, 1_000).await.unwrap();
+        let held =
+            c[0].delivery.clone().after(Outcome::Refused { class: RetryClass::Auth, reason: "9".into() }, UnixMs(2));
+        tx.settle(l.id(), Sink::LastFm, &held, None).await.unwrap();
+        assert_eq!(tx.claim_due(Sink::LastFm, UnixMs(i64::MAX), 10, 1).await.unwrap().len(), 0);
+        assert_eq!(tx.release_held(w.user, Sink::LastFm).await.unwrap(), 1);
+        tx.commit().await.unwrap();
+        let d = w.store.delivery(l.id(), Sink::LastFm).await.unwrap().unwrap();
+        assert!(matches!(d, Delivery::Pending { attempts: 1, last_error: Some(FailureClass::Auth), .. }));
+    }
+
+    #[tokio::test]
+    async fn a_library_track_reads_as_listen_text() {
+        let w = world().await;
+        let f = w.store.track_listen_facts(w.track).await.unwrap().unwrap();
+        assert_eq!((f.text.artist(), f.text.title(), f.text.release()), ("Burial", "Archangel", Some("Untrue")));
+        assert_eq!(
+            (f.recording, f.text.track_number, f.text.duration),
+            (w.recording, Some(1), Some(DurationMs(200_000)))
+        );
+        assert_eq!(f.text.release_artist.as_deref(), Some("Burial"));
+        let found = w.store.recordings_with_title_word("archangel", 10).await.unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(
+            (found[0].artist.as_str(), found[0].releases.as_slice()),
+            ("Burial", ["Untrue".to_owned()].as_slice())
+        );
+        assert_eq!(w.store.recordings_with_title_word("100%", 10).await.unwrap().len(), 0);
+    }
+}

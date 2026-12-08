@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO listen_link (user_id, messy_key, recording_id, method, confidence, why, linked_at)\n               VALUES (?, ?, ?, ?, ?, ?, ?)\n               ON CONFLICT (user_id, messy_key) DO UPDATE SET recording_id = excluded.recording_id, method = excluded.method,\n                   confidence = excluded.confidence, why = excluded.why, linked_at = excluded.linked_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "c7dd523a10f9fde0b8d66fa9e304d1471a331f2c48959ef6d51282e24f183f85"
+}

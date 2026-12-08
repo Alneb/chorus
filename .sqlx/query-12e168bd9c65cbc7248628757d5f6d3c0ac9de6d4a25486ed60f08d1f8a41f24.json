@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR IGNORE INTO sink_ack (listen_id, sink, acked_at, note) VALUES (?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "12e168bd9c65cbc7248628757d5f6d3c0ac9de6d4a25486ed60f08d1f8a41f24"
+}

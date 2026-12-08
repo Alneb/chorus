@@ -20,6 +20,7 @@ mod browse;
 mod library;
 mod queue;
 mod scan;
+mod scrobble;
 mod search;
 mod sync;
 mod write;
@@ -38,6 +39,10 @@ pub use browse::{AlbumOrder, AlbumRow, ArtistRow, PlayableFile, TrackRow};
 pub use library::{FileFingerprint, LibraryCounts, NewLocalFile, TagArtist, TagFacts};
 pub use queue::{QueueRefusal, StoredQueue};
 pub use scan::{ScanCounts, ScanId};
+pub use scrobble::{
+    Claimed, ListenInsert, ListenRange, OutgoingListen, PlayHeader, PlayProgress, PlayRefusal, RecordingNames,
+    StoredLink, StoredListen, TrackListenFacts, UnlinkedKey,
+};
 pub use sync::{ChangeEntry, SyncWindow};
 pub use write::WriteTx;
 
