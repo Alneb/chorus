@@ -19,6 +19,7 @@ use tower::ServiceExt;
 fn state(store: Store, dir: &std::path::Path, gate: Gate, secure_cookies: bool) -> ApiState {
     std::fs::create_dir_all(dir.join("lib")).unwrap();
     ApiState {
+        search: chorus_services::search::Search::empty(store.clone()),
         store,
         root: LibRoot::new(dir.join("lib")).unwrap(),
         transcoder: Transcoder::new("ffmpeg", dir.join("cache"), 1 << 20).unwrap(),

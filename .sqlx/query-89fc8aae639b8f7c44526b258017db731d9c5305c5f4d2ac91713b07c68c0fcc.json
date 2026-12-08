@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT release_id AS \"o!: i64\", text, is_primary AS \"p!: bool\" FROM release_alias",
+  "describe": {
+    "columns": [
+      {
+        "name": "o!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release_alias",
+            "name": "release_id"
+          }
+        }
+      },
+      {
+        "name": "text",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release_alias",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "name": "p!: bool",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release_alias",
+            "name": "is_primary"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "89fc8aae639b8f7c44526b258017db731d9c5305c5f4d2ac91713b07c68c0fcc"
+}

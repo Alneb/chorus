@@ -8,4 +8,5 @@
 pub mod connect;
 pub mod playback;
 pub mod scanner;
+pub mod search;
 pub mod transcode;

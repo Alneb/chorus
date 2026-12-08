@@ -20,6 +20,7 @@ mod browse;
 mod library;
 mod queue;
 mod scan;
+mod search;
 mod sync;
 mod write;
 
@@ -131,13 +132,13 @@ impl Store {
         Ok(WriteTx::new(tx, now(), self.latest_seq.clone()))
     }
 
-    /// Touch the hot read paths once (library totals and an album page), so the first client
+    /// Touch the hot read paths once (library totals, an album page, a track), so the first client
     /// request after start-up finds warm pages and prepared statements. Returns elapsed ms.
     pub async fn warm(&self) -> Result<u128> {
         let started = std::time::Instant::now();
         self.counts().await?;
         self.albums(AlbumOrder::AlphabeticalByName, 0, 500).await?;
-        self.search_tracks("a", 1, 0).await?;
+        self.tracks_page(1, 0).await?;
         Ok(started.elapsed().as_millis())
     }
 

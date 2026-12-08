@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT a.id AS \"id!: i64\" FROM artist a JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1\n               WHERE EXISTS (SELECT 1 FROM release_credit c WHERE c.artist_id = a.id)\n               ORDER BY al.text COLLATE NOCASE, a.id\n               LIMIT ?1 OFFSET ?2",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "artist",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "0a018ff70d609323048259a3cc345bf26db162ed8b6fba8c48e9ad6e66b125f9"
+}

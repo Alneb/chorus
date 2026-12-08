@@ -10,6 +10,7 @@ license.workspace = true
 utoipa = { workspace = true, optional = true }
 chorus-domain.workspace = true
 chorus-store.workspace = true
+chorus-search.workspace = true
 lofty.workspace = true
 walkdir.workspace = true
 tokio.workspace = true

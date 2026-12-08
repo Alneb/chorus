@@ -2,7 +2,7 @@
 //!
 //! Subsonic 1.16.1 + OpenSubsonic. **M1 scope** (the owner chose "OpenSubsonic first"): browse
 //! (`getArtists`, `getArtist`, `getAlbum`, `getSong`, `getAlbumList2`, `getMusicFolders`),
-//! `search3` (FTS5), `stream` (original with HTTP Range, or a cached ffmpeg transcode for
+//! `search3` (ranked by chorus-search), `stream` (original with HTTP Range, or a cached ffmpeg transcode for
 //! `maxBitRate`/`format`, `timeOffset` supported), `download` (always the original), `getCoverArt`
 //! (the album folder's cover image), `ping`, `getLicense`, `getOpenSubsonicExtensions`, and
 //! `scrobble` accepted (recorded from M2). Later: playlists,
@@ -38,6 +38,8 @@ use chorus_domain::scope::Scope;
 #[derive(Debug)]
 pub struct SubsonicState {
     pub store: Store,
+    /// Ranked search (chorus-services `search`).
+    pub search: chorus_services::search::Search,
     pub root: LibRoot,
     /// Devices, API keys and derived app passwords (chorus-auth).
     pub auth: Authenticator,
@@ -264,7 +266,7 @@ async fn dispatch(
                 .map_err(|e| internal(&e))?;
             ok(f, Some("albumList2"), Some(serde_json::json!({ "album": to_value(&payload::albums(&albums))? })))
         }
-        Method::Search3 => search3(store, p, f).await?,
+        Method::Search3 => search3(&app.search, p, f).await?,
         Method::Stream => stream(app, p, req, false).await?,
         Method::Download => stream(app, p, req, true).await?,
         Method::GetCoverArt => cover(app, p, req).await?,
@@ -293,21 +295,21 @@ async fn stream(app: &SubsonicState, p: &Params, req: Request, download: bool) -
     }
 }
 
-async fn search3(s: &Store, p: &Params, f: Format) -> Result<Response, SubsonicError> {
+async fn search3(s: &chorus_services::search::Search, p: &Params, f: Format) -> Result<Response, SubsonicError> {
     // Symfonium and others sync the whole library with an empty query; an empty (or
-    // punctuation-only) query therefore lists everything, paged. Otherwise FTS5: every word must
-    // match as a prefix, accents ignored (chorus-store `fts_query`).
+    // punctuation-only) query therefore lists everything, paged. Otherwise every word must match
+    // as a prefix, accents ignored, best match first (docs/design/SEARCH.md).
     let q = p.get("query").unwrap_or("");
     let artists = s
-        .search_artists(q, p.number("artistCount", 20, 5000), p.number("artistOffset", 0, u32::MAX))
+        .artists(q, p.number("artistCount", 20, 5000), p.number("artistOffset", 0, u32::MAX))
         .await
         .map_err(|e| internal(&e))?;
     let albums = s
-        .search_albums(q, p.number("albumCount", 20, 5000), p.number("albumOffset", 0, u32::MAX))
+        .albums(q, p.number("albumCount", 20, 5000), p.number("albumOffset", 0, u32::MAX))
         .await
         .map_err(|e| internal(&e))?;
     let songs = s
-        .search_tracks(q, p.number("songCount", 20, 5000), p.number("songOffset", 0, u32::MAX))
+        .tracks(q, p.number("songCount", 20, 5000), p.number("songOffset", 0, u32::MAX))
         .await
         .map_err(|e| internal(&e))?;
     Ok(ok(f, Some("searchResult3"), Some(to_value(&payload::search_result(&artists, &albums, &songs))?)))

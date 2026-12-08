@@ -17,6 +17,7 @@
 - [design/OPENAPI.md](design/OPENAPI.md) — the OpenAPI 3.1 document (utoipa, routes and docs registered together), the committed snapshot `api/openapi.json`, the generated TypeScript client with branded ids, three wire bugs it found, why no Kotlin client (yet)
 - [api/openapi.json](api/openapi.json) — the API contract snapshot (generated; `CHORUS_BLESS=1 cargo test -p chorus-api --test openapi`)
 - [design/PERF.md](design/PERF.md) — the perf harness (`crates/chorus-perf`, `scripts/perf.sh`): synthetic 100k library, budgets vs the real binary, measurements and diagnoses over time
+- [design/SEARCH.md](design/SEARCH.md) — search: the in-memory index (`chorus-search`), the ranking criteria and model, freshness; why not FTS5
 - [CREDITS.md](CREDITS.md) — code copied with notices, planned sources by milestone, specs reimplemented
 - [HISTORY.md](HISTORY.md) — generated from the git log by `scripts/update-history.sh`
 

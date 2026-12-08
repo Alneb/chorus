@@ -180,6 +180,54 @@ Also reported: peak anonymous RSS 15 MiB and peak RSS (`VmHWM`) 625 MiB. Through
 - **The transcoded first byte**, 108 ms, is almost all ffmpeg start-up plus the Opus encoder's
   look-ahead, which still leaves a comfortable margin.
 
+## In-memory search (2026-12-08, session 003)
+
+Search moved from FTS5 to `chorus-search`, an in-memory index (docs/design/SEARCH.md). It ranks
+every match exactly, using text and importance.
+
+### Latency at 100k tracks
+
+The search words include `ar`, which matches a large share of the library.
+
+| endpoint | p50 ms | p95 ms | p99 ms |
+|---|---:|---:|---:|
+| `/api/search` before (FTS5, *unranked*) | 9.6 | — | — |
+| `/api/search` now (ranked) | 4.8 | 7.5 | 873 ¹ |
+| Subsonic `search3` now (ranked) | 5.4 | 9.8 | 870 ¹ |
+
+¹ These are the searches that arrived before the first index was built (see below). With the
+index built, the slowest search was under 13 ms (run 1, which built the index before serving).
+
+Budgets: cold start 56 ms, p99 of all requests 11.5 ms, peak PSS 190 MiB. All are met.
+
+### Building the index
+
+One build costs about **0.8–0.9 s** at 100k tracks (2,874 artists, 7,723 albums, 100,003
+tracks). About 0.7 s of that is reading the library; the rest is building the index.
+
+- **Run 1: the server waited for the first build before serving.** Cold start rose to 1,115 ms
+  (MISSED). Fix: `Search::start` returns at once and builds in the background. A search that
+  arrives before the build finishes waits for it. Only searches wait, and only once per
+  start-up.
+- **Reading the library.** The first version used four correlated `group_concat` subqueries per
+  track: 805 ms. Flat reads of each table, grouped in Rust: 695–780 ms.
+- **Where the read time goes.** Timed per query in a release build, with a warm page cache:
+
+  | read | rows | sqlx | sqlite3 CLI (reads + prints) |
+  |---|---:|---:|---:|
+  | `recording_alias` | 100k | 179 ms | 20 ms |
+  | `recording_credit` | ~110k | 200 ms | 30 ms |
+  | `track ⋈ recording` | 100k | 171 ms | 40 ms |
+
+  **sqlx costs about 1.7–1.8 µs per row**, roughly 5–10× SQLite's own cost on bulk reads.
+  Per-request queries read tens of rows, so there it is microseconds and invisible. It only
+  matters for whole-library reads like this one.
+- **Aggregating in SQL to send fewer rows** (CTEs with `GROUP BY` joined to `track`) costs
+  0.35 s in SQLite alone, so it doesn't help.
+- **Memory.** Peak PSS rose from 111 to 190 MiB (anonymous 42 → 100 MiB). During a rebuild the
+  raw rows, the documents and the new index all exist at once, next to the live index. This is
+  the closest budget now.
+
 ## Build profile (2026-12-08)
 
 Until now there was no `[profile.release]`, so chorusd built with cargo's defaults: opt-level 3,
@@ -228,3 +276,5 @@ which brings RSS down at some cost to read speed, or to keep budgeting raw RSS a
 as unreachable at 100k with mmap on. The decision is recorded here and in session-002.
 
 _Updated in [session-002](../memory/sessions/session-002-2026-12-08.md) — 2026-12-08._
+
+_Updated in [session-003](../memory/sessions/session-003-2026-12-08.md) — 2026-12-08._

@@ -78,16 +78,6 @@ pub struct PlayableFile {
     pub bitrate_kbps: Option<u32>,
 }
 
-/// Turn what a person typed into an FTS5 query: every word must match as a prefix
-/// (`"beyon"* "halo"*`). Words are quoted, so FTS5 operators and punctuation in the input
-/// (`AND`, `-`, `"`, `*`) are plain text, never syntax. `None` when nothing searchable remains,
-/// which callers treat as "no filter".
-pub fn fts_query(input: &str) -> Option<String> {
-    let words: Vec<String> =
-        input.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(|w| format!("\"{w}\"*")).collect();
-    if words.is_empty() { None } else { Some(words.join(" ")) }
-}
-
 fn u32_of(v: i64) -> u32 {
     u32::try_from(v).unwrap_or(0)
 }
@@ -119,34 +109,44 @@ fn codec_of(s: String) -> Result<Codec> {
 impl Store {
     /// Every artist credited on a release, alphabetically by primary name.
     pub async fn artists(&self) -> Result<Vec<ArtistRow>> {
-        self.artists_matching(None, i64::MAX, 0).await
+        self.artists_page(u32::MAX, 0).await
     }
 
-    /// Artists whose any spelling matches a search (see [`fts_query`]).
-    pub async fn search_artists(&self, query: &str, limit: u32, offset: u32) -> Result<Vec<ArtistRow>> {
-        self.artists_matching(fts_query(query).as_deref(), i64::from(limit), i64::from(offset)).await
-    }
-
-    async fn artists_matching(&self, fts: Option<&str>, limit: i64, offset: i64) -> Result<Vec<ArtistRow>> {
-        let rows = sqlx::query!(
-            r#"SELECT a.id AS "id!: i64", al.text AS "name!: String",
-                      (SELECT COUNT(DISTINCT c.release_id) FROM release_credit c WHERE c.artist_id = a.id) AS "albums!: i64"
-               FROM artist a JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1
+    /// One page of the artists credited on a release, alphabetically by primary name.
+    pub async fn artists_page(&self, limit: u32, offset: u32) -> Result<Vec<ArtistRow>> {
+        let (limit, offset) = (i64::from(limit), i64::from(offset));
+        let ids = sqlx::query_scalar!(
+            r#"SELECT a.id AS "id!: i64" FROM artist a JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1
                WHERE EXISTS (SELECT 1 FROM release_credit c WHERE c.artist_id = a.id)
-                 AND (?1 IS NULL OR a.id IN (SELECT d.ref FROM name_fts JOIN name_doc d ON d.id = name_fts.rowid
-                                              WHERE name_fts MATCH ?1 AND d.kind = 'artist'))
-               ORDER BY al.text COLLATE NOCASE
-               LIMIT ?2 OFFSET ?3"#,
-            fts,
+               ORDER BY al.text COLLATE NOCASE, a.id
+               LIMIT ?1 OFFSET ?2"#,
             limit,
             offset
         )
         .fetch_all(self.reader())
         .await?;
-        Ok(rows
+        self.artist_rows(&ids).await
+    }
+
+    /// The full rows of these artists, in the order given (unknown ids are skipped).
+    pub async fn artist_rows(&self, ids: &[i64]) -> Result<Vec<ArtistRow>> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let list = id_list(ids)?;
+        let rows = sqlx::query!(
+            r#"SELECT al.artist_id AS "id!: i64", al.text AS "name!: String",
+                      (SELECT COUNT(DISTINCT c.release_id) FROM release_credit c WHERE c.artist_id = al.artist_id) AS "albums!: i64"
+               FROM artist_alias al
+               WHERE al.is_primary = 1 AND al.artist_id IN (SELECT value FROM json_each(?1))"#,
+            list
+        )
+        .fetch_all(self.reader())
+        .await?;
+        let rows = rows
             .into_iter()
-            .map(|r| ArtistRow { id: Id::from_raw(r.id), name: r.name, album_count: u32_of(r.albums) })
-            .collect())
+            .map(|r| (r.id, ArtistRow { id: Id::from_raw(r.id), name: r.name, album_count: u32_of(r.albums) }));
+        Ok(in_order(ids, rows))
     }
 
     pub async fn artist(&self, id: Id<Artist>) -> Result<Option<ArtistRow>> {
@@ -226,39 +226,13 @@ impl Store {
         self.album_rows(&ids).await
     }
 
-    /// Albums whose name (any spelling) or credited artist matches a search, by name.
-    pub async fn search_albums(&self, query: &str, limit: u32, offset: u32) -> Result<Vec<AlbumRow>> {
-        let Some(fts) = fts_query(query) else {
-            return self.albums(AlbumOrder::AlphabeticalByName, offset, limit).await;
-        };
-        let (limit, offset) = (i64::from(limit), i64::from(offset));
-        let ids = sqlx::query_scalar!(
-            r#"SELECT ra.release_id AS "id!: i64" FROM release_alias ra
-               WHERE ra.is_primary = 1 AND ra.release_id IN (
-                   SELECT d.ref FROM name_fts JOIN name_doc d ON d.id = name_fts.rowid
-                   WHERE name_fts MATCH ?1 AND d.kind = 'release'
-                   UNION
-                   SELECT c.release_id FROM release_credit c WHERE c.artist_id IN
-                       (SELECT d.ref FROM name_fts JOIN name_doc d ON d.id = name_fts.rowid
-                        WHERE name_fts MATCH ?1 AND d.kind = 'artist'))
-               ORDER BY ra.text COLLATE NOCASE, ra.release_id
-               LIMIT ?2 OFFSET ?3"#,
-            fts,
-            limit,
-            offset
-        )
-        .fetch_all(self.reader())
-        .await?;
-        self.album_rows(&ids).await
-    }
-
     pub async fn album(&self, id: Id<Release>) -> Result<Option<AlbumRow>> {
         Ok(self.album_rows(&[id.raw()]).await?.into_iter().next())
     }
 
     /// The full rows of these releases, in the order given (unknown ids are skipped). The one
     /// place the album columns are computed, so every list pays for its page only.
-    async fn album_rows(&self, ids: &[i64]) -> Result<Vec<AlbumRow>> {
+    pub async fn album_rows(&self, ids: &[i64]) -> Result<Vec<AlbumRow>> {
         if ids.is_empty() {
             return Ok(Vec::new());
         }
@@ -293,7 +267,7 @@ impl Store {
 
     /// The full rows of these tracks, in the order given (unknown ids are skipped). The one place
     /// the track columns are computed; callers pick ids with a query that can use its index.
-    async fn track_rows(&self, ids: &[i64]) -> Result<Vec<TrackRow>> {
+    pub async fn track_rows(&self, ids: &[i64]) -> Result<Vec<TrackRow>> {
         if ids.is_empty() {
             return Ok(Vec::new());
         }
@@ -357,36 +331,13 @@ impl Store {
         Ok(self.track_rows(&[id.raw()]).await?.into_iter().next())
     }
 
-    /// Tracks whose title, artist credit or album name contain every word of the query (word
-    /// prefixes, accents ignored), in id order. An empty query lists every track, by id
-    /// (Subsonic clients sync so).
-    ///
-    /// Not ranked by relevance on purpose: bm25 over a common word's matches (16k for "night"
-    /// at 100k tracks) cost 16 ms, while reading the first page of matches costs under 1 ms
-    /// (docs/design/PERF.md). Paging is by matching recording; a recording on two releases
-    /// yields both tracks.
-    pub async fn search_tracks(&self, query: &str, limit: u32, offset: u32) -> Result<Vec<TrackRow>> {
+    /// One page of every track, by id (what Subsonic clients sync with an empty `search3`).
+    pub async fn tracks_page(&self, limit: u32, offset: u32) -> Result<Vec<TrackRow>> {
         let (limit, offset) = (i64::from(limit), i64::from(offset));
-        let ids = match fts_query(query) {
-            Some(fts) => {
-                sqlx::query_scalar!(
-                    r#"SELECT t.id AS "id!: i64" FROM track t
-                       JOIN (SELECT rowid AS rec FROM recording_fts WHERE recording_fts MATCH ?1 ORDER BY rowid LIMIT ?2 OFFSET ?3) m
-                         ON t.recording_id = m.rec
-                       ORDER BY m.rec, t.id"#,
-                    fts,
-                    limit,
-                    offset
-                )
+        let ids =
+            sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM track ORDER BY id LIMIT ?1 OFFSET ?2"#, limit, offset)
                 .fetch_all(self.reader())
-                .await?
-            }
-            None => {
-                sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM track ORDER BY id LIMIT ?1 OFFSET ?2"#, limit, offset)
-                    .fetch_all(self.reader())
-                    .await?
-            }
-        };
+                .await?;
         self.track_rows(&ids).await
     }
 
@@ -467,11 +418,13 @@ mod tests {
         assert_eq!(names(store.albums(AlbumOrder::AlphabeticalByName, 1, 1).await.unwrap()), ["Mid"], "paging");
     }
 
-    #[test]
-    fn fts_queries_quote_every_word() {
-        assert_eq!(super::fts_query("Beyoncé  halo!").as_deref(), Some(r#""Beyoncé"* "halo"*"#));
-        assert_eq!(super::fts_query(r#"a"b OR c"#).as_deref(), Some(r#""a"* "b"* "OR"* "c"*"#));
-        assert_eq!(super::fts_query(" -*- "), None);
+    /// The search index over what the store holds (the store supplies the documents, chorus-search
+    /// ranks them), and the number of hits for a query (`None`: no words, so not a search).
+    async fn index(store: &Store) -> chorus_search::SearchIndex {
+        chorus_search::SearchIndex::build(&store.search_library().await.unwrap(), chorus_search::Weights::default())
+    }
+    fn hits(idx: &chorus_search::Index, q: &str) -> Option<usize> {
+        idx.search(q, 0, 10).map(|p| p.total)
     }
 
     #[tokio::test]
@@ -484,9 +437,10 @@ mod tests {
         f.tags.album_artists = f.tags.artists.clone();
         tx.upsert_local_file(&f, scan).await.unwrap();
         tx.commit().await.unwrap();
-        assert_eq!(store.search_tracks("lagrima angel", 10, 0).await.unwrap().len(), 1);
-        assert_eq!(store.search_artists("ángel", 10, 0).await.unwrap().len(), 1);
-        assert_eq!(store.search_artists("angel", 10, 0).await.unwrap().len(), 1);
+        let idx = index(&store).await;
+        assert_eq!(hits(&idx.tracks, "lagrima angel"), Some(1));
+        assert_eq!(hits(&idx.artists, "ángel"), Some(1));
+        assert_eq!(hits(&idx.artists, "angel"), Some(1));
     }
 
     use super::*;
@@ -547,17 +501,22 @@ mod tests {
         let best = store.best_file(tracks[1].id).await.unwrap().unwrap();
         assert_eq!(best.path.as_path(), std::path::Path::new("Sync/b-hq.opus"));
 
-        assert_eq!(store.search_tracks("sheep", 10, 0).await.unwrap().len(), 1);
-        assert_eq!(store.search_tracks("brie", 10, 0).await.unwrap().len(), 2);
-        assert_eq!(store.search_tracks("100%", 10, 0).await.unwrap().len(), 0);
+        let idx = index(&store).await;
+        assert_eq!(hits(&idx.tracks, "sheep"), Some(1));
+        assert_eq!(hits(&idx.tracks, "brie"), Some(2));
+        assert_eq!(hits(&idx.tracks, "100%"), Some(0));
         // Words may come from different fields (artist + title), as prefixes, in any order.
-        assert_eq!(store.search_tracks("sheep metr", 10, 0).await.unwrap().len(), 1);
-        // FTS syntax in the input is plain text, never an operator or an error.
-        assert_eq!(store.search_tracks("\"black\" AND NOT* (", 10, 0).await.unwrap().len(), 0);
-        assert_eq!(store.search_tracks("!!!", 10, 0).await.unwrap().len(), 2); // nothing searchable = all
-        assert_eq!(store.search_albums("scott", 10, 0).await.unwrap().len(), 1);
-        assert_eq!(store.search_albums("larson", 10, 0).await.unwrap().len(), 1); // via the credited artist
-        assert_eq!(store.search_artists("BRI", 10, 0).await.unwrap().len(), 1);
+        assert_eq!(hits(&idx.tracks, "sheep metr"), Some(1));
+        // Query syntax is plain text: "and"/"not" are words that must match.
+        assert_eq!(hits(&idx.tracks, "\"black\" AND NOT* ("), Some(0));
+        assert_eq!(hits(&idx.tracks, "!!!"), None); // nothing searchable: callers list instead
+        assert_eq!(hits(&idx.albums, "scott"), Some(1));
+        assert_eq!(hits(&idx.albums, "larson"), Some(1)); // via the credited artist
+        assert_eq!(hits(&idx.artists, "BRI"), Some(1));
+        let page = idx.tracks.search("sheep", 0, 10).unwrap();
+        assert_eq!(store.track_rows(&page.ids).await.unwrap()[0].title, "Black Sheep");
+        assert_eq!(store.tracks_page(10, 0).await.unwrap().len(), 2);
+        assert_eq!(store.artists_page(1, 1).await.unwrap()[0].name, "Metric", "paging by name");
         let artists = store.artists().await.unwrap();
         assert_eq!(artists.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["Brie Larson", "Metric"]);
     }

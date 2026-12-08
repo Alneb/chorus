@@ -1,0 +1,45 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT al.artist_id AS \"id!: i64\", al.text AS \"name!: String\",\n                      (SELECT COUNT(DISTINCT c.release_id) FROM release_credit c WHERE c.artist_id = al.artist_id) AS \"albums!: i64\"\n               FROM artist_alias al\n               WHERE al.is_primary = 1 AND al.artist_id IN (SELECT value FROM json_each(?1))",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "artist_alias",
+            "name": "artist_id"
+          }
+        }
+      },
+      {
+        "name": "name!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist_alias",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "name": "albums!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "162a255143d1d769120a43e68a0636e4dff486400775b1ca3b84fe86a42295d8"
+}

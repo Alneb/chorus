@@ -208,7 +208,7 @@ pub async fn artists(
     State(state): State<Arc<ApiState>>,
     Query(p): Query<Paging>,
 ) -> Result<Json<Page<ArtistDto>>, ApiError> {
-    let rows = state.store.search_artists("", p.limit(), p.offset).await.map_err(|e| store_err(&e))?;
+    let rows = state.store.artists_page(p.limit(), p.offset).await.map_err(|e| store_err(&e))?;
     Ok(Json(Page { items: rows.iter().map(artist_dto).collect(), offset: p.offset, limit: p.limit() }))
 }
 
@@ -299,11 +299,11 @@ pub async fn search(
     Query(q): Query<SearchQuery>,
 ) -> Result<Json<SearchResult>, ApiError> {
     let limit = q.limit.unwrap_or(20).clamp(1, 200);
-    let s = &state.store;
+    let s = &state.search;
     let urls = Urls::for_principal(&auth.principal);
-    let artists = s.search_artists(&q.q, limit, 0).await.map_err(|e| store_err(&e))?;
-    let albums = s.search_albums(&q.q, limit, 0).await.map_err(|e| store_err(&e))?;
-    let tracks = s.search_tracks(&q.q, limit, 0).await.map_err(|e| store_err(&e))?;
+    let artists = s.artists(&q.q, limit, 0).await.map_err(|e| store_err(&e))?;
+    let albums = s.albums(&q.q, limit, 0).await.map_err(|e| store_err(&e))?;
+    let tracks = s.tracks(&q.q, limit, 0).await.map_err(|e| store_err(&e))?;
     Ok(Json(SearchResult {
         artists: artists.iter().map(artist_dto).collect(),
         albums: albums.iter().map(|a| album_dto(&state, &urls, a)).collect(),

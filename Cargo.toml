@@ -25,6 +25,7 @@ codegen-units = 1
 [workspace.dependencies]
 chorus-domain = { path = "crates/chorus-domain" }
 chorus-store = { path = "crates/chorus-store" }
+chorus-search = { path = "crates/chorus-search" }
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros", "json"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "fs", "time", "net", "signal", "process", "io-util"] }
 serde_json = "1"

@@ -1,0 +1,13 @@
+[package]
+name = "chorus-search"
+description = "The search index: exact, importance-ranked search over the library, in memory"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+unicode-normalization.workspace = true
+
+[lints]
+workspace = true

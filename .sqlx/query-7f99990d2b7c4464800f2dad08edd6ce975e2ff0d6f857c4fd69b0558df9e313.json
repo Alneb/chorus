@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT recording_id AS \"o!: i64\", artist_id AS \"a!: i64\", credited_as FROM recording_credit\n                   ORDER BY recording_id, position",
+  "describe": {
+    "columns": [
+      {
+        "name": "o!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "recording_credit",
+            "name": "recording_id"
+          }
+        }
+      },
+      {
+        "name": "a!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "recording_credit",
+            "name": "artist_id"
+          }
+        }
+      },
+      {
+        "name": "credited_as",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recording_credit",
+            "name": "credited_as"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "7f99990d2b7c4464800f2dad08edd6ce975e2ff0d6f857c4fd69b0558df9e313"
+}

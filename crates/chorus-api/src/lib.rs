@@ -48,6 +48,8 @@ const COOKIE_PLAIN: &str = "chorus_session";
 #[derive(Debug)]
 pub struct ApiState {
     pub store: Store,
+    /// Ranked search (chorus-services `search`).
+    pub search: chorus_services::search::Search,
     /// The library root (streams and covers are files under it).
     pub root: LibRoot,
     pub transcoder: Transcoder,

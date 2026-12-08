@@ -399,6 +399,13 @@ name = "chorus-providers"
 version = "0.0.1"
 
 [[package]]
+name = "chorus-search"
+version = "0.0.1"
+dependencies = [
+ "unicode-normalization",
+]
+
+[[package]]
 name = "chorus-server"
 version = "0.0.1"
 dependencies = [
@@ -424,6 +431,7 @@ dependencies = [
  "axum",
  "blake3",
  "chorus-domain",
+ "chorus-search",
  "chorus-store",
  "lofty",
  "serde",
@@ -444,6 +452,7 @@ name = "chorus-store"
 version = "0.0.1"
 dependencies = [
  "chorus-domain",
+ "chorus-search",
  "serde_json",
  "sqlx",
  "tempfile",

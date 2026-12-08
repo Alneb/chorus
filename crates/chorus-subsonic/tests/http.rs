@@ -66,7 +66,8 @@ async fn fixture() -> (axum::Router, tempfile::TempDir, String, String) {
     let pano_pw = app_password(&key, &store.device(pano).await.unwrap().unwrap());
     let auth = Authenticator { store: store.clone(), key };
     let transcoder = Transcoder::new("ffmpeg", dir.path().join("cache"), 1 << 20).unwrap();
-    let state = Arc::new(SubsonicState { store, root: LibRoot::new(lib).unwrap(), auth, transcoder });
+    let search = chorus_services::search::Search::once(store.clone()).await.unwrap();
+    let state = Arc::new(SubsonicState { store, search, root: LibRoot::new(lib).unwrap(), auth, transcoder });
     let q = |pw: &Secret<String>| format!("u=owner&p={}&v=1.16.1&c=t&f=json", pw.expose());
     (router(state), dir, q(&phone_pw), q(&pano_pw))
 }
