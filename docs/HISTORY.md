@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 16:29:00 CET
+Last regenerated: 2026-12-08 16:29:05 CET
 
 ## Summary
 
-- Commits: 45
+- Commits: 47
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-08 16:29:00 CET
 ## Graph
 
 ```
-* 50741c4 2026-12-08 alneb  (HEAD -> main) auth: device last_seen_at on every device auth path (bearer, Subsonic apiKey/legacy, signed URLs), at most one write a minute; shown in device list
+* eaea1a5 2026-12-08 alneb  (HEAD -> main) docs: session 004 log, checkpoint 1
+* 5ca6489 2026-12-08 alneb  docs: update HISTORY.md
+* 50741c4 2026-12-08 alneb  auth: device last_seen_at on every device auth path (bearer, Subsonic apiKey/legacy, signed URLs), at most one write a minute; shown in device list
 * 41a3b8f 2026-12-08 alneb  (worktree-agent-aca346364c9824703) docs: update HISTORY.md
 * 9f0b578 2026-12-08 alneb  docs: auth deployment modes (local, oidc, oidc-gated, proxy-header) and session 004 log
 * 16a916a 2026-12-08 alneb  (worktree-agent-a47b56aca63a670bc, worktree-agent-a1f639607a61f95c6, worktree-agent-a193fa16697e46728) docs: update HISTORY.md
@@ -61,6 +63,22 @@ Last regenerated: 2026-12-08 16:29:00 CET
 ```
 
 ## Commits with stats
+
+### eaea1a5 — docs: session 004 log, checkpoint 1
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/memory/sessions/session-004-2026-12-08.md | 3 +++
+ 1 file changed, 3 insertions(+)
+
+### 5ca6489 — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 37 ++++++++++++++++++++++++++++++++++---
+ 1 file changed, 34 insertions(+), 3 deletions(-)
 
 ### 50741c4 — auth: device last_seen_at on every device auth path (bearer, Subsonic apiKey/legacy, signed URLs), at most one write a minute; shown in device list
 
