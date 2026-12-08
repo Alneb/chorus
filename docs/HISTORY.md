@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 16:39:15 CET
+Last regenerated: 2026-12-08 16:40:55 CET
 
 ## Summary
 
-- Commits: 49
+- Commits: 51
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-08 16:39:15 CET
 ## Graph
 
 ```
-* 24e8cd5 2026-12-08 alneb  (HEAD -> main) auth: deployment modes (--auth-mode local|oidc|oidc-gated|proxy-header) replace --gate; GET /api/auth/methods; web entry asks it
+* b76598b 2026-12-08 alneb  (HEAD -> main) plan: M5 designed from scratch (coldstore as inspiration); swap M6 (web UI) and M7 (Atlas plugin)
+* 49e76f9 2026-12-08 alneb  docs: update HISTORY.md
+* 24e8cd5 2026-12-08 alneb  auth: deployment modes (--auth-mode local|oidc|oidc-gated|proxy-header) replace --gate; GET /api/auth/methods; web entry asks it
 * 4adca46 2026-12-08 alneb  docs: update HISTORY.md
 * eaea1a5 2026-12-08 alneb  docs: session 004 log, checkpoint 1
 * 5ca6489 2026-12-08 alneb  docs: update HISTORY.md
@@ -65,6 +67,27 @@ Last regenerated: 2026-12-08 16:39:15 CET
 ```
 
 ## Commits with stats
+
+### b76598b — plan: M5 designed from scratch (coldstore as inspiration); swap M6 (web UI) and M7 (Atlas plugin)
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/CREDITS.md                                |  3 ++-
+ docs/PLAN.md                                   | 12 +++++++-----
+ docs/design/AUTH.md                            |  2 +-
+ docs/memory/decisions_owner.md                 |  7 +++++++
+ docs/memory/sessions/session-004-2026-12-08.md |  3 ++-
+ docs/research/00-existing-systems.md           |  3 ++-
+ 6 files changed, 21 insertions(+), 9 deletions(-)
+
+### 49e76f9 — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 43 ++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 40 insertions(+), 3 deletions(-)
 
 ### 24e8cd5 — auth: deployment modes (--auth-mode local|oidc|oidc-gated|proxy-header) replace --gate; GET /api/auth/methods; web entry asks it
 
@@ -968,9 +991,27 @@ Last regenerated: 2026-12-08 16:39:15 CET
 
 ```
 ## main
+ M Cargo.lock
+ M Cargo.toml
+ M crates/chorus-api/src/lib.rs
+ M crates/chorus-api/src/login.rs
+ M crates/chorus-api/src/mode.rs
+ M crates/chorus-api/tests/auth.rs
+ M crates/chorus-api/tests/connect.rs
+ M crates/chorus-api/tests/library.rs
+ M crates/chorus-api/tests/modes.rs
+ M crates/chorus-api/tests/sync.rs
+ M crates/chorus-auth/Cargo.toml
+ M crates/chorus-auth/src/lib.rs
+ M crates/chorus-server/Cargo.toml
+ M crates/chorus-server/src/main.rs
+ M crates/chorus-store/src/auth.rs
+ M crates/chorus-store/src/lib.rs
  M docs/HISTORY.md
  M docs/memory/sessions/session-003-bc96ae8e-7273-4147-910a-58f18404e66b.json
  M docs/memory/sessions/session-003-bc96ae8e-7273-4147-910a-58f18404e66b.md
+?? crates/chorus-auth/src/password.rs
+?? crates/chorus-store/migrations/0009_passwords.sql
 ?? docs/memory/sessions/session-004-6936c842-9f04-4e40-9d9e-7bf526843da4.json
 ?? docs/memory/sessions/session-004-6936c842-9f04-4e40-9d9e-7bf526843da4.md
 ```
