@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 14:16:45 CET
+Last regenerated: 2026-12-08 14:34:10 CET
 
 ## Summary
 
-- Commits: 29
+- Commits: 31
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-08 14:16:45 CET
 ## Graph
 
 ```
-* 6600e53 2026-12-08 alneb  (HEAD -> main) M1: Chorus Connect — versioned per-user queue (REST, 409 on stale) and live hub on the events socket
+* e8bb6dc 2026-12-08 alneb  (HEAD -> main) M1: OpenAPI 3.1 for the native API + generated TypeScript client with branded ids
+* e4b6970 2026-12-08 alneb  docs: HISTORY.md
+* 6600e53 2026-12-08 alneb  M1: Chorus Connect — versioned per-user queue (REST, 409 on stale) and live hub on the events socket
 * 17e9494 2026-12-08 alneb  docs: HISTORY.md
 * 5f93c51 2026-12-08 alneb  M1: sync — /api/sync cursors over the change log, /api/events WebSocket push
 * 2315fc4 2026-12-08 alneb  docs: HISTORY.md
@@ -45,6 +47,59 @@ Last regenerated: 2026-12-08 14:16:45 CET
 ```
 
 ## Commits with stats
+
+### e8bb6dc — M1: OpenAPI 3.1 for the native API + generated TypeScript client with branded ids
+
+- Author: alneb
+- Date: 2026-12-08
+
+ Cargo.lock                                         |    46 +
+ Cargo.toml                                         |     4 +-
+ crates/chorus-api/Cargo.toml                       |     6 +-
+ crates/chorus-api/src/lib.rs                       |   116 +-
+ crates/chorus-api/src/library.rs                   |   169 +-
+ crates/chorus-api/src/openapi.rs                   |    73 +
+ crates/chorus-api/src/queue.rs                     |    45 +-
+ crates/chorus-api/src/sync.rs                      |    52 +-
+ crates/chorus-api/tests/library.rs                 |     6 +
+ crates/chorus-api/tests/openapi.rs                 |   122 +
+ crates/chorus-domain/Cargo.toml                    |     5 +
+ crates/chorus-domain/src/change.rs                 |    36 +-
+ crates/chorus-domain/src/entity.rs                 |    13 +
+ crates/chorus-domain/src/id.rs                     |    17 +
+ crates/chorus-domain/src/lib.rs                    |     3 +
+ crates/chorus-domain/src/openapi.rs                |    67 +
+ crates/chorus-domain/src/queue.rs                  |    14 +-
+ crates/chorus-domain/src/time.rs                   |     1 +
+ crates/chorus-services/Cargo.toml                  |     3 +
+ crates/chorus-services/src/connect.rs              |    64 +-
+ docs/INDEX.md                                      |     5 +-
+ docs/api/openapi.json                              |  2548 +++
+ docs/design/API.md                                 |     4 +-
+ docs/design/CONNECT.md                             |     4 +-
+ docs/design/OPENAPI.md                             |   111 +
+ docs/memory/project_chorus.md                      |     5 +-
+ ...n-001-c6fb2963-32fa-4b81-a011-01a5622706d9.json |  1898 +++
+ ...ion-001-c6fb2963-32fa-4b81-a011-01a5622706d9.md | 15850 ++++++++++++++++++-
+ docs/memory/sessions/session-002-2026-12-08.md     |    55 +
+ ...ssion-e16b1d10-3dfd-4a3f-b68a-2da01b5d8e5d.json |   574 +
+ ...session-e16b1d10-3dfd-4a3f-b68a-2da01b5d8e5d.md |  6399 ++++++++
+ docs/scripts/gate.sh                               |     4 +-
+ web/eslint.config.js                               |     4 +-
+ web/package-lock.json                              |   344 +
+ web/package.json                                   |    12 +-
+ web/scripts/gen-api.mjs                            |    67 +
+ web/src/lib/api/client.ts                          |    23 +
+ web/src/lib/api/schema.ts                          |  1312 ++
+ 38 files changed, 29918 insertions(+), 163 deletions(-)
+
+### e4b6970 — docs: HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 51 ++++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 48 insertions(+), 3 deletions(-)
 
 ### 6600e53 — M1: Chorus Connect — versioned per-user queue (REST, 409 on stale) and live hub on the events socket
 
@@ -611,7 +666,5 @@ Last regenerated: 2026-12-08 14:16:45 CET
 ```
 ## main
  M docs/HISTORY.md
- M docs/memory/sessions/session-001-c6fb2963-32fa-4b81-a011-01a5622706d9.json
- M docs/memory/sessions/session-001-c6fb2963-32fa-4b81-a011-01a5622706d9.md
 ?? docs/scripts/test_guard.py
 ```
