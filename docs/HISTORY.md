@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 16:42:46 CET
+Last regenerated: 2026-12-08 16:43:31 CET
 
 ## Summary
 
-- Commits: 53
+- Commits: 56
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,10 @@ Last regenerated: 2026-12-08 16:42:46 CET
 ## Graph
 
 ```
-* 5635db2 2026-12-08 alneb  (HEAD -> main) docs: owner principle: reuse open source behind adapters, survey per milestone
+* c3ab59d 2026-12-08 alneb  (HEAD -> main) docs: owner principle: mine previous projects for ideas and lessons
+* 78ddba2 2026-12-08 alneb  docs: reuse principle: note GPL-2.0-only exclusion
+* 0f3749d 2026-12-08 alneb  docs: update HISTORY.md
+* 5635db2 2026-12-08 alneb  docs: owner principle: reuse open source behind adapters, survey per milestone
 * 26dccd5 2026-12-08 alneb  docs: update HISTORY.md
 * b76598b 2026-12-08 alneb  plan: M5 designed from scratch (coldstore as inspiration); swap M6 (web UI) and M7 (Atlas plugin)
 * 49e76f9 2026-12-08 alneb  docs: update HISTORY.md
@@ -71,6 +74,31 @@ Last regenerated: 2026-12-08 16:42:46 CET
 ```
 
 ## Commits with stats
+
+### c3ab59d — docs: owner principle: mine previous projects for ideas and lessons
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/memory/decisions_owner.md                 | 5 +++++
+ docs/memory/sessions/session-004-2026-12-08.md | 1 +
+ 2 files changed, 6 insertions(+)
+
+### 78ddba2 — docs: reuse principle: note GPL-2.0-only exclusion
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/memory/decisions_owner.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+### 0f3749d — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 31 +++++++++++++++++++++++++++----
+ 1 file changed, 27 insertions(+), 4 deletions(-)
 
 ### 5635db2 — docs: owner principle: reuse open source behind adapters, survey per milestone
 
@@ -1033,6 +1061,7 @@ Last regenerated: 2026-12-08 16:42:46 CET
  M docs/memory/sessions/session-003-bc96ae8e-7273-4147-910a-58f18404e66b.md
 ?? .sqlx/query-82496eb31cf8698d5444f01afa33056e935b7ac098a65186677dc4eedce1ebfc.json
 ?? .sqlx/query-99a726ba4580d7e91d7cd749f7596468272a21be5011f42bb88a282bbdf2b3f3.json
+?? crates/chorus-api/tests/password.rs
 ?? crates/chorus-auth/src/password.rs
 ?? crates/chorus-store/migrations/0009_passwords.sql
 ?? docs/memory/sessions/session-004-6936c842-9f04-4e40-9d9e-7bf526843da4.json
