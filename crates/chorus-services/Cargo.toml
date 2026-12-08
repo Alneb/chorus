@@ -15,6 +15,15 @@ tokio.workspace = true
 tracing.workspace = true
 thiserror.workspace = true
 blake3.workspace = true
+axum = { workspace = true, optional = true }
+tower = { workspace = true, optional = true }
+tower-http = { workspace = true, optional = true }
+tokio-stream = { workspace = true, optional = true }
+
+[features]
+# The shared HTTP conversion for adapters (`playback::http::respond`). Off by default: the
+# services themselves stay HTTP-free.
+http = ["dep:axum", "dep:tower", "dep:tower-http", "dep:tokio-stream"]
 
 [dev-dependencies]
 tempfile = "3"

@@ -98,8 +98,14 @@ impl Store {
             .await?;
         MIGRATOR.run(&writer).await?;
 
-        let reader =
-            SqlitePoolOptions::new().max_connections(opts.readers.max(1)).connect_with(base.read_only(true)).await?;
+        // Readers are opened up front (min = max): a lazily opened connection made the first API
+        // request after start-up take ~1 s on the real library (measured 2026-12-08).
+        let readers = opts.readers.max(1);
+        let reader = SqlitePoolOptions::new()
+            .max_connections(readers)
+            .min_connections(readers)
+            .connect_with(base.read_only(true))
+            .await?;
 
         let seq = sqlx::query_scalar!(r#"SELECT COALESCE(MAX(seq), 0) AS "seq!: i64" FROM change"#)
             .fetch_one(&reader)
@@ -113,6 +119,16 @@ impl Store {
     pub async fn write(&self) -> Result<WriteTx> {
         let tx = self.writer.begin_with("BEGIN IMMEDIATE").await?;
         Ok(WriteTx::new(tx, now(), self.latest_seq.clone()))
+    }
+
+    /// Touch the hot read paths once (library totals and an album page), so the first client
+    /// request after start-up finds warm pages and prepared statements. Returns elapsed ms.
+    pub async fn warm(&self) -> Result<u128> {
+        let started = std::time::Instant::now();
+        self.counts().await?;
+        self.albums(AlbumOrder::AlphabeticalByName, 0, 500).await?;
+        self.search_tracks("a", 1, 0).await?;
+        Ok(started.elapsed().as_millis())
     }
 
     /// Subscribe to the newest committed change sequence number.

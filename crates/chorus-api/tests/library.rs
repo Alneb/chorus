@@ -1,0 +1,129 @@
+//! The native library API over HTTP, with signed stream and cover URLs.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::sync::Arc;
+
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use chorus_api::gate::Gate;
+use chorus_api::{ApiState, router};
+use chorus_auth::{ServerKey, new_api_key};
+use chorus_domain::audio::Codec;
+use chorus_domain::device::DeviceKind;
+use chorus_domain::path::{LibPath, LibRoot};
+use chorus_domain::time::{DurationMs, UnixMs};
+use chorus_services::transcode::Transcoder;
+use chorus_store::{NewLocalFile, Store, StoreOptions, TagArtist, TagFacts};
+use http_body_util::BodyExt;
+use serde_json::Value;
+use tower::ServiceExt;
+
+async fn get(app: &axum::Router, uri: &str, auth: Option<&str>, range: Option<&str>) -> (StatusCode, Vec<u8>) {
+    let mut r = Request::get(uri);
+    if let Some(a) = auth {
+        r = r.header(header::AUTHORIZATION, format!("Bearer {a}"));
+    }
+    if let Some(x) = range {
+        r = r.header(header::RANGE, x);
+    }
+    let resp = app.clone().oneshot(r.body(Body::empty()).unwrap()).await.unwrap();
+    let st = resp.status();
+    (st, resp.into_body().collect().await.unwrap().to_bytes().to_vec())
+}
+
+#[tokio::test]
+async fn browse_then_play_and_cover_through_signed_urls() {
+    let dir = tempfile::tempdir().unwrap();
+    let lib = dir.path().join("lib");
+    std::fs::create_dir_all(lib.join("Sync/Caribou/Swim")).unwrap();
+    std::fs::write(lib.join("Sync/Caribou/Swim/01.opus"), vec![3_u8; 2048]).unwrap();
+    std::fs::write(lib.join("Sync/Caribou/Swim/cover.jpg"), b"\xff\xd8 jpeg").unwrap();
+    let store = Store::open(&dir.path().join("db"), &StoreOptions::default()).await.unwrap();
+    let scan = store.begin_scan().await.unwrap();
+    let a = vec![TagArtist { name: "Caribou".into(), join: String::new(), mbid: None }];
+    let f = NewLocalFile {
+        path: LibPath::existing("Sync/Caribou/Swim/01.opus").unwrap(),
+        codec: Codec::Opus,
+        size: 2048,
+        mtime: UnixMs(1),
+        duration: Some(DurationMs(305_000)),
+        bitrate_kbps: Some(160),
+        sample_rate: None,
+        channels: None,
+        has_lrc: false,
+        tags: TagFacts {
+            title: "Odessa".into(),
+            artists: a.clone(),
+            album: "Swim".into(),
+            album_artists: a,
+            disc: None,
+            track: Some(1),
+            year: Some(2010),
+            recording_mbid: None,
+            release_mbid: None,
+            isrc: None,
+        },
+    };
+    let mut tx = store.write().await.unwrap();
+    tx.upsert_local_file(&f, scan).await.unwrap();
+    let owner = tx.create_user("owner", false).await.unwrap();
+    let k = DeviceKind::ChorusApp;
+    let tui = tx.create_device(owner, "tui", k, k.default_scopes(), false).await.unwrap();
+    let (key, hash) = new_api_key().unwrap();
+    tx.add_api_key(tui, &hash).await.unwrap();
+    tx.commit().await.unwrap();
+
+    let state = ApiState {
+        store: store.clone(),
+        root: LibRoot::new(lib).unwrap(),
+        transcoder: Transcoder::new("ffmpeg", dir.path().join("cache"), 1 << 20).unwrap(),
+        key: ServerKey::load_or_create(&dir.path().join("server.key")).unwrap(),
+        gate: Gate::None,
+        oidc: None,
+        secure_cookies: true,
+    };
+    let app = router(Arc::new(state));
+    let key = key.expose().clone();
+
+    let (st, body) = get(&app, "/api/library/albums?order=name", Some(&key), None).await;
+    assert_eq!(st, StatusCode::OK);
+    let page: Value = serde_json::from_slice(&body).unwrap();
+    let album = &page["items"][0];
+    assert_eq!(album["name"], "Swim");
+    let album_id = album["id"].as_i64().unwrap();
+    let cover_url = album["cover_url"].as_str().unwrap().to_owned();
+
+    let (_, body) = get(&app, &format!("/api/library/albums/{album_id}"), Some(&key), None).await;
+    let page: Value = serde_json::from_slice(&body).unwrap();
+    let track = &page["tracks"][0];
+    assert_eq!(track["title"], "Odessa");
+    let stream_url = track["stream_url"].as_str().unwrap().to_owned();
+    assert!(stream_url.starts_with("/stream/") && stream_url.contains("&sig="), "{stream_url}");
+
+    // The URLs work with no credentials at all, and Range works.
+    let (st, bytes) = get(&app, &stream_url, None, Some("bytes=0-9")).await;
+    assert_eq!((st, bytes.len()), (StatusCode::PARTIAL_CONTENT, 10));
+    let (st, bytes) = get(&app, &cover_url, None, None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(bytes.starts_with(b"\xff\xd8"));
+
+    // Tampering with any part of the URL breaks it.
+    let other_track = stream_url.replacen("/stream/", "/stream/9", 1);
+    assert_eq!(get(&app, &other_track, None, None).await.0, StatusCode::UNAUTHORIZED);
+    let mut bad_sig = stream_url.clone();
+    let last = bad_sig.pop().unwrap();
+    bad_sig.push(if last == '0' { '1' } else { '0' });
+    assert_eq!(get(&app, &bad_sig, None, None).await.0, StatusCode::UNAUTHORIZED);
+    let expired = stream_url.replace("exp=", "exp=1");
+    assert_eq!(get(&app, &expired, None, None).await.0, StatusCode::UNAUTHORIZED);
+
+    // Search finds it; revoking the device kills its signed URLs immediately.
+    let (_, body) = get(&app, "/api/search?q=odes", Some(&key), None).await;
+    let found: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(found["tracks"].as_array().unwrap().len(), 1);
+    let mut tx = store.write().await.unwrap();
+    tx.revoke_device(tui).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(get(&app, &stream_url, None, None).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(get(&app, "/api/library/albums", Some(&key), None).await.0, StatusCode::UNAUTHORIZED);
+}

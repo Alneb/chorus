@@ -13,6 +13,7 @@
 //! → a session cookie → redirect to `/`. `POST /auth/logout` deletes the session.
 
 pub mod gate;
+pub mod library;
 
 use std::marker::PhantomData;
 use std::net::{IpAddr, SocketAddr};
@@ -25,8 +26,10 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use chorus_auth::oidc::{Oidc, resolve_user};
-use chorus_auth::{SESSION_TTL_MS, hash_api_key, new_session_token};
+use chorus_auth::{SESSION_TTL_MS, ServerKey, hash_api_key, new_session_token};
+use chorus_domain::path::LibRoot;
 use chorus_domain::scope::{RequiredScope, Scope, presets};
+use chorus_services::transcode::Transcoder;
 use chorus_store::{DeviceRow, Store, UserRow};
 use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
@@ -41,6 +44,11 @@ const COOKIE_PLAIN: &str = "chorus_session";
 #[derive(Debug)]
 pub struct ApiState {
     pub store: Store,
+    /// The library root (streams and covers are files under it).
+    pub root: LibRoot,
+    pub transcoder: Transcoder,
+    /// Signs stream and cover URLs.
+    pub key: ServerKey,
     /// The reverse-proxy gate (see [`gate`]).
     pub gate: Gate,
     /// `None` when no IdP is configured (OIDC routes then answer 404 with a reason).
@@ -61,6 +69,14 @@ pub fn router(state: Arc<ApiState>) -> Router {
         .route("/auth/oidc/callback", get(oidc_callback))
         .route("/auth/logout", post(logout))
         .route("/api/me", get(me))
+        .route("/api/library/artists", get(library::artists))
+        .route("/api/library/artists/{id}", get(library::artist))
+        .route("/api/library/albums", get(library::albums))
+        .route("/api/library/albums/{id}", get(library::album))
+        .route("/api/library/tracks/{id}", get(library::track))
+        .route("/api/search", get(library::search))
+        .route("/stream/{id}", get(library::stream))
+        .route("/cover/{id}", get(library::cover))
         .with_state(state)
 }
 
@@ -105,6 +121,8 @@ pub struct Authed<S: RequiredScope> {
 pub enum ApiError {
     Unauthenticated,
     Forbidden(Scope),
+    NotFound(&'static str),
+    BadRequest(&'static str),
     Internal,
 }
 
@@ -116,13 +134,15 @@ impl IntoResponse for ApiError {
                 "log in (session cookie) or send `Authorization: Bearer <device API key>`".to_owned(),
             ),
             Self::Forbidden(s) => (StatusCode::FORBIDDEN, format!("this credential lacks the `{s}` scope")),
+            Self::NotFound(what) => (StatusCode::NOT_FOUND, format!("{what} not found")),
+            Self::BadRequest(why) => (StatusCode::BAD_REQUEST, why.to_owned()),
             Self::Internal => (StatusCode::INTERNAL_SERVER_ERROR, "internal error; see the server log".to_owned()),
         };
         (status, axum::Json(serde_json::json!({ "error": msg }))).into_response()
     }
 }
 
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))

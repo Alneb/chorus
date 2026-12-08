@@ -1,0 +1,136 @@
+//! Playback delivery: for a track and a client's wishes (format, bitrate cap, start offset),
+//! decide what bytes to send. One implementation for every adapter (OpenSubsonic `stream`, the
+//! native `/stream` URLs), so a rule changed here changes everywhere.
+//!
+//! The result is HTTP-free ([`Planned`]); the optional `http` feature adds
+//! [`http::respond`], the shared conversion to an axum response (Range on files, chunked bodies on
+//! live transcodes), so adapters don't each keep a copy of it.
+
+use std::path::PathBuf;
+
+use chorus_domain::entity::{Release, Track};
+use chorus_domain::id::Id;
+use chorus_domain::path::{LibPath, LibRoot};
+use chorus_store::{Store, StoreError};
+use thiserror::Error;
+use tokio::sync::mpsc;
+
+use crate::transcode::{Delivery, SourceKey, TranscodeError, TranscodeStream, Transcoder, decide};
+
+/// What the client asked for.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct StreamWish<'a> {
+    /// `opus`, `ogg`, `mp3`, `raw`, or anything else (ignored).
+    pub format: Option<&'a str>,
+    pub max_kbps: Option<u32>,
+    /// Start this many seconds in (only honoured for transcodes; files use HTTP Range).
+    pub offset_secs: Option<u32>,
+    /// Always the untouched original (Subsonic `download`).
+    pub original_only: bool,
+}
+
+/// What to send.
+#[derive(Debug)]
+pub enum Planned {
+    /// A file on disk (the original, or a finished transcode), served with Range support.
+    /// `content_type` overrides the guess from the extension (transcodes).
+    File { path: PathBuf, content_type: Option<&'static str> },
+    /// A live transcode, in chunks.
+    Live { rx: mpsc::Receiver<Result<Vec<u8>, std::io::Error>>, content_type: &'static str },
+}
+
+#[derive(Debug, Error)]
+pub enum PlaybackError {
+    #[error("no playable file for this track")]
+    NotFound,
+    #[error(transparent)]
+    Store(#[from] StoreError),
+    #[error(transparent)]
+    Transcode(#[from] TranscodeError),
+}
+
+/// Plan the delivery of `track` (see the module docs).
+pub async fn plan(
+    store: &Store,
+    root: &LibRoot,
+    transcoder: &Transcoder,
+    track: Id<Track>,
+    wish: StreamWish<'_>,
+) -> Result<Planned, PlaybackError> {
+    let file = store.best_file(track).await?.ok_or(PlaybackError::NotFound)?;
+    let delivery = if wish.original_only {
+        Delivery::Original
+    } else {
+        decide(file.codec, file.bitrate_kbps, wish.format, wish.max_kbps)
+    };
+    let abs = root.join(&file.path);
+    match delivery {
+        Delivery::Original => Ok(Planned::File { path: abs, content_type: None }),
+        Delivery::Transcode(profile) => {
+            let path = file.path.as_path().to_string_lossy();
+            let key = SourceKey { path: &path, size: file.size, mtime_ms: file.mtime_ms };
+            let content_type = profile.format.content_type();
+            Ok(match transcoder.open(&abs, key, profile, wish.offset_secs).await? {
+                TranscodeStream::Cached(path) => Planned::File { path, content_type: Some(content_type) },
+                TranscodeStream::Live(rx) => Planned::Live { rx, content_type },
+            })
+        }
+    }
+}
+
+/// The album's cover image: the first of `cover|folder|front` × `jpg|jpeg|png|webp` in the folder
+/// of one of its files. Thumbnails (sizes, AVIF/WebP, embedded art) come with the art pipeline.
+pub async fn cover_path(store: &Store, root: &LibRoot, album: Id<Release>) -> Result<Option<PathBuf>, StoreError> {
+    let Some(file) = store.release_folder_file(album).await? else { return Ok(None) };
+    let Some(folder) = file.as_path().parent() else { return Ok(None) };
+    for stem in ["cover", "folder", "front"] {
+        for ext in ["jpg", "jpeg", "png", "webp"] {
+            let Ok(rel) = LibPath::existing(folder.join(format!("{stem}.{ext}"))) else { continue };
+            let abs = root.join(&rel);
+            if tokio::fs::metadata(&abs).await.is_ok_and(|m| m.is_file()) {
+                return Ok(Some(abs));
+            }
+        }
+    }
+    Ok(None)
+}
+
+/// The shared HTTP conversion (feature `http`).
+#[cfg(feature = "http")]
+pub mod http {
+    use axum::body::Body;
+    use axum::extract::Request;
+    use axum::http::{HeaderValue, header};
+    use axum::response::{IntoResponse, Response};
+    use tower::ServiceExt;
+    use tower_http::services::ServeFile;
+
+    use super::Planned;
+
+    /// Serve a cover image, cacheable for a day (art only changes with a rescan).
+    pub async fn cover(path: std::path::PathBuf, req: Request) -> Response {
+        let mut resp = respond(Planned::File { path, content_type: None }, req).await;
+        resp.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=86400"));
+        resp
+    }
+
+    /// Turn a plan into a response. `req` supplies Range and conditional headers for files.
+    pub async fn respond(planned: Planned, req: Request) -> Response {
+        match planned {
+            Planned::File { path, content_type } => {
+                let mut resp = match ServeFile::new(path).oneshot(req).await {
+                    Ok(r) => r.into_response(),
+                    Err(never) => match never {},
+                };
+                if let Some(ct) = content_type {
+                    resp.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static(ct));
+                }
+                resp
+            }
+            Planned::Live { rx, content_type } => {
+                let body = Body::from_stream(tokio_stream::wrappers::ReceiverStream::new(rx));
+                ([(header::CONTENT_TYPE, HeaderValue::from_static(content_type))], body).into_response()
+            }
+        }
+    }
+}

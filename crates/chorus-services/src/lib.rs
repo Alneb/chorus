@@ -5,5 +5,6 @@
 //! touch the store directly; they call these services, so a feature built once reaches every
 //! client. Built from milestone M1 onwards.
 
+pub mod playback;
 pub mod scanner;
 pub mod transcode;

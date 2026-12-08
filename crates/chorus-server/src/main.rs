@@ -158,16 +158,23 @@ async fn serve(
     if scan {
         Scanner::new(store.clone(), root.clone()).scan().await?;
     }
-    let key = ServerKey::load_or_create(&key_path(db, server_key))?;
-    let auth = Authenticator { store: store.clone(), key };
+    let warm_ms = store.warm().await?;
+    tracing::info!(warm_ms, "store warmed up");
+    let key_file = key_path(db, server_key);
+    let auth = Authenticator { store: store.clone(), key: ServerKey::load_or_create(&key_file)? };
     let cache = transcode_cache
         .unwrap_or_else(|| db.parent().unwrap_or_else(|| std::path::Path::new(".")).join("transcode-cache"));
     let transcoder = Transcoder::new(ffmpeg, &cache, transcode_cache_mib * 1024 * 1024)
         .with_context(|| format!("preparing the transcode cache {}", cache.display()))?;
-    let state = Arc::new(SubsonicState { store: store.clone(), root, auth, transcoder });
+    let state =
+        Arc::new(SubsonicState { store: store.clone(), root: root.clone(), auth, transcoder: transcoder.clone() });
     let gate = build_gate(&gate, trusted_proxies, gate_admin_group)?;
     let api = Arc::new(ApiState {
         store: store.clone(),
+        root,
+        transcoder,
+        // The same key file, loaded again: `ServerKey` is deliberately not `Clone`.
+        key: ServerKey::load_or_create(&key_file)?,
         gate,
         oidc: oidc.discover().await?,
         secure_cookies: !insecure_cookies,

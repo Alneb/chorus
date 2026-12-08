@@ -10,21 +10,19 @@ license.workspace = true
 chorus-domain.workspace = true
 chorus-store.workspace = true
 axum.workspace = true
-tower.workspace = true
-tower-http.workspace = true
 tokio.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
 chorus-auth.workspace = true
-tokio-stream.workspace = true
-chorus-services = { path = "../chorus-services" }
+chorus-services = { path = "../chorus-services", features = ["http"] }
 thiserror.workspace = true
 unicode-normalization.workspace = true
 
 [dev-dependencies]
 tempfile = "3"
 http-body-util = "0.1"
+tower.workspace = true
 
 [lints]
 workspace = true

@@ -20,14 +20,13 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::extract::{Path, Query, Request, State};
-use axum::http::{HeaderValue, StatusCode, header};
-use axum::response::{IntoResponse, Response};
+use axum::http::StatusCode;
+use axum::response::Response;
 use axum::routing::any;
-use chorus_domain::path::{LibPath, LibRoot};
-use chorus_services::transcode::{Delivery, SourceKey, TranscodeStream, Transcoder, decide};
+use chorus_domain::path::LibRoot;
+use chorus_services::playback::{self, PlaybackError, StreamWish};
+use chorus_services::transcode::Transcoder;
 use chorus_store::{AlbumOrder, Store};
-use tower::ServiceExt;
-use tower_http::services::ServeFile;
 use tracing::warn;
 
 use crate::ids::SubsonicId;
@@ -277,45 +276,24 @@ async fn stream(app: &SubsonicState, p: &Params, req: Request, download: bool) -
     let Some(SubsonicId::Track(id)) = SubsonicId::parse(p.require("id")?) else {
         return Err(SubsonicError::not_found("song"));
     };
-    let file =
-        app.store.best_file(id).await.map_err(|e| internal(&e))?.ok_or_else(|| SubsonicError::not_found("file"))?;
     // `download` is always the original file (spec); `stream` may transcode.
-    let delivery = if download {
-        Delivery::Original
-    } else {
-        decide(file.codec, file.bitrate_kbps, p.get("format"), p.get("maxBitRate").and_then(|v| v.parse().ok()))
+    let wish = StreamWish {
+        format: p.get("format"),
+        max_kbps: p.get("maxBitRate").and_then(|v| v.parse().ok()),
+        offset_secs: p.get("timeOffset").and_then(|v| v.parse().ok()),
+        original_only: download,
     };
-    Ok(match delivery {
-        Delivery::Original => serve(&app.root, &file.path, req).await,
-        Delivery::Transcode(profile) => {
-            let key =
-                SourceKey { path: &file.path.as_path().to_string_lossy(), size: file.size, mtime_ms: file.mtime_ms };
-            let offset = p.get("timeOffset").and_then(|v| v.parse().ok());
-            let opened = app.transcoder.open(&app.root.join(&file.path), key, profile, offset).await.map_err(|e| {
-                warn!(error = %e, "transcode failed to start");
-                SubsonicError::new(ErrorCode::Generic, "transcoding is unavailable; see the server log")
-            })?;
-            let ctype = HeaderValue::from_static(profile.format.content_type());
-            match opened {
-                TranscodeStream::Cached(path) => {
-                    let mut resp = match ServeFile::new(path).oneshot(req).await {
-                        Ok(r) => r.into_response(),
-                        Err(never) => match never {},
-                    };
-                    resp.headers_mut().insert(header::CONTENT_TYPE, ctype);
-                    resp
-                }
-                TranscodeStream::Live(rx) => {
-                    let body = axum::body::Body::from_stream(tokio_stream::wrappers::ReceiverStream::new(rx));
-                    ([(header::CONTENT_TYPE, ctype)], body).into_response()
-                }
-            }
+    match playback::plan(&app.store, &app.root, &app.transcoder, id, wish).await {
+        Ok(planned) => Ok(playback::http::respond(planned, req).await),
+        Err(PlaybackError::NotFound) => Err(SubsonicError::not_found("file")),
+        Err(e) => {
+            warn!(error = %e, "stream failed");
+            Err(SubsonicError::new(ErrorCode::Generic, "streaming failed; see the server log"))
         }
-    })
+    }
 }
 
 async fn search3(s: &Store, p: &Params, f: Format) -> Result<Response, SubsonicError> {
-    // Symfonium and others sync the whole library with an empty query; that is supported.
     // Symfonium and others sync the whole library with an empty query; an empty (or
     // punctuation-only) query therefore lists everything, paged. Otherwise FTS5: every word must
     // match as a prefix, accents ignored (chorus-store `fts_query`).
@@ -335,15 +313,6 @@ async fn search3(s: &Store, p: &Params, f: Format) -> Result<Response, SubsonicE
     Ok(ok(f, Some("searchResult3"), Some(to_value(&payload::search_result(&artists, &albums, &songs))?)))
 }
 
-/// Serve a library file with Range support. Only paths from the index reach here, joined to the
-/// root by `LibRoot::join`, so a request can't name a file outside the library.
-async fn serve(root: &LibRoot, path: &LibPath, req: Request) -> Response {
-    match ServeFile::new(root.join(path)).oneshot(req).await {
-        Ok(r) => r.into_response(),
-        Err(never) => match never {},
-    }
-}
-
 /// Cover art: the album's folder image (`cover.*`, `folder.*`, `front.*`). Thumbnails (sizes,
 /// AVIF/WebP, embedded art) come with the art pipeline; `size` is ignored for now.
 async fn cover(app: &SubsonicState, p: &Params, req: Request) -> Result<Response, SubsonicError> {
@@ -359,20 +328,8 @@ async fn cover(app: &SubsonicState, p: &Params, req: Request) -> Result<Response
         }
         _ => return Err(SubsonicError::not_found("cover art")),
     };
-    let file = app.store.release_folder_file(album).await.map_err(|e| internal(&e))?;
-    let Some(folder) = file.as_ref().and_then(|f| f.as_path().parent()) else {
-        return Err(SubsonicError::not_found("cover art"));
-    };
-    for stem in ["cover", "folder", "front"] {
-        for ext in ["jpg", "jpeg", "png", "webp"] {
-            let Ok(rel) = LibPath::existing(folder.join(format!("{stem}.{ext}"))) else { continue };
-            if app.root.join(&rel).is_file() {
-                let mut resp = serve(&app.root, &rel, req).await;
-                // Art never changes under the same album id until a rescan; let clients cache it.
-                resp.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=86400"));
-                return Ok(resp);
-            }
-        }
+    match playback::cover_path(&app.store, &app.root, album).await.map_err(|e| internal(&e))? {
+        Some(path) => Ok(playback::http::cover(path, req).await),
+        None => Err(SubsonicError::not_found("cover art")),
     }
-    Err(SubsonicError::not_found("cover art"))
 }

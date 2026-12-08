@@ -24,6 +24,8 @@ pub mod oidc;
 use std::io::Write;
 use std::path::Path;
 
+use chorus_domain::entity::{Device, User};
+use chorus_domain::id::Id;
 use chorus_domain::secret::Secret;
 use chorus_domain::time::UnixMs;
 use chorus_store::{DeviceRow, Store, StoreError};
@@ -145,29 +147,70 @@ fn ct_eq(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0_u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
-/// Sign `resource` (e.g. `stream/tr-40`) for a device until `exp`. The signature covers the
-/// device's generation, so revoking the device kills every URL it was given.
-pub fn sign(key: &ServerKey, resource: &str, device: &DeviceRow, exp: UnixMs) -> String {
-    let mac = key.mac(&[
-        b"signed-url",
-        resource.as_bytes(),
-        &device.id.raw().to_le_bytes(),
-        &device.generation.to_le_bytes(),
-        &exp.0.to_le_bytes(),
-    ]);
+/// Who a signed URL was issued to. A device's URLs die with its generation (revocation); a
+/// browser session's URLs are signed for its user and simply expire (keep their lifetime short).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Signer {
+    Device { id: Id<Device>, generation: i64 },
+    User { id: Id<User> },
+}
+
+impl Signer {
+    pub fn device(d: &DeviceRow) -> Self {
+        Self::Device { id: d.id, generation: d.generation }
+    }
+
+    /// The compact form carried in the URL: `d42` or `u7`. (The generation is not in the URL:
+    /// the server looks up the device's current one, which is the point.)
+    pub fn tag(&self) -> String {
+        match self {
+            Self::Device { id, .. } => format!("d{}", id.raw()),
+            Self::User { id } => format!("u{}", id.raw()),
+        }
+    }
+
+    fn bytes(&self) -> [u8; 17] {
+        let (kind, id, generation) = match *self {
+            Self::Device { id, generation } => (b'd', id.raw(), generation),
+            Self::User { id } => (b'u', id.raw(), 0),
+        };
+        let mut out = [0_u8; 17];
+        out[0] = kind;
+        out[1..9].copy_from_slice(&id.to_le_bytes());
+        out[9..].copy_from_slice(&generation.to_le_bytes());
+        out
+    }
+}
+
+/// A parsed signer tag, before its current generation is looked up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignerTag {
+    Device(Id<Device>),
+    User(Id<User>),
+}
+
+impl SignerTag {
+    pub fn parse(s: &str) -> Option<Self> {
+        let (kind, n) = s.split_at_checked(1)?;
+        let n: i64 = n.parse().ok().filter(|n| *n > 0)?;
+        match kind {
+            "d" => Some(Self::Device(Id::from_raw(n))),
+            "u" => Some(Self::User(Id::from_raw(n))),
+            _ => None,
+        }
+    }
+}
+
+/// Sign `resource` (e.g. `stream/40`) for `signer` until `exp`.
+pub fn sign(key: &ServerKey, resource: &str, signer: &Signer, exp: UnixMs) -> String {
+    let mac = key.mac(&[b"signed-url", resource.as_bytes(), &signer.bytes(), &exp.0.to_le_bytes()]);
     hex::encode(&mac[..20])
 }
 
-/// Check a signed URL: unexpired, device live, signature right.
-pub fn verify_signature(
-    key: &ServerKey,
-    resource: &str,
-    device: &DeviceRow,
-    exp: UnixMs,
-    sig: &str,
-    now: UnixMs,
-) -> bool {
-    !device.revoked && now < exp && ct_eq(sign(key, resource, device, exp).as_bytes(), sig.as_bytes())
+/// Check a signed URL: unexpired and the signature right. The caller has already rebuilt
+/// `signer` from the store (a revoked device must be refused before this).
+pub fn verify_signature(key: &ServerKey, resource: &str, signer: &Signer, exp: UnixMs, sig: &str, now: UnixMs) -> bool {
+    now < exp && ct_eq(sign(key, resource, signer, exp).as_bytes(), sig.as_bytes())
 }
 
 /// The credentials a Subsonic request carries.
@@ -285,16 +328,22 @@ mod tests {
         let (auth, dev, key, _dir) = setup().await;
         let old_pw = app_password(&auth.key, &dev);
         let exp = UnixMs(2_000);
-        let sig = sign(&auth.key, "stream/tr-1", &dev, exp);
-        assert!(verify_signature(&auth.key, "stream/tr-1", &dev, exp, &sig, UnixMs(1_000)));
-        assert!(!verify_signature(&auth.key, "stream/tr-2", &dev, exp, &sig, UnixMs(1_000)), "other resource");
-        assert!(!verify_signature(&auth.key, "stream/tr-1", &dev, exp, &sig, UnixMs(2_000)), "expired");
+        let signer = Signer::device(&dev);
+        let sig = sign(&auth.key, "stream/1", &signer, exp);
+        assert!(verify_signature(&auth.key, "stream/1", &signer, exp, &sig, UnixMs(1_000)));
+        assert!(!verify_signature(&auth.key, "stream/2", &signer, exp, &sig, UnixMs(1_000)), "other resource");
+        assert!(!verify_signature(&auth.key, "stream/1", &signer, exp, &sig, UnixMs(2_000)), "expired");
+        let user = Signer::User { id: dev.user.id };
+        assert!(!verify_signature(&auth.key, "stream/1", &user, exp, &sig, UnixMs(1_000)), "other signer");
+        assert_eq!(SignerTag::parse(&signer.tag()), Some(SignerTag::Device(dev.id)));
+        assert_eq!(SignerTag::parse("x1"), None);
+        assert_eq!(SignerTag::parse("d0"), None);
 
         let mut tx = auth.store.write().await.unwrap();
         tx.revoke_device(dev.id).await.unwrap();
         tx.commit().await.unwrap();
         let revoked = auth.store.device(dev.id).await.unwrap().unwrap();
-        assert!(!verify_signature(&auth.key, "stream/tr-1", &revoked, exp, &sig, UnixMs(1_000)));
+        assert!(!verify_signature(&auth.key, "stream/1", &Signer::device(&revoked), exp, &sig, UnixMs(1_000)));
         assert_ne!(app_password(&auth.key, &revoked).expose(), old_pw.expose());
         let p = SubsonicParams { user: Some("owner"), password: Some(old_pw.expose()), ..Default::default() };
         assert_eq!(auth.subsonic(&p).await.unwrap().unwrap_err(), Refusal::WrongCredentials);
