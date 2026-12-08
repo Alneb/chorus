@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT d.id AS \"id!: i64\", u.id AS \"user_id!: i64\", u.name AS user_name, u.is_admin, d.name, d.kind, d.scopes,\n                      d.legacy_login AS legacy, d.generation, d.created_at AS created, d.revoked_at AS revoked\n               FROM device d JOIN user u ON u.id = d.user_id ORDER BY u.name, d.id",
+  "query": "SELECT d.id AS \"id!: i64\", u.id AS \"user_id!: i64\", u.name AS user_name, u.is_admin, d.name, d.kind, d.scopes,\n                      d.legacy_login AS legacy, d.generation, d.created_at AS created,\n                      d.last_seen_at AS last_seen, d.revoked_at AS revoked\n               FROM device d JOIN user u ON u.id = d.user_id ORDER BY u.name, d.id",
   "describe": {
     "columns": [
       {
@@ -114,8 +114,19 @@
         }
       },
       {
-        "name": "revoked",
+        "name": "last_seen",
         "ordinal": 10,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "device",
+            "name": "last_seen_at"
+          }
+        }
+      },
+      {
+        "name": "revoked",
+        "ordinal": 11,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -139,8 +150,9 @@
       false,
       false,
       false,
+      true,
       true
     ]
   },
-  "hash": "5bc645b41f68170d945638b23485860c43510a094dbd5bbe59ad59637f8656f5"
+  "hash": "5e490d3c7489a4a9c91b984f751075e15ed0cb6e73cad1e4011f8ce20cba9ffd"
 }

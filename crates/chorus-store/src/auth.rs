@@ -9,6 +9,22 @@ use chorus_domain::scope::Scope;
 
 use crate::{Result, Store, StoreError, WriteTx};
 
+/// A device's `last_seen_at` is written at most this often (like a session's sliding expiry), so
+/// a client's every request doesn't become a write.
+pub const SEEN_EVERY_MS: i64 = 60_000;
+
+/// What [`Store::note_device_seen`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Seen {
+    /// The loaded row was recent enough; the writer was not touched.
+    Fresh,
+    Written,
+    /// Another request wrote it first (the UPDATE's own check).
+    Raced,
+    /// The write failed; logged, and the request goes on.
+    Failed,
+}
+
 /// A user account.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UserRow {
@@ -29,6 +45,8 @@ pub struct DeviceRow {
     /// Bumped on revocation; part of every derived secret.
     pub generation: i64,
     pub created_ms: i64,
+    /// When it last authenticated, to within [`SEEN_EVERY_MS`]; `None` if never.
+    pub last_seen_ms: Option<i64>,
     pub revoked: bool,
 }
 
@@ -70,6 +88,7 @@ struct RawDevice {
     legacy: i64,
     generation: i64,
     created: i64,
+    last_seen: Option<i64>,
     revoked: Option<i64>,
 }
 
@@ -89,6 +108,7 @@ impl RawDevice {
             legacy_login: self.legacy == 1,
             generation: self.generation,
             created_ms: self.created,
+            last_seen_ms: self.last_seen,
             revoked: self.revoked.is_some(),
         })
     }
@@ -142,6 +162,23 @@ impl WriteTx {
         Ok(())
     }
 
+    /// Set a device's `last_seen_at` to now, unless it is already within [`SEEN_EVERY_MS`] of it
+    /// (checked in the UPDATE, so concurrent requests write once). Returns whether it wrote.
+    pub async fn touch_device(&mut self, device: Id<Device>) -> Result<bool> {
+        let (d, now) = (device.raw(), self.now().0);
+        let stale_before = now - SEEN_EVERY_MS;
+        let n = sqlx::query!(
+            "UPDATE device SET last_seen_at = ? WHERE id = ? AND (last_seen_at IS NULL OR last_seen_at <= ?)",
+            now,
+            d,
+            stale_before
+        )
+        .execute(self.conn())
+        .await?
+        .rows_affected();
+        Ok(n == 1)
+    }
+
     /// Revoke a device: its keys are deleted and its generation bumped, which invalidates its
     /// derived app password and every URL signed for it. Returns false if it didn't exist.
     pub async fn revoke_device(&mut self, device: Id<Device>) -> Result<bool> {
@@ -161,6 +198,29 @@ impl WriteTx {
 }
 
 impl Store {
+    /// Record that `device` just authenticated: the one helper every auth path calls (API bearer
+    /// keys, Subsonic apiKey and legacy logins, signed URLs). Reads stay reads: the loaded row's
+    /// `last_seen_ms` is checked first. Never fails the request: a failed write is logged.
+    pub async fn note_device_seen(&self, device: &DeviceRow) -> Seen {
+        if device.last_seen_ms.is_some_and(|t| crate::now().0 - t < SEEN_EVERY_MS) {
+            return Seen::Fresh;
+        }
+        let write = async {
+            let mut tx = self.write().await?;
+            let wrote = tx.touch_device(device.id).await?;
+            tx.commit().await?;
+            Ok::<_, StoreError>(wrote)
+        };
+        match write.await {
+            Ok(true) => Seen::Written,
+            Ok(false) => Seen::Raced,
+            Err(e) => {
+                tracing::warn!(device = device.id.raw(), error = %e, "could not record the device's last_seen_at");
+                Seen::Failed
+            }
+        }
+    }
+
     pub async fn user_by_name(&self, name: &str) -> Result<Option<UserRow>> {
         let r = sqlx::query!(r#"SELECT id AS "id!: i64", name, is_admin FROM user WHERE name = ?"#, name)
             .fetch_optional(self.reader())
@@ -174,7 +234,8 @@ impl Store {
         let r = sqlx::query_as!(
             RawDevice,
             r#"SELECT d.id AS "id!: i64", u.id AS "user_id!: i64", u.name AS user_name, u.is_admin, d.name, d.kind, d.scopes,
-                      d.legacy_login AS legacy, d.generation, d.created_at AS created, d.revoked_at AS revoked
+                      d.legacy_login AS legacy, d.generation, d.created_at AS created,
+                      d.last_seen_at AS last_seen, d.revoked_at AS revoked
                FROM api_key k JOIN device d ON d.id = k.device_id JOIN user u ON u.id = d.user_id
                WHERE k.hash = ? AND d.revoked_at IS NULL"#,
             h
@@ -189,7 +250,8 @@ impl Store {
         let rows = sqlx::query_as!(
             RawDevice,
             r#"SELECT d.id AS "id!: i64", u.id AS "user_id!: i64", u.name AS user_name, u.is_admin, d.name, d.kind, d.scopes,
-                      d.legacy_login AS legacy, d.generation, d.created_at AS created, d.revoked_at AS revoked
+                      d.legacy_login AS legacy, d.generation, d.created_at AS created,
+                      d.last_seen_at AS last_seen, d.revoked_at AS revoked
                FROM device d JOIN user u ON u.id = d.user_id
                WHERE u.name = ? AND d.legacy_login = 1 AND d.revoked_at IS NULL
                ORDER BY d.id"#,
@@ -205,7 +267,8 @@ impl Store {
         let rows = sqlx::query_as!(
             RawDevice,
             r#"SELECT d.id AS "id!: i64", u.id AS "user_id!: i64", u.name AS user_name, u.is_admin, d.name, d.kind, d.scopes,
-                      d.legacy_login AS legacy, d.generation, d.created_at AS created, d.revoked_at AS revoked
+                      d.legacy_login AS legacy, d.generation, d.created_at AS created,
+                      d.last_seen_at AS last_seen, d.revoked_at AS revoked
                FROM device d JOIN user u ON u.id = d.user_id ORDER BY u.name, d.id"#
         )
         .fetch_all(self.reader())
@@ -218,7 +281,8 @@ impl Store {
         let r = sqlx::query_as!(
             RawDevice,
             r#"SELECT d.id AS "id!: i64", u.id AS "user_id!: i64", u.name AS user_name, u.is_admin, d.name, d.kind, d.scopes,
-                      d.legacy_login AS legacy, d.generation, d.created_at AS created, d.revoked_at AS revoked
+                      d.legacy_login AS legacy, d.generation, d.created_at AS created,
+                      d.last_seen_at AS last_seen, d.revoked_at AS revoked
                FROM device d JOIN user u ON u.id = d.user_id WHERE d.id = ?"#,
             d
         )
@@ -377,6 +441,34 @@ mod tests {
         assert_eq!(store.legacy_devices("owner").await.unwrap().len(), 0);
         let dev = store.device(d).await.unwrap().unwrap();
         assert!(dev.revoked && dev.generation == 2 && !dev.allows(Scope::Stream));
+    }
+
+    #[tokio::test]
+    async fn device_last_seen_is_written_at_most_once_a_minute() {
+        let (store, _dir) = store().await;
+        let mut tx = store.write().await.unwrap();
+        let u = tx.create_user("owner", false).await.unwrap();
+        let k = DeviceKind::ChorusApp;
+        let d = tx.create_device(u, "laptop", k, k.default_scopes(), false).await.unwrap();
+        tx.commit().await.unwrap();
+        let fresh = store.device(d).await.unwrap().unwrap();
+        assert_eq!(fresh.last_seen_ms, None);
+
+        // A stale (here: never-seen) row writes once; a second write within the minute is refused
+        // by the UPDATE itself, as for two concurrent requests that both loaded the stale row.
+        assert_eq!(store.note_device_seen(&fresh).await, Seen::Written);
+        assert_eq!(store.note_device_seen(&fresh).await, Seen::Raced);
+        let seen = store.device(d).await.unwrap().unwrap();
+        let t = seen.last_seen_ms.expect("written");
+        assert!((crate::now().0 - t).abs() < 10_000, "last_seen {t} is now");
+        // With the reloaded row, the check never reaches the writer.
+        assert_eq!(store.note_device_seen(&seen).await, Seen::Fresh);
+
+        // Once it is a minute old, the next touch writes again.
+        sqlx::query("UPDATE device SET last_seen_at = last_seen_at - 60000").execute(&store.writer).await.unwrap();
+        let old = store.device(d).await.unwrap().unwrap();
+        assert_eq!(store.note_device_seen(&old).await, Seen::Written);
+        assert!(store.device(d).await.unwrap().unwrap().last_seen_ms.unwrap() >= t);
     }
 
     #[tokio::test]

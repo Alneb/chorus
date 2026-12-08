@@ -214,7 +214,9 @@ pub(crate) async fn principal(
         headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer "))
     {
         let device = state.store.device_by_key_hash(&hash_api_key(bearer.trim())).await.map_err(|e| internal(&e))?;
-        return device.map(Principal::Device).ok_or(ApiError::Unauthenticated);
+        let device = device.ok_or(ApiError::Unauthenticated)?;
+        state.store.note_device_seen(&device).await;
+        return Ok(Principal::Device(device));
     }
     let Some(token) = cookie(headers, state.cookie_name()) else { return proxy_principal(state, headers, peer).await };
     let hash = hash_api_key(token);

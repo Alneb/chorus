@@ -95,6 +95,32 @@ async fn bearer_keys_sessions_scopes_and_logout() {
 }
 
 #[tokio::test]
+async fn a_bearer_request_marks_the_device_seen_at_most_once_a_minute() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(&dir.path().join("db"), &StoreOptions::default()).await.unwrap();
+    let mut tx = store.write().await.unwrap();
+    let owner = tx.create_user("owner", false).await.unwrap();
+    let k = DeviceKind::ChorusApp;
+    let tui = tx.create_device(owner, "tui", k, k.default_scopes(), false).await.unwrap();
+    let (key, h) = new_api_key().unwrap();
+    tx.add_api_key(tui, &h).await.unwrap();
+    tx.commit().await.unwrap();
+    let app = router(Arc::new(state(store.clone(), dir.path(), Gate::None, false)));
+    let me = || {
+        Request::get("/api/me").header(header::AUTHORIZATION, format!("Bearer {}", key.expose())).body(Body::empty())
+    };
+    let seen = || async { store.device(tui).await.unwrap().unwrap().last_seen_ms };
+
+    assert_eq!(seen().await, None);
+    assert_eq!(call(&app, me().unwrap()).await.0, StatusCode::OK);
+    let first = seen().await.expect("the first request records last_seen_at");
+    // A write now would store a later time; within the minute there must be none.
+    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    assert_eq!(call(&app, me().unwrap()).await.0, StatusCode::OK);
+    assert_eq!(seen().await, Some(first), "a second request within a minute must not write");
+}
+
+#[tokio::test]
 async fn the_authelia_gate_trusts_only_its_proxy() {
     use axum::extract::ConnectInfo;
     let dir = tempfile::tempdir().unwrap();

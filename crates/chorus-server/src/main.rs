@@ -330,15 +330,19 @@ async fn device_cmd(store: &Store, key_path: &std::path::Path, cmd: DeviceCmd) -
             }
         }
         DeviceCmd::List => {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
             for d in store.devices().await? {
                 let state = if d.revoked { "revoked" } else { "active" };
                 println!(
-                    "{:>4}  {:<24} {:<13} {:<8} user {:<10} {}",
+                    "{:>4}  {:<24} {:<13} {:<8} user {:<10} seen {:<12} {}",
                     d.id.raw(),
                     d.name,
                     d.kind,
                     state,
                     d.user.name,
+                    seen_ago(d.last_seen_ms, now),
                     scope_list(&d)
                 );
             }
@@ -362,6 +366,19 @@ async fn device_cmd(store: &Store, key_path: &std::path::Path, cmd: DeviceCmd) -
 
 fn scope_list(d: &chorus_store::DeviceRow) -> String {
     d.scopes.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(",")
+}
+
+/// `last_seen_at` as "never", "just now" or "5 min ago"; it is only written once a minute, so
+/// anything finer would be false precision.
+fn seen_ago(last_seen_ms: Option<i64>, now_ms: i64) -> String {
+    let Some(t) = last_seen_ms else { return "never".to_owned() };
+    let min = (now_ms - t).max(0) / 60_000;
+    match min {
+        0 => "just now".to_owned(),
+        1..60 => format!("{min} min ago"),
+        60..1440 => format!("{} h ago", min / 60),
+        _ => format!("{} d ago", min / 1440),
+    }
 }
 
 /// Stop on Ctrl-C (or SIGTERM from systemd/podman).
@@ -388,4 +405,20 @@ async fn print_stats(store: &Store) -> anyhow::Result<()> {
         println!("  {codec:<8} {n}");
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::seen_ago;
+
+    #[test]
+    fn seen_ago_is_coarse_and_readable() {
+        let now = 1_000_000_000_000;
+        assert_eq!(seen_ago(None, now), "never");
+        assert_eq!(seen_ago(Some(now - 59_999), now), "just now");
+        assert_eq!(seen_ago(Some(now + 5_000), now), "just now", "clock skew");
+        assert_eq!(seen_ago(Some(now - 5 * 60_000), now), "5 min ago");
+        assert_eq!(seen_ago(Some(now - 3 * 3_600_000), now), "3 h ago");
+        assert_eq!(seen_ago(Some(now - 2 * 86_400_000), now), "2 d ago");
+    }
 }

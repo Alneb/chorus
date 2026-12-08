@@ -331,21 +331,24 @@ pub struct Signed {
 /// Check a signed URL against the store's *current* state of its signer: a revoked device, or one
 /// that lost the `stream` scope, is refused even before expiry.
 async fn check_signed(state: &ApiState, resource: &str, q: &Signed) -> Result<(), ApiError> {
-    let signer = match SignerTag::parse(&q.s).ok_or(ApiError::Unauthenticated)? {
+    let (signer, device) = match SignerTag::parse(&q.s).ok_or(ApiError::Unauthenticated)? {
         SignerTag::Device(id) => {
             let d = state.store.device(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::Unauthenticated)?;
             if !d.allows(Scope::Stream) {
                 return Err(ApiError::Unauthenticated);
             }
-            Signer::device(&d)
+            (Signer::device(&d), Some(d))
         }
-        SignerTag::User(id) => Signer::User { id },
+        SignerTag::User(id) => (Signer::User { id }, None),
     };
-    if verify_signature(&state.key, resource, &signer, UnixMs(q.exp), &q.sig, UnixMs(now_ms())) {
-        Ok(())
-    } else {
-        Err(ApiError::Unauthenticated)
+    if !verify_signature(&state.key, resource, &signer, UnixMs(q.exp), &q.sig, UnixMs(now_ms())) {
+        return Err(ApiError::Unauthenticated);
     }
+    // A Cast receiver or car playing a device's URL is that device in use.
+    if let Some(d) = device {
+        state.store.note_device_seen(&d).await;
+    }
+    Ok(())
 }
 
 /// `GET /stream/{track}?s&exp&sig[&format&max_kbps&offset]`: no headers needed.

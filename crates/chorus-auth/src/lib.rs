@@ -235,7 +235,17 @@ impl Authenticator {
     /// * `apiKey`: hash lookup.
     /// * `u` + `t` + `s` or `u` + `p` (clear or `enc:hex`): tried against each live legacy-login
     ///   device of that user (a handful), comparing in constant time.
+    ///
+    /// A device that passes is recorded as seen ([`Store::note_device_seen`]).
     pub async fn subsonic(&self, p: &SubsonicParams<'_>) -> Result<Result<DeviceRow, Refusal>, AuthError> {
+        let found = self.identify(p).await?;
+        if let Ok(d) = &found {
+            self.store.note_device_seen(d).await;
+        }
+        Ok(found)
+    }
+
+    async fn identify(&self, p: &SubsonicParams<'_>) -> Result<Result<DeviceRow, Refusal>, AuthError> {
         if let Some(k) = p.api_key {
             if p.user.is_some() || p.password.is_some() || p.token.is_some() {
                 return Ok(Err(Refusal::Malformed));
@@ -295,6 +305,23 @@ mod tests {
         tx.commit().await.unwrap();
         let device = store.device(d).await.unwrap().unwrap();
         (Authenticator { store, key: ServerKey::fixed(9) }, device, key, dir)
+    }
+
+    #[tokio::test]
+    async fn a_subsonic_login_marks_the_device_seen_once_a_minute() {
+        let (auth, dev, _key, _dir) = setup().await;
+        assert_eq!(dev.last_seen_ms, None);
+        let pw = app_password(&auth.key, &dev);
+        let p = SubsonicParams { user: Some("owner"), password: Some(pw.expose()), ..Default::default() };
+        assert_eq!(auth.subsonic(&p).await.unwrap().unwrap().id, dev.id);
+        let t = auth.store.device(dev.id).await.unwrap().unwrap().last_seen_ms.expect("seen");
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        // The second login loads a fresh row and never writes: the timestamp stays put.
+        assert_eq!(auth.subsonic(&p).await.unwrap().unwrap().last_seen_ms, Some(t));
+        assert_eq!(auth.store.device(dev.id).await.unwrap().unwrap().last_seen_ms, Some(t));
+        // A refused login is not "seen".
+        let bad = SubsonicParams { user: Some("owner"), password: Some("guess"), ..Default::default() };
+        assert!(auth.subsonic(&bad).await.unwrap().is_err());
     }
 
     #[tokio::test]

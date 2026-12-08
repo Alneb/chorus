@@ -7,7 +7,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use chorus_api::gate::Gate;
 use chorus_api::{ApiState, router};
-use chorus_auth::{ServerKey, new_api_key};
+use chorus_auth::{ServerKey, Signer, new_api_key, sign};
 use chorus_domain::audio::Codec;
 use chorus_domain::device::DeviceKind;
 use chorus_domain::path::{LibPath, LibRoot};
@@ -125,6 +125,8 @@ async fn browse_then_play_and_cover_through_signed_urls() {
     let expired = stream_url.replace("exp=", "exp=1");
     assert_eq!(get(&app, &expired, None, None).await.0, StatusCode::UNAUTHORIZED);
 
+    signed_url_marks_its_device_seen(&app, &store, dir.path(), owner, album_id).await;
+
     // Search finds it; revoking the device kills its signed URLs immediately.
     let (_, body) = get(&app, "/api/search?q=odes", Some(&key), None).await;
     let found: Value = serde_json::from_slice(&body).unwrap();
@@ -134,4 +136,27 @@ async fn browse_then_play_and_cover_through_signed_urls() {
     tx.commit().await.unwrap();
     assert_eq!(get(&app, &stream_url, None, None).await.0, StatusCode::UNAUTHORIZED);
     assert_eq!(get(&app, "/api/library/albums", Some(&key), None).await.0, StatusCode::UNAUTHORIZED);
+}
+
+/// A URL signed for a device that never sent a header (a Cast receiver) marks it seen.
+async fn signed_url_marks_its_device_seen(
+    app: &axum::Router,
+    store: &Store,
+    dir: &std::path::Path,
+    owner: chorus_domain::id::Id<chorus_domain::entity::User>,
+    album_id: i64,
+) {
+    let k = DeviceKind::ChorusApp;
+    let mut tx = store.write().await.unwrap();
+    let cast = tx.create_device(owner, "cast", k, k.default_scopes(), false).await.unwrap();
+    tx.commit().await.unwrap();
+    let cast_row = store.device(cast).await.unwrap().unwrap();
+    assert_eq!(cast_row.last_seen_ms, None);
+    let exp = UnixMs(i64::MAX / 2);
+    let resource = format!("cover/{album_id}");
+    let signer = Signer::device(&cast_row);
+    let key_file = ServerKey::load_or_create(&dir.join("server.key")).unwrap();
+    let url = format!("/{resource}?s={}&exp={}&sig={}", signer.tag(), exp.0, sign(&key_file, &resource, &signer, exp));
+    assert_eq!(get(app, &url, None, None).await.0, StatusCode::OK);
+    assert!(store.device(cast).await.unwrap().unwrap().last_seen_ms.is_some(), "a signed URL marks its device seen");
 }

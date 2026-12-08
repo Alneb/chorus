@@ -333,6 +333,7 @@ mod tests {
             legacy_login: false,
             generation: 0,
             created_ms: 0,
+            last_seen_ms: None,
             revoked: false,
         });
         let entry = |seq, change| ChangeEntry { seq, at: UnixMs(0), change };
