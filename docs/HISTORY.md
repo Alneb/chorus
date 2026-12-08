@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 22:07:06 CET
+Last regenerated: 2026-12-08 22:16:07 CET
 
 ## Summary
 
-- Commits: 91
+- Commits: 98
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,11 +13,15 @@ Last regenerated: 2026-12-08 22:07:06 CET
 ## Graph
 
 ```
-* 3e4cc9c 2026-12-08 alneb  (HEAD -> main) docs: M2 scrobbles core in ARCHITECTURE, PLAN status, CREDITS, INDEX, SUBSONIC, project memory; session log
-| * faf21e2 2026-12-08 alneb  (worktree-agent-a9b91d2974e2ae67c) docs: SINKS-IMPORTS.md — how the per-account clients meet the core's per-service ScrobbleSink (adapter in chorus-server; owner question)
+* a48ccf4 2026-12-08 alneb  (HEAD -> main) docs: session 004 (M2 merge, wiring agent)
+*   3a4f5bd 2026-12-08 alneb  merge: auth follow-ups (forwarded-for from trusted proxies, OIDC return_to), LB/Last.fm sinks, history importers
+|\  
+| * faf21e2 2026-12-08 alneb  docs: SINKS-IMPORTS.md — how the per-account clients meet the core's per-service ScrobbleSink (adapter in chorus-server; owner question)
 | * 47f9254 2026-12-08 alneb  test: oidc-e2e.sh checks return_to against Dex (login from /pair lands back on /pair?code=…); PASS
 | * d4ea7a0 2026-12-08 alneb  providers: ListenBrainz and Last.fm scrobble sinks, streaming history importers
 | * e3d6b70 2026-12-08 alneb  auth: client address behind trusted proxies (--forwarded-for-from) and OIDC return_to
+* | c83c05e 2026-12-08 alneb  docs: update HISTORY.md
+* | 3e4cc9c 2026-12-08 alneb  docs: M2 scrobbles core in ARCHITECTURE, PLAN status, CREDITS, INDEX, SUBSONIC, project memory; session log
 |/  
 * f6a6c9e 2026-12-08 alneb  docs: update HISTORY.md
 * bc0cb4c 2026-12-08 alneb  ingress: ListenBrainz /1/ (submit-listens, validate-token, user listens + playing-now) and Last.fm 2.0 (getMobileSession, track.scrobble, updateNowPlaying) in chorus-lb, mounted by chorusd; Subsonic scrobble records listens and now playing; POST /api/plays + GET /api/listens (OpenAPI blessed, TS regenerated); device_for_api_key shared; SCROBBLES.md ingress, setup, failure modes, open questions
@@ -113,6 +117,27 @@ Last regenerated: 2026-12-08 22:07:06 CET
 
 ## Commits with stats
 
+### a48ccf4 — docs: session 004 (M2 merge, wiring agent)
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/memory/sessions/session-004-2026-12-08.md | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+### 3a4f5bd — merge: auth follow-ups (forwarded-for from trusted proxies, OIDC return_to), LB/Last.fm sinks, history importers
+
+- Author: alneb
+- Date: 2026-12-08
+
+### c83c05e — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 37 +++++++++++++++++++++++++++++++------
+ 1 file changed, 31 insertions(+), 6 deletions(-)
+
 ### 3e4cc9c — docs: M2 scrobbles core in ARCHITECTURE, PLAN status, CREDITS, INDEX, SUBSONIC, project memory; session log
 
 - Author: alneb
@@ -126,6 +151,86 @@ Last regenerated: 2026-12-08 22:07:06 CET
  docs/memory/project_chorus.md                  |  3 +++
  docs/memory/sessions/session-004-2026-12-08.md |  8 ++++++++
  7 files changed, 36 insertions(+), 4 deletions(-)
+
+### faf21e2 — docs: SINKS-IMPORTS.md — how the per-account clients meet the core's per-service ScrobbleSink (adapter in chorus-server; owner question)
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/design/SINKS-IMPORTS.md | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+### 47f9254 — test: oidc-e2e.sh checks return_to against Dex (login from /pair lands back on /pair?code=…); PASS
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/design/AUTH.md      | 2 +-
+ docs/scripts/oidc-e2e.sh | 8 +++++---
+ 2 files changed, 6 insertions(+), 4 deletions(-)
+
+### d4ea7a0 — providers: ListenBrainz and Last.fm scrobble sinks, streaming history importers
+
+- Author: alneb
+- Date: 2026-12-08
+
+ Cargo.lock                                         |  67 ++++
+ crates/chorus-providers/Cargo.toml                 |  19 +
+ crates/chorus-providers/src/http.rs                | 154 ++++++++
+ crates/chorus-providers/src/import/json_stream.rs  | 189 ++++++++++
+ crates/chorus-providers/src/import/lastfm.rs       | 142 ++++++++
+ crates/chorus-providers/src/import/listenbrainz.rs | 207 +++++++++++
+ crates/chorus-providers/src/import/maloja.rs       |  89 +++++
+ crates/chorus-providers/src/import/mod.rs          | 335 +++++++++++++++++
+ crates/chorus-providers/src/import/spotify.rs      | 222 ++++++++++++
+ crates/chorus-providers/src/lastfm.rs              | 403 +++++++++++++++++++++
+ crates/chorus-providers/src/lib.rs                 |  16 +-
+ crates/chorus-providers/src/listenbrainz.rs        | 403 +++++++++++++++++++++
+ crates/chorus-providers/src/scrobble.rs            |  51 +++
+ .../tests/data/lastfm-sig-vector.txt               |   1 +
+ .../tests/data/lastfm/recenttracks-page.json       |   6 +
+ .../tests/data/listenbrainz/listens/2023/11.jsonl  |   5 +
+ .../data/maloja/maloja_export_2023_11_14.json      |  37 ++
+ .../spotify/Streaming_History_Audio_2023_0.json    |   9 +
+ crates/chorus-providers/tests/lastfm_sink.rs       | 185 ++++++++++
+ crates/chorus-providers/tests/listenbrainz_sink.rs | 180 +++++++++
+ crates/chorus-providers/tests/mock/mod.rs          | 118 ++++++
+ docs/CREDITS.md                                    |   8 +
+ docs/INDEX.md                                      |   4 +-
+ docs/design/SINKS-IMPORTS.md                       | 119 ++++++
+ 24 files changed, 2965 insertions(+), 4 deletions(-)
+
+### e3d6b70 — auth: client address behind trusted proxies (--forwarded-for-from) and OIDC return_to
+
+- Author: alneb
+- Date: 2026-12-08
+
+ crates/chorus-api/src/client_addr.rs  | 227 ++++++++++++++++++++++++++++++++++
+ crates/chorus-api/src/lib.rs          |   4 +
+ crates/chorus-api/src/login.rs        |  62 +++++++---
+ crates/chorus-api/src/mode.rs         |   5 +
+ crates/chorus-api/src/pairing.rs      |  21 ++--
+ crates/chorus-api/tests/common/mod.rs |  48 ++++++-
+ crates/chorus-api/tests/connect.rs    |   1 +
+ crates/chorus-api/tests/library.rs    |   1 +
+ crates/chorus-api/tests/modes.rs      |  61 ++++++++-
+ crates/chorus-api/tests/pairing.rs    |  49 ++++++++
+ crates/chorus-api/tests/password.rs   |  22 ++++
+ crates/chorus-api/tests/sync.rs       |   1 +
+ crates/chorus-auth/src/device_flow.rs |  21 +++-
+ crates/chorus-auth/src/lib.rs         |   1 +
+ crates/chorus-auth/src/oidc.rs        |  25 ++--
+ crates/chorus-auth/src/password.rs    |   5 +-
+ crates/chorus-auth/src/return_to.rs   |  86 +++++++++++++
+ crates/chorus-server/src/main.rs      |  16 +++
+ docs/CREDITS.md                       |   2 +
+ docs/DEPLOY.md                        |   2 +
+ docs/api/openapi.json                 |  15 ++-
+ docs/design/AUTH.md                   |  25 +++-
+ web/src/Pair.svelte                   |  27 +++-
+ web/src/lib/api/schema.ts             |  12 +-
+ web/src/lib/session.ts                |  20 ++-
+ 25 files changed, 697 insertions(+), 62 deletions(-)
 
 ### f6a6c9e — docs: update HISTORY.md
 
