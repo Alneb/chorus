@@ -9,6 +9,7 @@
 - [DEPLOY.md](DEPLOY.md) — homeserver survey (service model, gate toolbox, OIDC clients, fence) and the draft chorus deployment; nothing applied
 - [design/DESIGN-UI.md](design/DESIGN-UI.md) — the design direction (draft): record-sleeve idea, inherited Atlas/fileparty rules, 14 innovations, type, wireframes, open questions
 - [design/STORE.md](design/STORE.md) — the store (schema, single writer, `WriteTx` + change log, offline sqlx) and the scanner (identity from tags, stages, measurements on the real library)
+- [design/SUBSONIC.md](design/SUBSONIC.md) — the OpenSubsonic adapter: methods that work, ids, XML/JSON, temporary auth, how to run it for Symfonium/Feishin, measurements
 - [CREDITS.md](CREDITS.md) — code copied with notices, planned sources by milestone, specs reimplemented
 - [HISTORY.md](HISTORY.md) — generated from the git log by `scripts/update-history.sh`
 

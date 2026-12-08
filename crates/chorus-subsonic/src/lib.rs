@@ -1,5 +1,304 @@
-//! chorus-subsonic: the OpenSubsonic adapter for third-party players.
+//! chorus-subsonic: the OpenSubsonic adapter for third-party players (Symfonium, Feishin, Tempus…).
 //!
-//! Subsonic 1.16.1 + OpenSubsonic extensions (apiKeyAuthentication, songLyrics, sonicSimilarity,
-//! transcodeOffset, …) and a `chorus` extension (tiers, why, requests). Types borrowed from nghe
-//! (AGPL-3.0) with credit. Checked by a conformance suite built from the spec schemas. M1.
+//! Subsonic 1.16.1 + OpenSubsonic. **M1 scope** (the owner chose "OpenSubsonic first"): browse
+//! (`getArtists`, `getArtist`, `getAlbum`, `getSong`, `getAlbumList2`, `getMusicFolders`),
+//! `search3`, `stream`/`download` (HTTP Range through tower-http's `ServeFile`), `getCoverArt`
+//! (the album folder's cover image), `ping`, `getLicense`, `getOpenSubsonicExtensions`, and
+//! `scrobble` accepted (recorded from M2). Later: transcoding (`maxBitRate`, `format`), playlists,
+//! stars, lyrics, `getSimilarSongs2`, the `chorus` extension (tiers, why, requests).
+//!
+//! One route, `/rest/{method}` (with or without `.view`), dispatches on a [`Method`] enum: an
+//! unknown method is a clear error, and adding one means adding a variant and its match arm.
+//! The adapter only *reads* the store and the library (the owner: strictly read-only in M1).
+
+pub mod auth;
+mod ids;
+mod payload;
+pub mod response;
+
+use std::sync::Arc;
+
+use axum::Router;
+use axum::extract::{Path, Query, Request, State};
+use axum::http::{HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use axum::routing::any;
+use chorus_domain::path::{LibPath, LibRoot};
+use chorus_store::{AlbumOrder, Store};
+use tower::ServiceExt;
+use tower_http::services::ServeFile;
+use tracing::warn;
+
+use crate::auth::{AuthParams, Credentials};
+use crate::ids::SubsonicId;
+use crate::response::{ErrorCode, Format, SubsonicError, ok, to_value};
+
+/// What the adapter needs.
+#[derive(Debug)]
+pub struct SubsonicState {
+    pub store: Store,
+    pub root: LibRoot,
+    pub credentials: Credentials,
+}
+
+/// The `/rest` router.
+pub fn router(state: Arc<SubsonicState>) -> Router {
+    Router::new().route("/rest/{method}", any(handle)).with_state(state)
+}
+
+/// The methods chorus answers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Method {
+    Ping,
+    GetLicense,
+    GetOpenSubsonicExtensions,
+    GetMusicFolders,
+    GetArtists,
+    GetArtist,
+    GetAlbum,
+    GetSong,
+    GetAlbumList2,
+    Search3,
+    Stream,
+    Download,
+    GetCoverArt,
+    Scrobble,
+}
+
+impl Method {
+    fn parse(name: &str) -> Option<Self> {
+        Some(match name.strip_suffix(".view").unwrap_or(name) {
+            "ping" => Self::Ping,
+            "getLicense" => Self::GetLicense,
+            "getOpenSubsonicExtensions" => Self::GetOpenSubsonicExtensions,
+            "getMusicFolders" => Self::GetMusicFolders,
+            "getArtists" => Self::GetArtists,
+            "getArtist" => Self::GetArtist,
+            "getAlbum" => Self::GetAlbum,
+            "getSong" => Self::GetSong,
+            "getAlbumList2" => Self::GetAlbumList2,
+            "search3" => Self::Search3,
+            "stream" => Self::Stream,
+            "download" => Self::Download,
+            "getCoverArt" => Self::GetCoverArt,
+            "scrobble" => Self::Scrobble,
+            _ => return None,
+        })
+    }
+
+    /// OpenSubsonic: `getOpenSubsonicExtensions` must answer without authentication.
+    const fn needs_auth(self) -> bool {
+        !matches!(self, Self::GetOpenSubsonicExtensions)
+    }
+}
+
+/// Query parameters, kept as a list (Subsonic repeats some, like `id`).
+#[derive(Debug)]
+struct Params(Vec<(String, String)>);
+
+impl Params {
+    fn get(&self, k: &str) -> Option<&str> {
+        self.0.iter().find(|(key, _)| key == k).map(|(_, v)| v.as_str())
+    }
+    fn require(&self, k: &str) -> Result<&str, SubsonicError> {
+        self.get(k).ok_or_else(|| SubsonicError::missing(k))
+    }
+    fn number(&self, k: &str, default: u32, max: u32) -> u32 {
+        self.get(k).and_then(|v| v.parse().ok()).unwrap_or(default).min(max)
+    }
+}
+
+async fn handle(
+    State(app): State<Arc<SubsonicState>>,
+    Path(method): Path<String>,
+    Query(params): Query<Vec<(String, String)>>,
+    req: Request,
+) -> Response {
+    let p = Params(params);
+    let format = Format::from_param(p.get("f"));
+    let Some(m) = Method::parse(&method) else {
+        let err = SubsonicError::new(ErrorCode::Generic, format!("`{method}` is not implemented by chorus yet"));
+        let mut resp = response::error(format, &err);
+        *resp.status_mut() = StatusCode::NOT_FOUND;
+        return resp;
+    };
+    if m.needs_auth() {
+        let a = AuthParams {
+            user: p.get("u"),
+            password: p.get("p"),
+            token: p.get("t"),
+            salt: p.get("s"),
+            api_key: p.get("apiKey"),
+        };
+        if let Err(e) = app.credentials.check(&a) {
+            return response::error(format, &e);
+        }
+    }
+    match dispatch(&app, m, &p, format, req).await {
+        Ok(r) => r,
+        Err(e) => response::error(format, &e),
+    }
+}
+
+fn internal(e: &chorus_store::StoreError) -> SubsonicError {
+    warn!(error = %e, "store error while answering a Subsonic request");
+    SubsonicError::new(ErrorCode::Generic, "internal error; see the server log")
+}
+
+async fn dispatch(
+    app: &SubsonicState,
+    method: Method,
+    p: &Params,
+    f: Format,
+    req: Request,
+) -> Result<Response, SubsonicError> {
+    let store = &app.store;
+    Ok(match method {
+        Method::Ping | Method::Scrobble => ok(f, None, None),
+        Method::GetLicense => ok(f, Some("license"), Some(serde_json::json!({ "valid": true }))),
+        Method::GetOpenSubsonicExtensions => {
+            ok(f, Some("openSubsonicExtensions"), Some(to_value(&payload::extensions())?))
+        }
+        Method::GetMusicFolders => {
+            ok(f, Some("musicFolders"), Some(serde_json::json!({ "musicFolder": [{ "id": 1, "name": "Music" }] })))
+        }
+        Method::GetArtists => {
+            let artists = store.artists().await.map_err(|e| internal(&e))?;
+            ok(f, Some("artists"), Some(to_value(&payload::artist_index(&artists))?))
+        }
+        Method::GetArtist => {
+            let Some(SubsonicId::Artist(id)) = SubsonicId::parse(p.require("id")?) else {
+                return Err(SubsonicError::not_found("artist"));
+            };
+            let artist =
+                store.artist(id).await.map_err(|e| internal(&e))?.ok_or_else(|| SubsonicError::not_found("artist"))?;
+            let albums = store.albums_by_artist(id).await.map_err(|e| internal(&e))?;
+            ok(f, Some("artist"), Some(to_value(&payload::artist_with_albums(&artist, &albums))?))
+        }
+        Method::GetAlbum => {
+            let Some(SubsonicId::Album(id)) = SubsonicId::parse(p.require("id")?) else {
+                return Err(SubsonicError::not_found("album"));
+            };
+            let album =
+                store.album(id).await.map_err(|e| internal(&e))?.ok_or_else(|| SubsonicError::not_found("album"))?;
+            let tracks = store.album_tracks(id).await.map_err(|e| internal(&e))?;
+            ok(f, Some("album"), Some(to_value(&payload::album_with_songs(&album, &tracks))?))
+        }
+        Method::GetSong => {
+            let Some(SubsonicId::Track(id)) = SubsonicId::parse(p.require("id")?) else {
+                return Err(SubsonicError::not_found("song"));
+            };
+            let t = store.track(id).await.map_err(|e| internal(&e))?.ok_or_else(|| SubsonicError::not_found("song"))?;
+            ok(f, Some("song"), Some(to_value(&payload::child(&t))?))
+        }
+        Method::GetAlbumList2 => {
+            let order = match p.require("type")? {
+                "newest" | "recent" => AlbumOrder::Newest,
+                "alphabeticalByName" => AlbumOrder::AlphabeticalByName,
+                "alphabeticalByArtist" => AlbumOrder::AlphabeticalByArtist,
+                "random" => AlbumOrder::Random,
+                other => {
+                    // frequent/highest/starred/byYear/byGenre need listens, ratings and genres (M2+).
+                    return Err(SubsonicError::new(
+                        ErrorCode::Generic,
+                        format!(
+                            "album list type `{other}` is not supported yet; use newest, random or alphabeticalByName"
+                        ),
+                    ));
+                }
+            };
+            let albums = store
+                .albums(order, p.number("offset", 0, u32::MAX), p.number("size", 10, 500))
+                .await
+                .map_err(|e| internal(&e))?;
+            ok(f, Some("albumList2"), Some(serde_json::json!({ "album": to_value(&payload::albums(&albums))? })))
+        }
+        Method::Search3 => search3(store, p, f).await?,
+        Method::Stream | Method::Download => {
+            // M1 streams the original file (no transcoding yet; `maxBitRate`/`format` are ignored).
+            let Some(SubsonicId::Track(id)) = SubsonicId::parse(p.require("id")?) else {
+                return Err(SubsonicError::not_found("song"));
+            };
+            let file =
+                store.best_file(id).await.map_err(|e| internal(&e))?.ok_or_else(|| SubsonicError::not_found("file"))?;
+            serve(&app.root, &file.path, req).await
+        }
+        Method::GetCoverArt => cover(app, p, req).await?,
+    })
+}
+
+async fn search3(s: &Store, p: &Params, f: Format) -> Result<Response, SubsonicError> {
+    // Symfonium and others sync the whole library with an empty query; that is supported.
+    let q = p.get("query").unwrap_or("").trim().trim_matches('"').to_lowercase();
+    let artist_count = p.number("artistCount", 20, 5000) as usize;
+    let album_count = p.number("albumCount", 20, 5000) as usize;
+    let artist_offset = p.number("artistOffset", 0, u32::MAX) as usize;
+    let album_offset = p.number("albumOffset", 0, u32::MAX) as usize;
+    // Artists and albums are filtered in memory: hundreds to low thousands of rows today. FTS5
+    // (later in M1) replaces this before the 100k-track perf budget is checked.
+    let artists: Vec<_> = s
+        .artists()
+        .await
+        .map_err(|e| internal(&e))?
+        .into_iter()
+        .filter(|a| q.is_empty() || a.name.to_lowercase().contains(&q))
+        .skip(artist_offset)
+        .take(artist_count)
+        .collect();
+    let albums: Vec<_> = s
+        .albums(AlbumOrder::AlphabeticalByName, 0, u32::MAX)
+        .await
+        .map_err(|e| internal(&e))?
+        .into_iter()
+        .filter(|a| q.is_empty() || a.name.to_lowercase().contains(&q) || a.artist.to_lowercase().contains(&q))
+        .skip(album_offset)
+        .take(album_count)
+        .collect();
+    let songs = s
+        .search_tracks(&q, p.number("songCount", 20, 5000), p.number("songOffset", 0, u32::MAX))
+        .await
+        .map_err(|e| internal(&e))?;
+    Ok(ok(f, Some("searchResult3"), Some(to_value(&payload::search_result(&artists, &albums, &songs))?)))
+}
+
+/// Serve a library file with Range support. Only paths from the index reach here, joined to the
+/// root by `LibRoot::join`, so a request can't name a file outside the library.
+async fn serve(root: &LibRoot, path: &LibPath, req: Request) -> Response {
+    match ServeFile::new(root.join(path)).oneshot(req).await {
+        Ok(r) => r.into_response(),
+        Err(never) => match never {},
+    }
+}
+
+/// Cover art: the album's folder image (`cover.*`, `folder.*`, `front.*`). Thumbnails (sizes,
+/// AVIF/WebP, embedded art) come with the art pipeline; `size` is ignored for now.
+async fn cover(app: &SubsonicState, p: &Params, req: Request) -> Result<Response, SubsonicError> {
+    let album = match SubsonicId::parse(p.require("id")?) {
+        Some(SubsonicId::Album(id)) => id,
+        Some(SubsonicId::Track(t)) => {
+            app.store
+                .track(t)
+                .await
+                .map_err(|e| internal(&e))?
+                .ok_or_else(|| SubsonicError::not_found("cover art"))?
+                .album_id
+        }
+        _ => return Err(SubsonicError::not_found("cover art")),
+    };
+    let file = app.store.release_folder_file(album).await.map_err(|e| internal(&e))?;
+    let Some(folder) = file.as_ref().and_then(|f| f.as_path().parent()) else {
+        return Err(SubsonicError::not_found("cover art"));
+    };
+    for stem in ["cover", "folder", "front"] {
+        for ext in ["jpg", "jpeg", "png", "webp"] {
+            let Ok(rel) = LibPath::existing(folder.join(format!("{stem}.{ext}"))) else { continue };
+            if app.root.join(&rel).is_file() {
+                let mut resp = serve(&app.root, &rel, req).await;
+                // Art never changes under the same album id until a rescan; let clients cache it.
+                resp.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=86400"));
+                return Ok(resp);
+            }
+        }
+    }
+    Err(SubsonicError::not_found("cover art"))
+}

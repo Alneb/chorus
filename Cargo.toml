@@ -18,7 +18,7 @@ license = "AGPL-3.0-or-later"
 chorus-domain = { path = "crates/chorus-domain" }
 chorus-store = { path = "crates/chorus-store" }
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros", "json"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "fs", "time"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "fs", "time", "net", "signal"] }
 serde_json = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
@@ -27,6 +27,12 @@ walkdir = "2"
 chorus-services = { path = "crates/chorus-services" }
 clap = { version = "4", features = ["derive", "env"] }
 anyhow = "1"
+axum = "0.8"
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.7", features = ["fs", "trace"] }
+md-5 = "0.11"
+hex = "0.4"
+chorus-subsonic = { path = "crates/chorus-subsonic" }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 uuid = { version = "1", features = ["serde"] }

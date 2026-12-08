@@ -1,15 +1,23 @@
 //! The chorus server binary (`chorusd`). Wires store, services, jobs, auth and adapters.
 //!
-//! M1 in progress: `chorusd scan` indexes a library into a database (read-only on the library).
-//! `chorusd serve` arrives with the native API.
+//! M1 in progress:
+//! * `chorusd scan` indexes a library into a database (read-only on the library);
+//! * `chorusd serve` answers OpenSubsonic on `/rest` (temporary single-user login read from
+//!   files; chorus's own auth replaces it later in M1), optionally scanning first.
 
 use std::path::PathBuf;
 
+use std::sync::Arc;
+
 use anyhow::Context;
 use chorus_domain::path::LibRoot;
+use chorus_domain::secret::Secret;
 use chorus_services::scanner::Scanner;
 use chorus_store::{Store, StoreOptions};
+use chorus_subsonic::SubsonicState;
+use chorus_subsonic::auth::Credentials;
 use clap::{Parser, Subcommand};
+use tower_http::trace::TraceLayer;
 use tracing_subscriber::EnvFilter;
 
 #[derive(Debug, Parser)]
@@ -32,6 +40,27 @@ enum Cmd {
     },
     /// Print library totals.
     Stats,
+    /// Serve OpenSubsonic (`/rest`) for third-party players. Read-only on the library.
+    Serve {
+        /// The library root (absolute).
+        #[arg(long, env = "CHORUS_LIBRARY")]
+        root: PathBuf,
+        /// Address to listen on. Keep it on loopback/LAN until real auth lands.
+        #[arg(long, env = "CHORUS_LISTEN", default_value = "127.0.0.1:4533")]
+        listen: std::net::SocketAddr,
+        /// Subsonic username (temporary M1 login).
+        #[arg(long, env = "CHORUS_SUBSONIC_USER", default_value = "owner")]
+        user: String,
+        /// File holding the Subsonic password (one line). Secrets never go on the command line.
+        #[arg(long, env = "CHORUS_SUBSONIC_PASSWORD_FILE")]
+        password_file: PathBuf,
+        /// Optional file holding an OpenSubsonic API key.
+        #[arg(long, env = "CHORUS_SUBSONIC_API_KEY_FILE")]
+        api_key_file: Option<PathBuf>,
+        /// Scan the library before serving.
+        #[arg(long)]
+        scan: bool,
+    },
 }
 
 #[tokio::main]
@@ -50,9 +79,50 @@ async fn main() -> anyhow::Result<()> {
             print_stats(&store).await?;
         }
         Cmd::Stats => print_stats(&store).await?,
+        Cmd::Serve { root, listen, user, password_file, api_key_file, scan } => {
+            let root = LibRoot::new(root).context("the library root must be an absolute path")?;
+            if scan {
+                Scanner::new(store.clone(), root.clone()).scan().await?;
+            }
+            let credentials = Credentials {
+                user,
+                password: Secret::new(read_secret(&password_file)?),
+                api_key: api_key_file.as_deref().map(read_secret).transpose()?.map(Secret::new),
+            };
+            let state = Arc::new(SubsonicState { store: store.clone(), root, credentials });
+            let app = chorus_subsonic::router(state).layer(TraceLayer::new_for_http());
+            let listener = tokio::net::TcpListener::bind(listen).await.with_context(|| format!("binding {listen}"))?;
+            tracing::info!(%listen, "serving OpenSubsonic on /rest");
+            axum::serve(listener, app).with_graceful_shutdown(shutdown()).await?;
+        }
     }
     store.close().await;
     Ok(())
+}
+
+/// Read a secret from a file: the first line, trimmed. The value is never logged.
+fn read_secret(path: &std::path::Path) -> anyhow::Result<String> {
+    let s = std::fs::read_to_string(path).with_context(|| format!("reading the secret file {}", path.display()))?;
+    let line = s.lines().next().unwrap_or("").trim().to_owned();
+    anyhow::ensure!(!line.is_empty(), "the secret file {} is empty", path.display());
+    Ok(line)
+}
+
+/// Stop on Ctrl-C (or SIGTERM from systemd/podman).
+async fn shutdown() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    #[cfg(unix)]
+    let term = async {
+        if let Ok(mut s) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            s.recv().await;
+        }
+    };
+    #[cfg(not(unix))]
+    let term = std::future::pending::<()>();
+    tokio::select! { () = ctrl_c => {}, () = term => {} }
+    tracing::info!("shutting down");
 }
 
 async fn print_stats(store: &Store) -> anyhow::Result<()> {
