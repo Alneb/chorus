@@ -12,11 +12,14 @@
 //! **Login routes** (`/auth/*`): `GET /auth/oidc/login` → the IdP → `GET /auth/oidc/callback`
 //! → a session cookie → redirect to `/`. `POST /auth/logout` deletes the session.
 
+pub mod gate;
+
 use std::marker::PhantomData;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 
 use axum::Router;
-use axum::extract::{FromRequestParts, Query, State};
+use axum::extract::{ConnectInfo, FromRequestParts, Query, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Redirect, Response};
@@ -28,6 +31,8 @@ use chorus_store::{DeviceRow, Store, UserRow};
 use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 
+use crate::gate::Gate;
+
 /// The session cookie's name. `__Host-` (when secure) pins it to this host, path `/`, HTTPS only.
 const COOKIE_SECURE: &str = "__Host-chorus_session";
 const COOKIE_PLAIN: &str = "chorus_session";
@@ -36,6 +41,8 @@ const COOKIE_PLAIN: &str = "chorus_session";
 #[derive(Debug)]
 pub struct ApiState {
     pub store: Store,
+    /// The reverse-proxy gate (see [`gate`]).
+    pub gate: Gate,
     /// `None` when no IdP is configured (OIDC routes then answer 404 with a reason).
     pub oidc: Option<Oidc>,
     /// Secure cookies (`__Host-`, `Secure`). Off only for plain-HTTP development on loopback.
@@ -64,19 +71,23 @@ pub enum Principal {
     Session(UserRow),
     /// A registered device with its own scopes.
     Device(DeviceRow),
+    /// A user the trusted reverse proxy (Authelia) authenticated: first-party scopes, like a session.
+    Proxy(UserRow),
 }
 
 impl Principal {
     pub fn user(&self) -> &UserRow {
         match self {
-            Self::Session(u) => u,
+            Self::Session(u) | Self::Proxy(u) => u,
             Self::Device(d) => &d.user,
         }
     }
 
     pub fn allows(&self, scope: Scope) -> bool {
         match self {
-            Self::Session(u) => presets::FIRST_PARTY.contains(&scope) || (scope == Scope::Admin && u.is_admin),
+            Self::Session(u) | Self::Proxy(u) => {
+                presets::FIRST_PARTY.contains(&scope) || (scope == Scope::Admin && u.is_admin)
+            }
             Self::Device(d) => d.allows(scope),
         }
     }
@@ -129,7 +140,9 @@ fn cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
         .map(|(_, v)| v)
 }
 
-async fn principal(state: &ApiState, headers: &HeaderMap) -> Result<Principal, ApiError> {
+/// Identify the caller: a bearer device key, then a session cookie, then (gate on) the trusted
+/// proxy's `Remote-User`. Explicit credentials win over the proxy's assertion.
+async fn principal(state: &ApiState, headers: &HeaderMap, peer: Option<IpAddr>) -> Result<Principal, ApiError> {
     let internal = |e: &dyn std::fmt::Display| {
         warn!(error = %e, "authentication lookup failed");
         ApiError::Internal
@@ -140,7 +153,7 @@ async fn principal(state: &ApiState, headers: &HeaderMap) -> Result<Principal, A
         let device = state.store.device_by_key_hash(&hash_api_key(bearer.trim())).await.map_err(|e| internal(&e))?;
         return device.map(Principal::Device).ok_or(ApiError::Unauthenticated);
     }
-    let Some(token) = cookie(headers, state.cookie_name()) else { return Err(ApiError::Unauthenticated) };
+    let Some(token) = cookie(headers, state.cookie_name()) else { return proxy_principal(state, headers, peer).await };
     let hash = hash_api_key(token);
     let now = now_ms();
     let session = state.store.session(&hash, now).await.map_err(|e| internal(&e))?.ok_or(ApiError::Unauthenticated)?;
@@ -153,11 +166,30 @@ async fn principal(state: &ApiState, headers: &HeaderMap) -> Result<Principal, A
     Ok(Principal::Session(session.user))
 }
 
+/// The gate's identity, mapped to an existing user (the proxy can't create accounts). Admin
+/// follows `Remote-Groups` when an admin group is configured.
+async fn proxy_principal(state: &ApiState, headers: &HeaderMap, peer: Option<IpAddr>) -> Result<Principal, ApiError> {
+    let Some(id) = state.gate.identity(peer, headers) else { return Err(ApiError::Unauthenticated) };
+    let user = state.store.user_by_name(&id.user).await.map_err(|e| {
+        warn!(error = %e, "proxy user lookup failed");
+        ApiError::Internal
+    })?;
+    let Some(mut user) = user else {
+        warn!(user = %id.user, "the proxy authenticated a user chorus doesn't know; create it with `chorusd user add`");
+        return Err(ApiError::Unauthenticated);
+    };
+    if let Some(g) = state.gate.admin_group() {
+        user.is_admin = id.groups.iter().any(|x| x == g);
+    }
+    Ok(Principal::Proxy(user))
+}
+
 impl<S: RequiredScope> FromRequestParts<Arc<ApiState>> for Authed<S> {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, state: &Arc<ApiState>) -> Result<Self, Self::Rejection> {
-        let p = principal(state, &parts.headers).await?;
+        let peer = parts.extensions.get::<ConnectInfo<SocketAddr>>().map(|c| c.0.ip());
+        let p = principal(state, &parts.headers, peer).await?;
         if !p.allows(S::SCOPE) {
             return Err(ApiError::Forbidden(S::SCOPE));
         }
@@ -169,7 +201,7 @@ impl<S: RequiredScope> FromRequestParts<Arc<ApiState>> for Authed<S> {
 struct Me {
     user: String,
     admin: bool,
-    /// `session` or `device`.
+    /// `session`, `device` or `proxy`.
     via: &'static str,
     device: Option<String>,
 }
@@ -183,9 +215,10 @@ async fn me(auth: Authed<chorus_domain::scope::LibraryScope>) -> axum::Json<Me> 
         via: match p {
             Principal::Session(_) => "session",
             Principal::Device(_) => "device",
+            Principal::Proxy(_) => "proxy",
         },
         device: match p {
-            Principal::Session(_) => None,
+            Principal::Session(_) | Principal::Proxy(_) => None,
             Principal::Device(d) => Some(d.name.clone()),
         },
     })

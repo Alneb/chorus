@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
+use chorus_api::gate::Gate;
 use chorus_api::{ApiState, router};
 use chorus_auth::{hash_api_key, new_api_key};
 use chorus_domain::device::DeviceKind;
@@ -34,7 +35,7 @@ async fn bearer_keys_sessions_scopes_and_logout() {
     tx.add_api_key(pano, &h).await.unwrap();
     tx.create_session(&hash_api_key("cookie-token"), owner, "oidc", i64::MAX).await.unwrap();
     tx.commit().await.unwrap();
-    let app = router(Arc::new(ApiState { store, oidc: None, secure_cookies: false }));
+    let app = router(Arc::new(ApiState { store, gate: Gate::None, oidc: None, secure_cookies: false }));
 
     let me = |auth: Option<String>, cookie: Option<&str>| {
         let mut r = Request::get("/api/me");
@@ -73,4 +74,34 @@ async fn bearer_keys_sessions_scopes_and_logout() {
 
     let (st, body) = call(&app, Request::get("/auth/oidc/login").body(Body::empty()).unwrap()).await;
     assert_eq!(st, StatusCode::NOT_FOUND, "{body}");
+}
+
+#[tokio::test]
+async fn the_authelia_gate_trusts_only_its_proxy() {
+    use axum::extract::ConnectInfo;
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(&dir.path().join("db"), &StoreOptions::default()).await.unwrap();
+    let mut tx = store.write().await.unwrap();
+    tx.create_user("owner", false).await.unwrap();
+    tx.commit().await.unwrap();
+    let proxy: std::net::SocketAddr = "10.0.0.2:51000".parse().unwrap();
+    let gate = Gate::Authelia { trusted_proxies: vec![proxy.ip()], admin_group: Some("admins".into()) };
+    let app = router(Arc::new(ApiState { store, gate, oidc: None, secure_cookies: true }));
+
+    let req = |peer: std::net::SocketAddr, user: &str| {
+        let mut r = Request::get("/api/me")
+            .header("remote-user", user)
+            .header("remote-groups", "music,admins")
+            .body(Body::empty())
+            .unwrap();
+        r.extensions_mut().insert(ConnectInfo(peer));
+        r
+    };
+    let (st, body) = call(&app, req(proxy, "owner")).await;
+    assert_eq!(st, StatusCode::OK, "{body}");
+    assert!(body.contains(r#""via":"proxy""#) && body.contains(r#""admin":true"#), "{body}");
+    let (st, _) = call(&app, req("192.168.1.50:4000".parse().unwrap(), "owner")).await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED, "a direct client forging Remote-User");
+    let (st, _) = call(&app, req(proxy, "stranger")).await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED, "the proxy can't create accounts");
 }

@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use anyhow::Context;
 use chorus_api::ApiState;
+use chorus_api::gate::{Gate, GateMode};
 use chorus_auth::oidc::{Oidc, OidcPolicy};
 use chorus_auth::{Authenticator, ServerKey, app_password, new_api_key};
 use chorus_domain::device::DeviceKind;
@@ -50,32 +51,9 @@ enum Cmd {
     },
     /// Print library totals.
     Stats,
-    /// Serve OpenSubsonic (`/rest`) for third-party players. Read-only on the library.
-    Serve {
-        /// The library root (absolute).
-        #[arg(long, env = "CHORUS_LIBRARY")]
-        root: PathBuf,
-        /// Address to listen on.
-        #[arg(long, env = "CHORUS_LISTEN", default_value = "127.0.0.1:4533")]
-        listen: std::net::SocketAddr,
-        /// Scan the library before serving.
-        #[arg(long)]
-        scan: bool,
-        /// Where stream transcodes are cached (default: `transcode-cache/` next to the database).
-        #[arg(long, env = "CHORUS_TRANSCODE_CACHE")]
-        transcode_cache: Option<PathBuf>,
-        /// Transcode cache budget in MiB (least recently used entries are evicted).
-        #[arg(long, env = "CHORUS_TRANSCODE_CACHE_MIB", default_value_t = 2048)]
-        transcode_cache_mib: u64,
-        /// The ffmpeg binary.
-        #[arg(long, env = "CHORUS_FFMPEG", default_value = "ffmpeg")]
-        ffmpeg: PathBuf,
-        #[command(flatten)]
-        oidc: OidcArgs,
-        /// Plain-HTTP development only: session cookies without `Secure`/`__Host-`.
-        #[arg(long)]
-        insecure_cookies: bool,
-    },
+    /// Serve OpenSubsonic (`/rest`), the native API (`/api`) and logins (`/auth`). Read-only on
+    /// the library.
+    Serve(Box<ServeArgs>),
     /// Manage users.
     User {
         #[command(subcommand)]
@@ -86,6 +64,42 @@ enum Cmd {
         #[command(subcommand)]
         cmd: DeviceCmd,
     },
+}
+
+#[derive(Debug, clap::Args)]
+struct ServeArgs {
+    /// The library root (absolute).
+    #[arg(long, env = "CHORUS_LIBRARY")]
+    root: PathBuf,
+    /// Address to listen on.
+    #[arg(long, env = "CHORUS_LISTEN", default_value = "127.0.0.1:4533")]
+    listen: std::net::SocketAddr,
+    /// Scan the library before serving.
+    #[arg(long)]
+    scan: bool,
+    /// Where stream transcodes are cached (default: `transcode-cache/` next to the database).
+    #[arg(long, env = "CHORUS_TRANSCODE_CACHE")]
+    transcode_cache: Option<PathBuf>,
+    /// Transcode cache budget in MiB (least recently used entries are evicted).
+    #[arg(long, env = "CHORUS_TRANSCODE_CACHE_MIB", default_value_t = 2048)]
+    transcode_cache_mib: u64,
+    /// The ffmpeg binary.
+    #[arg(long, env = "CHORUS_FFMPEG", default_value = "ffmpeg")]
+    ffmpeg: PathBuf,
+    #[command(flatten)]
+    oidc: OidcArgs,
+    /// Plain-HTTP development only: session cookies without `Secure`/`__Host-`.
+    #[arg(long)]
+    insecure_cookies: bool,
+    /// Reverse-proxy gate: none | authelia | authelia-strict (docs/design/AUTH.md §Gate).
+    #[arg(long, env = "CHORUS_GATE", default_value = "none")]
+    gate: String,
+    /// Address of the proxy allowed to send `Remote-User` (repeatable). Required with a gate.
+    #[arg(long = "trusted-proxy", env = "CHORUS_TRUSTED_PROXIES", value_delimiter = ',')]
+    trusted_proxies: Vec<std::net::IpAddr>,
+    /// With a gate: members of this `Remote-Groups` group are admins.
+    #[arg(long, env = "CHORUS_GATE_ADMIN_GROUP")]
+    gate_admin_group: Option<String>,
 }
 
 /// OpenID Connect login (all optional; without an issuer, OIDC routes answer 404).
@@ -117,6 +131,75 @@ impl OidcArgs {
         let redirect = format!("{}/auth/oidc/callback", self.public_url.trim_end_matches('/'));
         let policy = OidcPolicy { allowed_group: self.oidc_allowed_group, admin_group: self.oidc_admin_group };
         Ok(Some(Oidc::discover(&issuer, &self.oidc_client_id, secret, &redirect, policy).await?))
+    }
+}
+
+/// `chorusd serve`: wire the store, auth, transcoder and adapters, then listen until stopped.
+async fn serve(
+    store: &Store,
+    db: &std::path::Path,
+    server_key: Option<&std::path::Path>,
+    args: ServeArgs,
+) -> anyhow::Result<()> {
+    let ServeArgs {
+        root,
+        listen,
+        scan,
+        transcode_cache,
+        transcode_cache_mib,
+        ffmpeg,
+        oidc,
+        insecure_cookies,
+        gate,
+        trusted_proxies,
+        gate_admin_group,
+    } = args;
+    let root = LibRoot::new(root).context("the library root must be an absolute path")?;
+    if scan {
+        Scanner::new(store.clone(), root.clone()).scan().await?;
+    }
+    let key = ServerKey::load_or_create(&key_path(db, server_key))?;
+    let auth = Authenticator { store: store.clone(), key };
+    let cache = transcode_cache
+        .unwrap_or_else(|| db.parent().unwrap_or_else(|| std::path::Path::new(".")).join("transcode-cache"));
+    let transcoder = Transcoder::new(ffmpeg, &cache, transcode_cache_mib * 1024 * 1024)
+        .with_context(|| format!("preparing the transcode cache {}", cache.display()))?;
+    let state = Arc::new(SubsonicState { store: store.clone(), root, auth, transcoder });
+    let gate = build_gate(&gate, trusted_proxies, gate_admin_group)?;
+    let api = Arc::new(ApiState {
+        store: store.clone(),
+        gate,
+        oidc: oidc.discover().await?,
+        secure_cookies: !insecure_cookies,
+    });
+    // The span records the method and *path* only: Subsonic puts credentials in the query
+    // string (p=, t=, s=, apiKey=), so the URI must never reach a log, at any level.
+    let trace = TraceLayer::new_for_http().make_span_with(|req: &axum::http::Request<axum::body::Body>| {
+        tracing::info_span!("http", method = %req.method(), path = %req.uri().path())
+    });
+    let app = chorus_subsonic::router(state).merge(chorus_api::router(api)).layer(trace);
+    let listener = tokio::net::TcpListener::bind(listen).await.with_context(|| format!("binding {listen}"))?;
+    tracing::info!(%listen, "serving OpenSubsonic on /rest, the native API on /api and logins on /auth");
+    // Connect info gives handlers the TCP peer (the gate trusts only its proxy's address).
+    let svc = app.into_make_service_with_connect_info::<std::net::SocketAddr>();
+    axum::serve(listener, svc).with_graceful_shutdown(shutdown()).await?;
+    Ok(())
+}
+
+/// Validate the gate options: a gate without a trusted proxy would trust nobody (or, worse, be
+/// "fixed" later by trusting everybody), so it is refused at start-up.
+fn build_gate(mode: &str, trusted: Vec<std::net::IpAddr>, admin_group: Option<String>) -> anyhow::Result<Gate> {
+    let mode = GateMode::parse(mode).context("--gate must be none, authelia or authelia-strict")?;
+    match mode {
+        GateMode::None => {
+            anyhow::ensure!(trusted.is_empty(), "--trusted-proxy only makes sense with --gate authelia");
+            Ok(Gate::None)
+        }
+        GateMode::Authelia | GateMode::AutheliaStrict => {
+            anyhow::ensure!(!trusted.is_empty(), "--gate {mode} needs --trusted-proxy <the proxy's address>");
+            tracing::info!(%mode, proxies = ?trusted, "reverse-proxy gate on");
+            Ok(Gate::Authelia { trusted_proxies: trusted, admin_group })
+        }
     }
 }
 
@@ -177,34 +260,7 @@ async fn main() -> anyhow::Result<()> {
         Cmd::Stats => print_stats(&store).await?,
         Cmd::User { cmd } => user_cmd(&store, cmd).await?,
         Cmd::Device { cmd } => device_cmd(&store, &key_path(&cli.db, cli.server_key.as_deref()), cmd).await?,
-        Cmd::Serve { root, listen, scan, transcode_cache, transcode_cache_mib, ffmpeg, oidc, insecure_cookies } => {
-            let root = LibRoot::new(root).context("the library root must be an absolute path")?;
-            if scan {
-                Scanner::new(store.clone(), root.clone()).scan().await?;
-            }
-            let key = ServerKey::load_or_create(&key_path(&cli.db, cli.server_key.as_deref()))?;
-            let auth = Authenticator { store: store.clone(), key };
-            let cache = transcode_cache.unwrap_or_else(|| {
-                cli.db.parent().unwrap_or_else(|| std::path::Path::new(".")).join("transcode-cache")
-            });
-            let transcoder = Transcoder::new(ffmpeg, &cache, transcode_cache_mib * 1024 * 1024)
-                .with_context(|| format!("preparing the transcode cache {}", cache.display()))?;
-            let state = Arc::new(SubsonicState { store: store.clone(), root, auth, transcoder });
-            let api = Arc::new(ApiState {
-                store: store.clone(),
-                oidc: oidc.discover().await?,
-                secure_cookies: !insecure_cookies,
-            });
-            // The span records the method and *path* only: Subsonic puts credentials in the query
-            // string (p=, t=, s=, apiKey=), so the URI must never reach a log, at any level.
-            let trace = TraceLayer::new_for_http().make_span_with(|req: &axum::http::Request<axum::body::Body>| {
-                tracing::info_span!("http", method = %req.method(), path = %req.uri().path())
-            });
-            let app = chorus_subsonic::router(state).merge(chorus_api::router(api)).layer(trace);
-            let listener = tokio::net::TcpListener::bind(listen).await.with_context(|| format!("binding {listen}"))?;
-            tracing::info!(%listen, "serving OpenSubsonic on /rest, the native API on /api and logins on /auth");
-            axum::serve(listener, app).with_graceful_shutdown(shutdown()).await?;
-        }
+        Cmd::Serve(args) => serve(&store, &cli.db, cli.server_key.as_deref(), *args).await?,
     }
     store.close().await;
     Ok(())

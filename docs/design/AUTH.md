@@ -89,9 +89,26 @@ chorusd --db chorus.db device revoke 3
   **PASS** (2026-12-08). Not in `gate.sh` (it needs podman and an image pull); run it after touching OIDC code.
   - Lesson: a bcrypt "example hash" recalled from memory did not match its password. The script now embeds one generated and checked with `bcrypt.checkpw`.
 
+## Gate modes (part 3, same session)
+- `chorusd serve --gate none|authelia|authelia-strict --trusted-proxy <ip>[,<ip>…] [--gate-admin-group <g>]`.
+  A gate without `--trusted-proxy` **refuses to start**: it would trust nobody, and the tempting "fix" would be to trust everybody.
+- **`Remote-User` is believed only when all of these hold:**
+  - the TCP peer is a trusted proxy (axum connect info);
+  - the request is not `Sec-Fetch-Site: cross-site` (the Navidrome 0.65 lesson);
+  - the user already exists (the proxy can't create accounts: `chorusd user add` first).
+- **Order of trust:** a bearer device key, then a session cookie, then the proxy identity. Explicit credentials win.
+- **Admin rights:** `Remote-Groups` with `--gate-admin-group` sets admin per request.
+- **`authelia-strict`** is identical on chorus's side; the extra bearer requirement for first-party apps is enforced by the proxy.
+- **Tests:**
+  - unit (`gate.rs`): trusted vs untrusted peer, unknown peer, cross-site, blank user, gate off;
+  - integration (`tests/auth.rs`): the proxy's user → 200 "via proxy" + admin from groups; a direct client forging `Remote-User` → 401; an unknown user → 401.
+- **Live:**
+  - `--trusted-proxy 127.0.0.1` → `{"user":"owner","admin":true,"via":"proxy"}`; cross-site → 401;
+  - `--trusted-proxy 10.9.9.9` → 401, plus a warning "ignored a Remote-User header from an untrusted peer".
+- `chorusd serve`'s options moved into a `ServeArgs` struct with its own `serve()` function (main stays a dispatcher).
+
 ## Next (rest of M1 auth)
 - Short-lived access tokens + rotating refresh tokens for chorus apps (or keep device API keys + signed URLs if that proves enough); the OAuth device-code flow for the TUI.
-- Gate modes (`none | authelia | authelia-strict`), trusting `Remote-User` only from the proxy.
 - Registering chorus as a client in Authelia on homeserver: the deploy session, with your yes.
 - `last_seen_at` for devices (rate-limited like sessions).
 
