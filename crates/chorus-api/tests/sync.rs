@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
-use chorus_api::gate::Gate;
+use chorus_api::mode::Deployment;
 use chorus_api::{ApiState, router};
 use chorus_auth::{ServerKey, new_api_key};
 use chorus_domain::device::DeviceKind;
@@ -32,8 +32,7 @@ fn state(store: Store, dir: &std::path::Path) -> ApiState {
         root: LibRoot::new(dir.join("lib")).unwrap(),
         transcoder: Transcoder::new("ffmpeg", dir.join("cache"), 1 << 20).unwrap(),
         key: ServerKey::load_or_create(&dir.join("server.key")).unwrap(),
-        gate: Gate::None,
-        oidc: None,
+        deployment: Deployment::Local,
         connect: chorus_services::connect::Hub::new(),
         secure_cookies: false,
     }

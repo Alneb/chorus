@@ -10,6 +10,29 @@
     "version": "0.0.1"
   },
   "paths": {
+    "/api/auth/methods": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "The deployment mode and its login methods. Public: a client asks this before it has any\ncredential. Device API keys, Subsonic app passwords and signed URLs work in every mode.",
+        "operationId": "methods",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthMethods"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
     "/api/events": {
       "get": {
         "tags": [
@@ -685,7 +708,14 @@
             "description": "to the identity provider"
           },
           "404": {
-            "description": "no IdP configured"
+            "description": "not an OIDC mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1018,6 +1048,40 @@
             "$ref": "#/components/schemas/ArtistDto"
           }
         }
+      },
+      "AuthMethods": {
+        "type": "object",
+        "description": "What this server offers for signing in, so a client can pick without guessing.",
+        "required": [
+          "mode",
+          "methods",
+          "redirect_to_idp"
+        ],
+        "properties": {
+          "methods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LoginMethod"
+            },
+            "description": "The human logins, in order of preference."
+          },
+          "mode": {
+            "$ref": "#/components/schemas/AuthMode"
+          },
+          "redirect_to_idp": {
+            "type": "boolean",
+            "description": "A browser without a session should go straight to `GET /auth/oidc/login` (no chorus login\npage in this mode)."
+          }
+        }
+      },
+      "AuthMode": {
+        "type": "string",
+        "enum": [
+          "local",
+          "oidc",
+          "oidc-gated",
+          "proxy-header"
+        ]
       },
       "Change": {
         "oneOf": [
@@ -1660,6 +1724,14 @@
         "type": "integer",
         "format": "int64",
         "description": "A Listen id (chorus's own; not interchangeable with other kinds)."
+      },
+      "LoginMethod": {
+        "type": "string",
+        "enum": [
+          "password",
+          "oidc",
+          "proxy"
+        ]
       },
       "Me": {
         "type": "object",

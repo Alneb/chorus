@@ -1,41 +1,19 @@
 //! The `Authed<S>` extractor over real HTTP: bearer device keys, session cookies, scopes, logout.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+mod common;
+
 use std::sync::Arc;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
-use chorus_api::gate::Gate;
-use chorus_api::{ApiState, router};
-use chorus_auth::{ServerKey, hash_api_key, new_api_key};
+use chorus_api::mode::{Deployment, ProxyTrust};
+use chorus_api::router;
+use chorus_auth::{hash_api_key, new_api_key};
 use chorus_domain::device::DeviceKind;
-use chorus_domain::path::LibRoot;
-use chorus_services::transcode::Transcoder;
 use chorus_store::{Store, StoreOptions};
-use http_body_util::BodyExt;
+use common::{call, state};
 use tower::ServiceExt;
-
-/// An `ApiState` over `store` with a temp library root, transcoder and server key.
-fn state(store: Store, dir: &std::path::Path, gate: Gate, secure_cookies: bool) -> ApiState {
-    std::fs::create_dir_all(dir.join("lib")).unwrap();
-    ApiState {
-        search: chorus_services::search::Search::empty(store.clone()),
-        store,
-        root: LibRoot::new(dir.join("lib")).unwrap(),
-        transcoder: Transcoder::new("ffmpeg", dir.join("cache"), 1 << 20).unwrap(),
-        key: ServerKey::load_or_create(&dir.join("server.key")).unwrap(),
-        gate,
-        oidc: None,
-        connect: chorus_services::connect::Hub::new(),
-        secure_cookies,
-    }
-}
-
-async fn call(app: &axum::Router, req: Request<Body>) -> (StatusCode, String) {
-    let resp = app.clone().oneshot(req).await.unwrap();
-    let status = resp.status();
-    (status, String::from_utf8(resp.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap())
-}
 
 #[tokio::test]
 async fn bearer_keys_sessions_scopes_and_logout() {
@@ -53,7 +31,7 @@ async fn bearer_keys_sessions_scopes_and_logout() {
     tx.add_api_key(pano, &h).await.unwrap();
     tx.create_session(&hash_api_key("cookie-token"), owner, "oidc", i64::MAX).await.unwrap();
     tx.commit().await.unwrap();
-    let app = router(Arc::new(state(store, dir.path(), Gate::None, false)));
+    let app = router(Arc::new(state(store, dir.path(), Deployment::Local, false)));
 
     let me = |auth: Option<String>, cookie: Option<&str>| {
         let mut r = Request::get("/api/me");
@@ -105,7 +83,7 @@ async fn a_bearer_request_marks_the_device_seen_at_most_once_a_minute() {
     let (key, h) = new_api_key().unwrap();
     tx.add_api_key(tui, &h).await.unwrap();
     tx.commit().await.unwrap();
-    let app = router(Arc::new(state(store.clone(), dir.path(), Gate::None, false)));
+    let app = router(Arc::new(state(store.clone(), dir.path(), Deployment::Local, false)));
     let me = || {
         Request::get("/api/me").header(header::AUTHORIZATION, format!("Bearer {}", key.expose())).body(Body::empty())
     };
@@ -121,7 +99,7 @@ async fn a_bearer_request_marks_the_device_seen_at_most_once_a_minute() {
 }
 
 #[tokio::test]
-async fn the_authelia_gate_trusts_only_its_proxy() {
+async fn proxy_header_mode_trusts_only_its_proxy() {
     use axum::extract::ConnectInfo;
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(&dir.path().join("db"), &StoreOptions::default()).await.unwrap();
@@ -129,8 +107,8 @@ async fn the_authelia_gate_trusts_only_its_proxy() {
     tx.create_user("owner", false).await.unwrap();
     tx.commit().await.unwrap();
     let proxy: std::net::SocketAddr = "10.0.0.2:51000".parse().unwrap();
-    let gate = Gate::Authelia { trusted_proxies: vec![proxy.ip()], admin_group: Some("admins".into()) };
-    let app = router(Arc::new(state(store, dir.path(), gate, true)));
+    let trust = ProxyTrust { trusted_proxies: vec![proxy.ip()], admin_group: Some("admins".into()) };
+    let app = router(Arc::new(state(store, dir.path(), Deployment::ProxyHeader(trust), true)));
 
     let req = |peer: std::net::SocketAddr, user: &str| {
         let mut r = Request::get("/api/me")

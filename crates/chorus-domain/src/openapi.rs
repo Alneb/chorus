@@ -50,7 +50,14 @@ macro_rules! wire_enum_schema {
     )+};
 }
 
-wire_enum_schema!(crate::queue::Repeat, crate::audio::Codec);
+wire_enum_schema!(
+    crate::queue::Repeat,
+    crate::audio::Codec,
+    crate::device::DeviceKind,
+    crate::scope::Scope,
+    crate::login::AuthMode,
+    crate::login::LoginMethod,
+);
 
 #[cfg(test)]
 mod tests {

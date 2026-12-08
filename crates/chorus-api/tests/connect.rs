@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::http::header;
-use chorus_api::gate::Gate;
+use chorus_api::mode::Deployment;
 use chorus_api::{ApiState, router};
 use chorus_auth::{ServerKey, new_api_key};
 use chorus_domain::audio::Codec;
@@ -82,8 +82,7 @@ async fn serve() -> (tempfile::TempDir, SocketAddr, Store, [String; 3]) {
         root: LibRoot::new(dir.path().join("lib")).unwrap(),
         transcoder: Transcoder::new("ffmpeg", dir.path().join("cache"), 1 << 20).unwrap(),
         key: ServerKey::load_or_create(&dir.path().join("server.key")).unwrap(),
-        gate: Gate::None,
-        oidc: None,
+        deployment: Deployment::Local,
         connect: Hub::new(),
         secure_cookies: false,
     };

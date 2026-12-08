@@ -7,11 +7,12 @@
 //! caller identity at all, and the extractor refuses requests whose principal lacks `S::SCOPE`. A
 //! principal is a browser session (cookie) or a device (`Authorization: Bearer chk_…`).
 //!
-//! **Login routes** (`/auth/*`): `GET /auth/oidc/login` → the IdP → `GET /auth/oidc/callback`
-//! → a session cookie → redirect to `/`. `POST /auth/logout` deletes the session.
+//! **Login routes** (`/auth/*`, `/api/auth/*`) are in [`login`]; which ones a server offers
+//! depends on its deployment mode ([`mode`]).
 
-pub mod gate;
 pub mod library;
+pub mod login;
+pub mod mode;
 pub mod openapi;
 pub mod queue;
 pub mod sync;
@@ -21,24 +22,24 @@ use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 
 use axum::Router;
-use axum::extract::{ConnectInfo, FromRequestParts, Query, State};
+use axum::extract::{ConnectInfo, FromRequestParts};
 use axum::http::request::Parts;
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
-use axum::response::{IntoResponse, Redirect, Response};
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use chorus_auth::oidc::{Oidc, resolve_user};
-use chorus_auth::{SESSION_TTL_MS, ServerKey, hash_api_key, new_session_token};
+use chorus_auth::oidc::Oidc;
+use chorus_auth::{SESSION_TTL_MS, ServerKey, hash_api_key};
 use chorus_domain::path::LibRoot;
 use chorus_domain::scope::{RequiredScope, Scope, presets};
 use chorus_services::transcode::Transcoder;
 use chorus_store::{DeviceRow, Store, UserRow};
-use serde::{Deserialize, Serialize};
-use tracing::{info, warn};
-use utoipa::{IntoParams, OpenApi, ToSchema};
+use serde::Serialize;
+use tracing::warn;
+use utoipa::{OpenApi, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use crate::gate::Gate;
+use crate::mode::Deployment;
 
 /// The session cookie's name. `__Host-` (when secure) pins it to this host, path `/`, HTTPS only.
 const COOKIE_SECURE: &str = "__Host-chorus_session";
@@ -55,10 +56,8 @@ pub struct ApiState {
     pub transcoder: Transcoder,
     /// Signs stream and cover URLs.
     pub key: ServerKey,
-    /// The reverse-proxy gate (see [`gate`]).
-    pub gate: Gate,
-    /// `None` when no IdP is configured (OIDC routes then answer 404 with a reason).
-    pub oidc: Option<Oidc>,
+    /// The deployment mode and what it needs (see [`mode`]).
+    pub deployment: Deployment,
     /// Chorus Connect's live state (presence, the active player).
     pub connect: chorus_services::connect::Hub,
     /// Secure cookies (`__Host-`, `Secure`). Off only for plain-HTTP development on loopback.
@@ -69,15 +68,21 @@ impl ApiState {
     const fn cookie_name(&self) -> &'static str {
         if self.secure_cookies { COOKIE_SECURE } else { COOKIE_PLAIN }
     }
+
+    /// The identity provider, in the OIDC modes.
+    pub const fn oidc(&self) -> Option<&Oidc> {
+        self.deployment.oidc()
+    }
 }
 
 /// Every documented route, each registered with its OpenAPI path item in one call (see
 /// [`openapi`]). Add routes here, never with a bare `.route`.
 fn documented() -> OpenApiRouter<Arc<ApiState>> {
     OpenApiRouter::with_openapi(openapi::ApiDoc::openapi())
-        .routes(routes!(oidc_login))
-        .routes(routes!(oidc_callback))
-        .routes(routes!(logout))
+        .routes(routes!(login::methods))
+        .routes(routes!(login::oidc_login))
+        .routes(routes!(login::oidc_callback))
+        .routes(routes!(login::logout))
         .routes(routes!(me))
         .routes(routes!(library::artists))
         .routes(routes!(library::artist))
@@ -199,8 +204,8 @@ fn cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
         .map(|(_, v)| v)
 }
 
-/// Identify the caller: a bearer device key, then a session cookie, then (gate on) the trusted
-/// proxy's `Remote-User`. Explicit credentials win over the proxy's assertion.
+/// Identify the caller: a bearer device key, then a session cookie, then (mode `proxy-header`
+/// only) the trusted proxy's `Remote-User`. Explicit credentials win over the proxy's assertion.
 pub(crate) async fn principal(
     state: &ApiState,
     headers: &HeaderMap,
@@ -231,10 +236,11 @@ pub(crate) async fn principal(
     Ok(Principal::Session(session.user))
 }
 
-/// The gate's identity, mapped to an existing user (the proxy can't create accounts). Admin
-/// follows `Remote-Groups` when an admin group is configured.
+/// The proxy's identity, mapped to an existing user (the proxy can't create accounts). Admin
+/// follows `Remote-Groups` when an admin group is configured. Only mode `proxy-header` has one.
 async fn proxy_principal(state: &ApiState, headers: &HeaderMap, peer: Option<IpAddr>) -> Result<Principal, ApiError> {
-    let Some(id) = state.gate.identity(peer, headers) else { return Err(ApiError::Unauthenticated) };
+    let Some(trust) = state.deployment.proxy() else { return Err(ApiError::Unauthenticated) };
+    let Some(id) = trust.identity(peer, headers) else { return Err(ApiError::Unauthenticated) };
     let user = state.store.user_by_name(&id.user).await.map_err(|e| {
         warn!(error = %e, "proxy user lookup failed");
         ApiError::Internal
@@ -243,7 +249,7 @@ async fn proxy_principal(state: &ApiState, headers: &HeaderMap, peer: Option<IpA
         warn!(user = %id.user, "the proxy authenticated a user chorus doesn't know; create it with `chorusd user add`");
         return Err(ApiError::Unauthenticated);
     };
-    if let Some(g) = state.gate.admin_group() {
+    if let Some(g) = &trust.admin_group {
         user.is_admin = id.groups.iter().any(|x| x == g);
     }
     Ok(Principal::Proxy(user))
@@ -302,104 +308,10 @@ async fn me(auth: Authed<chorus_domain::scope::LibraryScope>) -> axum::Json<Me> 
     })
 }
 
-fn no_oidc() -> Response {
-    (StatusCode::NOT_FOUND, "OIDC login is not configured on this server (chorusd serve --oidc-issuer …)")
-        .into_response()
-}
-
-/// Start a browser login at the identity provider.
-#[utoipa::path(get, path = "/auth/oidc/login", tag = "auth", security(()),
-    responses((status = 303, description = "to the identity provider"), (status = 404, description = "no IdP configured")))]
-async fn oidc_login(State(state): State<Arc<ApiState>>) -> Response {
-    match &state.oidc {
-        Some(o) => Redirect::to(&o.begin()).into_response(),
-        None => no_oidc(),
-    }
-}
-
-#[derive(Debug, Deserialize, IntoParams)]
-#[into_params(parameter_in = Query)]
-struct Callback {
-    code: Option<String>,
-    state: Option<String>,
-    error: Option<String>,
-    error_description: Option<String>,
-}
-
-/// Where the identity provider sends the browser back; sets the session cookie.
-#[utoipa::path(get, path = "/auth/oidc/callback", tag = "auth", security(()), params(Callback),
-    responses((status = 303, description = "logged in: session cookie set, redirect to `/`"),
-        (status = 400, description = "missing code or state"), (status = 401, description = "the IdP refused"),
-        (status = 403, description = "this identity may not use chorus")))]
-async fn oidc_callback(State(state): State<Arc<ApiState>>, Query(cb): Query<Callback>) -> Response {
-    let Some(oidc) = &state.oidc else { return no_oidc() };
-    if let Some(e) = cb.error {
-        let why = cb.error_description.unwrap_or_default();
-        return (StatusCode::UNAUTHORIZED, format!("the identity provider refused the login: {e} {why}"))
-            .into_response();
-    }
-    let (Some(code), Some(st)) = (cb.code, cb.state) else {
-        return (StatusCode::BAD_REQUEST, "missing code or state; start again at /auth/oidc/login").into_response();
-    };
-    let user = match oidc.finish(&code, &st).await {
-        Ok(identity) => match resolve_user(&state.store, &oidc.policy, &identity).await {
-            Ok(u) => u,
-            Err(e) => return (StatusCode::FORBIDDEN, e.to_string()).into_response(),
-        },
-        Err(e) => {
-            warn!(error = %e, "OIDC login failed");
-            return (StatusCode::UNAUTHORIZED, e.to_string()).into_response();
-        }
-    };
-    match start_session(&state, &user).await {
-        Ok(cookie) => {
-            info!(user = %user.name, "logged in with OIDC");
-            ([(header::SET_COOKIE, cookie)], Redirect::to("/")).into_response()
-        }
-        Err(e) => e.into_response(),
-    }
-}
-
-async fn start_session(state: &ApiState, user: &UserRow) -> Result<HeaderValue, ApiError> {
-    let fail = |e: &dyn std::fmt::Display| {
-        warn!(error = %e, "could not create a session");
-        ApiError::Internal
-    };
-    let (token, hash) = new_session_token().map_err(|e| fail(&e))?;
-    let mut tx = state.store.write().await.map_err(|e| fail(&e))?;
-    tx.create_session(&hash, user.id, "oidc", now_ms() + SESSION_TTL_MS).await.map_err(|e| fail(&e))?;
-    tx.commit().await.map_err(|e| fail(&e))?;
-    let secure = if state.secure_cookies { "; Secure" } else { "" };
-    let value = format!(
-        "{}={}; Path=/; HttpOnly; SameSite=Lax; Max-Age={}{secure}",
-        state.cookie_name(),
-        token.expose(),
-        SESSION_TTL_MS / 1000
-    );
-    HeaderValue::from_str(&value).map_err(|e| fail(&e))
-}
-
-/// End the browser session (idempotent).
-#[utoipa::path(post, path = "/auth/logout", tag = "auth", security(()), responses((status = 204)))]
-async fn logout(State(state): State<Arc<ApiState>>, headers: HeaderMap) -> Response {
-    if let Some(token) = cookie(&headers, state.cookie_name()) {
-        let hash = hash_api_key(token);
-        if let Ok(mut tx) = state.store.write().await
-            && tx.delete_session(&hash).await.is_ok()
-        {
-            let _ = tx.commit().await;
-        }
-    }
-    let secure = if state.secure_cookies { "; Secure" } else { "" };
-    let clear = format!("{}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0{secure}", state.cookie_name());
-    match HeaderValue::from_str(&clear) {
-        Ok(v) => ([(header::SET_COOKIE, v)], StatusCode::NO_CONTENT).into_response(),
-        Err(_) => StatusCode::NO_CONTENT.into_response(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    use axum::http::HeaderValue;
+
     use super::*;
 
     #[test]

@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use anyhow::Context;
 use chorus_api::ApiState;
-use chorus_api::gate::{Gate, GateMode};
+use chorus_api::mode::{AuthMode, Deployment, ProxyTrust};
 use chorus_auth::oidc::{Oidc, OidcPolicy};
 use chorus_auth::{Authenticator, ServerKey, app_password, new_api_key};
 use chorus_domain::device::DeviceKind;
@@ -91,18 +91,19 @@ struct ServeArgs {
     /// Plain-HTTP development only: session cookies without `Secure`/`__Host-`.
     #[arg(long)]
     insecure_cookies: bool,
-    /// Reverse-proxy gate: none | authelia | authelia-strict (docs/design/AUTH.md §Gate).
-    #[arg(long, env = "CHORUS_GATE", default_value = "none")]
-    gate: String,
-    /// Address of the proxy allowed to send `Remote-User` (repeatable). Required with a gate.
+    /// Deployment mode: local | oidc | oidc-gated | proxy-header (docs/design/AUTH.md
+    /// §Deployment modes). The OIDC modes need --oidc-issuer; proxy-header needs --trusted-proxy.
+    #[arg(long, env = "CHORUS_AUTH_MODE", default_value = "local", value_parser = parse_auth_mode)]
+    auth_mode: AuthMode,
+    /// proxy-header only: address of the proxy allowed to send `Remote-User` (repeatable).
     #[arg(long = "trusted-proxy", env = "CHORUS_TRUSTED_PROXIES", value_delimiter = ',')]
     trusted_proxies: Vec<std::net::IpAddr>,
-    /// With a gate: members of this `Remote-Groups` group are admins.
-    #[arg(long, env = "CHORUS_GATE_ADMIN_GROUP")]
-    gate_admin_group: Option<String>,
+    /// proxy-header only: members of this `Remote-Groups` group are admins.
+    #[arg(long, env = "CHORUS_PROXY_ADMIN_GROUP")]
+    proxy_admin_group: Option<String>,
 }
 
-/// OpenID Connect login (all optional; without an issuer, OIDC routes answer 404).
+/// OpenID Connect login (`--auth-mode oidc` and `oidc-gated`).
 #[derive(Debug, clap::Args)]
 struct OidcArgs {
     /// The IdP's issuer URL (discovery at `<issuer>/.well-known/openid-configuration`).
@@ -125,12 +126,12 @@ struct OidcArgs {
 }
 
 impl OidcArgs {
-    async fn discover(self) -> anyhow::Result<Option<Oidc>> {
-        let Some(issuer) = self.oidc_issuer else { return Ok(None) };
+    async fn discover(self) -> anyhow::Result<Oidc> {
+        let issuer = self.oidc_issuer.context("an OIDC mode needs --oidc-issuer")?;
         let secret = self.oidc_client_secret_file.as_deref().map(read_secret).transpose()?;
         let redirect = format!("{}/auth/oidc/callback", self.public_url.trim_end_matches('/'));
         let policy = OidcPolicy { allowed_group: self.oidc_allowed_group, admin_group: self.oidc_admin_group };
-        Ok(Some(Oidc::discover(&issuer, &self.oidc_client_id, secret, &redirect, policy).await?))
+        Ok(Oidc::discover(&issuer, &self.oidc_client_id, secret, &redirect, policy).await?)
     }
 }
 
@@ -150,10 +151,11 @@ async fn serve(
         ffmpeg,
         oidc,
         insecure_cookies,
-        gate,
+        auth_mode,
         trusted_proxies,
-        gate_admin_group,
+        proxy_admin_group,
     } = args;
+    chorus_api::mode::validate(auth_mode, oidc.oidc_issuer.is_some(), &trusted_proxies).map_err(anyhow::Error::msg)?;
     let root = LibRoot::new(root).context("the library root must be an absolute path")?;
     if scan {
         Scanner::new(store.clone(), root.clone()).scan().await?;
@@ -175,7 +177,15 @@ async fn serve(
         auth,
         transcoder: transcoder.clone(),
     });
-    let gate = build_gate(&gate, trusted_proxies, gate_admin_group)?;
+    let deployment = match auth_mode {
+        AuthMode::Local => Deployment::Local,
+        AuthMode::Oidc => Deployment::Oidc(oidc.discover().await?),
+        AuthMode::OidcGated => Deployment::OidcGated(oidc.discover().await?),
+        AuthMode::ProxyHeader => {
+            Deployment::ProxyHeader(ProxyTrust { trusted_proxies, admin_group: proxy_admin_group })
+        }
+    };
+    tracing::info!(mode = %auth_mode, logins = ?auth_mode.login_methods(), "auth mode");
     let api = Arc::new(ApiState {
         store: store.clone(),
         search,
@@ -183,8 +193,7 @@ async fn serve(
         transcoder,
         // The same key file, loaded again: `ServerKey` is deliberately not `Clone`.
         key: ServerKey::load_or_create(&key_file)?,
-        gate,
-        oidc: oidc.discover().await?,
+        deployment,
         connect: chorus_services::connect::Hub::new(),
         secure_cookies: !insecure_cookies,
     });
@@ -202,21 +211,12 @@ async fn serve(
     Ok(())
 }
 
-/// Validate the gate options: a gate without a trusted proxy would trust nobody (or, worse, be
-/// "fixed" later by trusting everybody), so it is refused at start-up.
-fn build_gate(mode: &str, trusted: Vec<std::net::IpAddr>, admin_group: Option<String>) -> anyhow::Result<Gate> {
-    let mode = GateMode::parse(mode).context("--gate must be none, authelia or authelia-strict")?;
-    match mode {
-        GateMode::None => {
-            anyhow::ensure!(trusted.is_empty(), "--trusted-proxy only makes sense with --gate authelia");
-            Ok(Gate::None)
-        }
-        GateMode::Authelia | GateMode::AutheliaStrict => {
-            anyhow::ensure!(!trusted.is_empty(), "--gate {mode} needs --trusted-proxy <the proxy's address>");
-            tracing::info!(%mode, proxies = ?trusted, "reverse-proxy gate on");
-            Ok(Gate::Authelia { trusted_proxies: trusted, admin_group })
-        }
-    }
+/// `--auth-mode`, by its wire name.
+fn parse_auth_mode(s: &str) -> Result<AuthMode, String> {
+    AuthMode::parse(s).ok_or_else(|| {
+        let all: Vec<_> = AuthMode::ALL.iter().map(|m| m.as_str()).collect();
+        format!("unknown auth mode `{s}`; use one of {}", all.join(", "))
+    })
 }
 
 /// Read a secret from a file: the first line, trimmed. The value is never logged.

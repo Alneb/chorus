@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
-use chorus_api::gate::Gate;
+use chorus_api::mode::Deployment;
 use chorus_api::{ApiState, router};
 use chorus_auth::{ServerKey, Signer, new_api_key, sign};
 use chorus_domain::audio::Codec;
@@ -79,8 +79,7 @@ async fn browse_then_play_and_cover_through_signed_urls() {
         root: LibRoot::new(lib).unwrap(),
         transcoder: Transcoder::new("ffmpeg", dir.path().join("cache"), 1 << 20).unwrap(),
         key: ServerKey::load_or_create(&dir.path().join("server.key")).unwrap(),
-        gate: Gate::None,
-        oidc: None,
+        deployment: Deployment::Local,
         connect: chorus_services::connect::Hub::new(),
         secure_cookies: true,
     };

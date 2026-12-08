@@ -5,6 +5,26 @@
 export type Brand<T, B extends string> = T & { readonly __brand: B };
 
 export interface paths {
+    "/api/auth/methods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The deployment mode and its login methods. Public: a client asks this before it has any
+         *     credential. Device API keys, Subsonic app passwords and signed URLs work in every mode.
+         */
+        get: operations["methods"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/events": {
         parameters: {
             query?: never;
@@ -307,6 +327,19 @@ export interface components {
             albums: components["schemas"]["AlbumDto"][];
             artist: components["schemas"]["ArtistDto"];
         };
+        /** @description What this server offers for signing in, so a client can pick without guessing. */
+        AuthMethods: {
+            /** @description The human logins, in order of preference. */
+            methods: components["schemas"]["LoginMethod"][];
+            mode: components["schemas"]["AuthMode"];
+            /**
+             * @description A browser without a session should go straight to `GET /auth/oidc/login` (no chorus login
+             *     page in this mode).
+             */
+            redirect_to_idp: boolean;
+        };
+        /** @enum {string} */
+        AuthMode: "local" | "oidc" | "oidc-gated" | "proxy-header";
         /**
          * @description One entry of the change log. Deserialisable because the store reads its own log back
          *     (`GET /api/sync`); an unreadable row is reported as corruption, never skipped.
@@ -483,6 +516,8 @@ export interface components {
          * @description A Listen id (chorus's own; not interchangeable with other kinds).
          */
         ListenId: Brand<number, "ListenId">;
+        /** @enum {string} */
+        LoginMethod: "password" | "oidc" | "proxy";
         Me: {
             admin: boolean;
             /** @description The device's name, for a device key. */
@@ -748,6 +783,8 @@ export type SchemaAlbumPage = components['schemas']['AlbumPage'];
 export type SchemaArtistDto = components['schemas']['ArtistDto'];
 export type SchemaArtistId = components['schemas']['ArtistId'];
 export type SchemaArtistPage = components['schemas']['ArtistPage'];
+export type SchemaAuthMethods = components['schemas']['AuthMethods'];
+export type SchemaAuthMode = components['schemas']['AuthMode'];
 export type SchemaChange = components['schemas']['Change'];
 export type SchemaChangeDto = components['schemas']['ChangeDto'];
 export type SchemaClientMsg = components['schemas']['ClientMsg'];
@@ -763,6 +800,7 @@ export type SchemaEntryId = components['schemas']['EntryId'];
 export type SchemaErrorBody = components['schemas']['ErrorBody'];
 export type SchemaHandoff = components['schemas']['Handoff'];
 export type SchemaListenId = components['schemas']['ListenId'];
+export type SchemaLoginMethod = components['schemas']['LoginMethod'];
 export type SchemaMe = components['schemas']['Me'];
 export type SchemaOp = components['schemas']['Op'];
 export type SchemaPageAlbumDto = components['schemas']['Page_AlbumDto'];
@@ -790,6 +828,25 @@ export type SchemaUserId = components['schemas']['UserId'];
 export type SchemaVia = components['schemas']['Via'];
 export type $defs = Record<string, never>;
 export interface operations {
+    methods: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthMethods"];
+                };
+            };
+        };
+    };
     events: {
         parameters: {
             query?: never;
@@ -1202,12 +1259,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description no IdP configured */
+            /** @description not an OIDC mode */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
         };
     };

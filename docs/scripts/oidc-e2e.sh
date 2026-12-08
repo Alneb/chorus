@@ -50,7 +50,7 @@ say "building and starting chorusd with OIDC"
 cargo build -q --release -p chorus-server --manifest-path "$ROOT/Cargo.toml"
 "$ROOT/target/release/chorusd" --db "$WORK/chorus.db" user add owner --admin >/dev/null 2>&1
 NO_COLOR=1 "$ROOT/target/release/chorusd" --db "$WORK/chorus.db" serve --root "$WORK/lib" --listen 127.0.0.1:47534 \
-  --oidc-issuer "$DEX" --oidc-client-id chorus --oidc-client-secret-file "$WORK/client-secret" \
+  --auth-mode oidc --oidc-issuer "$DEX" --oidc-client-id chorus --oidc-client-secret-file "$WORK/client-secret" \
   --public-url "$CHORUS" --insecure-cookies > "$WORK/chorusd.log" 2>&1 &
 CPID=$!
 for _ in $(seq 50); do curl -s -o /dev/null "$CHORUS/rest/getOpenSubsonicExtensions" && break; sleep 0.2; done

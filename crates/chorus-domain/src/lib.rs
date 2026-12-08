@@ -32,6 +32,7 @@ pub mod device;
 pub mod entity;
 pub mod id;
 pub mod listen;
+pub mod login;
 pub mod name;
 #[cfg(feature = "openapi")]
 pub mod openapi;
