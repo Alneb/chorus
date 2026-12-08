@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 17:03:37 CET
+Last regenerated: 2026-12-08 19:10:26 CET
 
 ## Summary
 
-- Commits: 65
+- Commits: 67
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-08 17:03:37 CET
 ## Graph
 
 ```
-* fc8edb0 2026-12-08 alneb  (HEAD -> main) auth: security review fixes 2-9 and hardening (OIDC state cookie, link by preferred_username only behind --oidc-link-existing in one tx, absolute session lifetime, user logout + user generation for signed URLs, WebSocket Origin check, logout wakes sockets, generic errors, constant /rest work, loopback-only insecure cookies)
+* 84569aa 2026-12-08 alneb  (HEAD -> main) docs: auth deployment modes built, password login, review fixes, failure modes and prior art (AUTH, DEPLOY, ARCHITECTURE, ADR 0006, PLAN, CREDITS)
+* 5a53e11 2026-12-08 alneb  docs: update HISTORY.md
+* fc8edb0 2026-12-08 alneb  auth: security review fixes 2-9 and hardening (OIDC state cookie, link by preferred_username only behind --oidc-link-existing in one tx, absolute session lifetime, user logout + user generation for signed URLs, WebSocket Origin check, logout wakes sockets, generic errors, constant /rest work, loopback-only insecure cookies)
 * 66a9886 2026-12-08 alneb  docs: session 004 log (global prior-art rule)
 * a6243f7 2026-12-08 alneb  docs: update HISTORY.md
 * a155532 2026-12-08 alneb  auth: password login for --auth-mode local (argon2id, dummy-hash verify, per-user+peer limit), POST /auth/login, POST /api/auth/token, chorusd user passwd, web login form
@@ -88,6 +90,30 @@ Last regenerated: 2026-12-08 17:03:37 CET
 ```
 
 ## Commits with stats
+
+### 84569aa — docs: auth deployment modes built, password login, review fixes, failure modes and prior art (AUTH, DEPLOY, ARCHITECTURE, ADR 0006, PLAN, CREDITS)
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/ARCHITECTURE.md                           |   8 +-
+ docs/CREDITS.md                                |  12 +++
+ docs/DEPLOY.md                                 |  16 ++--
+ docs/INDEX.md                                  |   3 +-
+ docs/PLAN.md                                   |  14 ++--
+ docs/adr/0006-auth-oidc-gate.md                |   8 ++
+ docs/design/AUTH.md                            | 107 ++++++++++++++++++++-----
+ docs/memory/project_chorus.md                  |  10 ++-
+ docs/memory/sessions/session-004-2026-12-08.md |   4 +
+ 9 files changed, 145 insertions(+), 37 deletions(-)
+
+### 5a53e11 — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 70 +++++++++++++++++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 66 insertions(+), 4 deletions(-)
 
 ### fc8edb0 — auth: security review fixes 2-9 and hardening (OIDC state cookie, link by preferred_username only behind --oidc-link-existing in one tx, absolute session lifetime, user logout + user generation for signed URLs, WebSocket Origin check, logout wakes sockets, generic errors, constant /rest work, loopback-only insecure cookies)
 
