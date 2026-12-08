@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 19:18:09 CET
+Last regenerated: 2026-12-08 19:31:58 CET
 
 ## Summary
 
-- Commits: 71
+- Commits: 73
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,8 +13,10 @@ Last regenerated: 2026-12-08 19:18:09 CET
 ## Graph
 
 ```
-* bfcac66 2026-12-08 alneb  (HEAD -> main) docs: session 004 (agents resumed, device logins merged); web UI milestone references M7→M6
-* c9ab385 2026-12-08 alneb  (worktree-agent-aca346364c9824703) auth: device logins after rebase onto main: Identity claims, UserRow.generation, --auth-mode in the e2e, a deterministic forged-signature test; gate and oidc-device-e2e PASS
+* be95beb 2026-12-08 alneb  (HEAD -> main) store: squash M1 migrations 0001-0010 into 0001_schema.sql (verified identical schema, 37 objects); perf rerun after auth: all budgets met
+* a04f3ec 2026-12-08 alneb  docs: update HISTORY.md
+* bfcac66 2026-12-08 alneb  docs: session 004 (agents resumed, device logins merged); web UI milestone references M7→M6
+* c9ab385 2026-12-08 alneb  auth: device logins after rebase onto main: Identity claims, UserRow.generation, --auth-mode in the e2e, a deterministic forged-signature test; gate and oidc-device-e2e PASS
 * a0d9dc7 2026-12-08 alneb  auth: device logins: native pairing (RFC 8628 shape), IdP device flow + ID-token exchange, chorus login
 * 3c715a5 2026-12-08 alneb  docs: update HISTORY.md
 * 84569aa 2026-12-08 alneb  docs: auth deployment modes built, password login, review fixes, failure modes and prior art (AUTH, DEPLOY, ARCHITECTURE, ADR 0006, PLAN, CREDITS)
@@ -40,14 +42,9 @@ Last regenerated: 2026-12-08 19:18:09 CET
 * eaea1a5 2026-12-08 alneb  docs: session 004 log, checkpoint 1
 * 5ca6489 2026-12-08 alneb  docs: update HISTORY.md
 * 50741c4 2026-12-08 alneb  auth: device last_seen_at on every device auth path (bearer, Subsonic apiKey/legacy, signed URLs), at most one write a minute; shown in device list
-| * 77e026e 2026-12-08 alneb  (backup-device-logins-presquash) docs: device logins in AUTH.md (prior art, pairing, IdP device flow, Authelia snippet, failure modes); CREDITS, INDEX
-| * c9375c1 2026-12-08 alneb  e2e: docs/scripts/oidc-device-e2e.sh (Dex device flow + pairing through the real TUI): PASS
-| * cf67f3d 2026-12-08 alneb  auth: chorus login (TUI), client-core login + credentials; approver sees requester address; wrong-code budget
-| * bd69d6f 2026-12-08 alneb  auth: native device pairing (RFC 8628 shape) and IdP device-flow ID-token exchange
-|/  
 * 41a3b8f 2026-12-08 alneb  docs: update HISTORY.md
 * 9f0b578 2026-12-08 alneb  docs: auth deployment modes (local, oidc, oidc-gated, proxy-header) and session 004 log
-* 16a916a 2026-12-08 alneb  (worktree-agent-a47b56aca63a670bc, worktree-agent-a1f639607a61f95c6, worktree-agent-a193fa16697e46728) docs: update HISTORY.md
+* 16a916a 2026-12-08 alneb  docs: update HISTORY.md
 * fa4b7f0 2026-12-08 alneb  search: read the library as packed JSON rows (sqlx fetch 550 -> 110 ms); memory budget 256 MiB PSS (owner)
 * 203cdbb 2026-12-08 alneb  docs: update HISTORY.md
 * d1a9d4c 2026-12-08 alneb  M1: exact importance-ranked search in memory (chorus-search), FTS5 dropped
@@ -92,6 +89,40 @@ Last regenerated: 2026-12-08 19:18:09 CET
 ```
 
 ## Commits with stats
+
+### be95beb — store: squash M1 migrations 0001-0010 into 0001_schema.sql (verified identical schema, 37 objects); perf rerun after auth: all budgets met
+
+- Author: alneb
+- Date: 2026-12-08
+
+ crates/chorus-auth/src/password.rs                 |   2 +-
+ crates/chorus-perf/src/synth.rs                    |   5 +-
+ .../{0001_library.sql => 0001_schema.sql}          | 121 ++++++++++++++++++++-
+ crates/chorus-store/migrations/0002_search.sql     |  79 --------------
+ crates/chorus-store/migrations/0003_auth.sql       |  44 --------
+ crates/chorus-store/migrations/0004_sessions.sql   |  17 ---
+ crates/chorus-store/migrations/0005_queue.sql      |  14 ---
+ .../migrations/0006_browse_indexes.sql             |  15 ---
+ crates/chorus-store/migrations/0007_drop_fts.sql   |  21 ----
+ crates/chorus-store/migrations/0009_passwords.sql  |   9 --
+ .../migrations/0010_auth_hardening.sql             |  10 --
+ crates/chorus-store/src/auth.rs                    |   5 +-
+ crates/chorus-store/src/browse.rs                  |   4 +-
+ docs/design/AUTH.md                                |   9 +-
+ docs/design/CONNECT.md                             |   3 +-
+ docs/design/PERF.md                                |  16 +++
+ docs/design/STORE.md                               |   8 +-
+ docs/memory/project_chorus.md                      |   3 +-
+ docs/memory/sessions/session-004-2026-12-08.md     |  13 +++
+ 19 files changed, 169 insertions(+), 229 deletions(-)
+
+### a04f3ec — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 82 +++++++++++++++++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 77 insertions(+), 5 deletions(-)
 
 ### bfcac66 — docs: session 004 (agents resumed, device logins merged); web UI milestone references M7→M6
 
