@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 19:10:26 CET
+Last regenerated: 2026-12-08 19:18:09 CET
 
 ## Summary
 
-- Commits: 67
+- Commits: 71
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,11 @@ Last regenerated: 2026-12-08 19:10:26 CET
 ## Graph
 
 ```
-* 84569aa 2026-12-08 alneb  (HEAD -> main) docs: auth deployment modes built, password login, review fixes, failure modes and prior art (AUTH, DEPLOY, ARCHITECTURE, ADR 0006, PLAN, CREDITS)
+* bfcac66 2026-12-08 alneb  (HEAD -> main) docs: session 004 (agents resumed, device logins merged); web UI milestone references M7→M6
+* c9ab385 2026-12-08 alneb  (worktree-agent-aca346364c9824703) auth: device logins after rebase onto main: Identity claims, UserRow.generation, --auth-mode in the e2e, a deterministic forged-signature test; gate and oidc-device-e2e PASS
+* a0d9dc7 2026-12-08 alneb  auth: device logins: native pairing (RFC 8628 shape), IdP device flow + ID-token exchange, chorus login
+* 3c715a5 2026-12-08 alneb  docs: update HISTORY.md
+* 84569aa 2026-12-08 alneb  docs: auth deployment modes built, password login, review fixes, failure modes and prior art (AUTH, DEPLOY, ARCHITECTURE, ADR 0006, PLAN, CREDITS)
 * 5a53e11 2026-12-08 alneb  docs: update HISTORY.md
 * fc8edb0 2026-12-08 alneb  auth: security review fixes 2-9 and hardening (OIDC state cookie, link by preferred_username only behind --oidc-link-existing in one tx, absolute session lifetime, user logout + user generation for signed URLs, WebSocket Origin check, logout wakes sockets, generic errors, constant /rest work, loopback-only insecure cookies)
 * 66a9886 2026-12-08 alneb  docs: session 004 log (global prior-art rule)
@@ -36,8 +40,6 @@ Last regenerated: 2026-12-08 19:10:26 CET
 * eaea1a5 2026-12-08 alneb  docs: session 004 log, checkpoint 1
 * 5ca6489 2026-12-08 alneb  docs: update HISTORY.md
 * 50741c4 2026-12-08 alneb  auth: device last_seen_at on every device auth path (bearer, Subsonic apiKey/legacy, signed URLs), at most one write a minute; shown in device list
-| * 799a4fe 2026-12-08 alneb  (worktree-agent-aca346364c9824703) auth: device logins: native pairing (RFC 8628 shape), IdP device flow + ID-token exchange, chorus login
-|/  
 | * 77e026e 2026-12-08 alneb  (backup-device-logins-presquash) docs: device logins in AUTH.md (prior art, pairing, IdP device flow, Authelia snippet, failure modes); CREDITS, INDEX
 | * c9375c1 2026-12-08 alneb  e2e: docs/scripts/oidc-device-e2e.sh (Dex device flow + pairing through the real TUI): PASS
 | * cf67f3d 2026-12-08 alneb  auth: chorus login (TUI), client-core login + credentials; approver sees requester address; wrong-code budget
@@ -90,6 +92,76 @@ Last regenerated: 2026-12-08 19:10:26 CET
 ```
 
 ## Commits with stats
+
+### bfcac66 — docs: session 004 (agents resumed, device logins merged); web UI milestone references M7→M6
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/design/AUTH.md                            |  6 +++---
+ docs/memory/sessions/session-004-2026-12-08.md | 16 ++++++++++++++++
+ web/src/Pair.svelte                            |  2 +-
+ web/src/lib/PasswordLogin.svelte               |  2 +-
+ web/src/main.ts                                |  2 +-
+ 5 files changed, 22 insertions(+), 6 deletions(-)
+
+### c9ab385 — auth: device logins after rebase onto main: Identity claims, UserRow.generation, --auth-mode in the e2e, a deterministic forged-signature test; gate and oidc-device-e2e PASS
+
+- Author: alneb
+- Date: 2026-12-08
+
+ crates/chorus-auth/src/device_flow.rs | 9 ++++-----
+ crates/chorus-auth/src/pairing.rs     | 2 +-
+ docs/scripts/oidc-device-e2e.sh       | 4 ++--
+ 3 files changed, 7 insertions(+), 8 deletions(-)
+
+### a0d9dc7 — auth: device logins: native pairing (RFC 8628 shape), IdP device flow + ID-token exchange, chorus login
+
+- Author: alneb
+- Date: 2026-12-08
+
+ Cargo.lock                                   |  57 +++
+ crates/chorus-api/Cargo.toml                 |   2 +
+ crates/chorus-api/src/lib.rs                 |   9 +
+ crates/chorus-api/src/login.rs               |  34 +-
+ crates/chorus-api/src/openapi.rs             |   2 +-
+ crates/chorus-api/src/pairing.rs             | 519 ++++++++++++++++++++++
+ crates/chorus-api/tests/common/mod.rs        |   1 +
+ crates/chorus-api/tests/connect.rs           |   1 +
+ crates/chorus-api/tests/library.rs           |   1 +
+ crates/chorus-api/tests/openapi.rs           |   6 +
+ crates/chorus-api/tests/pairing.rs           | 261 +++++++++++
+ crates/chorus-api/tests/sync.rs              |   1 +
+ crates/chorus-auth/Cargo.toml                |   5 +
+ crates/chorus-auth/src/device_flow.rs        | 244 ++++++++++
+ crates/chorus-auth/src/lib.rs                |   2 +
+ crates/chorus-auth/src/oidc.rs               |  17 +-
+ crates/chorus-auth/src/pairing.rs            | 454 +++++++++++++++++++
+ crates/chorus-auth/tests/data/test-rsa.pem   |  27 ++
+ crates/chorus-client-core/Cargo.toml         |  12 +
+ crates/chorus-client-core/src/credentials.rs | 103 +++++
+ crates/chorus-client-core/src/lib.rs         |   6 +
+ crates/chorus-client-core/src/login.rs       | 432 ++++++++++++++++++
+ crates/chorus-server/src/main.rs             |  32 +-
+ crates/chorus-tui/Cargo.toml                 |   5 +
+ crates/chorus-tui/src/main.rs                |  98 +++-
+ docs/CREDITS.md                              |   5 +
+ docs/INDEX.md                                |   4 +-
+ docs/api/openapi.json                        | 642 ++++++++++++++++++++++++++-
+ docs/design/AUTH.md                          | 103 ++++-
+ docs/scripts/oidc-device-e2e.sh              | 153 +++++++
+ web/src/Pair.svelte                          |  57 +++
+ web/src/lib/api/schema.ts                    | 523 ++++++++++++++++++++++
+ web/src/main.ts                              |   4 +-
+ 33 files changed, 3790 insertions(+), 32 deletions(-)
+
+### 3c715a5 — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 32 +++++++++++++++++++++++++++++---
+ 1 file changed, 29 insertions(+), 3 deletions(-)
 
 ### 84569aa — docs: auth deployment modes built, password login, review fixes, failure modes and prior art (AUTH, DEPLOY, ARCHITECTURE, ADR 0006, PLAN, CREDITS)
 
