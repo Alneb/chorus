@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 13:26:14 CET
+Last regenerated: 2026-12-08 13:39:19 CET
 
 ## Summary
 
-- Commits: 19
+- Commits: 21
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-08 13:26:14 CET
 ## Graph
 
 ```
-* 7717a6e 2026-12-08 alneb  (HEAD -> main) M1: device auth (hashed API keys, derived app passwords, signed URLs, scopes)
+* d53ce24 2026-12-08 alneb  (HEAD -> main) M1: OIDC login, sessions, chorus-api with typed Authed<S> extractor
+* fbf6373 2026-12-08 alneb  docs: HISTORY.md
+* 7717a6e 2026-12-08 alneb  M1: device auth (hashed API keys, derived app passwords, signed URLs, scopes)
 * 38ce2a1 2026-12-08 alneb  docs: HISTORY.md
 * 97b3244 2026-12-08 alneb  M1: stream transcoding with a disk cache (Opus/MP3, maxBitRate, format, timeOffset)
 * 4076750 2026-12-08 alneb  docs: HISTORY.md
@@ -35,6 +37,47 @@ Last regenerated: 2026-12-08 13:26:14 CET
 ```
 
 ## Commits with stats
+
+### d53ce24 — M1: OIDC login, sessions, chorus-api with typed Authed<S> extractor
+
+- Author: alneb
+- Date: 2026-12-08
+
+ ...b944138cfb9200c4c70f95849baac42a9793df2ab9.json |   12 +
+ ...e323715c03afb1c915d36c27cd8c671f734f3dc049.json |   12 +
+ ...5529b7e7d15783097184491700e39917005424b305.json |   12 +
+ ...6cfbd95d3a3e601e2dfb550c409be1d1a3f5dc8d4c.json |   50 +
+ ...eea900d22e00fbe0b4ccaa179b30394099bb99d11f.json |   12 +
+ ...2be054de8c2e21170a8594a1f64fe20dec9a8e09c6.json |   12 +
+ ...c3560ed3aebf719a489d4da8bfee3793f825e87c09.json |   74 ++
+ ...a672315f19f3e3191fb0b685956aa9c7dcb24ccfa7.json |   12 +
+ ...ea63ed88e1a758ad547248147103079a9dde375776.json |   21 +
+ Cargo.lock                                         | 1364 +++++++++++++++++++-
+ Cargo.toml                                         |    2 +
+ crates/chorus-api/Cargo.toml                       |   14 +
+ crates/chorus-api/src/lib.rs                       |  293 ++++-
+ crates/chorus-api/tests/auth.rs                    |   76 ++
+ crates/chorus-auth/Cargo.toml                      |    3 +
+ crates/chorus-auth/src/lib.rs                      |   12 +
+ crates/chorus-auth/src/oidc.rs                     |  340 +++++
+ crates/chorus-server/Cargo.toml                    |    1 +
+ crates/chorus-server/src/main.rs                   |   58 +-
+ crates/chorus-store/migrations/0004_sessions.sql   |   17 +
+ crates/chorus-store/src/auth.rs                    |  145 +++
+ crates/chorus-store/src/lib.rs                     |    2 +-
+ docs/INDEX.md                                      |    3 +-
+ docs/design/AUTH.md                                |   38 +-
+ docs/memory/sessions/session-001-2026-12-08.md     |    9 +-
+ docs/scripts/oidc-e2e.sh                           |   96 ++
+ 26 files changed, 2624 insertions(+), 66 deletions(-)
+
+### fbf6373 — docs: HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 57 ++++++++++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 54 insertions(+), 3 deletions(-)
 
 ### 7717a6e — M1: device auth (hashed API keys, derived app passwords, signed URLs, scopes)
 
