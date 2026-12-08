@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM scrobble_sink WHERE user_id = ? AND sink = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "43ef4daa09ccf0c286fd7f368b52c7d3e2969c97003e8a07bd2c7e1baceb6728"
+}

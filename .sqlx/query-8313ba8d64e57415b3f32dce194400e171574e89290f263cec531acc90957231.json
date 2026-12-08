@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO sink_account (user_id, sink, account_name, sealed, created_at, updated_at)\n               VALUES (?1, ?2, ?3, ?4, ?5, ?5)\n               ON CONFLICT (user_id, sink) DO UPDATE SET account_name = excluded.account_name, sealed = excluded.sealed,\n                   generation = generation + 1, state = 'active', last_error = NULL, last_error_text = NULL,\n                   last_error_at = NULL, updated_at = excluded.updated_at\n               RETURNING generation AS \"g!: i64\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "g!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "sink_account",
+            "name": "generation"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "8313ba8d64e57415b3f32dce194400e171574e89290f263cec531acc90957231"
+}

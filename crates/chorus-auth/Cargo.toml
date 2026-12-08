@@ -21,6 +21,8 @@ openidconnect.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 argon2.workspace = true
+chacha20poly1305.workspace = true
+zeroize.workspace = true
 tokio.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 

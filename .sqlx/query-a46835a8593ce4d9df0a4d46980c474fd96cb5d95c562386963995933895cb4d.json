@@ -1,0 +1,33 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT o.state, COUNT(*) AS \"n!: i64\" FROM outbox o JOIN listen l ON l.id = o.listen_id\n               WHERE o.sink = ? AND l.user_id = ? GROUP BY o.state ORDER BY o.state",
+  "describe": {
+    "columns": [
+      {
+        "name": "state",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "outbox",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "name": "n!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "a46835a8593ce4d9df0a4d46980c474fd96cb5d95c562386963995933895cb4d"
+}

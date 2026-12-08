@@ -502,6 +502,14 @@ impl Store {
             .collect())
     }
 
+    /// Users with at least one listen (the resolver's sweep after a scan).
+    pub async fn users_with_listens(&self) -> Result<Vec<UserId>> {
+        let ids = sqlx::query_scalar!(r#"SELECT DISTINCT user_id AS "u!: i64" FROM listen ORDER BY user_id"#)
+            .fetch_all(self.reader())
+            .await?;
+        Ok(ids.into_iter().map(Id::from_raw).collect())
+    }
+
     /// A delivery's current state.
     pub async fn delivery(&self, listen: ListenId, sink: Sink) -> Result<Option<Delivery>> {
         let (l, s) = (listen.raw(), sink.as_str());
@@ -855,8 +863,8 @@ impl WriteTx {
         Ok(())
     }
 
-    /// Turn forwarding to `sink` on or off for `user`. Off leaves queued deliveries where they
-    /// are (a worker skips them only if the sink client has no credentials; see SCROBBLES.md).
+    /// Turn forwarding to `sink` on or off for `user`. Off stops queueing new listens and leaves
+    /// queued deliveries pending; `claim_due` skips them until the switch is on again.
     pub async fn set_sink(&mut self, user: UserId, sink: Sink, enabled: bool) -> Result<()> {
         let (u, s, e, now) = (user.raw(), sink.as_str(), i64::from(enabled), self.now().0);
         sqlx::query!(
@@ -874,7 +882,8 @@ impl WriteTx {
 
     /// Claim up to `limit` deliveries to `sink` that are due at `now`, oldest listen first, and
     /// push their `next_at` out by `lease_ms`, so a worker that dies mid-send leaves them to be
-    /// retried after the lease. A listen the sink has acknowledged is never claimed.
+    /// retried after the lease. A listen the sink has acknowledged is never claimed, nor one whose
+    /// user has the sink switched off (it waits, pending, until the switch is on again).
     pub async fn claim_due(&mut self, sink: Sink, now: UnixMs, limit: u32, lease_ms: i64) -> Result<Vec<Claimed>> {
         let (s, t, lim) = (sink.as_str(), now.0, i64::from(limit));
         let rows = sqlx::query!(
@@ -883,6 +892,7 @@ impl WriteTx {
                       l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client
                FROM outbox o JOIN listen l ON l.id = o.listen_id
                WHERE o.sink = ?1 AND o.state = 'pending' AND o.next_at <= ?2
+                 AND EXISTS (SELECT 1 FROM scrobble_sink s WHERE s.user_id = l.user_id AND s.sink = o.sink AND s.enabled = 1)
                  AND NOT EXISTS (SELECT 1 FROM sink_ack a WHERE a.listen_id = o.listen_id AND a.sink = o.sink)
                ORDER BY l.listened_at, l.id LIMIT ?3"#,
             s,
@@ -1245,6 +1255,24 @@ mod tests {
         tx.commit().await.unwrap();
         let d = w.store.delivery(l.id(), Sink::LastFm).await.unwrap().unwrap();
         assert!(matches!(d, Delivery::Pending { attempts: 1, last_error: Some(FailureClass::Auth), .. }));
+    }
+
+    #[tokio::test]
+    async fn a_switched_off_sink_keeps_its_deliveries_waiting() {
+        let w = world().await;
+        let mut tx = w.store.write().await.unwrap();
+        tx.set_sink(w.user, Sink::LastFm, true).await.unwrap();
+        tx.commit().await.unwrap();
+        let l = insert(&w, &listen(&w, 1_000_000, ListenOrigin::Played { device: w.phone }, "Archangel")).await;
+        let mut tx = w.store.write().await.unwrap();
+        tx.set_sink(w.user, Sink::LastFm, false).await.unwrap();
+        assert_eq!(tx.claim_due(Sink::LastFm, UnixMs(i64::MAX), 10, 1).await.unwrap().len(), 0, "off: not claimed");
+        tx.set_sink(w.user, Sink::LastFm, true).await.unwrap();
+        let c = tx.claim_due(Sink::LastFm, UnixMs(i64::MAX), 10, 1).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(c.len(), 1, "on again: the waiting delivery goes");
+        assert_eq!(c[0].listen.id, l.id());
+        assert_eq!(w.store.users_with_listens().await.unwrap(), vec![w.user]);
     }
 
     #[tokio::test]

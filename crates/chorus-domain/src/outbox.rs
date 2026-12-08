@@ -55,6 +55,16 @@ crate::wire_enum! {
     }
 }
 
+crate::wire_enum! {
+    /// Whether a user's account at a sink can be used (`sink_account.state`).
+    pub enum AccountState {
+        Active = "active",
+        /// The service refused the credential: deliveries are held, without contacting the
+        /// service, until the user sets a new one (or re-enables the sink).
+        NeedsAuth = "needs_auth",
+    }
+}
+
 impl From<RetryClass> for FailureClass {
     fn from(c: RetryClass) -> Self {
         match c {

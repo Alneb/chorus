@@ -1,0 +1,134 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT u.name AS user_name, a.user_id, a.sink, s.enabled, a.account_name, a.state, a.last_error,\n                      a.last_error_text, a.last_error_at, a.last_ok_at\n               FROM sink_account a\n               JOIN scrobble_sink s ON s.user_id = a.user_id AND s.sink = a.sink\n               JOIN user u ON u.id = a.user_id\n               ORDER BY u.name, a.sink",
+  "describe": {
+    "columns": [
+      {
+        "name": "user_name",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "user",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "user_id",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "sink_account",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "name": "sink",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sink_account",
+            "name": "sink"
+          }
+        }
+      },
+      {
+        "name": "enabled",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "scrobble_sink",
+            "name": "enabled"
+          }
+        }
+      },
+      {
+        "name": "account_name",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sink_account",
+            "name": "account_name"
+          }
+        }
+      },
+      {
+        "name": "state",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sink_account",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "name": "last_error",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sink_account",
+            "name": "last_error"
+          }
+        }
+      },
+      {
+        "name": "last_error_text",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sink_account",
+            "name": "last_error_text"
+          }
+        }
+      },
+      {
+        "name": "last_error_at",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "sink_account",
+            "name": "last_error_at"
+          }
+        }
+      },
+      {
+        "name": "last_ok_at",
+        "ordinal": 9,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "sink_account",
+            "name": "last_ok_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "bdb795a33d188d27acbb3a3b8541619d592786d4569d8269a212462f0186b95e"
+}

@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT o.listen_id AS \"id!: i64\", o.state, o.attempts, o.next_at, o.last_error, o.reason, o.updated_at,\n                      l.user_id, l.listened_at, l.artist, l.title, l.release, l.release_artist, l.track_number, l.duration_ms,\n                      l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client\n               FROM outbox o JOIN listen l ON l.id = o.listen_id\n               WHERE o.sink = ?1 AND o.state = 'pending' AND o.next_at <= ?2\n                 AND NOT EXISTS (SELECT 1 FROM sink_ack a WHERE a.listen_id = o.listen_id AND a.sink = o.sink)\n               ORDER BY l.listened_at, l.id LIMIT ?3",
+  "query": "SELECT o.listen_id AS \"id!: i64\", o.state, o.attempts, o.next_at, o.last_error, o.reason, o.updated_at,\n                      l.user_id, l.listened_at, l.artist, l.title, l.release, l.release_artist, l.track_number, l.duration_ms,\n                      l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client\n               FROM outbox o JOIN listen l ON l.id = o.listen_id\n               WHERE o.sink = ?1 AND o.state = 'pending' AND o.next_at <= ?2\n                 AND EXISTS (SELECT 1 FROM scrobble_sink s WHERE s.user_id = l.user_id AND s.sink = o.sink AND s.enabled = 1)\n                 AND NOT EXISTS (SELECT 1 FROM sink_ack a WHERE a.listen_id = o.listen_id AND a.sink = o.sink)\n               ORDER BY l.listened_at, l.id LIMIT ?3",
   "describe": {
     "columns": [
       {
@@ -250,5 +250,5 @@
       true
     ]
   },
-  "hash": "c087664ab3d65116801fc1ab06d4e943cafb04910c50990b23db223cff630ca3"
+  "hash": "9cd7f2fb0e493d853b7f6876e04e1c12edcf78cf5b220f5d2c1c4fb621e5b748"
 }

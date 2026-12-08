@@ -5,20 +5,25 @@
 //! * [`Scrobbles::play_events`]: raw events from our own clients; the store judges each play and
 //!   this module turns the listens it adds into stored listens.
 //! * [`Scrobbles::library_listen`]: a play of one of our tracks reported as counted (Subsonic).
-//! * Now playing: kept in memory per user ([`NowPlaying`]); it means nothing after a restart.
+//! * Now playing: kept in memory per user ([`NowPlaying`]); it means nothing after a restart. A
+//!   new track is also handed to [`Scrobbles::forward_now_playing`]'s receiver (best effort, never
+//!   queued: a full channel drops the report).
 //! * [`outbox`]: delivery to ListenBrainz/Last.fm through the [`outbox::ScrobbleSink`] seam.
+//!   [`Scrobbles::outbox_wake`] is notified whenever a forwarded listen is stored, so the
+//!   delivery task doesn't have to wait for its timer.
 
 pub mod outbox;
 pub mod resolve;
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use chorus_domain::id::{DeviceId, ListenId, TrackId, UserId};
 use chorus_domain::listen::{ListenOrigin, ListenText, NewListen, PlayEvent, PlayId, split_listen_at};
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_store::{ListenInsert, PlayHeader, PlayRefusal, Store, StoreError};
 use thiserror::Error;
+use tokio::sync::{Notify, mpsc};
 use tracing::{debug, info, warn};
 
 #[derive(Debug, Error)]
@@ -66,20 +71,45 @@ pub struct PlayResult {
     pub new_events: u32,
 }
 
+/// A track that started playing, for the services' "now playing".
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NowPlayingReport {
+    pub user: UserId,
+    pub text: ListenText,
+}
+
 /// The scrobble use cases. Cheap to clone.
 #[derive(Debug, Clone)]
 pub struct Scrobbles {
     store: Store,
     now_playing: Arc<Mutex<HashMap<UserId, NowPlaying>>>,
+    outbox_wake: Arc<Notify>,
+    now_playing_out: Arc<OnceLock<mpsc::Sender<NowPlayingReport>>>,
 }
 
 impl Scrobbles {
     pub fn new(store: Store) -> Self {
-        Self { store, now_playing: Arc::default() }
+        Self { store, now_playing: Arc::default(), outbox_wake: Arc::default(), now_playing_out: Arc::default() }
     }
 
     pub const fn store(&self) -> &Store {
         &self.store
+    }
+
+    /// Notified (one stored permit) whenever a listen that goes to the outbox is stored.
+    pub fn outbox_wake(&self) -> Arc<Notify> {
+        self.outbox_wake.clone()
+    }
+
+    /// Start handing each newly playing track to the returned receiver (at most `capacity`
+    /// waiting; more are dropped, as "now playing" is never worth queueing). Only the first call
+    /// gets a working receiver.
+    pub fn forward_now_playing(&self, capacity: usize) -> mpsc::Receiver<NowPlayingReport> {
+        let (tx, rx) = mpsc::channel(capacity.max(1));
+        if self.now_playing_out.set(tx).is_err() {
+            warn!("now-playing forwarding was already started; this receiver gets nothing");
+        }
+        rx
     }
 
     /// Store listens counted elsewhere, all in one transaction (a ListenBrainz `import` is all or
@@ -98,6 +128,11 @@ impl Scrobbles {
         }
         tx.commit().await?;
         let inserted = out.iter().filter(|r| matches!(r, ListenInsert::Inserted(_))).count();
+        let forwarded =
+            listens.iter().zip(&out).any(|(l, r)| l.origin.forwarded() && matches!(r, ListenInsert::Inserted(_)));
+        if forwarded {
+            self.outbox_wake.notify_one();
+        }
         info!(submitted = listens.len(), inserted, duplicates = listens.len() - inserted, "listens stored");
         if let Some(l) = listens.first() {
             self.clear_now_playing_if(l.user, &l.text);
@@ -173,6 +208,9 @@ impl Scrobbles {
             tx.set_listens_emitted(play, v.listens).await?;
         }
         tx.commit().await?;
+        if !new_listens.is_empty() {
+            self.outbox_wake.notify_one();
+        }
         if v.ended.is_some() {
             self.clear_now_playing_if(user, &facts.text);
         } else {
@@ -191,11 +229,22 @@ impl Scrobbles {
         })
     }
 
+    /// Record what `user` is playing. A track that wasn't already the current one is also
+    /// forwarded (see [`Self::forward_now_playing`]); repeated reports of the same play are not.
     pub fn set_now_playing(&self, user: UserId, np: NowPlaying) {
-        if let Ok(mut m) = self.now_playing.lock() {
-            m.insert(user, np);
-        } else {
+        let Ok(mut m) = self.now_playing.lock() else {
             warn!("now-playing map poisoned; report dropped");
+            return;
+        };
+        let new_track = m.get(&user).is_none_or(|old| !old.current(now()) || old.text.key() != np.text.key());
+        let text = np.text.clone();
+        m.insert(user, np);
+        drop(m);
+        if new_track && let Some(out) = self.now_playing_out.get() {
+            // Best effort: a full channel (the services are slow) drops the report.
+            if out.try_send(NowPlayingReport { user, text }).is_err() {
+                debug!("now-playing report not forwarded (busy or stopped)");
+            }
         }
     }
 

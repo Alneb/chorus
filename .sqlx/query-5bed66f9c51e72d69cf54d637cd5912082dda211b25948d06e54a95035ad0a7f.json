@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE sink_account SET last_ok_at = ? WHERE user_id = ? AND sink = ? AND generation = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "5bed66f9c51e72d69cf54d637cd5912082dda211b25948d06e54a95035ad0a7f"
+}

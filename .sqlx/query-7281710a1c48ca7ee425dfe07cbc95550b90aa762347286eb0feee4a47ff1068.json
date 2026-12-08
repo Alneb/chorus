@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT DISTINCT user_id AS \"u!: i64\" FROM listen ORDER BY user_id",
+  "describe": {
+    "columns": [
+      {
+        "name": "u!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7281710a1c48ca7ee425dfe07cbc95550b90aa762347286eb0feee4a47ff1068"
+}

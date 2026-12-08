@@ -161,6 +161,31 @@ async fn web_auth_gets_a_session_key() {
 }
 
 #[tokio::test]
+async fn polling_waits_for_approval_and_stops_on_other_errors() {
+    let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let n = calls.clone();
+    let m = Mock::start(move |_| {
+        // Not approved twice, then approved.
+        if n.fetch_add(1, std::sync::atomic::Ordering::SeqCst) < 2 {
+            ok(r#"{"error":14,"message":"This token has not been authorized"}"#)
+        } else {
+            ok(r#"{"session":{"name":"synthetic-user","key":"new-session-key","subscriber":0}}"#)
+        }
+    })
+    .await;
+    let c = client(&m, false);
+    let token = chorus_domain::secret::Secret::new("test-request-token".to_owned());
+    assert!(c.poll_session(&token).await.unwrap().is_none());
+    assert!(c.poll_session(&token).await.unwrap().is_none());
+    assert_eq!(c.poll_session(&token).await.unwrap().unwrap().name, "synthetic-user");
+
+    let expired = Mock::start(|_| ok(r#"{"error":15,"message":"This token has expired"}"#)).await;
+    let e = client(&expired, false).poll_session(&token).await.unwrap_err();
+    assert_eq!(e.class, chorus_domain::retry::RetryClass::Auth);
+    assert!(e.message.contains("error 15"));
+}
+
+#[tokio::test]
 async fn recent_tracks_pages_feed_the_importer() {
     let page = include_str!("data/lastfm/recenttracks-page.json");
     let m = Mock::start(move |_| ok(page)).await;

@@ -100,3 +100,13 @@ pub async fn link_unlinked(store: &Store, user: UserId, limit: u32) -> Result<u3
     info!(looked_at = keys.len(), linked, "resolver: linked unlinked listen texts");
     Ok(linked)
 }
+
+/// [`link_unlinked`] for every user with listens: run after each finished scan, as new
+/// recordings may match texts that found nothing before. Returns how many keys were linked.
+pub async fn link_unlinked_all(store: &Store, limit_per_user: u32) -> Result<u32, ScrobbleError> {
+    let mut linked = 0;
+    for user in store.users_with_listens().await? {
+        linked += link_unlinked(store, user, limit_per_user).await?;
+    }
+    Ok(linked)
+}

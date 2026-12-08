@@ -19,12 +19,15 @@
 //!   `POST /api/auth/token`.
 //! * [`password`]: local passwords (argon2id), so chorus works without an identity provider.
 //! * [`oidc`]: OpenID Connect login.
+//! * [`seal`]: service credentials (ListenBrainz token, Last.fm session key) sealed for the
+//!   database under a key derived from the server key.
 
 pub mod device_flow;
 pub mod oidc;
 pub mod pairing;
 pub mod password;
 pub mod return_to;
+pub mod seal;
 
 use std::io::Write;
 use std::path::Path;

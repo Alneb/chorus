@@ -22,6 +22,7 @@ mod queue;
 mod scan;
 mod scrobble;
 mod search;
+mod sink;
 mod sync;
 mod write;
 
@@ -43,6 +44,7 @@ pub use scrobble::{
     Claimed, ListenInsert, ListenRange, OutgoingListen, PlayHeader, PlayProgress, PlayRefusal, RecordingNames,
     StoredLink, StoredListen, TrackListenFacts, UnlinkedKey,
 };
+pub use sink::{SinkAccount, SinkError, SinkNote, SinkSummary};
 pub use sync::{ChangeEntry, SyncWindow};
 pub use write::WriteTx;
 

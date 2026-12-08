@@ -214,3 +214,32 @@ async fn the_outbox_survives_an_outage_and_sends_each_listen_once() {
     assert_eq!(r.sent, 120);
     assert_eq!(w.s.store().outbox_counts(Sink::ListenBrainz).await.unwrap(), [(DeliveryState::Sent, 120)]);
 }
+
+#[tokio::test]
+async fn forwarded_listens_wake_the_outbox_and_new_tracks_are_reported_as_playing() {
+    let w = world().await;
+    let wake = w.s.outbox_wake();
+    let mut playing = w.s.forward_now_playing(4);
+    let now_ms = now().0;
+    w.s.submit(&[external(&w, now_ms - 600_000, "Burial", "Archangel")]).await.unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(1), wake.notified()).await.expect("woken by a live listen");
+
+    let mut imported = external(&w, now_ms - 900_000, "Burial", "Etched Headplate");
+    imported.origin = ListenOrigin::Imported { source: ImportSource::Spotify };
+    w.s.submit(&[imported]).await.unwrap();
+    let waited = tokio::time::timeout(std::time::Duration::from_millis(100), wake.notified()).await;
+    assert!(waited.is_err(), "imports never wake the outbox");
+
+    let np = |title: &str| NowPlaying {
+        text: ListenText::new("Burial", title, None).unwrap(),
+        device: w.phone,
+        since: now(),
+    };
+    w.s.set_now_playing(w.user, np("Near Dark"));
+    w.s.set_now_playing(w.user, np("Near Dark"));
+    w.s.set_now_playing(w.user, np("Untrue"));
+    let first = playing.recv().await.unwrap();
+    assert_eq!((first.user, first.text.title()), (w.user, "Near Dark"));
+    assert_eq!(playing.recv().await.unwrap().text.title(), "Untrue", "the repeat of Near Dark is not forwarded");
+    assert!(playing.try_recv().is_err());
+}

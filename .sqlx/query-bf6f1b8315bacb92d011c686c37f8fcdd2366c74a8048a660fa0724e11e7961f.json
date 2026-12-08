@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE sink_account SET state = 'active', updated_at = ? WHERE user_id = ? AND sink = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "bf6f1b8315bacb92d011c686c37f8fcdd2366c74a8048a660fa0724e11e7961f"
+}

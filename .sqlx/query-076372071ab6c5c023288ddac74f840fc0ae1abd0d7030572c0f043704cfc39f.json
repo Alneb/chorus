@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE sink_account SET last_error = ?1, last_error_text = ?2, last_error_at = ?3,\n                           state = CASE WHEN ?1 = 'auth' THEN 'needs_auth' ELSE state END,\n                           updated_at = CASE WHEN ?1 = 'auth' THEN ?3 ELSE updated_at END\n                       WHERE user_id = ?4 AND sink = ?5 AND generation = ?6 AND (state = 'active' OR ?1 = 'auth')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "076372071ab6c5c023288ddac74f840fc0ae1abd0d7030572c0f043704cfc39f"
+}

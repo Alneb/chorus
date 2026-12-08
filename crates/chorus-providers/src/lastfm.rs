@@ -124,10 +124,18 @@ impl LastFm {
     pub async fn get_session(&self, token: &Secret<String>) -> Result<Session, ProviderError> {
         let params = BTreeMap::from([("token".to_owned(), token.expose().clone())]);
         let v = self.call("auth.getSession", params, Signed::Yes, Method::Get).await?;
-        let (Some(name), Some(key)) = (v["session"]["name"].as_str(), v["session"]["key"].as_str()) else {
-            return Err(ProviderError::transient(format!("{SERVICE}: auth.getSession sent no session")));
-        };
-        Ok(Session { name: name.to_owned(), key: Secret::new(key.to_owned()) })
+        session_of(&v)
+    }
+
+    /// Step 3 while waiting for the person: `Ok(None)` as long as Last.fm says the token is
+    /// not authorised yet (lfm error 14); any other error is returned (15: the token expired).
+    pub async fn poll_session(&self, token: &Secret<String>) -> Result<Option<Session>, ProviderError> {
+        let params = BTreeMap::from([("token".to_owned(), token.expose().clone())]);
+        match self.call_coded("auth.getSession", params, Signed::Yes, Method::Get).await {
+            Ok(v) => session_of(&v).map(Some),
+            Err((Some(TOKEN_NOT_AUTHORISED), _)) => Ok(None),
+            Err((_, e)) => Err(e),
+        }
     }
 
     /// One page of `user.getRecentTracks` (`extended=1`, oldest-first paging is the caller's),
@@ -202,10 +210,22 @@ impl LastFm {
     async fn call(
         &self,
         method: &str,
-        mut params: BTreeMap<String, String>,
+        params: BTreeMap<String, String>,
         signed: Signed,
         how: Method,
     ) -> Result<Value, ProviderError> {
+        self.call_coded(method, params, signed, how).await.map_err(|(_, e)| e)
+    }
+
+    /// [`Self::call`], keeping the lfm error code (if the body had one) next to the error.
+    async fn call_coded(
+        &self,
+        method: &str,
+        mut params: BTreeMap<String, String>,
+        signed: Signed,
+        how: Method,
+    ) -> Result<Value, (Option<i64>, ProviderError)> {
+        let err = |e: ProviderError| (None, e);
         params.insert("method".into(), method.to_owned());
         params.insert("api_key".into(), self.account.api_key.expose().clone());
         if matches!(signed, Signed::Yes) {
@@ -217,13 +237,13 @@ impl LastFm {
             Method::Post => self.http.post(&self.base).form(&params),
             Method::Get => self.http.get(&self.base).query(&params),
         };
-        let resp = req.send().await.map_err(|e| ProviderError::from_transport(&e, SERVICE))?;
+        let resp = req.send().await.map_err(|e| err(ProviderError::from_transport(&e, SERVICE)))?;
         let status = resp.status().as_u16();
         let headers = resp.headers().clone();
-        let body = resp.text().await.map_err(|e| ProviderError::from_transport(&e, SERVICE))?;
+        let body = resp.text().await.map_err(|e| err(ProviderError::from_transport(&e, SERVICE)))?;
         let at = now();
         if (300..400).contains(&status) {
-            return Err(http::redirected(SERVICE, status));
+            return Err(err(http::redirected(SERVICE, status)));
         }
         let parsed: Option<Value> = serde_json::from_str(&body).ok();
         if let Some(code) = parsed.as_ref().and_then(|v| v.get("error")).and_then(int) {
@@ -232,21 +252,32 @@ impl LastFm {
             if let (RetryClass::RateLimited { .. }, Some(until)) = (class, retry_after(&headers, at)) {
                 class = RetryClass::RateLimited { until };
             }
-            return Err(ProviderError::new(class, format!("{SERVICE} {method}: error {code}: {msg}")));
+            return Err((Some(code), ProviderError::new(class, format!("{SERVICE} {method}: error {code}: {msg}"))));
         }
         match (status, parsed) {
             (200..=299, Some(v)) => Ok(v),
-            (200..=299, None) => Err(ProviderError::transient(format!("{SERVICE} {method}: unreadable answer"))),
+            (200..=299, None) => Err(err(ProviderError::transient(format!("{SERVICE} {method}: unreadable answer")))),
             (429, _) => {
                 let until = retry_after(&headers, at).unwrap_or(UnixMs(at.0 + DEFAULT_RATE_LIMIT_WAIT_MS));
-                Err(ProviderError::rate_limited(until, format!("{SERVICE} {method}: 429")))
+                Err(err(ProviderError::rate_limited(until, format!("{SERVICE} {method}: 429"))))
             }
-            (s, _) => Err(ProviderError::new(
+            (s, _) => Err(err(ProviderError::new(
                 chorus_domain::retry::classify_http(s, at, None),
                 format!("{SERVICE} {method}: HTTP {s}"),
-            )),
+            ))),
         }
     }
+}
+
+/// lfm error 14: "This token has not been authorized" (the person hasn't approved it yet).
+const TOKEN_NOT_AUTHORISED: i64 = 14;
+
+/// The `session` of an `auth.getSession` answer.
+fn session_of(v: &Value) -> Result<Session, ProviderError> {
+    let (Some(name), Some(key)) = (v["session"]["name"].as_str(), v["session"]["key"].as_str()) else {
+        return Err(ProviderError::transient(format!("{SERVICE}: auth.getSession sent no session")));
+    };
+    Ok(Session { name: name.to_owned(), key: Secret::new(key.to_owned()) })
 }
 
 #[derive(Debug, Clone, Copy)]

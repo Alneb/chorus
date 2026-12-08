@@ -36,6 +36,28 @@ impl<T: Zeroize> fmt::Debug for Secret<T> {
     }
 }
 
+/// A secret sealed for storage (chorus-auth's `Sealer`: an AEAD under a key derived from the
+/// server key). Opaque bytes: only the sealer can open them, and the store only moves them. A
+/// separate type so a sealed value and a plain one can't be swapped by accident.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Sealed(Vec<u8>);
+
+impl Sealed {
+    pub const fn from_bytes(b: Vec<u8>) -> Self {
+        Self(b)
+    }
+
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl fmt::Debug for Sealed {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Sealed({} bytes)", self.0.len())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
