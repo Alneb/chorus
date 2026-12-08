@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 19:35:24 CET
+Last regenerated: 2026-12-08 19:40:34 CET
 
 ## Summary
 
-- Commits: 75
+- Commits: 77
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-08 19:35:24 CET
 ## Graph
 
 ```
-* ee021af 2026-12-08 alneb  (HEAD -> main) docs: M1 wrap-up: real-library scan and OIDC e2e on the squashed schema
+* a7df1e0 2026-12-08 alneb  (HEAD -> main) docs: session 004 (M2 agents launched)
+* cb0c29e 2026-12-08 alneb  (worktree-agent-a9b91d2974e2ae67c) docs: update HISTORY.md
+* ee021af 2026-12-08 alneb  docs: M1 wrap-up: real-library scan and OIDC e2e on the squashed schema
 * 92ff9ac 2026-12-08 alneb  docs: update HISTORY.md
 * be95beb 2026-12-08 alneb  store: squash M1 migrations 0001-0010 into 0001_schema.sql (verified identical schema, 37 objects); perf rerun after auth: all budgets met
 * a04f3ec 2026-12-08 alneb  docs: update HISTORY.md
@@ -91,6 +93,22 @@ Last regenerated: 2026-12-08 19:35:24 CET
 ```
 
 ## Commits with stats
+
+### a7df1e0 — docs: session 004 (M2 agents launched)
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/memory/sessions/session-004-2026-12-08.md | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+### cb0c29e — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 25 ++++++++++++++++++++++---
+ 1 file changed, 22 insertions(+), 3 deletions(-)
 
 ### ee021af — docs: M1 wrap-up: real-library scan and OIDC e2e on the squashed schema
 
