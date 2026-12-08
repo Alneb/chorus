@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 16:43:31 CET
+Last regenerated: 2026-12-08 16:44:42 CET
 
 ## Summary
 
-- Commits: 56
+- Commits: 58
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-08 16:43:31 CET
 ## Graph
 
 ```
-* c3ab59d 2026-12-08 alneb  (HEAD -> main) docs: owner principle: mine previous projects for ideas and lessons
+* d55e8fb 2026-12-08 alneb  (HEAD -> main) docs: owner principle: prior-art survey of open source before building anything new
+* 4e35c6d 2026-12-08 alneb  docs: update HISTORY.md
+* c3ab59d 2026-12-08 alneb  docs: owner principle: mine previous projects for ideas and lessons
 * 78ddba2 2026-12-08 alneb  docs: reuse principle: note GPL-2.0-only exclusion
 * 0f3749d 2026-12-08 alneb  docs: update HISTORY.md
 * 5635db2 2026-12-08 alneb  docs: owner principle: reuse open source behind adapters, survey per milestone
@@ -74,6 +76,23 @@ Last regenerated: 2026-12-08 16:43:31 CET
 ```
 
 ## Commits with stats
+
+### d55e8fb — docs: owner principle: prior-art survey of open source before building anything new
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/memory/decisions_owner.md                 | 4 ++++
+ docs/memory/sessions/session-004-2026-12-08.md | 1 +
+ 2 files changed, 5 insertions(+)
+
+### 4e35c6d — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 35 ++++++++++++++++++++++++++++++++---
+ 1 file changed, 32 insertions(+), 3 deletions(-)
 
 ### c3ab59d — docs: owner principle: mine previous projects for ideas and lessons
 
@@ -1057,8 +1076,11 @@ Last regenerated: 2026-12-08 16:43:31 CET
  M crates/chorus-store/src/auth.rs
  M crates/chorus-store/src/lib.rs
  M docs/HISTORY.md
+ M docs/api/openapi.json
  M docs/memory/sessions/session-003-bc96ae8e-7273-4147-910a-58f18404e66b.json
  M docs/memory/sessions/session-003-bc96ae8e-7273-4147-910a-58f18404e66b.md
+ M web/src/App.svelte
+ M web/src/lib/api/schema.ts
 ?? .sqlx/query-82496eb31cf8698d5444f01afa33056e935b7ac098a65186677dc4eedce1ebfc.json
 ?? .sqlx/query-99a726ba4580d7e91d7cd749f7596468272a21be5011f42bb88a282bbdf2b3f3.json
 ?? crates/chorus-api/tests/password.rs
@@ -1066,4 +1088,5 @@ Last regenerated: 2026-12-08 16:43:31 CET
 ?? crates/chorus-store/migrations/0009_passwords.sql
 ?? docs/memory/sessions/session-004-6936c842-9f04-4e40-9d9e-7bf526843da4.json
 ?? docs/memory/sessions/session-004-6936c842-9f04-4e40-9d9e-7bf526843da4.md
+?? web/src/lib/PasswordLogin.svelte
 ```
