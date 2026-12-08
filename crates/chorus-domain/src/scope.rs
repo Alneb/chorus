@@ -6,26 +6,25 @@
 //! Third-party keys get narrow scopes: a Subsonic app gets `Library + Stream + Playlists +
 //! Scrobble`, a scrobbler gets only `Scrobble`, the Atlas plugin only `Capture`.
 
-use serde::{Deserialize, Serialize};
-
-/// One permission.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Scope {
-    /// Browse and search the library.
-    Library,
-    /// Fetch audio and cover art.
-    Stream,
-    /// Create and edit playlists, likes, the play queue.
-    Playlists,
-    /// Submit play events and listens.
-    Scrobble,
-    /// Create acquisition requests (captures, downloads).
-    Capture,
-    /// Triage and curation: identify, approve, tag, place.
-    Curate,
-    /// Server settings, users, devices and keys.
-    Admin,
+crate::wire_enum! {
+    /// One permission. Wire names are stored with each device's credentials.
+    #[derive(PartialOrd, Ord)]
+    pub enum Scope {
+        /// Browse and search the library.
+        Library = "library",
+        /// Fetch audio and cover art.
+        Stream = "stream",
+        /// Create and edit playlists, likes, the play queue.
+        Playlists = "playlists",
+        /// Submit play events and listens.
+        Scrobble = "scrobble",
+        /// Create acquisition requests (captures, downloads).
+        Capture = "capture",
+        /// Triage and curation: identify, approve, tag, place.
+        Curate = "curate",
+        /// Server settings, users, devices and keys.
+        Admin = "admin",
+    }
 }
 
 /// A scope required by a route, as a type.

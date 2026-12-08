@@ -1,6 +1,315 @@
-//! chorus-auth: identity and tokens.
+//! chorus-auth: identity and credentials (docs/design/AUTH.md, ADR 0006).
 //!
-//! Generic OIDC (Authelia first; linked by `(iss, sub)`), local argon2id accounts as fallback,
-//! chorus-issued tokens (BFF session cookie, per-device rotating refresh token + short JWT,
-//! per-device scoped OpenSubsonic apiKey and ListenBrainz tokens), HMAC-signed expiring stream
-//! URLs, and the gate modes `none | authelia | authelia-strict`. See docs/research/05. M1.
+//! **In place (M1):**
+//! * [`ServerKey`]: 32 random bytes in a 0600 file next to the database, created on first start.
+//!   Every derived secret below is an HMAC under it.
+//! * **Devices** (chorus-store `device`): each client has its own credentials and scopes.
+//! * **API keys** ([`new_api_key`]): `chk_` + 64 hex chars (256 random bits), shown once; only the
+//!   blake3 hash is stored. A random 256-bit key can't be brute-forced, so a fast hash is right.
+//! * **App passwords** ([`app_password`]) for legacy Subsonic logins: *derived*, never stored:
+//!   HMAC(key, "app-password", device, generation). Legacy token auth sends md5(password + salt),
+//!   which the server can only check if it can produce the password, so a stored hash could never
+//!   work; deriving it means the database alone reveals nothing. Revoking a device bumps its
+//!   generation, which changes the password.
+//! * **Signed URLs** ([`sign`], [`verify_signature`]): for stream and cover URLs that players,
+//!   Chromecast and Android Auto fetch without headers. They expire and die with the device's
+//!   generation.
+//! * [`Authenticator::subsonic`]: one Subsonic request → the device it comes from.
+//!
+//! **Later in M1:** OIDC login (tested against a local test IdP first, the owner's choice), the
+//! web session cookie, short-lived access tokens, gate modes.
+
+use std::io::Write;
+use std::path::Path;
+
+use chorus_domain::secret::Secret;
+use chorus_domain::time::UnixMs;
+use chorus_store::{DeviceRow, Store, StoreError};
+use hmac::{Hmac, KeyInit, Mac};
+use md5::{Digest, Md5};
+use sha2::Sha256;
+use thiserror::Error;
+
+#[derive(Debug, Error)]
+pub enum AuthError {
+    #[error("server key file {path}: {source}")]
+    KeyFile { path: String, source: std::io::Error },
+    #[error(
+        "server key file {0} is not 32 bytes; refusing to guess (restore it or delete it to rotate every credential)"
+    )]
+    KeyLength(String),
+    #[error("the system random source failed: {0}")]
+    Random(String),
+    #[error(transparent)]
+    Store(#[from] StoreError),
+}
+
+/// Why a login was refused. Kept coarse on purpose: the client learns "wrong", not which part.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refusal {
+    /// More than one mechanism, or a missing piece.
+    Malformed,
+    WrongCredentials,
+    InvalidApiKey,
+}
+
+/// The server's secret key.
+pub struct ServerKey(Secret<Vec<u8>>);
+
+impl std::fmt::Debug for ServerKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ServerKey(***)")
+    }
+}
+
+fn random<const N: usize>() -> Result<[u8; N], AuthError> {
+    let mut b = [0_u8; N];
+    getrandom::fill(&mut b).map_err(|e| AuthError::Random(e.to_string()))?;
+    Ok(b)
+}
+
+impl ServerKey {
+    /// Load the key, or create it (mode 0600, written then renamed into place) if missing.
+    pub fn load_or_create(path: &Path) -> Result<Self, AuthError> {
+        let io = |source| AuthError::KeyFile { path: path.display().to_string(), source };
+        match std::fs::read(path) {
+            Ok(bytes) if bytes.len() == 32 => return Ok(Self(Secret::new(bytes))),
+            Ok(_) => return Err(AuthError::KeyLength(path.display().to_string())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(io(e)),
+        }
+        let bytes = random::<32>()?;
+        let tmp = path.with_extension("key.tmp");
+        {
+            let mut opts = std::fs::OpenOptions::new();
+            opts.write(true).create_new(true);
+            #[cfg(unix)]
+            std::os::unix::fs::OpenOptionsExt::mode(&mut opts, 0o600);
+            let mut f = opts.open(&tmp).map_err(io)?;
+            f.write_all(&bytes).map_err(io)?;
+            f.sync_all().map_err(io)?;
+        }
+        std::fs::rename(&tmp, path).map_err(io)?;
+        tracing::info!(path = %path.display(), "created a new server key");
+        Ok(Self(Secret::new(bytes.to_vec())))
+    }
+
+    #[cfg(test)]
+    fn fixed(b: u8) -> Self {
+        Self(Secret::new(vec![b; 32]))
+    }
+
+    /// HMAC-SHA256 over length-prefixed parts (so `("ab","c")` and `("a","bc")` differ).
+    fn mac(&self, parts: &[&[u8]]) -> [u8; 32] {
+        // A 32-byte key is always a valid HMAC key; the fallback is unreachable but not a panic.
+        let Ok(mut m) = <Hmac<Sha256> as KeyInit>::new_from_slice(self.0.expose()) else { return [0; 32] };
+        for p in parts {
+            m.update(&(p.len() as u64).to_le_bytes());
+            m.update(p);
+        }
+        m.finalize().into_bytes().into()
+    }
+}
+
+/// A fresh API key: (the key to show once, the hash to store).
+pub fn new_api_key() -> Result<(Secret<String>, [u8; 32]), AuthError> {
+    let key = format!("chk_{}", hex::encode(random::<32>()?));
+    let hash = hash_api_key(&key);
+    Ok((Secret::new(key), hash))
+}
+
+pub fn hash_api_key(key: &str) -> [u8; 32] {
+    *blake3::hash(key.as_bytes()).as_bytes()
+}
+
+/// The legacy-login password of a device: 32 hex chars, derived, never stored.
+pub fn app_password(key: &ServerKey, device: &DeviceRow) -> Secret<String> {
+    let mac = key.mac(&[b"app-password", &device.id.raw().to_le_bytes(), &device.generation.to_le_bytes()]);
+    Secret::new(hex::encode(&mac[..16]))
+}
+
+/// Constant-time equality.
+fn ct_eq(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0_u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+/// Sign `resource` (e.g. `stream/tr-40`) for a device until `exp`. The signature covers the
+/// device's generation, so revoking the device kills every URL it was given.
+pub fn sign(key: &ServerKey, resource: &str, device: &DeviceRow, exp: UnixMs) -> String {
+    let mac = key.mac(&[
+        b"signed-url",
+        resource.as_bytes(),
+        &device.id.raw().to_le_bytes(),
+        &device.generation.to_le_bytes(),
+        &exp.0.to_le_bytes(),
+    ]);
+    hex::encode(&mac[..20])
+}
+
+/// Check a signed URL: unexpired, device live, signature right.
+pub fn verify_signature(
+    key: &ServerKey,
+    resource: &str,
+    device: &DeviceRow,
+    exp: UnixMs,
+    sig: &str,
+    now: UnixMs,
+) -> bool {
+    !device.revoked && now < exp && ct_eq(sign(key, resource, device, exp).as_bytes(), sig.as_bytes())
+}
+
+/// The credentials a Subsonic request carries.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct SubsonicParams<'a> {
+    pub user: Option<&'a str>,
+    pub password: Option<&'a str>,
+    pub token: Option<&'a str>,
+    pub salt: Option<&'a str>,
+    pub api_key: Option<&'a str>,
+}
+
+/// Checks credentials against the store.
+#[derive(Debug)]
+pub struct Authenticator {
+    pub store: Store,
+    pub key: ServerKey,
+}
+
+impl Authenticator {
+    /// Identify the device behind a Subsonic request (exactly one mechanism).
+    /// * `apiKey`: hash lookup.
+    /// * `u` + `t` + `s` or `u` + `p` (clear or `enc:hex`): tried against each live legacy-login
+    ///   device of that user (a handful), comparing in constant time.
+    pub async fn subsonic(&self, p: &SubsonicParams<'_>) -> Result<Result<DeviceRow, Refusal>, AuthError> {
+        if let Some(k) = p.api_key {
+            if p.user.is_some() || p.password.is_some() || p.token.is_some() {
+                return Ok(Err(Refusal::Malformed));
+            }
+            return Ok(self.store.device_by_key_hash(&hash_api_key(k)).await?.ok_or(Refusal::InvalidApiKey));
+        }
+        let Some(user) = p.user else { return Ok(Err(Refusal::Malformed)) };
+        let check: Box<dyn Fn(&str) -> bool + Send + Sync> = match (p.token, p.salt, p.password) {
+            (Some(t), Some(s), None) => {
+                let (t, s) = (t.to_ascii_lowercase(), s.to_owned());
+                Box::new(move |pw: &str| {
+                    let mut h = Md5::new();
+                    h.update(pw.as_bytes());
+                    h.update(s.as_bytes());
+                    ct_eq(hex::encode(h.finalize()).as_bytes(), t.as_bytes())
+                })
+            }
+            (None, None, Some(pw)) => {
+                let Some(clear) = clear_password(pw) else { return Ok(Err(Refusal::WrongCredentials)) };
+                Box::new(move |candidate: &str| ct_eq(candidate.as_bytes(), clear.as_bytes()))
+            }
+            _ => return Ok(Err(Refusal::Malformed)),
+        };
+        for d in self.store.legacy_devices(user).await? {
+            if check(app_password(&self.key, &d).expose()) {
+                return Ok(Ok(d));
+            }
+        }
+        Ok(Err(Refusal::WrongCredentials))
+    }
+}
+
+/// Decode the legacy `enc:` hex form of a password.
+fn clear_password(p: &str) -> Option<String> {
+    match p.strip_prefix("enc:") {
+        Some(h) => hex::decode(h).ok().and_then(|b| String::from_utf8(b).ok()),
+        None => Some(p.to_owned()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chorus_domain::device::DeviceKind;
+    use chorus_store::StoreOptions;
+
+    use super::*;
+
+    async fn setup() -> (Authenticator, DeviceRow, Secret<String>, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("db"), &StoreOptions::default()).await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        let u = tx.create_user("owner", true).await.unwrap();
+        let k = DeviceKind::SubsonicApp;
+        let d = tx.create_device(u, "phone", k, k.default_scopes(), true).await.unwrap();
+        let (key, hash) = new_api_key().unwrap();
+        tx.add_api_key(d, &hash).await.unwrap();
+        tx.commit().await.unwrap();
+        let device = store.device(d).await.unwrap().unwrap();
+        (Authenticator { store, key: ServerKey::fixed(9) }, device, key, dir)
+    }
+
+    #[tokio::test]
+    async fn every_login_mechanism_finds_the_device() {
+        let (auth, dev, key, _dir) = setup().await;
+        let pw = app_password(&auth.key, &dev);
+        let found = auth.subsonic(&SubsonicParams { api_key: Some(key.expose()), ..Default::default() }).await.unwrap();
+        assert_eq!(found.unwrap().id, dev.id);
+
+        let mut h = Md5::new();
+        h.update(pw.expose().as_bytes());
+        h.update(b"s4lt");
+        let token = hex::encode(h.finalize()).to_uppercase();
+        let p = SubsonicParams { user: Some("owner"), token: Some(&token), salt: Some("s4lt"), ..Default::default() };
+        assert_eq!(auth.subsonic(&p).await.unwrap().unwrap().id, dev.id);
+
+        let enc = format!("enc:{}", hex::encode(pw.expose()));
+        let p = SubsonicParams { user: Some("owner"), password: Some(&enc), ..Default::default() };
+        assert_eq!(auth.subsonic(&p).await.unwrap().unwrap().id, dev.id);
+
+        let p = SubsonicParams { user: Some("owner"), password: Some("guess"), ..Default::default() };
+        assert_eq!(auth.subsonic(&p).await.unwrap().unwrap_err(), Refusal::WrongCredentials);
+        let p = SubsonicParams { api_key: Some("chk_nope"), ..Default::default() };
+        assert_eq!(auth.subsonic(&p).await.unwrap().unwrap_err(), Refusal::InvalidApiKey);
+        let p = SubsonicParams { api_key: Some(key.expose()), user: Some("owner"), ..Default::default() };
+        assert_eq!(auth.subsonic(&p).await.unwrap().unwrap_err(), Refusal::Malformed);
+    }
+
+    #[tokio::test]
+    async fn revoking_kills_password_key_and_signed_urls() {
+        let (auth, dev, key, _dir) = setup().await;
+        let old_pw = app_password(&auth.key, &dev);
+        let exp = UnixMs(2_000);
+        let sig = sign(&auth.key, "stream/tr-1", &dev, exp);
+        assert!(verify_signature(&auth.key, "stream/tr-1", &dev, exp, &sig, UnixMs(1_000)));
+        assert!(!verify_signature(&auth.key, "stream/tr-2", &dev, exp, &sig, UnixMs(1_000)), "other resource");
+        assert!(!verify_signature(&auth.key, "stream/tr-1", &dev, exp, &sig, UnixMs(2_000)), "expired");
+
+        let mut tx = auth.store.write().await.unwrap();
+        tx.revoke_device(dev.id).await.unwrap();
+        tx.commit().await.unwrap();
+        let revoked = auth.store.device(dev.id).await.unwrap().unwrap();
+        assert!(!verify_signature(&auth.key, "stream/tr-1", &revoked, exp, &sig, UnixMs(1_000)));
+        assert_ne!(app_password(&auth.key, &revoked).expose(), old_pw.expose());
+        let p = SubsonicParams { user: Some("owner"), password: Some(old_pw.expose()), ..Default::default() };
+        assert_eq!(auth.subsonic(&p).await.unwrap().unwrap_err(), Refusal::WrongCredentials);
+        let p = SubsonicParams { api_key: Some(key.expose()), ..Default::default() };
+        assert_eq!(auth.subsonic(&p).await.unwrap().unwrap_err(), Refusal::InvalidApiKey);
+    }
+
+    #[test]
+    fn the_key_file_is_created_once_and_private() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("server.key");
+        let a = ServerKey::load_or_create(&path).unwrap();
+        let b = ServerKey::load_or_create(&path).unwrap();
+        assert_eq!(a.mac(&[b"x"]), b.mac(&[b"x"]));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        }
+        std::fs::write(&path, b"short").unwrap();
+        assert!(matches!(ServerKey::load_or_create(&path), Err(AuthError::KeyLength(_))));
+        assert_eq!(format!("{a:?}"), "ServerKey(***)");
+    }
+
+    #[test]
+    fn mac_parts_are_unambiguous() {
+        let k = ServerKey::fixed(1);
+        assert_ne!(k.mac(&[b"ab", b"c"]), k.mac(&[b"a", b"bc"]));
+    }
+}

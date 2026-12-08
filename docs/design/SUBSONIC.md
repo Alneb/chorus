@@ -49,20 +49,17 @@ Unknown methods answer **HTTP 404** with a Subsonic error saying "`<name>` is no
   - the original first byte in 0.7 ms.
 - **Options:** `--transcode-cache` (default `transcode-cache/` next to the DB), `--transcode-cache-mib`, `--ffmpeg`.
 
-## Temporary auth (replaced later in M1 by chorus's device tokens + scoped API keys)
-- One user. **The password is read from a file** (`--password-file`), never from the command line; an optional API key file.
-- Accepted: `apiKey`, `u`+`t`+`s` (md5(password+salt), either hex case), `u`+`p` (clear or `enc:hex`). Exactly one mechanism per request.
-- Comparisons are constant-time.
-- **Keep `--listen` on loopback/LAN until real auth lands.** MD5 token auth is the protocol's, not a choice.
+## Auth
+Device credentials and per-method scopes: see [AUTH.md](AUTH.md). (The first cut's single-password login is gone.)
 
 ## Run it
 ```
-printf 'a-password\n' > ~/.config/chorus/subsonic-password   # chmod 600
-./target/release/chorusd --db ~/.local/share/chorus/chorus.db serve \
-    --root ~/Music --listen 127.0.0.1:4533 \
-    --password-file ~/.config/chorus/subsonic-password --scan
+DB=~/.local/share/chorus/chorus.db
+./target/release/chorusd --db $DB user add owner --admin
+./target/release/chorusd --db $DB device add --name "Symfonium on the phone"   # prints API key + app password
+./target/release/chorusd --db $DB serve --root ~/Music --listen 0.0.0.0:4533 --scan
 ```
-Point Symfonium or Feishin at `http://<host>:4533`, user `owner`.
+Point Symfonium or Feishin at `http://<host>:4533`, user `owner`, the device's app password (or its API key).
 
 ## Measured on the real library (loopback, release build, 2026-12-08)
 - `getArtists`: 454 artists in 32 index letters, **2.3 ms**.

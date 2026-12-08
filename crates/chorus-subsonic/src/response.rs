@@ -48,6 +48,8 @@ pub enum ErrorCode {
     ConflictingAuth = 43,
     /// OpenSubsonic: invalid API key.
     InvalidApiKey = 44,
+    /// The credentials are valid but the device lacks the scope this method needs.
+    NotAuthorized = 50,
     NotFound = 70,
 }
 

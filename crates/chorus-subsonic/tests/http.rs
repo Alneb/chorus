@@ -5,19 +5,21 @@ use std::sync::Arc;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
+use chorus_auth::{Authenticator, ServerKey, app_password};
 use chorus_domain::audio::Codec;
+use chorus_domain::device::DeviceKind;
 use chorus_domain::path::{LibPath, LibRoot};
 use chorus_domain::secret::Secret;
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_services::transcode::Transcoder;
 use chorus_store::{NewLocalFile, Store, StoreOptions, TagArtist, TagFacts};
-use chorus_subsonic::auth::Credentials;
 use chorus_subsonic::{SubsonicState, router};
 use http_body_util::BodyExt;
 use serde_json::Value;
 use tower::ServiceExt;
 
-async fn fixture() -> (axum::Router, tempfile::TempDir) {
+/// The router, the temp dir, query auth for a Subsonic-app device, and for a scrobbler device.
+async fn fixture() -> (axum::Router, tempfile::TempDir, String, String) {
     let dir = tempfile::tempdir().unwrap();
     let lib = dir.path().join("lib");
     std::fs::create_dir_all(lib.join("Sync/Caribou/Swim")).unwrap();
@@ -51,11 +53,22 @@ async fn fixture() -> (axum::Router, tempfile::TempDir) {
     };
     let mut tx = store.write().await.unwrap();
     tx.upsert_local_file(&f, scan).await.unwrap();
+    let user = tx.create_user("owner", true).await.unwrap();
+    let app_kind = DeviceKind::SubsonicApp;
+    let phone = tx.create_device(user, "phone", app_kind, app_kind.default_scopes(), true).await.unwrap();
+    // A scrobbler that (unusually) has legacy login on: it can authenticate but not browse.
+    let scrob = DeviceKind::Scrobbler;
+    let pano = tx.create_device(user, "pano", scrob, scrob.default_scopes(), true).await.unwrap();
     tx.commit().await.unwrap();
-    let credentials = Credentials { user: "owner".into(), password: Secret::new("pw".into()), api_key: None };
+
+    let key = ServerKey::load_or_create(&dir.path().join("server.key")).unwrap();
+    let phone_pw = app_password(&key, &store.device(phone).await.unwrap().unwrap());
+    let pano_pw = app_password(&key, &store.device(pano).await.unwrap().unwrap());
+    let auth = Authenticator { store: store.clone(), key };
     let transcoder = Transcoder::new("ffmpeg", dir.path().join("cache"), 1 << 20).unwrap();
-    let state = Arc::new(SubsonicState { store, root: LibRoot::new(lib).unwrap(), credentials, transcoder });
-    (router(state), dir)
+    let state = Arc::new(SubsonicState { store, root: LibRoot::new(lib).unwrap(), auth, transcoder });
+    let q = |pw: &Secret<String>| format!("u=owner&p={}&v=1.16.1&c=t&f=json", pw.expose());
+    (router(state), dir, q(&phone_pw), q(&pano_pw))
 }
 
 async fn get(app: &axum::Router, uri: &str, range: Option<&str>) -> (StatusCode, Vec<u8>) {
@@ -74,47 +87,56 @@ async fn json(app: &axum::Router, uri: &str) -> Value {
     v["subsonic-response"].clone()
 }
 
-const AUTH: &str = "u=owner&p=pw&v=1.16.1&c=t&f=json";
-
 #[tokio::test]
 async fn browse_search_stream_and_cover() {
-    let (app, _dir) = fixture().await;
-    assert_eq!(json(&app, &format!("/rest/ping.view?{AUTH}")).await["status"], "ok");
+    let (app, _dir, auth, _) = fixture().await;
+    let auth = auth.as_str();
+    assert_eq!(json(&app, &format!("/rest/ping.view?{auth}")).await["status"], "ok");
     assert_eq!(json(&app, "/rest/ping?u=owner&p=bad&f=json").await["error"]["code"], 40);
 
-    let albums = json(&app, &format!("/rest/getAlbumList2?{AUTH}&type=newest")).await;
+    let albums = json(&app, &format!("/rest/getAlbumList2?{auth}&type=newest")).await;
     let album = &albums["albumList2"]["album"][0];
     assert_eq!(album["name"], "Swim");
     assert_eq!(album["duration"], 305);
     let id = album["id"].as_str().unwrap().to_owned();
 
-    let page = json(&app, &format!("/rest/getAlbum?{AUTH}&id={id}")).await;
+    let page = json(&app, &format!("/rest/getAlbum?{auth}&id={id}")).await;
     let song = &page["album"]["song"][0];
     assert_eq!(song["title"], "Odessa");
     assert_eq!(song["contentType"], "audio/ogg");
     let song_id = song["id"].as_str().unwrap().to_owned();
 
-    let all = json(&app, &format!("/rest/search3?{AUTH}&query=")).await;
+    let all = json(&app, &format!("/rest/search3?{auth}&query=")).await;
     assert_eq!(all["searchResult3"]["song"].as_array().unwrap().len(), 1);
 
-    let (status, bytes) = get(&app, &format!("/rest/stream?{AUTH}&id={song_id}"), Some("bytes=0-99")).await;
+    let (status, bytes) = get(&app, &format!("/rest/stream?{auth}&id={song_id}"), Some("bytes=0-99")).await;
     assert_eq!(status, StatusCode::PARTIAL_CONTENT);
     assert_eq!(bytes.len(), 100);
 
-    let (status, bytes) = get(&app, &format!("/rest/getCoverArt?{AUTH}&id={id}"), None).await;
+    let (status, bytes) = get(&app, &format!("/rest/getCoverArt?{auth}&id={id}"), None).await;
     assert_eq!(status, StatusCode::OK);
     assert!(bytes.starts_with(b"\x89PNG"));
 
     // An album id where a song is expected is "not found", never a different entity.
-    assert_eq!(json(&app, &format!("/rest/getSong?{AUTH}&id={id}")).await["error"]["code"], 70);
-    let (status, _) = get(&app, &format!("/rest/getNowPlaying?{AUTH}"), None).await;
+    assert_eq!(json(&app, &format!("/rest/getSong?{auth}&id={id}")).await["error"]["code"], 70);
+    let (status, _) = get(&app, &format!("/rest/getNowPlaying?{auth}"), None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]
+async fn scopes_limit_what_a_device_may_do() {
+    let (app, _dir, _, pano) = fixture().await;
+    assert_eq!(json(&app, &format!("/rest/ping?{pano}")).await["status"], "ok");
+    let refused = json(&app, &format!("/rest/getArtists?{pano}")).await;
+    assert_eq!(refused["error"]["code"], 50, "{refused}");
+    assert_eq!(json(&app, &format!("/rest/scrobble?{pano}&id=tr-1")).await["status"], "ok");
+}
+
+#[tokio::test]
 async fn xml_is_the_default_format() {
-    let (app, _dir) = fixture().await;
-    let (_, body) = get(&app, "/rest/getArtists?u=owner&p=pw", None).await;
+    let (app, _dir, auth, _) = fixture().await;
+    let auth = auth.replace("&f=json", "");
+    let (_, body) = get(&app, &format!("/rest/getArtists?{auth}"), None).await;
     let xml = String::from_utf8(body).unwrap();
     assert!(
         xml.contains(r#"<artist id="ar-1" name="Caribou" albumCount="1">"#) || xml.contains(r#"name="Caribou""#),

@@ -12,7 +12,6 @@
 //! unknown method is a clear error, and adding one means adding a variant and its match arm.
 //! The adapter only *reads* the store and the library (the owner: strictly read-only in M1).
 
-pub mod auth;
 mod ids;
 mod payload;
 pub mod response;
@@ -31,16 +30,18 @@ use tower::ServiceExt;
 use tower_http::services::ServeFile;
 use tracing::warn;
 
-use crate::auth::{AuthParams, Credentials};
 use crate::ids::SubsonicId;
 use crate::response::{ErrorCode, Format, SubsonicError, ok, to_value};
+use chorus_auth::{Authenticator, Refusal, SubsonicParams};
+use chorus_domain::scope::Scope;
 
 /// What the adapter needs.
 #[derive(Debug)]
 pub struct SubsonicState {
     pub store: Store,
     pub root: LibRoot,
-    pub credentials: Credentials,
+    /// Devices, API keys and derived app passwords (chorus-auth).
+    pub auth: Authenticator,
     pub transcoder: Transcoder,
 }
 
@@ -89,10 +90,32 @@ impl Method {
         })
     }
 
-    /// OpenSubsonic: `getOpenSubsonicExtensions` must answer without authentication.
-    const fn needs_auth(self) -> bool {
-        !matches!(self, Self::GetOpenSubsonicExtensions)
+    /// What a request must prove. Exhaustive: a new method has to decide.
+    const fn access(self) -> Access {
+        match self {
+            // OpenSubsonic: extensions are listed without authentication.
+            Self::GetOpenSubsonicExtensions => Access::Public,
+            Self::Ping | Self::GetLicense => Access::AnyDevice,
+            Self::GetMusicFolders
+            | Self::GetArtists
+            | Self::GetArtist
+            | Self::GetAlbum
+            | Self::GetSong
+            | Self::GetAlbumList2
+            | Self::Search3 => Access::Scope(Scope::Library),
+            Self::Stream | Self::Download | Self::GetCoverArt => Access::Scope(Scope::Stream),
+            Self::Scrobble => Access::Scope(Scope::Scrobble),
+        }
     }
+}
+
+/// The authorisation a method requires.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Access {
+    Public,
+    /// Any live device of any kind (connection checks).
+    AnyDevice,
+    Scope(Scope),
 }
 
 /// Query parameters, kept as a list (Subsonic repeats some, like `id`).
@@ -125,21 +148,47 @@ async fn handle(
         *resp.status_mut() = StatusCode::NOT_FOUND;
         return resp;
     };
-    if m.needs_auth() {
-        let a = AuthParams {
-            user: p.get("u"),
-            password: p.get("p"),
-            token: p.get("t"),
-            salt: p.get("s"),
-            api_key: p.get("apiKey"),
-        };
-        if let Err(e) = app.credentials.check(&a) {
-            return response::error(format, &e);
-        }
+    if let Err(e) = authorise(&app, m.access(), &p).await {
+        return response::error(format, &e);
     }
     match dispatch(&app, m, &p, format, req).await {
         Ok(r) => r,
         Err(e) => response::error(format, &e),
+    }
+}
+
+/// Check the request's credentials and the device's scope for this method.
+async fn authorise(app: &SubsonicState, access: Access, p: &Params) -> Result<(), SubsonicError> {
+    if access == Access::Public {
+        return Ok(());
+    }
+    let creds = SubsonicParams {
+        user: p.get("u"),
+        password: p.get("p"),
+        token: p.get("t"),
+        salt: p.get("s"),
+        api_key: p.get("apiKey"),
+    };
+    let device = match app.auth.subsonic(&creds).await {
+        Ok(Ok(d)) => d,
+        Ok(Err(Refusal::Malformed)) => {
+            return Err(SubsonicError::new(ErrorCode::ConflictingAuth, "send exactly one of: apiKey, u+t+s, or u+p"));
+        }
+        Ok(Err(Refusal::WrongCredentials)) => {
+            return Err(SubsonicError::new(ErrorCode::WrongCredentials, "wrong username or app password"));
+        }
+        Ok(Err(Refusal::InvalidApiKey)) => return Err(SubsonicError::new(ErrorCode::InvalidApiKey, "invalid API key")),
+        Err(e) => {
+            warn!(error = %e, "authentication failed internally");
+            return Err(SubsonicError::new(ErrorCode::Generic, "internal error; see the server log"));
+        }
+    };
+    match access {
+        Access::Scope(scope) if !device.allows(scope) => Err(SubsonicError::new(
+            ErrorCode::NotAuthorized,
+            format!("device `{}` lacks the `{scope}` scope", device.name),
+        )),
+        _ => Ok(()),
     }
 }
 

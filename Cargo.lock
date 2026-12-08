@@ -262,6 +262,20 @@ version = "0.0.1"
 [[package]]
 name = "chorus-auth"
 version = "0.0.1"
+dependencies = [
+ "blake3",
+ "chorus-domain",
+ "chorus-store",
+ "getrandom 0.4.4",
+ "hex",
+ "hmac",
+ "md-5",
+ "sha2",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tracing",
+]
 
 [[package]]
 name = "chorus-client-core"
@@ -299,6 +313,7 @@ version = "0.0.1"
 dependencies = [
  "anyhow",
  "axum",
+ "chorus-auth",
  "chorus-domain",
  "chorus-services",
  "chorus-store",
@@ -343,12 +358,11 @@ name = "chorus-subsonic"
 version = "0.0.1"
 dependencies = [
  "axum",
+ "chorus-auth",
  "chorus-domain",
  "chorus-services",
  "chorus-store",
- "hex",
  "http-body-util",
- "md-5",
  "serde",
  "serde_json",
  "tempfile",

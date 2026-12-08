@@ -2,21 +2,24 @@
 //!
 //! M1 in progress:
 //! * `chorusd scan` indexes a library into a database (read-only on the library);
-//! * `chorusd serve` answers OpenSubsonic on `/rest` (temporary single-user login read from
-//!   files; chorus's own auth replaces it later in M1), optionally scanning first.
+//! * `chorusd serve` answers OpenSubsonic on `/rest`, authenticating **devices** (chorus-auth),
+//!   optionally scanning first;
+//! * `chorusd user add`, `chorusd device add|list|revoke|password` manage accounts and devices
+//!   from the server's shell (the "Devices & keys" page comes with the web UI).
 
 use std::path::PathBuf;
 
 use std::sync::Arc;
 
 use anyhow::Context;
+use chorus_auth::{Authenticator, ServerKey, app_password, new_api_key};
+use chorus_domain::device::DeviceKind;
+use chorus_domain::id::Id;
 use chorus_domain::path::LibRoot;
-use chorus_domain::secret::Secret;
 use chorus_services::scanner::Scanner;
 use chorus_services::transcode::Transcoder;
 use chorus_store::{Store, StoreOptions};
 use chorus_subsonic::SubsonicState;
-use chorus_subsonic::auth::Credentials;
 use clap::{Parser, Subcommand};
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::EnvFilter;
@@ -27,6 +30,10 @@ struct Cli {
     /// The SQLite database (created if missing).
     #[arg(long, env = "CHORUS_DB", default_value = "chorus.db")]
     db: PathBuf,
+    /// The server key (32 random bytes, created on first use; default `server.key` next to the
+    /// database). Every app password and signed URL derives from it: back it up with the database.
+    #[arg(long, env = "CHORUS_SERVER_KEY")]
+    server_key: Option<PathBuf>,
     #[command(subcommand)]
     cmd: Cmd,
 }
@@ -46,18 +53,9 @@ enum Cmd {
         /// The library root (absolute).
         #[arg(long, env = "CHORUS_LIBRARY")]
         root: PathBuf,
-        /// Address to listen on. Keep it on loopback/LAN until real auth lands.
+        /// Address to listen on.
         #[arg(long, env = "CHORUS_LISTEN", default_value = "127.0.0.1:4533")]
         listen: std::net::SocketAddr,
-        /// Subsonic username (temporary M1 login).
-        #[arg(long, env = "CHORUS_SUBSONIC_USER", default_value = "owner")]
-        user: String,
-        /// File holding the Subsonic password (one line). Secrets never go on the command line.
-        #[arg(long, env = "CHORUS_SUBSONIC_PASSWORD_FILE")]
-        password_file: PathBuf,
-        /// Optional file holding an OpenSubsonic API key.
-        #[arg(long, env = "CHORUS_SUBSONIC_API_KEY_FILE")]
-        api_key_file: Option<PathBuf>,
         /// Scan the library before serving.
         #[arg(long)]
         scan: bool,
@@ -71,6 +69,47 @@ enum Cmd {
         #[arg(long, env = "CHORUS_FFMPEG", default_value = "ffmpeg")]
         ffmpeg: PathBuf,
     },
+    /// Manage users.
+    User {
+        #[command(subcommand)]
+        cmd: UserCmd,
+    },
+    /// Manage devices and their credentials.
+    Device {
+        #[command(subcommand)]
+        cmd: DeviceCmd,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum UserCmd {
+    /// Create a user.
+    Add {
+        name: String,
+        #[arg(long)]
+        admin: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum DeviceCmd {
+    /// Register a device; prints its API key (shown once) and, for Subsonic apps, its app password.
+    Add {
+        #[arg(long, default_value = "owner")]
+        user: String,
+        /// A name you'll recognise in the list ("Symfonium on the phone").
+        #[arg(long)]
+        name: String,
+        /// chorus_app | subsonic_app | scrobbler | capture
+        #[arg(long, default_value = "subsonic_app")]
+        kind: String,
+    },
+    /// List devices.
+    List,
+    /// Print a device's app password again (it is derived, not stored).
+    Password { id: i64 },
+    /// Revoke a device: its keys, app password and signed URLs stop working at once.
+    Revoke { id: i64 },
 }
 
 #[tokio::main]
@@ -89,33 +128,27 @@ async fn main() -> anyhow::Result<()> {
             print_stats(&store).await?;
         }
         Cmd::Stats => print_stats(&store).await?,
-        Cmd::Serve {
-            root,
-            listen,
-            user,
-            password_file,
-            api_key_file,
-            scan,
-            transcode_cache,
-            transcode_cache_mib,
-            ffmpeg,
-        } => {
+        Cmd::User { cmd } => user_cmd(&store, cmd).await?,
+        Cmd::Device { cmd } => device_cmd(&store, &key_path(&cli.db, cli.server_key.as_deref()), cmd).await?,
+        Cmd::Serve { root, listen, scan, transcode_cache, transcode_cache_mib, ffmpeg } => {
             let root = LibRoot::new(root).context("the library root must be an absolute path")?;
             if scan {
                 Scanner::new(store.clone(), root.clone()).scan().await?;
             }
-            let credentials = Credentials {
-                user,
-                password: Secret::new(read_secret(&password_file)?),
-                api_key: api_key_file.as_deref().map(read_secret).transpose()?.map(Secret::new),
-            };
+            let key = ServerKey::load_or_create(&key_path(&cli.db, cli.server_key.as_deref()))?;
+            let auth = Authenticator { store: store.clone(), key };
             let cache = transcode_cache.unwrap_or_else(|| {
                 cli.db.parent().unwrap_or_else(|| std::path::Path::new(".")).join("transcode-cache")
             });
             let transcoder = Transcoder::new(ffmpeg, &cache, transcode_cache_mib * 1024 * 1024)
                 .with_context(|| format!("preparing the transcode cache {}", cache.display()))?;
-            let state = Arc::new(SubsonicState { store: store.clone(), root, credentials, transcoder });
-            let app = chorus_subsonic::router(state).layer(TraceLayer::new_for_http());
+            let state = Arc::new(SubsonicState { store: store.clone(), root, auth, transcoder });
+            // The span records the method and *path* only: Subsonic puts credentials in the query
+            // string (p=, t=, s=, apiKey=), so the URI must never reach a log, at any level.
+            let trace = TraceLayer::new_for_http().make_span_with(|req: &axum::http::Request<axum::body::Body>| {
+                tracing::info_span!("http", method = %req.method(), path = %req.uri().path())
+            });
+            let app = chorus_subsonic::router(state).layer(trace);
             let listener = tokio::net::TcpListener::bind(listen).await.with_context(|| format!("binding {listen}"))?;
             tracing::info!(%listen, "serving OpenSubsonic on /rest");
             axum::serve(listener, app).with_graceful_shutdown(shutdown()).await?;
@@ -125,12 +158,86 @@ async fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Read a secret from a file: the first line, trimmed. The value is never logged.
-fn read_secret(path: &std::path::Path) -> anyhow::Result<String> {
-    let s = std::fs::read_to_string(path).with_context(|| format!("reading the secret file {}", path.display()))?;
-    let line = s.lines().next().unwrap_or("").trim().to_owned();
-    anyhow::ensure!(!line.is_empty(), "the secret file {} is empty", path.display());
-    Ok(line)
+fn key_path(db: &std::path::Path, explicit: Option<&std::path::Path>) -> PathBuf {
+    explicit.map_or_else(|| db.parent().unwrap_or_else(|| std::path::Path::new(".")).join("server.key"), PathBuf::from)
+}
+
+async fn user_cmd(store: &Store, cmd: UserCmd) -> anyhow::Result<()> {
+    match cmd {
+        UserCmd::Add { name, admin } => {
+            let mut tx = store.write().await?;
+            let id = tx.create_user(&name, admin).await.with_context(|| format!("creating user `{name}`"))?;
+            tx.commit().await?;
+            println!("user {} created (id {})", name, id.raw());
+        }
+    }
+    Ok(())
+}
+
+async fn device_cmd(store: &Store, key_path: &std::path::Path, cmd: DeviceCmd) -> anyhow::Result<()> {
+    let key = ServerKey::load_or_create(key_path)?;
+    match cmd {
+        DeviceCmd::Add { user, name, kind } => {
+            let kind = DeviceKind::parse(&kind).with_context(|| {
+                let all: Vec<_> = DeviceKind::ALL.iter().map(|k| k.as_str()).collect();
+                format!("unknown device kind `{kind}`; use one of {}", all.join(", "))
+            })?;
+            let owner = store
+                .user_by_name(&user)
+                .await?
+                .with_context(|| format!("no user `{user}`; create it first with `chorusd user add {user} --admin`"))?;
+            let (api_key, hash) = new_api_key()?;
+            let mut tx = store.write().await?;
+            let id =
+                tx.create_device(owner.id, &name, kind, kind.default_scopes(), kind.legacy_login_by_default()).await?;
+            tx.add_api_key(id, &hash).await?;
+            tx.commit().await?;
+            let device = store.device(id).await?.context("the device just created is missing")?;
+            println!("device {} `{}` ({}) for {}", id.raw(), name, kind, user);
+            println!("  scopes:       {}", scope_list(&device));
+            // Printed to the terminal of whoever ran the command, once: this is how it is handed over.
+            println!("  API key:      {}   (shown once; apps with OpenSubsonic apiKey support)", api_key.expose());
+            if device.legacy_login {
+                println!(
+                    "  app password: {}   (username `{}`; for apps that only know user + password)",
+                    app_password(&key, &device).expose(),
+                    user
+                );
+            }
+        }
+        DeviceCmd::List => {
+            for d in store.devices().await? {
+                let state = if d.revoked { "revoked" } else { "active" };
+                println!(
+                    "{:>4}  {:<24} {:<13} {:<8} user {:<10} {}",
+                    d.id.raw(),
+                    d.name,
+                    d.kind,
+                    state,
+                    d.user.name,
+                    scope_list(&d)
+                );
+            }
+        }
+        DeviceCmd::Password { id } => {
+            let d = store.device(Id::from_raw(id)).await?.with_context(|| format!("no device {id}"))?;
+            anyhow::ensure!(!d.revoked, "device {id} is revoked");
+            anyhow::ensure!(d.legacy_login, "device {id} has no app password (legacy login is off for {})", d.kind);
+            println!("{}", app_password(&key, &d).expose());
+        }
+        DeviceCmd::Revoke { id } => {
+            let mut tx = store.write().await?;
+            let found = tx.revoke_device(Id::from_raw(id)).await?;
+            tx.commit().await?;
+            anyhow::ensure!(found, "no device {id}");
+            println!("device {id} revoked: its API keys, app password and signed URLs no longer work");
+        }
+    }
+    Ok(())
+}
+
+fn scope_list(d: &chorus_store::DeviceRow) -> String {
+    d.scopes.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(",")
 }
 
 /// Stop on Ctrl-C (or SIGTERM from systemd/podman).
