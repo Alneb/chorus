@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 14:56:35 CET
+Last regenerated: 2026-12-08 15:08:54 CET
 
 ## Summary
 
-- Commits: 35
+- Commits: 37
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-08 14:56:35 CET
 ## Graph
 
 ```
-* ad3a97a 2026-12-08 alneb  (HEAD -> main) perf: meet every 100k budget (ids-first browse, sync PK walk, PSS memory)
+* ecb5d1a 2026-12-08 alneb  (HEAD -> main) build: fat LTO release profile (22.6 -> 15.0 MB, latency unchanged)
+* d714614 2026-12-08 alneb  docs: update HISTORY.md
+* ad3a97a 2026-12-08 alneb  perf: meet every 100k budget (ids-first browse, sync PK walk, PSS memory)
 * cef7e0f 2026-12-08 alneb  docs: HISTORY.md
 * 600be3e 2026-12-08 alneb  M1: perf harness — synthetic 100k library + budget runner against the real chorusd binary
 * 272493e 2026-12-08 alneb  docs: HISTORY.md
@@ -51,6 +53,26 @@ Last regenerated: 2026-12-08 14:56:35 CET
 ```
 
 ## Commits with stats
+
+### ecb5d1a — build: fat LTO release profile (22.6 -> 15.0 MB, latency unchanged)
+
+- Author: alneb
+- Date: 2026-12-08
+
+ Cargo.toml                                         |   8 +
+ docs/design/PERF.md                                |  27 +
+ docs/memory/sessions/session-002-2026-12-08.md     |  11 +-
+ ...n-002-e16b1d10-3dfd-4a3f-b68a-2da01b5d8e5d.json | 153 +++++
+ ...ion-002-e16b1d10-3dfd-4a3f-b68a-2da01b5d8e5d.md | 698 ++++++++++++++++++++-
+ 5 files changed, 895 insertions(+), 2 deletions(-)
+
+### d714614 — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 52 ++++++++++++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 48 insertions(+), 4 deletions(-)
 
 ### ad3a97a — perf: meet every 100k budget (ids-first browse, sync PK walk, PSS memory)
 
