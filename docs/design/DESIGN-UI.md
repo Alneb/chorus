@@ -118,10 +118,14 @@ and hurts where they *scan* (a playlist drawn as a scatter of covers failed thei
  ▶ Archangel — Burial   1:42 ━━━━━━━━━──────────── 3:58   ? help  : command
 ```
 
-## 6. Open questions for the owner
-- Shall the album colour be computed on the **server** (shared by every client; recommended) or per client?
-- One display face for the emphasised moments, or Inter only?
-- How far does the ambient field go: Now Playing and album pages only (recommended), or artist pages too?
-- Which presets matter to you? Candidates: "Focus" (art and lyrics), "Library" (columns), "Compact" (one dense list).
+## 6. The owner's decisions (2026-12-08, session 001)
+- **Album colour is computed on the server:** once per album with Material Color Utilities, stored, and shared by every client. Each client still checks contrast per theme.
+- **Inter only:** the emphasised moment uses Inter's heaviest weight; no second display face.
+- **The ambient field appears on Now Playing and album pages only.** Artist pages, lists, the queue and settings stay neutral.
+- **Presets, all four, with a live preview:**
+  - **Focus:** art, lyrics and transport;
+  - **Library:** artists → albums → tracks columns;
+  - **Compact:** one dense list and a mini player;
+  - **Curator:** inbox, discovery review and requests side by side.
 
 _Updated in [session-001](../memory/sessions/session-001-2026-12-08.md) — 2026-12-08._
