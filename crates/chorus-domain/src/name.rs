@@ -1,0 +1,193 @@
+//! FAT-safe filename components, ported from coldstore's `music/naming.rs` (our own code; the
+//! history and reasoning are kept here because they are the reason the rules look like this).
+//!
+//! # Why a separate, stricter sanitiser
+//!
+//! The music library's `Sync/` tree is mirrored to the owner's Android phone, whose SD card is
+//! FAT32 or exFAT. Those filesystems *cannot* store `?`, `:`, `"`, `*`, `<`, `>`, `|`, `\`, a
+//! trailing dot or space, or a reserved DOS device name. A name that survives ext4 and dies on the
+//! card is a file that silently fails to sync. (coldstore's video library deliberately uses a
+//! looser sanitiser; an earlier attempt to share one rule damaged 393 real video filenames.)
+//!
+//! # Why a newtype
+//!
+//! [`SafeName`] has a private field and only one constructor, [`SafeName::component`], and every
+//! path builder in chorus takes `SafeName`, never `String`. A raw title therefore cannot reach a
+//! path join: forgetting to sanitise is a compile error.
+//!
+//! Sanitising is for the **filename only**: tags keep the true title (accents, CJK, `?` and all).
+
+use std::fmt;
+
+use serde::Serialize;
+use unicode_normalization::UnicodeNormalization;
+
+/// The longest one path component may be, in **UTF-16 code units** (how FAT32/exFAT count a long
+/// filename: `救済の技法` costs 5, an emoji outside the BMP costs 2).
+pub const MAX_COMPONENT_UTF16: usize = 255;
+
+/// Reserved DOS device names, refused with or without an extension (`NUL.opus` too).
+const RESERVED: &[&str] = &[
+    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2",
+    "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+];
+
+/// What to do with one character: keep it, replace it, or drop it. Each replacement is the
+/// *smallest* lie about the title (a uniform `_` reads badly: "The Art of F kery").
+enum Fold {
+    Keep,
+    Replace(char),
+    Drop,
+}
+
+fn fold(c: char) -> Fold {
+    match c {
+        // Separators would silently create a directory level: the most dangerous case.
+        '/' | '\\' | ':' | '|' => Fold::Replace('-'),
+        '<' => Fold::Replace('('),
+        '>' => Fold::Replace(')'),
+        // A straight quote becomes a typographic one: the same to a reader, legal on FAT.
+        '"' => Fold::Replace('\u{2019}'),
+        // `What is Life?` reads fine as `What is Life`; `*` is usually censorship padding.
+        '?' | '*' => Fold::Drop,
+        c if c.is_control() => Fold::Replace(' '),
+        _ => Fold::Keep,
+    }
+}
+
+/// A path component known to be safe on FAT32/exFAT. Never empty, never `.` or `..`.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[serde(transparent)]
+pub struct SafeName(String);
+
+impl SafeName {
+    /// Sanitise one component. Never fails and never returns empty: input that sanitises away
+    /// entirely (`"???"`, `"..."`, `""`) becomes `_`, because an empty component would collapse
+    /// the path silently. Over-long names are shortened visibly (ending in `…`).
+    pub fn component(raw: &str) -> Self {
+        // NFC first, so `é` as e+U+0301 and as U+00E9 give the same filename (the real library
+        // holds both spellings of one album).
+        let normalised: String = raw.nfc().collect();
+        let mut out = String::with_capacity(normalised.len());
+        for c in normalised.chars() {
+            match fold(c) {
+                Fold::Keep => out.push(c),
+                Fold::Replace(sub) => out.push(sub),
+                Fold::Drop => {}
+            }
+        }
+        // Collapse whitespace runs (a dropped character must not leave a double gap) and trim.
+        let mut s: String = out.split_whitespace().collect::<Vec<_>>().join(" ");
+        trim_trailing_dots_and_spaces(&mut s);
+        if s.is_empty() {
+            return Self("_".to_owned());
+        }
+        // Reserved names are refused whatever the extension, so compare the stem; prefixing keeps
+        // the title readable.
+        let stem = s.split('.').next().unwrap_or(&s);
+        if RESERVED.iter().any(|r| r.eq_ignore_ascii_case(stem)) {
+            s.insert(0, '_');
+        }
+        Self(s).truncate_utf16(MAX_COMPONENT_UTF16)
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// Length in the units FAT counts.
+    pub fn utf16_len(&self) -> usize {
+        self.0.encode_utf16().count()
+    }
+
+    /// Shorten to at most `max` UTF-16 units without splitting a `char`. The result ends in `…`
+    /// so a shortened name is visibly shortened.
+    #[must_use]
+    pub fn truncate_utf16(&self, max: usize) -> Self {
+        if self.utf16_len() <= max {
+            return self.clone();
+        }
+        let budget = max.saturating_sub(1); // one unit for the ellipsis
+        let mut kept = String::new();
+        let mut used = 0usize;
+        for c in self.0.chars() {
+            let w = c.len_utf16();
+            if used + w > budget {
+                break;
+            }
+            kept.push(c);
+            used += w;
+        }
+        trim_trailing_dots_and_spaces(&mut kept);
+        if kept.is_empty() {
+            return Self("_".to_owned());
+        }
+        kept.push('…');
+        Self(kept)
+    }
+}
+
+/// FAT refuses a trailing dot or space; Windows and Android strip them silently, which would
+/// make "what we wrote" and "what is on the card" two different names.
+fn trim_trailing_dots_and_spaces(s: &mut String) {
+    while s.ends_with('.') || s.ends_with(' ') {
+        s.pop();
+    }
+}
+
+impl fmt::Display for SafeName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    #[test]
+    fn real_titles() {
+        assert_eq!(
+            SafeName::component("Stakes: Marceline the Vampire Queen").as_str(),
+            "Stakes- Marceline the Vampire Queen"
+        );
+        assert_eq!(SafeName::component("What is Life?").as_str(), "What is Life");
+        assert_eq!(SafeName::component("AC/DC").as_str(), "AC-DC");
+        assert_eq!(SafeName::component("Say \"hi\"").as_str(), "Say \u{2019}hi\u{2019}");
+        assert_eq!(SafeName::component("救済の技法").as_str(), "救済の技法");
+        assert_eq!(SafeName::component("aux.opus").as_str(), "_aux.opus");
+        assert_eq!(SafeName::component("???").as_str(), "_");
+        assert_eq!(SafeName::component("..").as_str(), "_");
+        assert_eq!(SafeName::component("Trailing. ").as_str(), "Trailing");
+    }
+
+    #[test]
+    fn nfc_makes_both_spellings_one_name() {
+        assert_eq!(SafeName::component("Lágrima"), SafeName::component("La\u{301}grima"));
+    }
+
+    #[test]
+    fn truncation_is_visible_and_counts_utf16() {
+        let long = "🎵".repeat(200); // 400 UTF-16 units
+        let s = SafeName::component(&long);
+        assert!(s.utf16_len() <= MAX_COMPONENT_UTF16);
+        assert!(s.as_str().ends_with('…'));
+    }
+
+    proptest! {
+        // For ANY input, the result is non-empty, FAT-legal, within budget, and stable when
+        // sanitised again (idempotent), so a name read back from disk maps to itself.
+        #[test]
+        fn always_fat_safe_and_idempotent(raw in ".{0,400}") {
+            let s = SafeName::component(&raw);
+            let t = s.as_str();
+            prop_assert!(!t.is_empty());
+            prop_assert!(t != "." && t != "..");
+            prop_assert!(!t.chars().any(|c| matches!(c, '/' | '\\' | ':' | '|' | '<' | '>' | '"' | '?' | '*') || c.is_control()));
+            prop_assert!(!t.ends_with('.') && !t.ends_with(' '));
+            prop_assert!(s.utf16_len() <= MAX_COMPONENT_UTF16);
+            prop_assert_eq!(SafeName::component(t), s.clone());
+        }
+    }
+}

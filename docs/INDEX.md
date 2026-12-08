@@ -1,0 +1,38 @@
+# chorus docs index
+
+**Start here:** [PLAN.md](PLAN.md) (what and in which order) → [ARCHITECTURE.md](ARCHITECTURE.md) (how and why) → [adr/](adr/).
+
+## Plan and architecture
+- [PLAN.md](PLAN.md) — the merged plan (v1–v4): experiences E1–E9, scrobbles, server architecture, client-core, radio, auth, clients, design, integrations, milestones M0–M14, verification, open questions, plus §13 restoring everything from the earlier versions
+- [design/plan-history/](design/plan-history/) — the original plan files, unchanged (v1 from session c25864f3, v4 approved in session 001)
+- [ARCHITECTURE.md](ARCHITECTURE.md) — shape, hexagonal layers, the type-architecture table (which mistake each type makes impossible), sync, Connect, scrobbles, perf budgets, auth
+- [CREDITS.md](CREDITS.md) — code copied with notices, planned sources by milestone, specs reimplemented
+- [HISTORY.md](HISTORY.md) — generated from the git log by `scripts/update-history.sh`
+
+## Decisions (ADRs)
+- [adr/0001-modular-monolith-sqlite.md](adr/0001-modular-monolith-sqlite.md) — one binary, one SQLite file, sqlx
+- [adr/0002-binary-names.md](adr/0002-binary-names.md) — `chorusd` (server) and `chorus` (TUI/CLI)
+- [adr/0003-domain-types.md](adr/0003-domain-types.md) — invariants live in chorus-domain types
+- [adr/0004-tier-is-derived.md](adr/0004-tier-is-derived.md) — recordings vs assets; the tier is computed
+- [adr/0005-scrobble-hub.md](adr/0005-scrobble-hub.md) — chorus as the scrobble hub, events vs listens
+- [adr/0006-auth-oidc-gate.md](adr/0006-auth-oidc-gate.md) — OIDC, chorus tokens, signed URLs, gate modes
+- [adr/0007-client-core.md](adr/0007-client-core.md) — one Rust client-core; Android via UniFFI + Compose + Media3
+
+## Research (2026-12-08)
+- [research/00-existing-systems.md](research/00-existing-systems.md) — coldstore's music subsystem, tuna, Jellyfin, Atlas: what chorus absorbs
+- [research/01-clients-and-frameworks.md](research/01-clients-and-frameworks.md) — client forks, Android frameworks, Ladybird/Servo/CEF, Rust GUIs
+- [research/02-servers-scrobblers-recommenders.md](research/02-servers-scrobblers-recommenders.md) — licence matrix, servers, scrobble stores, recommenders, release radar
+- [research/03-metadata-acquisition-cd.md](research/03-metadata-acquisition-cd.md) — Spotify/MB/LB/Last.fm/Deezer status, acquisition, taggers, lyrics, CD, desktop crates
+- [research/04-scrobble-projects-alistral-maloja-listendeck-koito.md](research/04-scrobble-projects-alistral-maloja-listendeck-koito.md) — the four projects the owner pointed at
+- [research/05-oidc-authelia-gate.md](research/05-oidc-authelia-gate.md) — Authelia OIDC, native clients behind a gate, signed stream URLs
+
+## Memory and sessions
+- [memory/MEMORY.md](memory/MEMORY.md) — memory index: quick facts, the owner's decisions
+- [memory/sessions/](memory/sessions/) — session logs
+
+## Scripts
+- `scripts/gate.sh` — the quality gate (fmt, clippy pedantic `-D warnings`, tests; web/Android stages switch on later)
+- `scripts/update-history.sh` — regenerate HISTORY.md after every commit
+- `scripts/save_transcript.py`, `render_session.sh`, `remind_session_log.py`, `usage_guard.py`, `usagelib.py`, `log_notification.py` — session tooling mirrored from `~/.claude/hooks/`
+
+_Updated in [session-001](memory/sessions/session-001-2026-12-08.md) — 2026-12-08._

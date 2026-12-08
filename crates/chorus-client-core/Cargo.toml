@@ -1,0 +1,12 @@
+[package]
+name = "chorus-client-core"
+description = "Shared client logic: sync, offline, queue, player actor, outbox, Connect"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

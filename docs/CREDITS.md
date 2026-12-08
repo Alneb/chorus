@@ -1,0 +1,43 @@
+# Credits and borrowed code
+
+chorus is AGPL-3.0-or-later. It reuses code and designs from other projects under licences that
+allow it (AGPL-3.0, GPL-3.0, LGPL with dynamic linking, MPL-2.0, MIT, Apache-2.0, BSD, WTFPL).
+GPL-2.0-*only* code and non-commercial licences are excluded. For every file copied from elsewhere:
+the original copyright and licence notice stays at its top, the file is marked as modified, and it is
+listed below **when it lands**. Designs and API contracts that were reimplemented, not copied, are
+listed separately. Licences were checked on 2026-12-08 ([research/](research/)); re-check a project's
+LICENSE file at the moment code is copied.
+
+## Code copied (with notices)
+| File in chorus | From | Licence | Since |
+|---|---|---|---|
+| `crates/chorus-domain/src/name.rs` | coldstore `backend/src/music/naming.rs` (our own project) | ours | M0 |
+
+## Planned sources (copied in later milestones; licence to re-check at copy time)
+| What | Project | Licence (2026-12-08) | Milestone |
+|---|---|---|---|
+| OpenSubsonic request/response types, tag identity model, tests | [nghe](https://github.com/vnghia/nghe) | AGPL-3.0 | M1 |
+| `.nsp` smart playlist format, scrobble agents | [Navidrome](https://github.com/navidrome/navidrome) | GPL-3.0 | M1–M2 |
+| Subsonic spec structs | [gonic](https://github.com/sentriz/gonic) | GPL-3.0 | M1 |
+| Range streaming, indexing | [Polaris](https://github.com/agersant/polaris) | MIT | M1 |
+| Listen schema pattern, importers | [Koito](https://github.com/gabehf/Koito) | MIT | M2 |
+| Dedup and "real scrobble" heuristics | multi-scrobbler | MIT | M2 |
+| Normalisation and splitting rules | [Maloja](https://github.com/krateng/maloja) | GPL-3.0 | M2 |
+| MSID idea, reports, radio pipelines | [Alistral](https://github.com/RustyNova016/Alistral) | MIT | M2, M9 |
+| Wrapped / card ideas | [listendeck](https://github.com/snw-mint/listendeck) | GPL-3.0 | M7 |
+| Sonic analysis (dependency) | bliss-audio | GPL-3.0-only (combinable with AGPL) | M9 |
+| Text-to-music embeddings | LAION CLAP weights | CC0 / Apache-2.0 | M9 |
+| Discovery fetch/match | Explo | MIT | M8 |
+| Release radar design | muspy | AGPL | M10 |
+| YouTube Music client | RustyPipe | GPL-3.0 | M4–M5 |
+| Matchers | spotDL (MIT), Picard 3 (GPL-2.0-or-later), OneTagger (GPL-3.0), beets plugins (MIT) | | M4–M5 |
+| Soulseek | slskd (AGPL-3.0), soularr (GPL-3.0) | | M5 |
+| CD | cdtoc (WTFPL), discid (LGPL), cyanrip (LGPL-2.1+) | | M13 |
+| Android base | [Subtracks](https://github.com/austinried/subtracks) | GPL-3.0 | M11 |
+
+## Reimplemented from specifications (no code copied)
+- ListenBrainz API (`/1/submit-listens`, `validate-token`) and the Audioscrobbler protocol.
+- OpenSubsonic API and extensions (spec: Apache-2.0).
+- LB Radio prompt grammar (troi is GPL-2.0-only, so its code is **not** used).
+
+_Updated in [session-001](memory/sessions/session-001-2026-12-08.md) — 2026-12-08._

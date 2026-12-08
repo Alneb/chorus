@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# gate.sh: chorus's quality gate. Run before every commit; a milestone is done only when it passes.
+#
+#   bash docs/scripts/gate.sh          # everything available
+#   bash docs/scripts/gate.sh rust     # only the Rust stages
+#
+# Each stage is named and logged; the script stops at the first failing stage and says which.
+# Stages for the web UI (strict TS, eslint, svelte-check) and Android (gradlew check) switch on
+# automatically once web/package.json and android/gradlew exist (milestones M7 and M11).
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+root="$(git -C "$here" rev-parse --show-toplevel)"
+cd "$root"
+only="${1:-all}"
+
+stage() { printf '\n== gate: %s\n' "$1"; }
+
+if [[ "$only" == all || "$only" == rust ]]; then
+  stage "rustfmt (formatting is not a matter of taste here)"
+  cargo fmt --all -- --check
+  stage "clippy, all targets, pedantic, warnings are errors"
+  cargo clippy --workspace --all-targets -- -D warnings
+  stage "tests (unit + property tests)"
+  cargo test --workspace
+fi
+
+if [[ "$only" == all || "$only" == web ]] && [[ -f web/package.json ]]; then
+  stage "web: svelte-check (fail on warnings), eslint strict-type-checked"
+  (cd web && npm run --silent check && npm run --silent lint)
+fi
+
+if [[ "$only" == all || "$only" == android ]] && [[ -x android/gradlew ]]; then
+  stage "android: gradlew check"
+  (cd android && ./gradlew check)
+fi
+
+printf '\n== gate: PASS\n'

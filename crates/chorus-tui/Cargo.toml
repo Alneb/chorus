@@ -1,0 +1,16 @@
+[package]
+name = "chorus-tui"
+description = "The chorus terminal client (ratatui)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "chorus"
+path = "src/main.rs"

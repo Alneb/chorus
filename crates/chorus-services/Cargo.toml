@@ -1,0 +1,12 @@
+[package]
+name = "chorus-services"
+description = "Use cases: library, sessions, listens, acquire, organize, discover, radio, radar, stats, cd"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

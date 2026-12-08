@@ -1,0 +1,44 @@
+//! Marker types for the entities chorus stores.
+//!
+//! They carry no data; they exist so that [`crate::id::Id`] and [`crate::id::Mbid`] can be
+//! parameterised (`Id<Recording>` vs `Id<Release>`). They are uninhabited enums, so nobody can
+//! build a value of them by mistake. The MusicBrainz model is followed on purpose (artist,
+//! release group, release, recording, track), because MusicBrainz is chorus's primary identity
+//! source and ListenBrainz listens carry its MBIDs.
+
+/// A person or group credited on music.
+#[derive(Debug)]
+pub enum Artist {}
+/// The abstract "album" (all its editions together).
+#[derive(Debug)]
+pub enum ReleaseGroup {}
+/// One concrete edition of an album (a CD pressing, a digital release).
+#[derive(Debug)]
+pub enum Release {}
+/// A distinct performance of a song, the unit that is listened to and recommended.
+#[derive(Debug)]
+pub enum Recording {}
+/// A recording as it appears on one release (track number, disc).
+#[derive(Debug)]
+pub enum Track {}
+/// A chorus user (multi-user ready, tuned for one owner).
+#[derive(Debug)]
+pub enum User {}
+/// A registered client device (phone, TUI, desktop, a third-party app's key).
+#[derive(Debug)]
+pub enum Device {}
+/// A playlist (static, smart, or generated).
+#[derive(Debug)]
+pub enum Playlist {}
+/// A counted listen (see [`crate::listen`]).
+#[derive(Debug)]
+pub enum Listen {}
+/// A raw playback event (see [`crate::listen::PlayEventKind`]).
+#[derive(Debug)]
+pub enum PlayEvent {}
+/// An acquisition request (from a capture, a like, the radar, or by hand).
+#[derive(Debug)]
+pub enum Request {}
+/// A background job.
+#[derive(Debug)]
+pub enum Job {}

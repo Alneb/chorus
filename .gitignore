@@ -1,0 +1,18 @@
+/target
+/target-*
+/local
+node_modules
+/web/dist
+*.local
+.vite
+.DS_Store
+__pycache__/
+*.pyc
+# never commit secrets or tooling state
+*.secret
+/secrets
+/.idea
+/.vscode
+/.mcp.json
+/.claude
+*.swp

@@ -1,0 +1,39 @@
+//! chorus-domain: the pure core of chorus. Types and rules only: no IO, no async, no database.
+//!
+//! The design goal is the house rule **make invalid states unrepresentable**: every invariant
+//! that can be carried by a type is carried by one, so forgetting it is a compile error rather
+//! than a bug report. The table in `docs/ARCHITECTURE.md` §"Type architecture" maps each module
+//! here to the mistake it makes impossible. In short:
+//!
+//! | Module | Makes impossible |
+//! |---|---|
+//! | [`id`] | passing a release id where a recording id is expected; an artist MBID as a recording MBID |
+//! | [`provider`] | an untyped "external id" string of unknown origin |
+//! | [`credit`] | a stored display string drifting from the credited artists; two primary aliases |
+//! | [`name`], [`path`] | a FAT-unsafe filename, or a path escaping the library root |
+//! | [`audio`] | re-encoding a lossy file (Opus is only ever made from a [`audio::LosslessFile`]) |
+//! | [`asset`] | a stored tier disagreeing with the actual sources of a recording |
+//! | [`pipeline`] | placing a track that was never reviewed |
+//! | [`why`] | a recommendation or match without an explanation |
+//! | [`time`], [`listen`] | counting seeked-over time as heard; mixing raw events with counted listens |
+//! | [`retry`] | an outside-service error that was never classified (tuna cached transient errors) |
+//! | [`secret`] | a token printed in a log |
+//! | [`scope`] | an API route without an authorisation requirement |
+//! | [`change`] | an entity whose changes never reach the clients' sync |
+
+pub mod asset;
+pub mod audio;
+pub mod change;
+pub mod credit;
+pub mod entity;
+pub mod id;
+pub mod listen;
+pub mod name;
+pub mod path;
+pub mod pipeline;
+pub mod provider;
+pub mod retry;
+pub mod scope;
+pub mod secret;
+pub mod time;
+pub mod why;
