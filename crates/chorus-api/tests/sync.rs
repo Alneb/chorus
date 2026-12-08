@@ -33,6 +33,7 @@ fn state(store: Store, dir: &std::path::Path) -> ApiState {
         key: ServerKey::load_or_create(&dir.join("server.key")).unwrap(),
         gate: Gate::None,
         oidc: None,
+        connect: chorus_services::connect::Hub::new(),
         secure_cookies: false,
     }
 }
@@ -101,7 +102,7 @@ async fn pull_pages_hides_other_users_and_resets_foreign_cursors() {
     assert_eq!(p4["cursor"], latest);
 }
 
-/// The next text message, skipping keep-alive pings; `None` on close or timeout.
+/// The next sync message (`hello`/`changed`), skipping pings and Connect messages; `None` on close or timeout.
 async fn next_text<S>(ws: &mut S, wait: Duration) -> Option<Result<Value, u16>>
 where
     S: StreamExt<Item = Result<Message, tokio_tungstenite::tungstenite::Error>> + Unpin,
@@ -109,7 +110,13 @@ where
     loop {
         let msg = tokio::time::timeout(wait, ws.next()).await.ok()??.ok()?;
         match msg {
-            Message::Text(t) => return Some(Ok(serde_json::from_str(&t).unwrap())),
+            Message::Text(t) => {
+                let v: Value = serde_json::from_str(&t).unwrap();
+                // Sync messages only; Chorus Connect's (`welcome`, `devices`, `player`) are tested in connect.rs.
+                if v["type"] == "hello" || v["type"] == "changed" {
+                    return Some(Ok(v));
+                }
+            }
             Message::Close(f) => return Some(Err(f.map_or(0, |f| f.code.into()))),
             _ => {}
         }

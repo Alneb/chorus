@@ -550,40 +550,9 @@ impl Store {
 
 #[cfg(test)]
 mod tests {
-    use chorus_domain::path::LibPath;
 
     use super::*;
-    use crate::testutil::store;
-
-    fn artist(name: &str) -> TagArtist {
-        TagArtist { name: name.into(), join: String::new(), mbid: None }
-    }
-
-    fn file(path: &str, title: &str, track: u32, codec: Codec) -> NewLocalFile {
-        NewLocalFile {
-            path: LibPath::existing(path).unwrap(),
-            codec,
-            size: 1000,
-            mtime: UnixMs(5),
-            duration: Some(DurationMs(200_000)),
-            bitrate_kbps: Some(160),
-            sample_rate: Some(48_000),
-            channels: Some(2),
-            has_lrc: false,
-            tags: TagFacts {
-                title: title.into(),
-                artists: vec![artist("Burial")],
-                album: "Untrue".into(),
-                album_artists: vec![artist("Burial")],
-                disc: Some(1),
-                track: Some(track),
-                year: Some(2007),
-                recording_mbid: None,
-                release_mbid: None,
-                isrc: None,
-            },
-        }
-    }
+    use crate::testutil::{artist, file, store};
 
     #[tokio::test]
     async fn two_copies_of_one_album_share_recordings() {

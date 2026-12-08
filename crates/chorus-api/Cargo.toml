@@ -24,7 +24,7 @@ tower.workspace = true
 chorus-services.workspace = true
 http-body-util = "0.1"
 tokio-tungstenite = "0.29"
-futures-util = { version = "0.3", default-features = false }
+futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 
 [lints]
 workspace = true

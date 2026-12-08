@@ -18,6 +18,7 @@
 mod auth;
 mod browse;
 mod library;
+mod queue;
 mod scan;
 mod sync;
 mod write;
@@ -34,6 +35,7 @@ use tokio::sync::watch;
 pub use auth::{DeviceRow, SessionRow, UserRow};
 pub use browse::{AlbumOrder, AlbumRow, ArtistRow, PlayableFile, TrackRow};
 pub use library::{FileFingerprint, LibraryCounts, NewLocalFile, TagArtist, TagFacts};
+pub use queue::{QueueRefusal, StoredQueue};
 pub use scan::{ScanCounts, ScanId};
 pub use sync::{ChangeEntry, SyncWindow};
 pub use write::WriteTx;
@@ -160,7 +162,41 @@ pub(crate) fn now() -> UnixMs {
 
 #[cfg(test)]
 pub(crate) mod testutil {
-    use super::{Store, StoreOptions};
+    use chorus_domain::audio::Codec;
+    use chorus_domain::path::LibPath;
+    use chorus_domain::time::{DurationMs, UnixMs};
+
+    use super::{NewLocalFile, Store, StoreOptions, TagArtist, TagFacts};
+
+    pub fn artist(name: &str) -> TagArtist {
+        TagArtist { name: name.into(), join: String::new(), mbid: None }
+    }
+
+    pub fn file(path: &str, title: &str, track: u32, codec: Codec) -> NewLocalFile {
+        NewLocalFile {
+            path: LibPath::existing(path).unwrap(),
+            codec,
+            size: 1000,
+            mtime: UnixMs(5),
+            duration: Some(DurationMs(200_000)),
+            bitrate_kbps: Some(160),
+            sample_rate: Some(48_000),
+            channels: Some(2),
+            has_lrc: false,
+            tags: TagFacts {
+                title: title.into(),
+                artists: vec![artist("Burial")],
+                album: "Untrue".into(),
+                album_artists: vec![artist("Burial")],
+                disc: Some(1),
+                track: Some(track),
+                year: Some(2007),
+                recording_mbid: None,
+                release_mbid: None,
+                isrc: None,
+            },
+        }
+    }
 
     /// A fresh store in a temporary directory (kept alive by the returned guard).
     pub async fn store() -> (Store, tempfile::TempDir) {

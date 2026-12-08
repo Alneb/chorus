@@ -20,6 +20,7 @@
 //! | [`secret`] | a token printed in a log |
 //! | [`scope`] | an API route without an authorisation requirement |
 //! | [`change`] | an entity whose changes never reach the clients' sync |
+//! | [`queue`] | a queue edit hitting the wrong entry, a dangling "now playing", two devices overwriting each other |
 //! | [`wire`] | an enum spelled one way in SQL and another in JSON |
 
 pub mod asset;
@@ -34,6 +35,7 @@ pub mod name;
 pub mod path;
 pub mod pipeline;
 pub mod provider;
+pub mod queue;
 pub mod retry;
 pub mod scope;
 pub mod secret;

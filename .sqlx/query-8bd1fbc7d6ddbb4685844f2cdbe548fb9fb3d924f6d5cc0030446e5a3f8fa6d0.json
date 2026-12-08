@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE play_queue SET position_ms = ?, updated_at = ? WHERE user_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "8bd1fbc7d6ddbb4685844f2cdbe548fb9fb3d924f6d5cc0030446e5a3f8fa6d0"
+}

@@ -25,6 +25,7 @@ fn state(store: Store, dir: &std::path::Path, gate: Gate, secure_cookies: bool) 
         key: ServerKey::load_or_create(&dir.join("server.key")).unwrap(),
         gate,
         oidc: None,
+        connect: chorus_services::connect::Hub::new(),
         secure_cookies,
     }
 }

@@ -1,0 +1,217 @@
+//! Chorus Connect end to end: the versioned queue over REST, and presence, remote control and
+//! transfer between two real WebSocket clients.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::http::header;
+use chorus_api::gate::Gate;
+use chorus_api::{ApiState, router};
+use chorus_auth::{ServerKey, new_api_key};
+use chorus_domain::audio::Codec;
+use chorus_domain::device::DeviceKind;
+use chorus_domain::entity::User;
+use chorus_domain::id::Id;
+use chorus_domain::path::{LibPath, LibRoot};
+use chorus_domain::time::{DurationMs, UnixMs};
+use chorus_services::connect::Hub;
+use chorus_services::transcode::Transcoder;
+use chorus_store::{NewLocalFile, Store, StoreOptions, TagArtist, TagFacts};
+use futures_util::{SinkExt, StreamExt};
+use serde_json::{Value, json};
+use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+
+type Ws = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+
+fn track(n: u32) -> NewLocalFile {
+    let a = vec![TagArtist { name: "Caribou".into(), join: String::new(), mbid: None }];
+    NewLocalFile {
+        path: LibPath::existing(format!("Sync/Caribou/Swim/{n:02}.opus")).unwrap(),
+        codec: Codec::Opus,
+        size: 2048,
+        mtime: UnixMs(1),
+        duration: Some(DurationMs(300_000)),
+        bitrate_kbps: Some(160),
+        sample_rate: None,
+        channels: None,
+        has_lrc: false,
+        tags: TagFacts {
+            title: format!("Song {n}"),
+            artists: a.clone(),
+            album: "Swim".into(),
+            album_artists: a,
+            disc: None,
+            track: Some(n),
+            year: Some(2010),
+            recording_mbid: None,
+            release_mbid: None,
+            isrc: None,
+        },
+    }
+}
+
+async fn device(store: &Store, user: Id<User>, name: &str, kind: DeviceKind) -> String {
+    let mut tx = store.write().await.unwrap();
+    let id = tx.create_device(user, name, kind, kind.default_scopes(), false).await.unwrap();
+    let (key, hash) = new_api_key().unwrap();
+    tx.add_api_key(id, &hash).await.unwrap();
+    tx.commit().await.unwrap();
+    key.expose().to_owned()
+}
+
+/// A served app with an owner, two tracks (ids 1 and 2 in a fresh database) and three devices.
+async fn serve() -> (tempfile::TempDir, SocketAddr, Store, [String; 3]) {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("lib")).unwrap();
+    let store = Store::open(&dir.path().join("db"), &StoreOptions::default()).await.unwrap();
+    let scan = store.begin_scan().await.unwrap();
+    let mut tx = store.write().await.unwrap();
+    tx.upsert_local_file(&track(1), scan).await.unwrap();
+    tx.upsert_local_file(&track(2), scan).await.unwrap();
+    let owner = tx.create_user("owner", false).await.unwrap();
+    tx.commit().await.unwrap();
+    let phone = device(&store, owner, "phone", DeviceKind::ChorusApp).await;
+    let tui = device(&store, owner, "tui", DeviceKind::ChorusApp).await;
+    let pano = device(&store, owner, "pano", DeviceKind::Scrobbler).await;
+    let state = ApiState {
+        store: store.clone(),
+        root: LibRoot::new(dir.path().join("lib")).unwrap(),
+        transcoder: Transcoder::new("ffmpeg", dir.path().join("cache"), 1 << 20).unwrap(),
+        key: ServerKey::load_or_create(&dir.path().join("server.key")).unwrap(),
+        gate: Gate::None,
+        oidc: None,
+        connect: Hub::new(),
+        secure_cookies: false,
+    };
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let app = router(Arc::new(state));
+    tokio::spawn(async move {
+        axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await.unwrap();
+    });
+    (dir, addr, store, [phone, tui, pano])
+}
+
+/// A tiny HTTP/1.1 client over the same socket address (keeps the test on one real server).
+async fn http(addr: SocketAddr, method: &str, path: &str, key: &str, body: Option<Value>) -> (u16, Value) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let body = body.map(|b| b.to_string()).unwrap_or_default();
+    let req = format!(
+        "{method} {path} HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {key}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+    s.write_all(req.as_bytes()).await.unwrap();
+    let mut raw = String::new();
+    s.read_to_string(&mut raw).await.unwrap();
+    let status: u16 = raw[9..12].parse().unwrap();
+    let (_, payload) = raw.split_once("\r\n\r\n").unwrap();
+    (status, serde_json::from_str(payload).unwrap_or(Value::Null))
+}
+
+async fn connect(addr: SocketAddr, key: &str) -> Ws {
+    let mut req = format!("ws://{addr}/api/events").into_client_request().unwrap();
+    req.headers_mut().insert(header::AUTHORIZATION, format!("Bearer {key}").parse().unwrap());
+    tokio_tungstenite::connect_async(req).await.unwrap().0
+}
+
+/// The next text message whose `type` is `kind`, skipping others; panics after 2 s.
+async fn expect(ws: &mut Ws, kind: &str) -> Value {
+    loop {
+        let msg = tokio::time::timeout(Duration::from_secs(2), ws.next())
+            .await
+            .unwrap_or_else(|_| panic!("no `{kind}` message within 2 s"))
+            .unwrap()
+            .unwrap();
+        if let Message::Text(t) = msg {
+            let v: Value = serde_json::from_str(&t).unwrap();
+            if v["type"] == kind {
+                return v;
+            }
+        }
+    }
+}
+
+async fn say(ws: &mut Ws, msg: Value) {
+    ws.send(Message::Text(msg.to_string().into())).await.unwrap();
+}
+
+#[tokio::test]
+async fn the_queue_is_versioned_and_stale_edits_get_409() {
+    let (_dir, addr, _store, [phone, tui, pano]) = serve().await;
+    let (st, q) = http(addr, "GET", "/api/queue", &phone, None).await;
+    assert_eq!((st, q["version"].as_u64()), (200, Some(0)));
+
+    let replace = json!({"expect": 0, "op": {"op": "replace", "tracks": [1, 2], "start": 0}});
+    let (st, q) = http(addr, "POST", "/api/queue", &phone, Some(replace)).await;
+    assert_eq!(st, 200, "{q}");
+    assert_eq!(q["version"], 1);
+    assert_eq!(q["current"], q["entries"][0]["id"]);
+
+    // The TUI, still at version 0, is refused and handed the queue as it is now.
+    let (st, body) = http(addr, "POST", "/api/queue", &tui, Some(json!({"expect": 0, "op": {"op": "clear"}}))).await;
+    assert_eq!(st, 409, "{body}");
+    assert_eq!(body["queue"]["version"], 1);
+
+    let (st, body) =
+        http(addr, "POST", "/api/queue", &tui, Some(json!({"expect": 1, "op": {"op": "append", "tracks": [99]}})))
+            .await;
+    assert_eq!((st, &body["tracks"]), (422, &json!([99])));
+
+    // A scrobbler key can't see or touch the queue.
+    let (st, _) = http(addr, "GET", "/api/queue", &pano, None).await;
+    assert_eq!(st, 403);
+}
+
+#[tokio::test]
+async fn remote_control_transfer_and_a_player_leaving() {
+    let (_dir, addr, _store, [phone_key, tui_key, _]) = serve().await;
+    let mut phone = connect(addr, &phone_key).await;
+    let mut tui = connect(addr, &tui_key).await;
+    let phone_id = expect(&mut phone, "welcome").await["endpoint"].clone();
+    let tui_id = expect(&mut tui, "welcome").await["endpoint"].clone();
+    say(&mut phone, json!({"type": "announce", "name": "phone", "can_play": true})).await;
+    say(&mut tui, json!({"type": "announce", "name": "tui", "can_play": true})).await;
+    loop {
+        let d = expect(&mut tui, "devices").await;
+        if d["endpoints"].as_array().unwrap().len() == 2 {
+            break;
+        }
+    }
+
+    // The phone plays; the TUI sees it ("Playing on phone") and pauses it remotely.
+    say(&mut phone, json!({"type": "state", "playing": true, "position_ms": 10_000, "entry": 0})).await;
+    let p = expect(&mut tui, "player").await;
+    assert_eq!((&p["active"], &p["playing"]), (&phone_id, &json!(true)));
+    say(&mut tui, json!({"type": "command", "target": null, "command": {"kind": "pause"}})).await;
+    let c = expect(&mut phone, "command").await;
+    assert_eq!((&c["from"], &c["command"]), (&tui_id, &json!({"kind": "pause"})));
+
+    // A malformed or forbidden message is answered with an error, and the socket stays up.
+    say(&mut tui, json!({"type": "command", "target": null, "command": {"kind": "start", "position_ms": 0}})).await;
+    assert!(expect(&mut tui, "error").await["message"].as_str().unwrap().contains("unreadable"));
+
+    // "Play here" from the TUI's picker: the phone is told to stop, the TUI to start.
+    say(&mut tui, json!({"type": "transfer", "to": tui_id, "play": true})).await;
+    assert_eq!(expect(&mut phone, "command").await["command"]["kind"], "stop");
+    let start = expect(&mut tui, "command").await;
+    assert_eq!(start["command"]["kind"], "start");
+    assert!(start["command"]["position_ms"].as_u64().unwrap() >= 10_000);
+
+    // The TUI (now the player) disconnects: the phone sees nothing playing, and the position
+    // was saved for resuming.
+    tui.close(None).await.unwrap();
+    loop {
+        let p = expect(&mut phone, "player").await;
+        if p["active"].is_null() {
+            assert_eq!(p["playing"], false);
+            break;
+        }
+    }
+    let (_, q) = http(addr, "GET", "/api/queue", &phone_key, None).await;
+    // No queue row exists yet (nobody edited), so there was nothing to attach a position to.
+    assert_eq!(q["position_ms"], 0);
+}

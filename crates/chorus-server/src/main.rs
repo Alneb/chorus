@@ -177,6 +177,7 @@ async fn serve(
         key: ServerKey::load_or_create(&key_file)?,
         gate,
         oidc: oidc.discover().await?,
+        connect: chorus_services::connect::Hub::new(),
         secure_cookies: !insecure_cookies,
     });
     // The span records the method and *path* only: Subsonic puts credentials in the query

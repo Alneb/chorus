@@ -25,9 +25,14 @@ use axum::extract::{Query, State};
 use axum::http::HeaderMap;
 use axum::response::Response;
 use chorus_domain::change::Change;
-use chorus_domain::scope::LibraryScope;
+use chorus_domain::entity::User;
+use chorus_domain::id::Id;
+use chorus_domain::scope::{LibraryScope, Scope};
+use chorus_domain::time::UnixMs;
+use chorus_services::connect::{ClientMsg, ConnectOut, EndpointId, SavePosition};
 use chorus_store::ChangeEntry;
 use serde::{Deserialize, Serialize};
+use tokio::sync::mpsc;
 use tokio::time::{Instant, interval, sleep};
 use tracing::{debug, warn};
 
@@ -128,6 +133,11 @@ enum Push {
     Hello { latest: i64 },
     /// Something visible to this user was committed.
     Changed { latest: i64 },
+    /// A client message was refused (malformed, or a Connect rule said no).
+    Error { message: String },
+    /// Chorus Connect (`welcome`, `devices`, `player`, `command`); tagged by its own `type`.
+    #[serde(untagged)]
+    Connect(ConnectOut),
 }
 
 /// `GET /api/events`: upgrade to the push socket.
@@ -141,9 +151,18 @@ pub async fn events(
     ws.on_upgrade(move |socket| async move {
         let user = auth.principal.user().name.clone();
         debug!(%user, "event socket opened");
-        if let Err(why) = push_loop(socket, &state, auth.principal, &headers, peer).await {
-            debug!(%user, why, "event socket closed");
+        let uid = auth.principal.user().id;
+        let device = match &auth.principal {
+            Principal::Device(d) => Some(d.id),
+            Principal::Session(_) | Principal::Proxy(_) => None,
+        };
+        let (endpoint, outbox) = state.connect.join(uid, device);
+        let why = push_loop(socket, &state, &auth.principal, &headers, peer, (endpoint, outbox)).await;
+        // Always leave the room, however the loop ended, so a dead socket never stays "playing".
+        if let Some(SavePosition(ms)) = state.connect.leave(uid, endpoint, now()) {
+            save_position(&state, uid, ms).await;
         }
+        debug!(%user, why = why.err().unwrap_or("done"), "event socket closed");
     })
 }
 
@@ -153,9 +172,10 @@ type Closed = &'static str;
 async fn push_loop(
     mut socket: WebSocket,
     state: &ApiState,
-    who: Principal,
+    who: &Principal,
     headers: &HeaderMap,
     peer: Option<IpAddr>,
+    (endpoint, mut outbox): (EndpointId, mpsc::Receiver<ConnectOut>),
 ) -> Result<(), Closed> {
     let user = who.user().id;
     let mut seqs = state.store.subscribe();
@@ -169,7 +189,7 @@ async fn push_loop(
                 changed.map_err(|_| "store closed")?;
                 sleep(PUSH_COALESCE).await;
                 let latest = *seqs.borrow_and_update();
-                still_allowed(&mut socket, state, &who, headers, peer).await?;
+                still_allowed(&mut socket, state, who, headers, peer).await?;
                 checked = Instant::now();
                 let visible = state.store.has_changes_since(user, pushed).await.map_err(|e| {
                     warn!(error = %e, "event socket: change lookup failed");
@@ -182,18 +202,63 @@ async fn push_loop(
             }
             _ = ping.tick() => {
                 if checked.elapsed() >= REAUTH_EVERY {
-                    still_allowed(&mut socket, state, &who, headers, peer).await?;
+                    still_allowed(&mut socket, state, who, headers, peer).await?;
                     checked = Instant::now();
                 }
                 socket.send(Message::Ping(Vec::new().into())).await.map_err(|_| "send failed")?;
             }
+            out = outbox.recv() => {
+                // The hub holds the sender until we leave, so `None` can't happen while looping.
+                let out = out.ok_or("connect hub gone")?;
+                send(&mut socket, &Push::Connect(out)).await?;
+            }
             msg = socket.recv() => match msg {
-                // Pongs and client messages are ignored until Chorus Connect defines some.
                 Some(Ok(Message::Close(_)) | Err(_)) | None => return Err("client left"),
+                Some(Ok(Message::Text(text))) => {
+                    if let Err(message) = client_message(state, who, endpoint, &text).await {
+                        send(&mut socket, &Push::Error { message }).await?;
+                    }
+                }
+                // Pongs, pings (answered by axum) and binary frames.
                 Some(Ok(_)) => {}
             },
         }
     }
+}
+
+/// A Connect message from the client. Controlling playback needs the `playlists` scope (the
+/// queue's scope); merely watching (the socket itself) needs only `library`.
+async fn client_message(state: &ApiState, who: &Principal, endpoint: EndpointId, text: &str) -> Result<(), String> {
+    if !who.allows(Scope::Playlists) {
+        return Err("this credential lacks the `playlists` scope needed for Chorus Connect".into());
+    }
+    let msg: ClientMsg = serde_json::from_str(text).map_err(|e| format!("unreadable message: {e}"))?;
+    let user = who.user().id;
+    match state.connect.handle(user, endpoint, msg, now()) {
+        Ok(Some(SavePosition(ms))) => {
+            save_position(state, user, ms).await;
+            Ok(())
+        }
+        Ok(None) => Ok(()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+/// Persist the player's position (pauses, handoffs, a player leaving). A failure is logged, not
+/// fatal: the live state is in the hub; only a restart would lose the position.
+async fn save_position(state: &ApiState, user: Id<User>, ms: u64) {
+    let saved = async {
+        let mut tx = state.store.write().await?;
+        tx.set_queue_position(user, ms).await?;
+        tx.commit().await
+    };
+    if let Err(e) = saved.await {
+        warn!(error = %e, "could not save the playback position");
+    }
+}
+
+fn now() -> UnixMs {
+    UnixMs(crate::now_ms())
 }
 
 /// Re-run authentication with the upgrade request's credentials. A failure (revoked key, expired
@@ -207,7 +272,7 @@ async fn still_allowed(
 ) -> Result<(), Closed> {
     let ok = principal(state, headers, peer)
         .await
-        .is_ok_and(|now| now.user().id == who.user().id && now.allows(chorus_domain::scope::Scope::Library));
+        .is_ok_and(|now| now.user().id == who.user().id && now.allows(Scope::Library));
     if ok {
         return Ok(());
     }

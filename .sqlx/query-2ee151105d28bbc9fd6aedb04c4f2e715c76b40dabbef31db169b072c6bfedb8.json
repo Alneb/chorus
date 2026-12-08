@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT body, position_ms FROM play_queue WHERE user_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "body",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "play_queue",
+            "name": "body"
+          }
+        }
+      },
+      {
+        "name": "position_ms",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "play_queue",
+            "name": "position_ms"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "2ee151105d28bbc9fd6aedb04c4f2e715c76b40dabbef31db169b072c6bfedb8"
+}

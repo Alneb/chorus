@@ -80,6 +80,7 @@ async fn browse_then_play_and_cover_through_signed_urls() {
         key: ServerKey::load_or_create(&dir.path().join("server.key")).unwrap(),
         gate: Gate::None,
         oidc: None,
+        connect: chorus_services::connect::Hub::new(),
         secure_cookies: true,
     };
     let app = router(Arc::new(state));

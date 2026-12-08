@@ -14,6 +14,7 @@
 
 pub mod gate;
 pub mod library;
+pub mod queue;
 pub mod sync;
 
 use std::marker::PhantomData;
@@ -54,6 +55,8 @@ pub struct ApiState {
     pub gate: Gate,
     /// `None` when no IdP is configured (OIDC routes then answer 404 with a reason).
     pub oidc: Option<Oidc>,
+    /// Chorus Connect's live state (presence, the active player).
+    pub connect: chorus_services::connect::Hub,
     /// Secure cookies (`__Host-`, `Secure`). Off only for plain-HTTP development on loopback.
     pub secure_cookies: bool,
 }
@@ -76,6 +79,7 @@ pub fn router(state: Arc<ApiState>) -> Router {
         .route("/api/library/albums/{id}", get(library::album))
         .route("/api/library/tracks/{id}", get(library::track))
         .route("/api/search", get(library::search))
+        .route("/api/queue", get(queue::get).post(queue::edit))
         .route("/api/sync", get(sync::changes))
         .route("/api/events", get(sync::events))
         .route("/stream/{id}", get(library::stream))

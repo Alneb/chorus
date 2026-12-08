@@ -14,6 +14,7 @@ walkdir.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 thiserror.workspace = true
+serde.workspace = true
 blake3.workspace = true
 axum = { workspace = true, optional = true }
 tower = { workspace = true, optional = true }
@@ -27,6 +28,7 @@ http = ["dep:axum", "dep:tower", "dep:tower-http", "dep:tokio-stream"]
 
 [dev-dependencies]
 tempfile = "3"
+serde_json.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 
 [lints]

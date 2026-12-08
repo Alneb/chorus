@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO play_queue (user_id, version, body, position_ms, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)\n               ON CONFLICT (user_id) DO UPDATE SET version = ?2, body = ?3, position_ms = ?4, updated_at = ?5",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "dec77fe67607912fc1c07df59a92239c8cddc6e84594794c328da5498900fc4b"
+}
