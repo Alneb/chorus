@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 12:53:23 CET
+Last regenerated: 2026-12-08 13:11:38 CET
 
 ## Summary
 
-- Commits: 13
+- Commits: 15
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-08 12:53:23 CET
 ## Graph
 
 ```
-* f8f73f9 2026-12-08 alneb  (HEAD -> main) M1: OpenSubsonic first cut (chorusd serve)
+* 4734158 2026-12-08 alneb  (HEAD -> main) M1: FTS5 search (accents ignored, prefix-as-you-type, trigger-maintained)
+* ea830ca 2026-12-08 alneb  docs: HISTORY.md
+* f8f73f9 2026-12-08 alneb  M1: OpenSubsonic first cut (chorusd serve)
 * 459cdb5 2026-12-08 alneb  docs: HISTORY.md
 * 9105932 2026-12-08 alneb  M1: browse read models (artists, albums, tracks, search, best file, cover folder)
 * 856857f 2026-12-08 alneb  docs: HISTORY.md
@@ -29,6 +31,35 @@ Last regenerated: 2026-12-08 12:53:23 CET
 ```
 
 ## Commits with stats
+
+### 4734158 — M1: FTS5 search (accents ignored, prefix-as-you-type, trigger-maintained)
+
+- Author: alneb
+- Date: 2026-12-08
+
+ ...f70d6c79b870cb8a3dc4e9d9b018e45cd154b8f61.json} |  6 +-
+ ...76f5f1d974569dd103ee12e3f465bab4dcfa83b510.json | 12 +++
+ ...98f203dc3e77026b082438b313ac7fd1d1fe811bb.json} |  4 +-
+ ...1b6c2d8e0c36a685d2ff9e171d374d1c1516fd5fe.json} |  6 +-
+ Cargo.lock                                         |  1 +
+ crates/chorus-store/migrations/0002_search.sql     | 79 ++++++++++++++++++
+ crates/chorus-store/src/browse.rs                  | 95 +++++++++++++++++++---
+ crates/chorus-store/src/library.rs                 | 23 ++++++
+ crates/chorus-subsonic/Cargo.toml                  |  1 +
+ crates/chorus-subsonic/src/lib.rs                  | 35 +++-----
+ crates/chorus-subsonic/src/payload.rs              | 11 +--
+ docs/design/STORE.md                               | 11 ++-
+ docs/design/SUBSONIC.md                            | 11 ++-
+ docs/memory/sessions/session-001-2026-12-08.md     |  8 +-
+ 14 files changed, 250 insertions(+), 53 deletions(-)
+
+### ea830ca — docs: HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 38 +++++++++++++++++++++++++++++++++++---
+ 1 file changed, 35 insertions(+), 3 deletions(-)
 
 ### f8f73f9 — M1: OpenSubsonic first cut (chorusd serve)
 
@@ -319,5 +350,7 @@ Last regenerated: 2026-12-08 12:53:23 CET
 ```
 ## main
  M docs/HISTORY.md
+ M docs/memory/sessions/session-001-c6fb2963-32fa-4b81-a011-01a5622706d9.json
+ M docs/memory/sessions/session-001-c6fb2963-32fa-4b81-a011-01a5622706d9.md
 ?? docs/scripts/test_guard.py
 ```
