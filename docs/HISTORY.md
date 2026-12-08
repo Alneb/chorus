@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 16:48:06 CET
+Last regenerated: 2026-12-08 17:03:37 CET
 
 ## Summary
 
-- Commits: 62
+- Commits: 65
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,10 @@ Last regenerated: 2026-12-08 16:48:06 CET
 ## Graph
 
 ```
-* a155532 2026-12-08 alneb  (HEAD -> main) auth: password login for --auth-mode local (argon2id, dummy-hash verify, per-user+peer limit), POST /auth/login, POST /api/auth/token, chorusd user passwd, web login form
+* fc8edb0 2026-12-08 alneb  (HEAD -> main) auth: security review fixes 2-9 and hardening (OIDC state cookie, link by preferred_username only behind --oidc-link-existing in one tx, absolute session lifetime, user logout + user generation for signed URLs, WebSocket Origin check, logout wakes sockets, generic errors, constant /rest work, loopback-only insecure cookies)
+* 66a9886 2026-12-08 alneb  docs: session 004 log (global prior-art rule)
+* a6243f7 2026-12-08 alneb  docs: update HISTORY.md
+* a155532 2026-12-08 alneb  auth: password login for --auth-mode local (argon2id, dummy-hash verify, per-user+peer limit), POST /auth/login, POST /api/auth/token, chorusd user passwd, web login form
 * 19500c2 2026-12-08 alneb  docs: reuse principle: incompatible licences are inspiration only
 * 8ea336e 2026-12-08 alneb  docs: reuse principle: licences are almost never a blocker (list the few exceptions)
 * 64ee162 2026-12-08 alneb  docs: update HISTORY.md
@@ -31,7 +34,12 @@ Last regenerated: 2026-12-08 16:48:06 CET
 * eaea1a5 2026-12-08 alneb  docs: session 004 log, checkpoint 1
 * 5ca6489 2026-12-08 alneb  docs: update HISTORY.md
 * 50741c4 2026-12-08 alneb  auth: device last_seen_at on every device auth path (bearer, Subsonic apiKey/legacy, signed URLs), at most one write a minute; shown in device list
-| * bd69d6f 2026-12-08 alneb  (worktree-agent-aca346364c9824703) auth: native device pairing (RFC 8628 shape) and IdP device-flow ID-token exchange
+| * 799a4fe 2026-12-08 alneb  (worktree-agent-aca346364c9824703) auth: device logins: native pairing (RFC 8628 shape), IdP device flow + ID-token exchange, chorus login
+|/  
+| * 77e026e 2026-12-08 alneb  (backup-device-logins-presquash) docs: device logins in AUTH.md (prior art, pairing, IdP device flow, Authelia snippet, failure modes); CREDITS, INDEX
+| * c9375c1 2026-12-08 alneb  e2e: docs/scripts/oidc-device-e2e.sh (Dex device flow + pairing through the real TUI): PASS
+| * cf67f3d 2026-12-08 alneb  auth: chorus login (TUI), client-core login + credentials; approver sees requester address; wrong-code budget
+| * bd69d6f 2026-12-08 alneb  auth: native device pairing (RFC 8628 shape) and IdP device-flow ID-token exchange
 |/  
 * 41a3b8f 2026-12-08 alneb  docs: update HISTORY.md
 * 9f0b578 2026-12-08 alneb  docs: auth deployment modes (local, oidc, oidc-gated, proxy-header) and session 004 log
@@ -80,6 +88,60 @@ Last regenerated: 2026-12-08 16:48:06 CET
 ```
 
 ## Commits with stats
+
+### fc8edb0 — auth: security review fixes 2-9 and hardening (OIDC state cookie, link by preferred_username only behind --oidc-link-existing in one tx, absolute session lifetime, user logout + user generation for signed URLs, WebSocket Origin check, logout wakes sockets, generic errors, constant /rest work, loopback-only insecure cookies)
+
+- Author: alneb
+- Date: 2026-12-08
+
+ ...caa666b212e00dc72352ba2cbbdf54b1e0ea9529b.json} |  12 +-
+ ...acab20f199fe59c6c98005046b01f47ea573960614.json |  74 +++++++
+ ...9e51c77ff1a285bda6d05944452f4ab246b32653a.json} |  16 +-
+ ...9493f056b0df07c7950770a60d6c89312dc2f8834.json} |  32 ++-
+ ...f259c5677075428c7c0817edad85ee3b48e72e60f.json} |  32 ++-
+ ...18f426d876308be6a2e57eba5e36ad878620faefff.json |  12 ++
+ ...e03e0691701eab95d6f36af6858bc07d148d819d5.json} |  32 ++-
+ ...96723eda974d3a5cf59613734b3ec3bffbcb38251.json} |  16 +-
+ ...4a4e7388a1e5385cf13d29fca50e5386eb78ad0a6.json} |  22 ++-
+ ...e5947e763fcf4e82823f0d54d7bcf4e4466186cb07.json |  12 ++
+ ...7f70230b79a6a2246204bd3a1cf2f69c97da5b829.json} |  32 ++-
+ crates/chorus-api/src/lib.rs                       |  36 +++-
+ crates/chorus-api/src/library.rs                   |  12 +-
+ crates/chorus-api/src/login.rs                     | 130 +++++++++----
+ crates/chorus-api/src/sync.rs                      |  66 +++++--
+ crates/chorus-api/tests/auth.rs                    |  28 +++
+ crates/chorus-api/tests/common/mod.rs              |   2 +
+ crates/chorus-api/tests/connect.rs                 |   2 +
+ crates/chorus-api/tests/library.rs                 |   2 +
+ crates/chorus-api/tests/modes.rs                   |  39 ++++
+ crates/chorus-api/tests/sync.rs                    |  36 ++++
+ crates/chorus-auth/src/lib.rs                      |  42 ++--
+ crates/chorus-auth/src/oidc.rs                     | 150 +++++++++------
+ crates/chorus-server/src/main.rs                   |  32 ++-
+ .../migrations/0010_auth_hardening.sql             |  10 +
+ crates/chorus-store/src/auth.rs                    | 214 +++++++++++++++++----
+ crates/chorus-store/src/lib.rs                     |   2 +-
+ docs/api/openapi.json                              |  43 ++++-
+ docs/memory/sessions/session-004-2026-12-08.md     |  11 ++
+ docs/scripts/oidc-e2e.sh                           |  51 +++--
+ web/src/lib/api/schema.ts                          |  32 ++-
+ 31 files changed, 974 insertions(+), 258 deletions(-)
+
+### 66a9886 — docs: session 004 log (global prior-art rule)
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/memory/sessions/session-004-2026-12-08.md | 1 +
+ 1 file changed, 1 insertion(+)
+
+### a6243f7 — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 92 +++++++++++++++++++++++++++++++++++++++------------------
+ 1 file changed, 64 insertions(+), 28 deletions(-)
 
 ### a155532 — auth: password login for --auth-mode local (argon2id, dummy-hash verify, per-user+peer limit), POST /auth/login, POST /api/auth/token, chorusd user passwd, web login form
 
