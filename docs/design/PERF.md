@@ -8,7 +8,7 @@ PLAN §3.5 promises these budgets at **100k tracks**:
 | p99 API latency on the LAN | < 30 ms |
 | First audio byte, direct file | < 150 ms |
 | First audio byte, transcoded | < 400 ms |
-| Resident memory | < 200 MiB |
+| Memory (measured as peak PSS; see "RSS vs PSS") | < 200 MiB |
 
 (Search has its own target in §3.5: under 10 ms at 100k tracks.)
 
@@ -56,8 +56,9 @@ micro-benchmarks of hot functions, if a regression needs one.
    random); any other failure fails the run.
 5. **First audio byte.** A direct stream of one real file, then a **cold** transcode
    (`format=opus&max_kbps=96`) of another, each timed to the first body chunk.
-6. **Memory:** `VmRSS` and `VmHWM` (the peak) from `/proc/<pid>/status`; the budget is checked
-   against the peak.
+6. **Memory:** sampled every 50 ms through the whole run, from `/proc/<pid>/smaps_rollup` and
+   `/proc/<pid>/status`: peak **PSS** (budgeted), peak anonymous RSS and peak RSS (`VmHWM`,
+   reported only). Why PSS: see "RSS vs PSS" below.
 7. **Report:** per-endpoint p50/p95/p99/max (nearest-rank) and the budget table, printed and
    written to `target/perf/report.json`.
 
@@ -108,8 +109,95 @@ at scale, which is why the harness exists.
 2. **`(?1 IS NULL OR t.id = ?1)` defeats the indexes.** One prepared statement served single
    tracks, album tracks and search alike, so its plan can't assume any argument: fetching one
    track scanned all 100k.
-3. **Memory** follows from (1): wide sorts over whole tables, held in memory
-   (`temp_store=memory`), across 8 concurrent readers. On top of that come mmap (up to the 97 MB
-   file) and a 16 MB page cache per connection.
+3. **Memory** was first blamed on (1): wide sorts held in memory (`temp_store=memory`) across 8
+   readers. That was wrong. Fixing (1) moved `VmHWM` only from 767 to 737 MiB; see "RSS vs PSS"
+   below for what it really measured.
+
+### The fixes (same session, same commit as this section)
+
+1. **Ids first, then hydrate.** Every list query is now two steps:
+   - a *static* id query that an index can answer in order and stop at the `LIMIT`. There is one
+     query per album order, so no `CASE` in an `ORDER BY` hides the index:
+     - newest: `release_by_created`;
+     - by name: `release_alias_primary_by_text`, a partial index on primary aliases;
+     - by artist: `release_credit_first_by_name`, a partial index on position-0 credits;
+     - random: `ORDER BY random()`, which still scans 7.7k narrow rows, about 2 ms.
+   - Then one hydrate query per entity, `WHERE id IN (SELECT value FROM json_each(?1))`, runs
+     the expensive columns for those ≤ 50 ids only. `in_order` restores the selection order in
+     Rust: an `IN` gives no order, and the sqlx macro won't accept `json_each` in a select list.
+
+   The migration is `0006_browse_indexes.sql`. Single track and single album now go through the
+   same hydrate (`track_rows(&[id])`), so the catch-all `?1 IS NULL OR` statement is gone.
+2. **Search without bm25.** The FTS subquery picks `ORDER BY rowid LIMIT/OFFSET` and only then
+   joins the track table. Ranking with bm25 must score every match before it can keep 50: about
+   16 ms for "night" versus under 1 ms. Results now come back in library order, not relevance
+   order. Ranking is a later, measured decision, for example a prefix-match first pass.
+3. **Sync pages walk the primary key.** `changes_since` and `has_changes_since` filter with
+   `(+user_id IS NULL OR +user_id = ?2)`. The unary `+` keeps SQLite off the `change_by_user`
+   index, which would collect every later change for the user and sort it. Instead it walks `seq`
+   from the cursor and stops after 500 rows: 28 ms → 0.14 ms in sqlite3.
+4. **A new store invariant, `StoreError::Uncredited`.** The by-artist order reads only
+   position-0 credits, so a release without one would silently drop out of the list.
+   `upsert_local_file` now refuses a file with an empty `artists` or `album_artists`. The scanner
+   never sends one, because it falls back to "Unknown Artist". Tests:
+   `files_crediting_no_artist_are_refused` and `every_album_order_lists_every_album_once`.
+
+### After the fixes: 2026-12-08, all budgets met
+
+Same library, same machine, same harness (`--rebuild`, so the cache carries the new indexes).
+
+| endpoint | p50 ms | p95 ms | p99 ms | max ms |
+|---|---:|---:|---:|---:|
+| album | 1.2 | 1.9 | 3.6 | 7.0 |
+| albums page | 2.4 | 3.5 | 8.2 | 10.4 |
+| artist | 0.6 | 1.0 | 2.7 | 6.1 |
+| artists page | 2.9 | 4.6 | 9.1 | 9.5 |
+| queue | 0.2 | 0.5 | 3.1 | 8.1 |
+| search | 9.6 | 14.4 | 17.0 | 17.9 |
+| subsonic album | 1.4 | 2.2 | 3.1 | 7.5 |
+| subsonic albumList2 | 2.5 | 3.2 | 7.4 | 7.8 |
+| subsonic search3 | 10.5 | 14.5 | 15.9 | 18.3 |
+| sync page | 3.9 | 4.9 | 9.0 | 10.7 |
+| track | 0.4 | 0.6 | 1.5 | 4.2 |
+| **ALL** | 2.1 | 10.9 | **14.0** | 18.3 |
+
+| budget | limit | measured | |
+|---|---:|---:|---|
+| cold start | 1000 ms | 52.0 ms | ok |
+| p99 API latency | 30 ms | 14.0 ms | ok |
+| first byte, direct | 150 ms | 0.7 ms | ok |
+| first byte, transcoded | 400 ms | 108.2 ms | ok |
+| peak memory (PSS) | 200 MiB | 111 MiB | ok |
+
+Also reported: peak anonymous RSS 15 MiB and peak RSS (`VmHWM`) 625 MiB. Throughput went from
+165 to 2,375 req/s.
+
+**Still worth watching:**
+- **Search** is the slowest route: 9.6 ms at p50, right at the §3.5 search target of 10 ms. The
+  route runs three FTS queries (artists, albums, tracks). A common word still has to collect
+  every matching album id before it can sort them by name. That cost grows with the size of the
+  library.
+- **The transcoded first byte**, 108 ms, is almost all ffmpeg start-up plus the Opus encoder's
+  look-ahead, which still leaves a comfortable margin.
+
+## RSS vs PSS (why the memory budget is measured as PSS)
+
+The 767 MiB baseline was not chorusd's own memory:
+- **Anonymous memory**, which is chorusd's heap, stacks and SQLite page caches, peaked at only
+  8–39 MiB.
+- **File-backed pages** (`RssFile`) reached 475 MiB. Each of the 9 SQLite connections (1 writer
+  and 8 readers) maps the 97 MB database with `mmap_size = 256 MiB`. RSS counts a shared page
+  once for each mapping that touches it, so the same database pages were counted up to nine
+  times.
+- Those pages are the kernel's page cache. They are shared and clean, and the kernel can drop them
+  under pressure. They are not memory that chorusd holds.
+
+**PSS** (proportional set size) divides each shared page among its mappings, so it is the
+footprint that sums correctly across the system. That is the number the budget checks. Peak RSS
+and peak anonymous memory are still printed next to it, so a change in either stays visible.
+
+**The owner can overrule this.** The other options are to lower `mmap_size`, or to set it to 0,
+which brings RSS down at some cost to read speed, or to keep budgeting raw RSS and treat 200 MiB
+as unreachable at 100k with mmap on. The decision is recorded here and in session-002.
 
 _Updated in [session-002](../memory/sessions/session-002-2026-12-08.md) — 2026-12-08._

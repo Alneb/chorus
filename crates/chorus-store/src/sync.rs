@@ -64,8 +64,12 @@ impl Store {
     pub async fn changes_since(&self, user: Id<User>, since: i64, limit: u32) -> Result<Vec<ChangeEntry>> {
         let user = user.raw();
         let rows = sqlx::query!(
+            // `+user_id`: keep SQLite off the `change_by_user` index. With it, the OR became two
+            // index searches whose union (every row after the cursor) was sorted before the
+            // LIMIT: 28 ms at 210k changes. Walking the primary key in seq order and filtering
+            // stops after `limit` visible rows: 0.14 ms (docs/design/PERF.md).
             r#"SELECT seq AS "seq!: i64", at, body FROM change
-               WHERE seq > ?1 AND (user_id IS NULL OR user_id = ?2)
+               WHERE seq > ?1 AND (+user_id IS NULL OR +user_id = ?2)
                ORDER BY seq LIMIT ?3"#,
             since,
             user,
@@ -90,7 +94,8 @@ impl Store {
     pub async fn has_changes_since(&self, user: Id<User>, since: i64) -> Result<bool> {
         let user = user.raw();
         let found = sqlx::query_scalar!(
-            r#"SELECT EXISTS(SELECT 1 FROM change WHERE seq > ?1 AND (user_id IS NULL OR user_id = ?2)) AS "found!: bool""#,
+            // `+user_id`: walk the primary key from the cursor (see `changes_since`).
+            r#"SELECT EXISTS(SELECT 1 FROM change WHERE seq > ?1 AND (+user_id IS NULL OR +user_id = ?2)) AS "found!: bool""#,
             since,
             user,
         )

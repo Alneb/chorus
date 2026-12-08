@@ -1,11 +1,22 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT ra.text AS \"name!: String\", r.year, r.created_at AS \"created!: i64\",\n                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM release_credit c WHERE c.release_id = r.id) AS \"artist: String\",\n                      (SELECT c.artist_id FROM release_credit c WHERE c.release_id = r.id ORDER BY c.position LIMIT 1) AS \"artist_id: i64\",\n                      (SELECT COUNT(*) FROM track t WHERE t.release_id = r.id) AS \"songs!: i64\",\n                      (SELECT COALESCE(SUM(rec.duration_ms), 0) FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE t.release_id = r.id) AS \"duration!: i64\"\n               FROM release r JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1\n               WHERE r.id = ?",
+  "query": "SELECT r.id AS \"id!: i64\", ra.text AS \"name!: String\", r.year, r.created_at AS \"created!: i64\",\n                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM release_credit c WHERE c.release_id = r.id) AS \"artist: String\",\n                      (SELECT c.artist_id FROM release_credit c WHERE c.release_id = r.id ORDER BY c.position LIMIT 1) AS \"artist_id: i64\",\n                      (SELECT COUNT(*) FROM track t WHERE t.release_id = r.id) AS \"songs!: i64\",\n                      (SELECT COALESCE(SUM(rec.duration_ms), 0) FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE t.release_id = r.id) AS \"duration!: i64\"\n               FROM release r JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1\n               WHERE r.id IN (SELECT value FROM json_each(?1))",
   "describe": {
     "columns": [
       {
-        "name": "name!: String",
+        "name": "id!: i64",
         "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "name!: String",
+        "ordinal": 1,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -16,7 +27,7 @@
       },
       {
         "name": "year",
-        "ordinal": 1,
+        "ordinal": 2,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -27,7 +38,7 @@
       },
       {
         "name": "created!: i64",
-        "ordinal": 2,
+        "ordinal": 3,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -38,13 +49,13 @@
       },
       {
         "name": "artist: String",
-        "ordinal": 3,
+        "ordinal": 4,
         "type_info": "Text",
         "origin": "Expression"
       },
       {
         "name": "artist_id: i64",
-        "ordinal": 4,
+        "ordinal": 5,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -55,13 +66,13 @@
       },
       {
         "name": "songs!: i64",
-        "ordinal": 5,
+        "ordinal": 6,
         "type_info": "Integer",
         "origin": "Expression"
       },
       {
         "name": "duration!: i64",
-        "ordinal": 6,
+        "ordinal": 7,
         "type_info": "Integer",
         "origin": "Expression"
       }
@@ -71,6 +82,7 @@
     },
     "nullable": [
       false,
+      false,
       true,
       false,
       true,
@@ -79,5 +91,5 @@
       false
     ]
   },
-  "hash": "9643620ea95cc335423d9aa2e4c9ccfe4aceae8af76427cb5abdfe5d51090948"
+  "hash": "72664f7f7de52b5288382011bd581a6101518aa09a820d36c65708ad4e158d09"
 }

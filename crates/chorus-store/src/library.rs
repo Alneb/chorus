@@ -143,6 +143,9 @@ impl WriteTx {
     /// then insert or update the `local_file` row. Records `Assets` for the recording (and for the
     /// previous recording, when re-tagging moved the file to another one).
     pub async fn upsert_local_file(&mut self, f: &NewLocalFile, scan: ScanId) -> Result<Id<Recording>> {
+        if f.tags.artists.is_empty() || f.tags.album_artists.is_empty() {
+            return Err(StoreError::Uncredited(format!("{:?}", f.path)));
+        }
         let release = self.resolve_release(&f.tags).await?;
         let recording = self.resolve_recording(&f.tags, f.duration).await?;
         let disc = f.tags.disc.map(i64::from);
@@ -553,6 +556,18 @@ mod tests {
 
     use super::*;
     use crate::testutil::{artist, file, store};
+
+    /// Browse lists rely on every release having a first credit, so a file without one is
+    /// refused loudly, never stored half-credited.
+    #[tokio::test]
+    async fn files_crediting_no_artist_are_refused() {
+        let (store, _dir) = store().await;
+        let scan = store.begin_scan().await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        let mut f = file("Sync/x/y/01.opus", "Song", 1, Codec::Opus);
+        f.tags.album_artists.clear();
+        assert!(matches!(tx.upsert_local_file(&f, scan).await, Err(StoreError::Uncredited(_))));
+    }
 
     #[tokio::test]
     async fn two_copies_of_one_album_share_recordings() {

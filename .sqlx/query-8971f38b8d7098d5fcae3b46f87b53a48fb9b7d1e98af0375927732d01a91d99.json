@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT seq AS \"seq!: i64\", at, body FROM change\n               WHERE seq > ?1 AND (user_id IS NULL OR user_id = ?2)\n               ORDER BY seq LIMIT ?3",
+  "query": "SELECT seq AS \"seq!: i64\", at, body FROM change\n               WHERE seq > ?1 AND (+user_id IS NULL OR +user_id = ?2)\n               ORDER BY seq LIMIT ?3",
   "describe": {
     "columns": [
       {
@@ -46,5 +46,5 @@
       false
     ]
   },
-  "hash": "a2d5dc4c3805ca483c0137fbbab4e5dc0526808d117824fa18d4cda0e3187914"
+  "hash": "8971f38b8d7098d5fcae3b46f87b53a48fb9b7d1e98af0375927732d01a91d99"
 }

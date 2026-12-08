@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT r.id AS \"id!: i64\" FROM release r\n               JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1\n               WHERE r.id IN (SELECT c.release_id FROM release_credit c WHERE c.artist_id = ?)\n               ORDER BY r.year, ra.text COLLATE NOCASE, r.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5cececa04f01171eada48bc3ffa76ad7a0107f202d41b3cca75fe20cb49776ba"
+}

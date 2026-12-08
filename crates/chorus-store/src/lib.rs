@@ -53,6 +53,12 @@ pub enum StoreError {
     /// the database was edited by hand or written by a newer chorus; it is never papered over.
     #[error("corrupt value in {table}.{column}: {value:?}")]
     Corrupt { table: &'static str, column: &'static str, value: String },
+    /// A file whose tags credit no artist (or no album artist). Every release and recording has a
+    /// first credit; the browse lists rely on it (the "by artist" order walks an index of first
+    /// credits, so an uncredited release would silently vanish from it). The scanner never sends
+    /// one: it falls back to "Unknown Artist".
+    #[error("a file must credit at least one artist and one album artist: {0}")]
+    Uncredited(String),
 }
 
 pub type Result<T, E = StoreError> = std::result::Result<T, E>;

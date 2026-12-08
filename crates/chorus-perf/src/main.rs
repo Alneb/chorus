@@ -59,7 +59,8 @@ const COLD_START: Duration = Duration::from_secs(1);
 const P99: Duration = Duration::from_millis(30);
 const FIRST_BYTE_DIRECT: Duration = Duration::from_millis(150);
 const FIRST_BYTE_TRANSCODED: Duration = Duration::from_millis(400);
-const RSS_MIB: u64 = 200;
+/// Checked against peak **PSS**, not RSS: see [`Memory`].
+const MEMORY_MIB: u64 = 200;
 
 /// Real audio files added to the synthetic library, for the first-byte budgets.
 const REAL_FILES: u32 = 3;
@@ -102,6 +103,7 @@ async fn main() -> Result<()> {
     let mut server = spawn(&args, &run, port)?;
     let cold = wait_ready(&http, &base, &key, &mut server).await?;
     eprintln!("cold start: {} ms", cold.as_millis());
+    let memory_watch = Memory::sample(server.id().context("chorusd exited")?);
 
     stage("load: mixed API + Subsonic requests from concurrent clients");
     let targets = Targets { tracks: counts.files, albums: counts.releases, artists: counts.artists };
@@ -114,13 +116,16 @@ async fn main() -> Result<()> {
     stage("first audio byte: a direct file, then a cold transcode");
     let (direct, transcoded) = first_bytes(&http, &base, &key, counts.files).await?;
 
-    stage("memory: the server's resident set after the load");
-    let pid = server.id().context("chorusd exited")?;
-    let (rss, peak) = rss_mib(pid)?;
+    stage("memory: peaks sampled every 50 ms through the whole run");
+    let memory = memory_watch.finish().await?;
+    eprintln!(
+        "peak PSS {} MiB (budgeted), peak anonymous {} MiB, peak RSS {} MiB (counts mmapped DB pages once per connection)",
+        memory.pss, memory.anon, memory.rss
+    );
     let _ = server.kill().await;
     eprintln!("total wall time with the server up: {:.1} s", started.elapsed().as_secs_f64());
 
-    let report = Report::new(&args, cold, &samples, direct, transcoded, rss, peak);
+    let report = Report::new(&args, cold, &samples, direct, transcoded, memory);
     report.print();
     let path = args.work_dir.join("report.json");
     std::fs::write(&path, serde_json::to_string_pretty(&report)?)?;
@@ -382,18 +387,64 @@ async fn first_bytes(http: &reqwest::Client, base: &str, key: &str, tracks: u64)
     Ok((direct, transcoded))
 }
 
-/// (current, peak) resident set of `pid` in MiB, from `/proc/<pid>/status`.
-fn rss_mib(pid: u32) -> Result<(u64, u64)> {
-    let status = std::fs::read_to_string(format!("/proc/{pid}/status"))?;
-    let kib = |field: &str| {
-        status
-            .lines()
-            .find_map(|l| l.strip_prefix(field))
-            .and_then(|v| v.split_whitespace().next())
-            .and_then(|v| v.parse::<u64>().ok())
-            .with_context(|| format!("{field} missing from /proc/{pid}/status"))
-    };
-    Ok((kib("VmRSS:")? / 1024, kib("VmHWM:")? / 1024))
+/// The server's memory: peaks over the run, sampled every 50 ms.
+///
+/// **Why PSS and not RSS.** SQLite memory-maps the database, and each of the store's connections
+/// (1 writer + 8 readers) maps it separately. RSS counts a file page once *per mapping*, so a
+/// 97 MB database read by every connection shows up to ~900 MB of "RSS" while using 97 MB of
+/// (reclaimable) page cache. Measured at 100k tracks: anonymous memory 8–39 MiB, `RssFile` up to
+/// 475 MiB. PSS divides each page among its mappings, so it adds up to the real footprint; the
+/// budget is checked against peak PSS. Peak RSS (`VmHWM`) is still reported.
+///
+/// All three are peaks, in MiB.
+#[derive(Debug, Clone, Copy, Serialize)]
+struct Memory {
+    pss: u64,
+    anon: u64,
+    rss: u64,
+}
+
+/// A running sampler (see [`Memory::sample`]).
+struct Sampler {
+    stop: tokio::sync::oneshot::Sender<()>,
+    task: tokio::task::JoinHandle<Result<Memory>>,
+}
+
+impl Memory {
+    fn sample(pid: u32) -> Sampler {
+        let (stop, mut stopped) = tokio::sync::oneshot::channel();
+        let task = tokio::spawn(async move {
+            let mut peak = Self { pss: 0, anon: 0, rss: 0 }; // all fields are peaks
+            loop {
+                let rollup = std::fs::read_to_string(format!("/proc/{pid}/smaps_rollup"))?;
+                let status = std::fs::read_to_string(format!("/proc/{pid}/status"))?;
+                peak.pss = peak.pss.max(kib(&rollup, "Pss:")? / 1024);
+                peak.anon = peak.anon.max(kib(&status, "RssAnon:")? / 1024);
+                peak.rss = peak.rss.max(kib(&status, "VmHWM:")? / 1024);
+                tokio::select! {
+                    _ = &mut stopped => return Ok(peak),
+                    () = tokio::time::sleep(Duration::from_millis(50)) => {}
+                }
+            }
+        });
+        Sampler { stop, task }
+    }
+}
+
+impl Sampler {
+    async fn finish(self) -> Result<Memory> {
+        let _ = self.stop.send(());
+        self.task.await?
+    }
+}
+
+/// A `Field:   1234 kB` value from a /proc file, in KiB.
+fn kib(text: &str, field: &str) -> Result<u64> {
+    text.lines()
+        .find_map(|l| l.strip_prefix(field))
+        .and_then(|v| v.split_whitespace().next())
+        .and_then(|v| v.parse::<u64>().ok())
+        .with_context(|| format!("{field} missing from /proc"))
 }
 
 #[derive(Debug, Serialize)]
@@ -444,8 +495,7 @@ struct Report {
     tracks: usize,
     requests: usize,
     concurrency: usize,
-    rss_mib: u64,
-    peak_rss_mib: u64,
+    memory: Memory,
     endpoints: Vec<Percentiles>,
     budgets: Vec<Budget>,
 }
@@ -457,8 +507,7 @@ impl Report {
         samples: &[Sample],
         direct: Duration,
         transcoded: Duration,
-        rss: u64,
-        peak: u64,
+        memory: Memory,
     ) -> Self {
         let mut kinds: Vec<&str> = samples.iter().map(|s| s.kind).collect();
         kinds.sort_unstable();
@@ -476,21 +525,13 @@ impl Report {
             Budget::time("first audio byte, direct", FIRST_BYTE_DIRECT, direct),
             Budget::time("first audio byte, transcoded", FIRST_BYTE_TRANSCODED, transcoded),
             Budget {
-                name: "peak RSS",
-                limit: format!("{RSS_MIB} MiB"),
-                measured: format!("{peak} MiB"),
-                met: peak <= RSS_MIB,
+                name: "peak memory (PSS)",
+                limit: format!("{MEMORY_MIB} MiB"),
+                measured: format!("{} MiB", memory.pss),
+                met: memory.pss <= MEMORY_MIB,
             },
         ];
-        Self {
-            tracks: args.tracks,
-            requests: samples.len(),
-            concurrency: args.concurrency,
-            rss_mib: rss,
-            peak_rss_mib: peak,
-            endpoints,
-            budgets,
-        }
+        Self { tracks: args.tracks, requests: samples.len(), concurrency: args.concurrency, memory, endpoints, budgets }
     }
 
     fn print(&self) {

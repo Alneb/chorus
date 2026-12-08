@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT EXISTS(SELECT 1 FROM change WHERE seq > ?1 AND (user_id IS NULL OR user_id = ?2)) AS \"found!: bool\"",
+  "query": "SELECT EXISTS(SELECT 1 FROM change WHERE seq > ?1 AND (+user_id IS NULL OR +user_id = ?2)) AS \"found!: bool\"",
   "describe": {
     "columns": [
       {
@@ -17,5 +17,5 @@
       false
     ]
   },
-  "hash": "b28b3bd90ca95cac73c9532a19b4ec23d8afe0ecfa28b1f0ee3ee2f3643ac6b7"
+  "hash": "49c31d107a62b247ccaa14a35a2e0874ccf11208c71be86ff6cbf9dcceafc8af"
 }
