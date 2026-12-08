@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 21:36:49 CET
+Last regenerated: 2026-12-08 21:44:47 CET
 
 ## Summary
 
-- Commits: 83
+- Commits: 86
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,10 @@ Last regenerated: 2026-12-08 21:36:49 CET
 ## Graph
 
 ```
-* 5e808a0 2026-12-08 alneb  (HEAD -> main) store: migration 0002_scrobbles (play, play_event, listen, listen_link, scrobble_sink, outbox, sink_ack); play events judged in the write tx, listens deduped by same_listen, per-key links with change log, outbox claim/settle/release with acks
+* fa5ef4d 2026-12-08 alneb  (HEAD -> main) services: scrobble use cases (submit, library_listen, play_events with split listens, now playing), resolver v1 (MBID, ISRC, normalised text; MusicBrainz seam), outbox worker over a ScrobbleSink trait; dedup also by artist+title and by pre-resolved links; store test-util fixtures
+* 10fbf62 2026-12-08 alneb  docs: session 004 log (M2 checkpoints 1-2)
+* f2df449 2026-12-08 alneb  docs: update HISTORY.md
+* 5e808a0 2026-12-08 alneb  store: migration 0002_scrobbles (play, play_event, listen, listen_link, scrobble_sink, outbox, sink_ack); play events judged in the write tx, listens deduped by same_listen, per-key links with change log, outbox claim/settle/release with acks
 | * 07b94b8 2026-12-08 alneb  (worktree-agent-a9b91d2974e2ae67c) auth: client address behind trusted proxies (--forwarded-for-from) and OIDC return_to
 |/  
 * 8b9449d 2026-12-08 alneb  docs: update HISTORY.md
@@ -101,6 +104,41 @@ Last regenerated: 2026-12-08 21:36:49 CET
 ```
 
 ## Commits with stats
+
+### fa5ef4d — services: scrobble use cases (submit, library_listen, play_events with split listens, now playing), resolver v1 (MBID, ISRC, normalised text; MusicBrainz seam), outbox worker over a ScrobbleSink trait; dedup also by artist+title and by pre-resolved links; store test-util fixtures
+
+- Author: alneb
+- Date: 2026-12-08
+
+ ...abd96c42838fa1c547fae3c353c1d1e5901513e04.json} |  40 +++-
+ ...f5157b2eaca4d2e13a91f69846ba79813b86dc7072.json |  26 +++
+ crates/chorus-domain/src/listen.rs                 |  41 +++-
+ crates/chorus-services/Cargo.toml                  |   1 +
+ crates/chorus-services/src/lib.rs                  |   3 +-
+ crates/chorus-services/src/scrobble/mod.rs         | 242 +++++++++++++++++++++
+ crates/chorus-services/src/scrobble/outbox.rs      | 120 ++++++++++
+ crates/chorus-services/src/scrobble/resolve.rs     | 102 +++++++++
+ crates/chorus-services/src/scrobble/tests.rs       | 216 ++++++++++++++++++
+ crates/chorus-store/Cargo.toml                     |   5 +
+ crates/chorus-store/src/lib.rs                     |  22 +-
+ crates/chorus-store/src/scrobble.rs                |  55 +++--
+ 12 files changed, 838 insertions(+), 35 deletions(-)
+
+### 10fbf62 — docs: session 004 log (M2 checkpoints 1-2)
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/memory/sessions/session-004-2026-12-08.md | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+### f2df449 — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 68 +++++++++++++++++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 64 insertions(+), 4 deletions(-)
 
 ### 5e808a0 — store: migration 0002_scrobbles (play, play_event, listen, listen_link, scrobble_sink, outbox, sink_ack); play events judged in the write tx, listens deduped by same_listen, per-key links with change log, outbox claim/settle/release with acks
 
@@ -1452,7 +1490,6 @@ Last regenerated: 2026-12-08 21:36:49 CET
  M docs/HISTORY.md
  M docs/memory/sessions/session-003-bc96ae8e-7273-4147-910a-58f18404e66b.json
  M docs/memory/sessions/session-003-bc96ae8e-7273-4147-910a-58f18404e66b.md
- M docs/memory/sessions/session-004-2026-12-08.md
 ?? docs/memory/sessions/session-004-6936c842-9f04-4e40-9d9e-7bf526843da4.json
 ?? docs/memory/sessions/session-004-6936c842-9f04-4e40-9d9e-7bf526843da4.md
 ```
