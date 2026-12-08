@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 22:16:07 CET
+Last regenerated: 2026-12-08 22:26:15 CET
 
 ## Summary
 
-- Commits: 98
+- Commits: 100
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-08 22:16:07 CET
 ## Graph
 
 ```
-* a48ccf4 2026-12-08 alneb  (HEAD -> main) docs: session 004 (M2 merge, wiring agent)
+* 667f891 2026-12-08 alneb  (HEAD -> main) store+auth: sink accounts (migration 0003) with credentials sealed under the server key; claim only enabled sinks; outbox wake, now-playing forwarding seam, relink sweep; Last.fm poll_session
+* 23ac23d 2026-12-08 alneb  docs: update HISTORY.md
+* a48ccf4 2026-12-08 alneb  docs: session 004 (M2 merge, wiring agent)
 *   3a4f5bd 2026-12-08 alneb  merge: auth follow-ups (forwarded-for from trusted proxies, OIDC return_to), LB/Last.fm sinks, history importers
 |\  
 | * faf21e2 2026-12-08 alneb  docs: SINKS-IMPORTS.md — how the per-account clients meet the core's per-service ScrobbleSink (adapter in chorus-server; owner question)
@@ -116,6 +118,49 @@ Last regenerated: 2026-12-08 22:16:07 CET
 ```
 
 ## Commits with stats
+
+### 667f891 — store+auth: sink accounts (migration 0003) with credentials sealed under the server key; claim only enabled sinks; outbox wake, now-playing forwarding seam, relink sweep; Last.fm poll_session
+
+- Author: alneb
+- Date: 2026-12-08
+
+ ...dac74f840fc0ae1abd0d7030572c0f043704cfc39f.json |  12 +
+ ...5cb753a55517fc3f207bb183b1e7eb43efbff11482.json | 170 +++++++++
+ ...368b52c7d3e2969c97003e8a07bd2c7e1baceb6728.json |  12 +
+ ...b9fb520dc0748654b7b794a95ef6c8ee6a2f20afa9.json |  12 +
+ ...637cd5912082dda211b25948d06e54a95035ad0a7f.json |  12 +
+ ...e07cbc95550b90aa762347286eb0feee4a47ff1068.json |  26 ++
+ ...ce194400e171574e89290f263cec531acc90957231.json |  26 ++
+ ...6e04e1c12edcf78cf5b220f5d2c1c4fb621e5b748.json} |   4 +-
+ ...46980c474fd96cb5d95c562386963995933895cb4d.json |  33 ++
+ ...3b8541619d592786d4569d8269a212462f0186b95e.json | 134 +++++++
+ ...86c37f8fcdd2366c74a8048a660fa0724e11e7961f.json |  12 +
+ Cargo.lock                                         |  65 ++++
+ Cargo.toml                                         |   2 +
+ crates/chorus-auth/Cargo.toml                      |   2 +
+ crates/chorus-auth/src/lib.rs                      |   3 +
+ crates/chorus-auth/src/seal.rs                     | 152 ++++++++
+ crates/chorus-domain/src/outbox.rs                 |  10 +
+ crates/chorus-domain/src/secret.rs                 |  22 ++
+ crates/chorus-providers/src/lastfm.rs              |  57 ++-
+ crates/chorus-providers/tests/lastfm_sink.rs       |  25 ++
+ crates/chorus-services/src/scrobble/mod.rs         |  61 +++-
+ crates/chorus-services/src/scrobble/resolve.rs     |  10 +
+ crates/chorus-services/src/scrobble/tests.rs       |  29 ++
+ .../chorus-store/migrations/0003_sink_accounts.sql |  37 ++
+ crates/chorus-store/src/lib.rs                     |   2 +
+ crates/chorus-store/src/scrobble.rs                |  34 +-
+ crates/chorus-store/src/sink.rs                    | 397 +++++++++++++++++++++
+ docs/memory/sessions/session-004-2026-12-08.md     |   4 +
+ 28 files changed, 1341 insertions(+), 24 deletions(-)
+
+### 23ac23d — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 113 ++++++++++++++++++++++++++++++++++++++++++++++++++++++--
+ 1 file changed, 109 insertions(+), 4 deletions(-)
 
 ### a48ccf4 — docs: session 004 (M2 merge, wiring agent)
 
