@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 14:34:10 CET
+Last regenerated: 2026-12-08 14:43:18 CET
 
 ## Summary
 
-- Commits: 31
+- Commits: 33
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-08 14:34:10 CET
 ## Graph
 
 ```
-* e8bb6dc 2026-12-08 alneb  (HEAD -> main) M1: OpenAPI 3.1 for the native API + generated TypeScript client with branded ids
+* 600be3e 2026-12-08 alneb  (HEAD -> main) M1: perf harness — synthetic 100k library + budget runner against the real chorusd binary
+* 272493e 2026-12-08 alneb  docs: HISTORY.md
+* e8bb6dc 2026-12-08 alneb  M1: OpenAPI 3.1 for the native API + generated TypeScript client with branded ids
 * e4b6970 2026-12-08 alneb  docs: HISTORY.md
 * 6600e53 2026-12-08 alneb  M1: Chorus Connect — versioned per-user queue (REST, 409 on stale) and live hub on the events socket
 * 17e9494 2026-12-08 alneb  docs: HISTORY.md
@@ -47,6 +49,28 @@ Last regenerated: 2026-12-08 14:34:10 CET
 ```
 
 ## Commits with stats
+
+### 600be3e — M1: perf harness — synthetic 100k library + budget runner against the real chorusd binary
+
+- Author: alneb
+- Date: 2026-12-08
+
+ Cargo.lock                      |  45 ++++
+ crates/chorus-perf/Cargo.toml   |  30 +++
+ crates/chorus-perf/src/main.rs  | 509 ++++++++++++++++++++++++++++++++++++++++
+ crates/chorus-perf/src/synth.rs | 257 ++++++++++++++++++++
+ docs/INDEX.md                   |   2 +
+ docs/design/PERF.md             | 115 +++++++++
+ docs/scripts/perf.sh            |  16 ++
+ 7 files changed, 974 insertions(+)
+
+### 272493e — docs: HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 63 ++++++++++++++++++++++++++++++++++++++++++++++++++++-----
+ 1 file changed, 58 insertions(+), 5 deletions(-)
 
 ### e8bb6dc — M1: OpenAPI 3.1 for the native API + generated TypeScript client with branded ids
 
