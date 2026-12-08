@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 21:21:13 CET
+Last regenerated: 2026-12-08 21:28:57 CET
 
 ## Summary
 
-- Commits: 79
+- Commits: 81
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-08 21:21:13 CET
 ## Graph
 
 ```
-* d4f05a3 2026-12-08 alneb  (HEAD -> main) docs: session 004 (overnight plan)
+* 638deaa 2026-12-08 alneb  (HEAD -> main) domain: M2 scrobble model: PlayEvent/PlayId/EventSeq, judge (heard-time rule + Maloja split), ListenText/ListenOrigin/NewListen, same_listen dedup, LinkMethod/Link, outbox Delivery state machine; property tests; SCROBBLES.md prior art + model
+* e00d5d9 2026-12-08 alneb  docs: update HISTORY.md
+* d4f05a3 2026-12-08 alneb  docs: session 004 (overnight plan)
 * e3b82b1 2026-12-08 alneb  docs: update HISTORY.md
 * a7df1e0 2026-12-08 alneb  docs: session 004 (M2 agents launched)
 * cb0c29e 2026-12-08 alneb  (worktree-agent-a9b91d2974e2ae67c) docs: update HISTORY.md
@@ -95,6 +97,28 @@ Last regenerated: 2026-12-08 21:21:13 CET
 ```
 
 ## Commits with stats
+
+### 638deaa — domain: M2 scrobble model: PlayEvent/PlayId/EventSeq, judge (heard-time rule + Maloja split), ListenText/ListenOrigin/NewListen, same_listen dedup, LinkMethod/Link, outbox Delivery state machine; property tests; SCROBBLES.md prior art + model
+
+- Author: alneb
+- Date: 2026-12-08
+
+ crates/chorus-domain/src/lib.rs     |   6 +-
+ crates/chorus-domain/src/link.rs    |  87 ++++++
+ crates/chorus-domain/src/listen.rs  | 550 ++++++++++++++++++++++++++++++++++--
+ crates/chorus-domain/src/openapi.rs |   3 +
+ crates/chorus-domain/src/outbox.rs  | 243 ++++++++++++++++
+ crates/chorus-domain/src/time.rs    |   2 +
+ docs/design/SCROBBLES.md            |  76 +++++
+ 7 files changed, 944 insertions(+), 23 deletions(-)
+
+### e00d5d9 — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 28 +++++++++++++++++++++++++---
+ 1 file changed, 25 insertions(+), 3 deletions(-)
 
 ### d4f05a3 — docs: session 004 (overnight plan)
 
@@ -1366,13 +1390,9 @@ Last regenerated: 2026-12-08 21:21:13 CET
 
 ```
 ## main
- M crates/chorus-domain/src/lib.rs
- M crates/chorus-domain/src/listen.rs
  M docs/HISTORY.md
  M docs/memory/sessions/session-003-bc96ae8e-7273-4147-910a-58f18404e66b.json
  M docs/memory/sessions/session-003-bc96ae8e-7273-4147-910a-58f18404e66b.md
-?? crates/chorus-domain/src/link.rs
-?? crates/chorus-domain/src/outbox.rs
 ?? docs/memory/sessions/session-004-6936c842-9f04-4e40-9d9e-7bf526843da4.json
 ?? docs/memory/sessions/session-004-6936c842-9f04-4e40-9d9e-7bf526843da4.md
 ```
