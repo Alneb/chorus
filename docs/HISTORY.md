@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 16:29:05 CET
+Last regenerated: 2026-12-08 16:39:15 CET
 
 ## Summary
 
-- Commits: 47
+- Commits: 49
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-08 16:29:05 CET
 ## Graph
 
 ```
-* eaea1a5 2026-12-08 alneb  (HEAD -> main) docs: session 004 log, checkpoint 1
+* 24e8cd5 2026-12-08 alneb  (HEAD -> main) auth: deployment modes (--auth-mode local|oidc|oidc-gated|proxy-header) replace --gate; GET /api/auth/methods; web entry asks it
+* 4adca46 2026-12-08 alneb  docs: update HISTORY.md
+* eaea1a5 2026-12-08 alneb  docs: session 004 log, checkpoint 1
 * 5ca6489 2026-12-08 alneb  docs: update HISTORY.md
 * 50741c4 2026-12-08 alneb  auth: device last_seen_at on every device auth path (bearer, Subsonic apiKey/legacy, signed URLs), at most one write a minute; shown in device list
 * 41a3b8f 2026-12-08 alneb  (worktree-agent-aca346364c9824703) docs: update HISTORY.md
@@ -63,6 +65,41 @@ Last regenerated: 2026-12-08 16:29:05 CET
 ```
 
 ## Commits with stats
+
+### 24e8cd5 — auth: deployment modes (--auth-mode local|oidc|oidc-gated|proxy-header) replace --gate; GET /api/auth/methods; web entry asks it
+
+- Author: alneb
+- Date: 2026-12-08
+
+ crates/chorus-api/src/gate.rs                  | 112 -----------------
+ crates/chorus-api/src/lib.rs                   | 154 +++++------------------
+ crates/chorus-api/src/login.rs                 | 143 +++++++++++++++++++++
+ crates/chorus-api/src/mode.rs                  | 166 +++++++++++++++++++++++++
+ crates/chorus-api/tests/auth.rs                |  44 ++-----
+ crates/chorus-api/tests/common/mod.rs          |  93 ++++++++++++++
+ crates/chorus-api/tests/connect.rs             |   5 +-
+ crates/chorus-api/tests/library.rs             |   5 +-
+ crates/chorus-api/tests/modes.rs               |  76 +++++++++++
+ crates/chorus-api/tests/sync.rs                |   5 +-
+ crates/chorus-domain/src/lib.rs                |   1 +
+ crates/chorus-domain/src/login.rs              | 104 ++++++++++++++++
+ crates/chorus-domain/src/openapi.rs            |   9 +-
+ crates/chorus-server/src/main.rs               |  64 +++++-----
+ docs/api/openapi.json                          |  74 ++++++++++-
+ docs/memory/sessions/session-004-2026-12-08.md |   2 +
+ docs/scripts/oidc-e2e.sh                       |   2 +-
+ web/src/App.svelte                             |  39 ++++--
+ web/src/lib/api/schema.ts                      |  63 +++++++++-
+ web/src/lib/session.ts                         |  56 +++++++++
+ 20 files changed, 897 insertions(+), 320 deletions(-)
+
+### 4adca46 — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 24 +++++++++++++++++++++---
+ 1 file changed, 21 insertions(+), 3 deletions(-)
 
 ### eaea1a5 — docs: session 004 log, checkpoint 1
 
