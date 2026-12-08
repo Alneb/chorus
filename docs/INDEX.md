@@ -27,7 +27,7 @@
 - [adr/0003-domain-types.md](adr/0003-domain-types.md) — invariants live in chorus-domain types
 - [adr/0004-tier-is-derived.md](adr/0004-tier-is-derived.md) — recordings vs assets; the tier is computed
 - [adr/0005-scrobble-hub.md](adr/0005-scrobble-hub.md) — chorus as the scrobble hub, events vs listens
-- [adr/0006-auth-oidc-gate.md](adr/0006-auth-oidc-gate.md) — OIDC, chorus tokens, signed URLs, gate modes
+- [adr/0006-auth-oidc-gate.md](adr/0006-auth-oidc-gate.md) — OIDC, chorus tokens, signed URLs, gate modes (amended: deployment modes)
 - [adr/0007-client-core.md](adr/0007-client-core.md) — one Rust client-core; Android via UniFFI + Compose + Media3
 - [adr/0008-single-writer-pool-and-offline-sqlx.md](adr/0008-single-writer-pool-and-offline-sqlx.md) — a one-connection write pool is the single writer; `sqlx::query!` with committed `.sqlx/` offline data
 
@@ -57,3 +57,4 @@
 - `scripts/save_transcript.py`, `render_session.sh`, `remind_session_log.py`, `usage_guard.py`, `usagelib.py`, `log_notification.py` — session tooling mirrored from `~/.claude/hooks/`
 
 _Updated in [session-001](memory/sessions/session-001-2026-12-08.md) and [session-002](memory/sessions/session-002-2026-12-08.md) — 2026-12-08._
+_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (ADR 0006 amended)._

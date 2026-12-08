@@ -92,8 +92,10 @@ sendfile for direct streams; a disk cache for transcodes; content-addressed thum
 (2,739 files indexed in 8 s cold; an unchanged rescan in 63 ms).
 
 ## Auth
-Generic OIDC (Authelia first), with chorus-issued per-device tokens, scoped third-party keys and
-HMAC-signed stream URLs. Gate modes: `none | authelia | authelia-strict`.
-See [PLAN.md §6](PLAN.md) and [research/05](research/05-oidc-authelia-gate.md).
+Generic OIDC (Authelia first) or chorus's own passwords, with per-device API keys, derived
+Subsonic app passwords and HMAC-signed stream URLs. Deployment modes (`--auth-mode`):
+`local | oidc | oidc-gated | proxy-header` (homeserver: `oidc-gated`).
+See [design/AUTH.md](design/AUTH.md), [PLAN.md §6](PLAN.md) and [research/05](research/05-oidc-authelia-gate.md).
 
 _Updated in [session-001](memory/sessions/session-001-2026-12-08.md) — 2026-12-08._
+_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (auth modes)._

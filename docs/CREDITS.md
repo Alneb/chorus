@@ -35,6 +35,17 @@ LICENSE file at the moment code is copied.
 | CD | cdtoc (WTFPL), discid (LGPL), cyanrip (LGPL-2.1+) | | M13 |
 | Android base | [Subtracks](https://github.com/austinried/subtracks) | GPL-3.0 | M11 |
 
+## Crates used for security-sensitive work (dependencies, not copied code)
+| What | Crate | Licence | Since |
+|---|---|---|---|
+| Password hashing (argon2id, PHC strings) | [argon2](https://github.com/RustCrypto/password-hashes) (RustCrypto) | MIT OR Apache-2.0 | M1 (session 004) |
+| Password prompt without echo (`chorusd user passwd`) | [rpassword](https://github.com/conradkleinespel/rpassword) | Apache-2.0 | M1 (session 004) |
+| OIDC client (discovery, PKCE, ID-token checks) | [openidconnect](https://github.com/ramosbugs/openidconnect-rs) | MIT | M1 (session 001) |
+
+## Designs learned from (no code copied)
+- Navidrome's reverse-proxy header trust (`ReverseProxyUserHeader` + whitelist) and its 0.65 cross-site advisory: chorus's `proxy-header` mode (docs/design/AUTH.md §Prior art).
+- Jellyfin's per-user lockout, as a counter-example: chorus limits per (username, peer) instead of disabling accounts.
+
 ## Reimplemented from specifications (no code copied)
 - ListenBrainz API (`/1/submit-listens`, `validate-token`) and the Audioscrobbler protocol.
 - OpenSubsonic API and extensions (spec: Apache-2.0).
@@ -42,3 +53,4 @@ LICENSE file at the moment code is copied.
 
 _Updated in [session-001](memory/sessions/session-001-2026-12-08.md) — 2026-12-08._
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M6↔M7)._
+_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (auth crates and designs)._

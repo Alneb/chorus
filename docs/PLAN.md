@@ -272,10 +272,13 @@ chorus (bin)       wires everything; one binary, one SQLite DB, files on disk ar
   - **TUI:** **device code flow** (RFC 8628, supported since Authelia 4.39), with loopback as fallback;
   - **Android:** AppAuth + Auth Tab/Custom Tabs with a reverse-domain scheme (`ovh.homeserver.chorus:/oauth`), plus an HTTPS relay route for IdPs that reject custom schemes.
   - **Pairing:** a QR or short code pairs a new device from a signed-in session.
-- **Gate modes** (config):
-  - **`gate = "none"`:** chorus does all auth itself.
-  - **`gate = "authelia"` (recommended):** Authelia protects the web UI, and chorus trusts `Remote-User` *only* from nginx's address and never on cross-site requests (the Navidrome 0.65 lesson). These paths bypass the gate but always require chorus tokens: `/rest/*` (Subsonic), `/1/*` (ListenBrainz), `/api/*`, `/stream/*`, `/auth/*`. Rate limits sit at Caddy/nginx.
-  - **`gate = "authelia-strict"`:** first-party apps also present an Authelia bearer token (Authelia ≥ 4.38 bearer on forward auth) to get past the gate. Third-party apps still need the bypass. mTLS is documented as an optional extra (Symfonium doesn't support client certificates).
+- **Deployment modes** (session 004, replacing the gate modes; built, see [design/AUTH.md](design/AUTH.md) §Deployment modes): `--auth-mode`
+  - **`local`:** chorus's own username/password (argon2id); nothing in front.
+  - **`oidc`:** OIDC login (any IdP); nothing in front.
+  - **`oidc-gated`** (homeserver): OIDC login, *and* Authelia forward-auth on every path. chorus ignores `Remote-User`. Third-party apps come in over WireGuard or `apiBypass`.
+  - **`proxy-header`:** only the gate; chorus believes `Remote-User` *only* from the trusted proxy's address and never on cross-site requests (the Navidrome 0.65 lesson).
+  - Device API keys, derived app passwords and signed URLs work in every mode.
+  - _Superseded: `gate = none | authelia | authelia-strict` with bypass locations for the app paths._
 - **Streams:** stream and cover URLs are **HMAC-signed and expire**: `exp`, device and scope, revoked by rotating the device salt. That lets Media3, Chromecast and Android Auto fetch without headers. Query strings are stripped from access logs.
 
 ## 7. Clients
@@ -376,7 +379,7 @@ chorus (bin)       wires everything; one binary, one SQLite DB, files on disk ar
 | # | Milestone | Size |
 |---|---|---|
 | 0 | Foundations: repo, all crates stubbed, domain types (§3.2) with property tests, ADRs, gate, CREDITS, `docs/research/`, homeserver media survey, **design study** | 3–4 |
-| 1 | Server core: store, scanner, native API + OpenAPI clients, OpenSubsonic, streaming/transcode cache, **auth (OIDC, tokens, signed URLs, gate modes)**, sync, devices/Connect protocol, perf harness | 10–14 |
+| 1 | Server core: store, scanner, native API + OpenAPI clients, OpenSubsonic, streaming/transcode cache, **auth (OIDC, passwords, device keys, signed URLs, deployment modes)**, sync, devices/Connect protocol, perf harness | 10–14 |
 | 2 | Scrobbles: PlayEvents, Listen rule, LB/Audioscrobbler ingress, resolver, outbox, imports (LB, Last.fm, Maloja, Spotify export) | 4–6 |
 | 3 | client-core + chorus TUI (replaces tuna) | 6–9 |
 | 4 | Providers + metadata + lyrics | 5–8 |
@@ -506,3 +509,4 @@ Deployment follows server-config's model:
 
 _Updated in [session-001](memory/sessions/session-001-2026-12-08.md) — 2026-12-08._
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M5 from scratch, M6↔M7 swapped)._
+_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (deployment modes)._
