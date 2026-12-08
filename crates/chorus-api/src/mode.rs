@@ -19,6 +19,7 @@ use std::net::IpAddr;
 
 use axum::http::HeaderMap;
 use chorus_auth::oidc::Oidc;
+use chorus_auth::password::PasswordLogins;
 pub use chorus_domain::login::{AuthMode, LoginMethod};
 use tracing::warn;
 
@@ -65,16 +66,22 @@ impl ProxyTrust {
 /// The configured mode with its parts.
 #[derive(Debug)]
 pub enum Deployment {
-    Local,
+    /// Password logins, with their rate limit and hashing pool.
+    Local(PasswordLogins),
     Oidc(Oidc),
     OidcGated(Oidc),
     ProxyHeader(ProxyTrust),
 }
 
 impl Deployment {
+    /// Mode `local` with the default login limits.
+    pub fn local() -> Self {
+        Self::Local(PasswordLogins::default())
+    }
+
     pub const fn mode(&self) -> AuthMode {
         match self {
-            Self::Local => AuthMode::Local,
+            Self::Local(_) => AuthMode::Local,
             Self::Oidc(_) => AuthMode::Oidc,
             Self::OidcGated(_) => AuthMode::OidcGated,
             Self::ProxyHeader(_) => AuthMode::ProxyHeader,
@@ -85,7 +92,15 @@ impl Deployment {
     pub const fn oidc(&self) -> Option<&Oidc> {
         match self {
             Self::Oidc(o) | Self::OidcGated(o) => Some(o),
-            Self::Local | Self::ProxyHeader(_) => None,
+            Self::Local(_) | Self::ProxyHeader(_) => None,
+        }
+    }
+
+    /// Password logins, only in `local`.
+    pub const fn passwords(&self) -> Option<&PasswordLogins> {
+        match self {
+            Self::Local(p) => Some(p),
+            Self::Oidc(_) | Self::OidcGated(_) | Self::ProxyHeader(_) => None,
         }
     }
 
@@ -93,7 +108,7 @@ impl Deployment {
     pub const fn proxy(&self) -> Option<&ProxyTrust> {
         match self {
             Self::ProxyHeader(p) => Some(p),
-            Self::Local | Self::Oidc(_) | Self::OidcGated(_) => None,
+            Self::Local(_) | Self::Oidc(_) | Self::OidcGated(_) => None,
         }
     }
 }
@@ -145,7 +160,7 @@ mod tests {
         let cross = headers(&[("remote-user", "owner"), ("sec-fetch-site", "cross-site")]);
         assert_eq!(trust.identity(Some(proxy), &cross), None, "cross-site");
         assert_eq!(trust.identity(Some(proxy), &headers(&[("remote-user", " ")])), None, "blank");
-        assert!(Deployment::Local.proxy().is_none(), "no header trust outside proxy-header");
+        assert!(Deployment::local().proxy().is_none(), "no header trust outside proxy-header");
     }
 
     #[test]

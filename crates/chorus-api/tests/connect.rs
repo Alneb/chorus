@@ -82,7 +82,7 @@ async fn serve() -> (tempfile::TempDir, SocketAddr, Store, [String; 3]) {
         root: LibRoot::new(dir.path().join("lib")).unwrap(),
         transcoder: Transcoder::new("ffmpeg", dir.path().join("cache"), 1 << 20).unwrap(),
         key: ServerKey::load_or_create(&dir.path().join("server.key")).unwrap(),
-        deployment: Deployment::Local,
+        deployment: Deployment::local(),
         connect: Hub::new(),
         secure_cookies: false,
     };

@@ -29,9 +29,9 @@ async fn bearer_keys_sessions_scopes_and_logout() {
     let pano = tx.create_device(owner, "pano", s, s.default_scopes(), false).await.unwrap();
     let (pano_key, h) = new_api_key().unwrap();
     tx.add_api_key(pano, &h).await.unwrap();
-    tx.create_session(&hash_api_key("cookie-token"), owner, "oidc", i64::MAX).await.unwrap();
+    tx.create_session(&hash_api_key("cookie-token"), owner, chorus_store::SessionMethod::Oidc, i64::MAX).await.unwrap();
     tx.commit().await.unwrap();
-    let app = router(Arc::new(state(store, dir.path(), Deployment::Local, false)));
+    let app = router(Arc::new(state(store, dir.path(), Deployment::local(), false)));
 
     let me = |auth: Option<String>, cookie: Option<&str>| {
         let mut r = Request::get("/api/me");
@@ -83,7 +83,7 @@ async fn a_bearer_request_marks_the_device_seen_at_most_once_a_minute() {
     let (key, h) = new_api_key().unwrap();
     tx.add_api_key(tui, &h).await.unwrap();
     tx.commit().await.unwrap();
-    let app = router(Arc::new(state(store.clone(), dir.path(), Deployment::Local, false)));
+    let app = router(Arc::new(state(store.clone(), dir.path(), Deployment::local(), false)));
     let me = || {
         Request::get("/api/me").header(header::AUTHORIZATION, format!("Bearer {}", key.expose())).body(Body::empty())
     };

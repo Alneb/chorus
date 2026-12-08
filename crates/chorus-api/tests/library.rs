@@ -79,7 +79,7 @@ async fn browse_then_play_and_cover_through_signed_urls() {
         root: LibRoot::new(lib).unwrap(),
         transcoder: Transcoder::new("ffmpeg", dir.path().join("cache"), 1 << 20).unwrap(),
         key: ServerKey::load_or_create(&dir.path().join("server.key")).unwrap(),
-        deployment: Deployment::Local,
+        deployment: Deployment::local(),
         connect: chorus_services::connect::Hub::new(),
         secure_cookies: true,
     };

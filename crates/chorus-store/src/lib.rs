@@ -33,7 +33,7 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePo
 use thiserror::Error;
 use tokio::sync::watch;
 
-pub use auth::{DeviceRow, SEEN_EVERY_MS, Seen, SessionRow, UserRow};
+pub use auth::{DeviceRow, PasswordRow, SEEN_EVERY_MS, Seen, SessionMethod, SessionRow, UserRow};
 pub use browse::{AlbumOrder, AlbumRow, ArtistRow, PlayableFile, TrackRow};
 pub use library::{FileFingerprint, LibraryCounts, NewLocalFile, TagArtist, TagFacts};
 pub use queue::{QueueRefusal, StoredQueue};
@@ -60,6 +60,13 @@ pub enum StoreError {
     /// one: it falls back to "Unknown Artist".
     #[error("a file must credit at least one artist and one album artist: {0}")]
     Uncredited(String),
+}
+
+impl StoreError {
+    /// A UNIQUE constraint refused the write (a duplicate name, say): the caller's fault, not ours.
+    pub fn is_unique_violation(&self) -> bool {
+        matches!(self, Self::Db(sqlx::Error::Database(e)) if e.is_unique_violation())
+    }
 }
 
 pub type Result<T, E = StoreError> = std::result::Result<T, E>;

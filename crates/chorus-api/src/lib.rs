@@ -82,6 +82,8 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(login::methods))
         .routes(routes!(login::oidc_login))
         .routes(routes!(login::oidc_callback))
+        .routes(routes!(login::password_login))
+        .routes(routes!(login::token))
         .routes(routes!(login::logout))
         .routes(routes!(me))
         .routes(routes!(library::artists))
@@ -167,6 +169,13 @@ pub enum ApiError {
     Forbidden(Scope),
     NotFound(&'static str),
     BadRequest(&'static str),
+    /// A request the client can fix, with a reason that names no secret.
+    Invalid(String),
+    /// A password login with the wrong username or password (deliberately not saying which).
+    WrongCredentials,
+    /// Too many failed logins for this username from this peer.
+    TooManyAttempts(std::time::Duration),
+    Conflict(String),
     Internal,
 }
 
@@ -180,6 +189,15 @@ impl IntoResponse for ApiError {
             Self::Forbidden(s) => (StatusCode::FORBIDDEN, format!("this credential lacks the `{s}` scope")),
             Self::NotFound(what) => (StatusCode::NOT_FOUND, format!("{what} not found")),
             Self::BadRequest(why) => (StatusCode::BAD_REQUEST, why.to_owned()),
+            Self::Invalid(why) => (StatusCode::BAD_REQUEST, why),
+            Self::WrongCredentials => (StatusCode::UNAUTHORIZED, "wrong username or password".to_owned()),
+            Self::TooManyAttempts(wait) => {
+                let secs = wait.as_secs().max(1);
+                let body = ErrorBody { error: format!("too many failed logins; try again in {secs} s") };
+                return (StatusCode::TOO_MANY_REQUESTS, [(header::RETRY_AFTER, secs.to_string())], axum::Json(body))
+                    .into_response();
+            }
+            Self::Conflict(why) => (StatusCode::CONFLICT, why),
             Self::Internal => (StatusCode::INTERNAL_SERVER_ERROR, "internal error; see the server log".to_owned()),
         };
         (status, axum::Json(ErrorBody { error: msg })).into_response()
@@ -255,11 +273,33 @@ async fn proxy_principal(state: &ApiState, headers: &HeaderMap, peer: Option<IpA
     Ok(Principal::Proxy(user))
 }
 
+/// The TCP peer, if known (axum connect info), with IPv4-mapped IPv6 (`::ffff:a.b.c.d`)
+/// canonicalised to IPv4, so a dual-stack listener still matches `--trusted-proxy 10.0.0.2`.
+#[derive(Debug, Clone, Copy)]
+pub struct Peer(pub Option<IpAddr>);
+
+impl Peer {
+    fn of(parts: &Parts) -> Self {
+        Self(parts.extensions.get::<ConnectInfo<SocketAddr>>().map(|c| c.0.ip().to_canonical()))
+    }
+}
+
+impl<St: Sync> FromRequestParts<St> for Peer {
+    type Rejection = std::convert::Infallible;
+
+    fn from_request_parts(
+        parts: &mut Parts,
+        _: &St,
+    ) -> impl std::future::Future<Output = Result<Self, Self::Rejection>> + Send {
+        std::future::ready(Ok(Self::of(parts)))
+    }
+}
+
 impl<S: RequiredScope> FromRequestParts<Arc<ApiState>> for Authed<S> {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, state: &Arc<ApiState>) -> Result<Self, Self::Rejection> {
-        let peer = parts.extensions.get::<ConnectInfo<SocketAddr>>().map(|c| c.0.ip());
+        let Peer(peer) = Peer::of(parts);
         let p = principal(state, &parts.headers, peer).await?;
         if !p.allows(S::SCOPE) {
             return Err(ApiError::Forbidden(S::SCOPE));

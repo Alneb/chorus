@@ -25,6 +25,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Exchange a username and password for a new device API key (mode `local` only). For the TUI
+         *     and apps; the key works in every mode afterwards and is revoked like any device.
+         */
+        post: operations["token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/events": {
         parameters: {
             query?: never;
@@ -198,6 +218,23 @@ export interface paths {
         get: operations["changes"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sign the browser in with a password (mode `local` only); sets the session cookie. */
+        post: operations["password_login"];
         delete?: never;
         options?: never;
         head?: never;
@@ -470,6 +507,8 @@ export interface components {
          * @description A Device id (chorus's own; not interchangeable with other kinds).
          */
         DeviceId: Brand<number, "DeviceId">;
+        /** @enum {string} */
+        DeviceKind: "chorus_app" | "subsonic_app" | "scrobbler" | "capture";
         Edit: {
             /** @description The version the client last saw. */
             expect: components["schemas"]["QueueVersion"];
@@ -525,6 +564,17 @@ export interface components {
             user: string;
             via: components["schemas"]["Via"];
         };
+        /** @description A new device's credentials. **Shown once**: only the key's hash is stored. */
+        NewDeviceKey: {
+            /** @description `Authorization: Bearer <api_key>`, or OpenSubsonic `apiKey`. */
+            api_key: string;
+            /** @description The derived Subsonic app password, for kinds with legacy login (`subsonic_app`). */
+            app_password?: string | null;
+            device_id: components["schemas"]["DeviceId"];
+            device_name: string;
+            kind: components["schemas"]["DeviceKind"];
+            scopes: components["schemas"]["Scope"][];
+        };
         /**
          * @description What happened to an entity.
          * @enum {string}
@@ -562,6 +612,11 @@ export interface components {
             limit: number;
             /** Format: int32 */
             offset: number;
+        };
+        /** @description A username and password. */
+        PasswordLogin: {
+            password: string;
+            username: string;
         };
         /** @description The player as everyone sees it. */
         PlayerView: {
@@ -691,6 +746,8 @@ export interface components {
          * @description A Request id (chorus's own; not interchangeable with other kinds).
          */
         RequestId: Brand<number, "RequestId">;
+        /** @enum {string} */
+        Scope: "library" | "stream" | "playlists" | "scrobble" | "capture" | "curate" | "admin";
         SearchResult: {
             albums: components["schemas"]["AlbumDto"][];
             artists: components["schemas"]["ArtistDto"][];
@@ -728,6 +785,15 @@ export interface components {
             message: string;
             /** @enum {string} */
             type: "error";
+        };
+        /** @description Register a new device with a username and password. */
+        TokenRequest: {
+            /** @description A name you'll recognise in the device list ("TUI on the laptop"); unique per user. */
+            device_name: string;
+            /** @description Decides the device's scopes and whether it gets a Subsonic app password. */
+            kind: components["schemas"]["DeviceKind"];
+            password: string;
+            username: string;
         };
         TrackDto: {
             album: string;
@@ -792,6 +858,7 @@ export type SchemaCodec = components['schemas']['Codec'];
 export type SchemaCommand = components['schemas']['Command'];
 export type SchemaConnectOut = components['schemas']['ConnectOut'];
 export type SchemaDeviceId = components['schemas']['DeviceId'];
+export type SchemaDeviceKind = components['schemas']['DeviceKind'];
 export type SchemaEdit = components['schemas']['Edit'];
 export type SchemaEndpointId = components['schemas']['EndpointId'];
 export type SchemaEndpointView = components['schemas']['EndpointView'];
@@ -802,9 +869,11 @@ export type SchemaHandoff = components['schemas']['Handoff'];
 export type SchemaListenId = components['schemas']['ListenId'];
 export type SchemaLoginMethod = components['schemas']['LoginMethod'];
 export type SchemaMe = components['schemas']['Me'];
+export type SchemaNewDeviceKey = components['schemas']['NewDeviceKey'];
 export type SchemaOp = components['schemas']['Op'];
 export type SchemaPageAlbumDto = components['schemas']['Page_AlbumDto'];
 export type SchemaPageArtistDto = components['schemas']['Page_ArtistDto'];
+export type SchemaPasswordLogin = components['schemas']['PasswordLogin'];
 export type SchemaPlayerView = components['schemas']['PlayerView'];
 export type SchemaPlaylistId = components['schemas']['PlaylistId'];
 export type SchemaPush = components['schemas']['Push'];
@@ -818,9 +887,11 @@ export type SchemaReleaseId = components['schemas']['ReleaseId'];
 export type SchemaRemote = components['schemas']['Remote'];
 export type SchemaRepeat = components['schemas']['Repeat'];
 export type SchemaRequestId = components['schemas']['RequestId'];
+export type SchemaScope = components['schemas']['Scope'];
 export type SchemaSearchResult = components['schemas']['SearchResult'];
 export type SchemaSyncPage = components['schemas']['SyncPage'];
 export type SchemaSyncPush = components['schemas']['SyncPush'];
+export type SchemaTokenRequest = components['schemas']['TokenRequest'];
 export type SchemaTrackDto = components['schemas']['TrackDto'];
 export type SchemaTrackId = components['schemas']['TrackId'];
 export type SchemaUnixMs = components['schemas']['UnixMs'];
@@ -843,6 +914,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuthMethods"];
+                };
+            };
+        };
+    };
+    token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TokenRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewDeviceKey"];
+                };
+            };
+            /** @description a blank or too long device name */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description wrong username or password */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not mode `local` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description this user already has a device by that name */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description too many failed attempts; see `Retry-After` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -1178,6 +1317,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SyncPage"];
+                };
+            };
+        };
+    };
+    password_login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordLogin"];
+            };
+        };
+        responses: {
+            /** @description signed in: session cookie set */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description wrong username or password */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not mode `local` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description too many failed attempts; see `Retry-After` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

@@ -33,6 +33,89 @@
         ]
       }
     },
+    "/api/auth/token": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Exchange a username and password for a new device API key (mode `local` only). For the TUI\nand apps; the key works in every mode afterwards and is revoked like any device.",
+        "operationId": "token",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewDeviceKey"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "a blank or too long device name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "wrong username or password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not mode `local`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "this user already has a device by that name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too many failed attempts; see `Retry-After`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
     "/api/events": {
       "get": {
         "tags": [
@@ -618,6 +701,63 @@
           {
             "session": []
           }
+        ]
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Sign the browser in with a password (mode `local` only); sets the session cookie.",
+        "operationId": "password_login",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordLogin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "signed in: session cookie set"
+          },
+          "401": {
+            "description": "wrong username or password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not mode `local`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too many failed attempts; see `Retry-After`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
         ]
       }
     },
@@ -1589,6 +1729,15 @@
         "format": "int64",
         "description": "A Device id (chorus's own; not interchangeable with other kinds)."
       },
+      "DeviceKind": {
+        "type": "string",
+        "enum": [
+          "chorus_app",
+          "subsonic_app",
+          "scrobbler",
+          "capture"
+        ]
+      },
       "Edit": {
         "type": "object",
         "required": [
@@ -1759,6 +1908,45 @@
           }
         }
       },
+      "NewDeviceKey": {
+        "type": "object",
+        "description": "A new device's credentials. **Shown once**: only the key's hash is stored.",
+        "required": [
+          "device_id",
+          "device_name",
+          "kind",
+          "scopes",
+          "api_key"
+        ],
+        "properties": {
+          "api_key": {
+            "type": "string",
+            "description": "`Authorization: Bearer <api_key>`, or OpenSubsonic `apiKey`."
+          },
+          "app_password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The derived Subsonic app password, for kinds with legacy login (`subsonic_app`)."
+          },
+          "device_id": {
+            "$ref": "#/components/schemas/DeviceId"
+          },
+          "device_name": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DeviceKind"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Scope"
+            }
+          }
+        }
+      },
       "Op": {
         "type": "string",
         "description": "What happened to an entity.",
@@ -1887,6 +2075,22 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "PasswordLogin": {
+        "type": "object",
+        "description": "A username and password.",
+        "required": [
+          "username",
+          "password"
+        ],
+        "properties": {
+          "password": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
           }
         }
       },
@@ -2339,6 +2543,18 @@
         "format": "int64",
         "description": "A Request id (chorus's own; not interchangeable with other kinds)."
       },
+      "Scope": {
+        "type": "string",
+        "enum": [
+          "library",
+          "stream",
+          "playlists",
+          "scrobble",
+          "capture",
+          "curate",
+          "admin"
+        ]
+      },
       "SearchResult": {
         "type": "object",
         "required": [
@@ -2466,6 +2682,32 @@
           }
         ],
         "description": "Sync's messages on the event socket."
+      },
+      "TokenRequest": {
+        "type": "object",
+        "description": "Register a new device with a username and password.",
+        "required": [
+          "username",
+          "password",
+          "device_name",
+          "kind"
+        ],
+        "properties": {
+          "device_name": {
+            "type": "string",
+            "description": "A name you'll recognise in the device list (\"TUI on the laptop\"); unique per user."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DeviceKind",
+            "description": "Decides the device's scopes and whether it gets a Subsonic app password."
+          },
+          "password": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        }
       },
       "TrackDto": {
         "type": "object",

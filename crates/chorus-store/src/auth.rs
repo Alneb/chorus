@@ -1,5 +1,6 @@
-//! Users, devices and API-key hashes (migration 0003). Secrets never reach this module: it stores
-//! key *hashes* and per-device generations; chorus-auth derives and checks the secrets.
+//! Users, devices and API-key hashes (migration 0003), sessions (0004) and password hashes (0009).
+//! Secrets never reach this module: it stores key *hashes*, argon2id PHC strings and per-device
+//! generations; chorus-auth derives, hashes and checks the secrets.
 
 use chorus_domain::change::{Change, Op};
 use chorus_domain::device::DeviceKind;
@@ -31,6 +32,32 @@ pub struct UserRow {
     pub id: Id<User>,
     pub name: String,
     pub is_admin: bool,
+}
+
+/// A user with their stored password hash, for a password login.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PasswordRow {
+    pub user: UserRow,
+    /// The argon2id PHC string; `None` when the user has no password (OIDC, proxy or keys only).
+    pub hash: Option<String>,
+}
+
+/// How a browser session was established (the `session.method` column).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionMethod {
+    Oidc,
+    /// The local username/password form (`POST /auth/login`).
+    Password,
+}
+
+impl SessionMethod {
+    /// The stored name. `Password` is stored as `local`, the name migration 0004 reserved for it.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Oidc => "oidc",
+            Self::Password => "local",
+        }
+    }
 }
 
 /// A device and what it may do.
@@ -195,6 +222,17 @@ impl WriteTx {
         self.record(Change::Device { user: Id::from_raw(user), id: device, op: Op::Upsert });
         Ok(true)
     }
+
+    /// Set (or, with `None`, clear) a user's password hash: an argon2id PHC string from
+    /// chorus-auth. Returns false if the user doesn't exist.
+    pub async fn set_password_hash(&mut self, user: Id<User>, phc: Option<&str>) -> Result<bool> {
+        let u = user.raw();
+        let n = sqlx::query!("UPDATE user SET password_hash = ? WHERE id = ?", phc, u)
+            .execute(self.conn())
+            .await?
+            .rows_affected();
+        Ok(n == 1)
+    }
 }
 
 impl Store {
@@ -226,6 +264,18 @@ impl Store {
             .fetch_optional(self.reader())
             .await?;
         Ok(r.map(|r| UserRow { id: Id::from_raw(r.id), name: r.name, is_admin: r.is_admin == 1 }))
+    }
+
+    /// A user and their password hash, by name (the first step of a password login).
+    pub async fn password_by_name(&self, name: &str) -> Result<Option<PasswordRow>> {
+        let r =
+            sqlx::query!(r#"SELECT id AS "id!: i64", name, is_admin, password_hash FROM user WHERE name = ?"#, name)
+                .fetch_optional(self.reader())
+                .await?;
+        Ok(r.map(|r| PasswordRow {
+            user: UserRow { id: Id::from_raw(r.id), name: r.name, is_admin: r.is_admin == 1 },
+            hash: r.password_hash,
+        }))
     }
 
     /// The device owning an API key hash, unless revoked.
@@ -328,10 +378,10 @@ impl WriteTx {
         &mut self,
         hash: &[u8; 32],
         user: Id<User>,
-        method: &str,
+        method: SessionMethod,
         expires_ms: i64,
     ) -> Result<()> {
-        let (h, u, now) = (hash.as_slice(), user.raw(), self.now().0);
+        let (h, u, now, method) = (hash.as_slice(), user.raw(), self.now().0, method.as_str());
         sqlx::query!(
             "INSERT INTO session (hash, user_id, method, created_at, last_used_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)",
             h,
@@ -478,7 +528,7 @@ mod tests {
         let u = tx.create_user("owner", false).await.unwrap();
         tx.link_identity("https://auth.example", "sub-1", u).await.unwrap();
         tx.link_identity("https://auth.example", "sub-1", u).await.unwrap(); // idempotent
-        tx.create_session(&[1; 32], u, "oidc", 10_000).await.unwrap();
+        tx.create_session(&[1; 32], u, SessionMethod::Oidc, 10_000).await.unwrap();
         tx.commit().await.unwrap();
         assert_eq!(store.user_by_identity("https://auth.example", "sub-1").await.unwrap().unwrap().id, u);
         assert!(store.user_by_identity("https://other", "sub-1").await.unwrap().is_none());
@@ -493,6 +543,28 @@ mod tests {
         tx.delete_session(&[1; 32]).await.unwrap();
         tx.commit().await.unwrap();
         assert!(store.session(&[1; 32], 0).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn password_hashes_are_set_and_cleared() {
+        let (store, _dir) = store().await;
+        let mut tx = store.write().await.unwrap();
+        let u = tx.create_user("owner", false).await.unwrap();
+        tx.create_session(&[2; 32], u, SessionMethod::Password, 10_000).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(store.password_by_name("owner").await.unwrap().unwrap().hash, None);
+        assert!(store.password_by_name("nobody").await.unwrap().is_none());
+        let phc = "$argon2id$v=19$m=19456,t=2,p=1$c2FsdHNhbHQ$aGFzaA";
+        let mut tx = store.write().await.unwrap();
+        assert!(tx.set_password_hash(u, Some(phc)).await.unwrap());
+        assert!(!tx.set_password_hash(Id::from_raw(999), Some(phc)).await.unwrap());
+        assert!(tx.set_password_hash(u, Some("plaintext")).await.is_err(), "the CHECK refuses non-PHC values");
+        tx.commit().await.unwrap();
+        assert_eq!(store.password_by_name("owner").await.unwrap().unwrap().hash.as_deref(), Some(phc));
+        let mut tx = store.write().await.unwrap();
+        tx.set_password_hash(u, None).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(store.password_by_name("owner").await.unwrap().unwrap().hash, None);
     }
 
     #[test]

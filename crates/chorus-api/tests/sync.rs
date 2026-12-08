@@ -32,7 +32,7 @@ fn state(store: Store, dir: &std::path::Path) -> ApiState {
         root: LibRoot::new(dir.join("lib")).unwrap(),
         transcoder: Transcoder::new("ffmpeg", dir.join("cache"), 1 << 20).unwrap(),
         key: ServerKey::load_or_create(&dir.join("server.key")).unwrap(),
-        deployment: Deployment::Local,
+        deployment: Deployment::local(),
         connect: chorus_services::connect::Hub::new(),
         secure_cookies: false,
     }

@@ -19,7 +19,7 @@ const PROXY: &str = "10.0.0.2:51000";
 
 async fn deployment(mode: AuthMode) -> Deployment {
     match mode {
-        AuthMode::Local => Deployment::Local,
+        AuthMode::Local => Deployment::local(),
         AuthMode::Oidc => Deployment::Oidc(fake_oidc("http://127.0.0.1:4533").await),
         AuthMode::OidcGated => Deployment::OidcGated(fake_oidc("http://127.0.0.1:4533").await),
         AuthMode::ProxyHeader => Deployment::ProxyHeader(ProxyTrust {

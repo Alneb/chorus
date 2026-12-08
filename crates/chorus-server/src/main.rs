@@ -15,10 +15,12 @@ use anyhow::Context;
 use chorus_api::ApiState;
 use chorus_api::mode::{AuthMode, Deployment, ProxyTrust};
 use chorus_auth::oidc::{Oidc, OidcPolicy};
-use chorus_auth::{Authenticator, ServerKey, app_password, new_api_key};
+use chorus_auth::password::hash_password;
+use chorus_auth::{Authenticator, ServerKey, app_password, register_device};
 use chorus_domain::device::DeviceKind;
 use chorus_domain::id::Id;
 use chorus_domain::path::LibRoot;
+use chorus_domain::secret::Secret;
 use chorus_services::scanner::Scanner;
 use chorus_services::transcode::Transcoder;
 use chorus_store::{Store, StoreOptions};
@@ -178,7 +180,7 @@ async fn serve(
         transcoder: transcoder.clone(),
     });
     let deployment = match auth_mode {
-        AuthMode::Local => Deployment::Local,
+        AuthMode::Local => Deployment::local(),
         AuthMode::Oidc => Deployment::Oidc(oidc.discover().await?),
         AuthMode::OidcGated => Deployment::OidcGated(oidc.discover().await?),
         AuthMode::ProxyHeader => {
@@ -234,6 +236,13 @@ enum UserCmd {
         name: String,
         #[arg(long)]
         admin: bool,
+    },
+    /// Set a user's password (for `--auth-mode local`): prompted twice without echo, or read
+    /// from the first line of stdin with `--password-stdin`.
+    Passwd {
+        name: String,
+        #[arg(long)]
+        password_stdin: bool,
     },
 }
 
@@ -294,8 +303,30 @@ async fn user_cmd(store: &Store, cmd: UserCmd) -> anyhow::Result<()> {
             tx.commit().await?;
             println!("user {} created (id {})", name, id.raw());
         }
+        UserCmd::Passwd { name, password_stdin } => {
+            let user = store.user_by_name(&name).await?.with_context(|| format!("no user `{name}`"))?;
+            let password = read_new_password(password_stdin)?;
+            let phc = hash_password(password.expose())?;
+            let mut tx = store.write().await?;
+            tx.set_password_hash(user.id, Some(&phc)).await?;
+            tx.commit().await?;
+            println!("password set for {name} (used only with --auth-mode local)");
+        }
     }
     Ok(())
+}
+
+/// A new password from the terminal (twice, no echo) or stdin's first line. Never logged.
+fn read_new_password(from_stdin: bool) -> anyhow::Result<Secret<String>> {
+    if from_stdin {
+        let mut line = String::new();
+        std::io::stdin().read_line(&mut line).context("reading the password from stdin")?;
+        return Ok(Secret::new(line.trim_end_matches(['\r', '\n']).to_owned()));
+    }
+    let first = Secret::new(rpassword::prompt_password("new password: ").context("reading the password")?);
+    let again = Secret::new(rpassword::prompt_password("again: ").context("reading the password")?);
+    anyhow::ensure!(first.expose() == again.expose(), "the passwords differ; nothing changed");
+    Ok(first)
 }
 
 async fn device_cmd(store: &Store, key_path: &std::path::Path, cmd: DeviceCmd) -> anyhow::Result<()> {
@@ -310,13 +341,9 @@ async fn device_cmd(store: &Store, key_path: &std::path::Path, cmd: DeviceCmd) -
                 .user_by_name(&user)
                 .await?
                 .with_context(|| format!("no user `{user}`; create it first with `chorusd user add {user} --admin`"))?;
-            let (api_key, hash) = new_api_key()?;
-            let mut tx = store.write().await?;
-            let id =
-                tx.create_device(owner.id, &name, kind, kind.default_scopes(), kind.legacy_login_by_default()).await?;
-            tx.add_api_key(id, &hash).await?;
-            tx.commit().await?;
-            let device = store.device(id).await?.context("the device just created is missing")?;
+            let new = register_device(store, owner.id, &name, kind).await?;
+            let id = new.device.id;
+            let (device, api_key) = (new.device, new.api_key);
             println!("device {} `{}` ({}) for {}", id.raw(), name, kind, user);
             println!("  scopes:       {}", scope_list(&device));
             // Printed to the terminal of whoever ran the command, once: this is how it is handed over.

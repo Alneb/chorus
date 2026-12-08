@@ -15,15 +15,18 @@
 //!   Chromecast and Android Auto fetch without headers. They expire and die with the device's
 //!   generation.
 //! * [`Authenticator::subsonic`]: one Subsonic request → the device it comes from.
-//!
-//! **Later in M1:** OIDC login (tested against a local test IdP first, the owner's choice), the
-//! web session cookie, short-lived access tokens, gate modes.
+//! * [`register_device`]: a new device and its API key, shared by `chorusd device add` and
+//!   `POST /api/auth/token`.
+//! * [`password`]: local passwords (argon2id), so chorus works without an identity provider.
+//! * [`oidc`]: OpenID Connect login.
 
 pub mod oidc;
+pub mod password;
 
 use std::io::Write;
 use std::path::Path;
 
+use chorus_domain::device::DeviceKind;
 use chorus_domain::entity::{Device, User};
 use chorus_domain::id::Id;
 use chorus_domain::secret::Secret;
@@ -46,6 +49,17 @@ pub enum AuthError {
     Random(String),
     #[error(transparent)]
     Store(#[from] StoreError),
+    #[error("password hashing failed: {0}")]
+    Hash(String),
+    /// A new password that is too short or too long.
+    #[error("{0}")]
+    PasswordPolicy(String),
+    /// A device name that is blank or too long.
+    #[error("{0}")]
+    DeviceName(String),
+    /// This user already has a device by that name.
+    #[error("this user already has a device named `{0}`")]
+    DeviceNameTaken(String),
 }
 
 /// Why a login was refused. Kept coarse on purpose: the client learns "wrong", not which part.
@@ -66,7 +80,7 @@ impl std::fmt::Debug for ServerKey {
     }
 }
 
-fn random<const N: usize>() -> Result<[u8; N], AuthError> {
+pub(crate) fn random<const N: usize>() -> Result<[u8; N], AuthError> {
     let mut b = [0_u8; N];
     getrandom::fill(&mut b).map_err(|e| AuthError::Random(e.to_string()))?;
     Ok(b)
@@ -124,6 +138,47 @@ pub fn new_api_key() -> Result<(Secret<String>, [u8; 32]), AuthError> {
 
 pub fn hash_api_key(key: &str) -> [u8; 32] {
     *blake3::hash(key.as_bytes()).as_bytes()
+}
+
+/// A device just registered, with its API key (shown once, then only its hash exists).
+#[derive(Debug)]
+pub struct NewDevice {
+    pub device: DeviceRow,
+    pub api_key: Secret<String>,
+}
+
+/// Longest device name accepted.
+pub const MAX_DEVICE_NAME: usize = 100;
+
+/// Register a device for `user` with the default scopes and legacy-login setting of its kind, and
+/// give it a fresh API key.
+pub async fn register_device(
+    store: &Store,
+    user: Id<User>,
+    name: &str,
+    kind: DeviceKind,
+) -> Result<NewDevice, AuthError> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > MAX_DEVICE_NAME {
+        return Err(AuthError::DeviceName(format!("a device name needs 1 to {MAX_DEVICE_NAME} characters")));
+    }
+    let (api_key, hash) = new_api_key()?;
+    let mut tx = store.write().await?;
+    let id = match tx.create_device(user, name, kind, kind.default_scopes(), kind.legacy_login_by_default()).await {
+        Ok(id) => id,
+        Err(e) if e.is_unique_violation() => {
+            return Err(AuthError::DeviceNameTaken(name.to_owned()));
+        }
+        Err(e) => return Err(e.into()),
+    };
+    tx.add_api_key(id, &hash).await?;
+    tx.commit().await?;
+    let device = store.device(id).await?.ok_or(AuthError::Store(StoreError::Corrupt {
+        table: "device",
+        column: "id",
+        value: format!("{} vanished right after it was created", id.raw()),
+    }))?;
+    Ok(NewDevice { device, api_key })
 }
 
 /// Browser sessions last this long without use; each use slides the expiry.
