@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 16:06:26 CET
+Last regenerated: 2026-12-08 16:23:10 CET
 
 ## Summary
 
-- Commits: 41
+- Commits: 43
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-08 16:06:26 CET
 ## Graph
 
 ```
-* fa4b7f0 2026-12-08 alneb  (HEAD -> main) search: read the library as packed JSON rows (sqlx fetch 550 -> 110 ms); memory budget 256 MiB PSS (owner)
+* 9f0b578 2026-12-08 alneb  (HEAD -> main) docs: auth deployment modes (local, oidc, oidc-gated, proxy-header) and session 004 log
+* 16a916a 2026-12-08 alneb  (worktree-agent-a47b56aca63a670bc, worktree-agent-a1f639607a61f95c6, worktree-agent-a193fa16697e46728) docs: update HISTORY.md
+* fa4b7f0 2026-12-08 alneb  search: read the library as packed JSON rows (sqlx fetch 550 -> 110 ms); memory budget 256 MiB PSS (owner)
 * 203cdbb 2026-12-08 alneb  docs: update HISTORY.md
 * d1a9d4c 2026-12-08 alneb  M1: exact importance-ranked search in memory (chorus-search), FTS5 dropped
 * 5452822 2026-12-08 alneb  docs: update HISTORY.md
@@ -57,6 +59,25 @@ Last regenerated: 2026-12-08 16:06:26 CET
 ```
 
 ## Commits with stats
+
+### 9f0b578 — docs: auth deployment modes (local, oidc, oidc-gated, proxy-header) and session 004 log
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/DEPLOY.md                                 |  2 ++
+ docs/design/AUTH.md                            | 16 +++++++++
+ docs/memory/decisions_owner.md                 | 19 ++++++++++
+ docs/memory/sessions/session-004-2026-12-08.md | 50 ++++++++++++++++++++++++++
+ 4 files changed, 87 insertions(+)
+
+### 16a916a — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 45 ++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 42 insertions(+), 3 deletions(-)
 
 ### fa4b7f0 — search: read the library as packed JSON rows (sqlx fetch 550 -> 110 ms); memory budget 256 MiB PSS (owner)
 
@@ -862,4 +883,8 @@ Last regenerated: 2026-12-08 16:06:26 CET
 ```
 ## main
  M docs/HISTORY.md
+ M docs/memory/sessions/session-003-bc96ae8e-7273-4147-910a-58f18404e66b.json
+ M docs/memory/sessions/session-003-bc96ae8e-7273-4147-910a-58f18404e66b.md
+?? docs/memory/sessions/session-004-6936c842-9f04-4e40-9d9e-7bf526843da4.json
+?? docs/memory/sessions/session-004-6936c842-9f04-4e40-9d9e-7bf526843da4.md
 ```
