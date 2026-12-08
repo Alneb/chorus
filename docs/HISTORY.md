@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 16:40:55 CET
+Last regenerated: 2026-12-08 16:42:46 CET
 
 ## Summary
 
-- Commits: 51
+- Commits: 53
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,14 +13,18 @@ Last regenerated: 2026-12-08 16:40:55 CET
 ## Graph
 
 ```
-* b76598b 2026-12-08 alneb  (HEAD -> main) plan: M5 designed from scratch (coldstore as inspiration); swap M6 (web UI) and M7 (Atlas plugin)
+* 5635db2 2026-12-08 alneb  (HEAD -> main) docs: owner principle: reuse open source behind adapters, survey per milestone
+* 26dccd5 2026-12-08 alneb  docs: update HISTORY.md
+* b76598b 2026-12-08 alneb  plan: M5 designed from scratch (coldstore as inspiration); swap M6 (web UI) and M7 (Atlas plugin)
 * 49e76f9 2026-12-08 alneb  docs: update HISTORY.md
 * 24e8cd5 2026-12-08 alneb  auth: deployment modes (--auth-mode local|oidc|oidc-gated|proxy-header) replace --gate; GET /api/auth/methods; web entry asks it
 * 4adca46 2026-12-08 alneb  docs: update HISTORY.md
 * eaea1a5 2026-12-08 alneb  docs: session 004 log, checkpoint 1
 * 5ca6489 2026-12-08 alneb  docs: update HISTORY.md
 * 50741c4 2026-12-08 alneb  auth: device last_seen_at on every device auth path (bearer, Subsonic apiKey/legacy, signed URLs), at most one write a minute; shown in device list
-* 41a3b8f 2026-12-08 alneb  (worktree-agent-aca346364c9824703) docs: update HISTORY.md
+| * bd69d6f 2026-12-08 alneb  (worktree-agent-aca346364c9824703) auth: native device pairing (RFC 8628 shape) and IdP device-flow ID-token exchange
+|/  
+* 41a3b8f 2026-12-08 alneb  docs: update HISTORY.md
 * 9f0b578 2026-12-08 alneb  docs: auth deployment modes (local, oidc, oidc-gated, proxy-header) and session 004 log
 * 16a916a 2026-12-08 alneb  (worktree-agent-a47b56aca63a670bc, worktree-agent-a1f639607a61f95c6, worktree-agent-a193fa16697e46728) docs: update HISTORY.md
 * fa4b7f0 2026-12-08 alneb  search: read the library as packed JSON rows (sqlx fetch 550 -> 110 ms); memory budget 256 MiB PSS (owner)
@@ -67,6 +71,23 @@ Last regenerated: 2026-12-08 16:40:55 CET
 ```
 
 ## Commits with stats
+
+### 5635db2 — docs: owner principle: reuse open source behind adapters, survey per milestone
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/memory/decisions_owner.md                 | 10 ++++++++++
+ docs/memory/sessions/session-004-2026-12-08.md |  1 +
+ 2 files changed, 11 insertions(+)
+
+### 26dccd5 — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 47 ++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 44 insertions(+), 3 deletions(-)
 
 ### b76598b — plan: M5 designed from scratch (coldstore as inspiration); swap M6 (web UI) and M7 (Atlas plugin)
 
@@ -1010,6 +1031,8 @@ Last regenerated: 2026-12-08 16:40:55 CET
  M docs/HISTORY.md
  M docs/memory/sessions/session-003-bc96ae8e-7273-4147-910a-58f18404e66b.json
  M docs/memory/sessions/session-003-bc96ae8e-7273-4147-910a-58f18404e66b.md
+?? .sqlx/query-82496eb31cf8698d5444f01afa33056e935b7ac098a65186677dc4eedce1ebfc.json
+?? .sqlx/query-99a726ba4580d7e91d7cd749f7596468272a21be5011f42bb88a282bbdf2b3f3.json
 ?? crates/chorus-auth/src/password.rs
 ?? crates/chorus-store/migrations/0009_passwords.sql
 ?? docs/memory/sessions/session-004-6936c842-9f04-4e40-9d9e-7bf526843da4.json
