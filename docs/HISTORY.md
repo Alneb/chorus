@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 22:43:19 CET
+Last regenerated: 2026-12-08 22:46:57 CET
 
 ## Summary
 
-- Commits: 106
+- Commits: 108
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-08 22:43:19 CET
 ## Graph
 
 ```
-* 17f9cb9 2026-12-08 alneb  (HEAD -> main) docs: sink accounts and forwarding (SCROBBLES.md), SINKS-IMPORTS open questions trimmed, DEPLOY (LB token, Last.fm API account), CREDITS, INDEX, ARCHITECTURE, PLAN, project memory; session log
+* 0e69ad9 2026-12-08 alneb  (HEAD -> main) docs: session 004 (wiring done, likes/deletes agent)
+* 4082d2e 2026-12-08 alneb  docs: update HISTORY.md
+* 17f9cb9 2026-12-08 alneb  docs: sink accounts and forwarding (SCROBBLES.md), SINKS-IMPORTS open questions trimmed, DEPLOY (LB token, Last.fm API account), CREDITS, INDEX, ARCHITECTURE, PLAN, project memory; session log
 * 7fa96e9 2026-12-08 alneb  docs: update HISTORY.md
 * 601bf0d 2026-12-08 alneb  test: end-to-end chorusd against mock ListenBrainz and Last.fm (forwarding once, outage and retry, revoked token held without requests, idempotent import, clean shutdown)
 * 74bdea0 2026-12-08 alneb  docs: update HISTORY.md
@@ -124,6 +126,22 @@ Last regenerated: 2026-12-08 22:43:19 CET
 ```
 
 ## Commits with stats
+
+### 0e69ad9 — docs: session 004 (wiring done, likes/deletes agent)
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/memory/sessions/session-004-2026-12-08.md | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+### 4082d2e — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 32 +++++++++++++++++++++++++++++---
+ 1 file changed, 29 insertions(+), 3 deletions(-)
 
 ### 17f9cb9 — docs: sink accounts and forwarding (SCROBBLES.md), SINKS-IMPORTS open questions trimmed, DEPLOY (LB token, Last.fm API account), CREDITS, INDEX, ARCHITECTURE, PLAN, project memory; session log
 
