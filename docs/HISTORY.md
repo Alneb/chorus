@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 14:43:18 CET
+Last regenerated: 2026-12-08 14:56:35 CET
 
 ## Summary
 
-- Commits: 33
+- Commits: 35
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-08 14:43:18 CET
 ## Graph
 
 ```
-* 600be3e 2026-12-08 alneb  (HEAD -> main) M1: perf harness — synthetic 100k library + budget runner against the real chorusd binary
+* ad3a97a 2026-12-08 alneb  (HEAD -> main) perf: meet every 100k budget (ids-first browse, sync PK walk, PSS memory)
+* cef7e0f 2026-12-08 alneb  docs: HISTORY.md
+* 600be3e 2026-12-08 alneb  M1: perf harness — synthetic 100k library + budget runner against the real chorusd binary
 * 272493e 2026-12-08 alneb  docs: HISTORY.md
 * e8bb6dc 2026-12-08 alneb  M1: OpenAPI 3.1 for the native API + generated TypeScript client with branded ids
 * e4b6970 2026-12-08 alneb  docs: HISTORY.md
@@ -49,6 +51,49 @@ Last regenerated: 2026-12-08 14:43:18 CET
 ```
 
 ## Commits with stats
+
+### ad3a97a — perf: meet every 100k budget (ids-first browse, sync PK walk, PSS memory)
+
+- Author: alneb
+- Date: 2026-12-08
+
+ ...35a2e0874ccf11208c71be86ff6cbf9dcceafc8af.json} |     4 +-
+ ...03259b07a1070da9a52bb2f0df376e44482620fbf4.json |    26 +
+ ...74c76bbebbd3e15330943067e4bde16687df16eade.json |    26 +
+ ...c3ffa76ad7a0107f202d41b3cca75fe20cb49776ba.json |    26 +
+ ...a72bc89ae382bb73786e8bb11aa41873d06144b8a.json} |     6 +-
+ ...1bd581a6101518aa09a820d36c65708ad4e158d09.json} |     4 +-
+ ...585379b6adbc5c10aac9970f2d2d5f989c7d20bab3.json |    26 +
+ ...7b2e4b5dea37b89e556b01da8541cd7a5a87ec38db.json |    26 +
+ ...6f87b53a48fb9b7d1e98af0375927732d01a91d99.json} |     4 +-
+ ...a2e4c9ccfe4aceae8af76427cb5abdfe5d51090948.json |    83 -
+ ...50e01e05bd6b9780f21b0581006f8ca95fa18690e3.json |    26 +
+ ...71b6c2d8e0c36a685d2ff9e171d374d1c1516fd5fe.json |    95 -
+ ...55dafe8bf9d9d1c3a230c8a655c8d61573b9f0ede4.json |    26 +
+ ...5c150479eb4197e1601dda448ee0bde62be3c710fa.json |    26 +
+ ...4fb0cb8200b99b95c8a32fa20ceb059ec2d6f90d4d.json |    26 +
+ crates/chorus-perf/src/main.rs                     |   109 +-
+ .../migrations/0006_browse_indexes.sql             |    15 +
+ crates/chorus-store/src/browse.rs                  |   342 +-
+ crates/chorus-store/src/lib.rs                     |     6 +
+ crates/chorus-store/src/library.rs                 |    15 +
+ crates/chorus-store/src/sync.rs                    |     9 +-
+ docs/design/PERF.md                                |   100 +-
+ docs/memory/sessions/session-002-2026-12-08.md     |    30 +-
+ ...n-002-e16b1d10-3dfd-4a3f-b68a-2da01b5d8e5d.json |  2169 +++
+ ...ion-002-e16b1d10-3dfd-4a3f-b68a-2da01b5d8e5d.md | 18471 +++++++++++++++++++
+ ...ssion-e16b1d10-3dfd-4a3f-b68a-2da01b5d8e5d.json |   574 -
+ ...session-e16b1d10-3dfd-4a3f-b68a-2da01b5d8e5d.md |  6399 -------
+ docs/scripts/test_guard.py                         |   258 +
+ 28 files changed, 21593 insertions(+), 7334 deletions(-)
+
+### cef7e0f — docs: HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 30 +++++++++++++++++++++++++++---
+ 1 file changed, 27 insertions(+), 3 deletions(-)
 
 ### 600be3e — M1: perf harness — synthetic 100k library + budget runner against the real chorusd binary
 
@@ -690,5 +735,4 @@ Last regenerated: 2026-12-08 14:43:18 CET
 ```
 ## main
  M docs/HISTORY.md
-?? docs/scripts/test_guard.py
 ```
