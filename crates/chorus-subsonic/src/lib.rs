@@ -229,33 +229,20 @@ async fn dispatch(
 
 async fn search3(s: &Store, p: &Params, f: Format) -> Result<Response, SubsonicError> {
     // Symfonium and others sync the whole library with an empty query; that is supported.
-    let q = p.get("query").unwrap_or("").trim().trim_matches('"').to_lowercase();
-    let artist_count = p.number("artistCount", 20, 5000) as usize;
-    let album_count = p.number("albumCount", 20, 5000) as usize;
-    let artist_offset = p.number("artistOffset", 0, u32::MAX) as usize;
-    let album_offset = p.number("albumOffset", 0, u32::MAX) as usize;
-    // Artists and albums are filtered in memory: hundreds to low thousands of rows today. FTS5
-    // (later in M1) replaces this before the 100k-track perf budget is checked.
-    let artists: Vec<_> = s
-        .artists()
+    // Symfonium and others sync the whole library with an empty query; an empty (or
+    // punctuation-only) query therefore lists everything, paged. Otherwise FTS5: every word must
+    // match as a prefix, accents ignored (chorus-store `fts_query`).
+    let q = p.get("query").unwrap_or("");
+    let artists = s
+        .search_artists(q, p.number("artistCount", 20, 5000), p.number("artistOffset", 0, u32::MAX))
         .await
-        .map_err(|e| internal(&e))?
-        .into_iter()
-        .filter(|a| q.is_empty() || a.name.to_lowercase().contains(&q))
-        .skip(artist_offset)
-        .take(artist_count)
-        .collect();
-    let albums: Vec<_> = s
-        .albums(AlbumOrder::AlphabeticalByName, 0, u32::MAX)
+        .map_err(|e| internal(&e))?;
+    let albums = s
+        .search_albums(q, p.number("albumCount", 20, 5000), p.number("albumOffset", 0, u32::MAX))
         .await
-        .map_err(|e| internal(&e))?
-        .into_iter()
-        .filter(|a| q.is_empty() || a.name.to_lowercase().contains(&q) || a.artist.to_lowercase().contains(&q))
-        .skip(album_offset)
-        .take(album_count)
-        .collect();
+        .map_err(|e| internal(&e))?;
     let songs = s
-        .search_tracks(&q, p.number("songCount", 20, 5000), p.number("songOffset", 0, u32::MAX))
+        .search_tracks(q, p.number("songCount", 20, 5000), p.number("songOffset", 0, u32::MAX))
         .await
         .map_err(|e| internal(&e))?;
     Ok(ok(f, Some("searchResult3"), Some(to_value(&payload::search_result(&artists, &albums, &songs))?)))

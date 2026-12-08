@@ -100,8 +100,17 @@ cargo build --release -p chorus-server
 ./target/release/chorusd --db /tmp/chorus.db stats
 ```
 
+## Search (migration 0002, FTS5)
+- **Two external-content FTS5 indexes, kept in sync by triggers**, so no Rust path can forget to index:
+  - `name_fts` over `name_doc`: one row per alias of every artist and release. Every spelling is searchable.
+  - `recording_fts` over `recording_doc`: one row per recording with title + artist credit + release names in one text. A query mixing fields ("simon bridge", "king gizz shang") matches.
+    The doc is rebuilt in one SQL statement whenever a recording gains a track (`WriteTx::refresh_recording_doc`).
+- **Tokenizer:** `unicode61 remove_diacritics 2` (lagrima = Lágrima), with prefix indexes for 2 and 3 letters.
+- **`fts_query`** turns input into `"word"*` terms joined by AND. Input is always quoted, so FTS syntax (`AND`, `"`, `*`, `(`) is plain text, never an error or an injection.
+  Nothing searchable (empty, punctuation) means no filter: everything, paged.
+- The migration backfills existing databases: the real DB went to 1,426 name docs and 2,731 recording docs on upgrade.
+
 ## Next in M1
-- FTS5 search over aliases;
 - the native API (axum + OpenAPI), then OpenSubsonic;
 - streaming and the transcode cache;
 - auth; sync (`GET /api/sync?since=`) on top of `change`; Connect;

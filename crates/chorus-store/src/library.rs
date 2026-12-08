@@ -166,6 +166,8 @@ impl WriteTx {
         .fetch_one(self.conn())
         .await?;
 
+        self.refresh_recording_doc(recording).await?;
+
         let path = path_str(&f.path)?;
         let previous = sqlx::query_scalar!(
             r#"SELECT t.recording_id AS "rec!: i64" FROM local_file f JOIN track t ON t.id = f.track_id WHERE f.path = ?"#,
@@ -215,6 +217,27 @@ impl WriteTx {
             self.record(Change::Assets { recording: Id::from_raw(prev) });
         }
         Ok(recording)
+    }
+
+    /// Rebuild a recording's search document (title spellings + artist credit + release names) in
+    /// one statement; the FTS index follows by trigger (migration 0002). Called whenever the
+    /// recording gains a track, the only time those inputs change in M1.
+    pub(crate) async fn refresh_recording_doc(&mut self, recording: Id<Recording>) -> Result<()> {
+        let id = recording.raw();
+        sqlx::query!(
+            "INSERT INTO recording_doc (recording_id, text)
+             SELECT rec.id,
+                    COALESCE((SELECT group_concat(text, ' ') FROM recording_alias WHERE recording_id = rec.id), '') || ' ' ||
+                    COALESCE((SELECT group_concat(credited_as, ' ') FROM recording_credit WHERE recording_id = rec.id), '') || ' ' ||
+                    COALESCE((SELECT group_concat(ra.text, ' ') FROM track t JOIN release_alias ra ON ra.release_id = t.release_id
+                              WHERE t.recording_id = rec.id), '')
+             FROM recording rec WHERE rec.id = ?
+             ON CONFLICT (recording_id) DO UPDATE SET text = excluded.text WHERE text <> excluded.text",
+            id
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(())
     }
 
     /// Resolve every part of a tag credit to an artist, creating artists that don't exist yet.

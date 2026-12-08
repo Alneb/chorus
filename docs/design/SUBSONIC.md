@@ -9,7 +9,7 @@ _Built in session 001 (2026-12-08) after the owner chose "OpenSubsonic first". T
 | `getOpenSubsonicExtensions` | no auth needed (spec). Advertises `apiKeyAuthentication` v1 |
 | `getArtists`, `getArtist` | ID3 model. Indexed by letter, ignoring articles (The/El/La/Los/Las/Le/Les/Il/Die); non-letters under `#` |
 | `getAlbum`, `getSong`, `getAlbumList2` | album lists: `newest`/`recent`, `alphabeticalByName`, `alphabeticalByArtist`, `random`. Other types return a clear error (they need listens, ratings, genres: M2+) |
-| `search3` | substring search. **An empty query returns everything**, paged, which is how Symfonium syncs |
+| `search3` | FTS5 (see STORE.md §Search): every word must match as a prefix, accents ignored. **An empty query returns everything**, paged, which is how Symfonium syncs |
 | `stream`, `download` | the original file, through tower-http `ServeFile` (Range → 206, conditional requests). No transcoding yet: `maxBitRate`/`format` are ignored |
 | `getCoverArt` | the album folder's `cover|folder|front.{jpg,jpeg,png,webp}`; `Cache-Control: public, max-age=86400`. `size` is ignored (thumbnails come with the art pipeline) |
 | `scrobble` | accepted and answered OK; recorded from M2 |
@@ -46,9 +46,12 @@ Point Symfonium or Feishin at `http://<host>:4533`, user `owner`.
 - `search3` with an empty query (the whole library: 825 albums, 454 artists, 2,731 songs): **48–68 ms**.
 - `stream` with `Range: bytes=0-1023` → 206 with `content-range: bytes 0-1023/4251381`.
 - `getCoverArt` → a 640×640 PNG.
-- **Open item:** one search logged as a sqlx slow statement (1.85 s, the first query after start, probably cold). Searching with LIKE plus correlated credit subqueries is the M1 stopgap.
-  FTS5 and the perf harness (100k synthetic tracks) must bring it under the p99 30 ms budget.
-- **Open item:** index letters keep accented capitals separate (`Á`, `Ú`). They should fold to `A`/`U` (NFD, take the base letter).
+- ~~One search logged as a sqlx slow statement (1.85 s, LIKE stopgap)~~ → **fixed with FTS5** (migration 0002).
+  On the real library:
+  - `angel` 15 ms, `simon bridge` 4 ms, `lagrima` (finds "Lágrima") 4 ms, `king gizz shang` 2 ms;
+  - a single letter `m` 65 ms (1-letter prefixes aren't indexed; add `prefix='1 2 3'` if that matters);
+  - the full empty-query sync 85 ms; no slow statements.
+- ~~Index letters keep accented capitals separate~~ → fixed: NFD base letter, so "Ángel Stanich" is under A.
 
 ## Tests
 - Unit: auth (token/salt against an independent `md5sum`, `enc:`, API key, conflicts), XML encoding, ids, the artist index, ISO dates.

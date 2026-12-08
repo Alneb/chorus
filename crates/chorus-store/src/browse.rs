@@ -75,6 +75,16 @@ pub struct PlayableFile {
     pub size: u64,
 }
 
+/// Turn what a person typed into an FTS5 query: every word must match as a prefix
+/// (`"beyon"* "halo"*`). Words are quoted, so FTS5 operators and punctuation in the input
+/// (`AND`, `-`, `"`, `*`) are plain text, never syntax. `None` when nothing searchable remains,
+/// which callers treat as "no filter".
+pub fn fts_query(input: &str) -> Option<String> {
+    let words: Vec<String> =
+        input.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(|w| format!("\"{w}\"*")).collect();
+    if words.is_empty() { None } else { Some(words.join(" ")) }
+}
+
 fn u32_of(v: i64) -> u32 {
     u32::try_from(v).unwrap_or(0)
 }
@@ -93,12 +103,27 @@ fn codec_of(s: String) -> Result<Codec> {
 impl Store {
     /// Every artist credited on a release, alphabetically by primary name.
     pub async fn artists(&self) -> Result<Vec<ArtistRow>> {
+        self.artists_matching(None, i64::MAX, 0).await
+    }
+
+    /// Artists whose any spelling matches a search (see [`fts_query`]).
+    pub async fn search_artists(&self, query: &str, limit: u32, offset: u32) -> Result<Vec<ArtistRow>> {
+        self.artists_matching(fts_query(query).as_deref(), i64::from(limit), i64::from(offset)).await
+    }
+
+    async fn artists_matching(&self, fts: Option<&str>, limit: i64, offset: i64) -> Result<Vec<ArtistRow>> {
         let rows = sqlx::query!(
             r#"SELECT a.id AS "id!: i64", al.text AS "name!: String",
                       (SELECT COUNT(DISTINCT c.release_id) FROM release_credit c WHERE c.artist_id = a.id) AS "albums!: i64"
                FROM artist a JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1
                WHERE EXISTS (SELECT 1 FROM release_credit c WHERE c.artist_id = a.id)
-               ORDER BY al.text COLLATE NOCASE"#
+                 AND (?1 IS NULL OR a.id IN (SELECT d.ref FROM name_fts JOIN name_doc d ON d.id = name_fts.rowid
+                                              WHERE name_fts MATCH ?1 AND d.kind = 'artist'))
+               ORDER BY al.text COLLATE NOCASE
+               LIMIT ?2 OFFSET ?3"#,
+            fts,
+            limit,
+            offset
         )
         .fetch_all(self.reader())
         .await?;
@@ -154,6 +179,21 @@ impl Store {
 
     /// One page of albums in the given order.
     pub async fn albums(&self, order: AlbumOrder, offset: u32, size: u32) -> Result<Vec<AlbumRow>> {
+        self.albums_matching(order, None, offset, size).await
+    }
+
+    /// Albums whose name (any spelling) or credited artist matches a search, by name.
+    pub async fn search_albums(&self, query: &str, limit: u32, offset: u32) -> Result<Vec<AlbumRow>> {
+        self.albums_matching(AlbumOrder::AlphabeticalByName, fts_query(query).as_deref(), offset, limit).await
+    }
+
+    async fn albums_matching(
+        &self,
+        order: AlbumOrder,
+        fts: Option<&str>,
+        offset: u32,
+        size: u32,
+    ) -> Result<Vec<AlbumRow>> {
         // The order is an enum mapped to a fixed key, so no SQL is assembled from input.
         let key = match order {
             AlbumOrder::Newest => 0_i64,
@@ -169,6 +209,12 @@ impl Store {
                       (SELECT COUNT(*) FROM track t WHERE t.release_id = r.id) AS "songs!: i64",
                       (SELECT COALESCE(SUM(rec.duration_ms), 0) FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE t.release_id = r.id) AS "duration!: i64"
                FROM release r JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
+               WHERE ?4 IS NULL
+                  OR r.id IN (SELECT d.ref FROM name_fts JOIN name_doc d ON d.id = name_fts.rowid
+                              WHERE name_fts MATCH ?4 AND d.kind = 'release')
+                  OR EXISTS (SELECT 1 FROM release_credit c WHERE c.release_id = r.id AND c.artist_id IN
+                              (SELECT d.ref FROM name_fts JOIN name_doc d ON d.id = name_fts.rowid
+                               WHERE name_fts MATCH ?4 AND d.kind = 'artist'))
                ORDER BY CASE WHEN ?1 = 0 THEN -r.created_at END,
                         CASE WHEN ?1 = 0 THEN -r.id END,
                         CASE WHEN ?1 = 1 THEN ra.text END COLLATE NOCASE,
@@ -178,7 +224,8 @@ impl Store {
                LIMIT ?2 OFFSET ?3"#,
             key,
             size,
-            offset
+            offset,
+            fts
         )
         .fetch_all(self.reader())
         .await?;
@@ -233,7 +280,6 @@ impl Store {
         limit: i64,
         offset: i64,
     ) -> Result<Vec<TrackRow>> {
-        let pattern = search.map(|s| format!("%{}%", s.replace('%', "\\%").replace('_', "\\_")));
         let rows = sqlx::query!(
             r#"SELECT t.id AS "id!: i64", t.disc, t.number, ra.text AS "album!: String", r.id AS "album_id!: i64", r.year,
                       rca.text AS "title!: String", rec.duration_ms,
@@ -248,13 +294,12 @@ impl Store {
                JOIN local_file f ON f.id = (SELECT f2.id FROM local_file f2 WHERE f2.track_id = t.id ORDER BY f2.bitrate_kbps DESC, f2.id LIMIT 1)
                WHERE (?1 IS NULL OR t.release_id = ?1)
                  AND (?2 IS NULL OR t.id = ?2)
-                 AND (?3 IS NULL OR rca.text LIKE ?3 ESCAPE '\' OR ra.text LIKE ?3 ESCAPE '\'
-                      OR EXISTS (SELECT 1 FROM recording_credit c WHERE c.recording_id = rec.id AND c.credited_as LIKE ?3 ESCAPE '\'))
+                 AND (?3 IS NULL OR rec.id IN (SELECT rowid FROM recording_fts WHERE recording_fts MATCH ?3))
                ORDER BY r.id, COALESCE(t.disc, 1), COALESCE(t.number, 0), rca.text
                LIMIT ?4 OFFSET ?5"#,
             release,
             track,
-            pattern,
+            search,
             limit,
             offset
         )
@@ -290,10 +335,10 @@ impl Store {
         Ok(self.tracks_where(None, Some(id.raw()), None, 1, 0).await?.into_iter().next())
     }
 
-    /// Substring search over titles, album names and credited artist names (case-insensitive for
-    /// ASCII, as SQLite's LIKE). FTS5 with diacritics folding replaces this later in M1.
+    /// Tracks whose title, artist credit or album name contain every word of the query (word
+    /// prefixes, accents ignored). An empty query lists every track (Subsonic clients sync so).
     pub async fn search_tracks(&self, query: &str, limit: u32, offset: u32) -> Result<Vec<TrackRow>> {
-        self.tracks_where(None, None, Some(query), i64::from(limit), i64::from(offset)).await
+        self.tracks_where(None, None, fts_query(query).as_deref(), i64::from(limit), i64::from(offset)).await
     }
 
     /// The file to play for a track: highest bitrate first (deterministic on ties).
@@ -332,6 +377,28 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use chorus_domain::time::{DurationMs, UnixMs};
+
+    #[test]
+    fn fts_queries_quote_every_word() {
+        assert_eq!(super::fts_query("Beyoncé  halo!").as_deref(), Some(r#""Beyoncé"* "halo"*"#));
+        assert_eq!(super::fts_query(r#"a"b OR c"#).as_deref(), Some(r#""a"* "b"* "OR"* "c"*"#));
+        assert_eq!(super::fts_query(" -*- "), None);
+    }
+
+    #[tokio::test]
+    async fn accents_are_ignored_both_ways() {
+        let (store, _dir) = store().await;
+        let scan = store.begin_scan().await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        let mut f = file("Sync/x.opus", "Lágrima", 1, 128);
+        f.tags.artists = vec![TagArtist { name: "Ángel Stanich".into(), join: String::new(), mbid: None }];
+        f.tags.album_artists = f.tags.artists.clone();
+        tx.upsert_local_file(&f, scan).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(store.search_tracks("lagrima angel", 10, 0).await.unwrap().len(), 1);
+        assert_eq!(store.search_artists("ángel", 10, 0).await.unwrap().len(), 1);
+        assert_eq!(store.search_artists("angel", 10, 0).await.unwrap().len(), 1);
+    }
 
     use super::*;
     use crate::library::{NewLocalFile, TagArtist, TagFacts};
@@ -393,7 +460,15 @@ mod tests {
 
         assert_eq!(store.search_tracks("sheep", 10, 0).await.unwrap().len(), 1);
         assert_eq!(store.search_tracks("brie", 10, 0).await.unwrap().len(), 2);
-        assert_eq!(store.search_tracks("100%", 10, 0).await.unwrap().len(), 0); // % is literal
+        assert_eq!(store.search_tracks("100%", 10, 0).await.unwrap().len(), 0);
+        // Words may come from different fields (artist + title), as prefixes, in any order.
+        assert_eq!(store.search_tracks("sheep metr", 10, 0).await.unwrap().len(), 1);
+        // FTS syntax in the input is plain text, never an operator or an error.
+        assert_eq!(store.search_tracks("\"black\" AND NOT* (", 10, 0).await.unwrap().len(), 0);
+        assert_eq!(store.search_tracks("!!!", 10, 0).await.unwrap().len(), 2); // nothing searchable = all
+        assert_eq!(store.search_albums("scott", 10, 0).await.unwrap().len(), 1);
+        assert_eq!(store.search_albums("larson", 10, 0).await.unwrap().len(), 1); // via the credited artist
+        assert_eq!(store.search_artists("BRI", 10, 0).await.unwrap().len(), 1);
         let artists = store.artists().await.unwrap();
         assert_eq!(artists.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["Brie Larson", "Metric"]);
     }

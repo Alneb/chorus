@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO recording_doc (recording_id, text)\n             SELECT rec.id,\n                    COALESCE((SELECT group_concat(text, ' ') FROM recording_alias WHERE recording_id = rec.id), '') || ' ' ||\n                    COALESCE((SELECT group_concat(credited_as, ' ') FROM recording_credit WHERE recording_id = rec.id), '') || ' ' ||\n                    COALESCE((SELECT group_concat(ra.text, ' ') FROM track t JOIN release_alias ra ON ra.release_id = t.release_id\n                              WHERE t.recording_id = rec.id), '')\n             FROM recording rec WHERE rec.id = ?\n             ON CONFLICT (recording_id) DO UPDATE SET text = excluded.text WHERE text <> excluded.text",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "429f2771f06867fe21f22976f5f1d974569dd103ee12e3f465bab4dcfa83b510"
+}

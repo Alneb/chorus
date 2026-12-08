@@ -51,10 +51,11 @@ fn sort_name(name: &str) -> &str {
     IGNORED_ARTICLES.iter().find_map(|a| name.strip_prefix(a).and_then(|r| r.strip_prefix(' '))).unwrap_or(name)
 }
 
-/// The letter an artist is indexed under: the sort name's first letter, upper-cased; anything
-/// that isn't a letter goes under `#`.
+/// The letter an artist is indexed under: the sort name's first letter without its accent
+/// (NFD, then the base character: "Ángel" under A), upper-cased; non-letters go under `#`.
 fn index_letter(name: &str) -> String {
-    match sort_name(name).chars().next() {
+    use unicode_normalization::UnicodeNormalization;
+    match sort_name(name).nfd().next() {
         Some(c) if c.is_alphabetic() => c.to_uppercase().collect(),
         _ => "#".to_owned(),
     }
@@ -254,7 +255,7 @@ mod tests {
         let row = |id, name: &str| ArtistRow { id: Id::from_raw(id), name: name.into(), album_count: 1 };
         let idx = artist_index(&[row(1, "The Beatles"), row(2, "Burial"), row(3, "!!!"), row(4, "Ágnes")]);
         let names: Vec<_> = idx.index.iter().map(|i| i.name.as_str()).collect();
-        assert_eq!(names, ["#", "B", "Á"]);
-        assert_eq!(idx.index[1].artist.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["The Beatles", "Burial"]);
+        assert_eq!(names, ["#", "A", "B"]);
+        assert_eq!(idx.index[2].artist.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["The Beatles", "Burial"]);
     }
 }
