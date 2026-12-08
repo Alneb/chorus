@@ -57,6 +57,9 @@ wire_enum_schema!(
     crate::scope::Scope,
     crate::login::AuthMode,
     crate::login::LoginMethod,
+    crate::listen::EndReason,
+    crate::listen::ImportSource,
+    crate::link::LinkMethod,
 );
 
 #[cfg(test)]

@@ -1,0 +1,243 @@
+//! The scrobble outbox's state machine: every listen heard live is delivered to each of the
+//! user's sinks (ListenBrainz, Last.fm) exactly once, surviving restarts and outages.
+//!
+//! One delivery per (listen, sink). [`Delivery::after`] is the only way a delivery moves on, and
+//! it is a pure function of the attempt's [`Outcome`], so the rules are tested here without a
+//! network or a database (docs/design/SCROBBLES.md §Outbox):
+//! * accepted → [`Delivery::Sent`], final: an acknowledged listen is never sent again;
+//! * a transient failure or a rate limit → still [`Delivery::Pending`], due again after a backoff
+//!   (or the server's `Retry-After`). It is never turned into a failure: a week-long outage
+//!   delays listens, it doesn't lose them;
+//! * the service refused *this listen* → [`Delivery::Failed`], final, with the reason kept;
+//! * the credentials were refused → [`Delivery::Held`], until the user fixes the credentials
+//!   (retrying with a dead key only spams the service).
+
+use crate::retry::RetryClass;
+use crate::time::UnixMs;
+
+crate::wire_enum! {
+    /// A service listens are forwarded to.
+    pub enum Sink {
+        ListenBrainz = "listenbrainz",
+        LastFm = "lastfm",
+    }
+}
+
+impl Sink {
+    /// Most listens one submission may carry: ListenBrainz's `MAX_LISTENS_PER_REQUEST` and
+    /// Last.fm's `track.scrobble` batch limit.
+    pub const fn max_batch(self) -> usize {
+        match self {
+            Self::ListenBrainz => 1_000,
+            Self::LastFm => 50,
+        }
+    }
+}
+
+crate::wire_enum! {
+    /// The stored state of a delivery (the `outbox.state` column).
+    pub enum DeliveryState {
+        Pending = "pending",
+        Sent = "sent",
+        Failed = "failed",
+        Held = "held",
+    }
+}
+
+crate::wire_enum! {
+    /// The class of the last failure, as stored (`outbox.last_error`). [`RetryClass`] without
+    /// its data: the rate-limit deadline lives on as `next_at`.
+    pub enum FailureClass {
+        Transient = "transient",
+        Permanent = "permanent",
+        Auth = "auth",
+        RateLimited = "rate_limited",
+    }
+}
+
+impl From<RetryClass> for FailureClass {
+    fn from(c: RetryClass) -> Self {
+        match c {
+            RetryClass::Transient => Self::Transient,
+            RetryClass::Permanent => Self::Permanent,
+            RetryClass::Auth => Self::Auth,
+            RetryClass::RateLimited { .. } => Self::RateLimited,
+        }
+    }
+}
+
+/// Where one listen's delivery to one sink stands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Delivery {
+    /// Not delivered yet; try again at `next_at`.
+    Pending { attempts: u32, next_at: UnixMs, last_error: Option<FailureClass> },
+    /// Accepted by the service. Final.
+    Sent { at: UnixMs },
+    /// The service refused this listen for good (bad data, too old). Final; kept with the reason
+    /// so the UI can show it.
+    Failed { attempts: u32, reason: String },
+    /// The credentials were refused; waits for the user to fix them, then becomes pending again.
+    Held { attempts: u32 },
+}
+
+/// What one attempt to deliver a listen gave.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Outcome {
+    Accepted,
+    /// The attempt failed, classified; `reason` is a short text for the log and the UI.
+    Refused {
+        class: RetryClass,
+        reason: String,
+    },
+}
+
+/// First retry after a transient failure.
+pub const BACKOFF_FIRST_MS: i64 = 30_000;
+/// Retries never wait longer than this, however long the outage.
+pub const BACKOFF_MAX_MS: i64 = 6 * 3600 * 1000;
+
+/// The wait before retry number `attempts` (1-based): 30 s, 1 min, 2 min… capped at 6 h.
+pub fn backoff(attempts: u32) -> i64 {
+    let doublings = attempts.saturating_sub(1).min(20);
+    BACKOFF_FIRST_MS.saturating_mul(1 << doublings).min(BACKOFF_MAX_MS)
+}
+
+impl Delivery {
+    /// A new delivery, due at once.
+    pub const fn new(now: UnixMs) -> Self {
+        Self::Pending { attempts: 0, next_at: now, last_error: None }
+    }
+
+    pub const fn state(&self) -> DeliveryState {
+        match self {
+            Self::Pending { .. } => DeliveryState::Pending,
+            Self::Sent { .. } => DeliveryState::Sent,
+            Self::Failed { .. } => DeliveryState::Failed,
+            Self::Held { .. } => DeliveryState::Held,
+        }
+    }
+
+    /// Whether an attempt may be made now.
+    pub fn due(&self, now: UnixMs) -> bool {
+        matches!(self, Self::Pending { next_at, .. } if *next_at <= now)
+    }
+
+    /// The state after an attempt with `outcome` at `now`. Only a pending delivery is ever
+    /// attempted; any other state is returned unchanged (a late answer for a listen that was
+    /// already sent can't un-send it).
+    #[must_use]
+    pub fn after(self, outcome: Outcome, now: UnixMs) -> Self {
+        let Self::Pending { attempts, .. } = self else { return self };
+        let attempts = attempts.saturating_add(1);
+        match outcome {
+            Outcome::Accepted => Self::Sent { at: now },
+            Outcome::Refused { class, reason } => match class {
+                RetryClass::Transient => Self::Pending {
+                    attempts,
+                    next_at: UnixMs(now.0.saturating_add(backoff(attempts))),
+                    last_error: Some(FailureClass::Transient),
+                },
+                // The service's deadline, but never sooner than our own backoff.
+                RetryClass::RateLimited { until } => Self::Pending {
+                    attempts,
+                    next_at: until.max(UnixMs(now.0.saturating_add(backoff(attempts)))),
+                    last_error: Some(FailureClass::RateLimited),
+                },
+                RetryClass::Permanent => Self::Failed { attempts, reason },
+                RetryClass::Auth => Self::Held { attempts },
+            },
+        }
+    }
+
+    /// The credentials were fixed: a held delivery is due again at once. Others are unchanged.
+    #[must_use]
+    pub fn release(self, now: UnixMs) -> Self {
+        match self {
+            Self::Held { attempts } => Self::Pending { attempts, next_at: now, last_error: Some(FailureClass::Auth) },
+            other => other,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::*;
+
+    fn refused(class: RetryClass) -> Outcome {
+        Outcome::Refused { class, reason: "x".into() }
+    }
+
+    #[test]
+    fn transient_failures_back_off_and_never_give_up() {
+        let mut d = Delivery::new(UnixMs(0));
+        assert!(d.due(UnixMs(0)));
+        for _ in 0..100 {
+            d = d.after(refused(RetryClass::Transient), UnixMs(0));
+        }
+        assert_eq!(
+            d,
+            Delivery::Pending {
+                attempts: 100,
+                next_at: UnixMs(BACKOFF_MAX_MS),
+                last_error: Some(FailureClass::Transient)
+            }
+        );
+        assert_eq!(backoff(1), 30_000);
+        assert_eq!(backoff(2), 60_000);
+        assert_eq!(backoff(u32::MAX), BACKOFF_MAX_MS);
+    }
+
+    #[test]
+    fn sent_is_final() {
+        let d = Delivery::new(UnixMs(0)).after(Outcome::Accepted, UnixMs(5));
+        assert_eq!(d, Delivery::Sent { at: UnixMs(5) });
+        assert_eq!(d.clone().after(refused(RetryClass::Transient), UnixMs(9)), d);
+        assert!(!d.due(UnixMs(i64::MAX)));
+        assert_eq!(d.clone().release(UnixMs(9)), d);
+    }
+
+    #[test]
+    fn rate_limits_wait_for_the_service_and_auth_holds_until_released() {
+        let until = UnixMs(3_600_000);
+        let d = Delivery::new(UnixMs(0)).after(refused(RetryClass::RateLimited { until }), UnixMs(0));
+        assert!(!d.due(UnixMs(until.0 - 1)) && d.due(until));
+        let held = d.after(refused(RetryClass::Auth), UnixMs(10));
+        assert_eq!(held, Delivery::Held { attempts: 2 });
+        assert!(!held.due(UnixMs(i64::MAX)));
+        assert!(held.release(UnixMs(20)).due(UnixMs(20)));
+        let failed = Delivery::new(UnixMs(0)).after(refused(RetryClass::Permanent), UnixMs(0));
+        assert_eq!(failed.state(), DeliveryState::Failed);
+    }
+
+    fn outcome() -> impl Strategy<Value = Outcome> {
+        prop_oneof![
+            Just(Outcome::Accepted),
+            Just(refused(RetryClass::Transient)),
+            Just(refused(RetryClass::Permanent)),
+            Just(refused(RetryClass::Auth)),
+            (0_i64..10_000_000).prop_map(|u| refused(RetryClass::RateLimited { until: UnixMs(u) })),
+        ]
+    }
+
+    proptest! {
+        /// Whatever happens, once sent a delivery stays sent, and only `Accepted` sends it.
+        #[test]
+        fn once_sent_always_sent(outcomes in prop::collection::vec((outcome(), 0_i64..1_000_000, any::<bool>()), 0..40)) {
+            let mut d = Delivery::new(UnixMs(0));
+            let mut sent: Option<Delivery> = None;
+            for (o, now, release) in outcomes {
+                let accepted = o == Outcome::Accepted;
+                let was_pending = d.state() == DeliveryState::Pending;
+                d = d.after(o, UnixMs(now));
+                if release { d = d.release(UnixMs(now)); }
+                if let Some(s) = &sent { prop_assert_eq!(&d, s); }
+                if d.state() == DeliveryState::Sent && sent.is_none() {
+                    prop_assert!(accepted && was_pending);
+                    sent = Some(d.clone());
+                }
+            }
+        }
+    }
+}

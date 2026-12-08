@@ -16,11 +16,13 @@ pub struct UnixMs(pub i64);
 /// A length of time (track length, an interval).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize)]
 #[serde(transparent)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct DurationMs(pub u64);
 
 /// A position inside a track.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize)]
 #[serde(transparent)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Position(pub u64);
 
 /// Time actually heard in one play: playing time between events, excluding pauses and the spans

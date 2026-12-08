@@ -15,7 +15,9 @@
 //! | [`asset`] | a stored tier disagreeing with the actual sources of a recording |
 //! | [`pipeline`] | placing a track that was never reviewed |
 //! | [`why`] | a recommendation or match without an explanation |
-//! | [`time`], [`listen`] | counting seeked-over time as heard; mixing raw events with counted listens |
+//! | [`time`], [`listen`] | counting seeked-over time as heard; mixing raw events with counted listens; a listen without its origin |
+//! | [`link`] | a scrobble linked to a recording without a reason, or a person's link overwritten by a guess |
+//! | [`outbox`] | resending an acknowledged listen; giving up on a listen because of a temporary outage |
 //! | [`retry`] | an outside-service error that was never classified (tuna cached transient errors) |
 //! | [`secret`] | a token printed in a log |
 //! | [`scope`] | an API route without an authorisation requirement |
@@ -31,11 +33,13 @@ pub mod credit;
 pub mod device;
 pub mod entity;
 pub mod id;
+pub mod link;
 pub mod listen;
 pub mod login;
 pub mod name;
 #[cfg(feature = "openapi")]
 pub mod openapi;
+pub mod outbox;
 pub mod path;
 pub mod pipeline;
 pub mod provider;
