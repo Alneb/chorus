@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 23:15:38 CET
+Last regenerated: 2026-12-08 23:20:47 CET
 
 ## Summary
 
-- Commits: 112
+- Commits: 114
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-08 23:15:38 CET
 ## Graph
 
 ```
-* ea60f3a 2026-12-08 alneb  (HEAD -> main) scrobbles: likes and deletes ingress: LB recording-feedback, get-feedback and delete-listen; Last.fm track.love/unlove; native /api/likes and DELETE /api/listens/{id} (OpenAPI blessed, TS regenerated)
+* 586665a 2026-12-08 alneb  (HEAD -> main) test: likes and deletes end to end: native API test; e2e with the real chorusd (star → one LB feedback + one Last.fm love, unstar → removed, deleted listen → one LB delete-listen, Last.fm untouched)
+* 6d196f4 2026-12-08 alneb  docs: update HISTORY.md
+* ea60f3a 2026-12-08 alneb  scrobbles: likes and deletes ingress: LB recording-feedback, get-feedback and delete-listen; Last.fm track.love/unlove; native /api/likes and DELETE /api/listens/{id} (OpenAPI blessed, TS regenerated)
 * 182e55d 2026-12-08 alneb  docs: update HISTORY.md
 * a548c7d 2026-12-08 alneb  scrobbles: likes (love/hate per recording, migration 0004), Subsonic star/unstar/getStarred2 and starred fields, likes and listen deletes mirrored through the outbox as typed jobs (LB feedback, Last.fm love/unlove, LB delete-listen)
 * 71ba122 2026-12-08 alneb  docs: update HISTORY.md
@@ -130,6 +132,26 @@ Last regenerated: 2026-12-08 23:15:38 CET
 ```
 
 ## Commits with stats
+
+### 586665a — test: likes and deletes end to end: native API test; e2e with the real chorusd (star → one LB feedback + one Last.fm love, unstar → removed, deleted listen → one LB delete-listen, Last.fm untouched)
+
+- Author: alneb
+- Date: 2026-12-08
+
+ Cargo.lock                                     |   1 +
+ crates/chorus-api/tests/likes.rs               |  94 ++++++++++++++++
+ crates/chorus-server/Cargo.toml                |   2 +
+ crates/chorus-server/tests/e2e.rs              | 146 ++++++++++++++++++++++++-
+ docs/memory/sessions/session-004-2026-12-08.md |   1 +
+ 5 files changed, 243 insertions(+), 1 deletion(-)
+
+### 6d196f4 — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 38 +++++++++++++++++++++++++++++++++++---
+ 1 file changed, 35 insertions(+), 3 deletions(-)
 
 ### ea60f3a — scrobbles: likes and deletes ingress: LB recording-feedback, get-feedback and delete-listen; Last.fm track.love/unlove; native /api/likes and DELETE /api/listens/{id} (OpenAPI blessed, TS regenerated)
 
