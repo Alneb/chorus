@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 22:35:30 CET
+Last regenerated: 2026-12-08 22:41:39 CET
 
 ## Summary
 
-- Commits: 102
+- Commits: 104
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-08 22:35:30 CET
 ## Graph
 
 ```
-* 93f5c51 2026-12-08 alneb  (HEAD -> main) server: forward listens to each user's ListenBrainz/Last.fm account (AccountSink over the core's ScrobbleSink), outbox and now-playing tasks, chorusd sink and import commands, relink after scans
+* 601bf0d 2026-12-08 alneb  (HEAD -> main) test: end-to-end chorusd against mock ListenBrainz and Last.fm (forwarding once, outage and retry, revoked token held without requests, idempotent import, clean shutdown)
+* 74bdea0 2026-12-08 alneb  docs: update HISTORY.md
+* 93f5c51 2026-12-08 alneb  server: forward listens to each user's ListenBrainz/Last.fm account (AccountSink over the core's ScrobbleSink), outbox and now-playing tasks, chorusd sink and import commands, relink after scans
 * 5ed0ac1 2026-12-08 alneb  docs: update HISTORY.md
 * 667f891 2026-12-08 alneb  store+auth: sink accounts (migration 0003) with credentials sealed under the server key; claim only enabled sinks; outbox wake, now-playing forwarding seam, relink sweep; Last.fm poll_session
 * 23ac23d 2026-12-08 alneb  docs: update HISTORY.md
@@ -120,6 +122,23 @@ Last regenerated: 2026-12-08 22:35:30 CET
 ```
 
 ## Commits with stats
+
+### 601bf0d — test: end-to-end chorusd against mock ListenBrainz and Last.fm (forwarding once, outage and retry, revoked token held without requests, idempotent import, clean shutdown)
+
+- Author: alneb
+- Date: 2026-12-08
+
+ crates/chorus-server/tests/e2e.rs              | 297 +++++++++++++++++++++++++
+ docs/memory/sessions/session-004-2026-12-08.md |   1 +
+ 2 files changed, 298 insertions(+)
+
+### 74bdea0 — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 36 +++++++++++++++++++++++++++++++++---
+ 1 file changed, 33 insertions(+), 3 deletions(-)
 
 ### 93f5c51 — server: forward listens to each user's ListenBrainz/Last.fm account (AccountSink over the core's ScrobbleSink), outbox and now-playing tasks, chorusd sink and import commands, relink after scans
 
