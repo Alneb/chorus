@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 11:46:10 CET
+Last regenerated: 2026-12-08 11:51:00 CET
 
 ## Summary
 
-- Commits: 1
+- Commits: 3
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,10 +13,42 @@ Last regenerated: 2026-12-08 11:46:10 CET
 ## Graph
 
 ```
-* 4cc16bc 2026-12-08 alneb  (HEAD -> main) M0: chorus foundations: workspace, chorus-domain types, gate, merged plan, research, ADRs
+* 905ed7d 2026-12-08 alneb  (HEAD -> main) M0: deploy survey, design study (DESIGN-UI + research 06), strict web skeleton in the gate
+* 298763e 2026-12-08 alneb  docs: HISTORY.md
+* 4cc16bc 2026-12-08 alneb  M0: chorus foundations: workspace, chorus-domain types, gate, merged plan, research, ADRs
 ```
 
 ## Commits with stats
+
+### 905ed7d — M0: deploy survey, design study (DESIGN-UI + research 06), strict web skeleton in the gate
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/DEPLOY.md                                 |   57 +
+ docs/INDEX.md                                  |    6 +
+ docs/design/DESIGN-UI.md                       |  127 ++
+ docs/memory/sessions/session-001-2026-12-08.md |   17 +-
+ docs/research/06-design.md                     |   59 +
+ web/eslint.config.js                           |   39 +
+ web/index.html                                 |   12 +
+ web/package-lock.json                          | 2760 ++++++++++++++++++++++++
+ web/package.json                               |   26 +
+ web/src/App.svelte                             |   15 +
+ web/src/lib/tier.ts                            |   22 +
+ web/src/main.ts                                |    8 +
+ web/svelte.config.js                           |    2 +
+ web/tsconfig.json                              |   31 +
+ web/vite.config.ts                             |   10 +
+ 15 files changed, 3187 insertions(+), 4 deletions(-)
+
+### 298763e — docs: HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 111 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 111 insertions(+)
 
 ### 4cc16bc — M0: chorus foundations: workspace, chorus-domain types, gate, merged plan, research, ADRs
 
@@ -107,5 +139,5 @@ Last regenerated: 2026-12-08 11:46:10 CET
 
 ```
 ## main
-?? docs/HISTORY.md
+ M docs/HISTORY.md
 ```
