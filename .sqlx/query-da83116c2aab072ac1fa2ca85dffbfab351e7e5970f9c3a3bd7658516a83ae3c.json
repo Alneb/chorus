@@ -1,0 +1,33 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT al.text AS \"name!: String\",\n                      (SELECT COUNT(DISTINCT c.release_id) FROM release_credit c WHERE c.artist_id = ?1) AS \"albums!: i64\"\n               FROM artist_alias al WHERE al.artist_id = ?1 AND al.is_primary = 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "name!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist_alias",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "name": "albums!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "da83116c2aab072ac1fa2ca85dffbfab351e7e5970f9c3a3bd7658516a83ae3c"
+}
