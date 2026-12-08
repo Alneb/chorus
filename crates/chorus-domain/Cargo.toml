@@ -13,6 +13,11 @@ uuid.workspace = true
 unicode-normalization.workspace = true
 blake3.workspace = true
 zeroize.workspace = true
+utoipa = { workspace = true, optional = true }
+
+[features]
+# OpenAPI schemas for the types that travel on the native API (chorus-api turns it on).
+openapi = ["dep:utoipa"]
 
 [dev-dependencies]
 proptest.workspace = true

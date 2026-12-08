@@ -9,8 +9,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::entity::{Artist, Device, Listen, Playlist, Recording, Release, Request, User};
-use crate::id::Id;
+use crate::entity::User;
+use crate::id::{ArtistId, DeviceId, Id, ListenId, PlaylistId, RecordingId, ReleaseId, RequestId, UserId};
 use crate::scope::Scope;
 
 /// Who a change is visible to.
@@ -26,6 +26,7 @@ pub enum Visibility {
 /// What happened to an entity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum Op {
     Upsert,
     Delete,
@@ -35,51 +36,52 @@ pub enum Op {
 /// (`GET /api/sync`); an unreadable row is reported as corruption, never skipped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "entity", rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum Change {
     Artist {
-        id: Id<Artist>,
+        id: ArtistId,
         op: Op,
     },
     Release {
-        id: Id<Release>,
+        id: ReleaseId,
         op: Op,
     },
     Recording {
-        id: Id<Recording>,
+        id: RecordingId,
         op: Op,
     },
     /// A recording's assets changed (a file appeared, a stream was added): its tier may differ.
     Assets {
-        recording: Id<Recording>,
+        recording: RecordingId,
     },
     Playlist {
-        user: Id<User>,
-        id: Id<Playlist>,
+        user: UserId,
+        id: PlaylistId,
         op: Op,
     },
     Like {
-        user: Id<User>,
-        recording: Id<Recording>,
+        user: UserId,
+        recording: RecordingId,
         op: Op,
     },
     Listen {
-        user: Id<User>,
-        id: Id<Listen>,
+        user: UserId,
+        id: ListenId,
         op: Op,
     },
     /// The user's play queue (server-side, versioned; Chorus Connect).
     Queue {
-        user: Id<User>,
+        user: UserId,
         version: u64,
     },
     Device {
-        user: Id<User>,
-        id: Id<Device>,
+        user: UserId,
+        id: DeviceId,
         op: Op,
     },
     Request {
-        user: Id<User>,
-        id: Id<Request>,
+        user: UserId,
+        id: RequestId,
         op: Op,
     },
 }

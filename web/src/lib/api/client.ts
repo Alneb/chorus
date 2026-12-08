@@ -1,0 +1,23 @@
+// The typed client for chorusd's native API. Types come from ./schema.ts (generated from the
+// server's OpenAPI document; see web/scripts/gen-api.mjs); requests go through openapi-fetch,
+// which checks paths, parameters and bodies against those types at compile time.
+//
+// The browser authenticates with its session cookie (same origin), so no header is set here.
+import createClient from "openapi-fetch";
+import type { components, paths } from "./schema";
+
+export type Schemas = components["schemas"];
+
+/** `api.GET("/api/library/albums/{id}", { params: { path: { id } } })` and so on. */
+export const api = createClient<paths>({ credentials: "same-origin" });
+
+/** One frame from `/api/events` (server → client). */
+export type Push = Schemas["Push"];
+/** One frame to `/api/events` (client → server, Chorus Connect). */
+export type ClientMsg = Schemas["ClientMsg"];
+
+// Compile-time guarantees the generator must keep: ids of different kinds don't mix, and a plain
+// number isn't an id. If branding broke, these stop compiling (svelte-check runs in the gate).
+type Assert<T extends true> = T;
+export type IdsAreDistinct = Assert<Schemas["ReleaseId"] extends Schemas["TrackId"] ? false : true>;
+export type NumbersAreNotIds = Assert<number extends Schemas["TrackId"] ? false : true>;

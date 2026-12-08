@@ -11,7 +11,7 @@ members = ["crates/*"]
 [workspace.package]
 version = "0.0.1"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.88"
 license = "AGPL-3.0-or-later"
 
 [workspace.dependencies]
@@ -47,6 +47,8 @@ unicode-normalization = "0.1"
 blake3 = "1"
 zeroize = "1"
 proptest = "1"
+utoipa = { version = "6", default-features = false, features = ["macros"] }
+utoipa-axum = "0.3"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

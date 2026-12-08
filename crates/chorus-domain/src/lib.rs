@@ -22,6 +22,7 @@
 //! | [`change`] | an entity whose changes never reach the clients' sync |
 //! | [`queue`] | a queue edit hitting the wrong entry, a dangling "now playing", two devices overwriting each other |
 //! | [`wire`] | an enum spelled one way in SQL and another in JSON |
+//! | `openapi` (feature) | a generated client whose ids are interchangeable integers |
 
 pub mod asset;
 pub mod audio;
@@ -32,6 +33,8 @@ pub mod entity;
 pub mod id;
 pub mod listen;
 pub mod name;
+#[cfg(feature = "openapi")]
+pub mod openapi;
 pub mod path;
 pub mod pipeline;
 pub mod provider;

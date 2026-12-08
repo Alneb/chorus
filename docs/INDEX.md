@@ -14,6 +14,8 @@
 - [design/API.md](design/API.md) — the native API: library routes, signed stream/cover URLs, the shared playback module, performance (cold first request fixed)
 - [design/SYNC.md](design/SYNC.md) — sync: change notifications, `GET /api/sync` cursors and resets, the `/api/events` WebSocket push (privacy, coalescing, 4401 on revocation), measurements
 - [design/CONNECT.md](design/CONNECT.md) — Chorus Connect: the versioned per-user queue (REST, 409 on stale), the live hub (presence, takeover, transfer, remote control) on the events socket, the owner's Spotify-style choices
+- [design/OPENAPI.md](design/OPENAPI.md) — the OpenAPI 3.1 document (utoipa, routes and docs registered together), the committed snapshot `api/openapi.json`, the generated TypeScript client with branded ids, three wire bugs it found, why no Kotlin client (yet)
+- [api/openapi.json](api/openapi.json) — the API contract snapshot (generated; `CHORUS_BLESS=1 cargo test -p chorus-api --test openapi`)
 - [CREDITS.md](CREDITS.md) — code copied with notices, planned sources by milestone, specs reimplemented
 - [HISTORY.md](HISTORY.md) — generated from the git log by `scripts/update-history.sh`
 
@@ -38,6 +40,7 @@
 
 ## Memory and sessions
 - [memory/MEMORY.md](memory/MEMORY.md) — memory index: quick facts, the owner's decisions
+- [memory/sessions/session-002-2026-12-08.md](memory/sessions/session-002-2026-12-08.md) — session 002: sync, Chorus Connect, OpenAPI + the TypeScript client
 - [memory/sessions/](memory/sessions/) — session logs
 
 ## Web (`web/`)
@@ -50,4 +53,4 @@
 - `scripts/update-history.sh` — regenerate HISTORY.md after every commit
 - `scripts/save_transcript.py`, `render_session.sh`, `remind_session_log.py`, `usage_guard.py`, `usagelib.py`, `log_notification.py` — session tooling mirrored from `~/.claude/hooks/`
 
-_Updated in [session-001](memory/sessions/session-001-2026-12-08.md) — 2026-12-08._
+_Updated in [session-001](memory/sessions/session-001-2026-12-08.md) and [session-002](memory/sessions/session-002-2026-12-08.md) — 2026-12-08._

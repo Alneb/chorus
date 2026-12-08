@@ -1,0 +1,67 @@
+//! OpenAPI schemas for domain types that appear on the native API (feature `openapi`).
+//!
+//! Most wire types derive `utoipa::ToSchema` next to their serde derives (`cfg_attr`), so the
+//! schema and the JSON can't drift apart. Two kinds need a hand-written impl here:
+//!
+//! * [`Id<T>`]: generic over an uninhabited marker. Each kind becomes its own *named* integer
+//!   schema (`TrackId`, `ArtistId`…, from [`Entity::NAME`]), so a generated client sees distinct
+//!   types and can brand them; an anonymous `integer` everywhere would throw that away.
+//! * [`wire_enum!`](crate::wire_enum) enums: their serde impls are hand-written by the macro, so
+//!   the schema is built from the same `ALL` / `as_str` the macro generates. The macro itself
+//!   can't emit it: it is also expanded in crates without this feature.
+
+use std::borrow::Cow;
+
+use utoipa::openapi::schema::{KnownFormat, ObjectBuilder, SchemaFormat, SchemaType, Type};
+use utoipa::openapi::{RefOr, Schema};
+use utoipa::{PartialSchema, ToSchema};
+
+use crate::entity::Entity;
+use crate::id::Id;
+
+impl<T: Entity> PartialSchema for Id<T> {
+    fn schema() -> RefOr<Schema> {
+        ObjectBuilder::new()
+            .schema_type(SchemaType::Type(Type::Integer))
+            .format(Some(SchemaFormat::KnownFormat(KnownFormat::Int64)))
+            .description(Some(format!("A {} id (chorus's own; not interchangeable with other kinds).", T::NAME)))
+            .into()
+    }
+}
+
+impl<T: Entity> ToSchema for Id<T> {
+    fn name() -> Cow<'static, str> {
+        Cow::Owned(format!("{}Id", T::NAME))
+    }
+}
+
+/// A string enum schema from a `wire_enum!` type's `ALL` and `as_str`.
+macro_rules! wire_enum_schema {
+    ($($t:path),+ $(,)?) => {$(
+        impl PartialSchema for $t {
+            fn schema() -> RefOr<Schema> {
+                ObjectBuilder::new()
+                    .schema_type(SchemaType::Type(Type::String))
+                    .enum_values(Some(<$t>::ALL.iter().map(|v| v.as_str())))
+                    .into()
+            }
+        }
+        impl ToSchema for $t {}
+    )+};
+}
+
+wire_enum_schema!(crate::queue::Repeat, crate::audio::Codec);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::entity::Track;
+    use crate::queue::Repeat;
+
+    #[test]
+    fn ids_are_named_per_kind_and_wire_enums_list_their_wire_names() {
+        assert_eq!(<Id<Track> as ToSchema>::name(), "TrackId");
+        let json = serde_json::to_value(<Repeat as PartialSchema>::schema()).unwrap_or_default();
+        assert_eq!(json["enum"], serde_json::json!(["off", "all", "one"]));
+    }
+}

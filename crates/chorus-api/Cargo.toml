@@ -7,16 +7,18 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-chorus-domain.workspace = true
+chorus-domain = { workspace = true, features = ["openapi"] }
 chorus-store.workspace = true
 chorus-auth.workspace = true
-chorus-services = { workspace = true, features = ["http"] }
+chorus-services = { workspace = true, features = ["http", "openapi"] }
 axum = { workspace = true, features = ["ws"] }
 tokio.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
 hex.workspace = true
+utoipa.workspace = true
+utoipa-axum.workspace = true
 
 [dev-dependencies]
 tempfile = "3"

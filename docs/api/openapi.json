@@ -1,0 +1,2548 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "chorus",
+    "description": "The native API of chorusd (self-hosted music). OpenSubsonic is served separately under `/rest`.",
+    "license": {
+      "name": "AGPL-3.0-or-later",
+      "identifier": "AGPL-3.0-or-later"
+    },
+    "version": "0.0.1"
+  },
+  "paths": {
+    "/api/events": {
+      "get": {
+        "tags": [
+          "sync"
+        ],
+        "summary": "The event socket: sync pushes and Chorus Connect, both directions JSON text frames.",
+        "description": "Server → client messages are `Push`; client → server are `ClientMsg` (Connect needs the\n`playlists` scope). The socket closes with code 4401 when the credential stops being valid.\nSee `docs/design/SYNC.md` and `docs/design/CONNECT.md`.",
+        "operationId": "events",
+        "responses": {
+          "101": {
+            "description": "WebSocket upgrade; then `Push` / `ClientMsg` text frames"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/library/albums": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "List albums (releases).",
+        "operationId": "albums",
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Default 50, capped at 500.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "description": "Albums only (default `newest`). An unknown value is a 400 from the extractor.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "How `/api/library/albums` is ordered.",
+              "enum": [
+                "newest",
+                "name",
+                "artist",
+                "random"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_AlbumDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "unknown `order`"
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/library/albums/{id}": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "One album and its tracks.",
+        "operationId": "album",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ReleaseId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlbumPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/library/artists": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "List artists, by name.",
+        "operationId": "artists",
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Default 50, capped at 500.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "description": "Albums only (default `newest`). An unknown value is a 400 from the extractor.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "How `/api/library/albums` is ordered.",
+              "enum": [
+                "newest",
+                "name",
+                "artist",
+                "random"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ArtistDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/library/artists/{id}": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "One artist and their albums.",
+        "operationId": "artist",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ArtistId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtistPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/library/tracks/{id}": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "One track.",
+        "operationId": "track",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TrackId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/me": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Who am I. Any first-party principal has `library`; scrobbler-only devices get 403 here.",
+        "operationId": "me",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/queue": {
+      "get": {
+        "tags": [
+          "connect"
+        ],
+        "summary": "The user's play queue (shared by all their devices).",
+        "operationId": "get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueueDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "connect"
+        ],
+        "summary": "`POST /api/queue` with `{\"expect\": 3, \"op\": {\"op\": \"append\", \"tracks\": [12, 13]}}`.\n200 + the new queue; 409 + the current queue when stale; 422 when the op doesn't fit.",
+        "operationId": "edit",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Edit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueueDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueueConflict"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueueRejected"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/search": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "Search artists, albums and tracks at once.",
+        "operationId": "search",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Words to match (prefixes of names and titles).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Per kind; default 20, capped at 200.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/sync": {
+      "get": {
+        "tags": [
+          "sync"
+        ],
+        "summary": "What changed since a cursor (see the module docs and `docs/design/SYNC.md`).",
+        "operationId": "changes",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "description": "The last seq the client applied; 0 (or absent) for a client that has nothing yet.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Default 500, capped at 5000.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncPage"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "End the browser session (idempotent).",
+        "operationId": "logout",
+        "responses": {
+          "204": {}
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
+    "/auth/oidc/callback": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Where the identity provider sends the browser back; sets the session cookie.",
+        "operationId": "oidc_callback",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "error_description",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "logged in: session cookie set, redirect to `/`"
+          },
+          "400": {
+            "description": "missing code or state"
+          },
+          "401": {
+            "description": "the IdP refused"
+          },
+          "403": {
+            "description": "this identity may not use chorus"
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
+    "/auth/oidc/login": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Start a browser login at the identity provider.",
+        "operationId": "oidc_login",
+        "responses": {
+          "303": {
+            "description": "to the identity provider"
+          },
+          "404": {
+            "description": "no IdP configured"
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
+    "/cover/{id}": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "`GET /cover/{album}?s&exp&sig`.",
+        "operationId": "cover",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ReleaseId"
+            }
+          },
+          {
+            "name": "s",
+            "in": "query",
+            "description": "Signer (`d<device>` or `u<user>`).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "exp",
+            "in": "query",
+            "description": "Expiry, Unix ms.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "sig",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "Transcode to this format (`opus` default when transcoding, `mp3` on request).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "max_kbps",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Start this many seconds in (transcodes only).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the cover image",
+            "content": {
+              "image/*": {}
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
+    "/stream/{id}": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "`GET /stream/{track}?s&exp&sig[&format&max_kbps&offset]`: no headers needed.",
+        "operationId": "stream",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TrackId"
+            }
+          },
+          {
+            "name": "s",
+            "in": "query",
+            "description": "Signer (`d<device>` or `u<user>`).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "exp",
+            "in": "query",
+            "description": "Expiry, Unix ms.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "sig",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "Transcode to this format (`opus` default when transcoding, `mp3` on request).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "max_kbps",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Start this many seconds in (transcodes only).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the audio (original or transcoded); `Range` supported",
+            "content": {
+              "audio/*": {}
+            }
+          },
+          "206": {
+            "description": "a byte range"
+          },
+          "401": {
+            "description": "bad, expired or revoked signature",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AlbumDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "artist",
+          "track_count",
+          "duration_ms"
+        ],
+        "properties": {
+          "artist": {
+            "type": "string",
+            "description": "The credit as it reads (\"Metric feat. Brie Larson\")."
+          },
+          "artist_id": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ArtistId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cover_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Signed; `None` when the caller lacks the `stream` scope."
+          },
+          "duration_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "id": {
+            "$ref": "#/components/schemas/ReleaseId"
+          },
+          "name": {
+            "type": "string"
+          },
+          "track_count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "AlbumPage": {
+        "type": "object",
+        "required": [
+          "album",
+          "tracks"
+        ],
+        "properties": {
+          "album": {
+            "$ref": "#/components/schemas/AlbumDto"
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackDto"
+            }
+          }
+        }
+      },
+      "ArtistDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "album_count"
+        ],
+        "properties": {
+          "album_count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "id": {
+            "$ref": "#/components/schemas/ArtistId"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "ArtistId": {
+        "type": "integer",
+        "format": "int64",
+        "description": "A Artist id (chorus's own; not interchangeable with other kinds)."
+      },
+      "ArtistPage": {
+        "type": "object",
+        "required": [
+          "artist",
+          "albums"
+        ],
+        "properties": {
+          "albums": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlbumDto"
+            }
+          },
+          "artist": {
+            "$ref": "#/components/schemas/ArtistDto"
+          }
+        }
+      },
+      "Change": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "op",
+              "entity"
+            ],
+            "properties": {
+              "entity": {
+                "type": "string",
+                "enum": [
+                  "artist"
+                ]
+              },
+              "id": {
+                "$ref": "#/components/schemas/ArtistId"
+              },
+              "op": {
+                "$ref": "#/components/schemas/Op"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "op",
+              "entity"
+            ],
+            "properties": {
+              "entity": {
+                "type": "string",
+                "enum": [
+                  "release"
+                ]
+              },
+              "id": {
+                "$ref": "#/components/schemas/ReleaseId"
+              },
+              "op": {
+                "$ref": "#/components/schemas/Op"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "op",
+              "entity"
+            ],
+            "properties": {
+              "entity": {
+                "type": "string",
+                "enum": [
+                  "recording"
+                ]
+              },
+              "id": {
+                "$ref": "#/components/schemas/RecordingId"
+              },
+              "op": {
+                "$ref": "#/components/schemas/Op"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A recording's assets changed (a file appeared, a stream was added): its tier may differ.",
+            "required": [
+              "recording",
+              "entity"
+            ],
+            "properties": {
+              "entity": {
+                "type": "string",
+                "enum": [
+                  "assets"
+                ]
+              },
+              "recording": {
+                "$ref": "#/components/schemas/RecordingId"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "user",
+              "id",
+              "op",
+              "entity"
+            ],
+            "properties": {
+              "entity": {
+                "type": "string",
+                "enum": [
+                  "playlist"
+                ]
+              },
+              "id": {
+                "$ref": "#/components/schemas/PlaylistId"
+              },
+              "op": {
+                "$ref": "#/components/schemas/Op"
+              },
+              "user": {
+                "$ref": "#/components/schemas/UserId"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "user",
+              "recording",
+              "op",
+              "entity"
+            ],
+            "properties": {
+              "entity": {
+                "type": "string",
+                "enum": [
+                  "like"
+                ]
+              },
+              "op": {
+                "$ref": "#/components/schemas/Op"
+              },
+              "recording": {
+                "$ref": "#/components/schemas/RecordingId"
+              },
+              "user": {
+                "$ref": "#/components/schemas/UserId"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "user",
+              "id",
+              "op",
+              "entity"
+            ],
+            "properties": {
+              "entity": {
+                "type": "string",
+                "enum": [
+                  "listen"
+                ]
+              },
+              "id": {
+                "$ref": "#/components/schemas/ListenId"
+              },
+              "op": {
+                "$ref": "#/components/schemas/Op"
+              },
+              "user": {
+                "$ref": "#/components/schemas/UserId"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The user's play queue (server-side, versioned; Chorus Connect).",
+            "required": [
+              "user",
+              "version",
+              "entity"
+            ],
+            "properties": {
+              "entity": {
+                "type": "string",
+                "enum": [
+                  "queue"
+                ]
+              },
+              "user": {
+                "$ref": "#/components/schemas/UserId"
+              },
+              "version": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "user",
+              "id",
+              "op",
+              "entity"
+            ],
+            "properties": {
+              "entity": {
+                "type": "string",
+                "enum": [
+                  "device"
+                ]
+              },
+              "id": {
+                "$ref": "#/components/schemas/DeviceId"
+              },
+              "op": {
+                "$ref": "#/components/schemas/Op"
+              },
+              "user": {
+                "$ref": "#/components/schemas/UserId"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "user",
+              "id",
+              "op",
+              "entity"
+            ],
+            "properties": {
+              "entity": {
+                "type": "string",
+                "enum": [
+                  "request"
+                ]
+              },
+              "id": {
+                "$ref": "#/components/schemas/RequestId"
+              },
+              "op": {
+                "$ref": "#/components/schemas/Op"
+              },
+              "user": {
+                "$ref": "#/components/schemas/UserId"
+              }
+            }
+          }
+        ],
+        "description": "One entry of the change log. Deserialisable because the store reads its own log back\n(`GET /api/sync`); an unreadable row is reported as corruption, never skipped."
+      },
+      "ChangeDto": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Change"
+          },
+          {
+            "type": "object",
+            "required": [
+              "seq",
+              "at"
+            ],
+            "properties": {
+              "at": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Commit time, Unix ms."
+              },
+              "seq": {
+                "type": "integer",
+                "format": "int64"
+              }
+            }
+          }
+        ],
+        "description": "One change, flattened: `{\"seq\":41,\"at\":…,\"entity\":\"release\",\"id\":12,\"op\":\"upsert\"}`."
+      },
+      "ClientMsg": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Show this connection in the device picker.",
+            "required": [
+              "name",
+              "can_play",
+              "type"
+            ],
+            "properties": {
+              "can_play": {
+                "type": "boolean"
+              },
+              "name": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "announce"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The sender's playback state. From the active endpoint it is the player's state; from\nanother endpoint `playing: true` means the user pressed play there: it takes over.",
+            "required": [
+              "playing",
+              "position_ms",
+              "type"
+            ],
+            "properties": {
+              "entry": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/EntryId"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "playing": {
+                "type": "boolean"
+              },
+              "position_ms": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "state"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Remote control. `target: None` means the active endpoint.",
+            "required": [
+              "command",
+              "type"
+            ],
+            "properties": {
+              "command": {
+                "$ref": "#/components/schemas/Remote"
+              },
+              "target": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/EndpointId"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "command"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Move playback to `to` (the device picker).",
+            "required": [
+              "to",
+              "play",
+              "type"
+            ],
+            "properties": {
+              "play": {
+                "type": "boolean"
+              },
+              "to": {
+                "$ref": "#/components/schemas/EndpointId"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "transfer"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Client → server."
+      },
+      "Codec": {
+        "type": "string",
+        "enum": [
+          "flac",
+          "alac",
+          "wav",
+          "aiff",
+          "wavpack",
+          "ape",
+          "mp3",
+          "aac",
+          "opus",
+          "vorbis",
+          "other"
+        ]
+      },
+      "Command": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/Handoff"
+          },
+          {
+            "$ref": "#/components/schemas/Remote"
+          }
+        ],
+        "description": "What an endpoint is told to do: relayed remote control, or a handoff. `Start` and `Stop`\nexist only in [`Handoff`]: they come from a transfer, which only the server performs, so a\nclient can't forge them (the type it may send, [`Remote`], has no such variants).\n\nUntagged over two `kind`-tagged enums, so the wire is flat (`{\"kind\":\"pause\"}`,\n`{\"kind\":\"stop\"}`). A tagged `Remote(Remote)` variant would write `kind` twice\n(`{\"kind\":\"remote\",\"kind\":\"pause\"}`), and an untagged *variant* inside a tagged enum is\nmis-described by the OpenAPI derive."
+      },
+      "ConnectOut": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Sent first on every connection: who you are.",
+            "required": [
+              "endpoint",
+              "type"
+            ],
+            "properties": {
+              "endpoint": {
+                "$ref": "#/components/schemas/EndpointId"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "welcome"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "endpoints",
+              "type"
+            ],
+            "properties": {
+              "endpoints": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/EndpointView"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "devices"
+                ]
+              }
+            }
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PlayerView"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "player"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "type": "object",
+            "required": [
+              "from",
+              "command",
+              "type"
+            ],
+            "properties": {
+              "command": {
+                "$ref": "#/components/schemas/Command"
+              },
+              "from": {
+                "$ref": "#/components/schemas/EndpointId"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "command"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Server → client."
+      },
+      "DeviceId": {
+        "type": "integer",
+        "format": "int64",
+        "description": "A Device id (chorus's own; not interchangeable with other kinds)."
+      },
+      "Edit": {
+        "type": "object",
+        "required": [
+          "expect",
+          "op"
+        ],
+        "properties": {
+          "expect": {
+            "$ref": "#/components/schemas/QueueVersion",
+            "description": "The version the client last saw."
+          },
+          "op": {
+            "$ref": "#/components/schemas/QueueOp"
+          }
+        }
+      },
+      "EndpointId": {
+        "type": "integer",
+        "format": "int64",
+        "description": "A connection's id, unique for the server's lifetime.",
+        "minimum": 0
+      },
+      "EndpointView": {
+        "type": "object",
+        "description": "One endpoint as the picker shows it.",
+        "required": [
+          "id",
+          "name",
+          "can_play"
+        ],
+        "properties": {
+          "can_play": {
+            "type": "boolean"
+          },
+          "device": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DeviceId",
+                "description": "The registered device behind it (`None` for a browser session)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/EndpointId"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "Entry": {
+        "type": "object",
+        "required": [
+          "id",
+          "track"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/EntryId"
+          },
+          "track": {
+            "$ref": "#/components/schemas/TrackId"
+          }
+        }
+      },
+      "EntryId": {
+        "type": "integer",
+        "format": "int64",
+        "description": "A queue entry's own id (see the module docs).",
+        "minimum": 0
+      },
+      "ErrorBody": {
+        "type": "object",
+        "description": "Every error body: what went wrong and, where it can, how to fix it.",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "Handoff": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Become the player: load the queue's current entry at `position_ms`, then play or stay paused.",
+            "required": [
+              "position_ms",
+              "play",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "start"
+                ]
+              },
+              "play": {
+                "type": "boolean"
+              },
+              "position_ms": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Another endpoint took over: stop, and become a remote.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "stop"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The server moving playback between endpoints (see [`Command`])."
+      },
+      "ListenId": {
+        "type": "integer",
+        "format": "int64",
+        "description": "A Listen id (chorus's own; not interchangeable with other kinds)."
+      },
+      "Me": {
+        "type": "object",
+        "required": [
+          "user",
+          "admin",
+          "via"
+        ],
+        "properties": {
+          "admin": {
+            "type": "boolean"
+          },
+          "device": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The device's name, for a device key."
+          },
+          "user": {
+            "type": "string"
+          },
+          "via": {
+            "$ref": "#/components/schemas/Via"
+          }
+        }
+      },
+      "Op": {
+        "type": "string",
+        "description": "What happened to an entity.",
+        "enum": [
+          "upsert",
+          "delete"
+        ]
+      },
+      "Page_AlbumDto": {
+        "type": "object",
+        "required": [
+          "items",
+          "offset",
+          "limit"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name",
+                "artist",
+                "track_count",
+                "duration_ms"
+              ],
+              "properties": {
+                "artist": {
+                  "type": "string",
+                  "description": "The credit as it reads (\"Metric feat. Brie Larson\")."
+                },
+                "artist_id": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ArtistId"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "cover_url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Signed; `None` when the caller lacks the `stream` scope."
+                },
+                "duration_ms": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "id": {
+                  "$ref": "#/components/schemas/ReleaseId"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "track_count": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "year": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int32"
+                }
+              }
+            }
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "Page_ArtistDto": {
+        "type": "object",
+        "required": [
+          "items",
+          "offset",
+          "limit"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name",
+                "album_count"
+              ],
+              "properties": {
+                "album_count": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "id": {
+                  "$ref": "#/components/schemas/ArtistId"
+                },
+                "name": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "PlayerView": {
+        "type": "object",
+        "description": "The player as everyone sees it.",
+        "required": [
+          "playing",
+          "position_ms"
+        ],
+        "properties": {
+          "active": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EndpointId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnixMs"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "entry": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EntryId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "playing": {
+            "type": "boolean"
+          },
+          "position_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Position when the state was reported, at `at`. Extrapolate while playing.",
+            "minimum": 0
+          }
+        }
+      },
+      "PlaylistId": {
+        "type": "integer",
+        "format": "int64",
+        "description": "A Playlist id (chorus's own; not interchangeable with other kinds)."
+      },
+      "Push": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/SyncPush"
+          },
+          {
+            "$ref": "#/components/schemas/ConnectOut",
+            "description": "`welcome`, `devices`, `player`, `command`."
+          }
+        ],
+        "description": "Server → client WebSocket messages (client → server is `ClientMsg`): sync's own, or Chorus\nConnect's. Untagged over two `type`-tagged enums, so every message is one flat object with a\n`type` (an untagged *variant* would be mis-described by the OpenAPI derive)."
+      },
+      "QueueConflict": {
+        "type": "object",
+        "description": "409: the edit was made against an old version. Nothing changed; re-apply on top of `queue`.",
+        "required": [
+          "error",
+          "queue"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "queue": {
+            "$ref": "#/components/schemas/QueueDto"
+          }
+        }
+      },
+      "QueueDto": {
+        "type": "object",
+        "required": [
+          "version",
+          "entries",
+          "repeat",
+          "position_ms"
+        ],
+        "properties": {
+          "current": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EntryId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Entry"
+            }
+          },
+          "position_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Where the last player was in the current entry (saved on pause, handoff, disconnect).",
+            "minimum": 0
+          },
+          "repeat": {
+            "$ref": "#/components/schemas/Repeat"
+          },
+          "version": {
+            "$ref": "#/components/schemas/QueueVersion"
+          }
+        }
+      },
+      "QueueOp": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Play these tracks, starting at index `start` (an album from its third track).",
+            "required": [
+              "tracks",
+              "start",
+              "op"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "replace"
+                ]
+              },
+              "start": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "tracks": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TrackId"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Add to the end.",
+            "required": [
+              "tracks",
+              "op"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "append"
+                ]
+              },
+              "tracks": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TrackId"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Insert right after the current entry (at the front when nothing is current).",
+            "required": [
+              "tracks",
+              "op"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "play_next"
+                ]
+              },
+              "tracks": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TrackId"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Remove entries. If the current one goes, the next surviving entry becomes current.",
+            "required": [
+              "entries",
+              "op"
+            ],
+            "properties": {
+              "entries": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/EntryId"
+                }
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "remove"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Move an entry before another one (`before: None` = to the end).",
+            "required": [
+              "entry",
+              "op"
+            ],
+            "properties": {
+              "before": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/EntryId"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "entry": {
+                "$ref": "#/components/schemas/EntryId"
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "move"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Make an entry current (the player advancing, or the user tapping a row).",
+            "required": [
+              "entry",
+              "op"
+            ],
+            "properties": {
+              "entry": {
+                "$ref": "#/components/schemas/EntryId"
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "jump"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Empty the queue.",
+            "required": [
+              "op"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "clear"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "repeat",
+              "op"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "set_repeat"
+                ]
+              },
+              "repeat": {
+                "$ref": "#/components/schemas/Repeat"
+              }
+            }
+          }
+        ],
+        "description": "An edit (see [`Queue::apply`])."
+      },
+      "QueueRejected": {
+        "type": "object",
+        "description": "422: the op doesn't fit the queue (an unknown entry, `start` out of range, too long), or\nnames tracks that don't exist (`tracks` lists them).",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackId"
+            }
+          }
+        }
+      },
+      "QueueVersion": {
+        "type": "integer",
+        "format": "int64",
+        "description": "The queue's edit counter.",
+        "minimum": 0
+      },
+      "RecordingId": {
+        "type": "integer",
+        "format": "int64",
+        "description": "A Recording id (chorus's own; not interchangeable with other kinds)."
+      },
+      "ReleaseId": {
+        "type": "integer",
+        "format": "int64",
+        "description": "A Release id (chorus's own; not interchangeable with other kinds)."
+      },
+      "Remote": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "play"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "pause"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "position_ms",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "seek"
+                ]
+              },
+              "position_ms": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "next"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "previous"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "0–100.",
+            "required": [
+              "percent",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "volume"
+                ]
+              },
+              "percent": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          }
+        ],
+        "description": "Remote control a client may send to another endpoint."
+      },
+      "Repeat": {
+        "type": "string",
+        "enum": [
+          "off",
+          "all",
+          "one"
+        ]
+      },
+      "RequestId": {
+        "type": "integer",
+        "format": "int64",
+        "description": "A Request id (chorus's own; not interchangeable with other kinds)."
+      },
+      "SearchResult": {
+        "type": "object",
+        "required": [
+          "artists",
+          "albums",
+          "tracks"
+        ],
+        "properties": {
+          "albums": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlbumDto"
+            }
+          },
+          "artists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtistDto"
+            }
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackDto"
+            }
+          }
+        }
+      },
+      "SyncPage": {
+        "type": "object",
+        "required": [
+          "reset",
+          "changes",
+          "cursor",
+          "latest",
+          "more"
+        ],
+        "properties": {
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangeDto"
+            }
+          },
+          "cursor": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Ask from here next time (also when `changes` is empty: invisible changes are skipped)."
+          },
+          "latest": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The newest seq the server has issued."
+          },
+          "more": {
+            "type": "boolean",
+            "description": "More changes are waiting: ask again right away."
+          },
+          "reset": {
+            "type": "boolean",
+            "description": "The cursor can't be continued: re-snapshot, then sync from `cursor`."
+          }
+        }
+      },
+      "SyncPush": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Sent once on connect: the newest seq (a client further behind should pull now).",
+            "required": [
+              "latest",
+              "type"
+            ],
+            "properties": {
+              "latest": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "hello"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Something visible to this user was committed.",
+            "required": [
+              "latest",
+              "type"
+            ],
+            "properties": {
+              "latest": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "changed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A client message was refused (malformed, or a Connect rule said no).",
+            "required": [
+              "message",
+              "type"
+            ],
+            "properties": {
+              "message": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "error"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Sync's messages on the event socket."
+      },
+      "TrackDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "artist",
+          "album",
+          "album_id",
+          "codec"
+        ],
+        "properties": {
+          "album": {
+            "type": "string"
+          },
+          "album_id": {
+            "$ref": "#/components/schemas/ReleaseId"
+          },
+          "artist": {
+            "type": "string"
+          },
+          "artist_id": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ArtistId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bitrate_kbps": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "codec": {
+            "$ref": "#/components/schemas/Codec",
+            "description": "Codec of the file that plays by default."
+          },
+          "disc": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "id": {
+            "$ref": "#/components/schemas/TrackId"
+          },
+          "number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "stream_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Signed; append `&format=opus&max_kbps=96` to ask for a transcode. `None` without `stream`."
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "TrackId": {
+        "type": "integer",
+        "format": "int64",
+        "description": "A Track id (chorus's own; not interchangeable with other kinds)."
+      },
+      "UnixMs": {
+        "type": "integer",
+        "format": "int64",
+        "description": "A wall-clock instant: milliseconds since the Unix epoch, UTC."
+      },
+      "UserId": {
+        "type": "integer",
+        "format": "int64",
+        "description": "A User id (chorus's own; not interchangeable with other kinds)."
+      },
+      "Via": {
+        "type": "string",
+        "description": "How the caller authenticated.",
+        "enum": [
+          "session",
+          "device",
+          "proxy"
+        ]
+      }
+    },
+    "securitySchemes": {
+      "device_key": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "chk_…",
+        "description": "A device API key (`chorusd device add`). Its scopes limit what it may call."
+      },
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-chorus_session",
+        "description": "The browser session from `/auth/oidc/login`."
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "auth",
+      "description": "Who is calling; browser login"
+    },
+    {
+      "name": "library",
+      "description": "Browse and search (read-only)"
+    },
+    {
+      "name": "media",
+      "description": "Signed stream and cover URLs (no headers needed)"
+    },
+    {
+      "name": "connect",
+      "description": "The shared play queue (Chorus Connect)"
+    },
+    {
+      "name": "sync",
+      "description": "Change cursors and the event socket"
+    }
+  ]
+}

@@ -106,6 +106,8 @@ The sync messages `hello` and `changed` share the socket (SYNC.md).
 - **Commands** are forwarded to the target (default: the active player). The player executes them and reports its new
   state. The server relays only; the player stays the authority on transport. A track change is a queue `jump` edit,
   sent by the player over REST.
+- **Wire shape of `command`:** one flat object with one `kind`. `Command` is an untagged union of `Handoff` (`start`, `stop`) and the
+  relayed `Remote`; an earlier tagged variant wrote `kind` twice (see [OPENAPI.md](OPENAPI.md), bug 1).
 - **`start`/`stop` can't be forged:** clients may only send the `Remote` type, which has no such variants (a serde
   test proves a forged `start` is refused).
 - **The player disconnecting** sets `active: null`, `playing: false` and saves the position. Leaving always runs,
@@ -124,4 +126,4 @@ The sync messages `hello` and `changed` share the socket (SYNC.md).
   order.
 - Volume is relayed but not part of `PlayerView`.
 
-_Updated in [session-001](../memory/sessions/session-001-2026-12-08.md) — 2026-12-08._
+_Updated in [session-001](../memory/sessions/session-001-2026-12-08.md) and [session-002](../memory/sessions/session-002-2026-12-08.md) — 2026-12-08._

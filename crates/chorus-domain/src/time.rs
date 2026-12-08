@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 /// A wall-clock instant: milliseconds since the Unix epoch, UTC.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct UnixMs(pub i64);
 
 /// A length of time (track length, an interval).

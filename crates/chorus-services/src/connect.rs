@@ -23,7 +23,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 
 use chorus_domain::entity::{Device, User};
-use chorus_domain::id::Id;
+use chorus_domain::id::{DeviceId, Id};
 use chorus_domain::queue::EntryId;
 use chorus_domain::time::UnixMs;
 use serde::{Deserialize, Serialize};
@@ -37,11 +37,13 @@ const OUTBOX: usize = 64;
 /// A connection's id, unique for the server's lifetime.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct EndpointId(u64);
 
 /// Remote control a client may send to another endpoint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum Remote {
     Play,
     Pause,
@@ -56,18 +58,29 @@ pub enum Remote {
     },
 }
 
-/// What an endpoint is told to do. `Start` and `Stop` exist only here: they come from a
-/// transfer, which only the server performs, so a client can't forge them (the type it may
-/// send, [`Remote`], has no such variants).
+/// What an endpoint is told to do: relayed remote control, or a handoff. `Start` and `Stop`
+/// exist only in [`Handoff`]: they come from a transfer, which only the server performs, so a
+/// client can't forge them (the type it may send, [`Remote`], has no such variants).
+///
+/// Untagged over two `kind`-tagged enums, so the wire is flat (`{"kind":"pause"}`,
+/// `{"kind":"stop"}`). A tagged `Remote(Remote)` variant would write `kind` twice
+/// (`{"kind":"remote","kind":"pause"}`), and an untagged *variant* inside a tagged enum is
+/// mis-described by the OpenAPI derive.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub enum Command {
+    Handoff(Handoff),
+    Remote(Remote),
+}
+
+/// The server moving playback between endpoints (see [`Command`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-pub enum Command {
-    Remote(Remote),
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub enum Handoff {
     /// Become the player: load the queue's current entry at `position_ms`, then play or stay paused.
-    Start {
-        position_ms: u64,
-        play: bool,
-    },
+    Start { position_ms: u64, play: bool },
     /// Another endpoint took over: stop, and become a remote.
     Stop,
 }
@@ -75,6 +88,7 @@ pub enum Command {
 /// Client → server.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum ClientMsg {
     /// Show this connection in the device picker.
     Announce { name: String, can_play: bool },
@@ -89,16 +103,18 @@ pub enum ClientMsg {
 
 /// One endpoint as the picker shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct EndpointView {
     pub id: EndpointId,
     pub name: String,
     /// The registered device behind it (`None` for a browser session).
-    pub device: Option<Id<Device>>,
+    pub device: Option<DeviceId>,
     pub can_play: bool,
 }
 
 /// The player as everyone sees it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct PlayerView {
     pub active: Option<EndpointId>,
     pub playing: bool,
@@ -111,6 +127,7 @@ pub struct PlayerView {
 /// Server → client.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum ConnectOut {
     /// Sent first on every connection: who you are.
     Welcome {
@@ -283,7 +300,7 @@ impl Hub {
                         return Err(ConnectError::NotAPlayer);
                     }
                     if let Some(old) = room.player.active {
-                        room.send(old, ConnectOut::Command { from, command: Command::Stop });
+                        room.send(old, ConnectOut::Command { from, command: Command::Handoff(Handoff::Stop) });
                     }
                 }
                 let paused_now = room.player.playing && !playing;
@@ -303,9 +320,12 @@ impl Hub {
                 }
                 let position_ms = room.position_at(now);
                 if let Some(old) = room.player.active.filter(|&old| old != to) {
-                    room.send(old, ConnectOut::Command { from, command: Command::Stop });
+                    room.send(old, ConnectOut::Command { from, command: Command::Handoff(Handoff::Stop) });
                 }
-                room.send(to, ConnectOut::Command { from, command: Command::Start { position_ms, play } });
+                room.send(
+                    to,
+                    ConnectOut::Command { from, command: Command::Handoff(Handoff::Start { position_ms, play }) },
+                );
                 room.player = PlayerView { active: Some(to), playing: play, position_ms, at: Some(now), ..room.player };
                 room.broadcast(&ConnectOut::Player(room.player));
                 Ok(Some(SavePosition(position_ms)))
@@ -412,9 +432,9 @@ mod tests {
         let save = hub.handle(U, phone, ClientMsg::Transfer { to: tui, play: true }, UnixMs(3_000)).unwrap();
         assert_eq!(save, Some(SavePosition(13_000)));
         let p = drain(&mut prx);
-        assert_eq!(commands(&p), [Command::Stop]);
+        assert_eq!(commands(&p), [Command::Handoff(Handoff::Stop)]);
         let t = drain(&mut trx);
-        assert_eq!(commands(&t), [Command::Start { position_ms: 13_000, play: true }]);
+        assert_eq!(commands(&t), [Command::Handoff(Handoff::Start { position_ms: 13_000, play: true })]);
         assert_eq!(last_player(&t).active, Some(tui));
     }
 
@@ -430,7 +450,7 @@ mod tests {
         // Pressing play on the TUI is "play here".
         hub.handle(U, tui, ClientMsg::State { playing: true, position_ms: 0, entry: None }, UnixMs(2)).unwrap();
         let p = drain(&mut prx);
-        assert_eq!(commands(&p), [Command::Stop]);
+        assert_eq!(commands(&p), [Command::Handoff(Handoff::Stop)]);
         assert_eq!(last_player(&p).active, Some(tui));
         // A browser that never announced can't play, so it can't be a transfer target.
         let (web, _) = hub.join(U, None);
@@ -463,5 +483,17 @@ mod tests {
             serde_json::from_str::<ClientMsg>(ok).unwrap(),
             ClientMsg::Command { target: Some(EndpointId(3)), command: Remote::Seek { position_ms: 9000 } }
         );
+    }
+
+    /// The exact bytes: `kind` once. A tagged `Remote` variant wrote it twice
+    /// (`{"kind":"remote","kind":"pause"}`), which lenient parsers hide and strict ones reject.
+    /// Start carries its fields beside the tag.
+    #[test]
+    fn relayed_commands_carry_one_kind() {
+        let c = Command::Remote(Remote::Seek { position_ms: 5 });
+        assert_eq!(serde_json::to_string(&c).unwrap(), r#"{"kind":"seek","position_ms":5}"#);
+        assert_eq!(serde_json::to_string(&Command::Handoff(Handoff::Stop)).unwrap(), r#"{"kind":"stop"}"#);
+        let start = Command::Handoff(Handoff::Start { position_ms: 7, play: false });
+        assert_eq!(serde_json::to_string(&start).unwrap(), r#"{"kind":"start","position_ms":7,"play":false}"#);
     }
 }

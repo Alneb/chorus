@@ -21,12 +21,14 @@ if [[ "$only" == all || "$only" == rust ]]; then
   stage "clippy, all targets, pedantic, warnings are errors"
   cargo clippy --workspace --all-targets -- -D warnings
   stage "tests (unit + property tests)"
-  cargo test --workspace
+  cargo test --workspace   # includes chorus-api's openapi test: docs/api/openapi.json must match the code
   stage "sqlx offline data matches the queries and migrations (.sqlx/)"
   bash "$here/sqlx-prepare.sh" --check
 fi
 
 if [[ "$only" == all || "$only" == web ]] && [[ -f web/package.json ]]; then
+  stage "web: the generated API client matches docs/api/openapi.json"
+  (cd web && npm run --silent gen:api -- --check)
   stage "web: svelte-check (fail on warnings), eslint strict-type-checked"
   (cd web && npm run --silent check && npm run --silent lint)
 fi

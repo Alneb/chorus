@@ -59,7 +59,7 @@ The SQL itself took 15 ms in the sqlite3 shell; the cost was lazy connection set
 - **Live:** on the real library, a signed stream with no credentials returned the full 4.25 MB file; `format=opus&max_kbps=64` gave `audio/ogg`; the signed cover returned `image/png`.
 
 ## Next
-- OpenAPI (utoipa) for these DTOs, then generated TypeScript (branded ids) and Kotlin clients.
+- ~~OpenAPI (utoipa) for these DTOs, then generated TypeScript (branded ids) and Kotlin clients~~: done (TypeScript), see [OPENAPI.md](OPENAPI.md); Kotlin is an open question there.
 - ~~`GET /api/sync?since=` and a WebSocket for live pushes~~: done, see [SYNC.md](SYNC.md). Next: Chorus Connect.
 
-_Updated in [session-001](../memory/sessions/session-001-2026-12-08.md) — 2026-12-08._
+_Updated in [session-001](../memory/sessions/session-001-2026-12-08.md) and [session-002](../memory/sessions/session-002-2026-12-08.md) — 2026-12-08._

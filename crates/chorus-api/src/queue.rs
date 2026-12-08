@@ -14,15 +14,17 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
+use chorus_domain::id::TrackId;
 use chorus_domain::queue::{Entry, EntryId, Queue, QueueOp, QueueVersion, Repeat};
 use chorus_domain::scope::PlaylistsScope;
 use chorus_store::{QueueRefusal, StoredQueue};
 use serde::{Deserialize, Serialize};
 use tracing::warn;
+use utoipa::ToSchema;
 
-use crate::{ApiError, ApiState, Authed};
+use crate::{ApiError, ApiState, Authed, ErrorBody};
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ToSchema)]
 pub struct QueueDto {
     pub version: QueueVersion,
     pub entries: Vec<Entry>,
@@ -50,11 +52,27 @@ impl From<StoredQueue> for QueueDto {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ToSchema)]
 pub struct Edit {
     /// The version the client last saw.
     pub expect: QueueVersion,
     pub op: QueueOp,
+}
+
+/// 409: the edit was made against an old version. Nothing changed; re-apply on top of `queue`.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct QueueConflict {
+    pub error: &'static str,
+    pub queue: QueueDto,
+}
+
+/// 422: the op doesn't fit the queue (an unknown entry, `start` out of range, too long), or
+/// names tracks that don't exist (`tracks` lists them).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct QueueRejected {
+    pub error: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tracks: Vec<TrackId>,
 }
 
 fn internal(e: &chorus_store::StoreError) -> ApiError {
@@ -62,7 +80,10 @@ fn internal(e: &chorus_store::StoreError) -> ApiError {
     ApiError::Internal
 }
 
-/// `GET /api/queue`
+/// The user's play queue (shared by all their devices).
+#[utoipa::path(get, path = "/api/queue", tag = "connect",
+    security(("device_key" = ["playlists"]), ("session" = [])),
+    responses((status = 200, body = QueueDto), (status = 403, body = ErrorBody)))]
 pub async fn get(auth: Authed<PlaylistsScope>, State(state): State<Arc<ApiState>>) -> Result<Json<QueueDto>, ApiError> {
     let stored = state.store.queue(auth.principal.user().id).await.map_err(|e| internal(&e))?;
     Ok(Json(stored.into()))
@@ -70,6 +91,9 @@ pub async fn get(auth: Authed<PlaylistsScope>, State(state): State<Arc<ApiState>
 
 /// `POST /api/queue` with `{"expect": 3, "op": {"op": "append", "tracks": [12, 13]}}`.
 /// 200 + the new queue; 409 + the current queue when stale; 422 when the op doesn't fit.
+#[utoipa::path(post, path = "/api/queue", tag = "connect", request_body = Edit,
+    security(("device_key" = ["playlists"]), ("session" = [])),
+    responses((status = 200, body = QueueDto), (status = 409, body = QueueConflict), (status = 422, body = QueueRejected)))]
 pub async fn edit(
     auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
@@ -86,17 +110,18 @@ pub async fn edit(
         // Nothing was written; dropping `tx` rolls back the (empty) transaction.
         Err(QueueRefusal::Stale(current)) => {
             let position_ms = state.store.queue(user).await.map_err(|e| internal(&e))?.position_ms;
-            let body = serde_json::json!({
-                "error": "the queue changed since your version; re-apply on top of this one",
-                "queue": QueueDto::new(&current, position_ms),
-            });
+            let body = QueueConflict {
+                error: "the queue changed since your version; re-apply on top of this one",
+                queue: QueueDto::new(&current, position_ms),
+            };
             (StatusCode::CONFLICT, Json(body)).into_response()
         }
         Err(QueueRefusal::Invalid(e)) => {
-            (StatusCode::UNPROCESSABLE_ENTITY, Json(serde_json::json!({ "error": e.to_string() }))).into_response()
+            let body = QueueRejected { error: e.to_string(), tracks: Vec::new() };
+            (StatusCode::UNPROCESSABLE_ENTITY, Json(body)).into_response()
         }
         Err(QueueRefusal::UnknownTracks(ids)) => {
-            let body = serde_json::json!({ "error": "unknown track ids", "tracks": ids });
+            let body = QueueRejected { error: "unknown track ids".to_owned(), tracks: ids };
             (StatusCode::UNPROCESSABLE_ENTITY, Json(body)).into_response()
         }
     };

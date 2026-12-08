@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::entity::Track;
-use crate::id::Id;
+use crate::id::{Id, TrackId};
 
 /// Longest queue accepted (a whole large library played in order is about this size; more is a
 /// client bug, and the queue is stored and sent as one document).
@@ -31,17 +31,20 @@ pub const MAX_ENTRIES: usize = 10_000;
 /// A queue entry's own id (see the module docs).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct EntryId(u64);
 
 /// The queue's edit counter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize)]
 #[serde(transparent)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct QueueVersion(pub u64);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Entry {
     pub id: EntryId,
-    pub track: Id<Track>,
+    pub track: TrackId,
 }
 
 crate::wire_enum! {
@@ -58,19 +61,20 @@ crate::wire_enum! {
 /// An edit (see [`Queue::apply`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum QueueOp {
     /// Play these tracks, starting at index `start` (an album from its third track).
     Replace {
-        tracks: Vec<Id<Track>>,
+        tracks: Vec<TrackId>,
         start: usize,
     },
     /// Add to the end.
     Append {
-        tracks: Vec<Id<Track>>,
+        tracks: Vec<TrackId>,
     },
     /// Insert right after the current entry (at the front when nothing is current).
     PlayNext {
-        tracks: Vec<Id<Track>>,
+        tracks: Vec<TrackId>,
     },
     /// Remove entries. If the current one goes, the next surviving entry becomes current.
     Remove {

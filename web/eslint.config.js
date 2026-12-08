@@ -6,7 +6,9 @@ import globals from "globals";
 import svelteConfig from "./svelte.config.js";
 
 export default tseslint.config(
-  { ignores: ["dist/", "node_modules/", "eslint.config.js", "svelte.config.js"] },
+  // Build-time Node scripts and configs are plain JS outside the app's tsconfig; the generated
+  // schema.ts is linted (its header disables rules only inside it).
+  { ignores: ["dist/", "node_modules/", "scripts/", "eslint.config.js", "svelte.config.js"] },
   ...tseslint.configs.strictTypeChecked,
   ...tseslint.configs.stylisticTypeChecked,
   ...svelte.configs.recommended,

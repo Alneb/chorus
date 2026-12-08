@@ -86,6 +86,12 @@ async fn browse_then_play_and_cover_through_signed_urls() {
     let app = router(Arc::new(state));
     let key = key.expose().clone();
 
+    // The API describes itself, publicly, and the served document is the snapshot's source.
+    let (st, body) = get(&app, "/api/openapi.json", None, None).await;
+    assert_eq!(st, StatusCode::OK);
+    let served: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(served, serde_json::to_value(chorus_api::openapi_spec()).unwrap());
+
     let (st, body) = get(&app, "/api/library/albums?order=name", Some(&key), None).await;
     assert_eq!(st, StatusCode::OK);
     let page: Value = serde_json::from_slice(&body).unwrap();

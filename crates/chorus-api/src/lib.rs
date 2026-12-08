@@ -1,8 +1,6 @@
-//! chorus-api: the native API adapter (first routes: login and `/api/me`).
-//!
-//! Grows into JSON REST + a WebSocket (change-log pushes, Chorus Connect), described with OpenAPI
-//! so the TypeScript and Kotlin clients are generated. DTOs are separate from domain types and
-//! rows.
+//! chorus-api: the native API adapter: JSON REST + a WebSocket (change-log pushes, Chorus
+//! Connect), described with OpenAPI (see [`openapi`]) so the TypeScript and Kotlin clients are
+//! generated. DTOs are separate from store rows.
 //!
 //! **Authorisation is a type.** Every `/api` handler takes an [`Authed<S>`] extractor, where `S`
 //! is a chorus-domain scope type (`LibraryScope`, `AdminScope`…). A handler without one has no
@@ -14,6 +12,7 @@
 
 pub mod gate;
 pub mod library;
+pub mod openapi;
 pub mod queue;
 pub mod sync;
 
@@ -26,7 +25,7 @@ use axum::extract::{ConnectInfo, FromRequestParts, Query, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Redirect, Response};
-use axum::routing::{get, post};
+use axum::routing::get;
 use chorus_auth::oidc::{Oidc, resolve_user};
 use chorus_auth::{SESSION_TTL_MS, ServerKey, hash_api_key, new_session_token};
 use chorus_domain::path::LibRoot;
@@ -35,6 +34,9 @@ use chorus_services::transcode::Transcoder;
 use chorus_store::{DeviceRow, Store, UserRow};
 use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
+use utoipa::{IntoParams, OpenApi, ToSchema};
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 use crate::gate::Gate;
 
@@ -67,24 +69,44 @@ impl ApiState {
     }
 }
 
+/// Every documented route, each registered with its OpenAPI path item in one call (see
+/// [`openapi`]). Add routes here, never with a bare `.route`.
+fn documented() -> OpenApiRouter<Arc<ApiState>> {
+    OpenApiRouter::with_openapi(openapi::ApiDoc::openapi())
+        .routes(routes!(oidc_login))
+        .routes(routes!(oidc_callback))
+        .routes(routes!(logout))
+        .routes(routes!(me))
+        .routes(routes!(library::artists))
+        .routes(routes!(library::artist))
+        .routes(routes!(library::albums))
+        .routes(routes!(library::album))
+        .routes(routes!(library::track))
+        .routes(routes!(library::search))
+        .routes(routes!(queue::get, queue::edit))
+        .routes(routes!(sync::changes))
+        .routes(routes!(sync::events))
+        .routes(routes!(library::stream))
+        .routes(routes!(library::cover))
+}
+
+/// The OpenAPI document (what `GET /api/openapi.json` serves).
+pub fn openapi_spec() -> utoipa::openapi::OpenApi {
+    documented().into_openapi()
+}
+
 pub fn router(state: Arc<ApiState>) -> Router {
-    Router::new()
-        .route("/auth/oidc/login", get(oidc_login))
-        .route("/auth/oidc/callback", get(oidc_callback))
-        .route("/auth/logout", post(logout))
-        .route("/api/me", get(me))
-        .route("/api/library/artists", get(library::artists))
-        .route("/api/library/artists/{id}", get(library::artist))
-        .route("/api/library/albums", get(library::albums))
-        .route("/api/library/albums/{id}", get(library::album))
-        .route("/api/library/tracks/{id}", get(library::track))
-        .route("/api/search", get(library::search))
-        .route("/api/queue", get(queue::get).post(queue::edit))
-        .route("/api/sync", get(sync::changes))
-        .route("/api/events", get(sync::events))
-        .route("/stream/{id}", get(library::stream))
-        .route("/cover/{id}", get(library::cover))
-        .with_state(state)
+    let (router, spec) = documented().split_for_parts();
+    // Rendered once; the document is static for the process's life.
+    let json = spec.to_pretty_json().unwrap_or_else(|e| {
+        warn!(error = %e, "could not render the OpenAPI document");
+        "{}".to_owned()
+    });
+    let spec_route = get(move || {
+        let json = json.clone();
+        async move { ([(header::CONTENT_TYPE, "application/json")], json) }
+    });
+    router.route("/api/openapi.json", spec_route).with_state(state)
 }
 
 /// Who is calling.
@@ -125,6 +147,12 @@ pub struct Authed<S: RequiredScope> {
     scope: PhantomData<fn() -> S>,
 }
 
+/// Every error body: what went wrong and, where it can, how to fix it.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ErrorBody {
+    pub error: String,
+}
+
 /// Why a request was refused. Bodies say how to fix it; they never echo credentials.
 #[derive(Debug)]
 pub enum ApiError {
@@ -147,7 +175,7 @@ impl IntoResponse for ApiError {
             Self::BadRequest(why) => (StatusCode::BAD_REQUEST, why.to_owned()),
             Self::Internal => (StatusCode::INTERNAL_SERVER_ERROR, "internal error; see the server log".to_owned()),
         };
-        (status, axum::Json(serde_json::json!({ "error": msg }))).into_response()
+        (status, axum::Json(ErrorBody { error: msg })).into_response()
     }
 }
 
@@ -230,25 +258,38 @@ impl<S: RequiredScope> FromRequestParts<Arc<ApiState>> for Authed<S> {
     }
 }
 
-#[derive(Debug, Serialize)]
-struct Me {
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Me {
     user: String,
     admin: bool,
-    /// `session`, `device` or `proxy`.
-    via: &'static str,
+    via: Via,
+    /// The device's name, for a device key.
     device: Option<String>,
 }
 
+/// How the caller authenticated.
+#[derive(Debug, Clone, Copy, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Via {
+    Session,
+    Device,
+    /// The trusted reverse proxy (Authelia) vouched for the user.
+    Proxy,
+}
+
 /// Who am I. Any first-party principal has `library`; scrobbler-only devices get 403 here.
+#[utoipa::path(get, path = "/api/me", tag = "auth",
+    security(("device_key" = ["library"]), ("session" = [])),
+    responses((status = 200, body = Me), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
 async fn me(auth: Authed<chorus_domain::scope::LibraryScope>) -> axum::Json<Me> {
     let p = &auth.principal;
     axum::Json(Me {
         user: p.user().name.clone(),
         admin: p.user().is_admin,
         via: match p {
-            Principal::Session(_) => "session",
-            Principal::Device(_) => "device",
-            Principal::Proxy(_) => "proxy",
+            Principal::Session(_) => Via::Session,
+            Principal::Device(_) => Via::Device,
+            Principal::Proxy(_) => Via::Proxy,
         },
         device: match p {
             Principal::Session(_) | Principal::Proxy(_) => None,
@@ -262,6 +303,9 @@ fn no_oidc() -> Response {
         .into_response()
 }
 
+/// Start a browser login at the identity provider.
+#[utoipa::path(get, path = "/auth/oidc/login", tag = "auth", security(()),
+    responses((status = 303, description = "to the identity provider"), (status = 404, description = "no IdP configured")))]
 async fn oidc_login(State(state): State<Arc<ApiState>>) -> Response {
     match &state.oidc {
         Some(o) => Redirect::to(&o.begin()).into_response(),
@@ -269,7 +313,8 @@ async fn oidc_login(State(state): State<Arc<ApiState>>) -> Response {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 struct Callback {
     code: Option<String>,
     state: Option<String>,
@@ -277,6 +322,11 @@ struct Callback {
     error_description: Option<String>,
 }
 
+/// Where the identity provider sends the browser back; sets the session cookie.
+#[utoipa::path(get, path = "/auth/oidc/callback", tag = "auth", security(()), params(Callback),
+    responses((status = 303, description = "logged in: session cookie set, redirect to `/`"),
+        (status = 400, description = "missing code or state"), (status = 401, description = "the IdP refused"),
+        (status = 403, description = "this identity may not use chorus")))]
 async fn oidc_callback(State(state): State<Arc<ApiState>>, Query(cb): Query<Callback>) -> Response {
     let Some(oidc) = &state.oidc else { return no_oidc() };
     if let Some(e) = cb.error {
@@ -325,6 +375,8 @@ async fn start_session(state: &ApiState, user: &UserRow) -> Result<HeaderValue, 
     HeaderValue::from_str(&value).map_err(|e| fail(&e))
 }
 
+/// End the browser session (idempotent).
+#[utoipa::path(post, path = "/auth/logout", tag = "auth", security(()), responses((status = 204)))]
 async fn logout(State(state): State<Arc<ApiState>>, headers: HeaderMap) -> Response {
     if let Some(token) = cookie(&headers, state.cookie_name()) {
         let hash = hash_api_key(token);

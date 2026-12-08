@@ -77,6 +77,23 @@ impl<T> fmt::Debug for Id<T> {
     }
 }
 
+/// Per-kind aliases. **Wire types use these**, not `Id<…>` spelled out: the OpenAPI derive sees
+/// a plain named type and emits a `$ref` to the named schema (`TrackId`), which the generated
+/// clients brand. Spelling `Id<Track>` in a type deriving `ToSchema` fails to compile (the marker
+/// has no schema), so the rule can't be forgotten.
+pub type ArtistId = Id<crate::entity::Artist>;
+pub type ReleaseGroupId = Id<crate::entity::ReleaseGroup>;
+pub type ReleaseId = Id<crate::entity::Release>;
+pub type RecordingId = Id<crate::entity::Recording>;
+pub type TrackId = Id<crate::entity::Track>;
+pub type UserId = Id<crate::entity::User>;
+pub type DeviceId = Id<crate::entity::Device>;
+pub type PlaylistId = Id<crate::entity::Playlist>;
+pub type ListenId = Id<crate::entity::Listen>;
+pub type PlayEventId = Id<crate::entity::PlayEvent>;
+pub type RequestId = Id<crate::entity::Request>;
+pub type JobId = Id<crate::entity::Job>;
+
 /// A MusicBrainz identifier for an entity of kind `T`.
 #[derive(Serialize, Deserialize)]
 #[serde(transparent)]

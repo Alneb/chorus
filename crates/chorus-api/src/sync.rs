@@ -13,7 +13,7 @@
 //! client that misses a push just pulls later. Bursts (a scan commits hundreds of batches) are
 //! coalesced by [`PUSH_COALESCE`]. The connection re-authenticates on every push and every
 //! [`REAUTH_EVERY`], so revoking a device or ending a session closes its socket (code 4401).
-//! Chorus Connect will add messages on this same socket.
+//! Chorus Connect's messages share this socket (see [`Push`] and `ClientMsg`).
 
 use std::net::IpAddr;
 use std::sync::Arc;
@@ -35,6 +35,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 use tokio::time::{Instant, interval, sleep};
 use tracing::{debug, warn};
+use utoipa::{IntoParams, ToSchema};
 
 use crate::{ApiError, ApiState, Authed, Principal, principal};
 
@@ -50,16 +51,18 @@ const PING_EVERY: Duration = Duration::from_secs(30);
 /// Close code for "your credentials stopped being valid" (4000–4999 are application codes).
 const CLOSE_UNAUTHENTICATED: u16 = 4401;
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct SyncQuery {
     /// The last seq the client applied; 0 (or absent) for a client that has nothing yet.
     #[serde(default)]
     since: i64,
+    /// Default 500, capped at 5000.
     limit: Option<u32>,
 }
 
 /// One change, flattened: `{"seq":41,"at":…,"entity":"release","id":12,"op":"upsert"}`.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ToSchema)]
 pub struct ChangeDto {
     pub seq: i64,
     /// Commit time, Unix ms.
@@ -68,7 +71,7 @@ pub struct ChangeDto {
     pub change: Change,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ToSchema)]
 pub struct SyncPage {
     /// The cursor can't be continued: re-snapshot, then sync from `cursor`.
     pub reset: bool,
@@ -81,7 +84,10 @@ pub struct SyncPage {
     pub more: bool,
 }
 
-/// `GET /api/sync?since=&limit=` (see the module docs).
+/// What changed since a cursor (see the module docs and `docs/design/SYNC.md`).
+#[utoipa::path(get, path = "/api/sync", tag = "sync", params(SyncQuery),
+    security(("device_key" = ["library"]), ("session" = [])),
+    responses((status = 200, body = SyncPage)))]
 pub async fn changes(
     auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
@@ -125,22 +131,38 @@ fn visible(p: &Principal, entries: Vec<ChangeEntry>) -> Vec<ChangeDto> {
         .collect()
 }
 
-/// Server → client WebSocket messages.
-#[derive(Debug, Serialize)]
+/// Server → client WebSocket messages (client → server is `ClientMsg`): sync's own, or Chorus
+/// Connect's. Untagged over two `type`-tagged enums, so every message is one flat object with a
+/// `type` (an untagged *variant* would be mis-described by the OpenAPI derive).
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(untagged)]
+pub enum Push {
+    Sync(SyncPush),
+    /// `welcome`, `devices`, `player`, `command`.
+    Connect(ConnectOut),
+}
+
+/// Sync's messages on the event socket.
+#[derive(Debug, Serialize, ToSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
-enum Push {
+pub enum SyncPush {
     /// Sent once on connect: the newest seq (a client further behind should pull now).
     Hello { latest: i64 },
     /// Something visible to this user was committed.
     Changed { latest: i64 },
     /// A client message was refused (malformed, or a Connect rule said no).
     Error { message: String },
-    /// Chorus Connect (`welcome`, `devices`, `player`, `command`); tagged by its own `type`.
-    #[serde(untagged)]
-    Connect(ConnectOut),
 }
 
-/// `GET /api/events`: upgrade to the push socket.
+/// The event socket: sync pushes and Chorus Connect, both directions JSON text frames.
+///
+/// Server → client messages are `Push`; client → server are `ClientMsg` (Connect needs the
+/// `playlists` scope). The socket closes with code 4401 when the credential stops being valid.
+/// See `docs/design/SYNC.md` and `docs/design/CONNECT.md`.
+#[utoipa::path(get, path = "/api/events", tag = "sync",
+    security(("device_key" = ["library"]), ("session" = [])),
+    responses((status = 101, description = "WebSocket upgrade; then `Push` / `ClientMsg` text frames"),
+        (status = 401, body = crate::ErrorBody)))]
 pub async fn events(
     auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
@@ -180,7 +202,7 @@ async fn push_loop(
     let user = who.user().id;
     let mut seqs = state.store.subscribe();
     let mut pushed = *seqs.borrow_and_update();
-    send(&mut socket, &Push::Hello { latest: pushed }).await?;
+    send(&mut socket, &Push::Sync(SyncPush::Hello { latest: pushed })).await?;
     let mut ping = interval(PING_EVERY);
     let mut checked = Instant::now();
     loop {
@@ -197,7 +219,7 @@ async fn push_loop(
                 })?;
                 pushed = latest;
                 if visible {
-                    send(&mut socket, &Push::Changed { latest }).await?;
+                    send(&mut socket, &Push::Sync(SyncPush::Changed { latest })).await?;
                 }
             }
             _ = ping.tick() => {
@@ -216,7 +238,7 @@ async fn push_loop(
                 Some(Ok(Message::Close(_)) | Err(_)) | None => return Err("client left"),
                 Some(Ok(Message::Text(text))) => {
                     if let Err(message) = client_message(state, who, endpoint, &text).await {
-                        send(&mut socket, &Push::Error { message }).await?;
+                        send(&mut socket, &Push::Sync(SyncPush::Error { message })).await?;
                     }
                 }
                 // Pongs, pings (answered by axum) and binary frames.

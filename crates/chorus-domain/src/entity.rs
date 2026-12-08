@@ -42,3 +42,16 @@ pub enum Request {}
 /// A background job.
 #[derive(Debug)]
 pub enum Job {}
+
+/// An entity marker's wire name. Ids are described to clients as named integer schemas
+/// (`TrackId`, `ArtistId`…, see the `openapi` module), so the generated TypeScript can brand them
+/// and keep the compile-time separation [`crate::id::Id`] gives here.
+pub trait Entity {
+    /// PascalCase, singular (`"Track"`).
+    const NAME: &'static str;
+}
+
+macro_rules! entities {
+    ($($t:ident),+ $(,)?) => { $( impl Entity for $t { const NAME: &'static str = stringify!($t); } )+ };
+}
+entities!(Artist, ReleaseGroup, Release, Recording, Track, User, Device, Playlist, Listen, PlayEvent, Request, Job);
