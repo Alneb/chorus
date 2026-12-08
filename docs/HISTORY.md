@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 11:51:00 CET
+Last regenerated: 2026-12-08 11:58:17 CET
 
 ## Summary
 
-- Commits: 3
+- Commits: 5
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,12 +13,32 @@ Last regenerated: 2026-12-08 11:51:00 CET
 ## Graph
 
 ```
-* 905ed7d 2026-12-08 alneb  (HEAD -> main) M0: deploy survey, design study (DESIGN-UI + research 06), strict web skeleton in the gate
+* a16a239 2026-12-08 alneb  (HEAD -> main) M0 complete: owner's design decisions recorded (server-side album colour, Inter only, ambient on Now Playing + album, 4 presets)
+* 8b8e434 2026-12-08 alneb  docs: HISTORY.md
+* 905ed7d 2026-12-08 alneb  M0: deploy survey, design study (DESIGN-UI + research 06), strict web skeleton in the gate
 * 298763e 2026-12-08 alneb  docs: HISTORY.md
 * 4cc16bc 2026-12-08 alneb  M0: chorus foundations: workspace, chorus-domain types, gate, merged plan, research, ADRs
 ```
 
 ## Commits with stats
+
+### a16a239 — M0 complete: owner's design decisions recorded (server-side album colour, Inter only, ambient on Now Playing + album, 4 presets)
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/design/DESIGN-UI.md                       | 14 +++++++++-----
+ docs/memory/decisions_owner.md                 |  1 +
+ docs/memory/sessions/session-001-2026-12-08.md |  2 +-
+ 3 files changed, 11 insertions(+), 6 deletions(-)
+
+### 8b8e434 — docs: HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 40 ++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 36 insertions(+), 4 deletions(-)
 
 ### 905ed7d — M0: deploy survey, design study (DESIGN-UI + research 06), strict web skeleton in the gate
 
@@ -140,4 +160,7 @@ Last regenerated: 2026-12-08 11:51:00 CET
 ```
 ## main
  M docs/HISTORY.md
+?? docs/memory/sessions/session-001-c6fb2963-32fa-4b81-a011-01a5622706d9.json
+?? docs/memory/sessions/session-001-c6fb2963-32fa-4b81-a011-01a5622706d9.md
+?? docs/scripts/test_guard.py
 ```
