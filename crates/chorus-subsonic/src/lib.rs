@@ -2,9 +2,10 @@
 //!
 //! Subsonic 1.16.1 + OpenSubsonic. **M1 scope** (the owner chose "OpenSubsonic first"): browse
 //! (`getArtists`, `getArtist`, `getAlbum`, `getSong`, `getAlbumList2`, `getMusicFolders`),
-//! `search3`, `stream`/`download` (HTTP Range through tower-http's `ServeFile`), `getCoverArt`
+//! `search3` (FTS5), `stream` (original with HTTP Range, or a cached ffmpeg transcode for
+//! `maxBitRate`/`format`, `timeOffset` supported), `download` (always the original), `getCoverArt`
 //! (the album folder's cover image), `ping`, `getLicense`, `getOpenSubsonicExtensions`, and
-//! `scrobble` accepted (recorded from M2). Later: transcoding (`maxBitRate`, `format`), playlists,
+//! `scrobble` accepted (recorded from M2). Later: playlists,
 //! stars, lyrics, `getSimilarSongs2`, the `chorus` extension (tiers, why, requests).
 //!
 //! One route, `/rest/{method}` (with or without `.view`), dispatches on a [`Method`] enum: an
@@ -24,6 +25,7 @@ use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::any;
 use chorus_domain::path::{LibPath, LibRoot};
+use chorus_services::transcode::{Delivery, SourceKey, TranscodeStream, Transcoder, decide};
 use chorus_store::{AlbumOrder, Store};
 use tower::ServiceExt;
 use tower_http::services::ServeFile;
@@ -39,6 +41,7 @@ pub struct SubsonicState {
     pub store: Store,
     pub root: LibRoot,
     pub credentials: Credentials,
+    pub transcoder: Transcoder,
 }
 
 /// The `/rest` router.
@@ -214,16 +217,51 @@ async fn dispatch(
             ok(f, Some("albumList2"), Some(serde_json::json!({ "album": to_value(&payload::albums(&albums))? })))
         }
         Method::Search3 => search3(store, p, f).await?,
-        Method::Stream | Method::Download => {
-            // M1 streams the original file (no transcoding yet; `maxBitRate`/`format` are ignored).
-            let Some(SubsonicId::Track(id)) = SubsonicId::parse(p.require("id")?) else {
-                return Err(SubsonicError::not_found("song"));
-            };
-            let file =
-                store.best_file(id).await.map_err(|e| internal(&e))?.ok_or_else(|| SubsonicError::not_found("file"))?;
-            serve(&app.root, &file.path, req).await
-        }
+        Method::Stream => stream(app, p, req, false).await?,
+        Method::Download => stream(app, p, req, true).await?,
         Method::GetCoverArt => cover(app, p, req).await?,
+    })
+}
+
+/// `stream` (original or transcode, per [`decide`]) and `download` (always the original).
+async fn stream(app: &SubsonicState, p: &Params, req: Request, download: bool) -> Result<Response, SubsonicError> {
+    let Some(SubsonicId::Track(id)) = SubsonicId::parse(p.require("id")?) else {
+        return Err(SubsonicError::not_found("song"));
+    };
+    let file =
+        app.store.best_file(id).await.map_err(|e| internal(&e))?.ok_or_else(|| SubsonicError::not_found("file"))?;
+    // `download` is always the original file (spec); `stream` may transcode.
+    let delivery = if download {
+        Delivery::Original
+    } else {
+        decide(file.codec, file.bitrate_kbps, p.get("format"), p.get("maxBitRate").and_then(|v| v.parse().ok()))
+    };
+    Ok(match delivery {
+        Delivery::Original => serve(&app.root, &file.path, req).await,
+        Delivery::Transcode(profile) => {
+            let key =
+                SourceKey { path: &file.path.as_path().to_string_lossy(), size: file.size, mtime_ms: file.mtime_ms };
+            let offset = p.get("timeOffset").and_then(|v| v.parse().ok());
+            let opened = app.transcoder.open(&app.root.join(&file.path), key, profile, offset).await.map_err(|e| {
+                warn!(error = %e, "transcode failed to start");
+                SubsonicError::new(ErrorCode::Generic, "transcoding is unavailable; see the server log")
+            })?;
+            let ctype = HeaderValue::from_static(profile.format.content_type());
+            match opened {
+                TranscodeStream::Cached(path) => {
+                    let mut resp = match ServeFile::new(path).oneshot(req).await {
+                        Ok(r) => r.into_response(),
+                        Err(never) => match never {},
+                    };
+                    resp.headers_mut().insert(header::CONTENT_TYPE, ctype);
+                    resp
+                }
+                TranscodeStream::Live(rx) => {
+                    let body = axum::body::Body::from_stream(tokio_stream::wrappers::ReceiverStream::new(rx));
+                    ([(header::CONTENT_TYPE, ctype)], body).into_response()
+                }
+            }
+        }
     })
 }
 

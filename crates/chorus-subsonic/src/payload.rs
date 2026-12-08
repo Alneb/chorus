@@ -15,7 +15,10 @@ pub struct Extension {
 
 /// The OpenSubsonic extensions chorus implements.
 pub fn extensions() -> Vec<Extension> {
-    vec![Extension { name: "apiKeyAuthentication", versions: vec![1] }]
+    vec![
+        Extension { name: "apiKeyAuthentication", versions: vec![1] },
+        Extension { name: "transcodeOffset", versions: vec![1] },
+    ]
 }
 
 /// Articles ignored when indexing artists by letter ("The Beatles" under B).

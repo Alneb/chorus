@@ -73,6 +73,9 @@ pub struct PlayableFile {
     pub path: LibPath,
     pub codec: Codec,
     pub size: u64,
+    /// With path and size, identifies this exact version of the file (transcode cache key).
+    pub mtime_ms: i64,
+    pub bitrate_kbps: Option<u32>,
 }
 
 /// Turn what a person typed into an FTS5 query: every word must match as a prefix
@@ -345,7 +348,7 @@ impl Store {
     pub async fn best_file(&self, id: Id<Track>) -> Result<Option<PlayableFile>> {
         let raw = id.raw();
         let r = sqlx::query!(
-            r#"SELECT path AS "path!: String", codec AS "codec!: String", size AS "size!: i64" FROM local_file
+            r#"SELECT path AS "path!: String", codec AS "codec!: String", size AS "size!: i64", mtime_ms AS "mtime!: i64", bitrate_kbps FROM local_file
                WHERE track_id = ? ORDER BY bitrate_kbps DESC, id LIMIT 1"#,
             raw
         )
@@ -357,7 +360,13 @@ impl Store {
             column: "path",
             value: r.path.clone(),
         })?;
-        Ok(Some(PlayableFile { path, codec: codec_of(r.codec)?, size: u64_of(r.size) }))
+        Ok(Some(PlayableFile {
+            path,
+            codec: codec_of(r.codec)?,
+            size: u64_of(r.size),
+            mtime_ms: r.mtime,
+            bitrate_kbps: r.bitrate_kbps.map(u32_of),
+        }))
     }
 
     /// One file of a release (its folder is where cover art lives).

@@ -9,6 +9,11 @@
 //!
 //! Renaming a wire string is a data migration, never a code tidy-up: stored rows keep the old one.
 
+/// serde, re-exported for [`wire_enum!`] so crates that use the macro need no serde dependency
+/// of their own (macro hygiene: `$crate` paths resolve from the caller).
+#[doc(hidden)]
+pub use serde as __serde;
+
 /// Declare an enum together with its stable wire names. See the module docs.
 #[macro_export]
 macro_rules! wire_enum {
@@ -50,17 +55,17 @@ macro_rules! wire_enum {
             }
         }
 
-        impl ::serde::Serialize for $name {
-            fn serialize<S: ::serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        impl $crate::wire::__serde::Serialize for $name {
+            fn serialize<S: $crate::wire::__serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
                 s.serialize_str(self.as_str())
             }
         }
 
-        impl<'de> ::serde::Deserialize<'de> for $name {
-            fn deserialize<D: ::serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-                let s = <::std::borrow::Cow<'de, str> as ::serde::Deserialize>::deserialize(d)?;
+        impl<'de> $crate::wire::__serde::Deserialize<'de> for $name {
+            fn deserialize<D: $crate::wire::__serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+                let s = <::std::borrow::Cow<'de, str> as $crate::wire::__serde::Deserialize>::deserialize(d)?;
                 Self::parse(&s).ok_or_else(|| {
-                    ::serde::de::Error::unknown_variant(&s, &[$( $wire ),+])
+                    $crate::wire::__serde::de::Error::unknown_variant(&s, &[$( $wire ),+])
                 })
             }
         }

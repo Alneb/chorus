@@ -13,6 +13,7 @@ use anyhow::Context;
 use chorus_domain::path::LibRoot;
 use chorus_domain::secret::Secret;
 use chorus_services::scanner::Scanner;
+use chorus_services::transcode::Transcoder;
 use chorus_store::{Store, StoreOptions};
 use chorus_subsonic::SubsonicState;
 use chorus_subsonic::auth::Credentials;
@@ -60,6 +61,15 @@ enum Cmd {
         /// Scan the library before serving.
         #[arg(long)]
         scan: bool,
+        /// Where stream transcodes are cached (default: `transcode-cache/` next to the database).
+        #[arg(long, env = "CHORUS_TRANSCODE_CACHE")]
+        transcode_cache: Option<PathBuf>,
+        /// Transcode cache budget in MiB (least recently used entries are evicted).
+        #[arg(long, env = "CHORUS_TRANSCODE_CACHE_MIB", default_value_t = 2048)]
+        transcode_cache_mib: u64,
+        /// The ffmpeg binary.
+        #[arg(long, env = "CHORUS_FFMPEG", default_value = "ffmpeg")]
+        ffmpeg: PathBuf,
     },
 }
 
@@ -79,7 +89,17 @@ async fn main() -> anyhow::Result<()> {
             print_stats(&store).await?;
         }
         Cmd::Stats => print_stats(&store).await?,
-        Cmd::Serve { root, listen, user, password_file, api_key_file, scan } => {
+        Cmd::Serve {
+            root,
+            listen,
+            user,
+            password_file,
+            api_key_file,
+            scan,
+            transcode_cache,
+            transcode_cache_mib,
+            ffmpeg,
+        } => {
             let root = LibRoot::new(root).context("the library root must be an absolute path")?;
             if scan {
                 Scanner::new(store.clone(), root.clone()).scan().await?;
@@ -89,7 +109,12 @@ async fn main() -> anyhow::Result<()> {
                 password: Secret::new(read_secret(&password_file)?),
                 api_key: api_key_file.as_deref().map(read_secret).transpose()?.map(Secret::new),
             };
-            let state = Arc::new(SubsonicState { store: store.clone(), root, credentials });
+            let cache = transcode_cache.unwrap_or_else(|| {
+                cli.db.parent().unwrap_or_else(|| std::path::Path::new(".")).join("transcode-cache")
+            });
+            let transcoder = Transcoder::new(ffmpeg, &cache, transcode_cache_mib * 1024 * 1024)
+                .with_context(|| format!("preparing the transcode cache {}", cache.display()))?;
+            let state = Arc::new(SubsonicState { store: store.clone(), root, credentials, transcoder });
             let app = chorus_subsonic::router(state).layer(TraceLayer::new_for_http());
             let listener = tokio::net::TcpListener::bind(listen).await.with_context(|| format!("binding {listen}"))?;
             tracing::info!(%listen, "serving OpenSubsonic on /rest");

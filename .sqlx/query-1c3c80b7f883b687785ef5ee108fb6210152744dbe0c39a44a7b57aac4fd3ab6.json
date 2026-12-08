@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT path AS \"path!: String\", codec AS \"codec!: String\", size AS \"size!: i64\" FROM local_file\n               WHERE track_id = ? ORDER BY bitrate_kbps DESC, id LIMIT 1",
+  "query": "SELECT path AS \"path!: String\", codec AS \"codec!: String\", size AS \"size!: i64\", mtime_ms AS \"mtime!: i64\", bitrate_kbps FROM local_file\n               WHERE track_id = ? ORDER BY bitrate_kbps DESC, id LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -35,6 +35,28 @@
             "name": "size"
           }
         }
+      },
+      {
+        "name": "mtime!: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "local_file",
+            "name": "mtime_ms"
+          }
+        }
+      },
+      {
+        "name": "bitrate_kbps",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "local_file",
+            "name": "bitrate_kbps"
+          }
+        }
       }
     ],
     "parameters": {
@@ -43,8 +65,10 @@
     "nullable": [
       false,
       false,
-      false
+      false,
+      false,
+      true
     ]
   },
-  "hash": "b5d6eaeaf10b602b716c1079bde45dcf4ccf74cefd27562e9c88d819ccd7a350"
+  "hash": "1c3c80b7f883b687785ef5ee108fb6210152744dbe0c39a44a7b57aac4fd3ab6"
 }

@@ -314,6 +314,7 @@ dependencies = [
 name = "chorus-services"
 version = "0.0.1"
 dependencies = [
+ "blake3",
  "chorus-domain",
  "chorus-store",
  "lofty",
@@ -343,6 +344,7 @@ version = "0.0.1"
 dependencies = [
  "axum",
  "chorus-domain",
+ "chorus-services",
  "chorus-store",
  "hex",
  "http-body-util",
@@ -352,6 +354,7 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tokio",
+ "tokio-stream",
  "tower",
  "tower-http",
  "tracing",

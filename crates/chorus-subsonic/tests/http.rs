@@ -9,6 +9,7 @@ use chorus_domain::audio::Codec;
 use chorus_domain::path::{LibPath, LibRoot};
 use chorus_domain::secret::Secret;
 use chorus_domain::time::{DurationMs, UnixMs};
+use chorus_services::transcode::Transcoder;
 use chorus_store::{NewLocalFile, Store, StoreOptions, TagArtist, TagFacts};
 use chorus_subsonic::auth::Credentials;
 use chorus_subsonic::{SubsonicState, router};
@@ -52,7 +53,8 @@ async fn fixture() -> (axum::Router, tempfile::TempDir) {
     tx.upsert_local_file(&f, scan).await.unwrap();
     tx.commit().await.unwrap();
     let credentials = Credentials { user: "owner".into(), password: Secret::new("pw".into()), api_key: None };
-    let state = Arc::new(SubsonicState { store, root: LibRoot::new(lib).unwrap(), credentials });
+    let transcoder = Transcoder::new("ffmpeg", dir.path().join("cache"), 1 << 20).unwrap();
+    let state = Arc::new(SubsonicState { store, root: LibRoot::new(lib).unwrap(), credentials, transcoder });
     (router(state), dir)
 }
 

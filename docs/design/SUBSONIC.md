@@ -10,7 +10,8 @@ _Built in session 001 (2026-12-08) after the owner chose "OpenSubsonic first". T
 | `getArtists`, `getArtist` | ID3 model. Indexed by letter, ignoring articles (The/El/La/Los/Las/Le/Les/Il/Die); non-letters under `#` |
 | `getAlbum`, `getSong`, `getAlbumList2` | album lists: `newest`/`recent`, `alphabeticalByName`, `alphabeticalByArtist`, `random`. Other types return a clear error (they need listens, ratings, genres: M2+) |
 | `search3` | FTS5 (see STORE.md §Search): every word must match as a prefix, accents ignored. **An empty query returns everything**, paged, which is how Symfonium syncs |
-| `stream`, `download` | the original file, through tower-http `ServeFile` (Range → 206, conditional requests). No transcoding yet: `maxBitRate`/`format` are ignored |
+| `stream` | the original (`ServeFile`: Range → 206, conditional requests), or an ffmpeg transcode when `maxBitRate`/`format` ask for it (see Transcoding). `timeOffset` supported (extension `transcodeOffset`) |
+| `download` | always the original file |
 | `getCoverArt` | the album folder's `cover|folder|front.{jpg,jpeg,png,webp}`; `Cache-Control: public, max-age=86400`. `size` is ignored (thumbnails come with the art pipeline) |
 | `scrobble` | accepted and answered OK; recorded from M2 |
 
@@ -25,6 +26,28 @@ Unknown methods answer **HTTP 404** with a Subsonic error saying "`<name>` is no
 - **Errors** answer HTTP 200 with `status="failed"` and a code (spec): 10 missing parameter, 40 wrong credentials, 42/43/44 OpenSubsonic auth errors, 70 not found, 0 generic.
 - **A "song" is a track** (a recording on a release). It plays its best file: the highest bitrate, then the lowest id.
 - **Paths:** only paths from the index are served, joined by `LibRoot::join`, so a request can't name a file outside the library.
+
+## Transcoding (`chorus-services::transcode`)
+- **Not the library rule.** "Never re-encode lossy" guards files written *into the library*. A stream transcode is temporary, lives in chorus's data dir and is never written beside the music.
+- **`decide(source codec, source kbps, format, maxBitRate)`:**
+  - `raw` → the original;
+  - a requested `opus`/`ogg`/`mp3` → the original if it's already that format and within the limit, else a transcode to it;
+  - only `maxBitRate` → Opus when the source is lossless or above the limit;
+  - unknown formats are ignored (falling back beats failing playback);
+  - defaults: Opus 128k, MP3 192k; clamped to 32–320.
+- **Cache:**
+  - keyed by blake3(path, size, mtime, format, kbps), so an edited file never gets a stale transcode;
+  - a live transcode streams to the client *and* into `<key>.part`, renamed into place only when ffmpeg exits successfully, so a cut-off never poisons the cache;
+  - cached entries are served with Range;
+  - LRU trim to `--transcode-cache-mib` (default 2048) after each new entry; hits refresh the mtime;
+  - `timeOffset` streams aren't cached;
+  - if the client leaves and nothing is being cached, ffmpeg is stopped.
+- **Measured (real library, release, loopback):**
+  - live Opus 96k: headers in 1 ms, the 3:07 track done in 2.06 s (~90× real time);
+  - the repeat is byte-identical from the cache in 3.7 ms, and Range works on it (206);
+  - `format=mp3&timeOffset=60` gives exactly the remaining 127 s;
+  - the original first byte in 0.7 ms.
+- **Options:** `--transcode-cache` (default `transcode-cache/` next to the DB), `--transcode-cache-mib`, `--ffmpeg`.
 
 ## Temporary auth (replaced later in M1 by chorus's device tokens + scoped API keys)
 - One user. **The password is read from a file** (`--password-file`), never from the command line; an optional API key file.

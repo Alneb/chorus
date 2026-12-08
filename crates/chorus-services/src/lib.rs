@@ -6,3 +6,4 @@
 //! client. Built from milestone M1 onwards.
 
 pub mod scanner;
+pub mod transcode;
