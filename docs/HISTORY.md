@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 13:11:38 CET
+Last regenerated: 2026-12-08 13:15:43 CET
 
 ## Summary
 
-- Commits: 15
+- Commits: 17
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-08 13:11:38 CET
 ## Graph
 
 ```
-* 4734158 2026-12-08 alneb  (HEAD -> main) M1: FTS5 search (accents ignored, prefix-as-you-type, trigger-maintained)
+* 97b3244 2026-12-08 alneb  (HEAD -> main) M1: stream transcoding with a disk cache (Opus/MP3, maxBitRate, format, timeOffset)
+* 4076750 2026-12-08 alneb  docs: HISTORY.md
+* 4734158 2026-12-08 alneb  M1: FTS5 search (accents ignored, prefix-as-you-type, trigger-maintained)
 * ea830ca 2026-12-08 alneb  docs: HISTORY.md
 * f8f73f9 2026-12-08 alneb  M1: OpenSubsonic first cut (chorusd serve)
 * 459cdb5 2026-12-08 alneb  docs: HISTORY.md
@@ -31,6 +33,36 @@ Last regenerated: 2026-12-08 13:11:38 CET
 ```
 
 ## Commits with stats
+
+### 97b3244 — M1: stream transcoding with a disk cache (Opus/MP3, maxBitRate, format, timeOffset)
+
+- Author: alneb
+- Date: 2026-12-08
+
+ ...e108fb6210152744dbe0c39a44a7b57aac4fd3ab6.json} |  30 +-
+ Cargo.lock                                         |   3 +
+ Cargo.toml                                         |   3 +-
+ crates/chorus-domain/src/wire.rs                   |  17 +-
+ crates/chorus-server/src/main.rs                   |  29 +-
+ crates/chorus-services/Cargo.toml                  |   1 +
+ crates/chorus-services/src/lib.rs                  |   1 +
+ crates/chorus-services/src/transcode.rs            | 375 +++++++++++++++++++++
+ crates/chorus-store/src/browse.rs                  |  13 +-
+ crates/chorus-subsonic/Cargo.toml                  |   2 +
+ crates/chorus-subsonic/src/lib.rs                  |  60 +++-
+ crates/chorus-subsonic/src/payload.rs              |   5 +-
+ crates/chorus-subsonic/tests/http.rs               |   4 +-
+ docs/design/SUBSONIC.md                            |  25 +-
+ docs/memory/sessions/session-001-2026-12-08.md     |   7 +-
+ 15 files changed, 546 insertions(+), 29 deletions(-)
+
+### 4076750 — docs: HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 39 ++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 36 insertions(+), 3 deletions(-)
 
 ### 4734158 — M1: FTS5 search (accents ignored, prefix-as-you-type, trigger-maintained)
 
