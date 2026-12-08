@@ -87,7 +87,7 @@ chorusd --db chorus.db user logout owner          # every browser session + sess
   - cookie `__Host-chorus_session; Secure; HttpOnly; SameSite=Lax; Path=/`. `--insecure-cookies` gives plain `chorus_session` and is **refused unless chorusd listens on loopback**;
   - `POST /auth/logout` deletes it, and wakes every open event socket to re-check at once (finding 7).
 - **`chorus-api` (first routes):**
-  - `/auth/oidc/login` → IdP → `/auth/oidc/callback` → cookie → `/`;
+  - `/auth/oidc/login[?return_to=<path>]` → IdP → `/auth/oidc/callback` → cookie → `return_to` or `/` (§"Return after login" below);
   - `/auth/logout`;
   - `GET /api/me`.
 - **`Authed<S: RequiredScope>`:** the extractor every `/api` handler takes.
@@ -149,8 +149,8 @@ chorusd --db chorus.db user logout owner          # every browser session + sess
 - **`POST /api/auth/token`** `{"username","password","device_name","kind"}` → 201 with a new device: `api_key` (**shown once**), its scopes, and the app password for `subsonic_app`. A duplicate name gets 409, a blank one 400. This is how the TUI logs in without an IdP; the key then works in every mode.
 - Both take **JSON only**. A cross-site HTML form can't send `application/json` without a CORS preflight, which chorus never answers, so login CSRF is closed without a token.
 - **Unknown users cost the same:** with no user (or no password) the attempt is verified against a dummy argon2id hash with the same parameters. Wrong password, unknown user and password-less user all give the same 401 body ("wrong username or password"); a test checks this.
-- **Rate limit** (in memory): 10 failures per (username, TCP peer) in 10 minutes lock that pair until the window ends → **429 + `Retry-After`**, even with the right password. A success clears the pair; at most 10,000 pairs are tracked.
-  - Behind a reverse proxy every peer is the proxy, so the limit is per username. That is why `local` is meant for setups with nothing in front.
+- **Rate limit** (in memory): 10 failures per (username, client address) in 10 minutes lock that pair until the window ends → **429 + `Retry-After`**, even with the right password. A success clears the pair; at most 10,000 pairs are tracked.
+  - The client address is the TCP peer, or what a `--forwarded-for-from` proxy reports (§"Client address"). Behind a proxy that isn't configured, every peer is the proxy, so the limit is per username.
   - A restart forgets the counters, which is acceptable for one home server.
 - **At most 2 argon2 verifications at once** (a semaphore, on blocking threads): each takes 19 MiB, and the server's budget is 256 MiB PSS.
 - In any other mode both routes answer 404 naming the mode.
@@ -283,10 +283,26 @@ The public client needs `redirectURIs: ['/device/callback']`, the **relative** p
   - **PASS** (2026-12-08). Not in `gate.sh` (it needs podman).
 
 ### Failure modes and limits
-- **Behind a reverse proxy,** the TCP peer is the proxy (the owner's homeserver review S9 saw the same with Jellyfin). The start limit then becomes one shared budget, and the approve page shows the proxy's address. Using `X-Forwarded-For` from trusted proxies is a follow-up for the deployment-mode work, which owns the trusted-proxy list.
+- **Behind a reverse proxy,** the TCP peer is the proxy (the owner's homeserver review S9 saw the same with Jellyfin). With `--forwarded-for-from <proxy>` the start limit and the approve page use the real client's address (§"Client address" below); without it, the start limit is one shared budget and the page shows the proxy's address.
 - **The web UI isn't served by chorusd yet** (M6). Until then `/pair` needs the web build served at the same origin, or the API (`/api/auth/device/pending|approve`) can be called with a session, as the e2e test does.
 - **The IdP device flow is only as strong as the IdP's own approval page.** Device-code phishing at the IdP is outside chorus's control. Authelia's `two_factor` policy and explicit consent help.
 - **A restart drops pending pairings** (in memory by design). The TUI then reports `invalid_grant`, and the person starts again.
+
+## Client address behind reverse proxies (session 004, follow-up)
+- **The problem:** the pairing start limit, the address on the `/pair` approval page and the password-login limiter all keyed on the TCP peer. Behind nginx that is nginx, so everyone shared one budget, and the approval page (RFC 8628 §5.4's remote-phishing defence) showed nginx's address.
+- **One extractor, `chorus_api::client_addr::ClientAddr`,** built on `Peer` (which canonicalises `::ffff:a.b.c.d`). Every "the client's address" use takes it: `device/start` (limit + `requested_from`), `/auth/login` and `/api/auth/token` (the limiter key). **Header trust (`Remote-User`) still keys on the TCP peer**: the proxy that vouches for a person is the one that connected, not an address it reports.
+- **The rule:** `X-Forwarded-For` is read **only when the TCP peer is a configured forwarding proxy**; otherwise it is ignored and the peer is the client. The chain (several header lines are one list, in order) is walked **from the right**: hops that are themselves trusted proxies are skipped, and the first untrusted hop is the client. The left-most entry is whatever the client sent, so it is never taken as such. A malformed entry (not an IP, a bad port, non-text bytes) stops the walk at the last hop we trust; at most 32 hops are walked. Entries may be `1.2.3.4`, `1.2.3.4:5678`, `2001:db8::1` or `[2001:db8::1]:443`; all are canonicalised.
+- **Configuration:** `chorusd serve --forwarded-for-from <ip>[,<ip>…]` (env `CHORUS_FORWARDED_FOR_FROM`), **in every mode**. `--trusted-proxy` stays `proxy-header`-only (it means "may assert `Remote-User`"); in `proxy-header` its addresses are forwarding proxies too, because a proxy trusted with identity is trusted with addresses. A separate option, rather than allowing `--trusted-proxy` in every mode, keeps the earlier rule that an option never suggests a header trust the mode doesn't have.
+  - **Refused at start-up:** `0.0.0.0`/`::`, multicast and broadcast addresses in either option (a listen address or a typo, never a peer). Plain IPs only, like `--trusted-proxy` (CIDR ranges can come when a deployment needs them).
+- **Prior art:** nginx `ngx_http_realip_module` (`set_real_ip_from` + `real_ip_header X-Forwarded-For` + `real_ip_recursive on` is exactly this walk); the owner's fileparty (`fp-auth/src/client_ip.rs`, AGPL-3.0-or-later, the code ported here, with its security note "the client IP cannot be chosen by the client": its upstream took the left-most entry); adam-p's "The perils of the 'real' client IP" (rightmost-trusted). The crate `axum-client-ip` (MIT, 1.3.1, checked on docs.rs) offers one fixed source per deployment (`RightmostXForwardedFor` takes the rightmost entry only) and documents neither a trusted-peer check nor a walk over several trusted hops, which are the parts that matter here; so we keep the small ported function instead of a dependency.
+- **Tests:** unit (`client_addr.rs`): trusted peer + XFF, untrusted peer + forged XFF ignored, forged left entries, chains of trusted proxies and several header lines, garbage (text, empty, bad port, non-UTF-8), ports/brackets/mapped addresses, the hop limit, refused proxy addresses. Integration: `pairing.rs` (`requested_from` through a trusted proxy, forged by a direct client, garbage; the start limit is per forwarded client), `password.rs` (failures count per forwarded client).
+
+## Return after login (session 004, follow-up)
+- **The problem:** in the OIDC modes, signing in from `/pair?code=…` landed on `/`, losing the code.
+- **`GET /auth/oidc/login?return_to=<path>`.** `chorus_auth::return_to::ReturnTo` can only be built by `ReturnTo::parse`, which accepts **only a same-origin relative path**: it must start with exactly one `/` (not `//`, which is another host), be printable ASCII without `\` (browsers read it as `/`; tabs and newlines are stripped by URL parsers, so `/\t/evil` would become `//evil`; raw non-ASCII can't go in a `Location` header), not be under `/auth` (no loops into the login), be at most 1,024 bytes, and, belt and braces, resolve against a dummy origin to that same origin. Anything else is ignored (logged by length, not echoed) and the login ends on `/`. That is the OWASP advice for redirects: allow-list the shape instead of deny-listing tricks.
+- **Bound like the state cookie:** the `ReturnTo` is stored server-side **with the pending login**, keyed by the OIDC `state` that the `__Host-chorus_oidc` cookie must match. The callback carries no redirect target of its own, so nobody can swap it in between.
+- **The web `/pair` page** (still bare HTML) now resolves the session first: signed out in an OIDC mode it goes to `/auth/oidc/login?return_to=/pair?code=…`; in `local` it shows the password form in place.
+- **Tests:** unit (`return_to.rs`): kept paths; refused `//evil`, `/\evil`, `\\evil`, tab/newline/space tricks, absolute URLs, `javascript:`/`data:`, NUL, raw non-ASCII, `/auth/…`, too long. Integration (`tests/modes.rs`): a full OIDC round trip against an in-process fake IdP (its token endpoint returns an ID token minted with the test key and the login's nonce) ends on `/pair?code=…`, and on `/` for each open-redirect attempt.
 
 ## Next (rest of M1 auth)
 - Short-lived access tokens + rotating refresh tokens: **dropped** (owner, session 004: device API keys for every login).
@@ -298,3 +314,4 @@ _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (modes built, password login, review fixes)._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (device logins)._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (migrations squashed)._
+_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (client address behind proxies, return after login)._

@@ -86,6 +86,7 @@ async fn browse_then_play_and_cover_through_signed_urls() {
         public_origin: "http://127.0.0.1:4533".into(),
         logouts: tokio::sync::watch::Sender::new(0),
         device_login: chorus_api::pairing::DeviceLogin::new(None, None),
+        forwarded_for: chorus_api::client_addr::ForwardedFor::none(),
     };
     let app = router(Arc::new(state));
     let key = key.expose().clone();

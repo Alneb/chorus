@@ -12,17 +12,25 @@ export type Entry =
   | { kind: "password-form" }
   | { kind: "problem"; message: string };
 
+/**
+ * The OIDC login URL; with `returnTo` (a same-origin path such as `/pair?code=…`) the browser
+ * comes back there afterwards. The server accepts only same-origin paths and ignores anything else.
+ */
+export function oidcLogin(returnTo?: string): string {
+  return returnTo === undefined ? "/auth/oidc/login" : `/auth/oidc/login?return_to=${encodeURIComponent(returnTo)}`;
+}
+
 /** The first login method the UI can use, by the server's order of preference. */
-export function entryFor(m: AuthMethods): Entry {
+export function entryFor(m: AuthMethods, returnTo?: string): Entry {
   if (m.redirect_to_idp) {
-    return { kind: "redirect", to: "/auth/oidc/login" };
+    return { kind: "redirect", to: oidcLogin(returnTo) };
   }
   for (const method of m.methods) {
     switch (method) {
       case "password":
         return { kind: "password-form" };
       case "oidc":
-        return { kind: "redirect", to: "/auth/oidc/login" };
+        return { kind: "redirect", to: oidcLogin(returnTo) };
       case "proxy":
         // The proxy should have signed the browser in before the request reached chorus.
         return {
@@ -39,8 +47,8 @@ export function entryFor(m: AuthMethods): Entry {
   return { kind: "problem", message: `This server (mode ${m.mode}) offers no browser login.` };
 }
 
-/** Find out who is signed in, or what to do about it. */
-export async function resolveEntry(): Promise<Entry> {
+/** Find out who is signed in, or what to do about it; a login comes back to `returnTo`. */
+export async function resolveEntry(returnTo?: string): Promise<Entry> {
   const me = await api.GET("/api/me");
   if (me.data !== undefined) {
     return { kind: "signed-in", me: me.data };
@@ -52,5 +60,5 @@ export async function resolveEntry(): Promise<Entry> {
   if (methods.data === undefined) {
     return { kind: "problem", message: "Could not ask chorus how to sign in." };
   }
-  return entryFor(methods.data);
+  return entryFor(methods.data, returnTo);
 }

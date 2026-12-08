@@ -39,6 +39,7 @@ pub fn state(store: Store, dir: &std::path::Path, deployment: Deployment, secure
         public_origin: "http://127.0.0.1:4533".into(),
         logouts: tokio::sync::watch::Sender::new(0),
         device_login: chorus_api::pairing::DeviceLogin::new(None, None),
+        forwarded_for: chorus_api::client_addr::ForwardedFor::none(),
     }
 }
 
@@ -57,8 +58,22 @@ pub fn from_peer(mut req: Request<Body>, peer: &str) -> Request<Body> {
 }
 
 /// A fake IdP on loopback that only answers discovery; returns its issuer URL. Enough to build
-/// an [`Oidc`] (the login redirect works; a code exchange would fail).
+/// an [`Oidc`] (the login redirect works; a code exchange fails).
 pub async fn fake_idp() -> String {
+    fake_idp_with_tokens().await.issuer
+}
+
+/// A fake IdP whose token endpoint answers with `id_token` once a test has put one there (minted
+/// with `chorus_auth::device_flow::test_idp::mint_for`, whose key its JWKS publishes); until then
+/// a code exchange fails with 400.
+#[derive(Debug, Clone)]
+pub struct FakeIdp {
+    pub issuer: String,
+    pub id_token: std::sync::Arc<std::sync::Mutex<Option<String>>>,
+}
+
+pub async fn fake_idp_with_tokens() -> FakeIdp {
+    use axum::http::header::CONTENT_TYPE;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let meta = serde_json::json!({
@@ -71,22 +86,45 @@ pub async fn fake_idp() -> String {
         "id_token_signing_alg_values_supported": ["RS256"],
     })
     .to_string();
+    let jwks = serde_json::to_string(&chorus_auth::device_flow::test_idp::jwks()).unwrap();
+    let id_token = std::sync::Arc::new(std::sync::Mutex::new(None::<String>));
+    let tok = id_token.clone();
     let app = axum::Router::new()
         .route(
             "/.well-known/openid-configuration",
             axum::routing::get(move || {
                 let m = meta.clone();
-                async move { ([(axum::http::header::CONTENT_TYPE, "application/json")], m) }
+                async move { ([(CONTENT_TYPE, "application/json")], m) }
             }),
         )
         .route(
             "/jwks",
-            axum::routing::get(|| async {
-                ([(axum::http::header::CONTENT_TYPE, "application/json")], r#"{"keys":[]}"#)
+            axum::routing::get(move || {
+                let k = jwks.clone();
+                async move { ([(CONTENT_TYPE, "application/json")], k) }
+            }),
+        )
+        .route(
+            "/token",
+            axum::routing::post(move || {
+                let t = tok.lock().unwrap().clone();
+                async move {
+                    match t {
+                        Some(t) => {
+                            let body = serde_json::json!({"access_token": "at", "token_type": "Bearer", "id_token": t});
+                            (StatusCode::OK, [(CONTENT_TYPE, "application/json")], body.to_string())
+                        }
+                        None => (
+                            StatusCode::BAD_REQUEST,
+                            [(CONTENT_TYPE, "application/json")],
+                            r#"{"error":"invalid_grant"}"#.to_owned(),
+                        ),
+                    }
+                }
             }),
         );
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-    base
+    FakeIdp { issuer: base, id_token }
 }
 
 /// An OIDC client for the fake IdP; the callback is on `public_url`.

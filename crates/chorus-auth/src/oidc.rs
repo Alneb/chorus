@@ -45,6 +45,7 @@ use thiserror::Error;
 use tracing::info;
 
 use crate::AuthError;
+use crate::return_to::ReturnTo;
 
 /// The `groups` claim (Authelia, Dex, Keycloak with a mapper all send it with the `groups` scope).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -146,6 +147,15 @@ struct Pending {
     verifier: PkceCodeVerifier,
     nonce: Nonce,
     started: Instant,
+    /// Where the browser goes afterwards; kept here, keyed by the cookie-bound `state`.
+    return_to: Option<ReturnTo>,
+}
+
+/// A finished login: who it is, and where the browser asked to go back to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Login {
+    pub identity: Identity,
+    pub return_to: Option<ReturnTo>,
 }
 
 /// Pending logins expire after this; the IdP login page rarely takes longer.
@@ -191,8 +201,8 @@ impl Oidc {
     }
 
     /// Start a login: (the URL to send the browser to, the `state` to bind to this browser in a
-    /// cookie). The PKCE verifier and nonce stay here.
-    pub fn begin(&self) -> (String, String) {
+    /// cookie). The PKCE verifier, nonce and `return_to` stay here until the callback.
+    pub fn begin(&self, return_to: Option<ReturnTo>) -> (String, String) {
         let (challenge, verifier) = PkceCodeChallenge::new_random_sha256();
         let (url, state, nonce) = self
             .client
@@ -213,13 +223,13 @@ impl Oidc {
                 pending.remove(&oldest);
             }
         }
-        pending.insert(state.secret().clone(), Pending { verifier, nonce, started: Instant::now() });
+        pending.insert(state.secret().clone(), Pending { verifier, nonce, started: Instant::now(), return_to });
         (url.to_string(), state.secret().clone())
     }
 
     /// Finish a login from the callback's `code` and `state` and the browser's state cookie:
-    /// check the binding, exchange, verify, return who it is.
-    pub async fn finish(&self, code: &str, state: &str, cookie_state: Option<&str>) -> Result<Identity, OidcError> {
+    /// check the binding, exchange, verify, return who it is and where to go.
+    pub async fn finish(&self, code: &str, state: &str, cookie_state: Option<&str>) -> Result<Login, OidcError> {
         if !cookie_state.is_some_and(|c| crate::ct_eq(c.as_bytes(), state.as_bytes())) {
             return Err(OidcError::StateMismatch);
         }
@@ -240,14 +250,15 @@ impl Oidc {
         let claims = id_token
             .claims(&self.client.id_token_verifier(), &pending.nonce)
             .map_err(|e| OidcError::IdToken(e.to_string()))?;
-        Ok(Identity {
+        let identity = Identity {
             issuer: self.issuer.clone(),
             subject: claims.subject().to_string(),
             // E-mail is never used.
             preferred_username: claims.preferred_username().map(|u| u.to_string()),
             name: claims.name().and_then(|n| n.get(None)).map(|n| n.to_string()),
             groups: claims.additional_claims().groups.clone(),
-        })
+        };
+        Ok(Login { identity, return_to: pending.return_to })
     }
 }
 

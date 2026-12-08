@@ -79,8 +79,9 @@ pub fn verify_password(phc: Option<&str>, password: &str) -> bool {
     Argon2::default().verify_password(password.as_bytes(), &parsed).is_ok() && real
 }
 
-/// Who is trying: the attempted username and the TCP peer. Behind a reverse proxy every peer is
-/// the proxy, so the limit becomes per username (documented in AUTH.md).
+/// Who is trying: the attempted username and the client's address (chorus-api's `ClientAddr`:
+/// the TCP peer, or what a trusted `--forwarded-for-from` proxy reports). Behind a proxy that
+/// isn't configured, every peer is the proxy and the limit becomes per username (AUTH.md).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct LimitKey {
     user: String,

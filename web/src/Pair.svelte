@@ -1,8 +1,23 @@
 <script lang="ts">
   // /pair: approve or deny a device pairing (docs/design/AUTH.md §"Device pairing").
   // Bare on purpose (owner, session 004): unstyled semantic HTML; design comes with M6.
-  // The person must be signed in (session cookie, or the trusted proxy's user).
+  // The person must be signed in (session cookie, or the trusted proxy's user). Signed out, the
+  // OIDC login comes back here with the code (`return_to`); in mode local the password form shows.
+  import { onMount } from "svelte";
   import { api, type Schemas } from "./lib/api/client";
+  import PasswordLogin from "./lib/PasswordLogin.svelte";
+  import { resolveEntry, type Entry } from "./lib/session";
+
+  let entry: Entry | undefined = $state();
+
+  onMount(() => {
+    void resolveEntry(window.location.pathname + window.location.search).then((e) => {
+      if (e.kind === "redirect") {
+        window.location.assign(e.to);
+      }
+      entry = e;
+    });
+  });
 
   let code = $state(new URLSearchParams(window.location.search).get("code") ?? "");
   let pending: Schemas["PendingPairing"] | null = $state(null);
@@ -35,6 +50,15 @@
 
 <main>
   <h1>Pair a device</h1>
+  {#if entry === undefined}
+    <p>Loading…</p>
+  {:else if entry.kind === "redirect"}
+    <p>Taking you to the sign-in page…</p>
+  {:else if entry.kind === "password-form"}
+    <PasswordLogin />
+  {:else if entry.kind === "problem"}
+    <p role="alert">{entry.message}</p>
+  {:else}
   <form
     onsubmit={(e) => {
       e.preventDefault();
@@ -54,4 +78,5 @@
     <button type="button" onclick={() => void decide(false)}>Deny</button>
   {/if}
   <p role="status">{result}</p>
+  {/if}
 </main>

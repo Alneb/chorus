@@ -178,12 +178,26 @@ pub mod test_idp {
 
     /// Mint an ID token as the test IdP would, issued at `iat` for audience `aud`. Panics only on
     /// a broken test key (test code).
-    #[allow(clippy::expect_used, clippy::missing_panics_doc)]
     pub fn mint(aud: &str, sub: &str, name: &str, groups: &[&str], iat: DateTime<Utc>) -> String {
+        mint_for(ISSUER, aud, None, sub, name, groups, iat)
+    }
+
+    /// [`mint`] for another issuer (a fake IdP on loopback) and with a `nonce`, as a browser
+    /// login's code exchange returns it.
+    #[allow(clippy::expect_used, clippy::missing_panics_doc)]
+    pub fn mint_for(
+        issuer: &str,
+        aud: &str,
+        nonce: Option<&str>,
+        sub: &str,
+        name: &str,
+        groups: &[&str],
+        iat: DateTime<Utc>,
+    ) -> String {
         let mut display = LocalizedClaim::new();
         display.insert(None, EndUserName::new(name.to_owned()));
         let claims = IdTokenClaims::new(
-            IssuerUrl::new(ISSUER.into()).expect("issuer"),
+            IssuerUrl::new(issuer.into()).expect("issuer"),
             vec![Audience::new(aud.into())],
             iat + TimeDelta::minutes(10),
             iat,
@@ -191,7 +205,8 @@ pub mod test_idp {
                 .set_preferred_username(Some(EndUserUsername::new(name.into())))
                 .set_name(Some(display)),
             GroupsClaim { groups: groups.iter().map(|g| (*g).to_owned()).collect() },
-        );
+        )
+        .set_nonce(nonce.map(|n| openidconnect::Nonce::new(n.to_owned())));
         let token: DeviceIdToken =
             IdToken::new(claims, &signing_key(), CoreJwsSigningAlgorithm::RsaSsaPkcs1V15Sha256, None, None)
                 .expect("signing");

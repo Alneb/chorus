@@ -24,6 +24,7 @@ pub mod device_flow;
 pub mod oidc;
 pub mod pairing;
 pub mod password;
+pub mod return_to;
 
 use std::io::Write;
 use std::path::Path;

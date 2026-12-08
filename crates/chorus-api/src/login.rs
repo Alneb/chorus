@@ -2,8 +2,8 @@
 //! (`GET /api/auth/methods`). Which routes answer is decided by the deployment mode
 //! ([`crate::mode`]); the others say 404 and name the mode.
 //!
-//! * OIDC: `GET /auth/oidc/login` → the IdP → `GET /auth/oidc/callback` → a session cookie →
-//!   redirect to `/`.
+//! * OIDC: `GET /auth/oidc/login[?return_to=/pair?code=…]` → the IdP → `GET /auth/oidc/callback`
+//!   → a session cookie → redirect to `return_to` (a validated same-origin path) or `/`.
 //! * Password (mode `local` only): `POST /auth/login` → a session cookie; `POST /api/auth/token`
 //!   → a new device and its API key (shown once), for the TUI and apps. Both take JSON, so a
 //!   cross-site form can't post them (login CSRF): `application/json` needs a CORS preflight.
@@ -15,8 +15,9 @@ use axum::Json;
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Redirect, Response};
-use chorus_auth::oidc::resolve_user;
+use chorus_auth::oidc::{Login, resolve_user};
 use chorus_auth::password::LoginRefusal;
+use chorus_auth::return_to::ReturnTo;
 use chorus_auth::{AuthError, SESSION_TTL_MS, app_password, hash_api_key, new_session_token, register_device};
 use chorus_domain::device::DeviceKind;
 use chorus_domain::id::DeviceId;
@@ -26,8 +27,9 @@ use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 use utoipa::{IntoParams, ToSchema};
 
+use crate::client_addr::ClientAddr;
 use crate::mode::{AuthMode, LoginMethod};
-use crate::{ApiError, ApiState, ErrorBody, Peer, cookie, now_ms};
+use crate::{ApiError, ApiState, ErrorBody, cookie, now_ms};
 
 /// What this server offers for signing in, so a client can pick without guessing.
 #[derive(Debug, Serialize, ToSchema)]
@@ -85,14 +87,30 @@ fn set_cookie(state: &ApiState, name: &str, value: &str, max_age_s: i64) -> Opti
     HeaderValue::from_str(&v).inspect_err(|e| warn!(error = %e, "could not build a cookie")).ok()
 }
 
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct LoginStart {
+    /// Where to go after signing in: a same-origin path such as `/pair?code=ABCD-EFGH`. Anything
+    /// else (another host, a scheme, `//…`, a backslash) is ignored and the login ends on `/`.
+    return_to: Option<String>,
+}
+
 /// Start a browser login at the identity provider; binds it to this browser with a short-lived
 /// cookie holding the OIDC `state`.
-#[utoipa::path(get, path = "/auth/oidc/login", tag = "auth", security(()),
+#[utoipa::path(get, path = "/auth/oidc/login", tag = "auth", security(()), params(LoginStart),
     responses((status = 303, description = "to the identity provider; sets the login-binding cookie"),
         (status = 404, body = ErrorBody, description = "not an OIDC mode")))]
-pub async fn oidc_login(State(state): State<Arc<ApiState>>) -> Response {
+pub async fn oidc_login(State(state): State<Arc<ApiState>>, Query(start): Query<LoginStart>) -> Response {
     let Some(oidc) = state.oidc() else { return not_offered(&state, LoginMethod::Oidc) };
-    let (url, binding) = oidc.begin();
+    let return_to = start.return_to.as_deref().and_then(|r| {
+        let parsed = ReturnTo::parse(r);
+        if parsed.is_none() {
+            // Not echoed: it may be an attack link; the length is enough to recognise it.
+            warn!(len = r.len(), "ignored a return_to that is not a same-origin path");
+        }
+        parsed
+    });
+    let (url, binding) = oidc.begin(return_to);
     match set_cookie(&state, oidc_cookie_name(&state), &binding, OIDC_COOKIE_MAX_AGE_S) {
         Some(c) => ([(header::SET_COOKIE, c)], Redirect::to(&url)).into_response(),
         None => ApiError::Internal.into_response(),
@@ -122,7 +140,7 @@ fn oidc_refused(state: &ApiState, status: StatusCode, msg: &str) -> Response {
 
 /// Where the identity provider sends the browser back; sets the session cookie.
 #[utoipa::path(get, path = "/auth/oidc/callback", tag = "auth", security(()), params(Callback),
-    responses((status = 303, description = "logged in: session cookie set, redirect to `/`"),
+    responses((status = 303, description = "logged in: session cookie set, redirect to the login's `return_to` or `/`"),
         (status = 400, body = ErrorBody, description = "missing code or state"),
         (status = 401, body = ErrorBody, description = "the login failed (refused by the IdP, expired, or started in another browser)"),
         (status = 403, body = ErrorBody, description = "this identity may not use chorus")))]
@@ -139,8 +157,9 @@ pub async fn oidc_callback(
     let (Some(code), Some(st)) = (cb.code, cb.state) else {
         return oidc_refused(&state, StatusCode::BAD_REQUEST, "missing code or state; start again at /auth/oidc/login");
     };
-    let identity = match oidc.finish(&code, &st, cookie(&headers, oidc_cookie_name(&state))).await {
-        Ok(i) => i,
+    let Login { identity, return_to } = match oidc.finish(&code, &st, cookie(&headers, oidc_cookie_name(&state))).await
+    {
+        Ok(l) => l,
         Err(e) => {
             warn!(error = %e, "OIDC login failed");
             return oidc_refused(&state, StatusCode::UNAUTHORIZED, FAILED);
@@ -163,7 +182,7 @@ pub async fn oidc_callback(
         return ApiError::Internal.into_response();
     };
     info!(user = %user.name, "logged in with OIDC");
-    let mut resp = Redirect::to("/").into_response();
+    let mut resp = Redirect::to(return_to.as_ref().map_or("/", ReturnTo::as_str)).into_response();
     resp.headers_mut().append(header::SET_COOKIE, session);
     resp.headers_mut().append(header::SET_COOKIE, clear);
     resp
@@ -215,16 +234,21 @@ pub struct PasswordLogin {
 }
 
 /// Check a password login (mode `local` only): the user, or why not.
-async fn check_password(state: &ApiState, username: &str, password: &str, peer: Peer) -> Result<UserRow, Response> {
+async fn check_password(
+    state: &ApiState,
+    username: &str,
+    password: &str,
+    client: ClientAddr,
+) -> Result<UserRow, Response> {
     let Some(logins) = state.deployment.passwords() else { return Err(not_offered(state, LoginMethod::Password)) };
-    match logins.login(&state.store, username.trim(), password, peer.0).await {
+    match logins.login(&state.store, username.trim(), password, client.0).await {
         Ok(Ok(user)) => Ok(user),
         Ok(Err(LoginRefusal::WrongCredentials)) => {
-            info!(peer = ?peer.0, "password login refused");
+            info!(client = ?client.0, "password login refused");
             Err(ApiError::WrongCredentials.into_response())
         }
         Ok(Err(LoginRefusal::TooManyAttempts(wait))) => {
-            warn!(peer = ?peer.0, "password login rate-limited");
+            warn!(client = ?client.0, "password login rate-limited");
             Err(ApiError::TooManyAttempts(wait).into_response())
         }
         Err(e) => {
@@ -242,10 +266,10 @@ async fn check_password(state: &ApiState, username: &str, password: &str, peer: 
         (status = 429, body = ErrorBody, description = "too many failed attempts; see `Retry-After`")))]
 pub async fn password_login(
     State(state): State<Arc<ApiState>>,
-    peer: Peer,
+    client: ClientAddr,
     Json(req): Json<PasswordLogin>,
 ) -> Response {
-    let user = match check_password(&state, &req.username, &req.password, peer).await {
+    let user = match check_password(&state, &req.username, &req.password, client).await {
         Ok(u) => u,
         Err(r) => return r,
     };
@@ -306,8 +330,8 @@ impl NewDeviceKey {
         (status = 404, body = ErrorBody, description = "not mode `local`"),
         (status = 409, body = ErrorBody, description = "this user already has a device by that name"),
         (status = 429, body = ErrorBody, description = "too many failed attempts; see `Retry-After`")))]
-pub async fn token(State(state): State<Arc<ApiState>>, peer: Peer, Json(req): Json<TokenRequest>) -> Response {
-    let user = match check_password(&state, &req.username, &req.password, peer).await {
+pub async fn token(State(state): State<Arc<ApiState>>, client: ClientAddr, Json(req): Json<TokenRequest>) -> Response {
+    let user = match check_password(&state, &req.username, &req.password, client).await {
         Ok(u) => u,
         Err(r) => return r,
     };

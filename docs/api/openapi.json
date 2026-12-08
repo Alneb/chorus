@@ -260,7 +260,7 @@
         "tags": [
           "auth"
         ],
-        "summary": "Start a pairing (RFC 8628 §3.1–3.2). No credentials; rate-limited per peer address.",
+        "summary": "Start a pairing (RFC 8628 §3.1–3.2). No credentials; rate-limited per client address.",
         "operationId": "device_start",
         "requestBody": {
           "content": {
@@ -1376,7 +1376,7 @@
         ],
         "responses": {
           "303": {
-            "description": "logged in: session cookie set, redirect to `/`"
+            "description": "logged in: session cookie set, redirect to the login's `return_to` or `/`"
           },
           "400": {
             "description": "missing code or state",
@@ -1421,6 +1421,17 @@
         ],
         "summary": "Start a browser login at the identity provider; binds it to this browser with a short-lived\ncookie holding the OIDC `state`.",
         "operationId": "oidc_login",
+        "parameters": [
+          {
+            "name": "return_to",
+            "in": "query",
+            "description": "Where to go after signing in: a same-origin path such as `/pair?code=ABCD-EFGH`. Anything\nelse (another host, a scheme, `//…`, a backslash) is ignored and the login ends on `/`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "303": {
             "description": "to the identity provider; sets the login-binding cookie"

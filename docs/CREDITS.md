@@ -12,6 +12,7 @@ LICENSE file at the moment code is copied.
 | File in chorus | From | Licence | Since |
 |---|---|---|---|
 | `crates/chorus-domain/src/name.rs` | coldstore `backend/src/music/naming.rs` (our own project) | ours | M0 |
+| `crates/chorus-api/src/client_addr.rs` (the right-to-left `X-Forwarded-For` walk) | fileparty `crates/fp-auth/src/client_ip.rs` (the owner's project) | AGPL-3.0-or-later | M1 (session 004) |
 
 ## Planned sources (copied in later milestones; licence to re-check at copy time)
 | What | Project | Licence (2026-12-08) | Milestone |
@@ -59,3 +60,4 @@ _Updated in [session-001](memory/sessions/session-001-2026-12-08.md) — 2026-12
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M6↔M7)._
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (auth crates and designs)._
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (device logins)._
+_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (client address walk from fileparty)._
