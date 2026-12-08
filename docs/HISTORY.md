@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 12:46:20 CET
+Last regenerated: 2026-12-08 12:53:23 CET
 
 ## Summary
 
-- Commits: 11
+- Commits: 13
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-08 12:46:20 CET
 ## Graph
 
 ```
-* 9105932 2026-12-08 alneb  (HEAD -> main) M1: browse read models (artists, albums, tracks, search, best file, cover folder)
+* f8f73f9 2026-12-08 alneb  (HEAD -> main) M1: OpenSubsonic first cut (chorusd serve)
+* 459cdb5 2026-12-08 alneb  docs: HISTORY.md
+* 9105932 2026-12-08 alneb  M1: browse read models (artists, albums, tracks, search, best file, cover folder)
 * 856857f 2026-12-08 alneb  docs: HISTORY.md
 * 559fc57 2026-12-08 alneb  docs: owner's M1 decisions (OpenSubsonic first; library read-only in M1)
 * bd9bf4f 2026-12-08 alneb  docs: HISTORY.md
@@ -27,6 +29,36 @@ Last regenerated: 2026-12-08 12:46:20 CET
 ```
 
 ## Commits with stats
+
+### f8f73f9 — M1: OpenSubsonic first cut (chorusd serve)
+
+- Author: alneb
+- Date: 2026-12-08
+
+ Cargo.lock                                     | 310 +++++++++++++++++++++++++
+ Cargo.toml                                     |   8 +-
+ crates/chorus-server/Cargo.toml                |   3 +
+ crates/chorus-server/src/main.rs               |  74 +++++-
+ crates/chorus-subsonic/Cargo.toml              |  16 ++
+ crates/chorus-subsonic/src/auth.rs             | 129 ++++++++++
+ crates/chorus-subsonic/src/ids.rs              |  52 +++++
+ crates/chorus-subsonic/src/lib.rs              | 307 +++++++++++++++++++++++-
+ crates/chorus-subsonic/src/payload.rs          | 260 +++++++++++++++++++++
+ crates/chorus-subsonic/src/response.rs         | 228 ++++++++++++++++++
+ crates/chorus-subsonic/tests/http.rs           | 122 ++++++++++
+ docs/INDEX.md                                  |   1 +
+ docs/design/SUBSONIC.md                        |  58 +++++
+ docs/memory/project_chorus.md                  |   4 +-
+ docs/memory/sessions/session-001-2026-12-08.md |  13 +-
+ 15 files changed, 1576 insertions(+), 9 deletions(-)
+
+### 459cdb5 — docs: HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 34 +++++++++++++++++++++++++++++++---
+ 1 file changed, 31 insertions(+), 3 deletions(-)
 
 ### 9105932 — M1: browse read models (artists, albums, tracks, search, best file, cover folder)
 
