@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 21:59:39 CET
+Last regenerated: 2026-12-08 22:07:06 CET
 
 ## Summary
 
-- Commits: 89
+- Commits: 91
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,11 +13,14 @@ Last regenerated: 2026-12-08 21:59:39 CET
 ## Graph
 
 ```
-* bc0cb4c 2026-12-08 alneb  (HEAD -> main) ingress: ListenBrainz /1/ (submit-listens, validate-token, user listens + playing-now) and Last.fm 2.0 (getMobileSession, track.scrobble, updateNowPlaying) in chorus-lb, mounted by chorusd; Subsonic scrobble records listens and now playing; POST /api/plays + GET /api/listens (OpenAPI blessed, TS regenerated); device_for_api_key shared; SCROBBLES.md ingress, setup, failure modes, open questions
-| * d7999ef 2026-12-08 alneb  (worktree-agent-a9b91d2974e2ae67c) test: oidc-e2e.sh checks return_to against Dex (login from /pair lands back on /pair?code=…); PASS
-| * 4630801 2026-12-08 alneb  providers: ListenBrainz and Last.fm scrobble sinks, streaming history importers
-| * b9bbb85 2026-12-08 alneb  auth: client address behind trusted proxies (--forwarded-for-from) and OIDC return_to
+* 3e4cc9c 2026-12-08 alneb  (HEAD -> main) docs: M2 scrobbles core in ARCHITECTURE, PLAN status, CREDITS, INDEX, SUBSONIC, project memory; session log
+| * faf21e2 2026-12-08 alneb  (worktree-agent-a9b91d2974e2ae67c) docs: SINKS-IMPORTS.md — how the per-account clients meet the core's per-service ScrobbleSink (adapter in chorus-server; owner question)
+| * 47f9254 2026-12-08 alneb  test: oidc-e2e.sh checks return_to against Dex (login from /pair lands back on /pair?code=…); PASS
+| * d4ea7a0 2026-12-08 alneb  providers: ListenBrainz and Last.fm scrobble sinks, streaming history importers
+| * e3d6b70 2026-12-08 alneb  auth: client address behind trusted proxies (--forwarded-for-from) and OIDC return_to
 |/  
+* f6a6c9e 2026-12-08 alneb  docs: update HISTORY.md
+* bc0cb4c 2026-12-08 alneb  ingress: ListenBrainz /1/ (submit-listens, validate-token, user listens + playing-now) and Last.fm 2.0 (getMobileSession, track.scrobble, updateNowPlaying) in chorus-lb, mounted by chorusd; Subsonic scrobble records listens and now playing; POST /api/plays + GET /api/listens (OpenAPI blessed, TS regenerated); device_for_api_key shared; SCROBBLES.md ingress, setup, failure modes, open questions
 * 1cf2ce5 2026-12-08 alneb  docs: session 004 log (M2 checkpoint 3)
 * b8d43dc 2026-12-08 alneb  docs: update HISTORY.md
 * fa5ef4d 2026-12-08 alneb  services: scrobble use cases (submit, library_listen, play_events with split listens, now playing), resolver v1 (MBID, ISRC, normalised text; MusicBrainz seam), outbox worker over a ScrobbleSink trait; dedup also by artist+title and by pre-resolved links; store test-util fixtures
@@ -109,6 +112,28 @@ Last regenerated: 2026-12-08 21:59:39 CET
 ```
 
 ## Commits with stats
+
+### 3e4cc9c — docs: M2 scrobbles core in ARCHITECTURE, PLAN status, CREDITS, INDEX, SUBSONIC, project memory; session log
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/ARCHITECTURE.md                           | 15 ++++++++++++++-
+ docs/CREDITS.md                                |  6 +++++-
+ docs/INDEX.md                                  |  2 ++
+ docs/PLAN.md                                   |  3 ++-
+ docs/design/SUBSONIC.md                        |  3 ++-
+ docs/memory/project_chorus.md                  |  3 +++
+ docs/memory/sessions/session-004-2026-12-08.md |  8 ++++++++
+ 7 files changed, 36 insertions(+), 4 deletions(-)
+
+### f6a6c9e — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 63 ++++++++++++++++++++++++++++++++++++++++++++++++++++-----
+ 1 file changed, 58 insertions(+), 5 deletions(-)
 
 ### bc0cb4c — ingress: ListenBrainz /1/ (submit-listens, validate-token, user listens + playing-now) and Last.fm 2.0 (getMobileSession, track.scrobble, updateNowPlaying) in chorus-lb, mounted by chorusd; Subsonic scrobble records listens and now playing; POST /api/plays + GET /api/listens (OpenAPI blessed, TS regenerated); device_for_api_key shared; SCROBBLES.md ingress, setup, failure modes, open questions
 
