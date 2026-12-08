@@ -107,9 +107,25 @@ chorusd --db chorus.db device revoke 3
   - `--trusted-proxy 10.9.9.9` → 401, plus a warning "ignored a Remote-User header from an untrusted peer".
 - `chorusd serve`'s options moved into a `ServeArgs` struct with its own `serve()` function (main stays a dispatcher).
 
+## Deployment modes (decided in session 004, not built yet)
+They replace `--gate none|authelia|authelia-strict`. One wire enum, and every behaviour below is an exhaustive `match` on it.
+
+| Mode | Human login | `Remote-User` read? | In front of chorus | `/` without a session |
+|---|---|---|---|---|
+| `local` | chorus username/password | no | nothing | chorus login page |
+| `oidc` | OIDC (any IdP) | no | nothing | redirect to the IdP |
+| `oidc-gated` (**homeserver**) | OIDC only | **no** | Authelia forward-auth on **every** path | redirect to the IdP |
+| `proxy-header` | none: the proxy vouches | yes (trusted peer only) | Authelia forward-auth on every path | served |
+
+- **Gate modes protect everything:** `/`, `/api`, `/rest`, `/stream`, `/auth`, with no chorus-specific bypass locations. Clients pass Authelia first, then present chorus credentials.
+- **Third-party apps** (Symfonium, scrobblers, Cast) can't log in to Authelia. They get in from trusted networks (WireGuard, which Authelia skips) or with homeserver's existing `apiBypass` shared key. chorus still requires their device API key or derived app password.
+- **In the gate modes, OIDC is the only login for people.** Device API keys, app passwords and pairing stay on (the person approving a pairing is already signed in through OIDC).
+- **The homeserver mode doesn't use the header,** even though nginx sets it. The owner wants real OIDC sessions. nginx already clears client-sent `Remote-*` headers (server-config `modules/service.nix`), so the session-004 review's "forged header" finding doesn't apply on homeserver.
+
 ## Next (rest of M1 auth)
 - Short-lived access tokens + rotating refresh tokens for chorus apps (or keep device API keys + signed URLs if that proves enough); the OAuth device-code flow for the TUI.
 - Registering chorus as a client in Authelia on homeserver: the deploy session, with your yes.
 - `last_seen_at` for devices (rate-limited like sessions).
 
 _Updated in [session-001](../memory/sessions/session-001-2026-12-08.md) — 2026-12-08._
+_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (deployment modes)._
