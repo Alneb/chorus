@@ -1,0 +1,31 @@
+{
+  // chorus's TypeScript is deliberately stricter than Atlas's (which only has `strict`).
+  // Every flag below turns a class of runtime bug into a compile error; see docs/PLAN.md §8.
+  "extends": "@tsconfig/svelte/tsconfig.json",
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "types": ["svelte", "vite/client", "node"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,          // arr[i] is T | undefined
+    "exactOptionalPropertyTypes": true,        // `x?: T` does not silently accept `undefined`
+    "noImplicitOverride": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "allowUnreachableCode": false,
+    "allowUnusedLabels": false,
+    "useUnknownInCatchVariables": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "allowJs": false,
+    "checkJs": false,
+    "skipLibCheck": true,
+    "noEmit": true
+  },
+  "include": ["src/**/*.ts", "src/**/*.svelte", "vite.config.ts"]
+}

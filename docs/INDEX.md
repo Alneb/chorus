@@ -6,6 +6,8 @@
 - [PLAN.md](PLAN.md) — the merged plan (v1–v4): experiences E1–E9, scrobbles, server architecture, client-core, radio, auth, clients, design, integrations, milestones M0–M14, verification, open questions, plus §13 restoring everything from the earlier versions
 - [design/plan-history/](design/plan-history/) — the original plan files, unchanged (v1 from session c25864f3, v4 approved in session 001)
 - [ARCHITECTURE.md](ARCHITECTURE.md) — shape, hexagonal layers, the type-architecture table (which mistake each type makes impossible), sync, Connect, scrobbles, perf budgets, auth
+- [DEPLOY.md](DEPLOY.md) — homeserver survey (service model, gate toolbox, OIDC clients, fence) and the draft chorus deployment; nothing applied
+- [design/DESIGN-UI.md](design/DESIGN-UI.md) — the design direction (draft): record-sleeve idea, inherited Atlas/fileparty rules, 14 innovations, type, wireframes, open questions
 - [CREDITS.md](CREDITS.md) — code copied with notices, planned sources by milestone, specs reimplemented
 - [HISTORY.md](HISTORY.md) — generated from the git log by `scripts/update-history.sh`
 
@@ -24,11 +26,15 @@
 - [research/02-servers-scrobblers-recommenders.md](research/02-servers-scrobblers-recommenders.md) — licence matrix, servers, scrobble stores, recommenders, release radar
 - [research/03-metadata-acquisition-cd.md](research/03-metadata-acquisition-cd.md) — Spotify/MB/LB/Last.fm/Deezer status, acquisition, taggers, lyrics, CD, desktop crates
 - [research/04-scrobble-projects-alistral-maloja-listendeck-koito.md](research/04-scrobble-projects-alistral-maloja-listendeck-koito.md) — the four projects the owner pointed at
+- [research/06-design.md](research/06-design.md) — Material 3 Expressive, Apple HIG/Music, Plexamp/Symfonium/Spotify lessons, artwork colour + contrast, Wrapped, terminal players
 - [research/05-oidc-authelia-gate.md](research/05-oidc-authelia-gate.md) — Authelia OIDC, native clients behind a gate, signed stream URLs
 
 ## Memory and sessions
 - [memory/MEMORY.md](memory/MEMORY.md) — memory index: quick facts, the owner's decisions
 - [memory/sessions/](memory/sessions/) — session logs
+
+## Web (`web/`)
+- Svelte 5 + Vite skeleton with TypeScript stricter than Atlas (`tsconfig.json` comments each flag) and eslint `strict-type-checked` with `as`/`!`/`any` banned; a negative test proved the rules fire (session 001)
 
 ## Scripts
 - `scripts/gate.sh` — the quality gate (fmt, clippy pedantic `-D warnings`, tests; web/Android stages switch on later)
