@@ -7,10 +7,11 @@
 //! So adding a new kind of synced data without deciding who sees it and how it is named on
 //! the wire fails to compile, and no entity can be silently left out of sync.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::entity::{Artist, Device, Listen, Playlist, Recording, Release, Request, User};
 use crate::id::Id;
+use crate::scope::Scope;
 
 /// Who a change is visible to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -23,15 +24,16 @@ pub enum Visibility {
 }
 
 /// What happened to an entity.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Op {
     Upsert,
     Delete,
 }
 
-/// One entry of the change log.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+/// One entry of the change log. Deserialisable because the store reads its own log back
+/// (`GET /api/sync`); an unreadable row is reported as corruption, never skipped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "entity", rename_all = "snake_case")]
 pub enum Change {
     Artist {
@@ -98,6 +100,23 @@ impl Change {
         }
     }
 
+    /// The scope a client needs to *see* this change in its sync stream. Exhaustive like
+    /// [`Self::visibility`]: visibility says whose it is, this says which credentials of that
+    /// user may read it (a scrobbler-only key must not learn the library's or the queue's shape).
+    pub const fn read_scope(&self) -> Scope {
+        match self {
+            // Devices too: the device list feeds the Chorus Connect picker every first-party app shows.
+            Self::Artist { .. }
+            | Self::Release { .. }
+            | Self::Recording { .. }
+            | Self::Assets { .. }
+            | Self::Device { .. } => Scope::Library,
+            Self::Playlist { .. } | Self::Like { .. } | Self::Queue { .. } => Scope::Playlists,
+            Self::Listen { .. } => Scope::Scrobble,
+            Self::Request { .. } => Scope::Capture,
+        }
+    }
+
     /// The stable wire name of the entity kind, stored in the `change` table's `entity` column.
     pub const fn entity(&self) -> &'static str {
         match self {
@@ -126,5 +145,13 @@ mod tests {
         assert_eq!(c.visibility(), Visibility::Private { user: u });
         assert_eq!(c.entity(), "like");
         assert_eq!(Change::Assets { recording: Id::from_raw(9) }.visibility(), Visibility::Shared);
+        assert_eq!(c.read_scope(), Scope::Playlists);
+    }
+
+    #[test]
+    fn the_stored_form_reads_back() {
+        let c = Change::Queue { user: Id::from_raw(3), version: 12 };
+        let json = serde_json::to_string(&c).unwrap();
+        assert_eq!(serde_json::from_str::<Change>(&json).unwrap(), c);
     }
 }

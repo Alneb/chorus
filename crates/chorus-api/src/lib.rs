@@ -14,6 +14,7 @@
 
 pub mod gate;
 pub mod library;
+pub mod sync;
 
 use std::marker::PhantomData;
 use std::net::{IpAddr, SocketAddr};
@@ -75,6 +76,8 @@ pub fn router(state: Arc<ApiState>) -> Router {
         .route("/api/library/albums/{id}", get(library::album))
         .route("/api/library/tracks/{id}", get(library::track))
         .route("/api/search", get(library::search))
+        .route("/api/sync", get(sync::changes))
+        .route("/api/events", get(sync::events))
         .route("/stream/{id}", get(library::stream))
         .route("/cover/{id}", get(library::cover))
         .with_state(state)
@@ -113,6 +116,8 @@ impl Principal {
 #[derive(Debug)]
 pub struct Authed<S: RequiredScope> {
     pub principal: Principal,
+    /// The TCP peer, kept so long-lived connections (the WebSocket) can re-authenticate later.
+    pub(crate) peer: Option<IpAddr>,
     scope: PhantomData<fn() -> S>,
 }
 
@@ -162,7 +167,11 @@ fn cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
 
 /// Identify the caller: a bearer device key, then a session cookie, then (gate on) the trusted
 /// proxy's `Remote-User`. Explicit credentials win over the proxy's assertion.
-async fn principal(state: &ApiState, headers: &HeaderMap, peer: Option<IpAddr>) -> Result<Principal, ApiError> {
+pub(crate) async fn principal(
+    state: &ApiState,
+    headers: &HeaderMap,
+    peer: Option<IpAddr>,
+) -> Result<Principal, ApiError> {
     let internal = |e: &dyn std::fmt::Display| {
         warn!(error = %e, "authentication lookup failed");
         ApiError::Internal
@@ -213,7 +222,7 @@ impl<S: RequiredScope> FromRequestParts<Arc<ApiState>> for Authed<S> {
         if !p.allows(S::SCOPE) {
             return Err(ApiError::Forbidden(S::SCOPE));
         }
-        Ok(Self { principal: p, scope: PhantomData })
+        Ok(Self { principal: p, peer, scope: PhantomData })
     }
 }
 

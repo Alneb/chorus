@@ -19,6 +19,7 @@ mod auth;
 mod browse;
 mod library;
 mod scan;
+mod sync;
 mod write;
 
 use std::path::Path;
@@ -34,6 +35,7 @@ pub use auth::{DeviceRow, SessionRow, UserRow};
 pub use browse::{AlbumOrder, AlbumRow, ArtistRow, PlayableFile, TrackRow};
 pub use library::{FileFingerprint, LibraryCounts, NewLocalFile, TagArtist, TagFacts};
 pub use scan::{ScanCounts, ScanId};
+pub use sync::{ChangeEntry, SyncWindow};
 pub use write::WriteTx;
 
 /// The migrations, embedded in the binary.

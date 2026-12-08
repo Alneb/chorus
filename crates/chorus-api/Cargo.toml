@@ -11,7 +11,7 @@ chorus-domain.workspace = true
 chorus-store.workspace = true
 chorus-auth.workspace = true
 chorus-services = { workspace = true, features = ["http"] }
-axum.workspace = true
+axum = { workspace = true, features = ["ws"] }
 tokio.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -23,6 +23,8 @@ tempfile = "3"
 tower.workspace = true
 chorus-services.workspace = true
 http-body-util = "0.1"
+tokio-tungstenite = "0.29"
+futures-util = { version = "0.3", default-features = false }
 
 [lints]
 workspace = true

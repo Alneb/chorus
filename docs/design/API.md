@@ -60,6 +60,6 @@ The SQL itself took 15 ms in the sqlite3 shell; the cost was lazy connection set
 
 ## Next
 - OpenAPI (utoipa) for these DTOs, then generated TypeScript (branded ids) and Kotlin clients.
-- `GET /api/sync?since=` over the change log and a WebSocket for live pushes; Chorus Connect.
+- ~~`GET /api/sync?since=` and a WebSocket for live pushes~~: done, see [SYNC.md](SYNC.md). Next: Chorus Connect.
 
 _Updated in [session-001](../memory/sessions/session-001-2026-12-08.md) — 2026-12-08._

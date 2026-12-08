@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT EXISTS(SELECT 1 FROM change WHERE seq > ?1 AND (user_id IS NULL OR user_id = ?2)) AS \"found!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "found!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b28b3bd90ca95cac73c9532a19b4ec23d8afe0ecfa28b1f0ee3ee2f3643ac6b7"
+}

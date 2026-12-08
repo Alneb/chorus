@@ -1,0 +1,264 @@
+//! Sync: `GET /api/sync?since=<seq>` (pull) and `GET /api/events` (WebSocket push).
+//!
+//! **Pull.** A client keeps one cursor, the last seq it applied. It asks for what came after it
+//! and gets the changes it may see, oldest first, plus the cursor to ask from next. Changes are
+//! *notifications* (`{"entity":"release","id":12,"op":"upsert"}`): the client refetches the
+//! entity, so a change never carries stale data and the log stays small. When the cursor can't be
+//! continued (compacted away, or from another database) the answer says `reset`: take a fresh
+//! snapshot, then continue from the returned cursor. Reading the cursor *before* the snapshot
+//! makes the overlap harmless (upserts are idempotent).
+//!
+//! **Push.** The WebSocket sends `{"type":"changed","latest":N}` when something the user may see
+//! was committed; the client then pulls. It carries no data, so it can't leak or go stale, and a
+//! client that misses a push just pulls later. Bursts (a scan commits hundreds of batches) are
+//! coalesced by [`PUSH_COALESCE`]. The connection re-authenticates on every push and every
+//! [`REAUTH_EVERY`], so revoking a device or ending a session closes its socket (code 4401).
+//! Chorus Connect will add messages on this same socket.
+
+use std::net::IpAddr;
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::Json;
+use axum::extract::ws::{CloseFrame, Message, Utf8Bytes, WebSocket, WebSocketUpgrade};
+use axum::extract::{Query, State};
+use axum::http::HeaderMap;
+use axum::response::Response;
+use chorus_domain::change::Change;
+use chorus_domain::scope::LibraryScope;
+use chorus_store::ChangeEntry;
+use serde::{Deserialize, Serialize};
+use tokio::time::{Instant, interval, sleep};
+use tracing::{debug, warn};
+
+use crate::{ApiError, ApiState, Authed, Principal, principal};
+
+/// Default and maximum page size of `/api/sync`.
+const DEFAULT_LIMIT: u32 = 500;
+const MAX_LIMIT: u32 = 5000;
+/// Wait this long after a commit before pushing, so a burst of commits makes one push.
+const PUSH_COALESCE: Duration = Duration::from_millis(200);
+/// Re-check the socket's credentials at least this often (sessions expire, keys get revoked).
+const REAUTH_EVERY: Duration = Duration::from_secs(60);
+/// Keep-alive pings (reverse proxies drop idle WebSockets after 60 s by default).
+const PING_EVERY: Duration = Duration::from_secs(30);
+/// Close code for "your credentials stopped being valid" (4000–4999 are application codes).
+const CLOSE_UNAUTHENTICATED: u16 = 4401;
+
+#[derive(Debug, Deserialize)]
+pub struct SyncQuery {
+    /// The last seq the client applied; 0 (or absent) for a client that has nothing yet.
+    #[serde(default)]
+    since: i64,
+    limit: Option<u32>,
+}
+
+/// One change, flattened: `{"seq":41,"at":…,"entity":"release","id":12,"op":"upsert"}`.
+#[derive(Debug, Serialize)]
+pub struct ChangeDto {
+    pub seq: i64,
+    /// Commit time, Unix ms.
+    pub at: i64,
+    #[serde(flatten)]
+    pub change: Change,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SyncPage {
+    /// The cursor can't be continued: re-snapshot, then sync from `cursor`.
+    pub reset: bool,
+    pub changes: Vec<ChangeDto>,
+    /// Ask from here next time (also when `changes` is empty: invisible changes are skipped).
+    pub cursor: i64,
+    /// The newest seq the server has issued.
+    pub latest: i64,
+    /// More changes are waiting: ask again right away.
+    pub more: bool,
+}
+
+/// `GET /api/sync?since=&limit=` (see the module docs).
+pub async fn changes(
+    auth: Authed<LibraryScope>,
+    State(state): State<Arc<ApiState>>,
+    Query(q): Query<SyncQuery>,
+) -> Result<Json<SyncPage>, ApiError> {
+    let internal = |e: chorus_store::StoreError| {
+        warn!(error = %e, "sync read failed");
+        ApiError::Internal
+    };
+    let limit = q.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
+    // The window is read first: every seq <= window.latest was committed before the page query
+    // starts, so jumping the cursor to it (below) can't skip a change the page didn't see.
+    let window = state.store.sync_window().await.map_err(internal)?;
+    if !window.admits(q.since) {
+        debug!(since = q.since, floor = window.floor, latest = window.latest, "sync cursor needs a reset");
+        return Ok(Json(SyncPage {
+            reset: true,
+            changes: Vec::new(),
+            cursor: window.latest,
+            latest: window.latest,
+            more: false,
+        }));
+    }
+    let p = &auth.principal;
+    let entries = state.store.changes_since(p.user().id, q.since, limit).await.map_err(internal)?;
+    let more = entries.len() == limit as usize;
+    let last = entries.last().map_or(q.since, |e| e.seq);
+    // A short page means nothing visible remains up to `window.latest`.
+    let cursor = if more { last } else { last.max(window.latest) };
+    let changes = visible(p, entries);
+    Ok(Json(SyncPage { reset: false, changes, cursor, latest: window.latest.max(last), more }))
+}
+
+/// Drop the changes this credential's scopes may not read (a library-only key learns nothing
+/// about the queue). The cursor still advances past them.
+fn visible(p: &Principal, entries: Vec<ChangeEntry>) -> Vec<ChangeDto> {
+    entries
+        .into_iter()
+        .filter(|e| p.allows(e.change.read_scope()))
+        .map(|e| ChangeDto { seq: e.seq, at: e.at.0, change: e.change })
+        .collect()
+}
+
+/// Server → client WebSocket messages.
+#[derive(Debug, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum Push {
+    /// Sent once on connect: the newest seq (a client further behind should pull now).
+    Hello { latest: i64 },
+    /// Something visible to this user was committed.
+    Changed { latest: i64 },
+}
+
+/// `GET /api/events`: upgrade to the push socket.
+pub async fn events(
+    auth: Authed<LibraryScope>,
+    State(state): State<Arc<ApiState>>,
+    headers: HeaderMap,
+    ws: WebSocketUpgrade,
+) -> Response {
+    let peer = auth.peer;
+    ws.on_upgrade(move |socket| async move {
+        let user = auth.principal.user().name.clone();
+        debug!(%user, "event socket opened");
+        if let Err(why) = push_loop(socket, &state, auth.principal, &headers, peer).await {
+            debug!(%user, why, "event socket closed");
+        }
+    })
+}
+
+/// Why the loop ended (logged at debug; none of these are server faults except `store`).
+type Closed = &'static str;
+
+async fn push_loop(
+    mut socket: WebSocket,
+    state: &ApiState,
+    who: Principal,
+    headers: &HeaderMap,
+    peer: Option<IpAddr>,
+) -> Result<(), Closed> {
+    let user = who.user().id;
+    let mut seqs = state.store.subscribe();
+    let mut pushed = *seqs.borrow_and_update();
+    send(&mut socket, &Push::Hello { latest: pushed }).await?;
+    let mut ping = interval(PING_EVERY);
+    let mut checked = Instant::now();
+    loop {
+        tokio::select! {
+            changed = seqs.changed() => {
+                changed.map_err(|_| "store closed")?;
+                sleep(PUSH_COALESCE).await;
+                let latest = *seqs.borrow_and_update();
+                still_allowed(&mut socket, state, &who, headers, peer).await?;
+                checked = Instant::now();
+                let visible = state.store.has_changes_since(user, pushed).await.map_err(|e| {
+                    warn!(error = %e, "event socket: change lookup failed");
+                    "store error"
+                })?;
+                pushed = latest;
+                if visible {
+                    send(&mut socket, &Push::Changed { latest }).await?;
+                }
+            }
+            _ = ping.tick() => {
+                if checked.elapsed() >= REAUTH_EVERY {
+                    still_allowed(&mut socket, state, &who, headers, peer).await?;
+                    checked = Instant::now();
+                }
+                socket.send(Message::Ping(Vec::new().into())).await.map_err(|_| "send failed")?;
+            }
+            msg = socket.recv() => match msg {
+                // Pongs and client messages are ignored until Chorus Connect defines some.
+                Some(Ok(Message::Close(_)) | Err(_)) | None => return Err("client left"),
+                Some(Ok(_)) => {}
+            },
+        }
+    }
+}
+
+/// Re-run authentication with the upgrade request's credentials. A failure (revoked key, expired
+/// or logged-out session, a different user, lost scope) closes the socket with 4401.
+async fn still_allowed(
+    socket: &mut WebSocket,
+    state: &ApiState,
+    who: &Principal,
+    headers: &HeaderMap,
+    peer: Option<IpAddr>,
+) -> Result<(), Closed> {
+    let ok = principal(state, headers, peer)
+        .await
+        .is_ok_and(|now| now.user().id == who.user().id && now.allows(chorus_domain::scope::Scope::Library));
+    if ok {
+        return Ok(());
+    }
+    let frame =
+        CloseFrame { code: CLOSE_UNAUTHENTICATED, reason: Utf8Bytes::from_static("credentials no longer valid") };
+    // Best effort: the client may already be gone.
+    let _ = socket.send(Message::Close(Some(frame))).await;
+    Err("credentials no longer valid")
+}
+
+async fn send(socket: &mut WebSocket, msg: &Push) -> Result<(), Closed> {
+    let text = serde_json::to_string(msg).map_err(|_| "encode failed")?;
+    socket.send(Message::Text(text.into())).await.map_err(|_| "send failed")
+}
+
+#[cfg(test)]
+mod tests {
+    use chorus_domain::change::Op;
+    use chorus_domain::device::DeviceKind;
+    use chorus_domain::id::Id;
+    use chorus_domain::scope::Scope;
+    use chorus_domain::time::UnixMs;
+    use chorus_store::{DeviceRow, UserRow};
+
+    use super::*;
+
+    #[test]
+    fn changes_outside_the_credentials_scopes_are_dropped() {
+        let user = UserRow { id: Id::from_raw(1), name: "owner".into(), is_admin: false };
+        let library_only = Principal::Device(DeviceRow {
+            id: Id::from_raw(1),
+            user,
+            name: "kiosk".into(),
+            kind: DeviceKind::ChorusApp,
+            scopes: vec![Scope::Library],
+            legacy_login: false,
+            generation: 0,
+            created_ms: 0,
+            revoked: false,
+        });
+        let entry = |seq, change| ChangeEntry { seq, at: UnixMs(0), change };
+        let out = visible(
+            &library_only,
+            vec![
+                entry(1, Change::Release { id: Id::from_raw(4), op: Op::Upsert }),
+                entry(2, Change::Queue { user: Id::from_raw(1), version: 3 }),
+                entry(3, Change::Listen { user: Id::from_raw(1), id: Id::from_raw(9), op: Op::Upsert }),
+            ],
+        );
+        assert_eq!(out.iter().map(|c| c.seq).collect::<Vec<_>>(), [1]);
+        let json = serde_json::to_string(&out[0]).unwrap();
+        assert_eq!(json, r#"{"seq":1,"at":0,"entity":"release","id":4,"op":"upsert"}"#);
+    }
+}

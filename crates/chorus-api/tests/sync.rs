@@ -1,0 +1,161 @@
+//! Sync over real HTTP: `/api/sync` paging, privacy and resets; `/api/events` pushes and closes
+//! when the device is revoked.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use chorus_api::gate::Gate;
+use chorus_api::{ApiState, router};
+use chorus_auth::{ServerKey, new_api_key};
+use chorus_domain::device::DeviceKind;
+use chorus_domain::entity::User;
+use chorus_domain::id::Id;
+use chorus_domain::path::LibRoot;
+use chorus_services::transcode::Transcoder;
+use chorus_store::{Store, StoreOptions};
+use futures_util::StreamExt;
+use http_body_util::BodyExt;
+use serde_json::Value;
+use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tower::ServiceExt;
+
+fn state(store: Store, dir: &std::path::Path) -> ApiState {
+    std::fs::create_dir_all(dir.join("lib")).unwrap();
+    ApiState {
+        store,
+        root: LibRoot::new(dir.join("lib")).unwrap(),
+        transcoder: Transcoder::new("ffmpeg", dir.join("cache"), 1 << 20).unwrap(),
+        key: ServerKey::load_or_create(&dir.join("server.key")).unwrap(),
+        gate: Gate::None,
+        oidc: None,
+        secure_cookies: false,
+    }
+}
+
+/// A first-party device for `user`, returning its bearer key.
+async fn device(store: &Store, user: Id<User>, name: &str) -> (Id<chorus_domain::entity::Device>, String) {
+    let mut tx = store.write().await.unwrap();
+    let k = DeviceKind::ChorusApp;
+    let id = tx.create_device(user, name, k, k.default_scopes(), false).await.unwrap();
+    let (key, hash) = new_api_key().unwrap();
+    tx.add_api_key(id, &hash).await.unwrap();
+    tx.commit().await.unwrap();
+    (id, key.expose().to_owned())
+}
+
+async fn sync(app: &axum::Router, key: &str, query: &str) -> (StatusCode, Value) {
+    let req = Request::get(format!("/api/sync{query}"))
+        .header(header::AUTHORIZATION, format!("Bearer {key}"))
+        .body(Body::empty())
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    let status = resp.status();
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    (status, serde_json::from_slice(&bytes).unwrap())
+}
+
+#[tokio::test]
+async fn pull_pages_hides_other_users_and_resets_foreign_cursors() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(&dir.path().join("db"), &StoreOptions::default()).await.unwrap();
+    let mut tx = store.write().await.unwrap();
+    let owner = tx.create_user("owner", true).await.unwrap();
+    let bob = tx.create_user("bob", false).await.unwrap();
+    tx.commit().await.unwrap();
+    let (_, key) = device(&store, owner, "tui").await; // one change per device
+    device(&store, owner, "phone").await;
+    device(&store, bob, "bobs-phone").await; // private to bob, the newest seq
+    let latest = *store.subscribe().borrow();
+    let app = router(Arc::new(state(store, dir.path())));
+
+    let (st, page) = sync(&app, &key, "").await;
+    assert_eq!(st, StatusCode::OK, "{page}");
+    let seqs: Vec<i64> = page["changes"].as_array().unwrap().iter().map(|c| c["seq"].as_i64().unwrap()).collect();
+    assert_eq!(seqs.len(), 2, "owner's two devices, not bob's: {page}");
+    assert!(page["changes"].as_array().unwrap().iter().all(|c| c["entity"] == "device"));
+    // Bob's trailing change is skipped over: the cursor lands on `latest`, nothing is left.
+    assert_eq!(page["cursor"], latest);
+    assert_eq!(page["more"], false);
+    assert_eq!(page["reset"], false);
+
+    // Paging: one at a time, following the cursor.
+    let (_, p1) = sync(&app, &key, "?limit=1").await;
+    assert_eq!(p1["more"], true);
+    assert_eq!(p1["cursor"], seqs[0]);
+    let (_, p2) = sync(&app, &key, &format!("?since={}&limit=1", seqs[0])).await;
+    assert_eq!(p2["changes"][0]["seq"], seqs[1]);
+
+    // Caught up: empty, same cursor.
+    let (_, p3) = sync(&app, &key, &format!("?since={latest}")).await;
+    assert_eq!(p3["changes"].as_array().unwrap().len(), 0);
+    assert_eq!(p3["cursor"], latest);
+
+    // A cursor this database never issued (restored backup, another server): re-snapshot.
+    let (_, p4) = sync(&app, &key, &format!("?since={}", latest + 100)).await;
+    assert_eq!(p4["reset"], true);
+    assert_eq!(p4["cursor"], latest);
+}
+
+/// The next text message, skipping keep-alive pings; `None` on close or timeout.
+async fn next_text<S>(ws: &mut S, wait: Duration) -> Option<Result<Value, u16>>
+where
+    S: StreamExt<Item = Result<Message, tokio_tungstenite::tungstenite::Error>> + Unpin,
+{
+    loop {
+        let msg = tokio::time::timeout(wait, ws.next()).await.ok()??.ok()?;
+        match msg {
+            Message::Text(t) => return Some(Ok(serde_json::from_str(&t).unwrap())),
+            Message::Close(f) => return Some(Err(f.map_or(0, |f| f.code.into()))),
+            _ => {}
+        }
+    }
+}
+
+#[tokio::test]
+async fn push_announces_visible_changes_and_closes_on_revocation() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(&dir.path().join("db"), &StoreOptions::default()).await.unwrap();
+    let mut tx = store.write().await.unwrap();
+    let owner = tx.create_user("owner", true).await.unwrap();
+    let bob = tx.create_user("bob", false).await.unwrap();
+    tx.commit().await.unwrap();
+    let (tui, key) = device(&store, owner, "tui").await;
+    let app = router(Arc::new(state(store.clone(), dir.path())));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await.unwrap();
+    });
+
+    // Without credentials the upgrade is refused before any socket exists.
+    let anon = tokio_tungstenite::connect_async(format!("ws://{addr}/api/events")).await;
+    assert!(anon.is_err());
+
+    let mut req = format!("ws://{addr}/api/events").into_client_request().unwrap();
+    req.headers_mut().insert(header::AUTHORIZATION, format!("Bearer {key}").parse().unwrap());
+    let (mut ws, _) = tokio_tungstenite::connect_async(req).await.unwrap();
+    let hello = next_text(&mut ws, Duration::from_secs(2)).await.unwrap().unwrap();
+    assert_eq!(hello["type"], "hello");
+
+    // Bob's private change wakes nobody else.
+    device(&store, bob, "bobs-phone").await;
+    assert!(next_text(&mut ws, Duration::from_millis(600)).await.is_none(), "pushed another user's change");
+
+    // The owner's own change is announced.
+    device(&store, owner, "phone").await;
+    let pushed = next_text(&mut ws, Duration::from_secs(2)).await.unwrap().unwrap();
+    assert_eq!(pushed["type"], "changed");
+    assert_eq!(pushed["latest"], *store.subscribe().borrow());
+
+    // Revoking the socket's own device closes it with 4401.
+    let mut tx = store.write().await.unwrap();
+    tx.revoke_device(tui).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(next_text(&mut ws, Duration::from_secs(2)).await, Some(Err(4401)));
+    let _ = ws.close(None).await;
+}
