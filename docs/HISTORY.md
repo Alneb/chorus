@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 21:28:57 CET
+Last regenerated: 2026-12-08 21:36:49 CET
 
 ## Summary
 
-- Commits: 81
+- Commits: 83
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,12 +13,16 @@ Last regenerated: 2026-12-08 21:28:57 CET
 ## Graph
 
 ```
-* 638deaa 2026-12-08 alneb  (HEAD -> main) domain: M2 scrobble model: PlayEvent/PlayId/EventSeq, judge (heard-time rule + Maloja split), ListenText/ListenOrigin/NewListen, same_listen dedup, LinkMethod/Link, outbox Delivery state machine; property tests; SCROBBLES.md prior art + model
+* 5e808a0 2026-12-08 alneb  (HEAD -> main) store: migration 0002_scrobbles (play, play_event, listen, listen_link, scrobble_sink, outbox, sink_ack); play events judged in the write tx, listens deduped by same_listen, per-key links with change log, outbox claim/settle/release with acks
+| * 07b94b8 2026-12-08 alneb  (worktree-agent-a9b91d2974e2ae67c) auth: client address behind trusted proxies (--forwarded-for-from) and OIDC return_to
+|/  
+* 8b9449d 2026-12-08 alneb  docs: update HISTORY.md
+* 638deaa 2026-12-08 alneb  domain: M2 scrobble model: PlayEvent/PlayId/EventSeq, judge (heard-time rule + Maloja split), ListenText/ListenOrigin/NewListen, same_listen dedup, LinkMethod/Link, outbox Delivery state machine; property tests; SCROBBLES.md prior art + model
 * e00d5d9 2026-12-08 alneb  docs: update HISTORY.md
 * d4f05a3 2026-12-08 alneb  docs: session 004 (overnight plan)
 * e3b82b1 2026-12-08 alneb  docs: update HISTORY.md
 * a7df1e0 2026-12-08 alneb  docs: session 004 (M2 agents launched)
-* cb0c29e 2026-12-08 alneb  (worktree-agent-a9b91d2974e2ae67c) docs: update HISTORY.md
+* cb0c29e 2026-12-08 alneb  docs: update HISTORY.md
 * ee021af 2026-12-08 alneb  docs: M1 wrap-up: real-library scan and OIDC e2e on the squashed schema
 * 92ff9ac 2026-12-08 alneb  docs: update HISTORY.md
 * be95beb 2026-12-08 alneb  store: squash M1 migrations 0001-0010 into 0001_schema.sql (verified identical schema, 37 objects); perf rerun after auth: all budgets met
@@ -97,6 +101,61 @@ Last regenerated: 2026-12-08 21:28:57 CET
 ```
 
 ## Commits with stats
+
+### 5e808a0 — store: migration 0002_scrobbles (play, play_event, listen, listen_link, scrobble_sink, outbox, sink_ack); play events judged in the write tx, listens deduped by same_listen, per-key links with change log, outbox claim/settle/release with acks
+
+- Author: alneb
+- Date: 2026-12-08
+
+ ...aaa14d1f7158ed1da6a4aa3a1505d696c2e87ec18e.json |   12 +
+ ...a8786c2790ba391d4332857a0e8f2a84ddf6c4a629.json |   38 +
+ ...757d5f6d3c0ac9de6d4a25486ed60f08d1f8a41f24.json |   12 +
+ ...a9a72b5c5475263fa620e4a40dbfcf76bce7d1512d.json |   26 +
+ ...b47762f09a2a214535642f8db20bf1bdbbbf889090.json |   12 +
+ ...873b5e1f6719f4a16eac3b30435ab8753b813585bb.json |   12 +
+ ...7a54df8bac4b3e84603ffec04055ebf4966127baac.json |   12 +
+ ...2e6e9cb7f224a1cbe58d1fa4165706d35218630c7c.json |   26 +
+ ...731830fcf7413a36a7d572026249114a7c7046190a.json |   12 +
+ ...9af5ebe1803c5d500c71b00450cc1f17b599d9835a.json |   12 +
+ ...de72714792caa12d90a17fe6207b33708578dd43cf.json |   26 +
+ ...99ac8cab6e2e7be6ac6803ac040bdebded3fd5de9b.json |   12 +
+ ...dbb9f86088446eb19b5865c5f572677d4fb519f8fd.json |   26 +
+ ...3b5a67c3ebf5fb107368186f0391cb1036936fadb2.json |   26 +
+ ...a4ad540e2bf0a6d58cfdb95e12ba5c64b4ed282a95.json |  110 ++
+ ...71a944a03cb35abab375ec9f9fc10c2015647ea0c7.json |   12 +
+ ...06e358c52397215cacec485a7da5c05cbb3110cb25.json |  124 ++
+ ...b91dbe8137d7f17d51a5c23425e9020c886f92fada.json |   86 ++
+ ...9595ef39de72ac0b4dfbe3d456589471068b21aaa6.json |   21 +
+ ...32642e35901bdffa6eae975cfa6decde35cfef1d5c.json |   12 +
+ ...5263f916fddb58356edef4bea972283f8de53d43c2.json |   47 +
+ ...167386f28313a38e4198449b8bb65db334bb388553.json |   86 ++
+ ...641c7c71c988aeb3d09f60939ff104ec4988d386a2.json |   26 +
+ ...5d3a20c3d304908f80983f72ddcb59ff3ebc2c8a13.json |   33 +
+ ...a84ff1c65df6c651ba31fd4f37a38030fa6966a683.json |   12 +
+ ...ab06d4e943cafb04910c50990b23db223cff630ca3.json |  254 ++++
+ ...9c386a77b176772045455d904a15d61ef842dc8150.json |   12 +
+ ...a9e304d1471a331f2c48959ef6d51282e24f183f85.json |   12 +
+ ...ad03dd7ebda20fa96d17f2a640373d54395f7632f5.json |  158 +++
+ ...fccfbd44a7a4d935f8d3babdec2b24748c65d9f7ff.json |   12 +
+ ...8726c6953675750fc44dfb73c9a14b6da7a7ba2789.json |   12 +
+ ...38316e9ead58986912fac0e23f95e8cc41f2aba986.json |  242 ++++
+ ...c71f3c7fe65a8cfec26356f1323c01c25bf4da9433.json |   74 ++
+ ...ff0273582d310efe799341431ba12154e699ff2535.json |   12 +
+ ...3fd8ba742d16a2452b3b7b619574fb153f9a6e8021.json |   12 +
+ crates/chorus-domain/src/link.rs                   |    8 +-
+ crates/chorus-store/migrations/0002_scrobbles.sql  |  147 +++
+ crates/chorus-store/src/lib.rs                     |    5 +
+ crates/chorus-store/src/scrobble.rs                | 1247 ++++++++++++++++++++
+ docs/design/STORE.md                               |    6 +-
+ 40 files changed, 3043 insertions(+), 3 deletions(-)
+
+### 8b9449d — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 34 +++++++++++++++++++++++++++-------
+ 1 file changed, 27 insertions(+), 7 deletions(-)
 
 ### 638deaa — domain: M2 scrobble model: PlayEvent/PlayId/EventSeq, judge (heard-time rule + Maloja split), ListenText/ListenOrigin/NewListen, same_listen dedup, LinkMethod/Link, outbox Delivery state machine; property tests; SCROBBLES.md prior art + model
 
@@ -1393,6 +1452,7 @@ Last regenerated: 2026-12-08 21:28:57 CET
  M docs/HISTORY.md
  M docs/memory/sessions/session-003-bc96ae8e-7273-4147-910a-58f18404e66b.json
  M docs/memory/sessions/session-003-bc96ae8e-7273-4147-910a-58f18404e66b.md
+ M docs/memory/sessions/session-004-2026-12-08.md
 ?? docs/memory/sessions/session-004-6936c842-9f04-4e40-9d9e-7bf526843da4.json
 ?? docs/memory/sessions/session-004-6936c842-9f04-4e40-9d9e-7bf526843da4.md
 ```
