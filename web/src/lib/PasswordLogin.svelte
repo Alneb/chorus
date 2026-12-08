@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The password form (mode `local` only). Bare HTML on purpose: real design waits for M7.
+  // The password form (mode `local` only). Bare HTML on purpose: real design waits for M6.
   import { api } from "./api/client";
 
   let username = $state("");

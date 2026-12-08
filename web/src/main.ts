@@ -6,5 +6,5 @@ const target = document.getElementById("app");
 if (target === null) {
   throw new Error("chorus: #app element missing from index.html");
 }
-// No router yet (M7): the pairing page is picked by path.
+// No router yet (M6): the pairing page is picked by path.
 export default mount(window.location.pathname === "/pair" ? Pair : App, { target });

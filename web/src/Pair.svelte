@@ -1,6 +1,6 @@
 <script lang="ts">
   // /pair: approve or deny a device pairing (docs/design/AUTH.md §"Device pairing").
-  // Bare on purpose (owner, session 004): unstyled semantic HTML; design comes with M7.
+  // Bare on purpose (owner, session 004): unstyled semantic HTML; design comes with M6.
   // The person must be signed in (session cookie, or the trusted proxy's user).
   import { api, type Schemas } from "./lib/api/client";
 

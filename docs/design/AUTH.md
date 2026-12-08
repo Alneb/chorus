@@ -154,7 +154,7 @@ chorusd --db chorus.db user logout owner          # every browser session + sess
   - A restart forgets the counters, which is acceptable for one home server.
 - **At most 2 argon2 verifications at once** (a semaphore, on blocking threads): each takes 19 MiB, and the server's budget is 256 MiB PSS.
 - In any other mode both routes answer 404 naming the mode.
-- **Web:** `web/src/lib/PasswordLogin.svelte`, bare HTML (the owner: no styling until M7).
+- **Web:** `web/src/lib/PasswordLogin.svelte`, bare HTML (the owner: no styling until M6).
 
 ## Security review fixes (session 004)
 The read-only review found nine issues (session-004 log); #1 was a false positive on homeserver. Fixed:
@@ -228,7 +228,7 @@ POST /api/auth/device/token  ─────────▶  200 {device_id, dev
   - **A device key is refused (403).** A stolen key must not mint more keys.
   - `Sec-Fetch-Site: cross-site` is refused too. The session cookie is `SameSite=Lax`, so a cross-site POST carries no cookie anyway.
 - **Rate limits:** `start` allows 10 per minute per TCP peer. Wrong user codes allow 10 per person per 10 minutes (on `pending`, `approve`, `deny`).
-- **The approval page:** `<public_url>/pair`. It is bare semantic HTML with no styling (owner decision; design waits for M7): a code field prefilled from `?code=`, Look up, then Approve / Deny with the device's name, kind, address and age.
+- **The approval page:** `<public_url>/pair`. It is bare semantic HTML with no styling (owner decision; design waits for M6): a code field prefilled from `?code=`, Look up, then Approve / Deny with the device's name, kind, address and age.
 - **The key response** is the same body as `POST /api/auth/token` (`NewDeviceKey`). Device names are unique per user. A pairing or IdP-flow login whose name is taken gets a suffix (`laptop TUI (2)`, up to 9) instead of failing after the person approved. `chorus login` then calls `/api/me` with the new key, which proves the key works and gives the user name to store.
 - **The approval is logged** as `pairing decided` (user, device, kind, address, approve).
 
@@ -284,7 +284,7 @@ The public client needs `redirectURIs: ['/device/callback']`, the **relative** p
 
 ### Failure modes and limits
 - **Behind a reverse proxy,** the TCP peer is the proxy (the owner's homeserver review S9 saw the same with Jellyfin). The start limit then becomes one shared budget, and the approve page shows the proxy's address. Using `X-Forwarded-For` from trusted proxies is a follow-up for the deployment-mode work, which owns the trusted-proxy list.
-- **The web UI isn't served by chorusd yet** (M7). Until then `/pair` needs the web build served at the same origin, or the API (`/api/auth/device/pending|approve`) can be called with a session, as the e2e test does.
+- **The web UI isn't served by chorusd yet** (M6). Until then `/pair` needs the web build served at the same origin, or the API (`/api/auth/device/pending|approve`) can be called with a session, as the e2e test does.
 - **The IdP device flow is only as strong as the IdP's own approval page.** Device-code phishing at the IdP is outside chorus's control. Authelia's `two_factor` policy and explicit consent help.
 - **A restart drops pending pairings** (in memory by design). The TUI then reports `invalid_grant`, and the person starts again.
 
