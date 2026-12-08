@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 16:23:10 CET
+Last regenerated: 2026-12-08 16:29:00 CET
 
 ## Summary
 
-- Commits: 43
+- Commits: 45
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-08
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-08 16:23:10 CET
 ## Graph
 
 ```
-* 9f0b578 2026-12-08 alneb  (HEAD -> main) docs: auth deployment modes (local, oidc, oidc-gated, proxy-header) and session 004 log
+* 50741c4 2026-12-08 alneb  (HEAD -> main) auth: device last_seen_at on every device auth path (bearer, Subsonic apiKey/legacy, signed URLs), at most one write a minute; shown in device list
+* 41a3b8f 2026-12-08 alneb  (worktree-agent-aca346364c9824703) docs: update HISTORY.md
+* 9f0b578 2026-12-08 alneb  docs: auth deployment modes (local, oidc, oidc-gated, proxy-header) and session 004 log
 * 16a916a 2026-12-08 alneb  (worktree-agent-a47b56aca63a670bc, worktree-agent-a1f639607a61f95c6, worktree-agent-a193fa16697e46728) docs: update HISTORY.md
 * fa4b7f0 2026-12-08 alneb  search: read the library as packed JSON rows (sqlx fetch 550 -> 110 ms); memory budget 256 MiB PSS (owner)
 * 203cdbb 2026-12-08 alneb  docs: update HISTORY.md
@@ -59,6 +61,35 @@ Last regenerated: 2026-12-08 16:23:10 CET
 ```
 
 ## Commits with stats
+
+### 50741c4 — auth: device last_seen_at on every device auth path (bearer, Subsonic apiKey/legacy, signed URLs), at most one write a minute; shown in device list
+
+- Author: alneb
+- Date: 2026-12-08
+
+ ...126d911c516f02b8cb93dce426a4215e11d3ae7b2.json} |  18 +++-
+ ...aeac946e6c44c60133a3f64c40c0bf56d1705112b.json} |  18 +++-
+ ...f751075e15ed0cb6e73cad1e4011f8ce20cba9ffd.json} |  18 +++-
+ ...912896f57c963585d8fdb5f92b753965178be5e952.json |  12 +++
+ ...2c5f3c504036abe79692205eb2003fc06f020d214.json} |  18 +++-
+ crates/chorus-api/src/lib.rs                       |   4 +-
+ crates/chorus-api/src/library.rs                   |  17 ++--
+ crates/chorus-api/src/sync.rs                      |   1 +
+ crates/chorus-api/tests/auth.rs                    |  26 ++++++
+ crates/chorus-api/tests/library.rs                 |  27 +++++-
+ crates/chorus-auth/src/lib.rs                      |  27 ++++++
+ crates/chorus-server/src/main.rs                   |  35 +++++++-
+ crates/chorus-store/src/auth.rs                    | 100 ++++++++++++++++++++-
+ crates/chorus-store/src/lib.rs                     |   2 +-
+ 14 files changed, 296 insertions(+), 27 deletions(-)
+
+### 41a3b8f — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 31 ++++++++++++++++++++++++++++---
+ 1 file changed, 28 insertions(+), 3 deletions(-)
 
 ### 9f0b578 — docs: auth deployment modes (local, oidc, oidc-gated, proxy-header) and session 004 log
 
