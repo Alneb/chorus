@@ -5,7 +5,8 @@
 //! `search3` (ranked by chorus-search), `stream` (original with HTTP Range, or a cached ffmpeg transcode for
 //! `maxBitRate`/`format`, `timeOffset` supported), `download` (always the original), `getCoverArt`
 //! (the album folder's cover image), `ping`, `getLicense`, `getOpenSubsonicExtensions`, and
-//! `scrobble` accepted (recorded from M2). Later: playlists,
+//! `scrobble` (M2: `submission=true` stores a listen counted by the app, `submission=false` sets
+//! "now playing"; docs/design/SCROBBLES.md). Later: playlists,
 //! stars, lyrics, `getSimilarSongs2`, the `chorus` extension (tiers, why, requests).
 //!
 //! One route, `/rest/{method}` (with or without `.view`), dispatches on a [`Method`] enum: an
@@ -26,7 +27,7 @@ use axum::routing::any;
 use chorus_domain::path::LibRoot;
 use chorus_services::playback::{self, PlaybackError, StreamWish};
 use chorus_services::transcode::Transcoder;
-use chorus_store::{AlbumOrder, Store};
+use chorus_store::{AlbumOrder, DeviceRow, Store};
 use tracing::warn;
 
 use crate::ids::SubsonicId;
@@ -44,6 +45,8 @@ pub struct SubsonicState {
     /// Devices, API keys and derived app passwords (chorus-auth).
     pub auth: Authenticator,
     pub transcoder: Transcoder,
+    /// Listens and "now playing" (chorus-services `scrobble`).
+    pub scrobbles: chorus_services::scrobble::Scrobbles,
 }
 
 /// The `/rest` router.
@@ -127,6 +130,10 @@ impl Params {
     fn get(&self, k: &str) -> Option<&str> {
         self.0.iter().find(|(key, _)| key == k).map(|(_, v)| v.as_str())
     }
+    /// Every value of a repeated parameter, in order.
+    fn all(&self, k: &str) -> Vec<&str> {
+        self.0.iter().filter(|(key, _)| key == k).map(|(_, v)| v.as_str()).collect()
+    }
     fn require(&self, k: &str) -> Result<&str, SubsonicError> {
         self.get(k).ok_or_else(|| SubsonicError::missing(k))
     }
@@ -149,19 +156,21 @@ async fn handle(
         *resp.status_mut() = StatusCode::NOT_FOUND;
         return resp;
     };
-    if let Err(e) = authorise(&app, m.access(), &p).await {
-        return response::error(format, &e);
-    }
-    match dispatch(&app, m, &p, format, req).await {
+    let device = match authorise(&app, m.access(), &p).await {
+        Ok(d) => d,
+        Err(e) => return response::error(format, &e),
+    };
+    match dispatch(&app, m, &p, format, req, device.as_ref()).await {
         Ok(r) => r,
         Err(e) => response::error(format, &e),
     }
 }
 
-/// Check the request's credentials and the device's scope for this method.
-async fn authorise(app: &SubsonicState, access: Access, p: &Params) -> Result<(), SubsonicError> {
+/// Check the request's credentials and the device's scope for this method. Returns the device
+/// (`None` only for public methods).
+async fn authorise(app: &SubsonicState, access: Access, p: &Params) -> Result<Option<DeviceRow>, SubsonicError> {
     if access == Access::Public {
-        return Ok(());
+        return Ok(None);
     }
     let creds = SubsonicParams {
         user: p.get("u"),
@@ -189,7 +198,7 @@ async fn authorise(app: &SubsonicState, access: Access, p: &Params) -> Result<()
             ErrorCode::NotAuthorized,
             format!("device `{}` lacks the `{scope}` scope", device.name),
         )),
-        _ => Ok(()),
+        _ => Ok(Some(device)),
     }
 }
 
@@ -204,10 +213,17 @@ async fn dispatch(
     p: &Params,
     f: Format,
     req: Request,
+    device: Option<&DeviceRow>,
 ) -> Result<Response, SubsonicError> {
     let store = &app.store;
     Ok(match method {
-        Method::Ping | Method::Scrobble => ok(f, None, None),
+        Method::Ping => ok(f, None, None),
+        Method::Scrobble => {
+            let device =
+                device.ok_or_else(|| SubsonicError::new(ErrorCode::NotAuthorized, "scrobble needs a device"))?;
+            scrobble(app, p, device).await?;
+            ok(f, None, None)
+        }
         Method::GetLicense => ok(f, Some("license"), Some(serde_json::json!({ "valid": true }))),
         Method::GetOpenSubsonicExtensions => {
             ok(f, Some("openSubsonicExtensions"), Some(to_value(&payload::extensions())?))
@@ -271,6 +287,51 @@ async fn dispatch(
         Method::Download => stream(app, p, req, true).await?,
         Method::GetCoverArt => cover(app, p, req).await?,
     })
+}
+
+/// `scrobble`: `id` (repeatable), `time` (ms, repeatable, matched to the ids by position),
+/// `submission` (default true). Submissions are listens the app counted, stamped with `time` or,
+/// without it, estimated to have started one track length ago (apps report at the end);
+/// `submission=false` is "now playing" only, as on Navidrome.
+async fn scrobble(app: &SubsonicState, p: &Params, device: &DeviceRow) -> Result<(), SubsonicError> {
+    let ids: Vec<&str> = p.all("id");
+    if ids.is_empty() {
+        return Err(SubsonicError::missing("id"));
+    }
+    let times: Vec<Option<i64>> = p.all("time").iter().map(|t| t.parse().ok()).collect();
+    let submission = p.get("submission").is_none_or(|v| !v.eq_ignore_ascii_case("false"));
+    let fail = |e: &chorus_services::scrobble::ScrobbleError| {
+        warn!(error = %e, "scrobble failed");
+        SubsonicError::new(ErrorCode::Generic, "scrobble failed; see the server log")
+    };
+    for (i, raw) in ids.iter().enumerate() {
+        let Some(SubsonicId::Track(track)) = SubsonicId::parse(raw) else {
+            return Err(SubsonicError::not_found("song"));
+        };
+        let user = device.user.id;
+        if submission {
+            let at = times.get(i).copied().flatten().map(chorus_domain::time::UnixMs);
+            match app.scrobbles.library_listen(user, device.id, track, at).await {
+                Ok(_) => {}
+                Err(chorus_services::scrobble::ScrobbleError::UnknownTrack(_)) => {
+                    return Err(SubsonicError::not_found("song"));
+                }
+                Err(e) => return Err(fail(&e)),
+            }
+        } else {
+            let text = match app.scrobbles.track_text(track).await {
+                Ok(t) => t,
+                Err(chorus_services::scrobble::ScrobbleError::UnknownTrack(_)) => {
+                    return Err(SubsonicError::not_found("song"));
+                }
+                Err(e) => return Err(fail(&e)),
+            };
+            let since = chorus_services::scrobble::now();
+            app.scrobbles
+                .set_now_playing(user, chorus_services::scrobble::NowPlaying { text, device: device.id, since });
+        }
+    }
+    Ok(())
 }
 
 /// `stream` (original or transcode, per [`decide`]) and `download` (always the original).

@@ -28,6 +28,7 @@ pub fn state(store: Store, dir: &std::path::Path, deployment: Deployment, secure
     std::fs::create_dir_all(dir.join("lib")).unwrap();
     ApiState {
         search: chorus_services::search::Search::empty(store.clone()),
+        scrobbles: chorus_services::scrobble::Scrobbles::new(store.clone()),
         store,
         root: LibRoot::new(dir.join("lib")).unwrap(),
         transcoder: Transcoder::new("ffmpeg", dir.join("cache"), 1 << 20).unwrap(),

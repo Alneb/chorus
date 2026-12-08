@@ -15,6 +15,7 @@ pub mod login;
 pub mod mode;
 pub mod openapi;
 pub mod pairing;
+pub mod plays;
 pub mod queue;
 pub mod sync;
 
@@ -29,7 +30,7 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use chorus_auth::oidc::Oidc;
-use chorus_auth::{SESSION_MAX_AGE_MS, SESSION_TTL_MS, ServerKey, hash_api_key};
+use chorus_auth::{SESSION_MAX_AGE_MS, SESSION_TTL_MS, ServerKey, device_for_api_key, hash_api_key};
 use chorus_domain::path::LibRoot;
 use chorus_domain::scope::{RequiredScope, Scope, presets};
 use chorus_services::transcode::Transcoder;
@@ -70,6 +71,8 @@ pub struct ApiState {
     pub logouts: tokio::sync::watch::Sender<u64>,
     /// Device logins: native pairing and the IdP device flow (see [`pairing`]).
     pub device_login: pairing::DeviceLogin,
+    /// Play events and listens (see [`plays`]).
+    pub scrobbles: chorus_services::scrobble::Scrobbles,
 }
 
 /// The origin (`scheme://host[:port]`, lowercase) of an `http(s)` URL; `None` if it isn't one.
@@ -115,6 +118,8 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(library::track))
         .routes(routes!(library::search))
         .routes(routes!(queue::get, queue::edit))
+        .routes(routes!(plays::post_events))
+        .routes(routes!(plays::listens))
         .routes(routes!(sync::changes))
         .routes(routes!(sync::events))
         .routes(routes!(library::stream))
@@ -263,10 +268,8 @@ pub(crate) async fn principal(
     if let Some(bearer) =
         headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer "))
     {
-        let device = state.store.device_by_key_hash(&hash_api_key(bearer.trim())).await.map_err(|e| internal(&e))?;
-        let device = device.ok_or(ApiError::Unauthenticated)?;
-        state.store.note_device_seen(&device).await;
-        return Ok(Principal::Device(device));
+        let device = device_for_api_key(&state.store, bearer).await.map_err(|e| internal(&e))?;
+        return Ok(Principal::Device(device.ok_or(ApiError::Unauthenticated)?));
     }
     let Some(token) = cookie(headers, state.cookie_name()) else { return proxy_principal(state, headers, peer).await };
     let hash = hash_api_key(token);

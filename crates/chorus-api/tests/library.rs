@@ -75,6 +75,7 @@ async fn browse_then_play_and_cover_through_signed_urls() {
 
     let state = ApiState {
         search: chorus_services::search::Search::once(store.clone()).await.unwrap(),
+        scrobbles: chorus_services::scrobble::Scrobbles::new(store.clone()),
         store: store.clone(),
         root: LibRoot::new(lib).unwrap(),
         transcoder: Transcoder::new("ffmpeg", dir.path().join("cache"), 1 << 20).unwrap(),

@@ -411,6 +411,21 @@ version = "0.0.1"
 [[package]]
 name = "chorus-lb"
 version = "0.0.1"
+dependencies = [
+ "axum",
+ "chorus-auth",
+ "chorus-domain",
+ "chorus-services",
+ "chorus-store",
+ "http-body-util",
+ "serde",
+ "serde_json",
+ "serde_urlencoded",
+ "tempfile",
+ "tokio",
+ "tower",
+ "tracing",
+]
 
 [[package]]
 name = "chorus-perf"
@@ -449,6 +464,7 @@ dependencies = [
  "chorus-api",
  "chorus-auth",
  "chorus-domain",
+ "chorus-lb",
  "chorus-services",
  "chorus-store",
  "chorus-subsonic",

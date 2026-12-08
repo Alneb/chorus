@@ -11,6 +11,7 @@ use chorus_domain::device::DeviceKind;
 use chorus_domain::path::{LibPath, LibRoot};
 use chorus_domain::secret::Secret;
 use chorus_domain::time::{DurationMs, UnixMs};
+use chorus_services::scrobble::Scrobbles;
 use chorus_services::transcode::Transcoder;
 use chorus_store::{NewLocalFile, Store, StoreOptions, TagArtist, TagFacts};
 use chorus_subsonic::{SubsonicState, router};
@@ -20,6 +21,12 @@ use tower::ServiceExt;
 
 /// The router, the temp dir, query auth for a Subsonic-app device, and for a scrobbler device.
 async fn fixture() -> (axum::Router, tempfile::TempDir, String, String) {
+    let (app, dir, auth, pano, _) = fixture_with_scrobbles().await;
+    (app, dir, auth, pano)
+}
+
+/// [`fixture`], plus the scrobble service to inspect what was stored.
+async fn fixture_with_scrobbles() -> (axum::Router, tempfile::TempDir, String, String, Scrobbles) {
     let dir = tempfile::tempdir().unwrap();
     let lib = dir.path().join("lib");
     std::fs::create_dir_all(lib.join("Sync/Caribou/Swim")).unwrap();
@@ -67,9 +74,17 @@ async fn fixture() -> (axum::Router, tempfile::TempDir, String, String) {
     let auth = Authenticator { store: store.clone(), key };
     let transcoder = Transcoder::new("ffmpeg", dir.path().join("cache"), 1 << 20).unwrap();
     let search = chorus_services::search::Search::once(store.clone()).await.unwrap();
-    let state = Arc::new(SubsonicState { store, search, root: LibRoot::new(lib).unwrap(), auth, transcoder });
+    let scrobbles = Scrobbles::new(store.clone());
+    let state = Arc::new(SubsonicState {
+        store,
+        search,
+        root: LibRoot::new(lib).unwrap(),
+        auth,
+        transcoder,
+        scrobbles: scrobbles.clone(),
+    });
     let q = |pw: &Secret<String>| format!("u=owner&p={}&v=1.16.1&c=t&f=json", pw.expose());
-    (router(state), dir, q(&phone_pw), q(&pano_pw))
+    (router(state), dir, q(&phone_pw), q(&pano_pw), scrobbles)
 }
 
 async fn get(app: &axum::Router, uri: &str, range: Option<&str>) -> (StatusCode, Vec<u8>) {
@@ -131,6 +146,26 @@ async fn scopes_limit_what_a_device_may_do() {
     let refused = json(&app, &format!("/rest/getArtists?{pano}")).await;
     assert_eq!(refused["error"]["code"], 50, "{refused}");
     assert_eq!(json(&app, &format!("/rest/scrobble?{pano}&id=tr-1")).await["status"], "ok");
+}
+
+#[tokio::test]
+async fn scrobble_submissions_are_listens_and_now_playing_is_not() {
+    let (app, _dir, auth, _, scrobbles) = fixture_with_scrobbles().await;
+    let owner = chorus_domain::id::Id::from_raw(1);
+    let latest = || scrobbles.store().recent_listens(owner, chorus_store::ListenRange::Latest, 10);
+    let t = 1_700_000_000_000_i64;
+    assert_eq!(json(&app, &format!("/rest/scrobble?{auth}&id=tr-1&submission=false")).await["status"], "ok");
+    assert_eq!(latest().await.unwrap().len(), 0);
+    assert!(scrobbles.now_playing(owner, chorus_services::scrobble::now()).is_some());
+    assert_eq!(json(&app, &format!("/rest/scrobble?{auth}&id=tr-1&time={t}")).await["status"], "ok");
+    // Symfonium retrying the same submission: still one listen.
+    assert_eq!(json(&app, &format!("/rest/scrobble?{auth}&id=tr-1&time={}", t + 2_000)).await["status"], "ok");
+    let listens = latest().await.unwrap();
+    assert_eq!(listens.len(), 1);
+    assert_eq!((listens[0].at.0, listens[0].text.title()), (t, "Odessa"));
+    assert!(listens[0].recording.is_some(), "a library track is linked at once");
+    let missing = json(&app, &format!("/rest/scrobble?{auth}&id=tr-999")).await;
+    assert_eq!(missing["error"]["code"], 70, "{missing}");
 }
 
 #[tokio::test]

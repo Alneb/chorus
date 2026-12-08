@@ -258,6 +258,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/listens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The user's listens, newest first. */
+        get: operations["listens"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me": {
         parameters: {
             query?: never;
@@ -269,6 +286,23 @@ export interface paths {
         get: operations["me"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plays": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post raw play events; chorus counts the listens. */
+        post: operations["post_events"];
         delete?: never;
         options?: never;
         head?: never;
@@ -680,6 +714,8 @@ export interface components {
             expect: components["schemas"]["QueueVersion"];
             op: components["schemas"]["QueueOp"];
         };
+        /** @enum {string} */
+        EndReason: "completed" | "skipped" | "stopped" | "error";
         /**
          * Format: int64
          * @description A connection's id, unique for the server's lifetime.
@@ -724,6 +760,16 @@ export interface components {
             issuer: string;
             scopes: string;
         };
+        /** @description One listen as clients see it. */
+        ListenDto: {
+            artist: string;
+            at: components["schemas"]["UnixMs"];
+            id: components["schemas"]["ListenId"];
+            origin: components["schemas"]["OriginKind"];
+            recording?: components["schemas"]["RecordingId"] | null;
+            release?: string | null;
+            title: string;
+        };
         /**
          * Format: int64
          * @description A Listen id (chorus's own; not interchangeable with other kinds).
@@ -754,6 +800,8 @@ export interface components {
          * @enum {string}
          */
         Op: "upsert" | "delete";
+        /** @enum {string} */
+        OriginKind: "played" | "external" | "imported";
         Page_AlbumDto: {
             items: {
                 /** @description The credit as it reads ("Metric feat. Brie Larson"). */
@@ -807,6 +855,73 @@ export interface components {
             requested_from?: string | null;
             user_code: string;
         };
+        /** @description One raw event of one play. */
+        PlayEventIn: {
+            /** @description When it happened, by the client's clock (Unix ms). */
+            at: components["schemas"]["UnixMs"];
+            event: components["schemas"]["PlayEventKind"];
+            /** @description The play (one playthrough of one track), a UUID the client mints when the track starts. */
+            play: string;
+            /**
+             * Format: int32
+             * @description The client's counter within the play, from 0. Events are ordered by it.
+             */
+            seq: number;
+            /** @description The track being played; the same for every event of a play. */
+            track: components["schemas"]["TrackId"];
+        };
+        /** @description What happened, with the playback position(s) it happened at. */
+        PlayEventKind: {
+            at: components["schemas"]["Position"];
+            /** @enum {string} */
+            kind: "started";
+        } | {
+            at: components["schemas"]["Position"];
+            /** @enum {string} */
+            kind: "paused";
+        } | {
+            at: components["schemas"]["Position"];
+            /** @enum {string} */
+            kind: "resumed";
+        } | {
+            from: components["schemas"]["Position"];
+            /** @enum {string} */
+            kind: "seeked";
+            to: components["schemas"]["Position"];
+        } | {
+            at: components["schemas"]["Position"];
+            /** @enum {string} */
+            kind: "ended";
+            reason: components["schemas"]["EndReason"];
+        };
+        PlayEventsIn: {
+            events: components["schemas"]["PlayEventIn"][];
+        };
+        PlayEventsOut: {
+            plays: components["schemas"]["PlayOut"][];
+        };
+        /** @description What one play is worth after this batch. */
+        PlayOut: {
+            ended: boolean;
+            /**
+             * Format: int64
+             * @description Time actually heard (seeks and pauses excluded, capped by wall time).
+             */
+            heard_ms: number;
+            /**
+             * Format: int32
+             * @description Listens this play has produced in all (more than one for a looped track).
+             */
+            listens_total: number;
+            /**
+             * Format: int32
+             * @description Events that were new (the rest had been sent before).
+             */
+            new_events: number;
+            /** @description Listens this batch created. */
+            new_listens: components["schemas"]["ListenId"][];
+            play: string;
+        };
         /** @description The player as everyone sees it. */
         PlayerView: {
             active?: components["schemas"]["EndpointId"] | null;
@@ -824,6 +939,11 @@ export interface components {
          * @description A Playlist id (chorus's own; not interchangeable with other kinds).
          */
         PlaylistId: Brand<number, "PlaylistId">;
+        /**
+         * Format: int64
+         * @description A position inside a track.
+         */
+        Position: number;
         /**
          * @description Server → client WebSocket messages (client → server is `ClientMsg`): sync's own, or Chorus
          *     Connect's. Untagged over two `type`-tagged enums, so every message is one flat object with a
@@ -1059,6 +1179,7 @@ export type SchemaDeviceStarted = components['schemas']['DeviceStarted'];
 export type SchemaDeviceTokenRefusal = components['schemas']['DeviceTokenRefusal'];
 export type SchemaDeviceTokenRequest = components['schemas']['DeviceTokenRequest'];
 export type SchemaEdit = components['schemas']['Edit'];
+export type SchemaEndReason = components['schemas']['EndReason'];
 export type SchemaEndpointId = components['schemas']['EndpointId'];
 export type SchemaEndpointView = components['schemas']['EndpointView'];
 export type SchemaEntry = components['schemas']['Entry'];
@@ -1066,17 +1187,25 @@ export type SchemaEntryId = components['schemas']['EntryId'];
 export type SchemaErrorBody = components['schemas']['ErrorBody'];
 export type SchemaHandoff = components['schemas']['Handoff'];
 export type SchemaIdpDeviceInfo = components['schemas']['IdpDeviceInfo'];
+export type SchemaListenDto = components['schemas']['ListenDto'];
 export type SchemaListenId = components['schemas']['ListenId'];
 export type SchemaLoginMethod = components['schemas']['LoginMethod'];
 export type SchemaMe = components['schemas']['Me'];
 export type SchemaNewDeviceKey = components['schemas']['NewDeviceKey'];
 export type SchemaOp = components['schemas']['Op'];
+export type SchemaOriginKind = components['schemas']['OriginKind'];
 export type SchemaPageAlbumDto = components['schemas']['Page_AlbumDto'];
 export type SchemaPageArtistDto = components['schemas']['Page_ArtistDto'];
 export type SchemaPasswordLogin = components['schemas']['PasswordLogin'];
 export type SchemaPendingPairing = components['schemas']['PendingPairing'];
+export type SchemaPlayEventIn = components['schemas']['PlayEventIn'];
+export type SchemaPlayEventKind = components['schemas']['PlayEventKind'];
+export type SchemaPlayEventsIn = components['schemas']['PlayEventsIn'];
+export type SchemaPlayEventsOut = components['schemas']['PlayEventsOut'];
+export type SchemaPlayOut = components['schemas']['PlayOut'];
 export type SchemaPlayerView = components['schemas']['PlayerView'];
 export type SchemaPlaylistId = components['schemas']['PlaylistId'];
+export type SchemaPosition = components['schemas']['Position'];
 export type SchemaPush = components['schemas']['Push'];
 export type SchemaQueueConflict = components['schemas']['QueueConflict'];
 export type SchemaQueueDto = components['schemas']['QueueDto'];
@@ -1707,6 +1836,38 @@ export interface operations {
             };
         };
     };
+    listens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Only listens strictly before this time (Unix ms); the next page starts at the last `at`. */
+                before: number | null;
+                /** @description At most this many (default 50, at most 1000). */
+                limit: number | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListenDto"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     me: {
         parameters: {
             query?: never;
@@ -1733,6 +1894,53 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    post_events: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlayEventsIn"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayEventsOut"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

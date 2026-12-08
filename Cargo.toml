@@ -49,6 +49,7 @@ openidconnect = { version = "4", default-features = false, features = ["reqwest"
 chorus-auth = { path = "crates/chorus-auth" }
 chorus-api = { path = "crates/chorus-api" }
 chorus-subsonic = { path = "crates/chorus-subsonic" }
+chorus-lb = { path = "crates/chorus-lb" }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 uuid = { version = "1", features = ["serde"] }

@@ -878,6 +878,77 @@
         ]
       }
     },
+    "/api/listens": {
+      "get": {
+        "tags": [
+          "scrobbles"
+        ],
+        "summary": "The user's listens, newest first.",
+        "operationId": "listens",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "path",
+            "description": "Only listens strictly before this time (Unix ms); the next page starts at the last `at`.",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "path",
+            "description": "At most this many (default 50, at most 1000).",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ListenDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "scrobble"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/me": {
       "get": {
         "tags": [
@@ -922,6 +993,70 @@
           },
           {
             "session": []
+          }
+        ]
+      }
+    },
+    "/api/plays": {
+      "post": {
+        "tags": [
+          "scrobbles"
+        ],
+        "summary": "Post raw play events; chorus counts the listens.",
+        "operationId": "post_events",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayEventsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayEventsOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "scrobble"
+            ]
           }
         ]
       }
@@ -2350,6 +2485,15 @@
           }
         }
       },
+      "EndReason": {
+        "type": "string",
+        "enum": [
+          "completed",
+          "skipped",
+          "stopped",
+          "error"
+        ]
+      },
       "EndpointId": {
         "type": "integer",
         "format": "int64",
@@ -2487,6 +2631,51 @@
           }
         }
       },
+      "ListenDto": {
+        "type": "object",
+        "description": "One listen as clients see it.",
+        "required": [
+          "id",
+          "at",
+          "artist",
+          "title",
+          "origin"
+        ],
+        "properties": {
+          "artist": {
+            "type": "string"
+          },
+          "at": {
+            "$ref": "#/components/schemas/UnixMs"
+          },
+          "id": {
+            "$ref": "#/components/schemas/ListenId"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/OriginKind"
+          },
+          "recording": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RecordingId",
+                "description": "The library recording its text is linked to, if any."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "release": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "ListenId": {
         "type": "integer",
         "format": "int64",
@@ -2571,6 +2760,14 @@
         "enum": [
           "upsert",
           "delete"
+        ]
+      },
+      "OriginKind": {
+        "type": "string",
+        "enum": [
+          "played",
+          "external",
+          "imported"
         ]
       },
       "Page_AlbumDto": {
@@ -2752,6 +2949,216 @@
           }
         }
       },
+      "PlayEventIn": {
+        "type": "object",
+        "description": "One raw event of one play.",
+        "required": [
+          "play",
+          "track",
+          "seq",
+          "at",
+          "event"
+        ],
+        "properties": {
+          "at": {
+            "$ref": "#/components/schemas/UnixMs",
+            "description": "When it happened, by the client's clock (Unix ms)."
+          },
+          "event": {
+            "$ref": "#/components/schemas/PlayEventKind"
+          },
+          "play": {
+            "type": "string",
+            "description": "The play (one playthrough of one track), a UUID the client mints when the track starts."
+          },
+          "seq": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The client's counter within the play, from 0. Events are ordered by it.",
+            "minimum": 0
+          },
+          "track": {
+            "$ref": "#/components/schemas/TrackId",
+            "description": "The track being played; the same for every event of a play."
+          }
+        }
+      },
+      "PlayEventKind": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "at",
+              "kind"
+            ],
+            "properties": {
+              "at": {
+                "$ref": "#/components/schemas/Position"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "started"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "at",
+              "kind"
+            ],
+            "properties": {
+              "at": {
+                "$ref": "#/components/schemas/Position"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "paused"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "at",
+              "kind"
+            ],
+            "properties": {
+              "at": {
+                "$ref": "#/components/schemas/Position"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "resumed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "from",
+              "to",
+              "kind"
+            ],
+            "properties": {
+              "from": {
+                "$ref": "#/components/schemas/Position"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "seeked"
+                ]
+              },
+              "to": {
+                "$ref": "#/components/schemas/Position"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "at",
+              "reason",
+              "kind"
+            ],
+            "properties": {
+              "at": {
+                "$ref": "#/components/schemas/Position"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "ended"
+                ]
+              },
+              "reason": {
+                "$ref": "#/components/schemas/EndReason"
+              }
+            }
+          }
+        ],
+        "description": "What happened, with the playback position(s) it happened at."
+      },
+      "PlayEventsIn": {
+        "type": "object",
+        "required": [
+          "events"
+        ],
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlayEventIn"
+            }
+          }
+        }
+      },
+      "PlayEventsOut": {
+        "type": "object",
+        "required": [
+          "plays"
+        ],
+        "properties": {
+          "plays": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlayOut"
+            }
+          }
+        }
+      },
+      "PlayOut": {
+        "type": "object",
+        "description": "What one play is worth after this batch.",
+        "required": [
+          "play",
+          "heard_ms",
+          "ended",
+          "listens_total",
+          "new_listens",
+          "new_events"
+        ],
+        "properties": {
+          "ended": {
+            "type": "boolean"
+          },
+          "heard_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Time actually heard (seeks and pauses excluded, capped by wall time).",
+            "minimum": 0
+          },
+          "listens_total": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Listens this play has produced in all (more than one for a looped track).",
+            "minimum": 0
+          },
+          "new_events": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Events that were new (the rest had been sent before).",
+            "minimum": 0
+          },
+          "new_listens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListenId"
+            },
+            "description": "Listens this batch created."
+          },
+          "play": {
+            "type": "string"
+          }
+        }
+      },
       "PlayerView": {
         "type": "object",
         "description": "The player as everyone sees it.",
@@ -2805,6 +3212,12 @@
         "type": "integer",
         "format": "int64",
         "description": "A Playlist id (chorus's own; not interchangeable with other kinds)."
+      },
+      "Position": {
+        "type": "integer",
+        "format": "int64",
+        "description": "A position inside a track.",
+        "minimum": 0
       },
       "Push": {
         "oneOf": [
@@ -3526,6 +3939,10 @@
     {
       "name": "sync",
       "description": "Change cursors and the event socket"
+    },
+    {
+      "name": "scrobbles",
+      "description": "Raw play events from chorus clients, and the listens they count"
     }
   ]
 }

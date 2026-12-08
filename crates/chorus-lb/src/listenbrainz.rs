@@ -1,0 +1,453 @@
+//! The ListenBrainz API (`/1/`), as clients use it. The contract is LB's core API and JSON docs
+//! (listenbrainz.readthedocs.io, `users/api/core` and `users/json`), reimplemented; no code was
+//! copied. What chorus matches, and why (SCROBBLES.md §Ingress):
+//! * success is `{"status": "ok"}` (Web Scrobbler accepts only that), errors are
+//!   `{"code": <status>, "error": "<message>"}` with 400 or 401;
+//! * `Authorization: Token <key>`; `validate-token` also takes `?token=` and answers 200 with
+//!   `valid: false` for a bad token, like LB;
+//! * limits: 1,000 listens per request, 10,240 bytes per listen, `listened_at` ≥ 1033430400;
+//! * a whole request is validated before anything is stored: one bad listen refuses the batch.
+//!
+//! Deliberately lenient where LB is strict (clients differ): numbers may arrive as strings, a
+//! `listened_at` on `playing_now` is ignored, malformed MBIDs/ISRCs in `additional_info` are
+//! dropped rather than refusing the listen, and the body is read whatever its `Content-Type`.
+//!
+//! Deliberately stricter: `user/{u}/listens` and `user/{u}/playing-now` are public on LB; here
+//! they need a key of that user (a listening history is private data).
+
+use std::sync::Arc;
+
+use axum::Router;
+use axum::body::Bytes;
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use chorus_domain::entity::{Artist, Recording, Release};
+use chorus_domain::id::{Isrc, Mbid};
+use chorus_domain::listen::{ListenOrigin, ListenText, MessyKey, NewListen};
+use chorus_domain::time::{DurationMs, UnixMs};
+use chorus_services::scrobble::{NowPlaying, now};
+use chorus_store::{DeviceRow, ListenRange, StoredListen};
+use serde::Deserialize;
+use serde_json::{Map, Value, json};
+use tracing::warn;
+
+use crate::{KeyRefusal, LbState, MAX_FUTURE_MS, from_secs, scrobbler, to_secs};
+
+/// LB's `MAX_LISTENS_PER_REQUEST`.
+pub const MAX_LISTENS_PER_REQUEST: usize = 1_000;
+/// LB's `MAX_LISTEN_SIZE` (bytes of one listen's JSON).
+pub const MAX_LISTEN_SIZE: usize = 10_240;
+/// LB's `MAX_LISTEN_PAYLOAD_SIZE`.
+pub const MAX_PAYLOAD_SIZE: usize = 10_240_000;
+/// LB's `LISTEN_MINIMUM_TS` (2002-10-01): older timestamps are refused.
+pub const LISTEN_MINIMUM_TS: i64 = 1_033_430_400;
+/// LB's `DEFAULT_ITEMS_PER_GET` and `MAX_ITEMS_PER_GET`.
+const DEFAULT_COUNT: u32 = 25;
+const MAX_COUNT: u32 = 1_000;
+
+pub(crate) fn router() -> Router<Arc<LbState>> {
+    // Web Scrobbler is given the full `…/1/submit-listens` URL; Pano a base URL. Both spellings,
+    // with and without a trailing slash, reach the same handlers.
+    Router::new()
+        .route("/1/submit-listens", post(submit))
+        .route("/1/submit-listens/", post(submit))
+        .route("/1/validate-token", get(validate))
+        .route("/1/validate-token/", get(validate))
+        .route("/1/user/{user}/playing-now", get(playing_now))
+        .route("/1/user/{user}/listens", get(listens))
+        .layer(DefaultBodyLimit::max(MAX_PAYLOAD_SIZE + 4096))
+}
+
+/// An error in LB's shape.
+#[derive(Debug)]
+pub struct LbError {
+    status: StatusCode,
+    message: String,
+}
+
+impl LbError {
+    fn bad(message: impl Into<String>) -> Self {
+        Self { status: StatusCode::BAD_REQUEST, message: message.into() }
+    }
+    fn unauthorized(message: impl Into<String>) -> Self {
+        Self { status: StatusCode::UNAUTHORIZED, message: message.into() }
+    }
+    fn not_found(user: &str) -> Self {
+        Self { status: StatusCode::NOT_FOUND, message: format!("Cannot find user: {user}") }
+    }
+    fn internal() -> Self {
+        Self { status: StatusCode::INTERNAL_SERVER_ERROR, message: "internal error; see the chorus log".into() }
+    }
+}
+
+impl IntoResponse for LbError {
+    fn into_response(self) -> Response {
+        (self.status, axum::Json(json!({ "code": self.status.as_u16(), "error": self.message }))).into_response()
+    }
+}
+
+/// The key from `Authorization: Token <key>` (or `Bearer`, which some scripts send).
+fn header_token(headers: &HeaderMap) -> Option<&str> {
+    let v = headers.get(header::AUTHORIZATION)?.to_str().ok()?.trim();
+    let (scheme, key) = v.split_once(' ')?;
+    (scheme.eq_ignore_ascii_case("token") || scheme.eq_ignore_ascii_case("bearer")).then(|| key.trim())
+}
+
+/// The calling device, or LB's 401.
+async fn authorised(state: &LbState, headers: &HeaderMap) -> Result<DeviceRow, LbError> {
+    let Some(key) = header_token(headers) else {
+        return Err(LbError::unauthorized("You need to provide an Authorization header."));
+    };
+    match scrobbler(state, key).await {
+        Ok(d) => Ok(d),
+        Err(KeyRefusal::Unknown) => Err(LbError::unauthorized("Invalid authorization token.")),
+        Err(KeyRefusal::NoScope) => {
+            Err(LbError::unauthorized("This token may not submit listens (no `scrobble` scope)."))
+        }
+        Err(KeyRefusal::Internal) => Err(LbError::internal()),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct Submission {
+    listen_type: Option<String>,
+    payload: Option<Vec<Value>>,
+}
+
+/// `listen_type`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ListenType {
+    Single,
+    PlayingNow,
+    Import,
+}
+
+impl ListenType {
+    fn parse(s: &str) -> Option<Self> {
+        match s {
+            "single" => Some(Self::Single),
+            "playing_now" => Some(Self::PlayingNow),
+            "import" => Some(Self::Import),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct SubmitQuery {
+    return_msid: Option<String>,
+}
+
+/// `POST /1/submit-listens`.
+async fn submit(
+    State(state): State<Arc<LbState>>,
+    Query(q): Query<SubmitQuery>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Response, LbError> {
+    let device = authorised(&state, &headers).await?;
+    let sub: Submission =
+        serde_json::from_slice(&body).map_err(|_| LbError::bad("Invalid JSON document submitted."))?;
+    let kind = sub
+        .listen_type
+        .as_deref()
+        .and_then(ListenType::parse)
+        .ok_or_else(|| LbError::bad("JSON document requires a valid listen_type key."))?;
+    let payload = sub.payload.ok_or_else(|| LbError::bad("JSON document does not contain a payload."))?;
+    match (kind, payload.len()) {
+        (_, 0) => return Err(LbError::bad("JSON document does not contain any listens in payload.")),
+        (ListenType::Single | ListenType::PlayingNow, n) if n > 1 => {
+            return Err(LbError::bad(
+                "JSON document contains more than listen for a single/playing_now. It should contain only one.",
+            ));
+        }
+        (ListenType::Import, n) if n > MAX_LISTENS_PER_REQUEST => {
+            return Err(LbError::bad(format!(
+                "Too many listens. You may not submit more than {MAX_LISTENS_PER_REQUEST} listens at once."
+            )));
+        }
+        _ => {}
+    }
+    let mut texts = Vec::with_capacity(payload.len());
+    for item in &payload {
+        texts.push(parse_listen(item, kind)?);
+    }
+    if kind == ListenType::PlayingNow {
+        let (text, _) = texts.swap_remove(0);
+        let key = text.key();
+        state.scrobbles.set_now_playing(device.user.id, NowPlaying { text, device: device.id, since: now() });
+        // `return_msid` gives the client an id for the playing track (LB: the MSID).
+        let ok = if q.return_msid.as_deref().is_some_and(|v| v.eq_ignore_ascii_case("true")) {
+            json!({ "status": "ok", "recording_msid": msid(&key) })
+        } else {
+            json!({ "status": "ok" })
+        };
+        return Ok(axum::Json(ok).into_response());
+    }
+    let listens: Vec<NewListen> = texts
+        .into_iter()
+        .map(|(text, at)| NewListen {
+            user: device.user.id,
+            at: at.unwrap_or_else(now),
+            text,
+            origin: ListenOrigin::External { client: device.id },
+            recording: None,
+        })
+        .collect();
+    state.scrobbles.submit(&listens).await.map_err(|e| {
+        warn!(error = %e, "storing submitted listens failed");
+        LbError::internal()
+    })?;
+    Ok(axum::Json(json!({ "status": "ok" })).into_response())
+}
+
+/// One payload item → its text and start time (none for `playing_now`).
+fn parse_listen(item: &Value, kind: ListenType) -> Result<(ListenText, Option<UnixMs>), LbError> {
+    let size = serde_json::to_vec(item).map_or(usize::MAX, |b| b.len());
+    if size > MAX_LISTEN_SIZE {
+        return Err(LbError::bad(format!(
+            "JSON document is too large. In aggregate, listens may not be larger than {MAX_LISTEN_SIZE} characters."
+        )));
+    }
+    let obj = item.as_object().ok_or_else(|| LbError::bad("Each listen must be a JSON object."))?;
+    let at = match kind {
+        ListenType::PlayingNow => None,
+        ListenType::Single | ListenType::Import => {
+            let ts = obj
+                .get("listened_at")
+                .and_then(integer)
+                .ok_or_else(|| LbError::bad("JSON document must contain the key listened_at at the top level."))?;
+            if ts < LISTEN_MINIMUM_TS {
+                return Err(LbError::bad(format!(
+                    "Value for key listened_at is too low. listened_at timestamp should be greater than {LISTEN_MINIMUM_TS}."
+                )));
+            }
+            let at = from_secs(ts);
+            if at.0 > now().0.saturating_add(MAX_FUTURE_MS) {
+                return Err(LbError::bad("Value for key listened_at is too far in the future."));
+            }
+            Some(at)
+        }
+    };
+    let meta = obj
+        .get("track_metadata")
+        .and_then(Value::as_object)
+        .ok_or_else(|| LbError::bad("JSON document does not contain the key track_metadata."))?;
+    let s = |k: &str| meta.get(k).and_then(Value::as_str);
+    let text = ListenText::new(s("artist_name").unwrap_or(""), s("track_name").unwrap_or(""), s("release_name"))
+        .map_err(|e| LbError::bad(format!("{e} (artist_name and track_name are required)")))?;
+    let empty = Map::new();
+    let info = meta.get("additional_info").and_then(Value::as_object).unwrap_or(&empty);
+    Ok((with_additional_info(text, info), at))
+}
+
+/// Fill the optional fields from `additional_info`, dropping what doesn't parse.
+fn with_additional_info(mut t: ListenText, info: &Map<String, Value>) -> ListenText {
+    let s = |k: &str| info.get(k).and_then(Value::as_str).map(str::trim).filter(|v| !v.is_empty());
+    t.recording_mbid = s("recording_mbid").and_then(|v| Mbid::<Recording>::parse(v).ok());
+    t.release_mbid = s("release_mbid").and_then(|v| Mbid::<Release>::parse(v).ok());
+    t.artist_mbids = info
+        .get("artist_mbids")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(Value::as_str).filter_map(|v| Mbid::<Artist>::parse(v).ok()).collect())
+        .unwrap_or_default();
+    t.isrc = s("isrc").and_then(|v| Isrc::parse(v).ok());
+    t.track_number = info.get("tracknumber").and_then(integer).and_then(|n| u32::try_from(n).ok());
+    t.duration = info
+        .get("duration_ms")
+        .and_then(integer)
+        .or_else(|| info.get("duration").and_then(integer).map(|s| s.saturating_mul(1000)))
+        .and_then(|ms| u64::try_from(ms).ok())
+        .filter(|ms| *ms > 0)
+        .map(DurationMs);
+    t.release_artist = chorus_domain::listen::optional("release_artist", s("release_artist_name")).ok().flatten();
+    let client = s("submission_client").or_else(|| s("media_player"));
+    let version = s("submission_client_version").or_else(|| s("media_player_version"));
+    let named = client.map(|c| version.map_or_else(|| c.to_owned(), |v| format!("{c} {v}")));
+    t.client = chorus_domain::listen::optional("client", named.as_deref()).ok().flatten();
+    t
+}
+
+/// An integer sent as a number or as a string of digits.
+fn integer(v: &Value) -> Option<i64> {
+    match v {
+        Value::Number(n) => n.as_i64(),
+        Value::String(s) => s.trim().parse().ok(),
+        _ => None,
+    }
+}
+
+/// A MessyKey spelled like an MSID (a UUID): the same 128 bits, hyphenated.
+fn msid(key: &MessyKey) -> String {
+    let h = key.as_str();
+    format!("{}-{}-{}-{}-{}", &h[..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32])
+}
+
+#[derive(Debug, Deserialize)]
+struct ValidateQuery {
+    token: Option<String>,
+}
+
+/// `GET /1/validate-token`: 200 either way; `valid` says which.
+async fn validate(
+    State(state): State<Arc<LbState>>,
+    Query(q): Query<ValidateQuery>,
+    headers: HeaderMap,
+) -> Result<Response, LbError> {
+    let Some(key) = header_token(&headers).map(str::to_owned).or(q.token) else {
+        return Err(LbError::bad("You need to provide an Authorization token."));
+    };
+    Ok(match scrobbler(&state, &key).await {
+        Ok(d) => axum::Json(json!({ "code": 200, "message": "Token valid.", "valid": true, "user_name": d.user.name })),
+        Err(KeyRefusal::Internal) => return Err(LbError::internal()),
+        Err(KeyRefusal::Unknown | KeyRefusal::NoScope) => {
+            axum::Json(json!({ "code": 200, "message": "Token invalid.", "valid": false }))
+        }
+    }
+    .into_response())
+}
+
+/// The caller, who must be `user` (a key reads only its own user's history).
+async fn own_user(state: &LbState, headers: &HeaderMap, user: &str) -> Result<DeviceRow, LbError> {
+    let d = authorised(state, headers).await?;
+    if d.user.name.eq_ignore_ascii_case(user) { Ok(d) } else { Err(LbError::not_found(user)) }
+}
+
+/// `GET /1/user/{user}/playing-now`.
+async fn playing_now(
+    State(state): State<Arc<LbState>>,
+    Path(user): Path<String>,
+    headers: HeaderMap,
+) -> Result<Response, LbError> {
+    let d = own_user(&state, &headers, &user).await?;
+    let listens: Vec<Value> = state
+        .scrobbles
+        .now_playing(d.user.id, now())
+        .map(|np| json!({ "playing_now": true, "track_metadata": track_metadata(&np.text, None) }))
+        .into_iter()
+        .collect();
+    let body = json!({ "payload": { "count": listens.len(), "user_id": d.user.name, "playing_now": true, "listens": listens } });
+    Ok(axum::Json(body).into_response())
+}
+
+#[derive(Debug, Deserialize)]
+struct ListensQuery {
+    count: Option<String>,
+    min_ts: Option<String>,
+    max_ts: Option<String>,
+}
+
+/// `GET /1/user/{user}/listens`: newest first; `max_ts`/`min_ts` exclusive, not both.
+async fn listens(
+    State(state): State<Arc<LbState>>,
+    Path(user): Path<String>,
+    Query(q): Query<ListensQuery>,
+    headers: HeaderMap,
+) -> Result<Response, LbError> {
+    let d = own_user(&state, &headers, &user).await?;
+    let num = |v: &Option<String>, name: &str| -> Result<Option<i64>, LbError> {
+        v.as_deref()
+            .map(|s| s.trim().parse::<i64>().map_err(|_| LbError::bad(format!("{name} must be an integer"))))
+            .transpose()
+    };
+    let count =
+        num(&q.count, "count")?.map_or(DEFAULT_COUNT, |c| u32::try_from(c.max(0)).unwrap_or(MAX_COUNT).min(MAX_COUNT));
+    let range = match (num(&q.max_ts, "max_ts")?, num(&q.min_ts, "min_ts")?) {
+        (Some(_), Some(_)) => return Err(LbError::bad("You may only specify max_ts or min_ts, not both.")),
+        (Some(max), None) => ListenRange::Before(from_secs(max)),
+        // Exclusive in whole seconds: a listen at 10.5 s is not "after 10".
+        (None, Some(min)) => ListenRange::After(UnixMs(from_secs(min).0.saturating_add(999))),
+        (None, None) => ListenRange::Latest,
+    };
+    let rows = state.scrobbles.store().recent_listens(d.user.id, range, count).await.map_err(|e| {
+        warn!(error = %e, "reading listens failed");
+        LbError::internal()
+    })?;
+    let listens: Vec<Value> = rows.iter().map(|l| listen_json(l, &d.user.name)).collect();
+    let body = json!({ "payload": { "count": listens.len(), "user_id": d.user.name, "listens": listens } });
+    Ok(axum::Json(body).into_response())
+}
+
+fn listen_json(l: &StoredListen, user: &str) -> Value {
+    json!({
+        "listened_at": to_secs(l.at),
+        "inserted_at": to_secs(l.inserted_at),
+        "recording_msid": msid(&l.key),
+        "user_name": user,
+        "track_metadata": track_metadata(&l.text, Some(l)),
+    })
+}
+
+fn track_metadata(t: &ListenText, stored: Option<&StoredListen>) -> Value {
+    let mut info = Map::new();
+    let mut put = |k: &str, v: Value| {
+        info.insert(k.to_owned(), v);
+    };
+    if let Some(m) = t.recording_mbid {
+        put("recording_mbid", json!(m.to_string()));
+    }
+    if let Some(m) = t.release_mbid {
+        put("release_mbid", json!(m.to_string()));
+    }
+    if !t.artist_mbids.is_empty() {
+        put("artist_mbids", json!(t.artist_mbids.iter().map(ToString::to_string).collect::<Vec<_>>()));
+    }
+    if let Some(i) = &t.isrc {
+        put("isrc", json!(i.as_str()));
+    }
+    if let Some(n) = t.track_number {
+        put("tracknumber", json!(n.to_string()));
+    }
+    if let Some(d) = t.duration {
+        put("duration_ms", json!(d.0));
+    }
+    if let Some(a) = &t.release_artist {
+        put("release_artist_name", json!(a));
+    }
+    if let Some(c) = &t.client {
+        put("submission_client", json!(c));
+    }
+    let mut meta = json!({ "artist_name": t.artist(), "track_name": t.title(), "additional_info": info });
+    if let Some(r) = t.release() {
+        meta["release_name"] = json!(r);
+    }
+    if let Some(rec) = stored.and_then(|l| l.recording) {
+        // LB's read-only `mbid_mapping` names the MusicBrainz recording; chorus names its own.
+        meta["mbid_mapping"] = json!({ "chorus_recording_id": rec.raw() });
+    }
+    meta
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numbers_may_be_strings_and_msids_look_like_uuids() {
+        assert_eq!(integer(&json!("1700000000")), Some(1_700_000_000));
+        assert_eq!(integer(&json!(12)), Some(12));
+        assert_eq!(integer(&json!("x")), None);
+        let k = MessyKey::of("a", "b", None);
+        let m = msid(&k);
+        assert_eq!((m.len(), m.matches('-').count()), (36, 4));
+        assert_eq!(m.replace('-', ""), k.as_str());
+    }
+
+    #[test]
+    fn additional_info_is_taken_leniently() {
+        let info = json!({
+            "recording_mbid": "not-a-uuid", "release_mbid": "f5093c06-23e3-404f-aeaa-40f72885ee3a",
+            "isrc": "GB-AYE-06-01498", "tracknumber": "3", "duration": 245, "submission_client": "Web Scrobbler",
+            "submission_client_version": "3.9", "release_artist_name": "Burial"
+        });
+        let t = with_additional_info(ListenText::new("Burial", "Archangel", None).unwrap(), info.as_object().unwrap());
+        assert_eq!(t.recording_mbid, None);
+        assert!(t.release_mbid.is_some());
+        assert_eq!(t.isrc.as_ref().map(Isrc::as_str), Some("GBAYE0601498"));
+        assert_eq!((t.track_number, t.duration), (Some(3), Some(DurationMs(245_000))));
+        assert_eq!(t.client.as_deref(), Some("Web Scrobbler 3.9"));
+        assert_eq!(t.release_artist.as_deref(), Some("Burial"));
+    }
+}

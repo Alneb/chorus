@@ -142,6 +142,17 @@ pub fn hash_api_key(key: &str) -> [u8; 32] {
     *blake3::hash(key.as_bytes()).as_bytes()
 }
 
+/// The live device holding API key `key`, recorded as seen. Every route that takes a device key
+/// in a header (`Bearer` on the native API, `Token` on the ListenBrainz API, a Last.fm session
+/// key) goes through here, so they all hash, look up and mark devices the same way.
+pub async fn device_for_api_key(store: &Store, key: &str) -> Result<Option<DeviceRow>, StoreError> {
+    let device = store.device_by_key_hash(&hash_api_key(key.trim())).await?;
+    if let Some(d) = &device {
+        store.note_device_seen(d).await;
+    }
+    Ok(device)
+}
+
 /// A device just registered, with its API key (shown once, then only its hash exists).
 #[derive(Debug)]
 pub struct NewDevice {

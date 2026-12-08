@@ -198,12 +198,15 @@ async fn serve(
         .with_context(|| format!("preparing the transcode cache {}", cache.display()))?;
     // Builds its first index in the background: serving does not wait for it.
     let search = chorus_services::search::Search::start(store.clone());
+    // One scrobble service for every ingress: "now playing" is shared between them.
+    let scrobbles = chorus_services::scrobble::Scrobbles::new(store.clone());
     let state = Arc::new(SubsonicState {
         store: store.clone(),
         search: search.clone(),
         root: root.clone(),
         auth,
         transcoder: transcoder.clone(),
+        scrobbles: scrobbles.clone(),
     });
     let public_url = oidc.public_url.clone();
     // The IdP device flow exists in the OIDC modes only; pairing works in every mode.
@@ -235,15 +238,20 @@ async fn serve(
         public_origin,
         logouts: tokio::sync::watch::Sender::new(0),
         device_login: DeviceLogin::new(Some(public_url), idp_device),
+        scrobbles: scrobbles.clone(),
     });
+    let lb = Arc::new(chorus_lb::LbState { scrobbles });
     // The span records the method and *path* only: Subsonic puts credentials in the query
     // string (p=, t=, s=, apiKey=), so the URI must never reach a log, at any level.
     let trace = TraceLayer::new_for_http().make_span_with(|req: &axum::http::Request<axum::body::Body>| {
         tracing::info_span!("http", method = %req.method(), path = %req.uri().path())
     });
-    let app = chorus_subsonic::router(state).merge(chorus_api::router(api)).layer(trace);
+    let app = chorus_subsonic::router(state).merge(chorus_api::router(api)).merge(chorus_lb::router(lb)).layer(trace);
     let listener = tokio::net::TcpListener::bind(listen).await.with_context(|| format!("binding {listen}"))?;
-    tracing::info!(%listen, "serving OpenSubsonic on /rest, the native API on /api and logins on /auth");
+    tracing::info!(
+        %listen,
+        "serving OpenSubsonic on /rest, the native API on /api, logins on /auth, ListenBrainz on /1 and Last.fm on /2.0"
+    );
     // Connect info gives handlers the TCP peer (the gate trusts only its proxy's address).
     let svc = app.into_make_service_with_connect_info::<std::net::SocketAddr>();
     axum::serve(listener, svc).with_graceful_shutdown(shutdown()).await?;

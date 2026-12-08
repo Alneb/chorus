@@ -78,6 +78,7 @@ async fn serve() -> (tempfile::TempDir, SocketAddr, Store, [String; 3]) {
     let pano = device(&store, owner, "pano", DeviceKind::Scrobbler).await;
     let state = ApiState {
         search: chorus_services::search::Search::empty(store.clone()),
+        scrobbles: chorus_services::scrobble::Scrobbles::new(store.clone()),
         store: store.clone(),
         root: LibRoot::new(dir.path().join("lib")).unwrap(),
         transcoder: Transcoder::new("ffmpeg", dir.path().join("cache"), 1 << 20).unwrap(),
