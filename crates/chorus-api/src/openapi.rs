@@ -4,7 +4,8 @@
 //! **Routes and their docs can't drift apart.** [`crate::router`] registers every documented
 //! handler through `utoipa_axum::routes!`, which adds the axum route *and* its path item from the
 //! handler's `#[utoipa::path]` in one call; a route registered any other way is visibly outside
-//! the spec. DTO schemas derive `ToSchema` beside their serde derives.
+//! the spec. DTO schemas derive `ToSchema` beside their serde derives, in chorus-wire (feature
+//! `openapi`), where client-core reads the same definitions.
 //!
 //! **Ids are named schemas** (`TrackId`, `ArtistId`…), so the generated TypeScript client can
 //! brand them and keep the compile-time separation the server has (see
@@ -18,11 +19,10 @@
 //! **The WebSocket** can't be described as an operation beyond its upgrade; its message types
 //! (`Push`, `ClientMsg`) are listed as components so the clients get them generated too.
 
-use chorus_services::connect::ClientMsg;
+use chorus_wire::connect::ClientMsg;
+use chorus_wire::sync::Push;
 use utoipa::openapi::security::{ApiKey, ApiKeyValue, HttpAuthScheme, HttpBuilder, SecurityScheme};
 use utoipa::{Modify, OpenApi};
-
-use crate::sync::Push;
 
 #[derive(OpenApi)]
 #[openapi(

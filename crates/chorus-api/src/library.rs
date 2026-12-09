@@ -1,6 +1,7 @@
 //! The native library API: browse and search as JSON, with **signed** stream and cover URLs.
 //!
-//! DTOs here are the wire contract (separate from chorus-store's rows, which may change freely).
+//! The DTOs are the wire contract and live in chorus-wire (`chorus_wire::library`), shared with
+//! client-core; they are separate from chorus-store's rows, which may change freely.
 //! Ids are integers on the wire, typed per entity here (`ArtistId`, `TrackId`…) and described as
 //! distinct named schemas, so the generated TypeScript client brands them.
 //!
@@ -14,13 +15,13 @@ use axum::Json;
 use axum::extract::{Path, Query, Request, State};
 use axum::response::{IntoResponse, Response};
 use chorus_auth::{Signer, SignerTag, sign, verify_signature};
-use chorus_domain::audio::Codec;
-use chorus_domain::id::{ArtistId, RecordingId, ReleaseId, TrackId};
+use chorus_domain::id::{ArtistId, ReleaseId, TrackId};
 use chorus_domain::scope::{LibraryScope, Scope};
 use chorus_domain::time::UnixMs;
 use chorus_services::playback::{self, PlaybackError, StreamWish};
 use chorus_store::{AlbumOrder, AlbumRow, ArtistRow, TrackRow};
-use serde::{Deserialize, Serialize};
+use chorus_wire::library::{AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, SearchResult, TrackDto};
+use serde::Deserialize;
 use tracing::warn;
 use utoipa::{IntoParams, ToSchema};
 
@@ -29,79 +30,6 @@ use crate::{ApiError, ApiState, Authed, ErrorBody, Principal, now_ms};
 /// Signed URLs live this long. Long enough for a queue of albums, short enough that a leaked URL
 /// (a shared link, a log) stops working soon.
 pub const URL_TTL_MS: i64 = 6 * 3600 * 1000;
-
-#[derive(Debug, Serialize, ToSchema)]
-pub struct ArtistDto {
-    pub id: ArtistId,
-    pub name: String,
-    pub album_count: u32,
-}
-
-#[derive(Debug, Serialize, ToSchema)]
-pub struct AlbumDto {
-    pub id: ReleaseId,
-    pub name: String,
-    /// The credit as it reads ("Metric feat. Brie Larson").
-    pub artist: String,
-    pub artist_id: Option<ArtistId>,
-    pub year: Option<i32>,
-    pub track_count: u32,
-    pub duration_ms: u64,
-    /// Signed; `None` when the caller lacks the `stream` scope.
-    pub cover_url: Option<String>,
-}
-
-#[derive(Debug, Serialize, ToSchema)]
-pub struct TrackDto {
-    pub id: TrackId,
-    /// The recording this track is an appearance of: likes and listens name recordings, and so
-    /// do the `recording`/`assets` sync changes (client-core maps them to tracks with it).
-    pub recording: RecordingId,
-    pub title: String,
-    pub artist: String,
-    pub artist_id: Option<ArtistId>,
-    pub album: String,
-    pub album_id: ReleaseId,
-    pub disc: Option<u32>,
-    pub number: Option<u32>,
-    pub year: Option<i32>,
-    pub duration_ms: Option<u64>,
-    /// Codec of the file that plays by default.
-    pub codec: Codec,
-    pub bitrate_kbps: Option<u32>,
-    /// Signed; append `&format=opus&max_kbps=96` to ask for a transcode. `None` without `stream`.
-    pub stream_url: Option<String>,
-}
-
-#[derive(Debug, Serialize, ToSchema)]
-pub struct Page<T> {
-    pub items: Vec<T>,
-    pub offset: u32,
-    pub limit: u32,
-    /// Keyset paging only (`after` was given): the `after` of the next page; absent on the last
-    /// page. Items are then in id order, and rows deleted meanwhile can't make a page skip any.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub next: Option<i64>,
-}
-
-#[derive(Debug, Serialize, ToSchema)]
-pub struct ArtistPage {
-    pub artist: ArtistDto,
-    pub albums: Vec<AlbumDto>,
-}
-
-#[derive(Debug, Serialize, ToSchema)]
-pub struct AlbumPage {
-    pub album: AlbumDto,
-    pub tracks: Vec<TrackDto>,
-}
-
-#[derive(Debug, Serialize, ToSchema)]
-pub struct SearchResult {
-    pub artists: Vec<ArtistDto>,
-    pub albums: Vec<AlbumDto>,
-    pub tracks: Vec<TrackDto>,
-}
 
 /// Paging parameters: by `offset` (browsing), or by `after` (keyset, for full copies: in id order,
 /// starting after that id; pass the previous page's `next`). Not both.

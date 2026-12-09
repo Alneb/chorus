@@ -26,6 +26,11 @@ This file says how it fits together and why. Decisions are recorded one per file
 
 - **Hexagonal.** Adapters never touch the store; they call services. A feature built once
   (a radio, a lyric source, a like) therefore appears in every client, third-party ones included.
+- **One wire vocabulary.** `chorus-wire` holds the native API's bodies and event-socket messages
+  (DTOs). chorus-api serves them and derives its OpenAPI document from them; chorus-client-core
+  decodes the same types, so a renamed field breaks the client's build, not a user. It depends only on
+  serde and chorus-domain (utoipa behind a feature), so it builds for Android. See
+  [design/CLIENT-CORE.md §Wire types](design/CLIENT-CORE.md).
 - **Modular monolith.** One binary (`chorusd`), one SQLite file. The **files on disk are the
   library's truth**: the database is an index plus user data, and a rescan rebuilds the index.
   User data (listens, likes, playlists) is exportable in ListenBrainz's format.
@@ -119,3 +124,4 @@ _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (scrobbles)._
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (scrobble forwarding wired)._
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (likes and deletes)._
+_Updated in [session-005](memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (chorus-wire)._

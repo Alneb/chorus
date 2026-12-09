@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use anyhow::Context;
 use chorus_client_core::credentials;
-use chorus_client_core::login::{DeviceAuthorization, Idp, IssuedKey, Server, wait_for};
+use chorus_client_core::login::{DeviceAuthorization, Idp, Server, wait_for};
 use chorus_domain::device::DeviceKind;
 use clap::{Parser, Subcommand, ValueEnum};
 
@@ -71,7 +71,7 @@ async fn login(url: &str, method: Option<Method>, name: Option<String>) -> anyho
         (None, None) => Method::Pair,
     };
     let kind = DeviceKind::ChorusApp;
-    let issued: IssuedKey = match (method, &methods.idp_device) {
+    let issued = match (method, &methods.idp_device) {
         (Method::Idp, Some(info)) => {
             let id_token =
                 Idp::login(info, |code| show(code, &code.verification_uri, code.verification_uri_complete.as_deref()))

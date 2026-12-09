@@ -8,7 +8,6 @@ mod support;
 use std::sync::Arc;
 use std::time::Duration;
 
-use chorus_client_core::api::wire::{ConnectCommand, QueueDto};
 use chorus_client_core::audio::fake::{FakeControl, fake};
 use chorus_client_core::clock::{Clock, ManualClock, SystemClock};
 use chorus_client_core::connect::{self, ConnectHandle, ConnectParts, ConnectView};
@@ -18,6 +17,8 @@ use chorus_client_core::sync::SyncEngine;
 use chorus_domain::id::TrackId;
 use chorus_domain::listen::{EndReason, PlayEventKind};
 use chorus_domain::queue::{QueueOp, QueueVersion};
+use chorus_wire::connect::Remote;
+use chorus_wire::queue::QueueDto;
 use tokio::sync::{Notify, watch};
 
 struct Client {
@@ -130,7 +131,7 @@ async fn two_clients_hand_playback_over() {
     assert_eq!(b.snaps.borrow().transport, Transport::Idle, "a remote's edit doesn't play there");
 
     // Remote control: B skips; A plays t2 and reports it.
-    b.connect.command(None, ConnectCommand::Next).await;
+    b.connect.command(None, Remote::Next).await;
     until(&a.snaps, "a plays t2", |s| playing(s, t2)).await;
     until(&b.view, "b sees a on t2", |v| v.player.entry == a.snaps.borrow().queue.current()).await;
 

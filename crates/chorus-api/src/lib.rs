@@ -1,6 +1,6 @@
 //! chorus-api: the native API adapter: JSON REST + a WebSocket (change-log pushes, Chorus
 //! Connect), described with OpenAPI (see [`openapi`]) so the TypeScript and Kotlin clients are
-//! generated. DTOs are separate from store rows.
+//! generated. DTOs live in chorus-wire (shared with client-core) and are separate from store rows.
 //!
 //! **Authorisation is a type.** Every `/api` handler takes an [`Authed<S>`] extractor, where `S`
 //! is a chorus-domain scope type (`LibraryScope`, `AdminScope`…). A handler without one has no
@@ -38,9 +38,10 @@ use chorus_domain::path::LibRoot;
 use chorus_domain::scope::{RequiredScope, Scope, presets};
 use chorus_services::transcode::Transcoder;
 use chorus_store::{DeviceRow, Store, UserRow};
-use serde::Serialize;
+pub use chorus_wire::error::ErrorBody;
+use chorus_wire::login::{Me, Via};
 use tracing::warn;
-use utoipa::{OpenApi, ToSchema};
+use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
@@ -196,12 +197,6 @@ pub struct Authed<S: RequiredScope> {
     scope: PhantomData<fn() -> S>,
 }
 
-/// Every error body: what went wrong and, where it can, how to fix it.
-#[derive(Debug, Serialize, ToSchema)]
-pub struct ErrorBody {
-    pub error: String,
-}
-
 /// Why a request was refused. Bodies say how to fix it; they never echo credentials.
 #[derive(Debug)]
 pub enum ApiError {
@@ -355,25 +350,6 @@ impl<S: RequiredScope> FromRequestParts<Arc<ApiState>> for Authed<S> {
         }
         Ok(Self { principal: p, peer, scope: PhantomData })
     }
-}
-
-#[derive(Debug, Serialize, ToSchema)]
-pub struct Me {
-    user: String,
-    admin: bool,
-    via: Via,
-    /// The device's name, for a device key.
-    device: Option<String>,
-}
-
-/// How the caller authenticated.
-#[derive(Debug, Clone, Copy, Serialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum Via {
-    Session,
-    Device,
-    /// The trusted reverse proxy (Authelia) vouched for the user.
-    Proxy,
 }
 
 /// Who am I. Any first-party principal has `library`; scrobbler-only devices get 403 here.

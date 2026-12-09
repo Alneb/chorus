@@ -1,0 +1,62 @@
+//! chorus-wire: the native API's wire types, one definition for both ends. chorus-api serves
+//! them (and derives the OpenAPI document from them, feature `openapi`); chorus-client-core
+//! decodes them. A field renamed here changes both sides in one compile.
+//!
+//! What lives here: every JSON body of `/api/*` and every event-socket message. What doesn't:
+//! query-string extractors and conversions from store rows (server-only, in chorus-api), and the
+//! vocabulary chorus-domain already owns (ids, `Change`, `QueueOp`, `Codec`…), used as is.
+//!
+//! Rules: ids are spelled as aliases (`TrackId`, never `Id<Track>`: the OpenAPI derive needs a
+//! named type); no axum, sqlx or tokio (client-core builds for Android); every type derives both
+//! `Serialize` and `Deserialize`, so either side can read what the other writes.
+
+pub mod connect;
+pub mod error;
+pub mod library;
+pub mod likes;
+pub mod links;
+pub mod login;
+pub mod pairing;
+pub mod plays;
+pub mod queue;
+pub mod sync;
+
+#[cfg(test)]
+mod tests {
+    use crate::connect::{ClientMsg, Command, ConnectOut, EndpointId, Handoff, Remote};
+    use crate::library::{Page, TrackDto};
+    use crate::sync::{Push, SyncPush};
+
+    /// What the server writes, the client reads back as the same value (the untagged unions
+    /// included: serde tries each side in turn).
+    fn round_trip<T: serde::Serialize + serde::de::DeserializeOwned + PartialEq + std::fmt::Debug>(v: &T) {
+        let json = serde_json::to_string(v).unwrap();
+        assert_eq!(&serde_json::from_str::<T>(&json).unwrap(), v, "{json}");
+    }
+
+    #[test]
+    fn event_socket_messages_round_trip() {
+        round_trip(&Push::Sync(SyncPush::Hello { latest: 3 }));
+        round_trip(&Push::Sync(SyncPush::Error { message: "no".into() }));
+        round_trip(&Push::Connect(ConnectOut::Welcome { endpoint: EndpointId(7) }));
+        for command in [Command::Handoff(Handoff::Stop), Command::Remote(Remote::Seek { position_ms: 5 })] {
+            round_trip(&Push::Connect(ConnectOut::Command { from: EndpointId(1), command }));
+        }
+        round_trip(&ClientMsg::Command { target: None, command: Remote::Pause });
+        // The exact bytes are pinned on the server side (chorus-api's tests); spot-check one.
+        let stop: Command = serde_json::from_str(r#"{"kind":"stop"}"#).unwrap();
+        assert_eq!(stop, Command::Handoff(Handoff::Stop));
+    }
+
+    #[test]
+    fn a_message_type_this_client_does_not_know_is_an_error_not_a_guess() {
+        assert!(serde_json::from_str::<Push>(r#"{"type":"from_the_future"}"#).is_err());
+    }
+
+    #[test]
+    fn the_last_page_omits_next() {
+        let page: Page<TrackDto> = serde_json::from_str(r#"{"items":[],"offset":0,"limit":50}"#).unwrap();
+        assert_eq!(page.next, None);
+        assert!(!serde_json::to_string(&page).unwrap().contains("next"));
+    }
+}

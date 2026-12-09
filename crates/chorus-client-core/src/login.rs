@@ -13,6 +13,8 @@ use std::future::Future;
 use std::time::Duration;
 
 use chorus_domain::device::DeviceKind;
+use chorus_wire::login::{AuthMethods, Me, NewDeviceKey};
+use chorus_wire::pairing::{DeviceExchange, DeviceLoginMethods, DeviceStart, DeviceTokenRequest, IdpDeviceInfo};
 use openidconnect::core::{
     CoreAuthDisplay, CoreClaimName, CoreClaimType, CoreClient, CoreClientAuthMethod, CoreDeviceAuthorizationResponse,
     CoreGrantType, CoreJsonWebKey, CoreJweContentEncryptionAlgorithm, CoreJweKeyManagementAlgorithm, CoreResponseMode,
@@ -47,21 +49,8 @@ pub enum LoginError {
     Unsupported(String),
 }
 
-/// Which device logins a server offers (`device_login` in `GET /api/auth/methods`).
-#[derive(Debug, Clone, Deserialize)]
-pub struct Methods {
-    pub pairing: bool,
-    pub idp_device: Option<IdpDeviceInfo>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct IdpDeviceInfo {
-    pub issuer: String,
-    pub client_id: String,
-    pub scopes: String,
-}
-
-/// RFC 8628 §3.2's response, from chorusd or the IdP.
+/// RFC 8628 §3.2's response, from chorusd or the IdP. Not chorus-wire's `DeviceStarted`: IdPs
+/// may leave out `verification_uri_complete` and `interval`, and both flows share this type.
 #[derive(Debug, Clone, Deserialize)]
 pub struct DeviceAuthorization {
     pub device_code: String,
@@ -78,25 +67,6 @@ const fn default_interval() -> u64 {
     5
 }
 
-/// A new device and its API key (shown once by the server: store it).
-#[derive(Debug, Clone, Deserialize, Serialize)]
-pub struct IssuedKey {
-    pub api_key: String,
-    pub device_id: i64,
-    /// The name the server registered (it may add a suffix like " (2)" on a clash).
-    pub device_name: String,
-}
-
-#[derive(Debug, Deserialize)]
-struct AuthMethods {
-    device_login: Methods,
-}
-
-#[derive(Debug, Deserialize)]
-struct Me {
-    user: String,
-}
-
 /// One poll's answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Poll<T> {
@@ -110,6 +80,8 @@ pub enum Poll<T> {
     Failed(String),
 }
 
+/// An RFC 8628 §3.5 error, from chorusd or the IdP (so the code is any string, not chorus-wire's
+/// `DeviceGrantError`).
 #[derive(Debug, Deserialize)]
 struct GrantError {
     error: String,
@@ -224,7 +196,8 @@ impl Server {
         self.base.join(url).map_or_else(|_| url.to_owned(), |u| u.to_string())
     }
 
-    pub async fn methods(&self) -> Result<Methods, LoginError> {
+    /// Which device logins the server offers (`device_login` in `GET /api/auth/methods`).
+    pub async fn methods(&self) -> Result<DeviceLoginMethods, LoginError> {
         let resp = self.http.get(self.at("api/auth/methods")?).send().await?;
         if resp.status() != StatusCode::OK {
             return Err(refused(resp).await);
@@ -242,7 +215,7 @@ impl Server {
     }
 
     pub async fn pair_start(&self, device_name: &str, kind: DeviceKind) -> Result<DeviceAuthorization, LoginError> {
-        let body = serde_json::json!({ "device_name": device_name, "kind": kind.as_str() });
+        let body = DeviceStart { device_name: device_name.to_owned(), kind };
         let resp = self.http.post(self.at("api/auth/device/start")?).json(&body).send().await?;
         if resp.status() != StatusCode::OK {
             return Err(refused(resp).await);
@@ -250,8 +223,9 @@ impl Server {
         Ok(resp.json().await?)
     }
 
-    pub async fn pair_poll(&self, device_code: &str) -> Result<Poll<IssuedKey>, LoginError> {
-        let body = serde_json::json!({ "device_code": device_code });
+    /// The new device and its API key once approved (shown once by the server: store it).
+    pub async fn pair_poll(&self, device_code: &str) -> Result<Poll<NewDeviceKey>, LoginError> {
+        let body = DeviceTokenRequest { device_code: device_code.to_owned() };
         poll_response(self.http.post(self.at("api/auth/device/token")?).json(&body).send().await?).await
     }
 
@@ -260,8 +234,8 @@ impl Server {
         id_token: &str,
         device_name: &str,
         kind: DeviceKind,
-    ) -> Result<IssuedKey, LoginError> {
-        let body = serde_json::json!({ "id_token": id_token, "device_name": device_name, "kind": kind.as_str() });
+    ) -> Result<NewDeviceKey, LoginError> {
+        let body = DeviceExchange { id_token: id_token.to_owned(), device_name: device_name.to_owned(), kind };
         let resp = self.http.post(self.at("api/auth/oidc/device-exchange")?).json(&body).send().await?;
         if resp.status() != StatusCode::OK {
             return Err(refused(resp).await);

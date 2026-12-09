@@ -6,10 +6,9 @@ use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use chorus_wire::login::NewDeviceKey;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
-
-use crate::login::IssuedKey;
 
 #[derive(Debug, Error)]
 pub enum CredentialsError {
@@ -31,8 +30,8 @@ pub struct Stored {
 }
 
 impl Stored {
-    pub fn new(key: IssuedKey, user: String) -> Self {
-        Self { user, device_name: key.device_name, device_id: key.device_id, api_key: key.api_key }
+    pub fn new(key: NewDeviceKey, user: String) -> Self {
+        Self { user, device_name: key.device_name, device_id: key.device_id.raw(), api_key: key.api_key }
     }
 }
 

@@ -10,11 +10,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use chorus_domain::change::{Change, Op};
 use chorus_domain::id::{ArtistId, RecordingId, ReleaseId};
+use chorus_wire::library::{AlbumPage, ArtistPage};
+use chorus_wire::sync::ChangeDto;
 use futures_util::{StreamExt, TryStreamExt, stream};
 use thiserror::Error;
 use tracing::{debug, info};
 
-use crate::api::wire::{AlbumPage, ArtistPage, ChangeEntry};
 use crate::api::{Admission, Api, Failure};
 use crate::mirror::{Mirror, MirrorError, MirrorTx};
 
@@ -76,7 +77,7 @@ pub struct Plan {
 }
 
 /// Turn a page of changes into work (see [`Plan`]).
-pub fn plan(changes: &[ChangeEntry]) -> Plan {
+pub fn plan(changes: &[ChangeDto]) -> Plan {
     let mut p = Plan::default();
     for c in changes {
         match c.change {
@@ -114,8 +115,8 @@ struct Fetched {
     gone_artists: Vec<ArtistId>,
     albums: Vec<AlbumPage>,
     gone_albums: Vec<ReleaseId>,
-    likes: Option<Vec<crate::api::wire::LikeDto>>,
-    queue: Option<crate::api::wire::QueueDto>,
+    likes: Option<Vec<chorus_wire::likes::LikeDto>>,
+    queue: Option<chorus_wire::queue::QueueDto>,
 }
 
 impl Fetched {
@@ -385,8 +386,8 @@ mod tests {
 
     use super::*;
 
-    fn entry(seq: i64, change: Change) -> ChangeEntry {
-        ChangeEntry { seq, at: 0, change }
+    fn entry(seq: i64, change: Change) -> ChangeDto {
+        ChangeDto { seq, at: 0, change }
     }
 
     #[test]

@@ -1,0 +1,24 @@
+[package]
+name = "chorus-wire"
+description = "The native API's wire types (DTOs), shared by chorus-api and chorus-client-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# Deliberately light: serde and chorus-domain only (no axum, sqlx or tokio), because
+# chorus-client-core builds on it, Android included. See docs/design/CLIENT-CORE.md §Wire types.
+[dependencies]
+chorus-domain.workspace = true
+serde.workspace = true
+utoipa = { workspace = true, optional = true }
+
+[features]
+# OpenAPI schemas for every type (chorus-api turns it on; clients don't compile utoipa).
+openapi = ["dep:utoipa", "chorus-domain/openapi"]
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

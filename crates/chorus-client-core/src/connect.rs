@@ -18,6 +18,8 @@ use std::time::Duration;
 
 use chorus_domain::queue::EntryId;
 use chorus_domain::time::Position;
+use chorus_wire::connect::{ClientMsg, ConnectOut, EndpointId, EndpointView, Handoff, PlayerView, Remote};
+use chorus_wire::sync::{Push, SyncPush};
 use futures_util::{SinkExt, StreamExt};
 use tokio::sync::{Notify, mpsc, watch};
 use tokio_tungstenite::tungstenite::Message;
@@ -26,7 +28,6 @@ use tokio_tungstenite::tungstenite::http::HeaderValue;
 use tracing::{debug, info, warn};
 
 use crate::api::Api;
-use crate::api::wire::{ClientMsg, ConnectCommand, EndpointId, EndpointView, PlayerView, Push};
 use crate::audio::Volume;
 use crate::clock::Clock;
 use crate::player::{Command, PlayerHandle, Snapshot, Transport};
@@ -64,7 +65,7 @@ impl ConnectView {
 /// What a UI asks of Connect.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Ask {
-    Remote { target: Option<EndpointId>, command: ConnectCommand },
+    Remote { target: Option<EndpointId>, command: Remote },
     Transfer { to: EndpointId, play: bool },
     PlayHere,
 }
@@ -76,9 +77,9 @@ pub struct ConnectHandle {
 }
 
 impl ConnectHandle {
-    /// Remote control of `target` (`None`: the active player). `start`/`stop` are refused by
-    /// the server: only it hands playback over.
-    pub async fn command(&self, target: Option<EndpointId>, command: ConnectCommand) {
+    /// Remote control of `target` (`None`: the active player). Only the server hands playback
+    /// over, so `start`/`stop` aren't [`Remote`] commands at all.
+    pub async fn command(&self, target: Option<EndpointId>, command: Remote) {
         let _ = self.tx.send(Ask::Remote { target, command }).await;
     }
 
@@ -250,45 +251,45 @@ impl Link<'_> {
     /// A server message; `Err` when the player is gone.
     async fn push(&mut self, push: Push) -> Result<Option<ClientMsg>, ()> {
         match push {
-            Push::Hello { .. } | Push::Changed { .. } => self.parts.wake_sync.notify_one(),
-            Push::Welcome { endpoint } => self.view.send_modify(|v| v.endpoint = Some(endpoint)),
-            Push::Devices { endpoints } => self.view.send_modify(|v| v.devices = endpoints),
-            Push::Error { message } => {
+            Push::Sync(SyncPush::Hello { .. } | SyncPush::Changed { .. }) => self.parts.wake_sync.notify_one(),
+            Push::Connect(ConnectOut::Welcome { endpoint }) => self.view.send_modify(|v| v.endpoint = Some(endpoint)),
+            Push::Connect(ConnectOut::Devices { endpoints }) => self.view.send_modify(|v| v.devices = endpoints),
+            Push::Sync(SyncPush::Error { message }) => {
                 warn!(%message, "connect: the server refused a message");
                 self.view.send_modify(|v| v.error = Some(message));
             }
-            Push::Player(p) => {
+            Push::Connect(ConnectOut::Player(p)) => {
                 self.view.send_modify(|v| v.player = p);
                 let other = self.view.borrow().other_active();
                 self.player(Command::OtherPlayer(other)).await?;
             }
-            Push::Command { from, command } => {
+            Push::Connect(ConnectOut::Command { from, command }) => {
                 debug!(?from, ?command, "connect: command");
                 return self.command(command).await;
             }
-            Push::Unknown => {}
         }
         Ok(None)
     }
 
-    async fn command(&mut self, command: ConnectCommand) -> Result<Option<ClientMsg>, ()> {
+    async fn command(&mut self, command: chorus_wire::connect::Command) -> Result<Option<ClientMsg>, ()> {
+        use chorus_wire::connect::Command as Wire;
         let cmd = match command {
-            ConnectCommand::Start { position_ms, play } => {
+            Wire::Handoff(Handoff::Start { position_ms, play }) => {
                 self.become_player(Position(position_ms), play).await?;
                 return Ok(None);
             }
-            ConnectCommand::Stop => {
+            Wire::Handoff(Handoff::Stop) => {
                 // Not the player any more: nothing more to report until the user plays here.
                 self.last = None;
                 self.view.send_modify(|v| v.player.active = None);
                 Command::Stop
             }
-            ConnectCommand::Play => Command::Play,
-            ConnectCommand::Pause => Command::Pause,
-            ConnectCommand::Seek { position_ms } => Command::Seek(Position(position_ms)),
-            ConnectCommand::Next => Command::Next,
-            ConnectCommand::Previous => Command::Previous,
-            ConnectCommand::Volume { percent } => Command::SetVolume(Volume::new(percent)),
+            Wire::Remote(Remote::Play) => Command::Play,
+            Wire::Remote(Remote::Pause) => Command::Pause,
+            Wire::Remote(Remote::Seek { position_ms }) => Command::Seek(Position(position_ms)),
+            Wire::Remote(Remote::Next) => Command::Next,
+            Wire::Remote(Remote::Previous) => Command::Previous,
+            Wire::Remote(Remote::Volume { percent }) => Command::SetVolume(Volume::new(percent)),
         };
         self.player(cmd).await?;
         Ok(None)

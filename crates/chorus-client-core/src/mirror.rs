@@ -13,11 +13,12 @@ use std::time::Duration;
 use chorus_domain::audio::Codec;
 use chorus_domain::id::{ArtistId, Id, RecordingId, ReleaseId, TrackId};
 use chorus_domain::like::Feeling;
+use chorus_wire::library::{AlbumDto, AlbumPage, ArtistDto, TrackDto};
+use chorus_wire::likes::LikeDto;
+use chorus_wire::queue::QueueDto;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePoolOptions, SqliteSynchronous};
 use sqlx::{Row, Sqlite, Transaction};
 use thiserror::Error;
-
-use crate::api::wire::{AlbumDto, AlbumPage, ArtistDto, LikeDto, QueueDto, TrackDto};
 
 static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
 
@@ -58,7 +59,7 @@ pub struct SyncState {
     pub snapshot_from: Option<i64>,
 }
 
-/// A mirrored track (a [`crate::api::wire::TrackDto`] without its short-lived signed URL).
+/// A mirrored track (a [`chorus_wire::library::TrackDto`] without its short-lived signed URL).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Track {
     pub id: TrackId,
@@ -515,12 +516,16 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let m = open(dir.path()).await;
         let mut tx = m.write().await.unwrap();
-        tx.set_likes(&[
-            LikeDto { feeling: Feeling::Love, recording: Some(Id::from_raw(7)) },
-            LikeDto { feeling: Feeling::Hate, recording: None },
-        ])
-        .await
-        .unwrap();
+        let like = |feeling, recording| LikeDto {
+            feeling,
+            recording,
+            artist: None,
+            title: None,
+            release: None,
+            recording_mbid: None,
+            updated_at: chorus_domain::time::UnixMs(0),
+        };
+        tx.set_likes(&[like(Feeling::Love, Some(Id::from_raw(7))), like(Feeling::Hate, None)]).await.unwrap();
         let q =
             QueueDto { version: QueueVersion(3), entries: vec![], current: None, repeat: Repeat::All, position_ms: 5 };
         tx.set_queue(&q).await.unwrap();

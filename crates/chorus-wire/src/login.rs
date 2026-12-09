@@ -1,0 +1,76 @@
+//! Who is calling (`/api/me`), the server's login methods, and password logins.
+
+use chorus_domain::device::DeviceKind;
+use chorus_domain::id::DeviceId;
+use chorus_domain::login::{AuthMode, LoginMethod};
+use chorus_domain::scope::Scope;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Me {
+    pub user: String,
+    pub admin: bool,
+    pub via: Via,
+    /// The device's name, for a device key.
+    pub device: Option<String>,
+}
+
+/// How the caller authenticated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum Via {
+    Session,
+    Device,
+    /// The trusted reverse proxy (Authelia) vouched for the user.
+    Proxy,
+}
+
+/// What this server offers for signing in, so a client can pick without guessing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct AuthMethods {
+    pub mode: AuthMode,
+    /// The human logins, in order of preference.
+    pub methods: Vec<LoginMethod>,
+    /// A browser without a session should go straight to `GET /auth/oidc/login` (no chorus login
+    /// page in this mode).
+    pub redirect_to_idp: bool,
+    /// Device logins (pairing, the IdP device flow): see `crate::pairing`.
+    pub device_login: crate::pairing::DeviceLoginMethods,
+}
+
+/// A username and password.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct PasswordLogin {
+    pub username: String,
+    pub password: String,
+}
+
+/// Register a new device with a username and password.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct TokenRequest {
+    pub username: String,
+    pub password: String,
+    /// A name you'll recognise in the device list ("TUI on the laptop"); unique per user.
+    pub device_name: String,
+    /// Decides the device's scopes and whether it gets a Subsonic app password.
+    pub kind: DeviceKind,
+}
+
+/// A new device's credentials. **Shown once**: only the key's hash is stored.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct NewDeviceKey {
+    pub device_id: DeviceId,
+    pub device_name: String,
+    pub kind: DeviceKind,
+    pub scopes: Vec<Scope>,
+    /// `Authorization: Bearer <api_key>`, or OpenSubsonic `apiKey`.
+    pub api_key: String,
+    /// The derived Subsonic app password, for kinds with legacy login (`subsonic_app`).
+    pub app_password: Option<String>,
+}

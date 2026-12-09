@@ -7,8 +7,9 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-utoipa = { workspace = true, optional = true }
 chorus-domain.workspace = true
+# Chorus Connect's messages (`connect`) are wire types.
+chorus-wire.workspace = true
 chorus-store.workspace = true
 chorus-search.workspace = true
 lofty.workspace = true
@@ -27,8 +28,6 @@ tokio-stream = { workspace = true, optional = true }
 # The shared HTTP conversion for adapters (`playback::http::respond`). Off by default: the
 # services themselves stay HTTP-free.
 http = ["dep:axum", "dep:tower", "dep:tower-http", "dep:tokio-stream"]
-# OpenAPI schemas for the Chorus Connect messages (chorus-api turns it on).
-openapi = ["dep:utoipa", "chorus-domain/openapi"]
 
 [dev-dependencies]
 chorus-store = { workspace = true, features = ["test-util"] }

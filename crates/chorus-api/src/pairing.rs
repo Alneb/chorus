@@ -32,12 +32,15 @@ use chorus_domain::device::DeviceKind;
 use chorus_domain::id::UserId;
 use chorus_domain::scope::LibraryScope;
 use chorus_store::UserRow;
-use serde::{Deserialize, Serialize};
+use chorus_wire::login::NewDeviceKey;
+use chorus_wire::pairing::{
+    DeviceExchange, DeviceGrantError, DeviceLoginMethods, DeviceStart, DeviceStarted, DeviceTokenRefusal,
+    DeviceTokenRequest, IdpDeviceInfo, PendingPairing, UserCodeBody,
+};
 use tracing::{info, warn};
-use utoipa::ToSchema;
 
 use crate::client_addr::ClientAddr;
-use crate::login::NewDeviceKey;
+use crate::login::new_device_key;
 use crate::{ApiState, Authed, ErrorBody, Principal};
 
 /// Starts allowed per client address ([`ClientAddr`]) per minute. Behind a reverse proxy that
@@ -148,100 +151,6 @@ impl<K: std::hash::Hash + Eq + Copy> Limiter<K> {
         map.insert(key, (start, n + 1));
         n < self.budget.max
     }
-}
-
-/// Which device logins this server offers.
-#[derive(Debug, Serialize, ToSchema)]
-pub struct DeviceLoginMethods {
-    /// Native pairing (`/api/auth/device/*`): always on.
-    pub pairing: bool,
-    /// The IdP device flow, when an IdP is configured.
-    pub idp_device: Option<IdpDeviceInfo>,
-}
-
-/// Where and as whom to run the device grant at the IdP.
-#[derive(Debug, Serialize, ToSchema)]
-pub struct IdpDeviceInfo {
-    /// Discover the IdP at `<issuer>/.well-known/openid-configuration`.
-    pub issuer: String,
-    /// The public client to run the device grant as.
-    pub client_id: String,
-    pub scopes: String,
-}
-
-#[derive(Debug, Deserialize, ToSchema)]
-pub struct DeviceStart {
-    /// A name the person approving will recognise ("chorus TUI on laptop").
-    pub device_name: String,
-    pub kind: DeviceKind,
-}
-
-/// RFC 8628 §3.2's device authorization response.
-#[derive(Debug, Serialize, ToSchema)]
-pub struct DeviceStarted {
-    /// The secret to poll with. Keep it; never show it.
-    pub device_code: String,
-    /// What the person types on the approval page, `XXXX-XXXX`.
-    pub user_code: String,
-    pub verification_uri: String,
-    /// The approval page with the code filled in (for a QR code or a click).
-    pub verification_uri_complete: String,
-    /// Seconds until the request expires.
-    pub expires_in: u64,
-    /// Seconds to wait between polls.
-    pub interval: u64,
-}
-
-#[derive(Debug, Deserialize, ToSchema)]
-pub struct UserCodeBody {
-    pub user_code: String,
-}
-
-/// A pairing waiting for a decision.
-#[derive(Debug, Serialize, ToSchema)]
-pub struct PendingPairing {
-    pub user_code: String,
-    pub device_name: String,
-    pub kind: DeviceKind,
-    /// The address the device asked from (the proxy's, behind a reverse proxy). Check it is yours.
-    pub requested_from: Option<String>,
-    /// Seconds since the device asked.
-    pub age: u64,
-    pub expires_in: u64,
-}
-
-#[derive(Debug, Deserialize, ToSchema)]
-pub struct DeviceTokenRequest {
-    pub device_code: String,
-}
-
-/// RFC 8628 §3.5 error codes (plus RFC 6749's `invalid_grant` for an unknown device code).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum DeviceGrantError {
-    AuthorizationPending,
-    SlowDown,
-    AccessDenied,
-    ExpiredToken,
-    InvalidGrant,
-}
-
-/// 400 from the token endpoint, in RFC 8628's shape.
-#[derive(Debug, Serialize, ToSchema)]
-pub struct DeviceTokenRefusal {
-    pub error: DeviceGrantError,
-    pub error_description: String,
-    /// With `slow_down`: the interval (seconds) to keep from now on.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub interval: Option<u64>,
-}
-
-#[derive(Debug, Deserialize, ToSchema)]
-pub struct DeviceExchange {
-    /// The ID token the IdP issued to the device client.
-    pub id_token: String,
-    pub device_name: String,
-    pub kind: DeviceKind,
 }
 
 fn refuse(status: StatusCode, msg: impl Into<String>) -> Response {
@@ -453,7 +362,7 @@ async fn issue(state: &ApiState, user: &UserRow, device_name: &str, kind: Device
         match register_device(&state.store, user.id, &name, kind).await {
             Ok(new) => {
                 info!(user = %user.name, device = %new.device.name, %kind, via, "device registered");
-                return Json(NewDeviceKey::new(&state.key, &new)).into_response();
+                return Json(new_device_key(&state.key, &new)).into_response();
             }
             Err(AuthError::DeviceNameTaken(_)) => name = format!("{device_name} ({n})"),
             Err(e) => return internal(&e),

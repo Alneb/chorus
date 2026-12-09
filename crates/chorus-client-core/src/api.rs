@@ -1,8 +1,9 @@
 //! The HTTP client for chorusd's native API (docs/design/CLIENT-CORE.md §API client).
 //!
-//! Hand-written and thin: most wire vocabulary is chorus-domain's own types (`Change`,
-//! `QueueOp`, `PlayEventKind`, ids…); the few response shapes live in [`wire`]. The integration
-//! tests run these calls against the real router, so a server-side rename fails a test.
+//! Hand-written and thin: the bodies are chorus-wire's types, the same definitions chorus-api
+//! serves (a server-side rename fails to compile here), and the rest of the vocabulary is
+//! chorus-domain's (`Change`, `QueueOp`, ids…). The integration tests run these calls against the
+//! real router.
 //!
 //! Every failure is a [`Failure`], and [`Failure::admission`] decides once, exhaustively, what a
 //! caller does with it: retry later, hold until the user logs in again, or give up on that
@@ -13,6 +14,11 @@ use std::time::Duration;
 use chorus_domain::id::{ArtistId, ReleaseId, TrackId};
 use chorus_domain::queue::{QueueOp, QueueVersion};
 use chorus_domain::secret::Secret;
+use chorus_wire::library::{AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, TrackDto};
+use chorus_wire::likes::LikeDto;
+use chorus_wire::plays::{PlayEventIn, PlayEventsIn, PlayEventsOut};
+use chorus_wire::queue::{Edit, QueueConflict, QueueDto};
+use chorus_wire::sync::SyncPage;
 use reqwest::{Method, StatusCode, Url};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -146,57 +152,57 @@ impl Api {
     }
 
     /// `GET /api/sync?since&limit`.
-    pub async fn sync(&self, since: i64, limit: u32) -> Result<wire::SyncPage, Failure> {
+    pub async fn sync(&self, since: i64, limit: u32) -> Result<SyncPage, Failure> {
         self.get(&format!("api/sync?since={since}&limit={limit}")).await
     }
 
     /// One page of artists, alphabetical.
     /// Artists by id after `after` (keyset paging: full copies; `0` for the first page).
-    pub async fn artists_after(&self, after: i64, limit: u32) -> Result<wire::Page<wire::ArtistDto>, Failure> {
+    pub async fn artists_after(&self, after: i64, limit: u32) -> Result<Page<ArtistDto>, Failure> {
         self.get(&format!("api/library/artists?after={after}&limit={limit}")).await
     }
 
-    pub async fn artist(&self, id: ArtistId) -> Result<wire::ArtistPage, Failure> {
+    pub async fn artist(&self, id: ArtistId) -> Result<ArtistPage, Failure> {
         self.get(&format!("api/library/artists/{}", id.raw())).await
     }
 
     /// One page of albums by name (a stable order for walking every album).
     /// Albums by id after `after` (keyset paging).
-    pub async fn albums_after(&self, after: i64, limit: u32) -> Result<wire::Page<wire::AlbumDto>, Failure> {
+    pub async fn albums_after(&self, after: i64, limit: u32) -> Result<Page<AlbumDto>, Failure> {
         self.get(&format!("api/library/albums?after={after}&limit={limit}")).await
     }
     /// Tracks by id after `after` (keyset paging).
-    pub async fn tracks_after(&self, after: i64, limit: u32) -> Result<wire::Page<wire::TrackDto>, Failure> {
+    pub async fn tracks_after(&self, after: i64, limit: u32) -> Result<Page<TrackDto>, Failure> {
         self.get(&format!("api/library/tracks?after={after}&limit={limit}")).await
     }
 
     /// An album and its tracks.
-    pub async fn album(&self, id: ReleaseId) -> Result<wire::AlbumPage, Failure> {
+    pub async fn album(&self, id: ReleaseId) -> Result<AlbumPage, Failure> {
         self.get(&format!("api/library/albums/{}", id.raw())).await
     }
 
     /// One track, with a freshly signed stream URL.
-    pub async fn track(&self, id: TrackId) -> Result<wire::TrackDto, Failure> {
+    pub async fn track(&self, id: TrackId) -> Result<TrackDto, Failure> {
         self.get(&format!("api/library/tracks/{}", id.raw())).await
     }
 
     /// The user's likes, newest first.
-    pub async fn likes(&self, limit: u32) -> Result<Vec<wire::LikeDto>, Failure> {
+    pub async fn likes(&self, limit: u32) -> Result<Vec<LikeDto>, Failure> {
         self.get(&format!("api/likes?limit={limit}")).await
     }
 
-    pub async fn queue(&self) -> Result<wire::QueueDto, Failure> {
+    pub async fn queue(&self) -> Result<QueueDto, Failure> {
         self.get("api/queue").await
     }
 
     /// Edit the server's queue. A stale `expect` is a [`QueueEditError::Conflict`] carrying the
     /// server's queue, to re-apply the intent on (CONNECT.md).
-    pub async fn edit_queue(&self, expect: QueueVersion, op: &QueueOp) -> Result<wire::QueueDto, QueueEditError> {
-        let body = serde_json::json!({ "expect": expect, "op": op });
+    pub async fn edit_queue(&self, expect: QueueVersion, op: &QueueOp) -> Result<QueueDto, QueueEditError> {
+        let body = Edit { expect, op: op.clone() };
         let req = self.http.request(Method::POST, self.at("api/queue")?).bearer_auth(self.key.expose()).json(&body);
         let (status, bytes) = self.request(req).await?;
         if status == StatusCode::CONFLICT {
-            let c: wire::QueueConflict = decode("api/queue (409)", &bytes)?;
+            let c: QueueConflict = decode("api/queue (409)", &bytes)?;
             return Err(QueueEditError::Conflict(c.queue));
         }
         if !status.is_success() {
@@ -206,8 +212,8 @@ impl Api {
     }
 
     /// `POST /api/plays`: raw play events; the server counts the listens.
-    pub async fn post_plays(&self, events: &[wire::PlayEventOut]) -> Result<wire::PlaysAnswer, Failure> {
-        let body = serde_json::json!({ "events": events });
+    pub async fn post_plays(&self, events: &[PlayEventIn]) -> Result<PlayEventsOut, Failure> {
+        let body = PlayEventsIn { events: events.to_vec() };
         self.send(Method::POST, "api/plays", Some(&body)).await
     }
 }
@@ -217,7 +223,7 @@ impl Api {
 pub enum QueueEditError {
     /// Someone edited first: this is the server's queue now.
     #[error("the queue changed on the server (now version {})", .0.version.0)]
-    Conflict(wire::QueueDto),
+    Conflict(QueueDto),
     #[error(transparent)]
     Failed(#[from] Failure),
 }
@@ -232,232 +238,6 @@ fn error_message(body: &[u8]) -> String {
         .ok()
         .and_then(|v| v.get("error").and_then(|e| e.as_str()).map(str::to_owned))
         .unwrap_or_else(|| String::from_utf8_lossy(body).chars().take(500).collect())
-}
-
-/// The response and request shapes of the native API that chorus-domain doesn't already define
-/// (mirrors of chorus-api's DTOs; unknown fields are ignored, so the server may add fields).
-pub mod wire {
-    use chorus_domain::audio::Codec;
-    use chorus_domain::change::Change;
-    use chorus_domain::id::{ArtistId, RecordingId, ReleaseId, TrackId};
-    use chorus_domain::like::Feeling;
-    use chorus_domain::listen::PlayEventKind;
-    use chorus_domain::queue::{Entry, EntryId, QueueVersion, Repeat};
-    use chorus_domain::time::UnixMs;
-    use serde::{Deserialize, Serialize};
-
-    #[derive(Debug, Clone, Deserialize)]
-    pub struct SyncPage {
-        pub reset: bool,
-        pub changes: Vec<ChangeEntry>,
-        pub cursor: i64,
-        pub latest: i64,
-        pub more: bool,
-    }
-
-    #[derive(Debug, Clone, Deserialize)]
-    pub struct ChangeEntry {
-        pub seq: i64,
-        pub at: i64,
-        #[serde(flatten)]
-        pub change: Change,
-    }
-
-    #[derive(Debug, Clone, Deserialize)]
-    pub struct Page<T> {
-        pub items: Vec<T>,
-        pub offset: u32,
-        pub limit: u32,
-        /// Keyset paging: the `after` of the next page; `None` on the last.
-        #[serde(default)]
-        pub next: Option<i64>,
-    }
-
-    #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-    pub struct ArtistDto {
-        pub id: ArtistId,
-        pub name: String,
-        pub album_count: u32,
-    }
-
-    #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-    pub struct AlbumDto {
-        pub id: ReleaseId,
-        pub name: String,
-        pub artist: String,
-        pub artist_id: Option<ArtistId>,
-        pub year: Option<i32>,
-        pub track_count: u32,
-        pub duration_ms: u64,
-        /// Signed and short-lived: never stored.
-        pub cover_url: Option<String>,
-    }
-
-    #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-    pub struct TrackDto {
-        pub id: TrackId,
-        pub recording: RecordingId,
-        pub title: String,
-        pub artist: String,
-        pub artist_id: Option<ArtistId>,
-        pub album: String,
-        pub album_id: ReleaseId,
-        pub disc: Option<u32>,
-        pub number: Option<u32>,
-        pub year: Option<i32>,
-        pub duration_ms: Option<u64>,
-        pub codec: Codec,
-        pub bitrate_kbps: Option<u32>,
-        /// Signed and short-lived: never stored.
-        pub stream_url: Option<String>,
-    }
-
-    #[derive(Debug, Clone, Deserialize)]
-    pub struct ArtistPage {
-        pub artist: ArtistDto,
-        pub albums: Vec<AlbumDto>,
-    }
-
-    #[derive(Debug, Clone, Deserialize)]
-    pub struct AlbumPage {
-        pub album: AlbumDto,
-        pub tracks: Vec<TrackDto>,
-    }
-
-    #[derive(Debug, Clone, Deserialize)]
-    pub struct LikeDto {
-        pub feeling: Feeling,
-        /// `None` for a like of a track chorus doesn't have (not mirrored).
-        pub recording: Option<RecordingId>,
-    }
-
-    /// A Chorus Connect endpoint (one open event socket), as the server numbers it.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-    #[serde(transparent)]
-    pub struct EndpointId(pub u64);
-
-    /// One endpoint in the device picker.
-    #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-    pub struct EndpointView {
-        pub id: EndpointId,
-        pub name: String,
-        pub device: Option<i64>,
-        pub can_play: bool,
-    }
-
-    /// The live player as the server last heard it (CONNECT.md).
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
-    pub struct PlayerView {
-        pub active: Option<EndpointId>,
-        pub playing: bool,
-        pub position_ms: u64,
-        pub at: Option<UnixMs>,
-        pub entry: Option<EntryId>,
-    }
-
-    /// What the server tells an endpoint to do: relayed remote control, or a handoff.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-    #[serde(tag = "kind", rename_all = "snake_case")]
-    pub enum ConnectCommand {
-        /// Become the player: the queue's current entry at `position_ms`.
-        Start {
-            position_ms: u64,
-            play: bool,
-        },
-        /// Another endpoint took over.
-        Stop,
-        Play,
-        Pause,
-        Seek {
-            position_ms: u64,
-        },
-        Next,
-        Previous,
-        Volume {
-            percent: u8,
-        },
-    }
-
-    /// Server → client on `/api/events` (SYNC.md's pushes and CONNECT.md's messages).
-    #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-    #[serde(tag = "type", rename_all = "snake_case")]
-    pub enum Push {
-        Hello {
-            latest: i64,
-        },
-        Changed {
-            latest: i64,
-        },
-        Error {
-            message: String,
-        },
-        Welcome {
-            endpoint: EndpointId,
-        },
-        Devices {
-            endpoints: Vec<EndpointView>,
-        },
-        Player(PlayerView),
-        Command {
-            from: EndpointId,
-            command: ConnectCommand,
-        },
-        /// A message type this client doesn't know yet (a newer server): ignored.
-        #[serde(other)]
-        Unknown,
-    }
-
-    /// Client → server on `/api/events`. `command` takes only the relayed kinds (the server
-    /// refuses a forged `start`/`stop`).
-    #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-    #[serde(tag = "type", rename_all = "snake_case")]
-    pub enum ClientMsg {
-        Announce { name: String, can_play: bool },
-        State { playing: bool, position_ms: u64, entry: Option<EntryId> },
-        Command { target: Option<EndpointId>, command: ConnectCommand },
-        Transfer { to: EndpointId, play: bool },
-    }
-
-    /// The 409 body of a queue edit.
-    #[derive(Debug, Clone, Deserialize)]
-    pub struct QueueConflict {
-        pub queue: QueueDto,
-    }
-
-    #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-    pub struct QueueDto {
-        pub version: QueueVersion,
-        pub entries: Vec<Entry>,
-        pub current: Option<EntryId>,
-        pub repeat: Repeat,
-        pub position_ms: u64,
-    }
-
-    /// One play event as `POST /api/plays` takes it.
-    #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-    pub struct PlayEventOut {
-        /// The play's UUID.
-        pub play: String,
-        pub track: TrackId,
-        pub seq: u32,
-        pub at: UnixMs,
-        pub event: PlayEventKind,
-    }
-
-    #[derive(Debug, Clone, Deserialize)]
-    pub struct PlaysAnswer {
-        pub plays: Vec<PlayAnswer>,
-    }
-
-    /// What one play is worth after a batch (the server's verdict).
-    #[derive(Debug, Clone, Deserialize)]
-    pub struct PlayAnswer {
-        pub play: String,
-        pub heard_ms: u64,
-        pub ended: bool,
-        pub listens_total: u32,
-        pub new_events: u32,
-    }
 }
 
 #[cfg(test)]
@@ -499,7 +279,7 @@ mod tests {
 
     #[test]
     fn sync_pages_decode_flattened_changes() {
-        let page: wire::SyncPage = serde_json::from_str(
+        let page: SyncPage = serde_json::from_str(
             r#"{"reset":false,"changes":[{"seq":41,"at":1,"entity":"release","id":12,"op":"upsert"},
                 {"seq":42,"at":2,"entity":"queue","user":1,"version":3}],"cursor":42,"latest":42,"more":false}"#,
         )

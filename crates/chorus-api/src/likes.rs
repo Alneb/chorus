@@ -13,14 +13,13 @@ use axum::Json;
 use axum::extract::{Path, Query, State};
 use chorus_domain::id::{ListenId, RecordingId};
 use chorus_domain::like::{Feeling, LikeTarget};
-use chorus_domain::outbox::Sink;
 use chorus_domain::scope::{PlaylistsScope, ScrobbleScope};
-use chorus_domain::time::UnixMs;
 use chorus_services::scrobble::ScrobbleError;
 use chorus_services::scrobble::likes::LikeResult;
-use serde::{Deserialize, Serialize};
+use chorus_wire::likes::{LikeDto, LikeIn, LikeOut, ListenDeleted};
+use serde::Deserialize;
 use tracing::warn;
-use utoipa::{IntoParams, ToSchema};
+use utoipa::IntoParams;
 
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
@@ -33,20 +32,6 @@ fn internal(e: &ScrobbleError) -> ApiError {
 pub struct LikesQuery {
     /// At most this many (default 500, at most 10,000).
     pub limit: Option<u32>,
-}
-
-/// One like as clients see it.
-#[derive(Debug, Serialize, ToSchema)]
-pub struct LikeDto {
-    pub feeling: Feeling,
-    /// The library recording, when chorus has the track.
-    pub recording: Option<RecordingId>,
-    /// What the like was made with (always there unless it came as a bare MBID).
-    pub artist: Option<String>,
-    pub title: Option<String>,
-    pub release: Option<String>,
-    pub recording_mbid: Option<String>,
-    pub updated_at: UnixMs,
 }
 
 /// The user's likes, newest first.
@@ -76,22 +61,6 @@ pub async fn list(
             })
             .collect(),
     ))
-}
-
-#[derive(Debug, Deserialize, ToSchema)]
-pub struct LikeIn {
-    pub feeling: Feeling,
-}
-
-/// What setting a like did.
-#[derive(Debug, Serialize, ToSchema)]
-pub struct LikeOut {
-    pub recording: RecordingId,
-    pub before: Option<Feeling>,
-    /// The feeling now (`null`: none).
-    pub feeling: Option<Feeling>,
-    /// False when it was already so: nothing was synced or sent to the services.
-    pub changed: bool,
 }
 
 fn like_out(recording: RecordingId, r: LikeResult) -> LikeOut {
@@ -136,16 +105,6 @@ pub async fn delete(
     Path(recording): Path<RecordingId>,
 ) -> Result<Json<LikeOut>, ApiError> {
     set(&state, &auth, recording, None).await.map(Json)
-}
-
-/// What deleting a listen did.
-#[derive(Debug, Serialize, ToSchema)]
-pub struct ListenDeleted {
-    pub id: ListenId,
-    /// Services asked to delete it too (in the background, retried like any delivery).
-    pub deleting_at: Vec<Sink>,
-    /// Services that had it and can't delete it (Last.fm): the listen stays there.
-    pub kept_at: Vec<Sink>,
 }
 
 /// Delete one of the user's listens.

@@ -429,6 +429,7 @@ dependencies = [
  "chorus-domain",
  "chorus-services",
  "chorus-store",
+ "chorus-wire",
  "chrono",
  "futures-util",
  "hex",
@@ -480,6 +481,7 @@ dependencies = [
  "chorus-domain",
  "chorus-services",
  "chorus-store",
+ "chorus-wire",
  "cpal",
  "dirs",
  "futures-util",
@@ -621,6 +623,7 @@ dependencies = [
  "chorus-domain",
  "chorus-search",
  "chorus-store",
+ "chorus-wire",
  "lofty",
  "serde",
  "serde_json",
@@ -631,7 +634,6 @@ dependencies = [
  "tower",
  "tower-http 0.7.1",
  "tracing",
- "utoipa",
  "walkdir",
 ]
 
@@ -679,6 +681,16 @@ dependencies = [
  "chorus-domain",
  "clap",
  "tokio",
+]
+
+[[package]]
+name = "chorus-wire"
+version = "0.0.1"
+dependencies = [
+ "chorus-domain",
+ "serde",
+ "serde_json",
+ "utoipa",
 ]
 
 [[package]]

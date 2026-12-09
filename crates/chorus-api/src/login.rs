@@ -19,30 +19,15 @@ use chorus_auth::oidc::{Login, resolve_user};
 use chorus_auth::password::LoginRefusal;
 use chorus_auth::return_to::ReturnTo;
 use chorus_auth::{AuthError, SESSION_TTL_MS, app_password, hash_api_key, new_session_token, register_device};
-use chorus_domain::device::DeviceKind;
-use chorus_domain::id::DeviceId;
-use chorus_domain::scope::Scope;
 use chorus_store::{SessionMethod, UserRow};
-use serde::{Deserialize, Serialize};
+use chorus_wire::login::{AuthMethods, NewDeviceKey, PasswordLogin, TokenRequest};
+use serde::Deserialize;
 use tracing::{info, warn};
-use utoipa::{IntoParams, ToSchema};
+use utoipa::IntoParams;
 
 use crate::client_addr::ClientAddr;
-use crate::mode::{AuthMode, LoginMethod};
+use crate::mode::LoginMethod;
 use crate::{ApiError, ApiState, ErrorBody, cookie, now_ms};
-
-/// What this server offers for signing in, so a client can pick without guessing.
-#[derive(Debug, Serialize, ToSchema)]
-pub struct AuthMethods {
-    pub mode: AuthMode,
-    /// The human logins, in order of preference.
-    pub methods: Vec<LoginMethod>,
-    /// A browser without a session should go straight to `GET /auth/oidc/login` (no chorus login
-    /// page in this mode).
-    pub redirect_to_idp: bool,
-    /// Device logins (pairing, the IdP device flow): see `crate::pairing`.
-    pub device_login: crate::pairing::DeviceLoginMethods,
-}
 
 /// The deployment mode and its login methods. Public: a client asks this before it has any
 /// credential. Device API keys, Subsonic app passwords and signed URLs work in every mode.
@@ -226,13 +211,6 @@ pub async fn logout(State(state): State<Arc<ApiState>>, headers: HeaderMap) -> R
     }
 }
 
-/// A username and password.
-#[derive(Debug, Deserialize, ToSchema)]
-pub struct PasswordLogin {
-    pub username: String,
-    pub password: String,
-}
-
 /// Check a password login (mode `local` only): the user, or why not.
 async fn check_password(
     state: &ApiState,
@@ -282,42 +260,16 @@ pub async fn password_login(
     }
 }
 
-/// Register a new device with a username and password.
-#[derive(Debug, Deserialize, ToSchema)]
-pub struct TokenRequest {
-    pub username: String,
-    pub password: String,
-    /// A name you'll recognise in the device list ("TUI on the laptop"); unique per user.
-    pub device_name: String,
-    /// Decides the device's scopes and whether it gets a Subsonic app password.
-    pub kind: DeviceKind,
-}
-
-/// A new device's credentials. **Shown once**: only the key's hash is stored.
-#[derive(Debug, Serialize, ToSchema)]
-pub struct NewDeviceKey {
-    pub device_id: DeviceId,
-    pub device_name: String,
-    pub kind: DeviceKind,
-    pub scopes: Vec<Scope>,
-    /// `Authorization: Bearer <api_key>`, or OpenSubsonic `apiKey`.
-    pub api_key: String,
-    /// The derived Subsonic app password, for kinds with legacy login (`subsonic_app`).
-    pub app_password: Option<String>,
-}
-
-impl NewDeviceKey {
-    /// The body for a device just registered (every login path that issues a key uses this).
-    pub(crate) fn new(key: &chorus_auth::ServerKey, new: &chorus_auth::NewDevice) -> Self {
-        let d = &new.device;
-        Self {
-            device_id: d.id,
-            device_name: d.name.clone(),
-            kind: d.kind,
-            scopes: d.scopes.clone(),
-            api_key: new.api_key.expose().clone(),
-            app_password: d.legacy_login.then(|| app_password(key, d).expose().clone()),
-        }
+/// The body for a device just registered (every login path that issues a key uses this).
+pub(crate) fn new_device_key(key: &chorus_auth::ServerKey, new: &chorus_auth::NewDevice) -> NewDeviceKey {
+    let d = &new.device;
+    NewDeviceKey {
+        device_id: d.id,
+        device_name: d.name.clone(),
+        kind: d.kind,
+        scopes: d.scopes.clone(),
+        api_key: new.api_key.expose().clone(),
+        app_password: d.legacy_login.then(|| app_password(key, d).expose().clone()),
     }
 }
 
@@ -346,5 +298,5 @@ pub async fn token(State(state): State<Arc<ApiState>>, client: ClientAddr, Json(
     };
     let d = &new.device;
     info!(user = %user.name, device = d.id.raw(), kind = %d.kind, "device registered with a password");
-    (StatusCode::CREATED, Json(NewDeviceKey::new(&state.key, &new))).into_response()
+    (StatusCode::CREATED, Json(new_device_key(&state.key, &new))).into_response()
 }

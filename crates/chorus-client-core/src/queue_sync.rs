@@ -19,8 +19,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use chorus_domain::queue::{EntryId, Queue, QueueError, QueueOp, QueueVersion};
-
-use crate::api::wire::QueueDto;
+use chorus_wire::queue::QueueDto;
 
 /// A queue from the server's DTO. The DTO has no id counter; the next id after the largest is
 /// enough for a client (ids it mints are provisional until the server answers).

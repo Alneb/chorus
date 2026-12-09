@@ -14,65 +14,27 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use chorus_domain::id::TrackId;
-use chorus_domain::queue::{Entry, EntryId, Queue, QueueOp, QueueVersion, Repeat};
+use chorus_domain::queue::Queue;
 use chorus_domain::scope::PlaylistsScope;
 use chorus_store::{QueueRefusal, StoredQueue};
-use serde::{Deserialize, Serialize};
 use tracing::warn;
-use utoipa::ToSchema;
+
+use chorus_wire::queue::{Edit, QueueConflict, QueueDto, QueueRejected};
 
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
-#[derive(Debug, Serialize, ToSchema)]
-pub struct QueueDto {
-    pub version: QueueVersion,
-    pub entries: Vec<Entry>,
-    pub current: Option<EntryId>,
-    pub repeat: Repeat,
-    /// Where the last player was in the current entry (saved on pause, handoff, disconnect).
-    pub position_ms: u64,
-}
-
-impl QueueDto {
-    fn new(queue: &Queue, position_ms: u64) -> Self {
-        Self {
-            version: queue.version(),
-            entries: queue.entries().to_vec(),
-            current: queue.current(),
-            repeat: queue.repeat(),
-            position_ms,
-        }
+fn queue_dto(queue: &Queue, position_ms: u64) -> QueueDto {
+    QueueDto {
+        version: queue.version(),
+        entries: queue.entries().to_vec(),
+        current: queue.current(),
+        repeat: queue.repeat(),
+        position_ms,
     }
 }
 
-impl From<StoredQueue> for QueueDto {
-    fn from(s: StoredQueue) -> Self {
-        Self::new(&s.queue, s.position_ms)
-    }
-}
-
-#[derive(Debug, Deserialize, ToSchema)]
-pub struct Edit {
-    /// The version the client last saw.
-    pub expect: QueueVersion,
-    pub op: QueueOp,
-}
-
-/// 409: the edit was made against an old version. Nothing changed; re-apply on top of `queue`.
-#[derive(Debug, Serialize, ToSchema)]
-pub struct QueueConflict {
-    pub error: &'static str,
-    pub queue: QueueDto,
-}
-
-/// 422: the op doesn't fit the queue (an unknown entry, `start` out of range, too long), or
-/// names tracks that don't exist (`tracks` lists them).
-#[derive(Debug, Serialize, ToSchema)]
-pub struct QueueRejected {
-    pub error: String,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub tracks: Vec<TrackId>,
+fn stored_dto(s: &StoredQueue) -> QueueDto {
+    queue_dto(&s.queue, s.position_ms)
 }
 
 fn internal(e: &chorus_store::StoreError) -> ApiError {
@@ -86,7 +48,7 @@ fn internal(e: &chorus_store::StoreError) -> ApiError {
     responses((status = 200, body = QueueDto), (status = 403, body = ErrorBody)))]
 pub async fn get(auth: Authed<PlaylistsScope>, State(state): State<Arc<ApiState>>) -> Result<Json<QueueDto>, ApiError> {
     let stored = state.store.queue(auth.principal.user().id).await.map_err(|e| internal(&e))?;
-    Ok(Json(stored.into()))
+    Ok(Json(stored_dto(&stored)))
 }
 
 /// `POST /api/queue` with `{"expect": 3, "op": {"op": "append", "tracks": [12, 13]}}`.
@@ -105,14 +67,14 @@ pub async fn edit(
     let resp = match outcome {
         Ok(stored) => {
             tx.commit().await.map_err(|e| internal(&e))?;
-            (StatusCode::OK, Json(QueueDto::from(stored))).into_response()
+            (StatusCode::OK, Json(stored_dto(&stored))).into_response()
         }
         // Nothing was written; dropping `tx` rolls back the (empty) transaction.
         Err(QueueRefusal::Stale(current)) => {
             let position_ms = state.store.queue(user).await.map_err(|e| internal(&e))?.position_ms;
             let body = QueueConflict {
-                error: "the queue changed since your version; re-apply on top of this one",
-                queue: QueueDto::new(&current, position_ms),
+                error: "the queue changed since your version; re-apply on top of this one".to_owned(),
+                queue: queue_dto(&current, position_ms),
             };
             (StatusCode::CONFLICT, Json(body)).into_response()
         }

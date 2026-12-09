@@ -19,15 +19,25 @@ Every chorus client (TUI, Tauri desktop, Android through UniFFI) is **screens on
 | `connect` | Chorus Connect on `/api/events` (announce, report, obey, transfer) | designed (§Connect) |
 | `offline` | pins + smart cache within a byte budget | designed (§Offline) |
 
-**Dependencies:** chorus-domain (types and rules, no IO), reqwest (rustls), sqlx (SQLite, the same version and C library as the server: two different SQLite bindings in one workspace collide on `links = "sqlite3"`), tokio, uuid (v4 play ids). The audio stack (symphonia, cpal, rtrb, rubato) sits behind the **`cpal` feature** so the Android build (ExoPlayer renders) never compiles it. client-core never depends on server crates; tests do (dev-dependencies) to run a real chorusd in process.
+**Dependencies:** chorus-domain (types and rules, no IO), chorus-wire (the API's bodies and socket messages, §Wire types), reqwest (rustls), sqlx (SQLite, the same version and C library as the server: two different SQLite bindings in one workspace collide on `links = "sqlite3"`), tokio, uuid (v4 play ids). The audio stack (symphonia, cpal, rtrb, rubato) sits behind the **`cpal` feature** so the Android build (ExoPlayer renders) never compiles it. client-core never depends on server crates; tests do (dev-dependencies) to run a real chorusd in process.
 
 ## API client (`api`)
 
 **Decision: hand-written, thin, typed; not generated.** Why (research/07 §7):
 - progenitor, the maintained Rust generator, reads OpenAPI 3.0 only; ours is 3.1;
 - most wire vocabulary is already shared Rust: `Change`, `QueueOp`, `Entry`, `QueueVersion`, `Repeat`, `PlayEventKind`, `EndReason`, `Feeling`, `Codec` and every id alias come from chorus-domain and are `Deserialize`;
-- the few response shapes (`SyncPage`, `AlbumDto`, `TrackDto`, `QueueDto`, `PlayEventsOut`…) are small structs in `api::wire`, and **drift is caught by tests that run the real router in process** (`tests/` of this crate). A field the server renames breaks a test, not a user.
-- Open question 1: move the server's DTOs into a shared `chorus-wire` crate (both sides then use one definition).
+- the response and request shapes (`SyncPage`, `AlbumDto`, `TrackDto`, `QueueDto`, `PlayEventsOut`…) are **the server's own definitions**, from the `chorus-wire` crate (§Wire types). A field the server renames is a compile error here, not a test failure and not a user's bug. The tests still run the real router in process (`tests/` of this crate) for behaviour.
+
+### Wire types (`chorus-wire`) — built (session 005)
+
+**Decision (owner, 2026-12-09, open question 1):** one crate, `crates/chorus-wire`, holds every JSON body of `/api/*` and every event-socket message. chorus-api serves them and derives the OpenAPI document from them; client-core decodes them. Before, client-core kept its own mirror structs (`api::wire`) and only in-process tests caught drift.
+
+- **What moved.** From chorus-api: `ErrorBody`; `ArtistDto`, `AlbumDto`, `TrackDto`, `Page<T>`, `ArtistPage`, `AlbumPage`, `SearchResult`; `QueueDto`, `Edit`, `QueueConflict`, `QueueRejected`; `ChangeDto`, `SyncPage`, `Push`, `SyncPush`; `PlayEventIn`, `PlayEventsIn`, `PlayOut`, `PlayEventsOut`, `ListenDto`; `LikeDto`, `LikeIn`, `LikeOut`, `ListenDeleted`; `TextDto`, `MusicBrainzDto`, `UnlinkedDto`, `UnlinkedPage`, `SuspectDto`, `LinkIn`, `LinkOut`, `ResolveOut`; `AuthMethods`, `PasswordLogin`, `TokenRequest`, `NewDeviceKey`, `Me`, `Via`; `DeviceLoginMethods`, `IdpDeviceInfo`, `DeviceStart`, `DeviceStarted`, `UserCodeBody`, `PendingPairing`, `DeviceTokenRequest`, `DeviceGrantError`, `DeviceTokenRefusal`, `DeviceExchange`. From chorus-services (`connect`): `EndpointId`, `Remote`, `Command`, `Handoff`, `ClientMsg`, `EndpointView`, `PlayerView`, `ConnectOut` (services re-exports them; its `Hub` speaks them).
+- **What stayed in chorus-api, and why.** The query-string extractors (`Paging`, `AlbumSort`, `SearchQuery`, `SyncQuery`, `LikesQuery`, `ListensQuery`, `PageQuery`, `SuspiciousQuery`, `UnlinkQuery`, `LoginStart`, `Callback`, `Signed`): they carry server-only methods (limits, keyset checks, `AlbumSort` → the store's `AlbumOrder`), and the client writes query strings, never decodes them. The conversions from store rows became free functions there (`queue_dto`, `new_device_key`): an inherent `impl` or a `From<StoreRow>` can't live beside a type from another crate.
+- **What client-core still defines, and why.** `login::DeviceAuthorization` and `GrantError` parse RFC 8628 answers from chorusd *and* from IdPs, which may omit `verification_uri_complete`/`interval` and send codes outside chorus's `DeviceGrantError`; `credentials::Stored` is the on-disk format and must not change with the API.
+- **Rules.** Ids are spelled as aliases (`TrackId`, never `Id<Track>`: the OpenAPI derive needs a named type). Every type derives `Serialize` *and* `Deserialize`. Dependencies: serde and chorus-domain only; utoipa only behind the `openapi` feature, which chorus-api turns on (client builds, Android included, never compile it). No axum, sqlx or tokio.
+- **Typed better than before.** The client sends `Remote` (no `start`/`stop`: the server alone hands playback over, now a compile-time fact on the client too) and receives `Command` (`Handoff` or `Remote`). An unknown event-socket message is a decode error, logged at debug and skipped, as the old `Unknown` variant was.
+- **Verification.** `docs/api/openapi.json` stayed byte-identical (`cargo test -p chorus-api --test openapi`, not re-blessed), so the web client needed no regeneration. chorus-wire's own tests round-trip the socket messages through the untagged unions.
 
 **Errors are classified once, exhaustively** (`api::Failure` → `Admission`), the shape ferrowarden's outbox uses (research/07 §2):
 
@@ -244,7 +254,7 @@ One `/api/events` socket per running client (`tokio-tungstenite`, rustls like re
 - No audio device is needed anywhere in the gate.
 
 ## Open questions for the owner
-1. ~~**Shared wire types.**~~ **Answered (2026-12-09): a `chorus-wire` crate**, used by the server and client-core; `openapi.json` must stay byte-identical. Was: Move the API DTOs from chorus-api into a `chorus-wire` crate used by the server and client-core (recommended: one definition, no drift; a mechanical refactor that keeps `openapi.json` byte-identical), or keep the client's own structs checked by tests (today).
+1. ~~**Shared wire types.**~~ **Answered (2026-12-09): a `chorus-wire` crate**, used by the server and client-core; `openapi.json` must stay byte-identical. **Built** (session 005, §Wire types). Was: Move the API DTOs from chorus-api into a `chorus-wire` crate used by the server and client-core (recommended: one definition, no drift; a mechanical refactor that keeps `openapi.json` byte-identical), or keep the client's own structs checked by tests (today).
 2. ~~**Opus decoding.**~~ **Answered (2026-12-09): "opus is super important".** Decision: `symphonia-adapter-libopus` with libopus built from source (`bundled`), behind the decoder seam, so a pure-Rust decoder can replace it later (candidates and when to revisit: research/07 §5a).
 3. ~~**Mirror scope.**~~ **Answered: the full catalogue mirror on every client, the phone included** (browsing works offline everywhere; it is only metadata, ~2–3 MB). Pins decide only which *audio* is downloaded. Was: Full library on the TUI and desktop (recommended: offline browsing; ~2–3 MB for the real library), and pins-only on the phone?
 4. ~~**Offline queue edits.**~~ **Answered: replay my intents** (the provisional `queue_sync` becomes final). Was: Replay my intents on top of the server's queue when I come back (recommended), or "the server wins" (Spotify-like, simpler, loses offline edits)?
@@ -263,3 +273,4 @@ _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (audio backend status)._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (the audio engine built)._
 _Updated in [session-005](../memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (owner answered the M3 open questions)._
+_Updated in [session-005](../memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (chorus-wire)._

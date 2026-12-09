@@ -24,6 +24,7 @@ codegen-units = 1
 
 [workspace.dependencies]
 chorus-domain = { path = "crates/chorus-domain" }
+chorus-wire = { path = "crates/chorus-wire" }
 chorus-store = { path = "crates/chorus-store" }
 chorus-search = { path = "crates/chorus-search" }
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros", "json"] }

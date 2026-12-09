@@ -12,12 +12,12 @@ use std::time::Duration;
 use chorus_domain::id::{Id, TrackId};
 use chorus_domain::listen::{EventSeq, PlayEventKind, PlayId};
 use chorus_domain::time::UnixMs;
+use chorus_wire::plays::PlayEventIn;
 use sqlx::Row;
 use thiserror::Error;
 use tokio::sync::Notify;
 use tracing::{info, warn};
 
-use crate::api::wire::PlayEventOut;
 use crate::api::{Admission, Api, Failure};
 use crate::mirror::{Mirror, MirrorError};
 
@@ -101,11 +101,11 @@ impl Outbox {
 
     /// The oldest events, at most `limit`, optionally of one play only.
     /// The oldest unsent events (a "waiting to be sent" view; tests).
-    pub async fn peek(&self, limit: u32) -> Result<Vec<PlayEventOut>, OutboxError> {
+    pub async fn peek(&self, limit: u32) -> Result<Vec<PlayEventIn>, OutboxError> {
         self.oldest(limit, None).await
     }
 
-    async fn oldest(&self, limit: u32, play: Option<&str>) -> Result<Vec<PlayEventOut>, OutboxError> {
+    async fn oldest(&self, limit: u32, play: Option<&str>) -> Result<Vec<PlayEventIn>, OutboxError> {
         let rows = match play {
             None => {
                 sqlx::query("SELECT play, seq, track, at, event FROM play_outbox ORDER BY rowid LIMIT ?").bind(limit)
@@ -121,7 +121,7 @@ impl Outbox {
         rows.iter()
             .map(|r| {
                 let event: String = r.try_get(4)?;
-                Ok(PlayEventOut {
+                Ok(PlayEventIn {
                     play: r.try_get(0)?,
                     seq: r.try_get(1)?,
                     track: Id::from_raw(r.try_get(2)?),
@@ -132,7 +132,7 @@ impl Outbox {
             .collect()
     }
 
-    async fn delete(&self, sent: &[PlayEventOut]) -> Result<(), OutboxError> {
+    async fn delete(&self, sent: &[PlayEventIn]) -> Result<(), OutboxError> {
         let mut tx = self.mirror.pool().begin().await?;
         for e in sent {
             sqlx::query("DELETE FROM play_outbox WHERE play = ? AND seq = ?")

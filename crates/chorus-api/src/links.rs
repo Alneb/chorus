@@ -18,17 +18,15 @@ use std::sync::Arc;
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use chorus_domain::id::RecordingId;
-use chorus_domain::link::LinkMethod;
 use chorus_domain::listen::MessyKey;
-use chorus_domain::matching::Quality;
 use chorus_domain::scope::ScrobbleScope;
-use chorus_domain::time::UnixMs;
 use chorus_services::scrobble::ScrobbleError;
 use chorus_services::scrobble::links::SUSPICIOUS_BELOW;
 use chorus_store::{MbCached, Relinked};
-use serde::{Deserialize, Serialize};
+use chorus_wire::links::{LinkIn, LinkOut, MusicBrainzDto, ResolveOut, SuspectDto, TextDto, UnlinkedDto, UnlinkedPage};
+use serde::Deserialize;
 use tracing::warn;
-use utoipa::{IntoParams, ToSchema};
+use utoipa::IntoParams;
 
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
@@ -41,16 +39,6 @@ fn key(s: &str) -> Result<MessyKey, ApiError> {
     MessyKey::from_stored(s).ok_or(ApiError::BadRequest("a text key is 32 lowercase hex digits"))
 }
 
-/// A listen's text as submitted (the newest one with this key).
-#[derive(Debug, Serialize, ToSchema)]
-pub struct TextDto {
-    pub artist: String,
-    pub title: String,
-    pub release: Option<String>,
-    /// Milliseconds, if the client sent a length.
-    pub duration_ms: Option<u64>,
-}
-
 fn text_dto(t: &chorus_domain::listen::ListenText) -> TextDto {
     TextDto {
         artist: t.artist().to_owned(),
@@ -58,37 +46,6 @@ fn text_dto(t: &chorus_domain::listen::ListenText) -> TextDto {
         release: t.release().map(str::to_owned),
         duration_ms: t.duration.map(|d| d.0),
     }
-}
-
-/// What MusicBrainz said about a text (only when the server's MusicBrainz lookups are on).
-#[derive(Debug, Serialize, ToSchema)]
-#[serde(tag = "outcome", rename_all = "snake_case")]
-pub enum MusicBrainzDto {
-    /// MusicBrainz knows the recording; the library doesn't have it (yet).
-    Matched { recording_mbid: String, artist: String, title: String, score: f64, why: String },
-    /// Nothing good enough; asked again after `check_again_at`.
-    NoMatch { check_again_at: UnixMs },
-}
-
-/// An unlinked text and its listens.
-#[derive(Debug, Serialize, ToSchema)]
-pub struct UnlinkedDto {
-    /// The text key (what `PUT /api/listens/links/{key}` takes).
-    pub key: String,
-    pub text: TextDto,
-    pub listens: u64,
-    pub first_at: UnixMs,
-    pub last_at: UnixMs,
-    /// A person unlinked it on purpose: the resolver leaves it alone.
-    pub kept_unlinked: bool,
-    pub musicbrainz: Option<MusicBrainzDto>,
-}
-
-/// A page of unlinked texts.
-#[derive(Debug, Serialize, ToSchema)]
-pub struct UnlinkedPage {
-    pub total: u64,
-    pub items: Vec<UnlinkedDto>,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -142,26 +99,6 @@ pub struct SuspiciousQuery {
     pub limit: Option<usize>,
 }
 
-/// A link that may be wrong.
-#[derive(Debug, Serialize, ToSchema)]
-pub struct SuspectDto {
-    pub key: String,
-    pub text: TextDto,
-    pub listens: u64,
-    pub recording: RecordingId,
-    /// The recording's credit and first title, as the library has them.
-    pub recording_artist: String,
-    pub recording_title: String,
-    pub method: LinkMethod,
-    /// The link's stored confidence and reason.
-    pub confidence: f64,
-    pub why: String,
-    /// How the text scores against the recording now (0..1), and why.
-    pub score: f64,
-    pub quality: Option<Quality>,
-    pub score_why: String,
-}
-
 /// Automatic links whose text doesn't read like their recording, worst first.
 #[utoipa::path(get, path = "/api/listens/suspicious", tag = "scrobbles", params(SuspiciousQuery),
     security(("device_key" = ["scrobble"]), ("session" = [])),
@@ -195,24 +132,6 @@ pub async fn suspicious(
             })
             .collect(),
     ))
-}
-
-#[derive(Debug, Deserialize, ToSchema)]
-pub struct LinkIn {
-    pub recording: RecordingId,
-}
-
-/// What a link or unlink changed.
-#[derive(Debug, Serialize, ToSchema)]
-pub struct LinkOut {
-    pub key: String,
-    /// The recording now (`null`: unlinked).
-    pub recording: Option<RecordingId>,
-    pub before: Option<RecordingId>,
-    /// Listens with the key (each synced as changed).
-    pub listens: u64,
-    /// Likes that moved with the key.
-    pub likes: u64,
 }
 
 fn link_out(key: &MessyKey, recording: Option<RecordingId>, r: Relinked) -> LinkOut {
@@ -266,16 +185,6 @@ pub async fn unlink(
         Ok(None) => Err(ApiError::NotFound("listen text")),
         Err(e) => Err(internal(&e)),
     }
-}
-
-/// What "resolve now" did.
-#[derive(Debug, Serialize, ToSchema)]
-pub struct ResolveOut {
-    /// Texts and likes the library resolver linked now.
-    pub linked: u32,
-    /// Whether the MusicBrainz sweep was started too (only when the server has it on; it
-    /// works in the background, one request a second).
-    pub musicbrainz: bool,
 }
 
 /// Run the library resolver over the user's unlinked texts and likes now.

@@ -26,12 +26,12 @@ use chorus_domain::id::TrackId;
 use chorus_domain::listen::{EndReason, EventSeq, PlayEventKind, PlayId};
 use chorus_domain::queue::{EntryId, Queue, QueueError, QueueOp, QueueVersion, Repeat};
 use chorus_domain::time::{Position, UnixMs};
+use chorus_wire::queue::QueueDto;
 use thiserror::Error;
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use tokio::sync::{oneshot, watch};
 use tracing::warn;
 
-use crate::api::wire::QueueDto;
 use crate::api::{Admission, Api, QueueEditError};
 use crate::audio::{AudioBackend, BackendEvent, LoadId, Source, Volume};
 use crate::clock::Clock;

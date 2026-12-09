@@ -10,7 +10,9 @@ license.workspace = true
 chorus-domain = { workspace = true, features = ["openapi"] }
 chorus-store.workspace = true
 chorus-auth.workspace = true
-chorus-services = { workspace = true, features = ["http", "openapi"] }
+chorus-services = { workspace = true, features = ["http"] }
+# The wire types (DTOs), with their OpenAPI schemas.
+chorus-wire = { workspace = true, features = ["openapi"] }
 axum = { workspace = true, features = ["ws"] }
 tokio.workspace = true
 serde.workspace = true
