@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 11:40:26 CET
+Last regenerated: 2026-12-09 11:59:06 CET
 
 ## Summary
 
-- Commits: 213
+- Commits: 216
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,10 @@ Last regenerated: 2026-12-09 11:40:26 CET
 ## Graph
 
 ```
-* ba5b4f0 2026-12-09 alneb  (HEAD -> main) docs(research/10): local models for the organiser on the N100
+* bc4eb4c 2026-12-09 alneb  (HEAD -> main) feat(domain): name keys and artist-credit splitter; scanner reads every tag value (A1)
+* 38283dd 2026-12-09 alneb  docs: Kaggle Spotify metadata layout, on-the-fly use, non-commercial licences
+* 1f83d81 2026-12-09 alneb  docs: history
+* ba5b4f0 2026-12-09 alneb  docs(research/10): local models for the organiser on the N100
 * e0e1ccc 2026-12-09 alneb  docs: history
 * 835866e 2026-12-09 alneb  docs(roadmap): what others already did with the Spotify scrape
 * 1acab40 2026-12-09 alneb  docs: history
@@ -231,6 +234,45 @@ Last regenerated: 2026-12-09 11:40:26 CET
 ```
 
 ## Commits with stats
+
+### bc4eb4c — feat(domain): name keys and artist-credit splitter; scanner reads every tag value (A1)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ Cargo.lock                                     |  10 +
+ Cargo.toml                                     |   9 +
+ crates/chorus-domain/Cargo.toml                |   1 +
+ crates/chorus-domain/src/key.rs                | 236 ++++++++++++++++
+ crates/chorus-domain/src/lib.rs                |   2 +
+ crates/chorus-domain/src/listen.rs             |  10 +-
+ crates/chorus-domain/src/split.rs              | 362 +++++++++++++++++++++++++
+ crates/chorus-services/src/scanner.rs          | 132 +++++----
+ crates/chorus-services/src/scrobble/tests.rs   |   4 +-
+ docs/CREDITS.md                                |   2 +
+ docs/memory/project_chorus.md                  |   2 +-
+ docs/memory/sessions/session-005-2026-12-09.md |   6 +
+ docs/scripts/capped.sh                         |  10 +
+ 13 files changed, 720 insertions(+), 66 deletions(-)
+
+### 38283dd — docs: Kaggle Spotify metadata layout, on-the-fly use, non-commercial licences
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/ROADMAP.md                                    |  14 +
+ docs/memory/decisions_owner.md                     |   1 +
+ ...ssion-4eddacde-a12b-4523-9c4b-cec32d17f555.json |  42 ++
+ ...session-4eddacde-a12b-4523-9c4b-cec32d17f555.md | 436 ++++++++++++++++++++-
+ 4 files changed, 492 insertions(+), 1 deletion(-)
+
+### 1f83d81 — docs: history
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 29 ++++++++++++++++++++++++++---
+ 1 file changed, 26 insertions(+), 3 deletions(-)
 
 ### ba5b4f0 — docs(research/10): local models for the organiser on the N100
 
@@ -3146,4 +3188,6 @@ Last regenerated: 2026-12-09 11:40:26 CET
 ```
 ## main
  M docs/HISTORY.md
+ M docs/memory/sessions/session-4eddacde-a12b-4523-9c4b-cec32d17f555.json
+ M docs/memory/sessions/session-4eddacde-a12b-4523-9c4b-cec32d17f555.md
 ```
