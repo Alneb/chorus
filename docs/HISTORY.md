@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 11:34:25 CET
+Last regenerated: 2026-12-09 11:36:06 CET
 
 ## Summary
 
-- Commits: 207
+- Commits: 209
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 11:34:25 CET
 ## Graph
 
 ```
-* 15748ea 2026-12-09 alneb  (HEAD -> main) docs(roadmap): owner's answers (deploy after TUI, PWA phone client), Spotify scrape note
+* fc30a5e 2026-12-09 alneb  (HEAD -> main) docs(roadmap): Spotify scrape, training (grey area) vs runtime lookup
+* e866deb 2026-12-09 alneb  docs: history
+* 15748ea 2026-12-09 alneb  docs(roadmap): owner's answers (deploy after TUI, PWA phone client), Spotify scrape note
 * 8fba52b 2026-12-09 alneb  docs: history
 * 81aabef 2026-12-09 alneb  docs: ROADMAP.md, the working order after session 005's decisions
 * 260b84e 2026-12-09 alneb  docs(refactor): scorer hooks (features, scorer version, match_label)
@@ -225,6 +227,25 @@ Last regenerated: 2026-12-09 11:34:25 CET
 ```
 
 ## Commits with stats
+
+### fc30a5e — docs(roadmap): Spotify scrape, training (grey area) vs runtime lookup
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/ROADMAP.md                                    |  22 +-
+ docs/memory/decisions_owner.md                     |   2 +-
+ ...ssion-4eddacde-a12b-4523-9c4b-cec32d17f555.json |  35 +++
+ ...session-4eddacde-a12b-4523-9c4b-cec32d17f555.md | 261 ++++++++++++++++++++-
+ 4 files changed, 307 insertions(+), 13 deletions(-)
+
+### e866deb — docs: history
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 33 +++++++++++++++++++++++++--------
+ 1 file changed, 25 insertions(+), 8 deletions(-)
 
 ### 15748ea — docs(roadmap): owner's answers (deploy after TUI, PWA phone client), Spotify scrape note
 
