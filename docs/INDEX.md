@@ -29,6 +29,7 @@
 - [research/09-identity-prior-art.md](research/09-identity-prior-art.md) — prior art for the base schema: MusicBrainz/Discogs/AcoustID/ISRC (measured), beets/Picard/Lidarr/Navidrome/Roon, playlist formats, the owner's coldstore code, crates
 - [research/10-organiser-models.md](research/10-organiser-models.md): local models for the organiser on the N100: a tiny filename tagger (ONNX in chorusd) first, Qwen3.5-2B in llama-server as fallback, logistic-regression scorer, e5-small embeddings; measured and estimated speeds, licences.
 - [research/11-playlist-libraries.md](research/11-playlist-libraries.md): what A5 reuses for playlist files and ordering: `xspf` and `fractional_index` taken; `m3u` avoided (drops comment lines, ancient deps), so the M3U8 reader/writer and JSPF structs are ours.
+- [research/12-playlist-players.md](research/12-playlist-players.md): what Spotify, Jellyfin, VLC, foobar2000, Strawberry, Rhythmbox, Android players do with M3U8/XSPF; the fixes chorus took and a hand test plan.
 - [REFACTOR-base-schema.md](REFACTOR-base-schema.md) — the base schema redesign (identity, copies with segments, journal/redirects, playlists, credits/works, raw tag history): design for review
 - [CREDITS.md](CREDITS.md) — code copied with notices, planned sources by milestone, specs reimplemented
 - [HISTORY.md](HISTORY.md) — generated from the git log by `scripts/update-history.sh`

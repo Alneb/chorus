@@ -37,6 +37,7 @@ The order of [REFACTOR-base-schema.md §14](REFACTOR-base-schema.md), each step 
 - **B0: survey** (`docs/research/11-discovery.md`):
   - how YouTube Music, Bandcamp and SoundCloud can be searched and streamed (yt-dlp, ytmusicapi-style APIs, the providers' own APIs), and how stable each route is;
   - prior art: Harmony, Feishin's and Navidrome's plugin designs, Spotube, and the earlier ytm corpus work.
+- **Spotify CSV → playlist (owner, session 006):** read Spotify playlist exports (CSV), match each row to the library (ISRC, then text), then to YouTube Music for the rest, and create a chorus playlist whose unmatched entries can be streamed or acquired. Survey existing CSV→YTM tools in B0.
 - **B1: provider adapters** behind one `StreamProvider` trait: search, resolve a stream URL, metadata. Each provider is isolated, so when one breaks, nothing else does.
 - **B2: merged ranking:**
   - one result list across providers and the owned library, using the same `name_key` + scorer features as identity;

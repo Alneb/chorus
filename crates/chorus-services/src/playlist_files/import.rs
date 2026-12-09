@@ -188,7 +188,7 @@ pub async fn import_file(
         let place = store.playlist_place(playlist).await?.ok_or(StoreError::NotFound("playlist"))?;
         // A moved external file is its source's latest word: no conflict.
         let conflict = file_revision.is_some_and(|r| r != place.revision);
-        let edit = read_edit(store, at, playlist, &doc, conflict, cache).await?;
+        let edit = read_edit(store, at, playlist, &doc, conflict, false, cache).await?;
         let mut tx = store.write().await?;
         let r = tx.apply_file_edit(playlist, &edit).await?;
         tx.commit().await?;

@@ -119,7 +119,8 @@ pub async fn sync_playlist(
         };
         let conflict = row.revision != place.revision;
         let edit =
-            read_edit(store, FileAt { format: row.format, file: &abs, root }, playlist, &doc, conflict, cache).await?;
+            read_edit(store, FileAt { format: row.format, file: &abs, root }, playlist, &doc, conflict, true, cache)
+                .await?;
         let mut tx = store.write().await?;
         let r = tx.apply_file_edit(playlist, &edit).await?;
         tx.commit().await?;
@@ -146,6 +147,7 @@ pub async fn sync_playlist(
                 .iter()
                 .map(|e| {
                     let mut hints = e.hints.clone();
+                    hints.location = hints.location.as_deref().and_then(|l| written_location(*format, depth, l));
                     let f = e.matched.recording().and_then(|r| facts.get(&r));
                     if let Some(f) = f {
                         // The library's names win for a matched entry: the file shows what plays.
@@ -297,6 +299,13 @@ fn decode_uri_path(p: &str) -> String {
 /// The library path a file's location points at, if it points inside the library. XSPF and
 /// JSPF locations are URIs (percent-decoded); an M3U line is a plain path unless it says `file://`.
 pub fn library_path_of(location: &str, format: Format, playlist_file: &Path, root: &Path) -> Option<String> {
+    let abs = absolute_location(location, format, playlist_file)?;
+    let rel = abs.strip_prefix(root).ok()?;
+    Some(rel.to_string_lossy().into_owned())
+}
+
+/// Where a file's location points, as a clean absolute path; `None` for a URL.
+fn absolute_location(location: &str, format: Format, playlist_file: &Path) -> Option<PathBuf> {
     let loc = match (location.strip_prefix("file://"), format) {
         (Some(rest), _) => decode_uri_path(rest),
         (None, Format::Xspf | Format::Jspf) => decode_uri_path(location),
@@ -316,8 +325,7 @@ pub fn library_path_of(location: &str, format: Format, playlist_file: &Path, roo
             other => clean.push(other),
         }
     }
-    let rel = clean.strip_prefix(root).ok()?;
-    Some(rel.to_string_lossy().into_owned())
+    Some(clean)
 }
 
 /// A playlist file being read: its format, where it is, and the library root its locations
@@ -336,23 +344,33 @@ impl FileAt<'_> {
 }
 
 /// The entries a file now asks for, as edits to apply. A file entry is the playlist entry its
-/// entry id names; without one (a file chorus didn't write), the first unused entry with the
-/// same [`EntryHints::identity`]; otherwise it is new.
+/// entry id names; without one (a file chorus didn't write, or another player rewrote), the
+/// first unused entry with the same [`EntryHints::identity`], then the first unused entry of the
+/// recording it matches; otherwise it is new.
+///
+/// `mirror`: the file is one of chorus' own mirrors. If it comes back with none of our ids,
+/// another player rewrote it, and entries with nothing to play were dropped by that player,
+/// not by the user: they are kept ([`keep_fileless`]). An imported file's omissions are real.
 pub(super) async fn read_edit(
     store: &Store,
     at: FileAt<'_>,
     playlist: PlaylistId,
     doc: &Doc,
     conflict: bool,
+    mirror: bool,
     cache: &mut FindCache,
 ) -> Result<Vec<Desired>, SyncError> {
     let place = store.playlist_place(playlist).await?.ok_or(StoreError::NotFound("playlist"))?;
     let current = store.playlist_entries(place.owner, playlist).await?;
     let by_uuid: HashMap<&str, Id<_>> = current.iter().map(|e| (e.uuid.as_str(), e.id)).collect();
     let mut by_identity: HashMap<String, std::collections::VecDeque<Id<_>>> = HashMap::new();
+    let mut by_recording: HashMap<_, std::collections::VecDeque<Id<_>>> = HashMap::new();
     for e in &current {
         if let Some(k) = e.hints.identity() {
             by_identity.entry(k).or_default().push_back(e.id);
+        }
+        if let Some(r) = e.matched.recording() {
+            by_recording.entry(r).or_default().push_back(e.id);
         }
     }
     // Entries the file names by id are theirs: identity pairing never takes them.
@@ -364,21 +382,28 @@ pub(super) async fn read_edit(
     for e in &doc.entries {
         let hints = stored_hints(e, at);
         let named = e.entry_uuid.as_deref().and_then(|u| by_uuid.get(u)).copied().filter(|id| !seen.contains(id));
-        let paired = named.or_else(|| {
-            let q = by_identity.get_mut(&hints.identity()?)?;
+        let free = |q: &mut std::collections::VecDeque<_>| {
             while let Some(id) = q.pop_front() {
                 if !seen.contains(&id) && !named_ids.contains(&id) {
                     return Some(id);
                 }
             }
             None
-        });
+        };
+        let mut paired = named.or_else(|| free(by_identity.get_mut(&hints.identity()?)?));
+        let mut matched = None;
+        if paired.is_none() {
+            let m = match_entry(store, e, at, cache).await?;
+            paired = m.recording().and_then(|r| free(by_recording.get_mut(&r)?));
+            matched = Some(m);
+        }
         if let Some(id) = paired {
             seen.insert(id);
             desired.push(Desired::Keep(id));
         } else {
             // A line copied within the file, or a new one: a new entry.
-            let new = NewEntry { matched: match_entry(store, e, at, cache).await?, hints };
+            let matched = matched.unwrap_or(EntryMatch::Unresolved);
+            let new = NewEntry { matched, hints };
             desired.push(Desired::New(new.clone()));
             added.push(new);
         }
@@ -389,19 +414,63 @@ pub(super) async fn read_edit(
         keep.extend(added.into_iter().map(Desired::New));
         return Ok(keep);
     }
-    Ok(desired)
+    let rewritten_by_another_player = mirror && doc.entries.iter().all(|e| e.entry_uuid.is_none());
+    Ok(if rewritten_by_another_player { keep_fileless(&current, desired, &seen) } else { desired })
 }
 
-/// The hints kept for an entry read from a file: a library location is stored relative to the
-/// library root (the file's own relative form depends on where the file is).
+/// Entries with nothing to play (unmatched, no location) can't survive another player's rewrite
+/// of the file: Jellyfin, MusicBee and Poweramp drop them (research/12). Their absence is not a
+/// deletion, so each one the file doesn't name goes back after the entry it followed.
+fn keep_fileless(
+    current: &[chorus_store::EntryRow],
+    mut desired: Vec<Desired>,
+    seen: &HashSet<chorus_domain::id::PlaylistEntryId>,
+) -> Vec<Desired> {
+    let mut after: Option<chorus_domain::id::PlaylistEntryId> = None;
+    for e in current {
+        let fileless = e.matched.recording().is_none() && e.hints.location.is_none();
+        if fileless && !seen.contains(&e.id) {
+            let at = after
+                .and_then(|a| desired.iter().position(|d| matches!(d, Desired::Keep(k) if *k == a)))
+                .map_or(0, |i| i + 1);
+            desired.insert(at, Desired::Keep(e.id));
+        }
+        if fileless || seen.contains(&e.id) {
+            after = Some(e.id);
+        }
+    }
+    desired
+}
+
+/// The hints kept for an entry read from a file. A location's relative form depends on where
+/// the file is, so it is stored without one: relative to the library root when inside it, else
+/// absolute. URLs are kept as written. ([`written_location`] turns it back for another file.)
 pub(super) fn stored_hints(e: &DocEntry, at: FileAt<'_>) -> EntryHints {
     let mut h = e.hints.clone();
     if let Some(loc) = &h.location
-        && let Some(lib) = at.library_path(loc)
+        && let Some(abs) = absolute_location(loc, at.format, at.file)
     {
-        h.location = Some(lib);
+        h.location = Some(match abs.strip_prefix(at.root) {
+            Ok(rel) => rel.to_string_lossy().into_owned(),
+            Err(_) => abs.to_string_lossy().into_owned(),
+        });
     }
     h
+}
+
+/// A stored location as a file at `depth` folders below the root writes it: a library path
+/// relative to that file, an absolute path or a URL as it is (percent-encoded in XSPF/JSPF).
+fn written_location(format: Format, depth: usize, stored: &str) -> Option<String> {
+    if stored.contains("://") {
+        return Some(stored.to_owned());
+    }
+    if Path::new(stored).is_absolute() {
+        return Some(match format {
+            Format::Xspf | Format::Jspf => format!("file://{}", encode_uri_path(stored)),
+            Format::M3u8 => stored.to_owned(),
+        });
+    }
+    LibPath::existing(stored).ok().map(|p| relative_location(format, depth, &p))
 }
 
 /// Match one entry of a file: our recording uuid, then the library file it names, then the
@@ -489,11 +558,24 @@ mod tests {
     use chorus_store::Place;
     use chorus_store::testutil::{add_file, file, store};
 
-    /// The blocks of an M3U8 we wrote: the header, then one block per entry.
+    /// The blocks of an M3U8 we wrote: the header, then one block per entry (an entry ends at
+    /// its location line, or at an `#EXTCHORUS:` line ending `nolocation`).
     fn blocks(text: &str) -> (String, Vec<String>) {
-        let mut parts = text.split("#EXTINF:");
-        let head = parts.next().unwrap().to_owned();
-        (head, parts.map(|b| format!("#EXTINF:{b}")).collect())
+        let mut lines = text.lines().peekable();
+        let mut head = String::new();
+        while let Some(l) = lines.next_if(|l| l.starts_with("#EXTM3U") || l.starts_with("#PLAYLIST:")) {
+            head.push_str(l);
+            head.push('\n');
+        }
+        let (mut out, mut cur) = (Vec::new(), String::new());
+        for l in lines {
+            cur.push_str(l);
+            cur.push('\n');
+            if !l.starts_with('#') || (l.starts_with("#EXTCHORUS:") && l.ends_with("nolocation")) {
+                out.push(std::mem::take(&mut cur));
+            }
+        }
+        (head, out)
     }
 
     async fn order(store: &Store, owner: UserId, p: PlaylistId) -> Vec<Option<RecordingId>> {
@@ -544,12 +626,26 @@ mod tests {
         b.push("../../Sync/1.opus\n".into());
         std::fs::write(&m3u, format!("{head}{}", b.concat())).unwrap();
         let edited = sync_playlist(&store, root, p, &mut cache).await.unwrap();
-        assert_eq!((edited.edits_read, edited.conflicts, edited.entries_added, edited.entries_removed), (1, 0, 1, 1));
+        // The bare line names the same recording as the dropped block: the same entry, moved.
+        assert_eq!((edited.edits_read, edited.conflicts, edited.entries_added, edited.entries_removed), (1, 0, 0, 0));
         assert_eq!(order(&store, owner, p).await, [Some(r[2]), None, Some(r[0]), Some(r[1])]);
         let xspf = std::fs::read_to_string(root.join("Playlists/owner/Night bus.xspf")).unwrap();
         assert!(xspf.find("Sync/2.opus").unwrap() < xspf.find("Sync/0.opus").unwrap(), "the other file follows");
         let unresolved = &store.playlist_entries(owner, p).await.unwrap()[1];
         assert_eq!(unresolved.hints.title.as_deref(), Some("Untrue"), "an unmatched entry survives the round trip");
+
+        // Jellyfin rewrites the file on an edit: paths only, no ids, no fileless entries. The
+        // fileless wish is not deleted by that; the removal Jellyfin made is taken.
+        let jelly =
+            "#EXTM3U\n#EXTINF:1,Burial - Raver\n../../Sync/2.opus\n#EXTINF:1,Burial - Archangel\n../../Sync/0.opus\n";
+        std::fs::write(&m3u, jelly).unwrap();
+        let jf = sync_playlist(&store, root, p, &mut cache).await.unwrap();
+        assert_eq!((jf.entries_added, jf.entries_removed), (0, 1), "{jf:?}");
+        assert_eq!(order(&store, owner, p).await, [Some(r[2]), None, Some(r[0])], "the wish keeps its place");
+        let mut tx = store.write().await.unwrap();
+        tx.add_playlist_entries(owner, p, Place::End, &[new(EntryMatch::Resolved(r[1]))]).await.unwrap();
+        tx.commit().await.unwrap();
+        sync_playlist(&store, root, p, &mut cache).await.unwrap();
 
         // Conflict: chorus adds an entry, and the file (written before that) drops one.
         let text = std::fs::read_to_string(&m3u).unwrap();
@@ -570,5 +666,32 @@ mod tests {
         let renamed = sync_playlist(&store, root, p, &mut cache).await.unwrap();
         assert_eq!((renamed.written, renamed.removed), (2, 2));
         assert!(!m3u.exists() && root.join("Playlists/owner/Night bus 2.m3u8").exists());
+    }
+}
+
+#[cfg(test)]
+mod location_tests {
+    use super::*;
+
+    /// research/12: an unmatched entry's location is re-based for the file it is written to.
+    #[test]
+    fn stored_locations_are_rebased_per_file() {
+        let root = Path::new("/lib");
+        let src = Path::new("/lib/Sync/Spotify/M3U/a.m3u8");
+        let at = FileAt { format: Format::M3u8, file: src, root };
+        let mut e = DocEntry::default();
+        e.hints.location = Some("../Tracks/X/Gone.ogg".into());
+        assert_eq!(stored_hints(&e, at).location.as_deref(), Some("Sync/Spotify/Tracks/X/Gone.ogg"));
+        e.hints.location = Some("../../../../elsewhere/b.ogg".into());
+        assert_eq!(stored_hints(&e, at).location.as_deref(), Some("/elsewhere/b.ogg"), "outside: absolute");
+        assert_eq!(
+            written_location(Format::M3u8, 2, "Sync/Spotify/Tracks/X/Gone.ogg").as_deref(),
+            Some("../../Sync/Spotify/Tracks/X/Gone.ogg")
+        );
+        assert_eq!(
+            written_location(Format::Xspf, 2, "/elsewhere/b c.ogg").as_deref(),
+            Some("file:///elsewhere/b%20c.ogg")
+        );
+        assert_eq!(written_location(Format::M3u8, 2, "https://y.t/x").as_deref(), Some("https://y.t/x"));
     }
 }

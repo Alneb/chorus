@@ -10,8 +10,11 @@
 //! ../../Sync/Burial/Untrue/02.opus
 //! ```
 //!
-//! An entry with nothing to play (unresolved, no URL) has no location line, which players skip;
-//! its `#EXTCHORUS:` line ends with `;nolocation` so we still read it back as an entry.
+//! An entry with nothing to play (unresolved, no URL) has no location line and **no `#EXTINF` /
+//! `#EXTALB`** (Rhythmbox gives a dangling `#EXTINF` to the next track; research/12). What it
+//! says goes in its `#EXTCHORUS:` line instead (`title=`, `artist=`, `album=`, `ms=`), which ends
+//! with `;nolocation` so we still read it back as an entry. Values in that line are
+//! percent-escaped (`%`, `;`, `=`, line breaks).
 //! Directives of other players are ignored on read (the DB is the truth; we rewrite the file).
 
 use super::{Doc, DocEntry};
@@ -33,19 +36,26 @@ pub fn write(doc: &Doc) -> String {
             (Some(a), None) => a.clone(),
             (None, None) => String::new(),
         };
-        line(&mut out, &format!("#EXTINF:{secs},{}", one_line(&shown)));
-        if let Some(a) = &h.album {
-            line(&mut out, &format!("#EXTALB:{}", one_line(a)));
-        }
         let mut ids: Vec<String> = Vec::new();
         for (k, v) in
             [("entry", &e.entry_uuid), ("recording", &e.recording_uuid), ("mbid", &h.recording_mbid), ("isrc", &h.isrc)]
         {
             if let Some(v) = v {
-                ids.push(format!("{k}={}", v.replace([';', '\n', '\r'], "")));
+                ids.push(format!("{k}={}", escape(v)));
             }
         }
-        if h.location.is_none() {
+        if h.location.is_some() {
+            line(&mut out, &format!("#EXTINF:{secs},{}", one_line(&shown)));
+            if let Some(a) = &h.album {
+                line(&mut out, &format!("#EXTALB:{}", one_line(a)));
+            }
+        } else {
+            let ms = h.duration_ms.map(|ms| ms.to_string());
+            for (k, v) in [("title", &h.title), ("artist", &h.artist), ("album", &h.album), ("ms", &ms)] {
+                if let Some(v) = v {
+                    ids.push(format!("{k}={}", escape(v)));
+                }
+            }
             ids.push("nolocation".into());
         }
         if !ids.is_empty() {
@@ -66,6 +76,48 @@ fn line(out: &mut String, s: &str) {
 
 fn one_line(s: &str) -> String {
     s.replace(['\n', '\r'], " ")
+}
+
+/// A value safe inside `#EXTCHORUS:` (`k=v;k=v` on one line).
+fn escape(v: &str) -> String {
+    let mut out = String::with_capacity(v.len());
+    for c in v.chars() {
+        match c {
+            '%' => out.push_str("%25"),
+            ';' => out.push_str("%3B"),
+            '=' => out.push_str("%3D"),
+            '\n' => out.push_str("%0A"),
+            '\r' => out.push_str("%0D"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+fn unescape(v: &str) -> String {
+    let mut out = String::with_capacity(v.len());
+    let mut rest = v;
+    while let Some(i) = rest.find('%') {
+        out.push_str(&rest[..i]);
+        let code = rest.get(i + 1..i + 3);
+        let c = match code {
+            Some("25") => Some('%'),
+            Some("3B" | "3b") => Some(';'),
+            Some("3D" | "3d") => Some('='),
+            Some("0A" | "0a") => Some('\n'),
+            Some("0D" | "0d") => Some('\r'),
+            _ => None,
+        };
+        if let Some(c) = c {
+            out.push(c);
+            rest = &rest[i + 3..];
+        } else {
+            out.push('%');
+            rest = &rest[i + 1..];
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Read a playlist. Never fails: a line we don't understand is skipped (a playlist from another
@@ -89,12 +141,17 @@ pub fn read(text: &str) -> Doc {
             let mut no_location = false;
             for part in ids.split(';') {
                 let (k, v) = part.split_once('=').unwrap_or((part, ""));
-                let v = Some(v.trim().to_owned()).filter(|v| !v.is_empty());
+                let v = Some(unescape(v.trim())).filter(|v| !v.is_empty());
+                let h = &mut pending.hints;
                 match k.trim() {
                     "entry" => pending.entry_uuid = v,
                     "recording" => pending.recording_uuid = v,
-                    "mbid" => pending.hints.recording_mbid = v,
-                    "isrc" => pending.hints.isrc = v,
+                    "mbid" => h.recording_mbid = v,
+                    "isrc" => h.isrc = v,
+                    "title" => h.title = v,
+                    "artist" => h.artist = v,
+                    "album" => h.album = v,
+                    "ms" => h.duration_ms = v.and_then(|v| v.parse().ok()),
                     "nolocation" => no_location = true,
                     _ => {}
                 }
@@ -173,10 +230,11 @@ mod tests {
         let doc = Doc {
             title: Some("Night bus".into()),
             identifier: None,
-            entries: vec![entry("Archangel", Some("../../Sync/Burial/02.opus")), entry("Wish list", None)],
+            entries: vec![entry("Archangel", Some("../../Sync/Burial/02.opus")), entry("Wish; list = 100%\nok", None)],
         };
         let text = write(&doc);
         assert!(text.starts_with("#EXTM3U\n#PLAYLIST:Night bus\n#EXTINF:312,Burial - Archangel\n"), "{text}");
+        assert_eq!(text.matches("#EXTINF").count(), 1, "an entry with no file has no #EXTINF (Rhythmbox): {text}");
         assert_eq!(read(&text), doc);
     }
 
