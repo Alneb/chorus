@@ -11,8 +11,10 @@
 //! needs a named type); no axum, sqlx or tokio (client-core builds for Android); every type derives both
 //! `Serialize` and `Deserialize`, so either side can read what the other writes.
 
+pub mod accounts;
 pub mod connect;
 pub mod error;
+pub mod imports;
 pub mod library;
 pub mod likes;
 pub mod links;
@@ -22,6 +24,7 @@ pub mod per_user;
 pub mod plays;
 pub mod playlists;
 pub mod queue;
+pub mod sinks;
 pub mod sync;
 
 #[cfg(test)]

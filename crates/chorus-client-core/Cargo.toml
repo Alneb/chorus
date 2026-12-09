@@ -11,7 +11,7 @@ chorus-domain.workspace = true
 # The API's bodies and event-socket messages: the server's own definitions (CLIENT-CORE.md §Wire types).
 chorus-wire.workspace = true
 # `blocking`: the audio engine reads stream URLs on its own threads (audio/source.rs).
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "blocking"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "blocking", "multipart"] }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

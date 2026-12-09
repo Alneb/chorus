@@ -10,6 +10,582 @@
     "version": "0.0.1"
   },
   "paths": {
+    "/api/admin/devices": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Every user's devices.",
+        "operationId": "admin_devices",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DeviceDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/devices/{id}": {
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Revoke anyone's device.",
+        "operationId": "admin_revoke_device",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "the device id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/playlist-files/sync": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Sync the playlist-file mirror now: write every playlist to `Playlists/<owner>/` and read back\nedits made to those files outside chorus. Waits for a sync already running.",
+        "operationId": "admin_sync_playlist_files",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaylistSyncReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "a file could not be written (a read-only library?)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/sinks": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Every user's accounts and their outbox (read-only; each user manages their own).",
+        "operationId": "admin_sinks",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SinkDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/users": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Every user.",
+        "operationId": "admin_users",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Create a user, optionally with a first password.",
+        "operationId": "admin_create_user",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewUser"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "a blank name, or a password too short or long",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the name is taken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/users/{name}/admin": {
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Grant or withdraw admin. The last admin can't be demoted. With an IdP or proxy admin group\nconfigured, the group decides again at the user's next login (OIDC) or request (proxy).",
+        "operationId": "admin_set_admin",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "the user's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetAdmin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "400": {
+            "description": "the last admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/users/{name}/logout": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Log a user out everywhere (sessions and the URLs signed for them; devices keep working).",
+        "operationId": "admin_logout_user",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "the user's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoggedOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/users/{name}/password": {
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Set a user's password (it signs in with auth mode `local` only).",
+        "operationId": "admin_set_password",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "the user's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPassword"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "400": {
+            "description": "too short or too long",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/auth/device/approve": {
       "post": {
         "tags": [
@@ -528,6 +1104,223 @@
         ]
       }
     },
+    "/api/devices": {
+      "get": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "One's own devices, revoked ones included.",
+        "operationId": "my_devices",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DeviceDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "a device key, or a cross-site request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Register a device for oneself; its API key (and app password, for Subsonic apps) is shown\nonce, in this answer.",
+        "operationId": "account_create_device",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewDevice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewDeviceKey"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "a blank or too long name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "a device key, or a cross-site request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "you already have a device by that name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/devices/{id}": {
+      "delete": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Revoke one of one's devices: its keys, app password and signed URLs stop working at once.",
+        "operationId": "account_revoke_device",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "the device id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "description": "a device key, or a cross-site request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not one of your devices",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/devices/{id}/password": {
+      "get": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "A device's Subsonic app password, again (it is derived from the server key, not stored).",
+        "operationId": "account_device_password",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "the device id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppPassword"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "a device key, or a cross-site request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not one of your devices",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "revoked, or a kind without an app password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/events": {
       "get": {
         "tags": [
@@ -835,6 +1628,218 @@
           {
             "device_key": [
               "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/imports": {
+      "get": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "The caller's imports since the server started, newest first.",
+        "operationId": "import_list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ImportStatus"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "scrobble"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "Import a listening history from export files (multipart, each in a part named `file`). Runs\nin the background; poll `GET /api/imports/{id}`. Imported listens are never forwarded, and\nimporting the same files again stores nothing twice.",
+        "operationId": "import_start",
+        "parameters": [
+          {
+            "name": "format",
+            "in": "query",
+            "description": "The export's format.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ImportSource"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportUpload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "no file, or a broken upload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "an import of yours is still running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "over 1 GiB"
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "scrobble"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/imports/{id}": {
+      "get": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "One import: its progress, and each file's report.",
+        "operationId": "import_get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "the import id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no import of yours by this id (ids last until a restart)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "scrobble"
             ]
           },
           {
@@ -2008,6 +3013,118 @@
         ]
       }
     },
+    "/api/me/logout": {
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Log oneself out everywhere: every browser session (this one too) and the URLs signed for\nthem. Devices keep working.",
+        "operationId": "logout_everywhere",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoggedOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "a device key, or a cross-site request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/me/password": {
+      "put": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Change one's own password (mode `local`). The current one is checked like a login (rate\nlimited per user and client) when one is set. Sessions stay signed in.",
+        "operationId": "account_change_password",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePassword"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "400": {
+            "description": "too short or too long",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "the current password is wrong or missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "a device key, or a cross-site request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not mode `local`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too many wrong passwords; see `Retry-After`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/playlist-folders": {
       "post": {
         "tags": [
@@ -2356,6 +3473,84 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Restored"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/playlists/imports": {
+      "post": {
+        "tags": [
+          "playlists"
+        ],
+        "summary": "Import the playlist files (JSPF, XSPF, M3U8) under a folder of the library as the caller's\nown playlists, where they are. Safe to run again: unchanged files are skipped, changed ones\nrefresh their playlist, deleted imports stay deleted. Writes nothing to the library.",
+        "operationId": "playlist_import_dir",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaylistDirImport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaylistDirReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "not a relative path",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such folder in the library",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -3336,6 +4531,562 @@
         ]
       }
     },
+    "/api/sinks": {
+      "get": {
+        "tags": [
+          "sinks"
+        ],
+        "summary": "The caller's accounts and their deliveries.",
+        "operationId": "sink_list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SinkList"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "scrobble"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/sinks/lastfm/finish": {
+      "post": {
+        "tags": [
+          "sinks"
+        ],
+        "summary": "Finish linking: once the person approved the token at Last.fm, the session is saved. Before\nthat, 409 (call again after approving).",
+        "operationId": "sink_lastfm_finish",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LastFmFinish"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SinkDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Last.fm refused the token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no web-auth started by you with this token (or it expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "not approved yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Last.fm could not be asked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "scrobble"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/sinks/lastfm/start": {
+      "post": {
+        "tags": [
+          "sinks"
+        ],
+        "summary": "Start linking the caller's Last.fm account: open `url`, approve chorus there (chorus never\nsees the Last.fm password), then call `finish` with `token`.",
+        "operationId": "sink_lastfm_start",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LastFmStarted"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "this server has no Last.fm API account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Last.fm could not be asked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "scrobble"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/sinks/listenbrainz/token": {
+      "put": {
+        "tags": [
+          "sinks"
+        ],
+        "summary": "Connect (or replace) the caller's ListenBrainz account with a user token. The token is\nchecked with ListenBrainz first and never shown again.",
+        "operationId": "sink_set_listenbrainz",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LbToken"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SinkDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ListenBrainz says the token is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "ListenBrainz could not be asked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "scrobble"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/sinks/{sink}": {
+      "delete": {
+        "tags": [
+          "sinks"
+        ],
+        "summary": "Forget the account (its credential is deleted) and stop forwarding. Queued listens wait for a\nnew account.",
+        "operationId": "sink_remove",
+        "parameters": [
+          {
+            "name": "sink",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Sink"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no account at this service",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "scrobble"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/sinks/{sink}/disable": {
+      "post": {
+        "tags": [
+          "sinks"
+        ],
+        "summary": "Stop forwarding to this service: queued listens wait, nothing is lost.",
+        "operationId": "sink_disable",
+        "parameters": [
+          {
+            "name": "sink",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Sink"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SinkDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no account at this service",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "scrobble"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/sinks/{sink}/enable": {
+      "post": {
+        "tags": [
+          "sinks"
+        ],
+        "summary": "Forward again; also clears \"needs new credentials\" (after fixing it at the service) and\nreleases held deliveries.",
+        "operationId": "sink_enable",
+        "parameters": [
+          {
+            "name": "sink",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Sink"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SinkDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no account at this service",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "scrobble"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/sinks/{sink}/retry": {
+      "post": {
+        "tags": [
+          "sinks"
+        ],
+        "summary": "Try every waiting delivery now instead of at its next retry time.",
+        "operationId": "sink_retry",
+        "parameters": [
+          {
+            "name": "sink",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Sink"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Retried"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no account at this service",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "scrobble"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/stars": {
       "get": {
         "tags": [
@@ -4017,6 +5768,13 @@
           "owner"
         ]
       },
+      "AccountState": {
+        "type": "string",
+        "enum": [
+          "active",
+          "needs_auth"
+        ]
+      },
       "AddEntries": {
         "type": "object",
         "description": "Add library recordings (a merged-away uuid is followed to its survivor).",
@@ -4114,6 +5872,23 @@
             "items": {
               "$ref": "#/components/schemas/TrackDto"
             }
+          }
+        }
+      },
+      "AppPassword": {
+        "type": "object",
+        "description": "A device's derived Subsonic app password (shown on request; it is derived, not stored).",
+        "required": [
+          "username",
+          "app_password"
+        ],
+        "properties": {
+          "app_password": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string",
+            "description": "The user name to type in the app."
           }
         }
       },
@@ -4225,6 +6000,25 @@
           }
         ],
         "description": "One change, flattened: `{\"seq\":41,\"at\":…,\"entity\":\"release\",\"id\":\"0190…\",\"op\":\"upsert\"}`."
+      },
+      "ChangePassword": {
+        "type": "object",
+        "description": "Change one's own password (mode `local`).",
+        "required": [
+          "new"
+        ],
+        "properties": {
+          "current": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The password now; required when one is set."
+          },
+          "new": {
+            "type": "string"
+          }
+        }
       },
       "ClientMsg": {
         "oneOf": [
@@ -4474,6 +6268,71 @@
           "source": {
             "type": "string",
             "description": "A library path, or an external playlist's source URI."
+          }
+        }
+      },
+      "DeliveryState": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "sent",
+          "failed",
+          "held"
+        ]
+      },
+      "DeviceDto": {
+        "type": "object",
+        "description": "A device as its owner (or an admin) sees it. Never its key or app password.",
+        "required": [
+          "id",
+          "user",
+          "name",
+          "kind",
+          "scopes",
+          "legacy_login",
+          "created_at",
+          "revoked"
+        ],
+        "properties": {
+          "created_at": {
+            "$ref": "#/components/schemas/UnixMs"
+          },
+          "id": {
+            "$ref": "#/components/schemas/DeviceId"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DeviceKind"
+          },
+          "last_seen_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnixMs",
+                "description": "When it last authenticated (to within a minute); `null` if never."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "legacy_login": {
+            "type": "boolean",
+            "description": "Whether it has a Subsonic app password (`GET /api/devices/{id}/password` shows it)."
+          },
+          "name": {
+            "type": "string"
+          },
+          "revoked": {
+            "type": "boolean"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Scope"
+            }
+          },
+          "user": {
+            "type": "string",
+            "description": "The owner's user name."
           }
         }
       },
@@ -4906,6 +6765,15 @@
           "shuffle_radio"
         ]
       },
+      "FailureClass": {
+        "type": "string",
+        "enum": [
+          "transient",
+          "permanent",
+          "auth",
+          "rate_limited"
+        ]
+      },
       "Feeling": {
         "type": "string",
         "enum": [
@@ -5024,6 +6892,214 @@
             "description": "Discover the IdP at `<issuer>/.well-known/openid-configuration`."
           },
           "scopes": {
+            "type": "string"
+          }
+        }
+      },
+      "ImportFileReport": {
+        "type": "object",
+        "description": "What importing one uploaded file did.",
+        "required": [
+          "name",
+          "ignored",
+          "rows",
+          "listens",
+          "stored",
+          "already_there",
+          "refused",
+          "undecided",
+          "not_listens",
+          "skipped"
+        ],
+        "properties": {
+          "already_there": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Listens already stored (an earlier import, or the same play scrobbled live).",
+            "minimum": 0
+          },
+          "ignored": {
+            "type": "boolean",
+            "description": "Not read: not an export of this format (a Spotify video history, say)."
+          },
+          "listens": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rows that were listens.",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "description": "The uploaded file's name."
+          },
+          "not_listens": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Spotify: played too little to count.",
+            "minimum": 0
+          },
+          "refused": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rows whose text chorus refuses (a field over 1,000 characters…).",
+            "minimum": 0
+          },
+          "rows": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkipCount"
+            }
+          },
+          "stored": {
+            "type": "integer",
+            "format": "int64",
+            "description": "New listens stored.",
+            "minimum": 0
+          },
+          "undecided": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Spotify: under 4 minutes of a track chorus doesn't know; import again once it does.",
+            "minimum": 0
+          }
+        }
+      },
+      "ImportSource": {
+        "type": "string",
+        "enum": [
+          "listenbrainz",
+          "lastfm",
+          "maloja",
+          "spotify"
+        ]
+      },
+      "ImportState": {
+        "type": "string",
+        "description": "Where a listen import is.",
+        "enum": [
+          "running",
+          "done",
+          "failed"
+        ]
+      },
+      "ImportStatus": {
+        "type": "object",
+        "description": "A listen import and its progress. Imported listens are never forwarded.",
+        "required": [
+          "id",
+          "format",
+          "state",
+          "files",
+          "reports",
+          "started_at"
+        ],
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it failed (`state: failed`)."
+          },
+          "files": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Files uploaded.",
+            "minimum": 0
+          },
+          "finished_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnixMs"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "format": {
+            "$ref": "#/components/schemas/ImportSource"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The import's id ([`ImportId`]), valid until the server restarts.",
+            "minimum": 0
+          },
+          "reports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportFileReport"
+            },
+            "description": "One report per file read so far."
+          },
+          "started_at": {
+            "$ref": "#/components/schemas/UnixMs"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ImportState"
+          }
+        }
+      },
+      "ImportUpload": {
+        "type": "object",
+        "description": "The multipart form of `POST /api/imports` (for the OpenAPI document; the server streams it).",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "binary"
+            },
+            "description": "One or more export files (a ListenBrainz zip or JSON, a Last.fm/Maloja export, Spotify's\n`Streaming_History_Audio_*.json`), each in a part named `file`."
+          }
+        }
+      },
+      "LastFmFinish": {
+        "type": "object",
+        "description": "Finish a Last.fm web-auth started by `POST /api/sinks/lastfm/start`.",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        }
+      },
+      "LastFmStarted": {
+        "type": "object",
+        "description": "Last.fm's web-auth, started: open `url`, approve chorus, then finish with `token`.",
+        "required": [
+          "url",
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Last.fm's request token (valid 60 minutes, for this user only)."
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "LbToken": {
+        "type": "object",
+        "description": "A ListenBrainz user token (listenbrainz.org/settings). Checked with the service before it is\nsaved.",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
             "type": "string"
           }
         }
@@ -5281,6 +7357,21 @@
         "format": "int64",
         "description": "A Listen id (chorus's own; not interchangeable with other kinds)."
       },
+      "LoggedOut": {
+        "type": "object",
+        "description": "What a \"log out everywhere\" ended.",
+        "required": [
+          "sessions"
+        ],
+        "properties": {
+          "sessions": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Browser sessions ended (devices keep working: revoke those one by one).",
+            "minimum": 0
+          }
+        }
+      },
       "LoginMethod": {
         "type": "string",
         "enum": [
@@ -5448,6 +7539,24 @@
         ],
         "description": "What MusicBrainz said about a text (only when the server's MusicBrainz lookups are on)."
       },
+      "NewDevice": {
+        "type": "object",
+        "description": "Register a device for oneself.",
+        "required": [
+          "name",
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/DeviceKind",
+            "description": "Decides the scopes and whether it gets a Subsonic app password."
+          },
+          "name": {
+            "type": "string",
+            "description": "A name you'll recognise in the list (\"Symfonium on the phone\"); unique per user."
+          }
+        }
+      },
       "NewDeviceKey": {
         "type": "object",
         "description": "A new device's credentials. **Shown once**: only the key's hash is stored.",
@@ -5527,6 +7636,28 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "NewUser": {
+        "type": "object",
+        "description": "Create a user (admin).",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "admin": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional first password (mode `local`); without one the user signs in another way."
           }
         }
       },
@@ -6150,6 +8281,84 @@
           }
         }
       },
+      "PlaylistDirImport": {
+        "type": "object",
+        "description": "Import the playlist files under a folder of the library as one's own playlists.",
+        "required": [
+          "dir"
+        ],
+        "properties": {
+          "dir": {
+            "type": "string",
+            "description": "A folder relative to the library root (`Sync/ListenBrainz_recommendations`); `\"\"` is the\nwhole library."
+          }
+        }
+      },
+      "PlaylistDirReport": {
+        "type": "object",
+        "description": "What a playlist folder import did.",
+        "required": [
+          "files",
+          "siblings_skipped",
+          "created",
+          "refreshed",
+          "unchanged",
+          "unreadable",
+          "deleted",
+          "entries",
+          "unresolved"
+        ],
+        "properties": {
+          "created": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "deleted": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Imports deleted in chorus (tombstoned): not brought back.",
+            "minimum": 0
+          },
+          "entries": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "files": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Playlist files found.",
+            "minimum": 0
+          },
+          "refreshed": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "siblings_skipped": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Same-name siblings of a richer file, not read.",
+            "minimum": 0
+          },
+          "unchanged": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "unreadable": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "unresolved": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
       "PlaylistDto": {
         "type": "object",
         "description": "A playlist as one user sees it.",
@@ -6275,6 +8484,58 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "PlaylistSyncReport": {
+        "type": "object",
+        "description": "What a playlist-file sync did.",
+        "required": [
+          "written",
+          "unchanged",
+          "removed",
+          "edits_read",
+          "conflicts",
+          "entries_added",
+          "entries_removed"
+        ],
+        "properties": {
+          "conflicts": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Of those, edits made while chorus had also changed the playlist (additions only).",
+            "minimum": 0
+          },
+          "edits_read": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Files edited outside chorus whose changes were taken.",
+            "minimum": 0
+          },
+          "entries_added": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "entries_removed": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "removed": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "unchanged": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "written": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         }
       },
@@ -6819,6 +9080,21 @@
           }
         }
       },
+      "Retried": {
+        "type": "object",
+        "description": "What \"retry now\" touched.",
+        "required": [
+          "due"
+        ],
+        "properties": {
+          "due": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Deliveries made due now (a running server sends them on its next pass).",
+            "minimum": 0
+          }
+        }
+      },
       "Role": {
         "type": "string",
         "enum": [
@@ -6866,6 +9142,18 @@
           }
         }
       },
+      "SetAdmin": {
+        "type": "object",
+        "description": "Grant or withdraw admin.",
+        "required": [
+          "admin"
+        ],
+        "properties": {
+          "admin": {
+            "type": "boolean"
+          }
+        }
+      },
       "SetMember": {
         "type": "object",
         "description": "Invite a user, change their role, or (`role: null`) take them off. Owner only.",
@@ -6888,12 +9176,151 @@
           }
         }
       },
+      "SetPassword": {
+        "type": "object",
+        "description": "Set a user's password (admin).",
+        "required": [
+          "password"
+        ],
+        "properties": {
+          "password": {
+            "type": "string"
+          }
+        }
+      },
       "Sink": {
         "type": "string",
         "enum": [
           "listenbrainz",
           "lastfm"
         ]
+      },
+      "SinkDto": {
+        "type": "object",
+        "description": "One account at a service and its deliveries.",
+        "required": [
+          "sink",
+          "user",
+          "account_name",
+          "enabled",
+          "state",
+          "listens",
+          "jobs"
+        ],
+        "properties": {
+          "account_name": {
+            "type": "string",
+            "description": "The account's name at the service."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "The user's switch: off holds new forwarding (queued listens wait)."
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StateCount"
+            },
+            "description": "Likes and deletes to mirror, per state."
+          },
+          "last_error": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SinkFailure"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_ok_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnixMs"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "listens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StateCount"
+            },
+            "description": "Listens to forward, per state."
+          },
+          "sink": {
+            "$ref": "#/components/schemas/Sink"
+          },
+          "state": {
+            "$ref": "#/components/schemas/AccountState",
+            "description": "`needs_auth`: the service refused the credential; set a new one or re-enable after fixing it."
+          },
+          "user": {
+            "type": "string",
+            "description": "The owner's user name (the caller's, on `/api/sinks`)."
+          }
+        }
+      },
+      "SinkFailure": {
+        "type": "object",
+        "description": "The last failure talking to the service (never a credential).",
+        "required": [
+          "class",
+          "text",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "$ref": "#/components/schemas/UnixMs"
+          },
+          "class": {
+            "$ref": "#/components/schemas/FailureClass"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "SinkList": {
+        "type": "object",
+        "description": "The caller's accounts, and what this server can connect.",
+        "required": [
+          "accounts",
+          "lastfm_available"
+        ],
+        "properties": {
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SinkDto"
+            }
+          },
+          "lastfm_available": {
+            "type": "boolean",
+            "description": "Whether this server has a Last.fm API account (without one, Last.fm can't be linked)."
+          }
+        }
+      },
+      "SkipCount": {
+        "type": "object",
+        "description": "How many rows were skipped for one reason.",
+        "required": [
+          "reason",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "description": "`unreadable`, `no_artist`, `no_title`, `no_time`, `bad_time`, `now_playing`, `podcast`,\n`audiobook`, `no_track_metadata`, `too_short_to_count`, `too_large`."
+          }
+        }
       },
       "StarDto": {
         "type": "object",
@@ -6946,6 +9373,24 @@
         "description": "A rating, 1 to 5 stars (no rating is the absence of one, never 0).",
         "maximum": 5,
         "minimum": 1
+      },
+      "StateCount": {
+        "type": "object",
+        "description": "How many deliveries are in one state.",
+        "required": [
+          "state",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "state": {
+            "$ref": "#/components/schemas/DeliveryState"
+          }
+        }
       },
       "SuspectDto": {
         "type": "object",
@@ -7789,6 +10234,38 @@
         ],
         "properties": {
           "user_code": {
+            "type": "string"
+          }
+        }
+      },
+      "UserDto": {
+        "type": "object",
+        "description": "A user as the admin sees them.",
+        "required": [
+          "name",
+          "admin",
+          "has_password",
+          "devices",
+          "created_at"
+        ],
+        "properties": {
+          "admin": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/UnixMs"
+          },
+          "devices": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Devices not revoked.",
+            "minimum": 0
+          },
+          "has_password": {
+            "type": "boolean",
+            "description": "A local password is set (it only signs in with auth mode `local`)."
+          },
+          "name": {
             "type": "string"
           }
         }

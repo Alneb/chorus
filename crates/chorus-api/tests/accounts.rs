@@ -1,0 +1,375 @@
+//! One's own account over the native API: password, "log out everywhere", devices, sink
+//! accounts and listen imports. Each route is called by its owner, by another user (404) and,
+//! for the session-only ones, with a device key (403). Credentials never come back out.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod common;
+
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use axum::Router;
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use chorus_api::mode::Deployment;
+use chorus_api::ports::{BoxFuture, LastFmSession, LinkError, ListenImports, Ports, SinkLinks};
+use chorus_api::router;
+use chorus_auth::{SESSION_TTL_MS, new_session_token, register_device};
+use chorus_domain::device::DeviceKind;
+use chorus_domain::id::UserId;
+use chorus_domain::listen::ImportSource;
+use chorus_domain::secret::Secret;
+use chorus_store::testutil::store;
+use chorus_store::{SessionMethod, Store};
+use chorus_wire::imports::ImportFileReport;
+use common::req;
+use serde_json::{Value, json};
+
+/// ListenBrainz and Last.fm as the tests want them: token `good` is valid, `down` can't be
+/// checked; the Last.fm token is approved once `approved` is set.
+#[derive(Debug, Default)]
+struct FakeLinks {
+    approved: AtomicBool,
+}
+
+impl SinkLinks for FakeLinks {
+    fn lastfm_available(&self) -> bool {
+        true
+    }
+
+    fn check_lb_token<'a>(&'a self, token: &'a Secret<String>) -> BoxFuture<'a, Result<String, LinkError>> {
+        Box::pin(async move {
+            match token.expose().as_str() {
+                "good" => Ok("lb-name".to_owned()),
+                "down" => Err(LinkError::Unavailable("ListenBrainz could not be reached".into())),
+                _ => Err(LinkError::Refused("ListenBrainz says this token is not valid".into())),
+            }
+        })
+    }
+
+    fn lastfm_start(&self) -> BoxFuture<'_, Result<(String, String), LinkError>> {
+        Box::pin(async { Ok(("tok1".to_owned(), "https://last.fm/api/auth?token=tok1".to_owned())) })
+    }
+
+    fn lastfm_session<'a>(&'a self, token: &'a str) -> BoxFuture<'a, Result<Option<LastFmSession>, LinkError>> {
+        Box::pin(async move {
+            assert_eq!(token, "tok1");
+            Ok(self
+                .approved
+                .load(Ordering::SeqCst)
+                .then(|| LastFmSession { name: "lfm-name".into(), key: Secret::new("sk-secret".into()) }))
+        })
+    }
+}
+
+/// Stores nothing: reports the file's length as `rows`; a file named `boom` fails.
+#[derive(Debug)]
+struct FakeImports;
+
+impl ListenImports for FakeImports {
+    fn import_file<'a>(
+        &'a self,
+        _: UserId,
+        _: ImportSource,
+        name: &'a str,
+        path: &'a Path,
+    ) -> BoxFuture<'a, Result<ImportFileReport, String>> {
+        Box::pin(async move {
+            if name == "boom" {
+                return Err("unreadable export".to_owned());
+            }
+            let rows = std::fs::metadata(path).unwrap().len();
+            Ok(ImportFileReport { name: name.to_owned(), rows, ..ImportFileReport::default() })
+        })
+    }
+}
+
+struct World {
+    app: Router,
+    store: Store,
+    links: Arc<FakeLinks>,
+    /// Device keys: alice's app and scrobbler, bob's app.
+    alice: String,
+    alice_scrobbler: String,
+    bob: String,
+    /// alice's browser session cookie.
+    alice_session: String,
+    bob_session: String,
+    _dir: tempfile::TempDir,
+}
+
+async fn session(store: &Store, user: UserId) -> String {
+    let (token, hash) = new_session_token().unwrap();
+    let mut tx = store.write().await.unwrap();
+    let now = i64::try_from(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis()).unwrap();
+    tx.create_session(&hash, user, SessionMethod::Password, now + SESSION_TTL_MS).await.unwrap();
+    tx.commit().await.unwrap();
+    format!("chorus_session={}", token.expose())
+}
+
+impl World {
+    async fn new() -> Self {
+        let (store, dir) = store().await;
+        let mut tx = store.write().await.unwrap();
+        let alice = tx.create_user("alice", false).await.unwrap();
+        let bob = tx.create_user("bob", false).await.unwrap();
+        tx.commit().await.unwrap();
+        let key = async |user, name, kind| register_device(&store, user, name, kind).await.unwrap().api_key.expose().to_owned();
+        let links = Arc::new(FakeLinks::default());
+        let mut state = common::state(store.clone(), dir.path(), Deployment::local(), false);
+        state.ports = Ports::new(links.clone(), Arc::new(FakeImports)).with_spool(dir.path().join("spool"));
+        Self {
+            app: router(Arc::new(state)),
+            alice: key(alice, "phone", DeviceKind::ChorusApp).await,
+            alice_scrobbler: key(alice, "pano", DeviceKind::Scrobbler).await,
+            bob: key(bob, "phone", DeviceKind::ChorusApp).await,
+            alice_session: session(&store, alice).await,
+            bob_session: session(&store, bob).await,
+            store,
+            links,
+            _dir: dir,
+        }
+    }
+
+    async fn send(&self, r: Request<Body>) -> (StatusCode, Value) {
+        let (status, text) = common::call(&self.app, r).await;
+        // Axum's own rejections (a bad path segment…) are plain text, kept as a string.
+        (status, if text.is_empty() { Value::Null } else { serde_json::from_str(&text).unwrap_or(Value::String(text)) })
+    }
+
+    /// With a device key.
+    async fn call(&self, method: &str, uri: &str, key: &str, body: Option<Value>) -> (StatusCode, Value) {
+        self.send(req(method, uri, key, body.as_ref())).await
+    }
+
+    /// With a session cookie.
+    async fn web(&self, method: &str, uri: &str, cookie: &str, body: Option<Value>) -> (StatusCode, Value) {
+        let r = Request::builder().method(method).uri(uri).header(header::COOKIE, cookie);
+        let r = match body {
+            Some(b) => r.header(header::CONTENT_TYPE, "application/json").body(Body::from(b.to_string())),
+            None => r.body(Body::empty()),
+        };
+        self.send(r.unwrap()).await
+    }
+}
+
+#[tokio::test]
+async fn devices_are_managed_from_a_session_and_only_ones_own() {
+    let w = World::new().await;
+    // A device key can't list, mint or reveal devices.
+    for (method, uri) in [("GET", "/api/devices"), ("POST", "/api/devices"), ("GET", "/api/devices/1/password")] {
+        let body = (method == "POST").then(|| json!({"name": "x", "kind": "subsonic_app"}));
+        let (status, _) = w.call(method, uri, &w.alice, body).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{method} {uri}");
+    }
+    // A cross-site page can't use the session either.
+    let r = Request::builder()
+        .method("GET")
+        .uri("/api/devices")
+        .header(header::COOKIE, &w.alice_session)
+        .header("sec-fetch-site", "cross-site")
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(w.send(r).await.0, StatusCode::FORBIDDEN);
+
+    let (status, new) =
+        w.web("POST", "/api/devices", &w.alice_session, Some(json!({"name": "Symfonium", "kind": "subsonic_app"}))).await;
+    assert_eq!(status, StatusCode::CREATED, "{new}");
+    let id = new["device_id"].as_i64().unwrap();
+    let (key, pw) = (new["api_key"].as_str().unwrap().to_owned(), new["app_password"].as_str().unwrap().to_owned());
+    let (status, _) =
+        w.web("POST", "/api/devices", &w.alice_session, Some(json!({"name": "Symfonium", "kind": "chorus_app"}))).await;
+    assert_eq!(status, StatusCode::CONFLICT, "names are unique per user");
+
+    let (status, list) = w.web("GET", "/api/devices", &w.alice_session, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let names: Vec<_> = list.as_array().unwrap().iter().map(|d| d["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["phone", "pano", "Symfonium"]);
+    assert!(!list.to_string().contains(&key) && !list.to_string().contains(&pw), "no secrets in the list");
+
+    let uri = format!("/api/devices/{id}/password");
+    let (status, got) = w.web("GET", &uri, &w.alice_session, None).await;
+    assert_eq!((status, got["app_password"].as_str(), got["username"].as_str()), (StatusCode::OK, Some(pw.as_str()), Some("alice")));
+    // Bob sees neither the password nor the device.
+    assert_eq!(w.web("GET", &uri, &w.bob_session, None).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(w.web("DELETE", &format!("/api/devices/{id}"), &w.bob_session, None).await.0, StatusCode::NOT_FOUND);
+    // A kind without an app password.
+    let phone = list[0]["id"].as_i64().unwrap();
+    assert_eq!(w.web("GET", &format!("/api/devices/{phone}/password"), &w.alice_session, None).await.0, StatusCode::CONFLICT);
+
+    // Revoked: its key stops working at once.
+    assert_eq!(w.call("GET", "/api/me", &key, None).await.0, StatusCode::OK);
+    assert_eq!(w.web("DELETE", &format!("/api/devices/{id}"), &w.alice_session, None).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(w.call("GET", "/api/me", &key, None).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(w.web("GET", &uri, &w.alice_session, None).await.0, StatusCode::CONFLICT, "revoked");
+}
+
+#[tokio::test]
+async fn ones_password_needs_the_current_one_and_logout_ends_every_session() {
+    let w = World::new().await;
+    let set = json!({"new": "first password"});
+    assert_eq!(w.call("PUT", "/api/me/password", &w.alice, Some(set.clone())).await.0, StatusCode::FORBIDDEN, "device key");
+    assert_eq!(w.web("PUT", "/api/me/password", &w.alice_session, Some(set)).await.0, StatusCode::NO_CONTENT, "the first one");
+    let short = json!({"current": "first password", "new": "short"});
+    assert_eq!(w.web("PUT", "/api/me/password", &w.alice_session, Some(short)).await.0, StatusCode::BAD_REQUEST);
+    let missing = json!({"new": "second password"});
+    assert_eq!(w.web("PUT", "/api/me/password", &w.alice_session, Some(missing)).await.0, StatusCode::UNAUTHORIZED);
+    let wrong = json!({"current": "nope nope nope", "new": "second password"});
+    assert_eq!(w.web("PUT", "/api/me/password", &w.alice_session, Some(wrong)).await.0, StatusCode::UNAUTHORIZED);
+    let right = json!({"current": "first password", "new": "second password"});
+    assert_eq!(w.web("PUT", "/api/me/password", &w.alice_session, Some(right)).await.0, StatusCode::NO_CONTENT);
+    let hash = w.store.password_by_name("alice").await.unwrap().unwrap().hash.unwrap();
+    assert!(chorus_auth::password::verify_password(Some(&hash), "second password"));
+
+    let second = session(&w.store, w.store.user_by_name("alice").await.unwrap().unwrap().id).await;
+    assert_eq!(w.call("POST", "/api/me/logout", &w.alice, None).await.0, StatusCode::FORBIDDEN, "device key");
+    let (status, out) = w.web("POST", "/api/me/logout", &w.alice_session, None).await;
+    assert_eq!((status, out["sessions"].as_u64()), (StatusCode::OK, Some(2)));
+    assert_eq!(w.web("GET", "/api/me", &second, None).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(w.call("GET", "/api/me", &w.alice, None).await.0, StatusCode::OK, "devices keep working");
+    assert_eq!(w.web("GET", "/api/me", &w.bob_session, None).await.0, StatusCode::OK, "bob is untouched");
+}
+
+#[tokio::test]
+async fn sink_accounts_are_ones_own_and_never_echo_credentials() {
+    let w = World::new().await;
+    let (status, list) = w.call("GET", "/api/sinks", &w.alice_scrobbler, None).await;
+    assert_eq!((status, list["accounts"].as_array().unwrap().len()), (StatusCode::OK, 0));
+    assert_eq!(list["lastfm_available"], true);
+
+    let put = |token: &str| Some(json!({"token": token}));
+    let uri = "/api/sinks/listenbrainz/token";
+    assert_eq!(w.call("PUT", uri, &w.alice, put("bad")).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(w.call("PUT", uri, &w.alice, put("down")).await.0, StatusCode::BAD_GATEWAY);
+    let (status, lb) = w.call("PUT", uri, &w.alice, put("good")).await;
+    assert_eq!(status, StatusCode::OK, "{lb}");
+    assert_eq!((lb["account_name"].as_str(), lb["enabled"].as_bool(), lb["state"].as_str()), (Some("lb-name"), Some(true), Some("active")));
+
+    // Last.fm: start, not approved yet, someone else's token, approved.
+    let (status, started) = w.call("POST", "/api/sinks/lastfm/start", &w.alice, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let finish = Some(json!({"token": started["token"]}));
+    assert_eq!(w.call("POST", "/api/sinks/lastfm/finish", &w.alice, finish.clone()).await.0, StatusCode::CONFLICT);
+    assert_eq!(w.call("POST", "/api/sinks/lastfm/finish", &w.bob, finish.clone()).await.0, StatusCode::NOT_FOUND);
+    w.links.approved.store(true, Ordering::SeqCst);
+    let (status, lfm) = w.call("POST", "/api/sinks/lastfm/finish", &w.alice, finish.clone()).await;
+    assert_eq!((status, lfm["account_name"].as_str()), (StatusCode::OK, Some("lfm-name")));
+    assert_eq!(w.call("POST", "/api/sinks/lastfm/finish", &w.alice, finish).await.0, StatusCode::NOT_FOUND, "used up");
+
+    let (_, list) = w.call("GET", "/api/sinks", &w.alice, None).await;
+    let text = list.to_string();
+    assert_eq!(list["accounts"].as_array().unwrap().len(), 2);
+    assert!(!text.contains("good") && !text.contains("sk-secret"), "no credential in {text}");
+
+    // Switches, retry and removal; bob has none of it.
+    let (status, off) = w.call("POST", "/api/sinks/lastfm/disable", &w.alice, None).await;
+    assert_eq!((status, off["enabled"].as_bool()), (StatusCode::OK, Some(false)));
+    let (status, on) = w.call("POST", "/api/sinks/lastfm/enable", &w.alice, None).await;
+    assert_eq!((status, on["enabled"].as_bool()), (StatusCode::OK, Some(true)));
+    let (status, retried) = w.call("POST", "/api/sinks/listenbrainz/retry", &w.alice, None).await;
+    assert_eq!((status, retried["due"].as_u64()), (StatusCode::OK, Some(0)));
+    for (method, uri) in [
+        ("POST", "/api/sinks/lastfm/disable"),
+        ("POST", "/api/sinks/lastfm/enable"),
+        ("POST", "/api/sinks/lastfm/retry"),
+        ("DELETE", "/api/sinks/lastfm"),
+    ] {
+        assert_eq!(w.call(method, uri, &w.bob, None).await.0, StatusCode::NOT_FOUND, "bob: {method} {uri}");
+    }
+    assert_eq!(w.call("GET", "/api/sinks", &w.bob, None).await.1["accounts"], json!([]));
+    assert_eq!(w.call("DELETE", "/api/sinks/listenbrainz", &w.alice, None).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(w.call("DELETE", "/api/sinks/listenbrainz", &w.alice, None).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(w.call("POST", "/api/sinks/nowhere/enable", &w.alice, None).await.0, StatusCode::BAD_REQUEST);
+    // A non-admin can't read everyone's outbox.
+    assert_eq!(w.call("GET", "/api/admin/sinks", &w.alice, None).await.0, StatusCode::FORBIDDEN);
+}
+
+fn upload(uri: &str, key: &str, files: &[(&str, &str)]) -> Request<Body> {
+    let mut body = String::new();
+    for (name, content) in files {
+        body.push_str(&format!(
+            "--XyZ\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\nContent-Type: application/json\r\n\r\n{content}\r\n"
+        ));
+    }
+    body.push_str("--XyZ--\r\n");
+    Request::builder()
+        .method("POST")
+        .uri(uri)
+        .header(header::AUTHORIZATION, format!("Bearer {key}"))
+        .header(header::CONTENT_TYPE, "multipart/form-data; boundary=XyZ")
+        .body(Body::from(body))
+        .unwrap()
+}
+
+impl World {
+    /// Poll import `id` until it is no longer running.
+    async fn finished(&self, id: u64, key: &str) -> Value {
+        for _ in 0..200 {
+            let (status, s) = self.call("GET", &format!("/api/imports/{id}"), key, None).await;
+            assert_eq!(status, StatusCode::OK, "{s}");
+            if s["state"] != "running" {
+                return s;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        panic!("import {id} never finished");
+    }
+}
+
+#[tokio::test]
+async fn listen_imports_run_in_the_background_and_are_ones_own() {
+    let w = World::new().await;
+    let (status, started) =
+        w.send(upload("/api/imports?format=lastfm", &w.alice_scrobbler, &[("a.json", "12345"), ("b.json", "1")])).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{started}");
+    let id = started["id"].as_u64().unwrap();
+    let done = w.finished(id, &w.alice).await;
+    assert_eq!(done["state"], "done");
+    let rows: Vec<_> = done["reports"].as_array().unwrap().iter().map(|r| (r["name"].as_str().unwrap(), r["rows"].as_u64().unwrap())).collect();
+    assert_eq!(rows, [("a.json", 5), ("b.json", 1)]);
+    assert!(done["finished_at"].is_i64());
+
+    // Bob can't see it; it is in alice's list.
+    assert_eq!(w.call("GET", &format!("/api/imports/{id}"), &w.bob, None).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(w.call("GET", "/api/imports", &w.bob, None).await.1, json!([]));
+    assert_eq!(w.call("GET", "/api/imports", &w.alice, None).await.1.as_array().unwrap().len(), 1);
+
+    // A failing file stops the import and says why.
+    let (_, started) = w.send(upload("/api/imports?format=maloja", &w.alice, &[("boom", "x"), ("later.json", "x")])).await;
+    let failed = w.finished(started["id"].as_u64().unwrap(), &w.alice).await;
+    assert_eq!(failed["state"], "failed");
+    assert!(failed["error"].as_str().unwrap().contains("unreadable export"));
+    assert_eq!(failed["reports"], json!([]));
+
+    // No file, an unknown format, and the spool is cleaned up.
+    assert_eq!(w.send(upload("/api/imports?format=lastfm", &w.alice, &[])).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(w.send(upload("/api/imports?format=winamp", &w.alice, &[("a", "b")])).await.0, StatusCode::BAD_REQUEST);
+    let spool = w._dir.path().join("spool");
+    assert_eq!(std::fs::read_dir(&spool).unwrap().count(), 0, "spooled uploads are removed when done");
+}
+
+#[tokio::test]
+async fn a_library_folder_of_playlists_is_imported_for_oneself() {
+    let w = World::new().await;
+    let lib = w._dir.path().join("lib");
+    std::fs::create_dir_all(lib.join("Sync/Lists")).unwrap();
+    std::fs::write(lib.join("Sync/Lists/Night.m3u8"), "#EXTM3U\n#EXTINF:200,Burial - Archangel\nnowhere.opus\n").unwrap();
+    let body = |dir: &str| Some(json!({"dir": dir}));
+    let (status, report) = w.call("POST", "/api/playlists/imports", &w.alice, body("Sync/Lists")).await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!((report["files"].as_u64(), report["created"].as_u64(), report["unresolved"].as_u64()), (Some(1), Some(1), Some(1)));
+    let (_, mine) = w.call("GET", "/api/playlists", &w.alice, None).await;
+    assert!(mine.to_string().contains("Night"), "{mine}");
+    let (_, theirs) = w.call("GET", "/api/playlists", &w.bob, None).await;
+    assert!(!theirs.to_string().contains("Night"), "imported for alice only: {theirs}");
+    // Again: unchanged.
+    let (_, again) = w.call("POST", "/api/playlists/imports", &w.alice, body("Sync/Lists/")).await;
+    assert_eq!(again["unchanged"].as_u64(), Some(1));
+    // Out of the library, or not there.
+    assert_eq!(w.call("POST", "/api/playlists/imports", &w.alice, body("../")).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(w.call("POST", "/api/playlists/imports", &w.alice, body("/etc")).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(w.call("POST", "/api/playlists/imports", &w.alice, body("Missing")).await.0, StatusCode::NOT_FOUND);
+    // The scrobbler key lacks `playlists`.
+    assert_eq!(w.call("POST", "/api/playlists/imports", &w.alice_scrobbler, body("Sync")).await.0, StatusCode::FORBIDDEN);
+}

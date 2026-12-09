@@ -94,6 +94,7 @@ async fn serve() -> (tempfile::TempDir, SocketAddr, Store, [String; 3]) {
         logouts: tokio::sync::watch::Sender::new(0),
         device_login: chorus_api::pairing::DeviceLogin::new(None, None),
         forwarded_for: chorus_api::client_addr::ForwardedFor::none(),
+        ports: chorus_api::ports::Ports::none(),
     };
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();

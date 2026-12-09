@@ -426,10 +426,10 @@ pub struct Forwarding {
 impl Forwarding {
     /// Start delivering `scrobbles`' outbox every `interval` (and on each new listen), and
     /// forwarding "now playing".
-    pub fn start(scrobbles: &Scrobbles, sealer: Sealer, config: SinkConfig, interval: Duration) -> Self {
+    pub fn start(scrobbles: &Scrobbles, sealer: Sealer, config: &Arc<SinkConfig>, interval: Duration) -> Self {
         let (stop, stopped) = watch::channel(false);
         let store = scrobbles.store().clone();
-        let sinks = account_sinks(&store, &Arc::new(sealer), &Arc::new(config));
+        let sinks = account_sinks(&store, &Arc::new(sealer), config);
         let outbox = tokio::spawn(run_outbox(store, sinks.clone(), scrobbles.outbox_wake(), interval, stopped.clone()));
         let playing = tokio::spawn(run_now_playing(sinks, scrobbles.forward_now_playing(64), stopped));
         Self { stop, tasks: vec![("outbox", outbox), ("now playing", playing)] }

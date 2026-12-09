@@ -10,8 +10,10 @@
 //! **Login routes** (`/auth/*`, `/api/auth/*`) are in [`login`]; which ones a server offers
 //! depends on its deployment mode ([`mode`]).
 
+pub mod accounts;
 pub mod client_addr;
 pub mod found;
+pub mod imports;
 pub mod library;
 pub mod likes;
 pub mod links;
@@ -21,8 +23,11 @@ pub mod openapi;
 pub mod pairing;
 pub mod per_user;
 pub mod plays;
+pub mod ports;
 pub mod playlists;
 pub mod queue;
+pub mod sinks;
+mod store_call;
 pub mod sync;
 
 use std::marker::PhantomData;
@@ -82,6 +87,8 @@ pub struct ApiState {
     pub scrobbles: chorus_services::scrobble::Scrobbles,
     /// Proxies whose `X-Forwarded-For` names the client (see [`client_addr`]).
     pub forwarded_for: client_addr::ForwardedFor,
+    /// What the `chorusd` binary plugs in: sink credential checks, listen imports (see [`ports`]).
+    pub ports: ports::Ports,
 }
 
 /// The origin (`scheme://host[:port]`, lowercase) of an `http(s)` URL; `None` if it isn't one.
@@ -151,6 +158,31 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(per_user::rate, per_user::unrate))
         .routes(routes!(per_user::exclusions))
         .routes(routes!(per_user::exclude, per_user::include))
+        // accounts, devices, sinks, imports and admin (A6)
+        .routes(routes!(accounts::change_password))
+        .routes(routes!(accounts::logout_me))
+        .routes(routes!(accounts::devices, accounts::create_device))
+        .routes(routes!(accounts::device_password))
+        .routes(routes!(accounts::revoke_device))
+        .routes(routes!(accounts::users, accounts::create_user))
+        .routes(routes!(accounts::admin_set_password))
+        .routes(routes!(accounts::admin_logout))
+        .routes(routes!(accounts::set_admin))
+        .routes(routes!(accounts::all_devices))
+        .routes(routes!(accounts::admin_revoke_device))
+        .routes(routes!(sinks::list))
+        .routes(routes!(sinks::set_listenbrainz))
+        .routes(routes!(sinks::lastfm_start))
+        .routes(routes!(sinks::lastfm_finish))
+        .routes(routes!(sinks::enable))
+        .routes(routes!(sinks::disable))
+        .routes(routes!(sinks::remove))
+        .routes(routes!(sinks::retry))
+        .routes(routes!(sinks::all))
+        .routes(routes!(imports::start, imports::list))
+        .routes(routes!(imports::get))
+        .routes(routes!(imports::playlist_dir))
+        .routes(routes!(imports::sync_playlist_files))
         .routes(routes!(links::unlinked))
         .routes(routes!(links::suspicious))
         .routes(routes!(links::link, links::unlink))
@@ -237,6 +269,10 @@ pub enum ApiError {
     /// Too many failed logins for this username from this peer.
     TooManyAttempts(std::time::Duration),
     Conflict(String),
+    /// A service chorus called on the caller's behalf (ListenBrainz, Last.fm) failed (502).
+    Upstream(String),
+    /// A body over this many bytes (413).
+    TooLarge(u64),
     /// The credential has the scope, but the caller's role doesn't allow this (a viewer editing
     /// a shared playlist).
     NotAllowed(&'static str),
@@ -269,6 +305,8 @@ impl IntoResponse for ApiError {
                     .into_response();
             }
             Self::Conflict(why) => (StatusCode::CONFLICT, why),
+            Self::Upstream(why) => (StatusCode::BAD_GATEWAY, why),
+            Self::TooLarge(max) => (StatusCode::PAYLOAD_TOO_LARGE, format!("over the limit of {max} bytes")),
             Self::NotAllowed(why) => (StatusCode::FORBIDDEN, why.to_owned()),
             Self::BadOrigin => {
                 (StatusCode::FORBIDDEN, "this origin may not use the session; open chorus at its public URL".to_owned())

@@ -5,6 +5,149 @@
 export type Brand<T, B extends string> = T & { readonly __brand: B };
 
 export interface paths {
+    "/api/admin/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every user's devices. */
+        get: operations["admin_devices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/devices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke anyone's device. */
+        delete: operations["admin_revoke_device"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/playlist-files/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sync the playlist-file mirror now: write every playlist to `Playlists/<owner>/` and read back
+         *     edits made to those files outside chorus. Waits for a sync already running.
+         */
+        post: operations["admin_sync_playlist_files"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/sinks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every user's accounts and their outbox (read-only; each user manages their own). */
+        get: operations["admin_sinks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every user. */
+        get: operations["admin_users"];
+        put?: never;
+        /** Create a user, optionally with a first password. */
+        post: operations["admin_create_user"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{name}/admin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Grant or withdraw admin. The last admin can't be demoted. With an IdP or proxy admin group
+         *     configured, the group decides again at the user's next login (OIDC) or request (proxy).
+         */
+        put: operations["admin_set_admin"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{name}/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Log a user out everywhere (sessions and the URLs signed for them; devices keep working). */
+        post: operations["admin_logout_user"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{name}/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set a user's password (it signs in with auth mode `local` only). */
+        put: operations["admin_set_password"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/device/approve": {
         parameters: {
             query?: never;
@@ -151,6 +294,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One's own devices, revoked ones included. */
+        get: operations["my_devices"];
+        put?: never;
+        /**
+         * Register a device for oneself; its API key (and app password, for Subsonic apps) is shown
+         *     once, in this answer.
+         */
+        post: operations["account_create_device"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/devices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke one of one's devices: its keys, app password and signed URLs stop working at once. */
+        delete: operations["account_revoke_device"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/devices/{id}/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A device's Subsonic app password, again (it is derived from the server key, not stored). */
+        get: operations["account_device_password"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/events": {
         parameters: {
             query?: never;
@@ -206,6 +404,45 @@ export interface paths {
         post?: never;
         /** Let shuffle and radio pick it again. */
         delete: operations["include"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's imports since the server started, newest first. */
+        get: operations["import_list"];
+        put?: never;
+        /**
+         * Import a listening history from export files (multipart, each in a part named `file`). Runs
+         *     in the background; poll `GET /api/imports/{id}`. Imported listens are never forwarded, and
+         *     importing the same files again stores nothing twice.
+         */
+        post: operations["import_start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/imports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One import: its progress, and each file's report. */
+        get: operations["import_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -468,6 +705,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Log oneself out everywhere: every browser session (this one too) and the URLs signed for
+         *     them. Devices keep working.
+         */
+        post: operations["logout_everywhere"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change one's own password (mode `local`). The current one is checked like a login (rate
+         *     limited per user and client) when one is set. Sessions stay signed in.
+         */
+        put: operations["account_change_password"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/playlist-folders": {
         parameters: {
             query?: never;
@@ -549,6 +826,27 @@ export interface paths {
         put?: never;
         /** Let a deleted import come back on the next import. */
         post: operations["restore_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/playlists/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import the playlist files (JSPF, XSPF, M3U8) under a folder of the library as the caller's
+         *     own playlists, where they are. Safe to run again: unchanged files are skipped, changed ones
+         *     refresh their playlist, deleted imports stay deleted. Writes nothing to the library.
+         */
+        post: operations["playlist_import_dir"];
         delete?: never;
         options?: never;
         head?: never;
@@ -752,6 +1050,157 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sinks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's accounts and their deliveries. */
+        get: operations["sink_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sinks/lastfm/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish linking: once the person approved the token at Last.fm, the session is saved. Before
+         *     that, 409 (call again after approving).
+         */
+        post: operations["sink_lastfm_finish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sinks/lastfm/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start linking the caller's Last.fm account: open `url`, approve chorus there (chorus never
+         *     sees the Last.fm password), then call `finish` with `token`.
+         */
+        post: operations["sink_lastfm_start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sinks/listenbrainz/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Connect (or replace) the caller's ListenBrainz account with a user token. The token is
+         *     checked with ListenBrainz first and never shown again.
+         */
+        put: operations["sink_set_listenbrainz"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sinks/{sink}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Forget the account (its credential is deleted) and stop forwarding. Queued listens wait for a
+         *     new account.
+         */
+        delete: operations["sink_remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sinks/{sink}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop forwarding to this service: queued listens wait, nothing is lost. */
+        post: operations["sink_disable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sinks/{sink}/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Forward again; also clears "needs new credentials" (after fixing it at the service) and
+         *     releases held deliveries.
+         */
+        post: operations["sink_enable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sinks/{sink}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Try every waiting delivery now instead of at its next retry time. */
+        post: operations["sink_retry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/stars": {
         parameters: {
             query?: never;
@@ -915,6 +1364,8 @@ export interface components {
     schemas: {
         /** @enum {string} */
         Access: "viewer" | "editor" | "owner";
+        /** @enum {string} */
+        AccountState: "active" | "needs_auth";
         /** @description Add library recordings (a merged-away uuid is followed to its survivor). */
         AddEntries: {
             before?: components["schemas"]["PlaylistEntryUid"] | null;
@@ -938,6 +1389,12 @@ export interface components {
         AlbumPage: {
             album: components["schemas"]["AlbumDto"];
             tracks: components["schemas"]["TrackDto"][];
+        };
+        /** @description A device's derived Subsonic app password (shown on request; it is derived, not stored). */
+        AppPassword: {
+            app_password: string;
+            /** @description The user name to type in the app. */
+            username: string;
         };
         ArtistDto: {
             /** Format: int32 */
@@ -978,6 +1435,12 @@ export interface components {
             at: number;
             /** Format: int64 */
             seq: number;
+        };
+        /** @description Change one's own password (mode `local`). */
+        ChangePassword: {
+            /** @description The password now; required when one is set. */
+            current?: string | null;
+            new: string;
         };
         /** @description Client → server. */
         ClientMsg: {
@@ -1040,6 +1503,22 @@ export interface components {
             name: string;
             /** @description A library path, or an external playlist's source URI. */
             source: string;
+        };
+        /** @enum {string} */
+        DeliveryState: "pending" | "sent" | "failed" | "held";
+        /** @description A device as its owner (or an admin) sees it. Never its key or app password. */
+        DeviceDto: {
+            created_at: components["schemas"]["UnixMs"];
+            id: components["schemas"]["DeviceId"];
+            kind: components["schemas"]["DeviceKind"];
+            last_seen_at?: components["schemas"]["UnixMs"] | null;
+            /** @description Whether it has a Subsonic app password (`GET /api/devices/{id}/password` shows it). */
+            legacy_login: boolean;
+            name: string;
+            revoked: boolean;
+            scopes: components["schemas"]["Scope"][];
+            /** @description The owner's user name. */
+            user: string;
         };
         DeviceExchange: {
             device_name: string;
@@ -1184,6 +1663,8 @@ export interface components {
         /** @enum {string} */
         ExclusionScope: "shuffle_radio";
         /** @enum {string} */
+        FailureClass: "transient" | "permanent" | "auth" | "rate_limited";
+        /** @enum {string} */
         Feeling: "love" | "hate";
         FolderDto: {
             id: components["schemas"]["PlaylistFolderUid"];
@@ -1213,6 +1694,99 @@ export interface components {
             /** @description Discover the IdP at `<issuer>/.well-known/openid-configuration`. */
             issuer: string;
             scopes: string;
+        };
+        /** @description What importing one uploaded file did. */
+        ImportFileReport: {
+            /**
+             * Format: int64
+             * @description Listens already stored (an earlier import, or the same play scrobbled live).
+             */
+            already_there: number;
+            /** @description Not read: not an export of this format (a Spotify video history, say). */
+            ignored: boolean;
+            /**
+             * Format: int64
+             * @description Rows that were listens.
+             */
+            listens: number;
+            /** @description The uploaded file's name. */
+            name: string;
+            /**
+             * Format: int64
+             * @description Spotify: played too little to count.
+             */
+            not_listens: number;
+            /**
+             * Format: int64
+             * @description Rows whose text chorus refuses (a field over 1,000 characters…).
+             */
+            refused: number;
+            /** Format: int64 */
+            rows: number;
+            skipped: components["schemas"]["SkipCount"][];
+            /**
+             * Format: int64
+             * @description New listens stored.
+             */
+            stored: number;
+            /**
+             * Format: int64
+             * @description Spotify: under 4 minutes of a track chorus doesn't know; import again once it does.
+             */
+            undecided: number;
+        };
+        /** @enum {string} */
+        ImportSource: "listenbrainz" | "lastfm" | "maloja" | "spotify";
+        /**
+         * @description Where a listen import is.
+         * @enum {string}
+         */
+        ImportState: "running" | "done" | "failed";
+        /** @description A listen import and its progress. Imported listens are never forwarded. */
+        ImportStatus: {
+            /** @description Why it failed (`state: failed`). */
+            error?: string | null;
+            /**
+             * Format: int32
+             * @description Files uploaded.
+             */
+            files: number;
+            finished_at?: components["schemas"]["UnixMs"] | null;
+            format: components["schemas"]["ImportSource"];
+            /**
+             * Format: int64
+             * @description The import's id ([`ImportId`]), valid until the server restarts.
+             */
+            id: number;
+            /** @description One report per file read so far. */
+            reports: components["schemas"]["ImportFileReport"][];
+            started_at: components["schemas"]["UnixMs"];
+            state: components["schemas"]["ImportState"];
+        };
+        /** @description The multipart form of `POST /api/imports` (for the OpenAPI document; the server streams it). */
+        ImportUpload: {
+            /**
+             * @description One or more export files (a ListenBrainz zip or JSON, a Last.fm/Maloja export, Spotify's
+             *     `Streaming_History_Audio_*.json`), each in a part named `file`.
+             */
+            file: string[];
+        };
+        /** @description Finish a Last.fm web-auth started by `POST /api/sinks/lastfm/start`. */
+        LastFmFinish: {
+            token: string;
+        };
+        /** @description Last.fm's web-auth, started: open `url`, approve chorus, then finish with `token`. */
+        LastFmStarted: {
+            /** @description Last.fm's request token (valid 60 minutes, for this user only). */
+            token: string;
+            url: string;
+        };
+        /**
+         * @description A ListenBrainz user token (listenbrainz.org/settings). Checked with the service before it is
+         *     saved.
+         */
+        LbToken: {
+            token: string;
         };
         /** @description One like as clients see it. */
         LikeDto: {
@@ -1282,6 +1856,14 @@ export interface components {
          * @description A Listen id (chorus's own; not interchangeable with other kinds).
          */
         ListenId: Brand<number, "ListenId">;
+        /** @description What a "log out everywhere" ended. */
+        LoggedOut: {
+            /**
+             * Format: int64
+             * @description Browser sessions ended (devices keep working: revoke those one by one).
+             */
+            sessions: number;
+        };
         /** @enum {string} */
         LoginMethod: "password" | "oidc" | "proxy";
         /** @description Match an entry to a recording by hand (an unmatched or ambiguous one, or a wrong match). */
@@ -1325,6 +1907,13 @@ export interface components {
             /** @enum {string} */
             outcome: "no_match";
         };
+        /** @description Register a device for oneself. */
+        NewDevice: {
+            /** @description Decides the scopes and whether it gets a Subsonic app password. */
+            kind: components["schemas"]["DeviceKind"];
+            /** @description A name you'll recognise in the list ("Symfonium on the phone"); unique per user. */
+            name: string;
+        };
         /** @description A new device's credentials. **Shown once**: only the key's hash is stored. */
         NewDeviceKey: {
             /** @description `Authorization: Bearer <api_key>`, or OpenSubsonic `apiKey`. */
@@ -1343,6 +1932,13 @@ export interface components {
         NewPlaylist: {
             folder?: components["schemas"]["PlaylistFolderUid"] | null;
             name: string;
+        };
+        /** @description Create a user (admin). */
+        NewUser: {
+            admin?: boolean;
+            name: string;
+            /** @description Optional first password (mode `local`); without one the user signs in another way. */
+            password?: string | null;
         };
         /**
          * @description What happened to an entity.
@@ -1543,6 +2139,44 @@ export interface components {
             members: components["schemas"]["MemberDto"][];
             playlist: components["schemas"]["PlaylistDto"];
         };
+        /** @description Import the playlist files under a folder of the library as one's own playlists. */
+        PlaylistDirImport: {
+            /**
+             * @description A folder relative to the library root (`Sync/ListenBrainz_recommendations`); `""` is the
+             *     whole library.
+             */
+            dir: string;
+        };
+        /** @description What a playlist folder import did. */
+        PlaylistDirReport: {
+            /** Format: int32 */
+            created: number;
+            /**
+             * Format: int32
+             * @description Imports deleted in chorus (tombstoned): not brought back.
+             */
+            deleted: number;
+            /** Format: int32 */
+            entries: number;
+            /**
+             * Format: int32
+             * @description Playlist files found.
+             */
+            files: number;
+            /** Format: int32 */
+            refreshed: number;
+            /**
+             * Format: int32
+             * @description Same-name siblings of a richer file, not read.
+             */
+            siblings_skipped: number;
+            /** Format: int32 */
+            unchanged: number;
+            /** Format: int32 */
+            unreadable: number;
+            /** Format: int32 */
+            unresolved: number;
+        };
         /** @description A playlist as one user sees it. */
         PlaylistDto: {
             /** @description What the caller may do: `viewer` reads, `editor` also changes entries, `owner` all. */
@@ -1588,6 +2222,29 @@ export interface components {
         PlaylistPatch: {
             folder?: components["schemas"]["PlaylistFolderUid"] | null;
             name?: string | null;
+        };
+        /** @description What a playlist-file sync did. */
+        PlaylistSyncReport: {
+            /**
+             * Format: int32
+             * @description Of those, edits made while chorus had also changed the playlist (additions only).
+             */
+            conflicts: number;
+            /**
+             * Format: int32
+             * @description Files edited outside chorus whose changes were taken.
+             */
+            edits_read: number;
+            /** Format: int32 */
+            entries_added: number;
+            /** Format: int32 */
+            entries_removed: number;
+            /** Format: int32 */
+            removed: number;
+            /** Format: int32 */
+            unchanged: number;
+            /** Format: int32 */
+            written: number;
         };
         /**
          * Format: uuid
@@ -1758,6 +2415,14 @@ export interface components {
             /** @description False: there was no such deleted import. */
             restored: boolean;
         };
+        /** @description What "retry now" touched. */
+        Retried: {
+            /**
+             * Format: int64
+             * @description Deliveries made due now (a running server sends them on its next pass).
+             */
+            due: number;
+        };
         /** @enum {string} */
         Role: "viewer" | "editor";
         /** @enum {string} */
@@ -1767,13 +2432,61 @@ export interface components {
             artists: components["schemas"]["ArtistDto"][];
             tracks: components["schemas"]["TrackDto"][];
         };
+        /** @description Grant or withdraw admin. */
+        SetAdmin: {
+            admin: boolean;
+        };
         /** @description Invite a user, change their role, or (`role: null`) take them off. Owner only. */
         SetMember: {
             role?: components["schemas"]["Role"] | null;
             user: string;
         };
+        /** @description Set a user's password (admin). */
+        SetPassword: {
+            password: string;
+        };
         /** @enum {string} */
         Sink: "listenbrainz" | "lastfm";
+        /** @description One account at a service and its deliveries. */
+        SinkDto: {
+            /** @description The account's name at the service. */
+            account_name: string;
+            /** @description The user's switch: off holds new forwarding (queued listens wait). */
+            enabled: boolean;
+            /** @description Likes and deletes to mirror, per state. */
+            jobs: components["schemas"]["StateCount"][];
+            last_error?: components["schemas"]["SinkFailure"] | null;
+            last_ok_at?: components["schemas"]["UnixMs"] | null;
+            /** @description Listens to forward, per state. */
+            listens: components["schemas"]["StateCount"][];
+            sink: components["schemas"]["Sink"];
+            /** @description `needs_auth`: the service refused the credential; set a new one or re-enable after fixing it. */
+            state: components["schemas"]["AccountState"];
+            /** @description The owner's user name (the caller's, on `/api/sinks`). */
+            user: string;
+        };
+        /** @description The last failure talking to the service (never a credential). */
+        SinkFailure: {
+            at: components["schemas"]["UnixMs"];
+            class: components["schemas"]["FailureClass"];
+            text: string;
+        };
+        /** @description The caller's accounts, and what this server can connect. */
+        SinkList: {
+            accounts: components["schemas"]["SinkDto"][];
+            /** @description Whether this server has a Last.fm API account (without one, Last.fm can't be linked). */
+            lastfm_available: boolean;
+        };
+        /** @description How many rows were skipped for one reason. */
+        SkipCount: {
+            /** Format: int64 */
+            count: number;
+            /**
+             * @description `unreadable`, `no_artist`, `no_title`, `no_time`, `bad_time`, `now_playing`, `podcast`,
+             *     `audiobook`, `no_track_metadata`, `too_short_to_count`, `too_large`.
+             */
+            reason: string;
+        };
         /** @description One starred album (release group) or artist. */
         StarDto: {
             starred_at: components["schemas"]["UnixMs"];
@@ -1791,6 +2504,12 @@ export interface components {
         };
         /** @description A rating, 1 to 5 stars (no rating is the absence of one, never 0). */
         Stars: number;
+        /** @description How many deliveries are in one state. */
+        StateCount: {
+            /** Format: int64 */
+            count: number;
+            state: components["schemas"]["DeliveryState"];
+        };
         /** @description A link that may be wrong. */
         SuspectDto: {
             /**
@@ -2036,6 +2755,19 @@ export interface components {
         UserCodeBody: {
             user_code: string;
         };
+        /** @description A user as the admin sees them. */
+        UserDto: {
+            admin: boolean;
+            created_at: components["schemas"]["UnixMs"];
+            /**
+             * Format: int32
+             * @description Devices not revoked.
+             */
+            devices: number;
+            /** @description A local password is set (it only signs in with auth mode `local`). */
+            has_password: boolean;
+            name: string;
+        };
         /**
          * @description How the caller authenticated.
          * @enum {string}
@@ -2049,20 +2781,25 @@ export interface components {
     pathItems: never;
 }
 export type SchemaAccess = components['schemas']['Access'];
+export type SchemaAccountState = components['schemas']['AccountState'];
 export type SchemaAddEntries = components['schemas']['AddEntries'];
 export type SchemaAlbumDto = components['schemas']['AlbumDto'];
 export type SchemaAlbumPage = components['schemas']['AlbumPage'];
+export type SchemaAppPassword = components['schemas']['AppPassword'];
 export type SchemaArtistDto = components['schemas']['ArtistDto'];
 export type SchemaArtistPage = components['schemas']['ArtistPage'];
 export type SchemaArtistUid = components['schemas']['ArtistUid'];
 export type SchemaAuthMethods = components['schemas']['AuthMethods'];
 export type SchemaAuthMode = components['schemas']['AuthMode'];
 export type SchemaChangeDto = components['schemas']['ChangeDto'];
+export type SchemaChangePassword = components['schemas']['ChangePassword'];
 export type SchemaClientMsg = components['schemas']['ClientMsg'];
 export type SchemaCodec = components['schemas']['Codec'];
 export type SchemaCommand = components['schemas']['Command'];
 export type SchemaConnectOut = components['schemas']['ConnectOut'];
 export type SchemaDeletedImportDto = components['schemas']['DeletedImportDto'];
+export type SchemaDeliveryState = components['schemas']['DeliveryState'];
+export type SchemaDeviceDto = components['schemas']['DeviceDto'];
 export type SchemaDeviceExchange = components['schemas']['DeviceExchange'];
 export type SchemaDeviceGrantError = components['schemas']['DeviceGrantError'];
 export type SchemaDeviceId = components['schemas']['DeviceId'];
@@ -2085,11 +2822,20 @@ export type SchemaErrorBody = components['schemas']['ErrorBody'];
 export type SchemaExclusionDto = components['schemas']['ExclusionDto'];
 export type SchemaExclusionOut = components['schemas']['ExclusionOut'];
 export type SchemaExclusionScope = components['schemas']['ExclusionScope'];
+export type SchemaFailureClass = components['schemas']['FailureClass'];
 export type SchemaFeeling = components['schemas']['Feeling'];
 export type SchemaFolderDto = components['schemas']['FolderDto'];
 export type SchemaFolderPatch = components['schemas']['FolderPatch'];
 export type SchemaHandoff = components['schemas']['Handoff'];
 export type SchemaIdpDeviceInfo = components['schemas']['IdpDeviceInfo'];
+export type SchemaImportFileReport = components['schemas']['ImportFileReport'];
+export type SchemaImportSource = components['schemas']['ImportSource'];
+export type SchemaImportState = components['schemas']['ImportState'];
+export type SchemaImportStatus = components['schemas']['ImportStatus'];
+export type SchemaImportUpload = components['schemas']['ImportUpload'];
+export type SchemaLastFmFinish = components['schemas']['LastFmFinish'];
+export type SchemaLastFmStarted = components['schemas']['LastFmStarted'];
+export type SchemaLbToken = components['schemas']['LbToken'];
 export type SchemaLikeDto = components['schemas']['LikeDto'];
 export type SchemaLikeIn = components['schemas']['LikeIn'];
 export type SchemaLikeOut = components['schemas']['LikeOut'];
@@ -2099,6 +2845,7 @@ export type SchemaLinkOut = components['schemas']['LinkOut'];
 export type SchemaListenDeleted = components['schemas']['ListenDeleted'];
 export type SchemaListenDto = components['schemas']['ListenDto'];
 export type SchemaListenId = components['schemas']['ListenId'];
+export type SchemaLoggedOut = components['schemas']['LoggedOut'];
 export type SchemaLoginMethod = components['schemas']['LoginMethod'];
 export type SchemaMatchEntry = components['schemas']['MatchEntry'];
 export type SchemaMe = components['schemas']['Me'];
@@ -2106,9 +2853,11 @@ export type SchemaMemberDto = components['schemas']['MemberDto'];
 export type SchemaMembers = components['schemas']['Members'];
 export type SchemaMoveEntry = components['schemas']['MoveEntry'];
 export type SchemaMusicBrainzDto = components['schemas']['MusicBrainzDto'];
+export type SchemaNewDevice = components['schemas']['NewDevice'];
 export type SchemaNewDeviceKey = components['schemas']['NewDeviceKey'];
 export type SchemaNewFolder = components['schemas']['NewFolder'];
 export type SchemaNewPlaylist = components['schemas']['NewPlaylist'];
+export type SchemaNewUser = components['schemas']['NewUser'];
 export type SchemaOp = components['schemas']['Op'];
 export type SchemaOriginKind = components['schemas']['OriginKind'];
 export type SchemaPageAlbumDto = components['schemas']['Page_AlbumDto'];
@@ -2123,12 +2872,15 @@ export type SchemaPlayEventsOut = components['schemas']['PlayEventsOut'];
 export type SchemaPlayOut = components['schemas']['PlayOut'];
 export type SchemaPlayerView = components['schemas']['PlayerView'];
 export type SchemaPlaylistDetail = components['schemas']['PlaylistDetail'];
+export type SchemaPlaylistDirImport = components['schemas']['PlaylistDirImport'];
+export type SchemaPlaylistDirReport = components['schemas']['PlaylistDirReport'];
 export type SchemaPlaylistDto = components['schemas']['PlaylistDto'];
 export type SchemaPlaylistEntryUid = components['schemas']['PlaylistEntryUid'];
 export type SchemaPlaylistFolderUid = components['schemas']['PlaylistFolderUid'];
 export type SchemaPlaylistKind = components['schemas']['PlaylistKind'];
 export type SchemaPlaylistList = components['schemas']['PlaylistList'];
 export type SchemaPlaylistPatch = components['schemas']['PlaylistPatch'];
+export type SchemaPlaylistSyncReport = components['schemas']['PlaylistSyncReport'];
 export type SchemaPlaylistUid = components['schemas']['PlaylistUid'];
 export type SchemaPosition = components['schemas']['Position'];
 export type SchemaPush = components['schemas']['Push'];
@@ -2152,15 +2904,23 @@ export type SchemaResolution = components['schemas']['Resolution'];
 export type SchemaResolveOut = components['schemas']['ResolveOut'];
 export type SchemaRestoreImport = components['schemas']['RestoreImport'];
 export type SchemaRestored = components['schemas']['Restored'];
+export type SchemaRetried = components['schemas']['Retried'];
 export type SchemaRole = components['schemas']['Role'];
 export type SchemaScope = components['schemas']['Scope'];
 export type SchemaSearchResult = components['schemas']['SearchResult'];
+export type SchemaSetAdmin = components['schemas']['SetAdmin'];
 export type SchemaSetMember = components['schemas']['SetMember'];
+export type SchemaSetPassword = components['schemas']['SetPassword'];
 export type SchemaSink = components['schemas']['Sink'];
+export type SchemaSinkDto = components['schemas']['SinkDto'];
+export type SchemaSinkFailure = components['schemas']['SinkFailure'];
+export type SchemaSinkList = components['schemas']['SinkList'];
+export type SchemaSkipCount = components['schemas']['SkipCount'];
 export type SchemaStarDto = components['schemas']['StarDto'];
 export type SchemaStarKind = components['schemas']['StarKind'];
 export type SchemaStarOut = components['schemas']['StarOut'];
 export type SchemaStars = components['schemas']['Stars'];
+export type SchemaStateCount = components['schemas']['StateCount'];
 export type SchemaSuspectDto = components['schemas']['SuspectDto'];
 export type SchemaSyncChange = components['schemas']['SyncChange'];
 export type SchemaSyncPage = components['schemas']['SyncPage'];
@@ -2176,9 +2936,420 @@ export type SchemaUnixMs = components['schemas']['UnixMs'];
 export type SchemaUnlinkedDto = components['schemas']['UnlinkedDto'];
 export type SchemaUnlinkedPage = components['schemas']['UnlinkedPage'];
 export type SchemaUserCodeBody = components['schemas']['UserCodeBody'];
+export type SchemaUserDto = components['schemas']['UserDto'];
 export type SchemaVia = components['schemas']['Via'];
 export type $defs = Record<string, never>;
 export interface operations {
+    admin_devices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_revoke_device: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description the device id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_sync_playlist_files: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaylistSyncReport"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description a file could not be written (a read-only library?) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_sinks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SinkDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_users: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_create_user: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewUser"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserDto"];
+                };
+            };
+            /** @description a blank name, or a password too short or long */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description the name is taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_set_admin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description the user's name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetAdmin"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description the last admin */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_logout_user: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description the user's name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoggedOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_set_password: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description the user's name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPassword"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description too short or too long */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     device_approve: {
         parameters: {
             query?: never;
@@ -2590,6 +3761,171 @@ export interface operations {
             };
         };
     };
+    my_devices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceDto"][];
+                };
+            };
+            /** @description a device key, or a cross-site request */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    account_create_device: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewDevice"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewDeviceKey"];
+                };
+            };
+            /** @description a blank or too long name */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description a device key, or a cross-site request */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description you already have a device by that name */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    account_revoke_device: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description the device id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description a device key, or a cross-site request */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not one of your devices */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    account_device_password: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description the device id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppPassword"];
+                };
+            };
+            /** @description a device key, or a cross-site request */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not one of your devices */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description revoked, or a kind without an app password */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     events: {
         parameters: {
             query?: never;
@@ -2778,6 +4114,155 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    import_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportStatus"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    import_start: {
+        parameters: {
+            query: {
+                /** @description The export's format. */
+                format: components["schemas"]["ImportSource"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["ImportUpload"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportStatus"];
+                };
+            };
+            /** @description no file, or a broken upload */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description an import of yours is still running */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description over 1 GiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    import_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description the import id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportStatus"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no import of yours by this id (ids last until a restart) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -3449,6 +4934,100 @@ export interface operations {
             };
         };
     };
+    logout_everywhere: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoggedOut"];
+                };
+            };
+            /** @description a device key, or a cross-site request */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    account_change_password: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePassword"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description too short or too long */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description the current password is wrong or missing */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description a device key, or a cross-site request */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not mode `local` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description too many wrong passwords; see `Retry-After` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     create_folder: {
         parameters: {
             query?: never;
@@ -3683,6 +5262,63 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Restored"];
+                };
+            };
+        };
+    };
+    playlist_import_dir: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaylistDirImport"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaylistDirReport"];
+                };
+            };
+            /** @description not a relative path */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no such folder in the library */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -4297,6 +5933,408 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SearchResult"];
+                };
+            };
+        };
+    };
+    sink_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SinkList"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    sink_lastfm_finish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LastFmFinish"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SinkDto"];
+                };
+            };
+            /** @description Last.fm refused the token */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no web-auth started by you with this token (or it expired) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not approved yet */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Last.fm could not be asked */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    sink_lastfm_start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LastFmStarted"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description this server has no Last.fm API account */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Last.fm could not be asked */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    sink_set_listenbrainz: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LbToken"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SinkDto"];
+                };
+            };
+            /** @description ListenBrainz says the token is not valid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description ListenBrainz could not be asked */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    sink_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sink: components["schemas"]["Sink"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no account at this service */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    sink_disable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sink: components["schemas"]["Sink"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SinkDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no account at this service */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    sink_enable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sink: components["schemas"]["Sink"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SinkDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no account at this service */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    sink_retry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sink: components["schemas"]["Sink"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Retried"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no account at this service */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

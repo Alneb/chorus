@@ -1,0 +1,157 @@
+//! The API's ports (chorus-api `ports`), filled with this crate's pieces: the ListenBrainz and
+//! Last.fm clients that check a credential before `/api/sinks` saves it (the same calls as
+//! `chorusd sink lb set` and `chorusd sink lastfm link`), and the listen-history import pipeline
+//! behind `/api/imports` (the same as `chorusd import`).
+
+use std::path::Path;
+use std::sync::Arc;
+
+use chorus_api::ports::{BoxFuture, LastFmSession, LinkError, ListenImports, SinkLinks};
+use chorus_domain::id::UserId;
+use chorus_domain::listen::ImportSource;
+use chorus_domain::secret::Secret;
+use chorus_providers::http::ProviderError;
+use chorus_providers::import::SkipReason;
+use chorus_providers::lastfm::LastFm;
+use chorus_providers::listenbrainz::{ListenBrainz, TokenStatus};
+use chorus_services::scrobble::Scrobbles;
+use chorus_wire::imports::{ImportFileReport, SkipCount};
+
+use crate::import::{FileReport, import_file};
+use crate::sinks::SinkConfig;
+
+/// [`SinkLinks`] over the configured services.
+#[derive(Debug)]
+pub struct Links(pub Arc<SinkConfig>);
+
+/// A failed call: a retryable one means the service couldn't be asked, any other is its refusal.
+fn provider_err(service: &str, e: &ProviderError) -> LinkError {
+    if e.class.retryable() {
+        LinkError::Unavailable(format!("{service} could not be reached: {}", e.message))
+    } else {
+        LinkError::Refused(format!("{service} refused: {}", e.message))
+    }
+}
+
+impl Links {
+    fn lastfm(&self) -> Result<LastFm, LinkError> {
+        let app = self.0.lastfm.as_ref().ok_or(LinkError::NotConfigured(
+            "this server has no Last.fm API account (--lastfm-api-key, --lastfm-secret-file)",
+        ))?;
+        LastFm::new(&app.url, &app.auth_url, app.account(), None).map_err(|e| provider_err("Last.fm", &e))
+    }
+}
+
+impl SinkLinks for Links {
+    fn lastfm_available(&self) -> bool {
+        self.0.lastfm.is_some()
+    }
+
+    fn check_lb_token<'a>(&'a self, token: &'a Secret<String>) -> BoxFuture<'a, Result<String, LinkError>> {
+        Box::pin(async move {
+            let lb = ListenBrainz::new(&self.0.lb_url, Secret::new(token.expose().clone()))
+                .map_err(|e| provider_err("ListenBrainz", &e))?;
+            match lb.validate_token().await.map_err(|e| provider_err("ListenBrainz", &e))? {
+                TokenStatus::Valid { user_name } => Ok(user_name),
+                TokenStatus::Invalid => Err(LinkError::Refused("ListenBrainz says this token is not valid".into())),
+            }
+        })
+    }
+
+    fn lastfm_start(&self) -> BoxFuture<'_, Result<(String, String), LinkError>> {
+        Box::pin(async move {
+            let lfm = self.lastfm()?;
+            let token = lfm.get_token().await.map_err(|e| provider_err("Last.fm", &e))?;
+            let url = lfm.auth_url(&token);
+            Ok((token.expose().clone(), url))
+        })
+    }
+
+    fn lastfm_session<'a>(&'a self, token: &'a str) -> BoxFuture<'a, Result<Option<LastFmSession>, LinkError>> {
+        Box::pin(async move {
+            let lfm = self.lastfm()?;
+            let session =
+                lfm.poll_session(&Secret::new(token.to_owned())).await.map_err(|e| provider_err("Last.fm", &e))?;
+            Ok(session.map(|s| LastFmSession { name: s.name, key: s.key }))
+        })
+    }
+}
+
+/// [`ListenImports`] over [`import_file`].
+#[derive(Debug, Clone)]
+pub struct Imports(pub Scrobbles);
+
+impl ListenImports for Imports {
+    fn import_file<'a>(
+        &'a self,
+        user: UserId,
+        format: ImportSource,
+        name: &'a str,
+        path: &'a Path,
+    ) -> BoxFuture<'a, Result<ImportFileReport, String>> {
+        Box::pin(async move {
+            // A Spotify download holds video and podcast histories too: only the audio ones are
+            // listens (what `chorusd import` reads from a folder).
+            if format == ImportSource::Spotify && !chorus_providers::import::spotify::is_audio_history(Path::new(name)) {
+                return Ok(ImportFileReport { name: name.to_owned(), ignored: true, ..ImportFileReport::default() });
+            }
+            let r = import_file(&self.0, user, format, path).await.map_err(|e| format!("{e:#}"))?;
+            Ok(wire_report(name, &r))
+        })
+    }
+}
+
+const fn skip_name(r: SkipReason) -> &'static str {
+    match r {
+        SkipReason::Unreadable => "unreadable",
+        SkipReason::NoArtist => "no_artist",
+        SkipReason::NoTitle => "no_title",
+        SkipReason::NoTime => "no_time",
+        SkipReason::BadTime => "bad_time",
+        SkipReason::NowPlaying => "now_playing",
+        SkipReason::Podcast => "podcast",
+        SkipReason::Audiobook => "audiobook",
+        SkipReason::NoTrackMetadata => "no_track_metadata",
+        SkipReason::TooShortToCount => "too_short_to_count",
+        SkipReason::TooLarge => "too_large",
+    }
+}
+
+fn wire_report(name: &str, r: &FileReport) -> ImportFileReport {
+    ImportFileReport {
+        name: name.to_owned(),
+        ignored: false,
+        rows: r.parsed.rows,
+        listens: r.parsed.listens,
+        stored: r.inserted,
+        already_there: r.duplicates,
+        refused: r.refused,
+        undecided: r.undecided,
+        not_listens: r.not_listens,
+        skipped: r.parsed.skipped.iter().map(|(why, n)| SkipCount { reason: skip_name(*why).to_owned(), count: *n }).collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn skip_reasons_have_distinct_wire_names() {
+        let all = [
+            SkipReason::Unreadable,
+            SkipReason::NoArtist,
+            SkipReason::NoTitle,
+            SkipReason::NoTime,
+            SkipReason::BadTime,
+            SkipReason::NowPlaying,
+            SkipReason::Podcast,
+            SkipReason::Audiobook,
+            SkipReason::NoTrackMetadata,
+            SkipReason::TooShortToCount,
+            SkipReason::TooLarge,
+        ];
+        let names: std::collections::HashSet<_> = all.iter().map(|r| skip_name(*r)).collect();
+        assert_eq!(names.len(), all.len());
+    }
+}

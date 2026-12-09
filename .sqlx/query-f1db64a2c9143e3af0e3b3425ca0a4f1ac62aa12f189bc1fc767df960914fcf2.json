@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT u.name AS user_name, a.user_id, a.sink, s.enabled, a.account_name, a.state, a.last_error,\n                      a.last_error_text, a.last_error_at, a.last_ok_at\n               FROM sink_account a\n               JOIN scrobble_sink s ON s.user_id = a.user_id AND s.sink = a.sink\n               JOIN user u ON u.id = a.user_id\n               ORDER BY u.name, a.sink",
+  "query": "SELECT u.name AS user_name, a.user_id, a.sink, s.enabled, a.account_name, a.state, a.last_error,\n                      a.last_error_text, a.last_error_at, a.last_ok_at\n               FROM sink_account a\n               JOIN scrobble_sink s ON s.user_id = a.user_id AND s.sink = a.sink\n               JOIN user u ON u.id = a.user_id\n               WHERE ?1 IS NULL OR a.user_id = ?1\n               ORDER BY u.name, a.sink",
   "describe": {
     "columns": [
       {
@@ -115,7 +115,7 @@
       }
     ],
     "parameters": {
-      "Right": 0
+      "Right": 1
     },
     "nullable": [
       false,
@@ -130,5 +130,5 @@
       true
     ]
   },
-  "hash": "bdb795a33d188d27acbb3a3b8541619d592786d4569d8269a212462f0186b95e"
+  "hash": "f1db64a2c9143e3af0e3b3425ca0a4f1ac62aa12f189bc1fc767df960914fcf2"
 }

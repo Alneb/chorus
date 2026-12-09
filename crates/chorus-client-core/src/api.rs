@@ -11,15 +11,20 @@
 
 use std::time::Duration;
 
-use chorus_domain::id::{ArtistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid};
+use chorus_domain::id::{ArtistUid, DeviceId, RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid};
+use chorus_domain::listen::ImportSource;
+use chorus_domain::outbox::Sink;
 use chorus_domain::queue::{QueueOp, QueueVersion};
 use chorus_domain::rating::{ExclusionScope, Stars};
 use chorus_domain::secret::Secret;
+use chorus_wire::accounts::{DeviceDto, LoggedOut, NewUser, SetAdmin, SetPassword, UserDto};
+use chorus_wire::imports::{ImportId, ImportStatus, PlaylistDirImport, PlaylistDirReport, PlaylistSyncReport};
 use chorus_wire::library::{AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, TrackDto};
 use chorus_wire::likes::LikeDto;
 use chorus_wire::per_user::{ExclusionDto, ExclusionOut, RatingDto, RatingIn, RatingOut, StarDto, StarOut};
 use chorus_wire::plays::{PlayEventIn, PlayEventsIn, PlayEventsOut};
 use chorus_wire::queue::{Edit, QueueConflict, QueueDto};
+use chorus_wire::sinks::{LastFmFinish, LastFmStarted, LbToken, Retried, SinkDto, SinkList};
 use chorus_wire::sync::SyncPage;
 use reqwest::{Method, StatusCode, Url};
 use serde::Serialize;
@@ -124,25 +129,53 @@ impl Api {
         path: &str,
         body: Option<&B>,
     ) -> Result<T, Failure> {
-        let bytes = self.send_raw(method, path, body).await?;
+        let bytes = self.call(method, self.at(path)?, body).await?;
         decode(path, &bytes)
     }
 
     /// For routes that answer `204 No Content`.
     pub(crate) async fn send_empty<B: Serialize + ?Sized>(&self, method: Method, path: &str, body: Option<&B>) -> Result<(), Failure> {
-        self.send_raw(method, path, body).await.map(drop)
+        self.call(method, self.at(path)?, body).await.map(drop)
     }
 
-    async fn send_raw<B: Serialize + ?Sized>(&self, method: Method, path: &str, body: Option<&B>) -> Result<Vec<u8>, Failure> {
-        let mut req = self.http.request(method, self.at(path)?).bearer_auth(self.key.expose());
+    /// One authenticated request; the body of a success status, or the server's refusal.
+    async fn call<B: Serialize + ?Sized>(&self, method: Method, url: Url, body: Option<&B>) -> Result<Vec<u8>, Failure> {
+        let mut req = self.http.request(method, url).bearer_auth(self.key.expose());
         if let Some(b) = body {
             req = req.json(b);
         }
+        self.checked(req).await
+    }
+
+    async fn checked(&self, req: reqwest::RequestBuilder) -> Result<Vec<u8>, Failure> {
         let (status, bytes) = self.request(req).await?;
         if !status.is_success() {
             return Err(Failure::Status { status, message: error_message(&bytes) });
         }
         Ok(bytes)
+    }
+
+    /// A URL under the base from path segments, each percent-encoded (user names may hold
+    /// anything but `/`).
+    fn at_segments(&self, segments: &[&str]) -> Result<Url, Failure> {
+        let mut url = self.base.clone();
+        url.path_segments_mut().map_err(|()| Failure::BadUrl(self.base.to_string()))?.pop_if_empty().extend(segments);
+        Ok(url)
+    }
+
+    async fn json_at<B: Serialize + ?Sized, T: DeserializeOwned>(
+        &self,
+        method: Method,
+        segments: &[&str],
+        body: Option<&B>,
+    ) -> Result<T, Failure> {
+        let bytes = self.call(method, self.at_segments(segments)?, body).await?;
+        decode(&segments.join("/"), &bytes)
+    }
+
+    /// A request answered with no body (204).
+    async fn no_content<B: Serialize + ?Sized>(&self, method: Method, segments: &[&str], body: Option<&B>) -> Result<(), Failure> {
+        self.call(method, self.at_segments(segments)?, body).await.map(drop)
     }
 
     async fn request(&self, req: reqwest::RequestBuilder) -> Result<(StatusCode, Vec<u8>), Failure> {
@@ -266,6 +299,118 @@ impl Api {
     pub async fn post_plays(&self, events: &[PlayEventIn]) -> Result<PlayEventsOut, Failure> {
         let body = PlayEventsIn { events: events.to_vec() };
         self.send(Method::POST, "api/plays", Some(&body)).await
+    }
+
+    // ── sinks (scope `scrobble`): the user's ListenBrainz and Last.fm accounts ──
+    // Devices, one's password and "log out everywhere" are session-only routes: a device key
+    // (this client) is refused there by design, so they have no method here.
+
+    /// The user's accounts and whether this server can link Last.fm.
+    pub async fn sinks(&self) -> Result<SinkList, Failure> {
+        self.get("api/sinks").await
+    }
+
+    /// Connect (or replace) the ListenBrainz account; the token is checked by the server first.
+    pub async fn set_listenbrainz_token(&self, token: &str) -> Result<SinkDto, Failure> {
+        let body = LbToken { token: token.to_owned() };
+        self.send(Method::PUT, "api/sinks/listenbrainz/token", Some(&body)).await
+    }
+
+    /// Start linking Last.fm: open `url`, approve, then [`Self::lastfm_finish`].
+    pub async fn lastfm_start(&self) -> Result<LastFmStarted, Failure> {
+        self.send::<(), _>(Method::POST, "api/sinks/lastfm/start", None).await
+    }
+
+    /// Finish linking Last.fm; a 409 means "not approved yet" (ask again later).
+    pub async fn lastfm_finish(&self, token: &str) -> Result<SinkDto, Failure> {
+        let body = LastFmFinish { token: token.to_owned() };
+        self.send(Method::POST, "api/sinks/lastfm/finish", Some(&body)).await
+    }
+
+    /// Switch forwarding to `sink` on or off.
+    pub async fn set_sink_enabled(&self, sink: Sink, on: bool) -> Result<SinkDto, Failure> {
+        let action = if on { "enable" } else { "disable" };
+        self.json_at::<(), _>(Method::POST, &["api", "sinks", sink.as_str(), action], None).await
+    }
+
+    /// Forget the account at `sink` (queued listens wait for a new one).
+    pub async fn remove_sink(&self, sink: Sink) -> Result<(), Failure> {
+        self.no_content::<()>(Method::DELETE, &["api", "sinks", sink.as_str()], None).await
+    }
+
+    /// Send every waiting delivery to `sink` now.
+    pub async fn retry_sink(&self, sink: Sink) -> Result<Retried, Failure> {
+        self.json_at::<(), _>(Method::POST, &["api", "sinks", sink.as_str(), "retry"], None).await
+    }
+
+    // ── imports ──
+
+    /// Upload export files (`(file name, bytes)`) as one listen import of `format`; it runs on
+    /// the server, poll [`Self::import`].
+    pub async fn start_import(&self, format: ImportSource, files: Vec<(String, Vec<u8>)>) -> Result<ImportStatus, Failure> {
+        let mut form = reqwest::multipart::Form::new();
+        for (name, bytes) in files {
+            form = form.part("file", reqwest::multipart::Part::bytes(bytes).file_name(name));
+        }
+        let mut url = self.at("api/imports")?;
+        url.query_pairs_mut().append_pair("format", format.as_str());
+        let req = self.http.post(url).bearer_auth(self.key.expose()).multipart(form);
+        decode("api/imports", &self.checked(req).await?)
+    }
+
+    /// The user's listen imports since the server started, newest first.
+    pub async fn imports(&self) -> Result<Vec<ImportStatus>, Failure> {
+        self.get("api/imports").await
+    }
+
+    pub async fn import(&self, id: ImportId) -> Result<ImportStatus, Failure> {
+        self.get(&format!("api/imports/{id}")).await
+    }
+
+    /// Import the playlist files under a library folder (relative to the root) as one's own.
+    pub async fn import_playlist_dir(&self, dir: &str) -> Result<PlaylistDirReport, Failure> {
+        let body = PlaylistDirImport { dir: dir.to_owned() };
+        self.send(Method::POST, "api/playlists/imports", Some(&body)).await
+    }
+
+    // ── admin (scope `admin`) ──
+
+    pub async fn admin_users(&self) -> Result<Vec<UserDto>, Failure> {
+        self.get("api/admin/users").await
+    }
+
+    pub async fn admin_create_user(&self, user: &NewUser) -> Result<UserDto, Failure> {
+        self.send(Method::POST, "api/admin/users", Some(user)).await
+    }
+
+    pub async fn admin_set_password(&self, user: &str, password: &str) -> Result<(), Failure> {
+        let body = SetPassword { password: password.to_owned() };
+        self.no_content(Method::PUT, &["api", "admin", "users", user, "password"], Some(&body)).await
+    }
+
+    pub async fn admin_logout_user(&self, user: &str) -> Result<LoggedOut, Failure> {
+        self.json_at::<(), _>(Method::POST, &["api", "admin", "users", user, "logout"], None).await
+    }
+
+    pub async fn admin_set_admin(&self, user: &str, admin: bool) -> Result<(), Failure> {
+        self.no_content(Method::PUT, &["api", "admin", "users", user, "admin"], Some(&SetAdmin { admin })).await
+    }
+
+    pub async fn admin_devices(&self) -> Result<Vec<DeviceDto>, Failure> {
+        self.get("api/admin/devices").await
+    }
+
+    pub async fn admin_revoke_device(&self, id: DeviceId) -> Result<(), Failure> {
+        self.no_content::<()>(Method::DELETE, &["api", "admin", "devices", &id.raw().to_string()], None).await
+    }
+
+    /// Every user's sink accounts and outbox counts.
+    pub async fn admin_sinks(&self) -> Result<Vec<SinkDto>, Failure> {
+        self.get("api/admin/sinks").await
+    }
+
+    pub async fn admin_sync_playlist_files(&self) -> Result<PlaylistSyncReport, Failure> {
+        self.send::<(), _>(Method::POST, "api/admin/playlist-files/sync", None).await
     }
 }
 

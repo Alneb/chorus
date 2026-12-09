@@ -216,7 +216,7 @@ async fn serve(
     store: &Store,
     db: &std::path::Path,
     server_key: Option<&std::path::Path>,
-    sink_config: sinks::SinkConfig,
+    sink_config: Arc<sinks::SinkConfig>,
     musicbrainz: &MusicBrainzArgs,
     args: ServeArgs,
 ) -> anyhow::Result<()> {
@@ -298,11 +298,18 @@ async fn serve(
         device_login: DeviceLogin::new(Some(public_url), idp_device),
         scrobbles: scrobbles.clone(),
         forwarded_for,
+        // `/api/sinks` checks credentials with the same clients that forward; `/api/imports` runs
+        // `chorusd import`'s pipeline, spooling uploads next to the database.
+        ports: chorus_api::ports::Ports::new(
+            Arc::new(chorus_server::api_ports::Links(sink_config.clone())),
+            Arc::new(chorus_server::api_ports::Imports(scrobbles.clone())),
+        )
+        .with_spool(db.parent().unwrap_or_else(|| std::path::Path::new(".")).join("import-spool")),
     });
     let sealer = chorus_auth::seal::Sealer::for_sinks(&ServerKey::load_or_create(&key_file)?);
     let background = Background {
         // Forwarding to each user's ListenBrainz/Last.fm accounts, stopped with the server.
-        forwarding: sinks::Forwarding::start(&scrobbles, sealer, sink_config, secs(outbox_interval_secs)),
+        forwarding: sinks::Forwarding::start(&scrobbles, sealer, &sink_config, secs(outbox_interval_secs)),
         // The playlist file mirror (after the startup scan, so new library files are matched first).
         mirroring: (playlist_sync_secs > 0)
             .then(|| Mirroring::start(store.clone(), mirror_root, secs(playlist_sync_secs))),
@@ -466,7 +473,7 @@ async fn main() -> anyhow::Result<()> {
             chorus_server::playlists::run(&store, root.as_path(), cmd).await?;
         }
         Cmd::Serve(args) => {
-            serve(&store, &cli.db, cli.server_key.as_deref(), cli.sinks.resolve()?, &cli.musicbrainz, *args).await?;
+            serve(&store, &cli.db, cli.server_key.as_deref(), Arc::new(cli.sinks.resolve()?), &cli.musicbrainz, *args).await?;
         }
     }
     store.close().await;

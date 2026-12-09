@@ -27,7 +27,7 @@ use serde::Deserialize;
 use utoipa::IntoParams;
 
 use crate::found::{follow, uid_map};
-use crate::playlists::{store_err, write};
+use crate::store_call::{store_err, write};
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 fn me(auth: &Authed<PlaylistsScope>) -> UserId {

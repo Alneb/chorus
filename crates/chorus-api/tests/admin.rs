@@ -1,0 +1,181 @@
+//! The admin routes: users, everyone's devices, every account's outbox and the playlist-file
+//! sync. An admin's session may; a non-admin's session and a device key (no `admin` scope) get
+//! 403 on every one of them.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod common;
+
+use std::sync::Arc;
+
+use axum::Router;
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use chorus_api::mode::Deployment;
+use chorus_api::router;
+use chorus_auth::{SESSION_TTL_MS, new_session_token, register_device};
+use chorus_domain::device::DeviceKind;
+use chorus_domain::id::UserId;
+use chorus_domain::outbox::Sink;
+use chorus_domain::secret::Sealed;
+use chorus_store::testutil::store;
+use chorus_store::{SessionMethod, Store};
+use common::{json_of, req};
+use serde_json::{Value, json};
+
+struct World {
+    app: Router,
+    store: Store,
+    root: std::path::PathBuf,
+    admin: String,
+    guest: String,
+    /// The admin's own device key (first-party scopes: no `admin`).
+    admin_key: String,
+    guest_key: String,
+    _dir: tempfile::TempDir,
+}
+
+async fn session(store: &Store, user: UserId) -> String {
+    let (token, hash) = new_session_token().unwrap();
+    let mut tx = store.write().await.unwrap();
+    let now = i64::try_from(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis()).unwrap();
+    tx.create_session(&hash, user, SessionMethod::Password, now + SESSION_TTL_MS).await.unwrap();
+    tx.commit().await.unwrap();
+    format!("chorus_session={}", token.expose())
+}
+
+impl World {
+    async fn new() -> Self {
+        let (store, dir) = store().await;
+        let mut tx = store.write().await.unwrap();
+        let owner = tx.create_user("owner", true).await.unwrap();
+        let guest = tx.create_user("guest", false).await.unwrap();
+        tx.put_sink_account(guest, Sink::ListenBrainz, "g-lb", &Sealed::from_bytes(vec![1; 40])).await.unwrap();
+        tx.commit().await.unwrap();
+        let key = async |user, name| register_device(&store, user, name, DeviceKind::ChorusApp).await.unwrap().api_key.expose().to_owned();
+        let state = common::state(store.clone(), dir.path(), Deployment::local(), false);
+        Self {
+            app: router(Arc::new(state)),
+            root: dir.path().join("lib"),
+            admin: session(&store, owner).await,
+            guest: session(&store, guest).await,
+            admin_key: key(owner, "laptop").await,
+            guest_key: key(guest, "phone").await,
+            store,
+            _dir: dir,
+        }
+    }
+
+    async fn web(&self, method: &str, uri: &str, cookie: &str, body: Option<Value>) -> (StatusCode, Value) {
+        let r = Request::builder().method(method).uri(uri).header(header::COOKIE, cookie);
+        let r = match body {
+            Some(b) => r.header(header::CONTENT_TYPE, "application/json").body(Body::from(b.to_string())),
+            None => r.body(Body::empty()),
+        };
+        let (status, text) = common::call(&self.app, r.unwrap()).await;
+        (status, if text.is_empty() { Value::Null } else { json_of(&text) })
+    }
+}
+
+/// Every admin route, with a body where it needs one.
+fn admin_routes() -> Vec<(&'static str, &'static str, Option<Value>)> {
+    vec![
+        ("GET", "/api/admin/users", None),
+        ("POST", "/api/admin/users", Some(json!({"name": "x"}))),
+        ("PUT", "/api/admin/users/guest/password", Some(json!({"password": "long enough pw"}))),
+        ("POST", "/api/admin/users/guest/logout", None),
+        ("PUT", "/api/admin/users/guest/admin", Some(json!({"admin": true}))),
+        ("GET", "/api/admin/devices", None),
+        ("DELETE", "/api/admin/devices/1", None),
+        ("GET", "/api/admin/sinks", None),
+        ("POST", "/api/admin/playlist-files/sync", None),
+    ]
+}
+
+#[tokio::test]
+async fn only_admins_reach_the_admin_routes() {
+    let w = World::new().await;
+    for (method, uri, body) in admin_routes() {
+        assert_eq!(w.web(method, uri, &w.guest, body.clone()).await.0, StatusCode::FORBIDDEN, "guest session: {method} {uri}");
+        for key in [&w.guest_key, &w.admin_key] {
+            let (status, _) = common::call(&w.app, req(method, uri, key, body.as_ref())).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "device key: {method} {uri}");
+        }
+        let (status, _) = common::call(&w.app, Request::builder().method(method).uri(uri).body(Body::empty()).unwrap()).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "nobody: {method} {uri}");
+    }
+    assert!(w.store.user_by_name("x").await.unwrap().is_none(), "nothing was created");
+}
+
+#[tokio::test]
+async fn admins_manage_users() {
+    let w = World::new().await;
+    let (status, made) =
+        w.web("POST", "/api/admin/users", &w.admin, Some(json!({"name": " carol ", "password": "a good password"}))).await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    assert_eq!((made["name"].as_str(), made["admin"].as_bool(), made["has_password"].as_bool()), (Some("carol"), Some(false), Some(true)));
+    assert_eq!(w.web("POST", "/api/admin/users", &w.admin, Some(json!({"name": "carol"}))).await.0, StatusCode::CONFLICT);
+    assert_eq!(w.web("POST", "/api/admin/users", &w.admin, Some(json!({"name": "  "}))).await.0, StatusCode::BAD_REQUEST);
+    let short = json!({"name": "dave", "password": "short"});
+    assert_eq!(w.web("POST", "/api/admin/users", &w.admin, Some(short)).await.0, StatusCode::BAD_REQUEST);
+    assert!(w.store.user_by_name("dave").await.unwrap().is_none(), "a refused password creates nobody");
+
+    let (status, users) = w.web("GET", "/api/admin/users", &w.admin, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let rows: Vec<_> = users.as_array().unwrap().iter().map(|u| (u["name"].as_str().unwrap(), u["devices"].as_u64().unwrap())).collect();
+    assert_eq!(rows, [("carol", 0), ("guest", 1), ("owner", 1)]);
+    assert!(!users.to_string().contains("argon2"), "no hashes: {users}");
+
+    // Passwords.
+    let pw = json!({"password": "guest's new password"});
+    assert_eq!(w.web("PUT", "/api/admin/users/guest/password", &w.admin, Some(pw.clone())).await.0, StatusCode::NO_CONTENT);
+    let hash = w.store.password_by_name("guest").await.unwrap().unwrap().hash.unwrap();
+    assert!(chorus_auth::password::verify_password(Some(&hash), "guest's new password"));
+    assert_eq!(w.web("PUT", "/api/admin/users/nobody/password", &w.admin, Some(pw)).await.0, StatusCode::NOT_FOUND);
+
+    // Logout everywhere: the guest's session ends, their device doesn't.
+    let (status, out) = w.web("POST", "/api/admin/users/guest/logout", &w.admin, None).await;
+    assert_eq!((status, out["sessions"].as_u64()), (StatusCode::OK, Some(1)));
+    assert_eq!(w.web("GET", "/api/me", &w.guest, None).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(common::call(&w.app, req("GET", "/api/me", &w.guest_key, None)).await.0, StatusCode::OK);
+
+    // The admin flag; the last admin stays one.
+    let demote = json!({"admin": false});
+    assert_eq!(w.web("PUT", "/api/admin/users/owner/admin", &w.admin, Some(demote.clone())).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(w.web("PUT", "/api/admin/users/carol/admin", &w.admin, Some(json!({"admin": true}))).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(w.web("PUT", "/api/admin/users/owner/admin", &w.admin, Some(demote)).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(w.web("GET", "/api/admin/users", &w.admin, None).await.0, StatusCode::FORBIDDEN, "no longer an admin");
+}
+
+#[tokio::test]
+async fn admins_see_and_revoke_every_device_and_read_every_outbox() {
+    let w = World::new().await;
+    let (status, all) = w.web("GET", "/api/admin/devices", &w.admin, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let rows: Vec<_> = all.as_array().unwrap().iter().map(|d| (d["user"].as_str().unwrap(), d["name"].as_str().unwrap())).collect();
+    assert_eq!(rows, [("guest", "phone"), ("owner", "laptop")]);
+    let guest_phone = all[0]["id"].as_i64().unwrap();
+    assert_eq!(w.web("DELETE", &format!("/api/admin/devices/{guest_phone}"), &w.admin, None).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(common::call(&w.app, req("GET", "/api/me", &w.guest_key, None)).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(w.web("DELETE", "/api/admin/devices/999", &w.admin, None).await.0, StatusCode::NOT_FOUND);
+    // The guest's own list shows it revoked.
+    let (_, own) = w.web("GET", "/api/devices", &w.guest, None).await;
+    assert_eq!(own[0]["revoked"], true);
+
+    let (status, sinks) = w.web("GET", "/api/admin/sinks", &w.admin, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!((sinks[0]["user"].as_str(), sinks[0]["account_name"].as_str()), (Some("guest"), Some("g-lb")));
+    assert!(sinks[0].get("sealed").is_none());
+}
+
+#[tokio::test]
+async fn admins_sync_the_playlist_files() {
+    let w = World::new().await;
+    let made = w.web("POST", "/api/playlists", &w.guest, Some(json!({"name": "Mix"}))).await;
+    assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
+    let (status, report) = w.web("POST", "/api/admin/playlist-files/sync", &w.admin, None).await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(report["written"].as_u64(), Some(2), "M3U8 and XSPF: {report}");
+    assert!(w.root.join("Playlists/guest/Mix.m3u8").exists());
+    let (_, again) = w.web("POST", "/api/admin/playlist-files/sync", &w.admin, None).await;
+    assert_eq!((again["written"].as_u64(), again["unchanged"].as_u64()), (Some(0), Some(2)));
+}

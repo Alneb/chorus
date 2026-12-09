@@ -72,8 +72,14 @@ impl SyncReport {
     }
 }
 
-/// Sync every playlist (after a scan, and at startup).
+/// One whole-library sync at a time in this process: the mirror task's timer and an admin's
+/// "sync now" (`POST /api/admin/playlist-files/sync`) would otherwise race on the same files.
+static SYNCING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// Sync every playlist (after a scan, and at startup). A call made while another runs waits for
+/// it, then syncs again (the edits made meanwhile are seen).
 pub async fn sync_all(store: &Store, root: &Path) -> Result<SyncReport, SyncError> {
+    let _one_at_a_time = SYNCING.lock().await;
     let mut report = SyncReport::default();
     let mut cache = FindCache::default();
     for p in store.all_playlist_ids().await? {

@@ -375,6 +375,54 @@ impl Store {
         .await?;
         r.map(RawDevice::into_row).transpose()
     }
+
+    /// `user`'s devices (revoked ones included), for their own "Devices & keys" page.
+    pub async fn devices_of(&self, user: Id<User>) -> Result<Vec<DeviceRow>> {
+        let u = user.raw();
+        let rows = sqlx::query_as!(
+            RawDevice,
+            r#"SELECT d.id AS "id!: i64", u.id AS "user_id!: i64", u.name AS user_name, u.is_admin, u.generation AS user_generation, d.name, d.kind, d.scopes,
+                      d.legacy_login AS legacy, d.generation, d.created_at AS created,
+                      d.last_seen_at AS last_seen, d.revoked_at AS revoked
+               FROM device d JOIN user u ON u.id = d.user_id WHERE d.user_id = ? ORDER BY d.id"#,
+            u
+        )
+        .fetch_all(self.reader())
+        .await?;
+        rows.into_iter().map(RawDevice::into_row).collect()
+    }
+
+    /// Every user, by name, for the admin's user list.
+    pub async fn users(&self) -> Result<Vec<UserSummary>> {
+        let rows = sqlx::query!(
+            r#"SELECT u.id AS "id!: i64", u.name, u.is_admin, u.generation, u.created_at,
+                      u.password_hash IS NOT NULL AS "has_password!: bool",
+                      (SELECT COUNT(*) FROM device d WHERE d.user_id = u.id AND d.revoked_at IS NULL) AS "live!: i64"
+               FROM user u ORDER BY u.name"#
+        )
+        .fetch_all(self.reader())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| UserSummary {
+                user: UserRow::from_db(r.id, r.name, r.is_admin, r.generation),
+                created_ms: r.created_at,
+                has_password: r.has_password,
+                live_devices: u32::try_from(r.live).unwrap_or(u32::MAX),
+            })
+            .collect())
+    }
+}
+
+/// A user as the admin page lists them: never the password hash itself.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UserSummary {
+    pub user: UserRow,
+    pub created_ms: i64,
+    /// Whether a local password is set (it only signs in with `--auth-mode local`).
+    pub has_password: bool,
+    /// Devices not revoked.
+    pub live_devices: u32,
 }
 
 /// A live browser session.
@@ -406,6 +454,26 @@ impl WriteTx {
         let u = user.raw();
         sqlx::query!("UPDATE user SET is_admin = ? WHERE id = ?", is_admin, u).execute(self.conn()).await?;
         Ok(())
+    }
+
+    /// Grant or withdraw admin, refusing to leave the server without one (checked in this
+    /// transaction, so two demotions can't race past it). Returns false if there is no such user.
+    pub async fn change_admin(&mut self, user: Id<User>, is_admin: bool) -> Result<bool> {
+        let u = user.raw();
+        let n = sqlx::query!("UPDATE user SET is_admin = ? WHERE id = ?", is_admin, u)
+            .execute(self.conn())
+            .await?
+            .rows_affected();
+        if n == 0 {
+            return Ok(false);
+        }
+        let admins = sqlx::query_scalar!(r#"SELECT COUNT(*) AS "n!: i64" FROM user WHERE is_admin = 1"#)
+            .fetch_one(self.conn())
+            .await?;
+        if admins == 0 {
+            return Err(StoreError::Refused("this is the last admin; make another user admin first".into()));
+        }
+        Ok(true)
     }
 
     /// Store a new session (by token hash).
@@ -706,6 +774,36 @@ mod tests {
         tx.set_password_hash(u, None).await.unwrap();
         tx.commit().await.unwrap();
         assert_eq!(store.password_by_name("owner").await.unwrap().unwrap().hash, None);
+    }
+
+    #[tokio::test]
+    async fn the_user_list_and_the_last_admin() {
+        let (store, _dir) = store().await;
+        let mut tx = store.write().await.unwrap();
+        let owner = tx.create_user("owner", true).await.unwrap();
+        let guest = tx.create_user("guest", false).await.unwrap();
+        let k = DeviceKind::ChorusApp;
+        let gone = tx.create_device(guest, "old", k, k.default_scopes(), false).await.unwrap();
+        tx.create_device(guest, "new", k, k.default_scopes(), false).await.unwrap();
+        tx.revoke_device(gone).await.unwrap();
+        tx.set_password_hash(owner, Some("$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$aA")).await.unwrap();
+        tx.commit().await.unwrap();
+
+        let all = store.users().await.unwrap();
+        let rows: Vec<_> = all.iter().map(|s| (s.user.name.as_str(), s.has_password, s.live_devices)).collect();
+        assert_eq!(rows, [("guest", false, 1), ("owner", true, 0)]);
+        assert_eq!(store.devices_of(guest).await.unwrap().len(), 2, "revoked ones are listed too");
+        assert!(store.devices_of(owner).await.unwrap().is_empty());
+
+        let mut tx = store.write().await.unwrap();
+        assert!(matches!(tx.change_admin(owner, false).await, Err(StoreError::Refused(_))), "the last admin");
+        drop(tx);
+        let mut tx = store.write().await.unwrap();
+        assert!(tx.change_admin(guest, true).await.unwrap());
+        assert!(tx.change_admin(owner, false).await.unwrap(), "another admin exists now");
+        assert!(!tx.change_admin(Id::from_raw(99), true).await.unwrap());
+        tx.commit().await.unwrap();
+        assert!(!store.user_by_id(owner).await.unwrap().unwrap().is_admin);
     }
 
     #[test]

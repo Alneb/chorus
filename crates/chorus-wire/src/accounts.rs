@@ -1,0 +1,104 @@
+//! Accounts: one's own password, devices and logouts (`/api/me/*`, `/api/devices`), and the
+//! admin's users and everyone's devices (`/api/admin/users`, `/api/admin/devices`;
+//! design/API-ADMIN.md). Users are named by their (unique, never renamed) name; devices by their id.
+//! No body here ever carries a password hash, and a device's API key appears only in
+//! [`NewDeviceKey`](crate::login::NewDeviceKey), once.
+
+use chorus_domain::device::DeviceKind;
+use chorus_domain::id::DeviceId;
+use chorus_domain::scope::Scope;
+use chorus_domain::time::UnixMs;
+use serde::{Deserialize, Serialize};
+
+/// A device as its owner (or an admin) sees it. Never its key or app password.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct DeviceDto {
+    pub id: DeviceId,
+    /// The owner's user name.
+    pub user: String,
+    pub name: String,
+    pub kind: DeviceKind,
+    pub scopes: Vec<Scope>,
+    /// Whether it has a Subsonic app password (`GET /api/devices/{id}/password` shows it).
+    pub legacy_login: bool,
+    pub created_at: UnixMs,
+    /// When it last authenticated (to within a minute); `null` if never.
+    pub last_seen_at: Option<UnixMs>,
+    pub revoked: bool,
+}
+
+/// Register a device for oneself.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct NewDevice {
+    /// A name you'll recognise in the list ("Symfonium on the phone"); unique per user.
+    pub name: String,
+    /// Decides the scopes and whether it gets a Subsonic app password.
+    pub kind: DeviceKind,
+}
+
+/// A device's derived Subsonic app password (shown on request; it is derived, not stored).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct AppPassword {
+    /// The user name to type in the app.
+    pub username: String,
+    pub app_password: String,
+}
+
+/// Change one's own password (mode `local`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct ChangePassword {
+    /// The password now; required when one is set.
+    pub current: Option<String>,
+    pub new: String,
+}
+
+/// Set a user's password (admin).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct SetPassword {
+    pub password: String,
+}
+
+/// What a "log out everywhere" ended.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct LoggedOut {
+    /// Browser sessions ended (devices keep working: revoke those one by one).
+    pub sessions: u64,
+}
+
+/// A user as the admin sees them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct UserDto {
+    pub name: String,
+    pub admin: bool,
+    /// A local password is set (it only signs in with auth mode `local`).
+    pub has_password: bool,
+    /// Devices not revoked.
+    pub devices: u32,
+    pub created_at: UnixMs,
+}
+
+/// Create a user (admin).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct NewUser {
+    pub name: String,
+    #[serde(default)]
+    pub admin: bool,
+    /// Optional first password (mode `local`); without one the user signs in another way.
+    #[serde(default)]
+    pub password: Option<String>,
+}
+
+/// Grant or withdraw admin.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct SetAdmin {
+    pub admin: bool,
+}
