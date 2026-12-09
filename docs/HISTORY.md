@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 02:51:10 CET
+Last regenerated: 2026-12-09 02:51:14 CET
 
 ## Summary
 
-- Commits: 121
+- Commits: 123
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 02:51:10 CET
 ## Graph
 
 ```
-* b3398e7 2026-12-09 alneb  (HEAD -> main) docs: MusicBrainz matching and link management (SCROBBLES prior art, scoring, cache, link tools, failure modes, open questions 17-20; API, STORE, SINKS-IMPORTS, PLAN, CREDITS, INDEX, memory)
+* b76fe2a 2026-12-09 alneb  (HEAD -> main) docs: session 004 (agent E commits)
+* bc28ea5 2026-12-09 alneb  docs: update HISTORY.md
+* b3398e7 2026-12-09 alneb  docs: MusicBrainz matching and link management (SCROBBLES prior art, scoring, cache, link tools, failure modes, open questions 17-20; API, STORE, SINKS-IMPORTS, PLAN, CREDITS, INDEX, memory)
 * 3a8c05a 2026-12-09 alneb  feat(scrobbles): MusicBrainz resolver step (off by default) and link management
 * 53ae97d 2026-12-09 alneb  docs: update HISTORY.md
 * 60524e5 2026-12-09 alneb  docs: session 004 (likes done, resolver agent)
@@ -139,6 +141,22 @@ Last regenerated: 2026-12-09 02:51:10 CET
 ```
 
 ## Commits with stats
+
+### b76fe2a — docs: session 004 (agent E commits)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/memory/sessions/session-004-2026-12-08.md | 1 +
+ 1 file changed, 1 insertion(+)
+
+### bc28ea5 — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 96 +++++++++++++++++++++++++++++++++++++++++++++++++++++++--
+ 1 file changed, 93 insertions(+), 3 deletions(-)
 
 ### b3398e7 — docs: MusicBrainz matching and link management (SCROBBLES prior art, scoring, cache, link tools, failure modes, open questions 17-20; API, STORE, SINKS-IMPORTS, PLAN, CREDITS, INDEX, memory)
 
