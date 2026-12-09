@@ -1,0 +1,288 @@
+//! The player's rules with a fake backend and a hand-driven clock: what plays, and exactly which
+//! play events come out (SCROBBLES.md's raw events, judged later by the server).
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::sync::Mutex;
+
+use chorus_domain::id::Id;
+
+use super::*;
+use crate::audio::fake::{FakeControl, fake};
+use crate::clock::ManualClock;
+
+const T0: UnixMs = UnixMs(1_800_000_000_000);
+
+#[derive(Debug, Default)]
+struct VecSink(Mutex<Vec<PlayEventRecord>>);
+
+impl EventSink for VecSink {
+    fn record(&self, event: PlayEventRecord) -> BoxFuture<'_, Result<(), String>> {
+        self.0.lock().unwrap().push(event);
+        Box::pin(async { Ok(()) })
+    }
+}
+
+/// Track n plays from `t<n>`; track 99 can't be played.
+#[derive(Debug)]
+struct Urls;
+
+impl TrackSource for Urls {
+    fn source(&self, track: TrackId) -> BoxFuture<'static, Result<Source, String>> {
+        let r = if track.raw() == 99 {
+            Err("no such file".to_owned())
+        } else {
+            Ok(Source::Url(format!("t{}", track.raw())))
+        };
+        Box::pin(async move { r })
+    }
+}
+
+struct Rig {
+    player: PlayerHandle,
+    snaps: watch::Receiver<Snapshot>,
+    ctl: FakeControl,
+    clock: ManualClock,
+    sink: Arc<VecSink>,
+}
+
+fn rig() -> Rig {
+    let clock = ManualClock::new(T0);
+    let (backend, ctl, events) = fake(Arc::new(clock.clone()));
+    let sink = Arc::new(VecSink::default());
+    let (player, snaps, _task) = spawn(PlayerParts {
+        backend: Box::new(backend),
+        backend_events: events,
+        source: Arc::new(Urls),
+        sink: sink.clone(),
+        clock: Arc::new(clock.clone()),
+    });
+    Rig { player, snaps, ctl, clock, sink }
+}
+
+fn tracks(ids: &[i64]) -> Vec<TrackId> {
+    ids.iter().map(|&i| Id::from_raw(i)).collect()
+}
+
+impl Rig {
+    async fn send(&self, c: Command) {
+        self.player.send(c).await.unwrap();
+    }
+
+    async fn until(&mut self, what: &str, f: impl Fn(&Snapshot) -> bool) -> Snapshot {
+        let got = match tokio::time::timeout(Duration::from_secs(2), self.snaps.wait_for(|s| f(s))).await {
+            Ok(Ok(s)) => Some(s.clone()),
+            _ => None,
+        };
+        got.unwrap_or_else(|| panic!("timed out waiting for {what}: {:?}", *self.snaps.borrow()))
+    }
+
+    /// Wait until `track` plays.
+    async fn playing(&mut self, track: i64) {
+        self.until(&format!("track {track} playing"), |s| {
+            s.transport == Transport::Playing && s.queue.current_track() == Some(Id::from_raw(track))
+        })
+        .await;
+    }
+
+    async fn until_preloaded(&self) {
+        for _ in 0..400 {
+            if self.ctl.preloaded().is_some() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        panic!("nothing was preloaded");
+    }
+
+    /// The events so far as (track, seq, event), with `at` relative to T0 for the checks.
+    fn events(&self) -> Vec<(i64, u32, i64, PlayEventKind)> {
+        self.sink.0.lock().unwrap().iter().map(|e| (e.track.raw(), e.seq.0, e.at.0 - T0.0, e.kind)).collect()
+    }
+
+    fn plays(&self) -> Vec<PlayId> {
+        let mut ids: Vec<PlayId> = Vec::new();
+        for e in self.sink.0.lock().unwrap().iter() {
+            if !ids.contains(&e.play) {
+                ids.push(e.play);
+            }
+        }
+        ids
+    }
+}
+
+fn started(at: u64) -> PlayEventKind {
+    PlayEventKind::Started { at: Position(at) }
+}
+
+fn ended(at: u64, reason: EndReason) -> PlayEventKind {
+    PlayEventKind::Ended { at: Position(at), reason }
+}
+
+#[tokio::test]
+async fn a_queue_plays_through_gaplessly_and_each_track_is_one_play() {
+    let mut r = rig();
+    r.send(Command::Edit(QueueOp::Replace { tracks: tracks(&[1, 2]), start: 0 })).await;
+    r.playing(1).await;
+    r.until_preloaded().await;
+    assert_eq!(r.ctl.preloaded().unwrap().1, Source::Url("t2".into()));
+    r.clock.advance(Duration::from_secs(200));
+    r.ctl.finish(); // gapless: the preload takes over
+    r.playing(2).await;
+    r.clock.advance(Duration::from_secs(30));
+    r.ctl.finish(); // the last track ends: nothing follows
+    r.until("stopped", |s| s.transport == Transport::Stopped).await;
+    assert_eq!(
+        r.events(),
+        vec![
+            (1, 0, 0, started(0)),
+            (1, 1, 200_000, ended(200_000, EndReason::Completed)),
+            (2, 0, 200_000, started(0)),
+            (2, 1, 230_000, ended(30_000, EndReason::Completed)),
+        ]
+    );
+    assert_eq!(r.plays().len(), 2);
+    assert_eq!(r.ctl.loaded(), None, "the backend was stopped");
+}
+
+#[tokio::test]
+async fn pause_resume_seek_and_next_are_raw_events() {
+    let mut r = rig();
+    r.send(Command::Edit(QueueOp::Replace { tracks: tracks(&[1, 2, 3]), start: 0 })).await;
+    r.playing(1).await;
+    r.clock.advance(Duration::from_secs(10));
+    r.send(Command::Pause).await;
+    r.clock.advance(Duration::from_secs(60)); // paused: no position change
+    r.send(Command::Toggle).await;
+    r.send(Command::Seek(Position(50_000))).await;
+    r.clock.advance(Duration::from_secs(5));
+    r.send(Command::Next).await;
+    r.playing(2).await;
+    assert_eq!(
+        r.events(),
+        vec![
+            (1, 0, 0, started(0)),
+            (1, 1, 10_000, PlayEventKind::Paused { at: Position(10_000) }),
+            (1, 2, 70_000, PlayEventKind::Resumed { at: Position(10_000) }),
+            (1, 3, 70_000, PlayEventKind::Seeked { from: Position(10_000), to: Position(50_000) }),
+            (1, 4, 75_000, ended(55_000, EndReason::Skipped)),
+            (2, 0, 75_000, started(0)),
+        ]
+    );
+    let s = r.snaps.borrow().clone();
+    assert_eq!(s.queue.current_track(), Some(Id::from_raw(2)), "the queue follows what plays");
+}
+
+#[tokio::test]
+async fn previous_goes_back_early_restarts_later_and_repeat_one_loops() {
+    let mut r = rig();
+    r.send(Command::Edit(QueueOp::Replace { tracks: tracks(&[1, 2]), start: 1 })).await;
+    r.playing(2).await;
+    r.clock.advance(Duration::from_secs(1));
+    r.send(Command::Previous).await; // 1 s in: the previous entry
+    r.playing(1).await;
+    r.clock.advance(Duration::from_secs(5));
+    r.send(Command::Previous).await; // 5 s in: the same track again, as a new play
+    r.playing(1).await;
+    assert_eq!(r.plays().len(), 3);
+    r.send(Command::Edit(QueueOp::SetRepeat { repeat: Repeat::One })).await;
+    r.until_preloaded().await;
+    assert_eq!(r.ctl.preloaded().unwrap().1, Source::Url("t1".into()), "repeat one preloads itself");
+    r.clock.advance(Duration::from_secs(100));
+    r.ctl.finish();
+    r.playing(1).await;
+    for _ in 0..100 {
+        if r.plays().len() == 4 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert_eq!(r.plays().len(), 4, "{:?}", r.events());
+    let kinds: Vec<PlayEventKind> = r.events().into_iter().map(|e| e.3).collect();
+    assert_eq!(
+        kinds,
+        vec![
+            started(0),
+            ended(1_000, EndReason::Skipped),
+            started(0),
+            ended(5_000, EndReason::Skipped),
+            started(0),
+            ended(100_000, EndReason::Completed),
+            started(0),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn events_about_replaced_loads_are_ignored() {
+    let mut r = rig();
+    r.send(Command::Edit(QueueOp::Replace { tracks: tracks(&[1, 2]), start: 0 })).await;
+    r.playing(1).await;
+    let (old, _, _) = r.ctl.loaded().unwrap();
+    r.send(Command::Next).await;
+    r.playing(2).await;
+    // The old track's end and failure arrive late: they must change nothing.
+    r.ctl.emit(BackendEvent::Ended { load: old, at: Position(1) });
+    r.ctl.emit(BackendEvent::Failed { load: old, at: Position(1), error: "late".into() });
+    r.ctl.emit(BackendEvent::Started { load: old });
+    r.send(Command::SetVolume(Volume::new(150))).await; // a round trip through the actor
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let s = r.snaps.borrow().clone();
+    assert_eq!((s.transport, s.queue.current_track(), s.error), (Transport::Playing, Some(Id::from_raw(2)), None));
+    assert_eq!(r.events().len(), 3, "{:?}", r.events());
+    assert_eq!(r.ctl.volume(), Some(Volume::MAX), "volume is clamped to 100 %");
+}
+
+#[tokio::test]
+async fn removing_or_clearing_the_playing_entry() {
+    let mut r = rig();
+    r.send(Command::Edit(QueueOp::Replace { tracks: tracks(&[1, 2, 3]), start: 0 })).await;
+    r.playing(1).await;
+    let first = r.snaps.borrow().queue.entries()[0].id;
+    r.send(Command::Edit(QueueOp::Remove { entries: vec![first] })).await;
+    r.playing(2).await;
+    r.clock.advance(Duration::from_secs(3));
+    r.send(Command::Edit(QueueOp::Clear)).await;
+    let s = r.until("idle", |s| s.transport == Transport::Idle).await;
+    assert_eq!(s.queue.entries(), &[]);
+    let kinds: Vec<(i64, PlayEventKind)> = r.events().into_iter().map(|e| (e.0, e.3)).collect();
+    assert_eq!(
+        kinds,
+        vec![
+            (1, started(0)),
+            (1, ended(0, EndReason::Skipped)),
+            (2, started(0)),
+            (2, ended(3_000, EndReason::Stopped))
+        ]
+    );
+    // An edit that doesn't fit the queue is refused and changes nothing.
+    let bad = r.player.send(Command::Edit(QueueOp::Jump { entry: first })).await;
+    assert!(matches!(bad, Err(PlayerError::Queue(QueueError::UnknownEntry(_)))), "{bad:?}");
+}
+
+#[tokio::test]
+async fn an_unplayable_track_stops_with_a_reason_and_no_play() {
+    let mut r = rig();
+    r.send(Command::Edit(QueueOp::Replace { tracks: tracks(&[99]), start: 0 })).await;
+    let s = r.until("stopped", |s| s.transport == Transport::Stopped).await;
+    assert_eq!(s.error.as_deref(), Some("no such file"));
+    assert_eq!(r.events(), vec![]);
+    // A backend failure mid-play ends the play with `error` (never counted as a skip).
+    r.send(Command::Edit(QueueOp::Replace { tracks: tracks(&[1]), start: 0 })).await;
+    r.playing(1).await;
+    r.clock.advance(Duration::from_secs(7));
+    r.ctl.fail("decoder error");
+    let s = r.until("stopped again", |s| s.transport == Transport::Stopped).await;
+    assert_eq!(s.error.as_deref(), Some("decoder error"));
+    assert_eq!(r.events().last().map(|e| e.3), Some(ended(7_000, EndReason::Error)));
+}
+
+#[tokio::test]
+async fn shutdown_ends_the_play_as_stopped() {
+    let mut r = rig();
+    r.send(Command::Edit(QueueOp::Replace { tracks: tracks(&[1]), start: 0 })).await;
+    r.playing(1).await;
+    r.clock.advance(Duration::from_secs(42));
+    r.player.shutdown().await;
+    assert_eq!(r.events().last().map(|e| e.3), Some(ended(42_000, EndReason::Stopped)));
+    assert!(matches!(r.player.send(Command::Play).await, Err(PlayerError::Gone)));
+}

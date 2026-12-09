@@ -54,6 +54,8 @@ LICENSE file at the moment code is copied.
 - Per-user sink credentials (docs/design/SCROBBLES.md §"Sink accounts"), session 004: Navidrome (GPL-3.0) `core/agents/session_keys.go` + `adapters/lastfm/agent.go`: credentials per user in a properties table, and dropping a rejected Last.fm session key only if it is still the current one (compare-and-delete); chorus keeps the idea as an account *generation* and seals the credential instead of storing it plain. multi-scrobbler (MIT): the Last.fm web-auth flow and its notes on free API keys and the two-week scrobble window.
 - pylast (Apache-2.0): cross-check of Last.fm's error codes and which are retryable; rustfm-scrobble (MIT): `format` stays out of the Last.fm signature.
 
+- **M3 client-core and TUI** (research/07, 2026-12-09; no code copied): the outbox **admission policy** as an exhaustive match on the API error (the owner's ferrowarden, `docs/REFACTOR-offline-writes.md`); `Silent`/`Wav` audio outputs for headless checks (the owner's nitro-saga `poke-audio`); one action table behind the keymap file, help page and palette (spotify-player, MIT; jellyfin-tui's keymap semantics, GPL-3.0; rmpc, BSD-3-Clause); tuna's views, keys and lessons (the owner's project).
+
 ## Reimplemented from specifications (no code copied)
 - ListenBrainz API (`/1/submit-listens`, `validate-token`, `user/{u}/listens`, `user/{u}/playing-now`): request shapes, limits and error texts from its documentation (ListenBrainz server is GPL-2.0-or-later; behaviour studied, no code used). Session 004.
 - Last.fm scrobble API 2.0 (`auth.getMobileSession`, `track.scrobble`, `track.updateNowPlaying`, error and ignored codes) from its documentation (via the lastfm-docs mirror). Session 004.
@@ -70,6 +72,8 @@ LICENSE file at the moment code is copied.
 - [reqwest](https://github.com/seanmonstar/reqwest) (MIT OR Apache-2.0): the HTTP client of `chorus-providers` (no redirects, timeouts, rustls).
 - [zip](https://github.com/zip-rs/zip2) (MIT): reading ListenBrainz export archives; [httpdate](https://github.com/pyfisch/httpdate) (MIT OR Apache-2.0): `Retry-After` dates; [chrono](https://github.com/chronotope/chrono) (MIT OR Apache-2.0): Spotify's RFC 3339 times; [md-5](https://github.com/RustCrypto/hashes) (MIT OR Apache-2.0): Last.fm signatures.
 - LB Radio prompt grammar (troi is GPL-2.0-only, so its code is **not** used).
+- **client-core (M3):** [sqlx](https://github.com/launchbadge/sqlx) (MIT OR Apache-2.0) also for the client mirror; [uuid](https://github.com/uuid-rs/uuid) (MIT OR Apache-2.0) `v4` for client-minted play ids; [futures-util](https://github.com/rust-lang/futures-rs) (MIT OR Apache-2.0) for bounded concurrent refetches. Planned behind the `cpal` feature (research/07 §5): symphonia (MPL-2.0), symphonia-adapter-libopus (MIT OR Apache-2.0) with libopus via opusic-sys (BSD-3-Clause), cpal (Apache-2.0), rtrb and rubato (MIT OR Apache-2.0); souvlaki (MIT) and ratatui (MIT) for the TUI.
+
 
 _Updated in [session-001](memory/sessions/session-001-2026-12-08.md) — 2026-12-08._
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M6↔M7)._
@@ -81,3 +85,4 @@ _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (chacha20poly1305; Navidrome and multi-scrobbler sink credentials)._
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (likes and deletes)._
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (matching prior art, strsim)._
+_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (M3 client-core crates and designs)._

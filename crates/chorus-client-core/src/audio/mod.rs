@@ -1,0 +1,85 @@
+//! The audio backend seam (docs/design/CLIENT-CORE.md §AudioBackend).
+//!
+//! A backend plays **one track now and, for gapless playback, one next** — never a playlist. The
+//! player actor owns the queue; the backend owns only samples and a clock. Every instruction
+//! carries a [`LoadId`], and every [`BackendEvent`] carries it back, so the actor can ignore
+//! events about loads it has already replaced (the race tuna fought by following mpv's
+//! `playlist_pos`).
+//!
+//! Implementations: [`fake::FakeBackend`] (tests, headless). The symphonia → ring buffer → cpal
+//! backend is designed in CLIENT-CORE.md and comes behind the `cpal` feature.
+
+use std::fmt::Debug;
+use std::path::PathBuf;
+
+use chorus_domain::time::Position;
+
+pub mod fake;
+
+/// One instruction to load or preload something; events about it carry the same id.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct LoadId(pub u64);
+
+/// Where the audio comes from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Source {
+    /// A (signed) stream URL.
+    Url(String),
+    /// A file of the offline cache.
+    File(PathBuf),
+}
+
+/// Output volume, 0–100 %.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Volume(u8);
+
+impl Volume {
+    pub const MAX: Self = Self(100);
+
+    /// Values above 100 are clamped.
+    pub fn new(percent: u8) -> Self {
+        Self(percent.min(100))
+    }
+
+    pub const fn percent(self) -> u8 {
+        self.0
+    }
+}
+
+impl Default for Volume {
+    fn default() -> Self {
+        Self::MAX
+    }
+}
+
+/// What a backend reports, asynchronously.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BackendEvent {
+    /// The load began making sound.
+    Started { load: LoadId },
+    /// The current load ended at `ended_at` and the preloaded `load` took over without a gap.
+    Advanced { from: LoadId, ended_at: Position, load: LoadId },
+    /// The load played to its end (nothing was preloaded).
+    Ended { load: LoadId, at: Position },
+    /// The load (or the preload) can't be played (any more); `at` is where it stopped, because
+    /// after a failure the backend may no longer know (found by the player's tests).
+    Failed { load: LoadId, at: Position, error: String },
+}
+
+/// See the module docs. Every method returns at once; real work happens on the backend's own
+/// threads, and results come back as [`BackendEvent`]s.
+pub trait AudioBackend: Send + Debug {
+    /// Replace whatever plays with `source` from `start`, playing or paused. Drops any preload.
+    fn load(&mut self, load: LoadId, source: Source, start: Position, play: bool);
+    /// Decode `source` ahead, to follow the current load without a gap. Replaces an earlier preload.
+    fn preload(&mut self, load: LoadId, source: Source);
+    fn cancel_preload(&mut self);
+    fn play(&mut self);
+    fn pause(&mut self);
+    fn seek(&mut self, to: Position);
+    /// Silence and forget the current load and the preload.
+    fn stop(&mut self);
+    fn set_volume(&mut self, volume: Volume);
+    /// The position in the current load.
+    fn position(&self) -> Position;
+}

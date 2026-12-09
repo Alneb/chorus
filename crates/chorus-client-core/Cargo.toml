@@ -12,13 +12,27 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["time"] }
+tokio = { workspace = true, features = ["time", "sync", "rt", "macros"] }
 dirs = "6"
 openidconnect.workspace = true
+# The local mirror. The same sqlx (and so the same bundled SQLite) as the server: two SQLite
+# bindings in one workspace collide on `links = "sqlite3"`. Runtime-checked queries only: the
+# offline `.sqlx/` data describes the server's schema, not this one (CLIENT-CORE.md §Mirror).
+sqlx.workspace = true
+# Play ids are UUID v4, minted by the client (SCROBBLES.md: an offline client names its plays).
+uuid = { workspace = true, features = ["v4"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+tracing.workspace = true
 
 [dev-dependencies]
-tokio = { workspace = true, features = ["test-util"] }
+tokio = { workspace = true, features = ["test-util", "rt-multi-thread"] }
 tempfile = "3"
+# A real chorusd in process for the integration tests (never a dependency of the client itself).
+chorus-api.workspace = true
+chorus-auth = { workspace = true, features = ["test-util"] }
+chorus-services.workspace = true
+chorus-store = { workspace = true, features = ["test-util"] }
+axum.workspace = true
 
 [lints]
 workspace = true

@@ -1,0 +1,157 @@
+//! Play events end to end against a real chorusd: the outbox (offline, revoked, a refused play
+//! set aside), and the player actor producing events that the server counts as one listen.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod support;
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use chorus_client_core::api::{Admission, Api};
+use chorus_client_core::audio::Source;
+use chorus_client_core::audio::fake::fake;
+use chorus_client_core::clock::{Clock, ManualClock, SystemClock};
+use chorus_client_core::outbox::{Flushed, Outbox, PlayEventRecord};
+use chorus_client_core::player::{self, Command, PlayerParts, ServerSource, Transport};
+use chorus_domain::id::{Id, TrackId};
+use chorus_domain::listen::{EndReason, EventSeq, PlayEventKind, PlayId};
+use chorus_domain::queue::QueueOp;
+use chorus_domain::time::{Position, UnixMs};
+
+fn event(play: PlayId, track: TrackId, seq: u32, at: UnixMs, kind: PlayEventKind) -> PlayEventRecord {
+    PlayEventRecord { play, track, seq: EventSeq(seq), at, kind }
+}
+
+/// A whole play of a 200 s track, started an hour ago.
+fn full_play(track: TrackId) -> (PlayId, [PlayEventRecord; 2]) {
+    let play = PlayId::from_uuid(uuid_v4()).unwrap();
+    let t = UnixMs(SystemClock::new().wall().0 - 3_600_000);
+    let ended = PlayEventKind::Ended { at: Position(200_000), reason: EndReason::Completed };
+    (
+        play,
+        [
+            event(play, track, 0, t, PlayEventKind::Started { at: Position(0) }),
+            event(play, track, 1, UnixMs(t.0 + 200_000), ended),
+        ],
+    )
+}
+
+fn uuid_v4() -> uuid::Uuid {
+    uuid::Uuid::new_v4()
+}
+
+fn listens(v: &serde_json::Value) -> usize {
+    v.as_array().map_or(0, Vec::len)
+}
+
+#[tokio::test]
+async fn the_outbox_survives_outages_and_sets_refused_plays_aside() {
+    let server = support::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let outbox = Outbox::new(server.mirror(dir.path()).await);
+    let track = server.tracks[0].0;
+
+    // Offline: the events wait.
+    let (_, events) = full_play(track);
+    for e in &events {
+        outbox.push(e).await.unwrap();
+        outbox.push(e).await.unwrap(); // a duplicate push is one row
+    }
+    assert_eq!(outbox.pending().await.unwrap(), 2);
+    let dead = Api::new("http://127.0.0.1:1", server.key.clone()).unwrap();
+    match outbox.flush(&dead).await.unwrap() {
+        Flushed::Stopped { sent: 0, failure, .. } => assert_eq!(failure.admission(), Admission::Retry),
+        other => panic!("{other:?}"),
+    }
+    // A revoked (here: unknown) key: held, not dropped.
+    let revoked = Api::new(&server.url, "chk_0000".into()).unwrap();
+    match outbox.flush(&revoked).await.unwrap() {
+        Flushed::Stopped { sent: 0, failure, .. } => assert_eq!(failure.admission(), Admission::HoldForCredentials),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(outbox.pending().await.unwrap(), 2);
+
+    // Back online, together with a play the server refuses (an unknown track): the good play is
+    // delivered and counted, the bad one is set aside with the server's reason.
+    let (bad, bad_events) = full_play(Id::from_raw(999));
+    for e in &bad_events {
+        outbox.push(e).await.unwrap();
+    }
+    match outbox.flush(&server.api()).await.unwrap() {
+        Flushed::Done { sent: 2, refused: 2 } => {}
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(outbox.pending().await.unwrap(), 0);
+    let refused = outbox.refused().await.unwrap();
+    assert_eq!(refused.len(), 1);
+    assert_eq!(refused[0].0, bad.uuid().to_string());
+    assert!(refused[0].1.contains("400"), "{refused:?}");
+    let got = server.call("GET", "/api/listens", None).await;
+    assert_eq!(listens(&got), 1, "{got}");
+    assert_eq!(got[0]["title"], "Archangel");
+
+    // Sending again is harmless (the server keys events by play and seq).
+    for e in &events {
+        outbox.push(e).await.unwrap();
+    }
+    outbox.flush(&server.api()).await.unwrap();
+    assert_eq!(listens(&server.call("GET", "/api/listens", None).await), 1);
+}
+
+#[tokio::test]
+async fn the_player_plays_from_signed_urls_and_its_events_become_one_listen() {
+    let server = support::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let outbox = Outbox::new(server.mirror(dir.path()).await);
+    // Wall time an hour ago, so the played minutes fit before "now" (the server refuses the future).
+    let clock = ManualClock::new(UnixMs(SystemClock::new().wall().0 - 3_600_000));
+    let (backend, ctl, backend_events) = fake(Arc::new(clock.clone()));
+    let (player, mut snaps, _task) = player::spawn(PlayerParts {
+        backend: Box::new(backend),
+        backend_events,
+        source: Arc::new(ServerSource::new(server.api())),
+        sink: Arc::new(outbox.clone()),
+        clock: Arc::new(clock.clone()),
+    });
+    let (t1, t2) = (server.tracks[0].0, server.tracks[1].0);
+    player.send(Command::Edit(QueueOp::Replace { tracks: vec![t1, t2], start: 0 })).await.unwrap();
+    let wait = |want: TrackId| {
+        let mut s = snaps.clone();
+        async move {
+            tokio::time::timeout(
+                Duration::from_secs(5),
+                s.wait_for(|s| s.transport == Transport::Playing && s.queue.current_track() == Some(want)),
+            )
+            .await
+            .expect("timed out")
+            .map(|_| ())
+            .unwrap();
+        }
+    };
+    wait(t1).await;
+    // The backend got an absolute, signed stream URL from the real server.
+    let (_, source, playing) = ctl.loaded().unwrap();
+    let Source::Url(url) = source else { panic!("{source:?}") };
+    assert!(url.starts_with(&format!("{}/stream/{}?", server.url, t1.raw())) && url.contains("sig="), "{url}");
+    assert!(playing);
+    for _ in 0..400 {
+        if ctl.preloaded().is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    // Track 1 plays to its end (200 s) and track 2 follows gaplessly; 10 s later, stop.
+    clock.advance(Duration::from_secs(200));
+    ctl.finish();
+    wait(t2).await;
+    clock.advance(Duration::from_secs(10));
+    player.shutdown().await;
+    assert_eq!(snaps.borrow_and_update().transport, Transport::Stopped);
+
+    assert_eq!(outbox.pending().await.unwrap(), 4, "started+ended for each track");
+    assert!(matches!(outbox.flush(&server.api()).await.unwrap(), Flushed::Done { sent: 4, refused: 0 }));
+    // The server judged them: track 1 (200 of 200 s) is a listen; 10 s of track 2 is not.
+    let got = server.call("GET", "/api/listens", None).await;
+    assert_eq!(listens(&got), 1, "{got}");
+    assert_eq!((got[0]["title"].as_str(), got[0]["origin"].as_str()), (Some("Archangel"), Some("played")));
+}

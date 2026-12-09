@@ -1,0 +1,91 @@
+//! A real chorusd in process for client-core's tests: the real `chorus_api::router` over a real
+//! store, served on a loopback port, with one user, one first-party device key and a small
+//! library (two tracks of one album). Never the network, never real credentials.
+#![allow(dead_code, clippy::unwrap_used, clippy::expect_used)]
+
+use std::net::SocketAddr;
+use std::sync::Arc;
+
+use chorus_api::ApiState;
+use chorus_api::mode::Deployment;
+use chorus_auth::ServerKey;
+use chorus_domain::audio::Codec;
+use chorus_domain::device::DeviceKind;
+use chorus_domain::id::{RecordingId, TrackId, UserId};
+use chorus_domain::path::LibRoot;
+use chorus_services::transcode::Transcoder;
+use chorus_store::Store;
+use chorus_store::testutil::{add_file, file};
+
+#[derive(Debug)]
+pub struct Server {
+    pub url: String,
+    pub key: String,
+    pub store: Store,
+    pub user: UserId,
+    /// (track, recording) of the two tracks, in album order.
+    pub tracks: Vec<(TrackId, RecordingId)>,
+    pub dir: tempfile::TempDir,
+}
+
+pub async fn start() -> Server {
+    let (store, dir) = chorus_store::testutil::store().await;
+    let mut tracks = Vec::new();
+    for (n, title) in [(1, "Archangel"), (2, "Near Dark")] {
+        let (rec, track) =
+            add_file(&store, &file(&format!("Sync/Burial/Untrue/0{n}.opus"), title, n, Codec::Opus)).await;
+        tracks.push((track, rec));
+    }
+    let mut tx = store.write().await.unwrap();
+    let user = tx.create_user("owner", true).await.unwrap();
+    tx.commit().await.unwrap();
+    let device = chorus_auth::register_device(&store, user, "laptop TUI", DeviceKind::ChorusApp).await.unwrap();
+    std::fs::create_dir_all(dir.path().join("lib")).unwrap();
+    let state = ApiState {
+        search: chorus_services::search::Search::empty(store.clone()),
+        scrobbles: chorus_services::scrobble::Scrobbles::new(store.clone()),
+        store: store.clone(),
+        root: LibRoot::new(dir.path().join("lib")).unwrap(),
+        transcoder: Transcoder::new("ffmpeg", dir.path().join("cache"), 1 << 20).unwrap(),
+        key: ServerKey::load_or_create(&dir.path().join("server.key")).unwrap(),
+        deployment: Deployment::local(),
+        connect: chorus_services::connect::Hub::new(),
+        secure_cookies: false,
+        public_origin: "http://127.0.0.1".into(),
+        logouts: tokio::sync::watch::Sender::new(0),
+        device_login: chorus_api::pairing::DeviceLogin::new(None, None),
+        forwarded_for: chorus_api::client_addr::ForwardedFor::none(),
+    };
+    let app = chorus_api::router(Arc::new(state));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await.unwrap();
+    });
+    Server { url, key: device.api_key.expose().clone(), store, user, tracks, dir }
+}
+
+impl Server {
+    pub fn api(&self) -> chorus_client_core::api::Api {
+        chorus_client_core::api::Api::new(&self.url, self.key.clone()).unwrap()
+    }
+
+    /// A raw authenticated request, for setting things up the way another client would.
+    pub async fn call(&self, method: &str, path: &str, body: Option<serde_json::Value>) -> serde_json::Value {
+        let client = reqwest::Client::new();
+        let mut req = client.request(method.parse().unwrap(), format!("{}{path}", self.url)).bearer_auth(&self.key);
+        if let Some(b) = body {
+            req = req.json(&b);
+        }
+        let resp = req.send().await.unwrap();
+        let status = resp.status();
+        let text = resp.text().await.unwrap();
+        assert!(status.is_success(), "{method} {path}: {status} {text}");
+        serde_json::from_str(&text).unwrap_or(serde_json::Value::Null)
+    }
+
+    /// A temp mirror for this server.
+    pub async fn mirror(&self, dir: &std::path::Path) -> chorus_client_core::mirror::Mirror {
+        chorus_client_core::mirror::Mirror::open(&dir.join("mirror.db"), &self.url, "owner").await.unwrap()
+    }
+}
