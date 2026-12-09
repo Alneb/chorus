@@ -105,7 +105,106 @@
   - whether the library's "A; B" strings are one field or several.
 
 ## A. Data models
-_(pending: agent A)_
+### A1. MusicBrainz ([CreateTables.sql](https://raw.githubusercontent.com/metabrainz/musicbrainz-server/master/admin/sql/CreateTables.sql); GPL-2.0+: design only)
+- **Core tables:**
+  - `work`;
+  - `recording(gid, name, artist_credit, length, comment, video)`;
+  - `release_group(…, type, comment)` + secondary types;
+  - `release(…, status, barcode)`;
+  - `medium(release, position, format)`;
+  - `track(recording, medium, position, number TEXT, name, artist_credit, length)`: **the track carries its own printed title and credit**.
+- **Credits are shared rows:** `artist_credit` + `artist_credit_name(position, artist, name, join_phrase)`, referenced by recordings, tracks, releases and release groups alike.
+- **Aliases:** `name, sort_name, locale, type` (artist name / legal name / search hint), `primary_for_locale`, begin/end dates.
+- **Relationships:** a generic `l_<a>_<b>` → `link` (dates) → `link_type` (+ attributes, credited-as).
+  - **Artist-artist types:** member of band (original, additional, eponymous, instruments, vocals), subgroup, artist rename, founder, supporting musician, tribute, collaboration, is person, named after.
+  - **Recording-recording types:** edit, instrumental, a cappella, karaoke, remix, DJ-mix, samples, mash-up, music video. "Remaster" is **deprecated**.
+  - A live take or a re-recording is a recording → *work* "performance" link (with a `live` attribute when it applies).
+- **Remasters** ([Style/Recording](https://musicbrainz.org/doc/Style/Recording)): "separate recordings should not be created for remastered tracks". A mix, an edit or a different performance is a new recording. This matches the owner's rule.
+- **Release groups** ([Style/Release_Group](https://musicbrainz.org/doc/Style/Release_Group)):
+  - remasters, reissues and deluxe editions (with bonus discs) and other formats or countries stay in one group;
+  - box sets, 2-in-1s, remix-only releases and series volumes get their own group.
+- **ISRC** is its own table (`isrc(recording, isrc)`): one recording, many ISRCs.
+- **Merges:** `<entity>_gid_redirect(gid, new_id)`; merged MBIDs keep resolving.
+- **Checked live:**
+  - **A Silver Mt. Zion** has 13 aliases, all **undated and without locale**. Its only relations are member-of links from persons (Menuck, Amar, Trudeau…), and there is **no direct GY!BE link**: the family exists only through shared members.
+  - **Robe** is the *person* (legal name Roberto Iniesta Ojea), member of Extremoduro (1987–2019) and of Extrechinato y Tú.
+- **Take:**
+  - works + recordings + the edit relation;
+  - the release-group rules;
+  - shared ordered credits;
+  - alias kind/locale/dates as nullable columns;
+  - typed relations with periods and attributes;
+  - MBID redirects.
+- **Avoid:**
+  - the generic `l_*`/`link_type` machinery (built for a community editor over ~10 entity pairs; we need two, and Rust enums + CHECKs are safer);
+  - voting edits (one owner: a merge journal is enough).
+
+### A2. Discogs master/release
+- A Master "gathers matching releases" with a **key release** supplying its title and image. Remix versions of a single share a master. (Guidelines §16 returned 403, so this comes from search excerpts.)
+- **Take:** a `default_release` on release_group; Discogs master/release ids as external ids.
+- **Avoid:** its looser grouping, which conflicts with MusicBrainz.
+
+### A3. AcoustID and Chromaprint
+- **Fingerprint:** u32 sub-fingerprints, ~8 per second at 11,025 Hz; compared by bit-error rate after alignment.
+- **AcoustID id:** a server-side cluster, many-to-many with MusicBrainz recordings: **never an identity**.
+- **Lookup API** ([docs](https://acoustid.org/webservice)): an app key; ~3 req/s (429 / error 14 when over); free for non-commercial and open-source use. **From 2027-01-01 lookups also need a `user` key** (error 21), so config must hold one.
+- **Chromaprint** 1.6.2: MIT source, LGPL-2.1 as a whole (bundled FFmpeg); `fpcalc` reads the first 120 s.
+- **rusty-chromaprint** 0.3.0:
+  - MIT per Cargo.toml (an issue asks for the LICENSE file);
+  - last commit 2026-03; ~390k downloads;
+  - `preset_test2` is the fpcalc algorithm;
+  - nothing tests test2 against real fpcalc, and its resampler differs, so bit-identity is unverified (fuzzy matching tolerates it);
+  - exports `match_fingerprints` (aligned matching *segments*: finds edits).
+- `chromaprint-next` 0.1.0 claims bit-identity but is new.
+- **Measured here** (ffmpeg's chromaprint muxer, first 120 s, Opus files from `~/Music`):
+  - raw **3,792 B per track** (948 u32), ~11 MB for the ~3k recordings;
+  - bit-error rate vs the source: Opus 48 kb/s re-encode **0.014**, MP3 96 kb/s **0.008**, a different track **0.478**;
+  - remaster vs original not yet measured.
+- **Take:** rusty-chromaprint (test2) behind a `Fingerprinter` adapter; raw fingerprints stored locally and matched locally first; online AcoustID only for MBID discovery.
+- **Avoid:** AcoustID ids as identity; whole-file-only matching (edits need segments).
+
+### A4. ISRC
+- Identifies a *sound recording as released* ([MB](https://musicbrainz.org/doc/ISRC): remasters and edits get their own; [IFPI](https://isrc.ifpi.org/faqs): a technical remaster *may* keep it). Practice varies.
+- **Measured on an earlier scan DB** (2,731 recordings, 2,102 with an ISRC):
+  - **12 ISRCs were split into two recordings by `tag_key`, all truly the same audio:** single vs album (King Gizzard), 2007 vs 2016 reissue (La Casa Azul), a CD rip vs Spotify "… - Live" (King Crimson), "Funeralopolis - 2004 Remaster" vs plain, Tubular Bells CD vs Spotify.
+  - **35 same-artist + same-title pairs had different ISRCs:** 6 within 2 s, including Kate Bush "Cloudbusting" vs "- 2018 Remaster" (GBCNR8500022 / GBAYE1800888); the rest are real versions or different mixes.
+- **ISRC is a one-way key:** the same ISRC means the same recording; a different ISRC proves nothing, which is exactly the remaster case the owner wants merged.
+- One recording legitimately has many ISRCs (per edition, territory, clean/explicit).
+- Spotify-style suffixes (" - Live", " - 2018 Remaster") carry the version: parse them into a version marker, not the title.
+
+### A5. Implications from part A
+1. `recording_isrc` (many per recording) replaces `recording.isrc`; a general `external_id(entity, namespace, value, source)` holds MBIDs, ISRCs, AcoustID, Discogs, Spotify, Deezer, YTM, Bandcamp…
+2. MBID redirects; the same mechanism maps our own merged ids.
+3. `work` + `recording.work`; `recording_relation(kind ∈ edit_of, remix_of, instrumental_of, a_cappella_of, karaoke_of, …)` with source and confidence. **Remaster is not a kind: it is the same recording.**
+4. A `recording.version` enum (studio, live, edit, remix, demo, re-recording, acoustic, instrumental): "shown grouped, counted separately".
+5. `track.title` + the track credit as printed.
+6. **Shared `artist_credit` + parts** instead of per-entity credit tables.
+7. Alias `kind`, `locale`, optional begin/end.
+8. `artist_relation(kind ∈ member_of, subgroup_of, renamed_to, founder_of, supporting_musician_of, tribute_to, collaboration, is_person, spin_off[user])`, with periods, attributes and source.
+   - **Families are computed** from shared members.
+   - `SoloProjectOf` is dropped: MusicBrainz models a solo name as the person (Robe).
+9. `release_group`: primary/secondary types, `default_release`.
+10. Fingerprints stored per *copy* (~3.8 KB).
+11. `merge_event` with typed evidence, actor and undo.
+12. **Trust order for "same recording":**
+    1. user assertion;
+    2. MBID (after redirects);
+    3. ISRC (positive only);
+    4. fingerprint bit-error rate below ~0.05 with duration within 2 s (tune on real data);
+    5. release + disc/number + duration;
+    6. normalised title (version suffix stripped) + artist + duration → review queue.
+
+    A different ISRC or MBID never blocks a merge on its own; a different `version` does.
+- **Corrections to IDENTITY.md:**
+  - §2 lists "a remaster" among different recordings (contradicts MusicBrainz and the owner);
+  - §2 treats ISRC like an MBID (it is positive-only);
+  - §5 says MusicBrainz has alias periods (not for ASMZ) and a GY!BE link (only via members);
+  - missing: redirects, printed track titles, shared credits, the default edition, the AcoustID user key, segment matching.
+- **Not verified:**
+  - rusty-chromaprint vs fpcalc bit-identity;
+  - AcoustID's merge semantics and data licence;
+  - the Discogs guideline text first-hand;
+  - what Extremoduro's "versión 2004" tracks are.
 
 ## B. Applications and playlist formats
 
@@ -231,4 +330,4 @@ _(pending: agent A)_
   - an ISRC URN namespace;
   - whether the `m3u` crate keeps unknown directives.
 
-_Updated in [session-005](../memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (new; parts C and B)._
+_Updated in [session-005](../memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (new; parts A, B and C)._
