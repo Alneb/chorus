@@ -64,7 +64,7 @@ CREATE TABLE artist_alias (
     -- `sort_key(text, Artist)`: the key without accents. From the romanised alias when one exists.
     sort_key    TEXT    NOT NULL,
     kind        TEXT    NOT NULL DEFAULT 'name' CHECK (kind IN ('name','legal','search_hint','credited_as','romanised')),
-    source      TEXT    NOT NULL CHECK (source IN ('user','musicbrainz','file_tag','provider','scrobble')),
+    source      TEXT    NOT NULL CHECK (source IN ('user','musicbrainz','file_tag','provider','scrobble','inferred')),
     is_primary  INTEGER NOT NULL CHECK (is_primary IN (0, 1)),
     PRIMARY KEY (artist_id, text)
 ) STRICT, WITHOUT ROWID;
@@ -150,7 +150,7 @@ CREATE INDEX release_by_group ON release(release_group_id);
 CREATE TABLE release_alias (
     release_id  INTEGER NOT NULL REFERENCES release(id) ON DELETE CASCADE,
     text        TEXT    NOT NULL CHECK (length(trim(text)) > 0),
-    source      TEXT    NOT NULL CHECK (source IN ('user','musicbrainz','file_tag','provider','scrobble')),
+    source      TEXT    NOT NULL CHECK (source IN ('user','musicbrainz','file_tag','provider','scrobble','inferred')),
     is_primary  INTEGER NOT NULL CHECK (is_primary IN (0, 1)),
     PRIMARY KEY (release_id, text)
 ) STRICT, WITHOUT ROWID;
@@ -206,7 +206,7 @@ CREATE INDEX recording_key_by_recording ON recording_key(recording_id);
 CREATE TABLE recording_alias (
     recording_id  INTEGER NOT NULL REFERENCES recording(id) ON DELETE CASCADE,
     text          TEXT    NOT NULL CHECK (length(trim(text)) > 0),
-    source        TEXT    NOT NULL CHECK (source IN ('user','musicbrainz','file_tag','provider','scrobble')),
+    source        TEXT    NOT NULL CHECK (source IN ('user','musicbrainz','file_tag','provider','scrobble','inferred')),
     is_primary    INTEGER NOT NULL CHECK (is_primary IN (0, 1)),
     PRIMARY KEY (recording_id, text)
 ) STRICT, WITHOUT ROWID;
@@ -865,7 +865,7 @@ CREATE TABLE work_alias (
     sort_key    TEXT    NOT NULL,
     kind        TEXT    NOT NULL DEFAULT 'name' CHECK (kind IN ('name','legal','search_hint','credited_as','romanised')),
     locale      TEXT,
-    source      TEXT    NOT NULL CHECK (source IN ('user','musicbrainz','file_tag','provider','scrobble')),
+    source      TEXT    NOT NULL CHECK (source IN ('user','musicbrainz','file_tag','provider','scrobble','inferred')),
     is_primary  INTEGER NOT NULL CHECK (is_primary IN (0, 1)),
     PRIMARY KEY (work_id, text)
 ) STRICT, WITHOUT ROWID;

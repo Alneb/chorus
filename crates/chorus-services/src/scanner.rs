@@ -29,7 +29,7 @@ use chorus_domain::path::{LibPath, LibRoot};
 use chorus_domain::release::{self, PartialDate};
 use chorus_domain::split;
 use chorus_domain::time::{DurationMs, UnixMs};
-use chorus_store::{EditionFacts, FileFingerprint, NewLocalFile, ScanCounts, Store, StoreError, TagArtist, TagFacts};
+use chorus_store::{AlbumFrom, EditionFacts, FileFingerprint, NewLocalFile, ScanCounts, Store, StoreError, TagArtist, TagFacts};
 use lofty::config::{ParseOptions, ParsingMode};
 use lofty::file::{AudioFile, FileType, TaggedFile, TaggedFileExt};
 use lofty::probe::Probe;
@@ -157,6 +157,7 @@ impl Scanner {
         info!(
             stage = "identify",
             recordings_merged = found.recordings_merged,
+            releases_merged = found.releases_merged,
             groups_merged = found.groups_merged,
             reviews_opened = found.reviews_opened,
             buckets_skipped = found.buckets_skipped,
@@ -360,7 +361,7 @@ fn leading_number(s: &str) -> Option<u32> {
 
 /// What the tags say about the release and medium. The date is the release date, falling back
 /// to the year and recording date fields (most taggers write only one of them).
-fn edition_of(tag: Option<&Tag>) -> EditionFacts {
+fn edition_of(tag: Option<&Tag>, album_from: AlbumFrom) -> EditionFacts {
     let date = [ItemKey::ReleaseDate, ItemKey::Year, ItemKey::RecordingDate]
         .into_iter()
         .find_map(|k| text(tag, k).as_deref().and_then(PartialDate::parse));
@@ -376,6 +377,7 @@ fn edition_of(tag: Option<&Tag>) -> EditionFacts {
         barcode: text(tag, ItemKey::Barcode),
         media: text(tag, ItemKey::OriginalMediaType).as_deref().and_then(release::parse_medium_format),
         disc_title: text(tag, ItemKey::SetSubtitle),
+        album_from,
     }
 }
 
@@ -436,7 +438,9 @@ pub(crate) fn facts_from_tag(tag: Option<&Tag>, rel: &LibPath) -> TagFacts {
     let folder = path.parent().and_then(Path::file_name).map(|s| s.to_string_lossy().into_owned());
 
     let title = text(tag, ItemKey::TrackTitle).unwrap_or(stem);
-    let album = text(tag, ItemKey::AlbumTitle).or(folder).unwrap_or_else(|| title.clone());
+    let tagged_album = text(tag, ItemKey::AlbumTitle);
+    let album_from = if tagged_album.is_some() { AlbumFrom::Tags } else { AlbumFrom::Path };
+    let album = tagged_album.or(folder).unwrap_or_else(|| title.clone());
 
     let artist_mbids: Vec<_> = tag
         .map(|t| t.get_strings(ItemKey::MusicBrainzArtistId).filter_map(|s| Mbid::parse(s.trim()).ok()).collect())
@@ -452,7 +456,7 @@ pub(crate) fn facts_from_tag(tag: Option<&Tag>, rel: &LibPath) -> TagFacts {
         album_artists,
         disc: text(tag, ItemKey::DiscNumber).as_deref().and_then(leading_number),
         track: text(tag, ItemKey::TrackNumber).as_deref().and_then(leading_number),
-        edition: edition_of(tag),
+        edition: edition_of(tag, album_from),
         recording_mbid: text(tag, ItemKey::MusicBrainzRecordingId).and_then(|s| Mbid::parse(&s).ok()),
         release_mbid: text(tag, ItemKey::MusicBrainzReleaseId).and_then(|s| Mbid::parse(&s).ok()),
         isrcs: texts(tag, ItemKey::Isrc)

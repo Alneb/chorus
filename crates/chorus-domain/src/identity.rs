@@ -60,6 +60,10 @@ pub enum Evidence {
     },
     /// An edition word ("Deluxe", "Remastered") on one of the titles.
     EditionWord,
+    /// A file with no album tag sits in a folder whose tagged files are all on this one album.
+    SameFolder {
+        folder: String,
+    },
     User,
 }
 

@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT DISTINCT r.id AS \"id!: i64\", r.uuid AS \"uuid!: String\"\n                   FROM file f JOIN copy c ON c.file_id = f.id JOIN track t ON t.id = c.track_id\n                   JOIN release r ON r.id = t.release_id\n                   JOIN release_alias a ON a.release_id = r.id AND a.is_primary = 1\n                   WHERE f.path > ?1 AND f.path < ?2 AND instr(substr(f.path, length(?1) + 1), '/') = 0\n                     AND r.id <> ?3 AND a.source <> 'inferred'",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "uuid!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "uuid"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "f83cbcc7de48ed459a4ec039295ace9691567083fc4dc528d0c69fb22d2aa652"
+}

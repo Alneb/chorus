@@ -80,6 +80,24 @@ pub(crate) const GROUP_REFS: &[Ref] = &[
     r("star", "release_group_id"),
 ];
 
+/// Everything that points at a release (a tagless file's guessed album joining its folder's).
+pub(crate) const RELEASE_REFS: &[Ref] = &[
+    r("copy_preference", "release_id"),
+    r("credit_role", "release_id"),
+    r("external_id", "release_id"),
+    r("medium", "release_id"),
+    Ref { table: "release_alias", column: "release_id", how: Move::Alias },
+    r("release_group", "default_release_id"),
+    r("release_image", "release_id"),
+    r("release_label", "release_id"),
+    r("release_video", "release_id"),
+    r("track", "release_id"),
+];
+
+/// Columns a merge moves that don't point at the merged entity: a release merge moves tracks
+/// onto the survivor's disc, and a release into the survivor's group.
+const OTHER_MOVES: &[Ref] = &[r("track", "medium_id"), r("release", "release_group_id")];
+
 /// Everything that points at a track (two tracks of one release merge with their recordings).
 pub(crate) const TRACK_REFS: &[Ref] = &[r("copy", "track_id"), r("credit_role", "track_id")];
 
@@ -88,6 +106,7 @@ chorus_domain::wire_enum! {
     pub enum MergeKind {
         Recording = "recording",
         ReleaseGroup = "release_group",
+        Release = "release",
         Track = "track",
     }
 }
@@ -97,6 +116,7 @@ impl MergeKind {
         match self {
             Self::Recording => "recording",
             Self::ReleaseGroup => "release_group",
+            Self::Release => "release",
             Self::Track => "track",
         }
     }
@@ -105,6 +125,7 @@ impl MergeKind {
         match self {
             Self::Recording => RECORDING_REFS,
             Self::ReleaseGroup => GROUP_REFS,
+            Self::Release => RELEASE_REFS,
             Self::Track => TRACK_REFS,
         }
     }
@@ -210,8 +231,11 @@ fn hex_decode(s: &str) -> Option<Vec<u8>> {
 }
 
 /// The table names a merge may touch, so names read back from an undo log are never trusted as SQL.
+/// Every list of columns a merge may write.
+const ALL_REFS: [&[Ref]; 5] = [RECORDING_REFS, GROUP_REFS, RELEASE_REFS, TRACK_REFS, OTHER_MOVES];
+
 fn known_table(name: &str) -> Option<&'static str> {
-    [RECORDING_REFS, GROUP_REFS, TRACK_REFS]
+    ALL_REFS
         .iter()
         .flat_map(|refs| refs.iter().map(|r| r.table))
         .chain(MergeKind::ALL.iter().map(|k| k.table()))
@@ -219,7 +243,7 @@ fn known_table(name: &str) -> Option<&'static str> {
 }
 
 fn known_column(table: &str, name: &str) -> Option<&'static str> {
-    [RECORDING_REFS, GROUP_REFS, TRACK_REFS]
+    ALL_REFS
         .iter()
         .flat_map(|refs| refs.iter())
         .find(|r| r.table == table && r.column == name)
@@ -282,6 +306,7 @@ impl WriteTx {
 
     /// Merge `from` into `into`; returns the event id. Both must exist and differ.
     pub async fn merge(&mut self, kind: MergeKind, from: i64, into: i64, why: &Decision) -> Result<i64> {
+        self.defer_foreign_keys().await?;
         // The event comes first: every redirect the merge writes points at it.
         let payload = serde_json::json!({"entity": kind.as_str(), "from": from, "into": into});
         let event = self.write_event(&crate::library::public_id(), "merge", &why.actor, &payload, why, None).await?;
@@ -290,6 +315,14 @@ impl WriteTx {
         let undo = serde_json::to_string(&steps).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
         sqlx::query!("UPDATE event SET undo = ? WHERE id = ?", undo, event).execute(self.conn()).await?;
         Ok(event)
+    }
+
+    /// Check foreign keys at commit, not per statement: a track moves to another release in two
+    /// steps (its disc, then its release), and the composite key holds only after both. Cleared
+    /// by SQLite at the end of the transaction.
+    async fn defer_foreign_keys(&mut self) -> Result<()> {
+        sqlx::query("PRAGMA defer_foreign_keys = ON").execute(self.conn()).await?;
+        Ok(())
     }
 
     async fn write_event(
@@ -343,6 +376,9 @@ impl WriteTx {
             if kind == MergeKind::Recording {
                 self.merge_colliding_tracks(from, into, event, steps).await?;
                 self.keep_tag_key(from, into, steps).await?;
+            }
+            if kind == MergeKind::Release {
+                self.prepare_release_merge(from, into, event, steps).await?;
             }
             let mut touched_releases = BTreeSet::new();
             if kind == MergeKind::Recording {
@@ -404,10 +440,78 @@ impl WriteTx {
                         self.record(Change::Release { id: Id::from_raw(rel), op: Op::Upsert });
                     }
                 }
+                MergeKind::Release => {
+                    self.record(Change::Release { id: Id::from_raw(from), op: Op::Delete });
+                    self.record(Change::Release { id: Id::from_raw(into), op: Op::Upsert });
+                }
                 MergeKind::Track => {}
             }
             Ok(())
         })
+    }
+
+    /// Before a release's references move: it joins the survivor's group (the whole group merges
+    /// when the release was its only edition, so stars and ratings follow), tracks of a recording
+    /// both releases hold merge, and tracks on a disc position the survivor also has move onto
+    /// the survivor's disc (the emptied disc is then deleted as a twin, kept in the undo log).
+    async fn prepare_release_merge(&mut self, from: i64, into: i64, event: i64, steps: &mut Vec<Step>) -> Result<()> {
+        let g = sqlx::query!(
+            r#"SELECT f.release_group_id AS "from_group!: i64", i.release_group_id AS "into_group!: i64",
+                      (SELECT COUNT(*) FROM release o WHERE o.release_group_id = f.release_group_id) AS "editions!: i64"
+               FROM release f, release i WHERE f.id = ? AND i.id = ?"#,
+            from,
+            into
+        )
+        .fetch_one(self.conn())
+        .await?;
+        if g.from_group != g.into_group {
+            if g.editions == 1 {
+                self.merge_rows(MergeKind::ReleaseGroup, g.from_group, g.into_group, event, steps).await?;
+            } else {
+                self.move_one(&OTHER_MOVES[1], from, g.from_group, g.into_group, steps).await?;
+            }
+        }
+        let pairs = sqlx::query!(
+            r#"SELECT f.id AS "from!: i64", i.id AS "into!: i64" FROM track f
+               JOIN track i ON i.recording_id = f.recording_id AND i.release_id = ?
+               WHERE f.release_id = ?"#,
+            into,
+            from
+        )
+        .fetch_all(self.conn())
+        .await?;
+        for p in pairs {
+            self.merge_rows(MergeKind::Track, p.from, p.into, event, steps).await?;
+        }
+        let discs = sqlx::query!(
+            r#"SELECT f.id AS "from!: i64", i.id AS "into!: i64" FROM medium f
+               JOIN medium i ON i.position = f.position AND i.release_id = ?
+               WHERE f.release_id = ?"#,
+            into,
+            from
+        )
+        .fetch_all(self.conn())
+        .await?;
+        for d in discs {
+            self.move_refs(&OTHER_MOVES[0], d.from, d.into, steps).await?;
+        }
+        Ok(())
+    }
+
+    /// Move one row's `rf.column` from `from` to `into` (the row found by its id).
+    async fn move_one(&mut self, rf: &Ref, id: i64, from: i64, into: i64, steps: &mut Vec<Step>) -> Result<()> {
+        let shape = self.shape(rf.table).await?;
+        let sql = format!(
+            "UPDATE \"{t}\" SET \"{c}\" = ? WHERE id = ? AND \"{c}\" = ? RETURNING {key}",
+            t = rf.table,
+            c = rf.column,
+            key = shape.key_json()
+        );
+        let keys = self.fetch_objects(&sql, &[Value::from(into), Value::from(id), Value::from(from)]).await?;
+        if !keys.is_empty() {
+            steps.push(Step::Moved { table: rf.table.into(), column: rf.column.into(), from, keys });
+        }
+        Ok(())
     }
 
     async fn release_ids_where(&mut self, column: &'static str, id: i64) -> Result<Vec<i64>> {
@@ -504,6 +608,7 @@ impl WriteTx {
     /// by a new `split` event, and the pair becomes a negative training label (§6), which also
     /// keeps the identify stage from merging it again. Returns the new event's id.
     pub async fn undo_event(&mut self, event: i64, actor: &Actor) -> Result<i64> {
+        self.defer_foreign_keys().await?;
         let row =
             sqlx::query!(r#"SELECT kind, payload, undo, undone_by, evidence, features FROM event WHERE id = ?"#, event)
                 .fetch_one(self.conn())
@@ -574,6 +679,11 @@ impl WriteTx {
             for id in [from, into] {
                 self.record(Change::Recording { id: Id::from_raw(id), op: Op::Upsert });
                 self.record(Change::Assets { recording: Id::from_raw(id) });
+            }
+        }
+        if payload["entity"] == "release" {
+            for id in [from, into] {
+                self.record(Change::Release { id: Id::from_raw(id), op: Op::Upsert });
             }
         }
     }
@@ -648,7 +758,7 @@ fn bind_value<'q>(q: Query<'q>, v: &Value, blob: bool) -> Query<'q> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use chorus_domain::audio::Codec;
     use chorus_domain::id::Isrc;
 
@@ -681,10 +791,21 @@ mod tests {
     }
 
     /// Every row of the tables a recording merge touches, as sorted JSON (journal tables aside).
-    async fn dump(store: &Store) -> Vec<String> {
+    pub(crate) async fn dump(store: &Store) -> Vec<String> {
         let mut tx = store.write().await.unwrap();
         let mut out = Vec::new();
-        for t in ["recording", "track", "copy", "recording_alias", "recording_key", "external_id"] {
+        for t in [
+            "recording",
+            "track",
+            "copy",
+            "recording_alias",
+            "recording_key",
+            "external_id",
+            "release",
+            "release_alias",
+            "release_group",
+            "medium",
+        ] {
             let shape = tx.shape(t).await.unwrap();
             let sql = format!("SELECT {} FROM \"{t}\"", shape.row_json());
             let mut rows: Vec<String> = tx

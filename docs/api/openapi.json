@@ -2649,10 +2649,10 @@
           },
           {
             "type": "object",
-            "description": "An album the user starred (Subsonic `star?albumId`).",
+            "description": "An album the user starred (Subsonic `star?albumId`). An album is a release group:\nstarring any edition stars the group.",
             "required": [
               "user",
-              "release",
+              "group",
               "op",
               "entity"
             ],
@@ -2663,11 +2663,11 @@
                   "album_star"
                 ]
               },
+              "group": {
+                "$ref": "#/components/schemas/ReleaseGroupId"
+              },
               "op": {
                 "$ref": "#/components/schemas/Op"
-              },
-              "release": {
-                "$ref": "#/components/schemas/ReleaseId"
               },
               "user": {
                 "$ref": "#/components/schemas/UserId"
@@ -2695,6 +2695,60 @@
               },
               "op": {
                 "$ref": "#/components/schemas/Op"
+              },
+              "user": {
+                "$ref": "#/components/schemas/UserId"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The user's 1–5 star rating of a song, album or artist (`delete` = no rating).",
+            "required": [
+              "user",
+              "target",
+              "op",
+              "entity"
+            ],
+            "properties": {
+              "entity": {
+                "type": "string",
+                "enum": [
+                  "rating"
+                ]
+              },
+              "op": {
+                "$ref": "#/components/schemas/Op"
+              },
+              "target": {
+                "$ref": "#/components/schemas/Target"
+              },
+              "user": {
+                "$ref": "#/components/schemas/UserId"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A song, album or artist the user keeps out of shuffle and radio. Carries no scope while\n`ExclusionScope` has one value; a second scope adds it here.",
+            "required": [
+              "user",
+              "target",
+              "op",
+              "entity"
+            ],
+            "properties": {
+              "entity": {
+                "type": "string",
+                "enum": [
+                  "exclusion"
+                ]
+              },
+              "op": {
+                "$ref": "#/components/schemas/Op"
+              },
+              "target": {
+                "$ref": "#/components/schemas/Target"
               },
               "user": {
                 "$ref": "#/components/schemas/UserId"
@@ -4669,6 +4723,11 @@
         "format": "int64",
         "description": "A Recording id (chorus's own; not interchangeable with other kinds)."
       },
+      "ReleaseGroupId": {
+        "type": "integer",
+        "format": "int64",
+        "description": "A ReleaseGroup id (chorus's own; not interchangeable with other kinds)."
+      },
       "ReleaseId": {
         "type": "integer",
         "format": "int64",
@@ -5024,6 +5083,65 @@
           }
         ],
         "description": "Sync's messages on the event socket."
+      },
+      "Target": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "kind"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/components/schemas/RecordingId"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "recording"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "kind"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/components/schemas/ReleaseGroupId"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "release_group"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "kind"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/components/schemas/ArtistId"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "artist"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What a user can rate or exclude."
       },
       "TextDto": {
         "type": "object",

@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT f.id AS \"from!: i64\", i.id AS \"into!: i64\" FROM medium f\n               JOIN medium i ON i.position = f.position AND i.release_id = ?\n               WHERE f.release_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "from!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "medium",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "into!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "medium",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "b3455d389d43d779bd3377c925099d55fd74c30c639f6b3daee2e01997bd2bb0"
+}

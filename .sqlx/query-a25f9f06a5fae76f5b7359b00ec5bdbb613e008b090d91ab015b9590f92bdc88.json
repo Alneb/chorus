@@ -1,0 +1,52 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT r.id AS \"id!: i64\", r.uuid AS \"uuid!: String\",\n                      min(rtrim(f.path, replace(f.path, '/', ''))) AS \"dir!: String\",\n                      COUNT(DISTINCT rtrim(f.path, replace(f.path, '/', ''))) AS \"dirs!: i64\"\n               FROM release r\n               JOIN release_alias a ON a.release_id = r.id AND a.is_primary = 1 AND a.source = 'inferred'\n               JOIN track t ON t.release_id = r.id JOIN copy c ON c.track_id = t.id JOIN file f ON f.id = c.file_id\n               GROUP BY r.id ORDER BY r.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "uuid!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "dir!: String",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "dirs!: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "a25f9f06a5fae76f5b7359b00ec5bdbb613e008b090d91ab015b9590f92bdc88"
+}

@@ -698,14 +698,26 @@ export interface components {
         } | {
             /** @enum {string} */
             entity: "album_star";
+            group: components["schemas"]["ReleaseGroupId"];
             op: components["schemas"]["Op"];
-            release: components["schemas"]["ReleaseId"];
             user: components["schemas"]["UserId"];
         } | {
             artist: components["schemas"]["ArtistId"];
             /** @enum {string} */
             entity: "artist_star";
             op: components["schemas"]["Op"];
+            user: components["schemas"]["UserId"];
+        } | {
+            /** @enum {string} */
+            entity: "rating";
+            op: components["schemas"]["Op"];
+            target: components["schemas"]["Target"];
+            user: components["schemas"]["UserId"];
+        } | {
+            /** @enum {string} */
+            entity: "exclusion";
+            op: components["schemas"]["Op"];
+            target: components["schemas"]["Target"];
             user: components["schemas"]["UserId"];
         } | {
             /** @enum {string} */
@@ -1294,6 +1306,11 @@ export interface components {
         RecordingId: Brand<number, "RecordingId">;
         /**
          * Format: int64
+         * @description A ReleaseGroup id (chorus's own; not interchangeable with other kinds).
+         */
+        ReleaseGroupId: Brand<number, "ReleaseGroupId">;
+        /**
+         * Format: int64
          * @description A Release id (chorus's own; not interchangeable with other kinds).
          */
         ReleaseId: Brand<number, "ReleaseId">;
@@ -1407,6 +1424,20 @@ export interface components {
             message: string;
             /** @enum {string} */
             type: "error";
+        };
+        /** @description What a user can rate or exclude. */
+        Target: {
+            id: components["schemas"]["RecordingId"];
+            /** @enum {string} */
+            kind: "recording";
+        } | {
+            id: components["schemas"]["ReleaseGroupId"];
+            /** @enum {string} */
+            kind: "release_group";
+        } | {
+            id: components["schemas"]["ArtistId"];
+            /** @enum {string} */
+            kind: "artist";
         };
         /** @description A listen's text as submitted (the newest one with this key). */
         TextDto: {
@@ -1572,6 +1603,7 @@ export type SchemaQueueOp = components['schemas']['QueueOp'];
 export type SchemaQueueRejected = components['schemas']['QueueRejected'];
 export type SchemaQueueVersion = components['schemas']['QueueVersion'];
 export type SchemaRecordingId = components['schemas']['RecordingId'];
+export type SchemaReleaseGroupId = components['schemas']['ReleaseGroupId'];
 export type SchemaReleaseId = components['schemas']['ReleaseId'];
 export type SchemaRemote = components['schemas']['Remote'];
 export type SchemaRepeat = components['schemas']['Repeat'];
@@ -1583,6 +1615,7 @@ export type SchemaSink = components['schemas']['Sink'];
 export type SchemaSuspectDto = components['schemas']['SuspectDto'];
 export type SchemaSyncPage = components['schemas']['SyncPage'];
 export type SchemaSyncPush = components['schemas']['SyncPush'];
+export type SchemaTarget = components['schemas']['Target'];
 export type SchemaTextDto = components['schemas']['TextDto'];
 export type SchemaTokenRequest = components['schemas']['TokenRequest'];
 export type SchemaTrackDto = components['schemas']['TrackDto'];

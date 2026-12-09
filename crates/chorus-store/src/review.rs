@@ -6,6 +6,10 @@
 //!
 //! Subjects are uuids, so an item survives merges made after it was opened: each uuid is
 //! followed through `redirect` to the entity that holds it today.
+//!
+//! Some items confirm a merge already made (`event_id` set when opened: a tagless file's
+//! guessed album joined to its folder's, the owner's "inherit + review"). Accepting keeps it;
+//! rejecting undoes it as the user, and the pair is never merged again.
 
 use chorus_domain::id::Id;
 use chorus_domain::identity::Evidence;
@@ -31,6 +35,11 @@ pub enum Outcome {
     AlreadyOne,
     /// Rejected: never proposed again.
     KeptApart,
+    /// The item asked to confirm a merge already made; accepting keeps it.
+    Confirmed { event: i64 },
+    /// The item asked to confirm a merge already made; rejecting undid it (`split` is the undo
+    /// event), and the pair is never merged again.
+    Undone { event: i64, split: i64 },
     /// One side no longer exists (its files are gone): the item expired.
     Expired,
 }
@@ -40,6 +49,7 @@ fn merge_kind(kind: &str) -> Option<MergeKind> {
     match kind {
         "merge_recordings" => Some(MergeKind::Recording),
         "group_editions" => Some(MergeKind::ReleaseGroup),
+        "merge_releases" => Some(MergeKind::Release),
         _ => None,
     }
 }
@@ -54,7 +64,8 @@ impl WriteTx {
     ) -> Result<Outcome> {
         let row = sqlx::query!(
             r#"SELECT kind AS "kind!: String", subjects AS "subjects!: String", evidence AS "evidence!: String",
-                      features, scorer, state AS "state!: String"
+                      features, scorer, state AS "state!: String", event_id,
+                      (SELECT undone_by FROM event e WHERE e.id = review_item.event_id) AS undone_by
                FROM review_item WHERE id = ?"#,
             item
         )
@@ -74,11 +85,19 @@ impl WriteTx {
         let (a, b) = (self.current_id(kind, a).await?, self.current_id(kind, b).await?);
         let features = row.features.clone().unwrap_or_else(|| row.evidence.clone());
 
-        let (state, outcome) = match (verdict, a, b) {
-            (_, None, _) | (_, _, None) => ("expired", Outcome::Expired),
-            (Verdict::Reject, Some(_), Some(_)) => ("rejected", Outcome::KeptApart),
-            (Verdict::Accept, Some(a), Some(b)) if a == b => ("accepted", Outcome::AlreadyOne),
-            (Verdict::Accept, Some(a), Some(b)) => {
+        // An item opened together with its merge ("inherit + review"): the merge stands until
+        // the owner rejects it, which undoes it. Undone some other way meanwhile: nothing to confirm.
+        let applied = row.event_id.filter(|_| row.undone_by.is_none());
+        let (state, outcome) = match (verdict, applied, a, b) {
+            (Verdict::Accept, Some(event), ..) => ("accepted", Outcome::Confirmed { event }),
+            (Verdict::Reject, Some(event), ..) => {
+                let split = self.undo_event(event, &Actor::User(user)).await?;
+                ("rejected", Outcome::Undone { event, split })
+            }
+            (_, None, None, _) | (_, None, _, None) => ("expired", Outcome::Expired),
+            (Verdict::Reject, None, Some(_), Some(_)) => ("rejected", Outcome::KeptApart),
+            (Verdict::Accept, None, Some(a), Some(b)) if a == b => ("accepted", Outcome::AlreadyOne),
+            (Verdict::Accept, None, Some(a), Some(b)) => {
                 let mut evidence: Vec<Evidence> = serde_json::from_str(&row.evidence).unwrap_or_default();
                 evidence.push(Evidence::User);
                 let why = Decision {
@@ -96,8 +115,8 @@ impl WriteTx {
 
         let now = self.now().0;
         let event = match outcome {
-            Outcome::Merged { event } => Some(event),
-            _ => None,
+            Outcome::Merged { event } | Outcome::Confirmed { event } | Outcome::Undone { event, .. } => Some(event),
+            Outcome::AlreadyOne | Outcome::KeptApart | Outcome::Expired => None,
         };
         sqlx::query!(
             "UPDATE review_item SET state = ?, decided_at = ?, event_id = ? WHERE id = ?",
@@ -108,7 +127,8 @@ impl WriteTx {
         )
         .execute(self.conn())
         .await?;
-        if outcome != Outcome::Expired {
+        // Undoing already wrote the pair's negative label.
+        if !matches!(outcome, Outcome::Expired | Outcome::Undone { .. }) {
             let label = i64::from(verdict == Verdict::Accept);
             sqlx::query!(
                 "INSERT INTO match_label (kind, subjects, features, label, source, created_at)
@@ -136,6 +156,11 @@ impl WriteTx {
             }
             MergeKind::ReleaseGroup => {
                 sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM release_group WHERE uuid = ?"#, uuid)
+                    .fetch_optional(self.conn())
+                    .await?
+            }
+            MergeKind::Release => {
+                sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM release WHERE uuid = ?"#, uuid)
                     .fetch_optional(self.conn())
                     .await?
             }

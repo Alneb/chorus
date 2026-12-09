@@ -86,6 +86,28 @@ pub struct EditionFacts {
     pub media: Option<MediumFormat>,
     /// The disc's own title (DISCSUBTITLE).
     pub disc_title: Option<String>,
+    /// Where the album title came from: the tags, or the scanner's guess (the folder name).
+    pub album_from: AlbumFrom,
+}
+
+/// Where [`TagFacts::album`] came from. A guessed title is stored with the source `inferred`,
+/// and the identify stage may move such a file into its folder's tagged album (with a review
+/// item to confirm; the owner's "inherit + review", decisions_owner.md).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum AlbumFrom {
+    #[default]
+    Tags,
+    /// No album tag: the folder's name (or the title, for a file at the root).
+    Path,
+}
+
+impl AlbumFrom {
+    pub const fn alias_source(self) -> AliasSource {
+        match self {
+            Self::Tags => AliasSource::FileTag,
+            Self::Path => AliasSource::Inferred,
+        }
+    }
 }
 
 impl EditionFacts {
@@ -514,7 +536,15 @@ impl WriteTx {
         )
         .fetch_one(self.conn())
         .await?;
-        self.insert_primary_alias(AliasTable::Release, id, &t.album).await?;
+        let src = t.edition.album_from.alias_source().as_str();
+        sqlx::query!(
+            "INSERT OR IGNORE INTO release_alias (release_id, text, source, is_primary) VALUES (?, ?, ?, 1)",
+            id,
+            t.album,
+            src
+        )
+        .execute(self.conn())
+        .await?;
         self.record(Change::Release { id: Id::from_raw(id), op: Op::Upsert });
         Ok(Id::from_raw(id))
     }
@@ -725,21 +755,12 @@ impl WriteTx {
         Ok(())
     }
 
-    /// The first name of a new entity: primary, from the file's tags.
+    /// The first name of a new artist or recording: primary, from the file's tags (a release's
+    /// carries its own source, `AlbumFrom`).
     async fn insert_primary_alias(&mut self, table: AliasTable, id: i64, text: &str) -> Result<()> {
         let src = AliasSource::FileTag.as_str();
         match table {
             AliasTable::Artist => return self.insert_artist_alias(id, text, true).await,
-            AliasTable::Release => {
-                sqlx::query!(
-                    "INSERT OR IGNORE INTO release_alias (release_id, text, source, is_primary) VALUES (?, ?, ?, 1)",
-                    id,
-                    text,
-                    src
-                )
-                .execute(self.conn())
-                .await?
-            }
             AliasTable::Recording => sqlx::query!(
                 "INSERT OR IGNORE INTO recording_alias (recording_id, text, source, is_primary) VALUES (?, ?, ?, 1)",
                 id,
@@ -1002,7 +1023,6 @@ impl WriteTx {
 #[derive(Debug, Clone, Copy)]
 enum AliasTable {
     Artist,
-    Release,
     Recording,
 }
 

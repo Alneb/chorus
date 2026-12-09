@@ -46,7 +46,7 @@ pub use auth::{DeviceRow, OidcLink, PasswordRow, SEEN_EVERY_MS, Seen, SessionMet
 pub use browse::{AlbumOrder, AlbumRow, ArtistRow, Keyset, PlayableFile, TrackRow};
 pub use identify::IdentifyReport;
 pub use jobs::{ClaimedJob, StoredJob};
-pub use library::{EditionFacts, FileFingerprint, LibraryCounts, NewLocalFile, RawTagsJson, TagArtist, TagFacts};
+pub use library::{AlbumFrom, EditionFacts, FileFingerprint, LibraryCounts, NewLocalFile, RawTagsJson, TagArtist, TagFacts};
 pub use like::{LikeKey, LikeSet, Personal, StoredLike, UnlinkedLike};
 pub use links::{MbCached, RecordingFacts, Relinked, ReviewLink, UnlinkedGroup};
 pub use merge::{Actor, Decision, MergeKind};

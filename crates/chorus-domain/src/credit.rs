@@ -101,6 +101,8 @@ crate::wire_enum! {
         Provider = "provider",
         /// Seen in a scrobble (ours or imported).
         Scrobble = "scrobble",
+        /// Guessed by chorus from the path (an album named after its folder): the weakest source.
+        Inferred = "inferred",
     }
 }
 

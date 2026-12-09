@@ -25,11 +25,17 @@ use crate::{Result, WriteTx};
 /// across 300 albums); its pairs would be noise. Logged by the caller through the report.
 const MAX_BUCKET: usize = 64;
 
+/// How sure a folder makes us of a tagless file's album: likely, but it is a guess about a file
+/// that says nothing, so it is always also put to the owner.
+const TAGLESS_CONFIDENCE: f64 = 0.8;
+
 /// What one identify pass did.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct IdentifyReport {
     pub recordings_merged: u64,
     pub groups_merged: u64,
+    /// Guessed albums (tagless files) joined to their folder's album, each with a review item.
+    pub releases_merged: u64,
     pub reviews_opened: u64,
     pub buckets_skipped: u64,
 }
@@ -137,7 +143,76 @@ impl WriteTx {
         let mut report = IdentifyReport::default();
         self.identify_recordings(&mut report).await?;
         self.identify_groups(&mut report).await?;
+        self.identify_tagless(&mut report).await?;
         Ok(report)
+    }
+
+    /// The owner's "inherit + review": a release whose title was guessed (a file with no album
+    /// tag, named after its folder) joins the one tagged release of that folder, and a review
+    /// item asks to confirm it (rejecting undoes the merge). Nothing happens when the guessed
+    /// release spans folders or its folder holds no tagged release, or several.
+    async fn identify_tagless(&mut self, report: &mut IdentifyReport) -> Result<()> {
+        let guessed = sqlx::query!(
+            r#"SELECT r.id AS "id!: i64", r.uuid AS "uuid!: String",
+                      min(rtrim(f.path, replace(f.path, '/', ''))) AS "dir!: String",
+                      COUNT(DISTINCT rtrim(f.path, replace(f.path, '/', ''))) AS "dirs!: i64"
+               FROM release r
+               JOIN release_alias a ON a.release_id = r.id AND a.is_primary = 1 AND a.source = 'inferred'
+               JOIN track t ON t.release_id = r.id JOIN copy c ON c.track_id = t.id JOIN file f ON f.id = c.file_id
+               GROUP BY r.id ORDER BY r.id"#
+        )
+        .fetch_all(self.conn())
+        .await?;
+        let refused = self.refused_pairs().await?;
+        for g in guessed.into_iter().filter(|g| g.dirs == 1 && g.dir.ends_with('/')) {
+            // The folder's files: "dir/" < path < "dir0", and no deeper '/'.
+            let upper = format!("{}0", &g.dir[..g.dir.len() - 1]);
+            let tagged = sqlx::query!(
+                r#"SELECT DISTINCT r.id AS "id!: i64", r.uuid AS "uuid!: String"
+                   FROM file f JOIN copy c ON c.file_id = f.id JOIN track t ON t.id = c.track_id
+                   JOIN release r ON r.id = t.release_id
+                   JOIN release_alias a ON a.release_id = r.id AND a.is_primary = 1
+                   WHERE f.path > ?1 AND f.path < ?2 AND instr(substr(f.path, length(?1) + 1), '/') = 0
+                     AND r.id <> ?3 AND a.source <> 'inferred'"#,
+                g.dir,
+                upper,
+                g.id
+            )
+            .fetch_all(self.conn())
+            .await?;
+            let [target] = tagged.as_slice() else { continue };
+            let subj = subjects(&g.uuid, &target.uuid);
+            if refused.contains(&subj) {
+                continue;
+            }
+            let folder = g.dir.trim_end_matches('/').rsplit('/').next().unwrap_or_default().to_owned();
+            let evidence = vec![Evidence::SameFolder { folder }];
+            let why = Decision {
+                actor: Actor::Auto,
+                features: Some(serde_json::to_value(&evidence).unwrap_or_default()),
+                evidence: evidence.clone(),
+                confidence: Some(TAGLESS_CONFIDENCE),
+                scorer: Some(identity::SCORER),
+            };
+            let event = self.merge(MergeKind::Release, g.id, target.id, &why).await?;
+            let (evidence, now) = (serde_json::to_string(&evidence).unwrap_or_default(), self.now().0);
+            sqlx::query!(
+                "INSERT INTO review_item (kind, subjects, evidence, features, scorer, confidence, created_at, event_id)
+                 VALUES ('merge_releases', ?, ?, ?, ?, ?, ?, ?)",
+                subj,
+                evidence,
+                evidence,
+                identity::SCORER,
+                TAGLESS_CONFIDENCE,
+                now,
+                event
+            )
+            .execute(self.conn())
+            .await?;
+            report.releases_merged += 1;
+            report.reviews_opened += 1;
+        }
+        Ok(())
     }
 
     /// Pairs never to merge again: undone merges and rejected reviews.
@@ -375,6 +450,103 @@ pub(crate) mod tests {
 
     pub(crate) async fn count(store: &Store, sql: &str) -> i64 {
         sqlx::query_scalar(sqlx::AssertSqlSafe(sql.to_owned())).fetch_one(store.reader()).await.unwrap()
+    }
+
+    /// A file with no album or artist tags: the scanner's guesses (album = folder name).
+    fn tagless(path: &str, title: &str) -> crate::NewLocalFile {
+        let mut f = file(path, title, 1, Codec::Aac);
+        let folder = path.rsplit('/').nth(1).unwrap_or_default();
+        f.tags.album = folder.into();
+        f.tags.artists = vec![artist("Unknown artist")];
+        f.tags.album_artists = vec![artist("Unknown artist")];
+        f.tags.track = None;
+        f.tags.edition.album_from = crate::AlbumFrom::Path;
+        f
+    }
+
+    fn bob(path: &str, title: &str, n: u32) -> crate::NewLocalFile {
+        let mut f = file(path, title, n, Codec::Opus);
+        f.tags.album = "Live at Montreux".into();
+        f.tags.artists = vec![artist("Bob James")];
+        f.tags.album_artists = vec![artist("Bob James")];
+        f
+    }
+
+    const MONTREUX: &str = "Originals/Downloads/Bob James - Live At Montreux";
+
+    /// homeserver (research/08): an untagged video beside the tagged album. The owner's "inherit +
+    /// review": it joins the album at once, and a review item asks to confirm.
+    #[tokio::test]
+    async fn a_tagless_file_joins_its_folders_album_and_asks() {
+        let (store, _dir) = store().await;
+        add_file(&store, &tagless(&format!("{MONTREUX}/Bob James - Live At Montreux - Nightcrawler.mp4"), "Nightcrawler"))
+            .await;
+        add_file(&store, &bob(&format!("{MONTREUX}/Bob James - Live At Montreux - Nightcrawler.opus"), "Night Crawler", 1))
+            .await;
+        add_file(&store, &bob(&format!("{MONTREUX}/02.opus"), "Westchester Lady", 2)).await;
+        assert_eq!(count(&store, "SELECT COUNT(*) FROM release").await, 2);
+        let r = identify(&store).await;
+        assert_eq!((r.releases_merged, r.reviews_opened), (1, 1), "{r:?}");
+        assert_eq!(count(&store, "SELECT COUNT(*) FROM release").await, 1);
+        assert_eq!(count(&store, "SELECT COUNT(*) FROM release_group").await, 1, "the guessed group went with it");
+        assert_eq!(count(&store, "SELECT COUNT(*) FROM track").await, 3);
+        assert_eq!(count(&store, "SELECT COUNT(*) FROM medium").await, 1, "one disc: the guessed one was emptied");
+        let title: String = sqlx::query_scalar("SELECT text FROM release_alias WHERE is_primary = 1")
+            .fetch_one(store.reader())
+            .await
+            .unwrap();
+        assert_eq!(title, "Live at Montreux", "the tagged title stays primary");
+        assert_eq!(
+            count(&store, "SELECT COUNT(*) FROM review_item WHERE kind = 'merge_releases' AND state = 'open' AND event_id IS NOT NULL")
+                .await,
+            1
+        );
+        assert_eq!(identify(&store).await, IdentifyReport::default(), "idempotent");
+    }
+
+    /// Rejecting the item undoes the merge exactly, and the pair is never joined again.
+    #[tokio::test]
+    async fn rejecting_a_tagless_join_undoes_it_for_good() {
+        let (store, _dir) = store().await;
+        add_file(&store, &tagless(&format!("{MONTREUX}/x.mp4"), "Nightcrawler")).await;
+        add_file(&store, &bob(&format!("{MONTREUX}/01.opus"), "Night Crawler", 1)).await;
+        let before = crate::merge::tests::dump(&store).await;
+        identify(&store).await;
+        let item: i64 = sqlx::query_scalar("SELECT id FROM review_item").fetch_one(store.reader()).await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        let owner = tx.create_user("owner", true).await.unwrap();
+        let out = tx.decide_review(item, crate::ReviewVerdict::Reject, owner).await.unwrap();
+        tx.commit().await.unwrap();
+        assert!(matches!(out, crate::ReviewOutcome::Undone { .. }), "{out:?}");
+        assert_eq!(crate::merge::tests::dump(&store).await, before, "every row back as it was");
+        assert_eq!(count(&store, "SELECT COUNT(*) FROM redirect").await, 0);
+        assert_eq!(count(&store, "SELECT COUNT(*) FROM match_label WHERE label = 0").await, 1, "one negative label");
+        assert_eq!(identify(&store).await, IdentifyReport::default(), "never joined again");
+    }
+
+    /// Accepting keeps the merge; a folder with two tagged albums adopts nothing.
+    #[tokio::test]
+    async fn accepting_keeps_it_and_an_ambiguous_folder_is_left_alone() {
+        let (store, _dir) = store().await;
+        add_file(&store, &tagless(&format!("{MONTREUX}/x.mp4"), "Nightcrawler")).await;
+        add_file(&store, &bob(&format!("{MONTREUX}/01.opus"), "Night Crawler", 1)).await;
+        identify(&store).await;
+        let item: i64 = sqlx::query_scalar("SELECT id FROM review_item").fetch_one(store.reader()).await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        let owner = tx.create_user("owner", true).await.unwrap();
+        let out = tx.decide_review(item, crate::ReviewVerdict::Accept, owner).await.unwrap();
+        tx.commit().await.unwrap();
+        assert!(matches!(out, crate::ReviewOutcome::Confirmed { .. }), "{out:?}");
+        assert_eq!(count(&store, "SELECT COUNT(*) FROM release").await, 1);
+
+        let jl = "SORT/Downloads/Jordan Lake Sessions 2";
+        add_file(&store, &tagless(&format!("{jl}/y.ogg"), "Something")).await;
+        for (n, album) in [(1, "The Jordan Lake Sessions: Volumes 1 and 2"), (2, "The Jordan Lake Sessions: Volumes 3 and 4")] {
+            let mut f = bob(&format!("{jl}/{n}.opus"), &format!("Song {n}"), n);
+            f.tags.album = album.into();
+            add_file(&store, &f).await;
+        }
+        assert_eq!(identify(&store).await.releases_merged, 0, "two tagged albums: no guess");
     }
 
     /// research/09: Kate Bush "Cloudbusting" vs "- 2018 Remaster", 1 s apart, different ISRCs.

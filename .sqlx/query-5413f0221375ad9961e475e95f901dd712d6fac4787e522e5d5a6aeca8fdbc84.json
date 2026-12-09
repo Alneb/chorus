@@ -1,0 +1,45 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT f.release_group_id AS \"from_group!: i64\", i.release_group_id AS \"into_group!: i64\",\n                      (SELECT COUNT(*) FROM release o WHERE o.release_group_id = f.release_group_id) AS \"editions!: i64\"\n               FROM release f, release i WHERE f.id = ? AND i.id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "from_group!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "release_group_id"
+          }
+        }
+      },
+      {
+        "name": "into_group!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "release_group_id"
+          }
+        }
+      },
+      {
+        "name": "editions!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "5413f0221375ad9961e475e95f901dd712d6fac4787e522e5d5a6aeca8fdbc84"
+}
