@@ -256,9 +256,12 @@ The library itself is shared (owner: "me, maybe a few others").
 - all 368 `Originals` files have a provenance;
 - `Black Country, New Road` stays one artist.
 
-## 15. Open for the owner
-1. **Hidden songs in Subsonic apps:** Symfonium can't see the settings toggle. Recommendation: hidden songs never appear over Subsonic.
-2. **Cached streams vs owned copies:** does a cached YouTube copy make an album count as "owned" in stats and lists? Recommendation: no. Owned means `local`; `cached` shows a cloud-with-tick badge.
-3. **Automatic tag writes to the `Originals` rips** (Picard-tagged, MBID-complete): allowed, or only to `Sync`/`SORT`? Recommendation: only add missing fields in `Originals`, never change existing values.
+## 15. Answered by the owner (2026-12-09)
+1. **Hidden songs never reach Subsonic apps.** They appear only in chorus's own clients, with the setting on.
+2. **Streamed and cached songs are first-class.** They can be added to playlists and they count in stats, like any song. This is already true by design: playlists and listens attach to the recording, not the copy. "Owned" (a copy of kind `local`) is only a badge and a library filter. It also decides whether a like should fetch a proper copy (E3).
+3. **Automatic tag writes cover `Originals` too**, the same as everywhere else, with undo. The owner's condition: **"make sure the certainty calculator is accurate."**
+   - Before automatic writes are switched on (M5), the confidence score is calibrated on the real library: hand-labelled pairs from research/08/09 (the 12 ISRC pairs, the 35 same-title pairs, the King Gizzard spellings, the edition groups).
+   - The measured precision at the chosen threshold is reported in docs.
+   - A write happens only at a threshold that has produced zero wrong merges on that set.
 
-_Updated in [session-005](memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (new: base schema design for review)._
+_Updated in [session-005](memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (new: base schema design for review; §15 answered)._
