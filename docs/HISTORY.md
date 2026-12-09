@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 13:55:35 CET
+Last regenerated: 2026-12-09 14:10:40 CET
 
 ## Summary
 
-- Commits: 239
+- Commits: 241
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 13:55:35 CET
 ## Graph
 
 ```
-* 838b5f3 2026-12-09 alneb  (HEAD -> main) feat(domain): title decorations, merge rules, provenance from the path (A3 slice 1)
+* c31b7d2 2026-12-09 alneb  (HEAD -> main) feat(store): merges with journal, redirects and undo; ISRC evidence; the identify stage (A3 slice 2)
+* 90c758d 2026-12-09 alneb  docs: history
+* 838b5f3 2026-12-09 alneb  feat(domain): title decorations, merge rules, provenance from the path (A3 slice 1)
 * 2d9e053 2026-12-09 alneb  docs: history
 * bd0d236 2026-12-09 alneb  feat(store): the remaining base tables, no behaviour yet (A2 slice 6)
 * d77939c 2026-12-09 alneb  docs: history
@@ -257,6 +259,56 @@ Last regenerated: 2026-12-09 13:55:35 CET
 ```
 
 ## Commits with stats
+
+### c31b7d2 — feat(store): merges with journal, redirects and undo; ISRC evidence; the identify stage (A3 slice 2)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ ...c4612f61537e1bfde7aa02d7d6a3ec0f8708087866.json |  76 ++
+ ...6ff10ec22b4e0435bcdda43d8d8f5d164dc2794138.json |  12 +
+ ...e34764b98b02b7f0b9d5b8845698d3d1fb966e7575.json |  12 +
+ ...3d9833603cca19224213555fd743501eb0985e9277.json |  12 +
+ ...319655cb0d73076b305d93060fd3c012052b0cb7d9.json |  26 +
+ ...981f7ed1df6a31ef6a27c03c32f6ea3799a0bb4e86.json |  26 +
+ ...5de9053577632a69db767756af68f75ab486f88bd1.json |  12 +
+ ...840051a8e2d045970e20b2ce220077fdeaf35806e.json} |  10 +-
+ ...c1c1f78d8125b12f5b16b6d70a2a63149274aeeab5.json |  86 +++
+ ...f1f6596c787b3bbfd930bb683ddc9d27795ddf1e6d.json |  21 +
+ ...f733f96f3d06e9205dc684aecf7abab46e43f11292.json |  12 +
+ ...8a2764b45d8263b6e2659df7a80c48f7c142507cf0.json |  12 +
+ ...51a7ba74ceb1fa6e8aae9758ce028759a3e50a8c5a.json |  12 +
+ ...45380b6d181ce89e6072663164031bece562cf4a43.json |  38 +
+ ...0d9944844b7f749a15684b631b9526ae3a74e7135f.json |  12 +
+ ...63f8a003e544e79ef485238c3beb99bfc9dec1df2f.json |  12 +
+ ...a05764a21f53084862f1410c0450a280eddaa9469.json} |   6 +-
+ ...7ae58e332f15da37da78e12dd46679a9b5e3b7edd9.json |  26 +
+ ...c62780c645dba64db31d5cd82d88426863657ce8e4.json |  90 +++
+ crates/chorus-api/tests/connect.rs                 |   2 +-
+ crates/chorus-api/tests/library.rs                 |   2 +-
+ crates/chorus-perf/src/main.rs                     |   2 +-
+ crates/chorus-perf/src/synth.rs                    |   2 +-
+ crates/chorus-services/src/scanner.rs              |  30 +-
+ crates/chorus-services/src/scrobble/links_tests.rs |   2 +-
+ crates/chorus-services/src/search.rs               |   2 +-
+ crates/chorus-store/migrations/0001_schema.sql     |   9 +
+ crates/chorus-store/src/browse.rs                  |   2 +-
+ crates/chorus-store/src/identify.rs                | 439 ++++++++++++
+ crates/chorus-store/src/lib.rs                     |   6 +-
+ crates/chorus-store/src/library.rs                 | 109 ++-
+ crates/chorus-store/src/merge.rs                   | 782 +++++++++++++++++++++
+ crates/chorus-store/src/scan.rs                    |   2 +-
+ crates/chorus-subsonic/tests/http.rs               |   2 +-
+ docs/memory/sessions/session-006-2026-12-09.md     |   7 +
+ 35 files changed, 1866 insertions(+), 47 deletions(-)
+
+### 90c758d — docs: history
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 31 ++++++++++++++++++++++++++++---
+ 1 file changed, 28 insertions(+), 3 deletions(-)
 
 ### 838b5f3 — feat(domain): title decorations, merge rules, provenance from the path (A3 slice 1)
 
