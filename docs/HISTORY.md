@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 03:31:49 CET
+Last regenerated: 2026-12-09 03:36:24 CET
 
 ## Summary
 
-- Commits: 140
+- Commits: 142
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 03:31:49 CET
 ## Graph
 
 ```
-* 512c684 2026-12-09 alneb  (HEAD -> main) fix(providers): bounded answers and capped import items
+* 3d4ac10 2026-12-09 alneb  (HEAD -> main) fix(musicbrainz): a long Retry-After pauses lookups (clamped to 1 h) instead of holding the gate
+* abef8ef 2026-12-09 alneb  docs: update HISTORY.md
+* 512c684 2026-12-09 alneb  fix(providers): bounded answers and capped import items
 * 47be515 2026-12-09 alneb  docs: update HISTORY.md
 * 11d3417 2026-12-09 alneb  docs: session 004 (M2 review done, hardening/perf agent)
 * 205eab2 2026-12-09 alneb  docs: update HISTORY.md
@@ -158,6 +160,24 @@ Last regenerated: 2026-12-09 03:31:49 CET
 ```
 
 ## Commits with stats
+
+### 3d4ac10 — fix(musicbrainz): a long Retry-After pauses lookups (clamped to 1 h) instead of holding the gate
+
+- Author: alneb
+- Date: 2026-12-09
+
+ crates/chorus-providers/src/musicbrainz.rs         | 62 +++++++++++++++++++---
+ .../chorus-providers/tests/musicbrainz_client.rs   | 31 ++++++++++-
+ docs/design/SCROBBLES.md                           |  3 +-
+ 3 files changed, 87 insertions(+), 9 deletions(-)
+
+### abef8ef — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 35 ++++++++++++++++++++++++++++++++---
+ 1 file changed, 32 insertions(+), 3 deletions(-)
 
 ### 512c684 — fix(providers): bounded answers and capped import items
 
