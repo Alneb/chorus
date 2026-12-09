@@ -58,6 +58,8 @@ pub struct SyncState {
     pub cursor: Option<i64>,
     /// A snapshot in progress will continue from here.
     pub snapshot_from: Option<i64>,
+    /// When the last sync pass completed (Unix ms).
+    pub synced_at: Option<i64>,
 }
 
 /// Which document: a detail page by its entity's id, or one of the user's lists.
@@ -342,9 +344,10 @@ impl Mirror {
     }
 
     pub async fn state(&self) -> Result<SyncState> {
-        let row =
-            sqlx::query("SELECT cursor, snapshot_from FROM sync_state WHERE id = 1").fetch_one(&self.pool).await?;
-        Ok(SyncState { cursor: row.try_get(0)?, snapshot_from: row.try_get(1)? })
+        let row = sqlx::query("SELECT cursor, snapshot_from, synced_at FROM sync_state WHERE id = 1")
+            .fetch_one(&self.pool)
+            .await?;
+        Ok(SyncState { cursor: row.try_get(0)?, snapshot_from: row.try_get(1)?, synced_at: row.try_get(2)? })
     }
 
     /// Start a write transaction.
@@ -527,6 +530,12 @@ impl MirrorTx {
         body.map(|b| decode(key, &b)).transpose()
     }
 
+    /// A sync pass completed at `at` (Unix ms).
+    pub async fn set_synced_at(&mut self, at: i64) -> Result<()> {
+        sqlx::query("UPDATE sync_state SET synced_at = ? WHERE id = 1").bind(at).execute(&mut *self.tx).await?;
+        Ok(())
+    }
+
     /// The new cursor, committed with this transaction's documents.
     pub async fn set_cursor(&mut self, cursor: i64) -> Result<()> {
         sqlx::query("UPDATE sync_state SET cursor = ? WHERE id = 1").bind(cursor).execute(&mut *self.tx).await?;
@@ -596,7 +605,7 @@ mod tests {
     async fn documents_refs_and_the_snapshot_sweep() {
         let dir = tempfile::tempdir().unwrap();
         let m = open(dir.path()).await;
-        assert_eq!(m.state().await.unwrap(), SyncState { cursor: None, snapshot_from: None });
+        assert_eq!(m.state().await.unwrap(), SyncState { cursor: None, snapshot_from: None, synced_at: None });
 
         let mut tx = m.write().await.unwrap();
         tx.begin_snapshot(10).await.unwrap();
@@ -608,7 +617,7 @@ mod tests {
         let mut tx = m.write().await.unwrap();
         assert_eq!(tx.finish_snapshot().await.unwrap(), 10);
         tx.commit().await.unwrap();
-        assert_eq!(m.state().await.unwrap(), SyncState { cursor: Some(10), snapshot_from: None });
+        assert_eq!(m.state().await.unwrap(), SyncState { cursor: Some(10), snapshot_from: None, synced_at: None });
         assert_eq!(m.count("artist").await.unwrap(), 2);
         assert_eq!(m.referrers(DocKey::Artist(n(2))).await.unwrap(), vec![DocKey::Artist(n(1))]);
         assert_eq!(m.referrers(DocKey::Recording(n(7))).await.unwrap(), vec![DocKey::Copies(n(7))]);

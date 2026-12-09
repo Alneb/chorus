@@ -244,6 +244,9 @@ impl SyncEngine {
             }
         }
         report.cursor = cursor;
+        let mut tx = self.mirror.write().await?;
+        tx.set_synced_at(crate::writes::now().0).await?;
+        tx.commit().await?;
         Ok(report)
     }
 
