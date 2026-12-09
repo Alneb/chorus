@@ -155,9 +155,14 @@ pub trait AudioBackend: Send {
 ```
 Non-blocking by contract: real work happens on the backend's own threads. `Source = Url(String) | File(PathBuf)`.
 
-**`FakeBackend`** (always compiled; tests and `--audio none`): positions advance with tokio's clock, so tests pause and advance time deterministically; a `FakeControl` handle lets a test end a track, fail it, or check what was loaded.
+**`FakeBackend`** (always compiled; tests and `--audio none`): positions advance with an injected `Clock` (`ManualClock` in tests; tokio's paused time would also stall the HTTP of the integration tests), so tests advance time deterministically; a `FakeControl` handle lets a test end a track, fail it, or check what was loaded.
 
-**The cpal backend** (feature `cpal`; PLAN §4, research/07 §5):
+**The cpal backend** (feature `cpal`; PLAN §4, research/07 §5). **Status: designed, Opus decided (research/07 §5a), not built yet.** It was next on 2026-12-09, but /home was down to 3.5 GB free (one rebuild of the workspace writes ~5 GB to `target/debug`), and the brief allows deleting only `target/debug/incremental`. Building symphonia, libopus and cpal needs the owner to free space (e.g. `cargo clean`, 71 GB in `target/debug`). Planned tests, all headless (a `Silent` output, no audio device in the gate):
+- decode a few seconds of a tone generated in the test with ffmpeg as Opus, Vorbis, MP3 and FLAC; check the length (± one frame) and that it isn't silence;
+- **gapless across two Opus files:** split one continuous tone into two files; the decoded concatenation must have no gap and no click at the seam. Pre-skip trimmed from the first packet, end padding from the granule position; checked by sample count and by the absence of a discontinuity at the boundary;
+- seek, and position from the frame counter.
+
+The design:
 - **decode thread:** symphonia (FLAC, MP3, Vorbis, WAV, ALAC, AAC) plus `symphonia-adapter-libopus` for **Opus** (symphonia has no Opus decoder, and the owner's `Sync/` tree is Opus); `enable_gapless` trims encoder delay and padding; samples converted to f32, resampled with rubato when the file rate differs from the device's, multiplied by the volume and ReplayGain factor;
 - **rtrb** SPSC ring buffer (~0.5 s) between the decode thread and the device callback: no locks, no allocation in the callback;
 - **cpal** callback pulls frames; the frame counter it advances is the clock: position = frames played since the load's first frame. When the decode thread moves to the preloaded track it writes a boundary marker (frame index + `LoadId`); the callback crossing it emits `Advanced`;
@@ -203,7 +208,7 @@ One `/api/events` socket per running client (`tokio-tungstenite`, rustls like re
 
 ## Open questions for the owner
 1. **Shared wire types.** Move the API DTOs from chorus-api into a `chorus-wire` crate used by the server and client-core (recommended: one definition, no drift; a mechanical refactor that keeps `openapi.json` byte-identical), or keep the client's own structs checked by tests (today).
-2. **Opus decoding.** (a) libopus through `symphonia-adapter-libopus` with libopus **built from source** (`bundled`, needs cmake + a C compiler at build time; recommended: the reference decoder, no system package); (b) the system libopus (`dnf install opus-devel`); (c) a pure-Rust decoder (ropus/Rusopus: young, ~10★ each, no C at all). The trait makes it swappable later.
+2. ~~**Opus decoding.**~~ **Answered (2026-12-09): "opus is super important".** Decision: `symphonia-adapter-libopus` with libopus built from source (`bundled`), behind the decoder seam, so a pure-Rust decoder can replace it later (candidates and when to revisit: research/07 §5a).
 3. **Mirror scope.** Full library on the TUI and desktop (recommended: offline browsing; ~2–3 MB for the real library), and pins-only on the phone?
 4. **Offline queue edits.** Replay my intents on top of the server's queue when I come back (recommended), or "the server wins" (Spotify-like, simpler, loses offline edits)?
 5. **Which device plays after a restart?** When the TUI starts and nothing plays anywhere, should it load the queue paused at the saved position (recommended), or do nothing until asked?
@@ -217,3 +222,5 @@ One `/api/events` socket per running client (`tokio-tungstenite`, rustls like re
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (M3 design)._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (keyset snapshots)._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (queue sync, provisional; Connect client)._
+_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (Opus decision)._
+_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (audio backend status)._

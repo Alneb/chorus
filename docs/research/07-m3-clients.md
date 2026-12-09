@@ -88,6 +88,25 @@ _Facts were checked on 2026-12-09 against crates.io (`/api/v1/crates/<name>`), t
 
 **Gapless, how others do it:** mpv's `gapless-audio` (Feishin, Supersonic, jellyfin-tui) keeps the output open and appends the next file; symphonia trims encoder delay/padding when `enable_gapless` is set; rodio appends sources to one sink. Our plan (PLAN §4): the decode thread opens track *n + 1* before *n* ends and keeps writing into the same ring buffer, so the device never starts or stops between tracks; the boundary is recorded as a frame count, which is how the player knows exactly when "now playing" changes.
 
+### 5a. Opus: the decision, and the pure-Rust candidates (2026-12-09)
+
+**The owner (2026-12-09): "opus is super important".** Opus playback is a must: most of the YT part of the library is Opus. **Decision** (technical, reversible; recorded in CLIENT-CORE.md §AudioBackend): **`symphonia-adapter-libopus` 0.3** (MIT OR Apache-2.0; targets symphonia 0.6) with its default `bundled` feature, which builds libopus (BSD-3-Clause) from source through `opusic-sys` 0.7. The build needs cmake + a C compiler (both installed) and **no** system dev package: `opus-devel` isn't installed here, only the runtime `libopus.so` 1.6. It sits behind the decoder seam (a symphonia `CodecRegistry` entry inside the backend), so a pure-Rust decoder can replace it by changing one registration.
+
+Pure-Rust candidates, checked on crates.io (2026-12-09; READMEs read from the published crates):
+
+| Crate | Version, licence | Claims | Maturity signals | Verdict |
+|---|---|---|---|---|
+| [opus-decoder](https://crates.io/crates/opus-decoder) (repo "Rusopus") | 0.1.1, MIT OR Apache-2.0, MSRV 1.85 | decoder only; "**RFC 8251 conformant**: all 12 official test vectors pass `opus_compare`"; CELT, SILK, Hybrid; PLC; multistream; `#![forbid(unsafe_code)]`, no FFI | 0.1, ~11★; one dependency (`thiserror`); the README's CI badge names another repo path than crates.io does (`tadeuszwojcik/rasopus` vs `TadeuszWolfGang/Rusopus`), a small sign of youth | **the first to try** when we revisit: conformance-tested, no unsafe, licence-compatible, small. Would need a ~100-line symphonia `Decoder` adapter (the libopus adapter is the model) |
+| [opus-rs](https://crates.io/crates/opus-rs) | 0.1.42, BSD-3-Clause | a port of libopus **1.6** (encoder and decoder), "production-ready", `no_std` and heap-free, "competitive with C libopus" | 42 patch releases of 0.1; claims rather than published conformance results in the README | **second**: a port of the reference is promising for bit-exactness, but "production-ready" at 0.1 needs our own check (decode the RFC vectors, compare to libopus) |
+| ropus, mousiki | see §5 | | young | watch |
+
+**When to revisit** (any one):
+- (a) the Android build (M11), where a C toolchain for libopus is the main cross-compilation pain;
+- (b) a candidate reaches 1.0, or publishes RFC 8251 results in CI that we can reproduce;
+- (c) libopus bundling breaks a build target.
+
+The check before switching: decode the 12 RFC 8251 vectors plus our own test files with both decoders and compare (`opus_compare`, or an SNR threshold), and keep the gapless test (pre-skip and end trimming) green.
+
 ## 6. Ratatui ecosystem
 
 | Crate | Version, licence | Use |
@@ -112,3 +131,4 @@ _Facts were checked on 2026-12-09 against crates.io (`/api/v1/crates/<name>`), t
 6. Media keys through souvlaki, position published only on a ≥ 1 s jump or a pause flip (tuna).
 
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (M3 prior art)._
+_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (Opus decision; pure-Rust candidates)._
