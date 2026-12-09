@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 13:40:20 CET
+Last regenerated: 2026-12-09 13:55:35 CET
 
 ## Summary
 
-- Commits: 237
+- Commits: 239
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 13:40:20 CET
 ## Graph
 
 ```
-* bd0d236 2026-12-09 alneb  (HEAD -> main) feat(store): the remaining base tables, no behaviour yet (A2 slice 6)
+* 838b5f3 2026-12-09 alneb  (HEAD -> main) feat(domain): title decorations, merge rules, provenance from the path (A3 slice 1)
+* 2d9e053 2026-12-09 alneb  docs: history
+* bd0d236 2026-12-09 alneb  feat(store): the remaining base tables, no behaviour yet (A2 slice 6)
 * d77939c 2026-12-09 alneb  docs: history
 * 2d9a450 2026-12-09 alneb  feat(store): release groups, media and printed tracks (A2 slice 5)
 * a48ea3a 2026-12-09 alneb  docs(session): tag format test
@@ -255,6 +257,27 @@ Last regenerated: 2026-12-09 13:40:20 CET
 ```
 
 ## Commits with stats
+
+### 838b5f3 — feat(domain): title decorations, merge rules, provenance from the path (A3 slice 1)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ crates/chorus-domain/src/asset.rs              |  77 +++++++
+ crates/chorus-domain/src/identity.rs           | 250 ++++++++++++++++++++++
+ crates/chorus-domain/src/lib.rs                |   4 +
+ crates/chorus-domain/src/title.rs              | 285 +++++++++++++++++++++++++
+ docs/memory/decisions_owner.md                 |   7 +
+ docs/memory/sessions/session-006-2026-12-09.md |  24 +++
+ 6 files changed, 647 insertions(+)
+
+### 2d9e053 — docs: history
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 26 +++++++++++++++++++++++---
+ 1 file changed, 23 insertions(+), 3 deletions(-)
 
 ### bd0d236 — feat(store): the remaining base tables, no behaviour yet (A2 slice 6)
 
@@ -3584,4 +3607,6 @@ Last regenerated: 2026-12-09 13:40:20 CET
  M docs/HISTORY.md
  M docs/memory/sessions/session-4eddacde-a12b-4523-9c4b-cec32d17f555.json
  M docs/memory/sessions/session-4eddacde-a12b-4523-9c4b-cec32d17f555.md
+?? docs/memory/sessions/session-fc19e006-286e-40c1-b6ba-94cdb3441c14.json
+?? docs/memory/sessions/session-fc19e006-286e-40c1-b6ba-94cdb3441c14.md
 ```
