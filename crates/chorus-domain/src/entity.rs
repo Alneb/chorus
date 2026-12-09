@@ -21,6 +21,11 @@ pub enum Recording {}
 /// A recording as it appears on one release (track number, disc).
 #[derive(Debug)]
 pub enum Track {}
+/// One playable source of a recording (a library file, a cached or remote stream, a segment of
+/// a file): the `copy` table, the [`crate::asset::Asset`] model. Named after the table; refer to
+/// it by path (`entity::Copy`), since importing it would shadow the `Copy` trait.
+#[derive(Debug)]
+pub enum Copy {}
 /// A chorus user (multi-user ready, tuned for one owner).
 #[derive(Debug)]
 pub enum User {}
@@ -69,6 +74,7 @@ entities!(
     Release,
     Recording,
     Track,
+    Copy,
     User,
     Device,
     Playlist,
