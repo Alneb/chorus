@@ -10,7 +10,10 @@
 use serde::{Deserialize, Serialize};
 
 use crate::entity::User;
-use crate::id::{ArtistId, DeviceId, Id, ListenId, PlaylistId, RecordingId, ReleaseId, RequestId, UserId};
+use crate::id::{
+    ArtistId, DeviceId, Id, ListenId, PlaylistId, RecordingId, ReleaseGroupId, ReleaseId, RequestId, UserId,
+};
+use crate::rating::Target;
 use crate::scope::Scope;
 
 /// Who a change is visible to.
@@ -30,6 +33,13 @@ pub enum Visibility {
 pub enum Op {
     Upsert,
     Delete,
+}
+
+impl Op {
+    /// A toggle's change: on is an upsert, off a delete.
+    pub const fn set(on: bool) -> Self {
+        if on { Self::Upsert } else { Self::Delete }
+    }
 }
 
 /// One entry of the change log. Deserialisable because the store reads its own log back
@@ -66,16 +76,30 @@ pub enum Change {
         recording: RecordingId,
         op: Op,
     },
-    /// An album the user starred (Subsonic `star?albumId`).
+    /// An album the user starred (Subsonic `star?albumId`). An album is a release group:
+    /// starring any edition stars the group.
     AlbumStar {
         user: UserId,
-        release: ReleaseId,
+        group: ReleaseGroupId,
         op: Op,
     },
     /// An artist the user starred (Subsonic `star?artistId`).
     ArtistStar {
         user: UserId,
         artist: ArtistId,
+        op: Op,
+    },
+    /// The user's 1–5 star rating of a song, album or artist (`delete` = no rating).
+    Rating {
+        user: UserId,
+        target: Target,
+        op: Op,
+    },
+    /// A song, album or artist the user keeps out of shuffle and radio. Carries no scope while
+    /// `ExclusionScope` has one value; a second scope adds it here.
+    Exclusion {
+        user: UserId,
+        target: Target,
         op: Op,
     },
     Listen {
@@ -111,6 +135,8 @@ impl Change {
             | Self::Like { user, .. }
             | Self::AlbumStar { user, .. }
             | Self::ArtistStar { user, .. }
+            | Self::Rating { user, .. }
+            | Self::Exclusion { user, .. }
             | Self::Listen { user, .. }
             | Self::Queue { user, .. }
             | Self::Device { user, .. }
@@ -133,6 +159,8 @@ impl Change {
             | Self::Like { .. }
             | Self::AlbumStar { .. }
             | Self::ArtistStar { .. }
+            | Self::Rating { .. }
+            | Self::Exclusion { .. }
             | Self::Queue { .. } => Scope::Playlists,
             Self::Listen { .. } => Scope::Scrobble,
             Self::Request { .. } => Scope::Capture,
@@ -150,6 +178,8 @@ impl Change {
             Self::Like { .. } => "like",
             Self::AlbumStar { .. } => "album_star",
             Self::ArtistStar { .. } => "artist_star",
+            Self::Rating { .. } => "rating",
+            Self::Exclusion { .. } => "exclusion",
             Self::Listen { .. } => "listen",
             Self::Queue { .. } => "queue",
             Self::Device { .. } => "device",

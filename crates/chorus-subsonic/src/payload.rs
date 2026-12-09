@@ -1,12 +1,12 @@
 //! Subsonic payload shapes (ID3 browsing model), built from chorus-store's read models.
 //! Field names follow the Subsonic/OpenSubsonic schema exactly (camelCase); durations are seconds.
 //!
-//! Every builder takes the calling user's [`Starred`] set: `starred` (the date it was starred) is
+//! Every builder takes the calling user's [`Personal`] set: `starred` (the date it was starred) is
 //! per user, and Symfonium/Feishin read it on every song, album and artist they list.
 
 use chorus_domain::audio::Codec;
 use chorus_domain::time::UnixMs;
-use chorus_store::{AlbumRow, ArtistRow, Starred, TrackRow};
+use chorus_store::{AlbumRow, ArtistRow, Personal, TrackRow};
 use serde::Serialize;
 
 use crate::ids;
@@ -36,22 +36,25 @@ pub struct ArtistId3 {
     album_count: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     starred: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    user_rating: Option<u8>,
 }
 
 fn starred(at: Option<&UnixMs>) -> Option<String> {
     at.map(|t| iso8601(t.0))
 }
 
-fn artist(a: &ArtistRow, st: &Starred) -> ArtistId3 {
+fn artist(a: &ArtistRow, st: &Personal) -> ArtistId3 {
     ArtistId3 {
         id: ids::artist(a.id),
         name: a.name.clone(),
         album_count: a.album_count,
         starred: starred(st.artists.get(&a.id)),
+        user_rating: st.artist_ratings.get(&a.id).map(|s| s.get()),
     }
 }
 
-pub fn artists(rows: &[ArtistRow], st: &Starred) -> Vec<ArtistId3> {
+pub fn artists(rows: &[ArtistRow], st: &Personal) -> Vec<ArtistId3> {
     rows.iter().map(|a| artist(a, st)).collect()
 }
 
@@ -83,7 +86,7 @@ fn index_letter(name: &str) -> String {
     }
 }
 
-pub fn artist_index(artists: &[ArtistRow], st: &Starred) -> ArtistsId3 {
+pub fn artist_index(artists: &[ArtistRow], st: &Personal) -> ArtistsId3 {
     let mut index: Vec<IndexId3> = Vec::new();
     let mut sorted: Vec<(String, &ArtistRow)> = artists.iter().map(|a| (index_letter(&a.name), a)).collect();
     sorted.sort_by(|(l1, a1), (l2, a2)| {
@@ -114,11 +117,13 @@ pub struct AlbumId3 {
     year: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     starred: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    user_rating: Option<u8>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     song: Vec<Child>,
 }
 
-fn album(a: &AlbumRow, st: &Starred) -> AlbumId3 {
+fn album(a: &AlbumRow, st: &Personal) -> AlbumId3 {
     AlbumId3 {
         id: ids::album(a.id),
         name: a.name.clone(),
@@ -130,19 +135,20 @@ fn album(a: &AlbumRow, st: &Starred) -> AlbumId3 {
         created: iso8601(a.created_ms),
         year: a.year,
         starred: starred(st.albums.get(&a.id)),
+        user_rating: st.album_ratings.get(&a.id).map(|s| s.get()),
         song: Vec::new(),
     }
 }
 
-pub fn albums(rows: &[AlbumRow], st: &Starred) -> Vec<AlbumId3> {
+pub fn albums(rows: &[AlbumRow], st: &Personal) -> Vec<AlbumId3> {
     rows.iter().map(|a| album(a, st)).collect()
 }
 
-pub fn songs(rows: &[TrackRow], st: &Starred) -> Vec<Child> {
+pub fn songs(rows: &[TrackRow], st: &Personal) -> Vec<Child> {
     rows.iter().map(|t| child(t, st)).collect()
 }
 
-pub fn album_with_songs(a: &AlbumRow, tracks: &[TrackRow], st: &Starred) -> AlbumId3 {
+pub fn album_with_songs(a: &AlbumRow, tracks: &[TrackRow], st: &Personal) -> AlbumId3 {
     AlbumId3 { song: songs(tracks, st), ..album(a, st) }
 }
 
@@ -154,7 +160,7 @@ pub struct ArtistWithAlbums {
     album: Vec<AlbumId3>,
 }
 
-pub fn artist_with_albums(a: &ArtistRow, rows: &[AlbumRow], st: &Starred) -> ArtistWithAlbums {
+pub fn artist_with_albums(a: &ArtistRow, rows: &[AlbumRow], st: &Personal) -> ArtistWithAlbums {
     ArtistWithAlbums { artist: artist(a, st), album: albums(rows, st) }
 }
 
@@ -192,6 +198,8 @@ pub struct Child {
     is_video: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     starred: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    user_rating: Option<u8>,
 }
 
 /// MIME type of a codec as stored (Opus and Vorbis live in Ogg containers).
@@ -209,7 +217,7 @@ const fn content_type(c: Codec) -> &'static str {
     }
 }
 
-pub fn child(t: &TrackRow, st: &Starred) -> Child {
+pub fn child(t: &TrackRow, st: &Personal) -> Child {
     let suffix =
         std::path::Path::new(&t.path).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     Child {
@@ -235,6 +243,7 @@ pub fn child(t: &TrackRow, st: &Starred) -> Child {
         media_type: "song",
         is_video: false,
         starred: starred(st.tracks.get(&t.id)),
+        user_rating: st.track_ratings.get(&t.id).map(|s| s.get()),
     }
 }
 
@@ -245,12 +254,12 @@ pub struct SearchResult3 {
     song: Vec<Child>,
 }
 
-pub fn search_result(a: &[ArtistRow], al: &[AlbumRow], s: &[TrackRow], st: &Starred) -> SearchResult3 {
+pub fn search_result(a: &[ArtistRow], al: &[AlbumRow], s: &[TrackRow], st: &Personal) -> SearchResult3 {
     SearchResult3 { artist: artists(a, st), album: albums(al, st), song: songs(s, st) }
 }
 
 /// `getStarred2` (and `getStarred`, which chorus answers with the same ID3 shapes).
-pub fn starred_lists(a: &[ArtistRow], al: &[AlbumRow], s: &[TrackRow], st: &Starred) -> SearchResult3 {
+pub fn starred_lists(a: &[ArtistRow], al: &[AlbumRow], s: &[TrackRow], st: &Personal) -> SearchResult3 {
     search_result(a, al, s, st)
 }
 
@@ -292,7 +301,7 @@ mod tests {
         let row = |id, name: &str| ArtistRow { id: Id::from_raw(id), name: name.into(), album_count: 1 };
         let idx = artist_index(
             &[row(1, "The Beatles"), row(2, "Burial"), row(3, "!!!"), row(4, "Ágnes")],
-            &Starred::default(),
+            &Personal::default(),
         );
         let names: Vec<_> = idx.index.iter().map(|i| i.name.as_str()).collect();
         assert_eq!(names, ["#", "A", "B"]);

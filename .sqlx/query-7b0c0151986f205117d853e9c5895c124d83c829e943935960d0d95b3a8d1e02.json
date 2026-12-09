@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT f.path AS \"path!: String\", c.codec AS \"codec!: String\", f.size AS \"size!: i64\", f.mtime_ms AS \"mtime!: i64\", c.bitrate_kbps\n               FROM copy c JOIN file f ON f.id = c.file_id\n               WHERE c.track_id = ? AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL\n               ORDER BY c.bitrate_kbps DESC, c.id LIMIT 1",
+  "query": "SELECT f.path AS \"path!: String\", c.codec AS \"codec!: String\", f.size AS \"size!: i64\", f.mtime_ms AS \"mtime!: i64\", c.bitrate_kbps\n               FROM copy c JOIN file f ON f.id = c.file_id WHERE c.id = ?",
   "describe": {
     "columns": [
       {
@@ -70,5 +70,5 @@
       true
     ]
   },
-  "hash": "9067f2d36b92b67fe178723f26638a30abe26fd1598761f87eec5943c588df33"
+  "hash": "7b0c0151986f205117d853e9c5895c124d83c829e943935960d0d95b3a8d1e02"
 }

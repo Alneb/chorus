@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT artist_id AS \"id!: i64\", starred_at FROM artist_star WHERE user_id = ?",
+  "query": "SELECT artist_id AS \"id!: i64\", starred_at FROM star WHERE user_id = ? AND artist_id IS NOT NULL",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Integer",
         "origin": {
           "Table": {
-            "table": "artist_star",
+            "table": "star",
             "name": "artist_id"
           }
         }
@@ -20,7 +20,7 @@
         "type_info": "Integer",
         "origin": {
           "Table": {
-            "table": "artist_star",
+            "table": "star",
             "name": "starred_at"
           }
         }
@@ -30,9 +30,9 @@
       "Right": 1
     },
     "nullable": [
-      false,
+      true,
       false
     ]
   },
-  "hash": "9169a2ab7b8c2e61c006cd92d0823487bd2a0c7a39c9aabc11ab021ba074ca9f"
+  "hash": "1cd9ce4ccc6dae671f841f26dc8425bbb537c0843f583f292a898ead06bea61e"
 }

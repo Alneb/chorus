@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO play (id, user_id, device_id, copy_id, recording_id, duration_ms, started_at, updated_at)\n                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 8
+    },
+    "nullable": []
+  },
+  "hash": "fea01c11dce87aad7389899d143b4d9d386009fa5082fbdb3133d9041313ecdf"
+}

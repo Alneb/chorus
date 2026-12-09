@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT release_group_id AS \"g!: i64\" FROM release WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "g!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "release_group_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a564936dc3197e49b48da2406545574e28d8f58c6ce187d7cbbf89c5a53c0659"
+}

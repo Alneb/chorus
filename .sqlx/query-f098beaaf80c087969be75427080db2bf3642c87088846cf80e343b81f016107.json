@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM exclusion\n                 WHERE user_id = ? AND scope = ? AND recording_id IS ? AND release_group_id IS ? AND artist_id IS ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "f098beaaf80c087969be75427080db2bf3642c87088846cf80e343b81f016107"
+}

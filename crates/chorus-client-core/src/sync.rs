@@ -95,13 +95,15 @@ pub fn plan(changes: &[ChangeDto]) -> Plan {
             }
             Change::Like { .. } => p.likes = true,
             Change::Queue { .. } => p.queue = true,
-            // Not mirrored in M3: devices come live from Connect; listens, playlists, stars and
-            // requests get screens (and mirror tables) later.
+            // Not mirrored in M3: devices come live from Connect; listens, playlists, stars,
+            // ratings, exclusions and requests get screens (and mirror tables) later (A6).
             Change::Device { .. }
             | Change::Listen { .. }
             | Change::Playlist { .. }
             | Change::AlbumStar { .. }
             | Change::ArtistStar { .. }
+            | Change::Rating { .. }
+            | Change::Exclusion { .. }
             | Change::Request { .. } => p.skipped += 1,
         }
     }

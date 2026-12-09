@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT recording_id, release_group_id, artist_id FROM exclusion WHERE user_id = ? AND scope = ? ORDER BY rowid",
+  "describe": {
+    "columns": [
+      {
+        "name": "recording_id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "exclusion",
+            "name": "recording_id"
+          }
+        }
+      },
+      {
+        "name": "release_group_id",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "exclusion",
+            "name": "release_group_id"
+          }
+        }
+      },
+      {
+        "name": "artist_id",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "exclusion",
+            "name": "artist_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "978a4a392a937f6ea036219d63d1efc6100ea16996723026608f2ecbfdb30d90"
+}

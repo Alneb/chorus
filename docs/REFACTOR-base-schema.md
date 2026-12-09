@@ -300,6 +300,13 @@ Deferred:
 - **CUE parsing:** the library has no CUE sheet. The schema's segments are ready for one.
 - **Edition facts by folder majority:** the first file still decides. No real case needed it.
 
+**Step A4 as built (session 006):**
+- `album_star` + `artist_star` → one `star` table on a release group or an artist; an album star is on the group, so every edition shows it, and it follows a group merge.
+- `play.track_id` → `copy_id` (the copy the stream served; `browse::served_copy` is the one shared query) + `recording_id`.
+- Ratings and exclusions: store (`rating.rs`), changes (`Change::Rating`, `Change::Exclusion`), Subsonic `setRating` and `userRating` on every song, album and artist listed. Exclusions have no Subsonic method; their routes come in A6 (API-SURFACE.md).
+- Merges move `play`, `star`, `rating` and `exclusion` rows (the foreign-key coverage test lists them).
+- The M2 e2e tests, the LB/Last.fm import tests and the sink tests pass unchanged. That is the exit condition: an import gives the same counts as before.
+
 ## 15. Answered by the owner (2026-12-09)
 1. **Hidden songs never reach Subsonic apps.** They appear only in chorus's own clients, with the setting on.
 2. **Streamed and cached songs are first-class.** They can be added to playlists and they count in stats, like any song. This is already true by design: playlists and listens attach to the recording, not the copy. "Owned" (a copy of kind `local`) is only a badge and a library filter. It also decides whether a like should fetch a proper copy (E3).
@@ -311,3 +318,4 @@ Deferred:
 _Updated in [session-005](memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (new: base schema design for review; §15 answered)._
 _Updated in [session-005](memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (§3.1 as built)._
 _Updated in [session-006](memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (A3 as built)._
+_Updated in [session-006](memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (A4 as built)._

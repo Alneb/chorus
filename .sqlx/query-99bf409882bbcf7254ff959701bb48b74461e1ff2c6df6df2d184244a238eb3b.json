@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT stars FROM rating WHERE user_id = ? AND recording_id IS ? AND release_group_id IS ? AND artist_id IS ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "stars",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "rating",
+            "name": "stars"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "99bf409882bbcf7254ff959701bb48b74461e1ff2c6df6df2d184244a238eb3b"
+}

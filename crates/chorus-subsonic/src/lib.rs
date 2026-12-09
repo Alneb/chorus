@@ -8,7 +8,9 @@
 //! `scrobble` (M2: `submission=true` stores a listen counted by the app, `submission=false` sets
 //! "now playing"; docs/design/SCROBBLES.md), `star`/`unstar` (songs → likes mirrored to
 //! ListenBrainz/Last.fm; albums and artists kept as stars), `getStarred2`/`getStarred`, and a
-//! `starred` date on every song, album and artist listed. Later: playlists, ratings, lyrics, `getSimilarSongs2`, the `chorus` extension (tiers, why, requests).
+//! `starred` date on every song, album and artist listed, `setRating` (A4: songs rate their
+//! recording, albums their release group) with a `userRating` on everything listed. Later:
+//! playlists, lyrics, `getSimilarSongs2`, the `chorus` extension (tiers, why, requests).
 //!
 //! One route, `/rest/{method}` (with or without `.view`), dispatches on a [`Method`] enum: an
 //! unknown method is a clear error, and adding one means adding a variant and its match arm.
@@ -26,9 +28,10 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing::any;
 use chorus_domain::path::LibRoot;
+use chorus_domain::rating::{Stars, Target};
 use chorus_services::playback::{self, PlaybackError, StreamWish};
 use chorus_services::transcode::Transcoder;
-use chorus_store::{AlbumOrder, DeviceRow, Starred, Store};
+use chorus_store::{AlbumOrder, DeviceRow, Personal, Store};
 use tracing::warn;
 
 use crate::ids::SubsonicId;
@@ -74,6 +77,7 @@ enum Method {
     Scrobble,
     Star,
     Unstar,
+    SetRating,
     GetStarred,
     GetStarred2,
 }
@@ -97,6 +101,7 @@ impl Method {
             "scrobble" => Self::Scrobble,
             "star" => Self::Star,
             "unstar" => Self::Unstar,
+            "setRating" => Self::SetRating,
             "getStarred" => Self::GetStarred,
             "getStarred2" => Self::GetStarred2,
             _ => return None,
@@ -119,7 +124,7 @@ impl Method {
             | Self::GetStarred
             | Self::GetStarred2 => Access::Scope(Scope::Library),
             // Likes are personal library data, like playlists (`Scope::Playlists` covers likes).
-            Self::Star | Self::Unstar => Access::Scope(Scope::Playlists),
+            Self::Star | Self::Unstar | Self::SetRating => Access::Scope(Scope::Playlists),
             Self::Stream | Self::Download | Self::GetCoverArt => Access::Scope(Scope::Stream),
             Self::Scrobble => Access::Scope(Scope::Scrobble),
         }
@@ -147,7 +152,8 @@ impl Method {
             | Self::GetCoverArt
             | Self::Scrobble
             | Self::Star
-            | Self::Unstar => false,
+            | Self::Unstar
+            | Self::SetRating => false,
         }
     }
 }
@@ -257,8 +263,8 @@ async fn dispatch(
     let store = &app.store;
     // Per-user `starred` dates for whatever is listed (empty for public methods).
     let st = match device {
-        Some(d) if method.lists_media() => store.starred(d.user.id).await.map_err(|e| internal(&e))?,
-        _ => Starred::default(),
+        Some(d) if method.lists_media() => store.personal(d.user.id).await.map_err(|e| internal(&e))?,
+        _ => Personal::default(),
     };
     Ok(match method {
         Method::Ping => ok(f, None, None),
@@ -333,6 +339,11 @@ async fn dispatch(
             star(app, p, device, method == Method::Star).await?;
             ok(f, None, None)
         }
+        Method::SetRating => {
+            let device = device.ok_or_else(|| SubsonicError::new(ErrorCode::NotAuthorized, "setRating needs a device"))?;
+            set_rating(store, p, device).await?;
+            ok(f, None, None)
+        }
         Method::GetStarred | Method::GetStarred2 => {
             starred(store, f, &st, if method == Method::GetStarred2 { "starred2" } else { "starred" }).await?
         }
@@ -395,7 +406,7 @@ async fn scrobble(app: &SubsonicState, p: &Params, device: &DeviceRow) -> Result
 }
 
 /// `getAlbumList2?type=starred`: the user's starred albums, paged.
-async fn starred_albums(store: &Store, p: &Params, f: Format, st: &Starred) -> Result<Response, SubsonicError> {
+async fn starred_albums(store: &Store, p: &Params, f: Format, st: &Personal) -> Result<Response, SubsonicError> {
     let mut ids: Vec<i64> = st.albums.keys().map(|a| a.raw()).collect();
     ids.sort_unstable();
     let rows = store.album_rows(&ids).await.map_err(|e| internal(&e))?;
@@ -405,7 +416,7 @@ async fn starred_albums(store: &Store, p: &Params, f: Format, st: &Starred) -> R
 }
 
 /// `getStarred2` / `getStarred` (`key`): everything the user starred, in the ID3 shapes.
-async fn starred(store: &Store, f: Format, st: &Starred, key: &str) -> Result<Response, SubsonicError> {
+async fn starred(store: &Store, f: Format, st: &Personal, key: &str) -> Result<Response, SubsonicError> {
     let sorted = |mut v: Vec<i64>| {
         v.sort_unstable();
         v
@@ -456,6 +467,30 @@ async fn star(app: &SubsonicState, p: &Params, device: &DeviceRow, on: bool) -> 
     Ok(())
 }
 
+/// `setRating`: `id` (a song, album or artist) and `rating` (0 removes, 1–5 sets). A song's
+/// rating is on its recording and an album's on its release group, so every edition shows it.
+/// Kept in chorus only: neither ListenBrainz nor Last.fm has ratings.
+async fn set_rating(store: &Store, p: &Params, device: &DeviceRow) -> Result<(), SubsonicError> {
+    let id = SubsonicId::parse(p.require("id")?).ok_or_else(|| SubsonicError::not_found("song, album or artist"))?;
+    let raw = p.require("rating")?;
+    let stars = raw
+        .parse::<u8>()
+        .ok()
+        .and_then(|n| Stars::from_subsonic(n).ok())
+        .ok_or_else(|| SubsonicError::new(ErrorCode::Generic, format!("rating must be 0 to 5, not `{raw}`")))?;
+    let target = match id {
+        SubsonicId::Track(t) => store.track_target(t).await,
+        SubsonicId::Album(a) => store.release_target(a).await,
+        SubsonicId::Artist(a) => store.artist(a).await.map(|r| r.map(|_| Target::Artist(a))),
+    }
+    .map_err(|e| internal(&e))?
+    .ok_or_else(|| SubsonicError::not_found("song, album or artist"))?;
+    let mut tx = store.write().await.map_err(|e| internal(&e))?;
+    tx.set_rating(device.user.id, target, stars).await.map_err(|e| internal(&e))?;
+    tx.commit().await.map_err(|e| internal(&e))?;
+    Ok(())
+}
+
 /// `stream` (original or transcode, per [`decide`]) and `download` (always the original).
 async fn stream(app: &SubsonicState, p: &Params, req: Request, download: bool) -> Result<Response, SubsonicError> {
     let Some(SubsonicId::Track(id)) = SubsonicId::parse(p.require("id")?) else {
@@ -482,7 +517,7 @@ async fn search3(
     s: &chorus_services::search::Search,
     p: &Params,
     f: Format,
-    st: &Starred,
+    st: &Personal,
 ) -> Result<Response, SubsonicError> {
     // Symfonium and others sync the whole library with an empty query; an empty (or
     // punctuation-only) query therefore lists everything, paged. Otherwise every word must match

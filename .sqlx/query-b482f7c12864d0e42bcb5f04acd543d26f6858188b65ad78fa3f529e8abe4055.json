@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT c.id AS \"id!: i64\" FROM copy c\n           WHERE c.track_id = ? AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL\n           ORDER BY c.bitrate_kbps DESC, c.id LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b482f7c12864d0e42bcb5f04acd543d26f6858188b65ad78fa3f529e8abe4055"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM rating WHERE user_id = ? AND recording_id IS ? AND release_group_id IS ? AND artist_id IS ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "ca06a8436ac6e4e21815973be842203db92c666684205c3dbf11d42c6a6b50fb"
+}

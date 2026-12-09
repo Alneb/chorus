@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT release_id AS \"id!: i64\", starred_at FROM album_star WHERE user_id = ?",
+  "query": "SELECT r.id AS \"id!: i64\", s.starred_at FROM star s JOIN release r ON r.release_group_id = s.release_group_id\n               WHERE s.user_id = ?",
   "describe": {
     "columns": [
       {
@@ -9,8 +9,8 @@
         "type_info": "Integer",
         "origin": {
           "Table": {
-            "table": "album_star",
-            "name": "release_id"
+            "table": "release",
+            "name": "id"
           }
         }
       },
@@ -20,7 +20,7 @@
         "type_info": "Integer",
         "origin": {
           "Table": {
-            "table": "album_star",
+            "table": "star",
             "name": "starred_at"
           }
         }
@@ -34,5 +34,5 @@
       false
     ]
   },
-  "hash": "0f23de40d1774c1788443bc9bc793951c404a26424f4194d6846de90100c7839"
+  "hash": "fd9dcdcafc3a0abefc219900c9554078036410bd87069b6ae045419bac736f56"
 }

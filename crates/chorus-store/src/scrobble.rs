@@ -106,7 +106,7 @@ pub struct PlayHeader {
 pub enum PlayRefusal {
     /// The play id is already used by another device (UUIDs don't collide by accident).
     OtherDevice,
-    /// The play is known with another track: a play is one track.
+    /// The play is known with another song (recording): a play is one song.
     OtherTrack,
     /// An event names another play than the header.
     MixedPlays,
@@ -123,8 +123,8 @@ pub struct PlayProgress {
     pub emitted: u32,
     /// Events that were new (the rest were resent).
     pub new_events: u32,
-    /// The track, unless a rescan removed it since the play started.
-    pub track: Option<TrackId>,
+    /// The recording heard (it survives the copy: a rescan may drop the file, a merge moves it).
+    pub recording: Option<RecordingId>,
     pub duration: Option<DurationMs>,
 }
 
@@ -619,36 +619,45 @@ impl WriteTx {
         }
         let id = h.play.uuid().hyphenated().to_string();
         let (user, device, track) = (h.user.raw(), h.device.raw(), h.track.raw());
+        let recording = sqlx::query_scalar!(r#"SELECT recording_id AS "r!: i64" FROM track WHERE id = ?"#, track)
+            .fetch_optional(self.conn())
+            .await?;
         let existing = sqlx::query!(
-            r#"SELECT user_id, device_id, track_id, duration_ms, listens_emitted FROM play WHERE id = ?"#,
+            r#"SELECT user_id, device_id, recording_id, duration_ms, listens_emitted FROM play WHERE id = ?"#,
             id
         )
         .fetch_optional(self.conn())
         .await?;
-        let (emitted, track_now, len) = match existing {
+        let (emitted, recording_now, len) = match existing {
             Some(p) if p.user_id != user || p.device_id != device => return Ok(Err(PlayRefusal::OtherDevice)),
-            Some(p) if p.track_id.is_some_and(|t| t != track) => return Ok(Err(PlayRefusal::OtherTrack)),
+            // A play is one song: another edition of the same recording is the same play.
+            Some(p) if p.recording_id.is_some() && p.recording_id != recording => {
+                return Ok(Err(PlayRefusal::OtherTrack));
+            }
             Some(p) => (
                 u32::try_from(p.listens_emitted).unwrap_or(u32::MAX),
-                p.track_id.map(Id::from_raw),
+                p.recording_id.map(Id::from_raw),
                 duration(p.duration_ms),
             ),
             None => {
                 let (now, len) = (self.now().0, h.duration.map(ms));
                 let first = events.iter().map(|e| e.at.0).min().unwrap_or(now);
+                let copy = crate::browse::served_copy(self.conn(), h.track).await?;
                 sqlx::query!(
-                    "INSERT INTO play (id, user_id, device_id, track_id, duration_ms, started_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO play (id, user_id, device_id, copy_id, recording_id, duration_ms, started_at, updated_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     id,
                     user,
                     device,
-                    track,
+                    copy,
+                    recording,
                     len,
                     first,
                     now
                 )
                 .execute(self.conn())
                 .await?;
-                (0, Some(h.track), h.duration)
+                (0, recording.map(Id::from_raw), h.duration)
             }
         };
         let mut new_events = 0;
@@ -689,7 +698,7 @@ impl WriteTx {
         )
         .execute(self.conn())
         .await?;
-        Ok(Ok(PlayProgress { verdict, emitted, new_events, track: track_now, duration: len }))
+        Ok(Ok(PlayProgress { verdict, emitted, new_events, recording: recording_now, duration: len }))
     }
 
     /// Every stored event of a play.
@@ -1248,8 +1257,14 @@ mod tests {
         assert_eq!(p.verdict.ended, Some(EndReason::Skipped));
         tx.set_listens_emitted(play, 1).await.unwrap();
         let p = tx.append_play_events(&h, &rest).await.unwrap().unwrap();
-        assert_eq!((p.new_events, p.emitted, p.track), (0, 1, Some(w.track)));
-        // The same play id from another device, or for another track, is refused.
+        assert_eq!((p.new_events, p.emitted, p.recording), (0, 1, Some(w.recording)));
+        // The play names the copy heard and its recording.
+        let (copy, rec): (Option<i64>, Option<i64>) =
+            sqlx::query_as("SELECT copy_id, recording_id FROM play").fetch_one(tx.conn()).await.unwrap();
+        let served = crate::browse::served_copy(tx.conn(), w.track).await.unwrap();
+        assert_eq!((copy, rec), (served, Some(w.recording.raw())));
+        assert!(copy.is_some());
+        // The same play id from another device, or for another song, is refused.
         let other = PlayHeader { device: w.pano, ..h };
         let pano_ev = [PlayEvent { device: w.pano, ..first[0] }];
         assert_eq!(tx.append_play_events(&other, &pano_ev).await.unwrap(), Err(PlayRefusal::OtherDevice));

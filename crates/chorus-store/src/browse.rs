@@ -411,19 +411,16 @@ impl Store {
         Ok(Keyset { items: self.track_rows(&ids).await?, next })
     }
 
-    /// The file to play for a track: highest bitrate first (deterministic on ties).
+    /// The file to play for a track: the copy [`served_copy`] picks.
     pub async fn best_file(&self, id: Id<Track>) -> Result<Option<PlayableFile>> {
-        let raw = id.raw();
+        let Some(copy) = served_copy(self.reader(), id).await? else { return Ok(None) };
         let r = sqlx::query!(
             r#"SELECT f.path AS "path!: String", c.codec AS "codec!: String", f.size AS "size!: i64", f.mtime_ms AS "mtime!: i64", c.bitrate_kbps
-               FROM copy c JOIN file f ON f.id = c.file_id
-               WHERE c.track_id = ? AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL
-               ORDER BY c.bitrate_kbps DESC, c.id LIMIT 1"#,
-            raw
+               FROM copy c JOIN file f ON f.id = c.file_id WHERE c.id = ?"#,
+            copy
         )
-        .fetch_optional(self.reader())
+        .fetch_one(self.reader())
         .await?;
-        let Some(r) = r else { return Ok(None) };
         let path = LibPath::existing(&r.path).map_err(|_| StoreError::Corrupt {
             table: "file",
             column: "path",
@@ -450,6 +447,20 @@ impl Store {
         .await?;
         Ok(p.and_then(|p| LibPath::existing(p).ok()))
     }
+}
+
+/// The copy a track streams as: a present local whole-file copy, highest bitrate first
+/// (deterministic on ties). Shared by the stream and by plays, so a play records the copy heard.
+pub(crate) async fn served_copy<'e>(e: impl sqlx::SqliteExecutor<'e>, track: Id<Track>) -> Result<Option<i64>> {
+    let raw = track.raw();
+    Ok(sqlx::query_scalar!(
+        r#"SELECT c.id AS "id!: i64" FROM copy c
+           WHERE c.track_id = ? AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL
+           ORDER BY c.bitrate_kbps DESC, c.id LIMIT 1"#,
+        raw
+    )
+    .fetch_optional(e)
+    .await?)
 }
 
 #[cfg(test)]

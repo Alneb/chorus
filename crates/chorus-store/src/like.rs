@@ -1,5 +1,5 @@
-//! Likes and stars (tables `liked`, `album_star`, `artist_star`, migration 0004; the model is
-//! docs/design/SCROBBLES.md §Likes).
+//! Likes and stars (tables `liked` and `star`; the model is docs/design/SCROBBLES.md §Likes and
+//! REFACTOR-base-schema.md §9: an album star is on the release group).
 //!
 //! One row per user and target: a library recording, or (while unlinked) a text key or a bare
 //! recording MBID. The store keeps that uniqueness inside the write transaction (the migration
@@ -15,10 +15,11 @@ use std::collections::HashMap;
 
 use chorus_domain::change::{Change, Op};
 use chorus_domain::entity::Recording;
-use chorus_domain::id::{ArtistId, Id, Mbid, RecordingId, ReleaseId, TrackId, UserId};
+use chorus_domain::id::{ArtistId, Id, Mbid, RecordingId, ReleaseGroupId, ReleaseId, TrackId, UserId};
 use chorus_domain::like::Feeling;
 use chorus_domain::listen::{ListenText, MessyKey};
 use chorus_domain::outbox::{Job, Sink};
+use chorus_domain::rating::Stars;
 use chorus_domain::time::UnixMs;
 
 use crate::{Result, Store, StoreError, WriteTx};
@@ -77,13 +78,18 @@ pub struct LikeSet {
     pub changed: bool,
 }
 
-/// What a user starred, as Subsonic shows it (`starred` dates): tracks of loved recordings,
-/// starred albums and artists.
+/// A user's own marks as Subsonic shows them, on its ids: `starred` dates (tracks of loved
+/// recordings, starred albums and artists) and `userRating`s. Album marks live on the release
+/// group, so every edition (release) of the group carries them; a song's on its recording, so
+/// every track of it does.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Starred {
+pub struct Personal {
     pub tracks: HashMap<TrackId, UnixMs>,
     pub albums: HashMap<ReleaseId, UnixMs>,
     pub artists: HashMap<ArtistId, UnixMs>,
+    pub track_ratings: HashMap<TrackId, Stars>,
+    pub album_ratings: HashMap<ReleaseId, Stars>,
+    pub artist_ratings: HashMap<ArtistId, Stars>,
 }
 
 fn mbid(v: Option<String>) -> Result<Option<Mbid<Recording>>> {
@@ -151,8 +157,9 @@ impl Store {
         Ok(self.track_listen_facts(Id::from_raw(track)).await?.map(|f| f.text))
     }
 
-    /// Everything the user starred, for Subsonic's `starred` fields and `getStarred2`.
-    pub async fn starred(&self, user: UserId) -> Result<Starred> {
+    /// Everything the user starred and rated, for Subsonic's `starred` and `userRating` fields
+    /// and `getStarred2`.
+    pub async fn personal(&self, user: UserId) -> Result<Personal> {
         let u = user.raw();
         let tracks = sqlx::query!(
             r#"SELECT t.id AS "track!: i64", l.updated_at FROM liked l JOIN track t ON t.recording_id = l.recording_id
@@ -161,19 +168,52 @@ impl Store {
         )
         .fetch_all(self.reader())
         .await?;
-        let albums =
-            sqlx::query!(r#"SELECT release_id AS "id!: i64", starred_at FROM album_star WHERE user_id = ?"#, u)
-                .fetch_all(self.reader())
-                .await?;
-        let artists =
-            sqlx::query!(r#"SELECT artist_id AS "id!: i64", starred_at FROM artist_star WHERE user_id = ?"#, u)
-                .fetch_all(self.reader())
-                .await?;
-        Ok(Starred {
+        // Every edition of a starred group shows as starred.
+        let albums = sqlx::query!(
+            r#"SELECT r.id AS "id!: i64", s.starred_at FROM star s JOIN release r ON r.release_group_id = s.release_group_id
+               WHERE s.user_id = ?"#,
+            u
+        )
+        .fetch_all(self.reader())
+        .await?;
+        let artists = sqlx::query!(
+            r#"SELECT artist_id AS "id!: i64", starred_at FROM star WHERE user_id = ? AND artist_id IS NOT NULL"#,
+            u
+        )
+        .fetch_all(self.reader())
+        .await?;
+        let ratings = sqlx::query!(
+            r#"SELECT 'track' AS "kind!: String", t.id AS "id!: i64", r.stars AS "stars!: i64"
+                 FROM rating r JOIN track t ON t.recording_id = r.recording_id WHERE r.user_id = ?1
+               UNION ALL
+               SELECT 'album', rel.id, r.stars FROM rating r JOIN release rel ON rel.release_group_id = r.release_group_id
+                WHERE r.user_id = ?1
+               UNION ALL
+               SELECT 'artist', r.artist_id, r.stars FROM rating r WHERE r.user_id = ?1 AND r.artist_id IS NOT NULL"#,
+            u
+        )
+        .fetch_all(self.reader())
+        .await?;
+        let mut p = Personal {
             tracks: tracks.into_iter().map(|r| (Id::from_raw(r.track), UnixMs(r.updated_at))).collect(),
             albums: albums.into_iter().map(|r| (Id::from_raw(r.id), UnixMs(r.starred_at))).collect(),
             artists: artists.into_iter().map(|r| (Id::from_raw(r.id), UnixMs(r.starred_at))).collect(),
-        })
+            ..Personal::default()
+        };
+        for r in ratings {
+            let stars = u8::try_from(r.stars).ok().and_then(Stars::new).ok_or_else(|| StoreError::Corrupt {
+                table: "rating",
+                column: "stars",
+                value: r.stars.to_string(),
+            })?;
+            match r.kind.as_str() {
+                "track" => p.track_ratings.insert(Id::from_raw(r.id), stars),
+                "album" => p.album_ratings.insert(Id::from_raw(r.id), stars),
+                "artist" => p.artist_ratings.insert(Id::from_raw(r.id), stars),
+                other => return Err(StoreError::Corrupt { table: "rating", column: "kind", value: other.to_owned() }),
+            };
+        }
+        Ok(p)
     }
 
     /// Likes not linked to a library recording, oldest first (the relink sweep after a scan).
@@ -484,52 +524,61 @@ impl WriteTx {
         Ok(())
     }
 
-    /// Star an album (`true`) or take the star away. Returns whether anything changed.
+    /// Star an album (`true`) or take the star away. An album is a release group: any edition
+    /// stars (or unstars) the whole group. Returns whether anything changed.
     pub async fn star_album(&mut self, user: UserId, release: ReleaseId, on: bool) -> Result<bool> {
-        let (u, r, now) = (user.raw(), release.raw(), self.now().0);
-        let done = if on {
-            sqlx::query!(
-                "INSERT OR IGNORE INTO album_star (user_id, release_id, starred_at) VALUES (?, ?, ?)",
-                u,
-                r,
-                now
-            )
-            .execute(self.conn())
-            .await?
-        } else {
-            sqlx::query!("DELETE FROM album_star WHERE user_id = ? AND release_id = ?", u, r)
-                .execute(self.conn())
-                .await?
-        };
-        let changed = done.rows_affected() > 0;
+        let r = release.raw();
+        let group = sqlx::query_scalar!(r#"SELECT release_group_id AS "g!: i64" FROM release WHERE id = ?"#, r)
+            .fetch_optional(self.conn())
+            .await?;
+        let Some(group) = group else { return Ok(false) };
+        let group = Id::from_raw(group);
+        let changed = self.set_star(user, Some(group), None, on).await?;
         if changed {
-            self.record(Change::AlbumStar { user, release, op: if on { Op::Upsert } else { Op::Delete } });
+            self.record(Change::AlbumStar { user, group, op: Op::set(on) });
         }
         Ok(changed)
     }
 
     /// Star an artist (`true`) or take the star away. Returns whether anything changed.
     pub async fn star_artist(&mut self, user: UserId, artist: ArtistId, on: bool) -> Result<bool> {
-        let (u, a, now) = (user.raw(), artist.raw(), self.now().0);
+        let changed = self.set_star(user, None, Some(artist), on).await?;
+        if changed {
+            self.record(Change::ArtistStar { user, artist, op: Op::set(on) });
+        }
+        Ok(changed)
+    }
+
+    /// The one `star` row for a target (exactly one of group and artist, the table's CHECK).
+    async fn set_star(
+        &mut self,
+        user: UserId,
+        group: Option<ReleaseGroupId>,
+        artist: Option<ArtistId>,
+        on: bool,
+    ) -> Result<bool> {
+        let (u, g, a, now) = (user.raw(), group.map(Id::raw), artist.map(Id::raw), self.now().0);
         let done = if on {
             sqlx::query!(
-                "INSERT OR IGNORE INTO artist_star (user_id, artist_id, starred_at) VALUES (?, ?, ?)",
+                "INSERT OR IGNORE INTO star (user_id, release_group_id, artist_id, starred_at) VALUES (?, ?, ?, ?)",
                 u,
+                g,
                 a,
                 now
             )
             .execute(self.conn())
             .await?
         } else {
-            sqlx::query!("DELETE FROM artist_star WHERE user_id = ? AND artist_id = ?", u, a)
-                .execute(self.conn())
-                .await?
+            sqlx::query!(
+                "DELETE FROM star WHERE user_id = ? AND release_group_id IS ? AND artist_id IS ?",
+                u,
+                g,
+                a
+            )
+            .execute(self.conn())
+            .await?
         };
-        let changed = done.rows_affected() > 0;
-        if changed {
-            self.record(Change::ArtistStar { user, artist, op: if on { Op::Upsert } else { Op::Delete } });
-        }
-        Ok(changed)
+        Ok(done.rows_affected() > 0)
     }
 }
 
@@ -575,7 +624,7 @@ mod tests {
         assert!(*store.subscribe().borrow() > seq, "Change::Like logged");
         assert!(!set(&store, user, &key, Some(Feeling::Love)).await.changed, "the same feeling again: nothing");
         assert_eq!(store.feeling_about(user, rec).await.unwrap(), Some(Feeling::Love));
-        assert!(store.starred(user).await.unwrap().tracks.contains_key(&track));
+        assert!(store.personal(user).await.unwrap().tracks.contains_key(&track));
         // Unlove before anything was sent: the queued job now says "none", still one job per sink.
         set(&store, user, &key, None).await;
         for sink in [Sink::ListenBrainz, Sink::LastFm] {
@@ -704,6 +753,35 @@ mod tests {
         assert_eq!(store.recent_listens(user, crate::ListenRange::Latest, 10).await.unwrap().len(), 0);
     }
 
+    /// An album star is on the release group: it follows a merge of two groups, and every
+    /// edition of the group shows it.
+    #[tokio::test]
+    async fn an_album_star_covers_every_edition_and_follows_a_merge() {
+        use crate::identify::tests::{identify, kate};
+        let (store, _d) = store().await;
+        add_file(&store, &kate("Sync/KB/HoL/03.opus", "Hounds of Love", "Cloudbusting", 309_000)).await;
+        add_file(
+            &store,
+            &kate("Sync/KB/HoL18/03.opus", "Hounds of Love (2018 Remaster)", "Cloudbusting - 2018 Remaster", 310_000),
+        )
+        .await;
+        let user = owner(&store).await;
+        let releases: Vec<i64> =
+            sqlx::query_scalar("SELECT id FROM release ORDER BY id").fetch_all(store.reader()).await.unwrap();
+        assert_eq!(releases.len(), 2);
+        let mut tx = store.write().await.unwrap();
+        assert!(tx.star_album(user, Id::from_raw(releases[1]), true).await.unwrap(), "the remaster's group");
+        tx.commit().await.unwrap();
+        assert_eq!(store.personal(user).await.unwrap().albums.len(), 1, "two groups before identify");
+        assert_eq!(identify(&store).await.groups_merged, 1);
+        let s = store.personal(user).await.unwrap();
+        assert!(releases.iter().all(|r| s.albums.contains_key(&Id::from_raw(*r))), "both editions: {s:?}");
+        let mut tx = store.write().await.unwrap();
+        assert!(tx.star_album(user, Id::from_raw(releases[0]), false).await.unwrap(), "unstar from the other edition");
+        tx.commit().await.unwrap();
+        assert_eq!(store.personal(user).await.unwrap().albums.len(), 0);
+    }
+
     #[tokio::test]
     async fn stars_on_albums_and_artists_are_kept_and_logged() {
         let (store, _d) = store().await;
@@ -717,11 +795,11 @@ mod tests {
         assert!(tx.star_artist(user, artist, true).await.unwrap());
         assert_eq!(tx.pending_changes(), 2);
         tx.commit().await.unwrap();
-        let s = store.starred(user).await.unwrap();
+        let s = store.personal(user).await.unwrap();
         assert!(s.albums.contains_key(&album.id) && s.artists.contains_key(&artist) && s.tracks.is_empty());
         let mut tx = store.write().await.unwrap();
         assert!(tx.star_album(user, album.id, false).await.unwrap());
         tx.commit().await.unwrap();
-        assert_eq!(store.starred(user).await.unwrap().albums.len(), 0);
+        assert_eq!(store.personal(user).await.unwrap().albums.len(), 0);
     }
 }

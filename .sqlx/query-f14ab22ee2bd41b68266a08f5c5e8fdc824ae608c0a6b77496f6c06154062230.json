@@ -1,0 +1,45 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT 'track' AS \"kind!: String\", t.id AS \"id!: i64\", r.stars AS \"stars!: i64\"\n                 FROM rating r JOIN track t ON t.recording_id = r.recording_id WHERE r.user_id = ?1\n               UNION ALL\n               SELECT 'album', rel.id, r.stars FROM rating r JOIN release rel ON rel.release_group_id = r.release_group_id\n                WHERE r.user_id = ?1\n               UNION ALL\n               SELECT 'artist', r.artist_id, r.stars FROM rating r WHERE r.user_id = ?1 AND r.artist_id IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "name": "kind!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "id!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "stars!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "rating",
+            "name": "stars"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "f14ab22ee2bd41b68266a08f5c5e8fdc824ae608c0a6b77496f6c06154062230"
+}

@@ -1,0 +1,62 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT stars, recording_id, release_group_id, artist_id FROM rating WHERE user_id = ? ORDER BY rowid",
+  "describe": {
+    "columns": [
+      {
+        "name": "stars",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "rating",
+            "name": "stars"
+          }
+        }
+      },
+      {
+        "name": "recording_id",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "rating",
+            "name": "recording_id"
+          }
+        }
+      },
+      {
+        "name": "release_group_id",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "rating",
+            "name": "release_group_id"
+          }
+        }
+      },
+      {
+        "name": "artist_id",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "rating",
+            "name": "artist_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "e9fbacc10eba195b8ed8c0afc3dde04830f7684ed87fceccd5187cdbb947cb91"
+}

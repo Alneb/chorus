@@ -24,6 +24,7 @@ mod like;
 mod links;
 mod merge;
 mod queue;
+mod rating;
 mod review;
 mod scan;
 mod scrobble;
@@ -46,7 +47,7 @@ pub use browse::{AlbumOrder, AlbumRow, ArtistRow, Keyset, PlayableFile, TrackRow
 pub use identify::IdentifyReport;
 pub use jobs::{ClaimedJob, StoredJob};
 pub use library::{EditionFacts, FileFingerprint, LibraryCounts, NewLocalFile, RawTagsJson, TagArtist, TagFacts};
-pub use like::{LikeKey, LikeSet, Starred, StoredLike, UnlinkedLike};
+pub use like::{LikeKey, LikeSet, Personal, StoredLike, UnlinkedLike};
 pub use links::{MbCached, RecordingFacts, Relinked, ReviewLink, UnlinkedGroup};
 pub use merge::{Actor, Decision, MergeKind};
 pub use queue::{QueueRefusal, StoredQueue};

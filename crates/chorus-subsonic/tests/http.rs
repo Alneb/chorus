@@ -228,3 +228,29 @@ async fn stars_are_likes_and_show_on_every_listing() {
     assert!(json(&app, &format!("/rest/getSong?{auth}&id=tr-1")).await["song"].get("starred").is_none());
     assert_eq!(scrobbles.store().likes(owner, 10).await.unwrap().len(), 0);
 }
+
+/// `setRating` (A4): 1–5 sets, 0 removes, anything else is refused; a song's rating shows as
+/// `userRating` wherever the song is listed, an album's and an artist's likewise.
+#[tokio::test]
+async fn ratings_are_set_shown_and_removed() {
+    let (app, _dir, auth, pano, _scrobbles) = fixture_with_scrobbles().await;
+    let auth = auth.as_str();
+    // A scrobbler key may not rate (ratings need `playlists`, like stars).
+    assert_eq!(json(&app, &format!("/rest/setRating?{pano}&id=tr-1&rating=3")).await["error"]["code"], 50);
+    assert_eq!(json(&app, &format!("/rest/setRating?{auth}&id=tr-999&rating=3")).await["error"]["code"], 70);
+    assert_eq!(json(&app, &format!("/rest/setRating?{auth}&id=tr-1&rating=6")).await["error"]["code"], 0);
+    assert_eq!(json(&app, &format!("/rest/setRating?{auth}&id=tr-1")).await["error"]["code"], 10);
+
+    for id in ["tr-1", "al-1", "ar-1"] {
+        assert_eq!(json(&app, &format!("/rest/setRating?{auth}&id={id}&rating=4")).await["status"], "ok", "{id}");
+    }
+    assert_eq!(json(&app, &format!("/rest/getSong?{auth}&id=tr-1")).await["song"]["userRating"], 4);
+    let album = json(&app, &format!("/rest/getAlbum?{auth}&id=al-1")).await;
+    assert_eq!(album["album"]["userRating"], 4, "{album}");
+    assert_eq!(album["album"]["song"][0]["userRating"], 4);
+    let artist = json(&app, &format!("/rest/getArtist?{auth}&id=ar-1")).await;
+    assert_eq!(artist["artist"]["userRating"], 4, "{artist}");
+
+    assert_eq!(json(&app, &format!("/rest/setRating?{auth}&id=tr-1&rating=0")).await["status"], "ok");
+    assert!(json(&app, &format!("/rest/getSong?{auth}&id=tr-1")).await["song"].get("userRating").is_none());
+}

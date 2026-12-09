@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO rating (user_id, stars, recording_id, release_group_id, artist_id, rated_at) VALUES (?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "0452d44c87647140b48af7e36caace7645ea8e61b83d181893c9cd3c1bd6326d"
+}

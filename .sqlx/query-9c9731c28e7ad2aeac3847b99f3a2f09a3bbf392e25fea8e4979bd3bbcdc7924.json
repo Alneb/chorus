@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE rating SET stars = ?, rated_at = ?\n                     WHERE user_id = ? AND recording_id IS ? AND release_group_id IS ? AND artist_id IS ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "9c9731c28e7ad2aeac3847b99f3a2f09a3bbf392e25fea8e4979bd3bbcdc7924"
+}

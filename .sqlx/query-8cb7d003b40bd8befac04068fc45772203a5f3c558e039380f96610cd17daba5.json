@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR IGNORE INTO exclusion (user_id, scope, recording_id, release_group_id, artist_id, created_at)\n                 VALUES (?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "8cb7d003b40bd8befac04068fc45772203a5f3c558e039380f96610cd17daba5"
+}

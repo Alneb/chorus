@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT user_id, device_id, track_id, duration_ms, listens_emitted FROM play WHERE id = ?",
+  "query": "SELECT user_id, device_id, recording_id, duration_ms, listens_emitted FROM play WHERE id = ?",
   "describe": {
     "columns": [
       {
@@ -26,13 +26,13 @@
         }
       },
       {
-        "name": "track_id",
+        "name": "recording_id",
         "ordinal": 2,
         "type_info": "Integer",
         "origin": {
           "Table": {
             "table": "play",
-            "name": "track_id"
+            "name": "recording_id"
           }
         }
       },
@@ -70,5 +70,5 @@
       false
     ]
   },
-  "hash": "e9a3165a0b954e8553c5b7c71f3c7fe65a8cfec26356f1323c01c25bf4da9433"
+  "hash": "ca601308b37d50dde9a8aea1f2901a9dcf73876ddfa1d2fc6cb0adda23308537"
 }

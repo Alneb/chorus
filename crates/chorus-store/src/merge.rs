@@ -59,6 +59,7 @@ pub(crate) const RECORDING_REFS: &[Ref] = &[
     r("liked", "recording_id"),
     r("listen_link", "recording_id"),
     r("lyrics", "recording_id"),
+    r("play", "recording_id"),
     r("playlist_entry", "recording_id"),
     r("rating", "recording_id"),
     Ref { table: "recording_alias", column: "recording_id", how: Move::Alias },
@@ -76,10 +77,11 @@ pub(crate) const GROUP_REFS: &[Ref] = &[
     r("rating", "release_group_id"),
     r("release", "release_group_id"),
     r("release_group_series", "release_group_id"),
+    r("star", "release_group_id"),
 ];
 
 /// Everything that points at a track (two tracks of one release merge with their recordings).
-pub(crate) const TRACK_REFS: &[Ref] = &[r("copy", "track_id"), r("credit_role", "track_id"), r("play", "track_id")];
+pub(crate) const TRACK_REFS: &[Ref] = &[r("copy", "track_id"), r("credit_role", "track_id")];
 
 chorus_domain::wire_enum! {
     /// What can be merged (`redirect.entity`).

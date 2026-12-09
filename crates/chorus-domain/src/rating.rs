@@ -1,0 +1,90 @@
+//! Ratings and exclusions: a user's own marks on a song, an album or an artist
+//! (REFACTOR-base-schema.md §9).
+//!
+//! * A rating is 1 to 5 [`Stars`]; "no rating" is the absence of a row, never a zero (Subsonic's
+//!   `setRating?rating=0` removes it).
+//! * An exclusion keeps a target out of one [`ExclusionScope`] (shuffle and radio today).
+//! * Both attach to a [`Target`]: a recording, a release group (an album is a group, not one
+//!   edition) or an artist. Merges move them with their target.
+
+use serde::{Deserialize, Serialize};
+
+use crate::id::{ArtistId, RecordingId, ReleaseGroupId};
+
+/// A rating, 1 to 5. Zero is not a rating: it is "none", so it can't be stored by mistake.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[serde(transparent)]
+pub struct Stars(u8);
+
+impl Stars {
+    pub const MAX: u8 = 5;
+
+    /// `None` outside 1..=5.
+    pub const fn new(n: u8) -> Option<Self> {
+        if n >= 1 && n <= Self::MAX { Some(Self(n)) } else { None }
+    }
+
+    /// Subsonic's `setRating` value: 0 clears, 1–5 set, anything else is refused (`Err`).
+    pub const fn from_subsonic(n: u8) -> Result<Option<Self>, u8> {
+        match n {
+            0 => Ok(None),
+            n => match Self::new(n) {
+                Some(s) => Ok(Some(s)),
+                None => Err(n),
+            },
+        }
+    }
+
+    pub const fn get(self) -> u8 {
+        self.0
+    }
+}
+
+impl<'de> Deserialize<'de> for Stars {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let n = u8::deserialize(d)?;
+        Self::new(n).ok_or_else(|| serde::de::Error::custom(format!("a rating is 1 to 5 stars, not {n}")))
+    }
+}
+
+/// What a user can rate or exclude.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "id", rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub enum Target {
+    Recording(RecordingId),
+    ReleaseGroup(ReleaseGroupId),
+    Artist(ArtistId),
+}
+
+crate::wire_enum! {
+    /// Where an exclusion applies (`exclusion.scope`; the schema's CHECK lists the same names).
+    pub enum ExclusionScope {
+        /// Never picked by shuffle or radio; still playable on purpose.
+        ShuffleRadio = "shuffle_radio",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stars_are_one_to_five_and_zero_means_none() {
+        assert_eq!(Stars::new(0), None);
+        assert_eq!(Stars::new(6), None);
+        assert_eq!(Stars::new(5).map(Stars::get), Some(5));
+        assert_eq!(Stars::from_subsonic(0), Ok(None));
+        assert_eq!(Stars::from_subsonic(3), Ok(Stars::new(3)));
+        assert_eq!(Stars::from_subsonic(9), Err(9));
+        assert!(serde_json::from_str::<Stars>("0").is_err());
+        assert_eq!(serde_json::from_str::<Stars>("4").unwrap(), Stars::new(4).unwrap());
+    }
+
+    #[test]
+    fn a_target_names_its_kind() {
+        let t = Target::ReleaseGroup(crate::id::Id::from_raw(7));
+        assert_eq!(serde_json::to_string(&t).unwrap(), r#"{"kind":"release_group","id":7}"#);
+        assert_eq!(serde_json::from_str::<Target>(r#"{"kind":"release_group","id":7}"#).unwrap(), t);
+    }
+}

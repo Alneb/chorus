@@ -492,9 +492,12 @@ CREATE TABLE play (
     user_id          INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
     -- No ON DELETE: devices are revoked, never deleted, and deleting one must not erase history.
     device_id        INTEGER NOT NULL REFERENCES device(id),
-    -- The library track played. NULL once a rescan removed it (the events stay).
-    track_id         INTEGER REFERENCES track(id) ON DELETE SET NULL,
-    -- The track's length when the play started (the rule needs it; the file may change later).
+    -- The copy actually heard (the one the stream served), and its recording. Both are kept apart
+    -- because a copy can go (a rescan, a replaced file) while the recording stays: the play then
+    -- still counts for the song. A merge moves `recording_id`; SET NULL only if a row is purged.
+    copy_id          INTEGER REFERENCES copy(id) ON DELETE SET NULL,
+    recording_id     INTEGER REFERENCES recording(id) ON DELETE SET NULL,
+    -- The copy's length when the play started (the rule needs it; the file may change later).
     duration_ms      INTEGER CHECK (duration_ms IS NULL OR duration_ms >= 0),
     started_at       INTEGER NOT NULL,
     heard_ms         INTEGER NOT NULL DEFAULT 0 CHECK (heard_ms >= 0),
@@ -503,7 +506,8 @@ CREATE TABLE play (
     updated_at       INTEGER NOT NULL
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX play_by_user_time ON play(user_id, started_at);
-CREATE INDEX play_by_track ON play(track_id);
+CREATE INDEX play_by_copy ON play(copy_id);
+CREATE INDEX play_by_recording ON play(recording_id);
 
 -- Append-only. (play_id, seq) is the client's own numbering: a resent event is ignored.
 -- `position_ms` is the event's position (`from` for a seek); `to_ms` exists only for seeks and
@@ -698,21 +702,18 @@ CREATE INDEX liked_by_recording ON liked(user_id, recording_id) WHERE recording_
 CREATE INDEX liked_by_key ON liked(user_id, messy_key) WHERE recording_id IS NULL AND messy_key IS NOT NULL;
 CREATE INDEX liked_by_mbid ON liked(user_id, recording_mbid) WHERE recording_id IS NULL AND recording_mbid IS NOT NULL;
 
--- Subsonic stars on albums and artists (not forwarded: neither service has album or artist loves).
--- Kept by id: a rescan that recreates an album drops its star (SCROBBLES.md, open questions).
-CREATE TABLE album_star (
-    user_id     INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
-    release_id  INTEGER NOT NULL REFERENCES release(id) ON DELETE CASCADE,
-    starred_at  INTEGER NOT NULL,
-    PRIMARY KEY (user_id, release_id)
-) STRICT, WITHOUT ROWID;
-
-CREATE TABLE artist_star (
-    user_id     INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
-    artist_id   INTEGER NOT NULL REFERENCES artist(id) ON DELETE CASCADE,
-    starred_at  INTEGER NOT NULL,
-    PRIMARY KEY (user_id, artist_id)
-) STRICT, WITHOUT ROWID;
+-- Stars on albums and artists (Subsonic `star?albumId` / `star?artistId`; REFACTOR-base-schema.md
+-- §9). An album is a release group: starring any edition stars the group, so a star survives a
+-- rescan that recreates an edition and a merge of two groups (the merge moves it). Not forwarded:
+-- neither service has album or artist loves.
+CREATE TABLE star (
+    user_id           INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    release_group_id  INTEGER REFERENCES release_group(id) ON DELETE CASCADE,
+    artist_id         INTEGER REFERENCES artist(id) ON DELETE CASCADE,
+    starred_at        INTEGER NOT NULL,
+    CHECK ((release_group_id IS NOT NULL) + (artist_id IS NOT NULL) = 1)
+) STRICT;
+CREATE UNIQUE INDEX star_one_per_target ON star(user_id, ifnull(release_group_id, 0), ifnull(artist_id, 0));
 
 -- Outbox jobs other than listens (`chorus_domain::outbox::Job`), on the same state machine as
 -- `outbox` (`Delivery`; same states, CHECKs and lease). A separate table because a job must not

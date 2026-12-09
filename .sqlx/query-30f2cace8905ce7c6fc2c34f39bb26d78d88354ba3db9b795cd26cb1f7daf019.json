@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM star WHERE user_id = ? AND release_group_id IS ? AND artist_id IS ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "30f2cace8905ce7c6fc2c34f39bb26d78d88354ba3db9b795cd26cb1f7daf019"
+}
