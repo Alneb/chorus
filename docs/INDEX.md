@@ -22,6 +22,7 @@
 - [design/SEARCH.md](design/SEARCH.md) — search: the in-memory index (`chorus-search`), the ranking criteria and model, freshness; why not FTS5
 - [design/CLIENT-CORE.md](design/CLIENT-CORE.md) — client-core (M3): modules, the hand-written API client and its error admission table, the shared `chorus-wire` DTO crate (what moved, what stayed and why), the SQLite mirror, the sync engine (exhaustive change planner, one transaction per page), the player actor (single owner of queue and playback; play-event rules; LoadIds), the AudioBackend trait and the cpal design, the play-event outbox, offline and Connect designs, open questions
 - [design/TUI.md](design/TUI.md) — the chorus TUI (M3): screens, tuna's keys as defaults, one action table for keymap/help/palette, the event loop, open questions
+- [design/IDENTITY.md](design/IDENTITY.md) — proposal: one recording with many copies (format selector), album editions grouped, artist aliases and the artist-relation graph, safe merges
 - [CREDITS.md](CREDITS.md) — code copied with notices, planned sources by milestone, specs reimplemented
 - [HISTORY.md](HISTORY.md) — generated from the git log by `scripts/update-history.sh`
 

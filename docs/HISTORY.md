@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 08:37:55 CET
+Last regenerated: 2026-12-09 08:58:14 CET
 
 ## Summary
 
-- Commits: 180
+- Commits: 182
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 08:37:55 CET
 ## Graph
 
 ```
-* cad45c1 2026-12-09 alneb  (HEAD -> main) docs: owner answers every M2 open question (session 005)
+* 4247886 2026-12-09 alneb  (HEAD -> main) refactor: chorus-wire crate shares the API's DTOs between server and client-core
+* b4e0662 2026-12-09 alneb  (worktree-agent-ad02b6bd13424c484) docs: session 005 answers (opus, terminal, lyrics, order)
+* cad45c1 2026-12-09 alneb  docs: owner answers every M2 open question (session 005)
 * 8dea533 2026-12-09 alneb  docs: owner answers M3 and M2 open questions (session 005)
 * f741520 2026-12-09 alneb  feat(client-core): symphonia + libopus + cpal audio engine
 * a6cff9b 2026-12-09 alneb  docs: update HISTORY.md
@@ -198,6 +200,70 @@ Last regenerated: 2026-12-09 08:37:55 CET
 ```
 
 ## Commits with stats
+
+### 4247886 — refactor: chorus-wire crate shares the API's DTOs between server and client-core
+
+- Author: alneb
+- Date: 2026-12-09
+
+ Cargo.lock                                     |  14 +-
+ Cargo.toml                                     |   1 +
+ crates/chorus-api/Cargo.toml                   |   4 +-
+ crates/chorus-api/src/lib.rs                   |  32 +--
+ crates/chorus-api/src/library.rs               |  82 +-------
+ crates/chorus-api/src/likes.rs                 |  47 +----
+ crates/chorus-api/src/links.rs                 |  97 +--------
+ crates/chorus-api/src/login.rs                 |  78 ++-----
+ crates/chorus-api/src/openapi.rs               |   8 +-
+ crates/chorus-api/src/pairing.rs               | 105 +---------
+ crates/chorus-api/src/plays.rs                 |  63 +-----
+ crates/chorus-api/src/queue.rs                 |  70 ++-----
+ crates/chorus-api/src/sync.rs                  |  57 +-----
+ crates/chorus-client-core/Cargo.toml           |   2 +
+ crates/chorus-client-core/src/api.rs           | 270 +++----------------------
+ crates/chorus-client-core/src/connect.rs       |  43 ++--
+ crates/chorus-client-core/src/credentials.rs   |   7 +-
+ crates/chorus-client-core/src/login.rs         |  54 ++---
+ crates/chorus-client-core/src/mirror.rs        |  23 ++-
+ crates/chorus-client-core/src/outbox.rs        |  10 +-
+ crates/chorus-client-core/src/player.rs        |   2 +-
+ crates/chorus-client-core/src/queue_sync.rs    |   3 +-
+ crates/chorus-client-core/src/sync.rs          |  13 +-
+ crates/chorus-client-core/tests/connect.rs     |   5 +-
+ crates/chorus-services/Cargo.toml              |   5 +-
+ crates/chorus-services/src/connect.rs          | 115 +----------
+ crates/chorus-tui/src/main.rs                  |   4 +-
+ crates/chorus-wire/Cargo.toml                  |  24 +++
+ crates/chorus-wire/src/connect.rs              | 116 +++++++++++
+ crates/chorus-wire/src/error.rs                |  10 +
+ crates/chorus-wire/src/lib.rs                  |  62 ++++++
+ crates/chorus-wire/src/library.rs              |  87 ++++++++
+ crates/chorus-wire/src/likes.rs                |  51 +++++
+ crates/chorus-wire/src/links.rs                | 104 ++++++++++
+ crates/chorus-wire/src/login.rs                |  76 +++++++
+ crates/chorus-wire/src/pairing.rs              | 109 ++++++++++
+ crates/chorus-wire/src/plays.rs                |  65 ++++++
+ crates/chorus-wire/src/queue.rs                |  42 ++++
+ crates/chorus-wire/src/sync.rs                 |  56 +++++
+ docs/ARCHITECTURE.md                           |   6 +
+ docs/INDEX.md                                  |   3 +-
+ docs/design/CLIENT-CORE.md                     |  19 +-
+ docs/design/OPENAPI.md                         |  15 +-
+ docs/memory/project_chorus.md                  |   2 +
+ docs/memory/sessions/session-005-2026-12-09.md |   9 +
+ 45 files changed, 1036 insertions(+), 1034 deletions(-)
+
+### b4e0662 — docs: session 005 answers (opus, terminal, lyrics, order)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md                                    |  21 +-
+ docs/memory/decisions_owner.md                     |   2 +
+ docs/memory/sessions/session-005-2026-12-09.md     |   4 +
+ ...n-005-dbe5847e-4488-4b1d-9217-433715883135.json |  58 +++
+ ...ion-005-dbe5847e-4488-4b1d-9217-433715883135.md | 542 ++++++++++++++++++++-
+ 5 files changed, 623 insertions(+), 4 deletions(-)
 
 ### cad45c1 — docs: owner answers every M2 open question (session 005)
 
@@ -2754,4 +2820,7 @@ Last regenerated: 2026-12-09 08:37:55 CET
 ```
 ## main
  M docs/HISTORY.md
+ M docs/memory/decisions_owner.md
+ M docs/memory/sessions/session-005-dbe5847e-4488-4b1d-9217-433715883135.json
+ M docs/memory/sessions/session-005-dbe5847e-4488-4b1d-9217-433715883135.md
 ```
