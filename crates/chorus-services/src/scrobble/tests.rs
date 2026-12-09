@@ -206,7 +206,11 @@ async fn the_outbox_survives_an_outage_and_sends_each_listen_once() {
     let t0 = super::now();
     let r = deliver_due(w.s.store(), &lastfm, UnixMs(t0.0 + 1_000)).await.unwrap();
     assert_eq!((r.claimed, r.retrying, r.sent), (120, 120, 0));
-    assert_eq!(*lastfm.calls.lock().unwrap(), [50, 50, 20]);
+    // Review (session 004, night): after the first request failed as a whole, the user's other
+    // batches get the same answer without a request (each used to wait out its own timeout,
+    // stalling the pass, the other sink and shutdown for up to 30 s per batch).
+    assert_eq!(*lastfm.calls.lock().unwrap(), [50]);
+    lastfm.script.lock().unwrap().clear();
     // Nothing is due until the backoff passes.
     assert_eq!(deliver_due(w.s.store(), &lastfm, UnixMs(t0.0 + 2_000)).await.unwrap().claimed, 0);
     let later = UnixMs(t0.0 + 10 * 60_000);

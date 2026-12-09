@@ -75,9 +75,18 @@ pub async fn deliver_due<S: ScrobbleSink>(store: &Store, sink: &S, now: UnixMs) 
         by_user.entry(c.listen.user).or_default().push(c);
     }
     for (user, items) in by_user {
+        let mut failed: Option<Outcome> = None;
         for batch in items.chunks(which.max_batch()) {
-            let listens: Vec<OutgoingListen> = batch.iter().map(|c| c.listen.clone()).collect();
-            let outcomes = sink.submit(user, &listens).await;
+            // The service failed this user's previous request as a whole (down, timing out, rate
+            // limited, credentials refused): the rest get the same answer, unsent. A timeout per
+            // batch would stall the pass, the next sink and shutdown.
+            let outcomes = if let Some(o) = &failed {
+                vec![o.clone(); batch.len()]
+            } else {
+                let listens: Vec<OutgoingListen> = batch.iter().map(|c| c.listen.clone()).collect();
+                sink.submit(user, &listens).await
+            };
+            failed = failed.or_else(|| whole_request_failure(&outcomes));
             settle_batch(store, which, batch, outcomes, &mut report).await?;
         }
     }
@@ -117,6 +126,17 @@ async fn deliver_due_jobs<S: ScrobbleSink>(
         count(&next, report);
     }
     Ok(())
+}
+
+/// The one refusal every listen of a request got, if the request failed as a whole for a reason
+/// that isn't the listens' own (a permanent refusal is about the data; the next batch may be fine).
+fn whole_request_failure(outcomes: &[Outcome]) -> Option<Outcome> {
+    let first = outcomes.first()?;
+    let whole = outcomes.iter().all(|o| o == first);
+    match first {
+        Outcome::Refused { class, .. } if whole && *class != RetryClass::Permanent => Some(first.clone()),
+        _ => None,
+    }
 }
 
 fn count(d: &Delivery, report: &mut PassReport) {
