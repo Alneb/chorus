@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 18:25:41 CET
+Last regenerated: 2026-12-09 18:32:09 CET
 
 ## Summary
 
-- Commits: 269
+- Commits: 271
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 18:25:41 CET
 ## Graph
 
 ```
-* 8c75c55 2026-12-09 alneb  (HEAD -> main) feat(playlists): import playlists where they are (JSPF/XSPF/M3U8, ListenBrainz lists as external), chorusd playlist import|sync, the mirror in serve; entries paired by identity; FAT-folded path and name fixes from the owner's files (A5 done)
+* 27f6368 2026-12-09 alneb  (HEAD -> main) feat(playlists): a deleted import stays deleted (tombstones per source path and URI), chorusd playlist deleted|restore
+* b4c09dd 2026-12-09 alneb  docs: history
+* 8c75c55 2026-12-09 alneb  feat(playlists): import playlists where they are (JSPF/XSPF/M3U8, ListenBrainz lists as external), chorusd playlist import|sync, the mirror in serve; entries paired by identity; FAT-folded path and name fixes from the owner's files (A5 done)
 * 85645ba 2026-12-09 alneb  docs: history
 * 1ebf21a 2026-12-09 alneb  feat(services): two-way playlist file sync: atomic M3U8/XSPF writes, outside edits read back, conflicts keep every entry, renames move files (A5 exit test)
 * d0d1a24 2026-12-09 alneb  docs: history
@@ -287,6 +289,35 @@ Last regenerated: 2026-12-09 18:25:41 CET
 ```
 
 ## Commits with stats
+
+### 27f6368 — feat(playlists): a deleted import stays deleted (tombstones per source path and URI), chorusd playlist deleted|restore
+
+- Author: alneb
+- Date: 2026-12-09
+
+ ...4e63cb80c08aa2201eeb457028935ee68c0af08015.json |   12 +
+ ...ebe3a19706613f8d744182adf88b7093e05c0393af.json |   12 +
+ ...f7cdea157d2e03367796df0bb6612e29c623a69884.json |   21 +
+ ...a2fca7f4714e9cba4bf2f693179cd59251a9f1f010.json |   50 +
+ crates/chorus-server/src/playlists.rs              |   24 +-
+ .../chorus-services/src/playlist_files/import.rs   |   29 +
+ crates/chorus-store/migrations/0001_schema.sql     |   11 +
+ crates/chorus-store/src/lib.rs                     |    2 +-
+ crates/chorus-store/src/playlist.rs                |   66 +-
+ docs/REFACTOR-base-schema.md                       |    2 +-
+ docs/memory/decisions_owner.md                     |    9 +
+ docs/memory/sessions/session-006-2026-12-09.md     |   11 +
+ ...ssion-e4c0675f-bf75-49a1-ae86-5cad827bd8dc.json |  711 +++
+ ...session-e4c0675f-bf75-49a1-ae86-5cad827bd8dc.md | 6657 ++++++++++++++++++++
+ 14 files changed, 7613 insertions(+), 4 deletions(-)
+
+### b4c09dd — docs: history
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 52 +++++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 49 insertions(+), 3 deletions(-)
 
 ### 8c75c55 — feat(playlists): import playlists where they are (JSPF/XSPF/M3U8, ListenBrainz lists as external), chorusd playlist import|sync, the mirror in serve; entries paired by identity; FAT-folded path and name fixes from the owner's files (A5 done)
 
