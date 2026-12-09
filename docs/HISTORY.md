@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 00:42:44 CET
+Last regenerated: 2026-12-10 00:57:45 CET
 
 ## Summary
 
-- Commits: 320
+- Commits: 323
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,10 @@ Last regenerated: 2026-12-10 00:42:44 CET
 ## Graph
 
 ```
-* 987e4df 2026-12-10 alneb  (HEAD -> main) feat(mirror): documents + reference index, bulk snapshot routes, Reads trait, API/mirror parity test
+* 24e959d 2026-12-10 alneb  (HEAD -> main) feat(client-core): Client facade (mirror-first reads, outbox-then-pull sync, freshness); the mirror records when it last synced
+* ebb9134 2026-12-10 alneb  feat(mirror): the write outbox (safe offline writes, optimistic, rebased after each sync); client-chosen playlist entry ids
+* 099843e 2026-12-10 alneb  docs: mirror as built; session 008 log
+* 987e4df 2026-12-10 alneb  feat(mirror): documents + reference index, bulk snapshot routes, Reads trait, API/mirror parity test
 * 4df075e 2026-12-10 alneb  style: cargo fmt (drift from the A6 merges)
 * 301d081 2026-12-09 alneb  docs: mirror redesign (MIRROR.md), with open questions
 * c882ce4 2026-12-09 alneb  docs(roadmap): status per milestone after session 007
@@ -355,6 +358,51 @@ Last regenerated: 2026-12-10 00:42:44 CET
 ```
 
 ## Commits with stats
+
+### 24e959d — feat(client-core): Client facade (mirror-first reads, outbox-then-pull sync, freshness); the mirror records when it last synced
+
+- Author: alneb
+- Date: 2026-12-10
+
+ .../migrations/0005_synced_at.sql                  |  2 +
+ crates/chorus-client-core/src/client.rs            | 93 ++++++++++++++++++++++
+ crates/chorus-client-core/src/lib.rs               |  1 +
+ crates/chorus-client-core/src/mirror.rs            | 19 +++--
+ crates/chorus-client-core/src/sync.rs              |  3 +
+ crates/chorus-client-core/src/writes.rs            |  2 +-
+ crates/chorus-client-core/tests/client.rs          | 41 ++++++++++
+ 7 files changed, 155 insertions(+), 6 deletions(-)
+
+### ebb9134 — feat(mirror): the write outbox (safe offline writes, optimistic, rebased after each sync); client-chosen playlist entry ids
+
+- Author: alneb
+- Date: 2026-12-10
+
+ ...ec83bad173b50a8505a475f836e3894f187de351a4.json |  38 ++
+ crates/chorus-api/src/playlists.rs                 |   2 +-
+ .../migrations/0004_write_outbox.sql               |  19 +
+ crates/chorus-client-core/src/api.rs               |  14 +-
+ crates/chorus-client-core/src/lib.rs               |   1 +
+ crates/chorus-client-core/src/mirror.rs            |   5 +
+ crates/chorus-client-core/src/playlists.rs         |  14 +-
+ crates/chorus-client-core/src/sync.rs              |   3 +
+ crates/chorus-client-core/src/writes.rs            | 385 +++++++++++++++++++++
+ crates/chorus-client-core/tests/writes.rs          | 111 ++++++
+ crates/chorus-store/src/playlist.rs                |  57 ++-
+ crates/chorus-wire/src/playlists.rs                |   5 +
+ docs/api/openapi.json                              |   7 +
+ web/src/lib/api/schema.ts                          |   6 +
+ 14 files changed, 656 insertions(+), 11 deletions(-)
+
+### 099843e — docs: mirror as built; session 008 log
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md                                | 317 +++++++++++++++++++++++--
+ docs/design/MIRROR.md                          |  18 ++
+ docs/memory/sessions/session-008-2026-12-10.md |  28 +++
+ 3 files changed, 339 insertions(+), 24 deletions(-)
 
 ### 987e4df — feat(mirror): documents + reference index, bulk snapshot routes, Reads trait, API/mirror parity test
 
@@ -5026,7 +5074,6 @@ Last regenerated: 2026-12-10 00:42:44 CET
  M docs/HISTORY.md
  M docs/memory/sessions/session-007-733306c7-e229-463a-b173-cea850436748.json
  M docs/memory/sessions/session-007-733306c7-e229-463a-b173-cea850436748.md
-?? docs/memory/sessions/session-008-2026-12-10.md
 ?? docs/memory/sessions/session-30f006eb-0722-4a6a-8fce-59d919488d9e.json
 ?? docs/memory/sessions/session-30f006eb-0722-4a6a-8fce-59d919488d9e.md
 ?? docs/memory/sessions/session-df502319-0189-47a2-a668-0004a6794b13.json

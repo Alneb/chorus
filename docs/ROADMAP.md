@@ -16,7 +16,7 @@
 | **M1** server core | Done except its wrap-up: the 100k-track perf harness on the new schema (A7). Native pairing and the IdP device flow are merged. |
 | **M2** scrobbles | Core done. Left: the settings page (M6/D), the Last.fm API account, SCROBBLES.md questions 21, 27 and 28, the perf budgets. |
 | **Phase A** base schema | A1–A5 done. **A6 (API) is closing:** 108 routes, router-wide scope and ownership sweeps; the close-out list is [design/API-FINISH.md](design/API-FINISH.md). Manual edits (part of A6 in the plan) were moved by the owner to after the mirror redesign. A7 (docs + perf) not started. |
-| **M3** client-core + TUI | client-core: API client (~60 methods), player, audio engine, Connect, queue sync, plays outbox. **The mirror still has the old album/track shape** and drops per-user changes: its redesign is next after the API. The TUI only logs in (98 lines): it is rebuilt from scratch in phase C (tuna's style). |
+| **M3** client-core + TUI | client-core: API client (~60 methods), player, audio engine, Connect, queue sync, plays outbox. **Mirror redesigned (session 008, MIRROR.md):** DTO documents + reference index, bulk snapshot routes, `Reads` for server and mirror, the API/mirror parity test, the safe-write outbox, the `Client` facade. The TUI only logs in (98 lines): it is rebuilt from scratch in phase C (tuna's style). |
 | **Phase B** discovery (M8 stream tier) | Not started. |
 | **M6 / phase D** web | Login and pairing screens only; generated types are current. |
 | M4, M5, M7, M9–M14 | Not started. |
@@ -162,3 +162,4 @@ _Written in [session-005](memory/sessions/session-005-2026-12-09.md) — 2026-12
 _Updated in [session-006](memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (A6: the curation API)._
 _Updated in [session-006](memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (A5 done)._
 _Updated in [session-007](memory/sessions/session-007-2026-12-09.md) — 2026-12-09 (status per milestone; the owner's close-out order)._
+_Updated in [session-008](memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (mirror redesigned)._

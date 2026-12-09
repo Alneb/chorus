@@ -118,7 +118,20 @@ The owner was asleep, so the three open questions above took their **defaults** 
 - **`reads::Reads`** (13 methods, one per mirrored GET) is implemented by `Api` and `Mirror`; `ReadError::NotFound` stands for the server's 404 and the mirror's missing document.
 - **The parity test** (`crates/chorus-client-core/tests/parity.rs`): `MIRRORED` (13 operation ids) and `ONLINE_ONLY` (41, each with a reason) must cover every GET in the OpenAPI document, and name no operation that no longer exists. The fixture: two albums, every mark, two playlists, the queue. It compares after the snapshot, after a set of mutations (a new track, a new artist, a recording merge, every mark changed, a playlist deleted, a retag synced on its own), and on a second, fresh mirror. Every mirrored change kind must occur (`entity()` is an exhaustive match). **Checked by mutation:** with the reference refetch disabled, the retag leaves the playlist page stale and the test fails; with likes unplanned, it fails too.
 
-**Still to build** (in this order): the generalised write outbox (safe offline writes, applied optimistically); a `Client` that reads the mirror first and reports staleness; client-chosen playlist entry uuids on the server; retiring the old album/track routes once the TUI and web UI read the new ones.
+### The write outbox and the client (`ebb9134`, `24e959d`)
+- **`writes::Op`**: `Like`, `Star` (`StarTarget`: album or artist), `Rate`, `Exclude`, `AddEntries` (ids chosen by the client, `Op::add_entries`), `RemoveEntries`. Stored in `write_outbox` (migration `0004`); refused ones in `write_outbox_refused` with the server's reason.
+- **Optimistic:** `Writes::queue` applies the op to the mirrored documents in the queuing transaction (a like is filled from the mirrored recording page: title, credit, first edition). Applying is idempotent.
+- **Rebase:** `writes::reapply` runs after every sync page and after a snapshot, so a refetch never hides an unsent change (the Replicache idea, without shared mutator code).
+- **Flush:** in order; `Refused` → set aside, the rest continues; `Retry`/`HoldForCredentials` → stop, the rest kept. Every op is idempotent on the server: values are *set*, and playlist adds carry client ids.
+- **Server change:** `AddEntries.ids` (`Store::add_playlist_entries_as`). An id already in this playlist is skipped (a replay adds nothing); an id used by another playlist is a 400.
+- **`client::Client`:** `reads()` (the mirror), `api()` (online-only), `write(op)` (queue + try to flush), `sync()` (flush first, then pull; stops before the pull on a credentials problem), `freshness()` (`synced_at` from migration `0005`, `incomplete`, pending and refused writes).
+- Tests: `tests/writes.rs` (offline queueing, a sync from another device in between, flush, replay, refusal, id reuse) and `tests/client.rs`.
+
+**Still open:**
+- Re-signing mirrored URLs for the desktop web UI over IPC.
+- Offline search (question 3; default: local FTS5, exempt from parity).
+- Retiring `/api/library/{albums,artists,tracks}` (lists and pages, old shapes). **Deferred:** the owner's condition is "once the TUI and web UI use the new model routes", and neither reads the library yet. The perf harness (`chorus-perf`) and about a dozen `chorus-api` tests still use them. `GET /api/library/tracks/{id}` stays: it is the player's signed stream URL, and `TrackDto` lives on inside playlist entries.
 
 _Written in [session-007](../memory/sessions/session-007-2026-12-09.md) — 2026-12-09._
 _Updated in [session-008](../memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (as built)._
+_Updated in [session-008](../memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (outbox and client)._

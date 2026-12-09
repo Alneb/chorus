@@ -11,7 +11,8 @@ Every chorus client (TUI, Tauri desktop, Android through UniFFI) is **screens on
 |---|---|---|
 | `login`, `credentials` | device pairing, the IdP device flow, keys on disk (AUTH.md) | built (M1) |
 | `api` | the HTTP client: typed calls over chorus-domain types, error classes | **built (M3)** |
-| `mirror` | the local SQLite database: library mirror, likes, queue, sync cursor, play-event outbox | **built (M3)** |
+| `mirror` | the local SQLite database: every mirrored GET answer as a DTO document with a reference index, the sync cursor, the outboxes | **rebuilt (session 008): see [MIRROR.md](MIRROR.md)** |
+| `reads`, `writes`, `client` | one read interface for server and mirror; the safe-write outbox; the facade a UI holds | **built (session 008): [MIRROR.md](MIRROR.md)** |
 | `sync` | the `/api/sync` cursor engine that keeps the mirror current | **built (M3)** |
 | `player` | the player actor: commands in, snapshots out; queue + transport; emits play events | **built (M3, skeleton)** |
 | `audio` | `AudioBackend` trait, `FakeBackend` (tests), the real `Engine` (`decode`, `convert`, `engine`, `source`, `output`; the cpal device behind the default `cpal` feature) | **built** (session 004), see §AudioBackend |
@@ -51,6 +52,8 @@ Every chorus client (TUI, Tauri desktop, Android through UniFFI) is **screens on
 | a 2xx body we can't decode | `Retry` | only safe because every write we retry is idempotent (play events are keyed by `(play, seq)`; sync is read-only); a persistent decode failure shows up as a stuck outbox, never as lost data |
 
 ## The mirror (`mirror`)
+
+> **Superseded (session 008):** the mirror below is M3's album/track mirror. It was replaced by the document mirror in [MIRROR.md](MIRROR.md) (§As built). Kept as history; the file layout and the WAL/runtime-checked notes still hold.
 
 One SQLite file per server and user, at `<data dir>/chorus/<server-slug>/<user>/mirror.db` (Linux: `~/.local/share/chorus/…`). WAL, `STRICT` tables, migrations embedded with `sqlx::migrate!` (`crates/chorus-client-core/migrations/`). Queries are runtime-checked (`sqlx::query`), not `query!`: the offline `.sqlx/` data is built from the *server's* schema (ADR 0008), and the mirror is a different database. Every query is exercised by a test.
 
@@ -274,3 +277,4 @@ _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (the audio engine built)._
 _Updated in [session-005](../memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (owner answered the M3 open questions)._
 _Updated in [session-005](../memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (chorus-wire)._
+_Updated in [session-008](memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (mirror superseded by MIRROR.md)._
