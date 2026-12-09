@@ -1,15 +1,29 @@
 //! The sync engine against a real chorusd: first snapshot, incremental pages (a track joins
 //! and leaves an album, a new album, a like, a queue edit), and a reset after a foreign cursor.
+//! The mirror is read through `Reads`, as a UI would.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod support;
 
+use chorus_client_core::mirror::Mirror;
+use chorus_client_core::reads::{ReadError, Reads};
 use chorus_client_core::sync::SyncEngine;
 use chorus_domain::audio::Codec;
+use chorus_domain::id::{ReleaseUid, TrackUid};
 use chorus_domain::like::Feeling;
 use chorus_domain::queue::{QueueOp, QueueVersion};
 use chorus_store::testutil::{add_file, file};
 use serde_json::json;
+
+/// (track, recording, title) of an edition's tracks, in order, as the mirror shows them.
+async fn edition_tracks(m: &Mirror, id: ReleaseUid) -> Vec<(TrackUid, chorus_domain::id::RecordingUid, String)> {
+    let p = m.release(id).await.unwrap();
+    p.media.iter().flat_map(|m| &m.tracks).map(|t| (t.id, t.recording, t.title.clone())).collect()
+}
+
+async fn n(m: &Mirror, kind: &str) -> u64 {
+    m.count(kind).await.unwrap()
+}
 
 #[tokio::test]
 async fn the_mirror_follows_the_server() {
@@ -21,20 +35,23 @@ async fn the_mirror_follows_the_server() {
     // 1. First run: a snapshot.
     let r = engine.pass().await.unwrap();
     assert!(r.snapshot, "{r:?}");
-    let n = mirror.counts().await.unwrap();
-    assert_eq!((n.artists, n.albums, n.tracks, n.likes), (1, 1, 2, 0));
-    let albums = mirror.albums().await.unwrap();
-    let untrue = albums[0].id;
-    let tracks = mirror.album_tracks(untrue).await.unwrap();
+    let counts: Vec<u64> =
+        futures_util::future::join_all(["artist", "group", "edition", "recording", "copies"].map(|k| n(&mirror, k)))
+            .await;
+    assert_eq!(counts, [1, 1, 1, 2, 2]);
+    assert_eq!(mirror.likes(10).await.unwrap(), []);
+    let albums = mirror.release_groups(0, None).await.unwrap();
+    let untrue = mirror.release_group(albums.items[0].id).await.unwrap().default.rule_pick;
     assert_eq!(
-        tracks.iter().map(|t| (t.id, t.recording, t.title.as_str())).collect::<Vec<_>>(),
+        edition_tracks(&mirror, untrue).await,
         vec![
-            (server.tracks[0].0, server.tracks[0].1, "Archangel"),
-            (server.tracks[1].0, server.tracks[1].1, "Near Dark")
+            (server.tracks[0].0, server.tracks[0].1, "Archangel".to_owned()),
+            (server.tracks[1].0, server.tracks[1].1, "Near Dark".to_owned())
         ]
     );
-    assert_eq!(tracks[0].codec, Codec::Opus);
-    assert_eq!(mirror.queue().await.unwrap().map(|q| q.version), Some(QueueVersion(0)));
+    let copies = mirror.recording_copies(server.tracks[0].1).await.unwrap();
+    assert_eq!(copies.copies[0].codec, Codec::Opus);
+    assert_eq!(Reads::queue(&mirror).await.unwrap().version, QueueVersion(0));
     // Nothing changed: a pass pulls one empty page and refetches nothing.
     let r = engine.pass().await.unwrap();
     assert_eq!((r.snapshot, r.refetched, r.changes), (false, 0, 0), "{r:?}");
@@ -46,15 +63,18 @@ async fn the_mirror_follows_the_server() {
         (server.store.uid_of(third_rec).await.unwrap().unwrap(), server.store.uid_of(third).await.unwrap().unwrap());
     let r = engine.pass().await.unwrap();
     assert!(!r.snapshot && r.changes > 0, "{r:?}");
-    assert_eq!(mirror.album_tracks(untrue).await.unwrap().len(), 3);
-    assert_eq!(mirror.track(third).await.unwrap().map(|t| t.recording), Some(third_rec));
+    let tracks = edition_tracks(&mirror, untrue).await;
+    assert_eq!(tracks.len(), 3);
+    assert!(tracks.iter().any(|t| (t.0, t.1) == (third, third_rec)), "{tracks:?}");
+    assert_eq!(mirror.recording(third_rec).await.unwrap().title, "Ghost Hardware");
 
     // 3. A new album by the same artist.
     let mut other = file("Sync/Burial/Rival Dealer/01.opus", "Rival Dealer", 1, Codec::Opus);
     other.tags.album = "Rival Dealer".into();
     add_file(&server.store, &other).await;
     engine.pass().await.unwrap();
-    assert_eq!(mirror.counts().await.unwrap().albums, 2);
+    assert_eq!(n(&mirror, "group").await, 2);
+    assert_eq!(mirror.release_groups(0, None).await.unwrap().items.len(), 2);
 
     // 4. A like and a queue edit made by another client.
     server.call("PUT", &format!("/api/likes/{}", server.tracks[0].1), Some(json!({"feeling": "love"}))).await;
@@ -62,8 +82,12 @@ async fn the_mirror_follows_the_server() {
     api.edit_queue(QueueVersion(0), &QueueOp::Append { tracks: vec![server.tracks[1].0] }).await.unwrap();
     let r = engine.pass().await.unwrap();
     assert_eq!(r.refetched, 2, "likes and queue, one request each: {r:?}");
-    assert_eq!(mirror.feeling(server.tracks[0].1).await.unwrap(), Some(Feeling::Love));
-    let q = mirror.queue().await.unwrap().unwrap();
+    let likes = mirror.likes(10).await.unwrap();
+    assert_eq!(
+        likes.iter().map(|l| (l.recording, l.feeling)).collect::<Vec<_>>(),
+        [(Some(server.tracks[0].1), Feeling::Love)]
+    );
+    let q = Reads::queue(&mirror).await.unwrap();
     assert_eq!((q.version, q.entries.len()), (QueueVersion(1), 1));
 
     // 5. The third file disappears from disk: its track leaves the album on the next scan.
@@ -79,8 +103,8 @@ async fn the_mirror_follows_the_server() {
     tx.settle_library().await.unwrap();
     tx.commit().await.unwrap();
     engine.pass().await.unwrap();
-    assert_eq!(mirror.album_tracks(untrue).await.unwrap().len(), 2);
-    assert_eq!(mirror.track(third).await.unwrap(), None);
+    assert_eq!(edition_tracks(&mirror, untrue).await.len(), 2);
+    assert!(matches!(mirror.recording(third_rec).await, Err(ReadError::NotFound)));
 
     // 6. A cursor from another database history (a restored backup): the server says reset,
     // the engine takes a new snapshot, and the mirror ends up identical.
@@ -113,8 +137,7 @@ async fn an_interrupted_first_snapshot_resumes() {
     add_file(&server.store, &other).await;
     let r = SyncEngine::new(server.api(), mirror.clone()).pass().await.unwrap();
     assert!(r.snapshot);
-    let n = mirror.counts().await.unwrap();
-    assert_eq!((n.albums, n.tracks), (2, 3));
+    assert_eq!((n(&mirror, "group").await, n(&mirror, "recording").await), (2, 3));
     assert_eq!(mirror.state().await.unwrap().snapshot_from, None);
 }
 
@@ -134,8 +157,8 @@ async fn an_unreachable_or_revoked_server_is_classified() {
 }
 
 /// A full copy pages by id (`after`), so a row deleted on the server between two pages can't
-/// make the next page skip one. Here track 1 disappears right after the first tracks page: an
-/// offset walk would then skip track 3, whose album no change names, and never learn of it.
+/// make the next page skip one. Here recording 1 disappears right after the first recordings
+/// page: an offset walk would then skip recording 3, which no change names, and never learn of it.
 #[tokio::test]
 async fn a_full_copy_misses_nothing_when_rows_are_deleted_mid_copy() {
     use std::sync::Arc;
@@ -156,7 +179,7 @@ async fn a_full_copy_misses_nothing_when_rows_are_deleted_mid_copy() {
     let hook: support::Hook = Arc::new(move |store, path: String| {
         let (once, survivors) = (once.clone(), survivors.clone());
         Box::pin(async move {
-            if path.starts_with("/api/library/tracks?") && !once.swap(true, Ordering::SeqCst) {
+            if path.starts_with("/api/sync/snapshot/recordings?") && !once.swap(true, Ordering::SeqCst) {
                 let scan = store.begin_scan().await.unwrap();
                 let mut tx = store.write().await.unwrap();
                 for f in &survivors {
@@ -177,12 +200,12 @@ async fn a_full_copy_misses_nothing_when_rows_are_deleted_mid_copy() {
     let r = SyncEngine::new(server.api(), mirror.clone()).with_list_page(2).pass().await.unwrap();
     assert!(r.snapshot && fired.load(Ordering::SeqCst), "{r:?}");
 
-    let on_server = server.api().tracks_after(0, 500).await.unwrap().items;
+    let on_server = server.api().snapshot_recordings(0, 200).await.unwrap().items;
     assert_eq!(on_server.len(), 4);
     let mut mirrored = Vec::new();
-    for t in &on_server {
-        mirrored.push(mirror.track(t.id).await.unwrap().map(|m| m.title));
+    for r in &on_server {
+        mirrored.push(mirror.recording(r.id).await.unwrap());
     }
-    assert_eq!(mirrored, on_server.iter().map(|t| Some(t.title.clone())).collect::<Vec<_>>());
-    assert_eq!(mirror.counts().await.unwrap().tracks, 4, "the deleted track is gone too");
+    assert_eq!(mirrored, on_server);
+    assert_eq!(n(&mirror, "recording").await, 4, "the deleted recording is gone too");
 }

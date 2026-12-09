@@ -43,4 +43,27 @@ impl Api {
     pub async fn artist_profile(&self, id: ArtistUid) -> Result<ArtistProfile, Failure> {
         self.get(&format!("api/library/artists/{id}/profile")).await
     }
+
+    // Bulk snapshots (MIRROR.md §Bootstrap): every detail page of one kind, keyset-paged.
+    // `after` is the previous page's `next` (0 for the first page).
+
+    pub async fn snapshot_release_groups(&self, after: i64, limit: u32) -> Result<Page<ReleaseGroupPage>, Failure> {
+        self.get(&format!("api/sync/snapshot/release-groups?after={after}&limit={limit}")).await
+    }
+
+    pub async fn snapshot_releases(&self, after: i64, limit: u32) -> Result<Page<EditionPage>, Failure> {
+        self.get(&format!("api/sync/snapshot/releases?after={after}&limit={limit}")).await
+    }
+
+    pub async fn snapshot_recordings(&self, after: i64, limit: u32) -> Result<Page<RecordingPage>, Failure> {
+        self.get(&format!("api/sync/snapshot/recordings?after={after}&limit={limit}")).await
+    }
+
+    pub async fn snapshot_recording_copies(&self, after: i64, limit: u32) -> Result<Page<CopyList>, Failure> {
+        self.get(&format!("api/sync/snapshot/recording-copies?after={after}&limit={limit}")).await
+    }
+
+    pub async fn snapshot_artists(&self, after: i64, limit: u32) -> Result<Page<ArtistProfile>, Failure> {
+        self.get(&format!("api/sync/snapshot/artists?after={after}&limit={limit}")).await
+    }
 }

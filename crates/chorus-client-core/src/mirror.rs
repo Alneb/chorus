@@ -1,8 +1,17 @@
-//! The local SQLite mirror (docs/design/CLIENT-CORE.md §Mirror): copies of what the server
-//! answered, the sync cursor, and the play-event outbox. One file per server and user.
+//! The local SQLite mirror (docs/design/MIRROR.md): what the server's GET routes answered, stored
+//! as their DTOs, the sync cursor, and the play-event outbox. One file per server and user.
 //!
-//! Writes go through [`MirrorTx`], so the sync engine applies a page's rows **and** its cursor
-//! in one transaction: a crash leaves the old cursor and the page is simply applied again.
+//! **Documents.** Every mirrored answer is a [`Doc`]: a detail page (an album, an edition, a
+//! recording, its copies, an artist profile, a playlist) or a per-user list (playlists, likes,
+//! stars, ratings, exclusions, the queue). Its body is the DTO's JSON with every signed URL cut at
+//! `?` ([`unsigned`]): signatures expire and name a device generation, the path does not. Lists
+//! are rebuilt from documents (the albums list from the album pages), never stored as pages.
+//!
+//! **References.** Each document records the entities it shows ([`Doc::refs`], typed, one match
+//! arm per kind), so a change to one entity refetches every document embedding it.
+//!
+//! Writes go through [`MirrorTx`], so the sync engine applies a page's documents **and** its
+//! cursor in one transaction: a crash leaves the old cursor and the page is simply applied again.
 //! Queries are runtime-checked (`sqlx::query`): the workspace's offline query data describes the
 //! server's schema, not this one. Every query is exercised by a test.
 
@@ -10,29 +19,21 @@ use std::path::Path;
 use std::str::FromStr;
 use std::time::Duration;
 
-use chorus_domain::audio::Codec;
-use chorus_domain::id::{ArtistUid, RecordingUid, ReleaseUid, TrackUid, Uid};
-use chorus_domain::like::Feeling;
-use chorus_wire::library::{AlbumDto, AlbumPage, ArtistDto, TrackDto};
+use chorus_domain::id::{ArtistUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, Uid};
+use chorus_wire::catalog::{ArtistProfile, CopyList, CreditPartDto, EditionPage, RecordingPage, ReleaseGroupPage};
 use chorus_wire::likes::LikeDto;
+use chorus_wire::per_user::{ExclusionDto, RatingDto, StarDto};
+use chorus_wire::playlists::{PlaylistDetail, PlaylistList};
 use chorus_wire::queue::QueueDto;
+use serde::de::DeserializeOwned;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePoolOptions, SqliteSynchronous};
 use sqlx::{Row, Sqlite, Transaction};
 use thiserror::Error;
 
 static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
 
-/// The track query with a static tail (sqlx accepts only static SQL strings: no injection by
-/// construction).
-macro_rules! track_select {
-    ($tail:literal) => {
-        concat!(
-            "SELECT id, recording_id, album_id, title, artist, artist_id, disc, number, year, duration_ms, codec, bitrate_kbps
-             FROM track ",
-            $tail
-        )
-    };
-}
+/// Merge redirects followed per read (a survivor merged again makes a chain).
+const MAX_HOPS: usize = 8;
 
 #[derive(Debug, Error)]
 pub enum MirrorError {
@@ -59,42 +60,239 @@ pub struct SyncState {
     pub snapshot_from: Option<i64>,
 }
 
-/// A mirrored track (a [`chorus_wire::library::TrackDto`] without its short-lived signed URL).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Track {
-    pub id: TrackUid,
-    pub recording: RecordingUid,
-    pub album: ReleaseUid,
-    pub title: String,
-    pub artist: String,
-    pub artist_id: Option<ArtistUid>,
-    pub disc: Option<u32>,
-    pub number: Option<u32>,
-    pub year: Option<i32>,
-    pub duration_ms: Option<u64>,
-    pub codec: Codec,
-    pub bitrate_kbps: Option<u32>,
+/// Which document: a detail page by its entity's id, or one of the user's lists.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum DocKey {
+    Group(ReleaseGroupUid),
+    Edition(ReleaseUid),
+    Recording(RecordingUid),
+    Copies(RecordingUid),
+    Artist(ArtistUid),
+    Playlist(PlaylistUid),
+    Playlists,
+    Likes,
+    Stars,
+    Ratings,
+    Exclusions,
+    Queue,
 }
 
-/// A mirrored album.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Album {
-    pub id: ReleaseUid,
-    pub name: String,
-    pub artist: String,
-    pub artist_id: Option<ArtistUid>,
-    pub year: Option<i32>,
-    pub track_count: u32,
-    pub duration_ms: u64,
+impl DocKey {
+    pub fn kind(self) -> &'static str {
+        match self {
+            Self::Group(_) => "group",
+            Self::Edition(_) => "edition",
+            Self::Recording(_) => "recording",
+            Self::Copies(_) => "copies",
+            Self::Artist(_) => "artist",
+            Self::Playlist(_) => "playlist",
+            Self::Playlists => "playlists",
+            Self::Likes => "likes",
+            Self::Stars => "stars",
+            Self::Ratings => "ratings",
+            Self::Exclusions => "exclusions",
+            Self::Queue => "queue",
+        }
+    }
+
+    /// The entity's uuid; `""` for the per-user singletons.
+    pub fn id(self) -> String {
+        match self {
+            Self::Group(u) => u.to_string(),
+            Self::Edition(u) => u.to_string(),
+            Self::Recording(u) | Self::Copies(u) => u.to_string(),
+            Self::Artist(u) => u.to_string(),
+            Self::Playlist(u) => u.to_string(),
+            Self::Playlists | Self::Likes | Self::Stars | Self::Ratings | Self::Exclusions | Self::Queue => {
+                String::new()
+            }
+        }
+    }
+
+    /// Read back a key this crate wrote.
+    pub fn parse(kind: &str, id: &str) -> Result<Self> {
+        Ok(match kind {
+            "group" => Self::Group(uid(id)?),
+            "edition" => Self::Edition(uid(id)?),
+            "recording" => Self::Recording(uid(id)?),
+            "copies" => Self::Copies(uid(id)?),
+            "artist" => Self::Artist(uid(id)?),
+            "playlist" => Self::Playlist(uid(id)?),
+            "playlists" => Self::Playlists,
+            "likes" => Self::Likes,
+            "stars" => Self::Stars,
+            "ratings" => Self::Ratings,
+            "exclusions" => Self::Exclusions,
+            "queue" => Self::Queue,
+            other => return Err(MirrorError::Corrupt(format!("document kind {other:?}"))),
+        })
+    }
+
+    /// A catalogue detail page (shared by every user), as opposed to the user's own data.
+    pub fn is_catalogue(self) -> bool {
+        match self {
+            Self::Group(_) | Self::Edition(_) | Self::Recording(_) | Self::Copies(_) | Self::Artist(_) => true,
+            Self::Playlist(_)
+            | Self::Playlists
+            | Self::Likes
+            | Self::Stars
+            | Self::Ratings
+            | Self::Exclusions
+            | Self::Queue => false,
+        }
+    }
 }
 
-/// How much is mirrored.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct Counts {
-    pub artists: u64,
-    pub albums: u64,
-    pub tracks: u64,
-    pub likes: u64,
+/// One mirrored answer, typed. Adding a kind is a compile error in every `match` below, in the
+/// sync engine's fetch, and in the reads: none can forget it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Doc {
+    Group(ReleaseGroupPage),
+    Edition(EditionPage),
+    Recording(RecordingPage),
+    Copies(CopyList),
+    Artist(ArtistProfile),
+    Playlist(PlaylistDetail),
+    Playlists(PlaylistList),
+    Likes(Vec<LikeDto>),
+    Stars(Vec<StarDto>),
+    Ratings(Vec<RatingDto>),
+    Exclusions(Vec<ExclusionDto>),
+    Queue(QueueDto),
+}
+
+fn credit_refs(credit: &[CreditPartDto], out: &mut Vec<DocKey>) {
+    out.extend(credit.iter().map(|c| DocKey::Artist(c.artist)));
+}
+
+impl Doc {
+    /// The key it is stored under: its own id (after a merge, the survivor's).
+    pub fn key(&self) -> DocKey {
+        match self {
+            Self::Group(p) => DocKey::Group(p.group.id),
+            Self::Edition(p) => DocKey::Edition(p.edition.id),
+            Self::Recording(p) => DocKey::Recording(p.id),
+            Self::Copies(c) => DocKey::Copies(c.recording),
+            Self::Artist(a) => DocKey::Artist(a.id),
+            Self::Playlist(p) => DocKey::Playlist(p.playlist.id),
+            Self::Playlists(_) => DocKey::Playlists,
+            Self::Likes(_) => DocKey::Likes,
+            Self::Stars(_) => DocKey::Stars,
+            Self::Ratings(_) => DocKey::Ratings,
+            Self::Exclusions(_) => DocKey::Exclusions,
+            Self::Queue(_) => DocKey::Queue,
+        }
+    }
+
+    /// The catalogue entities this document shows (by their own document's key). A change to
+    /// any of them refetches this document. The user's lists embed no catalogue text worth a
+    /// refetch: each has its own change.
+    pub fn refs(&self) -> Vec<DocKey> {
+        let mut out = Vec::new();
+        match self {
+            Self::Group(p) => {
+                credit_refs(&p.group.credit, &mut out);
+                for e in &p.editions {
+                    out.push(DocKey::Edition(e.id));
+                    credit_refs(&e.credit, &mut out);
+                }
+            }
+            Self::Edition(p) => {
+                out.push(DocKey::Group(p.edition.group));
+                credit_refs(&p.edition.credit, &mut out);
+                for t in p.media.iter().flat_map(|m| &m.tracks) {
+                    out.push(DocKey::Recording(t.recording));
+                    credit_refs(&t.credit, &mut out);
+                }
+            }
+            Self::Recording(p) => {
+                credit_refs(&p.credit, &mut out);
+                for a in &p.appearances {
+                    out.extend([DocKey::Edition(a.edition), DocKey::Group(a.group)]);
+                }
+                out.extend(p.roles.iter().map(|r| DocKey::Artist(r.artist)));
+            }
+            Self::Copies(c) => {
+                out.push(DocKey::Recording(c.recording));
+                out.extend(c.copies.iter().filter_map(|x| x.found_on_edition).map(DocKey::Edition));
+            }
+            Self::Artist(a) => {
+                out.extend(a.relations.iter().map(|r| DocKey::Artist(r.artist)));
+                for g in &a.groups {
+                    out.push(DocKey::Group(g.id));
+                    credit_refs(&g.credit, &mut out);
+                }
+            }
+            Self::Playlist(p) => {
+                for e in &p.entries {
+                    out.extend(e.recording.map(DocKey::Recording));
+                    if let Some(t) = &e.track {
+                        out.push(DocKey::Edition(t.album_id));
+                        out.extend(t.artist_id.map(DocKey::Artist));
+                    }
+                }
+            }
+            Self::Playlists(_)
+            | Self::Likes(_)
+            | Self::Stars(_)
+            | Self::Ratings(_)
+            | Self::Exclusions(_)
+            | Self::Queue(_) => {}
+        }
+        let own = self.key();
+        out.retain(|k| *k != own);
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+
+    /// The column lists built from documents sort by.
+    fn sort(&self) -> Option<&str> {
+        match self {
+            Self::Group(p) => Some(&p.group.title),
+            _ => None,
+        }
+    }
+
+    fn body(&self) -> Result<String> {
+        let v = match self {
+            Self::Group(x) => serde_json::to_value(x),
+            Self::Edition(x) => serde_json::to_value(x),
+            Self::Recording(x) => serde_json::to_value(x),
+            Self::Copies(x) => serde_json::to_value(x),
+            Self::Artist(x) => serde_json::to_value(x),
+            Self::Playlist(x) => serde_json::to_value(x),
+            Self::Playlists(x) => serde_json::to_value(x),
+            Self::Likes(x) => serde_json::to_value(x),
+            Self::Stars(x) => serde_json::to_value(x),
+            Self::Ratings(x) => serde_json::to_value(x),
+            Self::Exclusions(x) => serde_json::to_value(x),
+            Self::Queue(x) => serde_json::to_value(x),
+        }
+        .map_err(|e| MirrorError::Corrupt(format!("{}: {e}", self.key().kind())))?;
+        Ok(unsigned(v).to_string())
+    }
+}
+
+/// `v` with every `…_url` string cut at its query: the signature (`?s=…&exp=…&sig=…`) expires,
+/// the path stays true. The parity test applies the same function to the server's answers.
+pub fn unsigned(v: serde_json::Value) -> serde_json::Value {
+    use serde_json::Value;
+    match v {
+        Value::Object(m) => Value::Object(
+            m.into_iter()
+                .map(|(k, v)| match v {
+                    Value::String(s) if k.ends_with("_url") => {
+                        let cut = s.split('?').next().unwrap_or_default().to_owned();
+                        (k, Value::String(cut))
+                    }
+                    v => (k, unsigned(v)),
+                })
+                .collect(),
+        ),
+        Value::Array(a) => Value::Array(a.into_iter().map(unsigned).collect()),
+        v => v,
+    }
 }
 
 /// The mirror database.
@@ -156,104 +354,91 @@ impl Mirror {
         Ok(MirrorTx { tx, snap })
     }
 
-    pub async fn counts(&self) -> Result<Counts> {
-        let row = sqlx::query(
-            "SELECT (SELECT count(*) FROM artist), (SELECT count(*) FROM album), (SELECT count(*) FROM track),
-                    (SELECT count(*) FROM liked)",
-        )
-        .fetch_one(&self.pool)
-        .await?;
-        let n = |i: usize| -> Result<u64> { Ok(u64::try_from(row.try_get::<i64, _>(i)?).unwrap_or(0)) };
-        Ok(Counts { artists: n(0)?, albums: n(1)?, tracks: n(2)?, likes: n(3)? })
+    /// How many documents of each kind are mirrored, by kind.
+    pub async fn counts(&self) -> Result<std::collections::BTreeMap<String, u64>> {
+        let rows = sqlx::query("SELECT kind, count(*) FROM doc GROUP BY kind").fetch_all(&self.pool).await?;
+        rows.iter()
+            .map(|r| Ok((r.try_get::<String, _>(0)?, u64::try_from(r.try_get::<i64, _>(1)?).unwrap_or(0))))
+            .collect()
     }
 
-    /// Every artist, by name.
-    pub async fn artists(&self) -> Result<Vec<(ArtistUid, String)>> {
+    /// How many documents of one kind are mirrored.
+    pub async fn count(&self, kind: &str) -> Result<u64> {
+        let n: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM doc WHERE kind = ?").bind(kind).fetch_one(&self.pool).await?;
+        Ok(u64::try_from(n).unwrap_or(0))
+    }
+
+    /// A stored document, decoded as `T` (the DTO its kind holds). A merged-away id answers
+    /// with its survivor's document, as the server's 308 does.
+    pub async fn get<T: DeserializeOwned>(&self, key: DocKey) -> Result<Option<T>> {
+        let (kind, mut id) = (key.kind(), key.id());
+        for _ in 0..MAX_HOPS {
+            let body: Option<String> = sqlx::query_scalar("SELECT body FROM doc WHERE kind = ? AND id = ?")
+                .bind(kind)
+                .bind(&id)
+                .fetch_optional(&self.pool)
+                .await?;
+            if let Some(b) = body {
+                return decode(key, &b).map(Some);
+            }
+            let into: Option<String> = sqlx::query_scalar("SELECT into_id FROM doc_moved WHERE kind = ? AND id = ?")
+                .bind(kind)
+                .bind(&id)
+                .fetch_optional(&self.pool)
+                .await?;
+            match into {
+                Some(i) => id = i,
+                None => return Ok(None),
+            }
+        }
+        Ok(None)
+    }
+
+    pub async fn has(&self, key: DocKey) -> Result<bool> {
+        let n: i64 = sqlx::query_scalar("SELECT count(*) FROM doc WHERE kind = ? AND id = ?")
+            .bind(key.kind())
+            .bind(key.id())
+            .fetch_one(&self.pool)
+            .await?;
+        Ok(n > 0)
+    }
+
+    /// The documents that show `entity` (see [`Doc::refs`]).
+    pub async fn referrers(&self, entity: DocKey) -> Result<Vec<DocKey>> {
+        let rows = sqlx::query("SELECT kind, id FROM doc_ref WHERE ref_kind = ? AND ref_id = ? ORDER BY kind, id")
+            .bind(entity.kind())
+            .bind(entity.id())
+            .fetch_all(&self.pool)
+            .await?;
+        rows.iter().map(|r| DocKey::parse(r.try_get(0)?, r.try_get(1)?)).collect()
+    }
+
+    /// Every stored document of `kind`, by its sort column then id, `limit` from `offset`.
+    pub async fn list<T: DeserializeOwned>(&self, kind: &str, offset: u32, limit: u32) -> Result<Vec<T>> {
         let rows =
-            sqlx::query("SELECT id, name FROM artist ORDER BY name COLLATE NOCASE, id").fetch_all(&self.pool).await?;
-        rows.iter().map(|r| Ok((uid(r.try_get::<&str, _>(0)?)?, r.try_get(1)?))).collect()
-    }
-
-    /// Every album, by name.
-    pub async fn albums(&self) -> Result<Vec<Album>> {
-        let rows = sqlx::query(
-            "SELECT id, name, artist, artist_id, year, track_count, duration_ms FROM album ORDER BY name COLLATE NOCASE, id",
-        )
-        .fetch_all(&self.pool)
-        .await?;
-        rows.iter().map(album_of).collect()
-    }
-
-    /// An album's tracks in disc/number order (the server's album order); empty when unknown.
-    pub async fn album_tracks(&self, album: ReleaseUid) -> Result<Vec<Track>> {
-        let rows =
-            sqlx::query(track_select!("WHERE album_id = ? ORDER BY COALESCE(disc, 1), COALESCE(number, 0), title, id"))
-                .bind(album.to_string())
+            sqlx::query("SELECT id, body FROM doc WHERE kind = ? ORDER BY sort COLLATE NOCASE, id LIMIT ? OFFSET ?")
+                .bind(kind)
+                .bind(limit)
+                .bind(offset)
                 .fetch_all(&self.pool)
                 .await?;
-        rows.iter().map(track_of).collect()
-    }
-
-    pub async fn track(&self, id: TrackUid) -> Result<Option<Track>> {
-        let row = sqlx::query(track_select!("WHERE id = ?")).bind(id.to_string()).fetch_optional(&self.pool).await?;
-        row.as_ref().map(track_of).transpose()
-    }
-
-    /// The albums whose mirrored tracks are appearances of `recording`.
-    pub async fn albums_holding(&self, recording: RecordingUid) -> Result<Vec<ReleaseUid>> {
-        let rows = sqlx::query_scalar::<_, String>(
-            "SELECT DISTINCT album_id FROM track WHERE recording_id = ? ORDER BY album_id",
-        )
-        .bind(recording.to_string())
-        .fetch_all(&self.pool)
-        .await?;
-        rows.iter().map(|s| uid(s)).collect()
-    }
-
-    pub async fn feeling(&self, recording: RecordingUid) -> Result<Option<Feeling>> {
-        let f: Option<String> = sqlx::query_scalar("SELECT feeling FROM liked WHERE recording_id = ?")
-            .bind(recording.to_string())
-            .fetch_optional(&self.pool)
-            .await?;
-        f.map(|s| Feeling::parse(&s).ok_or_else(|| MirrorError::Corrupt(format!("feeling {s:?}")))).transpose()
+        rows.iter()
+            .map(|r| {
+                let key = DocKey::parse(kind, r.try_get(0)?)?;
+                decode(key, r.try_get(1)?)
+            })
+            .collect()
     }
 
     /// The server's queue as last fetched.
     pub async fn queue(&self) -> Result<Option<QueueDto>> {
-        let body: Option<String> =
-            sqlx::query_scalar("SELECT body FROM queue WHERE id = 1").fetch_optional(&self.pool).await?;
-        body.map(|b| serde_json::from_str(&b).map_err(|e| MirrorError::Corrupt(format!("queue: {e}")))).transpose()
+        self.get(DocKey::Queue).await
     }
 }
 
-fn album_of(r: &sqlx::sqlite::SqliteRow) -> Result<Album> {
-    Ok(Album {
-        id: uid(r.try_get::<&str, _>(0)?)?,
-        name: r.try_get(1)?,
-        artist: r.try_get(2)?,
-        artist_id: r.try_get::<Option<&str>, _>(3)?.map(uid).transpose()?,
-        year: r.try_get(4)?,
-        track_count: r.try_get(5)?,
-        duration_ms: u64::try_from(r.try_get::<i64, _>(6)?).unwrap_or(0),
-    })
-}
-
-fn track_of(r: &sqlx::sqlite::SqliteRow) -> Result<Track> {
-    let codec: String = r.try_get(10)?;
-    Ok(Track {
-        id: uid(r.try_get::<&str, _>(0)?)?,
-        recording: uid(r.try_get::<&str, _>(1)?)?,
-        album: uid(r.try_get::<&str, _>(2)?)?,
-        title: r.try_get(3)?,
-        artist: r.try_get(4)?,
-        artist_id: r.try_get::<Option<&str>, _>(5)?.map(uid).transpose()?,
-        disc: r.try_get(6)?,
-        number: r.try_get(7)?,
-        year: r.try_get(8)?,
-        duration_ms: r.try_get::<Option<i64>, _>(9)?.and_then(|d| u64::try_from(d).ok()),
-        codec: Codec::parse(&codec).ok_or_else(|| MirrorError::Corrupt(format!("codec {codec:?}")))?,
-        bitrate_kbps: r.try_get(11)?,
-    })
+fn decode<T: DeserializeOwned>(key: DocKey, body: &str) -> Result<T> {
+    serde_json::from_str(body).map_err(|e| MirrorError::Corrupt(format!("{} {}: {e}", key.kind(), key.id())))
 }
 
 /// A uuid this crate wrote, read back typed.
@@ -261,137 +446,91 @@ fn uid<T>(s: &str) -> Result<Uid<T>> {
     Uid::parse(s).map_err(|_| MirrorError::Corrupt(format!("id {s:?}")))
 }
 
-fn i64_of(n: u64) -> i64 {
-    i64::try_from(n).unwrap_or(i64::MAX)
-}
-
 /// One write transaction on the mirror (see the module docs).
 #[derive(Debug)]
 pub struct MirrorTx {
     tx: Transaction<'static, Sqlite>,
-    /// The snapshot generation rows written now are marked with.
+    /// The snapshot generation documents written now are marked with.
     snap: i64,
 }
 
 impl MirrorTx {
-    pub async fn upsert_artist(&mut self, a: &ArtistDto) -> Result<()> {
+    /// Store a document and its references (replacing both).
+    pub async fn put(&mut self, doc: &Doc) -> Result<()> {
+        let key = doc.key();
+        let (kind, id) = (key.kind(), key.id());
         sqlx::query(
-            "INSERT INTO artist (id, name, album_count, snap) VALUES (?, ?, ?, ?)
-             ON CONFLICT (id) DO UPDATE SET name = excluded.name, album_count = excluded.album_count, snap = excluded.snap",
+            "INSERT INTO doc (kind, id, body, sort, snap) VALUES (?, ?, ?, ?, ?)
+             ON CONFLICT (kind, id) DO UPDATE SET body = excluded.body, sort = excluded.sort, snap = excluded.snap",
         )
-        .bind(a.id.to_string())
-        .bind(&a.name)
-        .bind(a.album_count)
+        .bind(kind)
+        .bind(&id)
+        .bind(doc.body()?)
+        .bind(doc.sort())
         .bind(self.snap)
         .execute(&mut *self.tx)
         .await?;
-        Ok(())
-    }
-
-    pub async fn delete_artist(&mut self, id: ArtistUid) -> Result<()> {
-        sqlx::query("DELETE FROM artist WHERE id = ?").bind(id.to_string()).execute(&mut *self.tx).await?;
-        Ok(())
-    }
-
-    /// An album from a list (its tracks, if known, are kept).
-    pub async fn upsert_album(&mut self, a: &AlbumDto) -> Result<()> {
-        sqlx::query(
-            "INSERT INTO album (id, name, artist, artist_id, year, track_count, duration_ms, snap) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-             ON CONFLICT (id) DO UPDATE SET name = excluded.name, artist = excluded.artist, artist_id = excluded.artist_id,
-                year = excluded.year, track_count = excluded.track_count, duration_ms = excluded.duration_ms,
-                snap = excluded.snap",
-        )
-        .bind(a.id.to_string())
-        .bind(&a.name)
-        .bind(&a.artist)
-        .bind(a.artist_id.map(|u| u.to_string()))
-        .bind(a.year)
-        .bind(a.track_count)
-        .bind(i64_of(a.duration_ms))
-        .bind(self.snap)
-        .execute(&mut *self.tx)
-        .await?;
-        Ok(())
-    }
-
-    /// An album page: the album, and its track list replaced by the page's.
-    pub async fn put_album_page(&mut self, page: &AlbumPage) -> Result<()> {
-        self.upsert_album(&page.album).await?;
-        let id = page.album.id.to_string();
-        sqlx::query("DELETE FROM track WHERE album_id = ?").bind(id).execute(&mut *self.tx).await?;
-        for t in &page.tracks {
-            self.upsert_track(t).await?;
+        sqlx::query("DELETE FROM doc_ref WHERE kind = ? AND id = ?")
+            .bind(kind)
+            .bind(&id)
+            .execute(&mut *self.tx)
+            .await?;
+        for r in doc.refs() {
+            sqlx::query("INSERT INTO doc_ref (kind, id, ref_kind, ref_id) VALUES (?, ?, ?, ?)")
+                .bind(kind)
+                .bind(&id)
+                .bind(r.kind())
+                .bind(r.id())
+                .execute(&mut *self.tx)
+                .await?;
         }
         Ok(())
     }
 
-    /// A track, if its album is mirrored; returns whether it was written. A track listed before
-    /// its album exists here (an album added during a full copy, after the album pass) is
-    /// skipped: the change log from the snapshot's cursor brings the album page later.
-    pub async fn upsert_track(&mut self, t: &TrackDto) -> Result<bool> {
-        let done = sqlx::query(
-            "INSERT INTO track (id, album_id, recording_id, title, artist, artist_id, disc, number, year, duration_ms,
-                                codec, bitrate_kbps, snap)
-             SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13 WHERE EXISTS (SELECT 1 FROM album WHERE id = ?2)
-             ON CONFLICT (id) DO UPDATE SET album_id = excluded.album_id, recording_id = excluded.recording_id,
-                title = excluded.title, artist = excluded.artist, artist_id = excluded.artist_id, disc = excluded.disc,
-                number = excluded.number, year = excluded.year, duration_ms = excluded.duration_ms,
-                codec = excluded.codec, bitrate_kbps = excluded.bitrate_kbps, snap = excluded.snap",
-        )
-        .bind(t.id.to_string())
-        .bind(t.album_id.to_string())
-        .bind(t.recording.to_string())
-        .bind(&t.title)
-        .bind(&t.artist)
-        .bind(t.artist_id.map(|u| u.to_string()))
-        .bind(t.disc)
-        .bind(t.number)
-        .bind(t.year)
-        .bind(t.duration_ms.map(i64_of))
-        .bind(t.codec.as_str())
-        .bind(t.bitrate_kbps)
-        .bind(self.snap)
-        .execute(&mut *self.tx)
-        .await?
-        .rows_affected();
-        Ok(done > 0)
-    }
-
-    /// Remove an album and (by cascade) its tracks.
-    pub async fn delete_album(&mut self, id: ReleaseUid) -> Result<()> {
-        sqlx::query("DELETE FROM album WHERE id = ?").bind(id.to_string()).execute(&mut *self.tx).await?;
+    /// Remove a document (and, by cascade, its references).
+    pub async fn delete(&mut self, key: DocKey) -> Result<()> {
+        sqlx::query("DELETE FROM doc WHERE kind = ? AND id = ?")
+            .bind(key.kind())
+            .bind(key.id())
+            .execute(&mut *self.tx)
+            .await?;
         Ok(())
     }
 
-    /// Replace every like with `likes` (likes of tracks chorus doesn't have are skipped).
-    pub async fn set_likes(&mut self, likes: &[LikeDto]) -> Result<()> {
-        sqlx::query("DELETE FROM liked").execute(&mut *self.tx).await?;
-        for l in likes {
-            if let Some(rec) = l.recording {
-                sqlx::query("INSERT OR REPLACE INTO liked (recording_id, feeling) VALUES (?, ?)")
-                    .bind(rec.to_string())
-                    .bind(l.feeling.as_str())
-                    .execute(&mut *self.tx)
-                    .await?;
-            }
+    /// `from` was merged into `into`: drop its document, and let reads of it follow.
+    pub async fn moved(&mut self, from: DocKey, into: DocKey) -> Result<()> {
+        if from.kind() != into.kind() {
+            return Err(MirrorError::Corrupt(format!("{} moved into a {}", from.kind(), into.kind())));
         }
+        self.delete(from).await?;
+        sqlx::query("INSERT OR REPLACE INTO doc_moved (kind, id, into_id) VALUES (?, ?, ?)")
+            .bind(from.kind())
+            .bind(from.id())
+            .bind(into.id())
+            .execute(&mut *self.tx)
+            .await?;
         Ok(())
     }
 
-    pub async fn set_queue(&mut self, q: &QueueDto) -> Result<()> {
-        let body = serde_json::to_string(q).map_err(|e| MirrorError::Corrupt(format!("queue: {e}")))?;
-        sqlx::query("INSERT OR REPLACE INTO queue (id, body) VALUES (1, ?)").bind(body).execute(&mut *self.tx).await?;
-        Ok(())
+    /// A stored document, read inside this transaction (optimistic writes edit what they read).
+    pub async fn get<T: DeserializeOwned>(&mut self, key: DocKey) -> Result<Option<T>> {
+        let body: Option<String> = sqlx::query_scalar("SELECT body FROM doc WHERE kind = ? AND id = ?")
+            .bind(key.kind())
+            .bind(key.id())
+            .fetch_optional(&mut *self.tx)
+            .await?;
+        body.map(|b| decode(key, &b)).transpose()
     }
 
-    /// The new cursor, committed with this transaction's rows.
+    /// The new cursor, committed with this transaction's documents.
     pub async fn set_cursor(&mut self, cursor: i64) -> Result<()> {
         sqlx::query("UPDATE sync_state SET cursor = ? WHERE id = 1").bind(cursor).execute(&mut *self.tx).await?;
         Ok(())
     }
 
-    /// Start a snapshot that will continue the log from `from`: a new generation, so rows the
-    /// snapshot doesn't see again can be swept at the end. Rows written from now on carry it.
+    /// Start a snapshot that will continue the log from `from`: a new generation, so documents
+    /// the snapshot doesn't see again can be swept at the end. Documents written from now on
+    /// carry it.
     pub async fn begin_snapshot(&mut self, from: i64) -> Result<()> {
         self.snap += 1;
         sqlx::query("UPDATE sync_state SET snapshot_from = ?, snap = ? WHERE id = 1")
@@ -407,9 +546,7 @@ impl MirrorTx {
         let from: Option<i64> =
             sqlx::query_scalar("SELECT snapshot_from FROM sync_state WHERE id = 1").fetch_one(&mut *self.tx).await?;
         let from = from.ok_or_else(|| MirrorError::Corrupt("finishing a snapshot that never began".into()))?;
-        sqlx::query("DELETE FROM track WHERE snap <> ?").bind(self.snap).execute(&mut *self.tx).await?;
-        sqlx::query("DELETE FROM album WHERE snap <> ?").bind(self.snap).execute(&mut *self.tx).await?;
-        sqlx::query("DELETE FROM artist WHERE snap <> ?").bind(self.snap).execute(&mut *self.tx).await?;
+        sqlx::query("DELETE FROM doc WHERE snap <> ?").bind(self.snap).execute(&mut *self.tx).await?;
         sqlx::query("UPDATE sync_state SET cursor = ?, snapshot_from = NULL WHERE id = 1")
             .bind(from)
             .execute(&mut *self.tx)
@@ -426,48 +563,24 @@ impl MirrorTx {
 #[cfg(test)]
 mod tests {
     use chorus_domain::queue::{QueueVersion, Repeat};
+    use chorus_wire::catalog::{ArtistProfile, CopyList};
 
     use super::*;
 
-    /// Fixed public ids for these tests (`…0005` for "5").
-    fn n<T>(i: i64) -> Uid<T> {
-        Uid::from_u128(u128::from(i.unsigned_abs()))
+    fn n<T>(i: u128) -> Uid<T> {
+        Uid::from_u128(i)
     }
 
-    fn num<T>(u: Uid<T>) -> i64 {
-        i64::try_from(u.uuid().as_u128()).unwrap_or(-1)
-    }
-
-    fn album(id: i64, name: &str) -> AlbumDto {
-        AlbumDto {
-            id: n(id),
-            name: name.into(),
-            artist: "Burial".into(),
-            artist_id: Some(n(1)),
-            year: Some(2007),
-            track_count: 1,
-            duration_ms: 200_000,
-            cover_url: Some("/cover/1?sig=x".into()),
-        }
-    }
-
-    fn track(id: i64, album: i64, rec: i64) -> TrackDto {
-        TrackDto {
-            id: n(id),
-            recording: n(rec),
-            title: format!("t{id}"),
-            artist: "Burial".into(),
-            artist_id: Some(n(1)),
-            album: "Untrue".into(),
-            album_id: n(album),
-            disc: Some(1),
-            number: Some(u32::try_from(id).unwrap()),
-            year: Some(2007),
-            duration_ms: Some(200_000),
-            codec: Codec::Opus,
-            bitrate_kbps: Some(160),
-            stream_url: Some("/stream/1?sig=x".into()),
-        }
+    fn artist(id: u128, name: &str, related: &[u128]) -> Doc {
+        let v = serde_json::json!({
+            "id": n::<()>(id).to_string(), "name": name, "sort_name": null, "kind": null,
+            "disambiguation": null, "mbid": null, "aliases": [],
+            "relations": related.iter().map(|r| serde_json::json!({
+                "kind": "member_of", "outgoing": true, "artist": n::<()>(*r).to_string(), "name": "x",
+                "begin": null, "end": null, "source": "user"})).collect::<Vec<_>>(),
+            "groups": []
+        });
+        Doc::Artist(serde_json::from_value::<ArtistProfile>(v).unwrap())
     }
 
     async fn open(dir: &Path) -> Mirror {
@@ -475,80 +588,70 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn pages_replace_tracks_and_snapshots_sweep_what_they_did_not_see() {
+    async fn documents_refs_and_the_snapshot_sweep() {
         let dir = tempfile::tempdir().unwrap();
         let m = open(dir.path()).await;
         assert_eq!(m.state().await.unwrap(), SyncState { cursor: None, snapshot_from: None });
 
         let mut tx = m.write().await.unwrap();
         tx.begin_snapshot(10).await.unwrap();
-        tx.upsert_artist(&ArtistDto { id: n(1), name: "Burial".into(), album_count: 2 }).await.unwrap();
-        tx.put_album_page(&AlbumPage { album: album(5, "Untrue"), tracks: vec![track(1, 5, 7), track(2, 5, 8)] })
-            .await
-            .unwrap();
-        tx.upsert_album(&album(6, "Rival Dealer")).await.unwrap();
-        assert!(tx.upsert_track(&track(3, 6, 9)).await.unwrap());
-        assert!(!tx.upsert_track(&track(4, 99, 9)).await.unwrap(), "no album 99 here: skipped");
+        tx.put(&artist(1, "Burial", &[2])).await.unwrap();
+        tx.put(&artist(2, "Four Tet", &[])).await.unwrap();
+        let copies = CopyList { recording: n(7), copies: vec![] };
+        tx.put(&Doc::Copies(copies.clone())).await.unwrap();
         tx.commit().await.unwrap();
         let mut tx = m.write().await.unwrap();
         assert_eq!(tx.finish_snapshot().await.unwrap(), 10);
         tx.commit().await.unwrap();
         assert_eq!(m.state().await.unwrap(), SyncState { cursor: Some(10), snapshot_from: None });
-        assert_eq!(m.counts().await.unwrap(), Counts { artists: 1, albums: 2, tracks: 3, likes: 0 });
-        assert_eq!(m.albums_holding(n(8)).await.unwrap(), vec![n(5)]);
-        let t = m.track(n(2)).await.unwrap().unwrap();
-        assert_eq!((t.recording, t.codec, t.album), (n(8), Codec::Opus, n(5)));
+        assert_eq!(m.count("artist").await.unwrap(), 2);
+        assert_eq!(m.referrers(DocKey::Artist(n(2))).await.unwrap(), vec![DocKey::Artist(n(1))]);
+        assert_eq!(m.referrers(DocKey::Recording(n(7))).await.unwrap(), vec![DocKey::Copies(n(7))]);
+        assert_eq!(m.get::<CopyList>(DocKey::Copies(n(7))).await.unwrap(), Some(copies));
 
-        // A page replaces the track list (track 2 left the album).
+        // Re-putting replaces the references; deleting drops them.
         let mut tx = m.write().await.unwrap();
-        tx.put_album_page(&AlbumPage { album: album(5, "Untrue"), tracks: vec![track(1, 5, 7)] }).await.unwrap();
+        tx.put(&artist(1, "Burial", &[])).await.unwrap();
+        tx.delete(DocKey::Copies(n(7))).await.unwrap();
         tx.commit().await.unwrap();
-        assert_eq!(m.album_tracks(n(5)).await.unwrap().len(), 1);
+        assert_eq!(m.referrers(DocKey::Artist(n(2))).await.unwrap(), Vec::<DocKey>::new());
+        assert_eq!(m.referrers(DocKey::Recording(n(7))).await.unwrap(), Vec::<DocKey>::new());
 
-        // Tracks come back in disc/number order whatever order they were written in.
-        let mut tx = m.write().await.unwrap();
-        tx.upsert_track(&track(12, 5, 12)).await.unwrap();
-        tx.upsert_track(&track(2, 5, 8)).await.unwrap();
-        tx.commit().await.unwrap();
-        let ids: Vec<i64> = m.album_tracks(n(5)).await.unwrap().iter().map(|t| num(t.id)).collect();
-        assert_eq!(ids, [1, 2, 12]);
-
-        // A second snapshot that sees only album 5 and track 1 sweeps album 6, tracks 2 and 12,
-        // and keeps the artist it saw.
+        // A second snapshot that sees only artist 1 sweeps artist 2.
         let mut tx = m.write().await.unwrap();
         tx.begin_snapshot(20).await.unwrap();
-        tx.upsert_artist(&ArtistDto { id: n(1), name: "Burial".into(), album_count: 1 }).await.unwrap();
-        tx.upsert_album(&album(5, "Untrue")).await.unwrap();
-        tx.upsert_track(&track(1, 5, 7)).await.unwrap();
+        tx.put(&artist(1, "Burial", &[])).await.unwrap();
         assert_eq!(tx.finish_snapshot().await.unwrap(), 20);
         tx.commit().await.unwrap();
-        assert_eq!(m.counts().await.unwrap(), Counts { artists: 1, albums: 1, tracks: 1, likes: 0 });
+        assert_eq!(m.count("artist").await.unwrap(), 1);
+        assert!(!m.has(DocKey::Artist(n(2))).await.unwrap());
     }
 
     #[tokio::test]
-    async fn likes_queue_and_foreign_files() {
+    async fn the_queue_round_trips_and_foreign_files_are_refused() {
         let dir = tempfile::tempdir().unwrap();
         let m = open(dir.path()).await;
-        let mut tx = m.write().await.unwrap();
-        let like = |feeling, recording| LikeDto {
-            feeling,
-            recording,
-            artist: None,
-            title: None,
-            release: None,
-            recording_mbid: None,
-            updated_at: chorus_domain::time::UnixMs(0),
-        };
-        tx.set_likes(&[like(Feeling::Love, Some(n(7))), like(Feeling::Hate, None)]).await.unwrap();
         let q =
             QueueDto { version: QueueVersion(3), entries: vec![], current: None, repeat: Repeat::All, position_ms: 5 };
-        tx.set_queue(&q).await.unwrap();
+        let mut tx = m.write().await.unwrap();
+        tx.put(&Doc::Queue(q.clone())).await.unwrap();
         tx.commit().await.unwrap();
-        assert_eq!(m.feeling(n(7)).await.unwrap(), Some(Feeling::Love));
-        assert_eq!(m.feeling(n(8)).await.unwrap(), None);
         assert_eq!(m.queue().await.unwrap(), Some(q));
         drop(m);
         let other = Mirror::open(&dir.path().join("m/mirror.db"), "https://b", "owner").await;
         assert!(matches!(other, Err(MirrorError::Foreign { .. })), "{other:?}");
+    }
+
+    #[test]
+    fn signatures_are_cut_and_keys_round_trip() {
+        let v = serde_json::json!({"cover_url": "/cover/x?s=d1&exp=2&sig=y", "a": [{"stream_url": "/stream/t?sig=z"}],
+                                   "title": "a?b", "gone_url": null});
+        assert_eq!(
+            unsigned(v),
+            serde_json::json!({"cover_url": "/cover/x", "a": [{"stream_url": "/stream/t"}], "title": "a?b", "gone_url": null})
+        );
+        for k in [DocKey::Group(n(1)), DocKey::Copies(n(2)), DocKey::Playlist(n(3)), DocKey::Queue, DocKey::Likes] {
+            assert_eq!(DocKey::parse(k.kind(), &k.id()).unwrap(), k);
+        }
     }
 }

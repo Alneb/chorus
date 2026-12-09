@@ -29,6 +29,15 @@ use chorus_domain::title::RecordingVersion;
 use crate::browse::{PlayableFile, id_list, served_copy, uid_of};
 use crate::{Result, Store, StoreError};
 
+/// The catalogue entities a bulk snapshot walks ([`Store::catalog_ids_after`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CatalogKind {
+    ReleaseGroup,
+    Release,
+    Recording,
+    Artist,
+}
+
 /// One part of a display credit: the name as printed, and the artist it links to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CreditPartRow {
@@ -293,7 +302,7 @@ impl Store {
                JOIN release r ON r.id = COALESCE(g.default_release_id, (SELECT MIN(x.id) FROM release x WHERE x.release_group_id = g.id))
                JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
                WHERE ?3 OR EXISTS (SELECT 1 FROM release v WHERE v.release_group_id = g.id AND v.hidden = 0)
-               ORDER BY ra.text COLLATE NOCASE, g.id LIMIT ?1 OFFSET ?2"#,
+               ORDER BY ra.text COLLATE NOCASE, g.uuid LIMIT ?1 OFFSET ?2"#,
             limit,
             offset,
             all
@@ -301,6 +310,56 @@ impl Store {
         .fetch_all(self.reader())
         .await?;
         self.group_rows(&ids, hidden).await
+    }
+
+    /// The ids of one kind of catalogue entity above `after`, by id: the walk behind the bulk
+    /// snapshot routes (docs/design/MIRROR.md §Bootstrap). Only rows a reader with `Exclude` can
+    /// see; the caller builds each answer with the detail route's own function, which may still
+    /// find a row gone (then it is skipped).
+    pub async fn catalog_ids_after(&self, kind: CatalogKind, after: i64, limit: u32) -> Result<crate::Keyset<i64>> {
+        let limit = i64::from(limit);
+        let ids = match kind {
+            CatalogKind::ReleaseGroup => {
+                sqlx::query_scalar!(
+                    r#"SELECT g.id AS "id!: i64" FROM release_group g
+                       WHERE g.id > ?1 AND EXISTS (SELECT 1 FROM release v WHERE v.release_group_id = g.id AND v.hidden = 0)
+                       ORDER BY g.id LIMIT ?2"#,
+                    after,
+                    limit
+                )
+                .fetch_all(self.reader())
+                .await?
+            }
+            CatalogKind::Release => {
+                sqlx::query_scalar!(
+                    r#"SELECT id AS "id!: i64" FROM release WHERE id > ?1 AND hidden = 0 ORDER BY id LIMIT ?2"#,
+                    after,
+                    limit
+                )
+                .fetch_all(self.reader())
+                .await?
+            }
+            CatalogKind::Recording => {
+                sqlx::query_scalar!(
+                    r#"SELECT id AS "id!: i64" FROM recording WHERE id > ?1 AND hidden = 0 ORDER BY id LIMIT ?2"#,
+                    after,
+                    limit
+                )
+                .fetch_all(self.reader())
+                .await?
+            }
+            CatalogKind::Artist => {
+                sqlx::query_scalar!(
+                    r#"SELECT id AS "id!: i64" FROM artist WHERE id > ?1 AND hidden = 0 ORDER BY id LIMIT ?2"#,
+                    after,
+                    limit
+                )
+                .fetch_all(self.reader())
+                .await?
+            }
+        };
+        let next = crate::Keyset::<()>::next_of(&ids, limit);
+        Ok(crate::Keyset { items: ids, next })
     }
 
     /// Release groups with an id above `after`, by id (keyset paging for full copies).
@@ -380,12 +439,10 @@ impl Store {
     /// rule ranks them all; callers filter what they show).
     pub async fn group_editions(&self, id: Id<ReleaseGroup>) -> Result<Vec<EditionRow>> {
         let raw = id.raw();
-        let ids = sqlx::query_scalar!(
-            r#"SELECT id AS "id!: i64" FROM release WHERE release_group_id = ? ORDER BY id"#,
-            raw
-        )
-        .fetch_all(self.reader())
-        .await?;
+        let ids =
+            sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM release WHERE release_group_id = ? ORDER BY id"#, raw)
+                .fetch_all(self.reader())
+                .await?;
         self.edition_rows(&ids).await
     }
 
@@ -854,16 +911,21 @@ mod tests {
         let (store, _dir) = store().await;
         two_editions(&store).await;
         // Song 3's only copy disappears.
-        sqlx::query("UPDATE copy SET status = 'missing' WHERE file_id = (SELECT id FROM file WHERE path LIKE '%/3.opus')")
-            .execute(&store.writer)
-            .await
-            .unwrap();
+        sqlx::query(
+            "UPDATE copy SET status = 'missing' WHERE file_id = (SELECT id FROM file WHERE path LIKE '%/3.opus')",
+        )
+        .execute(&store.writer)
+        .await
+        .unwrap();
         let mut tx = store.write().await.unwrap();
         tx.settle_library().await.unwrap();
         tx.commit().await.unwrap();
         let rec: Id<Recording> = Id::from_raw(
-            one_id(&store, "SELECT recording_id FROM copy WHERE file_id = (SELECT id FROM file WHERE path LIKE '%/3.opus')")
-                .await,
+            one_id(
+                &store,
+                "SELECT recording_id FROM copy WHERE file_id = (SELECT id FROM file WHERE path LIKE '%/3.opus')",
+            )
+            .await,
         );
         assert_eq!(store.recording_detail(rec, HiddenRows::Exclude).await.unwrap(), None);
         let shown = store.recording_detail(rec, HiddenRows::Include).await.unwrap().unwrap();
@@ -886,7 +948,13 @@ mod tests {
         let group = two_editions(&store).await;
         let mut f = file("Sync/YT/Burial/Untrue Deluxe/1.flac", "Song 1", 1, Codec::Flac);
         f.tags.album = "Untrue (Deluxe)".into();
-        f.tags.edition.group_mbid = store.release_group(group, HiddenRows::Exclude).await.unwrap().unwrap().mbid.map(|m| Mbid::parse(&m).unwrap());
+        f.tags.edition.group_mbid = store
+            .release_group(group, HiddenRows::Exclude)
+            .await
+            .unwrap()
+            .unwrap()
+            .mbid
+            .map(|m| Mbid::parse(&m).unwrap());
         let scan = store.begin_scan().await.unwrap();
         let mut tx = store.write().await.unwrap();
         let rec = tx.upsert_local_file(&f, scan).await.unwrap();
@@ -918,17 +986,22 @@ mod tests {
         tx.commit().await.unwrap();
         let burial = one_id(&store, "SELECT artist_id FROM artist_alias WHERE text = 'Burial'").await;
         let kode9 = one_id(&store, "SELECT artist_id FROM artist_alias WHERE text = 'Kode9'").await;
-        sqlx::query("INSERT INTO artist_relation (from_artist, to_artist, kind, source) VALUES (?, ?, 'collaboration', 'user')")
-            .bind(burial)
-            .bind(kode9)
-            .execute(&store.writer)
-            .await
-            .unwrap();
+        sqlx::query(
+            "INSERT INTO artist_relation (from_artist, to_artist, kind, source) VALUES (?, ?, 'collaboration', 'user')",
+        )
+        .bind(burial)
+        .bind(kode9)
+        .execute(&store.writer)
+        .await
+        .unwrap();
         let p = store.artist_profile(Id::from_raw(kode9), HiddenRows::Exclude).await.unwrap().unwrap();
         assert_eq!(p.name, "Kode9");
         assert_eq!(p.aliases.iter().filter(|a| a.primary).count(), 1);
         let rel = &p.relations[0];
-        assert_eq!((rel.kind, rel.outgoing, rel.other_name.as_str()), (ArtistRelationKind::Collaboration, false, "Burial"));
+        assert_eq!(
+            (rel.kind, rel.outgoing, rel.other_name.as_str()),
+            (ArtistRelationKind::Collaboration, false, "Burial")
+        );
         assert_eq!(p.groups.iter().map(|g| g.title.as_str()).collect::<Vec<_>>(), ["Other"]);
         let b = store.artist_profile(Id::from_raw(burial), HiddenRows::Exclude).await.unwrap().unwrap();
         assert_eq!((b.relations[0].outgoing, b.groups.len()), (true, 1));

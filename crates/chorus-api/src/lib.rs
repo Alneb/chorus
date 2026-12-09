@@ -25,11 +25,12 @@ pub mod mode;
 pub mod openapi;
 pub mod pairing;
 pub mod per_user;
+pub mod playlists;
 pub mod plays;
 pub mod ports;
-pub mod playlists;
 pub mod queue;
 pub mod sinks;
+pub mod snapshot;
 mod store_call;
 pub mod sync;
 
@@ -201,6 +202,12 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(links::resolve))
         .routes(routes!(sync::changes))
         .routes(routes!(sync::events))
+        // bulk snapshots for client mirrors (MIRROR.md)
+        .routes(routes!(snapshot::release_groups))
+        .routes(routes!(snapshot::releases))
+        .routes(routes!(snapshot::recordings))
+        .routes(routes!(snapshot::recording_copies))
+        .routes(routes!(snapshot::artists))
         .routes(routes!(library::stream))
         .routes(routes!(library::stream_copy))
         .routes(routes!(library::cover))

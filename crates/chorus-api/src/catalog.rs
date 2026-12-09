@@ -11,17 +11,17 @@
 use std::sync::Arc;
 
 use crate::extract::Json;
-use axum::extract::State;
 use crate::extract::Query;
+use axum::extract::State;
 use chorus_domain::catalog::{EditionRank, HiddenRows, explain_default};
 use chorus_domain::entity::{Artist, Recording, Release, ReleaseGroup};
-use chorus_domain::id::{ArtistUid, RecordingUid, ReleaseGroupUid, ReleaseUid};
+use chorus_domain::id::{ArtistUid, Id, RecordingUid, ReleaseGroupUid, ReleaseUid};
 use chorus_domain::scope::LibraryScope;
 use chorus_store::{CopyRow, CreditPartRow, EditionRow, GroupRow, MediumRow};
 use chorus_wire::catalog::{
     AliasDto, AppearanceDto, ArtistProfile, CopyDto, CopyList, CreditPartDto, DefaultEditionDto, EditionDto,
-    EditionPage, EditionRankDto, EditionTrackDto, MediumDto, RecordingPage, ReleaseGroupDto, ReleaseGroupPage,
-    RelationDto, RoleDto,
+    EditionPage, EditionRankDto, EditionTrackDto, MediumDto, RecordingPage, RelationDto, ReleaseGroupDto,
+    ReleaseGroupPage, RoleDto,
 };
 use chorus_wire::library::Page;
 
@@ -161,6 +161,16 @@ pub async fn release_group(
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<ReleaseGroup>,
 ) -> Result<Json<ReleaseGroupPage>, ApiError> {
+    let urls = Urls::for_principal(&auth.principal);
+    Ok(Json(release_group_page(&state, &urls, id).await?))
+}
+
+/// The answer of `GET /api/library/release-groups/{id}` (also used by the bulk snapshot).
+pub(crate) async fn release_group_page(
+    state: &ApiState,
+    urls: &Urls,
+    id: Id<ReleaseGroup>,
+) -> Result<ReleaseGroupPage, ApiError> {
     let group = state.store.release_group(id, HIDDEN).await.map_err(|e| store_err(&e))?;
     let group = group.ok_or(ApiError::NotFound("release group"))?;
     // The rule ranks every edition, hidden ones too; the list shows what the caller may see.
@@ -168,16 +178,15 @@ pub async fn release_group(
     let ranks: Vec<_> = editions.iter().map(|e| e.rank).collect();
     let choice = explain_default(group.default_release, group.pinned, &ranks).ok_or(ApiError::NotFound("edition"))?;
     let rule_pick = editions.iter().find(|e| e.id == choice.pick).map(|e| e.uid).ok_or(ApiError::Internal)?;
-    let urls = Urls::for_principal(&auth.principal);
-    Ok(Json(ReleaseGroupPage {
+    Ok(ReleaseGroupPage {
         default: DefaultEditionDto { edition: group.default_release_uid, reason: choice.reason, rule_pick },
         editions: editions
             .iter()
             .filter(|e| HIDDEN.shows(e.rank.hidden))
-            .map(|e| edition_dto(&state, &urls, e))
+            .map(|e| edition_dto(state, urls, e))
             .collect(),
-        group: group_dto(&state, &urls, &group),
-    }))
+        group: group_dto(state, urls, &group),
+    })
 }
 
 /// One edition with its media and printed tracks.
@@ -190,14 +199,19 @@ pub async fn release(
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<Release>,
 ) -> Result<Json<EditionPage>, ApiError> {
+    let urls = Urls::for_principal(&auth.principal);
+    Ok(Json(edition_page(&state, &urls, id).await?))
+}
+
+/// The answer of `GET /api/library/releases/{id}` (also used by the bulk snapshot).
+pub(crate) async fn edition_page(state: &ApiState, urls: &Urls, id: Id<Release>) -> Result<EditionPage, ApiError> {
     let edition = state.store.edition(id).await.map_err(|e| store_err(&e))?;
     let edition = edition.filter(|e| HIDDEN.shows(e.rank.hidden)).ok_or(ApiError::NotFound("release"))?;
     let media = state.store.edition_media(id, HIDDEN).await.map_err(|e| store_err(&e))?;
-    let urls = Urls::for_principal(&auth.principal);
-    Ok(Json(EditionPage {
-        edition: edition_dto(&state, &urls, &edition),
-        media: media.into_iter().map(|m| medium_dto(&state, &urls, m)).collect(),
-    }))
+    Ok(EditionPage {
+        edition: edition_dto(state, urls, &edition),
+        media: media.into_iter().map(|m| medium_dto(state, urls, m)).collect(),
+    })
 }
 
 /// One recording: its credit, where it appears, and who did what.
@@ -210,9 +224,14 @@ pub async fn recording(
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<Recording>,
 ) -> Result<Json<RecordingPage>, ApiError> {
+    Ok(Json(recording_page(&state, id).await?))
+}
+
+/// The answer of `GET /api/library/recordings/{id}` (also used by the bulk snapshot).
+pub(crate) async fn recording_page(state: &ApiState, id: Id<Recording>) -> Result<RecordingPage, ApiError> {
     let r = state.store.recording_detail(id, HIDDEN).await.map_err(|e| store_err(&e))?;
     let r = r.ok_or(ApiError::NotFound("recording"))?;
-    Ok(Json(RecordingPage {
+    Ok(RecordingPage {
         id: r.uid,
         title: r.title,
         credit: credit_dto(&r.credit),
@@ -245,7 +264,7 @@ pub async fn recording(
                 source: x.source,
             })
             .collect(),
-    }))
+    })
 }
 
 /// A recording's copies, best first: the format selector. Each streamable copy carries its own
@@ -257,16 +276,19 @@ pub async fn recording(
 pub async fn recording_copies(
     auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
-    Found { id, uid }: Found<Recording>,
+    Found { id, .. }: Found<Recording>,
 ) -> Result<Json<CopyList>, ApiError> {
+    let urls = Urls::for_principal(&auth.principal);
+    Ok(Json(copy_list(&state, &urls, id).await?))
+}
+
+/// The answer of `GET /api/library/recordings/{id}/copies` (also used by the bulk snapshot).
+pub(crate) async fn copy_list(state: &ApiState, urls: &Urls, id: Id<Recording>) -> Result<CopyList, ApiError> {
     // A hidden recording reads as absent here too, not as one with no copies.
     let shown = state.store.recording_detail(id, HIDDEN).await.map_err(|e| store_err(&e))?;
-    if shown.is_none() {
-        return Err(ApiError::NotFound("recording"));
-    }
+    let shown = shown.ok_or(ApiError::NotFound("recording"))?;
     let copies = state.store.recording_copies(id, HIDDEN).await.map_err(|e| store_err(&e))?;
-    let urls = Urls::for_principal(&auth.principal);
-    Ok(Json(CopyList { recording: uid, copies: copies.into_iter().map(|c| copy_dto(&state, &urls, c)).collect() }))
+    Ok(CopyList { recording: shown.uid, copies: copies.into_iter().map(|c| copy_dto(state, urls, c)).collect() })
 }
 
 /// An artist's profile: every spelling of their name, relations to other artists, and albums.
@@ -279,10 +301,19 @@ pub async fn artist_profile(
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<Artist>,
 ) -> Result<Json<ArtistProfile>, ApiError> {
+    let urls = Urls::for_principal(&auth.principal);
+    Ok(Json(artist_profile_page(&state, &urls, id).await?))
+}
+
+/// The answer of `GET /api/library/artists/{id}/profile` (also used by the bulk snapshot).
+pub(crate) async fn artist_profile_page(
+    state: &ApiState,
+    urls: &Urls,
+    id: Id<Artist>,
+) -> Result<ArtistProfile, ApiError> {
     let a = state.store.artist_profile(id, HIDDEN).await.map_err(|e| store_err(&e))?;
     let a = a.ok_or(ApiError::NotFound("artist"))?;
-    let urls = Urls::for_principal(&auth.principal);
-    Ok(Json(ArtistProfile {
+    Ok(ArtistProfile {
         id: a.uid,
         name: a.name,
         sort_name: a.sort_name,
@@ -307,6 +338,6 @@ pub async fn artist_profile(
                 source: x.source,
             })
             .collect(),
-        groups: a.groups.iter().map(|g| group_dto(&state, &urls, g)).collect(),
-    }))
+        groups: a.groups.iter().map(|g| group_dto(state, urls, g)).collect(),
+    })
 }

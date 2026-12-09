@@ -6576,6 +6576,406 @@
         ]
       }
     },
+    "/api/sync/snapshot/artists": {
+      "get": {
+        "tags": [
+          "sync"
+        ],
+        "summary": "Every artist profile, in keyset pages.",
+        "operationId": "snapshot_artists",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "The previous page's `next` (`0`, or absent, for the first page). An opaque cursor.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Default 100, capped at 200.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ArtistProfile"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/sync/snapshot/recording-copies": {
+      "get": {
+        "tags": [
+          "sync"
+        ],
+        "summary": "Every recording's copy list, in keyset pages (the same walk as `recordings`).",
+        "operationId": "snapshot_recording_copies",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "The previous page's `next` (`0`, or absent, for the first page). An opaque cursor.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Default 100, capped at 200.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_CopyList"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/sync/snapshot/recordings": {
+      "get": {
+        "tags": [
+          "sync"
+        ],
+        "summary": "Every recording page, in keyset pages.",
+        "operationId": "snapshot_recordings",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "The previous page's `next` (`0`, or absent, for the first page). An opaque cursor.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Default 100, capped at 200.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_RecordingPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/sync/snapshot/release-groups": {
+      "get": {
+        "tags": [
+          "sync"
+        ],
+        "summary": "Every album (release group) page, in keyset pages.",
+        "operationId": "snapshot_release_groups",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "The previous page's `next` (`0`, or absent, for the first page). An opaque cursor.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Default 100, capped at 200.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ReleaseGroupPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/sync/snapshot/releases": {
+      "get": {
+        "tags": [
+          "sync"
+        ],
+        "summary": "Every edition page, in keyset pages.",
+        "operationId": "snapshot_releases",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "The previous page's `next` (`0`, or absent, for the first page). An opaque cursor.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Default 100, capped at 200.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_EditionPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/auth/login": {
       "post": {
         "tags": [
@@ -10574,6 +10974,304 @@
           }
         }
       },
+      "Page_ArtistProfile": {
+        "type": "object",
+        "required": [
+          "items",
+          "offset",
+          "limit"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "`GET /api/library/artists/{id}/profile`.",
+              "required": [
+                "id",
+                "name",
+                "aliases",
+                "relations",
+                "groups"
+              ],
+              "properties": {
+                "aliases": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AliasDto"
+                  },
+                  "description": "The primary first."
+                },
+                "disambiguation": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tells two artists of one name apart."
+                },
+                "groups": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReleaseGroupDto"
+                  },
+                  "description": "Albums whose editions credit the artist, oldest first."
+                },
+                "id": {
+                  "$ref": "#/components/schemas/ArtistUid"
+                },
+                "kind": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ArtistKind"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "mbid": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                },
+                "relations": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RelationDto"
+                  }
+                },
+                "sort_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "next": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Keyset paging only (`after` was given): the `after` of the next page; absent on the last\npage. An opaque cursor, not an id. Items are then in storage order, and rows deleted\nmeanwhile can't make a page skip any."
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "Page_CopyList": {
+        "type": "object",
+        "required": [
+          "items",
+          "offset",
+          "limit"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "`GET /api/library/recordings/{id}/copies`, best first (present, lossless, higher bitrate).",
+              "required": [
+                "recording",
+                "copies"
+              ],
+              "properties": {
+                "copies": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CopyDto"
+                  }
+                },
+                "recording": {
+                  "$ref": "#/components/schemas/RecordingUid"
+                }
+              }
+            }
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "next": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Keyset paging only (`after` was given): the `after` of the next page; absent on the last\npage. An opaque cursor, not an id. Items are then in storage order, and rows deleted\nmeanwhile can't make a page skip any."
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "Page_EditionPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "offset",
+          "limit"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "`GET /api/library/releases/{id}`.",
+              "required": [
+                "edition",
+                "media"
+              ],
+              "properties": {
+                "edition": {
+                  "$ref": "#/components/schemas/EditionDto"
+                },
+                "media": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MediumDto"
+                  }
+                }
+              }
+            }
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "next": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Keyset paging only (`after` was given): the `after` of the next page; absent on the last\npage. An opaque cursor, not an id. Items are then in storage order, and rows deleted\nmeanwhile can't make a page skip any."
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "Page_RecordingPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "offset",
+          "limit"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "`GET /api/library/recordings/{id}`.",
+              "required": [
+                "id",
+                "title",
+                "credit",
+                "appearances",
+                "roles"
+              ],
+              "properties": {
+                "appearances": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AppearanceDto"
+                  },
+                  "description": "Oldest edition first."
+                },
+                "credit": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CreditPartDto"
+                  }
+                },
+                "duration_ms": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "id": {
+                  "$ref": "#/components/schemas/RecordingUid"
+                },
+                "isrc": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "mbid": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "roles": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RoleDto"
+                  }
+                },
+                "title": {
+                  "type": "string"
+                },
+                "version": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/RecordingVersion"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "next": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Keyset paging only (`after` was given): the `after` of the next page; absent on the last\npage. An opaque cursor, not an id. Items are then in storage order, and rows deleted\nmeanwhile can't make a page skip any."
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
       "Page_ReleaseGroupDto": {
         "type": "object",
         "required": [
@@ -10655,6 +11353,61 @@
                 "title": {
                   "type": "string",
                   "description": "The default edition's title."
+                }
+              }
+            }
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "next": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Keyset paging only (`after` was given): the `after` of the next page; absent on the last\npage. An opaque cursor, not an id. Items are then in storage order, and rows deleted\nmeanwhile can't make a page skip any."
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "Page_ReleaseGroupPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "offset",
+          "limit"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "`GET /api/library/release-groups/{id}`.",
+              "required": [
+                "group",
+                "editions",
+                "default"
+              ],
+              "properties": {
+                "default": {
+                  "$ref": "#/components/schemas/DefaultEditionDto"
+                },
+                "editions": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EditionDto"
+                  },
+                  "description": "Oldest first."
+                },
+                "group": {
+                  "$ref": "#/components/schemas/ReleaseGroupDto"
                 }
               }
             }

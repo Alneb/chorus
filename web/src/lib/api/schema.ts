@@ -1567,6 +1567,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sync/snapshot/artists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every artist profile, in keyset pages. */
+        get: operations["snapshot_artists"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sync/snapshot/recording-copies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every recording's copy list, in keyset pages (the same walk as `recordings`). */
+        get: operations["snapshot_recording_copies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sync/snapshot/recordings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every recording page, in keyset pages. */
+        get: operations["snapshot_recordings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sync/snapshot/release-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every album (release group) page, in keyset pages. */
+        get: operations["snapshot_release_groups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sync/snapshot/releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every edition page, in keyset pages. */
+        get: operations["snapshot_releases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/login": {
         parameters: {
             query?: never;
@@ -2717,6 +2802,93 @@ export interface components {
             /** Format: int32 */
             offset: number;
         };
+        Page_ArtistProfile: {
+            items: {
+                /** @description The primary first. */
+                aliases: components["schemas"]["AliasDto"][];
+                /** @description Tells two artists of one name apart. */
+                disambiguation?: string | null;
+                /** @description Albums whose editions credit the artist, oldest first. */
+                groups: components["schemas"]["ReleaseGroupDto"][];
+                id: components["schemas"]["ArtistUid"];
+                kind?: components["schemas"]["ArtistKind"] | null;
+                mbid?: string | null;
+                name: string;
+                relations: components["schemas"]["RelationDto"][];
+                sort_name?: string | null;
+            }[];
+            /** Format: int32 */
+            limit: number;
+            /**
+             * Format: int64
+             * @description Keyset paging only (`after` was given): the `after` of the next page; absent on the last
+             *     page. An opaque cursor, not an id. Items are then in storage order, and rows deleted
+             *     meanwhile can't make a page skip any.
+             */
+            next?: number | null;
+            /** Format: int32 */
+            offset: number;
+        };
+        Page_CopyList: {
+            items: {
+                copies: components["schemas"]["CopyDto"][];
+                recording: components["schemas"]["RecordingUid"];
+            }[];
+            /** Format: int32 */
+            limit: number;
+            /**
+             * Format: int64
+             * @description Keyset paging only (`after` was given): the `after` of the next page; absent on the last
+             *     page. An opaque cursor, not an id. Items are then in storage order, and rows deleted
+             *     meanwhile can't make a page skip any.
+             */
+            next?: number | null;
+            /** Format: int32 */
+            offset: number;
+        };
+        Page_EditionPage: {
+            items: {
+                edition: components["schemas"]["EditionDto"];
+                media: components["schemas"]["MediumDto"][];
+            }[];
+            /** Format: int32 */
+            limit: number;
+            /**
+             * Format: int64
+             * @description Keyset paging only (`after` was given): the `after` of the next page; absent on the last
+             *     page. An opaque cursor, not an id. Items are then in storage order, and rows deleted
+             *     meanwhile can't make a page skip any.
+             */
+            next?: number | null;
+            /** Format: int32 */
+            offset: number;
+        };
+        Page_RecordingPage: {
+            items: {
+                /** @description Oldest edition first. */
+                appearances: components["schemas"]["AppearanceDto"][];
+                credit: components["schemas"]["CreditPartDto"][];
+                /** Format: int64 */
+                duration_ms?: number | null;
+                id: components["schemas"]["RecordingUid"];
+                isrc?: string | null;
+                mbid?: string | null;
+                roles: components["schemas"]["RoleDto"][];
+                title: string;
+                version?: components["schemas"]["RecordingVersion"] | null;
+            }[];
+            /** Format: int32 */
+            limit: number;
+            /**
+             * Format: int64
+             * @description Keyset paging only (`after` was given): the `after` of the next page; absent on the last
+             *     page. An opaque cursor, not an id. Items are then in storage order, and rows deleted
+             *     meanwhile can't make a page skip any.
+             */
+            next?: number | null;
+            /** Format: int32 */
+            offset: number;
+        };
         Page_ReleaseGroupDto: {
             items: {
                 /** @description Signed cover of the default edition; `None` without the `stream` scope. */
@@ -2738,6 +2910,25 @@ export interface components {
                 secondary_types: components["schemas"]["SecondaryType"][];
                 /** @description The default edition's title. */
                 title: string;
+            }[];
+            /** Format: int32 */
+            limit: number;
+            /**
+             * Format: int64
+             * @description Keyset paging only (`after` was given): the `after` of the next page; absent on the last
+             *     page. An opaque cursor, not an id. Items are then in storage order, and rows deleted
+             *     meanwhile can't make a page skip any.
+             */
+            next?: number | null;
+            /** Format: int32 */
+            offset: number;
+        };
+        Page_ReleaseGroupPage: {
+            items: {
+                default: components["schemas"]["DefaultEditionDto"];
+                /** @description Oldest first. */
+                editions: components["schemas"]["EditionDto"][];
+                group: components["schemas"]["ReleaseGroupDto"];
             }[];
             /** Format: int32 */
             limit: number;
@@ -3861,7 +4052,12 @@ export type SchemaOriginKind = components['schemas']['OriginKind'];
 export type SchemaOutboxCountDto = components['schemas']['OutboxCountDto'];
 export type SchemaPageAlbumDto = components['schemas']['Page_AlbumDto'];
 export type SchemaPageArtistDto = components['schemas']['Page_ArtistDto'];
+export type SchemaPageArtistProfile = components['schemas']['Page_ArtistProfile'];
+export type SchemaPageCopyList = components['schemas']['Page_CopyList'];
+export type SchemaPageEditionPage = components['schemas']['Page_EditionPage'];
+export type SchemaPageRecordingPage = components['schemas']['Page_RecordingPage'];
 export type SchemaPageReleaseGroupDto = components['schemas']['Page_ReleaseGroupDto'];
+export type SchemaPageReleaseGroupPage = components['schemas']['Page_ReleaseGroupPage'];
 export type SchemaPageTrackDto = components['schemas']['Page_TrackDto'];
 export type SchemaPasswordLogin = components['schemas']['PasswordLogin'];
 export type SchemaPendingPairing = components['schemas']['PendingPairing'];
@@ -8293,6 +8489,246 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SyncPage"];
+                };
+            };
+        };
+    };
+    snapshot_artists: {
+        parameters: {
+            query?: {
+                /** @description The previous page's `next` (`0`, or absent, for the first page). An opaque cursor. */
+                after?: number;
+                /** @description Default 100, capped at 200. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_ArtistProfile"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    snapshot_recording_copies: {
+        parameters: {
+            query?: {
+                /** @description The previous page's `next` (`0`, or absent, for the first page). An opaque cursor. */
+                after?: number;
+                /** @description Default 100, capped at 200. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_CopyList"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    snapshot_recordings: {
+        parameters: {
+            query?: {
+                /** @description The previous page's `next` (`0`, or absent, for the first page). An opaque cursor. */
+                after?: number;
+                /** @description Default 100, capped at 200. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_RecordingPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    snapshot_release_groups: {
+        parameters: {
+            query?: {
+                /** @description The previous page's `next` (`0`, or absent, for the first page). An opaque cursor. */
+                after?: number;
+                /** @description Default 100, capped at 200. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_ReleaseGroupPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    snapshot_releases: {
+        parameters: {
+            query?: {
+                /** @description The previous page's `next` (`0`, or absent, for the first page). An opaque cursor. */
+                after?: number;
+                /** @description Default 100, capped at 200. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_EditionPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

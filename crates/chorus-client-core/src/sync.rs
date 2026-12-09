@@ -1,32 +1,35 @@
 //! The sync engine: keeps the [`Mirror`] current through `GET /api/sync` (docs/design/SYNC.md,
-//! CLIENT-CORE.md §Sync engine).
+//! docs/design/MIRROR.md).
 //!
-//! A change is a notification, not a copy: each one is turned into "refetch this" or "delete
-//! that" by [`plan`], an exhaustive `match` on [`Change`], so a new kind of synced data can't be
-//! added on the server without this client deciding what to do about it. A page's refetches and
-//! its new cursor are written in one mirror transaction.
+//! A change is a notification, not a copy: [`plan`] turns each one into documents to refetch,
+//! with an exhaustive `match` on [`Change`], so a new kind of synced data can't be added on the
+//! server without this client deciding what to do about it. Every document that shows a changed
+//! entity is refetched too (the mirror's reference index), and catalogue pages a fetched page
+//! names but the mirror lacks are fetched in a further round. A 404 deletes the document; a
+//! merged id answers with the survivor (the redirect is followed), which replaces it. A page's
+//! documents and its new cursor are written in one mirror transaction.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
-use chorus_domain::change::Op;
-use chorus_domain::id::{ArtistUid, RecordingUid, ReleaseUid};
-use chorus_wire::library::{AlbumPage, ArtistPage};
 use chorus_wire::sync::{ChangeDto, SyncChange as Change};
 use futures_util::{StreamExt, TryStreamExt, stream};
 use thiserror::Error;
 use tracing::{debug, info};
 
 use crate::api::{Admission, Api, Failure};
-use crate::mirror::{Mirror, MirrorError, MirrorTx};
+use crate::mirror::{Doc, DocKey, Mirror, MirrorError, MirrorTx};
 
 /// Changes per `/api/sync` page.
 const PAGE: u32 = 500;
-/// Items per library list page during a snapshot (the server's cap).
-pub const LIST_PAGE: u32 = 500;
+/// Detail pages per bulk snapshot page (the server's cap).
+pub const LIST_PAGE: u32 = 200;
 /// Refetches in flight at once.
 const IN_FLIGHT: usize = 8;
 /// `GET /api/likes` returns at most this many (the server's cap).
-const MAX_LIKES: u32 = 10_000;
+pub const MAX_LIKES: u32 = 10_000;
+/// Rounds of "fetch the pages a fetched page names but we lack" per sync page: each round only
+/// fetches what is missing, so this bounds a pathological chain, not normal work.
+const MAX_ROUNDS: u32 = 4;
 
 #[derive(Debug, Error)]
 pub enum SyncError {
@@ -54,7 +57,7 @@ pub struct PassReport {
     pub snapshot: bool,
     pub pages: u32,
     pub changes: u32,
-    /// Objects fetched again because a change named them.
+    /// Documents fetched again because a change named them (or something they show).
     pub refetched: u32,
     /// The cursor after the pass.
     pub cursor: i64,
@@ -62,106 +65,109 @@ pub struct PassReport {
     pub queue: bool,
 }
 
-/// What a page of changes asks for. Per object the **last** op wins: a refetch shows the
-/// current state anyway, and a later delete must not be undone by an earlier upsert.
+/// What a page of changes asks for.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Plan {
-    pub artists: BTreeMap<ArtistUid, Op>,
-    pub releases: BTreeMap<ReleaseUid, Op>,
-    /// Recordings whose tracks (on whichever mirrored albums hold them) must be refetched.
-    pub recordings: BTreeSet<RecordingUid>,
-    pub likes: bool,
-    pub queue: bool,
+    /// Documents to fetch again (a 404 deletes them).
+    pub docs: BTreeSet<DocKey>,
+    /// Entities whose showing documents must be refetched too (looked up in the mirror).
+    pub shown: BTreeSet<DocKey>,
+    /// Editions whose album page must be refetched once the edition is known (a new edition
+    /// isn't on its album's page yet, and no change names the album).
+    pub with_group: BTreeSet<DocKey>,
     /// Changes of data this client doesn't mirror (the cursor still moves past them).
     pub skipped: u32,
 }
 
-/// Turn a page of changes into work (see [`Plan`]).
+/// Turn a page of changes into work (see [`Plan`]). The op doesn't matter: a refetch shows the
+/// current state, and a 404 is a delete.
 pub fn plan(changes: &[ChangeDto]) -> Plan {
     let mut p = Plan::default();
     for c in changes {
         match c.change {
-            Change::Artist { id, op } => {
-                p.artists.insert(id, op);
+            Change::Artist { id, .. } => {
+                p.docs.insert(DocKey::Artist(id));
+                p.shown.insert(DocKey::Artist(id));
             }
-            Change::Release { id, op } => {
-                p.releases.insert(id, op);
+            Change::Release { id, .. } => {
+                p.docs.insert(DocKey::Edition(id));
+                p.shown.insert(DocKey::Edition(id));
+                p.with_group.insert(DocKey::Edition(id));
             }
-            Change::Recording { id, .. } => {
-                p.recordings.insert(id);
+            Change::Recording { id, .. } | Change::Assets { recording: id } => {
+                p.docs.extend([DocKey::Recording(id), DocKey::Copies(id)]);
+                p.shown.insert(DocKey::Recording(id));
             }
-            Change::Assets { recording } => {
-                p.recordings.insert(recording);
+            Change::Playlist { id, .. } => {
+                p.docs.extend([DocKey::Playlist(id), DocKey::Playlists]);
             }
-            Change::Like { .. } => p.likes = true,
-            Change::Queue { .. } => p.queue = true,
-            // Not mirrored in M3: devices come live from Connect; listens, playlists, stars,
-            // ratings, exclusions and requests get screens (and mirror tables) later (A6).
-            Change::Device { .. }
-            | Change::Listen { .. }
-            | Change::Playlist { .. }
-            | Change::AlbumStar { .. }
-            | Change::ArtistStar { .. }
-            | Change::Rating { .. }
-            | Change::Exclusion { .. }
-            | Change::Request { .. } => p.skipped += 1,
+            Change::Like { .. } => {
+                p.docs.insert(DocKey::Likes);
+            }
+            Change::AlbumStar { .. } | Change::ArtistStar { .. } => {
+                p.docs.insert(DocKey::Stars);
+            }
+            Change::Rating { .. } => {
+                p.docs.insert(DocKey::Ratings);
+            }
+            Change::Exclusion { .. } => {
+                p.docs.insert(DocKey::Exclusions);
+            }
+            Change::Queue { .. } => {
+                p.docs.insert(DocKey::Queue);
+            }
+            // Online-only (MIRROR.md): devices come live from Connect; listens and requests
+            // (curation) are read from the server when shown.
+            Change::Device { .. } | Change::Listen { .. } | Change::Request { .. } => p.skipped += 1,
         }
     }
     p
 }
 
-/// Fetched objects, ready to be written.
-#[derive(Debug, Default)]
-struct Fetched {
-    artists: Vec<ArtistPage>,
-    gone_artists: Vec<ArtistUid>,
-    albums: Vec<AlbumPage>,
-    gone_albums: Vec<ReleaseUid>,
-    likes: Option<Vec<chorus_wire::likes::LikeDto>>,
-    queue: Option<chorus_wire::queue::QueueDto>,
-}
-
-impl Fetched {
-    fn count(&self) -> u32 {
-        let n = self.artists.len()
-            + self.albums.len()
-            + usize::from(self.likes.is_some())
-            + usize::from(self.queue.is_some());
-        u32::try_from(n).unwrap_or(u32::MAX)
-    }
-
-    async fn write(&self, tx: &mut MirrorTx) -> Result<(), MirrorError> {
-        for a in &self.artists {
-            tx.upsert_artist(&a.artist).await?;
-            for al in &a.albums {
-                tx.upsert_album(al).await?;
-            }
-        }
-        for id in &self.gone_artists {
-            tx.delete_artist(*id).await?;
-        }
-        for page in &self.albums {
-            tx.put_album_page(page).await?;
-        }
-        for id in &self.gone_albums {
-            tx.delete_album(*id).await?;
-        }
-        if let Some(l) = &self.likes {
-            tx.set_likes(l).await?;
-        }
-        if let Some(q) = &self.queue {
-            tx.set_queue(q).await?;
-        }
-        Ok(())
-    }
-}
-
-/// A refetch's answer: the object, or "gone" when the server says 404.
-async fn fetch_or_gone<T>(f: impl Future<Output = Result<T, Failure>>) -> Result<Option<T>, Failure> {
-    match f.await {
-        Ok(v) => Ok(Some(v)),
+/// The answer of the route that mirrors `key`; `None` when it is gone (404).
+async fn fetch(api: &Api, key: DocKey) -> Result<Option<Doc>, Failure> {
+    let got = match key {
+        DocKey::Group(id) => api.release_group(id).await.map(Doc::Group),
+        DocKey::Edition(id) => api.release(id).await.map(Doc::Edition),
+        DocKey::Recording(id) => api.recording(id).await.map(Doc::Recording),
+        DocKey::Copies(id) => api.recording_copies(id).await.map(Doc::Copies),
+        DocKey::Artist(id) => api.artist_profile(id).await.map(Doc::Artist),
+        DocKey::Playlist(id) => api.playlist(id).await.map(Doc::Playlist),
+        DocKey::Playlists => api.playlists().await.map(Doc::Playlists),
+        DocKey::Likes => api.likes(MAX_LIKES).await.map(Doc::Likes),
+        DocKey::Stars => api.stars().await.map(Doc::Stars),
+        DocKey::Ratings => api.ratings().await.map(Doc::Ratings),
+        DocKey::Exclusions => api.exclusions(None).await.map(Doc::Exclusions),
+        DocKey::Queue => api.queue().await.map(Doc::Queue),
+    };
+    match got {
+        Ok(d) => Ok(Some(d)),
         Err(e) if e.is_not_found() => Ok(None),
         Err(e) => Err(e),
+    }
+}
+
+/// Documents fetched for one page, ready to be written.
+#[derive(Debug, Default)]
+struct Batch {
+    put: Vec<Doc>,
+    gone: Vec<DocKey>,
+    /// Merged-away ids and their survivors.
+    moved: Vec<(DocKey, DocKey)>,
+}
+
+impl Batch {
+    async fn write(&self, tx: &mut MirrorTx) -> Result<(), MirrorError> {
+        for k in &self.gone {
+            tx.delete(*k).await?;
+        }
+        for (from, into) in &self.moved {
+            tx.moved(*from, *into).await?;
+        }
+        for d in &self.put {
+            tx.put(d).await?;
+        }
+        Ok(())
     }
 }
 
@@ -221,11 +227,12 @@ impl SyncEngine {
                 continue;
             }
             report.changes += u32::try_from(page.changes.len()).unwrap_or(u32::MAX);
-            let fetched = self.fetch(&plan(&page.changes)).await?;
-            report.refetched += fetched.count();
-            report.queue |= fetched.queue.is_some();
+            let batch = self.refetch(&plan(&page.changes)).await?;
+            report.refetched +=
+                u32::try_from(batch.put.len() + batch.gone.len() + batch.moved.len()).unwrap_or(u32::MAX);
+            report.queue |= batch.put.iter().any(|d| matches!(d, Doc::Queue(_)));
             let mut tx = self.mirror.write().await?;
-            fetched.write(&mut tx).await?;
+            batch.write(&mut tx).await?;
             tx.set_cursor(page.cursor).await?;
             tx.commit().await?;
             debug!(from = cursor, to = page.cursor, changes = page.changes.len(), "sync: page applied");
@@ -238,89 +245,76 @@ impl SyncEngine {
         Ok(report)
     }
 
-    /// Fetch what a plan asks for, at most [`IN_FLIGHT`] requests at a time.
-    async fn fetch(&self, plan: &Plan) -> Result<Fetched, SyncError> {
-        let mut out = Fetched::default();
-        let mut albums: BTreeSet<ReleaseUid> = BTreeSet::new();
-        for (&id, &op) in &plan.releases {
-            match op {
-                Op::Upsert => {
-                    albums.insert(id);
+    /// Fetch what a plan asks for, plus every document showing a changed entity, plus (in
+    /// further rounds) catalogue pages the fetched ones name but the mirror lacks.
+    async fn refetch(&self, plan: &Plan) -> Result<Batch, SyncError> {
+        let mut want = plan.docs.clone();
+        for &e in &plan.shown {
+            want.extend(self.mirror.referrers(e).await?);
+        }
+        let mut done: BTreeSet<DocKey> = BTreeSet::new();
+        let mut batch = Batch::default();
+        let mut round = 0;
+        while !want.is_empty() && round < MAX_ROUNDS {
+            round += 1;
+            let keys: Vec<DocKey> = want.iter().copied().filter(|k| !done.contains(k)).collect();
+            done.extend(keys.iter().copied());
+            let mut next = BTreeSet::new();
+            for (key, got) in self.fetch_all(keys).await? {
+                match got {
+                    None => batch.gone.push(key),
+                    Some(doc) => {
+                        // A merged-away id: the redirect answered with the survivor.
+                        if doc.key() != key {
+                            batch.moved.push((key, doc.key()));
+                        }
+                        if let (Doc::Edition(p), true) = (&doc, plan.with_group.contains(&key)) {
+                            next.insert(DocKey::Group(p.edition.group));
+                        }
+                        for r in doc.refs() {
+                            if r.is_catalogue() && !done.contains(&r) && !self.mirror.has(r).await? {
+                                next.insert(r);
+                                if let DocKey::Recording(id) = r {
+                                    next.insert(DocKey::Copies(id));
+                                }
+                            }
+                        }
+                        batch.put.push(doc);
+                    }
                 }
-                Op::Delete => out.gone_albums.push(id),
             }
+            next.retain(|k| !done.contains(k));
+            want = next;
         }
-        for &rec in &plan.recordings {
-            albums.extend(self.mirror.albums_holding(rec).await?);
+        if !want.is_empty() {
+            debug!(left = want.len(), "sync: reference chain cut; the next change or snapshot fills it");
         }
-        albums.retain(|a| !out.gone_albums.contains(a));
-        let (artists, gone): (Vec<_>, Vec<_>) = plan.artists.iter().partition(|(_, op)| **op == Op::Upsert);
-        out.gone_artists = gone.into_iter().map(|(id, _)| *id).collect();
-
-        // Owned clones (an `Arc` each) in the futures: borrowing closures make the pass's future
-        // not provably `Send` for every lifetime, so it couldn't be spawned.
-        let api = &self.api;
-        let ids: Vec<ArtistUid> = artists.into_iter().map(|(id, _)| *id).collect();
-        let artist_pages: Vec<(ArtistUid, Option<ArtistPage>)> = stream::iter(ids)
-            .map(|id| {
-                let api = api.clone();
-                async move { fetch_or_gone(api.artist(id)).await.map(|p| (id, p)) }
-            })
-            .buffer_unordered(IN_FLIGHT)
-            .try_collect()
-            .await?;
-        for (id, page) in artist_pages {
-            match page {
-                Some(p) => out.artists.push(p),
-                None => out.gone_artists.push(id),
-            }
-        }
-        let (pages, gone) = self.album_pages(albums.into_iter()).await?;
-        out.albums = pages;
-        out.gone_albums.extend(gone);
-        if plan.likes {
-            out.likes = Some(api.likes(MAX_LIKES).await?);
-        }
-        if plan.queue {
-            out.queue = Some(api.queue().await?);
-        }
-        Ok(out)
+        Ok(batch)
     }
 
-    /// Album pages, and the albums that turned out to be gone.
-    async fn album_pages(
-        &self,
-        ids: impl Iterator<Item = ReleaseUid>,
-    ) -> Result<(Vec<AlbumPage>, Vec<ReleaseUid>), Failure> {
+    /// Fetch documents, at most [`IN_FLIGHT`] at a time.
+    async fn fetch_all(&self, keys: Vec<DocKey>) -> Result<Vec<(DocKey, Option<Doc>)>, Failure> {
+        // Owned clones in the futures: borrowing closures make the pass's future not provably
+        // `Send` for every lifetime, so it couldn't be spawned.
         let api = &self.api;
-        let ids: Vec<ReleaseUid> = ids.collect();
-        let got: Vec<(ReleaseUid, Option<AlbumPage>)> = stream::iter(ids)
-            .map(|id| {
+        stream::iter(keys)
+            .map(|key| {
                 let api = api.clone();
-                async move { fetch_or_gone(api.album(id)).await.map(|p| (id, p)) }
+                async move { fetch(&api, key).await.map(|f| (key, f)) }
             })
             .buffer_unordered(IN_FLIGHT)
             .try_collect()
-            .await?;
-        let mut pages = Vec::new();
-        let mut gone = Vec::new();
-        for (id, p) in got {
-            match p {
-                Some(p) => pages.push(p),
-                None => gone.push(id),
-            }
-        }
-        Ok((pages, gone))
+            .await
     }
 
     /// Mirror everything from scratch. `start` is the cursor the log continues from afterwards
     /// (`None`: resume the snapshot already in progress). Returns that cursor.
     ///
-    /// Three keyset walks (artists, albums, tracks, each in id order, a page per transaction):
-    /// a row deleted on the server mid-copy can't make a page skip another, as offsets would.
-    /// Rows created or changed mid-copy are in the change log after `start`, which the caller
-    /// pulls next. Resumable: a resumed snapshot walks again in the same generation
-    /// (idempotent upserts), and the sweep at the end only removes rows it didn't see.
+    /// Keyset walks over the bulk snapshot routes (each page in its own transaction): a row
+    /// deleted on the server mid-copy can't make a page skip another, as offsets would. Rows
+    /// created or changed mid-copy are in the change log after `start`, which the caller pulls
+    /// next. Resumable: a resumed snapshot walks again in the same generation (idempotent
+    /// upserts), and the sweep at the end only removes documents it didn't see.
     async fn snapshot(&self, start: Option<i64>) -> Result<i64, SyncError> {
         if let Some(from) = start {
             info!(from, "sync: snapshot starts");
@@ -331,59 +325,77 @@ impl SyncEngine {
             info!("sync: resuming an interrupted snapshot");
         }
         let n = self.list_page;
-        let mut after = Some(0);
-        while let Some(a) = after {
-            let page = self.api.artists_after(a, n).await?;
-            let mut tx = self.mirror.write().await?;
-            for x in &page.items {
-                tx.upsert_artist(x).await?;
+        let api = &self.api;
+        self.walk(|a| async move { Ok(api.snapshot_artists(a, n).await?.docs(Doc::Artist)) }).await?;
+        self.walk(|a| async move { Ok(api.snapshot_release_groups(a, n).await?.docs(Doc::Group)) }).await?;
+        self.walk(|a| async move { Ok(api.snapshot_releases(a, n).await?.docs(Doc::Edition)) }).await?;
+        self.walk(|a| async move { Ok(api.snapshot_recordings(a, n).await?.docs(Doc::Recording)) }).await?;
+        self.walk(|a| async move { Ok(api.snapshot_recording_copies(a, n).await?.docs(Doc::Copies)) }).await?;
+
+        // The user's own data is small: whole lists, and each playlist's page.
+        let playlists = api.playlists().await?;
+        let ids: Vec<DocKey> = playlists.playlists.iter().map(|p| DocKey::Playlist(p.id)).collect();
+        let mut keys = vec![DocKey::Likes, DocKey::Stars, DocKey::Ratings, DocKey::Exclusions, DocKey::Queue];
+        keys.extend(ids);
+        let got = self.fetch_all(keys).await?;
+        let mut tx = self.mirror.write().await?;
+        tx.put(&Doc::Playlists(playlists)).await?;
+        for (_, f) in got {
+            if let Some(d) = f {
+                tx.put(&d).await?;
             }
-            tx.commit().await?;
-            after = page.next;
         }
-        let mut after = Some(0);
-        while let Some(a) = after {
-            let page = self.api.albums_after(a, n).await?;
-            let mut tx = self.mirror.write().await?;
-            for x in &page.items {
-                tx.upsert_album(x).await?;
-            }
-            tx.commit().await?;
-            after = page.next;
-        }
-        let (mut after, mut orphans) = (Some(0), 0_u32);
-        while let Some(a) = after {
-            let page = self.api.tracks_after(a, n).await?;
-            let mut tx = self.mirror.write().await?;
-            for x in &page.items {
-                if !tx.upsert_track(x).await? {
-                    orphans += 1;
-                }
-            }
-            tx.commit().await?;
-            after = page.next;
-        }
-        if orphans > 0 {
-            debug!(orphans, "sync: tracks of albums created mid-copy wait for the change log");
-        }
+        tx.commit().await?;
+
         let mut tx = self.mirror.write().await?;
         let from = tx.finish_snapshot().await?;
         tx.commit().await?;
-        // Likes and the queue are small: fetch them whole, they're not in the library lists.
-        let likes = self.api.likes(MAX_LIKES).await?;
-        let queue = self.api.queue().await?;
-        let mut tx = self.mirror.write().await?;
-        tx.set_likes(&likes).await?;
-        tx.set_queue(&queue).await?;
-        tx.commit().await?;
         let counts = self.mirror.counts().await?;
-        info!(from, artists = counts.artists, albums = counts.albums, tracks = counts.tracks, "sync: snapshot done");
+        info!(from, ?counts, "sync: snapshot done");
         Ok(from)
+    }
+
+    /// Walk one bulk snapshot route to its end, a transaction per page.
+    async fn walk<F, Fut>(&self, page: F) -> Result<(), SyncError>
+    where
+        F: Fn(i64) -> Fut,
+        Fut: Future<Output = Result<Paged, SyncError>>,
+    {
+        let mut after = Some(0);
+        while let Some(a) = after {
+            let p = page(a).await?;
+            let mut tx = self.mirror.write().await?;
+            for d in &p.items {
+                tx.put(d).await?;
+            }
+            tx.commit().await?;
+            after = p.next;
+        }
+        Ok(())
+    }
+}
+
+/// One bulk snapshot page, as documents.
+#[derive(Debug)]
+struct Paged {
+    items: Vec<Doc>,
+    next: Option<i64>,
+}
+
+/// `Page<T>` → documents.
+trait IntoDocs<T> {
+    fn docs(self, f: fn(T) -> Doc) -> Paged;
+}
+
+impl<T> IntoDocs<T> for chorus_wire::library::Page<T> {
+    fn docs(self, f: fn(T) -> Doc) -> Paged {
+        Paged { items: self.items.into_iter().map(f).collect(), next: self.next }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use chorus_domain::change::Op;
     use chorus_domain::id::{Id, Uid};
 
     use super::*;
@@ -393,24 +405,38 @@ mod tests {
     }
 
     #[test]
-    fn the_last_op_per_object_wins_and_unmirrored_changes_are_skipped() {
+    fn every_mirrored_change_names_its_documents_and_the_rest_are_skipped() {
+        let (r, a, rec, pl) = (Uid::from_u128(5), Uid::from_u128(2), Uid::from_u128(9), Uid::from_u128(4));
         let changes = [
-            entry(1, Change::Release { id: Uid::from_u128(5), op: Op::Upsert }),
-            entry(2, Change::Release { id: Uid::from_u128(5), op: Op::Delete }),
-            entry(3, Change::Artist { id: Uid::from_u128(2), op: Op::Delete }),
-            entry(4, Change::Artist { id: Uid::from_u128(2), op: Op::Upsert }),
-            entry(5, Change::Assets { recording: Uid::from_u128(9) }),
-            entry(6, Change::Recording { id: Uid::from_u128(9), op: Op::Upsert }),
-            entry(7, Change::Like { recording: Uid::from_u128(9), op: Op::Delete }),
+            entry(1, Change::Release { id: r, op: Op::Upsert }),
+            entry(2, Change::Release { id: r, op: Op::Delete }),
+            entry(3, Change::Artist { id: a, op: Op::Delete }),
+            entry(5, Change::Assets { recording: rec }),
+            entry(6, Change::Recording { id: rec, op: Op::Upsert }),
+            entry(7, Change::Like { recording: rec, op: Op::Delete }),
             entry(8, Change::Queue { version: 4 }),
             entry(9, Change::Device { id: Id::from_raw(3), op: Op::Upsert }),
             entry(10, Change::Listen { id: Id::from_raw(3), op: Op::Upsert }),
+            entry(11, Change::Playlist { id: pl, op: Op::Upsert }),
+            entry(12, Change::ArtistStar { artist: a, op: Op::Upsert }),
         ];
         let p = plan(&changes);
-        assert_eq!(p.releases, BTreeMap::from([(Uid::from_u128(5), Op::Delete)]));
-        assert_eq!(p.artists, BTreeMap::from([(Uid::from_u128(2), Op::Upsert)]));
-        assert_eq!(p.recordings, BTreeSet::from([Uid::from_u128(9)]));
-        assert!(p.likes && p.queue);
+        assert_eq!(
+            p.docs,
+            BTreeSet::from([
+                DocKey::Edition(r),
+                DocKey::Artist(a),
+                DocKey::Recording(rec),
+                DocKey::Copies(rec),
+                DocKey::Likes,
+                DocKey::Queue,
+                DocKey::Playlist(pl),
+                DocKey::Playlists,
+                DocKey::Stars,
+            ])
+        );
+        assert_eq!(p.shown, BTreeSet::from([DocKey::Edition(r), DocKey::Artist(a), DocKey::Recording(rec)]));
+        assert_eq!(p.with_group, BTreeSet::from([DocKey::Edition(r)]));
         assert_eq!(p.skipped, 2);
     }
 }
