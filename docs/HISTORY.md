@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 04:48:53 CET
+Last regenerated: 2026-12-09 04:49:19 CET
 
 ## Summary
 
-- Commits: 160
+- Commits: 162
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 04:48:53 CET
 ## Graph
 
 ```
-* 001d7de 2026-12-09 alneb  (HEAD -> main) docs(session-004): M3 checkpoint, what's next
+* a96a280 2026-12-09 alneb  (HEAD -> main) docs: session 004 (M3 foundation, next items)
+* 35c65e5 2026-12-09 alneb  docs: update HISTORY.md
+* 001d7de 2026-12-09 alneb  docs(session-004): M3 checkpoint, what's next
 * 8effabc 2026-12-09 alneb  docs: update HISTORY.md
 * 9085082 2026-12-09 alneb  feat(client-core): API client, SQLite mirror + sync engine, player actor with fake backend, play-event outbox
 * cf77d09 2026-12-09 alneb  fix(store,api): log Release changes when a surviving release's track list changes; TrackDto.recording
@@ -178,6 +180,22 @@ Last regenerated: 2026-12-09 04:48:53 CET
 ```
 
 ## Commits with stats
+
+### a96a280 — docs: session 004 (M3 foundation, next items)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/memory/sessions/session-004-2026-12-08.md | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+### 35c65e5 — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 24 +++++++++++++++++++++---
+ 1 file changed, 21 insertions(+), 3 deletions(-)
 
 ### 001d7de — docs(session-004): M3 checkpoint, what's next
 
