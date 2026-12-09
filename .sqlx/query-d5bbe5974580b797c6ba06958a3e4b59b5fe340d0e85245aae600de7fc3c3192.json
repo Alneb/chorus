@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE release_alias SET is_primary = 0 WHERE release_id = ? AND is_primary = 1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "d5bbe5974580b797c6ba06958a3e4b59b5fe340d0e85245aae600de7fc3c3192"
+}

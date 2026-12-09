@@ -113,6 +113,27 @@ pub fn mentions_remaster(s: &str) -> bool {
 }
 
 /// Remove one trailing decoration, if the end of `s` is one.
+/// An album title without the leading noise some rips and downloads add: a bracketed prefix
+/// ("[1985] Title") and the album artist ("Bob James - Live At Montreux"). Files of one folder
+/// whose titles agree after this are one release (owner decision, session 006). Narrow on
+/// purpose: "Volumes 1 and 2" vs "Volumes 3 and 4" stays two titles.
+pub fn album_core<'a>(album: &'a str, album_artist: &str) -> &'a str {
+    let mut s = album.trim();
+    if let Some(rest) = s.strip_prefix('[').and_then(|r| r.split_once(']')).map(|(_, r)| r.trim_start())
+        && !rest.is_empty()
+    {
+        s = rest;
+    }
+    if let Some((head, rest)) = s.split_once(" - ")
+        && !rest.trim().is_empty()
+        && !head.trim().is_empty()
+        && fold(head.trim()) == fold(album_artist.trim())
+    {
+        s = rest.trim_start();
+    }
+    s
+}
+
 fn strip_one(s: &str) -> Option<(String, Decoration)> {
     let s = s.trim_end();
     // A bracketed group at the end: "(…)" or "[…]", matched back to its opening bracket.
@@ -280,6 +301,22 @@ mod tests {
         let live = Title::parse("Radical Action to Unseat the Hold of Monkey Mind (Live)");
         assert_eq!(live.version(), RecordingVersion::Live);
         assert!(!live.has_edition_word());
+    }
+
+    #[test]
+    fn album_cores_drop_a_leading_bracket_or_the_album_artist() {
+        let t = "Villa-Lobos & Castelnuovo-Tedesco Guitar Concertos; Rodrigo: Sones En La Giralda";
+        assert_eq!(album_core(&format!("[1985] {t}"), "Pepe Romero"), t);
+        assert_eq!(album_core(t, "Pepe Romero"), t);
+        assert_eq!(album_core("Bob James - Live At Montreux", "Bob James"), "Live At Montreux");
+        assert_eq!(album_core("Live at Montreux", "Bob James"), "Live at Montreux");
+        // Only the album artist comes off, and a title is never emptied.
+        assert_eq!(album_core("Sones - En La Giralda", "Pepe Romero"), "Sones - En La Giralda");
+        assert_eq!(album_core("[Untitled]", "X"), "[Untitled]");
+        assert_eq!(
+            album_core("The Jordan Lake Sessions: Volumes 3 and 4", "Chris Thile"),
+            "The Jordan Lake Sessions: Volumes 3 and 4"
+        );
     }
 
     #[test]

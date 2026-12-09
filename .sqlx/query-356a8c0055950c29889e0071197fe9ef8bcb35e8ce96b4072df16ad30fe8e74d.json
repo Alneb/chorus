@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO release_alias (release_id, text, source, is_primary) VALUES (?, ?, ?, ?)\n             ON CONFLICT (release_id, text) DO UPDATE SET is_primary = max(is_primary, excluded.is_primary)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "356a8c0055950c29889e0071197fe9ef8bcb35e8ce96b4072df16ad30fe8e74d"
+}

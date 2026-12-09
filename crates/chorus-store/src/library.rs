@@ -36,7 +36,7 @@ use chorus_domain::listen::normalise;
 use chorus_domain::path::{LibPath, Tree};
 use chorus_domain::release::{MediumFormat, PartialDate, PrimaryType, SecondaryType};
 use chorus_domain::time::{DurationMs, UnixMs};
-use chorus_domain::title::Title;
+use chorus_domain::title::{Title, album_core};
 
 use crate::scan::ScanId;
 use crate::{Result, Store, StoreError, WriteTx};
@@ -202,7 +202,7 @@ impl WriteTx {
         if f.tags.artists.is_empty() || f.tags.album_artists.is_empty() {
             return Err(StoreError::Uncredited(format!("{:?}", f.path)));
         }
-        let release = self.resolve_release(&f.tags).await?;
+        let release = self.resolve_release(&f.tags, path_str(&f.path)?).await?;
         // The credit as printed on this track; a new recording takes it as its own.
         let artists = self.resolve_artists(&f.tags.artists).await?;
         let credit = self.credit_for(&f.tags.artists, &artists).await?;
@@ -467,7 +467,7 @@ impl WriteTx {
         Ok(Id::from_raw(id))
     }
 
-    async fn resolve_release(&mut self, t: &TagFacts) -> Result<Id<Release>> {
+    async fn resolve_release(&mut self, t: &TagFacts, path: &str) -> Result<Id<Release>> {
         let mbid = t.release_mbid.map(|m| m.to_string());
         let key = release_key(t);
         let found = sqlx::query_scalar!(
@@ -482,6 +482,9 @@ impl WriteTx {
         }
         let artists = self.resolve_artists(&t.album_artists).await?;
         let credit = self.credit_for(&t.album_artists, &artists).await?;
+        if let Some(id) = self.release_in_folder(t, path, credit).await? {
+            return Ok(id);
+        }
         let group = self.resolve_group(&t.edition, credit).await?;
         let now = self.now().0;
         let e = &t.edition;
@@ -514,6 +517,59 @@ impl WriteTx {
         self.insert_primary_alias(AliasTable::Release, id, &t.album).await?;
         self.record(Change::Release { id: Id::from_raw(id), op: Op::Upsert });
         Ok(Id::from_raw(id))
+    }
+
+    /// A release of the same album artist already in this file's folder whose title agrees with
+    /// the file's once a leading "[1985] " or "Album Artist - " is dropped (`album_core`): one
+    /// album whose files disagree on that noise. The file's title is kept as an alias, and the
+    /// clean form (the core itself) becomes the primary title whichever file came first.
+    async fn release_in_folder(&mut self, t: &TagFacts, path: &str, credit: i64) -> Result<Option<Id<Release>>> {
+        let Some(cut) = path.rfind('/') else { return Ok(None) };
+        let dir = &path[..=cut];
+        // Every path in `dir` sorts between "dir/" and "dir0" ('0' follows '/'), so the
+        // `file.path` index serves the range; deeper folders are filtered out after.
+        let upper = format!("{}0", &path[..cut]);
+        let artist = credit_display(&t.album_artists);
+        let mine = key_part(album_core(&t.album, &artist));
+        let rows = sqlx::query!(
+            r#"SELECT DISTINCT r.id AS "id!: i64", ra.text, ra.is_primary AS "primary!: bool"
+               FROM file f JOIN copy c ON c.file_id = f.id JOIN track tr ON tr.id = c.track_id
+               JOIN release r ON r.id = tr.release_id JOIN release_alias ra ON ra.release_id = r.id
+               WHERE f.path > ?1 AND f.path < ?2 AND instr(substr(f.path, length(?1) + 1), '/') = 0
+                 AND r.credit_id = ?3"#,
+            dir,
+            upper,
+            credit
+        )
+        .fetch_all(self.conn())
+        .await?;
+        let Some(id) = rows.iter().find(|r| key_part(album_core(&r.text, &artist)) == mine).map(|r| r.id) else {
+            return Ok(None);
+        };
+        let clean = album_core(&t.album, &artist) == t.album.trim();
+        let primary_is_clean =
+            rows.iter().any(|r| r.id == id && r.primary && album_core(&r.text, &artist) == r.text.trim());
+        let src = AliasSource::FileTag.as_str();
+        if clean && !primary_is_clean {
+            sqlx::query!("UPDATE release_alias SET is_primary = 0 WHERE release_id = ? AND is_primary = 1", id)
+                .execute(self.conn())
+                .await?;
+        }
+        let primary = clean && !primary_is_clean;
+        sqlx::query!(
+            "INSERT INTO release_alias (release_id, text, source, is_primary) VALUES (?, ?, ?, ?)
+             ON CONFLICT (release_id, text) DO UPDATE SET is_primary = max(is_primary, excluded.is_primary)",
+            id,
+            t.album,
+            src,
+            primary
+        )
+        .execute(self.conn())
+        .await?;
+        if primary {
+            self.record(Change::Release { id: Id::from_raw(id), op: Op::Upsert });
+        }
+        Ok(Some(Id::from_raw(id)))
     }
 
     /// The release group a new release joins: the one with the tags' release group MBID, else a
@@ -1136,6 +1192,53 @@ mod tests {
         let n = store.counts().await.unwrap();
         assert_eq!((n.artists, n.releases, n.recordings, n.files), (1, 1, 2, 3));
         assert_eq!(n.by_codec, vec![("opus".into(), 2), ("vorbis".into(), 1)]);
+    }
+
+    /// The homeserver folders of session 006: one album whose files disagree on a leading "[1985] "
+    /// or "Album Artist - " is one release titled by the clean form; two volumes in one folder
+    /// stay apart.
+    #[tokio::test]
+    async fn one_folder_one_album_despite_a_prefix() {
+        let (store, _dir) = store().await;
+        let scan = store.begin_scan().await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        let mut put = async |path: &str, album: &str, who: &str, n: u32| {
+            let mut f = by(path, album, who);
+            f.tags.title = format!("Song {n}");
+            f.tags.track = Some(n);
+            tx.upsert_local_file(&f, scan).await.unwrap();
+        };
+        let bob = "Originals/Downloads/Bob James - Live At Montreux";
+        put(&format!("{bob}/1.opus"), "Bob James - Live At Montreux", "Bob James", 1).await;
+        put(&format!("{bob}/2.opus"), "Live at Montreux", "Bob James", 2).await;
+        put(&format!("{bob}/3.opus"), "Bob James - Live At Montreux", "Bob James", 3).await;
+        let jl = "SORT/Downloads/Jordan Lake Sessions 2";
+        put(&format!("{jl}/1.opus"), "The Jordan Lake Sessions: Volumes 1 and 2", "Chris Thile", 1).await;
+        put(&format!("{jl}/2.opus"), "The Jordan Lake Sessions: Volumes 3 and 4", "Chris Thile", 2).await;
+        put("A/Pepe Romero/[1985] Sones/1.opus", "[1985] Sones", "Pepe Romero", 1).await;
+        put("A/Pepe Romero/[1985] Sones/2.opus", "Sones", "Pepe Romero", 2).await;
+        tx.commit().await.unwrap();
+
+        let titles: Vec<String> = sqlx::query_scalar(
+            "SELECT text FROM release_alias WHERE is_primary = 1 ORDER BY release_id",
+        )
+        .fetch_all(store.reader())
+        .await
+        .unwrap();
+        assert_eq!(
+            titles,
+            [
+                "Live at Montreux",
+                "The Jordan Lake Sessions: Volumes 1 and 2",
+                "The Jordan Lake Sessions: Volumes 3 and 4",
+                "Sones",
+            ]
+        );
+        let bob_aliases: i64 = sqlx::query_scalar("SELECT count(*) FROM release_alias WHERE release_id = 1")
+            .fetch_one(store.reader())
+            .await
+            .unwrap();
+        assert_eq!(bob_aliases, 2, "the prefixed title stays searchable");
     }
 
     #[tokio::test]
