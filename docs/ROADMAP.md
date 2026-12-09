@@ -15,7 +15,7 @@
 - **M3:** client-core is built (API client, mirror, sync, player actor, outbox, queue sync, Connect, and the audio engine with symphonia + libopus + cpal, hardened in `fd62831`). Left: the offline manager, the `chorus-wire` crate, and the TUI screens.
 - **Base schema:** the design is final ([REFACTOR-base-schema.md](REFACTOR-base-schema.md)), every question is answered, and the prior art is written up ([research/09](research/09-identity-prior-art.md)). The scorer hooks are in.
 - **The deploy is on hold** until the base schema lands (the owner's call).
-- **Running:** the survey of local AI models for the N100 (16 GB). It becomes `docs/research/10-organiser-models.md`.
+- **Done:** the survey of local AI models for the N100, [research/10](research/10-organiser-models.md): yes, it can run them.
 - The symphonia-opus evaluation worktree was deleted with the owner's yes; its findings are in research/07 §5b.
 
 ## Phase A: the base schema (next; about 4–6 sessions)
@@ -97,7 +97,7 @@ The order of [REFACTOR-base-schema.md §14](REFACTOR-base-schema.md), each step 
   1. Labels come from the MusicBrainz dump (downloaded and processed once on the laptop at low priority, then deleted), synthetic transcodes and the owner's review decisions. A hand-labelled **holdout** set from the real library is never trained on.
   2. A calibrated logistic regression or boosted trees, running on CPU inside chorusd.
   3. **Automatic tag writes switch on only at a threshold with zero wrong merges on the holdout set**, including Originals (with undo through the tag history). The measured accuracy goes into the docs.
-  4. Messy filenames: rules first; a local model only if research/10 shows the N100 can run one usefully.
+  4. Messy filenames ([research/10](research/10-organiser-models.md)): rules → a small multilingual tagger trained on synthetic filenames from the MusicBrainz dump (ONNX inside chorusd, milliseconds per file) → Qwen3.5-2B in a separate `llama-server` on homeserver only for low-confidence files. A `llama-bench` and a 30-file quality test on homeserver first (with the owner's yes).
 - **Done when:** the real library has no duplicate artists or albums the scorer is sure of, the inbox holds only real doubts, and like-to-own fetches proper copies.
 
 ## Phase F onwards (from PLAN §10, unchanged in order)
@@ -114,7 +114,7 @@ The order of [REFACTOR-base-schema.md §14](REFACTOR-base-schema.md), each step 
 - Phase A: none.
 - **Answered (2026-12-09):** keep the order A → B → C → D → E; deploy after phase C; a minimal PWA phone client as D1.
 - Phase B: which providers' ToS/fragility trade-offs are acceptable; cache size.
-- Phase E: the local LLM (after research/10); the AcoustID key; whether to use the Anna's Archive scrape of Spotify's metadata (raised by the owner; see below).
+- Phase E: the homeserver benchmark of the local LLM (research/10 §7); the AcoustID key; whether to use the Anna's Archive scrape of Spotify's metadata (raised by the owner; see below).
 - M2 leftovers: SCROBBLES.md questions 21, 27 and 28; the perf budgets; the Last.fm API account.
 
 ## The Spotify metadata scrape (raised 2026-12-09, not decided)

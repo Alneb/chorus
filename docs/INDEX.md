@@ -26,6 +26,7 @@
 - [design/IDENTITY.md](design/IDENTITY.md) — proposal: one recording with many copies (format selector), album editions grouped, artist aliases and the artist-relation graph, safe merges
 - [research/08-real-library-identity.md](research/08-real-library-identity.md) — the identity problem measured on the real library (read-only scan): ISRC on 71 %, MBID on 9 %, format pairs, missed merges, editions, multi-artist strings
 - [research/09-identity-prior-art.md](research/09-identity-prior-art.md) — prior art for the base schema: MusicBrainz/Discogs/AcoustID/ISRC (measured), beets/Picard/Lidarr/Navidrome/Roon, playlist formats, the owner's coldstore code, crates
+- [research/10-organiser-models.md](research/10-organiser-models.md): local models for the organiser on the N100: a tiny filename tagger (ONNX in chorusd) first, Qwen3.5-2B in llama-server as fallback, logistic-regression scorer, e5-small embeddings; measured and estimated speeds, licences.
 - [REFACTOR-base-schema.md](REFACTOR-base-schema.md) — the base schema redesign (identity, copies with segments, journal/redirects, playlists, credits/works, raw tag history): design for review
 - [CREDITS.md](CREDITS.md) — code copied with notices, planned sources by milestone, specs reimplemented
 - [HISTORY.md](HISTORY.md) — generated from the git log by `scripts/update-history.sh`
