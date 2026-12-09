@@ -5,6 +5,64 @@
 export type Brand<T, B extends string> = T & { readonly __brand: B };
 
 export interface paths {
+    "/api/admin/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The background jobs, read-only: MusicBrainz lookups, deliveries to the services per account,
+         *     and the scan.
+         */
+        get: operations["jobs_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/scans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The running scan's progress and the last scan's report. */
+        get: operations["scan_status"];
+        put?: never;
+        /**
+         * Start a scan of the library root in the background (one at a time); progress is on this
+         *     route's `GET` and pushed over `/api/events`.
+         */
+        post: operations["start_scan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{name}/curate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Grant or revoke a user's `curate` scope (admins curate regardless). */
+        put: operations["set_curator"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/device/approve": {
         parameters: {
             query?: never;
@@ -211,6 +269,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The journal of library events (merges and the splits that undid them), newest first. */
+        get: operations["list_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/history/{id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo a library event (a merge) as the caller: everything it moved goes back, the merged-away
+         *     entity returns under its own uuid, and the pair is never merged automatically again.
+         *     Answers the split event that records the undo.
+         */
+        post: operations["undo_event"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library/albums": {
         parameters: {
             query?: never;
@@ -384,6 +480,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/library/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Library totals and files per codec (what `chorusd stats` prints). */
+        get: operations["library_stats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library/tracks": {
         parameters: {
             query?: never;
@@ -410,6 +523,26 @@ export interface paths {
         };
         /** One track. */
         get: operations["track"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/library/{kind}/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The events that touched one entity, under any id it was known by (merges into and out of it,
+         *     and their undoing). A merged-away uuid keeps its history: no redirect here.
+         */
+        get: operations["entity_history"];
         put?: never;
         post?: never;
         delete?: never;
@@ -567,6 +700,26 @@ export interface paths {
         get: operations["me"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/merges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merge two recordings, release groups or releases by hand (`from` goes into `into`; `from`'s
+         *     uuid keeps resolving to `into`). An undoable event like any other.
+         */
+        post: operations["merge_entities"];
         delete?: never;
         options?: never;
         head?: never;
@@ -840,6 +993,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The review inbox: open items first, oldest first, each with its evidence, confidence and both
+         *     sides as they are today.
+         */
+        get: operations["list_reviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reviews/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decide many items in one transaction: all of them, or (on the first refusal) none. */
+        post: operations["decide_reviews"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reviews/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One review item. */
+        get: operations["get_review"];
+        put?: never;
+        /** Accept (merge, as the caller) or reject (keep apart for good) one review item. */
+        post: operations["decide_review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/search": {
         parameters: {
             query?: never;
@@ -1040,6 +1248,8 @@ export interface components {
     schemas: {
         /** @enum {string} */
         Access: "viewer" | "editor" | "owner";
+        /** @enum {string} */
+        ActorKind: "scan" | "auto" | "user" | "provider";
         /** @description Add library recordings (a merged-away uuid is followed to its survivor). */
         AddEntries: {
             before?: components["schemas"]["PlaylistEntryUid"] | null;
@@ -1138,6 +1348,15 @@ export interface components {
         };
         /** @enum {string} */
         AuthMode: "local" | "oidc" | "oidc-gated" | "proxy-header";
+        /** @description `POST /api/reviews/batch`'s answer, in the request's order. */
+        BatchDecided: {
+            decided: components["schemas"]["Decided"][];
+        };
+        /** @description One decision of a batch. */
+        BatchDecision: {
+            id: components["schemas"]["ReviewUid"];
+            verdict: components["schemas"]["Verdict"];
+        };
         /** @description One change, flattened: `{"seq":41,"at":…,"entity":"release","id":"0190…","op":"upsert"}`. */
         ChangeDto: components["schemas"]["SyncChange"] & {
             /**
@@ -1174,6 +1393,11 @@ export interface components {
         };
         /** @enum {string} */
         Codec: "flac" | "alac" | "wav" | "aiff" | "wavpack" | "ape" | "mp3" | "aac" | "opus" | "vorbis" | "other";
+        CodecCount: {
+            codec: string;
+            /** Format: int64 */
+            files: number;
+        };
         /**
          * @description What an endpoint is told to do: relayed remote control, or a handoff. `Start` and `Stop`
          *     exist only in [`Handoff`]: they come from a transfer, which only the server performs, so a
@@ -1278,6 +1502,28 @@ export interface components {
         };
         /** @enum {string} */
         CreditRole: "composer" | "lyricist" | "arranger" | "producer" | "engineer" | "mixer" | "remixer" | "conductor" | "performer" | "orchestra" | "choir" | "featured" | "dj_mixer" | "other";
+        /** @description A user's curation rights after a change. */
+        CuratorDto: {
+            /** @description May curate now (an admin, or granted). */
+            curates: boolean;
+            /** @description Granted by an admin. */
+            curator: boolean;
+            user: string;
+        };
+        /** @description `POST /api/reviews/{id}`. */
+        Decide: {
+            verdict: components["schemas"]["Verdict"];
+        };
+        /** @description `POST /api/reviews/batch`: all decided, or none. */
+        DecideBatch: {
+            decisions: components["schemas"]["BatchDecision"][];
+        };
+        /** @description What deciding one item did. */
+        Decided: {
+            event?: components["schemas"]["EventUid"] | null;
+            id: components["schemas"]["ReviewUid"];
+            outcome: components["schemas"]["ReviewOutcome"];
+        };
         /** @description Why the group shows its default edition. */
         DefaultEditionDto: {
             edition?: components["schemas"]["ReleaseUid"] | null;
@@ -1294,6 +1540,8 @@ export interface components {
             /** @description A library path, or an external playlist's source URI. */
             source: string;
         };
+        /** @enum {string} */
+        DeliveryState: "pending" | "sent" | "failed" | "held";
         DeviceExchange: {
             device_name: string;
             /** @description The ID token the IdP issued to the device client. */
@@ -1471,6 +1719,70 @@ export interface components {
         ErrorBody: {
             error: string;
         };
+        /** @description One journal event: a merge, or the split that undid one. */
+        EventDto: {
+            actor: components["schemas"]["ActorKind"];
+            /** @description The person (a user's name) or provider behind it. */
+            actor_name?: string | null;
+            at: components["schemas"]["UnixMs"];
+            /** Format: double */
+            confidence?: number | null;
+            evidence: components["schemas"]["Evidence"][];
+            from?: components["schemas"]["LibraryRef"] | null;
+            id: components["schemas"]["EventUid"];
+            into?: components["schemas"]["LibraryRef"] | null;
+            kind: components["schemas"]["EventKind"];
+            scorer?: string | null;
+            /** @description `POST /api/history/{id}/undo` may work (not undone yet, and it has an undo log). */
+            undoable: boolean;
+            undoes?: components["schemas"]["EventUid"] | null;
+            undone_by?: components["schemas"]["EventUid"] | null;
+        };
+        /** @enum {string} */
+        EventKind: "merge" | "split" | "rename" | "relink" | "tag_write" | "set_override" | "relation_add" | "relation_remove" | "copy_retire";
+        /** @description A page of the journal, newest first. */
+        EventPage: {
+            items: components["schemas"]["EventDto"][];
+            next?: components["schemas"]["EventUid"] | null;
+        };
+        /**
+         * Format: uuid
+         * @description A Event's public id (a uuid; a merged-away one answers 308 with the survivor).
+         */
+        EventUid: Brand<string, "EventUid">;
+        /** @description Why two things are thought to be one (stored as JSON in `event.evidence`). */
+        Evidence: {
+            /** @enum {string} */
+            kind: "mbid";
+            value: string;
+        } | {
+            /** @enum {string} */
+            kind: "isrc";
+            value: string;
+        } | {
+            core: string;
+            /** @enum {string} */
+            kind: "text";
+        } | {
+            /** Format: int64 */
+            delta_ms: number;
+            /** @enum {string} */
+            kind: "duration";
+        } | {
+            count: number;
+            /** @enum {string} */
+            kind: "shared_recordings";
+        } | {
+            /** @enum {string} */
+            kind: "edition_word";
+        } | {
+            folder: string;
+            /** @enum {string} */
+            kind: "same_folder";
+        } | {
+            /** @enum {string} */
+            kind: "user";
+        };
         /** @description One thing kept out of a scope (shuffle and radio never pick it; it still plays on purpose). */
         ExclusionDto: {
             scope: components["schemas"]["ExclusionScope"];
@@ -1512,6 +1824,22 @@ export interface components {
             /** @enum {string} */
             kind: "stop";
         };
+        /** @description What the identify stage of the last scan did (since the server started). */
+        IdentifySummary: {
+            /** Format: int64 */
+            groups_merged: number;
+            /**
+             * Format: int64
+             * @description Listens linked to a recording after the scan.
+             */
+            listens_linked: number;
+            /** Format: int64 */
+            recordings_merged: number;
+            /** Format: int64 */
+            releases_merged: number;
+            /** Format: int64 */
+            reviews_opened: number;
+        };
         /** @description Where and as whom to run the device grant at the IdP. */
         IdpDeviceInfo: {
             /** @description The public client to run the device grant as. */
@@ -1519,6 +1847,45 @@ export interface components {
             /** @description Discover the IdP at `<issuer>/.well-known/openid-configuration`. */
             issuer: string;
             scopes: string;
+        };
+        /** @description `GET /api/admin/jobs`: the background jobs' state, read-only. */
+        JobsStatus: {
+            musicbrainz: components["schemas"]["MbLookups"];
+            outbox: components["schemas"]["OutboxCountDto"][];
+            scan?: components["schemas"]["ScanProgress"] | null;
+        };
+        /** @enum {string} */
+        LibraryEntity: "artist" | "release_group" | "release" | "recording";
+        /** @description A library entity of any mergeable kind, by its public id: `{"kind": "recording", "id": "…"}`. */
+        LibraryRef: {
+            id: components["schemas"]["ArtistUid"];
+            /** @enum {string} */
+            kind: "artist";
+        } | {
+            id: components["schemas"]["ReleaseGroupUid"];
+            /** @enum {string} */
+            kind: "release_group";
+        } | {
+            id: components["schemas"]["ReleaseUid"];
+            /** @enum {string} */
+            kind: "release";
+        } | {
+            id: components["schemas"]["RecordingUid"];
+            /** @enum {string} */
+            kind: "recording";
+        };
+        /** @description `GET /api/library/stats`: what `chorusd stats` prints. */
+        LibraryStats: {
+            /** Format: int64 */
+            artists: number;
+            /** @description Files per codec, most first. */
+            by_codec: components["schemas"]["CodecCount"][];
+            /** Format: int64 */
+            files: number;
+            /** Format: int64 */
+            recordings: number;
+            /** Format: int64 */
+            releases: number;
         };
         /** @description One like as clients see it. */
         LikeDto: {
@@ -1595,8 +1962,28 @@ export interface components {
             entry: components["schemas"]["PlaylistEntryUid"];
             recording: components["schemas"]["RecordingUid"];
         };
+        /** @description The MusicBrainz lookup cache (the resolver's background job). */
+        MbLookups: {
+            /**
+             * Format: int64
+             * @description Of those, due for another try now.
+             */
+            due: number;
+            /** Format: int64 */
+            matched: number;
+            /**
+             * Format: int64
+             * @description No match yet; asked again later.
+             */
+            waiting: number;
+        };
         Me: {
             admin: boolean;
+            /**
+             * @description This credential may curate (library-wide changes): the user is an admin or was granted
+             *     `curate`, and the credential carries the scope. Clients show the review inbox only then.
+             */
+            curate: boolean;
             /** @description The device's name, for a device key. */
             device?: string | null;
             user: string;
@@ -1622,6 +2009,11 @@ export interface components {
             /** @description False when it was already so. */
             changed: boolean;
             members: components["schemas"]["MemberDto"][];
+        };
+        /** @description `POST /api/merges`: merge `from` into `into` by hand (both the same kind). */
+        MergeRequest: {
+            from: components["schemas"]["LibraryRef"];
+            into: components["schemas"]["LibraryRef"];
         };
         MoveEntry: {
             before?: components["schemas"]["PlaylistEntryUid"] | null;
@@ -1668,6 +2060,16 @@ export interface components {
         Op: "upsert" | "delete";
         /** @enum {string} */
         OriginKind: "played" | "external" | "imported";
+        /** @description Deliveries to one account's service, per queue and state. */
+        OutboxCountDto: {
+            /** Format: int64 */
+            count: number;
+            /** @description `true`: listens; `false`: other jobs (likes, deletions). */
+            listens: boolean;
+            sink: components["schemas"]["Sink"];
+            state: components["schemas"]["DeliveryState"];
+            user: string;
+        };
         Page_AlbumDto: {
             items: {
                 /** @description The credit as it reads ("Metric feat. Brie Larson"). */
@@ -2171,6 +2573,51 @@ export interface components {
             /** @description False: there was no such deleted import. */
             restored: boolean;
         };
+        /** @description A review item: a question chorus wasn't sure enough to decide alone. */
+        ReviewDto: {
+            /**
+             * Format: double
+             * @description The scorer's confidence that the two are one, 0–1.
+             */
+            confidence?: number | null;
+            created_at: components["schemas"]["UnixMs"];
+            /** @description Accept/reject is possible for this kind (the others wait for later phases). */
+            decidable: boolean;
+            decided_at?: components["schemas"]["UnixMs"] | null;
+            event?: components["schemas"]["EventUid"] | null;
+            evidence: components["schemas"]["Evidence"][];
+            id: components["schemas"]["ReviewUid"];
+            kind: components["schemas"]["ReviewKind"];
+            scorer?: string | null;
+            /** @description Both sides (two for every kind opened today). */
+            sides: components["schemas"]["SideDto"][];
+            state: components["schemas"]["ReviewState"];
+        };
+        /** @enum {string} */
+        ReviewKind: "merge_recordings" | "merge_releases" | "group_editions" | "merge_artists" | "split_credit" | "link_listen" | "match_mb" | "tag_write";
+        /** @enum {string} */
+        ReviewOutcome: "merged" | "already_one" | "kept_apart" | "confirmed" | "undone" | "expired";
+        /** @description `GET /api/reviews`. */
+        ReviewPage: {
+            items: components["schemas"]["ReviewDto"][];
+            /**
+             * Format: int64
+             * @description Open items in the whole inbox (the status bar's count).
+             */
+            open: number;
+            /**
+             * Format: int64
+             * @description Items matching the filter.
+             */
+            total: number;
+        };
+        /** @enum {string} */
+        ReviewState: "open" | "accepted" | "rejected" | "expired";
+        /**
+         * Format: uuid
+         * @description A Review's public id (a uuid; a merged-away one answers 308 with the survivor).
+         */
+        ReviewUid: Brand<string, "ReviewUid">;
         /** @enum {string} */
         Role: "viewer" | "editor";
         /** @description Who did what (composer, producer…). */
@@ -2181,6 +2628,45 @@ export interface components {
             role: components["schemas"]["CreditRole"];
             source: components["schemas"]["FactSource"];
         };
+        /** @description Where a scan is. */
+        ScanProgress: {
+            /**
+             * Format: int64
+             * @description Files handled in this stage so far, of `total` (when the stage knows it).
+             */
+            done: number;
+            stage: components["schemas"]["ScanStage"];
+            started_at: components["schemas"]["UnixMs"];
+            /** Format: int64 */
+            total?: number | null;
+        };
+        /** @description The newest scan run. */
+        ScanReportDto: {
+            /** Format: int64 */
+            errors: number;
+            finished_at?: components["schemas"]["UnixMs"] | null;
+            /** Format: int64 */
+            gone: number;
+            identify?: components["schemas"]["IdentifySummary"] | null;
+            /** Format: int64 */
+            new: number;
+            /** @description Why it failed. */
+            note?: string | null;
+            /** Format: int64 */
+            read: number;
+            /** Format: int64 */
+            seen: number;
+            started_at: components["schemas"]["UnixMs"];
+            /** @description `running`, `finished` or `failed` (a server stopped mid-scan leaves `running`). */
+            state: string;
+        };
+        /** @enum {string} */
+        ScanStage: "walk" | "diff" | "read" | "identify" | "sweep" | "relink";
+        /** @description `GET /api/admin/scans` (and `POST`'s answer). */
+        ScanStatus: {
+            last?: components["schemas"]["ScanReportDto"] | null;
+            running?: components["schemas"]["ScanProgress"] | null;
+        };
         /** @enum {string} */
         Scope: "library" | "stream" | "playlists" | "scrobble" | "capture" | "curate" | "admin";
         SearchResult: {
@@ -2190,10 +2676,38 @@ export interface components {
         };
         /** @enum {string} */
         SecondaryType: "compilation" | "soundtrack" | "spokenword" | "interview" | "audiobook" | "audio_drama" | "live" | "remix" | "dj_mix" | "mixtape" | "demo" | "field_recording";
+        /** @description `PUT /api/admin/users/{name}/curate`. */
+        SetCurator: {
+            /** @description Grant (`true`) or revoke (`false`) the `curate` scope. */
+            curator: boolean;
+        };
         /** @description Invite a user, change their role, or (`role: null`) take them off. Owner only. */
         SetMember: {
             role?: components["schemas"]["Role"] | null;
             user: string;
+        };
+        /** @description One side of a review item, as the library holds it today. */
+        SideDto: {
+            now?: components["schemas"]["SideFacts"] | null;
+            /** @description The subject as the item named it. */
+            subject: components["schemas"]["LibraryRef"];
+        };
+        /** @description What a side looks like now, so the owner can judge without opening it. */
+        SideFacts: {
+            /** @description Recordings: the albums it is on (a few). Others: empty. */
+            albums: string[];
+            artist?: string | null;
+            /**
+             * Format: int64
+             * @description Recordings: their files. Releases and groups: their tracks.
+             */
+            count: number;
+            /** Format: int64 */
+            duration_ms?: number | null;
+            id: components["schemas"]["LibraryRef"];
+            title: string;
+            /** Format: int64 */
+            year?: number | null;
         };
         /** @enum {string} */
         Sink: "listenbrainz" | "lastfm";
@@ -2346,6 +2860,15 @@ export interface components {
             message: string;
             /** @enum {string} */
             type: "error";
+        } | {
+            /** Format: int64 */
+            open: number;
+            /** @enum {string} */
+            type: "reviews";
+        } | {
+            progress?: components["schemas"]["ScanProgress"] | null;
+            /** @enum {string} */
+            type: "scan";
         };
         /** @enum {string} */
         TargetKind: "recording" | "release_group" | "release" | "artist";
@@ -2459,6 +2982,8 @@ export interface components {
         UserCodeBody: {
             user_code: string;
         };
+        /** @enum {string} */
+        Verdict: "accept" | "reject";
         /**
          * @description How the caller authenticated.
          * @enum {string}
@@ -2472,6 +2997,7 @@ export interface components {
     pathItems: never;
 }
 export type SchemaAccess = components['schemas']['Access'];
+export type SchemaActorKind = components['schemas']['ActorKind'];
 export type SchemaAddEntries = components['schemas']['AddEntries'];
 export type SchemaAlbumDto = components['schemas']['AlbumDto'];
 export type SchemaAlbumPage = components['schemas']['AlbumPage'];
@@ -2487,9 +3013,12 @@ export type SchemaArtistRelationKind = components['schemas']['ArtistRelationKind
 export type SchemaArtistUid = components['schemas']['ArtistUid'];
 export type SchemaAuthMethods = components['schemas']['AuthMethods'];
 export type SchemaAuthMode = components['schemas']['AuthMode'];
+export type SchemaBatchDecided = components['schemas']['BatchDecided'];
+export type SchemaBatchDecision = components['schemas']['BatchDecision'];
 export type SchemaChangeDto = components['schemas']['ChangeDto'];
 export type SchemaClientMsg = components['schemas']['ClientMsg'];
 export type SchemaCodec = components['schemas']['Codec'];
+export type SchemaCodecCount = components['schemas']['CodecCount'];
 export type SchemaCommand = components['schemas']['Command'];
 export type SchemaConnectOut = components['schemas']['ConnectOut'];
 export type SchemaCopyDto = components['schemas']['CopyDto'];
@@ -2500,9 +3029,14 @@ export type SchemaCopyStatus = components['schemas']['CopyStatus'];
 export type SchemaCopyUid = components['schemas']['CopyUid'];
 export type SchemaCreditPartDto = components['schemas']['CreditPartDto'];
 export type SchemaCreditRole = components['schemas']['CreditRole'];
+export type SchemaCuratorDto = components['schemas']['CuratorDto'];
+export type SchemaDecide = components['schemas']['Decide'];
+export type SchemaDecideBatch = components['schemas']['DecideBatch'];
+export type SchemaDecided = components['schemas']['Decided'];
 export type SchemaDefaultEditionDto = components['schemas']['DefaultEditionDto'];
 export type SchemaDefaultReason = components['schemas']['DefaultReason'];
 export type SchemaDeletedImportDto = components['schemas']['DeletedImportDto'];
+export type SchemaDeliveryState = components['schemas']['DeliveryState'];
 export type SchemaDeviceExchange = components['schemas']['DeviceExchange'];
 export type SchemaDeviceGrantError = components['schemas']['DeviceGrantError'];
 export type SchemaDeviceId = components['schemas']['DeviceId'];
@@ -2526,6 +3060,11 @@ export type SchemaEntryDto = components['schemas']['EntryDto'];
 export type SchemaEntryHints = components['schemas']['EntryHints'];
 export type SchemaEntryId = components['schemas']['EntryId'];
 export type SchemaErrorBody = components['schemas']['ErrorBody'];
+export type SchemaEventDto = components['schemas']['EventDto'];
+export type SchemaEventKind = components['schemas']['EventKind'];
+export type SchemaEventPage = components['schemas']['EventPage'];
+export type SchemaEventUid = components['schemas']['EventUid'];
+export type SchemaEvidence = components['schemas']['Evidence'];
 export type SchemaExclusionDto = components['schemas']['ExclusionDto'];
 export type SchemaExclusionOut = components['schemas']['ExclusionOut'];
 export type SchemaExclusionScope = components['schemas']['ExclusionScope'];
@@ -2534,7 +3073,12 @@ export type SchemaFeeling = components['schemas']['Feeling'];
 export type SchemaFolderDto = components['schemas']['FolderDto'];
 export type SchemaFolderPatch = components['schemas']['FolderPatch'];
 export type SchemaHandoff = components['schemas']['Handoff'];
+export type SchemaIdentifySummary = components['schemas']['IdentifySummary'];
 export type SchemaIdpDeviceInfo = components['schemas']['IdpDeviceInfo'];
+export type SchemaJobsStatus = components['schemas']['JobsStatus'];
+export type SchemaLibraryEntity = components['schemas']['LibraryEntity'];
+export type SchemaLibraryRef = components['schemas']['LibraryRef'];
+export type SchemaLibraryStats = components['schemas']['LibraryStats'];
 export type SchemaLikeDto = components['schemas']['LikeDto'];
 export type SchemaLikeIn = components['schemas']['LikeIn'];
 export type SchemaLikeOut = components['schemas']['LikeOut'];
@@ -2546,11 +3090,13 @@ export type SchemaListenDto = components['schemas']['ListenDto'];
 export type SchemaListenId = components['schemas']['ListenId'];
 export type SchemaLoginMethod = components['schemas']['LoginMethod'];
 export type SchemaMatchEntry = components['schemas']['MatchEntry'];
+export type SchemaMbLookups = components['schemas']['MbLookups'];
 export type SchemaMe = components['schemas']['Me'];
 export type SchemaMediumDto = components['schemas']['MediumDto'];
 export type SchemaMediumFormat = components['schemas']['MediumFormat'];
 export type SchemaMemberDto = components['schemas']['MemberDto'];
 export type SchemaMembers = components['schemas']['Members'];
+export type SchemaMergeRequest = components['schemas']['MergeRequest'];
 export type SchemaMoveEntry = components['schemas']['MoveEntry'];
 export type SchemaMusicBrainzDto = components['schemas']['MusicBrainzDto'];
 export type SchemaNewDeviceKey = components['schemas']['NewDeviceKey'];
@@ -2558,6 +3104,7 @@ export type SchemaNewFolder = components['schemas']['NewFolder'];
 export type SchemaNewPlaylist = components['schemas']['NewPlaylist'];
 export type SchemaOp = components['schemas']['Op'];
 export type SchemaOriginKind = components['schemas']['OriginKind'];
+export type SchemaOutboxCountDto = components['schemas']['OutboxCountDto'];
 export type SchemaPageAlbumDto = components['schemas']['Page_AlbumDto'];
 export type SchemaPageArtistDto = components['schemas']['Page_ArtistDto'];
 export type SchemaPageReleaseGroupDto = components['schemas']['Page_ReleaseGroupDto'];
@@ -2608,12 +3155,25 @@ export type SchemaResolution = components['schemas']['Resolution'];
 export type SchemaResolveOut = components['schemas']['ResolveOut'];
 export type SchemaRestoreImport = components['schemas']['RestoreImport'];
 export type SchemaRestored = components['schemas']['Restored'];
+export type SchemaReviewDto = components['schemas']['ReviewDto'];
+export type SchemaReviewKind = components['schemas']['ReviewKind'];
+export type SchemaReviewOutcome = components['schemas']['ReviewOutcome'];
+export type SchemaReviewPage = components['schemas']['ReviewPage'];
+export type SchemaReviewState = components['schemas']['ReviewState'];
+export type SchemaReviewUid = components['schemas']['ReviewUid'];
 export type SchemaRole = components['schemas']['Role'];
 export type SchemaRoleDto = components['schemas']['RoleDto'];
+export type SchemaScanProgress = components['schemas']['ScanProgress'];
+export type SchemaScanReportDto = components['schemas']['ScanReportDto'];
+export type SchemaScanStage = components['schemas']['ScanStage'];
+export type SchemaScanStatus = components['schemas']['ScanStatus'];
 export type SchemaScope = components['schemas']['Scope'];
 export type SchemaSearchResult = components['schemas']['SearchResult'];
 export type SchemaSecondaryType = components['schemas']['SecondaryType'];
+export type SchemaSetCurator = components['schemas']['SetCurator'];
 export type SchemaSetMember = components['schemas']['SetMember'];
+export type SchemaSideDto = components['schemas']['SideDto'];
+export type SchemaSideFacts = components['schemas']['SideFacts'];
 export type SchemaSink = components['schemas']['Sink'];
 export type SchemaStarDto = components['schemas']['StarDto'];
 export type SchemaStarKind = components['schemas']['StarKind'];
@@ -2634,9 +3194,142 @@ export type SchemaUnixMs = components['schemas']['UnixMs'];
 export type SchemaUnlinkedDto = components['schemas']['UnlinkedDto'];
 export type SchemaUnlinkedPage = components['schemas']['UnlinkedPage'];
 export type SchemaUserCodeBody = components['schemas']['UserCodeBody'];
+export type SchemaVerdict = components['schemas']['Verdict'];
 export type SchemaVia = components['schemas']['Via'];
 export type $defs = Record<string, never>;
 export interface operations {
+    jobs_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobsStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    scan_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    start_scan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description a scan is already running */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_curator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The user's name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetCurator"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CuratorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     device_approve: {
         parameters: {
             query?: never;
@@ -3246,6 +3939,97 @@ export interface operations {
             };
         };
     };
+    list_history: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Only events by this kind of actor. */
+                actor: components["schemas"]["ActorKind"] | null;
+                kind: components["schemas"]["EventKind"] | null;
+                /** @description Only merges of this entity kind (and the splits that undid them). */
+                entity: components["schemas"]["LibraryEntity"] | null;
+                /** @description Only events older than this one (the previous page's `next`). */
+                before: components["schemas"]["EventUid"] | null;
+                /** @description At most this many (default 50, at most 500). */
+                limit: number | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventPage"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    undo_event: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["EventUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventDto"];
+                };
+            };
+            /** @description already undone, nothing to undo, or its survivor was merged away since (undo that first) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     albums: {
         parameters: {
             query?: {
@@ -3649,6 +4433,33 @@ export interface operations {
             };
         };
     };
+    library_stats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryStats"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     tracks: {
         parameters: {
             query?: {
@@ -3716,6 +4527,53 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    entity_history: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["schemas"]["EventKind"] | null;
+                /** @description The entity's uuid */
+                id: string;
+                /** @description Only events by this kind of actor. */
+                actor: components["schemas"]["ActorKind"] | null;
+                /** @description Only merges of this entity kind (and the splits that undid them). */
+                entity: components["schemas"]["LibraryEntity"] | null;
+                /** @description Only events older than this one (the previous page's `next`). */
+                before: components["schemas"]["EventUid"] | null;
+                /** @description At most this many (default 50, at most 500). */
+                limit: number | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4142,6 +5000,54 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    merge_entities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventDto"];
+                };
+            };
+            /** @description different kinds, already one, or artists (not built yet) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4953,6 +5859,175 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_reviews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["schemas"]["ReviewKind"] | null;
+                /** @description Only items in this state (default: all, open first). */
+                state: components["schemas"]["ReviewState"] | null;
+                /** @description At most this many (default 50, at most 500). */
+                limit: number | null;
+                offset: number | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewPage"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    decide_reviews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideBatch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchDecided"];
+                };
+            };
+            /** @description one item refused; nothing was decided */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["ReviewUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    decide_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["ReviewUid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Decide"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Decided"];
+                };
+            };
+            /** @description already decided, or a kind that can't be decided yet */
             400: {
                 headers: {
                     [name: string]: unknown;

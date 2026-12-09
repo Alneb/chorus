@@ -9,7 +9,7 @@ use std::collections::HashMap;
 
 use chorus_domain::change::Change;
 use chorus_domain::entity::{
-    Artist, Entity, Event, Playlist, PlaylistEntry, PlaylistFolder, Recording, Release, ReleaseGroup, Track,
+    Artist, Entity, Event, Playlist, PlaylistEntry, PlaylistFolder, Recording, Release, ReleaseGroup, Review, Track,
 };
 use chorus_domain::id::{Id, Uid};
 use chorus_domain::rating::Target;
@@ -45,6 +45,7 @@ has_uid!(
     PlaylistFolder => "playlist_folder", false;
     PlaylistEntry => "playlist_entry", false;
     Event => "event", false;
+    Review => "review_item", false;
 );
 
 /// Where a public id leads. (Manual impls: derives would demand bounds the markers can't meet.)

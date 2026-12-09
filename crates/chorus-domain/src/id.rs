@@ -206,6 +206,7 @@ pub type PlaylistUid = Uid<crate::entity::Playlist>;
 pub type PlaylistFolderUid = Uid<crate::entity::PlaylistFolder>;
 pub type PlaylistEntryUid = Uid<crate::entity::PlaylistEntry>;
 pub type EventUid = Uid<crate::entity::Event>;
+pub type ReviewUid = Uid<crate::entity::Review>;
 
 /// A MusicBrainz identifier for an entity of kind `T`.
 #[derive(Serialize, Deserialize)]

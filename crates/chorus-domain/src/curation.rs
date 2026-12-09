@@ -1,0 +1,140 @@
+//! The curation vocabulary (design/API-CURATION.md): review items, journal events, who made
+//! them, and the scanner's stages. Wire names match the schema's CHECK lists (`review_item`,
+//! `event`), so a value read back is parsed, never trusted.
+
+crate::wire_enum! {
+    /// What a review item asks (`review_item.kind`).
+    pub enum ReviewKind {
+        /// Two recordings that may be one.
+        MergeRecordings = "merge_recordings",
+        /// Two releases that may be one (or a merge already made that asks to be confirmed).
+        MergeReleases = "merge_releases",
+        /// Two release groups that may be editions of one album.
+        GroupEditions = "group_editions",
+        MergeArtists = "merge_artists",
+        SplitCredit = "split_credit",
+        LinkListen = "link_listen",
+        MatchMb = "match_mb",
+        TagWrite = "tag_write",
+    }
+}
+
+impl ReviewKind {
+    /// The library entity a merge-style item is about; `None` for kinds no rule opens yet.
+    pub const fn merges(self) -> Option<LibraryEntity> {
+        match self {
+            Self::MergeRecordings => Some(LibraryEntity::Recording),
+            Self::MergeReleases => Some(LibraryEntity::Release),
+            Self::GroupEditions => Some(LibraryEntity::ReleaseGroup),
+            Self::MergeArtists | Self::SplitCredit | Self::LinkListen | Self::MatchMb | Self::TagWrite => None,
+        }
+    }
+}
+
+crate::wire_enum! {
+    /// Where a review item stands (`review_item.state`).
+    pub enum ReviewState {
+        Open = "open",
+        Accepted = "accepted",
+        Rejected = "rejected",
+        /// One side no longer exists.
+        Expired = "expired",
+    }
+}
+
+crate::wire_enum! {
+    /// What the owner decided about a review item.
+    pub enum Verdict {
+        Accept = "accept",
+        Reject = "reject",
+    }
+}
+
+crate::wire_enum! {
+    /// What deciding a review item did.
+    pub enum ReviewOutcome {
+        /// The pair was merged (an undoable event).
+        Merged = "merged",
+        /// Accepted, but the two were already one.
+        AlreadyOne = "already_one",
+        /// Rejected: never proposed again.
+        KeptApart = "kept_apart",
+        /// The item confirmed a merge already made; it stands.
+        Confirmed = "confirmed",
+        /// The item questioned a merge already made; rejecting undid it.
+        Undone = "undone",
+        /// One side no longer exists.
+        Expired = "expired",
+    }
+}
+
+crate::wire_enum! {
+    /// What a journal event did (`event.kind`).
+    pub enum EventKind {
+        Merge = "merge",
+        /// The undo of a merge.
+        Split = "split",
+        Rename = "rename",
+        Relink = "relink",
+        TagWrite = "tag_write",
+        SetOverride = "set_override",
+        RelationAdd = "relation_add",
+        RelationRemove = "relation_remove",
+        CopyRetire = "copy_retire",
+    }
+}
+
+crate::wire_enum! {
+    /// Who made a journal event, without the detail (`event.actor` is `user:<id>`,
+    /// `provider:<name>`, `scan` or `auto`).
+    pub enum ActorKind {
+        /// The scanner, reading files.
+        Scan = "scan",
+        /// The identify rules, deciding alone.
+        Auto = "auto",
+        /// A person (an accepted review, a merge by hand, an undo).
+        User = "user",
+        /// A metadata provider (MusicBrainz).
+        Provider = "provider",
+    }
+}
+
+crate::wire_enum! {
+    /// A library entity the journal names (`redirect.entity` for the mergeable ones).
+    pub enum LibraryEntity {
+        Artist = "artist",
+        ReleaseGroup = "release_group",
+        Release = "release",
+        Recording = "recording",
+    }
+}
+
+crate::wire_enum! {
+    /// The scanner's stages, in order (chorus-services `scanner`).
+    pub enum ScanStage {
+        /// Listing audio files under the root.
+        Walk = "walk",
+        /// Comparing size and mtime with the index.
+        Diff = "diff",
+        /// Reading tags of new and changed files.
+        Read = "read",
+        /// Merging what is one, grouping editions, opening review items.
+        Identify = "identify",
+        /// Marking files the walk didn't see as missing.
+        Sweep = "sweep",
+        /// Giving unlinked listens another chance against the new library.
+        Relink = "relink",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn merge_kinds_name_their_entity() {
+        assert_eq!(ReviewKind::GroupEditions.merges(), Some(LibraryEntity::ReleaseGroup));
+        assert_eq!(ReviewKind::MatchMb.merges(), None);
+        assert_eq!(ReviewKind::parse("merge_recordings"), Some(ReviewKind::MergeRecordings));
+    }
+}

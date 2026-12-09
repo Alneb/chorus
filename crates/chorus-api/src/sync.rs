@@ -18,6 +18,10 @@
 //! socket only from `--public-url`'s origin (a sibling subdomain's page could otherwise ride the
 //! cookie: cookies don't care about ports or, for `SameSite`, about subdomains).
 //! Chorus Connect's messages share this socket (see [`Push`] and `ClientMsg`).
+//!
+//! **Curators** (design/API-CURATION.md) also get the review inbox's open count (on connect, and
+//! re-checked after every commit and every ping, sent only when it changed) and a requested scan's
+//! progress as it goes.
 
 use std::net::IpAddr;
 use std::sync::Arc;
@@ -219,6 +223,8 @@ async fn push_loop(
     let mut seqs = state.store.subscribe();
     let mut pushed = *seqs.borrow_and_update();
     send(&mut socket, &Push::Sync(SyncPush::Hello { latest: pushed })).await?;
+    let mut curation = Curation { open: None, scans: state.scans.subscribe() };
+    curation.refresh(&mut socket, state, &who).await?;
     let mut ping = interval(PING_EVERY);
     let mut checked = Instant::now();
     loop {
@@ -237,6 +243,14 @@ async fn push_loop(
                 if visible {
                     send(&mut socket, &Push::Sync(SyncPush::Changed { latest })).await?;
                 }
+                curation.refresh(&mut socket, state, &who).await?;
+            }
+            changed = curation.scans.changed() => {
+                changed.map_err(|_| "server shutting down")?;
+                let progress = *curation.scans.borrow_and_update();
+                if who.allows(Scope::Curate) {
+                    send(&mut socket, &Push::Sync(SyncPush::Scan { progress })).await?;
+                }
             }
             _ = ping.tick() => {
                 if checked.elapsed() >= REAUTH_EVERY {
@@ -244,6 +258,8 @@ async fn push_loop(
                     checked = Instant::now();
                 }
                 socket.send(Message::Ping(Vec::new().into())).await.map_err(|_| "send failed")?;
+                // Deciding to keep a pair apart commits no library change: catch it here.
+                curation.refresh(&mut socket, state, &who).await?;
             }
             changed = logouts.changed() => {
                 changed.map_err(|_| "server shutting down")?;
@@ -266,6 +282,30 @@ async fn push_loop(
                 Some(Ok(_)) => {}
             },
         }
+    }
+}
+
+/// A curator's extra pushes: the last open count sent, and the scan progress feed.
+struct Curation {
+    open: Option<u64>,
+    scans: tokio::sync::watch::Receiver<Option<chorus_wire::curation::ScanProgress>>,
+}
+
+impl Curation {
+    /// Send the open review count if the caller curates and it changed since the last push.
+    async fn refresh(&mut self, socket: &mut WebSocket, state: &ApiState, who: &Principal) -> Result<(), Closed> {
+        if !who.allows(Scope::Curate) {
+            return Ok(());
+        }
+        let open = state.store.open_reviews().await.map_err(|e| {
+            warn!(error = %e, "event socket: review count failed");
+            "store error"
+        })?;
+        if self.open != Some(open) {
+            self.open = Some(open);
+            send(socket, &Push::Sync(SyncPush::Reviews { open })).await?;
+        }
+        Ok(())
     }
 }
 
@@ -344,7 +384,7 @@ mod tests {
 
     #[test]
     fn changes_outside_the_credentials_scopes_are_dropped() {
-        let user = UserRow { id: Id::from_raw(1), name: "owner".into(), is_admin: false, generation: 1 };
+        let user = UserRow { id: Id::from_raw(1), name: "owner".into(), is_admin: false, curator: false, generation: 1 };
         let library_only = Principal::Device(DeviceRow {
             id: Id::from_raw(1),
             user,

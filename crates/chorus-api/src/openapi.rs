@@ -14,14 +14,15 @@
 //! **Security.** Two schemes, either works: a device key (`Authorization: Bearer chk_…`) or the
 //! browser's session cookie. Each operation lists the scope a device key needs as the role of its
 //! `device_key` requirement (OpenAPI 3.1 allows roles on non-OAuth schemes). Sessions have every
-//! first-party scope. `/stream` and `/cover` need none: their signed query string is the credential.
+//! first-party scope; `curate` and `admin` also need the user's role (an admin, or `curate` granted). `/stream` and `/cover` need none: their signed query string is the credential.
 //!
 //! **The WebSocket** can't be described as an operation beyond its upgrade; its message types
 //! (`Push`, `ClientMsg`) are listed as components so the clients get them generated too.
 //!
-//! **Path-parameter enums** (`TargetKind`, `StarKind`) are listed as components too: the derive
-//! collects schemas only from bodies, and a path `$ref` would dangle otherwise.
+//! **Path-parameter enums** (`TargetKind`, `StarKind`, `LibraryEntity`) are listed as components
+//! too: the derive collects schemas only from bodies, and a path `$ref` would dangle otherwise.
 
+use chorus_domain::curation::LibraryEntity;
 use chorus_domain::rating::{StarKind, TargetKind};
 use chorus_wire::connect::ClientMsg;
 use chorus_wire::sync::Push;
@@ -36,7 +37,7 @@ use utoipa::{Modify, OpenApi};
         license(name = "AGPL-3.0-or-later", identifier = "AGPL-3.0-or-later"),
     ),
     modifiers(&SecuritySchemes),
-    components(schemas(Push, ClientMsg, TargetKind, StarKind)),
+    components(schemas(Push, ClientMsg, TargetKind, StarKind, LibraryEntity)),
     tags(
         (name = "auth", description = "Who is calling; browser login; device pairing and the IdP device flow"),
         (name = "library", description = "Browse and search (read-only)"),
@@ -46,6 +47,8 @@ use utoipa::{Modify, OpenApi};
         (name = "scrobbles", description = "Raw play events from chorus clients, the listens they count, deleting listens, and managing how listen texts link to recordings"),
         (name = "likes", description = "Love or hate recordings; mirrored to ListenBrainz and Last.fm"),
         (name = "personal", description = "The caller's own album and artist stars, ratings and shuffle/radio exclusions"),
+        (name = "curation", description = "Library-wide changes (scope `curate`: admins and users an admin granted it to): the review inbox, the journal and its undo, merges, scans"),
+        (name = "admin", description = "Server administration (admins only): background jobs, granting `curate`"),
     )
 )]
 #[derive(Debug)]

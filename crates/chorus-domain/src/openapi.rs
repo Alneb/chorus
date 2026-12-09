@@ -84,6 +84,7 @@ wire_enum_schema!(
     crate::matching::Quality,
     crate::like::Feeling,
     crate::outbox::Sink,
+    crate::outbox::DeliveryState,
     crate::playlist::Access,
     crate::playlist::FolderContents,
     crate::playlist::Role,
@@ -108,6 +109,14 @@ wire_enum_schema!(
     crate::catalog::FactSource,
     crate::catalog::CreditRole,
     crate::catalog::DefaultReason,
+    crate::curation::ReviewKind,
+    crate::curation::ReviewState,
+    crate::curation::Verdict,
+    crate::curation::ReviewOutcome,
+    crate::curation::EventKind,
+    crate::curation::ActorKind,
+    crate::curation::LibraryEntity,
+    crate::curation::ScanStage,
 );
 
 impl PartialSchema for crate::rating::Stars {

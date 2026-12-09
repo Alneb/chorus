@@ -38,6 +38,7 @@ pub mod audio;
 pub mod catalog;
 pub mod change;
 pub mod credit;
+pub mod curation;
 pub mod device;
 pub mod entity;
 pub mod id;

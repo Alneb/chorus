@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT e.uuid AS \"uuid!: String\" FROM redirect r JOIN event e ON e.id = r.event_id\n               WHERE r.entity = ? AND r.old_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "uuid!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "event",
+            "name": "uuid"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f1b4970bcdcbd41f436aa58105dada4dc77eb8acb8083b3a9b50adb7bb93fb67"
+}

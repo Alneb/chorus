@@ -11,10 +11,15 @@
 
 use std::time::Duration;
 
-use chorus_domain::id::{ArtistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid};
+use chorus_domain::curation::{ActorKind, EventKind, LibraryEntity, ReviewKind, ReviewState, Verdict};
+use chorus_domain::id::{ArtistUid, EventUid, RecordingUid, ReleaseGroupUid, ReleaseUid, ReviewUid, TrackUid};
 use chorus_domain::queue::{QueueOp, QueueVersion};
 use chorus_domain::rating::{ExclusionScope, Stars};
 use chorus_domain::secret::Secret;
+use chorus_wire::curation::{
+    BatchDecided, BatchDecision, CuratorDto, Decide, DecideBatch, Decided, EventDto, EventPage, JobsStatus, LibraryRef,
+    LibraryStats, MergeRequest, ReviewDto, ReviewPage, ScanStatus, SetCurator,
+};
 use chorus_wire::library::{AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, TrackDto};
 use chorus_wire::likes::LikeDto;
 use chorus_wire::per_user::{ExclusionDto, ExclusionOut, RatingDto, RatingIn, RatingOut, StarDto, StarOut};
@@ -267,6 +272,109 @@ impl Api {
         let body = PlayEventsIn { events: events.to_vec() };
         self.send(Method::POST, "api/plays", Some(&body)).await
     }
+
+    /// `GET /api/library/stats`: library totals and files per codec.
+    pub async fn library_stats(&self) -> Result<LibraryStats, Failure> {
+        self.get("api/library/stats").await
+    }
+
+    // Curation (scope `curate`; design/API-CURATION.md).
+
+    /// `GET /api/reviews`: the review inbox, open items first, oldest first.
+    pub async fn reviews(
+        &self,
+        kind: Option<ReviewKind>,
+        state: Option<ReviewState>,
+        limit: u32,
+        offset: u32,
+    ) -> Result<ReviewPage, Failure> {
+        let q = query(&[("kind", kind.map(ReviewKind::as_str)), ("state", state.map(ReviewState::as_str))]);
+        self.get(&format!("api/reviews?limit={limit}&offset={offset}{q}")).await
+    }
+
+    pub async fn review(&self, id: ReviewUid) -> Result<ReviewDto, Failure> {
+        self.get(&format!("api/reviews/{id}")).await
+    }
+
+    /// Accept (merge) or reject (keep apart for good) one review item.
+    pub async fn decide_review(&self, id: ReviewUid, verdict: Verdict) -> Result<Decided, Failure> {
+        self.send(Method::POST, &format!("api/reviews/{id}"), Some(&Decide { verdict })).await
+    }
+
+    /// Decide many items at once: all of them, or none.
+    pub async fn decide_reviews(&self, decisions: Vec<BatchDecision>) -> Result<BatchDecided, Failure> {
+        self.send(Method::POST, "api/reviews/batch", Some(&DecideBatch { decisions })).await
+    }
+
+    /// `GET /api/history`: the journal, newest first; pass the last page's `next` as `before`.
+    pub async fn history(
+        &self,
+        actor: Option<ActorKind>,
+        kind: Option<EventKind>,
+        before: Option<EventUid>,
+        limit: u32,
+    ) -> Result<EventPage, Failure> {
+        let before = before.map(|b| b.to_string());
+        let q = query(&[
+            ("actor", actor.map(ActorKind::as_str)),
+            ("kind", kind.map(EventKind::as_str)),
+            ("before", before.as_deref()),
+        ]);
+        self.get(&format!("api/history?limit={limit}{q}")).await
+    }
+
+    /// The events that touched one entity (`id` is its uuid).
+    pub async fn entity_history(&self, kind: LibraryEntity, id: &str, limit: u32) -> Result<EventPage, Failure> {
+        self.get(&format!("api/library/{}/{id}/history?limit={limit}", kind.as_str())).await
+    }
+
+    /// Undo a library event; answers the split that records it.
+    pub async fn undo_event(&self, id: EventUid) -> Result<EventDto, Failure> {
+        self.send::<(), _>(Method::POST, &format!("api/history/{id}/undo"), None).await
+    }
+
+    /// Merge `from` into `into` by hand (the same kind; not artists yet).
+    pub async fn merge(&self, from: LibraryRef, into: LibraryRef) -> Result<EventDto, Failure> {
+        self.send(Method::POST, "api/merges", Some(&MergeRequest { from, into })).await
+    }
+
+    /// Start a library scan in the background (409 while one runs).
+    pub async fn start_scan(&self) -> Result<ScanStatus, Failure> {
+        self.send::<(), _>(Method::POST, "api/admin/scans", None).await
+    }
+
+    pub async fn scan_status(&self) -> Result<ScanStatus, Failure> {
+        self.get("api/admin/scans").await
+    }
+
+    // Administration (scope `admin`).
+
+    /// The background jobs' state.
+    pub async fn jobs(&self) -> Result<JobsStatus, Failure> {
+        self.get("api/admin/jobs").await
+    }
+
+    /// Grant or revoke a user's `curate` scope.
+    pub async fn set_curator(&self, user: &str, curator: bool) -> Result<CuratorDto, Failure> {
+        let path = format!("api/admin/users/{}/curate", percent_encode(user));
+        self.send(Method::PUT, &path, Some(&SetCurator { curator })).await
+    }
+}
+
+/// `&name=value` for each value present (values here are enum names and uuids: URL-safe).
+fn query(pairs: &[(&str, Option<&str>)]) -> String {
+    pairs.iter().filter_map(|(k, v)| v.map(|v| format!("&{k}={v}"))).collect()
+}
+
+/// A path segment, percent-encoded (a user name may hold spaces, slashes or any UTF-8).
+fn percent_encode(segment: &str) -> String {
+    segment
+        .bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => char::from(b).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
 }
 
 /// What a star can be on (songs are liked, not starred).
@@ -360,6 +468,12 @@ mod tests {
         assert_eq!(api.at("/api/queue").unwrap().as_str(), "https://music.example.org/chorus/api/queue");
         assert_eq!(api.resolve("/stream/1?s=d1").unwrap().as_str(), "https://music.example.org/stream/1?s=d1");
         assert!(matches!(Api::new("ftp://x", String::new()), Err(Failure::BadUrl(_))));
+    }
+
+    #[test]
+    fn filters_become_query_pairs_and_names_are_escaped() {
+        assert_eq!(query(&[("kind", Some("merge_recordings")), ("state", None)]), "&kind=merge_recordings");
+        assert_eq!(percent_encode("Zoë B"), "Zo%C3%AB%20B");
     }
 
     #[test]

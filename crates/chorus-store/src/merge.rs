@@ -149,6 +149,30 @@ impl Actor {
             Self::Provider(p) => format!("provider:{p}"),
         }
     }
+
+    /// Read `event.actor` back; `None` for text the schema's CHECK would refuse.
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "scan" => Some(Self::Scan),
+            "auto" => Some(Self::Auto),
+            _ => match text.split_once(':')? {
+                ("user", id) => id.parse().ok().map(|id| Self::User(Id::from_raw(id))),
+                ("provider", name) if !name.is_empty() => Some(Self::Provider(name.to_owned())),
+                _ => None,
+            },
+        }
+    }
+
+    /// The kind, without the detail (the journal's filter).
+    pub const fn kind(&self) -> chorus_domain::curation::ActorKind {
+        use chorus_domain::curation::ActorKind;
+        match self {
+            Self::Scan => ActorKind::Scan,
+            Self::Auto => ActorKind::Auto,
+            Self::User(_) => ActorKind::User,
+            Self::Provider(_) => ActorKind::Provider,
+        }
+    }
 }
 
 /// Why a merge happens: stored with its event.
@@ -603,25 +627,29 @@ impl WriteTx {
     /// Reverse a merge: every step backwards, then the redirect goes, the event is marked undone
     /// by a new `split` event, and the pair becomes a negative training label (§6), which also
     /// keeps the identify stage from merging it again. Returns the new event's id.
+    ///
+    /// Refused (the caller's mistake, not corruption): an event already undone, one with nothing
+    /// to undo (a split), and a merge whose survivor was itself merged away since: its rows now
+    /// live elsewhere, so that later merge has to be undone first.
     pub async fn undo_event(&mut self, event: i64, actor: &Actor) -> Result<i64> {
         self.defer_foreign_keys().await?;
         let row =
             sqlx::query!(r#"SELECT kind, payload, undo, undone_by, evidence, features FROM event WHERE id = ?"#, event)
-                .fetch_one(self.conn())
-                .await?;
+                .fetch_optional(self.conn())
+                .await?
+                .ok_or(StoreError::NotFound("event"))?;
         if row.undone_by.is_some() {
-            return Err(StoreError::Corrupt {
-                table: "event",
-                column: "undone_by",
-                value: format!("{event} is already undone"),
-            });
+            return Err(StoreError::Refused("this event is already undone".into()));
         }
-        let undo = row.undo.ok_or_else(|| corrupt("event", &format!("{event} has no undo")))?;
+        let undo = row.undo.ok_or_else(|| StoreError::Refused("this event has nothing to undo".into()))?;
         let steps: Vec<Step> = serde_json::from_str(&undo).map_err(|e| corrupt("event", &e))?;
+        let payload: Value = serde_json::from_str(&row.payload).map_err(|e| corrupt("event", &e))?;
+        if row.kind == "merge" {
+            self.refuse_if_survivor_moved(&payload).await?;
+        }
         for step in steps.iter().rev() {
             self.reverse(step).await?;
         }
-        let payload: Value = serde_json::from_str(&row.payload).map_err(|e| corrupt("event", &e))?;
         let why = Decision {
             actor: actor.clone(),
             evidence: vec![Evidence::User],
@@ -645,6 +673,26 @@ impl WriteTx {
             self.record_unmerge(&payload);
         }
         Ok(split)
+    }
+
+    /// A merge's survivor that was merged away since (an undone later merge leaves no redirect).
+    async fn refuse_if_survivor_moved(&mut self, payload: &Value) -> Result<()> {
+        let entity = payload["entity"].as_str().unwrap_or_default();
+        let into = payload["into"].as_i64().ok_or_else(|| corrupt("event", payload))?;
+        let later = sqlx::query_scalar!(
+            r#"SELECT e.uuid AS "uuid!: String" FROM redirect r JOIN event e ON e.id = r.event_id
+               WHERE r.entity = ? AND r.old_id = ?"#,
+            entity,
+            into
+        )
+        .fetch_optional(self.conn())
+        .await?;
+        match later {
+            Some(uuid) => {
+                Err(StoreError::Refused(format!("the survivor was merged away since; undo event {uuid} first")))
+            }
+            None => Ok(()),
+        }
     }
 
     /// A negative label for an undone merge: the pair's uuids, sorted.

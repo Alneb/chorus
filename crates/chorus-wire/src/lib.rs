@@ -13,6 +13,7 @@
 
 pub mod catalog;
 pub mod connect;
+pub mod curation;
 pub mod error;
 pub mod library;
 pub mod likes;

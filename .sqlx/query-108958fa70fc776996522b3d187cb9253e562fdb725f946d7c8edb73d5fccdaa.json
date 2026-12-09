@@ -1,0 +1,78 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT rec.uuid AS \"uuid!: String\", a.text AS \"title!: String\", rec.duration_ms,\n                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position)\n                         FROM artist_credit_part c WHERE c.credit_id = rec.credit_id) AS \"artist: String\",\n                      (SELECT MIN(rel.date_year) FROM track t JOIN release rel ON rel.id = t.release_id\n                         WHERE t.recording_id = rec.id) AS \"year: i64\",\n                      (SELECT json_group_array(title) FROM (SELECT DISTINCT ra.text AS title FROM track t\n                         JOIN release_alias ra ON ra.release_id = t.release_id AND ra.is_primary = 1\n                         WHERE t.recording_id = rec.id ORDER BY ra.text LIMIT ?2)) AS \"albums!: String\",\n                      (SELECT COUNT(*) FROM copy WHERE copy.recording_id = rec.id) AS \"files!: i64\"\n               FROM recording rec JOIN recording_alias a ON a.recording_id = rec.id AND a.is_primary = 1\n               WHERE rec.id = ?1",
+  "describe": {
+    "columns": [
+      {
+        "name": "uuid!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "title!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recording_alias",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "name": "duration_ms",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "duration_ms"
+          }
+        }
+      },
+      {
+        "name": "artist: String",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "year: i64",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "albums!: String",
+        "ordinal": 5,
+        "type_info": "Null",
+        "origin": "Expression"
+      },
+      {
+        "name": "files!: i64",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "108958fa70fc776996522b3d187cb9253e562fdb725f946d7c8edb73d5fccdaa"
+}

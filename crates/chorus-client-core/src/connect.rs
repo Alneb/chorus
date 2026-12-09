@@ -252,6 +252,8 @@ impl Link<'_> {
     async fn push(&mut self, push: Push) -> Result<Option<ClientMsg>, ()> {
         match push {
             Push::Sync(SyncPush::Hello { .. } | SyncPush::Changed { .. }) => self.parts.wake_sync.notify_one(),
+            // Curation pushes are for curation screens; the playback link has no use for them.
+            Push::Sync(SyncPush::Reviews { .. } | SyncPush::Scan { .. }) => {}
             Push::Connect(ConnectOut::Welcome { endpoint }) => self.view.send_modify(|v| v.endpoint = Some(endpoint)),
             Push::Connect(ConnectOut::Devices { endpoints }) => self.view.send_modify(|v| v.devices = endpoints),
             Push::Sync(SyncPush::Error { message }) => {

@@ -196,9 +196,11 @@ impl WriteTx {
             };
             let event = self.merge(MergeKind::Release, g.id, target.id, &why).await?;
             let (evidence, now) = (serde_json::to_string(&evidence).unwrap_or_default(), self.now().0);
+            let review_uuid = crate::library::public_id();
             sqlx::query!(
-                "INSERT INTO review_item (kind, subjects, evidence, features, scorer, confidence, created_at, event_id)
-                 VALUES ('merge_releases', ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO review_item (uuid, kind, subjects, evidence, features, scorer, confidence, created_at, event_id)
+                 VALUES (?, 'merge_releases', ?, ?, ?, ?, ?, ?, ?)",
+                review_uuid,
                 subj,
                 evidence,
                 evidence,
@@ -400,10 +402,11 @@ impl WriteTx {
             }
             let subj = subjects(&cands[j.a].uuid, &cands[j.b].uuid);
             let evidence = serde_json::to_string(&j.evidence).unwrap_or_default();
-            let now = self.now().0;
+            let (now, review_uuid) = (self.now().0, crate::library::public_id());
             let added = sqlx::query!(
-                "INSERT INTO review_item (kind, subjects, evidence, features, scorer, confidence, created_at)
-                 SELECT ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM review_item WHERE kind = ? AND subjects = ?)",
+                "INSERT INTO review_item (uuid, kind, subjects, evidence, features, scorer, confidence, created_at)
+                 SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM review_item WHERE kind = ? AND subjects = ?)",
+                review_uuid,
                 review_kind,
                 subj,
                 evidence,
@@ -521,7 +524,7 @@ pub(crate) mod tests {
         let item: i64 = sqlx::query_scalar("SELECT id FROM review_item").fetch_one(store.reader()).await.unwrap();
         let mut tx = store.write().await.unwrap();
         let owner = tx.create_user("owner", true).await.unwrap();
-        let out = tx.decide_review(item, crate::ReviewVerdict::Reject, owner).await.unwrap();
+        let out = tx.decide_review(chorus_domain::id::Id::from_raw(item), crate::ReviewVerdict::Reject, owner).await.unwrap();
         tx.commit().await.unwrap();
         assert!(matches!(out, crate::ReviewOutcome::Undone { .. }), "{out:?}");
         assert_eq!(crate::merge::tests::dump(&store).await, before, "every row back as it was");
@@ -540,7 +543,7 @@ pub(crate) mod tests {
         let item: i64 = sqlx::query_scalar("SELECT id FROM review_item").fetch_one(store.reader()).await.unwrap();
         let mut tx = store.write().await.unwrap();
         let owner = tx.create_user("owner", true).await.unwrap();
-        let out = tx.decide_review(item, crate::ReviewVerdict::Accept, owner).await.unwrap();
+        let out = tx.decide_review(chorus_domain::id::Id::from_raw(item), crate::ReviewVerdict::Accept, owner).await.unwrap();
         tx.commit().await.unwrap();
         assert!(matches!(out, crate::ReviewOutcome::Confirmed { .. }), "{out:?}");
         assert_eq!(count(&store, "SELECT COUNT(*) FROM release").await, 1);
