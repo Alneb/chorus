@@ -88,6 +88,7 @@ The ownership rules that hold whatever the scope:
 
 ## Open questions for the owner
 1. ~~**Who curates?**~~ **Answered (session 006): admins, and an admin can grant `curate` to another user.**
-2. **Shared playlists:** read-only for others, or collaborative? (A5)
+2. **Shared playlists:** answered (session 006): invite-only, a member is a viewer or an editor; a public no-account link is far-future. Routes: members are managed by the playlist's owner, readable by members, and an editor's writes go through the same per-user checks with the membership as the grant.
 
 _Written in [session-006](../memory/sessions/session-006-2026-12-09.md) — 2026-12-09._
+_Updated in [session-006](../memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (shared playlists answered)._
