@@ -18,7 +18,9 @@
 //!
 //! **The WebSocket** can't be described as an operation beyond its upgrade; its message types
 //! (`Push`, `ClientMsg`) are listed as components so the clients get them generated too.
+//! `LibraryEntity` too: it is only a path parameter, which utoipa doesn't collect.
 
+use chorus_domain::curation::LibraryEntity;
 use chorus_wire::connect::ClientMsg;
 use chorus_wire::sync::Push;
 use utoipa::openapi::security::{ApiKey, ApiKeyValue, HttpAuthScheme, HttpBuilder, SecurityScheme};
@@ -32,7 +34,7 @@ use utoipa::{Modify, OpenApi};
         license(name = "AGPL-3.0-or-later", identifier = "AGPL-3.0-or-later"),
     ),
     modifiers(&SecuritySchemes),
-    components(schemas(Push, ClientMsg)),
+    components(schemas(Push, ClientMsg, LibraryEntity)),
     tags(
         (name = "auth", description = "Who is calling; browser login; device pairing and the IdP device flow"),
         (name = "library", description = "Browse and search (read-only)"),

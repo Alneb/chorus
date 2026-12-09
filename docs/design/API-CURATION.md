@@ -1,0 +1,151 @@
+# Curation API (A6): reviews, the journal, merges, scans, stats, jobs
+
+The curation routes of the native API (`/api/…`), built in session 007 over what the store and
+services already did. Plan and scopes: [API-SURFACE.md](API-SURFACE.md). Identity, merges and
+the journal underneath: [IDENTITY.md](IDENTITY.md), [STORE.md](STORE.md).
+
+## Routes
+
+| Method | Path | Scope | What |
+|---|---|---|---|
+| GET | `/api/reviews?kind&state&limit&offset` | `curate` | the inbox: open first, then oldest first; each item with evidence, confidence, scorer, both sides as they are today, `decidable`; the page carries `total` and `open` |
+| GET | `/api/reviews/{id}` | `curate` | one item |
+| POST | `/api/reviews/{id}` `{verdict: accept\|reject}` | `curate` | accept = merge as the caller; reject = keep apart for good |
+| POST | `/api/reviews/batch` `{decisions: [{id, verdict}]}` | `curate` | one transaction: all decided, or (on the first refusal) none |
+| GET | `/api/history?actor&kind&entity&before&limit` | `curate` | the journal, newest first, keyset-paged (`next` = the `before` of the next page) |
+| GET | `/api/library/{kind}/{id}/history` | `curate` | every event that touched one entity, under any uuid it was known by |
+| POST | `/api/history/{id}/undo` | `curate` | undo a merge; answers the `split` event that records it |
+| POST | `/api/merges` `{from, into}` | `curate` | merge two recordings, releases or release groups by hand (201 + the event) |
+| POST | `/api/admin/scans` | `curate` | start a scan of the library root in the background (202; 409 while one runs) |
+| GET | `/api/admin/scans` | `curate` | the running scan's progress and the last scan's report (+ this process's last identify summary) |
+| GET | `/api/library/stats` | `library` | what `chorusd stats` prints: artists, releases, recordings, files, files per codec |
+| GET | `/api/admin/jobs` | `admin` | read-only background jobs: MusicBrainz lookup cache counts, deliveries per account/sink/queue/state, the scan |
+| PUT | `/api/admin/users/{name}/curate` `{curator: bool}` | `admin` | grant or revoke a user's `curate` |
+
+`/api/me` gained `curate: bool` so clients know whether to show curation screens.
+
+**`/api/events` pushes (curators only):** `{"type":"reviews","open":N}` on connect and whenever
+the open count changes (re-checked after every store commit and on every ping, because rejecting
+a pair commits no library change and so wakes no sequence), and `{"type":"scan","progress":…}`
+for every stage/batch of a running scan, `null` when it ends. The playback link in client-core
+ignores both (they are for curation screens).
+
+Every operation has an explicit, unique `operation_id` (main's `operation_ids_are_unique` test).
+Client-core has one typed method per route (`crates/chorus-client-core/src/api.rs`); the web
+client is regenerated (`web/src/lib/api/schema.ts`).
+
+## Decisions and why
+
+### Who curates (the grant)
+The owner decided (session 006, `docs/memory/decisions_owner.md`): admins curate, and an admin
+can grant `curate` to another user. Before this step every first-party session and every app
+device carried `curate` whatever the user, so a non-admin could merge. Now:
+
+- `user.curator` (new column, `0001_schema.sql` edited in place per the pre-deploy policy).
+- `UserRow::curates() = is_admin || curator`.
+- `Principal::allows(scope)` = the credential *carries* the scope **and** the user holds the role:
+  `admin` needs `is_admin`, `curate` needs `curates()`. A paired device keeps `curate` in its
+  stored scope list, but it only works while its user curates, so revoking takes effect at once
+  without touching devices. (This also tightened `admin` on devices: before, a device whose
+  scope list said `admin` was trusted on that alone. No admin routes existed yet, so nothing
+  relied on it.)
+- The route takes the user's **name**, not an id: users have no public uuid yet, and names are
+  unique. When the accounts work gives users uuids, this path should switch (question below).
+
+### Reviews
+- Review items had no public id; the routes may only expose uuids, so `review_item.uuid`
+  (UUIDv7) was added and `identify.rs` fills it where it opens items. `ReviewUid`/`Review`
+  joined the domain ids so `Found<Review>` works like every other path id.
+- **Sides are shown as they are today**, not as they were when the item opened: each subject
+  uuid is resolved through redirects to its live holder, then titled (primary alias), credited,
+  dated and counted. A side that no longer exists is `now: null`; an item whose kind the store
+  can't decide yet (`group_editions`, `merge_artists`, `split_credit`, `link_listen`, `match_mb`,
+  `tag_write`) lists with `decidable: false` and is refused (400) on decide.
+- **Batch = one write transaction.** Every id is resolved first (an unknown id 404s before
+  anything is written), then each decision runs in the same `WriteTx`; the first refusal returns
+  400 and the transaction is dropped, so nothing is decided. Tested.
+
+### The journal and undo
+- Only `merge` and `split` events are ever written today, so the journal is those. Payload ids
+  are internal; the read side turns each back into the uuid it was known by: the live row's, else
+  its redirect's old uuid (merged away), else its retired uuid (deleted).
+- **Entity history** finds every internal id the uuid ever named (live, redirected, retired) and
+  lists the merges into or out of them plus the splits that undid those. A merged-away uuid keeps
+  its own history: this route deliberately does not redirect.
+- **Undo always needs `curate`.** API-SURFACE says a user may undo their own per-user events,
+  but the journal holds no per-user events: per-user changes (likes, playlists, listens) are not
+  journalled. Recorded as a gap below.
+- Store changes (approved by the lead): an already-undone event and an event with nothing to undo
+  (a split) are now `Refused` (400) rather than `Corrupt` (500); an unknown id is `NotFound`; and
+  undoing a merge whose survivor was merged away since is refused with the later event's uuid
+  ("undo that first"). Without that check the reverse steps would move rows that now live
+  elsewhere. Refusal texts carry uuids only, never internal ids.
+- `Actor::parse` and `Actor::kind` read `event.actor` back for the actor filter
+  (`scan`, `auto`, `user`, `provider`).
+
+### Manual merges
+`POST /api/merges` takes two typed references (`{"recording": uuid}` etc.), resolves each to its
+live row (so a merged-away uuid merges its survivor), refuses different kinds and "already one",
+and records the caller as actor with `Evidence::User`, confidence 1. Artists: the store has no
+artist merge, so `{"artist": …}` is a 400 naming this doc.
+
+### Scans
+`chorusd scan` and the `--scan` start-up already ran `Scanner::scan()` then relinked unlinked
+listens. That pair moved into `chorus_services::scans::scan_and_relink` (the CLI now calls it),
+and a new `Scans` handle wraps it for the server:
+
+- one scan at a time (`start()` returns `AlreadyRunning` → 409), spawned on the runtime so the
+  request returns 202 at once;
+- progress through a `tokio::sync::watch` channel: the scanner got an optional progress hook,
+  called at each stage and batch (and `scan()` was split to stay under 100 lines);
+- the last identify summary is kept in memory (this process only; the `scan` table has no column
+  for it and adding one wasn't needed yet).
+
+`ApiState` gained `scans: Scans`. Only one library root exists, so `POST` takes no body; "one
+root or all" arrives with multiple roots.
+
+### Jobs
+There is no general job table. `GET /api/admin/jobs` shows what exists: the MusicBrainz lookup
+cache (`mb_lookup`: matched, waiting, due now), deliveries per account (`outbox` listens and
+`sink_job` likes/deletions, per sink and state), and the scan's progress. Admin-only because it
+lists every account.
+
+## Prior art (design only, no code copied)
+- **Subsonic/OpenSubsonic `startScan` / `getScanStatus`** (Navidrome implements both, GPL-3.0):
+  start returns at once, status is polled (`scanning`, `count`). We keep that shape and add a
+  push. Subsonic never exposes it here: curation is not in the adapter (owner decision).
+- **Jellyfin scheduled tasks** (GPL-2.0-only: inspiration only): `POST` to start a task, progress
+  over the websocket. Same split here: `POST` + `/api/events`.
+- **MusicBrainz edit history and merges**: per-entity history pages, merges keeping the old MBID
+  as a redirect. Our entity history and "a merged-away uuid keeps resolving" follow that model.
+- **beets** (MIT) `import` asks the user only when unsure: the quiet inbox idea (already in
+  IDENTITY.md).
+
+## Not built (needs X)
+- **Artist merges:** no store logic; the manual-edits step builds it.
+- **Other manual edits** from API-SURFACE (rename, override fields, split credits, hide a
+  recording, move a copy): no store logic yet; next step.
+- **Undoing per-user events:** per-user changes are not journalled; needs a journal for them.
+- **Several roots:** one root only; `POST /api/admin/scans` gains `{root}` when roots exist.
+- **Persisting the identify summary:** in memory only.
+- **A general jobs table / cancel a scan:** not built.
+
+## Questions for the owner
+1. `PUT /api/admin/users/{name}/curate` names the user by name. Keep names, or switch to user
+   uuids when the accounts routes add them? (Default: switch then.)
+2. Should a user be able to undo their own per-user changes (API-SURFACE's rule)? That needs
+   per-user events in the journal first. (Default: later, with the manual edits.)
+3. The identify summary of the last scan: worth a column on `scan` so it survives a restart?
+   (Default: no, until a screen wants it.)
+
+## Tests
+- Store (`journal.rs`): the journal names merges by uuid and follows their undo (filters, keyset
+  paging, entity history from either side); undo refusals (already undone, a split, survivor
+  merged away, unknown id) and undo in order; the inbox with both sides; job counts.
+- API (`crates/chorus-api/tests/curation.rs`): a non-curator gets 403 on every curate route and
+  an admin grants/revokes `curate` (non-admin 403 on admin routes); accepting a review merges and
+  undo restores the state; a batch is all-or-nothing; merges by hand undo only in order; scans
+  run in the background and report; stats; jobs.
+- Client-core: the new methods' query strings.
+
+_Written in [session-007](../memory/sessions/session-007-2026-12-09.md) — 2026-12-09._
