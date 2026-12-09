@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 07:55:21 CET
+Last regenerated: 2026-12-09 08:23:52 CET
 
 ## Summary
 
-- Commits: 176
+- Commits: 178
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 07:55:21 CET
 ## Graph
 
 ```
-* 14c4be1 2026-12-09 alneb  (HEAD -> main) docs: session 004 (M3 sync/Connect, disk freed)
+* f741520 2026-12-09 alneb  (HEAD -> main) feat(client-core): symphonia + libopus + cpal audio engine
+* a6cff9b 2026-12-09 alneb  docs: update HISTORY.md
+* 14c4be1 2026-12-09 alneb  docs: session 004 (M3 sync/Connect, disk freed)
 * 764e69c 2026-12-09 alneb  docs: update HISTORY.md
 * 62b875e 2026-12-09 alneb  docs(plan): M3 progress
 * 640cc42 2026-12-09 alneb  docs: update HISTORY.md
@@ -194,6 +196,33 @@ Last regenerated: 2026-12-09 07:55:21 CET
 ```
 
 ## Commits with stats
+
+### f741520 — feat(client-core): symphonia + libopus + cpal audio engine
+
+- Author: alneb
+- Date: 2026-12-09
+
+ Cargo.lock                                        | 814 ++++++++++++++++++
+ crates/chorus-client-core/Cargo.toml              |  24 +-
+ crates/chorus-client-core/src/audio/convert.rs    | 224 +++++
+ crates/chorus-client-core/src/audio/decode.rs     | 294 +++++++
+ crates/chorus-client-core/src/audio/engine.rs     | 978 ++++++++++++++++++++++
+ crates/chorus-client-core/src/audio/mod.rs        |  15 +-
+ crates/chorus-client-core/src/audio/output.rs     | 325 +++++++
+ crates/chorus-client-core/src/audio/source.rs     | 138 +++
+ crates/chorus-client-core/src/audio/test_audio.rs |  56 ++
+ crates/chorus-client-core/tests/audio.rs          | 105 +++
+ docs/CREDITS.md                                   |   3 +-
+ docs/design/CLIENT-CORE.md                        |  66 +-
+ 12 files changed, 3023 insertions(+), 19 deletions(-)
+
+### a6cff9b — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 24 +++++++++++++++++++++---
+ 1 file changed, 21 insertions(+), 3 deletions(-)
 
 ### 14c4be1 — docs: session 004 (M3 sync/Connect, disk freed)
 
@@ -2690,4 +2719,6 @@ Last regenerated: 2026-12-09 07:55:21 CET
  M docs/memory/sessions/session-003-bc96ae8e-7273-4147-910a-58f18404e66b.md
 ?? docs/memory/sessions/session-004-6936c842-9f04-4e40-9d9e-7bf526843da4.json
 ?? docs/memory/sessions/session-004-6936c842-9f04-4e40-9d9e-7bf526843da4.md
+?? docs/memory/sessions/session-dbe5847e-4488-4b1d-9217-433715883135.json
+?? docs/memory/sessions/session-dbe5847e-4488-4b1d-9217-433715883135.md
 ```

@@ -1,6 +1,6 @@
 //! The player's queue against the server's (docs/design/CLIENT-CORE.md §Queue sync; CONNECT.md).
 //!
-//! **Provisional** (open question 4, the recommended option, until the owner confirms): local
+//! Owner's choice (CLIENT-CORE.md open question 4, 2026-12-09): local
 //! edits are *intents* replayed on top of the server's queue, never overwritten by it.
 //!
 //! - `base` is the last queue the server confirmed; `pending` the intents it hasn't yet. What

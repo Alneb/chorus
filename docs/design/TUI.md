@@ -2,7 +2,7 @@
 
 _M3, session 004 (night of 2026-12-09). Crate: `crates/chorus-tui` (binary `chorus`). All logic is in client-core ([CLIENT-CORE.md](CLIENT-CORE.md)); this crate draws and maps keys. Prior art: [research/07](../research/07-m3-clients.md) (tuna's UX table, ncspot, rmpc, spotify-player, jellyfin-tui)._
 
-**Status:** designed. Only `chorus login` exists. The screens wait for the owner's answers to the open questions below (they decide what day one must have and which keys are where).
+**Status:** designed; every open question answered (2026-12-09). Only `chorus login` exists; the screens are next.
 
 ## Goals
 1. **tuna's look and muscle memory** (PLAN §7.2): numbered views, the same keys, art, the visualiser, synced lyrics.
@@ -62,11 +62,11 @@ _M3, session 004 (night of 2026-12-09). Crate: `crates/chorus-tui` (binary `chor
 - **Logging:** to `~/.local/state/chorus/tui.log`, never to the screen.
 
 ## Open questions for the owner
-1. **Day one.** Which tuna features must the first usable chorus TUI have before you switch? Recommended order: (1) library + queue + transport + MPRIS, (2) cover art + accent, (3) synced lyrics (needs the server's lyrics, M4), (4) visualiser. Is anything else a blocker (mouse, multi-select, enqueue mode)?
-2. **Keys.** Keep tuna's bindings exactly as defaults (recommended: your muscle memory), with the new ones `f`/`F` love/hate and `d` devices, or switch to an ncspot/rmpc-style vim scheme? And is `d` for devices fine now that download moved to the server?
-3. **tuna's acquisition features** (YT Music explorer, download, paste a URL, LB "created for you" playlists). (a) Retire them with tuna and get them back as server features (M5 acquire, M7 capture, M8 discovery) (recommended: one implementation for every client); (b) keep tuna installed alongside until M5/M8 ship (no work, two apps for a while); (c) port them into the chorus TUI temporarily (duplicates work that M5 redoes).
-4. **Where does playback happen by default?** The TUI announces itself as a Connect player. When you open it while the phone is playing, it shows "Playing on phone" with remote controls (decided, CONNECT.md). When nothing plays anywhere: load the queue paused at the saved position (recommended) or start empty?
-5. **Config format.** TOML in `~/.config/chorus/` (`tui.toml`, `keys.toml`; recommended, like jellyfin-tui/rmpc use their own formats) — any preference?
+1. ~~**Day one.**~~ **Answered (2026-12-09): all four before switching:** library + queue + transport + MPRIS, cover art + accent, synced lyrics (pulls M4 lyrics forward), visualiser. Was: Which tuna features must the first usable chorus TUI have before you switch? Recommended order: (1) library + queue + transport + MPRIS, (2) cover art + accent, (3) synced lyrics (needs the server's lyrics, M4), (4) visualiser. Is anything else a blocker (mouse, multi-select, enqueue mode)?
+2. ~~**Keys.**~~ **Answered: tuna's keys as defaults, plus `f`/`F` love/hate and `d` devices.** Was: Keep tuna's bindings exactly as defaults (recommended: your muscle memory), with the new ones `f`/`F` love/hate and `d` devices, or switch to an ncspot/rmpc-style vim scheme? And is `d` for devices fine now that download moved to the server?
+3. ~~**tuna's acquisition features**~~ **Answered: (a) move to the server (M5/M7/M8); keep tuna installed for downloading until then.** Was: (YT Music explorer, download, paste a URL, LB "created for you" playlists). (a) Retire them with tuna and get them back as server features (M5 acquire, M7 capture, M8 discovery) (recommended: one implementation for every client); (b) keep tuna installed alongside until M5/M8 ship (no work, two apps for a while); (c) port them into the chorus TUI temporarily (duplicates work that M5 redoes).
+4. ~~**Where does playback happen by default?**~~ **Answered: load the queue paused at the saved position.** Was: The TUI announces itself as a Connect player. When you open it while the phone is playing, it shows "Playing on phone" with remote controls (decided, CONNECT.md). When nothing plays anywhere: load the queue paused at the saved position (recommended) or start empty?
+5. ~~**Config format.**~~ **Answered: TOML in `~/.config/chorus/` (`tui.toml`, `keys.toml`).** Was: TOML in `~/.config/chorus/` (`tui.toml`, `keys.toml`; recommended, like jellyfin-tui/rmpc use their own formats) — any preference?
 
 ## Next (after the answers)
 1. The skeleton app: tabs, footer, Now playing + Queue + Library over the mirror and the player (FakeBackend/Silent until the cpal backend lands).
@@ -74,3 +74,4 @@ _M3, session 004 (night of 2026-12-09). Crate: `crates/chorus-tui` (binary `chor
 3. Art, lyrics, visualiser; keymap file, help, palette.
 
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (M3 design)._
+_Updated in [session-005](../memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (owner answered the M3 open questions)._

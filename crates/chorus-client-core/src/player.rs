@@ -8,7 +8,7 @@
 //! transport and the queue, so it produces the raw play events (SCROBBLES.md) and hands them to
 //! an [`EventSink`] (the durable [`crate::outbox::Outbox`]).
 //!
-//! **Queue sync** (CLIENT-CORE.md §Queue sync, provisional): every edit, including the
+//! **Queue sync** (CLIENT-CORE.md §Queue sync): every edit, including the
 //! player's own advancing (`jump`), is applied at once and kept as an intent in a
 //! [`QueueSync`]; one at a time is sent to the server (`POST /api/queue`). A 409 brings the
 //! server's queue, the intents are replayed on it; someone else's edit arrives as

@@ -121,9 +121,9 @@ A tokio task owning, and alone owning:
 
 `at` (wall time) comes from a per-play clock: the system time at `started`, plus a **monotonic** elapsed time for the play's later events. A wall-clock jump mid-play (NTP, a phone changing time zone) therefore can't make the server see time running backwards or a 3-hour pause; the server caps heard time by wall time + 2 s (SCROBBLES.md), and a monotonic clock is what keeps honest clients inside that cap.
 
-## Queue sync (`queue_sync`, in the actor) — built; **provisional**
+## Queue sync (`queue_sync`, in the actor) — built
 
-**Provisional:** this is open question 4's recommended option (replay my intents), built ahead of the owner's answer at the coordinator's request. If the owner prefers "the server wins", only `QueueSync::adopt` changes (drop the pending intents instead of replaying them).
+**Confirmed by the owner (2026-12-09):** replay my intents (open question 4). It was built ahead of the answer; "the server wins" would have changed only `QueueSync::adopt` (drop the pending intents instead of replaying them).
 
 - **Model.** `base` = the last queue the server confirmed; `pending` = intents not confirmed yet; what plays and shows is `local` = `base` + `pending`, re-derived whenever `base` changes. Every edit, *including the player's own advancing* (`jump`), is applied locally at once and queued.
 - **Sending.** One intent in flight at a time: `POST /api/queue {expect: base.version, op}`.
@@ -244,11 +244,11 @@ One `/api/events` socket per running client (`tokio-tungstenite`, rustls like re
 - No audio device is needed anywhere in the gate.
 
 ## Open questions for the owner
-1. **Shared wire types.** Move the API DTOs from chorus-api into a `chorus-wire` crate used by the server and client-core (recommended: one definition, no drift; a mechanical refactor that keeps `openapi.json` byte-identical), or keep the client's own structs checked by tests (today).
+1. ~~**Shared wire types.**~~ **Answered (2026-12-09): a `chorus-wire` crate**, used by the server and client-core; `openapi.json` must stay byte-identical. Was: Move the API DTOs from chorus-api into a `chorus-wire` crate used by the server and client-core (recommended: one definition, no drift; a mechanical refactor that keeps `openapi.json` byte-identical), or keep the client's own structs checked by tests (today).
 2. ~~**Opus decoding.**~~ **Answered (2026-12-09): "opus is super important".** Decision: `symphonia-adapter-libopus` with libopus built from source (`bundled`), behind the decoder seam, so a pure-Rust decoder can replace it later (candidates and when to revisit: research/07 §5a).
-3. **Mirror scope.** Full library on the TUI and desktop (recommended: offline browsing; ~2–3 MB for the real library), and pins-only on the phone?
-4. **Offline queue edits.** Replay my intents on top of the server's queue when I come back (recommended), or "the server wins" (Spotify-like, simpler, loses offline edits)?
-5. **Which device plays after a restart?** When the TUI starts and nothing plays anywhere, should it load the queue paused at the saved position (recommended), or do nothing until asked?
+3. ~~**Mirror scope.**~~ **Answered: the full catalogue mirror on every client, the phone included** (browsing works offline everywhere; it is only metadata, ~2–3 MB). Pins decide only which *audio* is downloaded. Was: Full library on the TUI and desktop (recommended: offline browsing; ~2–3 MB for the real library), and pins-only on the phone?
+4. ~~**Offline queue edits.**~~ **Answered: replay my intents** (the provisional `queue_sync` becomes final). Was: Replay my intents on top of the server's queue when I come back (recommended), or "the server wins" (Spotify-like, simpler, loses offline edits)?
+5. ~~**Which device plays after a restart?**~~ **Answered: load the queue paused at the saved position.** Was: When the TUI starts and nothing plays anywhere, should it load the queue paused at the saved position (recommended), or do nothing until asked?
 
 ## Next
 1. ~~The server queue sync in the actor (online edits, 409 rebase) + the Connect client.~~ Done (session 004); pending intents to be persisted in the mirror.
@@ -262,3 +262,4 @@ _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (Opus decision)._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (audio backend status)._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (the audio engine built)._
+_Updated in [session-005](../memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (owner answered the M3 open questions)._
