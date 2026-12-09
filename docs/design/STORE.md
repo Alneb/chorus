@@ -9,6 +9,8 @@ first user: it turns the files on disk into the library index.
 
 ## Database shape (`migrations/0001_schema.sql`)
 
+**Folded again (session 005):** M2's migrations `0002`–`0006` (scrobbles, sink accounts, likes, link management, the listen index) are now sections of `0001_schema.sql`, written as their final state (`listen_link` with the `musicbrainz` method, `listen_by_user_key_time`). Both chains were built in SQLite and every object compared: identical (75 objects). Mentions of "migration 0002–0006" below and in SCROBBLES.md/PERF.md refer to those sections. `0001` keeps changing until the first deploy (after phase C, [ROADMAP.md](../ROADMAP.md)); see [REFACTOR-base-schema.md](../REFACTOR-base-schema.md).
+
 **The migrations were squashed** (session 004, before the first deployment): M1's development migrations 0001–0010 became one file, `0001_schema.sql`, with the final shape. A script built both on empty databases and compared every table, column, CHECK, foreign key and index: identical (37 objects). The old files are in git history up to `a04f3ec`. A database created before the squash won't open (sqlx refuses a changed migration 1): delete it and rescan. **From now on migrations are permanent:** never edit an applied one, add `0002_…`.
 
 | Table | Holds | Rebuildable by a rescan? |
@@ -134,3 +136,4 @@ _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026
 **Migration 0006 (`0006_listen_key_time.sql`, session 004 night):** `listen_by_user_key (user_id, messy_key)` replaced by `listen_by_user_key_time (user_id, messy_key, listened_at)`, so per-key aggregates (the unlinked report, the review of links) read the index alone. Why and the measurements: [PERF.md §"Scrobbles at 100k"](PERF.md#scrobbles-at-100k-m2-hardening-session-004-night-of-2026-12-09).
 
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (migration 0006)._
+_Updated in [session-005](../memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (0002–0006 folded)._
