@@ -147,6 +147,13 @@ fn public_id() -> String {
     uuid::Uuid::now_v7().to_string()
 }
 
+/// The canonical content of a credit: who, as what name, joined how. Equal keys are one credit.
+fn credit_key(parts: &[TagArtist], artists: &[Id<Artist>]) -> String {
+    let parts: Vec<(i64, &str, &str)> =
+        parts.iter().zip(artists).map(|(p, a)| (a.raw(), p.name.as_str(), p.join.as_str())).collect();
+    serde_json::to_string(&parts).unwrap_or_default()
+}
+
 fn u64_to_i64(v: u64) -> i64 {
     i64::try_from(v).unwrap_or(i64::MAX)
 }
@@ -435,14 +442,16 @@ impl WriteTx {
             return Ok(Id::from_raw(id));
         }
         let artists = self.resolve_artists(&t.album_artists).await?;
+        let credit = self.credit_for(&t.album_artists, &artists).await?;
         let now = self.now().0;
         let year = t.year.map(i64::from).filter(|y| (1000..=9999).contains(y));
         let uuid = public_id();
         // An MBID'd release still stores its tag key, so later untagged copies of it find it.
         let id = sqlx::query_scalar!(
-            "INSERT INTO release (uuid, mbid, year, tag_key, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id",
+            r#"INSERT INTO release (uuid, mbid, credit_id, year, tag_key, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id AS "id!: i64""#,
             uuid,
             mbid,
+            credit,
             year,
             key,
             now
@@ -450,7 +459,6 @@ impl WriteTx {
         .fetch_one(self.conn())
         .await?;
         self.insert_primary_alias(AliasTable::Release, id, &t.album).await?;
-        self.insert_credit(CreditTable::Release, id, &t.album_artists, &artists).await?;
         self.record(Change::Release { id: Id::from_raw(id), op: Op::Upsert });
         Ok(Id::from_raw(id))
     }
@@ -469,14 +477,17 @@ impl WriteTx {
             return Ok(Id::from_raw(id));
         }
         let artists = self.resolve_artists(&t.artists).await?;
+        let credit = self.credit_for(&t.artists, &artists).await?;
         let now = self.now().0;
         let isrc = t.isrc.as_ref().map(Isrc::as_str);
         let dur = duration.map(|d| u64_to_i64(d.0));
         let uuid = public_id();
         let id = sqlx::query_scalar!(
-            "INSERT INTO recording (uuid, mbid, isrc, duration_ms, tag_key, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
+            r#"INSERT INTO recording (uuid, mbid, credit_id, isrc, duration_ms, tag_key, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id AS "id!: i64""#,
             uuid,
             mbid,
+            credit,
             isrc,
             dur,
             key,
@@ -485,7 +496,6 @@ impl WriteTx {
         .fetch_one(self.conn())
         .await?;
         self.insert_primary_alias(AliasTable::Recording, id, &t.title).await?;
-        self.insert_credit(CreditTable::Recording, id, &t.artists, &artists).await?;
         self.record(Change::Recording { id: Id::from_raw(id), op: Op::Upsert });
         Ok(Id::from_raw(id))
     }
@@ -546,40 +556,34 @@ impl WriteTx {
         Ok(())
     }
 
-    async fn insert_credit(
-        &mut self,
-        table: CreditTable,
-        owner: i64,
-        parts: &[TagArtist],
-        artists: &[Id<Artist>],
-    ) -> Result<()> {
+    /// The shared credit row for these parts, created on first use (one row per distinct credit).
+    async fn credit_for(&mut self, parts: &[TagArtist], artists: &[Id<Artist>]) -> Result<i64> {
+        let key = credit_key(parts, artists);
+        if let Some(id) = sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM artist_credit WHERE key = ?"#, key)
+            .fetch_optional(self.conn())
+            .await?
+        {
+            return Ok(id);
+        }
+        let uuid = public_id();
+        let id = sqlx::query_scalar!("INSERT INTO artist_credit (uuid, key) VALUES (?, ?) RETURNING id", uuid, key)
+            .fetch_one(self.conn())
+            .await?;
         for (pos, (p, a)) in parts.iter().zip(artists).enumerate() {
             let pos = i64::try_from(pos).unwrap_or(i64::MAX);
             let artist = a.raw();
-            match table {
-                CreditTable::Release => sqlx::query!(
-                    "INSERT INTO release_credit (release_id, position, artist_id, credited_as, join_phrase) VALUES (?, ?, ?, ?, ?)",
-                    owner,
-                    pos,
-                    artist,
-                    p.name,
-                    p.join
-                )
-                .execute(self.conn())
-                .await?,
-                CreditTable::Recording => sqlx::query!(
-                    "INSERT INTO recording_credit (recording_id, position, artist_id, credited_as, join_phrase) VALUES (?, ?, ?, ?, ?)",
-                    owner,
-                    pos,
-                    artist,
-                    p.name,
-                    p.join
-                )
-                .execute(self.conn())
-                .await?,
-            };
+            sqlx::query!(
+                "INSERT INTO artist_credit_part (credit_id, position, artist_id, credited_as, join_phrase) VALUES (?, ?, ?, ?, ?)",
+                id,
+                pos,
+                artist,
+                p.name,
+                p.join
+            )
+            .execute(self.conn())
+            .await?;
         }
-        Ok(())
+        Ok(id)
     }
 
     /// After a scan (or any change to copies): bring the library's shape in line with its copies.
@@ -675,11 +679,18 @@ impl WriteTx {
         Ok(n)
     }
 
-    /// `settle_library`'s last step: unreferenced artists deleted, the rest hidden or shown.
+    /// `settle_library`'s last step: unused credits and unreferenced artists deleted, the rest
+    /// hidden or shown.
     async fn settle_artists(&mut self) -> Result<u64> {
+        // Credits nothing uses any more go first, so their artists count as uncredited.
+        sqlx::query!(
+            "DELETE FROM artist_credit WHERE NOT EXISTS (SELECT 1 FROM release r WHERE r.credit_id = artist_credit.id)
+                                         AND NOT EXISTS (SELECT 1 FROM recording r WHERE r.credit_id = artist_credit.id)"
+        )
+        .execute(self.conn())
+        .await?;
         let artists = sqlx::query_scalar!(
-            r#"DELETE FROM artist WHERE NOT EXISTS (SELECT 1 FROM recording_credit c WHERE c.artist_id = artist.id)
-                                    AND NOT EXISTS (SELECT 1 FROM release_credit c WHERE c.artist_id = artist.id)
+            r#"DELETE FROM artist WHERE NOT EXISTS (SELECT 1 FROM artist_credit_part p WHERE p.artist_id = artist.id)
                RETURNING id AS "id!: i64""#
         )
         .fetch_all(self.conn())
@@ -687,16 +698,16 @@ impl WriteTx {
         // The artist list shows artists with a visible release, so that is what "visible" means.
         let art_hidden = sqlx::query_scalar!(
             r#"UPDATE artist SET hidden = 1
-               WHERE hidden = 0 AND NOT EXISTS (SELECT 1 FROM release_credit c JOIN release r ON r.id = c.release_id
-                                                WHERE c.artist_id = artist.id AND r.hidden = 0)
+               WHERE hidden = 0 AND NOT EXISTS (SELECT 1 FROM artist_credit_part p JOIN release r ON r.credit_id = p.credit_id
+                                                WHERE p.artist_id = artist.id AND r.hidden = 0)
                RETURNING id AS "id!: i64""#
         )
         .fetch_all(self.conn())
         .await?;
         let art_shown = sqlx::query_scalar!(
             r#"UPDATE artist SET hidden = 0
-               WHERE hidden = 1 AND EXISTS (SELECT 1 FROM release_credit c JOIN release r ON r.id = c.release_id
-                                            WHERE c.artist_id = artist.id AND r.hidden = 0)
+               WHERE hidden = 1 AND EXISTS (SELECT 1 FROM artist_credit_part p JOIN release r ON r.credit_id = p.credit_id
+                                            WHERE p.artist_id = artist.id AND r.hidden = 0)
                RETURNING id AS "id!: i64""#
         )
         .fetch_all(self.conn())
@@ -728,12 +739,6 @@ impl WriteTx {
 #[derive(Debug, Clone, Copy)]
 enum AliasTable {
     Artist,
-    Release,
-    Recording,
-}
-
-#[derive(Debug, Clone, Copy)]
-enum CreditTable {
     Release,
     Recording,
 }

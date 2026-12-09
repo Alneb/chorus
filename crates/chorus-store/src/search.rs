@@ -120,19 +120,19 @@ impl Store {
         )?);
         // Rows are (owner, position, artist, credited_as); `credits` sorts each owner's by position.
         let release_credits = credits(unpack::<(i64, u32, i64, String)>(
-            "release_credit",
+            "release credit",
             &sqlx::query_scalar!(
-                r#"SELECT json_group_array(json_array(release_id, position, artist_id, credited_as)) AS "j!: String"
-                   FROM release_credit"#
+                r#"SELECT json_group_array(json_array(r.id, c.position, c.artist_id, c.credited_as)) AS "j!: String"
+                   FROM release r JOIN artist_credit_part c ON c.credit_id = r.credit_id"#
             )
             .fetch_one(db)
             .await?,
         )?);
         let recording_credits = credits(unpack::<(i64, u32, i64, String)>(
-            "recording_credit",
+            "recording credit",
             &sqlx::query_scalar!(
-                r#"SELECT json_group_array(json_array(recording_id, position, artist_id, credited_as)) AS "j!: String"
-                   FROM recording_credit"#
+                r#"SELECT json_group_array(json_array(r.id, c.position, c.artist_id, c.credited_as)) AS "j!: String"
+                   FROM recording r JOIN artist_credit_part c ON c.credit_id = r.credit_id"#
             )
             .fetch_one(db)
             .await?,

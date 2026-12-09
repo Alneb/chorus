@@ -232,7 +232,7 @@ impl Store {
         let r = sqlx::query!(
             r#"SELECT rec.id AS "id!: i64", rec.duration_ms, rec.mbid,
                       (SELECT group_concat(a.text, char(31)) FROM recording_alias a WHERE a.recording_id = rec.id) AS "titles: String",
-                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM recording_credit c WHERE c.recording_id = rec.id) AS "artist: String",
+                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = rec.credit_id) AS "artist: String",
                       (SELECT group_concat(ra.text, char(31)) FROM track t JOIN release_alias ra ON ra.release_id = t.release_id AND ra.is_primary = 1
                         WHERE t.recording_id = rec.id) AS "releases: String"
                FROM recording rec WHERE rec.id = ?"#,

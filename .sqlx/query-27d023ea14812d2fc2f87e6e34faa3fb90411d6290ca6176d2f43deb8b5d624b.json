@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT t.id AS \"id!: i64\", t.recording_id AS \"recording!: i64\", t.disc, t.number, ra.text AS \"album!: String\", r.id AS \"album_id!: i64\", r.year,\n                      rca.text AS \"title!: String\", rec.duration_ms,\n                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM recording_credit c WHERE c.recording_id = rec.id) AS \"artist: String\",\n                      (SELECT c.artist_id FROM recording_credit c WHERE c.recording_id = rec.id ORDER BY c.position LIMIT 1) AS \"artist_id: i64\",\n                      c.codec AS \"codec!: String\", f.size AS \"size!: i64\", c.bitrate_kbps, f.path AS \"path!: String\"\n               FROM track t\n               JOIN release r ON r.id = t.release_id\n               JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1\n               JOIN recording rec ON rec.id = t.recording_id\n               JOIN recording_alias rca ON rca.recording_id = rec.id AND rca.is_primary = 1\n               JOIN copy c ON c.id = (SELECT c2.id FROM copy c2 WHERE c2.track_id = t.id AND c2.kind = 'local' AND c2.status = 'present' AND c2.segment_start_ms IS NULL\n                                      ORDER BY c2.bitrate_kbps DESC, c2.id LIMIT 1)\n               JOIN file f ON f.id = c.file_id\n               WHERE t.id IN (SELECT value FROM json_each(?1))",
+  "query": "SELECT t.id AS \"id!: i64\", t.recording_id AS \"recording!: i64\", t.disc, t.number, ra.text AS \"album!: String\", r.id AS \"album_id!: i64\", r.year,\n                      rca.text AS \"title!: String\", rec.duration_ms,\n                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = rec.credit_id) AS \"artist: String\",\n                      (SELECT c.artist_id FROM artist_credit_part c WHERE c.credit_id = rec.credit_id ORDER BY c.position LIMIT 1) AS \"artist_id: i64\",\n                      c.codec AS \"codec!: String\", f.size AS \"size!: i64\", c.bitrate_kbps, f.path AS \"path!: String\"\n               FROM track t\n               JOIN release r ON r.id = t.release_id\n               JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1\n               JOIN recording rec ON rec.id = t.recording_id\n               JOIN recording_alias rca ON rca.recording_id = rec.id AND rca.is_primary = 1\n               JOIN copy c ON c.id = (SELECT c2.id FROM copy c2 WHERE c2.track_id = t.id AND c2.kind = 'local' AND c2.status = 'present' AND c2.segment_start_ms IS NULL\n                                      ORDER BY c2.bitrate_kbps DESC, c2.id LIMIT 1)\n               JOIN file f ON f.id = c.file_id\n               WHERE t.id IN (SELECT value FROM json_each(?1))",
   "describe": {
     "columns": [
       {
@@ -114,7 +114,7 @@
         "type_info": "Integer",
         "origin": {
           "Table": {
-            "table": "recording_credit",
+            "table": "artist_credit_part",
             "name": "artist_id"
           }
         }
@@ -185,5 +185,5 @@
       false
     ]
   },
-  "hash": "b04d932ca7e01f9bf73716a400d67b6dfa7c34567d453370dd2b859c752bcc12"
+  "hash": "27d023ea14812d2fc2f87e6e34faa3fb90411d6290ca6176d2f43deb8b5d624b"
 }

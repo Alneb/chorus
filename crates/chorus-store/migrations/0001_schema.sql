@@ -71,6 +71,27 @@ CREATE INDEX artist_alias_by_key ON artist_alias(key);
 -- The artist list's order.
 CREATE INDEX artist_alias_primary_by_sort ON artist_alias(sort_key, artist_id) WHERE is_primary = 1;
 
+-- An artist credit as printed ("Simon & Garfunkel", "Burial feat. Kode9"): shared rows, as in
+-- MusicBrainz. Releases and recordings (later release groups and tracks) point at one. `key` is
+-- the canonical content (`library.rs::credit_key`), so the same credit is stored once. The
+-- display string is derived from the parts, never stored.
+CREATE TABLE artist_credit (
+    id    INTEGER PRIMARY KEY,
+    uuid  TEXT    NOT NULL UNIQUE CHECK (length(uuid) = 36),
+    key   TEXT    NOT NULL UNIQUE
+) STRICT;
+
+CREATE TABLE artist_credit_part (
+    credit_id    INTEGER NOT NULL REFERENCES artist_credit(id) ON DELETE CASCADE,
+    position     INTEGER NOT NULL CHECK (position >= 0),
+    artist_id    INTEGER NOT NULL REFERENCES artist(id),
+    -- The name as this credit prints it; the artist's main name may differ.
+    credited_as  TEXT    NOT NULL,
+    join_phrase  TEXT    NOT NULL DEFAULT '',
+    PRIMARY KEY (credit_id, position)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX artist_credit_part_by_artist ON artist_credit_part(artist_id);
+
 -- The abstract album (all editions). Optional: a release without MusicBrainz data has none yet.
 CREATE TABLE release_group (
     id          INTEGER PRIMARY KEY,
@@ -85,6 +106,7 @@ CREATE TABLE release (
     uuid              TEXT    NOT NULL UNIQUE CHECK (length(uuid) = 36),
     release_group_id  INTEGER REFERENCES release_group(id) ON DELETE SET NULL,
     mbid              TEXT UNIQUE CHECK (mbid IS NULL OR length(mbid) = 36),
+    credit_id         INTEGER NOT NULL REFERENCES artist_credit(id),
     year              INTEGER CHECK (year IS NULL OR year BETWEEN 1000 AND 9999),
     -- Evidence, not identity: normalised (album artist credit, title) from the tags. Files with
     -- the same key are grouped into one release today; A3 makes it one input of the grouping.
@@ -106,15 +128,6 @@ CREATE TABLE release_alias (
 ) STRICT, WITHOUT ROWID;
 CREATE UNIQUE INDEX release_alias_one_primary ON release_alias(release_id) WHERE is_primary = 1;
 
-CREATE TABLE release_credit (
-    release_id   INTEGER NOT NULL REFERENCES release(id) ON DELETE CASCADE,
-    position     INTEGER NOT NULL CHECK (position >= 0),
-    artist_id    INTEGER NOT NULL REFERENCES artist(id),
-    credited_as  TEXT    NOT NULL,
-    join_phrase  TEXT    NOT NULL DEFAULT '',
-    PRIMARY KEY (release_id, position)
-) STRICT, WITHOUT ROWID;
-CREATE INDEX release_credit_by_artist ON release_credit(artist_id);
 
 -- Indexes for the browse lists, found by the perf harness at 100k tracks (docs/design/PERF.md).
 -- Album pages select their 50 ids first, straight from an index, and only then compute the
@@ -122,18 +135,20 @@ CREATE INDEX release_credit_by_artist ON release_credit(artist_id);
 
 -- "newest" order: created_at DESC, id DESC, read backwards.
 CREATE INDEX release_by_created ON release(created_at, id) WHERE hidden = 0;
+CREATE INDEX release_by_credit ON release(credit_id, id);
 
 -- "name" order: the primary alias, case-insensitively (the same collation the query sorts by).
 CREATE INDEX release_alias_primary_by_text ON release_alias(text COLLATE NOCASE, release_id) WHERE is_primary = 1;
 
--- "artist" order: the first credited artist as it reads. Every release has one (the store
--- refuses files that credit no album artist).
-CREATE INDEX release_credit_first_by_name ON release_credit(credited_as COLLATE NOCASE, release_id) WHERE position = 0;
+-- "artist" order: the first credited artist as it reads, then the releases of that credit.
+-- Every release has a credit with a first part (the store refuses files that credit no album artist).
+CREATE INDEX artist_credit_part_first_by_name ON artist_credit_part(credited_as COLLATE NOCASE, credit_id) WHERE position = 0;
 
 CREATE TABLE recording (
     id           INTEGER PRIMARY KEY,
     uuid         TEXT    NOT NULL UNIQUE CHECK (length(uuid) = 36),
     mbid         TEXT UNIQUE CHECK (mbid IS NULL OR length(mbid) = 36),
+    credit_id    INTEGER NOT NULL REFERENCES artist_credit(id),
     isrc         TEXT CHECK (isrc IS NULL OR length(isrc) = 12),
     duration_ms  INTEGER CHECK (duration_ms IS NULL OR duration_ms >= 0),
     -- Same idea as release.tag_key: normalised (artist credit, title, release key) for
@@ -147,6 +162,7 @@ CREATE TABLE recording (
 ) STRICT;
 CREATE INDEX recording_by_tag_key ON recording(tag_key) WHERE tag_key IS NOT NULL;
 CREATE INDEX recording_by_isrc ON recording(isrc) WHERE isrc IS NOT NULL;
+CREATE INDEX recording_by_credit ON recording(credit_id);
 
 CREATE TABLE recording_alias (
     recording_id  INTEGER NOT NULL REFERENCES recording(id) ON DELETE CASCADE,
@@ -157,15 +173,6 @@ CREATE TABLE recording_alias (
 ) STRICT, WITHOUT ROWID;
 CREATE UNIQUE INDEX recording_alias_one_primary ON recording_alias(recording_id) WHERE is_primary = 1;
 
-CREATE TABLE recording_credit (
-    recording_id  INTEGER NOT NULL REFERENCES recording(id) ON DELETE CASCADE,
-    position      INTEGER NOT NULL CHECK (position >= 0),
-    artist_id     INTEGER NOT NULL REFERENCES artist(id),
-    credited_as   TEXT    NOT NULL,
-    join_phrase   TEXT    NOT NULL DEFAULT '',
-    PRIMARY KEY (recording_id, position)
-) STRICT, WITHOUT ROWID;
-CREATE INDEX recording_credit_by_artist ON recording_credit(artist_id);
 
 -- A recording as it appears on a release. Numbers are nullable and not unique: messy legacy
 -- tags repeat or omit them, and the index must still hold every file (fixed in triage, later).

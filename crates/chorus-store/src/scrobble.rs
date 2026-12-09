@@ -306,8 +306,8 @@ impl Store {
             r#"SELECT t.recording_id AS "recording!: i64", t.number, rec.duration_ms, rec.mbid AS recording_mbid,
                       rel.mbid AS release_mbid, rec.isrc,
                       rca.text AS "title!: String", ra.text AS "album!: String",
-                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM recording_credit c WHERE c.recording_id = rec.id) AS "artist: String",
-                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM release_credit c WHERE c.release_id = rel.id) AS "album_artist: String"
+                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = rec.credit_id) AS "artist: String",
+                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = rel.credit_id) AS "album_artist: String"
                FROM track t
                JOIN recording rec ON rec.id = t.recording_id
                JOIN recording_alias rca ON rca.recording_id = rec.id AND rca.is_primary = 1
@@ -532,7 +532,7 @@ impl Store {
         let rows = sqlx::query!(
             r#"SELECT rec.id AS "id!: i64",
                       (SELECT group_concat(a.text, char(31)) FROM recording_alias a WHERE a.recording_id = rec.id) AS "titles: String",
-                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM recording_credit c WHERE c.recording_id = rec.id) AS "artist: String",
+                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = rec.credit_id) AS "artist: String",
                       (SELECT group_concat(ra.text, char(31)) FROM track t JOIN release_alias ra ON ra.release_id = t.release_id AND ra.is_primary = 1
                         WHERE t.recording_id = rec.id) AS "releases: String"
                FROM recording rec

@@ -1,0 +1,47 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT rec.id AS \"id!: i64\",\n                      (SELECT group_concat(a.text, char(31)) FROM recording_alias a WHERE a.recording_id = rec.id) AS \"titles: String\",\n                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = rec.credit_id) AS \"artist: String\",\n                      (SELECT group_concat(ra.text, char(31)) FROM track t JOIN release_alias ra ON ra.release_id = t.release_id AND ra.is_primary = 1\n                        WHERE t.recording_id = rec.id) AS \"releases: String\"\n               FROM recording rec\n               WHERE rec.id IN (SELECT DISTINCT a.recording_id FROM recording_alias a WHERE a.text LIKE ?1 ESCAPE '\\' LIMIT ?2)",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "titles: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "artist: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "releases: String",
+        "ordinal": 3,
+        "type_info": "Null",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "da90bfb0e14aea418f962ae5f598b1aa0d5639fecb0d05f5cd8c1647f12530cf"
+}

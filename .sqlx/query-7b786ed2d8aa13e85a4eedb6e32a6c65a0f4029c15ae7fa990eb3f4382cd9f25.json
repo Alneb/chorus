@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT json_group_array(json_array(r.id, c.position, c.artist_id, c.credited_as)) AS \"j!: String\"\n                   FROM release r JOIN artist_credit_part c ON c.credit_id = r.credit_id",
+  "describe": {
+    "columns": [
+      {
+        "name": "j!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "7b786ed2d8aa13e85a4eedb6e32a6c65a0f4029c15ae7fa990eb3f4382cd9f25"
+}

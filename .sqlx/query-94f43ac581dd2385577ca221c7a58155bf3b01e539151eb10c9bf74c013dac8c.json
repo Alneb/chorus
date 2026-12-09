@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT a.id AS \"id!: i64\" FROM artist a\n               WHERE a.id > ?1 AND EXISTS (SELECT 1 FROM release_credit c JOIN release r ON r.id = c.release_id WHERE c.artist_id = a.id AND r.hidden = 0)\n               ORDER BY a.id LIMIT ?2",
+  "query": "SELECT a.id AS \"id!: i64\" FROM artist a\n               WHERE a.id > ?1 AND EXISTS (SELECT 1 FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = a.id AND r.hidden = 0)\n               ORDER BY a.id LIMIT ?2",
   "describe": {
     "columns": [
       {
@@ -22,5 +22,5 @@
       false
     ]
   },
-  "hash": "dfa93fa62c80bccb45b7fdb48d2a72faf61f86c6b687d6c4396a4738e0fdb3fd"
+  "hash": "94f43ac581dd2385577ca221c7a58155bf3b01e539151eb10c9bf74c013dac8c"
 }
