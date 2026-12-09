@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 13:02:27 CET
+Last regenerated: 2026-12-09 13:08:24 CET
 
 ## Summary
 
-- Commits: 224
+- Commits: 226
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 13:02:27 CET
 ## Graph
 
 ```
-* c26d584 2026-12-09 alneb  (HEAD -> main) refactor(store): local_file becomes library_root + file + copy (A2 slice 3a)
+* 0813820 2026-12-09 alneb  (HEAD -> main) feat(store): missing files hide their recordings instead of deleting them (A2 slice 3b)
+* ba741df 2026-12-09 alneb  docs: history
+* c26d584 2026-12-09 alneb  refactor(store): local_file becomes library_root + file + copy (A2 slice 3a)
 * 030402f 2026-12-09 alneb  docs: history
 * e143fc9 2026-12-09 alneb  feat(store): public uuids, name-keyed artist aliases, tag_key as evidence (A2 slice 2)
 * f2533db 2026-12-09 alneb  docs: history
@@ -242,6 +244,61 @@ Last regenerated: 2026-12-09 13:02:27 CET
 ```
 
 ## Commits with stats
+
+### 0813820 — feat(store): missing files hide their recordings instead of deleting them (A2 slice 3b)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ ...f0535b7a511be9f7185f137406e61158736c924a7.json} |   4 +-
+ ...db60636f609da8f016bc4f27b9333d563ad9ac70f.json} |   4 +-
+ ...2e90a34b2eb546550c60c4ee0a5d7a9e17e9e7cce.json} |   4 +-
+ ...7d1d3b713445759a960dd98886b8721a002786f69.json} |   4 +-
+ ...7074ca6d872cf9c6f4c9edf3bce05405eeeaa29fe.json} |   4 +-
+ ...dd53e324721f415b8e1b91c9d9625fa7fa9e6479b8.json |  26 +++
+ ...ea35a56f9951fe12d4a8e494519013440ee95d1ab1.json |  12 ++
+ ...fab869cdfbad9fc06f4bb1efc9e47443a455d6943.json} |   4 +-
+ ...820d66aa82ebfc22f2f120c645cf93d5edbf0da93.json} |   4 +-
+ ...484fd4f29aa1625c4c4203a5e628c1c4a91eb751c7.json |  26 +++
+ ...306168fb90d0cf28c41ad31a52504c814de744b3e1.json |  26 +++
+ ...0dadd9371d832dd77c51f594e6bb5173e9af3335dc.json |  12 ++
+ ...0da7a3fbc5f346af3a75c53c4d04efdbb9a2a2bb52.json |  26 +++
+ ...521694761ae6a0e6ffac9955c0c85f88a7ef3a8ac.json} |   4 +-
+ ...324b4d8adbcf0bce860ff21df4368af6d34a20ae4.json} |   4 +-
+ ...a3689a117b63c1897571c99bcae0712875a2e695e.json} |   4 +-
+ ...e9cc97e2e7322c38785d1c214dfc18416a21b9a2a.json} |   4 +-
+ ...6ee004b6350fab18bd2d58181f78bc7ff2aa78d306.json |  26 +++
+ ...8c0c314307ea1e1a9a8f1ba320bfbfd859a7c8ea4.json} |   4 +-
+ ...4650b8cd43392340d81b257b37edf45ac5fc8b9d3.json} |   4 +-
+ ...48d2a72faf61f86c6b687d6c4396a4738e0fdb3fd.json} |   4 +-
+ ...80abfe9238fbf2a045a158e1846241ba2310227326.json |  26 +++
+ ...b01e59b61305ee799865ea407c222dcff492f698e.json} |   4 +-
+ ...df944c12701f58f04fdf9b5c9aee1036a36d57efd.json} |   4 +-
+ ...08161226b38eba4b7f4ec0500566d8b5a97137163.json} |   4 +-
+ ...e63917178bbea3e196e6560fb43c06ee9df5804b1.json} |   6 +-
+ ...d95a9220ca3f79943ca1996f25fb72d53c83374b1.json} |   4 +-
+ ...7329c5a7e4c3f0aedab66232167a76fc499227fb02.json |  26 +++
+ ...2dc48470ee23a0e1c63014a271699fdc15da3e54eb.json |  26 +++
+ ...6af7965852503055eec8ab851aac51f79feca1e5e.json} |   4 +-
+ ...e3333e9b6e2c89cdc6168ed67a99f3aabd654508af.json |  12 --
+ crates/chorus-client-core/tests/sync.rs            |   8 +-
+ crates/chorus-services/src/scanner.rs              |   8 +-
+ crates/chorus-store/migrations/0001_schema.sql     |  14 +-
+ crates/chorus-store/src/browse.rs                  |  44 ++---
+ crates/chorus-store/src/library.rs                 | 184 +++++++++++++++++----
+ crates/chorus-store/src/scan.rs                    |  30 +++-
+ crates/chorus-store/src/search.rs                  |   7 +-
+ docs/design/STORE.md                               |   8 +-
+ docs/memory/sessions/session-005-2026-12-09.md     |   1 +
+ 40 files changed, 507 insertions(+), 123 deletions(-)
+
+### ba741df — docs: history
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 60 ++++++++++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 57 insertions(+), 3 deletions(-)
 
 ### c26d584 — refactor(store): local_file becomes library_root + file + copy (A2 slice 3a)
 
