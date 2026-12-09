@@ -164,12 +164,12 @@ All of it ends in `chorus_services::scrobble::Scrobbles`; one instance is shared
 | `GET /1/validate-token` | chorus-lb | header, or `?token=` | `{"code":200,"message":"Token valid.","valid":true,"user_name":…}`; a bad or scope-less key: 200 with `valid:false`; none: 400 |
 | `GET /1/user/{u}/listens?count&min_ts&max_ts` | chorus-lb | a key **of that user** (LB: public) | newest first, exclusive bounds, not both, `count` ≤ 1,000 (default 25); multi-scrobbler reads it to spot duplicates |
 | `GET /1/user/{u}/playing-now` | chorus-lb | a key of that user (LB: public) | `payload{count, user_id, playing_now:true, listens}` |
-| `POST /2.0/` (`GET` too) | chorus-lb | `auth.getMobileSession(username, password = device key)` → session key = that key | `track.scrobble` (≤ 50, `artist[i]`…; ignored codes 1/2/4 per item; duplicates count as accepted), `track.updateNowPlaying`; XML unless `format=json`; errors `{"error":code,"message"}` with 403/400/500 |
-| `GET /rest/scrobble?id&time&submission` | chorus-subsonic | the app's own Subsonic credentials, scope `scrobble` | `submission=true` (default): an External listen of our track, linked at once, stamped `time` (ms) or, without it, one track length before now; `submission=false`: now playing only |
-| `POST /api/plays` | chorus-api (OpenAPI tag `scrobbles`) | `Bearer <device key>`, scope `scrobble`; **a device, not a browser session** | raw `PlayEvent`s of one or many plays (≤ 10,000 events); answers per play: `heard_ms`, `ended`, `listens_total`, `new_listens`, `new_events` |
+| `POST /2.0/` (`GET` too) | chorus-lb | `auth.getMobileSession(username, password = device key)` → session key = that key | `track.scrobble` (≤ 50, `artist[i]`…; ignored codes 1/2/3/4 per item (3: before 2002, 4: over a day ahead); duplicates count as accepted), `track.updateNowPlaying`; XML unless `format=json`; errors `{"error":code,"message"}` with 403/400/500 |
+| `GET /rest/scrobble?id&time&submission` | chorus-subsonic | the app's own Subsonic credentials, scope `scrobble` | `submission=true` (default): an External listen of our track, linked at once, stamped `time` (ms; before 2002 or over a day ahead: error 0, nothing stored) or, without it, one track length before now; `submission=false`: now playing only |
+| `POST /api/plays` | chorus-api (OpenAPI tag `scrobbles`) | `Bearer <device key>`, scope `scrobble`; **a device, not a browser session** | raw `PlayEvent`s of one or many plays (≤ 10,000 events; an event `at` before 2002 or over a day ahead refuses the request, 400); answers per play: `heard_ms`, `ended`, `listens_total`, `new_listens`, `new_events` |
 | `GET /api/listens?before&limit` | chorus-api | scope `scrobble` (session or device) | the user's listens, newest first, with origin and linked recording |
 
-**Leniency** (clients differ, and a lost scrobble is worse than an odd one): LB numbers may be strings, the body is read whatever its `Content-Type`, an unparseable MBID or ISRC in `additional_info` is dropped instead of refusing the listen, `Token` and `Bearer` are both accepted. **Strictness:** LB's limits (1,000 listens, 10,240 bytes per listen, `listened_at ≥ 1033430400`) and anything more than a day in the future are refused with LB's messages.
+**Leniency** (clients differ, and a lost scrobble is worse than an odd one): LB numbers may be strings, the body is read whatever its `Content-Type`, an unparseable MBID or ISRC in `additional_info` is dropped instead of refusing the listen, `Token` and `Bearer` are both accepted. **Strictness:** LB's limits (1,000 listens, 10,240 bytes per listen, `listened_at ≥ 1033430400`) and anything more than a day in the future are refused with LB's messages. The same time rule (`chorus_domain::listen::check_listen_time`) guards every ingress: Last.fm 2.0, Subsonic `scrobble` and `/api/plays` too.
 **Not built:** Audioscrobbler 1.2 (no client of the owner's needs it; see Prior art), Last.fm's browser auth flow (`auth.getToken`/`getSession`) as ingress, LB's `listen-count`. Likes and deletes: see "Likes and deletes".
 
 ## Pointing the apps at chorus
@@ -297,10 +297,10 @@ Scrobbler keys may set likes through the LB and Last.fm APIs: that is what the l
 |---|---|
 | A client resends a batch (timeout, reconnect) | Play events: ignored by `(play, seq)`. Listens: `same_listen` returns the stored one; the client still gets `ok` |
 | The same play from two apps (Pano + Symfonium) | One listen: same key, artist+title or linked recording, within 30 s, or within one track length across different sources |
-| A client clock far off | Play events are ordered by `seq`, never by time; heard time is capped by the wall-clock gaps between events; listens more than a day ahead are refused; older than 2002 too (LB's rule) |
+| A client clock far off | Play events are ordered by `seq`, never by time; heard time is capped by the wall-clock gaps between events; listens (and play events) more than a day ahead are refused; older than 2002 too (LB's rule), at every ingress |
 | A seek to the end of a track | Not heard: heard time counts position *advance* between events only up to the seek's `from` |
 | A crashed player that never sends `ended` | The play counts up to its last event; nothing unreported is heard |
-| ListenBrainz/Last.fm down for days | Deliveries stay pending with backoff (30 s → 6 h); nothing is lost or failed |
+| ListenBrainz/Last.fm down for days | Deliveries stay pending with backoff (30 s → 6 h); nothing is lost or failed. Once a request fails as a whole in a pass (down, timeout, rate limit, auth), that user's other batches get the same answer unsent, so one pass makes one slow request per user, not one per 50 listens |
 | A revoked LB token / Last.fm session | The account becomes `needs_auth` (shown by `chorusd sink list`); deliveries are `held` with no further requests; a new token (`sink lb set`, `sink lastfm link`) or `sink enable` releases them |
 | A late "401" for a token already replaced | Ignored: the account is only marked for the generation that failed (Navidrome's compare-and-delete) |
 | `server.key` lost or replaced | Sealed credentials can't be opened: treated as revoked; set them again |
@@ -329,7 +329,7 @@ Scrobbler keys may set likes through the LB and Last.fm APIs: that is what the l
 | Two MusicBrainz duplicates of one song | Within 0.02: the first the library has wins; else the best is cached |
 | A client sent the wrong recording MBID | MusicBrainz's names for it score < 0.6 against the text: ignored, searched by text instead |
 | A wrong automatic link | Listed by "suspicious"; unlink (kept unlinked) or link by hand; every listen and like follows, clients sync, ListenBrainz feedback moves |
-| A person's link vs a later resolver pass | The resolver never replaces `manual` (`may_replace`), nor links a kept-unlinked key |
+| A person's link vs a later resolver pass | The resolver never replaces `manual` (`may_replace`), nor links a kept-unlinked key; the like sweep doesn't either (`link_like_found`) |
 
 ## Open questions for the owner
 
@@ -355,9 +355,49 @@ Conservative choices were made so work could continue; each is cheap to change.
 18. **Matching thresholds** (accept ≥ 0.85 with class ≥ medium, or low with the length within 3 s; length veto 30 s; "suspicious" below 0.9) were set on test cases, not the owner's history. Run `chorusd listens suspicious` and `unlinked` on the real data after the first import and tune?
 19. **Links are per user, the MusicBrainz cache is global** (MusicBrainz's answer about a text is the same for everyone). Fine for several users, or should a household keep separate caches?
 20. **A MusicBrainz match for a track not in the library** is cached (MBID known) but not used further. It could give ListenBrainz loves of such tracks their MBID (open question 12), or feed the M5 acquire queue ("you listen to this a lot and don't own it"). Want either?
+21. **A wrong Last.fm installation key marks everyone's account.** Last.fm errors 10 and 26 (invalid or suspended *API key*, the installation's, not the person's) are classified `Auth`, so every user's Last.fm account becomes `needs_auth` and each needs `chorusd sink enable` once the flag is fixed. Alternative: classify them as an installation fault (all Last.fm deliveries wait, no account touched). Worth it with one owner?
+22. **Provider answers are read whole.** LB, Last.fm and MusicBrainz bodies have no size cap (base URLs are admin flags, so only a misconfigured or hostile *configured* host could send gigabytes). Cap at e.g. 16 MiB, or trust the configured hosts?
+23. **MusicBrainz `Retry-After` is obeyed however long** (up to 3 times), holding the one-at-a-time gate and the sweep. Cap a wait at, say, 5 minutes and stop the pass instead?
+24. **Very large single items in history files** (one giant JSON object, a single-page Last.fm file) are parsed whole; lines are capped at 1 MiB, items are not. The files are the owner's own exports, so this was left. Cap items too?
+25. **Resolver cost per submission:** each new listen's text runs the library steps (indexed, with a `LIKE` prefilter) inside the submit; an authenticated LB `import` of 1,000 listens does it 1,000 times. Fine at one owner's scale (measured nothing slow), or defer linking of `import` batches to the background sweep?
+26. **`/api/plays` has no cap on events per play across requests** (10,000 per request; `MAX_LISTENS_PER_PLAY` caps the *listens* one play makes at 20). A key with `scrobble` can grow `play_event` without bound, as any authenticated writer can. Cap events per play (e.g. 1,000)?
+
+
+## Review (session 004, night)
+
+An independent security and correctness pass over all M2 code (ingress, store, outbox, sinks, imports, links, likes), 2026-12-09. Each finding was checked with a failing test first where one could be written, fixed minimally, and gated (`docs/scripts/gate.sh` PASS) before its commit. Design questions it raised are open questions 21–26 above.
+
+### Fixed
+
+| Severity | What | Verified by | Fix |
+|---|---|---|---|
+| Medium | The like relink sweep (`link_unlinked_likes`, after each scan and on "resolve now") ignored `listen_link_block`: a like whose text a person had unlinked with "keep unlinked" was linked back to the same wrong recording, and the queued ListenBrainz withdrawal was coalesced back into a love | `links_tests.rs` `a_like_unlinked_with_its_key_stays_unlinked_when_the_resolver_runs` failed ("kept unlinked") | `df51d64`: `WriteTx::link_like_found` checks the block in the same transaction |
+| Low–medium | No lower time bound on Last.fm 2.0 `track.scrobble`, Subsonic `scrobble` `time=` and `/api/plays` event `at` (LB ingress had both bounds): a clock reset or seconds-sent-as-ms stored 1970 listens that both services then refuse, and wrong totals | new assertions in `chorus-lb/tests/http.rs`, `chorus-subsonic/tests/http.rs`, `chorus-api/tests/plays.rs` all failed (accepted) | `5535ce6`: one rule, `check_listen_time` (enum `ImplausibleTime`), at every ingress; Last.fm answers ignored code 3 |
+| Low–medium | Arithmetic overflow, a panic in debug builds and a wrap in release: Last.fm `duration[i]` × 1000; `counts_as_listen`'s `heard × 2` (reachable through `/api/plays` with extreme times) | the Last.fm test panicked "attempt to multiply with overflow"; domain unit test | `5535ce6`: saturating |
+| Low | Outbox: after the first request of a pass failed as a whole (service down, timing out), every further batch of that user was still sent, each waiting out the client timeout: 1,000 due Last.fm listens = 20 timeouts in one pass, holding up the other sink and shutdown | `scrobble/tests.rs` outage test saw `[50, 50, 20]` requests | `f0673ea`: a whole-request refusal that isn't about the data settles the user's other batches unsent |
+| Low | ListenBrainz `X-RateLimit-Reset-In` × 1000 overflowed on a nonsense header | unit test panicked | `454d615`: saturating |
+| Low | MusicBrainz spacing was timed from the *send*, so a slow connect let two requests arrive under the 1 s interval apart (also the cause of the flaky `requests_are_spaced_by_the_interval`, 22 ms apart under load) | the flaky test, reproduced under gate load | `da94b14`: the gate is stamped when the answer arrives |
+
+### Checked, not bugs
+
+| Area | Why it holds |
+|---|---|
+| Cross-user access (IDOR) | Every listen, like, link, delete and feedback query is scoped by `auth.principal.user()`'s id in SQL; `/1/user/{u}/…` answers 404 for another user's name; link keys are per user |
+| Scopes | `scrobble` is required on every ingress (LB 401 / `valid:false`, Last.fm 4/9, Subsonic 50, API 403); capture keys (Atlas) can't scrobble |
+| Sealed credentials | XChaCha20-Poly1305, a key derived per purpose (HMAC of `server.key`), AAD binds purpose + user + sink (a sealed token can't be moved to another account); labels are length-prefixed; `Secret` redacts `Debug` |
+| Log hygiene | Trace spans log the path only (no query: Last.fm reads carry keys); provider errors never include URLs or bodies with credentials |
+| `X-Forwarded-For`, `return_to` | Rightmost-untrusted walk over the configured proxies; `return_to` accepts same-origin paths only |
+| CSRF | Session cookies are `SameSite=Lax`, there is no CORS, and every state-changing JSON/PUT/DELETE needs a preflight; the one simple request (`POST /api/listens/resolve`) is harmless |
+| SSRF | Every outbound base URL is an admin flag (CLI/env); redirects are never followed |
+| Hostile import files | Zip entries are streamed, never extracted (no path traversal); lines capped at 1 MiB; bad rows skipped and counted (large single items: open question 24) |
+| Outbox state machine | `sent` is final (`settle` refuses it); claims skip acked rows; the 5-minute lease covers crashes; `needs_auth` holds per credential generation; job versions keep an in-flight answer from settling a newer wish; deleting a listen cascades its pending deliveries |
+| Units and time zones | ms inside, seconds at the LB and Last.fm boundaries (`from_secs`/`to_secs` saturate); Spotify timestamps are RFC 3339 with offsets |
+| Migration 0005 | The `listen_link` rebuild copies every row and keeps its indexes and cascade |
+| Known gaps | An in-flight delete and the missing tombstone are already documented (open question 15) |
 
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M2: prior art and model)._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M2: ingress, outbox worker, app setup, failure modes, open questions)._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (sink accounts, forwarding schedule, imports, open questions 7–11)._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (likes and deletes: prior art, model, typed outbox jobs, ingress, failure modes, open questions 12–16)._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (MusicBrainz matching: prior art, scoring, step, cache; link management; likes linked after the fact; failure modes; open questions 17–20)._
+_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (night review: findings table, ingress time rule, open questions 21–26)._
