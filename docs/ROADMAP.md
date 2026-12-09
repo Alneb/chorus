@@ -133,6 +133,20 @@ The owner pointed out that Anna's Archive published a scrape of Spotify's catalo
   - **Repackaged on Kaggle:** the full metadata (`lordpatil/spotify-metadata-by-annas-archive`) and an enriched top-10k set. These may be easier to fetch than the torrents.
   - **No trained music-matching model or ISRC↔MusicBrainz mapping built on it was found**, so the scorer would still be ours to train.
   - **Legal context:** Spotify sued, and court orders in January 2026 took down several Anna's Archive domains.
+- **The Kaggle copy, measured on 2026-12-09** (Kaggle's public API, `lordpatil/spotify-metadata-by-annas-archive`):
+  - The uploader labels it "Apache 2.0", which says nothing about the rights to the underlying data.
+  - 190 GB in total, as separate Parquet files that can be downloaded one by one, so the whole set is never needed.
+  - **The music core is about 31 GB:** `tracks` 23.8, `albums` 4.6, `track_artists` 1.75, `artist_albums` 0.67, `artists` 0.65, `artist_genres` 0.01.
+  - Skip: audio features (14 GB), playlists (18.6 GB), the file list (52.9 GB), podcasts and audiobooks (70 GB).
+- **"On the fly" (owner's question, 2026-12-09):**
+  - Kaggle has no row-level query API: you download files, which needs the owner's Kaggle API token.
+  - For **training**, one file at a time is streamed through the extractor and deleted, so the full copy is never kept.
+  - For **runtime lookups** (ISRC → names, the album's UPC, popularity), remote Parquet can't answer "find this ISRC" without reading most of the file. That needs a local, indexed, trimmed copy (estimated 10–15 GB of SQLite) on homeserver, optional and off by default.
+  - The laptop has 51 GB free, so extraction goes one file at a time.
+- **The owner's position on non-commercial licences (2026-12-09):** chorus isn't commercial, and a model doesn't have to be AGPL.
+  - **Agreed for the owner's own use:** non-commercial models (MERT, the Jina reranker) and data may be used.
+  - **The condition that keeps chorus clean:** they are optional, fetched by the user, never bundled or required, and noted in CREDITS. A model file loaded as data at runtime isn't part of the AGPL program, so it doesn't need to be AGPL.
+  - The defaults stay permissive, so chorus works for anyone who deploys it.
 - Either way, **MusicBrainz stays the base:** open (CC0), with stable ids that the Picard-tagged files already carry. The dump is very large and the laptop's disk is already tight.
 
 _Written in [session-005](memory/sessions/session-005-2026-12-09.md) — 2026-12-09._
