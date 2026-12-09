@@ -241,6 +241,111 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/library/artists/{id}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** An artist's profile: every spelling of their name, relations to other artists, and albums. */
+        get: operations["get_artist_profile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/library/recordings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One recording: its credit, where it appears, and who did what. */
+        get: operations["get_recording"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/library/recordings/{id}/copies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A recording's copies, best first: the format selector. Each streamable copy carries its own
+         *     signed `stream_url` (`/stream/copies/{id}`).
+         */
+        get: operations["list_recording_copies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/library/release-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List albums (release groups) by title; with `after`, keyset paging by id for full copies. */
+        get: operations["list_release_groups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/library/release-groups/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One album: its editions, and the default edition with why the rule picked it. */
+        get: operations["get_release_group"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/library/releases/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One edition with its media and printed tracks. */
+        get: operations["get_release"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library/tracks": {
         parameters: {
             query?: never;
@@ -784,6 +889,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/stream/copies/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * `GET /stream/copies/{copy}?s&exp&sig[&format&max_kbps&offset]`: one chosen copy (the format
+         *     selector's `stream_url`), with the same wishes, Range support and signature rules as `/stream`.
+         */
+        get: operations["stream_copy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/stream/{id}": {
         parameters: {
             query?: never;
@@ -831,16 +956,60 @@ export interface components {
             album: components["schemas"]["AlbumDto"];
             tracks: components["schemas"]["TrackDto"][];
         };
+        /** @description One spelling of an artist's name. */
+        AliasDto: {
+            kind: components["schemas"]["AliasKind"];
+            primary: boolean;
+            source: components["schemas"]["AliasSource"];
+            text: string;
+        };
+        /** @enum {string} */
+        AliasKind: "name" | "legal" | "search_hint" | "credited_as" | "romanised";
+        /** @enum {string} */
+        AliasSource: "user" | "musicbrainz" | "file_tag" | "provider" | "scrobble" | "inferred";
+        /** @description Where a recording appears. */
+        AppearanceDto: {
+            /** Format: int32 */
+            disc: number;
+            edition: components["schemas"]["ReleaseUid"];
+            edition_title: string;
+            group: components["schemas"]["ReleaseGroupUid"];
+            number?: string | null;
+            /** Format: int32 */
+            position?: number | null;
+            /** @description The title as that edition prints it. */
+            title: string;
+            track: components["schemas"]["TrackUid"];
+        };
         ArtistDto: {
             /** Format: int32 */
             album_count: number;
             id: components["schemas"]["ArtistUid"];
             name: string;
         };
+        /** @enum {string} */
+        ArtistKind: "person" | "group" | "orchestra" | "choir" | "character" | "other";
         ArtistPage: {
             albums: components["schemas"]["AlbumDto"][];
             artist: components["schemas"]["ArtistDto"];
         };
+        /** @description `GET /api/library/artists/{id}/profile`. */
+        ArtistProfile: {
+            /** @description The primary first. */
+            aliases: components["schemas"]["AliasDto"][];
+            /** @description Tells two artists of one name apart. */
+            disambiguation?: string | null;
+            /** @description Albums whose editions credit the artist, oldest first. */
+            groups: components["schemas"]["ReleaseGroupDto"][];
+            id: components["schemas"]["ArtistUid"];
+            kind?: components["schemas"]["ArtistKind"] | null;
+            mbid?: string | null;
+            name: string;
+            relations: components["schemas"]["RelationDto"][];
+            sort_name?: string | null;
+        };
+        /** @enum {string} */
+        ArtistRelationKind: "member_of" | "subgroup_of" | "renamed_to" | "founder_of" | "supporting_musician_of" | "tribute_to" | "collaboration" | "is_person" | "spin_off";
         /**
          * Format: uuid
          * @description A Artist's public id (a uuid; a merged-away one answers 308 with the survivor).
@@ -926,6 +1095,90 @@ export interface components {
             /** @enum {string} */
             type: "command";
         };
+        /** @description One copy of a recording: a row of the format selector. */
+        CopyDto: {
+            /**
+             * Format: int64
+             * @description Unix ms.
+             */
+            added_at: number;
+            /** Format: int32 */
+            bit_depth?: number | null;
+            /** Format: int32 */
+            bitrate_kbps?: number | null;
+            /** Format: int32 */
+            channels?: number | null;
+            codec: components["schemas"]["Codec"];
+            /** Format: int64 */
+            duration_ms?: number | null;
+            found_on_edition?: components["schemas"]["ReleaseUid"] | null;
+            found_on_track?: components["schemas"]["TrackUid"] | null;
+            id: components["schemas"]["CopyUid"];
+            kind: components["schemas"]["CopyKind"];
+            lossless: boolean;
+            media: components["schemas"]["CopyMedia"];
+            /** @description The library file (relative to the library), for local and cached copies. */
+            path?: string | null;
+            /** @description The copy the plain `stream_url` of this recording's tracks plays today. */
+            plays_by_default: boolean;
+            provenance: components["schemas"]["Provenance"];
+            provider?: string | null;
+            /** Format: int32 */
+            sample_rate?: number | null;
+            /**
+             * Format: int64
+             * @description End of that range; `null` = to the end of the file.
+             */
+            segment_end_ms?: number | null;
+            /**
+             * Format: int64
+             * @description Start of the range of its file, when the copy is one (a CUE-sheet track).
+             */
+            segment_start_ms?: number | null;
+            status: components["schemas"]["CopyStatus"];
+            /**
+             * @description Signed `/stream/copies/{id}` (same wishes as `/stream`); `None` without `stream`, or
+             *     when this copy can't be streamed yet (segments, remote, missing).
+             */
+            stream_url?: string | null;
+        };
+        /** @enum {string} */
+        CopyKind: "local" | "cached" | "remote" | "cd";
+        /** @description `GET /api/library/recordings/{id}/copies`, best first (present, lossless, higher bitrate). */
+        CopyList: {
+            copies: components["schemas"]["CopyDto"][];
+            recording: components["schemas"]["RecordingUid"];
+        };
+        /** @enum {string} */
+        CopyMedia: "audio" | "video";
+        /** @enum {string} */
+        CopyStatus: "present" | "missing" | "retired";
+        /**
+         * Format: uuid
+         * @description A Copy's public id (a uuid; a merged-away one answers 308 with the survivor).
+         */
+        CopyUid: Brand<string, "CopyUid">;
+        /** @description One part of a display credit. */
+        CreditPartDto: {
+            artist: components["schemas"]["ArtistUid"];
+            /** @description The name as printed here. */
+            credited_as: string;
+            /** @description Text after this part (" feat. ", " & ", "" for the last). */
+            join: string;
+            /** @description The artist's main name (may differ from how this credit prints it). */
+            name: string;
+        };
+        /** @enum {string} */
+        CreditRole: "composer" | "lyricist" | "arranger" | "producer" | "engineer" | "mixer" | "remixer" | "conductor" | "performer" | "orchestra" | "choir" | "featured" | "dj_mixer" | "other";
+        /** @description Why the group shows its default edition. */
+        DefaultEditionDto: {
+            edition?: components["schemas"]["ReleaseUid"] | null;
+            reason: components["schemas"]["DefaultReason"];
+            /** @description What the rule picks today: the same as `edition`, except when `reason` is `stale`. */
+            rule_pick: components["schemas"]["ReleaseUid"];
+        };
+        /** @enum {string} */
+        DefaultReason: "pinned" | "only_edition" | "visible" | "owned_lossless" | "most_present_copies" | "most_tracks" | "first_added" | "stale";
         /** @description An imported playlist its owner deleted: importing skips its source until restored. */
         DeletedImportDto: {
             deleted_at: components["schemas"]["UnixMs"];
@@ -1000,6 +1253,57 @@ export interface components {
             expect: components["schemas"]["QueueVersion"];
             op: components["schemas"]["QueueOp"];
         };
+        /** @description One edition (release) of an album. */
+        EditionDto: {
+            barcode?: string | null;
+            country?: string | null;
+            /** @description Signed; `None` without the `stream` scope. */
+            cover_url?: string | null;
+            credit: components["schemas"]["CreditPartDto"][];
+            /** @description `YYYY`, `YYYY-MM` or `YYYY-MM-DD`: as precise as the source knows. */
+            date?: string | null;
+            /** @description What tells it apart in the picker ("Deluxe", "2011 remaster"). */
+            disambiguation?: string | null;
+            formats: components["schemas"]["MediumFormat"][];
+            group: components["schemas"]["ReleaseGroupUid"];
+            id: components["schemas"]["ReleaseUid"];
+            mbid?: string | null;
+            /** Format: int32 */
+            media: number;
+            packaging?: string | null;
+            rank: components["schemas"]["EditionRankDto"];
+            status?: components["schemas"]["ReleaseStatus"] | null;
+            /** @description As this edition prints it. */
+            title: string;
+        };
+        /** @description `GET /api/library/releases/{id}`. */
+        EditionPage: {
+            edition: components["schemas"]["EditionDto"];
+            media: components["schemas"]["MediumDto"][];
+        };
+        /** @description What the default-edition rule ranked an edition on. */
+        EditionRankDto: {
+            owned_lossless: boolean;
+            /** Format: int32 */
+            present_copies: number;
+            /** Format: int32 */
+            tracks: number;
+        };
+        /** @description A track as an edition prints it. */
+        EditionTrackDto: {
+            credit: components["schemas"]["CreditPartDto"][];
+            /** Format: int64 */
+            duration_ms?: number | null;
+            id: components["schemas"]["TrackUid"];
+            /** @description As printed: "3", "A1". */
+            number?: string | null;
+            /** Format: int32 */
+            position?: number | null;
+            recording: components["schemas"]["RecordingUid"];
+            /** @description Signed `/stream/{track}`; `None` without `stream` or when nothing plays it. */
+            stream_url?: string | null;
+            title: string;
+        };
         /** @enum {string} */
         EndReason: "completed" | "skipped" | "stopped" | "error";
         /**
@@ -1059,6 +1363,8 @@ export interface components {
         ErrorBody: {
             error: string;
         };
+        /** @enum {string} */
+        FactSource: "user" | "musicbrainz" | "file_tag" | "provider";
         /** @enum {string} */
         Feeling: "love" | "hate";
         FolderDto: {
@@ -1172,6 +1478,17 @@ export interface components {
             user: string;
             via: components["schemas"]["Via"];
         };
+        /** @description One medium (disc) of an edition. */
+        MediumDto: {
+            format?: components["schemas"]["MediumFormat"] | null;
+            /** Format: int32 */
+            position: number;
+            /** @description The disc's own title ("Live at Leeds"). */
+            title?: string | null;
+            tracks: components["schemas"]["EditionTrackDto"][];
+        };
+        /** @enum {string} */
+        MediumFormat: "cd" | "vinyl" | "digital" | "bluray" | "dvd" | "cassette" | "other";
         /** @description Someone a playlist is shared with. */
         MemberDto: {
             role: components["schemas"]["Role"];
@@ -1261,6 +1578,40 @@ export interface components {
                 album_count: number;
                 id: components["schemas"]["ArtistUid"];
                 name: string;
+            }[];
+            /** Format: int32 */
+            limit: number;
+            /**
+             * Format: int64
+             * @description Keyset paging only (`after` was given): the `after` of the next page; absent on the last
+             *     page. An opaque cursor, not an id. Items are then in storage order, and rows deleted
+             *     meanwhile can't make a page skip any.
+             */
+            next?: number | null;
+            /** Format: int32 */
+            offset: number;
+        };
+        Page_ReleaseGroupDto: {
+            items: {
+                /** @description Signed cover of the default edition; `None` without the `stream` scope. */
+                cover_url?: string | null;
+                credit: components["schemas"]["CreditPartDto"][];
+                default_edition?: components["schemas"]["ReleaseUid"] | null;
+                /**
+                 * Format: int32
+                 * @description How many editions the caller sees.
+                 */
+                editions: number;
+                /**
+                 * Format: int32
+                 * @description The earliest year of its editions.
+                 */
+                first_year?: number | null;
+                id: components["schemas"]["ReleaseGroupUid"];
+                primary_type?: components["schemas"]["PrimaryType"] | null;
+                secondary_types: components["schemas"]["SecondaryType"][];
+                /** @description The default edition's title. */
+                title: string;
             }[];
             /** Format: int32 */
             limit: number;
@@ -1475,6 +1826,10 @@ export interface components {
          * @description A position inside a track.
          */
         Position: number;
+        /** @enum {string} */
+        PrimaryType: "album" | "single" | "ep" | "broadcast" | "other";
+        /** @enum {string} */
+        Provenance: "rip" | "rip_verified" | "transcode" | "download" | "purchase" | "stream_cache" | "capture" | "unknown";
         /**
          * @description Server → client WebSocket messages (client → server is `ClientMsg`): sync's own, or Chorus
          *     Connect's. Untagged over two `type`-tagged enums, so every message is one flat object with a
@@ -1547,16 +1902,74 @@ export interface components {
          * @description The queue's edit counter.
          */
         QueueVersion: number;
+        /** @description `GET /api/library/recordings/{id}`. */
+        RecordingPage: {
+            /** @description Oldest edition first. */
+            appearances: components["schemas"]["AppearanceDto"][];
+            credit: components["schemas"]["CreditPartDto"][];
+            /** Format: int64 */
+            duration_ms?: number | null;
+            id: components["schemas"]["RecordingUid"];
+            isrc?: string | null;
+            mbid?: string | null;
+            roles: components["schemas"]["RoleDto"][];
+            title: string;
+            version?: components["schemas"]["RecordingVersion"] | null;
+        };
         /**
          * Format: uuid
          * @description A Recording's public id (a uuid; a merged-away one answers 308 with the survivor).
          */
         RecordingUid: Brand<string, "RecordingUid">;
+        /** @enum {string} */
+        RecordingVersion: "original" | "live" | "edit" | "remix" | "demo" | "re_recording" | "acoustic" | "instrumental" | "other";
+        /** @description A relation, read from the artist asked about. */
+        RelationDto: {
+            artist: components["schemas"]["ArtistUid"];
+            begin?: string | null;
+            end?: string | null;
+            kind: components["schemas"]["ArtistRelationKind"];
+            name: string;
+            /** @description `true`: "this artist `kind` `artist`"; `false`: "`artist` `kind` this artist". */
+            outgoing: boolean;
+            source: components["schemas"]["FactSource"];
+        };
+        /** @description An album: every edition together. */
+        ReleaseGroupDto: {
+            /** @description Signed cover of the default edition; `None` without the `stream` scope. */
+            cover_url?: string | null;
+            credit: components["schemas"]["CreditPartDto"][];
+            default_edition?: components["schemas"]["ReleaseUid"] | null;
+            /**
+             * Format: int32
+             * @description How many editions the caller sees.
+             */
+            editions: number;
+            /**
+             * Format: int32
+             * @description The earliest year of its editions.
+             */
+            first_year?: number | null;
+            id: components["schemas"]["ReleaseGroupUid"];
+            primary_type?: components["schemas"]["PrimaryType"] | null;
+            secondary_types: components["schemas"]["SecondaryType"][];
+            /** @description The default edition's title. */
+            title: string;
+        };
+        /** @description `GET /api/library/release-groups/{id}`. */
+        ReleaseGroupPage: {
+            default: components["schemas"]["DefaultEditionDto"];
+            /** @description Oldest first. */
+            editions: components["schemas"]["EditionDto"][];
+            group: components["schemas"]["ReleaseGroupDto"];
+        };
         /**
          * Format: uuid
          * @description A ReleaseGroup's public id (a uuid; a merged-away one answers 308 with the survivor).
          */
         ReleaseGroupUid: Brand<string, "ReleaseGroupUid">;
+        /** @enum {string} */
+        ReleaseStatus: "official" | "promotion" | "bootleg" | "pseudo";
         /**
          * Format: uuid
          * @description A Release's public id (a uuid; a merged-away one answers 308 with the survivor).
@@ -1620,6 +2033,14 @@ export interface components {
         };
         /** @enum {string} */
         Role: "viewer" | "editor";
+        /** @description Who did what (composer, producer…). */
+        RoleDto: {
+            artist: components["schemas"]["ArtistUid"];
+            credited_as?: string | null;
+            name: string;
+            role: components["schemas"]["CreditRole"];
+            source: components["schemas"]["FactSource"];
+        };
         /** @enum {string} */
         Scope: "library" | "stream" | "playlists" | "scrobble" | "capture" | "curate" | "admin";
         SearchResult: {
@@ -1627,6 +2048,8 @@ export interface components {
             artists: components["schemas"]["ArtistDto"][];
             tracks: components["schemas"]["TrackDto"][];
         };
+        /** @enum {string} */
+        SecondaryType: "compilation" | "soundtrack" | "spokenword" | "interview" | "audiobook" | "audio_drama" | "live" | "remix" | "dj_mix" | "mixtape" | "demo" | "field_recording";
         /** @description Invite a user, change their role, or (`role: null`) take them off. Owner only. */
         SetMember: {
             role?: components["schemas"]["Role"] | null;
@@ -1876,8 +2299,15 @@ export type SchemaAccess = components['schemas']['Access'];
 export type SchemaAddEntries = components['schemas']['AddEntries'];
 export type SchemaAlbumDto = components['schemas']['AlbumDto'];
 export type SchemaAlbumPage = components['schemas']['AlbumPage'];
+export type SchemaAliasDto = components['schemas']['AliasDto'];
+export type SchemaAliasKind = components['schemas']['AliasKind'];
+export type SchemaAliasSource = components['schemas']['AliasSource'];
+export type SchemaAppearanceDto = components['schemas']['AppearanceDto'];
 export type SchemaArtistDto = components['schemas']['ArtistDto'];
+export type SchemaArtistKind = components['schemas']['ArtistKind'];
 export type SchemaArtistPage = components['schemas']['ArtistPage'];
+export type SchemaArtistProfile = components['schemas']['ArtistProfile'];
+export type SchemaArtistRelationKind = components['schemas']['ArtistRelationKind'];
 export type SchemaArtistUid = components['schemas']['ArtistUid'];
 export type SchemaAuthMethods = components['schemas']['AuthMethods'];
 export type SchemaAuthMode = components['schemas']['AuthMode'];
@@ -1886,6 +2316,16 @@ export type SchemaClientMsg = components['schemas']['ClientMsg'];
 export type SchemaCodec = components['schemas']['Codec'];
 export type SchemaCommand = components['schemas']['Command'];
 export type SchemaConnectOut = components['schemas']['ConnectOut'];
+export type SchemaCopyDto = components['schemas']['CopyDto'];
+export type SchemaCopyKind = components['schemas']['CopyKind'];
+export type SchemaCopyList = components['schemas']['CopyList'];
+export type SchemaCopyMedia = components['schemas']['CopyMedia'];
+export type SchemaCopyStatus = components['schemas']['CopyStatus'];
+export type SchemaCopyUid = components['schemas']['CopyUid'];
+export type SchemaCreditPartDto = components['schemas']['CreditPartDto'];
+export type SchemaCreditRole = components['schemas']['CreditRole'];
+export type SchemaDefaultEditionDto = components['schemas']['DefaultEditionDto'];
+export type SchemaDefaultReason = components['schemas']['DefaultReason'];
 export type SchemaDeletedImportDto = components['schemas']['DeletedImportDto'];
 export type SchemaDeviceExchange = components['schemas']['DeviceExchange'];
 export type SchemaDeviceGrantError = components['schemas']['DeviceGrantError'];
@@ -1897,6 +2337,10 @@ export type SchemaDeviceStarted = components['schemas']['DeviceStarted'];
 export type SchemaDeviceTokenRefusal = components['schemas']['DeviceTokenRefusal'];
 export type SchemaDeviceTokenRequest = components['schemas']['DeviceTokenRequest'];
 export type SchemaEdit = components['schemas']['Edit'];
+export type SchemaEditionDto = components['schemas']['EditionDto'];
+export type SchemaEditionPage = components['schemas']['EditionPage'];
+export type SchemaEditionRankDto = components['schemas']['EditionRankDto'];
+export type SchemaEditionTrackDto = components['schemas']['EditionTrackDto'];
 export type SchemaEndReason = components['schemas']['EndReason'];
 export type SchemaEndpointId = components['schemas']['EndpointId'];
 export type SchemaEndpointView = components['schemas']['EndpointView'];
@@ -1906,6 +2350,7 @@ export type SchemaEntryDto = components['schemas']['EntryDto'];
 export type SchemaEntryHints = components['schemas']['EntryHints'];
 export type SchemaEntryId = components['schemas']['EntryId'];
 export type SchemaErrorBody = components['schemas']['ErrorBody'];
+export type SchemaFactSource = components['schemas']['FactSource'];
 export type SchemaFeeling = components['schemas']['Feeling'];
 export type SchemaFolderDto = components['schemas']['FolderDto'];
 export type SchemaFolderPatch = components['schemas']['FolderPatch'];
@@ -1923,6 +2368,8 @@ export type SchemaListenId = components['schemas']['ListenId'];
 export type SchemaLoginMethod = components['schemas']['LoginMethod'];
 export type SchemaMatchEntry = components['schemas']['MatchEntry'];
 export type SchemaMe = components['schemas']['Me'];
+export type SchemaMediumDto = components['schemas']['MediumDto'];
+export type SchemaMediumFormat = components['schemas']['MediumFormat'];
 export type SchemaMemberDto = components['schemas']['MemberDto'];
 export type SchemaMembers = components['schemas']['Members'];
 export type SchemaMoveEntry = components['schemas']['MoveEntry'];
@@ -1934,6 +2381,7 @@ export type SchemaOp = components['schemas']['Op'];
 export type SchemaOriginKind = components['schemas']['OriginKind'];
 export type SchemaPageAlbumDto = components['schemas']['Page_AlbumDto'];
 export type SchemaPageArtistDto = components['schemas']['Page_ArtistDto'];
+export type SchemaPageReleaseGroupDto = components['schemas']['Page_ReleaseGroupDto'];
 export type SchemaPageTrackDto = components['schemas']['Page_TrackDto'];
 export type SchemaPasswordLogin = components['schemas']['PasswordLogin'];
 export type SchemaPendingPairing = components['schemas']['PendingPairing'];
@@ -1952,6 +2400,8 @@ export type SchemaPlaylistList = components['schemas']['PlaylistList'];
 export type SchemaPlaylistPatch = components['schemas']['PlaylistPatch'];
 export type SchemaPlaylistUid = components['schemas']['PlaylistUid'];
 export type SchemaPosition = components['schemas']['Position'];
+export type SchemaPrimaryType = components['schemas']['PrimaryType'];
+export type SchemaProvenance = components['schemas']['Provenance'];
 export type SchemaPush = components['schemas']['Push'];
 export type SchemaQuality = components['schemas']['Quality'];
 export type SchemaQueueConflict = components['schemas']['QueueConflict'];
@@ -1959,8 +2409,14 @@ export type SchemaQueueDto = components['schemas']['QueueDto'];
 export type SchemaQueueOp = components['schemas']['QueueOp'];
 export type SchemaQueueRejected = components['schemas']['QueueRejected'];
 export type SchemaQueueVersion = components['schemas']['QueueVersion'];
+export type SchemaRecordingPage = components['schemas']['RecordingPage'];
 export type SchemaRecordingUid = components['schemas']['RecordingUid'];
+export type SchemaRecordingVersion = components['schemas']['RecordingVersion'];
+export type SchemaRelationDto = components['schemas']['RelationDto'];
+export type SchemaReleaseGroupDto = components['schemas']['ReleaseGroupDto'];
+export type SchemaReleaseGroupPage = components['schemas']['ReleaseGroupPage'];
 export type SchemaReleaseGroupUid = components['schemas']['ReleaseGroupUid'];
+export type SchemaReleaseStatus = components['schemas']['ReleaseStatus'];
 export type SchemaReleaseUid = components['schemas']['ReleaseUid'];
 export type SchemaRemote = components['schemas']['Remote'];
 export type SchemaRemoveEntries = components['schemas']['RemoveEntries'];
@@ -1971,8 +2427,10 @@ export type SchemaResolveOut = components['schemas']['ResolveOut'];
 export type SchemaRestoreImport = components['schemas']['RestoreImport'];
 export type SchemaRestored = components['schemas']['Restored'];
 export type SchemaRole = components['schemas']['Role'];
+export type SchemaRoleDto = components['schemas']['RoleDto'];
 export type SchemaScope = components['schemas']['Scope'];
 export type SchemaSearchResult = components['schemas']['SearchResult'];
+export type SchemaSecondaryType = components['schemas']['SecondaryType'];
 export type SchemaSetMember = components['schemas']['SetMember'];
 export type SchemaSink = components['schemas']['Sink'];
 export type SchemaSuspectDto = components['schemas']['SuspectDto'];
@@ -2575,6 +3033,250 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ArtistPage"];
+                };
+            };
+            /** @description merged: `Location` names the survivor */
+            308: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_artist_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["ArtistUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistProfile"];
+                };
+            };
+            /** @description merged: `Location` names the survivor */
+            308: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_recording: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["RecordingUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordingPage"];
+                };
+            };
+            /** @description merged: `Location` names the survivor */
+            308: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_recording_copies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["RecordingUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CopyList"];
+                };
+            };
+            /** @description merged: `Location` names the survivor */
+            308: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_release_groups: {
+        parameters: {
+            query?: {
+                offset?: number;
+                /**
+                 * @description Keyset paging: items with an id above this (`0` for the first page). Excludes `offset`
+                 *     and `order`.
+                 */
+                after?: number;
+                /** @description Default 50, capped at 500. */
+                limit?: number;
+                /** @description Albums only (default `newest`). An unknown value is a 400 from the extractor. */
+                order?: "newest" | "name" | "artist" | "random";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_ReleaseGroupDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_release_group: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["ReleaseGroupUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseGroupPage"];
+                };
+            };
+            /** @description merged: `Location` names the survivor */
+            308: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_release: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["ReleaseUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditionPage"];
                 };
             };
             /** @description merged: `Location` names the survivor */
@@ -4011,6 +4713,64 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    stream_copy: {
+        parameters: {
+            query: {
+                /** @description Signer (`d<device>` or `u<user>`). */
+                s: string;
+                /** @description Expiry, Unix ms. */
+                exp: number;
+                sig: string;
+                /** @description Transcode to this format (`opus` default when transcoding, `mp3` on request). */
+                format?: string;
+                max_kbps?: number;
+                /** @description Start this many seconds in (transcodes only). */
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                id: components["schemas"]["CopyUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the copy's audio (original or transcoded); `Range` supported */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "audio/*": unknown;
+                };
+            };
+            /** @description a byte range */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description bad, expired or revoked signature */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no such copy, or one that can't be streamed (missing, a segment, remote) */
             404: {
                 headers: {
                     [name: string]: unknown;

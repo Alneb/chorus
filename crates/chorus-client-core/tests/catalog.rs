@@ -15,7 +15,9 @@ async fn every_catalog_call_round_trips() {
 
     let page = api.release_group(groups.items[0].id).await.unwrap();
     assert_eq!(page.group.title, "Untrue");
-    let edition = api.release(page.default.edition.unwrap()).await.unwrap();
+    // No settle ran (one file per scan), so the stored default is unset: the rule's pick is given.
+    assert_eq!(page.default.edition, None);
+    let edition = api.release(page.default.rule_pick).await.unwrap();
     let tracks = &edition.media[0].tracks;
     assert_eq!(tracks.iter().map(|t| (t.id, t.recording)).collect::<Vec<_>>(), server.tracks);
 

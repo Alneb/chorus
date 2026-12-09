@@ -139,15 +139,12 @@ pub async fn release_groups(
     if p.order.is_some() {
         return Err(ApiError::BadRequest("release groups are listed by title; `order` doesn't apply"));
     }
-    let (rows, next) = match p.keyset()? {
-        Some(after) => {
-            let k = state.store.release_groups_after(after, p.limit(), HIDDEN).await.map_err(|e| store_err(&e))?;
-            (k.items, k.next)
-        }
-        None => {
-            let rows = state.store.release_groups_page(p.limit(), p.offset, HIDDEN).await.map_err(|e| store_err(&e))?;
-            (rows, None)
-        }
+    let (rows, next) = if let Some(after) = p.keyset()? {
+        let k = state.store.release_groups_after(after, p.limit(), HIDDEN).await.map_err(|e| store_err(&e))?;
+        (k.items, k.next)
+    } else {
+        let rows = state.store.release_groups_page(p.limit(), p.offset, HIDDEN).await.map_err(|e| store_err(&e))?;
+        (rows, None)
     };
     let urls = Urls::for_principal(&auth.principal);
     Ok(Json(p.page(rows.iter().map(|g| group_dto(&state, &urls, g)).collect(), next)))
