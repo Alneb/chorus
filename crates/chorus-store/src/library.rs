@@ -532,7 +532,7 @@ impl WriteTx {
         let artist = credit_display(&t.album_artists);
         let mine = key_part(album_core(&t.album, &artist));
         let rows = sqlx::query!(
-            r#"SELECT DISTINCT r.id AS "id!: i64", ra.text, ra.is_primary AS "primary!: bool"
+            r#"SELECT DISTINCT r.id AS "id!: i64", ra.text, ra.is_primary AS "primary!: bool", ra.source
                FROM file f JOIN copy c ON c.file_id = f.id JOIN track tr ON tr.id = c.track_id
                JOIN release r ON r.id = tr.release_id JOIN release_alias ra ON ra.release_id = r.id
                WHERE f.path > ?1 AND f.path < ?2 AND instr(substr(f.path, length(?1) + 1), '/') = 0
@@ -546,16 +546,18 @@ impl WriteTx {
         let Some(id) = rows.iter().find(|r| key_part(album_core(&r.text, &artist)) == mine).map(|r| r.id) else {
             return Ok(None);
         };
-        let clean = album_core(&t.album, &artist) == t.album.trim();
-        let primary_is_clean =
-            rows.iter().any(|r| r.id == id && r.primary && album_core(&r.text, &artist) == r.text.trim());
         let src = AliasSource::FileTag.as_str();
-        if clean && !primary_is_clean {
+        let clean = album_core(&t.album, &artist) == t.album.trim();
+        // A title someone chose (user, MusicBrainz) is never replaced by a tag's.
+        let primary_is_kept = rows.iter().any(|r| {
+            r.id == id && r.primary && (r.source != src || album_core(&r.text, &artist) == r.text.trim())
+        });
+        let primary = clean && !primary_is_kept;
+        if primary {
             sqlx::query!("UPDATE release_alias SET is_primary = 0 WHERE release_id = ? AND is_primary = 1", id)
                 .execute(self.conn())
                 .await?;
         }
-        let primary = clean && !primary_is_clean;
         sqlx::query!(
             "INSERT INTO release_alias (release_id, text, source, is_primary) VALUES (?, ?, ?, ?)
              ON CONFLICT (release_id, text) DO UPDATE SET is_primary = max(is_primary, excluded.is_primary)",
