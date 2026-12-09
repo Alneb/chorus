@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 04:27:59 CET
+Last regenerated: 2026-12-09 04:48:46 CET
 
 ## Summary
 
-- Commits: 155
+- Commits: 158
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,10 @@ Last regenerated: 2026-12-09 04:27:59 CET
 ## Graph
 
 ```
-* 4e57fd9 2026-12-09 alneb  (HEAD -> main) docs(m3): prior art (research/07), CLIENT-CORE.md and TUI.md designs with open questions
+* 9085082 2026-12-09 alneb  (HEAD -> main) feat(client-core): API client, SQLite mirror + sync engine, player actor with fake backend, play-event outbox
+* cf77d09 2026-12-09 alneb  fix(store,api): log Release changes when a surviving release's track list changes; TrackDto.recording
+* 3765c84 2026-12-09 alneb  docs: update HISTORY.md
+* 4e57fd9 2026-12-09 alneb  docs(m3): prior art (research/07), CLIENT-CORE.md and TUI.md designs with open questions
 * c09df18 2026-12-09 alneb  docs: update HISTORY.md
 * 98484bf 2026-12-09 alneb  docs: session 004 (M2 perf done, M3 agent)
 * 640d1f9 2026-12-09 alneb  docs: update HISTORY.md
@@ -173,6 +176,58 @@ Last regenerated: 2026-12-09 04:27:59 CET
 ```
 
 ## Commits with stats
+
+### 9085082 — feat(client-core): API client, SQLite mirror + sync engine, player actor with fake backend, play-event outbox
+
+- Author: alneb
+- Date: 2026-12-09
+
+ Cargo.lock                                         |  10 +
+ crates/chorus-client-core/Cargo.toml               |  18 +-
+ .../chorus-client-core/migrations/0001_mirror.sql  |  90 +++
+ crates/chorus-client-core/src/api.rs               | 372 ++++++++++++
+ crates/chorus-client-core/src/audio/fake.rs        | 215 +++++++
+ crates/chorus-client-core/src/audio/mod.rs         |  85 +++
+ crates/chorus-client-core/src/clock.rs             |  72 +++
+ crates/chorus-client-core/src/lib.rs               |  27 +-
+ crates/chorus-client-core/src/mirror.rs            | 527 ++++++++++++++++
+ crates/chorus-client-core/src/outbox.rs            | 244 ++++++++
+ crates/chorus-client-core/src/player.rs            | 668 +++++++++++++++++++++
+ crates/chorus-client-core/src/player/tests.rs      | 288 +++++++++
+ crates/chorus-client-core/src/sync.rs              | 393 ++++++++++++
+ crates/chorus-client-core/tests/plays.rs           | 157 +++++
+ crates/chorus-client-core/tests/support/mod.rs     |  91 +++
+ crates/chorus-client-core/tests/sync.rs            | 132 ++++
+ docs/CREDITS.md                                    |   5 +
+ docs/PLAN.md                                       |   3 +-
+ docs/memory/project_chorus.md                      |   3 +
+ docs/memory/sessions/session-004-2026-12-08.md     |   8 +
+ 20 files changed, 3397 insertions(+), 11 deletions(-)
+
+### cf77d09 — fix(store,api): log Release changes when a surviving release's track list changes; TrackDto.recording
+
+- Author: alneb
+- Date: 2026-12-09
+
+ ...9919d77c8db39e1ff52d99a8237905474923979e8d.json | 12 ---
+ ...99a6db2b9a1fd6c554cdcc808dccb589f46e93bc5a.json | 26 +++++++
+ ...31145795df150afda41ab02cdefed9c8069ea79c1.json} | 42 ++++++----
+ crates/chorus-api/src/library.rs                   |  6 +-
+ crates/chorus-store/src/browse.rs                  |  7 +-
+ crates/chorus-store/src/library.rs                 | 91 +++++++++++++++++++---
+ docs/api/openapi.json                              |  5 ++
+ docs/design/API.md                                 |  3 +-
+ docs/design/SYNC.md                                |  7 ++
+ web/src/lib/api/schema.ts                          |  5 ++
+ 10 files changed, 163 insertions(+), 41 deletions(-)
+
+### 3765c84 — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 27 ++++++++++++++++++++++++---
+ 1 file changed, 24 insertions(+), 3 deletions(-)
 
 ### 4e57fd9 — docs(m3): prior art (research/07), CLIENT-CORE.md and TUI.md designs with open questions
 
