@@ -242,8 +242,8 @@ impl Store {
     }
 
     async fn holder<T: crate::HasUid>(&self, conn: &mut sqlx::SqliteConnection, uuid: &str) -> Result<Option<i64>> {
-        let Ok(uid) = Uid::<T>::parse(uuid) else { return Ok(None) };
-        Ok(crate::uid::resolve_in(conn, uid).await?.id().map(Id::raw))
+        let Ok(public) = Uid::<T>::parse(uuid) else { return Ok(None) };
+        Ok(crate::uid::resolve_in(conn, public).await?.id().map(Id::raw))
     }
 
     async fn recording_side(&self, id: i64) -> Result<Option<SideFacts>> {
@@ -581,12 +581,12 @@ mod tests {
         let by_users = EventFilter { actor: Some(ActorKind::User), ..all() };
         assert_eq!(store.events(&by_users).await.unwrap().len(), 0, "the merge was the scan's, the split auto's");
         let groups = EventFilter { entity: Some(LibraryEntity::ReleaseGroup), ..all() };
-        assert!(store.events(&groups).await.unwrap().is_empty());
+        assert_eq!(store.events(&groups).await.unwrap(), []);
         let older = EventFilter { before: Some(Id::from_raw(split)), ..all() };
         assert_eq!(store.events(&older).await.unwrap().len(), 1, "keyset paging");
         assert_eq!(store.event(Id::from_raw(merged)).await.unwrap().map(|e| e.id.raw()), Some(merged));
         let unknown = Uid::<Recording>::new_v7().to_string();
-        assert!(store.entity_events(LibraryEntity::Recording, &unknown, &all()).await.unwrap().is_empty());
+        assert_eq!(store.entity_events(LibraryEntity::Recording, &unknown, &all()).await.unwrap(), []);
     }
 
     #[tokio::test]
@@ -632,7 +632,7 @@ mod tests {
     async fn job_counts_start_empty() {
         let (store, _dir) = store().await;
         assert_eq!(store.mb_lookup_counts(UnixMs(0)).await.unwrap(), MbLookupCounts::default());
-        assert!(store.outbox_counts_by_account().await.unwrap().is_empty());
+        assert_eq!(store.outbox_counts_by_account().await.unwrap(), []);
         assert!(store.last_scan().await.unwrap().is_none());
         recordings(&store, 1).await;
         assert!(store.last_scan().await.unwrap().is_some(), "add_file runs a scan");

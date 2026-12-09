@@ -10,9 +10,10 @@ use axum::Router;
 use axum::http::StatusCode;
 use chorus_api::mode::Deployment;
 use chorus_api::router;
-use chorus_auth::register_device;
+use chorus_auth::{new_api_key, register_device};
 use chorus_domain::audio::Codec;
 use chorus_domain::device::DeviceKind;
+use chorus_domain::scope::{Scope, presets};
 use chorus_domain::time::DurationMs;
 use chorus_store::testutil::{add_file, artist, file, store};
 use chorus_store::{NewLocalFile, Store};
@@ -38,6 +39,18 @@ fn doubtful(dir: &str, album: &str, title: &str, ms: u64) -> NewLocalFile {
     f
 }
 
+/// The admin's app with `admin` added to its scopes (app devices don't carry it by default;
+/// admin routes are otherwise reached with a browser session).
+async fn admin_device(store: &Store, admin: chorus_domain::id::UserId) -> String {
+    let scopes: Vec<Scope> = presets::FIRST_PARTY.iter().copied().chain([Scope::Admin]).collect();
+    let (key, hash) = new_api_key().unwrap();
+    let mut tx = store.write().await.unwrap();
+    let device = tx.create_device(admin, "laptop", DeviceKind::ChorusApp, &scopes, false).await.unwrap();
+    tx.add_api_key(device, &hash).await.unwrap();
+    tx.commit().await.unwrap();
+    key.expose().clone()
+}
+
 impl World {
     async fn new() -> Self {
         let (store, dir) = store().await;
@@ -46,8 +59,7 @@ impl World {
         let friend = tx.create_user("friend", false).await.unwrap();
         tx.commit().await.unwrap();
         let key = async |user, name, kind| register_device(&store, user, name, kind).await.unwrap().api_key.expose().to_owned();
-        let (admin_key, friend_key) =
-            (key(admin, "phone", DeviceKind::ChorusApp).await, key(friend, "phone", DeviceKind::ChorusApp).await);
+        let (admin_key, friend_key) = (admin_device(&store, admin).await, key(friend, "phone", DeviceKind::ChorusApp).await);
         let scrobbler = key(admin, "pano", DeviceKind::Scrobbler).await;
         let app = router(Arc::new(common::state(store.clone(), dir.path(), Deployment::local(), false)));
         Self { app, store, admin: admin_key, friend: friend_key, scrobbler, dir }
@@ -273,12 +285,12 @@ async fn scans_run_in_the_background_and_report() {
     assert_eq!((&last["state"], &last["seen"]), (&json!("finished"), &json!(0)), "{status_now}");
     assert_eq!(last["identify"]["reviews_opened"], json!(0), "{status_now}");
 
-    let (status, stats) = w.call("GET", "/api/library/stats", &w.scrobbler, None).await;
-    assert_eq!(status, StatusCode::FORBIDDEN, "stats need `library`: {stats}");
+    let (status, totals) = w.call("GET", "/api/library/stats", &w.scrobbler, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "stats need `library`: {totals}");
     add_file(&w.store, &file("Sync/x.opus", "Archangel", 1, Codec::Opus)).await;
-    let (status, stats) = w.call("GET", "/api/library/stats", &w.friend, None).await;
-    assert_eq!(status, StatusCode::OK, "{stats}");
-    assert_eq!((&stats["recordings"], &stats["by_codec"]), (&json!(1), &json!([{"codec": "opus", "files": 1}])));
+    let (status, totals) = w.call("GET", "/api/library/stats", &w.friend, None).await;
+    assert_eq!(status, StatusCode::OK, "{totals}");
+    assert_eq!((&totals["recordings"], &totals["by_codec"]), (&json!(1), &json!([{"codec": "opus", "files": 1}])));
 
     let (status, jobs) = w.call("GET", "/api/admin/jobs", &w.admin, None).await;
     assert_eq!(status, StatusCode::OK, "{jobs}");
