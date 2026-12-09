@@ -49,6 +49,7 @@ pub mod path;
 pub mod pipeline;
 pub mod provider;
 pub mod queue;
+pub mod release;
 pub mod retry;
 pub mod scope;
 pub mod secret;

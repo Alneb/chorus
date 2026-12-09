@@ -29,7 +29,7 @@ use chorus_domain::audio::Codec;
 use chorus_domain::device::DeviceKind;
 use chorus_domain::path::LibPath;
 use chorus_domain::time::{DurationMs, UnixMs};
-use chorus_store::{NewLocalFile, ScanCounts, Store, StoreOptions, TagArtist, TagFacts};
+use chorus_store::{EditionFacts, NewLocalFile, ScanCounts, Store, StoreOptions, TagArtist, TagFacts};
 use clap::Parser;
 use futures_util::StreamExt;
 use serde::Serialize;
@@ -239,7 +239,7 @@ async fn add_real_files(store: &Store, lib: &Path) -> Result<()> {
                 album_artists: artist,
                 disc: None,
                 track: Some(n),
-                year: Some(2026),
+                edition: EditionFacts::dated(2026),
                 recording_mbid: None,
                 release_mbid: None,
                 isrc: None,

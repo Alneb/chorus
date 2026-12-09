@@ -209,7 +209,7 @@ mod tests {
     use chorus_domain::audio::Codec;
     use chorus_domain::path::LibPath;
     use chorus_domain::time::{DurationMs, UnixMs};
-    use chorus_store::{NewLocalFile, StoreOptions, TagArtist, TagFacts};
+    use chorus_store::{EditionFacts, NewLocalFile, StoreOptions, TagArtist, TagFacts};
 
     use super::*;
 
@@ -233,7 +233,7 @@ mod tests {
                 album_artists: a,
                 disc: None,
                 track: Some(1),
-                year: None,
+                edition: EditionFacts::default(),
                 recording_mbid: None,
                 release_mbid: None,
                 isrc: None,

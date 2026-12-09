@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT t.recording_id AS \"recording!: i64\", t.number, rec.duration_ms, rec.mbid AS recording_mbid,\n                      rel.mbid AS release_mbid, rec.isrc,\n                      rca.text AS \"title!: String\", ra.text AS \"album!: String\",\n                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = rec.credit_id) AS \"artist: String\",\n                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = rel.credit_id) AS \"album_artist: String\"\n               FROM track t\n               JOIN recording rec ON rec.id = t.recording_id\n               JOIN recording_alias rca ON rca.recording_id = rec.id AND rca.is_primary = 1\n               JOIN release rel ON rel.id = t.release_id\n               JOIN release_alias ra ON ra.release_id = rel.id AND ra.is_primary = 1\n               WHERE t.id = ?",
+  "query": "SELECT t.recording_id AS \"recording!: i64\", t.position AS number, rec.duration_ms, rec.mbid AS recording_mbid,\n                      rel.mbid AS release_mbid, rec.isrc,\n                      t.title AS \"title!: String\", ra.text AS \"album!: String\",\n                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = t.credit_id) AS \"artist: String\",\n                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = rel.credit_id) AS \"album_artist: String\"\n               FROM track t\n               JOIN recording rec ON rec.id = t.recording_id\n               JOIN release rel ON rel.id = t.release_id\n               JOIN release_alias ra ON ra.release_id = rel.id AND ra.is_primary = 1\n               WHERE t.id = ?",
   "describe": {
     "columns": [
       {
@@ -21,7 +21,7 @@
         "origin": {
           "Table": {
             "table": "track",
-            "name": "number"
+            "name": "position"
           }
         }
       },
@@ -75,8 +75,8 @@
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "recording_alias",
-            "name": "text"
+            "table": "track",
+            "name": "title"
           }
         }
       },
@@ -120,5 +120,5 @@
       true
     ]
   },
-  "hash": "d731ae3d4bf7b86cb4ec7acbeb0fc57c982569456f8ec3166414ee34308e05e5"
+  "hash": "e438343c025242f58a52ad9fcf771cbca6973feaa414778dff6a12efa93806d7"
 }

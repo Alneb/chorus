@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE release SET status = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "095feb1fd8ec4ccbe83baaeaefd418931ce0688020d9fae4f4d9c72ea5d95a9c"
+}

@@ -137,6 +137,8 @@ The schema decides 1 and 2. Everything below is weighed in that order.
   - else edition-stripped title + album artist + overlapping recordings;
   - **decided per folder by majority vote, never per file** (Picard's quorum), so one stray `DATE` can't split an album.
 
+- **As built (A2 slice 5):** `track.release_id` stays next to `medium_id` (a composite foreign key keeps them consistent), so per-release queries don't change. The group's first date is computed on read instead of stored, and the group has a `default_pinned` flag. Details in STORE.md.
+
 ### 5.6 External ids
 - `external_id(namespace, value, source, artist_id | release_group_id | release_id | recording_id | work_id | label_id | series_id)` (CHECK: exactly one target).
 - `namespace`: `mb`, `isrc`, `acoustid`, `discogs_master`, `discogs_release`, `spotify`, `deezer`, `youtube`, `youtube_video`, `ytmusic`, `bandcamp`, `soundcloud`, `wikidata`, `lastfm`, `upc`.

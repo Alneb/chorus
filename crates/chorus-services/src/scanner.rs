@@ -24,9 +24,10 @@ use chorus_domain::audio::Codec;
 use chorus_domain::id::{Isrc, Mbid};
 use chorus_domain::key::NameKey;
 use chorus_domain::path::{LibPath, LibRoot};
+use chorus_domain::release::{self, PartialDate};
 use chorus_domain::split;
 use chorus_domain::time::{DurationMs, UnixMs};
-use chorus_store::{FileFingerprint, NewLocalFile, ScanCounts, Store, StoreError, TagArtist, TagFacts};
+use chorus_store::{EditionFacts, FileFingerprint, NewLocalFile, ScanCounts, Store, StoreError, TagArtist, TagFacts};
 use lofty::config::{ParseOptions, ParsingMode};
 use lofty::file::{AudioFile, FileType, TaggedFile, TaggedFileExt};
 use lofty::probe::Probe;
@@ -342,10 +343,25 @@ fn leading_number(s: &str) -> Option<u32> {
     digits.parse().ok()
 }
 
-/// The year from "2007", "2007-10-29" or "2007-10-29T00:00:00".
-fn year_of(s: &str) -> Option<i32> {
-    let y: String = s.trim().chars().take(4).collect();
-    if y.len() == 4 && y.chars().all(|c| c.is_ascii_digit()) { y.parse().ok() } else { None }
+/// What the tags say about the release and medium. The date is the release date, falling back
+/// to the year and recording date fields (most taggers write only one of them).
+fn edition_of(tag: Option<&Tag>) -> EditionFacts {
+    let date = [ItemKey::ReleaseDate, ItemKey::Year, ItemKey::RecordingDate]
+        .into_iter()
+        .find_map(|k| text(tag, k).as_deref().and_then(PartialDate::parse));
+    let (primary_type, secondary_types) = release::parse_release_types(&texts(tag, ItemKey::MusicBrainzReleaseType));
+    EditionFacts {
+        date,
+        group_mbid: text(tag, ItemKey::MusicBrainzReleaseGroupId).and_then(|s| Mbid::parse(&s).ok()),
+        primary_type,
+        secondary_types,
+        country: text(tag, ItemKey::ReleaseCountry)
+            .map(|c| c.to_uppercase())
+            .filter(|c| c.len() == 2 && c.bytes().all(|b| b.is_ascii_uppercase())),
+        barcode: text(tag, ItemKey::Barcode),
+        media: text(tag, ItemKey::OriginalMediaType).as_deref().and_then(release::parse_medium_format),
+        disc_title: text(tag, ItemKey::SetSubtitle),
+    }
 }
 
 /// Every non-blank value of a field: Vorbis and APE repeat a field, ID3v2.4 separates values
@@ -421,11 +437,7 @@ pub(crate) fn facts_from_tag(tag: Option<&Tag>, rel: &LibPath) -> TagFacts {
         album_artists,
         disc: text(tag, ItemKey::DiscNumber).as_deref().and_then(leading_number),
         track: text(tag, ItemKey::TrackNumber).as_deref().and_then(leading_number),
-        year: text(tag, ItemKey::Year)
-            .or_else(|| text(tag, ItemKey::RecordingDate))
-            .or_else(|| text(tag, ItemKey::ReleaseDate))
-            .as_deref()
-            .and_then(year_of),
+        edition: edition_of(tag),
         recording_mbid: text(tag, ItemKey::MusicBrainzRecordingId).and_then(|s| Mbid::parse(&s).ok()),
         release_mbid: text(tag, ItemKey::MusicBrainzReleaseId).and_then(|s| Mbid::parse(&s).ok()),
         isrc: text(tag, ItemKey::Isrc).and_then(|s| Isrc::parse(&s).ok()),
@@ -510,6 +522,57 @@ mod tests {
         assert_eq!(f.artists[0].name, UNKNOWN_ARTIST);
     }
 
+    /// The edition facts survive every container: the files of `CHORUS_TAGTEST_DIR` (see
+    /// rawtags' `every_format_keeps_unknown_keys`) carry `RELEASETYPE=album; soundtrack`,
+    /// `MEDIA=Digital Media`, `BARCODE` and a disc number.
+    #[test]
+    #[ignore = "needs converted test files"]
+    fn edition_facts_in_every_format() {
+        let dir = std::env::var("CHORUS_TAGTEST_DIR").expect("CHORUS_TAGTEST_DIR");
+        for e in std::fs::read_dir(&dir).unwrap().filter_map(Result::ok) {
+            let p = e.path();
+            let Ok(tagged) = lofty::read_from_path(&p) else { continue };
+            let tag = tagged.primary_tag().or_else(|| tagged.first_tag());
+            let f = facts_from_tag(tag, &LibPath::existing("Sync/x").unwrap());
+            let ed = &f.edition;
+            println!(
+                "{}: {:?} {:?} {:?} {:?} {:?} disc {:?}",
+                p.display(),
+                ed.date,
+                ed.primary_type,
+                ed.secondary_types,
+                ed.media,
+                ed.barcode,
+                f.disc
+            );
+        }
+    }
+
+    /// Slice 5: the release's facts as taggers write them (Picard's field names).
+    #[test]
+    fn edition_facts_from_tags() {
+        let mut tag = Tag::new(TagType::VorbisComments);
+        tag.insert_text(ItemKey::TrackTitle, "Tubular Bells – Part One".into());
+        tag.insert_text(ItemKey::ReleaseDate, "1973-05-25".into());
+        tag.insert_text(ItemKey::Year, "2009".into());
+        tag.insert_text(ItemKey::MusicBrainzReleaseType, "album; live".into());
+        tag.insert_text(ItemKey::ReleaseCountry, "gb".into());
+        tag.insert_text(ItemKey::Barcode, "5012345678900".into());
+        tag.insert_text(ItemKey::OriginalMediaType, "12\" Vinyl".into());
+        tag.insert_text(ItemKey::SetSubtitle, "Side one".into());
+        tag.insert_text(ItemKey::MusicBrainzReleaseGroupId, "6f0d7d8f-1111-4222-8333-944455566677".into());
+        let f = facts_from_tag(Some(&tag), &LibPath::existing("ORIGINALS/x.flac").unwrap());
+        let e = f.edition;
+        assert_eq!(e.date.map(|d| d.to_string()).as_deref(), Some("1973-05-25"), "the release date wins over YEAR");
+        assert_eq!(
+            (e.primary_type, e.secondary_types),
+            (Some(release::PrimaryType::Album), vec![release::SecondaryType::Live])
+        );
+        assert_eq!((e.country.as_deref(), e.barcode.as_deref()), (Some("GB"), Some("5012345678900")));
+        assert_eq!((e.media, e.disc_title.as_deref()), (Some(release::MediumFormat::Vinyl), Some("Side one")));
+        assert!(e.group_mbid.is_some());
+    }
+
     #[test]
     fn numbers_and_years_in_their_usual_shapes() {
         let mut tag = Tag::new(TagType::VorbisComments);
@@ -522,7 +585,7 @@ mod tests {
         let rel = LibPath::existing("Sync/x.ogg").unwrap();
         let f = facts_from_tag(Some(&tag), &rel);
         assert_eq!(f.title, "Archangel");
-        assert_eq!((f.disc, f.track, f.year), (Some(1), Some(2), Some(2007)));
+        assert_eq!((f.disc, f.track, f.edition.date.map(release::PartialDate::year)), (Some(1), Some(2), Some(2007)));
         assert_eq!(f.isrc.map(|i| i.as_str().to_owned()).as_deref(), Some("GBDCB0700002"));
         assert_eq!(f.album_artists[0].name, "Burial"); // no album artist tag → track artist
     }

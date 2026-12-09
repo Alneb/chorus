@@ -41,7 +41,7 @@ use tokio::sync::watch;
 pub use auth::{DeviceRow, OidcLink, PasswordRow, SEEN_EVERY_MS, Seen, SessionMethod, SessionRow, UserRow};
 pub use browse::{AlbumOrder, AlbumRow, ArtistRow, Keyset, PlayableFile, TrackRow};
 pub use jobs::{ClaimedJob, StoredJob};
-pub use library::{FileFingerprint, LibraryCounts, NewLocalFile, RawTagsJson, TagArtist, TagFacts};
+pub use library::{EditionFacts, FileFingerprint, LibraryCounts, NewLocalFile, RawTagsJson, TagArtist, TagFacts};
 pub use like::{LikeKey, LikeSet, Starred, StoredLike, UnlinkedLike};
 pub use links::{MbCached, RecordingFacts, Relinked, ReviewLink, UnlinkedGroup};
 pub use queue::{QueueRefusal, StoredQueue};
@@ -197,7 +197,7 @@ pub mod testutil {
     use chorus_domain::path::LibPath;
     use chorus_domain::time::{DurationMs, UnixMs};
 
-    use super::{NewLocalFile, Store, StoreOptions, TagArtist, TagFacts};
+    use super::{EditionFacts, NewLocalFile, Store, StoreOptions, TagArtist, TagFacts};
 
     pub fn artist(name: &str) -> TagArtist {
         TagArtist { name: name.into(), join: String::new(), mbid: None }
@@ -222,7 +222,7 @@ pub mod testutil {
                 album_artists: vec![artist("Burial")],
                 disc: Some(1),
                 track: Some(track),
-                year: Some(2007),
+                edition: EditionFacts::dated(2007),
                 recording_mbid: None,
                 release_mbid: None,
                 isrc: None,

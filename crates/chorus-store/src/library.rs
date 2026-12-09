@@ -29,11 +29,12 @@ use chorus_domain::asset::{CopyKind, FileKind, Provenance};
 use chorus_domain::audio::Codec;
 use chorus_domain::change::{Change, Op};
 use chorus_domain::credit::{AliasKind, AliasSource};
-use chorus_domain::entity::{Artist, Recording, Release};
+use chorus_domain::entity::{Artist, Recording, Release, ReleaseGroup};
 use chorus_domain::id::{Id, Isrc, Mbid};
 use chorus_domain::key::{KeyKind, NameKey, sort_key};
 use chorus_domain::listen::normalise;
 use chorus_domain::path::{LibPath, Tree};
+use chorus_domain::release::{MediumFormat, PartialDate, PrimaryType, SecondaryType};
 use chorus_domain::time::{DurationMs, UnixMs};
 
 use crate::scan::ScanId;
@@ -61,10 +62,35 @@ pub struct TagFacts {
     pub album_artists: Vec<TagArtist>,
     pub disc: Option<u32>,
     pub track: Option<u32>,
-    pub year: Option<i32>,
+    /// What the tags say about the release this file is on.
+    pub edition: EditionFacts,
     pub recording_mbid: Option<Mbid<Recording>>,
     pub release_mbid: Option<Mbid<Release>>,
     pub isrc: Option<Isrc>,
+}
+
+/// What a file's tags say about its release and medium (REFACTOR-base-schema.md §5.5). Read from
+/// the first file that creates a release or medium; later files don't overwrite it (A3 decides
+/// per folder by majority, M4 fills it from MusicBrainz).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct EditionFacts {
+    pub date: Option<PartialDate>,
+    pub group_mbid: Option<Mbid<ReleaseGroup>>,
+    pub primary_type: Option<PrimaryType>,
+    pub secondary_types: Vec<SecondaryType>,
+    /// ISO 3166-1 alpha-2 (or XW/XE), upper case.
+    pub country: Option<String>,
+    pub barcode: Option<String>,
+    pub media: Option<MediumFormat>,
+    /// The disc's own title (DISCSUBTITLE).
+    pub disc_title: Option<String>,
+}
+
+impl EditionFacts {
+    /// Only a year (tests, synthetic libraries).
+    pub fn dated(year: i32) -> Self {
+        Self { date: PartialDate::year_only(year), ..Self::default() }
+    }
 }
 
 /// A file the scanner read, ready to be indexed.
@@ -175,19 +201,29 @@ impl WriteTx {
             return Err(StoreError::Uncredited(format!("{:?}", f.path)));
         }
         let release = self.resolve_release(&f.tags).await?;
-        let recording = self.resolve_recording(&f.tags, f.duration).await?;
-        let disc = f.tags.disc.map(i64::from);
-        let number = f.tags.track.map(i64::from);
+        // The credit as printed on this track; a new recording takes it as its own.
+        let artists = self.resolve_artists(&f.tags.artists).await?;
+        let credit = self.credit_for(&f.tags.artists, &artists).await?;
+        let recording = self.resolve_recording(&f.tags, credit, f.duration).await?;
+        let medium = self.ensure_medium(release, &f.tags).await?;
+        let position = f.tags.track.map(i64::from);
+        let number = f.tags.track.map(|n| n.to_string());
+        let duration = f.duration.map(|d| u64_to_i64(d.0));
         let (rel, rec) = (release.raw(), recording.raw());
         let uuid = public_id();
         let added = sqlx::query!(
-            "INSERT INTO track (uuid, release_id, recording_id, disc, number) VALUES (?, ?, ?, ?, ?)
+            "INSERT INTO track (uuid, release_id, medium_id, recording_id, position, number, title, credit_id, duration_ms)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT (release_id, recording_id) DO NOTHING",
             uuid,
             rel,
+            medium,
             rec,
-            disc,
+            position,
             number,
+            f.tags.title,
+            credit,
+            duration,
         )
         .execute(self.conn())
         .await?
@@ -443,16 +479,30 @@ impl WriteTx {
         }
         let artists = self.resolve_artists(&t.album_artists).await?;
         let credit = self.credit_for(&t.album_artists, &artists).await?;
+        let group = self.resolve_group(&t.edition, credit).await?;
         let now = self.now().0;
-        let year = t.year.map(i64::from).filter(|y| (1000..=9999).contains(y));
+        let e = &t.edition;
+        let (year, month, day) = (
+            e.date.map(|d| i64::from(d.year())),
+            e.date.and_then(PartialDate::month).map(i64::from),
+            e.date.and_then(PartialDate::day).map(i64::from),
+        );
+        let country = e.country.as_deref().filter(|c| c.len() == 2 && c.bytes().all(|b| b.is_ascii_uppercase()));
+        let barcode = e.barcode.as_deref().map(str::trim).filter(|b| !b.is_empty());
         let uuid = public_id();
         // An MBID'd release still stores its tag key, so later untagged copies of it find it.
         let id = sqlx::query_scalar!(
-            r#"INSERT INTO release (uuid, mbid, credit_id, year, tag_key, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id AS "id!: i64""#,
+            r#"INSERT INTO release (uuid, release_group_id, mbid, credit_id, date_year, date_month, date_day, country, barcode, tag_key, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS "id!: i64""#,
             uuid,
+            group,
             mbid,
             credit,
             year,
+            month,
+            day,
+            country,
+            barcode,
             key,
             now
         )
@@ -463,7 +513,69 @@ impl WriteTx {
         Ok(Id::from_raw(id))
     }
 
-    async fn resolve_recording(&mut self, t: &TagFacts, duration: Option<DurationMs>) -> Result<Id<Recording>> {
+    /// The release group a new release joins: the one with the tags' release group MBID, else a
+    /// new one with the release's credit and types (A3 groups editions; REFACTOR §5.5).
+    async fn resolve_group(&mut self, e: &EditionFacts, credit: i64) -> Result<i64> {
+        let mbid = e.group_mbid.map(|m| m.to_string());
+        if let Some(m) = &mbid {
+            let found = sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM release_group WHERE mbid = ?"#, m)
+                .fetch_optional(self.conn())
+                .await?;
+            if let Some(id) = found {
+                return Ok(id);
+            }
+        }
+        let primary = e.primary_type.map(PrimaryType::as_str);
+        let secondary = serde_json::to_string(&e.secondary_types.iter().map(|t| t.as_str()).collect::<Vec<_>>())
+            .unwrap_or_else(|_| "[]".into());
+        let uuid = public_id();
+        let now = self.now().0;
+        Ok(sqlx::query_scalar!(
+            r#"INSERT INTO release_group (uuid, mbid, credit_id, primary_type, secondary_types, created_at)
+               VALUES (?, ?, ?, ?, ?, ?) RETURNING id AS "id!: i64""#,
+            uuid,
+            mbid,
+            credit,
+            primary,
+            secondary,
+            now
+        )
+        .fetch_one(self.conn())
+        .await?)
+    }
+
+    /// The medium a file's track is on (its disc number; 1 without one), created on first sight
+    /// with the tags' format and disc title.
+    async fn ensure_medium(&mut self, release: Id<Release>, t: &TagFacts) -> Result<i64> {
+        let rel = release.raw();
+        let position = i64::from(t.disc.unwrap_or(1));
+        let format = t.edition.media.map(MediumFormat::as_str);
+        let title = t.edition.disc_title.as_deref().map(str::trim).filter(|s| !s.is_empty());
+        sqlx::query!(
+            "INSERT INTO medium (release_id, position, format, title) VALUES (?, ?, ?, ?)
+             ON CONFLICT (release_id, position) DO NOTHING",
+            rel,
+            position,
+            format,
+            title
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(sqlx::query_scalar!(
+            r#"SELECT id AS "id!: i64" FROM medium WHERE release_id = ? AND position = ?"#,
+            rel,
+            position
+        )
+        .fetch_one(self.conn())
+        .await?)
+    }
+
+    async fn resolve_recording(
+        &mut self,
+        t: &TagFacts,
+        credit: i64,
+        duration: Option<DurationMs>,
+    ) -> Result<Id<Recording>> {
         let mbid = t.recording_mbid.map(|m| m.to_string());
         let key = recording_key(t);
         let found = sqlx::query_scalar!(
@@ -476,8 +588,6 @@ impl WriteTx {
         if let Some(id) = found {
             return Ok(Id::from_raw(id));
         }
-        let artists = self.resolve_artists(&t.artists).await?;
-        let credit = self.credit_for(&t.artists, &artists).await?;
         let now = self.now().0;
         let isrc = t.isrc.as_ref().map(Isrc::as_str);
         let dur = duration.map(|d| u64_to_i64(d.0));
@@ -675,8 +785,44 @@ impl WriteTx {
         }
         n += (releases.len() + rel_hidden.len()) as u64;
 
+        n += self.settle_groups().await?;
         n += self.settle_artists().await?;
         Ok(n)
+    }
+
+    /// Media left without tracks and groups left without releases go; every unpinned group with
+    /// a choice gets its default edition: owned lossless first, then most present copies, then
+    /// most tracks (REFACTOR-base-schema.md §5.5). Groups with one release skip the ranking.
+    async fn settle_groups(&mut self) -> Result<u64> {
+        let media =
+            sqlx::query!("DELETE FROM medium WHERE NOT EXISTS (SELECT 1 FROM track t WHERE t.medium_id = medium.id)")
+                .execute(self.conn())
+                .await?
+                .rows_affected();
+        let groups = sqlx::query!(
+            "DELETE FROM release_group WHERE NOT EXISTS (SELECT 1 FROM release r WHERE r.release_group_id = release_group.id)"
+        )
+        .execute(self.conn())
+        .await?
+        .rows_affected();
+        sqlx::query!(
+            "UPDATE release_group SET default_release_id = (
+                 SELECT r.id FROM release r WHERE r.release_group_id = release_group.id
+                 ORDER BY r.hidden,
+                          EXISTS (SELECT 1 FROM track t JOIN copy c ON c.track_id = t.id
+                                  WHERE t.release_id = r.id AND c.kind = 'local' AND c.status = 'present' AND c.lossless = 1) DESC,
+                          (SELECT COUNT(*) FROM track t JOIN copy c ON c.track_id = t.id
+                           WHERE t.release_id = r.id AND c.status = 'present') DESC,
+                          (SELECT COUNT(*) FROM track t WHERE t.release_id = r.id) DESC,
+                          r.id
+                 LIMIT 1)
+             WHERE default_pinned = 0
+               AND (default_release_id IS NULL
+                    OR (SELECT COUNT(*) FROM release r WHERE r.release_group_id = release_group.id) > 1)"
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(media + groups)
     }
 
     /// `settle_library`'s last step: unused credits and unreferenced artists deleted, the rest
@@ -685,7 +831,9 @@ impl WriteTx {
         // Credits nothing uses any more go first, so their artists count as uncredited.
         sqlx::query!(
             "DELETE FROM artist_credit WHERE NOT EXISTS (SELECT 1 FROM release r WHERE r.credit_id = artist_credit.id)
-                                         AND NOT EXISTS (SELECT 1 FROM recording r WHERE r.credit_id = artist_credit.id)"
+                                         AND NOT EXISTS (SELECT 1 FROM recording r WHERE r.credit_id = artist_credit.id)
+                                         AND NOT EXISTS (SELECT 1 FROM track t WHERE t.credit_id = artist_credit.id)
+                                         AND NOT EXISTS (SELECT 1 FROM release_group g WHERE g.credit_id = artist_credit.id)"
         )
         .execute(self.conn())
         .await?;
@@ -1078,6 +1226,112 @@ mod tests {
         assert_eq!(store.counts().await.unwrap().releases, 1);
     }
 
+    /// Slice 5: the edition's facts land on the release and its group, discs become media, and a
+    /// track keeps the title and credit printed on it.
+    #[tokio::test]
+    async fn a_release_keeps_its_edition_media_and_printed_tracks() {
+        let (store, _dir) = store().await;
+        let scan = store.begin_scan().await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        let edition = EditionFacts {
+            date: PartialDate::parse("1973-05-25"),
+            primary_type: Some(PrimaryType::Album),
+            secondary_types: vec![SecondaryType::Live],
+            country: Some("GB".into()),
+            barcode: Some("5012345678900".into()),
+            media: Some(MediumFormat::Vinyl),
+            disc_title: Some("Side one".into()),
+            ..EditionFacts::default()
+        };
+        for (disc, n, title) in [(1, 1, "Tubular Bells – Part One"), (2, 1, "Tubular Bells – Part Two")] {
+            let mut f = file(&format!("ORIGINALS/Oldfield/TB/{disc}-{n}.flac"), title, n, Codec::Flac);
+            f.tags.disc = Some(disc);
+            f.tags.edition = edition.clone();
+            tx.upsert_local_file(&f, scan).await.unwrap();
+        }
+        tx.settle_library().await.unwrap();
+        let g = sqlx::query!(
+            r#"SELECT g.primary_type, g.secondary_types AS "sec!: String", g.default_release_id, r.id AS "rel!: i64",
+                      r.date_year, r.date_month, r.date_day, r.country, r.barcode
+               FROM release_group g JOIN release r ON r.release_group_id = g.id"#
+        )
+        .fetch_one(tx.conn())
+        .await
+        .unwrap();
+        assert_eq!((g.primary_type.as_deref(), g.sec.as_str()), (Some("album"), r#"["live"]"#));
+        assert_eq!(g.default_release_id, Some(g.rel), "the only edition is the default");
+        assert_eq!((g.date_year, g.date_month, g.date_day), (Some(1973), Some(5), Some(25)));
+        assert_eq!((g.country.as_deref(), g.barcode.as_deref()), (Some("GB"), Some("5012345678900")));
+        let media = sqlx::query!(r#"SELECT position AS "p!: i64", format, title FROM medium ORDER BY position"#)
+            .fetch_all(tx.conn())
+            .await
+            .unwrap();
+        assert_eq!(media.len(), 2);
+        assert_eq!(
+            (media[1].p, media[1].format.as_deref(), media[1].title.as_deref()),
+            (2, Some("vinyl"), Some("Side one"))
+        );
+        tx.commit().await.unwrap();
+        let tracks = store.album_tracks(Id::from_raw(g.rel)).await.unwrap();
+        let shown: Vec<_> = tracks.iter().map(|t| (t.disc, t.number, t.title.as_str())).collect();
+        assert_eq!(
+            shown,
+            vec![(Some(1), Some(1), "Tubular Bells – Part One"), (Some(2), Some(1), "Tubular Bells – Part Two")]
+        );
+    }
+
+    /// Editions that share a release group MBID are one album; the owned lossless one is shown by
+    /// default even when another edition has more tracks, and a pin overrides the rule.
+    #[tokio::test]
+    async fn the_default_edition_prefers_owned_lossless_unless_pinned() {
+        let (store, _dir) = store().await;
+        let scan = store.begin_scan().await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        let group = Mbid::parse("6f0d7d8f-1111-4222-8333-944455566677").unwrap();
+        let edition = |album: &str| {
+            let mut f = by("x", album, "Burial");
+            f.tags.edition.group_mbid = Some(group);
+            f
+        };
+        for n in 1..=3 {
+            let mut f = edition("Untrue (Deluxe)");
+            f.path = LibPath::existing(format!("Sync/YT/Burial/Untrue Deluxe/{n}.opus")).unwrap();
+            f.tags.title = format!("Song {n}");
+            f.tags.track = Some(n);
+            tx.upsert_local_file(&f, scan).await.unwrap();
+        }
+        let mut f = edition("Untrue");
+        f.path = LibPath::existing("ORIGINALS/Burial/Untrue/1.flac").unwrap();
+        f.codec = Codec::Flac;
+        tx.upsert_local_file(&f, scan).await.unwrap();
+        tx.settle_library().await.unwrap();
+        let rows = sqlx::query!(
+            r#"SELECT (SELECT COUNT(*) FROM release_group) AS "groups!: i64",
+                      (SELECT ra.text FROM release_group g JOIN release_alias ra ON ra.release_id = g.default_release_id AND ra.is_primary = 1) AS "default!: String""#
+        )
+        .fetch_one(tx.conn())
+        .await
+        .unwrap();
+        assert_eq!((rows.groups, rows.default.as_str()), (1, "Untrue"));
+
+        sqlx::query!(
+            "UPDATE release_group SET default_pinned = 1,
+                    default_release_id = (SELECT release_id FROM release_alias WHERE text = 'Untrue (Deluxe)')"
+        )
+        .execute(tx.conn())
+        .await
+        .unwrap();
+        tx.settle_library().await.unwrap();
+        let pinned = sqlx::query_scalar!(
+            r#"SELECT ra.text AS "t!: String" FROM release_group g JOIN release_alias ra ON ra.release_id = g.default_release_id"#
+        )
+        .fetch_one(tx.conn())
+        .await
+        .unwrap();
+        assert_eq!(pinned, "Untrue (Deluxe)");
+        tx.commit().await.unwrap();
+    }
+
     #[tokio::test]
     async fn the_schema_accepts_every_domain_enum_value() {
         // The CHECK constraints list wire names by hand; this keeps them in step with the enums.
@@ -1140,6 +1394,18 @@ mod tests {
                 .execute(tx.conn())
                 .await
                 .unwrap();
+        }
+        for t in PrimaryType::ALL {
+            let v = t.as_str();
+            sqlx::query!("UPDATE release_group SET primary_type = ?", v).execute(tx.conn()).await.unwrap();
+        }
+        for st in chorus_domain::release::ReleaseStatus::ALL {
+            let v = st.as_str();
+            sqlx::query!("UPDATE release SET status = ?", v).execute(tx.conn()).await.unwrap();
+        }
+        for f in MediumFormat::ALL {
+            let v = f.as_str();
+            sqlx::query!("UPDATE medium SET format = ?", v).execute(tx.conn()).await.unwrap();
         }
         // The generated `lossless` column agrees with the domain's classification.
         let rows = sqlx::query!(r#"SELECT codec AS "codec!: String", lossless AS "lossless!: i64" FROM copy"#)

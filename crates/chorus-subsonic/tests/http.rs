@@ -13,7 +13,7 @@ use chorus_domain::secret::Secret;
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_services::scrobble::Scrobbles;
 use chorus_services::transcode::Transcoder;
-use chorus_store::{NewLocalFile, Store, StoreOptions, TagArtist, TagFacts};
+use chorus_store::{EditionFacts, NewLocalFile, Store, StoreOptions, TagArtist, TagFacts};
 use chorus_subsonic::{SubsonicState, router};
 use http_body_util::BodyExt;
 use serde_json::Value;
@@ -53,7 +53,7 @@ async fn fixture_with_scrobbles() -> (axum::Router, tempfile::TempDir, String, S
             album_artists: a,
             disc: Some(1),
             track: Some(1),
-            year: Some(2010),
+            edition: EditionFacts::dated(2010),
             recording_mbid: None,
             release_mbid: None,
             isrc: None,

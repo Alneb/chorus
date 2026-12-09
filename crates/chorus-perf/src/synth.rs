@@ -19,7 +19,7 @@ use anyhow::{Context, Result};
 use chorus_domain::audio::Codec;
 use chorus_domain::path::LibPath;
 use chorus_domain::time::{DurationMs, UnixMs};
-use chorus_store::{NewLocalFile, ScanCounts, Store, StoreOptions, TagArtist, TagFacts};
+use chorus_store::{EditionFacts, NewLocalFile, ScanCounts, Store, StoreOptions, TagArtist, TagFacts};
 
 /// Bump when the generated shape or the schema changes (cached databases are keyed by it).
 /// 2: the migrations were squashed into `0001_schema.sql`.
@@ -191,7 +191,7 @@ pub fn plan(tracks: usize) -> (Vec<Planned>, SynthCounts) {
                                 }],
                                 disc: (discs > 1).then_some(disc),
                                 track: Some(n),
-                                year: Some(i32::try_from(year).unwrap_or(2000)),
+                                edition: EditionFacts::dated(i32::try_from(year).unwrap_or(2000)),
                                 recording_mbid: None,
                                 release_mbid: None,
                                 isrc: None,

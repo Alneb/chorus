@@ -125,7 +125,7 @@ mod tests {
     use chorus_domain::time::UnixMs;
 
     use super::*;
-    use crate::library::{NewLocalFile, TagArtist, TagFacts};
+    use crate::library::{EditionFacts, NewLocalFile, TagArtist, TagFacts};
     use crate::testutil::store;
 
     fn file(path: &str, title: &str) -> NewLocalFile {
@@ -148,7 +148,7 @@ mod tests {
                 album_artists: a,
                 disc: None,
                 track: None,
-                year: None,
+                edition: EditionFacts::default(),
                 recording_mbid: None,
                 release_mbid: None,
                 isrc: None,

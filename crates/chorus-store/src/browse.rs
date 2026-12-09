@@ -189,7 +189,7 @@ impl Store {
             r#"SELECT r.id AS "id!: i64" FROM release r
                JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
                WHERE r.hidden = 0 AND r.credit_id IN (SELECT c.credit_id FROM artist_credit_part c WHERE c.artist_id = ?)
-               ORDER BY r.year, ra.text COLLATE NOCASE, r.id"#,
+               ORDER BY r.date_year, ra.text COLLATE NOCASE, r.id"#,
             raw
         )
         .fetch_all(self.reader())
@@ -260,7 +260,7 @@ impl Store {
         }
         let list = id_list(ids)?;
         let rows = sqlx::query!(
-            r#"SELECT r.id AS "id!: i64", ra.text AS "name!: String", r.year, r.created_at AS "created!: i64",
+            r#"SELECT r.id AS "id!: i64", ra.text AS "name!: String", r.date_year AS year, r.created_at AS "created!: i64",
                       (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = r.credit_id) AS "artist: String",
                       (SELECT c.artist_id FROM artist_credit_part c WHERE c.credit_id = r.credit_id ORDER BY c.position LIMIT 1) AS "artist_id: i64",
                       (SELECT COUNT(*) FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE t.release_id = r.id AND rec.hidden = 0) AS "songs!: i64",
@@ -295,16 +295,16 @@ impl Store {
         }
         let list = id_list(ids)?;
         let rows = sqlx::query!(
-            r#"SELECT t.id AS "id!: i64", t.recording_id AS "recording!: i64", t.disc, t.number, ra.text AS "album!: String", r.id AS "album_id!: i64", r.year,
-                      rca.text AS "title!: String", rec.duration_ms,
-                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = rec.credit_id) AS "artist: String",
-                      (SELECT c.artist_id FROM artist_credit_part c WHERE c.credit_id = rec.credit_id ORDER BY c.position LIMIT 1) AS "artist_id: i64",
+            r#"SELECT t.id AS "id!: i64", t.recording_id AS "recording!: i64", m.position AS "disc!: i64", t.position AS number, ra.text AS "album!: String", r.id AS "album_id!: i64", r.date_year AS year,
+                      t.title AS "title!: String", rec.duration_ms,
+                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = t.credit_id) AS "artist: String",
+                      (SELECT c.artist_id FROM artist_credit_part c WHERE c.credit_id = t.credit_id ORDER BY c.position LIMIT 1) AS "artist_id: i64",
                       c.codec AS "codec!: String", f.size AS "size!: i64", c.bitrate_kbps, f.path AS "path!: String"
                FROM track t
+               JOIN medium m ON m.id = t.medium_id
                JOIN release r ON r.id = t.release_id
                JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
                JOIN recording rec ON rec.id = t.recording_id
-               JOIN recording_alias rca ON rca.recording_id = rec.id AND rca.is_primary = 1
                JOIN copy c ON c.id = (SELECT c2.id FROM copy c2 WHERE c2.track_id = t.id AND c2.kind = 'local' AND c2.status = 'present' AND c2.segment_start_ms IS NULL
                                       ORDER BY c2.bitrate_kbps DESC, c2.id LIMIT 1)
                JOIN file f ON f.id = c.file_id
@@ -323,7 +323,7 @@ impl Store {
                 artist_id: r.artist_id.map(Id::from_raw),
                 album: r.album,
                 album_id: Id::from_raw(r.album_id),
-                disc: r.disc.map(u32_of),
+                disc: Some(u32_of(r.disc)),
                 number: r.number.map(u32_of),
                 year: year_of(r.year),
                 duration_ms: r.duration_ms.map(u64_of),
@@ -341,10 +341,9 @@ impl Store {
     pub async fn album_tracks(&self, id: Id<Release>) -> Result<Vec<TrackRow>> {
         let raw = id.raw();
         let ids = sqlx::query_scalar!(
-            r#"SELECT t.id AS "id!: i64" FROM track t
-               JOIN recording_alias rca ON rca.recording_id = t.recording_id AND rca.is_primary = 1
+            r#"SELECT t.id AS "id!: i64" FROM track t JOIN medium m ON m.id = t.medium_id
                WHERE t.release_id = ?
-               ORDER BY COALESCE(t.disc, 1), COALESCE(t.number, 0), rca.text, t.id"#,
+               ORDER BY m.position, COALESCE(t.position, 0), t.title, t.id"#,
             raw
         )
         .fetch_all(self.reader())
@@ -568,7 +567,7 @@ mod tests {
     }
 
     use super::*;
-    use crate::library::{NewLocalFile, TagArtist, TagFacts};
+    use crate::library::{EditionFacts, NewLocalFile, TagArtist, TagFacts};
     use crate::testutil::store;
 
     fn file(path: &str, title: &str, track: u32, bitrate: u32) -> NewLocalFile {
@@ -594,7 +593,7 @@ mod tests {
                 album_artists: a,
                 disc: None,
                 track: Some(track),
-                year: Some(2010),
+                edition: EditionFacts::dated(2010),
                 recording_mbid: None,
                 release_mbid: None,
                 isrc: None,

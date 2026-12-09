@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT t.id AS \"id!: i64\" FROM track t\n               JOIN recording_alias rca ON rca.recording_id = t.recording_id AND rca.is_primary = 1\n               WHERE t.release_id = ?\n               ORDER BY COALESCE(t.disc, 1), COALESCE(t.number, 0), rca.text, t.id",
+  "query": "SELECT t.id AS \"id!: i64\" FROM track t JOIN medium m ON m.id = t.medium_id\n               WHERE t.release_id = ?\n               ORDER BY m.position, COALESCE(t.position, 0), t.title, t.id",
   "describe": {
     "columns": [
       {
@@ -22,5 +22,5 @@
       false
     ]
   },
-  "hash": "4c7cd33c12b8afc078d1be03259b07a1070da9a52bb2f0df376e44482620fbf4"
+  "hash": "fb34cbf01ffad0fe1b2af308439009620dde15d315fce0ba2ac6376741019149"
 }

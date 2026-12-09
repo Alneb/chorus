@@ -92,32 +92,57 @@ CREATE TABLE artist_credit_part (
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX artist_credit_part_by_artist ON artist_credit_part(artist_id);
 
--- The abstract album (all editions). Optional: a release without MusicBrainz data has none yet.
+-- The abstract album: every edition of it (REFACTOR-base-schema.md §5.5). Every release belongs
+-- to one. Today a group is created per release (or shared through a release group MBID); A3
+-- groups editions by title, album artist and shared recordings, decided per folder.
 CREATE TABLE release_group (
-    id          INTEGER PRIMARY KEY,
+    id                  INTEGER PRIMARY KEY,
     -- Public id (UUIDv7, text): sync, exports, ids made offline. Never reused, never derived.
-    uuid        TEXT    NOT NULL UNIQUE CHECK (length(uuid) = 36),
-    mbid        TEXT UNIQUE CHECK (mbid IS NULL OR length(mbid) = 36),
-    created_at  INTEGER NOT NULL
+    uuid                TEXT    NOT NULL UNIQUE CHECK (length(uuid) = 36),
+    mbid                TEXT UNIQUE CHECK (mbid IS NULL OR length(mbid) = 36),
+    credit_id           INTEGER NOT NULL REFERENCES artist_credit(id),
+    -- MusicBrainz vocabularies (chorus-domain `release.rs`); NULL when no source said.
+    primary_type        TEXT CHECK (primary_type IN ('album','single','ep','broadcast','other')),
+    -- JSON array of secondary type wire names, e.g. ["soundtrack","live"].
+    secondary_types     TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(secondary_types) AND json_type(secondary_types) = 'array'),
+    -- The edition shown by default: owned lossless, then most present copies, then most tracks
+    -- (maintained by `settle_library` unless pinned by the owner). Its first date is computed
+    -- on read from its releases, not stored.
+    default_release_id  INTEGER REFERENCES release(id) ON DELETE SET NULL,
+    default_pinned      INTEGER NOT NULL DEFAULT 0 CHECK (default_pinned IN (0, 1)),
+    created_at          INTEGER NOT NULL
 ) STRICT;
+CREATE INDEX release_group_by_credit ON release_group(credit_id);
 
+-- One edition of an album, as MusicBrainz models it.
 CREATE TABLE release (
     id                INTEGER PRIMARY KEY,
     uuid              TEXT    NOT NULL UNIQUE CHECK (length(uuid) = 36),
-    release_group_id  INTEGER REFERENCES release_group(id) ON DELETE SET NULL,
+    release_group_id  INTEGER NOT NULL REFERENCES release_group(id),
     mbid              TEXT UNIQUE CHECK (mbid IS NULL OR length(mbid) = 36),
     credit_id         INTEGER NOT NULL REFERENCES artist_credit(id),
-    year              INTEGER CHECK (year IS NULL OR year BETWEEN 1000 AND 9999),
+    -- A partial date: a month needs a year, a day needs a month.
+    date_year         INTEGER CHECK (date_year IS NULL OR date_year BETWEEN 1000 AND 9999),
+    date_month        INTEGER CHECK (date_month IS NULL OR (date_month BETWEEN 1 AND 12 AND date_year IS NOT NULL)),
+    date_day          INTEGER CHECK (date_day IS NULL OR (date_day BETWEEN 1 AND 31 AND date_month IS NOT NULL)),
+    status            TEXT CHECK (status IN ('official','promotion','bootleg','pseudo')),
+    -- ISO 3166-1 alpha-2, or MusicBrainz's XW (worldwide) / XE (Europe).
+    country           TEXT CHECK (country IS NULL OR (length(country) = 2 AND country = upper(country))),
+    barcode           TEXT CHECK (barcode IS NULL OR length(trim(barcode)) > 0),
+    packaging         TEXT CHECK (packaging IS NULL OR length(trim(packaging)) > 0),
+    -- What tells this edition apart in the picker ("Deluxe", "2011 remaster").
+    disambiguation    TEXT CHECK (disambiguation IS NULL OR length(trim(disambiguation)) > 0),
     -- Evidence, not identity: normalised (album artist credit, title) from the tags. Files with
     -- the same key are grouped into one release today; A3 makes it one input of the grouping.
     tag_key           TEXT,
-    -- Maintained by the scan's settle step (`WriteTx::settle`): 1 when none of its recordings is visible
-    -- (REFACTOR-base-schema.md §2.6: hidden, never deleted while user data points at it).
-    -- Clients see a hidden row as deleted until they learn the "show hidden" setting.
+    -- Maintained by the scan's settle step (`WriteTx::settle_library`): 1 when none of its
+    -- recordings is visible (REFACTOR-base-schema.md §2.6: hidden, never deleted while user data
+    -- points at it). Clients see a hidden row as deleted until they learn the "show hidden" setting.
     hidden            INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1)),
     created_at        INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX release_by_tag_key ON release(tag_key) WHERE tag_key IS NOT NULL;
+CREATE INDEX release_by_group ON release(release_group_id);
 
 CREATE TABLE release_alias (
     release_id  INTEGER NOT NULL REFERENCES release(id) ON DELETE CASCADE,
@@ -174,18 +199,45 @@ CREATE TABLE recording_alias (
 CREATE UNIQUE INDEX recording_alias_one_primary ON recording_alias(recording_id) WHERE is_primary = 1;
 
 
--- A recording as it appears on a release. Numbers are nullable and not unique: messy legacy
--- tags repeat or omit them, and the index must still hold every file (fixed in triage, later).
+-- One disc (or side set, or file set) of a release. Tags without a disc number land on medium 1.
+CREATE TABLE medium (
+    id          INTEGER PRIMARY KEY,
+    release_id  INTEGER NOT NULL REFERENCES release(id) ON DELETE CASCADE,
+    position    INTEGER NOT NULL CHECK (position >= 0),
+    format      TEXT CHECK (format IN ('cd','vinyl','digital','bluray','dvd','cassette','other')),
+    -- The disc's own title ("Live at Leeds", DISCSUBTITLE).
+    title       TEXT CHECK (title IS NULL OR length(trim(title)) > 0),
+    -- MusicBrainz disc id of a CD's table of contents (M13, CD playback).
+    disc_id     TEXT CHECK (disc_id IS NULL OR length(disc_id) = 28),
+    UNIQUE (release_id, position),
+    -- Target of track's composite key, so a track's medium is always on the track's release.
+    UNIQUE (id, release_id)
+) STRICT;
+
+-- A recording as printed on one medium of a release: its own title and credit ("Tubular Bells –
+-- Part One" vs the recording's "Tubular Bells, Part One"), as in MusicBrainz. `release_id` is
+-- kept next to `medium_id` for the many per-release queries; the composite foreign key makes the
+-- two agree. Positions are nullable and not unique: messy legacy tags repeat or omit them, and
+-- the index must still hold every file (fixed in triage, later).
 CREATE TABLE track (
     id            INTEGER PRIMARY KEY,
     uuid          TEXT    NOT NULL UNIQUE CHECK (length(uuid) = 36),
     release_id    INTEGER NOT NULL REFERENCES release(id) ON DELETE CASCADE,
+    medium_id     INTEGER NOT NULL,
     recording_id  INTEGER NOT NULL REFERENCES recording(id) ON DELETE CASCADE,
-    disc          INTEGER CHECK (disc IS NULL OR disc >= 0),
-    number        INTEGER CHECK (number IS NULL OR number >= 0),
-    UNIQUE (release_id, recording_id)
+    -- Order on the medium (the tag's track number).
+    position      INTEGER CHECK (position IS NULL OR position >= 0),
+    -- As printed: "3", "A1", "12b".
+    number        TEXT CHECK (number IS NULL OR length(trim(number)) > 0),
+    title         TEXT    NOT NULL CHECK (length(trim(title)) > 0),
+    credit_id     INTEGER NOT NULL REFERENCES artist_credit(id),
+    duration_ms   INTEGER CHECK (duration_ms IS NULL OR duration_ms >= 0),
+    UNIQUE (release_id, recording_id),
+    FOREIGN KEY (medium_id, release_id) REFERENCES medium(id, release_id) ON DELETE CASCADE
 ) STRICT;
 CREATE INDEX track_by_recording ON track(recording_id);
+CREATE INDEX track_by_medium ON track(medium_id, position);
+CREATE INDEX track_by_credit ON track(credit_id);
 
 -- ───────────────────────────── files and copies (REFACTOR-base-schema.md §3, §4) ─────────────
 

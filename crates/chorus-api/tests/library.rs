@@ -13,7 +13,7 @@ use chorus_domain::device::DeviceKind;
 use chorus_domain::path::{LibPath, LibRoot};
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_services::transcode::Transcoder;
-use chorus_store::{NewLocalFile, Store, StoreOptions, TagArtist, TagFacts};
+use chorus_store::{EditionFacts, NewLocalFile, Store, StoreOptions, TagArtist, TagFacts};
 use http_body_util::BodyExt;
 use serde_json::Value;
 use tower::ServiceExt;
@@ -59,7 +59,7 @@ async fn browse_then_play_and_cover_through_signed_urls() {
             album_artists: a,
             disc: None,
             track: Some(1),
-            year: Some(2010),
+            edition: EditionFacts::dated(2010),
             recording_mbid: None,
             release_mbid: None,
             isrc: None,

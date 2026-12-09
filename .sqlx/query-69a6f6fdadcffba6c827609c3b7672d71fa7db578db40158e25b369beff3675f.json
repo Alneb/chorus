@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO medium (release_id, position, format, title) VALUES (?, ?, ?, ?)\n             ON CONFLICT (release_id, position) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "69a6f6fdadcffba6c827609c3b7672d71fa7db578db40158e25b369beff3675f"
+}

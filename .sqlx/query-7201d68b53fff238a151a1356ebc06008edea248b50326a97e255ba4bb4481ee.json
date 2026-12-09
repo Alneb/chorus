@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE release_group SET default_release_id = (\n                 SELECT r.id FROM release r WHERE r.release_group_id = release_group.id\n                 ORDER BY r.hidden,\n                          EXISTS (SELECT 1 FROM track t JOIN copy c ON c.track_id = t.id\n                                  WHERE t.release_id = r.id AND c.kind = 'local' AND c.status = 'present' AND c.lossless = 1) DESC,\n                          (SELECT COUNT(*) FROM track t JOIN copy c ON c.track_id = t.id\n                           WHERE t.release_id = r.id AND c.status = 'present') DESC,\n                          (SELECT COUNT(*) FROM track t WHERE t.release_id = r.id) DESC,\n                          r.id\n                 LIMIT 1)\n             WHERE default_pinned = 0\n               AND (default_release_id IS NULL\n                    OR (SELECT COUNT(*) FROM release r WHERE r.release_group_id = release_group.id) > 1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": []
+  },
+  "hash": "7201d68b53fff238a151a1356ebc06008edea248b50326a97e255ba4bb4481ee"
+}

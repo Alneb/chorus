@@ -18,7 +18,7 @@ use chorus_domain::path::{LibPath, LibRoot};
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_services::connect::Hub;
 use chorus_services::transcode::Transcoder;
-use chorus_store::{NewLocalFile, Store, StoreOptions, TagArtist, TagFacts};
+use chorus_store::{EditionFacts, NewLocalFile, Store, StoreOptions, TagArtist, TagFacts};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite::Message;
@@ -46,7 +46,7 @@ fn track(n: u32) -> NewLocalFile {
             album_artists: a,
             disc: None,
             track: Some(n),
-            year: Some(2010),
+            edition: EditionFacts::dated(2010),
             recording_mbid: None,
             release_mbid: None,
             isrc: None,

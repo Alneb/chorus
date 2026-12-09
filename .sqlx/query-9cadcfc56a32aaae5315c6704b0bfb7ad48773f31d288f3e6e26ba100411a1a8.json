@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE release_group SET default_pinned = 1,\n                    default_release_id = (SELECT release_id FROM release_alias WHERE text = 'Untrue (Deluxe)')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": []
+  },
+  "hash": "9cadcfc56a32aaae5315c6704b0bfb7ad48773f31d288f3e6e26ba100411a1a8"
+}

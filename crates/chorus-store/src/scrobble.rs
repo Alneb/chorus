@@ -303,14 +303,13 @@ impl Store {
     pub async fn track_listen_facts(&self, track: TrackId) -> Result<Option<TrackListenFacts>> {
         let raw = track.raw();
         let r = sqlx::query!(
-            r#"SELECT t.recording_id AS "recording!: i64", t.number, rec.duration_ms, rec.mbid AS recording_mbid,
+            r#"SELECT t.recording_id AS "recording!: i64", t.position AS number, rec.duration_ms, rec.mbid AS recording_mbid,
                       rel.mbid AS release_mbid, rec.isrc,
-                      rca.text AS "title!: String", ra.text AS "album!: String",
-                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = rec.credit_id) AS "artist: String",
+                      t.title AS "title!: String", ra.text AS "album!: String",
+                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = t.credit_id) AS "artist: String",
                       (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = rel.credit_id) AS "album_artist: String"
                FROM track t
                JOIN recording rec ON rec.id = t.recording_id
-               JOIN recording_alias rca ON rca.recording_id = rec.id AND rca.is_primary = 1
                JOIN release rel ON rel.id = t.release_id
                JOIN release_alias ra ON ra.release_id = rel.id AND ra.is_primary = 1
                WHERE t.id = ?"#,
