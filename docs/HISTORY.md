@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 08:23:52 CET
+Last regenerated: 2026-12-09 08:31:38 CET
 
 ## Summary
 
-- Commits: 178
+- Commits: 179
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,8 @@ Last regenerated: 2026-12-09 08:23:52 CET
 ## Graph
 
 ```
-* f741520 2026-12-09 alneb  (HEAD -> main) feat(client-core): symphonia + libopus + cpal audio engine
+* 8dea533 2026-12-09 alneb  (HEAD -> main) docs: owner answers M3 and M2 open questions (session 005)
+* f741520 2026-12-09 alneb  feat(client-core): symphonia + libopus + cpal audio engine
 * a6cff9b 2026-12-09 alneb  docs: update HISTORY.md
 * 14c4be1 2026-12-09 alneb  docs: session 004 (M3 sync/Connect, disk freed)
 * 764e69c 2026-12-09 alneb  docs: update HISTORY.md
@@ -196,6 +197,29 @@ Last regenerated: 2026-12-09 08:23:52 CET
 ```
 
 ## Commits with stats
+
+### 8dea533 — docs: owner answers M3 and M2 open questions (session 005)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ crates/chorus-client-core/src/player.rs            |     2 +-
+ crates/chorus-client-core/src/queue_sync.rs        |     2 +-
+ docs/HISTORY.md                                    |    37 +-
+ docs/design/CLIENT-CORE.md                         |    13 +-
+ docs/design/SCROBBLES.md                           |    17 +-
+ docs/design/SINKS-IMPORTS.md                       |     3 +-
+ docs/design/TUI.md                                 |    13 +-
+ docs/memory/decisions_owner.md                     |    27 +
+ docs/memory/project_chorus.md                      |     3 +-
+ ...n-003-bc96ae8e-7273-4147-910a-58f18404e66b.json |   244 +
+ ...ion-003-bc96ae8e-7273-4147-910a-58f18404e66b.md |  2598 +++-
+ ...n-004-6936c842-9f04-4e40-9d9e-7bf526843da4.json |  2521 ++++
+ ...ion-004-6936c842-9f04-4e40-9d9e-7bf526843da4.md | 12270 +++++++++++++++++++
+ docs/memory/sessions/session-005-2026-12-09.md     |    32 +
+ ...n-005-dbe5847e-4488-4b1d-9217-433715883135.json |   269 +
+ ...ion-005-dbe5847e-4488-4b1d-9217-433715883135.md |  1937 +++
+ 16 files changed, 19960 insertions(+), 28 deletions(-)
 
 ### f741520 — feat(client-core): symphonia + libopus + cpal audio engine
 
@@ -2715,10 +2739,4 @@ Last regenerated: 2026-12-09 08:23:52 CET
 ```
 ## main
  M docs/HISTORY.md
- M docs/memory/sessions/session-003-bc96ae8e-7273-4147-910a-58f18404e66b.json
- M docs/memory/sessions/session-003-bc96ae8e-7273-4147-910a-58f18404e66b.md
-?? docs/memory/sessions/session-004-6936c842-9f04-4e40-9d9e-7bf526843da4.json
-?? docs/memory/sessions/session-004-6936c842-9f04-4e40-9d9e-7bf526843da4.md
-?? docs/memory/sessions/session-dbe5847e-4488-4b1d-9217-433715883135.json
-?? docs/memory/sessions/session-dbe5847e-4488-4b1d-9217-433715883135.md
 ```
