@@ -302,7 +302,7 @@ struct RateHeaders {
 fn rate_limit_reset(headers: &HeaderMap, now: UnixMs) -> RateHeaders {
     let num = |name: &str| headers.get(name)?.to_str().ok()?.trim().parse::<i64>().ok();
     // `Reset-In` (seconds from now) works even with a wrong local clock; LB recommends it.
-    let reset_at = num("x-ratelimit-reset-in").map(|s| UnixMs(now.0.saturating_add(s.max(0) * 1000)));
+    let reset_at = num("x-ratelimit-reset-in").map(|s| UnixMs(now.0.saturating_add(s.max(0).saturating_mul(1000))));
     let window_empty = (num("x-ratelimit-remaining") == Some(0)).then_some(reset_at).flatten();
     RateHeaders { reset_at, window_empty }
 }
@@ -457,5 +457,8 @@ mod tests {
         assert_eq!((r.reset_at, r.window_empty), (Some(UnixMs(13_000)), Some(UnixMs(13_000))));
         h.insert("x-ratelimit-remaining", "5".parse().unwrap());
         assert_eq!(rate_limit_reset(&h, UnixMs(1_000)).window_empty, None);
+        // Review (session 004, night): a nonsense header must not overflow (debug panic).
+        h.insert("x-ratelimit-reset-in", i64::MAX.to_string().parse().unwrap());
+        assert_eq!(rate_limit_reset(&h, UnixMs(1_000)).reset_at, Some(UnixMs(i64::MAX)));
     }
 }
