@@ -252,6 +252,30 @@ The library itself is shared (owner: "me, maybe a few others").
 6. API DTOs (chorus-wire), OpenAPI blessed, web regenerated, client mirror.
 7. Docs: STORE.md, IDENTITY.md (marked implemented), ARCHITECTURE.md, INDEX.md.
 
+**Step A2 in slices** (session 005). The deploy waits for phase C (ROADMAP.md), so `0001` may keep growing until then. Each slice ends with the affected crates green under `docs/scripts/capped.sh`:
+1. **Fold** 0002–0006 into `0001`, written as the final state: `listen_link` with its last CHECK, the `listen_link_new` table, and the final listen index. No query changes.
+2. **Identity columns:**
+   - `uuid` on every entity;
+   - `artist_alias.key`/`sort_key`/`kind`, with lookups on the name key instead of `COLLATE NOCASE`;
+   - `tag_key` no longer UNIQUE (evidence only; A3 groups with it).
+3. **Files and copies:**
+   - `library_root`, `file`, `file_tags`, `image`;
+   - `local_file` becomes `file` + `copy` (provenance, segments, status), with hidden recordings.
+4. **Shared credits:** `artist_credit` + parts replace `release_credit`/`recording_credit`; tracks get their printed credit.
+5. **Releases:**
+   - `release_group` required, with `default_release_id`;
+   - `medium`; the track's printed title and number;
+   - release fields (status, date, country, barcode).
+6. **Tables only** (no behaviour yet; additive):
+   - the journal and its companions: `event`, `redirect`, `review_item`, `match_label`, `user_override`;
+   - ids and relations: `external_id`, `mb_redirect`, the artist and recording relations;
+   - works, series, `credit_role`, labels;
+   - genres and lyrics;
+   - per-user data: ratings, exclusions, `copy_preference`;
+   - playlists, filled in A5.
+
+Release and recording titles stay in their `*_alias` tables (primary = the title), gaining a `key` column, which keeps the read paths' churn small.
+
 **Measured goals on the real library** (research/08):
 - the 12 ISRC-split pairs merge;
 - King Gizzard is one artist;
