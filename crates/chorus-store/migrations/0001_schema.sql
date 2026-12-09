@@ -45,6 +45,9 @@ CREATE TABLE artist (
     mbid        TEXT UNIQUE CHECK (mbid IS NULL OR length(mbid) = 36),
     -- How the artist sorts ("Beatles, The"); NULL = sort by the primary alias.
     sort_name   TEXT,
+    kind        TEXT CHECK (kind IN ('person','group','orchestra','choir','character','other')),
+    -- Tells two artists of one name apart ("Nirvana (US grunge)"); never merged on the name alone.
+    disambiguation TEXT CHECK (disambiguation IS NULL OR length(trim(disambiguation)) > 0),
     -- Maintained by the scan's settle step (`WriteTx::settle`): 1 when no visible release or recording credits it
     -- (REFACTOR-base-schema.md §2.6: hidden, never deleted while user data points at it).
     -- Clients see a hidden row as deleted until they learn the "show hidden" setting.
@@ -176,6 +179,8 @@ CREATE TABLE recording (
     credit_id    INTEGER NOT NULL REFERENCES artist_credit(id),
     isrc         TEXT CHECK (isrc IS NULL OR length(isrc) = 12),
     duration_ms  INTEGER CHECK (duration_ms IS NULL OR duration_ms >= 0),
+    -- Remasters are the same recording, so `remaster` is not a version (owner + MusicBrainz).
+    version      TEXT CHECK (version IN ('original','live','edit','remix','demo','re_recording','acoustic','instrumental','other')),
     -- Same idea as release.tag_key: normalised (artist credit, title, release key) for
     -- recordings known only from tags.
     tag_key      TEXT,
@@ -773,3 +778,414 @@ CREATE TABLE mb_lookup (
     CHECK ((outcome = 'no_match') = (check_again_at IS NOT NULL))
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX mb_lookup_due ON mb_lookup(check_again_at) WHERE outcome = 'no_match';
+
+-- ═════════════════════ tables only (A2 slice 6; REFACTOR-base-schema.md §5–§11) ═════════════════════
+-- Nothing reads or writes these yet. Each feature that fills one adds its chorus-domain enum and
+-- extends the enum-value test, which keeps the CHECK lists below honest from then on. "Exactly one
+-- target" columns use CHECK ((a IS NOT NULL) + (b IS NOT NULL) + … = 1).
+
+-- ───────────── identity: relations between artists and recordings (§5.1, §5.4) ─────────────
+
+-- Families (GY!BE ↔ A Silver Mt. Zion) are computed from shared members, never stored.
+CREATE TABLE artist_relation (
+    id           INTEGER PRIMARY KEY,
+    from_artist  INTEGER NOT NULL REFERENCES artist(id) ON DELETE CASCADE,
+    to_artist    INTEGER NOT NULL REFERENCES artist(id) ON DELETE CASCADE,
+    kind         TEXT    NOT NULL CHECK (kind IN ('member_of','subgroup_of','renamed_to','founder_of','supporting_musician_of',
+                                                  'tribute_to','collaboration','is_person','spin_off')),
+    begin_date   TEXT,
+    end_date     TEXT,
+    -- e.g. {"instruments": ["guitar"], "original": true}
+    attributes   TEXT    NOT NULL DEFAULT '{}' CHECK (json_valid(attributes)),
+    source       TEXT    NOT NULL CHECK (source IN ('user','musicbrainz','file_tag','provider')),
+    CHECK (from_artist <> to_artist)
+) STRICT;
+CREATE INDEX artist_relation_from ON artist_relation(from_artist, kind);
+CREATE INDEX artist_relation_to ON artist_relation(to_artist, kind);
+
+CREATE TABLE recording_relation (
+    from_recording  INTEGER NOT NULL REFERENCES recording(id) ON DELETE CASCADE,
+    to_recording    INTEGER NOT NULL REFERENCES recording(id) ON DELETE CASCADE,
+    kind            TEXT    NOT NULL CHECK (kind IN ('edit_of','remix_of','instrumental_of','a_cappella_of','karaoke_of','samples','dj_mix_of')),
+    source          TEXT    NOT NULL CHECK (source IN ('user','musicbrainz','file_tag','provider','auto')),
+    confidence      REAL    CHECK (confidence IS NULL OR confidence BETWEEN 0.0 AND 1.0),
+    PRIMARY KEY (from_recording, to_recording, kind),
+    CHECK (from_recording <> to_recording)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX recording_relation_to ON recording_relation(to_recording);
+
+-- ───────────── who did what, works, series, labels (§5.2, §5.3, §5.5) ─────────────
+
+-- "Who did what" (composer, producer, conductor…); `artist_credit` stays the display credit.
+CREATE TABLE credit_role (
+    id            INTEGER PRIMARY KEY,
+    artist_id     INTEGER NOT NULL REFERENCES artist(id) ON DELETE CASCADE,
+    role          TEXT    NOT NULL CHECK (role IN ('composer','lyricist','arranger','producer','engineer','mixer','remixer',
+                                                   'conductor','performer','orchestra','choir','featured','dj_mixer','other')),
+    -- e.g. {"instrument": "piano"} or {"vocal": "lead"}
+    attributes    TEXT    NOT NULL DEFAULT '{}' CHECK (json_valid(attributes)),
+    credited_as   TEXT,
+    source        TEXT    NOT NULL CHECK (source IN ('user','musicbrainz','file_tag','provider')),
+    recording_id  INTEGER REFERENCES recording(id) ON DELETE CASCADE,
+    track_id      INTEGER REFERENCES track(id) ON DELETE CASCADE,
+    release_id    INTEGER REFERENCES release(id) ON DELETE CASCADE,
+    work_id       INTEGER REFERENCES work(id) ON DELETE CASCADE,
+    CHECK ((recording_id IS NOT NULL) + (track_id IS NOT NULL) + (release_id IS NOT NULL) + (work_id IS NOT NULL) = 1)
+) STRICT;
+CREATE INDEX credit_role_by_artist ON credit_role(artist_id, role);
+CREATE INDEX credit_role_by_recording ON credit_role(recording_id) WHERE recording_id IS NOT NULL;
+CREATE INDEX credit_role_by_work ON credit_role(work_id) WHERE work_id IS NOT NULL;
+
+-- A composition; a movement points at its parent work.
+CREATE TABLE work (
+    id              INTEGER PRIMARY KEY,
+    uuid            TEXT    NOT NULL UNIQUE CHECK (length(uuid) = 36),
+    mbid            TEXT UNIQUE CHECK (mbid IS NULL OR length(mbid) = 36),
+    kind            TEXT CHECK (kind IN ('song','instrumental','aria','movement','symphony','opera','soundtrack','other')),
+    parent_work_id  INTEGER REFERENCES work(id) ON DELETE SET NULL,
+    part_number     INTEGER CHECK (part_number IS NULL OR part_number >= 0),
+    language        TEXT,
+    created_at      INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE work_alias (
+    work_id     INTEGER NOT NULL REFERENCES work(id) ON DELETE CASCADE,
+    text        TEXT    NOT NULL CHECK (length(trim(text)) > 0),
+    key         TEXT    NOT NULL,
+    sort_key    TEXT    NOT NULL,
+    kind        TEXT    NOT NULL DEFAULT 'name' CHECK (kind IN ('name','legal','search_hint','credited_as','romanised')),
+    locale      TEXT,
+    source      TEXT    NOT NULL CHECK (source IN ('user','musicbrainz','file_tag','provider','scrobble')),
+    is_primary  INTEGER NOT NULL CHECK (is_primary IN (0, 1)),
+    PRIMARY KEY (work_id, text)
+) STRICT, WITHOUT ROWID;
+CREATE UNIQUE INDEX work_alias_one_primary ON work_alias(work_id) WHERE is_primary = 1;
+CREATE INDEX work_alias_by_key ON work_alias(key);
+
+-- Covers are linked through their work, never grouped with the original (owner).
+CREATE TABLE recording_work (
+    recording_id  INTEGER NOT NULL REFERENCES recording(id) ON DELETE CASCADE,
+    work_id       INTEGER NOT NULL REFERENCES work(id) ON DELETE CASCADE,
+    kind          TEXT    NOT NULL DEFAULT 'performance' CHECK (kind IN ('performance','partial','medley')),
+    -- e.g. {"live": true, "cover": true, "instrumental": false}
+    attributes    TEXT    NOT NULL DEFAULT '{}' CHECK (json_valid(attributes)),
+    PRIMARY KEY (recording_id, work_id)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX recording_work_by_work ON recording_work(work_id);
+
+-- The film, game or show an OST belongs to (OSTs are filed under the composer; owner).
+CREATE TABLE series (
+    id    INTEGER PRIMARY KEY,
+    uuid  TEXT    NOT NULL UNIQUE CHECK (length(uuid) = 36),
+    mbid  TEXT UNIQUE CHECK (mbid IS NULL OR length(mbid) = 36),
+    kind  TEXT    NOT NULL CHECK (kind IN ('film','tv','game','anime','musical','other')),
+    name  TEXT    NOT NULL CHECK (length(trim(name)) > 0)
+) STRICT;
+
+CREATE TABLE release_group_series (
+    release_group_id  INTEGER NOT NULL REFERENCES release_group(id) ON DELETE CASCADE,
+    series_id         INTEGER NOT NULL REFERENCES series(id) ON DELETE CASCADE,
+    position          TEXT,
+    PRIMARY KEY (release_group_id, series_id)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE label (
+    id    INTEGER PRIMARY KEY,
+    uuid  TEXT    NOT NULL UNIQUE CHECK (length(uuid) = 36),
+    mbid  TEXT UNIQUE CHECK (mbid IS NULL OR length(mbid) = 36),
+    name  TEXT    NOT NULL CHECK (length(trim(name)) > 0)
+) STRICT;
+
+CREATE TABLE release_label (
+    release_id      INTEGER NOT NULL REFERENCES release(id) ON DELETE CASCADE,
+    label_id        INTEGER REFERENCES label(id) ON DELETE CASCADE,
+    catalog_number  TEXT,
+    CHECK (label_id IS NOT NULL OR catalog_number IS NOT NULL)
+) STRICT;
+CREATE INDEX release_label_by_release ON release_label(release_id);
+
+-- ───────────── external ids (§5.6) ─────────────
+
+-- ISRC is many-to-many and one-way: the same ISRC means the same recording, a different one
+-- proves nothing. The same id on two entities is a merge signal, not an insert error.
+CREATE TABLE external_id (
+    id                INTEGER PRIMARY KEY,
+    namespace         TEXT    NOT NULL CHECK (namespace IN ('mb','isrc','acoustid','discogs_master','discogs_release','spotify','deezer',
+                                                            'youtube','youtube_video','ytmusic','bandcamp','soundcloud','wikidata','lastfm','upc')),
+    value             TEXT    NOT NULL CHECK (length(trim(value)) > 0),
+    source            TEXT    NOT NULL CHECK (source IN ('user','musicbrainz','file_tag','provider','auto')),
+    artist_id         INTEGER REFERENCES artist(id) ON DELETE CASCADE,
+    release_group_id  INTEGER REFERENCES release_group(id) ON DELETE CASCADE,
+    release_id        INTEGER REFERENCES release(id) ON DELETE CASCADE,
+    recording_id      INTEGER REFERENCES recording(id) ON DELETE CASCADE,
+    work_id           INTEGER REFERENCES work(id) ON DELETE CASCADE,
+    label_id          INTEGER REFERENCES label(id) ON DELETE CASCADE,
+    series_id         INTEGER REFERENCES series(id) ON DELETE CASCADE,
+    CHECK ((artist_id IS NOT NULL) + (release_group_id IS NOT NULL) + (release_id IS NOT NULL) + (recording_id IS NOT NULL)
+           + (work_id IS NOT NULL) + (label_id IS NOT NULL) + (series_id IS NOT NULL) = 1)
+) STRICT;
+CREATE UNIQUE INDEX external_id_unique ON external_id(namespace, value, ifnull(artist_id, 0), ifnull(release_group_id, 0),
+    ifnull(release_id, 0), ifnull(recording_id, 0), ifnull(work_id, 0), ifnull(label_id, 0), ifnull(series_id, 0));
+CREATE INDEX external_id_by_recording ON external_id(recording_id) WHERE recording_id IS NOT NULL;
+CREATE INDEX external_id_by_release ON external_id(release_id) WHERE release_id IS NOT NULL;
+CREATE INDEX external_id_by_artist ON external_id(artist_id) WHERE artist_id IS NOT NULL;
+
+-- MusicBrainz's own merges: an old MBID now means this one.
+CREATE TABLE mb_redirect (
+    namespace  TEXT NOT NULL CHECK (namespace IN ('artist','release_group','release','recording','work','label','series')),
+    old_mbid   TEXT NOT NULL CHECK (length(old_mbid) = 36),
+    new_mbid   TEXT NOT NULL CHECK (length(new_mbid) = 36),
+    PRIMARY KEY (namespace, old_mbid)
+) STRICT, WITHOUT ROWID;
+
+-- ───────────── pictures and video (§3, §4) ─────────────
+
+CREATE TABLE release_image (
+    release_id  INTEGER NOT NULL REFERENCES release(id) ON DELETE CASCADE,
+    image_hash  BLOB    NOT NULL REFERENCES image(hash),
+    kind        TEXT    NOT NULL CHECK (kind IN ('front','back','booklet','medium','other')),
+    source      TEXT    NOT NULL CHECK (source IN ('embedded','folder','musicbrainz','provider','user')),
+    PRIMARY KEY (release_id, image_hash)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE artist_image (
+    artist_id   INTEGER NOT NULL REFERENCES artist(id) ON DELETE CASCADE,
+    image_hash  BLOB    NOT NULL REFERENCES image(hash),
+    source      TEXT    NOT NULL CHECK (source IN ('folder','musicbrainz','provider','user')),
+    PRIMARY KEY (artist_id, image_hash)
+) STRICT, WITHOUT ROWID;
+
+-- A concert video (Blu-ray) tied to its live release; each chapter becomes a `copy` with
+-- media = 'video' and a segment (owner: full playback, lowest priority).
+CREATE TABLE release_video (
+    release_id  INTEGER NOT NULL REFERENCES release(id) ON DELETE CASCADE,
+    file_id     INTEGER NOT NULL REFERENCES file(id) ON DELETE CASCADE,
+    PRIMARY KEY (release_id, file_id)
+) STRICT, WITHOUT ROWID;
+
+-- ───────────── the journal, redirects and review (§6) ─────────────
+
+-- Every change to identity, by anyone, with its evidence and how to undo it. The tagger's file
+-- writes (M5) land here too: one undo mechanism for everything.
+CREATE TABLE event (
+    id          INTEGER PRIMARY KEY,
+    uuid        TEXT    NOT NULL UNIQUE CHECK (length(uuid) = 36),
+    at          INTEGER NOT NULL,
+    -- 'user:<id>', 'scan', 'auto' or 'provider:<name>'.
+    actor       TEXT    NOT NULL CHECK (actor IN ('scan','auto') OR actor LIKE 'user:%' OR actor LIKE 'provider:%'),
+    kind        TEXT    NOT NULL CHECK (kind IN ('merge','split','rename','relink','tag_write','set_override','relation_add',
+                                                 'relation_remove','copy_retire')),
+    payload     TEXT    NOT NULL CHECK (json_valid(payload)),
+    evidence    TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(evidence)),
+    -- The learned scorer's hooks (decisions_owner.md, Organiser AI).
+    features    TEXT    CHECK (features IS NULL OR json_valid(features)),
+    scorer      TEXT,
+    confidence  REAL    CHECK (confidence IS NULL OR confidence BETWEEN 0.0 AND 1.0),
+    undo        TEXT    CHECK (undo IS NULL OR json_valid(undo)),
+    undone_by   INTEGER REFERENCES event(id)
+) STRICT;
+CREATE INDEX event_by_at ON event(at);
+
+-- Merged-away ids keep resolving: every lookup by id or uuid follows these.
+CREATE TABLE redirect (
+    entity    TEXT    NOT NULL CHECK (entity IN ('artist','release_group','release','recording','work','label','series','track')),
+    old_id    INTEGER NOT NULL,
+    new_id    INTEGER NOT NULL,
+    old_uuid  TEXT    NOT NULL CHECK (length(old_uuid) = 36),
+    event_id  INTEGER NOT NULL REFERENCES event(id),
+    PRIMARY KEY (entity, old_id),
+    CHECK (old_id <> new_id)
+) STRICT, WITHOUT ROWID;
+CREATE UNIQUE INDEX redirect_by_uuid ON redirect(old_uuid);
+
+-- The quiet inbox (owner): what chorus wasn't sure enough to decide alone.
+CREATE TABLE review_item (
+    id          INTEGER PRIMARY KEY,
+    kind        TEXT    NOT NULL CHECK (kind IN ('merge_recordings','merge_releases','group_editions','merge_artists','split_credit',
+                                                 'link_listen','match_mb','tag_write')),
+    subjects    TEXT    NOT NULL CHECK (json_valid(subjects)),
+    evidence    TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(evidence)),
+    features    TEXT    CHECK (features IS NULL OR json_valid(features)),
+    scorer      TEXT,
+    confidence  REAL    CHECK (confidence IS NULL OR confidence BETWEEN 0.0 AND 1.0),
+    state       TEXT    NOT NULL DEFAULT 'open' CHECK (state IN ('open','accepted','rejected','expired')),
+    created_at  INTEGER NOT NULL,
+    decided_at  INTEGER,
+    event_id    INTEGER REFERENCES event(id),
+    CHECK ((state = 'open') = (decided_at IS NULL))
+) STRICT;
+CREATE INDEX review_item_open ON review_item(kind, created_at) WHERE state = 'open';
+
+-- Training data for the learned scorer: every decision, every undone automatic merge (a negative)
+-- and the hand-labelled holdout (never trained on).
+CREATE TABLE match_label (
+    id          INTEGER PRIMARY KEY,
+    kind        TEXT    NOT NULL,
+    subjects    TEXT    NOT NULL CHECK (json_valid(subjects)),
+    features    TEXT    NOT NULL CHECK (json_valid(features)),
+    label       INTEGER NOT NULL CHECK (label IN (0, 1)),
+    source      TEXT    NOT NULL CHECK (source IN ('review','undo','holdout','user')),
+    created_at  INTEGER NOT NULL
+) STRICT;
+
+-- The owner's corrections to scalar fields, applied on every read and recomputation.
+CREATE TABLE user_override (
+    entity    TEXT    NOT NULL CHECK (entity IN ('artist','release_group','release','recording','track','work','medium')),
+    id        INTEGER NOT NULL,
+    field     TEXT    NOT NULL,
+    value     TEXT    NOT NULL CHECK (json_valid(value)),
+    event_id  INTEGER REFERENCES event(id),
+    PRIMARY KEY (entity, id, field)
+) STRICT, WITHOUT ROWID;
+
+-- ───────────── per-user data (§9) ─────────────
+
+CREATE TABLE rating (
+    user_id           INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    stars             INTEGER NOT NULL CHECK (stars BETWEEN 1 AND 5),
+    recording_id      INTEGER REFERENCES recording(id) ON DELETE CASCADE,
+    release_group_id  INTEGER REFERENCES release_group(id) ON DELETE CASCADE,
+    artist_id         INTEGER REFERENCES artist(id) ON DELETE CASCADE,
+    rated_at          INTEGER NOT NULL,
+    CHECK ((recording_id IS NOT NULL) + (release_group_id IS NOT NULL) + (artist_id IS NOT NULL) = 1)
+) STRICT;
+CREATE UNIQUE INDEX rating_one_per_target ON rating(user_id, ifnull(recording_id, 0), ifnull(release_group_id, 0), ifnull(artist_id, 0));
+
+CREATE TABLE exclusion (
+    user_id           INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    scope             TEXT    NOT NULL CHECK (scope IN ('shuffle_radio')),
+    recording_id      INTEGER REFERENCES recording(id) ON DELETE CASCADE,
+    release_group_id  INTEGER REFERENCES release_group(id) ON DELETE CASCADE,
+    artist_id         INTEGER REFERENCES artist(id) ON DELETE CASCADE,
+    created_at        INTEGER NOT NULL,
+    CHECK ((recording_id IS NOT NULL) + (release_group_id IS NOT NULL) + (artist_id IS NOT NULL) = 1)
+) STRICT;
+CREATE UNIQUE INDEX exclusion_one_per_target ON exclusion(user_id, scope, ifnull(recording_id, 0), ifnull(release_group_id, 0), ifnull(artist_id, 0));
+
+-- A manual pick of which copy plays (per recording, or per release for a whole edition).
+CREATE TABLE copy_preference (
+    user_id       INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    recording_id  INTEGER REFERENCES recording(id) ON DELETE CASCADE,
+    release_id    INTEGER REFERENCES release(id) ON DELETE CASCADE,
+    copy_id       INTEGER NOT NULL REFERENCES copy(id) ON DELETE CASCADE,
+    CHECK ((recording_id IS NOT NULL) + (release_id IS NOT NULL) = 1)
+) STRICT;
+CREATE UNIQUE INDEX copy_preference_one_per_target ON copy_preference(user_id, ifnull(recording_id, 0), ifnull(release_id, 0));
+
+-- ───────────── playlists (§10; filled in A5) ─────────────
+
+CREATE TABLE playlist_folder (
+    id         INTEGER PRIMARY KEY,
+    uuid       TEXT    NOT NULL UNIQUE CHECK (length(uuid) = 36),
+    owner_id   INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    parent_id  INTEGER REFERENCES playlist_folder(id) ON DELETE CASCADE,
+    name       TEXT    NOT NULL CHECK (length(trim(name)) > 0 AND instr(name, '/') = 0),
+    UNIQUE (owner_id, parent_id, name)
+) STRICT;
+
+CREATE TABLE playlist (
+    id          INTEGER PRIMARY KEY,
+    uuid        TEXT    NOT NULL UNIQUE CHECK (length(uuid) = 36),
+    owner_id    INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    folder_id   INTEGER REFERENCES playlist_folder(id) ON DELETE SET NULL,
+    name        TEXT    NOT NULL CHECK (length(trim(name)) > 0),
+    kind        TEXT    NOT NULL DEFAULT 'static' CHECK (kind IN ('static','smart','external')),
+    rules       TEXT    CHECK (rules IS NULL OR json_valid(rules)),
+    -- Where an external playlist comes from (a ListenBrainz "created for" URI), refreshed.
+    source_uri  TEXT,
+    -- The files mirroring it: Playlists/<user>/<folder>/<file_stem>.m3u8 and .xspf.
+    file_stem   TEXT,
+    revision    INTEGER NOT NULL DEFAULT 0 CHECK (revision >= 0),
+    m3u8_hash   BLOB,
+    xspf_hash   BLOB,
+    written_at  INTEGER,
+    created_at  INTEGER NOT NULL,
+    updated_at  INTEGER NOT NULL,
+    CHECK ((kind = 'smart') = (rules IS NOT NULL)),
+    CHECK ((kind = 'external') = (source_uri IS NOT NULL))
+) STRICT;
+CREATE INDEX playlist_by_owner ON playlist(owner_id, folder_id);
+
+-- An entry points at the song, never a file; one that can't be matched is kept and shown.
+CREATE TABLE playlist_entry (
+    id              INTEGER PRIMARY KEY,
+    uuid            TEXT    NOT NULL UNIQUE CHECK (length(uuid) = 36),
+    playlist_id     INTEGER NOT NULL REFERENCES playlist(id) ON DELETE CASCADE,
+    -- A fractional index: a reorder writes one row.
+    sort_key        TEXT    NOT NULL,
+    recording_id    INTEGER REFERENCES recording(id) ON DELETE SET NULL,
+    pinned_copy_id  INTEGER REFERENCES copy(id) ON DELETE SET NULL,
+    -- What the entry said: title, credit, album, duration, MBID, ISRC, provider URL.
+    hints           TEXT    NOT NULL DEFAULT '{}' CHECK (json_valid(hints)),
+    resolution      TEXT    NOT NULL CHECK (resolution IN ('resolved','unresolved','ambiguous')),
+    added_at        INTEGER NOT NULL,
+    added_by        INTEGER REFERENCES user(id) ON DELETE SET NULL,
+    CHECK ((resolution = 'resolved') = (recording_id IS NOT NULL))
+) STRICT;
+CREATE INDEX playlist_entry_order ON playlist_entry(playlist_id, sort_key);
+CREATE INDEX playlist_entry_unresolved ON playlist_entry(playlist_id) WHERE resolution <> 'resolved';
+CREATE INDEX playlist_entry_by_recording ON playlist_entry(recording_id) WHERE recording_id IS NOT NULL;
+
+CREATE TABLE playlist_member (
+    playlist_id  INTEGER NOT NULL REFERENCES playlist(id) ON DELETE CASCADE,
+    user_id      INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    role         TEXT    NOT NULL CHECK (role IN ('editor','viewer')),
+    PRIMARY KEY (playlist_id, user_id)
+) STRICT, WITHOUT ROWID;
+
+-- ───────────── genres and lyrics (§11) ─────────────
+
+-- Raw tags from every source, kept apart; `genre` is the curated tree they map onto.
+CREATE TABLE tag (
+    id    INTEGER PRIMARY KEY,
+    name  TEXT    NOT NULL CHECK (length(trim(name)) > 0),
+    key   TEXT    NOT NULL UNIQUE
+) STRICT;
+
+CREATE TABLE entity_tag (
+    tag_id            INTEGER NOT NULL REFERENCES tag(id) ON DELETE CASCADE,
+    weight            REAL    NOT NULL DEFAULT 1.0 CHECK (weight >= 0.0),
+    source            TEXT    NOT NULL CHECK (source IN ('user','musicbrainz','listenbrainz','file_tag','provider')),
+    user_id           INTEGER REFERENCES user(id) ON DELETE CASCADE,
+    recording_id      INTEGER REFERENCES recording(id) ON DELETE CASCADE,
+    release_group_id  INTEGER REFERENCES release_group(id) ON DELETE CASCADE,
+    artist_id         INTEGER REFERENCES artist(id) ON DELETE CASCADE,
+    CHECK ((recording_id IS NOT NULL) + (release_group_id IS NOT NULL) + (artist_id IS NOT NULL) = 1),
+    CHECK ((source = 'user') = (user_id IS NOT NULL))
+) STRICT;
+CREATE UNIQUE INDEX entity_tag_unique ON entity_tag(tag_id, source, ifnull(user_id, 0), ifnull(recording_id, 0),
+    ifnull(release_group_id, 0), ifnull(artist_id, 0));
+CREATE INDEX entity_tag_by_recording ON entity_tag(recording_id) WHERE recording_id IS NOT NULL;
+CREATE INDEX entity_tag_by_group ON entity_tag(release_group_id) WHERE release_group_id IS NOT NULL;
+CREATE INDEX entity_tag_by_artist ON entity_tag(artist_id) WHERE artist_id IS NOT NULL;
+
+CREATE TABLE genre (
+    id         INTEGER PRIMARY KEY,
+    uuid       TEXT    NOT NULL UNIQUE CHECK (length(uuid) = 36),
+    name       TEXT    NOT NULL UNIQUE CHECK (length(trim(name)) > 0),
+    mbid       TEXT UNIQUE CHECK (mbid IS NULL OR length(mbid) = 36),
+    parent_id  INTEGER REFERENCES genre(id) ON DELETE SET NULL,
+    -- Hidden or renamed by the owner.
+    hidden     INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1))
+) STRICT;
+
+CREATE TABLE tag_genre (
+    tag_id    INTEGER NOT NULL REFERENCES tag(id) ON DELETE CASCADE,
+    genre_id  INTEGER NOT NULL REFERENCES genre(id) ON DELETE CASCADE,
+    PRIMARY KEY (tag_id, genre_id)
+) STRICT, WITHOUT ROWID;
+
+-- Several per song (owner): the original, translations, romanisations; synced or plain.
+CREATE TABLE lyrics (
+    id            INTEGER PRIMARY KEY,
+    recording_id  INTEGER NOT NULL REFERENCES recording(id) ON DELETE CASCADE,
+    language      TEXT,
+    kind          TEXT    NOT NULL CHECK (kind IN ('original','translation','romanised')),
+    synced        INTEGER NOT NULL CHECK (synced IN (0, 1)),
+    body          TEXT    NOT NULL CHECK (length(body) > 0),
+    offset_ms     INTEGER NOT NULL DEFAULT 0,
+    source        TEXT    NOT NULL CHECK (source IN ('file','embedded','lrclib','provider','user')),
+    file_id       INTEGER REFERENCES file(id) ON DELETE CASCADE,
+    fetched_at    INTEGER NOT NULL
+) STRICT;
+CREATE INDEX lyrics_by_recording ON lyrics(recording_id, kind);
