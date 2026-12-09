@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 04:09:32 CET
+Last regenerated: 2026-12-09 04:13:44 CET
 
 ## Summary
 
-- Commits: 149
+- Commits: 151
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 04:09:32 CET
 ## Graph
 
 ```
-* 39a12c3 2026-12-09 alneb  (HEAD -> main) perf(harness): chorus-perf --mode scrobbles; M2 measured at 100k
+* 09688cb 2026-12-09 alneb  (HEAD -> main) docs: M2 night hardening (commit table, FindCache in Linking, status, session log)
+* 0fbf4b1 2026-12-09 alneb  docs: update HISTORY.md
+* 39a12c3 2026-12-09 alneb  perf(harness): chorus-perf --mode scrobbles; M2 measured at 100k
 * a8c64c9 2026-12-09 alneb  perf(store): migration 0006 and a cheaper unlinked report
 * b021de3 2026-12-09 alneb  fix(outbox): pass again at once while a pass is full
 * e261f10 2026-12-09 alneb  docs: update HISTORY.md
@@ -167,6 +169,24 @@ Last regenerated: 2026-12-09 04:09:32 CET
 ```
 
 ## Commits with stats
+
+### 09688cb — docs: M2 night hardening (commit table, FindCache in Linking, status, session log)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/design/SCROBBLES.md                       |  6 +++---
+ docs/memory/project_chorus.md                  |  2 ++
+ docs/memory/sessions/session-004-2026-12-08.md | 17 +++++++++++++++++
+ 3 files changed, 22 insertions(+), 3 deletions(-)
+
+### 0fbf4b1 — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 55 +++++++++++++++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 51 insertions(+), 4 deletions(-)
 
 ### 39a12c3 — perf(harness): chorus-perf --mode scrobbles; M2 measured at 100k
 
