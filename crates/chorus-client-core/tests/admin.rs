@@ -26,7 +26,7 @@ async fn every_sink_and_import_call_round_trips() {
     let api = server.api();
 
     let sinks = api.sinks().await.unwrap();
-    assert!(sinks.accounts.is_empty() && !sinks.lastfm_available);
+    assert_eq!((sinks.accounts, sinks.lastfm_available), (vec![], false));
     let unwired = api.set_listenbrainz_token("t0ken").await.unwrap_err();
     assert_eq!(status(&unwired), Some(StatusCode::CONFLICT), "{unwired}");
     assert_eq!(status(&api.lastfm_start().await.unwrap_err()), Some(StatusCode::CONFLICT));
@@ -69,13 +69,12 @@ async fn every_admin_call_round_trips() {
     api.admin_set_admin("guest", true).await.unwrap();
     assert!(api.admin_set_admin("nobody", true).await.unwrap_err().is_not_found());
 
-    let second = server.device_key("phone").await;
-    assert!(!second.is_empty());
+    server.device_key("phone").await;
     let devices = api.admin_devices().await.unwrap();
     let phone = devices.iter().find(|d| d.name == "phone").expect("the second device is listed");
     api.admin_revoke_device(phone.id).await.unwrap();
     assert!(api.admin_devices().await.unwrap().iter().any(|d| d.name == "phone" && d.revoked));
 
-    assert!(api.admin_sinks().await.unwrap().is_empty());
+    assert_eq!(api.admin_sinks().await.unwrap(), []);
     assert_eq!(api.admin_sync_playlist_files().await.unwrap().written, 0);
 }

@@ -793,7 +793,7 @@ mod tests {
         let rows: Vec<_> = all.iter().map(|s| (s.user.name.as_str(), s.has_password, s.live_devices)).collect();
         assert_eq!(rows, [("guest", false, 1), ("owner", true, 0)]);
         assert_eq!(store.devices_of(guest).await.unwrap().len(), 2, "revoked ones are listed too");
-        assert!(store.devices_of(owner).await.unwrap().is_empty());
+        assert_eq!(store.devices_of(owner).await.unwrap().len(), 0);
 
         let mut tx = store.write().await.unwrap();
         assert!(matches!(tx.change_admin(owner, false).await, Err(StoreError::Refused(_))), "the last admin");

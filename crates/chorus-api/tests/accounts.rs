@@ -3,6 +3,8 @@
 //! for the session-only ones, with a device key (403). Credentials never come back out.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use std::fmt::Write as _;
+
 mod common;
 
 use std::path::Path;
@@ -96,7 +98,7 @@ struct World {
     /// alice's browser session cookie.
     alice_session: String,
     bob_session: String,
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
 }
 
 async fn session(store: &Store, user: UserId) -> String {
@@ -128,7 +130,7 @@ impl World {
             bob_session: session(&store, bob).await,
             store,
             links,
-            _dir: dir,
+            dir,
         }
     }
 
@@ -288,9 +290,11 @@ async fn sink_accounts_are_ones_own_and_never_echo_credentials() {
 fn upload(uri: &str, key: &str, files: &[(&str, &str)]) -> Request<Body> {
     let mut body = String::new();
     for (name, content) in files {
-        body.push_str(&format!(
+        write!(
+            body,
             "--XyZ\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\nContent-Type: application/json\r\n\r\n{content}\r\n"
-        ));
+        )
+        .unwrap();
     }
     body.push_str("--XyZ--\r\n");
     Request::builder()
@@ -345,14 +349,14 @@ async fn listen_imports_run_in_the_background_and_are_ones_own() {
     // No file, an unknown format, and the spool is cleaned up.
     assert_eq!(w.send(upload("/api/imports?format=lastfm", &w.alice, &[])).await.0, StatusCode::BAD_REQUEST);
     assert_eq!(w.send(upload("/api/imports?format=winamp", &w.alice, &[("a", "b")])).await.0, StatusCode::BAD_REQUEST);
-    let spool = w._dir.path().join("spool");
+    let spool = w.dir.path().join("spool");
     assert_eq!(std::fs::read_dir(&spool).unwrap().count(), 0, "spooled uploads are removed when done");
 }
 
 #[tokio::test]
 async fn a_library_folder_of_playlists_is_imported_for_oneself() {
     let w = World::new().await;
-    let lib = w._dir.path().join("lib");
+    let lib = w.dir.path().join("lib");
     std::fs::create_dir_all(lib.join("Sync/Lists")).unwrap();
     std::fs::write(lib.join("Sync/Lists/Night.m3u8"), "#EXTM3U\n#EXTINF:200,Burial - Archangel\nnowhere.opus\n").unwrap();
     let body = |dir: &str| Some(json!({"dir": dir}));

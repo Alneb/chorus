@@ -3,10 +3,10 @@
 //! `chorusd sink lb set` and `chorusd sink lastfm link`), and the listen-history import pipeline
 //! behind `/api/imports` (the same as `chorusd import`).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use chorus_api::ports::{BoxFuture, LastFmSession, LinkError, ListenImports, SinkLinks};
+use chorus_api::ports::{BoxFuture, LastFmSession, LinkError, ListenImports, Ports, SinkLinks};
 use chorus_domain::id::UserId;
 use chorus_domain::listen::ImportSource;
 use chorus_domain::secret::Secret;
@@ -19,6 +19,12 @@ use chorus_wire::imports::{ImportFileReport, SkipCount};
 
 use crate::import::{FileReport, import_file};
 use crate::sinks::SinkConfig;
+
+/// The API's ports for `chorusd serve`: `/api/sinks` checks credentials with the same clients
+/// that forward, and `/api/imports` runs `chorusd import`'s pipeline, spooling uploads in `spool`.
+pub fn ports(sinks: &Arc<SinkConfig>, scrobbles: &Scrobbles, spool: PathBuf) -> Ports {
+    Ports::new(Arc::new(Links(sinks.clone())), Arc::new(Imports(scrobbles.clone()))).with_spool(spool)
+}
 
 /// [`SinkLinks`] over the configured services.
 #[derive(Debug)]

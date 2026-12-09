@@ -81,7 +81,7 @@ The ListenBrainz/Last.fm clients and the listen-import pipeline live in chorus-s
 - client-core's path helpers: the existing `send`/`send_empty` take a path string; the new `json_at`/`no_content` take path segments and percent-encode each (user names may hold anything but `/`). Both sit on one `call(method, url, body)`.
 
 ### Shared helper
-`store_call.rs` holds the one `store_err` (NotFound → 404, Forbidden → 403, Refused → 400, else a logged 500) and `write` (one transaction per call). `playlists.rs`, `accounts.rs` and `sinks.rs` use it instead of each keeping a copy.
+`store_call.rs` holds the one `store_err` (NotFound → 404, Forbidden → 403, Refused → 400, else a logged 500) and `write` (one transaction per call). `playlists.rs`, `per_user.rs`, `accounts.rs` and `sinks.rs` use it instead of each keeping a copy (main had `per_user.rs` borrowing them from `playlists.rs`).
 
 ## Store and schema changes
 - No schema change (`0001_schema.sql` untouched).

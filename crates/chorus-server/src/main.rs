@@ -212,6 +212,11 @@ impl OidcArgs {
 }
 
 /// `chorusd serve`: wire the store, auth, transcoder and adapters, then listen until stopped.
+/// A path next to the database file (caches and spools live with the data, not in `/tmp`).
+fn beside_db(db: &std::path::Path, name: &str) -> std::path::PathBuf {
+    db.parent().unwrap_or_else(|| std::path::Path::new(".")).join(name)
+}
+
 async fn serve(
     store: &Store,
     db: &std::path::Path,
@@ -264,8 +269,7 @@ async fn serve(
     tracing::info!(warm_ms, "store warmed up");
     let key_file = key_path(db, server_key);
     let auth = Authenticator { store: store.clone(), key: ServerKey::load_or_create(&key_file)? };
-    let cache = transcode_cache
-        .unwrap_or_else(|| db.parent().unwrap_or_else(|| std::path::Path::new(".")).join("transcode-cache"));
+    let cache = transcode_cache.unwrap_or_else(|| beside_db(db, "transcode-cache"));
     let transcoder = Transcoder::new(ffmpeg, &cache, transcode_cache_mib * 1024 * 1024)
         .with_context(|| format!("preparing the transcode cache {}", cache.display()))?;
     // Builds its first index in the background: serving does not wait for it.
@@ -298,13 +302,7 @@ async fn serve(
         device_login: DeviceLogin::new(Some(public_url), idp_device),
         scrobbles: scrobbles.clone(),
         forwarded_for,
-        // `/api/sinks` checks credentials with the same clients that forward; `/api/imports` runs
-        // `chorusd import`'s pipeline, spooling uploads next to the database.
-        ports: chorus_api::ports::Ports::new(
-            Arc::new(chorus_server::api_ports::Links(sink_config.clone())),
-            Arc::new(chorus_server::api_ports::Imports(scrobbles.clone())),
-        )
-        .with_spool(db.parent().unwrap_or_else(|| std::path::Path::new(".")).join("import-spool")),
+        ports: chorus_server::api_ports::ports(&sink_config, &scrobbles, beside_db(db, "import-spool")),
     });
     let sealer = chorus_auth::seal::Sealer::for_sinks(&ServerKey::load_or_create(&key_file)?);
     let background = Background {
