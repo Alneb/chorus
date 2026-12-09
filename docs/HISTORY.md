@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 13:26:49 CET
+Last regenerated: 2026-12-09 13:37:05 CET
 
 ## Summary
 
-- Commits: 232
+- Commits: 235
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,10 @@ Last regenerated: 2026-12-09 13:26:49 CET
 ## Graph
 
 ```
-* ef9175b 2026-12-09 alneb  (HEAD -> main) fix(scanner): raw tags keep unknown keys in WavPack/APE/MPC/WAV/AIFF and iTunes © keys
+* 2d9a450 2026-12-09 alneb  (HEAD -> main) feat(store): release groups, media and printed tracks (A2 slice 5)
+* a48ea3a 2026-12-09 alneb  docs(session): tag format test
+* cf9eb79 2026-12-09 alneb  docs: history
+* ef9175b 2026-12-09 alneb  fix(scanner): raw tags keep unknown keys in WavPack/APE/MPC/WAV/AIFF and iTunes © keys
 * 7592114 2026-12-09 alneb  docs: history
 * b56adc3 2026-12-09 alneb  refactor(store): shared artist credits (A2 slice 4)
 * 86d0d57 2026-12-09 alneb  docs: history
@@ -250,6 +253,72 @@ Last regenerated: 2026-12-09 13:26:49 CET
 ```
 
 ## Commits with stats
+
+### 2d9a450 — feat(store): release groups, media and printed tracks (A2 slice 5)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ ...eaefd418931ce0688020d9fae4f4d9c72ea5d95a9c.json |  12 +
+ ...6e57241d3721fa69269996bbf73d3d35cf615e3ea.json} |  20 +-
+ ...0998b362c52d6aaebf5a7b58eeaa33e42c5d79b879.json | 122 +++++++++
+ ...4dc4298b6c4cdf264ff5a6cec9acca5efc52d503e5.json |  12 -
+ ...29756f3b08f7925f19bc1ade85b77f0f88e3a72ae.json} |   4 +-
+ ...92b6a72234965105b5df50a869413bfca817555501.json |  50 ++++
+ ...c92119e25783847b9d5c6f4f905bd05ffa4b1ab635.json |  12 +
+ ...247a6becc7a3c99f739aeb98f1ea2cab79a2cf534.json} |   6 +-
+ ...a2d97e6d65397cdac09cc927d5ec0bcab870a0ecab.json |  12 -
+ ...fbd0a9efa3cd0f3a31c06c3d77671f111b1c4ba5c4.json |  26 ++
+ ...9c3b7672d71fa7db578db40158e25b369beff3675f.json |  12 +
+ ...1e45d5ebebb406a6b3ef38d0b3e176457d4030fee5.json |  26 ++
+ ...356ebc06008edea248b50326a97e255ba4bb4481ee.json |  12 +
+ ...be259cdf62ccea4948614f36c7158bfc0b2f9f7d4d.json |  26 ++
+ ...9babb761affaee9828dd742eac4bf3aefa780630b1.json |  12 +
+ ...704b0bfb7ad48773f31d288f3e6e26ba100411a1a8.json |  12 +
+ ...ffbbaca4f469b048e2bb62f90c5aa03720a716204f.json |  12 +
+ ...96b5a888c284d66c097aaf3752fbbd057fbafd6368.json |  12 +
+ ...4d85038389e3d16bef431cc580872fff303fd47a54.json |  33 +++
+ ...fcf771cbca6973feaa414778dff6a12efa93806d7.json} |  10 +-
+ ...cf2577f703503112a2c1405f9b428766dfbcc90005.json |  12 +
+ ...913d51bb2f29b15944dbe65c531b6384db6002e2ac.json |  12 +
+ ...61f8891775af1dbf31f491427222bcfe33b7719d8a.json |  26 ++
+ ...a061b113301995ca58695722e1e840bd8a188f26b.json} |   6 +-
+ ...8439009620dde15d315fce0ba2ac6376741019149.json} |   4 +-
+ crates/chorus-api/tests/connect.rs                 |   4 +-
+ crates/chorus-api/tests/library.rs                 |   4 +-
+ crates/chorus-domain/src/lib.rs                    |   1 +
+ crates/chorus-domain/src/release.rs                | 234 +++++++++++++++++
+ crates/chorus-perf/src/main.rs                     |   4 +-
+ crates/chorus-perf/src/synth.rs                    |   4 +-
+ crates/chorus-services/src/scanner.rs              |  85 +++++-
+ crates/chorus-services/src/search.rs               |   4 +-
+ crates/chorus-store/migrations/0001_schema.sql     |  82 ++++--
+ crates/chorus-store/src/browse.rs                  |  25 +-
+ crates/chorus-store/src/lib.rs                     |   6 +-
+ crates/chorus-store/src/library.rs                 | 292 ++++++++++++++++++++-
+ crates/chorus-store/src/scan.rs                    |   4 +-
+ crates/chorus-store/src/scrobble.rs                |   7 +-
+ crates/chorus-subsonic/tests/http.rs               |   4 +-
+ docs/REFACTOR-base-schema.md                       |   2 +
+ docs/design/STORE.md                               |  10 +-
+ docs/memory/sessions/session-005-2026-12-09.md     |   1 +
+ 43 files changed, 1153 insertions(+), 123 deletions(-)
+
+### a48ea3a — docs(session): tag format test
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/memory/sessions/session-005-2026-12-09.md | 1 +
+ 1 file changed, 1 insertion(+)
+
+### cf9eb79 — docs: history
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 27 ++++++++++++++++++++++++---
+ 1 file changed, 24 insertions(+), 3 deletions(-)
 
 ### ef9175b — fix(scanner): raw tags keep unknown keys in WavPack/APE/MPC/WAV/AIFF and iTunes © keys
 
@@ -3492,9 +3561,7 @@ Last regenerated: 2026-12-09 13:26:49 CET
 
 ```
 ## main
- M crates/chorus-domain/src/lib.rs
  M docs/HISTORY.md
  M docs/memory/sessions/session-4eddacde-a12b-4523-9c4b-cec32d17f555.json
  M docs/memory/sessions/session-4eddacde-a12b-4523-9c4b-cec32d17f555.md
-?? crates/chorus-domain/src/release.rs
 ```
