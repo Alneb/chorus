@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 16:46:58 CET
+Last regenerated: 2026-12-09 16:49:18 CET
 
 ## Summary
 
-- Commits: 259
+- Commits: 261
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 16:46:58 CET
 ## Graph
 
 ```
-* ec61486 2026-12-09 alneb  (HEAD -> main) feat(store): playlists in the DB: folders, ordered entries (fractional keys), members with viewer/editor roles, unmatched entries kept (A5 slice 1); MBID/ISRC lookups read external_id
+* e0aa14e 2026-12-09 alneb  (HEAD -> main) feat(services): playlist file formats: M3U8 with #EXTCHORUS ids, XSPF via the xspf crate, JSPF (ListenBrainz shapes) (A5 slice 2)
+* bad2487 2026-12-09 alneb  docs: history
+* ec61486 2026-12-09 alneb  feat(store): playlists in the DB: folders, ordered entries (fractional keys), members with viewer/editor roles, unmatched entries kept (A5 slice 1); MBID/ISRC lookups read external_id
 * 16aefbd 2026-12-09 alneb  docs: history
 * 4af4573 2026-12-09 alneb  docs: inherit + review measured on homeserver (folder splits 3 -> 1); A5 crate survey (research/11); shared playlists answered
 * a401a04 2026-12-09 alneb  docs: history
@@ -277,6 +279,30 @@ Last regenerated: 2026-12-09 16:46:58 CET
 ```
 
 ## Commits with stats
+
+### e0aa14e — feat(services): playlist file formats: M3U8 with #EXTCHORUS ids, XSPF via the xspf crate, JSPF (ListenBrainz shapes) (A5 slice 2)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ Cargo.lock                                        |  25 ++++
+ Cargo.toml                                        |   2 +
+ crates/chorus-services/Cargo.toml                 |   1 +
+ crates/chorus-services/src/lib.rs                 |   1 +
+ crates/chorus-services/src/playlist_files/jspf.rs | 147 ++++++++++++++++++
+ crates/chorus-services/src/playlist_files/m3u8.rs | 172 ++++++++++++++++++++++
+ crates/chorus-services/src/playlist_files/mod.rs  |  96 ++++++++++++
+ crates/chorus-services/src/playlist_files/xspf.rs |  96 ++++++++++++
+ docs/memory/sessions/session-006-2026-12-09.md    |   8 +
+ 9 files changed, 548 insertions(+)
+
+### bad2487 — docs: history
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 60 ++++++++++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 57 insertions(+), 3 deletions(-)
 
 ### ec61486 — feat(store): playlists in the DB: folders, ordered entries (fractional keys), members with viewer/editor roles, unmatched entries kept (A5 slice 1); MBID/ISRC lookups read external_id
 
