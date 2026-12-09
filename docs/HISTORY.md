@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 07:26:33 CET
+Last regenerated: 2026-12-09 07:31:27 CET
 
 ## Summary
 
-- Commits: 166
+- Commits: 168
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 07:26:33 CET
 ## Graph
 
 ```
-* 4bc3022 2026-12-09 alneb  (HEAD -> main) feat(api,client-core): keyset paging for full copies (after/next on artists, albums, tracks)
+* 8d38897 2026-12-09 alneb  (HEAD -> main) test(api): keyset assertions in their own helper (clippy too_many_lines)
+* 8a95de7 2026-12-09 alneb  docs: update HISTORY.md
+* 4bc3022 2026-12-09 alneb  feat(api,client-core): keyset paging for full copies (after/next on artists, albums, tracks)
 * 0140fc1 2026-12-09 alneb  docs: update HISTORY.md
 * c46aefd 2026-12-09 alneb  docs: session 004 (Opus decision)
 * b779b6e 2026-12-09 alneb  docs: update HISTORY.md
@@ -184,6 +186,23 @@ Last regenerated: 2026-12-09 07:26:33 CET
 ```
 
 ## Commits with stats
+
+### 8d38897 — test(api): keyset assertions in their own helper (clippy too_many_lines)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ crates/chorus-api/tests/library.rs             | 42 ++++++++++++++------------
+ docs/memory/sessions/session-004-2026-12-08.md |  1 +
+ 2 files changed, 24 insertions(+), 19 deletions(-)
+
+### 8a95de7 — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 42 +++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 39 insertions(+), 3 deletions(-)
 
 ### 4bc3022 — feat(api,client-core): keyset paging for full copies (after/next on artists, albums, tracks)
 
