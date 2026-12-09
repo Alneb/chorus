@@ -39,7 +39,7 @@ pub fn parse_path(path: &Path, emit: &mut dyn FnMut(ExternalListen)) -> Result<I
 pub fn parse_reader<R: BufRead>(mut r: R, emit: &mut dyn FnMut(ExternalListen)) -> Result<ImportReport, ImportError> {
     let mut report = ImportReport::default();
     match peek_first(&mut r)? {
-        Some(b'[') => each_in_array(r, &mut |raw| report.take(row(raw.get()), emit))?,
+        Some(b'[') => each_in_array(r, &mut |item| report.take_item(item, row, emit))?,
         Some(b'{') => each_line(r, &mut |line| {
             let res = line.map_or_else(|| Err((SkipReason::Unreadable, "line too long or not UTF-8".into())), row);
             report.take(res, emit);

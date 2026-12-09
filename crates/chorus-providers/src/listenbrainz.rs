@@ -28,7 +28,7 @@ use reqwest::header::HeaderMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::http::{self, DEFAULT_RATE_LIMIT_WAIT_MS, ProviderError, now, retry_after};
+use crate::http::{self, Answer, DEFAULT_RATE_LIMIT_WAIT_MS, ProviderError, now, retry_after};
 use crate::scrobble::{ScrobbleSink, SinkListen, all_refused, unix_seconds};
 
 /// The public instance.
@@ -141,7 +141,7 @@ impl ListenBrainz {
 
     /// Whether the token is valid, and whose it is.
     pub async fn validate_token(&self) -> Result<TokenStatus, ProviderError> {
-        let resp = self.send(self.http.get(format!("{}/1/validate-token", self.base))).await?;
+        let resp = self.send(self.http.get(format!("{}/1/validate-token", self.base)), Answer::Page).await?;
         let body: ValidateBody = serde_json::from_str(&resp)
             .map_err(|e| ProviderError::transient(format!("{SERVICE}: unreadable validate-token answer: {e}")))?;
         Ok(match (body.valid, body.user_name) {
@@ -159,7 +159,7 @@ impl ListenBrainz {
     /// Delete a listen (LB needs its `recording_msid`, which it returned or exported).
     pub async fn delete_listen(&self, listened_at: UnixMs, recording_msid: &str) -> Result<(), ProviderError> {
         let body = json!({ "listened_at": unix_seconds(listened_at), "recording_msid": recording_msid });
-        self.send(self.http.post(format!("{}/1/delete-listen", self.base)).json(&body)).await.map(drop)
+        self.send(self.http.post(format!("{}/1/delete-listen", self.base)).json(&body), Answer::Ack).await.map(drop)
     }
 
     /// The `recording_msid` LB gave a listen of `user_name` at `listened_at` with this artist
@@ -182,7 +182,7 @@ impl ListenBrainz {
             .extend(["1", "user", user_name, "listens"]);
         // `max_ts` is exclusive: everything at or before the listen, newest first.
         url.query_pairs_mut().append_pair("max_ts", &(at + 1).to_string()).append_pair("count", "100");
-        let body = self.send(self.http.get(url)).await?;
+        let body = self.send(self.http.get(url), Answer::Page).await?;
         let page: ListensPage = serde_json::from_str(&body)
             .map_err(|e| ProviderError::transient(format!("{SERVICE}: unreadable listens answer: {e}")))?;
         let (artist, title) = (normalise(artist), normalise(title));
@@ -203,7 +203,7 @@ impl ListenBrainz {
         };
         body.insert("score".into(), feedback.score().into());
         let url = format!("{}/1/feedback/recording-feedback", self.base);
-        self.send(self.http.post(url).json(&Value::Object(body))).await.map(drop)
+        self.send(self.http.post(url).json(&Value::Object(body)), Answer::Ack).await.map(drop)
     }
 
     /// Submit listens: `single` for one, `import` batches otherwise (see the module docs).
@@ -250,11 +250,11 @@ impl ListenBrainz {
     async fn post_listens(&self, listen_type: &'static str, payload: &[Value]) -> Result<(), ProviderError> {
         let body = Submission { listen_type, payload };
         let url = format!("{}/1/submit-listens", self.base);
-        self.send(self.http.post(url).json(&body)).await.map(drop)
+        self.send(self.http.post(url).json(&body), Answer::Ack).await.map(drop)
     }
 
     /// Send with the token, honouring and recording the rate limit; the body on success.
-    async fn send(&self, req: reqwest::RequestBuilder) -> Result<String, ProviderError> {
+    async fn send(&self, req: reqwest::RequestBuilder, answer: Answer) -> Result<String, ProviderError> {
         let start = now();
         if let Some(until) = *self.blocked_until.lock().unwrap_or_else(PoisonError::into_inner)
             && until > start
@@ -267,7 +267,7 @@ impl ListenBrainz {
         let headers = resp.headers().clone();
         let at = now();
         let reset = rate_limit_reset(&headers, at);
-        let body = resp.text().await.map_err(|e| ProviderError::from_transport(&e, SERVICE))?;
+        let body = http::read_body(resp, answer, SERVICE).await?;
         if let Some(until) = reset.window_empty {
             *self.blocked_until.lock().unwrap_or_else(PoisonError::into_inner) = Some(until);
         }

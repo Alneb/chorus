@@ -7,6 +7,9 @@
 //! * **Timeouts:** 10 s to connect, 30 s per request.
 //! * **Errors are classified** ([`ProviderError`] implements `Classify`), and never carry a URL
 //!   (Last.fm reads put the API key in the query) or a credential.
+//! * **Bounded answers** ([`read_body`]): a success body is read up to its call kind's limit
+//!   ([`Answer`]), an error body only up to [`ERROR_BODY_LIMIT`] (enough for the message). Base URLs
+//!   are admin flags, but a misconfigured or hostile host must not make chorus hold gigabytes.
 
 use std::time::Duration;
 
@@ -99,6 +102,80 @@ pub fn client_with_agent(user_agent: &str) -> Result<reqwest::Client, ProviderEr
         .timeout(REQUEST_TIMEOUT)
         .build()
         .map_err(|e| ProviderError::from_transport(&e, "building the HTTP client"))
+}
+
+/// Bytes of a non-2xx answer that are read: the error message is in the first few hundred.
+/// The rest is dropped unread (never an error: the status already classifies the failure).
+pub const ERROR_BODY_LIMIT: usize = 64 * 1024;
+
+/// What a call expects back, which bounds how much of a 2xx answer is read and says what an
+/// answer over the bound means (docs/design/SINKS-IMPORTS.md §Bounded answers).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Answer {
+    /// A write's acknowledgement: LB's `{"status":"ok"}`, Last.fm's per-scrobble report of at
+    /// most 50 (≈ 50 KiB). Limit 1 MiB. Over it is **transient**: the service may have taken the
+    /// request, and sending it again is harmless (both services treat an identical scrobble as
+    /// the same one), while a permanent class would fail listens that were perhaps accepted.
+    Ack,
+    /// A page of data: LB's listens (100 per page), Last.fm's recent tracks (200, extended),
+    /// LB `validate-token`. Limit 4 MiB, about 10× the largest real page. Over it is
+    /// **permanent**: asking again gets the same answer.
+    Page,
+    /// MusicBrainz recordings with their releases: a lookup lists *every* release of a
+    /// recording (a standard on thousands of compilations runs to megabytes). Limit 16 MiB.
+    /// Over it is **permanent**; the MusicBrainz step caches it as a miss and asks again after
+    /// the miss backoff instead of stalling every sweep on it.
+    Catalogue,
+}
+
+impl Answer {
+    /// The most bytes of a 2xx body that are read.
+    pub const fn limit(self) -> usize {
+        match self {
+            Self::Ack => 1 << 20,
+            Self::Page => 4 << 20,
+            Self::Catalogue => 16 << 20,
+        }
+    }
+
+    /// What an answer over [`Self::limit`] means for retrying (see each case).
+    pub const fn oversize_class(self) -> RetryClass {
+        match self {
+            Self::Ack => RetryClass::Transient,
+            Self::Page | Self::Catalogue => RetryClass::Permanent,
+        }
+    }
+}
+
+/// The body of `resp`, bounded (module docs): a 2xx body over `answer`'s limit is an error of
+/// its [`Answer::oversize_class`], found from `Content-Length` before reading when the server
+/// sends one, else after reading one byte too many; any other status's body is cut at
+/// [`ERROR_BODY_LIMIT`]. Never holds more than the limit plus one network chunk.
+pub async fn read_body(mut resp: reqwest::Response, answer: Answer, service: &str) -> Result<String, ProviderError> {
+    let success = resp.status().is_success();
+    let limit = if success { answer.limit() } else { ERROR_BODY_LIMIT };
+    let oversize = || {
+        ProviderError::new(
+            answer.oversize_class(),
+            format!("{service}: answer larger than {} KiB; not read", answer.limit() / 1024),
+        )
+    };
+    if success && resp.content_length().is_some_and(|n| n > u64::try_from(limit).unwrap_or(u64::MAX)) {
+        return Err(oversize());
+    }
+    let mut buf: Vec<u8> = Vec::new();
+    while let Some(chunk) = resp.chunk().await.map_err(|e| ProviderError::from_transport(&e, service))? {
+        let room = limit - buf.len();
+        if chunk.len() > room {
+            if success {
+                return Err(oversize());
+            }
+            buf.extend_from_slice(&chunk[..room]);
+            break;
+        }
+        buf.extend_from_slice(&chunk);
+    }
+    Ok(String::from_utf8_lossy(&buf).into_owned())
 }
 
 /// The wall clock as [`UnixMs`].

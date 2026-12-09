@@ -33,7 +33,7 @@ use tokio::sync::Mutex;
 use tokio::time::Instant;
 use tracing::debug;
 
-use crate::http::{self, ProviderError, now, retry_after};
+use crate::http::{self, Answer, ProviderError, now, retry_after};
 
 /// The public instance.
 pub const DEFAULT_BASE_URL: &str = "https://musicbrainz.org";
@@ -128,7 +128,7 @@ impl MusicBrainz {
             let resp = req.send().await.map_err(|e| ProviderError::from_transport(&e, SERVICE))?;
             let status = resp.status().as_u16();
             let headers = resp.headers().clone();
-            let body = resp.text().await.map_err(|e| ProviderError::from_transport(&e, SERVICE))?;
+            let body = http::read_body(resp, Answer::Catalogue, SERVICE).await?;
             // Space from the answer, not the send: a slow connect delays this request's arrival,
             // and the next one must still reach MusicBrainz at least `interval` after it.
             *last = Some(Instant::now());

@@ -16,7 +16,7 @@ use std::io::BufRead;
 use chorus_domain::listen::ImportSource;
 use serde_json::Value;
 
-use super::json_stream::{each_in_array, peek_first};
+use super::json_stream::{each_in_array, each_under_paths, peek_first};
 use super::{
     ExternalListen, ImportError, ImportReport, ListenTime, RowResult, SkipReason, base, require_text, text,
     unix_seconds_ms,
@@ -28,19 +28,25 @@ pub fn parse_reader<R: BufRead>(mut r: R, emit: &mut dyn FnMut(ExternalListen)) 
     match peek_first(&mut r)? {
         Some(b'[') => {
             let mut bad_page = None;
-            each_in_array(r, &mut |raw| {
-                if let Err(e) = page(raw.get(), &mut report, emit) {
-                    bad_page.get_or_insert(e);
+            each_in_array(r, &mut |item| match item {
+                Ok(json) => {
+                    if let Err(e) = page(json, &mut report, emit) {
+                        bad_page.get_or_insert(e);
+                    }
                 }
+                // A page over the item cap: skipped and reported as one row.
+                Err(big) => report.take(Err(big.skip()), emit),
             })?;
             if let Some(e) = bad_page {
                 return Err(e);
             }
         }
+        // One page: its tracks are streamed one by one, so a single huge page (an exporter that
+        // put everything in one) is never held whole.
         Some(b'{') => {
-            let mut s = String::new();
-            r.read_to_string(&mut s)?;
-            page(&s, &mut report, emit)?;
+            each_under_paths(r, &[&["recenttracks", "track"], &["track"]], &mut |item| {
+                report.take_item(item, track_json, emit);
+            })?;
         }
         None => {}
         Some(other) => {
@@ -86,6 +92,11 @@ fn page(json: &str, report: &mut ImportReport, emit: &mut dyn FnMut(ExternalList
         report.take(track(t), emit);
     }
     Ok(())
+}
+
+fn track_json(json: &str) -> RowResult {
+    let v: Value = serde_json::from_str(json).map_err(|e| (SkipReason::Unreadable, e.to_string()))?;
+    track(&v)
 }
 
 fn track(t: &Value) -> RowResult {
@@ -138,5 +149,25 @@ mod tests {
         let r = parse_reader(doc.as_bytes(), &mut |l| ls.push(l)).unwrap();
         assert_eq!((r.rows, r.listens), (5, 3));
         assert_eq!(ls[2].title, "Only");
+    }
+
+    /// A one-object file is streamed track by track: a giant track is skipped and reported, the
+    /// others import (the input is generated lazily, never held whole).
+    #[test]
+    fn a_single_page_streams_its_tracks_and_skips_a_giant_one() {
+        use std::io::Read;
+        let t = |n: u32| {
+            format!(r##"{{"artist": {{"#text": "A"}}, "name": "T{n}", "date": {{"uts": "17000000{n:02}"}}}}"##)
+        };
+        let head = format!(r#"{{"recenttracks": {{"track": [{}, {{"name": "big", "pad": ""#, t(1));
+        let tail = format!(r#""}}, {}], "@attr": {{"page": "1"}}}}}}"#, t(2));
+        let filler = std::io::repeat(b'x').take(super::super::json_stream::MAX_ITEM as u64);
+        let reader = std::io::BufReader::new(head.as_bytes().chain(filler).chain(tail.as_bytes()));
+        let mut ls = Vec::new();
+        let r = parse_reader(reader, &mut |l| ls.push(l)).unwrap();
+        assert_eq!((r.rows, r.listens), (3, 2), "{r:?}");
+        assert_eq!(r.skipped.get(&SkipReason::TooLarge), Some(&1));
+        assert_eq!(r.examples[0].row, 2);
+        assert_eq!(ls[1].title, "T2");
     }
 }

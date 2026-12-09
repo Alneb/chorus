@@ -29,7 +29,7 @@ use super::{
 /// Parse an export from a stream (the `scrobbles` array is streamed).
 pub fn parse_reader<R: Read>(r: R, emit: &mut dyn FnMut(ExternalListen)) -> Result<ImportReport, ImportError> {
     let mut report = ImportReport::default();
-    let found = each_under_key(r, "scrobbles", &mut |raw| report.take(row(raw.get()), emit))?;
+    let found = each_under_key(r, "scrobbles", &mut |item| report.take_item(item, row, emit))?;
     if !found {
         return Err(ImportError::Format { expected: "Maloja export", why: "no `scrobbles` array".into() });
     }

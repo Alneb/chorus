@@ -5,7 +5,7 @@ _Session 004 (2026-12-08), built in a worktree alongside the M2 core (domain typ
 ## What is here
 | Module | What it does |
 |---|---|
-| `http` | The shared client: `User-Agent: chorus/<version>` (nothing personal), no redirects, 10 s connect / 30 s request timeouts; `ProviderError { class: RetryClass, message }` (implements `Classify`); `Retry-After` (seconds or HTTP date) |
+| `http` | The shared client: `User-Agent: chorus/<version>` (nothing personal), no redirects, 10 s connect / 30 s request timeouts; `ProviderError { class: RetryClass, message }` (implements `Classify`); `Retry-After` (seconds or HTTP date); bounded answers (`read_body`, `Answer`, below) |
 | `scrobble` | The port: `ScrobbleSink { sink(), submit(&[SinkListen]) -> Vec<Outcome>, now_playing, set_love }` |
 | `listenbrainz` | `ListenBrainz`: submit (`single` / `import`), `playing_now`, `delete_listen`, `find_msid` (reads `/1/user/{u}/listens` back to learn a listen's MSID for a delete), recording feedback, `validate_token`; rate-limit headers |
 | `lastfm` | `LastFm`: `track.scrobble` (50 per request), `track.updateNowPlaying`, `track.love`/`unlove`, web auth (`auth.getToken` → approve → `auth.getSession`), `user.getRecentTracks` pages; `sign` |
@@ -47,6 +47,19 @@ The core (main, commit fa5ef4d) defines its own port, `chorus_services::scrobble
 4. Loves: on a like, call `set_love`; for LB without a recording MBID it answers `Permanent` (see open questions).
 5. Run imports on a blocking thread (done in `chorus-server/src/import.rs`): `spawn_blocking(move || parse(..., &mut |l| tx.blocking_send(l)))` with a bounded channel; the async side dedups and stores in batches, and shows the `ImportReport`.
 
+### Bounded answers (`http::read_body`, session 004, night hardening)
+Every client reads its answers through one function, so no configured host (a wrong base URL, a captive portal, a hostile mirror) can make chorus hold an unbounded body. The 30 s request timeout alone is no bound: on a LAN it is gigabytes.
+
+| Call kind (`http::Answer`) | Used by | 2xx limit | Over the limit is | Why that class |
+|---|---|---:|---|---|
+| `Ack` | every write: LB submit, feedback, delete, playing-now; Last.fm POSTs (scrobble, now playing, love) | 1 MiB | `Transient` | the service may have taken the request; sending it again is harmless (identical scrobbles are one), while `Permanent` would fail listens that were perhaps accepted. The outbox backs off and never gives up |
+| `Page` | LB `validate-token`, LB listens page (`find_msid`), Last.fm GETs (`getRecentTracks`, `auth.getToken`/`getSession`) | 4 MiB | `Permanent` | the same question gets the same answer; the largest real page (Last.fm, 200 extended tracks) is ~0.5 MiB |
+| `Catalogue` | MusicBrainz search, recording and ISRC lookups | 16 MiB | `Permanent` | a lookup lists every release of a recording (a standard on thousands of compilations is megabytes); the MusicBrainz step caches a permanent failure as a miss and asks again after the miss backoff, instead of stalling every sweep on one text |
+
+- **Error bodies** (any non-2xx) are read only up to 64 KiB (`ERROR_BODY_LIMIT`), then dropped unread: the class comes from the status (and Last.fm's `error` code, which is in the first bytes), never from the size.
+- **How:** a `Content-Length` over the limit fails before reading; otherwise the body is read chunk by chunk and abandoned one chunk past the limit (the connection is dropped, so the server stops sending). At most the limit plus one network chunk is ever held.
+- **Tests** (`tests/bounded_answers.rs`): bodies one byte over each limit, generated in the test, for each kind and class; an answer exactly at the limit is read; a 64 MiB 502 and 401 are cut and classified by status; a server with no `Content-Length` streaming 64 MiB sees the client hang up after a few MiB.
+
 ### ListenBrainz (`listenbrainz.rs`)
 - Facts checked on 2026-12-08 against the [core API](https://listenbrainz.readthedocs.io/en/latest/users/api/core.html), [JSON](https://listenbrainz.readthedocs.io/en/latest/users/json.html), [feedback JSON](https://listenbrainz.readthedocs.io/en/latest/users/feedback-json.html) and [rate-limit](https://listenbrainz.readthedocs.io/en/latest/users/api/index.html) pages: `MAX_LISTENS_PER_REQUEST = 1000`, `MAX_LISTEN_SIZE = 10240` bytes, `MAX_LISTEN_PAYLOAD_SIZE = 10240000`, `LISTEN_MINIMUM_TS = 1033430400`; `single` and `playing_now` hold exactly one listen, `playing_now` without `listened_at`; `Authorization: Token <token>`; 200 / 400 (bad JSON) / 401 (bad token); feedback `score` 1 = love, −1 = hate, 0 = remove, by `recording_mbid` or `recording_msid`; `delete-listen` takes `listened_at` + `recording_msid` and LB deletes at the next hour; `validate-token` answers 200 with `valid: true|false`.
 - **Request kind:** one listen → `single`; more → `import` batches of ≤ 1,000 listens and ≤ the payload size.
@@ -71,7 +84,8 @@ The core (main, commit fa5ef4d) defines its own port, `chorus_services::scrobble
 - **`ExternalListen`** holds raw facts: `artist` (one credit string; never blank), `artists` (Maloja's list), `title`, `release`, `release_artist`, `duration` (track length), `played` (how much was played), `track_number`, MBIDs and ISRC **as text** (`to_listen_text()` parses them into the domain's `ListenText`, dropping invalid ones), LB's `mapped_recording_mbid` kept apart from the submitted one (LB ranks the submitted MBID first), `lb_msid`, `client`, `spotify` facts, and `original` (the row's JSON).
 - **`ListenTime`** makes the formats' disagreement a type: `Started` (LB, Last.fm), `Ended` (Spotify's `ts`), `Recorded` (Maloja's `time`, which Maloja doesn't define as start or end). `start_estimate(played)` gives the start for dedup.
 - **`ImportReport`**: rows read, listens, skips counted by `SkipReason` (`Unreadable`, `NoArtist`, `NoTitle`, `NoTime`, `BadTime`, `NowPlaying`, `Podcast`, `Audiobook`, `NoTrackMetadata`, `TooShortToCount`), and the first 20 skips with row number and detail. A malformed *file* (broken JSON structure, an unreadable zip, the wrong format) is an `ImportError`; a bad *row* is a skip.
-- **Streaming:** `json_stream` reads a top-level array, or an array under one key (Maloja's `scrobbles`), item by item through a serde `DeserializeSeed` visitor over a 64 KiB `BufReader`; JSON lines are read capped at 1 MiB per line. A test feeds 100,000 generated Spotify rows (~14 MB) through a lazy reader and checks the first row arrives after less than 64 KiB has been read.
+- **Streaming:** `json_stream` reads a top-level array, or an array at a key path of a top-level object (Maloja's `scrobbles`, Last.fm's `recenttracks.track` or `track`), item by item over a 64 KiB `BufReader`; JSON lines are read capped at 1 MiB per line. A test feeds 100,000 generated Spotify rows (~14 MB) through a lazy reader and checks the first row arrives after less than 64 KiB has been read.
+- **Items are capped too** (session 004, night hardening; was open question 24 in SCROBBLES.md): an item (array element, Last.fm page, one track of a one-page file) is held only up to `MAX_ITEM` = **4 MiB** (a ListenBrainz listen is ≤ 10 KiB, a Last.fm page of 200 extended tracks ~0.5 MiB). A bigger one is read past without being held and counted as the skip `TooLarge` with its size; the rows after it still import. How: a small structural scanner (`Scanner`: strings, escapes, nesting depth) finds where each value ends and keeps at most cap + 1 bytes; a kept item is then validated by serde_json, exactly as before (a malformed item is still a file error). Why not serde's streaming deserializer, as before: its `RawValue` buffers a whole item before the caller learns its size. Keys outside the target path are skipped unread and only checked for balance (serde used to validate them; a file broken there still fails, by imbalance). A one-object Last.fm file used to be read whole; its tracks are now streamed one by one. Tests generate the oversized items lazily (`std::io::repeat`), never as committed files.
 - **Times** accept integer or fractional seconds, as numbers or strings, within 1970–2100 (a millisecond value by mistake is `BadTime`, not a date in 55,000 AD).
 
 | Format | Files | Shape (verified at the source) | Notes |
@@ -102,6 +116,8 @@ The core (main, commit fa5ef4d) defines its own port, `chorus_services::scrobble
 | An export with broken rows | rows skipped and counted by reason; the file still imports |
 | A truncated or corrupt file | `ImportError` with the row count reached; nothing half-imported is hidden (the core decides whether to keep what came before) |
 | A 1 GB line in a JSONL | skipped as `Unreadable` without being held in memory |
+| A 1 GB object in a JSON array, or a one-page Last.fm file of 100k tracks | the object is skipped as `TooLarge` (with its size) without being held; the page's tracks are streamed |
+| A configured host answering with gigabytes | cut at the call kind's limit (`Ack` 1 MiB → transient, `Page` 4 MiB / `Catalogue` 16 MiB → permanent); error bodies cut at 64 KiB |
 | Secrets in errors | error texts never include URLs (Last.fm reads carry the API key in the query) or credentials; `Secret` wraps tokens, keys and session keys |
 
 ## Tests (all against local mock servers; never the real services, never real credentials)
@@ -121,3 +137,4 @@ _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (adapter built, free API keys, open questions trimmed)._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (find_msid; question 2 answered conservatively)._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (likes linked after the fact)._
+_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (night hardening: bounded answers, item cap in imports)._

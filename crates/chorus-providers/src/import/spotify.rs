@@ -63,7 +63,7 @@ pub fn parse_reader<R: Read>(
     emit: &mut dyn FnMut(ExternalListen),
 ) -> Result<ImportReport, ImportError> {
     let mut report = ImportReport::default();
-    each_in_array(r, &mut |raw| report.take(row(raw.get(), opts), emit))?;
+    each_in_array(r, &mut |item| report.take_item(item, |json| row(json, opts), emit))?;
     Ok(report)
 }
 

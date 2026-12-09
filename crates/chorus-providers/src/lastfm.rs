@@ -28,7 +28,7 @@ use chorus_domain::time::UnixMs;
 use md5::{Digest, Md5};
 use serde_json::Value;
 
-use crate::http::{self, DEFAULT_RATE_LIMIT_WAIT_MS, ProviderError, now, retry_after};
+use crate::http::{self, Answer, DEFAULT_RATE_LIMIT_WAIT_MS, ProviderError, now, retry_after};
 use crate::scrobble::{ScrobbleSink, SinkListen, all_refused, unix_seconds};
 
 /// The 2.0 web service root.
@@ -240,7 +240,12 @@ impl LastFm {
         let resp = req.send().await.map_err(|e| err(ProviderError::from_transport(&e, SERVICE)))?;
         let status = resp.status().as_u16();
         let headers = resp.headers().clone();
-        let body = resp.text().await.map_err(|e| err(ProviderError::from_transport(&e, SERVICE)))?;
+        // Writes are POSTs and expect an acknowledgement; GETs read a page (http::Answer).
+        let answer = match how {
+            Method::Post => Answer::Ack,
+            Method::Get => Answer::Page,
+        };
+        let body = http::read_body(resp, answer, SERVICE).await.map_err(err)?;
         let at = now();
         if (300..400).contains(&status) {
             return Err(err(http::redirected(SERVICE, status)));

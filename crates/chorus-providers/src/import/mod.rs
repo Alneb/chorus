@@ -134,6 +134,8 @@ pub enum SkipReason {
     NoTrackMetadata,
     /// Played less than any track could need to count (see [`spotify::MIN_PLAYED_MS`]).
     TooShortToCount,
+    /// One JSON item bigger than [`json_stream::MAX_ITEM`]: read past, not parsed.
+    TooLarge,
 }
 
 /// What a parse did with a file.
@@ -160,6 +162,16 @@ const MAX_EXAMPLES: usize = 20;
 impl ImportReport {
     pub fn skipped_total(&self) -> u64 {
         self.skipped.values().sum()
+    }
+
+    /// [`Self::take`] for a streamed item: a too-large one is a skip, else `row` parses it.
+    pub(crate) fn take_item(
+        &mut self,
+        item: json_stream::Item<'_>,
+        row: impl FnOnce(&str) -> RowResult,
+        emit: &mut dyn FnMut(ExternalListen),
+    ) {
+        self.take(item.map_err(json_stream::TooLarge::skip).and_then(row), emit);
     }
 
     /// Count a row and pass its listen on, or record why not.
