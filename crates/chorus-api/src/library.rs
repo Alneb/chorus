@@ -17,7 +17,7 @@ use axum::extract::{Path, Query, Request, State};
 use axum::response::{IntoResponse, Response};
 use chorus_auth::{Signer, SignerTag, sign, verify_signature};
 use chorus_domain::entity::{Artist, Release, Track};
-use chorus_domain::id::{ArtistUid, ReleaseUid, TrackUid, Uid};
+use chorus_domain::id::{ArtistUid, CopyUid, ReleaseUid, TrackUid, Uid};
 use chorus_domain::scope::{LibraryScope, Scope};
 use chorus_domain::time::UnixMs;
 use chorus_services::playback::{self, PlaybackError, StreamWish};
@@ -73,12 +73,12 @@ impl From<AlbumSort> for AlbumOrder {
 }
 
 impl Paging {
-    fn limit(&self) -> u32 {
+    pub(crate) fn limit(&self) -> u32 {
         self.limit.unwrap_or(50).clamp(1, 500)
     }
 
     /// The keyset start, when this is a keyset request (refusing a mix of both kinds).
-    fn keyset(&self) -> Result<Option<i64>, ApiError> {
+    pub(crate) fn keyset(&self) -> Result<Option<i64>, ApiError> {
         match self.after {
             Some(_) if self.offset != 0 || self.order.is_some() => {
                 Err(ApiError::BadRequest("`after` (keyset paging, id order) excludes `offset` and `order`"))
@@ -88,7 +88,7 @@ impl Paging {
         }
     }
 
-    fn page<T>(&self, items: Vec<T>, next: Option<i64>) -> Page<T> {
+    pub(crate) fn page<T>(&self, items: Vec<T>, next: Option<i64>) -> Page<T> {
         Page { items, offset: self.offset, limit: self.limit(), next }
     }
 }
@@ -108,7 +108,7 @@ impl Urls {
         Self { signer, exp: UnixMs(now_ms() + URL_TTL_MS) }
     }
 
-    fn signed<T>(&self, state: &ApiState, kind: &str, id: Uid<T>) -> Option<String> {
+    pub(crate) fn signed<T>(&self, state: &ApiState, kind: &str, id: Uid<T>) -> Option<String> {
         let signer = self.signer.as_ref()?;
         let resource = format!("{kind}/{id}");
         let sig = sign(&state.key, &resource, signer, self.exp);
@@ -152,7 +152,7 @@ pub(crate) fn track_dto(state: &ApiState, urls: &Urls, t: &TrackRow) -> TrackDto
     }
 }
 
-fn store_err(e: &chorus_store::StoreError) -> ApiError {
+pub(crate) fn store_err(e: &chorus_store::StoreError) -> ApiError {
     warn!(error = %e, "store error in the library API");
     ApiError::Internal
 }
@@ -318,7 +318,7 @@ pub struct Signed {
 
 /// Check a signed URL against the store's *current* state of its signer: a revoked device, one
 /// that lost the `stream` scope, or a user logged out everywhere is refused even before expiry.
-async fn check_signed(state: &ApiState, resource: &str, q: &Signed) -> Result<(), ApiError> {
+pub(crate) async fn check_signed(state: &ApiState, resource: &str, q: &Signed) -> Result<(), ApiError> {
     let (signer, device) = match SignerTag::parse(&q.s).ok_or(ApiError::Unauthenticated)? {
         SignerTag::Device(id) => {
             let d = state.store.device(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::Unauthenticated)?;
@@ -361,11 +361,52 @@ pub async fn stream(
         Ok(id) => id,
         Err(e) => return e.into_response(),
     };
-    let wish =
-        StreamWish { format: q.format.as_deref(), max_kbps: q.max_kbps, offset_secs: q.offset, original_only: false };
-    match playback::plan(&state.store, &state.root, &state.transcoder, track, wish).await {
+    let planned = playback::plan(&state.store, &state.root, &state.transcoder, track, q.wish()).await;
+    respond(planned, "track", req).await
+}
+
+/// `GET /stream/copies/{copy}?s&exp&sig[&format&max_kbps&offset]`: one chosen copy (the format
+/// selector's `stream_url`), with the same wishes, Range support and signature rules as `/stream`.
+#[utoipa::path(get, path = "/stream/copies/{id}", tag = "media", operation_id = "stream_copy",
+    params(("id" = CopyUid, Path), Signed), security(()),
+    responses((status = 200, description = "the copy's audio (original or transcoded); `Range` supported", content_type = "audio/*"),
+        (status = 206, description = "a byte range"), (status = 401, body = ErrorBody, description = "bad, expired or revoked signature"),
+        (status = 404, body = ErrorBody, description = "no such copy, or one that can't be streamed (missing, a segment, remote)")))]
+pub async fn stream_copy(
+    State(state): State<Arc<ApiState>>,
+    Path(uid): Path<CopyUid>,
+    Query(q): Query<Signed>,
+    req: Request,
+) -> Response {
+    if let Err(e) = check_signed(&state, &format!("{COPY_STREAM}/{uid}"), &q).await {
+        return e.into_response();
+    }
+    let copy = match live(&state, uid).await {
+        Ok(id) => id,
+        Err(e) => return e.into_response(),
+    };
+    let planned = playback::plan_copy(&state.store, &state.root, &state.transcoder, copy, q.wish()).await;
+    respond(planned, "copy", req).await
+}
+
+/// The signed-resource prefix of a copy's stream (`stream/copies/{uid}`).
+pub(crate) const COPY_STREAM: &str = "stream/copies";
+
+impl Signed {
+    fn wish(&self) -> StreamWish<'_> {
+        StreamWish {
+            format: self.format.as_deref(),
+            max_kbps: self.max_kbps,
+            offset_secs: self.offset,
+            original_only: false,
+        }
+    }
+}
+
+async fn respond(planned: Result<playback::Planned, PlaybackError>, what: &'static str, req: Request) -> Response {
+    match planned {
         Ok(planned) => playback::http::respond(planned, req).await,
-        Err(PlaybackError::NotFound) => ApiError::NotFound("track").into_response(),
+        Err(PlaybackError::NotFound) => ApiError::NotFound(what).into_response(),
         Err(e) => {
             warn!(error = %e, "stream failed");
             ApiError::Internal.into_response()

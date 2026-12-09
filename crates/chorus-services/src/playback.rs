@@ -8,10 +8,10 @@
 
 use std::path::PathBuf;
 
-use chorus_domain::entity::{Release, Track};
+use chorus_domain::entity::{self, Release, Track};
 use chorus_domain::id::Id;
 use chorus_domain::path::{LibPath, LibRoot};
-use chorus_store::{Store, StoreError};
+use chorus_store::{PlayableFile, Store, StoreError};
 use thiserror::Error;
 use tokio::sync::mpsc;
 
@@ -49,7 +49,7 @@ pub enum PlaybackError {
     Transcode(#[from] TranscodeError),
 }
 
-/// Plan the delivery of `track` (see the module docs).
+/// Plan the delivery of `track` (see the module docs): its best file.
 pub async fn plan(
     store: &Store,
     root: &LibRoot,
@@ -58,6 +58,28 @@ pub async fn plan(
     wish: StreamWish<'_>,
 ) -> Result<Planned, PlaybackError> {
     let file = store.best_file(track).await?.ok_or(PlaybackError::NotFound)?;
+    deliver(root, transcoder, &file, wish).await
+}
+
+/// Plan the delivery of one chosen copy (the format selector), with the same wishes and rules.
+pub async fn plan_copy(
+    store: &Store,
+    root: &LibRoot,
+    transcoder: &Transcoder,
+    copy: Id<entity::Copy>,
+    wish: StreamWish<'_>,
+) -> Result<Planned, PlaybackError> {
+    let file = store.copy_file(copy).await?.ok_or(PlaybackError::NotFound)?;
+    deliver(root, transcoder, &file, wish).await
+}
+
+/// The original or a transcode of `file`, as the wishes ask.
+async fn deliver(
+    root: &LibRoot,
+    transcoder: &Transcoder,
+    file: &PlayableFile,
+    wish: StreamWish<'_>,
+) -> Result<Planned, PlaybackError> {
     let delivery = if wish.original_only {
         Delivery::Original
     } else {

@@ -29,11 +29,13 @@
 //! | [`queue`] | a queue edit hitting the wrong entry, a dangling "now playing", two devices overwriting each other |
 //! | [`title`] | a remaster counted as another recording; a real title suffix ("Part One") cut away as decoration |
 //! | [`identity`] | a merge without typed evidence; two MusicBrainz-split recordings merged on their names |
+//! | [`catalog`] | a default edition shown without the reason the rule picked it; a read that forgets hidden rows exist |
 //! | [`wire`] | an enum spelled one way in SQL and another in JSON |
 //! | `openapi` (feature) | a generated client whose ids are interchangeable integers |
 
 pub mod asset;
 pub mod audio;
+pub mod catalog;
 pub mod change;
 pub mod credit;
 pub mod device;
