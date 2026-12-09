@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 11:36:06 CET
+Last regenerated: 2026-12-09 11:36:31 CET
 
 ## Summary
 
-- Commits: 209
+- Commits: 211
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 11:36:06 CET
 ## Graph
 
 ```
-* fc30a5e 2026-12-09 alneb  (HEAD -> main) docs(roadmap): Spotify scrape, training (grey area) vs runtime lookup
+* 835866e 2026-12-09 alneb  (HEAD -> main) docs(roadmap): what others already did with the Spotify scrape
+* 1acab40 2026-12-09 alneb  docs: history
+* fc30a5e 2026-12-09 alneb  docs(roadmap): Spotify scrape, training (grey area) vs runtime lookup
 * e866deb 2026-12-09 alneb  docs: history
 * 15748ea 2026-12-09 alneb  docs(roadmap): owner's answers (deploy after TUI, PWA phone client), Spotify scrape note
 * 8fba52b 2026-12-09 alneb  docs: history
@@ -227,6 +229,22 @@ Last regenerated: 2026-12-09 11:36:06 CET
 ```
 
 ## Commits with stats
+
+### 835866e — docs(roadmap): what others already did with the Spotify scrape
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/ROADMAP.md | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+### 1acab40 — docs: history
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 27 ++++++++++++++++++++++++---
+ 1 file changed, 24 insertions(+), 3 deletions(-)
 
 ### fc30a5e — docs(roadmap): Spotify scrape, training (grey area) vs runtime lookup
 
