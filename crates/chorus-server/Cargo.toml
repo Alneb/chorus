@@ -23,6 +23,8 @@ axum.workspace = true
 tower-http.workspace = true
 rpassword.workspace = true
 chorus-providers = { path = "../chorus-providers" }
+# Dates in `chorusd listens` output (already in the tree through chorus-providers).
+chrono = { version = "0.4", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 tempfile = "3"

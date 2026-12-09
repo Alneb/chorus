@@ -17,13 +17,15 @@ hex.workspace = true
 # The same reqwest as chorus-client-core and openidconnect (one HTTP stack in the binary).
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 httpdate = "1"
+# The MusicBrainz client's request gate (one request per second).
+tokio = { workspace = true, features = ["time", "sync"] }
 # Spotify's `ts` (RFC 3339).
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 # Reading ListenBrainz export archives (decompression only needs flate2).
 zip = { version = "9.7.3", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [dev-dependencies]
-tokio = { workspace = true, features = ["test-util"] }
+tokio = { workspace = true, features = ["test-util", "macros", "rt-multi-thread"] }
 axum.workspace = true
 tempfile = "3"
 

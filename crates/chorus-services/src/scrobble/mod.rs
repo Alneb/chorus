@@ -13,12 +13,18 @@
 //!   delivery task doesn't have to wait for its timer.
 //! * [`likes`]: love/hate per recording (Subsonic stars, ListenBrainz feedback, Last.fm loves,
 //!   the native API) and listen deletes, both mirrored to the services through the outbox.
+//! * [`links`]: link management (unlinked and possibly wrong links, a person's link or unlink).
+//! * [`musicbrainz`]: the resolver's MusicBrainz step, a background sweep, off by default;
+//!   [`Scrobbles::musicbrainz_wake`] asks it for a pass now.
 
 pub mod likes;
+pub mod links;
+pub mod musicbrainz;
 pub mod outbox;
 pub mod resolve;
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use chorus_domain::id::{DeviceId, ListenId, TrackId, UserId};
@@ -90,11 +96,35 @@ pub struct Scrobbles {
     now_playing: Arc<Mutex<HashMap<UserId, NowPlaying>>>,
     outbox_wake: Arc<Notify>,
     now_playing_out: Arc<OnceLock<mpsc::Sender<NowPlayingReport>>>,
+    musicbrainz_on: Arc<AtomicBool>,
+    musicbrainz_wake: Arc<Notify>,
 }
 
 impl Scrobbles {
     pub fn new(store: Store) -> Self {
-        Self { store, now_playing: Arc::default(), outbox_wake: Arc::default(), now_playing_out: Arc::default() }
+        Self {
+            store,
+            now_playing: Arc::default(),
+            outbox_wake: Arc::default(),
+            now_playing_out: Arc::default(),
+            musicbrainz_on: Arc::default(),
+            musicbrainz_wake: Arc::default(),
+        }
+    }
+
+    /// The MusicBrainz sweep runs (the server turned it on); [`Self::musicbrainz_wake`] reaches it.
+    pub fn enable_musicbrainz(&self) {
+        self.musicbrainz_on.store(true, Ordering::Relaxed);
+    }
+
+    /// Whether a MusicBrainz sweep is running.
+    pub fn musicbrainz_enabled(&self) -> bool {
+        self.musicbrainz_on.load(Ordering::Relaxed)
+    }
+
+    /// Notified when someone asks for resolution now (the sweep's task waits on it).
+    pub fn musicbrainz_wake(&self) -> Arc<Notify> {
+        self.musicbrainz_wake.clone()
     }
 
     pub const fn store(&self) -> &Store {
@@ -294,3 +324,6 @@ pub fn now() -> UnixMs {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod links_tests;

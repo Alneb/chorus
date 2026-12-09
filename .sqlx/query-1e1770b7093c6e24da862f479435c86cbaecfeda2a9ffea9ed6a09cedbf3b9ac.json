@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT COUNT(DISTINCT l.messy_key) AS \"n!: i64\" FROM listen l WHERE l.user_id = ?1\n                 AND NOT EXISTS (SELECT 1 FROM listen_link k WHERE k.user_id = l.user_id AND k.messy_key = l.messy_key)",
+  "describe": {
+    "columns": [
+      {
+        "name": "n!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "1e1770b7093c6e24da862f479435c86cbaecfeda2a9ffea9ed6a09cedbf3b9ac"
+}

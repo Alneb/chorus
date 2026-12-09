@@ -26,7 +26,7 @@ use crate::{Result, Store, StoreError, WriteTx};
 /// allow up to one track length across sources; tracks over an hour only dedup within the hour.
 const DEDUP_HORIZON_MS: i64 = 3_600_000;
 
-fn corrupt(table: &'static str, column: &'static str, value: impl Into<String>) -> StoreError {
+pub(crate) fn corrupt(table: &'static str, column: &'static str, value: impl Into<String>) -> StoreError {
     StoreError::Corrupt { table, column, value: value.into() }
 }
 
@@ -34,25 +34,25 @@ fn ms(d: DurationMs) -> i64 {
     i64::try_from(d.0).unwrap_or(i64::MAX)
 }
 
-fn duration(v: Option<i64>) -> Option<DurationMs> {
+pub(crate) fn duration(v: Option<i64>) -> Option<DurationMs> {
     v.and_then(|v| u64::try_from(v).ok()).map(DurationMs)
 }
 
 // ───────────────────────────── text ─────────────────────────────
 
 /// The stored columns of a listen's text, mapped back to a [`ListenText`] in one place.
-struct RawText {
-    artist: String,
-    title: String,
-    release: Option<String>,
-    release_artist: Option<String>,
-    track_number: Option<i64>,
-    duration_ms: Option<i64>,
-    recording_mbid: Option<String>,
-    release_mbid: Option<String>,
-    artist_mbids: String,
-    isrc: Option<String>,
-    client: Option<String>,
+pub(crate) struct RawText {
+    pub(crate) artist: String,
+    pub(crate) title: String,
+    pub(crate) release: Option<String>,
+    pub(crate) release_artist: Option<String>,
+    pub(crate) track_number: Option<i64>,
+    pub(crate) duration_ms: Option<i64>,
+    pub(crate) recording_mbid: Option<String>,
+    pub(crate) release_mbid: Option<String>,
+    pub(crate) artist_mbids: String,
+    pub(crate) isrc: Option<String>,
+    pub(crate) client: Option<String>,
 }
 
 fn mbid<T>(table: &'static str, column: &'static str, v: Option<String>) -> Result<Option<Mbid<T>>> {
@@ -60,7 +60,7 @@ fn mbid<T>(table: &'static str, column: &'static str, v: Option<String>) -> Resu
 }
 
 impl RawText {
-    fn into_text(self, table: &'static str) -> Result<ListenText> {
+    pub(crate) fn into_text(self, table: &'static str) -> Result<ListenText> {
         let mut t = ListenText::new(&self.artist, &self.title, self.release.as_deref())
             .map_err(|e| corrupt(table, "artist/title", e.to_string()))?;
         t.release_artist = self.release_artist;
@@ -412,7 +412,8 @@ impl Store {
         .transpose()
     }
 
-    /// Keys with listens and no link, oldest listen first, one text each.
+    /// Keys with listens and no link, oldest listen first, one text each; keys a person keeps
+    /// unlinked (`listen_link_block`) are left out: they are not the resolver's to link.
     pub async fn unlinked_keys(&self, user: UserId, limit: u32) -> Result<Vec<UnlinkedKey>> {
         let (u, limit) = (user.raw(), i64::from(limit));
         let rows = sqlx::query!(
@@ -421,6 +422,7 @@ impl Store {
                FROM listen l
                WHERE l.id IN (SELECT MIN(l2.id) FROM listen l2 WHERE l2.user_id = ?1
                                 AND NOT EXISTS (SELECT 1 FROM listen_link k WHERE k.user_id = l2.user_id AND k.messy_key = l2.messy_key)
+                                AND NOT EXISTS (SELECT 1 FROM listen_link_block b WHERE b.user_id = l2.user_id AND b.messy_key = l2.messy_key)
                               GROUP BY l2.messy_key)
                ORDER BY l.id LIMIT ?2"#,
             u,
@@ -791,7 +793,7 @@ impl WriteTx {
         Ok(ListenInsert::Inserted(id))
     }
 
-    async fn linked(&mut self, user: UserId, key: &MessyKey) -> Result<Option<RecordingId>> {
+    pub(crate) async fn linked(&mut self, user: UserId, key: &MessyKey) -> Result<Option<RecordingId>> {
         let (u, k) = (user.raw(), key.as_str());
         let r = sqlx::query_scalar!(
             r#"SELECT recording_id AS "r!: i64" FROM listen_link WHERE user_id = ? AND messy_key = ?"#,
@@ -861,8 +863,9 @@ impl WriteTx {
     }
 
     /// Link `key` to a recording for `user`, unless the existing link is stronger or a person's
-    /// (`LinkMethod::may_replace`). Every listen with the key follows; each is logged as changed.
-    /// Returns whether the link changed.
+    /// (`LinkMethod::may_replace`), or a person keeps the key unlinked and this is a guess
+    /// (`LinkMethod::respects_block`; a manual link lifts the block). Every listen with the key
+    /// follows; each is logged as changed. Returns whether the link changed.
     pub async fn link_key(&mut self, user: UserId, key: &MessyKey, link: &Link) -> Result<bool> {
         let (u, k) = (user.raw(), key.as_str());
         let old = sqlx::query!(
@@ -878,6 +881,14 @@ impl WriteTx {
             if same || !link.method.may_replace(method) {
                 return Ok(false);
             }
+        }
+        if link.method.respects_block() && self.kept_unlinked(user, key).await? {
+            return Ok(false);
+        }
+        if link.method == LinkMethod::Manual {
+            sqlx::query!("DELETE FROM listen_link_block WHERE user_id = ? AND messy_key = ?", u, k)
+                .execute(self.conn())
+                .await?;
         }
         let rec = link.found.target.raw();
         let (method, confidence, why, now) =

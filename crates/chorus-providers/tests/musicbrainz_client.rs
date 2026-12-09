@@ -1,0 +1,119 @@
+//! The MusicBrainz client against a local mock server (never the real service): request shapes,
+//! the User-Agent, the one-request-per-interval gate, 503 retries and how failures are classified.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod mock;
+
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use axum::http::StatusCode;
+use chorus_domain::id::{Isrc, Mbid};
+use chorus_domain::retry::RetryClass;
+use chorus_providers::musicbrainz::{MAX_RETRIES, MusicBrainz};
+use mock::{Mock, ok};
+
+const ARCHANGEL: &str = r#"{"id":"4c6a6a3e-61c9-4f7a-8dd4-07c7f0bd2c4e","score":"100","title":"Archangel","length":238000,
+    "artist-credit":[{"name":"Burial","joinphrase":""}],"releases":[{"title":"Untrue"}],"isrcs":[{"id":"GBAYE0601498"}]}"#;
+
+fn mb(m: &Mock, interval_ms: u64) -> MusicBrainz {
+    MusicBrainz::new(&m.base, Some("https://chorus.example.invalid"), Duration::from_millis(interval_ms)).unwrap()
+}
+
+#[tokio::test]
+async fn search_sends_a_lucene_query_and_a_contactable_user_agent() {
+    let m = Mock::start(|_| ok(&format!(r#"{{"count":1,"offset":0,"recordings":[{ARCHANGEL}]}}"#))).await;
+    let hits = mb(&m, 0).search("Burial", r#"Arch "angel""#).await.unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].title, "Archangel");
+    let seen = m.seen();
+    assert_eq!(seen[0].path, "/ws/2/recording");
+    assert_eq!(seen[0].param("query").unwrap(), r#"recording:"Arch \"angel\"" AND artist:"Burial""#);
+    assert_eq!(seen[0].param("fmt").as_deref(), Some("json"));
+    assert_eq!(seen[0].param("limit").as_deref(), Some("10"));
+    let ua = seen[0].header("user-agent").unwrap();
+    assert!(ua.starts_with("chorus/") && ua.ends_with("( https://chorus.example.invalid )"), "{ua}");
+}
+
+#[tokio::test]
+async fn lookups_follow_the_documented_paths_and_404_means_none() {
+    let m = Mock::start(|s| match s.path.as_str() {
+        "/ws/2/recording/4c6a6a3e-61c9-4f7a-8dd4-07c7f0bd2c4e" => ok(ARCHANGEL),
+        "/ws/2/isrc/GBAYE0601498" => ok(&format!(r#"{{"isrc":"GBAYE0601498","recordings":[{ARCHANGEL}]}}"#)),
+        _ => (StatusCode::NOT_FOUND, Vec::new(), r#"{"error":"Not Found"}"#.to_owned()),
+    })
+    .await;
+    let c = mb(&m, 0);
+    let known = Mbid::parse("4c6a6a3e-61c9-4f7a-8dd4-07c7f0bd2c4e").unwrap();
+    assert_eq!(c.recording(known).await.unwrap().unwrap().artist, "Burial");
+    let unknown = Mbid::parse("00000000-0000-4000-8000-000000000001").unwrap();
+    assert_eq!(c.recording(unknown).await.unwrap(), None);
+    assert_eq!(c.by_isrc(&Isrc::parse("GBAYE0601498").unwrap()).await.unwrap().len(), 1);
+    assert_eq!(c.by_isrc(&Isrc::parse("USRC17607839").unwrap()).await.unwrap().len(), 0);
+    assert_eq!(m.seen()[0].param("inc").as_deref(), Some("artist-credits+releases+isrcs"));
+}
+
+#[tokio::test]
+async fn requests_are_spaced_by_the_interval() {
+    let times = Arc::new(Mutex::new(Vec::new()));
+    let t = times.clone();
+    let m = Mock::start(move |_| {
+        t.lock().unwrap().push(Instant::now());
+        ok(r#"{"recordings":[]}"#)
+    })
+    .await;
+    let c = Arc::new(mb(&m, 150));
+    // Three concurrent callers still go one at a time.
+    let calls: Vec<_> = (0..3)
+        .map(|_| {
+            let c = c.clone();
+            tokio::spawn(async move { c.search("a", "b").await.unwrap() })
+        })
+        .collect();
+    for h in calls {
+        h.await.unwrap();
+    }
+    let times = times.lock().unwrap().clone();
+    assert_eq!(times.len(), 3);
+    for w in times.windows(2) {
+        let gap = w[1] - w[0];
+        assert!(gap >= Duration::from_millis(140), "requests only {gap:?} apart");
+    }
+}
+
+#[tokio::test]
+async fn a_503_is_retried_then_reported_transient() {
+    let calls = Arc::new(Mutex::new(0u32));
+    let n = calls.clone();
+    let m = Mock::start(move |_| {
+        let mut n = n.lock().unwrap();
+        *n += 1;
+        if *n == 1 {
+            (StatusCode::SERVICE_UNAVAILABLE, vec![("retry-after", "0".to_owned())], String::new())
+        } else {
+            ok(r#"{"recordings":[]}"#)
+        }
+    })
+    .await;
+    assert!(mb(&m, 0).search("a", "b").await.unwrap().is_empty(), "the second try answers");
+    assert_eq!(*calls.lock().unwrap(), 2);
+
+    let always = Mock::start(|_| (StatusCode::SERVICE_UNAVAILABLE, Vec::new(), String::new())).await;
+    let e = mb(&always, 0).search("a", "b").await.unwrap_err();
+    assert_eq!(e.class, RetryClass::Transient);
+    assert_eq!(always.seen().len(), 1 + MAX_RETRIES as usize, "{e}");
+}
+
+#[tokio::test]
+async fn other_failures_are_classified() {
+    let bad = Mock::start(|_| (StatusCode::BAD_REQUEST, Vec::new(), r#"{"error":"Invalid query"}"#.to_owned())).await;
+    let e = mb(&bad, 0).search("a", "b").await.unwrap_err();
+    assert_eq!(e.class, RetryClass::Permanent);
+    assert!(e.message.contains("Invalid query"), "{e}");
+    let garbage = Mock::start(|_| ok("<html>maintenance</html>")).await;
+    assert_eq!(mb(&garbage, 0).search("a", "b").await.unwrap_err().class, RetryClass::Transient);
+    let moved =
+        Mock::start(|_| (StatusCode::MOVED_PERMANENTLY, vec![("location", "https://x".to_owned())], String::new()))
+            .await;
+    assert_eq!(mb(&moved, 0).search("a", "b").await.unwrap_err().class, RetryClass::Permanent);
+}

@@ -1,8 +1,11 @@
 //! The wiring behind `chorusd` that is worth testing on its own: forwarding listens to each
-//! user's accounts ([`sinks`]), the `chorusd sink` commands ([`sink_cmd`]) and history imports
-//! ([`import`]). The binary (`main.rs`) parses the command line and starts things.
+//! user's accounts ([`sinks`]), the `chorusd sink` commands ([`sink_cmd`]), history imports
+//! ([`import`]), link management (`chorusd listens`, [`listens_cmd`]) and the resolver's
+//! MusicBrainz sweep ([`musicbrainz`], off by default). The binary (`main.rs`) parses the command line and starts things.
 
 pub mod import;
+pub mod listens_cmd;
+pub mod musicbrainz;
 pub mod sink_cmd;
 pub mod sinks;
 

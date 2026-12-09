@@ -1,0 +1,258 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT g.messy_key AS \"messy_key!: String\", g.n AS \"n!: i64\", g.first_at AS \"first_at!: i64\",\n                      g.last_at AS \"last_at!: i64\",\n                      EXISTS (SELECT 1 FROM listen_link_block b WHERE b.user_id = ?1 AND b.messy_key = g.messy_key) AS \"blocked!: bool\",\n                      t.artist, t.title, t.release, t.release_artist, t.track_number, t.duration_ms, t.recording_mbid,\n                      t.release_mbid, t.artist_mbids, t.isrc, t.client,\n                      m.outcome AS \"outcome?: String\", m.hit, m.score, m.why, m.misses AS \"misses?: i64\", m.check_again_at\n               FROM (SELECT messy_key, COUNT(*) AS n, MIN(listened_at) AS first_at, MAX(listened_at) AS last_at, MAX(id) AS latest\n                     FROM listen l WHERE l.user_id = ?1\n                       AND NOT EXISTS (SELECT 1 FROM listen_link k WHERE k.user_id = l.user_id AND k.messy_key = l.messy_key)\n                     GROUP BY messy_key) g\n               JOIN listen t ON t.id = g.latest\n               LEFT JOIN mb_lookup m ON m.messy_key = g.messy_key\n               ORDER BY g.n DESC, g.last_at DESC, g.messy_key LIMIT ?2 OFFSET ?3",
+  "describe": {
+    "columns": [
+      {
+        "name": "messy_key!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "messy_key"
+          }
+        }
+      },
+      {
+        "name": "n!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "first_at!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "last_at!: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "blocked!: bool",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "artist",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "artist"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "release",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "release"
+          }
+        }
+      },
+      {
+        "name": "release_artist",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "release_artist"
+          }
+        }
+      },
+      {
+        "name": "track_number",
+        "ordinal": 9,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "track_number"
+          }
+        }
+      },
+      {
+        "name": "duration_ms",
+        "ordinal": 10,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "duration_ms"
+          }
+        }
+      },
+      {
+        "name": "recording_mbid",
+        "ordinal": 11,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "recording_mbid"
+          }
+        }
+      },
+      {
+        "name": "release_mbid",
+        "ordinal": 12,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "release_mbid"
+          }
+        }
+      },
+      {
+        "name": "artist_mbids",
+        "ordinal": 13,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "artist_mbids"
+          }
+        }
+      },
+      {
+        "name": "isrc",
+        "ordinal": 14,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "isrc"
+          }
+        }
+      },
+      {
+        "name": "client",
+        "ordinal": 15,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "client"
+          }
+        }
+      },
+      {
+        "name": "outcome?: String",
+        "ordinal": 16,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mb_lookup",
+            "name": "outcome"
+          }
+        }
+      },
+      {
+        "name": "hit",
+        "ordinal": 17,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mb_lookup",
+            "name": "hit"
+          }
+        }
+      },
+      {
+        "name": "score",
+        "ordinal": 18,
+        "type_info": "Float",
+        "origin": {
+          "Table": {
+            "table": "mb_lookup",
+            "name": "score"
+          }
+        }
+      },
+      {
+        "name": "why",
+        "ordinal": 19,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mb_lookup",
+            "name": "why"
+          }
+        }
+      },
+      {
+        "name": "misses?: i64",
+        "ordinal": 20,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "mb_lookup",
+            "name": "misses"
+          }
+        }
+      },
+      {
+        "name": "check_again_at",
+        "ordinal": 21,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "mb_lookup",
+            "name": "check_again_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "eed049051a08fcd84443a1c955d5ba848084f4efd08c4044c95af9f2cf9b25cb"
+}

@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT EXISTS (SELECT 1 FROM listen_link_block WHERE user_id = ? AND messy_key = ?) AS \"b!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "b!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a3995c54c46bd75a9e1852e7fc90a5be8d8577b1cd4200d1bb9ea1f9881cddac"
+}

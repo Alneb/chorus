@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR IGNORE INTO listen_link_block (user_id, messy_key, decided_at) VALUES (?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "ac217e89d59cfc6c33b0f4945bf88681e8babe9d18b00fd30ff158635752d144"
+}

@@ -20,6 +20,7 @@ mod browse;
 mod jobs;
 mod library;
 mod like;
+mod links;
 mod queue;
 mod scan;
 mod scrobble;
@@ -42,6 +43,7 @@ pub use browse::{AlbumOrder, AlbumRow, ArtistRow, PlayableFile, TrackRow};
 pub use jobs::{ClaimedJob, StoredJob};
 pub use library::{FileFingerprint, LibraryCounts, NewLocalFile, TagArtist, TagFacts};
 pub use like::{LikeKey, LikeSet, Starred, StoredLike, UnlinkedLike};
+pub use links::{MbCached, RecordingFacts, Relinked, ReviewLink, UnlinkedGroup};
 pub use queue::{QueueRefusal, StoredQueue};
 pub use scan::{ScanCounts, ScanId};
 pub use scrobble::{

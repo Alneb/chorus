@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM listen_link WHERE user_id = ? AND messy_key = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "e0d5b7177dc235a0e148a3bd015e693f95c741b370fc6a5a2eb08269f8f20e02"
+}

@@ -1,0 +1,420 @@
+//! Scoring a listen's text against a candidate recording: a MusicBrainz search hit, or the
+//! library recording a link points at (the "possibly wrong" report). Pure, explainable, tested.
+//!
+//! The rules (docs/design/SCROBBLES.md §Matching), adapted from prior art and rewritten here:
+//! * **Folding** ([`fold`]): chorus's `normalise` (NFKC, lowercase, punctuation as separators)
+//!   plus accents removed, as ListenBrainz's mapper does with `unidecode` ("Beyonce" = "Beyoncé").
+//! * **Edit distance classes** (ListenBrainz's MBID mapper, GPL-2.0-or-later, rules reimplemented):
+//!   artist and title both equal → [`Quality::Exact`]; both within 2 edits → `High`; within 5 →
+//!   `Medium`. A match found only after **detuning** (cutting "feat. …", "(Remastered)", " - Live"
+//!   from the title, or everything after the first "," "&" "feat." from the artist) is `Low`,
+//!   and its similarity counts 0.9.
+//! * **Weighted similarity** (beets' and Picard's track distance, re-derived): title 0.45, artist
+//!   0.30, length 0.15, release 0.10, each a normalised Levenshtein similarity in 0..=1; a component
+//!   missing on either side is left out and the weights renormalised (Picard skips missing tags).
+//! * **Length** (Picard's `length_score`, with beets' grace): within 3 s is 1.0, then linear down to
+//!   0 at 33 s; **more than 30 s apart vetoes the match** (a live or extended version).
+//!
+//! A candidate is [`accepted`](Score::accepted) when its weighted score is at least [`ACCEPT`]
+//! and its class is `Medium` or better, or `Low` with the length confirming it (both known,
+//! within 3 s). Short titles can't sneak through on a lenient edit distance ("Help" vs "Hurt" is
+//! within 5 edits but scores 0.25 on the title), and long ones aren't held to an absolute count.
+
+use serde::{Deserialize, Serialize};
+use unicode_normalization::UnicodeNormalization;
+use unicode_normalization::char::is_combining_mark;
+
+use crate::entity::Recording;
+use crate::id::{Isrc, Mbid};
+use crate::listen::{ListenText, normalise};
+use crate::time::DurationMs;
+
+/// The weighted score a candidate needs (with a good enough [`Quality`]) to be accepted.
+pub const ACCEPT: f64 = 0.85;
+/// Lengths this close count as equal (encodings, silence, rounding to seconds).
+pub const LENGTH_GRACE_MS: u64 = 3_000;
+/// Lengths further apart than this are different versions: the candidate is refused.
+pub const LENGTH_VETO_MS: u64 = 30_000;
+/// ListenBrainz's edit-distance limits for its `high_quality` and `med_quality` matches.
+const HIGH_MAX_EDITS: usize = 2;
+const MEDIUM_MAX_EDITS: usize = 5;
+
+/// A detuned comparison's similarity counts for this much of an undetuned one.
+const DETUNED_FACTOR: f64 = 0.9;
+
+const W_TITLE: f64 = 0.45;
+const W_ARTIST: f64 = 0.30;
+const W_LENGTH: f64 = 0.15;
+const W_RELEASE: f64 = 0.10;
+
+crate::wire_enum! {
+    /// How closely the names agree, ListenBrainz's match classes, worst first.
+    pub enum Quality {
+        /// Matched only after cutting decorations ("feat. …", "(Remastered)").
+        Low = "low",
+        /// Artist and title each within 5 edits.
+        Medium = "medium",
+        /// Artist and title each within 2 edits.
+        High = "high",
+        /// Artist and title equal after folding.
+        Exact = "exact",
+    }
+}
+
+impl Quality {
+    const fn rank(self) -> u8 {
+        match self {
+            Self::Low => 0,
+            Self::Medium => 1,
+            Self::High => 2,
+            Self::Exact => 3,
+        }
+    }
+}
+
+/// What a listen is compared with.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Candidate {
+    /// Every known title (a library recording's aliases; one for a MusicBrainz hit).
+    pub titles: Vec<String>,
+    /// The artist credit as it reads ("Metric feat. Brie Larson").
+    pub artist: String,
+    pub length: Option<DurationMs>,
+    /// Names of releases it is on.
+    pub releases: Vec<String>,
+}
+
+/// A MusicBrainz recording, as search and lookups return it (and as the lookup cache keeps it).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MbRecording {
+    pub mbid: Mbid<Recording>,
+    pub title: String,
+    /// The artist credit joined as it reads, join phrases included.
+    pub artist: String,
+    pub length: Option<DurationMs>,
+    /// Release titles (deduplicated, at most a handful).
+    #[serde(default)]
+    pub releases: Vec<String>,
+    #[serde(default)]
+    pub isrcs: Vec<Isrc>,
+}
+
+impl MbRecording {
+    pub fn candidate(&self) -> Candidate {
+        Candidate {
+            titles: vec![self.title.clone()],
+            artist: self.artist.clone(),
+            length: self.length,
+            releases: self.releases.clone(),
+        }
+    }
+}
+
+/// A candidate's score against a listen, with the reason in words.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Score {
+    /// Weighted similarity, 0..=1.
+    pub value: f64,
+    /// `None`: the names are too far apart, or the lengths veto it.
+    pub quality: Option<Quality>,
+    /// Both lengths known and within [`LENGTH_GRACE_MS`].
+    pub length_agrees: bool,
+    /// "title exact, artist within 2 edits, length within 3 s, release matches".
+    pub why: String,
+}
+
+impl Score {
+    /// Good enough to link on (module docs).
+    pub fn accepted(&self) -> bool {
+        self.value >= ACCEPT
+            && match self.quality {
+                Some(Quality::Low) => self.length_agrees,
+                Some(q) => q.rank() >= Quality::Medium.rank(),
+                None => false,
+            }
+    }
+}
+
+/// Folding for comparison: [`normalise`], then accents dropped (NFD without combining marks).
+pub fn fold(s: &str) -> String {
+    normalise(s).nfd().filter(|c| !is_combining_mark(*c)).collect()
+}
+
+/// The part before decorations: ListenBrainz's detuning. Titles lose "(…)", "[…]", " feat. …",
+/// " - …"; artists also lose everything from the first ",", " & " or " with ". `None` when there
+/// is nothing to cut (or nothing would be left).
+pub fn detune(s: &str, artist: bool) -> Option<String> {
+    const TITLE_CUTS: &[&str] = &["(", "[", " ft ", " ft. ", " feat ", " feat. ", " featuring ", " - "];
+    const ARTIST_CUTS: &[&str] = &[",", " & ", " with ", " x ", " and "];
+    let lower = s.to_lowercase();
+    let cuts = TITLE_CUTS.iter().chain(if artist { ARTIST_CUTS } else { &[] });
+    // The earliest cut wins; byte offsets of `lower` match `s` only for ASCII cuts in ASCII-
+    // lowercasing text, so the cut is taken from `lower` itself (folding follows anyway).
+    let at = cuts.filter_map(|c| lower.find(c)).min()?;
+    let head = lower[..at].trim();
+    (!fold(head).is_empty()).then(|| head.to_owned())
+}
+
+/// Normalised Levenshtein similarity of two folded strings, and their edit distance.
+fn similarity(a: &str, b: &str) -> (f64, usize) {
+    (strsim::normalized_levenshtein(a, b), strsim::levenshtein(a, b))
+}
+
+/// The best of comparing `submitted` with each of `known` as is, and detuned on either side.
+/// Returns (similarity, edits, detuned).
+fn best_name(submitted: &str, known: &[String], artist: bool) -> (f64, usize, bool) {
+    let mut best = (0.0, usize::MAX, false);
+    let mut consider = |a: &str, b: &str, detuned: bool| {
+        let (fa, fb) = (fold(a), fold(b));
+        if fa.is_empty() || fb.is_empty() {
+            return;
+        }
+        let (sim, edits) = similarity(&fa, &fb);
+        // Cutting text away makes any match less certain, however close what is left.
+        let sim = if detuned { sim * DETUNED_FACTOR } else { sim };
+        // Prefer an undetuned comparison at equal edits; otherwise fewer edits.
+        if edits < best.1 || (edits == best.1 && best.2 && !detuned) {
+            best = (sim, edits, detuned);
+        }
+    };
+    for k in known {
+        consider(submitted, k, false);
+        let (ds, dk) = (detune(submitted, artist), detune(k, artist));
+        if let Some(ds) = &ds {
+            consider(ds, k, true);
+        }
+        if let Some(dk) = &dk {
+            consider(submitted, dk, true);
+        }
+        if let (Some(ds), Some(dk)) = (&ds, &dk) {
+            consider(ds, dk, true);
+        }
+    }
+    best
+}
+
+/// Length similarity and whether the lengths veto the match; `None` when either is unknown.
+fn length_score(a: Option<DurationMs>, b: Option<DurationMs>) -> Option<(f64, bool, u64)> {
+    let (a, b) = (a?, b?);
+    if a.0 == 0 || b.0 == 0 {
+        return None;
+    }
+    let diff = a.0.abs_diff(b.0);
+    let over = diff.saturating_sub(LENGTH_GRACE_MS).min(LENGTH_VETO_MS);
+    #[allow(clippy::cast_precision_loss)] // both at most 30,000
+    let s = 1.0 - over as f64 / LENGTH_VETO_MS as f64;
+    Some((s, diff > LENGTH_VETO_MS, diff))
+}
+
+fn edits_word(edits: usize, detuned: bool) -> String {
+    let base = match edits {
+        0 => "exact".to_owned(),
+        1 => "1 edit apart".to_owned(),
+        n => format!("{n} edits apart"),
+    };
+    if detuned { format!("{base} without decorations") } else { base }
+}
+
+/// Score `text` against `c` (module docs).
+pub fn score(text: &ListenText, c: &Candidate) -> Score {
+    let (t_sim, t_edits, t_det) = best_name(text.title(), &c.titles, false);
+    let (a_sim, a_edits, a_det) = best_name(text.artist(), std::slice::from_ref(&c.artist), true);
+    let length = length_score(text.duration, c.length);
+    let release = match text.release() {
+        Some(r) if !c.releases.is_empty() => Some(best_name(r, &c.releases, false).0),
+        _ => None,
+    };
+    let mut parts = vec![(t_sim, W_TITLE), (a_sim, W_ARTIST)];
+    if let Some((s, _, _)) = length {
+        parts.push((s, W_LENGTH));
+    }
+    if let Some(s) = release {
+        parts.push((s, W_RELEASE));
+    }
+    let weight: f64 = parts.iter().map(|(_, w)| w).sum();
+    let value = (parts.iter().map(|(s, w)| s * w).sum::<f64>() / weight).clamp(0.0, 1.0);
+
+    let vetoed = length.is_some_and(|(_, v, _)| v);
+    let worst = t_edits.max(a_edits);
+    let quality = if vetoed || worst > MEDIUM_MAX_EDITS {
+        None
+    } else if t_det || a_det {
+        Some(Quality::Low)
+    } else if worst == 0 {
+        Some(Quality::Exact)
+    } else if worst <= HIGH_MAX_EDITS {
+        Some(Quality::High)
+    } else {
+        Some(Quality::Medium)
+    };
+    let length_agrees = length.is_some_and(|(_, _, d)| d <= LENGTH_GRACE_MS);
+
+    let mut why = vec![
+        format!("title {}", if t_edits == usize::MAX { "missing".to_owned() } else { edits_word(t_edits, t_det) }),
+        format!("artist {}", if a_edits == usize::MAX { "missing".to_owned() } else { edits_word(a_edits, a_det) }),
+    ];
+    match length {
+        Some((_, true, d)) => why.push(format!("lengths {} s apart (another version)", d / 1000)),
+        Some((_, false, d)) if d <= LENGTH_GRACE_MS => why.push(format!("length within {} s", LENGTH_GRACE_MS / 1000)),
+        Some((_, false, d)) => why.push(format!("lengths {} s apart", d / 1000)),
+        None => {}
+    }
+    match release {
+        Some(s) if s >= 0.9 => why.push("release matches".to_owned()),
+        Some(_) => why.push("release differs".to_owned()),
+        None => {}
+    }
+    Score { value, quality, length_agrees, why: why.join(", ") }
+}
+
+/// MusicBrainz hits that are good enough, best first. Ties keep MusicBrainz's own order (its
+/// relevance), so the stable sort matters: duplicates of one song in MusicBrainz score the same.
+pub fn accepted<'a>(text: &ListenText, hits: &'a [MbRecording]) -> Vec<(&'a MbRecording, Score)> {
+    let mut out: Vec<_> = hits.iter().map(|h| (h, score(text, &h.candidate()))).filter(|(_, s)| s.accepted()).collect();
+    out.sort_by(|a, b| b.1.value.total_cmp(&a.1.value));
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn text(artist: &str, title: &str, release: Option<&str>, secs: Option<u64>) -> ListenText {
+        let mut t = ListenText::new(artist, title, release).unwrap();
+        t.duration = secs.map(|s| DurationMs(s * 1000));
+        t
+    }
+
+    fn cand(artist: &str, title: &str, release: &str, secs: Option<u64>) -> Candidate {
+        Candidate {
+            titles: vec![title.to_owned()],
+            artist: artist.to_owned(),
+            length: secs.map(|s| DurationMs(s * 1000)),
+            releases: if release.is_empty() { vec![] } else { vec![release.to_owned()] },
+        }
+    }
+
+    #[test]
+    fn folding_drops_accents_case_and_punctuation() {
+        assert_eq!(fold("Beyoncé — HALO!"), "beyonce halo");
+        assert_eq!(fold("Sigur Rós"), fold("sigur ros"));
+    }
+
+    #[test]
+    fn detuning_cuts_decorations_like_listenbrainz() {
+        assert_eq!(detune("Glory Box (Remastered 2011)", false).as_deref(), Some("glory box"));
+        assert_eq!(detune("Help - Live", false).as_deref(), Some("help"));
+        assert_eq!(detune("Metric feat. Brie Larson", true).as_deref(), Some("metric"));
+        assert_eq!(detune("Simon & Garfunkel", true).as_deref(), Some("simon"));
+        assert_eq!(detune("Archangel", false), None, "nothing to cut");
+        assert_eq!(detune("(intro)", false), None, "nothing would be left");
+    }
+
+    #[test]
+    fn an_exact_match_with_agreeing_length_is_accepted_and_explained() {
+        let s = score(
+            &text("Burial", "Archangel", Some("Untrue"), Some(238)),
+            &cand("Burial", "Archangel", "Untrue", Some(239)),
+        );
+        assert_eq!(s.quality, Some(Quality::Exact));
+        assert!(s.accepted());
+        assert!(s.value > 0.99, "{}", s.value);
+        assert_eq!(s.why, "title exact, artist exact, length within 3 s, release matches");
+    }
+
+    #[test]
+    fn typos_and_accents_stay_high_quality() {
+        let s = score(&text("Beyonce", "Halo", None, None), &cand("Beyoncé", "Halo", "", None));
+        assert_eq!(s.quality, Some(Quality::Exact), "accents fold away");
+        let s =
+            score(&text("Radiohed", "Paranoid Android", None, None), &cand("Radiohead", "Paranoid Android", "", None));
+        assert_eq!(s.quality, Some(Quality::High));
+        assert!(s.accepted(), "{s:?}");
+    }
+
+    #[test]
+    fn short_titles_need_more_than_a_lenient_edit_distance() {
+        // "help" → "hurt" is 3 edits (Medium by ListenBrainz's count) but shares a quarter of the title.
+        let s = score(&text("The Beatles", "Help", None, None), &cand("The Beatles", "Hurt", "", None));
+        assert_eq!(s.quality, Some(Quality::Medium));
+        assert!(!s.accepted(), "{s:?}");
+    }
+
+    #[test]
+    fn lengths_far_apart_veto_and_close_ones_count() {
+        let studio = cand("Pink Floyd", "Echoes", "Meddle", Some(1411));
+        let s = score(&text("Pink Floyd", "Echoes", None, Some(1500)), &studio);
+        assert_eq!(s.quality, None, "a live version 89 s longer");
+        assert!(!s.accepted());
+        assert!(s.why.contains("89 s apart (another version)"), "{}", s.why);
+        let s = score(&text("Pink Floyd", "Echoes", None, Some(1420)), &studio);
+        assert!(s.accepted() && !s.length_agrees, "9 s apart: still accepted on the names, {s:?}");
+    }
+
+    #[test]
+    fn detuned_matches_need_the_length_to_confirm() {
+        let remaster = text("Portishead", "Glory Box (Remastered 2011)", None, None);
+        let c = cand("Portishead", "Glory Box", "", Some(305));
+        let s = score(&remaster, &c);
+        assert_eq!(s.quality, Some(Quality::Low));
+        assert!(!s.accepted(), "no length: not enough");
+        let mut timed = remaster;
+        timed.duration = Some(DurationMs(306_000));
+        let s = score(&timed, &c);
+        assert!(s.accepted(), "{s:?}");
+        assert!(s.why.contains("without decorations"), "{}", s.why);
+    }
+
+    #[test]
+    fn a_main_artist_matches_a_credit_with_guests_as_low_quality() {
+        let s = score(
+            &text("Metric", "Gimme Sympathy", None, Some(240)),
+            &cand("Metric feat. Lou Reed", "Gimme Sympathy", "", Some(241)),
+        );
+        assert_eq!(s.quality, Some(Quality::Low));
+        assert!(s.accepted(), "the length confirms it: {s:?}");
+    }
+
+    #[test]
+    fn unrelated_names_score_low() {
+        let s = score(&text("Burial", "Archangel", None, None), &cand("Metric", "Help I'm Alive", "", None));
+        assert!(s.value < 0.4 && s.quality.is_none(), "{s:?}");
+    }
+
+    #[test]
+    fn missing_components_renormalise_and_a_different_release_costs_a_little() {
+        let t = text("Burial", "Archangel", Some("Some Compilation"), None);
+        let s = score(&t, &cand("Burial", "Archangel", "Untrue", None));
+        assert!(s.accepted(), "a compilation still matches: {s:?}");
+        assert!(s.value < 1.0 && s.why.ends_with("release differs"));
+    }
+
+    #[test]
+    fn accepted_hits_are_sorted_best_first_and_ties_keep_musicbrainz_order() {
+        let m = |s: &str| Mbid::parse(s).unwrap();
+        let hit = |id: &str, artist: &str, title: &str| MbRecording {
+            mbid: m(id),
+            title: title.to_owned(),
+            artist: artist.to_owned(),
+            length: None,
+            releases: vec![],
+            isrcs: vec![],
+        };
+        let hits = [
+            hit("00000000-0000-4000-8000-000000000001", "Burial", "Archangle"),
+            hit("00000000-0000-4000-8000-000000000002", "Burial", "Archangel"),
+            hit("00000000-0000-4000-8000-000000000003", "Burial", "Archangel"),
+            hit("00000000-0000-4000-8000-000000000004", "Metric", "Help"),
+        ];
+        let got = accepted(&text("Burial", "Archangel", None, None), &hits);
+        let ids: Vec<_> = got.iter().map(|(h, _)| h.mbid.to_string()).collect();
+        assert_eq!(
+            ids,
+            [
+                "00000000-0000-4000-8000-000000000002",
+                "00000000-0000-4000-8000-000000000003",
+                "00000000-0000-4000-8000-000000000001"
+            ]
+        );
+    }
+}

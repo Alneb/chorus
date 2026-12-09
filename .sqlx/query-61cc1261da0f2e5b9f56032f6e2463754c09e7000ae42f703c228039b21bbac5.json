@@ -1,0 +1,86 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT outcome, hit, score, why, misses, check_again_at FROM mb_lookup WHERE messy_key = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "outcome",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mb_lookup",
+            "name": "outcome"
+          }
+        }
+      },
+      {
+        "name": "hit",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mb_lookup",
+            "name": "hit"
+          }
+        }
+      },
+      {
+        "name": "score",
+        "ordinal": 2,
+        "type_info": "Float",
+        "origin": {
+          "Table": {
+            "table": "mb_lookup",
+            "name": "score"
+          }
+        }
+      },
+      {
+        "name": "why",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mb_lookup",
+            "name": "why"
+          }
+        }
+      },
+      {
+        "name": "misses",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "mb_lookup",
+            "name": "misses"
+          }
+        }
+      },
+      {
+        "name": "check_again_at",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "mb_lookup",
+            "name": "check_again_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "61cc1261da0f2e5b9f56032f6e2463754c09e7000ae42f703c228039b21bbac5"
+}

@@ -12,6 +12,7 @@ thiserror.workspace = true
 uuid.workspace = true
 unicode-normalization.workspace = true
 blake3.workspace = true
+strsim.workspace = true
 zeroize.workspace = true
 utoipa = { workspace = true, optional = true }
 

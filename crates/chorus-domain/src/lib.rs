@@ -17,6 +17,7 @@
 //! | [`why`] | a recommendation or match without an explanation |
 //! | [`time`], [`listen`] | counting seeked-over time as heard; mixing raw events with counted listens; a listen without its origin |
 //! | [`like`] | a third, stored "no feeling" state; a Subsonic unstar erasing a hate |
+//! | [`matching`] | a fuzzy match accepted without a reason, or on names alone when the lengths say "another version" |
 //! | [`link`] | a scrobble linked to a recording without a reason, or a person's link overwritten by a guess |
 //! | [`outbox`] | resending an acknowledged listen; giving up on a listen because of a temporary outage; asking Last.fm to delete |
 //! | [`retry`] | an outside-service error that was never classified (tuna cached transient errors) |
@@ -38,6 +39,7 @@ pub mod like;
 pub mod link;
 pub mod listen;
 pub mod login;
+pub mod matching;
 pub mod name;
 #[cfg(feature = "openapi")]
 pub mod openapi;

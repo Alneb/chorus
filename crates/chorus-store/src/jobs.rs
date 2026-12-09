@@ -127,6 +127,28 @@ impl WriteTx {
         Ok(queued)
     }
 
+    /// Queue `job` for `sink` only if `user` forwards to it (a correction for one service).
+    pub(crate) async fn queue_job_if_enabled(
+        &mut self,
+        user: UserId,
+        sink: Sink,
+        subject: &str,
+        job: &Job,
+    ) -> Result<bool> {
+        let (u, s) = (user.raw(), sink.as_str());
+        let on = sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT 1 FROM scrobble_sink WHERE user_id = ? AND sink = ? AND enabled = 1) AS "on!: bool""#,
+            u,
+            s
+        )
+        .fetch_one(self.conn())
+        .await?;
+        if !on {
+            return Ok(false);
+        }
+        self.queue_job(user, sink, subject, job).await
+    }
+
     /// Queue `job` for `sink` (whether or not it is switched on: a switched-off sink's jobs wait),
     /// replacing the body of an open job about the same subject. Returns false when the sink
     /// can't do this kind of job (Last.fm deletes).

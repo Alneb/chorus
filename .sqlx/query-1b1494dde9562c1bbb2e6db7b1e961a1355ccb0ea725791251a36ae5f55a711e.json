@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT (EXISTS (SELECT 1 FROM listen WHERE user_id = ?1 AND messy_key = ?2)\n                    OR EXISTS (SELECT 1 FROM liked WHERE user_id = ?1 AND messy_key = ?2)) AS \"used!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "used!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "1b1494dde9562c1bbb2e6db7b1e961a1355ccb0ea725791251a36ae5f55a711e"
+}

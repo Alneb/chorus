@@ -1,0 +1,213 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT k.messy_key, k.recording_id AS \"recording!: i64\", k.method, k.confidence, k.why, g.n AS \"n!: i64\",\n                      t.artist, t.title, t.release, t.release_artist, t.track_number, t.duration_ms, t.recording_mbid,\n                      t.release_mbid, t.artist_mbids, t.isrc, t.client\n               FROM listen_link k\n               JOIN (SELECT messy_key, COUNT(*) AS n, MAX(id) AS latest FROM listen WHERE user_id = ?1 GROUP BY messy_key) g\n                 ON g.messy_key = k.messy_key\n               JOIN listen t ON t.id = g.latest\n               WHERE k.user_id = ?1 AND k.method != 'manual'\n               ORDER BY k.confidence, g.n DESC",
+  "describe": {
+    "columns": [
+      {
+        "name": "messy_key",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen_link",
+            "name": "messy_key"
+          }
+        }
+      },
+      {
+        "name": "recording!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "listen_link",
+            "name": "recording_id"
+          }
+        }
+      },
+      {
+        "name": "method",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen_link",
+            "name": "method"
+          }
+        }
+      },
+      {
+        "name": "confidence",
+        "ordinal": 3,
+        "type_info": "Float",
+        "origin": {
+          "Table": {
+            "table": "listen_link",
+            "name": "confidence"
+          }
+        }
+      },
+      {
+        "name": "why",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen_link",
+            "name": "why"
+          }
+        }
+      },
+      {
+        "name": "n!: i64",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "artist",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "artist"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "release",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "release"
+          }
+        }
+      },
+      {
+        "name": "release_artist",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "release_artist"
+          }
+        }
+      },
+      {
+        "name": "track_number",
+        "ordinal": 10,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "track_number"
+          }
+        }
+      },
+      {
+        "name": "duration_ms",
+        "ordinal": 11,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "duration_ms"
+          }
+        }
+      },
+      {
+        "name": "recording_mbid",
+        "ordinal": 12,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "recording_mbid"
+          }
+        }
+      },
+      {
+        "name": "release_mbid",
+        "ordinal": 13,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "release_mbid"
+          }
+        }
+      },
+      {
+        "name": "artist_mbids",
+        "ordinal": 14,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "artist_mbids"
+          }
+        }
+      },
+      {
+        "name": "isrc",
+        "ordinal": 15,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "isrc"
+          }
+        }
+      },
+      {
+        "name": "client",
+        "ordinal": 16,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "client"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "cdbdfd1952aad2bd9d189e7153c5b8541cb3e0d1dee561c9300bb287905495ee"
+}

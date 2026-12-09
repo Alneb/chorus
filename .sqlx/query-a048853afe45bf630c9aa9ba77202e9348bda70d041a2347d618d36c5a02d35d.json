@@ -1,0 +1,62 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT l.id AS \"id!: i64\", l.artist, l.title, rec.mbid AS \"rec_mbid?: String\"\n               FROM liked l JOIN recording rec ON rec.id = l.recording_id\n               WHERE l.user_id = ? AND l.messy_key = ? AND l.recording_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "liked",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "artist",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "liked",
+            "name": "artist"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "liked",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "rec_mbid?: String",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "mbid"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "a048853afe45bf630c9aa9ba77202e9348bda70d041a2347d618d36c5a02d35d"
+}

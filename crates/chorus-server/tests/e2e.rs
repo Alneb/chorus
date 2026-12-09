@@ -15,6 +15,10 @@
 //! A second scenario covers likes and deletes against a scanned library (one tagged WAV): a
 //! Subsonic star reaches ListenBrainz feedback and Last.fm love exactly once, unstar removes
 //! both, and a deleted listen becomes one LB `delete-listen` while Last.fm is left untouched.
+//!
+//! A third covers linking (never the real MusicBrainz: a mock): with `--musicbrainz`, "resolve"
+//! wakes the sweep, which links a text the library couldn't through MusicBrainz's MBID; a text
+//! MusicBrainz doesn't know stays unlinked until `chorusd listens link` links it by hand.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 #[path = "../../chorus-providers/tests/mock/mod.rs"]
@@ -86,6 +90,11 @@ impl Env {
     /// it answers. Its log (tracing writes to stdout) goes to `serve.log`: a pipe nobody reads
     /// would block the server once full.
     async fn serve(&self, library: &Path) -> (std::process::Child, String) {
+        self.serve_with(library, &[]).await
+    }
+
+    /// [`Self::serve`] with extra flags.
+    async fn serve_with(&self, library: &Path, extra: &[&str]) -> (std::process::Child, String) {
         let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
         let log = std::fs::File::create(self.dir.path().join("serve.log")).unwrap();
         let server = self
@@ -93,6 +102,7 @@ impl Env {
             .args(["serve", "--root"])
             .arg(library)
             .args(["--listen", &format!("127.0.0.1:{port}"), "--outbox-interval-secs", "1"])
+            .args(extra)
             .stdout(log.try_clone().unwrap())
             .stderr(log)
             .spawn()
@@ -434,6 +444,94 @@ async fn likes_and_deletes_reach_the_services_once() {
     tokio::time::sleep(Duration::from_millis(2_500)).await;
     assert_eq!(deletes().len(), 1, "never twice");
     assert_eq!(env.lfm.seen().len(), lfm_before, "Last.fm has no delete: untouched");
+
+    let pid = server.id().to_string();
+    assert!(Command::new("kill").args(["-TERM", &pid]).status().unwrap().success());
+    assert!(server.wait().unwrap().success());
+}
+
+/// MusicBrainz as the mock knows it: "Odessa (Radio Edit)" is the library's Odessa (same MBID);
+/// anything else is unknown.
+fn mb_answer(s: &Seen, mbid: &str) -> mock::Reply {
+    let query = s.param("query").unwrap_or_default();
+    if s.path == "/ws/2/recording" && query.contains("Odessa") {
+        ok(&json!({"count": 1, "offset": 0, "recordings": [{"id": mbid, "score": 100, "title": "Odessa (Radio Edit)",
+            "length": 1000, "artist-credit": [{"name": "Caribou", "joinphrase": ""}], "releases": [{"title": "Odessa"}]}]})
+        .to_string())
+    } else {
+        ok(r#"{"count": 0, "offset": 0, "recordings": []}"#)
+    }
+}
+
+async fn listens_of(http: &reqwest::Client, base: &str, key: &str) -> Vec<serde_json::Value> {
+    let v: serde_json::Value =
+        http.get(format!("{base}/api/listens")).bearer_auth(key).send().await.unwrap().json().await.unwrap();
+    v.as_array().unwrap().clone()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn unlinked_listens_are_linked_by_musicbrainz_and_by_hand() {
+    const MBID: &str = "4c6a6a3e-61c9-4f7a-8dd4-07c7f0bd2c4e";
+    let lb = Mock::start(|_| ok(r#"{"status":"ok"}"#)).await;
+    let lfm = Mock::start(|_| ok("{}")).await;
+    let mb = Mock::start(|s| mb_answer(s, MBID)).await;
+    let env = Env { dir: tempfile::tempdir().unwrap(), lb, lfm };
+    std::fs::write(env.dir.path().join("lastfm.secret"), "test-shared-secret\n").unwrap();
+    let library = env.dir.path().join("library");
+    std::fs::create_dir_all(library.join("Caribou/Swim")).unwrap();
+    tagged_wav(&library.join("Caribou/Swim/01 Odessa.wav"), "Odessa", MBID);
+    env.run(&["user", "add", "owner", "--admin"]);
+    let pano = env.run(&["device", "add", "--user", "owner", "--name", "pano", "--kind", "scrobbler"]);
+    let pano = pano.split_whitespace().find(|w| w.starts_with("chk_")).unwrap().to_owned();
+    env.run(&["scan", "--root", library.to_str().unwrap()]);
+
+    let mb_flags = ["--musicbrainz", "--musicbrainz-url", &mb.base, "--musicbrainz-interval-ms", "0"];
+    let (mut server, base) = env.serve_with(&library, &mb_flags).await;
+    let http = reqwest::Client::new();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    for (i, title) in ["Odessa (Radio Edit)", "Odesa"].iter().enumerate() {
+        let listen = json!({"listened_at": now - 600 * (u64::try_from(i).unwrap() + 1),
+            "track_metadata": {"artist_name": "Caribou", "track_name": title}});
+        let r = http
+            .post(format!("{base}/1/submit-listens"))
+            .header("Authorization", format!("Token {pano}"))
+            .json(&json!({"listen_type": "single", "payload": [listen]}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 200);
+    }
+    // 1. Resolve: the library can't, MusicBrainz can (its recording has the library's MBID).
+    let r: serde_json::Value =
+        http.post(format!("{base}/api/listens/resolve")).bearer_auth(&pano).send().await.unwrap().json().await.unwrap();
+    assert_eq!(r["musicbrainz"], json!(true), "{r}");
+    let radio_edit_linked = || async {
+        listens_of(&http, &base, &pano)
+            .await
+            .iter()
+            .any(|l| l["title"] == "Odessa (Radio Edit)" && l["recording"].is_number())
+    };
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !radio_edit_linked().await {
+        assert!(Instant::now() < deadline, "MusicBrainz never linked the radio edit");
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    let searches: Vec<_> = mb.seen().into_iter().filter(|s| s.path == "/ws/2/recording").collect();
+    let ua = searches[0].header("user-agent").unwrap();
+    assert!(ua.starts_with("chorus/") && ua.ends_with("( no contact configured )"), "{ua}");
+    // 2. "Odesa" is unknown to MusicBrainz: unlinked, listed, then linked by hand.
+    let unlinked = env.run(&["listens", "unlinked"]);
+    assert!(unlinked.contains("Caribou – Odesa") && unlinked.contains("1 of 1 unlinked"), "{unlinked}");
+    let key = unlinked.split_whitespace().skip_while(|w| *w != "key").nth(1).unwrap().to_owned();
+    let linked = env.run(&["listens", "link", &key, &format!("mbid:{MBID}")]);
+    assert!(linked.contains("1 listens"), "{linked}");
+    let listens = listens_of(&http, &base, &pano).await;
+    let recordings: Vec<_> = listens.iter().map(|l| l["recording"].clone()).collect();
+    assert_eq!(recordings.len(), 2);
+    assert!(recordings.iter().all(|r| *r == recordings[0] && r.is_number()), "{listens:?}");
+    // The resolver never asked MusicBrainz about a text it has an answer for.
+    let asked_again = mb.seen().into_iter().filter(|s| s.param("query").unwrap_or_default().contains("Odessa")).count();
+    assert_eq!(asked_again, 1);
 
     let pid = server.id().to_string();
     assert!(Command::new("kill").args(["-TERM", &pid]).status().unwrap().success());

@@ -151,6 +151,8 @@ pub struct ListenDto {
     pub origin: OriginKind,
     /// The library recording its text is linked to, if any.
     pub recording: Option<RecordingId>,
+    /// Its text key: every listen with this key follows one link (`/api/listens/links/{key}`).
+    pub key: String,
 }
 
 /// The user's listens, newest first.
@@ -178,6 +180,7 @@ pub async fn listens(
                 release: l.text.release().map(str::to_owned),
                 origin: l.origin.kind(),
                 recording: l.recording,
+                key: l.key.as_str().to_owned(),
             })
             .collect(),
     ))

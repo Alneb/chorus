@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT misses AS \"m!: i64\" FROM mb_lookup WHERE messy_key = ? AND outcome = 'no_match'",
+  "describe": {
+    "columns": [
+      {
+        "name": "m!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "mb_lookup",
+            "name": "misses"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "95155d981c690fb2bc85928aff387ad00209e45f2513c6480704a939c166a349"
+}

@@ -1,0 +1,308 @@
+//! The MusicBrainz step (with a scripted MusicBrainz) and link management, against a real
+//! temporary store.
+
+use std::sync::Mutex;
+
+use chorus_domain::audio::Codec;
+use chorus_domain::change::Change;
+use chorus_domain::id::{Id, Isrc, Mbid, RecordingId};
+use chorus_domain::like::{Feeling, LikeTarget};
+use chorus_domain::link::LinkMethod;
+use chorus_domain::matching::MbRecording;
+use chorus_domain::outbox::{Job, Sink};
+use chorus_domain::retry::RetryClass;
+use chorus_domain::time::DurationMs;
+use chorus_store::testutil::{add_file, file, store};
+use chorus_store::{ListenRange, MbCached};
+
+use super::musicbrainz::{LookupError, RecordingLookup, sweep_user};
+use super::*;
+
+const ARCHANGEL_MBID: &str = "4c6a6a3e-61c9-4f7a-8dd4-07c7f0bd2c4e";
+const OTHER_MBID: &str = "9d6d2a0e-7c35-4a51-9a3d-1f0d6b1f8f10";
+const KINDRED: &str = "1a2b3c4d-0000-4000-8000-00000000abcd";
+
+/// A MusicBrainz that answers every search with `hits` (or fails), counting calls.
+struct FakeMb {
+    hits: Vec<MbRecording>,
+    fail: Option<RetryClass>,
+    calls: Mutex<Vec<String>>,
+}
+
+impl FakeMb {
+    fn new(hits: Vec<MbRecording>) -> Self {
+        Self { hits, fail: None, calls: Mutex::new(Vec::new()) }
+    }
+    fn calls(&self) -> Vec<String> {
+        self.calls.lock().unwrap().clone()
+    }
+    fn answer<T>(&self, call: String, ok: T) -> Result<T, LookupError> {
+        self.calls.lock().unwrap().push(call);
+        match self.fail {
+            Some(class) => Err(LookupError { class, message: "MusicBrainz answered 503".to_owned() }),
+            None => Ok(ok),
+        }
+    }
+}
+
+// Answers are ready at once; the trait's methods are async for the real client.
+#[allow(clippy::unused_async_trait_impl)]
+impl RecordingLookup for FakeMb {
+    async fn search(&self, artist: &str, title: &str) -> Result<Vec<MbRecording>, LookupError> {
+        self.answer(format!("search {artist} / {title}"), self.hits.clone())
+    }
+    async fn recording(
+        &self,
+        mbid: Mbid<chorus_domain::entity::Recording>,
+    ) -> Result<Option<MbRecording>, LookupError> {
+        self.answer(format!("recording {mbid}"), self.hits.iter().find(|h| h.mbid == mbid).cloned())
+    }
+    async fn by_isrc(&self, isrc: &Isrc) -> Result<Vec<MbRecording>, LookupError> {
+        self.answer(
+            format!("isrc {}", isrc.as_str()),
+            self.hits.iter().filter(|h| h.isrcs.contains(isrc)).cloned().collect(),
+        )
+    }
+}
+
+fn mb_hit(mbid: &str, artist: &str, title: &str, secs: u64, isrc: Option<&str>) -> MbRecording {
+    MbRecording {
+        mbid: Mbid::parse(mbid).unwrap(),
+        title: title.to_owned(),
+        artist: artist.to_owned(),
+        length: Some(DurationMs(secs * 1000)),
+        releases: vec!["Untrue".to_owned()],
+        isrcs: isrc.map(|i| vec![Isrc::parse(i).unwrap()]).unwrap_or_default(),
+    }
+}
+
+struct World {
+    s: Scrobbles,
+    user: UserId,
+    pano: DeviceId,
+    /// "Burial – Archangel", 200 s, ISRC GBAYE0601498, no MBID in the library.
+    archangel: RecordingId,
+    /// "Burial – Near Dark", MBID OTHER_MBID.
+    near_dark: RecordingId,
+    _dir: tempfile::TempDir,
+}
+
+async fn world() -> World {
+    let (store, dir) = store().await;
+    let mut f = file("Sync/archangel.opus", "Archangel", 1, Codec::Opus);
+    f.tags.isrc = Some(Isrc::parse("GBAYE0601498").unwrap());
+    let (archangel, _) = add_file(&store, &f).await;
+    let mut f = file("Sync/near.opus", "Near Dark", 2, Codec::Opus);
+    f.tags.recording_mbid = Some(Mbid::parse(OTHER_MBID).unwrap());
+    let (near_dark, _) = add_file(&store, &f).await;
+    let mut tx = store.write().await.unwrap();
+    let user = tx.create_user("owner", true).await.unwrap();
+    let k = chorus_domain::device::DeviceKind::Scrobbler;
+    let pano = tx.create_device(user, "pano", k, k.default_scopes(), false).await.unwrap();
+    tx.set_sink(user, Sink::ListenBrainz, true).await.unwrap();
+    tx.commit().await.unwrap();
+    World { s: Scrobbles::new(store), user, pano, archangel, near_dark, _dir: dir }
+}
+
+async fn listen(w: &World, at: i64, artist: &str, title: &str, secs: Option<u64>) -> ListenText {
+    let mut text = ListenText::new(artist, title, None).unwrap();
+    text.duration = secs.map(|s| DurationMs(s * 1000));
+    let l = NewListen {
+        user: w.user,
+        at: UnixMs(at),
+        text: text.clone(),
+        origin: ListenOrigin::External { client: w.pano },
+        recording: None,
+    };
+    w.s.submit(&[l]).await.unwrap();
+    text
+}
+
+#[tokio::test]
+async fn musicbrainz_links_a_decorated_title_through_its_isrc_and_never_asks_twice() {
+    let w = world().await;
+    let store = w.s.store();
+    // The library steps can't: "(2007 Remaster)" is not the library's title.
+    let text = listen(&w, 1_700_000_000_000, "Burial", "Archangel (2007 Remaster)", Some(201)).await;
+    assert!(store.link_of(w.user, &text.key()).await.unwrap().is_none());
+    let mb = FakeMb::new(vec![mb_hit(ARCHANGEL_MBID, "Burial", "Archangel", 200, Some("GBAYE0601498"))]);
+    let r = sweep_user(store, &mb, w.user, 10).await.unwrap();
+    assert_eq!((r.looked_up, r.matched, r.linked, r.stopped), (1, 1, 1, None));
+    assert_eq!(mb.calls(), ["search Burial / Archangel (2007 Remaster)"]);
+    let link = store.link_of(w.user, &text.key()).await.unwrap().unwrap();
+    assert_eq!((link.recording, link.method), (w.archangel, LinkMethod::MusicBrainz));
+    let review = store.links_for_review(w.user).await.unwrap();
+    assert!(review[0].why.contains("its ISRC GBAYE0601498 is on one library recording"), "{}", review[0].why);
+    assert!(review[0].confidence < 0.9 && review[0].confidence > 0.7, "{}", review[0].confidence);
+    // Cached: another pass asks nothing.
+    let r = sweep_user(store, &mb, w.user, 10).await.unwrap();
+    assert_eq!(r.looked_up, 0);
+    assert_eq!(mb.calls().len(), 1);
+    // The listens show the recording.
+    let listens = store.recent_listens(w.user, ListenRange::Latest, 5).await.unwrap();
+    assert_eq!(listens[0].recording, Some(w.archangel));
+}
+
+#[tokio::test]
+async fn a_miss_is_cached_with_a_backoff_and_a_failure_is_not_cached() {
+    let w = world().await;
+    let store = w.s.store();
+    let text = listen(&w, 1_700_000_000_000, "Unknown Band", "Nothing Like It", None).await;
+    let mut down = FakeMb::new(vec![]);
+    down.fail = Some(RetryClass::Transient);
+    let r = sweep_user(store, &down, w.user, 10).await.unwrap();
+    assert_eq!(r.looked_up, 0);
+    assert!(r.stopped.is_some(), "the pass stops when MusicBrainz is down");
+    assert_eq!(store.mb_cached(&text.key()).await.unwrap(), None, "a failure is not an answer");
+
+    let empty = FakeMb::new(vec![mb_hit(ARCHANGEL_MBID, "Burial", "Archangel", 200, None)]);
+    let r = sweep_user(store, &empty, w.user, 10).await.unwrap();
+    assert_eq!((r.looked_up, r.no_match), (1, 1));
+    match store.mb_cached(&text.key()).await.unwrap() {
+        Some(MbCached::NoMatch { misses: 1, check_again_at }) => {
+            let wait = check_again_at.0 - now().0;
+            assert!((23 * 3_600_000..=24 * 3_600_000).contains(&wait), "a day: {wait}");
+        }
+        other => panic!("{other:?}"),
+    }
+    sweep_user(store, &empty, w.user, 10).await.unwrap();
+    assert_eq!(empty.calls().len(), 1, "not asked again before the wait is over");
+}
+
+#[tokio::test]
+async fn a_cached_match_links_once_the_library_has_the_recording() {
+    let w = world().await;
+    let store = w.s.store();
+    let text = listen(&w, 1_700_000_000_000, "Burial", "Kindred", Some(690)).await;
+    let mb = FakeMb::new(vec![mb_hit(KINDRED, "Burial", "Kindred", 690, None)]);
+    let r = sweep_user(store, &mb, w.user, 10).await.unwrap();
+    assert_eq!((r.matched, r.linked), (1, 0), "MusicBrainz knows it; the library doesn't yet");
+    let mut f = file("Sync/kindred.opus", "Kindred", 3, Codec::Opus);
+    f.tags.recording_mbid = Some(Mbid::parse(KINDRED).unwrap());
+    let (kindred, _) = add_file(store, &f).await;
+    // The library text step would find it too; the cache must link it without asking again.
+    let r = sweep_user(store, &mb, w.user, 10).await.unwrap();
+    assert_eq!((r.looked_up, r.linked), (0, 1));
+    assert_eq!(mb.calls().len(), 1);
+    let link = store.link_of(w.user, &text.key()).await.unwrap().unwrap();
+    assert_eq!((link.recording, link.method), (kindred, LinkMethod::MusicBrainz));
+    // A later library-text resolution is stronger and replaces it.
+    assert!(resolve::link_text(store, w.user, &text).await.unwrap());
+    assert_eq!(store.link_of(w.user, &text.key()).await.unwrap().unwrap().method, LinkMethod::LibraryText);
+}
+
+#[tokio::test]
+async fn a_manual_link_relinks_every_listen_logs_it_and_is_never_overwritten() {
+    let w = world().await;
+    let store = w.s.store();
+    let a = listen(&w, 1_700_000_000_000, "Burial", "Arch Angel", None).await;
+    listen(&w, 1_700_000_600_000, "Burial", "Arch Angel", None).await;
+    let (groups, total) = w.s.unlinked(w.user, 10, 0).await.unwrap();
+    assert_eq!((total, groups.len(), groups[0].listens), (1, 1, 2));
+    let seq = *store.subscribe().borrow();
+    let done = w.s.link_key(w.user, &a.key(), w.archangel, "owner").await.unwrap().unwrap();
+    assert_eq!((done.before, done.listens), (None, 2));
+    assert!(*store.subscribe().borrow() > seq, "the relink is in the change log");
+    let changes = store.changes_since(w.user, seq, 10).await.unwrap();
+    assert_eq!(changes.iter().filter(|c| matches!(c.change, Change::Listen { .. })).count(), 2);
+    let listens = store.recent_listens(w.user, ListenRange::Latest, 5).await.unwrap();
+    assert!(listens.iter().all(|l| l.recording == Some(w.archangel)));
+    assert_eq!(w.s.unlinked(w.user, 10, 0).await.unwrap().1, 0);
+    // Neither the resolver nor MusicBrainz moves a person's link.
+    let mb = FakeMb::new(vec![mb_hit(OTHER_MBID, "Burial", "Arch Angel", 200, None)]);
+    sweep_user(store, &mb, w.user, 10).await.unwrap();
+    assert!(mb.calls().is_empty(), "linked keys aren't looked up");
+    let mut tx = store.write().await.unwrap();
+    let guess = chorus_domain::link::Link::new(w.near_dark, LinkMethod::Mbid, "a guess").unwrap();
+    assert!(!tx.link_key(w.user, &a.key(), &guess).await.unwrap());
+    tx.commit().await.unwrap();
+    assert_eq!(store.link_of(w.user, &a.key()).await.unwrap().unwrap().method, LinkMethod::Manual);
+    // Unknown keys and recordings are refused.
+    let nothing = ListenText::new("x", "y", None).unwrap().key();
+    assert_eq!(w.s.link_key(w.user, &nothing, w.archangel, "owner").await.unwrap(), None);
+    assert!(matches!(
+        w.s.link_key(w.user, &a.key(), Id::from_raw(999), "owner").await,
+        Err(ScrobbleError::UnknownRecording(999))
+    ));
+}
+
+#[tokio::test]
+async fn unlinking_can_keep_the_resolver_away_or_let_it_try_again() {
+    let w = world().await;
+    let store = w.s.store();
+    let t = listen(&w, 1_700_000_000_000, "Burial", "Near Dark", None).await;
+    assert_eq!(store.link_of(w.user, &t.key()).await.unwrap().unwrap().method, LinkMethod::LibraryText);
+    let done = w.s.unlink_key(w.user, &t.key(), true).await.unwrap().unwrap();
+    assert_eq!((done.before, done.listens), (Some(w.near_dark), 1));
+    let r = w.s.resolve_now(w.user).await.unwrap();
+    assert_eq!((r.linked, r.musicbrainz), (0, false));
+    assert!(store.link_of(w.user, &t.key()).await.unwrap().is_none(), "kept unlinked");
+    let (groups, _) = w.s.unlinked(w.user, 10, 0).await.unwrap();
+    assert!(groups[0].kept_unlinked);
+    // A new listen of the same text doesn't link either.
+    listen(&w, 1_700_001_000_000, "Burial", "Near Dark", None).await;
+    assert!(store.link_of(w.user, &t.key()).await.unwrap().is_none());
+    // Without `keep`, the resolver may link it again.
+    w.s.unlink_key(w.user, &t.key(), false).await.unwrap().unwrap();
+    assert_eq!(w.s.resolve_now(w.user).await.unwrap().linked, 1);
+    assert_eq!(store.link_of(w.user, &t.key()).await.unwrap().unwrap().recording, w.near_dark);
+}
+
+#[tokio::test]
+async fn suspicious_links_are_scored_and_a_confirmation_takes_one_off_the_list() {
+    let w = world().await;
+    let store = w.s.store();
+    let mut f = file("Sync/feat.opus", "Gimme Sympathy", 4, Codec::Opus);
+    f.tags.artists = vec![
+        chorus_store::TagArtist { name: "Metric".into(), join: " feat. ".into(), mbid: None },
+        chorus_store::TagArtist { name: "Lou Reed".into(), join: String::new(), mbid: None },
+    ];
+    let (gimme, _) = add_file(store, &f).await;
+    let main_artist = listen(&w, 1_700_000_000_000, "Metric", "Gimme Sympathy", None).await;
+    let exact = listen(&w, 1_700_000_600_000, "Burial", "Near Dark", Some(200)).await;
+    assert_eq!(store.link_of(w.user, &main_artist.key()).await.unwrap().unwrap().recording, gimme);
+    let s = w.s.suspicious(w.user, links::SUSPICIOUS_BELOW, 10).await.unwrap();
+    assert_eq!(s.len(), 1, "{s:?}");
+    assert_eq!(s[0].link.key, main_artist.key());
+    assert!(s[0].score.why.contains("artist exact without decorations"), "{}", s[0].score.why);
+    assert!(s.iter().all(|x| x.link.key != exact.key()));
+    // Confirmed: a manual link to the same recording.
+    w.s.link_key(w.user, &main_artist.key(), gimme, "owner").await.unwrap().unwrap();
+    assert_eq!(w.s.suspicious(w.user, links::SUSPICIOUS_BELOW, 10).await.unwrap().len(), 0);
+}
+
+#[tokio::test]
+async fn likes_follow_a_manual_link_and_listenbrainz_hears_the_mbid() {
+    let w = world().await;
+    let store = w.s.store();
+    let text = listen(&w, 1_700_000_000_000, "Burial", "Near Dark (live)", None).await;
+    // Loved on Pano before chorus knew the track: by text, LB can't take it (no MBID).
+    w.s.set_like(w.user, LikeTarget::Text(Box::new(text.clone())), Some(Feeling::Love)).await.unwrap();
+    let jobs = store.jobs(w.user, Sink::ListenBrainz).await.unwrap();
+    assert!(matches!(&jobs[0].job, Job::Feedback { recording_mbid: None, .. }));
+    // A person links the text to Near Dark, which has an MBID: the like follows and LB gets it.
+    let done = w.s.link_key(w.user, &text.key(), w.near_dark, "owner").await.unwrap().unwrap();
+    assert_eq!(done.listens, 1);
+    assert_eq!(store.feeling_about(w.user, w.near_dark).await.unwrap(), Some(Feeling::Love));
+    let jobs = store.jobs(w.user, Sink::ListenBrainz).await.unwrap();
+    let mbids: Vec<_> = jobs
+        .iter()
+        .filter_map(|j| match &j.job {
+            Job::Feedback { feeling: Some(Feeling::Love), recording_mbid: Some(m), .. } => Some(m.to_string()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(mbids, [OTHER_MBID]);
+    // Moved to the wrong recording and back off: the love on Near Dark's MBID is withdrawn.
+    let moved = w.s.link_key(w.user, &text.key(), w.archangel, "owner").await.unwrap().unwrap();
+    assert_eq!((moved.before, moved.likes), (Some(w.near_dark), 1));
+    assert_eq!(store.feeling_about(w.user, w.near_dark).await.unwrap(), None);
+    assert_eq!(store.feeling_about(w.user, w.archangel).await.unwrap(), Some(Feeling::Love));
+    let withdrawn = store.jobs(w.user, Sink::ListenBrainz).await.unwrap().into_iter().any(|j| {
+        matches!(&j.job, Job::Feedback { feeling: None, recording_mbid: Some(m), .. } if m.to_string() == OTHER_MBID)
+    });
+    assert!(withdrawn);
+    let unlinked = w.s.unlink_key(w.user, &text.key(), true).await.unwrap().unwrap();
+    assert_eq!(unlinked.likes, 1);
+    assert_eq!(store.feeling_about(w.user, w.archangel).await.unwrap(), None, "the like is unlinked again");
+}

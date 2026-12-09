@@ -310,6 +310,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/listens/links/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Link every listen and like with this text to a library recording, by hand. */
+        put: operations["link"];
+        post?: never;
+        /** Remove a text's link. */
+        delete: operations["unlink"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/listens/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run the library resolver over the user's unlinked texts and likes now. */
+        post: operations["resolve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/listens/suspicious": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Automatic links whose text doesn't read like their recording, worst first. */
+        get: operations["suspicious"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/listens/unlinked": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The user's unlinked texts, most listened first. */
+        get: operations["unlinked"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/listens/{id}": {
         parameters: {
             query?: never;
@@ -848,6 +917,27 @@ export interface components {
             feeling?: components["schemas"]["Feeling"] | null;
             recording: components["schemas"]["RecordingId"];
         };
+        LinkIn: {
+            recording: components["schemas"]["RecordingId"];
+        };
+        /** @enum {string} */
+        LinkMethod: "manual" | "library" | "mbid" | "isrc" | "library_text" | "musicbrainz";
+        /** @description What a link or unlink changed. */
+        LinkOut: {
+            before?: components["schemas"]["RecordingId"] | null;
+            key: string;
+            /**
+             * Format: int64
+             * @description Likes that moved with the key.
+             */
+            likes: number;
+            /**
+             * Format: int64
+             * @description Listens with the key (each synced as changed).
+             */
+            listens: number;
+            recording?: components["schemas"]["RecordingId"] | null;
+        };
         /** @description What deleting a listen did. */
         ListenDeleted: {
             /** @description Services asked to delete it too (in the background, retried like any delivery). */
@@ -861,6 +951,8 @@ export interface components {
             artist: string;
             at: components["schemas"]["UnixMs"];
             id: components["schemas"]["ListenId"];
+            /** @description Its text key: every listen with this key follows one link (`/api/listens/links/{key}`). */
+            key: string;
             origin: components["schemas"]["OriginKind"];
             recording?: components["schemas"]["RecordingId"] | null;
             release?: string | null;
@@ -879,6 +971,21 @@ export interface components {
             device?: string | null;
             user: string;
             via: components["schemas"]["Via"];
+        };
+        /** @description What MusicBrainz said about a text (only when the server's MusicBrainz lookups are on). */
+        MusicBrainzDto: {
+            artist: string;
+            /** @enum {string} */
+            outcome: "matched";
+            recording_mbid: string;
+            /** Format: double */
+            score: number;
+            title: string;
+            why: string;
+        } | {
+            check_again_at: components["schemas"]["UnixMs"];
+            /** @enum {string} */
+            outcome: "no_match";
         };
         /** @description A new device's credentials. **Shown once**: only the key's hash is stored. */
         NewDeviceKey: {
@@ -1046,6 +1153,8 @@ export interface components {
          *     `type` (an untagged *variant* would be mis-described by the OpenAPI derive).
          */
         Push: components["schemas"]["SyncPush"] | components["schemas"]["ConnectOut"];
+        /** @enum {string} */
+        Quality: "low" | "medium" | "high" | "exact";
         /** @description 409: the edit was made against an old version. Nothing changed; re-apply on top of `queue`. */
         QueueConflict: {
             error: string;
@@ -1151,6 +1260,19 @@ export interface components {
          * @description A Request id (chorus's own; not interchangeable with other kinds).
          */
         RequestId: Brand<number, "RequestId">;
+        /** @description What "resolve now" did. */
+        ResolveOut: {
+            /**
+             * Format: int32
+             * @description Texts and likes the library resolver linked now.
+             */
+            linked: number;
+            /**
+             * @description Whether the MusicBrainz sweep was started too (only when the server has it on; it
+             *     works in the background, one request a second).
+             */
+            musicbrainz: boolean;
+        };
         /** @enum {string} */
         Scope: "library" | "stream" | "playlists" | "scrobble" | "capture" | "curate" | "admin";
         SearchResult: {
@@ -1160,6 +1282,31 @@ export interface components {
         };
         /** @enum {string} */
         Sink: "listenbrainz" | "lastfm";
+        /** @description A link that may be wrong. */
+        SuspectDto: {
+            /**
+             * Format: double
+             * @description The link's stored confidence and reason.
+             */
+            confidence: number;
+            key: string;
+            /** Format: int64 */
+            listens: number;
+            method: components["schemas"]["LinkMethod"];
+            quality?: components["schemas"]["Quality"] | null;
+            recording: components["schemas"]["RecordingId"];
+            /** @description The recording's credit and first title, as the library has them. */
+            recording_artist: string;
+            recording_title: string;
+            /**
+             * Format: double
+             * @description How the text scores against the recording now (0..1), and why.
+             */
+            score: number;
+            score_why: string;
+            text: components["schemas"]["TextDto"];
+            why: string;
+        };
         SyncPage: {
             changes: components["schemas"]["ChangeDto"][];
             /**
@@ -1192,6 +1339,17 @@ export interface components {
             message: string;
             /** @enum {string} */
             type: "error";
+        };
+        /** @description A listen's text as submitted (the newest one with this key). */
+        TextDto: {
+            artist: string;
+            /**
+             * Format: int64
+             * @description Milliseconds, if the client sent a length.
+             */
+            duration_ms?: number | null;
+            release?: string | null;
+            title: string;
         };
         /** @description Register a new device with a username and password. */
         TokenRequest: {
@@ -1234,6 +1392,25 @@ export interface components {
          * @description A wall-clock instant: milliseconds since the Unix epoch, UTC.
          */
         UnixMs: number;
+        /** @description An unlinked text and its listens. */
+        UnlinkedDto: {
+            first_at: components["schemas"]["UnixMs"];
+            /** @description A person unlinked it on purpose: the resolver leaves it alone. */
+            kept_unlinked: boolean;
+            /** @description The text key (what `PUT /api/listens/links/{key}` takes). */
+            key: string;
+            last_at: components["schemas"]["UnixMs"];
+            /** Format: int64 */
+            listens: number;
+            musicbrainz?: components["schemas"]["MusicBrainzDto"] | null;
+            text: components["schemas"]["TextDto"];
+        };
+        /** @description A page of unlinked texts. */
+        UnlinkedPage: {
+            items: components["schemas"]["UnlinkedDto"][];
+            /** Format: int64 */
+            total: number;
+        };
         UserCodeBody: {
             user_code: string;
         };
@@ -1289,11 +1466,15 @@ export type SchemaIdpDeviceInfo = components['schemas']['IdpDeviceInfo'];
 export type SchemaLikeDto = components['schemas']['LikeDto'];
 export type SchemaLikeIn = components['schemas']['LikeIn'];
 export type SchemaLikeOut = components['schemas']['LikeOut'];
+export type SchemaLinkIn = components['schemas']['LinkIn'];
+export type SchemaLinkMethod = components['schemas']['LinkMethod'];
+export type SchemaLinkOut = components['schemas']['LinkOut'];
 export type SchemaListenDeleted = components['schemas']['ListenDeleted'];
 export type SchemaListenDto = components['schemas']['ListenDto'];
 export type SchemaListenId = components['schemas']['ListenId'];
 export type SchemaLoginMethod = components['schemas']['LoginMethod'];
 export type SchemaMe = components['schemas']['Me'];
+export type SchemaMusicBrainzDto = components['schemas']['MusicBrainzDto'];
 export type SchemaNewDeviceKey = components['schemas']['NewDeviceKey'];
 export type SchemaOp = components['schemas']['Op'];
 export type SchemaOriginKind = components['schemas']['OriginKind'];
@@ -1310,6 +1491,7 @@ export type SchemaPlayerView = components['schemas']['PlayerView'];
 export type SchemaPlaylistId = components['schemas']['PlaylistId'];
 export type SchemaPosition = components['schemas']['Position'];
 export type SchemaPush = components['schemas']['Push'];
+export type SchemaQuality = components['schemas']['Quality'];
 export type SchemaQueueConflict = components['schemas']['QueueConflict'];
 export type SchemaQueueDto = components['schemas']['QueueDto'];
 export type SchemaQueueOp = components['schemas']['QueueOp'];
@@ -1320,15 +1502,20 @@ export type SchemaReleaseId = components['schemas']['ReleaseId'];
 export type SchemaRemote = components['schemas']['Remote'];
 export type SchemaRepeat = components['schemas']['Repeat'];
 export type SchemaRequestId = components['schemas']['RequestId'];
+export type SchemaResolveOut = components['schemas']['ResolveOut'];
 export type SchemaScope = components['schemas']['Scope'];
 export type SchemaSearchResult = components['schemas']['SearchResult'];
 export type SchemaSink = components['schemas']['Sink'];
+export type SchemaSuspectDto = components['schemas']['SuspectDto'];
 export type SchemaSyncPage = components['schemas']['SyncPage'];
 export type SchemaSyncPush = components['schemas']['SyncPush'];
+export type SchemaTextDto = components['schemas']['TextDto'];
 export type SchemaTokenRequest = components['schemas']['TokenRequest'];
 export type SchemaTrackDto = components['schemas']['TrackDto'];
 export type SchemaTrackId = components['schemas']['TrackId'];
 export type SchemaUnixMs = components['schemas']['UnixMs'];
+export type SchemaUnlinkedDto = components['schemas']['UnlinkedDto'];
+export type SchemaUnlinkedPage = components['schemas']['UnlinkedPage'];
 export type SchemaUserCodeBody = components['schemas']['UserCodeBody'];
 export type SchemaUserId = components['schemas']['UserId'];
 export type SchemaVia = components['schemas']['Via'];
@@ -2068,6 +2255,202 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ListenDto"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The text key (32 hex digits) */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkIn"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkOut"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    unlink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The text key (32 hex digits) */
+                key: string;
+                /** @description Keep it unlinked: the resolver won't link it again (default `true`). */
+                keep: boolean | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkOut"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    resolve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResolveOut"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    suspicious: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description List links scoring below this (0..1, default 0.9). */
+                below: number | null;
+                /** @description At most this many (default 100, at most 1,000). */
+                limit: number | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuspectDto"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    unlinked: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description At most this many (default 100, at most 1,000). */
+                limit: number | null;
+                offset: number | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnlinkedPage"];
                 };
             };
             403: {

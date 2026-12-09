@@ -7,10 +7,12 @@
 //!
 //! Built so far (M2, docs/design/SINKS-IMPORTS.md):
 //! * [`scrobble::ScrobbleSink`] with [`listenbrainz::ListenBrainz`] and [`lastfm::LastFm`];
-//! * [`import`]: streaming parsers for ListenBrainz, Last.fm, Maloja and Spotify histories.
+//! * [`import`]: streaming parsers for ListenBrainz, Last.fm, Maloja and Spotify histories;
+//! * [`musicbrainz::MusicBrainz`]: recording search and lookups for the resolver (off by default).
 
 pub mod http;
 pub mod import;
 pub mod lastfm;
 pub mod listenbrainz;
+pub mod musicbrainz;
 pub mod scrobble;

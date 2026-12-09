@@ -21,17 +21,44 @@ crate::wire_enum! {
         Isrc = "isrc",
         /// The normalised artist, title (and release, if given) equal one library recording's.
         LibraryText = "library_text",
+        /// A MusicBrainz lookup or search found the recording (scored by `matching`), and the
+        /// library has it (by MBID, ISRC or MusicBrainz's own names). Fuzzy, so the weakest.
+        MusicBrainz = "musicbrainz",
     }
 }
 
 impl LinkMethod {
-    /// The confidence a link found this way carries.
+    /// The confidence a link found this way carries (for [`Self::MusicBrainz`], the ceiling: the
+    /// link's own confidence is this times the match score).
     pub const fn confidence(self) -> f64 {
         match self {
             Self::Manual | Self::Library => 1.0,
             Self::Mbid => 0.99,
             Self::Isrc => 0.95,
+            Self::MusicBrainz => 0.9,
             Self::LibraryText => 0.8,
+        }
+    }
+
+    /// Which method's answer wins, strongest highest. Not the confidence: an exact text match in
+    /// our own library beats a fuzzy MusicBrainz score, however high.
+    pub const fn rank(self) -> u8 {
+        match self {
+            Self::Manual => 5,
+            Self::Library => 4,
+            Self::Mbid => 3,
+            Self::Isrc => 2,
+            Self::LibraryText => 1,
+            Self::MusicBrainz => 0,
+        }
+    }
+
+    /// Whether a person's "keep this unlinked" stops links found this way. Every guess respects
+    /// it; a person's own link and a play of our own track (which *is* that track) don't.
+    pub const fn respects_block(self) -> bool {
+        match self {
+            Self::Manual | Self::Library => false,
+            Self::Mbid | Self::Isrc | Self::LibraryText | Self::MusicBrainz => true,
         }
     }
 
@@ -40,7 +67,7 @@ impl LinkMethod {
         match self {
             Self::Manual => WhySource::User,
             Self::Library | Self::Mbid | Self::Isrc => WhySource::ExactId,
-            Self::LibraryText => WhySource::TagMatch,
+            Self::LibraryText | Self::MusicBrainz => WhySource::TagMatch,
         }
     }
 
@@ -49,7 +76,7 @@ impl LinkMethod {
     /// the same text don't flip the link back and forth), and never touches a person's choice;
     /// a person may always change it.
     pub fn may_replace(self, old: Self) -> bool {
-        self == Self::Manual || (old != Self::Manual && self.confidence() > old.confidence())
+        self == Self::Manual || (old != Self::Manual && self.rank() > old.rank())
     }
 }
 
@@ -70,6 +97,21 @@ impl Link {
         };
         Ok(Self { found, method })
     }
+
+    /// A link with its own confidence (a scored match), never above the method's.
+    pub fn scored(
+        recording: RecordingId,
+        method: LinkMethod,
+        confidence: f64,
+        why: impl Into<String>,
+    ) -> Result<Self, WhyError> {
+        let found = Match {
+            target: recording,
+            confidence: Confidence::new(confidence.min(method.confidence()))?,
+            why: Why::new(method.why_source(), why)?,
+        };
+        Ok(Self { found, method })
+    }
 }
 
 #[cfg(test)]
@@ -84,6 +126,13 @@ mod tests {
         assert!(!LinkMethod::LibraryText.may_replace(LinkMethod::Isrc));
         assert!(!LinkMethod::Library.may_replace(LinkMethod::Library));
         assert!(LinkMethod::Manual.may_replace(LinkMethod::Manual));
+        assert!(LinkMethod::LibraryText.may_replace(LinkMethod::MusicBrainz));
+        assert!(!LinkMethod::MusicBrainz.may_replace(LinkMethod::LibraryText), "a fuzzy score never beats exact text");
+        assert!(!LinkMethod::MusicBrainz.may_replace(LinkMethod::MusicBrainz));
+        let ranks: Vec<_> = LinkMethod::ALL.iter().map(|m| m.rank()).collect();
+        assert!(ranks.windows(2).all(|w| w[0] > w[1]), "declared strongest first");
+        let m = Link::scored(Id::from_raw(1), LinkMethod::MusicBrainz, 0.97, "MusicBrainz").unwrap();
+        assert!((m.found.confidence.get() - 0.9).abs() < f64::EPSILON, "capped at the method's ceiling");
         assert!(Link::new(Id::from_raw(1), LinkMethod::Isrc, " ").is_err());
         let l = Link::new(Id::from_raw(1), LinkMethod::Isrc, "ISRC GBAYE0601498").unwrap();
         assert!((l.found.confidence.get() - 0.95).abs() < f64::EPSILON);

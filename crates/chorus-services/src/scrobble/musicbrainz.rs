@@ -1,0 +1,256 @@
+//! The resolver's MusicBrainz step (docs/design/SCROBBLES.md §Matching): for texts the library
+//! steps couldn't link, ask MusicBrainz what recording the text names, score the answers
+//! (`chorus_domain::matching`), cache the verdict per text, and link the key when the library has
+//! that recording (by its MBID, one of its ISRCs, or MusicBrainz's own spelling of artist and
+//! title).
+//!
+//! **Off by default.** It sends listen texts to musicbrainz.org, which the owner hasn't approved
+//! (open question 17); `chorusd serve --musicbrainz` turns it on. It never runs on the request
+//! path: a background [`sweep`] works through unlinked texts at MusicBrainz's pace (one request a
+//! second), and the API's "resolve" only wakes it.
+//!
+//! [`RecordingLookup`] is the seam: chorus-providers' HTTP client implements it in chorus-server;
+//! tests use a scripted fake or a local mock server.
+
+use std::future::Future;
+
+use chorus_domain::entity::Recording;
+use chorus_domain::id::{Isrc, Mbid, UserId};
+use chorus_domain::link::{Link, LinkMethod};
+use chorus_domain::listen::ListenText;
+use chorus_domain::matching::{self, MbRecording, Score, detune};
+use chorus_domain::retry::RetryClass;
+use chorus_store::{MbCached, Store, UnlinkedKey};
+use tracing::{debug, info, warn};
+
+use super::{ScrobbleError, now, resolve};
+
+/// A failed MusicBrainz call: how to treat it, and a short text (no URL, no credential).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LookupError {
+    pub class: RetryClass,
+    pub message: String,
+}
+
+/// MusicBrainz, as the resolver needs it.
+pub trait RecordingLookup: Send + Sync {
+    /// Recordings matching this artist and title, MusicBrainz's relevance order.
+    fn search(&self, artist: &str, title: &str) -> impl Future<Output = Result<Vec<MbRecording>, LookupError>> + Send;
+    /// The recording with this MBID (following merges), if MusicBrainz has it.
+    fn recording(&self, mbid: Mbid<Recording>)
+    -> impl Future<Output = Result<Option<MbRecording>, LookupError>> + Send;
+    /// Recordings with this ISRC.
+    fn by_isrc(&self, isrc: &Isrc) -> impl Future<Output = Result<Vec<MbRecording>, LookupError>> + Send;
+}
+
+/// Hits within this much of the best score are the same song to us (MusicBrainz has
+/// duplicates); the first of them the library has wins.
+const TIE: f64 = 0.02;
+/// A submitted MBID is trusted unless MusicBrainz's names for it are this far from the text
+/// (a client that sent the wrong MBID).
+const SUBMITTED_MBID_FLOOR: f64 = 0.6;
+/// Keys looked up over the network per user and pass (about two minutes at one a second, plus
+/// detuned retries). The next pass continues.
+pub const NETWORK_PER_PASS: u32 = 100;
+/// Keys checked locally against cached matches per user and pass.
+const LOCAL_PER_PASS: u32 = 5_000;
+
+/// What MusicBrainz says a text is: the accepted hits, best first, with the reason.
+async fn ask<L: RecordingLookup>(l: &L, text: &ListenText) -> Result<Vec<(MbRecording, Score)>, LookupError> {
+    if let Some(m) = text.recording_mbid
+        && let Some(hit) = l.recording(m).await?
+    {
+        let mut s = matching::score(text, &hit.candidate());
+        if s.value >= SUBMITTED_MBID_FLOOR {
+            s.why = format!("the submitted recording MBID ({})", s.why);
+            return Ok(vec![(hit, s)]);
+        }
+        debug!(%m, score = s.value, "submitted MBID names another recording; searching instead");
+    }
+    if let Some(isrc) = &text.isrc {
+        let hits = l.by_isrc(isrc).await?;
+        let found = owned(matching::accepted(text, &hits));
+        if !found.is_empty() {
+            return Ok(found
+                .into_iter()
+                .map(|(h, mut s)| {
+                    s.why = format!("ISRC {} ({})", isrc.as_str(), s.why);
+                    (h, s)
+                })
+                .collect());
+        }
+    }
+    let hits = l.search(text.artist(), text.title()).await?;
+    let found = owned(matching::accepted(text, &hits));
+    if !found.is_empty() {
+        return Ok(found);
+    }
+    // ListenBrainz's second chance: search again without the decorations.
+    let (a, t) = (detune(text.artist(), true), detune(text.title(), false));
+    if a.is_none() && t.is_none() {
+        return Ok(Vec::new());
+    }
+    let (a, t) = (a.unwrap_or_else(|| text.artist().to_owned()), t.unwrap_or_else(|| text.title().to_owned()));
+    let hits = l.search(&a, &t).await?;
+    Ok(owned(matching::accepted(text, &hits)))
+}
+
+fn owned(v: Vec<(&MbRecording, Score)>) -> Vec<(MbRecording, Score)> {
+    v.into_iter().map(|(h, s)| (h.clone(), s)).collect()
+}
+
+fn describe(hit: &MbRecording) -> String {
+    format!("MusicBrainz “{}” by {}", hit.title, hit.artist)
+}
+
+/// The library recording MusicBrainz's `hit` is, if the library has exactly one: by MBID, by
+/// one of its ISRCs, then by MusicBrainz's artist and title through the library text step.
+pub async fn library_link(
+    store: &Store,
+    hit: &MbRecording,
+    match_score: f64,
+    why: &str,
+) -> Result<Option<Link>, ScrobbleError> {
+    let confidence = match_score * LinkMethod::MusicBrainz.confidence();
+    let link = |r, how: String| {
+        Link::scored(r, LinkMethod::MusicBrainz, confidence, format!("{}: {how}; {why}", describe(hit)))
+    };
+    if let Some(r) = store.recording_by_mbid(hit.mbid).await? {
+        return Ok(Some(link(r, format!("its MBID {} is in the library", hit.mbid))?));
+    }
+    for isrc in &hit.isrcs {
+        if let [r] = store.recordings_by_isrc(isrc).await?.as_slice() {
+            return Ok(Some(link(*r, format!("its ISRC {} is on one library recording", isrc.as_str()))?));
+        }
+    }
+    let Ok(mut canonical) = ListenText::new(&hit.artist, &hit.title, None) else { return Ok(None) };
+    canonical.duration = hit.length;
+    if let Some(found) = resolve::by_text(store, &canonical).await? {
+        return Ok(Some(link(found.found.target, "its artist and title match one library recording".to_owned())?));
+    }
+    Ok(None)
+}
+
+/// What a sweep did.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SweepReport {
+    /// Texts MusicBrainz was asked about.
+    pub looked_up: u32,
+    pub matched: u32,
+    pub no_match: u32,
+    /// Keys linked to a library recording (from new answers or cached ones).
+    pub linked: u32,
+    /// Why the pass stopped early (MusicBrainz down or rate limiting us), if it did.
+    pub stopped: Option<String>,
+}
+
+/// Link `key` from MusicBrainz's answers (best first; ties tried in order). Returns whether it
+/// linked, and the hit the cache should keep (the linked one, else the best).
+async fn link_from_hits(
+    store: &Store,
+    user: UserId,
+    k: &UnlinkedKey,
+    hits: &[(MbRecording, Score)],
+) -> Result<bool, ScrobbleError> {
+    let Some(best) = hits.first().map(|(_, s)| s.value) else { return Ok(false) };
+    for (hit, s) in hits.iter().take_while(|(_, s)| best - s.value <= TIE) {
+        if let Some(link) = library_link(store, hit, s.value, &s.why).await? {
+            let mut tx = store.write().await?;
+            tx.put_mb_match(&k.key, hit, s.value, &s.why).await?;
+            let changed = tx.link_key(user, &k.key, &link).await?;
+            tx.commit().await?;
+            return Ok(changed);
+        }
+    }
+    let (hit, s) = &hits[0];
+    let mut tx = store.write().await?;
+    tx.put_mb_match(&k.key, hit, s.value, &s.why).await?;
+    tx.commit().await?;
+    Ok(false)
+}
+
+/// One pass for one user: cached matches first (local, no requests), then up to
+/// `network_limit` texts MusicBrainz hasn't been asked about (or whose miss is due again).
+/// Stops asking at the first transient or rate-limit failure (MusicBrainz is busy: the next pass
+/// continues); nothing about a failure is cached.
+pub async fn sweep_user<L: RecordingLookup>(
+    store: &Store,
+    lookup: &L,
+    user: UserId,
+    network_limit: u32,
+) -> Result<SweepReport, ScrobbleError> {
+    let mut r = SweepReport::default();
+    for k in store.mb_matched_unlinked(user, LOCAL_PER_PASS).await? {
+        if let Some(MbCached::Matched { hit, score, why }) = store.mb_cached(&k.key).await?
+            && let Some(link) = library_link(store, &hit, score, &why).await?
+        {
+            let mut tx = store.write().await?;
+            if tx.link_key(user, &k.key, &link).await? {
+                r.linked += 1;
+            }
+            tx.commit().await?;
+        }
+    }
+    for k in store.mb_work(user, now(), network_limit).await? {
+        r.looked_up += 1;
+        match ask(lookup, &k.text).await {
+            Ok(hits) if hits.is_empty() => {
+                r.no_match += 1;
+                let mut tx = store.write().await?;
+                let again = tx.put_mb_miss(&k.key).await?;
+                tx.commit().await?;
+                debug!(artist = k.text.artist(), title = k.text.title(), again = again.0, "MusicBrainz: no good match");
+            }
+            Ok(hits) => {
+                r.matched += 1;
+                if link_from_hits(store, user, &k, &hits).await? {
+                    r.linked += 1;
+                }
+            }
+            // A query MusicBrainz refuses (odd characters) won't improve by asking again soon:
+            // treated as a miss, asked again after the miss backoff.
+            Err(e) if e.class == RetryClass::Permanent => {
+                warn!(error = %e.message, "MusicBrainz refused a lookup; treated as no match");
+                r.no_match += 1;
+                let mut tx = store.write().await?;
+                tx.put_mb_miss(&k.key).await?;
+                tx.commit().await?;
+            }
+            Err(e) => {
+                r.looked_up -= 1;
+                r.stopped = Some(e.message);
+                break;
+            }
+        }
+    }
+    Ok(r)
+}
+
+/// [`sweep_user`] for every user with listens.
+pub async fn sweep<L: RecordingLookup>(
+    store: &Store,
+    lookup: &L,
+    network_limit: u32,
+) -> Result<SweepReport, ScrobbleError> {
+    let mut total = SweepReport::default();
+    for user in store.users_with_listens().await? {
+        let r = sweep_user(store, lookup, user, network_limit).await?;
+        total.looked_up += r.looked_up;
+        total.matched += r.matched;
+        total.no_match += r.no_match;
+        total.linked += r.linked;
+        if r.stopped.is_some() {
+            total.stopped = r.stopped;
+            break;
+        }
+    }
+    info!(
+        looked_up = total.looked_up,
+        matched = total.matched,
+        no_match = total.no_match,
+        linked = total.linked,
+        stopped = total.stopped.as_deref().unwrap_or(""),
+        "MusicBrainz sweep"
+    );
+    Ok(total)
+}

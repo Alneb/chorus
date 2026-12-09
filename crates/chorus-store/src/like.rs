@@ -18,7 +18,7 @@ use chorus_domain::entity::Recording;
 use chorus_domain::id::{ArtistId, Id, Mbid, RecordingId, ReleaseId, TrackId, UserId};
 use chorus_domain::like::Feeling;
 use chorus_domain::listen::{ListenText, MessyKey};
-use chorus_domain::outbox::Job;
+use chorus_domain::outbox::{Job, Sink};
 use chorus_domain::time::UnixMs;
 
 use crate::{Result, Store, StoreError, WriteTx};
@@ -372,7 +372,77 @@ impl WriteTx {
         }
         sqlx::query!("UPDATE liked SET recording_id = ? WHERE id = ?", r, like).execute(self.conn()).await?;
         self.record(Change::Like { user, recording, op: Op::Upsert });
+        self.tell_lb_about_linked_like(user, like, recording).await?;
         Ok(true)
+    }
+
+    /// A like just linked to `recording`: if ListenBrainz couldn't have it right (the like had
+    /// no MBID, so its feedback was refused, or another one), queue feedback by the recording's
+    /// MBID. Last.fm loves are by text, which didn't change, so Last.fm hears nothing new.
+    async fn tell_lb_about_linked_like(&mut self, user: UserId, like: i64, recording: RecordingId) -> Result<()> {
+        let r = recording.raw();
+        let row = sqlx::query!(
+            r#"SELECT l.feeling, l.recording_mbid, l.artist, l.title, rec.mbid AS "rec_mbid?: String"
+               FROM liked l JOIN recording rec ON rec.id = ? WHERE l.id = ?"#,
+            r,
+            like
+        )
+        .fetch_optional(self.conn())
+        .await?;
+        let Some(row) = row else { return Ok(()) };
+        let Some(now_known) = mbid(row.rec_mbid)? else { return Ok(()) };
+        if mbid(row.recording_mbid)? == Some(now_known) {
+            return Ok(());
+        }
+        let job = Job::Feedback {
+            feeling: Some(feeling(&row.feeling)?),
+            recording_mbid: Some(now_known),
+            artist: row.artist,
+            title: row.title,
+        };
+        self.queue_job_if_enabled(user, Sink::ListenBrainz, &format!("recording:{r}"), &job).await?;
+        Ok(())
+    }
+
+    /// Move the likes that followed `key`'s link from `from` to `to` (a person relinked the key)
+    /// or make them unlinked again (`to` = `None`, the link was removed). ListenBrainz is told:
+    /// the feedback on `from`'s MBID is removed, and `to`'s gets it (via [`Self::link_like`]).
+    /// Returns how many likes moved.
+    pub(crate) async fn move_key_likes(
+        &mut self,
+        user: UserId,
+        key: &MessyKey,
+        from: RecordingId,
+        to: Option<RecordingId>,
+    ) -> Result<u64> {
+        let (u, k, f) = (user.raw(), key.as_str(), from.raw());
+        let rows = sqlx::query!(
+            r#"SELECT l.id AS "id!: i64", l.artist, l.title, rec.mbid AS "rec_mbid?: String"
+               FROM liked l JOIN recording rec ON rec.id = l.recording_id
+               WHERE l.user_id = ? AND l.messy_key = ? AND l.recording_id = ?"#,
+            u,
+            k,
+            f
+        )
+        .fetch_all(self.conn())
+        .await?;
+        for row in &rows {
+            sqlx::query!("UPDATE liked SET recording_id = NULL WHERE id = ?", row.id).execute(self.conn()).await?;
+            self.record(Change::Like { user, recording: from, op: Op::Delete });
+            if let Some(m) = mbid(row.rec_mbid.clone())? {
+                let job = Job::Feedback {
+                    feeling: None,
+                    recording_mbid: Some(m),
+                    artist: row.artist.clone(),
+                    title: row.title.clone(),
+                };
+                self.queue_job_if_enabled(user, Sink::ListenBrainz, &format!("recording:{f}"), &job).await?;
+            }
+            if let Some(to) = to {
+                self.link_like(user, row.id, to).await?;
+            }
+        }
+        Ok(rows.len() as u64)
     }
 
     /// Link every unlinked like of `user` with this text key (a listen's key was just linked).

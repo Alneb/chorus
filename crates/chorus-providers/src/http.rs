@@ -87,8 +87,13 @@ pub fn clip(s: &str) -> String {
 
 /// The client every provider uses (see the module docs).
 pub fn client() -> Result<reqwest::Client, ProviderError> {
+    client_with_agent(USER_AGENT)
+}
+
+/// The same client with another User-Agent (MusicBrainz wants a contact in it).
+pub fn client_with_agent(user_agent: &str) -> Result<reqwest::Client, ProviderError> {
     reqwest::Client::builder()
-        .user_agent(USER_AGENT)
+        .user_agent(user_agent)
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(CONNECT_TIMEOUT)
         .timeout(REQUEST_TIMEOUT)

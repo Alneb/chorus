@@ -1,0 +1,74 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT l.feeling, l.recording_mbid, l.artist, l.title, rec.mbid AS \"rec_mbid?: String\"\n               FROM liked l JOIN recording rec ON rec.id = ? WHERE l.id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "feeling",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "liked",
+            "name": "feeling"
+          }
+        }
+      },
+      {
+        "name": "recording_mbid",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "liked",
+            "name": "recording_mbid"
+          }
+        }
+      },
+      {
+        "name": "artist",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "liked",
+            "name": "artist"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "liked",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "rec_mbid?: String",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "mbid"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "d4caf5b9c97068dc8bb4d05580aa8fb7497ccb53cdb00fbdf7ecd2d2d5c4210c"
+}

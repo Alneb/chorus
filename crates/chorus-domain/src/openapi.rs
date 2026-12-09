@@ -61,6 +61,7 @@ wire_enum_schema!(
     crate::listen::ImportSource,
     crate::listen::OriginKind,
     crate::link::LinkMethod,
+    crate::matching::Quality,
     crate::like::Feeling,
     crate::outbox::Sink,
 );

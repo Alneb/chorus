@@ -13,6 +13,7 @@
 pub mod client_addr;
 pub mod library;
 pub mod likes;
+pub mod links;
 pub mod login;
 pub mod mode;
 pub mod openapi;
@@ -127,6 +128,10 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(likes::list))
         .routes(routes!(likes::put, likes::delete))
         .routes(routes!(likes::delete_listen))
+        .routes(routes!(links::unlinked))
+        .routes(routes!(links::suspicious))
+        .routes(routes!(links::link, links::unlink))
+        .routes(routes!(links::resolve))
         .routes(routes!(sync::changes))
         .routes(routes!(sync::events))
         .routes(routes!(library::stream))

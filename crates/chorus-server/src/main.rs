@@ -27,6 +27,8 @@ use chorus_domain::id::Id;
 use chorus_domain::listen::ImportSource;
 use chorus_domain::path::LibRoot;
 use chorus_domain::secret::Secret;
+use chorus_server::listens_cmd::ListensCmd;
+use chorus_server::musicbrainz::{MusicBrainzArgs, Resolving};
 use chorus_server::sink_cmd::SinkCmd;
 use chorus_server::sinks::{self, SinkArgs};
 use chorus_server::{import, read_secret, scan_and_relink};
@@ -49,6 +51,8 @@ struct Cli {
     server_key: Option<PathBuf>,
     #[command(flatten)]
     sinks: SinkArgs,
+    #[command(flatten)]
+    musicbrainz: MusicBrainzArgs,
     #[command(subcommand)]
     cmd: Cmd,
 }
@@ -80,6 +84,12 @@ enum Cmd {
     Sink {
         #[command(subcommand)]
         cmd: SinkCmd,
+    },
+    /// Listen texts and their links to recordings: what is unlinked, what may be linked wrong,
+    /// and a person's fixes (docs/design/SCROBBLES.md §Link management).
+    Listens {
+        #[command(subcommand)]
+        cmd: ListensCmd,
     },
     /// Import a listening history (never forwarded to ListenBrainz/Last.fm). Safe to run again:
     /// listens already stored are recognised and skipped.
@@ -193,6 +203,7 @@ async fn serve(
     db: &std::path::Path,
     server_key: Option<&std::path::Path>,
     sink_config: sinks::SinkConfig,
+    musicbrainz: &MusicBrainzArgs,
     args: ServeArgs,
 ) -> anyhow::Result<()> {
     let ServeArgs {
@@ -276,6 +287,10 @@ async fn serve(
     let sealer = chorus_auth::seal::Sealer::for_sinks(&ServerKey::load_or_create(&key_file)?);
     let forwarding =
         sinks::Forwarding::start(&scrobbles, sealer, sink_config, Duration::from_secs(outbox_interval_secs.max(1)));
+    // The resolver's MusicBrainz step: only with --musicbrainz (it sends listen texts out).
+    let resolving = musicbrainz
+        .client()?
+        .map(|c| Resolving::start(&scrobbles, c, Duration::from_secs(musicbrainz.musicbrainz_sweep_secs.max(1))));
     let lb = Arc::new(chorus_lb::LbState { scrobbles });
     // The span records the method and *path* only: Subsonic puts credentials in the query
     // string (p=, t=, s=, apiKey=), so the URI must never reach a log, at any level.
@@ -291,8 +306,11 @@ async fn serve(
     // Connect info gives handlers the TCP peer (the gate trusts only its proxy's address).
     let svc = app.into_make_service_with_connect_info::<std::net::SocketAddr>();
     let served = axum::serve(listener, svc).with_graceful_shutdown(shutdown()).await;
-    // Whatever ended the server, stop forwarding too.
+    // Whatever ended the server, stop forwarding (and the MusicBrainz sweep) too.
     forwarding.stop().await;
+    if let Some(r) = resolving {
+        r.stop().await;
+    }
     served?;
     Ok(())
 }
@@ -400,7 +418,10 @@ async fn main() -> anyhow::Result<()> {
             chorus_server::sink_cmd::run(&store, &key, &cli.sinks.resolve()?, cmd).await?;
         }
         Cmd::Import { format, user, paths } => import_cmd(&store, format, &user, &paths).await?,
-        Cmd::Serve(args) => serve(&store, &cli.db, cli.server_key.as_deref(), cli.sinks.resolve()?, *args).await?,
+        Cmd::Listens { cmd } => chorus_server::listens_cmd::run(&store, &cli.musicbrainz, cmd).await?,
+        Cmd::Serve(args) => {
+            serve(&store, &cli.db, cli.server_key.as_deref(), cli.sinks.resolve()?, &cli.musicbrainz, *args).await?;
+        }
     }
     store.close().await;
     Ok(())

@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT l.messy_key, l.artist, l.title, l.release, l.release_artist, l.track_number, l.duration_ms,\n                      l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client\n               FROM listen l\n               WHERE l.id IN (SELECT MIN(l2.id) FROM listen l2 WHERE l2.user_id = ?1\n                                AND NOT EXISTS (SELECT 1 FROM listen_link k WHERE k.user_id = l2.user_id AND k.messy_key = l2.messy_key)\n                              GROUP BY l2.messy_key)\n               ORDER BY l.id LIMIT ?2",
+  "query": "SELECT l.messy_key, l.artist, l.title, l.release, l.release_artist, l.track_number, l.duration_ms,\n                      l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client\n               FROM listen l\n               WHERE l.id IN (SELECT MIN(l2.id) FROM listen l2 WHERE l2.user_id = ?1\n                                AND NOT EXISTS (SELECT 1 FROM listen_link k WHERE k.user_id = l2.user_id AND k.messy_key = l2.messy_key)\n                                AND NOT EXISTS (SELECT 1 FROM listen_link_block b WHERE b.user_id = l2.user_id AND b.messy_key = l2.messy_key)\n                              GROUP BY l2.messy_key)\n                 AND CASE WHEN ?3 THEN EXISTS (SELECT 1 FROM mb_lookup m WHERE m.messy_key = l.messy_key AND m.outcome = 'matched')\n                          ELSE NOT EXISTS (SELECT 1 FROM mb_lookup m WHERE m.messy_key = l.messy_key\n                                             AND (m.outcome = 'matched' OR m.check_again_at > ?2)) END\n               ORDER BY l.id LIMIT ?4",
   "describe": {
     "columns": [
       {
@@ -137,7 +137,7 @@
       }
     ],
     "parameters": {
-      "Right": 2
+      "Right": 4
     },
     "nullable": [
       false,
@@ -154,5 +154,5 @@
       true
     ]
   },
-  "hash": "d5b804b34d9f6770a6637cad03dd7ebda20fa96d17f2a640373d54395f7632f5"
+  "hash": "55589a548fe093154ba8a9a517fe1f85385fffcc48a7e0787344d463f6ee4659"
 }

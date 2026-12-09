@@ -1131,6 +1131,348 @@
         ]
       }
     },
+    "/api/listens/links/{key}": {
+      "put": {
+        "tags": [
+          "scrobbles"
+        ],
+        "summary": "Link every listen and like with this text to a library recording, by hand.",
+        "operationId": "link",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "The text key (32 hex digits)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "scrobble"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "scrobbles"
+        ],
+        "summary": "Remove a text's link.",
+        "operationId": "unlink",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "The text key (32 hex digits)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "keep",
+            "in": "path",
+            "description": "Keep it unlinked: the resolver won't link it again (default `true`).",
+            "required": true,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "scrobble"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/listens/resolve": {
+      "post": {
+        "tags": [
+          "scrobbles"
+        ],
+        "summary": "Run the library resolver over the user's unlinked texts and likes now.",
+        "operationId": "resolve",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResolveOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "scrobble"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/listens/suspicious": {
+      "get": {
+        "tags": [
+          "scrobbles"
+        ],
+        "summary": "Automatic links whose text doesn't read like their recording, worst first.",
+        "operationId": "suspicious",
+        "parameters": [
+          {
+            "name": "below",
+            "in": "path",
+            "description": "List links scoring below this (0..1, default 0.9).",
+            "required": true,
+            "schema": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "path",
+            "description": "At most this many (default 100, at most 1,000).",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SuspectDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "scrobble"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/listens/unlinked": {
+      "get": {
+        "tags": [
+          "scrobbles"
+        ],
+        "summary": "The user's unlinked texts, most listened first.",
+        "operationId": "unlinked",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "path",
+            "description": "At most this many (default 100, at most 1,000).",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "offset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnlinkedPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "scrobble"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/listens/{id}": {
       "delete": {
         "tags": [
@@ -3045,6 +3387,75 @@
           }
         }
       },
+      "LinkIn": {
+        "type": "object",
+        "required": [
+          "recording"
+        ],
+        "properties": {
+          "recording": {
+            "$ref": "#/components/schemas/RecordingId"
+          }
+        }
+      },
+      "LinkMethod": {
+        "type": "string",
+        "enum": [
+          "manual",
+          "library",
+          "mbid",
+          "isrc",
+          "library_text",
+          "musicbrainz"
+        ]
+      },
+      "LinkOut": {
+        "type": "object",
+        "description": "What a link or unlink changed.",
+        "required": [
+          "key",
+          "listens",
+          "likes"
+        ],
+        "properties": {
+          "before": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RecordingId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "key": {
+            "type": "string"
+          },
+          "likes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Likes that moved with the key.",
+            "minimum": 0
+          },
+          "listens": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Listens with the key (each synced as changed).",
+            "minimum": 0
+          },
+          "recording": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RecordingId",
+                "description": "The recording now (`null`: unlinked)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "ListenDeleted": {
         "type": "object",
         "description": "What deleting a listen did.",
@@ -3081,7 +3492,8 @@
           "at",
           "artist",
           "title",
-          "origin"
+          "origin",
+          "key"
         ],
         "properties": {
           "artist": {
@@ -3092,6 +3504,10 @@
           },
           "id": {
             "$ref": "#/components/schemas/ListenId"
+          },
+          "key": {
+            "type": "string",
+            "description": "Its text key: every listen with this key follows one link (`/api/listens/links/{key}`)."
           },
           "origin": {
             "$ref": "#/components/schemas/OriginKind"
@@ -3156,6 +3572,66 @@
             "$ref": "#/components/schemas/Via"
           }
         }
+      },
+      "MusicBrainzDto": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "MusicBrainz knows the recording; the library doesn't have it (yet).",
+            "required": [
+              "recording_mbid",
+              "artist",
+              "title",
+              "score",
+              "why",
+              "outcome"
+            ],
+            "properties": {
+              "artist": {
+                "type": "string"
+              },
+              "outcome": {
+                "type": "string",
+                "enum": [
+                  "matched"
+                ]
+              },
+              "recording_mbid": {
+                "type": "string"
+              },
+              "score": {
+                "type": "number",
+                "format": "double"
+              },
+              "title": {
+                "type": "string"
+              },
+              "why": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Nothing good enough; asked again after `check_again_at`.",
+            "required": [
+              "check_again_at",
+              "outcome"
+            ],
+            "properties": {
+              "check_again_at": {
+                "$ref": "#/components/schemas/UnixMs"
+              },
+              "outcome": {
+                "type": "string",
+                "enum": [
+                  "no_match"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What MusicBrainz said about a text (only when the server's MusicBrainz lookups are on)."
       },
       "NewDeviceKey": {
         "type": "object",
@@ -3673,6 +4149,15 @@
         ],
         "description": "Server → client WebSocket messages (client → server is `ClientMsg`): sync's own, or Chorus\nConnect's. Untagged over two `type`-tagged enums, so every message is one flat object with a\n`type` (an untagged *variant* would be mis-described by the OpenAPI derive)."
       },
+      "Quality": {
+        "type": "string",
+        "enum": [
+          "low",
+          "medium",
+          "high",
+          "exact"
+        ]
+      },
       "QueueConflict": {
         "type": "object",
         "description": "409: the edit was made against an old version. Nothing changed; re-apply on top of `queue`.",
@@ -4056,6 +4541,26 @@
         "format": "int64",
         "description": "A Request id (chorus's own; not interchangeable with other kinds)."
       },
+      "ResolveOut": {
+        "type": "object",
+        "description": "What \"resolve now\" did.",
+        "required": [
+          "linked",
+          "musicbrainz"
+        ],
+        "properties": {
+          "linked": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Texts and likes the library resolver linked now.",
+            "minimum": 0
+          },
+          "musicbrainz": {
+            "type": "boolean",
+            "description": "Whether the MusicBrainz sweep was started too (only when the server has it on; it\nworks in the background, one request a second)."
+          }
+        }
+      },
       "Scope": {
         "type": "string",
         "enum": [
@@ -4102,6 +4607,75 @@
           "listenbrainz",
           "lastfm"
         ]
+      },
+      "SuspectDto": {
+        "type": "object",
+        "description": "A link that may be wrong.",
+        "required": [
+          "key",
+          "text",
+          "listens",
+          "recording",
+          "recording_artist",
+          "recording_title",
+          "method",
+          "confidence",
+          "why",
+          "score",
+          "score_why"
+        ],
+        "properties": {
+          "confidence": {
+            "type": "number",
+            "format": "double",
+            "description": "The link's stored confidence and reason."
+          },
+          "key": {
+            "type": "string"
+          },
+          "listens": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "method": {
+            "$ref": "#/components/schemas/LinkMethod"
+          },
+          "quality": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Quality"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recording": {
+            "$ref": "#/components/schemas/RecordingId"
+          },
+          "recording_artist": {
+            "type": "string",
+            "description": "The recording's credit and first title, as the library has them."
+          },
+          "recording_title": {
+            "type": "string"
+          },
+          "score": {
+            "type": "number",
+            "format": "double",
+            "description": "How the text scores against the recording now (0..1), and why."
+          },
+          "score_why": {
+            "type": "string"
+          },
+          "text": {
+            "$ref": "#/components/schemas/TextDto"
+          },
+          "why": {
+            "type": "string"
+          }
+        }
       },
       "SyncPage": {
         "type": "object",
@@ -4202,6 +4776,37 @@
           }
         ],
         "description": "Sync's messages on the event socket."
+      },
+      "TextDto": {
+        "type": "object",
+        "description": "A listen's text as submitted (the newest one with this key).",
+        "required": [
+          "artist",
+          "title"
+        ],
+        "properties": {
+          "artist": {
+            "type": "string"
+          },
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Milliseconds, if the client sent a length.",
+            "minimum": 0
+          },
+          "release": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        }
       },
       "TokenRequest": {
         "type": "object",
@@ -4327,6 +4932,73 @@
         "format": "int64",
         "description": "A wall-clock instant: milliseconds since the Unix epoch, UTC."
       },
+      "UnlinkedDto": {
+        "type": "object",
+        "description": "An unlinked text and its listens.",
+        "required": [
+          "key",
+          "text",
+          "listens",
+          "first_at",
+          "last_at",
+          "kept_unlinked"
+        ],
+        "properties": {
+          "first_at": {
+            "$ref": "#/components/schemas/UnixMs"
+          },
+          "kept_unlinked": {
+            "type": "boolean",
+            "description": "A person unlinked it on purpose: the resolver leaves it alone."
+          },
+          "key": {
+            "type": "string",
+            "description": "The text key (what `PUT /api/listens/links/{key}` takes)."
+          },
+          "last_at": {
+            "$ref": "#/components/schemas/UnixMs"
+          },
+          "listens": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "musicbrainz": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MusicBrainzDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text": {
+            "$ref": "#/components/schemas/TextDto"
+          }
+        }
+      },
+      "UnlinkedPage": {
+        "type": "object",
+        "description": "A page of unlinked texts.",
+        "required": [
+          "total",
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnlinkedDto"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "UserCodeBody": {
         "type": "object",
         "required": [
@@ -4391,7 +5063,7 @@
     },
     {
       "name": "scrobbles",
-      "description": "Raw play events from chorus clients, the listens they count, and deleting listens"
+      "description": "Raw play events from chorus clients, the listens they count, deleting listens, and managing how listen texts link to recordings"
     },
     {
       "name": "likes",

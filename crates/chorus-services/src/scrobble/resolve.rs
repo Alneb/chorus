@@ -6,7 +6,8 @@
 //! 2. the submitted ISRC is on exactly one library recording;
 //! 3. the normalised artist credit and title equal exactly one library recording's (any alias of
 //!    the title), narrowed by the release when that leaves exactly one;
-//! 4. **seam:** a MusicBrainz search goes here in M4 (no network in M2).
+//! 4. MusicBrainz ([`super::musicbrainz`]): not here, as it needs the network; a background
+//!    sweep, off by default, links what these steps leave (docs/design/SCROBBLES.md §Matching).
 //!
 //! A link found here never overrides a person's link or a stronger one (`LinkMethod::may_replace`,
 //! enforced by the store), so running the resolver again is always safe.
@@ -39,7 +40,7 @@ pub async fn find(store: &Store, text: &ListenText) -> Result<Option<Link>, Scro
 }
 
 /// Step 3: normalised artist and title, then the release to break ties.
-async fn by_text(store: &Store, text: &ListenText) -> Result<Option<Link>, ScrobbleError> {
+pub(crate) async fn by_text(store: &Store, text: &ListenText) -> Result<Option<Link>, ScrobbleError> {
     let title = normalise(text.title());
     // The longest word is the most selective for the LIKE prefilter; the comparison is exact.
     let Some(word) = title.split(' ').max_by_key(|w| w.chars().count()) else { return Ok(None) };

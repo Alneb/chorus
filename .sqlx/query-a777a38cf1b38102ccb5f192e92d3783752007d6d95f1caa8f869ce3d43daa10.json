@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT EXISTS (SELECT 1 FROM scrobble_sink WHERE user_id = ? AND sink = ? AND enabled = 1) AS \"on!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "on!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a777a38cf1b38102ccb5f192e92d3783752007d6d95f1caa8f869ce3d43daa10"
+}

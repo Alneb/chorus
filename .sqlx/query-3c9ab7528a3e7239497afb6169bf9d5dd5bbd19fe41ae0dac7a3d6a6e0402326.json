@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO mb_lookup (messy_key, outcome, recording_mbid, hit, score, why, misses, looked_up_at, check_again_at)\n               VALUES (?1, 'no_match', NULL, NULL, NULL, NULL, ?2, ?3, ?4)\n               ON CONFLICT (messy_key) DO UPDATE SET outcome = 'no_match', recording_mbid = NULL, hit = NULL, score = NULL,\n                   why = NULL, misses = ?2, looked_up_at = ?3, check_again_at = ?4",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "3c9ab7528a3e7239497afb6169bf9d5dd5bbd19fe41ae0dac7a3d6a6e0402326"
+}
