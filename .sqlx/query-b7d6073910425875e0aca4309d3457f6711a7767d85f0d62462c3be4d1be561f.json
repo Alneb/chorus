@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT parent_id, name FROM playlist_folder WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "parent_id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "playlist_folder",
+            "name": "parent_id"
+          }
+        }
+      },
+      {
+        "name": "name",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "playlist_folder",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      false
+    ]
+  },
+  "hash": "b7d6073910425875e0aca4309d3457f6711a7767d85f0d62462c3be4d1be561f"
+}

@@ -243,11 +243,7 @@ fn known_table(name: &str) -> Option<&'static str> {
 }
 
 fn known_column(table: &str, name: &str) -> Option<&'static str> {
-    ALL_REFS
-        .iter()
-        .flat_map(|refs| refs.iter())
-        .find(|r| r.table == table && r.column == name)
-        .map(|r| r.column)
+    ALL_REFS.iter().flat_map(|refs| refs.iter()).find(|r| r.table == table && r.column == name).map(|r| r.column)
 }
 
 impl WriteTx {

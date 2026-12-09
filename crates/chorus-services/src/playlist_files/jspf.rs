@@ -90,7 +90,9 @@ pub fn write(doc: &Doc) -> String {
                 creator: h.artist.clone(),
                 album: h.album.clone(),
                 duration: h.duration_ms,
-                identifier: OneOrMany::of(h.recording_mbid.as_ref().map(|m| format!("https://musicbrainz.org/recording/{m}"))),
+                identifier: OneOrMany::of(
+                    h.recording_mbid.as_ref().map(|m| format!("https://musicbrainz.org/recording/{m}")),
+                ),
                 location: OneOrMany::of(h.location.clone()),
                 extension,
             }
@@ -110,7 +112,8 @@ pub fn read(bytes: &[u8]) -> Option<Doc> {
         .map(|t| {
             let ours = t.extension.get(CHORUS_EXT);
             let field = |k: &str| ours.and_then(|o| o.get(k)).and_then(|v| v.as_str()).map(str::to_owned);
-            let mut e = DocEntry { entry_uuid: field("entry"), recording_uuid: field("recording"), ..DocEntry::default() };
+            let mut e =
+                DocEntry { entry_uuid: field("entry"), recording_uuid: field("recording"), ..DocEntry::default() };
             e.hints.isrc = field("isrc");
             e.hints.recording_mbid = t.identifier.all().into_iter().find_map(mbid_from_identifier);
             e.hints.location = t.location.all().first().map(|s| (*s).to_owned());

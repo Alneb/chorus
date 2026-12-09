@@ -479,10 +479,16 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn a_tagless_file_joins_its_folders_album_and_asks() {
         let (store, _dir) = store().await;
-        add_file(&store, &tagless(&format!("{MONTREUX}/Bob James - Live At Montreux - Nightcrawler.mp4"), "Nightcrawler"))
-            .await;
-        add_file(&store, &bob(&format!("{MONTREUX}/Bob James - Live At Montreux - Nightcrawler.opus"), "Night Crawler", 1))
-            .await;
+        add_file(
+            &store,
+            &tagless(&format!("{MONTREUX}/Bob James - Live At Montreux - Nightcrawler.mp4"), "Nightcrawler"),
+        )
+        .await;
+        add_file(
+            &store,
+            &bob(&format!("{MONTREUX}/Bob James - Live At Montreux - Nightcrawler.opus"), "Night Crawler", 1),
+        )
+        .await;
         add_file(&store, &bob(&format!("{MONTREUX}/02.opus"), "Westchester Lady", 2)).await;
         assert_eq!(count(&store, "SELECT COUNT(*) FROM release").await, 2);
         let r = identify(&store).await;
@@ -541,7 +547,9 @@ pub(crate) mod tests {
 
         let jl = "SORT/Downloads/Jordan Lake Sessions 2";
         add_file(&store, &tagless(&format!("{jl}/y.ogg"), "Something")).await;
-        for (n, album) in [(1, "The Jordan Lake Sessions: Volumes 1 and 2"), (2, "The Jordan Lake Sessions: Volumes 3 and 4")] {
+        for (n, album) in
+            [(1, "The Jordan Lake Sessions: Volumes 1 and 2"), (2, "The Jordan Lake Sessions: Volumes 3 and 4")]
+        {
             let mut f = bob(&format!("{jl}/{n}.opus"), &format!("Song {n}"), n);
             f.tags.album = album.into();
             add_file(&store, &f).await;

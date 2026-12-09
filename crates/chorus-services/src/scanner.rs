@@ -29,7 +29,9 @@ use chorus_domain::path::{LibPath, LibRoot};
 use chorus_domain::release::{self, PartialDate};
 use chorus_domain::split;
 use chorus_domain::time::{DurationMs, UnixMs};
-use chorus_store::{AlbumFrom, EditionFacts, FileFingerprint, NewLocalFile, ScanCounts, Store, StoreError, TagArtist, TagFacts};
+use chorus_store::{
+    AlbumFrom, EditionFacts, FileFingerprint, NewLocalFile, ScanCounts, Store, StoreError, TagArtist, TagFacts,
+};
 use lofty::config::{ParseOptions, ParsingMode};
 use lofty::file::{AudioFile, FileType, TaggedFile, TaggedFileExt};
 use lofty::probe::Probe;

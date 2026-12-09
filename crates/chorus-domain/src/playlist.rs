@@ -46,6 +46,31 @@ crate::wire_enum! {
     }
 }
 
+crate::wire_enum! {
+    /// A playlist file format (`playlist_file.format`).
+    pub enum FileFormat {
+        M3u8 = "m3u8",
+        Xspf = "xspf",
+        Jspf = "jspf",
+    }
+}
+
+impl FileFormat {
+    /// The format a file name says (`.m3u` is read as M3U8: UTF-8 is the safe guess today).
+    pub fn of_path(path: &std::path::Path) -> Option<Self> {
+        let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+        match ext.as_str() {
+            "m3u8" | "m3u" => Some(Self::M3u8),
+            "xspf" => Some(Self::Xspf),
+            "jspf" => Some(Self::Jspf),
+            _ => None,
+        }
+    }
+
+    /// The formats chorus writes for a playlist of its own (a JSPF is only kept where imported).
+    pub const MIRRORED: [Self; 2] = [Self::M3u8, Self::Xspf];
+}
+
 /// What matching an entry found. The recording exists exactly when it is resolved, which the
 /// table's CHECK repeats.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

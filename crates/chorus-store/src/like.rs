@@ -569,14 +569,9 @@ impl WriteTx {
             .execute(self.conn())
             .await?
         } else {
-            sqlx::query!(
-                "DELETE FROM star WHERE user_id = ? AND release_group_id IS ? AND artist_id IS ?",
-                u,
-                g,
-                a
-            )
-            .execute(self.conn())
-            .await?
+            sqlx::query!("DELETE FROM star WHERE user_id = ? AND release_group_id IS ? AND artist_id IS ?", u, g, a)
+                .execute(self.conn())
+                .await?
         };
         Ok(done.rows_affected() > 0)
     }

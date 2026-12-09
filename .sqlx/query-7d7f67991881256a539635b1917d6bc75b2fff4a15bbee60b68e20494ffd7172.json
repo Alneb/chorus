@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT DISTINCT t.recording_id AS \"r!: i64\" FROM file f JOIN copy c ON c.file_id = f.id JOIN track t ON t.id = c.track_id\n               WHERE f.path = ? AND t.recording_id IS NOT NULL LIMIT 2",
+  "describe": {
+    "columns": [
+      {
+        "name": "r!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "recording_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7d7f67991881256a539635b1917d6bc75b2fff4a15bbee60b68e20494ffd7172"
+}

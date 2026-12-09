@@ -22,7 +22,7 @@ const CHORUS: &str = "#EXTCHORUS:";
 pub fn write(doc: &Doc) -> String {
     let mut out = String::from("#EXTM3U\n");
     if let Some(t) = &doc.title {
-        out.push_str(&format!("#PLAYLIST:{}\n", one_line(t)));
+        line(&mut out, &format!("#PLAYLIST:{}", one_line(t)));
     }
     for e in &doc.entries {
         let h = &e.hints;
@@ -33,17 +33,14 @@ pub fn write(doc: &Doc) -> String {
             (Some(a), None) => a.clone(),
             (None, None) => String::new(),
         };
-        out.push_str(&format!("#EXTINF:{secs},{}\n", one_line(&shown)));
+        line(&mut out, &format!("#EXTINF:{secs},{}", one_line(&shown)));
         if let Some(a) = &h.album {
-            out.push_str(&format!("#EXTALB:{}\n", one_line(a)));
+            line(&mut out, &format!("#EXTALB:{}", one_line(a)));
         }
         let mut ids: Vec<String> = Vec::new();
-        for (k, v) in [
-            ("entry", &e.entry_uuid),
-            ("recording", &e.recording_uuid),
-            ("mbid", &h.recording_mbid),
-            ("isrc", &h.isrc),
-        ] {
+        for (k, v) in
+            [("entry", &e.entry_uuid), ("recording", &e.recording_uuid), ("mbid", &h.recording_mbid), ("isrc", &h.isrc)]
+        {
             if let Some(v) = v {
                 ids.push(format!("{k}={}", v.replace([';', '\n', '\r'], "")));
             }
@@ -52,7 +49,7 @@ pub fn write(doc: &Doc) -> String {
             ids.push("nolocation".into());
         }
         if !ids.is_empty() {
-            out.push_str(&format!("{CHORUS}{}\n", ids.join(";")));
+            line(&mut out, &format!("{CHORUS}{}", ids.join(";")));
         }
         if let Some(loc) = &h.location {
             out.push_str(&one_line(loc));
@@ -60,6 +57,11 @@ pub fn write(doc: &Doc) -> String {
         }
     }
     out
+}
+
+fn line(out: &mut String, s: &str) {
+    out.push_str(s);
+    out.push('\n');
 }
 
 fn one_line(s: &str) -> String {
@@ -110,11 +112,19 @@ pub fn read(text: &str) -> Doc {
     doc
 }
 
+/// `"312"` or `"312.5"` seconds as milliseconds; `-1` (unknown) and 0 are `None`.
+fn secs_to_ms(s: &str) -> Option<u64> {
+    let (whole, frac) = s.split_once('.').unwrap_or((s, ""));
+    let whole: u64 = whole.parse().ok()?;
+    let frac: String = frac.chars().chain(std::iter::repeat('0')).take(3).collect();
+    let ms: u64 = frac.parse().ok()?;
+    whole.checked_mul(1000)?.checked_add(ms).filter(|ms| *ms > 0)
+}
+
 /// `#EXTINF:<secs>[ attributes],<Artist - Title>`.
 fn extinf(inf: &str, e: &mut DocEntry) {
     let (head, shown) = inf.split_once(',').unwrap_or((inf, ""));
-    let secs = head.split_whitespace().next().and_then(|s| s.parse::<f64>().ok());
-    e.hints.duration_ms = secs.filter(|s| *s > 0.0 && s.is_finite()).map(|s| (s * 1000.0).round() as u64);
+    e.hints.duration_ms = head.split_whitespace().next().and_then(secs_to_ms);
     let shown = shown.trim();
     match shown.split_once(" - ") {
         Some((a, t)) if !a.trim().is_empty() && !t.trim().is_empty() => {

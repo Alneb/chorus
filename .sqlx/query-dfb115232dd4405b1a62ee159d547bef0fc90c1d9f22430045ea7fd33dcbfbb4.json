@@ -1,0 +1,74 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT path, playlist_id, format, hash, revision FROM playlist_file WHERE path = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "path",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "playlist_file",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "name": "playlist_id",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "playlist_file",
+            "name": "playlist_id"
+          }
+        }
+      },
+      {
+        "name": "format",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "playlist_file",
+            "name": "format"
+          }
+        }
+      },
+      {
+        "name": "hash",
+        "ordinal": 3,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "playlist_file",
+            "name": "hash"
+          }
+        }
+      },
+      {
+        "name": "revision",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "playlist_file",
+            "name": "revision"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "dfb115232dd4405b1a62ee159d547bef0fc90c1d9f22430045ea7fd33dcbfbb4"
+}

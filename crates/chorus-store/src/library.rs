@@ -579,9 +579,9 @@ impl WriteTx {
         let src = AliasSource::FileTag.as_str();
         let clean = album_core(&t.album, &artist) == t.album.trim();
         // A title someone chose (user, MusicBrainz) is never replaced by a tag's.
-        let primary_is_kept = rows.iter().any(|r| {
-            r.id == id && r.primary && (r.source != src || album_core(&r.text, &artist) == r.text.trim())
-        });
+        let primary_is_kept = rows
+            .iter()
+            .any(|r| r.id == id && r.primary && (r.source != src || album_core(&r.text, &artist) == r.text.trim()));
         let primary = clean && !primary_is_kept;
         if primary {
             sqlx::query!("UPDATE release_alias SET is_primary = 0 WHERE release_id = ? AND is_primary = 1", id)
@@ -1241,12 +1241,11 @@ mod tests {
         put("A/Pepe Romero/[1985] Sones/2.opus", "Sones", "Pepe Romero", 2).await;
         tx.commit().await.unwrap();
 
-        let titles: Vec<String> = sqlx::query_scalar(
-            "SELECT text FROM release_alias WHERE is_primary = 1 ORDER BY release_id",
-        )
-        .fetch_all(store.reader())
-        .await
-        .unwrap();
+        let titles: Vec<String> =
+            sqlx::query_scalar("SELECT text FROM release_alias WHERE is_primary = 1 ORDER BY release_id")
+                .fetch_all(store.reader())
+                .await
+                .unwrap();
         assert_eq!(
             titles,
             [

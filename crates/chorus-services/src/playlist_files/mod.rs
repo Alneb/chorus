@@ -28,46 +28,23 @@ pub struct DocEntry {
     pub recording_uuid: Option<String>,
 }
 
-chorus_domain::wire_enum! {
-    /// A playlist file format (`playlist_file.format`).
-    pub enum Format {
-        M3u8 = "m3u8",
-        Xspf = "xspf",
-        Jspf = "jspf",
+pub use chorus_domain::playlist::FileFormat as Format;
+
+/// Render a playlist in a format.
+pub fn write(format: Format, doc: &Doc) -> String {
+    match format {
+        Format::M3u8 => m3u8::write(doc),
+        Format::Xspf => xspf::write(doc),
+        Format::Jspf => jspf::write(doc),
     }
 }
 
-impl Format {
-    /// The format a file name says (`.m3u` is read as M3U8: UTF-8 is the safe guess today).
-    pub fn of_path(path: &std::path::Path) -> Option<Self> {
-        let ext = path.extension()?.to_str()?.to_ascii_lowercase();
-        match ext.as_str() {
-            "m3u8" | "m3u" => Some(Self::M3u8),
-            "xspf" => Some(Self::Xspf),
-            "jspf" => Some(Self::Jspf),
-            _ => None,
-        }
-    }
-
-    pub const fn extension(self) -> &'static str {
-        self.as_str()
-    }
-
-    pub fn write(self, doc: &Doc) -> String {
-        match self {
-            Self::M3u8 => m3u8::write(doc),
-            Self::Xspf => xspf::write(doc),
-            Self::Jspf => jspf::write(doc),
-        }
-    }
-
-    /// `None` when the bytes aren't this format (an M3U is always readable).
-    pub fn read(self, bytes: &[u8]) -> Option<Doc> {
-        match self {
-            Self::M3u8 => Some(m3u8::read(&String::from_utf8_lossy(bytes))),
-            Self::Xspf => xspf::read(bytes),
-            Self::Jspf => jspf::read(bytes),
-        }
+/// Read a playlist; `None` when the bytes aren't this format (an M3U is always readable).
+pub fn read(format: Format, bytes: &[u8]) -> Option<Doc> {
+    match format {
+        Format::M3u8 => Some(m3u8::read(&String::from_utf8_lossy(bytes))),
+        Format::Xspf => xspf::read(bytes),
+        Format::Jspf => jspf::read(bytes),
     }
 }
 
@@ -108,7 +85,8 @@ mod real_files {
         for e in walkdir::WalkDir::new(&root).into_iter().filter_map(Result::ok) {
             let Some(format) = Format::of_path(e.path()) else { continue };
             let bytes = std::fs::read(e.path()).unwrap();
-            let doc = format.read(&bytes).unwrap_or_else(|| panic!("{} did not read as {format:?}", e.path().display()));
+            let doc =
+                read(format, &bytes).unwrap_or_else(|| panic!("{} did not read as {format:?}", e.path().display()));
             let with = |f: fn(&DocEntry) -> bool| doc.entries.iter().filter(|x| f(x)).count();
             println!(
                 "{:?} {} entries={} mbid={} location={} title={}",

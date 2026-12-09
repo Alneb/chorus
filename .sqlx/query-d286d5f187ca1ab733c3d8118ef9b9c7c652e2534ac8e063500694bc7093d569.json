@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO playlist_file (path, playlist_id, format, hash, revision, synced_at) VALUES (?, ?, ?, ?, ?, ?)\n             ON CONFLICT (path) DO UPDATE SET playlist_id = excluded.playlist_id, format = excluded.format,\n               hash = excluded.hash, revision = excluded.revision, synced_at = excluded.synced_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "d286d5f187ca1ab733c3d8118ef9b9c7c652e2534ac8e063500694bc7093d569"
+}

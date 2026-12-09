@@ -109,7 +109,7 @@ impl Provenance {
         match tree {
             Some(Tree::Originals) => Self::Rip,
             Some(Tree::Sync | Tree::Discover) => Self::Download,
-            Some(Tree::Inbox) | None => Self::Unknown,
+            Some(Tree::Inbox | Tree::Playlists) | None => Self::Unknown,
         }
     }
 
@@ -193,7 +193,7 @@ pub fn tier_of(assets: &[Asset]) -> Tier {
         .iter()
         .map(|a| match a {
             Asset::LocalFile { tree: Tree::Originals | Tree::Sync, .. } | Asset::CdTrack { .. } => Tier::Library,
-            Asset::LocalFile { tree: Tree::Discover | Tree::Inbox, .. } => Tier::Trial,
+            Asset::LocalFile { tree: Tree::Discover | Tree::Inbox | Tree::Playlists, .. } => Tier::Trial,
             Asset::Remote { .. } => Tier::Stream,
         })
         .min() // `Tier`'s derived Ord puts Library first

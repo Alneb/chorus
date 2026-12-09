@@ -34,6 +34,8 @@ crate::wire_enum! {
         Inbox = "SORT",
         /// `Discover/`: trial tracks that expire unless liked.
         Discover = "Discover",
+        /// `Playlists/<owner>/…`: the files that mirror the playlists in the DB (no audio).
+        Playlists = "Playlists",
     }
 }
 

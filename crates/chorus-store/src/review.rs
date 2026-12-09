@@ -77,8 +77,11 @@ impl WriteTx {
         }
         let kind = merge_kind(&row.kind)
             .ok_or_else(|| StoreError::Refused(format!("review kind {} can't be decided yet", row.kind)))?;
-        let uuids: Vec<String> = serde_json::from_str(&row.subjects)
-            .map_err(|_| StoreError::Corrupt { table: "review_item", column: "subjects", value: row.subjects.clone() })?;
+        let uuids: Vec<String> = serde_json::from_str(&row.subjects).map_err(|_| StoreError::Corrupt {
+            table: "review_item",
+            column: "subjects",
+            value: row.subjects.clone(),
+        })?;
         let [a, b] = uuids.as_slice() else {
             return Err(StoreError::Corrupt { table: "review_item", column: "subjects", value: row.subjects });
         };
@@ -223,8 +226,11 @@ mod tests {
             panic!("expected a merge")
         };
         assert_eq!(count(&store, "SELECT COUNT(*) FROM recording").await, 1);
-        let actor: String =
-            sqlx::query_scalar("SELECT actor FROM event WHERE id = ?").bind(event).fetch_one(store.reader()).await.unwrap();
+        let actor: String = sqlx::query_scalar("SELECT actor FROM event WHERE id = ?")
+            .bind(event)
+            .fetch_one(store.reader())
+            .await
+            .unwrap();
         assert!(actor.starts_with("user:"), "{actor}");
         assert_eq!(count(&store, "SELECT COUNT(*) FROM match_label WHERE label = 1 AND source = 'review'").await, 1);
         let again = decide(&store, item, Verdict::Accept).await;

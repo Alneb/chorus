@@ -90,7 +90,13 @@ impl WriteTx {
     }
 
     /// Exclude a target from `scope` (`true`) or include it again. Returns whether anything changed.
-    pub async fn set_exclusion(&mut self, user: UserId, scope: ExclusionScope, target: Target, on: bool) -> Result<bool> {
+    pub async fn set_exclusion(
+        &mut self,
+        user: UserId,
+        scope: ExclusionScope,
+        target: Target,
+        on: bool,
+    ) -> Result<bool> {
         let (u, scope, (rec, group, artist), now) = (user.raw(), scope.as_str(), columns(target), self.now().0);
         let done = if on {
             sqlx::query!(
@@ -176,7 +182,9 @@ impl Store {
         )
         .fetch_all(self.reader())
         .await?;
-        rows.into_iter().map(|row| target_of("exclusion", row.recording_id, row.release_group_id, row.artist_id)).collect()
+        rows.into_iter()
+            .map(|row| target_of("exclusion", row.recording_id, row.release_group_id, row.artist_id))
+            .collect()
     }
 }
 

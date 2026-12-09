@@ -101,9 +101,11 @@ fn access_of(user: UserId, owner: i64, role: Option<&str>) -> Result<Option<Acce
     }
     match role {
         None => Ok(None),
-        Some(r) => Role::parse(r)
-            .map(|r| Some(Access::of_role(r)))
-            .ok_or_else(|| StoreError::Corrupt { table: "playlist_member", column: "role", value: r.to_owned() }),
+        Some(r) => Role::parse(r).map(|r| Some(Access::of_role(r))).ok_or_else(|| StoreError::Corrupt {
+            table: "playlist_member",
+            column: "role",
+            value: r.to_owned(),
+        }),
     }
 }
 
@@ -208,7 +210,11 @@ impl Store {
     }
 
     /// Entries not matched to a recording, oldest first, for the resolver's sweep after a scan.
-    pub async fn unmatched_entries(&self, after: Option<PlaylistEntryId>, limit: u32) -> Result<Vec<(PlaylistEntryId, EntryHints)>> {
+    pub async fn unmatched_entries(
+        &self,
+        after: Option<PlaylistEntryId>,
+        limit: u32,
+    ) -> Result<Vec<(PlaylistEntryId, EntryHints)>> {
         let (after, limit) = (after.map_or(0, Id::raw), i64::from(limit));
         let rows = sqlx::query!(
             r#"SELECT id AS "id!: i64", hints FROM playlist_entry WHERE resolution <> 'resolved' AND id > ? ORDER BY id LIMIT ?"#,
@@ -247,7 +253,7 @@ impl WriteTx {
     }
 
     /// Bump the revision and tell the owner and every member.
-    async fn touched(&mut self, playlist: PlaylistId, op: Op) -> Result<()> {
+    pub(crate) async fn touched(&mut self, playlist: PlaylistId, op: Op) -> Result<()> {
         let (p, now) = (playlist.raw(), self.now().0);
         sqlx::query!("UPDATE playlist SET revision = revision + 1, updated_at = ? WHERE id = ?", now, p)
             .execute(self.conn())
@@ -562,7 +568,11 @@ mod tests {
         let (store, dir) = store().await;
         let mut recs = Vec::new();
         for (i, t) in ["Archangel", "Ghost Hardware", "Raver", "Shell of Light"].iter().enumerate() {
-            recs.push(add_file(&store, &file(&format!("Sync/{i}.opus"), t, u32::try_from(i).unwrap() + 1, Codec::Opus)).await.0);
+            recs.push(
+                add_file(&store, &file(&format!("Sync/{i}.opus"), t, u32::try_from(i).unwrap() + 1, Codec::Opus))
+                    .await
+                    .0,
+            );
         }
         let mut tx = store.write().await.unwrap();
         let owner = tx.create_user("owner", true).await.unwrap();
@@ -586,7 +596,8 @@ mod tests {
         let r = &w.recs;
         let mut tx = w.store.write().await.unwrap();
         let p = tx.create_playlist(w.owner, None, "Burial").await.unwrap();
-        let ids = tx.add_playlist_entries(w.owner, p, Place::End, &[entry(r[0]), entry(r[1]), entry(r[2])]).await.unwrap();
+        let ids =
+            tx.add_playlist_entries(w.owner, p, Place::End, &[entry(r[0]), entry(r[1]), entry(r[2])]).await.unwrap();
         tx.add_playlist_entries(w.owner, p, Place::Before(ids[1]), &[entry(r[3])]).await.unwrap();
         tx.commit().await.unwrap();
         assert_eq!(order(&w, p).await, [r[0], r[3], r[1], r[2]].map(Some));
@@ -647,7 +658,12 @@ mod tests {
         let mut tx = w.store.write().await.unwrap();
         let p = tx.create_playlist(w.owner, None, "Wish list").await.unwrap();
         let ids = tx
-            .add_playlist_entries(w.owner, p, Place::End, &[NewEntry { matched: EntryMatch::Unresolved, hints: hints.clone() }])
+            .add_playlist_entries(
+                w.owner,
+                p,
+                Place::End,
+                &[NewEntry { matched: EntryMatch::Unresolved, hints: hints.clone() }],
+            )
             .await
             .unwrap();
         tx.commit().await.unwrap();
