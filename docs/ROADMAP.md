@@ -128,6 +128,11 @@ The owner pointed out that Anna's Archive published a scrape of Spotify's catalo
 - **As a lookup source at runtime (ISRCs, Spotify ids, popularity): riskier.**
   - That would ship or query Spotify's records themselves.
   - If used at all: optional, owner-supplied, local-only, off by default, and evidence, never identity.
+- **Already done by others (searched 2026-12-09):**
+  - **The facts:** about 256M tracks and 186M unique ISRCs, against about 5M ISRCs in MusicBrainz. The core is a SQLite database with tracks, albums (UPC), artists (genres, popularity) and audio features.
+  - **Repackaged on Kaggle:** the full metadata (`lordpatil/spotify-metadata-by-annas-archive`) and an enriched top-10k set. These may be easier to fetch than the torrents.
+  - **No trained music-matching model or ISRC↔MusicBrainz mapping built on it was found**, so the scorer would still be ours to train.
+  - **Legal context:** Spotify sued, and court orders in January 2026 took down several Anna's Archive domains.
 - Either way, **MusicBrainz stays the base:** open (CC0), with stable ids that the Picard-tagged files already carry. The dump is very large and the laptop's disk is already tight.
 
 _Written in [session-005](memory/sessions/session-005-2026-12-09.md) — 2026-12-09._
