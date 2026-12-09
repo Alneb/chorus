@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 19:53:06 CET
+Last regenerated: 2026-12-09 21:02:51 CET
 
 ## Summary
 
-- Commits: 279
+- Commits: 285
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,19 @@ Last regenerated: 2026-12-09 19:53:06 CET
 ## Graph
 
 ```
-* c1558a8 2026-12-09 alneb  (HEAD -> main) feat(api): playlist routes (A6 step 2): list/create/get/patch/delete, entries add/move/remove/match, members, folders, deleted imports; NotAllowed (403) for role refusals; folder names unique at the top level too; shared playable-track lookup
+* 3aeb6c9 2026-12-09 alneb  (HEAD -> main) feat(client): client-core playlist calls; web client regenerated with branded uuid ids; unique operationIds (test); owner decisions: clients updated per feature, mirror parity by test
+* b7b5bf2 2026-12-09 alneb  docs: session log (disk freed, agent answers)
+| * 3841aab 2026-12-09 alneb  (worktree-agent-af84aa55c852bcd6b) feat(client-core): stars, ratings, exclusions calls (StarOn, MarkOn); openapi: path enums as components, personal tag; per-user design doc
+| * b699c3c 2026-12-09 alneb  feat(api): per-user marks (A6): /api/stars, /api/ratings, /api/exclusions by {kind}/{uuid}; Subsonic playlists (getPlaylists, getPlaylist, createPlaylist, updatePlaylist, deletePlaylist; pl-<uuid> ids); store: stars list, star_release_group, playlist created_at, EntryFacts::hints
+| | * f41d0c9 2026-12-09 alneb  (worktree-agent-a8fc14d692e9a0eb1) feat(domain): Copy entity marker with CopyId/CopyUid and HasUid (copies never merge)
+| |/  
+|/|   
+* | ebe2a1a 2026-12-09 alneb  docs: owner decisions (manual edits now, settings into the DB, tests at milestones); session log
+* | ed21e83 2026-12-09 alneb  docs: history
+* | ae007a7 2026-12-09 alneb  feat(api): deleting a playlist folder keeps or deletes its contents (?contents=keep|delete, keep by default); standing rule: every feature ships with its API
+|/  
+* dec32b5 2026-12-09 alneb  (worktree-agent-af0bcc6b21d24da06, worktree-agent-a2b81f98e9cbbd5d3) docs: history
+* c1558a8 2026-12-09 alneb  feat(api): playlist routes (A6 step 2): list/create/get/patch/delete, entries add/move/remove/match, members, folders, deleted imports; NotAllowed (403) for role refusals; folder names unique at the top level too; shared playable-track lookup
 * b2a101b 2026-12-09 alneb  docs: history
 * 2c9dad7 2026-12-09 alneb  feat(store): playlist reads and folder edits the routes need: one playlist with its owner's name, members, move a playlist, rename/move/delete folders (contents move up, cycles refused, files below re-revisioned); typed uids on playlist and entry rows
 * 17b3148 2026-12-09 alneb  docs: history
@@ -297,6 +309,77 @@ Last regenerated: 2026-12-09 19:53:06 CET
 ```
 
 ## Commits with stats
+
+### 3aeb6c9 — feat(client): client-core playlist calls; web client regenerated with branded uuid ids; unique operationIds (test); owner decisions: clients updated per feature, mirror parity by test
+
+- Author: alneb
+- Date: 2026-12-09
+
+ crates/chorus-api/src/playlists.rs           |   10 +-
+ crates/chorus-api/tests/openapi.rs           |   17 +
+ crates/chorus-client-core/src/api.rs         |   16 +-
+ crates/chorus-client-core/src/lib.rs         |    1 +
+ crates/chorus-client-core/src/playlists.rs   |  113 +++
+ crates/chorus-client-core/tests/playlists.rs |   48 +
+ docs/api/openapi.json                        |   10 +-
+ docs/memory/decisions_owner.md               |    2 +
+ web/scripts/gen-api.mjs                      |   21 +-
+ web/src/lib/api/client.ts                    |    6 +-
+ web/src/lib/api/schema.ts                    | 1302 ++++++++++++++++++++++----
+ 11 files changed, 1356 insertions(+), 190 deletions(-)
+
+### b7b5bf2 — docs: session log (disk freed, agent answers)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/memory/sessions/session-007-2026-12-09.md | 1 +
+ 1 file changed, 1 insertion(+)
+
+### ebe2a1a — docs: owner decisions (manual edits now, settings into the DB, tests at milestones); session log
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/memory/decisions_owner.md                     |   4 +-
+ docs/memory/sessions/session-007-2026-12-09.md     |   6 +
+ ...n-007-733306c7-e229-463a-b173-cea850436748.json | 177 ++++++
+ ...ion-007-733306c7-e229-463a-b173-cea850436748.md | 641 ++++++++++++++++++++-
+ 4 files changed, 826 insertions(+), 2 deletions(-)
+
+### ed21e83 — docs: history
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 34 +++++++++++++++++++++++++++++++---
+ 1 file changed, 31 insertions(+), 3 deletions(-)
+
+### ae007a7 — feat(api): deleting a playlist folder keeps or deletes its contents (?contents=keep|delete, keep by default); standing rule: every feature ships with its API
+
+- Author: alneb
+- Date: 2026-12-09
+
+ crates/chorus-api/src/playlists.rs                 |   26 +-
+ crates/chorus-api/tests/playlists.rs               |   15 +-
+ crates/chorus-domain/src/openapi.rs                |    1 +
+ crates/chorus-domain/src/playlist.rs               |   10 +
+ crates/chorus-store/src/playlist.rs                |   50 +-
+ docs/api/openapi.json                              |   15 +-
+ docs/design/API-SURFACE.md                         |    6 +-
+ docs/memory/decisions_owner.md                     |    6 +
+ docs/memory/sessions/session-007-2026-12-09.md     |    2 +
+ ...n-007-733306c7-e229-463a-b173-cea850436748.json |  436 +++
+ ...ion-007-733306c7-e229-463a-b173-cea850436748.md | 2902 +++++++++++++++++++-
+ 11 files changed, 3446 insertions(+), 23 deletions(-)
+
+### dec32b5 — docs: history
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 46 +++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 43 insertions(+), 3 deletions(-)
 
 ### c1558a8 — feat(api): playlist routes (A6 step 2): list/create/get/patch/delete, entries add/move/remove/match, members, folders, deleted imports; NotAllowed (403) for role refusals; folder names unique at the top level too; shared playable-track lookup
 
@@ -4341,4 +4424,6 @@ Last regenerated: 2026-12-09 19:53:06 CET
 ```
 ## main
  M docs/HISTORY.md
+ M docs/memory/sessions/session-007-733306c7-e229-463a-b173-cea850436748.json
+ M docs/memory/sessions/session-007-733306c7-e229-463a-b173-cea850436748.md
 ```

@@ -17,7 +17,7 @@ use chorus_domain::id::UserId;
 use chorus_domain::playlist::{EntryHints, EntryMatch};
 use chorus_store::testutil::{add_file, file, store};
 use chorus_store::{NewEntry, Place, Store};
-use common::{json_of, req};
+use common::req;
 use serde_json::{Value, json};
 
 struct Keys {
@@ -64,7 +64,8 @@ impl World {
 
     async fn call(&self, method: &str, uri: &str, key: &str, body: Option<Value>) -> (StatusCode, Value) {
         let (status, text) = common::call(&self.app, req(method, uri, key, body.as_ref())).await;
-        (status, if text.is_empty() { Value::Null } else { json_of(&text) })
+        // A malformed query string is rejected by axum before our handler, in plain text.
+        (status, if text.is_empty() { Value::Null } else { serde_json::from_str(&text).unwrap_or(Value::String(text)) })
     }
 
     /// The owner's playlist "Night" with every recording in library order; returns its url.
@@ -214,7 +215,7 @@ async fn entries_are_removed_and_matched_by_hand() {
 }
 
 #[tokio::test]
-async fn folders_are_renamed_kept_acyclic_and_deleted_into_their_parent() {
+async fn folders_are_renamed_kept_acyclic_and_deleted_keeping_or_deleting_their_contents() {
     let w = World::new().await;
     let url = w.night().await;
     w.share(&url, "editor").await;
@@ -233,6 +234,14 @@ async fn folders_are_renamed_kept_acyclic_and_deleted_into_their_parent() {
     let (_, listing) = w.call("GET", "/api/playlists", &w.keys.owner, None).await;
     assert_eq!(listing["folders"], json!([{"id": sub["id"], "parent": null, "name": "Late"}]));
     assert_eq!(listing["playlists"][0]["folder"], sub["id"]);
+
+    // Or with what's inside: the playlist goes too, for its member as well.
+    let surl = format!("/api/playlist-folders/{}", sub["id"].as_str().unwrap());
+    assert_eq!(w.call("DELETE", &format!("{surl}?contents=nuke"), &w.keys.owner, None).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(w.call("DELETE", &format!("{surl}?contents=delete"), &w.keys.owner, None).await.0, StatusCode::NO_CONTENT);
+    let (_, listing) = w.call("GET", "/api/playlists", &w.keys.owner, None).await;
+    assert_eq!((&listing["folders"], &listing["playlists"]), (&json!([]), &json!([])));
+    assert_eq!(w.call("GET", &url, &w.keys.friend, None).await.0, StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]

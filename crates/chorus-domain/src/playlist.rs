@@ -36,6 +36,16 @@ crate::wire_enum! {
 }
 
 crate::wire_enum! {
+    /// What deleting a playlist folder does with what is inside it.
+    pub enum FolderContents {
+        /// Its playlists and subfolders move up to its parent; nothing is lost.
+        Keep = "keep",
+        /// They are deleted with it, as Spotify does.
+        Delete = "delete",
+    }
+}
+
+crate::wire_enum! {
     /// Whether an entry is matched to a recording (`playlist_entry.resolution`).
     pub enum Resolution {
         Resolved = "resolved",

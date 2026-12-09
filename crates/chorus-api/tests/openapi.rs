@@ -123,6 +123,23 @@ fn every_reference_resolves() {
     }
 }
 
+/// Operation ids are unique: they default to the handler's name, so two modules with a `list` or
+/// `get` collide, and the web client's generator (openapi-typescript) refuses the whole spec.
+#[test]
+fn operation_ids_are_unique() {
+    let s = spec();
+    let mut seen = std::collections::HashMap::new();
+    for (path, ops) in s["paths"].as_object().unwrap() {
+        for (method, op) in ops.as_object().unwrap() {
+            let Some(id) = op["operationId"].as_str() else { continue };
+            if let Some(first) = seen.insert(id.to_owned(), format!("{method} {path}")) {
+                panic!("operationId {id} is used by {first} and {method} {path}: set `operation_id = \"…\"`");
+            }
+        }
+    }
+    assert!(seen.len() > 40, "suspiciously few operations: {}", seen.len());
+}
+
 /// Untagged unions are described as plain `oneOf`s of their tagged halves: no invented tag.
 #[test]
 fn untagged_unions_invent_no_tag() {

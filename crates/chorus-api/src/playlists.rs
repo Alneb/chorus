@@ -12,11 +12,11 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use axum::Json;
-use axum::extract::State;
+use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use chorus_domain::entity::{Playlist, PlaylistEntry, PlaylistFolder, Recording};
 use chorus_domain::id::{Id, PlaylistFolderUid, PlaylistUid, Uid, UserId};
-use chorus_domain::playlist::{EntryHints, EntryMatch};
+use chorus_domain::playlist::{EntryHints, EntryMatch, FolderContents};
 use chorus_domain::scope::PlaylistsScope;
 use chorus_store::{EntryRow, HasUid, NewEntry, Place, PlaylistRow, StoreError, WriteTx};
 use chorus_wire::playlists::{
@@ -24,7 +24,9 @@ use chorus_wire::playlists::{
     MoveEntry, NewFolder, NewPlaylist, PlaylistDetail, PlaylistDto, PlaylistList, PlaylistPatch, RemoveEntries,
     RestoreImport, Restored, SetMember,
 };
+use serde::Deserialize;
 use tracing::warn;
+use utoipa::IntoParams;
 
 use crate::found::{Found, live, uid_map};
 use crate::library::{Urls, track_dto};
@@ -138,7 +140,7 @@ async fn entry_dtos(state: &ApiState, urls: &Urls, rows: Vec<EntryRow>) -> Resul
 }
 
 /// The caller's playlists (their own and shared ones, by name) and their folders.
-#[utoipa::path(get, path = "/api/playlists", tag = "playlists",
+#[utoipa::path(get, operation_id = "list_playlists", path = "/api/playlists", tag = "playlists",
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = PlaylistList), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
 pub async fn list(auth: Authed<PlaylistsScope>, State(state): State<Arc<ApiState>>) -> Result<Json<PlaylistList>, ApiError> {
@@ -157,7 +159,7 @@ pub async fn list(auth: Authed<PlaylistsScope>, State(state): State<Arc<ApiState
 }
 
 /// A new, empty playlist of the caller's.
-#[utoipa::path(post, path = "/api/playlists", tag = "playlists", request_body = NewPlaylist,
+#[utoipa::path(post, operation_id = "create_playlist", path = "/api/playlists", tag = "playlists", request_body = NewPlaylist,
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 201, body = PlaylistDto), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody, description = "no such folder of the caller's")))]
 pub async fn create(
@@ -172,7 +174,7 @@ pub async fn create(
 }
 
 /// One playlist with its members and entries in order.
-#[utoipa::path(get, path = "/api/playlists/{id}", tag = "playlists", params(("id" = PlaylistUid, Path)),
+#[utoipa::path(get, operation_id = "get_playlist", path = "/api/playlists/{id}", tag = "playlists", params(("id" = PlaylistUid, Path)),
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = PlaylistDetail), (status = 404, body = ErrorBody)))]
 pub async fn get(
@@ -192,7 +194,7 @@ pub async fn get(
 }
 
 /// Rename and/or move to a folder (owner only).
-#[utoipa::path(patch, path = "/api/playlists/{id}", tag = "playlists", params(("id" = PlaylistUid, Path)),
+#[utoipa::path(patch, operation_id = "patch_playlist", path = "/api/playlists/{id}", tag = "playlists", params(("id" = PlaylistUid, Path)),
     request_body = PlaylistPatch, security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = PlaylistDto), (status = 400, body = ErrorBody), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn patch(
@@ -221,7 +223,7 @@ pub async fn patch(
 
 /// Delete a playlist (owner only). An imported one is remembered, so importing again skips it
 /// until it is restored (`/api/playlists/deleted-imports`).
-#[utoipa::path(delete, path = "/api/playlists/{id}", tag = "playlists", params(("id" = PlaylistUid, Path)),
+#[utoipa::path(delete, operation_id = "delete_playlist", path = "/api/playlists/{id}", tag = "playlists", params(("id" = PlaylistUid, Path)),
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 204), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn delete(
@@ -414,18 +416,28 @@ pub async fn patch_folder(
     Ok(Json(folder_dto(&state, user, id).await?))
 }
 
-/// Delete a folder of the caller's. Nothing in it is lost: its playlists and subfolders move up
-/// to its parent.
-#[utoipa::path(delete, path = "/api/playlist-folders/{id}", tag = "playlists", params(("id" = PlaylistFolderUid, Path)),
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct DeleteFolderQuery {
+    /// `keep` (the default): its playlists and subfolders move up to its parent. `delete`: they
+    /// are deleted with it.
+    #[param(inline)]
+    contents: Option<FolderContents>,
+}
+
+/// Delete a folder of the caller's, keeping or deleting what is inside it (`?contents=`).
+#[utoipa::path(delete, path = "/api/playlist-folders/{id}", tag = "playlists",
+    params(("id" = PlaylistFolderUid, Path), DeleteFolderQuery),
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn delete_folder(
     auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<PlaylistFolder>,
+    Query(q): Query<DeleteFolderQuery>,
 ) -> Result<StatusCode, ApiError> {
-    let user = me(&auth);
-    write(&state, async |tx| tx.delete_playlist_folder(user, id).await).await?;
+    let (user, contents) = (me(&auth), q.contents.unwrap_or(FolderContents::Keep));
+    write(&state, async |tx| tx.delete_playlist_folder(user, id, contents).await).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

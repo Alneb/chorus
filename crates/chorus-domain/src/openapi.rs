@@ -86,6 +86,7 @@ wire_enum_schema!(
     crate::outbox::Sink,
     crate::outbox::DeliveryState,
     crate::playlist::Access,
+    crate::playlist::FolderContents,
     crate::playlist::Role,
     crate::playlist::Resolution,
     crate::playlist::PlaylistKind,
