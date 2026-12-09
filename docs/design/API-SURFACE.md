@@ -17,7 +17,7 @@ The `Scope` wire enum already has seven scopes:
 | `scrobble` | play events, listens, listen links of **the user's own** history | every user's sessions; scrobblers |
 | `capture` | acquisition requests (Atlas capture, like-to-own) | the owner's devices |
 | `curate` | **library-wide changes:** reviews, merges/splits, overrides, undo of library events, scans | **admins**, and users an admin grants it to (owner, session 006) |
-| `admin` | users, devices of others, server settings, sinks setup, roots | admins |
+| `admin` | users, devices of others, server settings, sinks setup, roots, playlist folder imports | admins, **from a browser session only**: no device key carries `admin`, whatever its row lists (owner, session 007) |
 
 The ownership rules that hold whatever the scope:
 - **Per-user data is always the principal's own.** That covers likes, ratings, exclusions, playlists (unless shared), the queue, listens, and settings such as "show hidden songs". No route takes a user id from the request, except admin routes.
@@ -37,7 +37,7 @@ The owner: "you need to expose everything, the command line is just testing and 
 | `sink list / lb set / lastfm link / disable / enable / remove / retry` | `/api/sinks` (one's own accounts: list, set a token, the Last.fm web-auth start and finish, enable, disable, remove, retry) | `scrobble` |
 | `listens unlinked / suspicious / link / unlink / resolve` | `/api/listens/unlinked`, `/suspicious`, `/links/{key}`, `/resolve` (already exist) | `scrobble` |
 | `import <format> <files>` | `POST /api/imports` (multipart upload of the export files), `GET /api/imports/{id}` (progress and report) | `scrobble` |
-| `playlist import <user> <dir>` | `POST /api/playlists/imports` (a folder of the library, imported for oneself) | `playlists` |
+| `playlist import <user> <dir>` | `POST /api/admin/playlists/imports` (a folder of the library, imported for `owner` or oneself) | `admin` (owner, session 007) |
 | `playlist deleted / restore` | `GET /api/playlists/imports/deleted`, `DELETE /api/playlists/imports/deleted/{source}` | `playlists` |
 | `playlist sync` | `POST /api/admin/playlist-files/sync` (the server also runs it every minute) | `admin` |
 
@@ -161,9 +161,12 @@ Scope `playlists`. Ids in paths and bodies are uuids: playlists, folders and ent
 **Subsonic:** `getPlaylists`, `getPlaylist`, `createPlaylist` (also replaces entries when given `playlistId`), `updatePlaylist` (name, `songIdToAdd`, `songIndexToRemove`), `deletePlaylist`. Entries that aren't matched are left out of Subsonic answers, since Subsonic songs need a file.
 
 ## How A6 checks the rule
-- **Scope test:** a table-driven test calls every route with a device that lacks the route's scope (→ 403) and with none (→ 401). The table is built from the router, so a new route can't skip it.
-- **Ownership test:** user B never sees or changes user A's per-user rows, and every per-user route is checked with two users.
-- **OpenAPI:** each operation carries its scope (`x-chorus-scope`) and the generated TS client exposes it, so the UI can hide what the principal can't do instead of showing a button that answers 403. The principal's scopes come from `/api/me`.
+Built in session 007. Both sweeps read the OpenAPI document, so a route is covered the moment it is described, and `every route declares security` is itself asserted.
+- **Scope test** (`crates/chorus-api/tests/scopes.rs`): every guarded operation is called with no credential (→ 401) and with a device key holding every scope but the route's (→ 403). Admin routes are also called with an admin's key holding every scope (→ 403, admin is browser-only) and with a plain user's session (→ 403); curate routes with a plain user's session (→ 403); session-only routes with a device key (→ 403). The refusal must come before the route reads its ids or body. A second test checks every refusal is the JSON `ErrorBody`.
+  - It found three pairing routes (`/api/auth/device/{pending,approve,deny}`) that parsed the body before refusing a device key (422 instead of 403). They now take the shared `Person` extractor.
+- **Ownership test** (`crates/chorus-api/tests/ownership.rs`): alice makes a playlist (with an entry), a folder, a listen, a like, a star, a rating, an exclusion and a device. bob, with every non-admin scope, calls every route that names one of alice's ids with a body that would work for alice: each answers 404 (not 403, which would confirm the thing exists). Every list bob reads is checked for alice's private names, and alice's views are compared before and after. A new write route on a private id fails the test until it is given a valid body.
+- **OpenAPI:** each operation's `security` names its scope (`device_key: ["playlists"]`), or `session` alone for browser-only routes. The TS client can read it to hide what the principal can't do; the principal's scopes come from `/api/me`. A test now also checks that every `in: path` parameter is a `{name}` of its path: eight query filters (history, reviews, likes, listens, links, exclusions) had been described as path parameters.
+- **Errors:** malformed bodies, query strings and paths answer the JSON `ErrorBody` with axum's status (400, 415, 422), through `crate::extract::{Json, Query, Path}`. A merged-away id's 308 says `{"error": "merged", "into": "<survivor uuid>"}`.
 - **Coverage list:** this document's tables are the checklist, and A6 is done when every row is a route with tests or is marked "internal" with a reason.
 
 ## Open questions for the owner
@@ -176,3 +179,4 @@ _Updated in [session-006](../memory/sessions/session-006-2026-12-09.md) — 2026
 _Updated in [session-006](../memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (coverage audit)._
 _Updated in [session-007](../memory/sessions/session-007-2026-12-09.md) — 2026-12-09 (playlist routes)._
 _Updated in [session-007](../memory/sessions/session-007-2026-12-09.md) — 2026-12-09 (folder delete: keep or delete contents)._
+_Updated in [session-007](../memory/sessions/session-007-2026-12-09.md) — 2026-12-09 (cross-cutting checks built; admin browser-only; playlist folder import is admin)._

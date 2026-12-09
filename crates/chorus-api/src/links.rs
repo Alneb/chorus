@@ -15,8 +15,9 @@
 
 use std::sync::Arc;
 
-use axum::Json;
-use axum::extract::{Path, Query, State};
+use crate::extract::Json;
+use axum::extract::State;
+use crate::extract::{Path, Query};
 use chorus_domain::entity::Recording;
 use chorus_domain::id::Id;
 use chorus_domain::listen::MessyKey;
@@ -51,6 +52,7 @@ fn text_dto(t: &chorus_domain::listen::ListenText) -> TextDto {
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct PageQuery {
     /// At most this many (default 100, at most 1,000).
     pub limit: Option<u32>,
@@ -94,6 +96,7 @@ pub async fn unlinked(
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct SuspiciousQuery {
     /// List links scoring below this (0..1, default 0.9).
     pub below: Option<f64>,
@@ -172,6 +175,7 @@ pub async fn link(
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct UnlinkQuery {
     /// Keep it unlinked: the resolver won't link it again (default `true`).
     pub keep: Option<bool>,

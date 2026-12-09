@@ -79,6 +79,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/playlists/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import the playlist files (JSPF, XSPF, M3U8) under a folder of the library as one user's
+         *     playlists (the admin's own unless `owner` names another), where they are. Safe to run again:
+         *     unchanged files are skipped, changed ones refresh their playlist, deleted imports stay
+         *     deleted. Writes nothing to the library.
+         */
+        post: operations["admin_import_playlist_dir"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/scans": {
         parameters: {
             query?: never;
@@ -1084,27 +1106,6 @@ export interface paths {
         put?: never;
         /** Let a deleted import come back on the next import. */
         post: operations["restore_import"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/playlists/imports": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Import the playlist files (JSPF, XSPF, M3U8) under a folder of the library as the caller's
-         *     own playlists, where they are. Safe to run again: unchanged files are skipped, changed ones
-         *     refresh their playlist, deleted imports stay deleted. Writes nothing to the library.
-         */
-        post: operations["playlist_import_dir"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2195,6 +2196,11 @@ export interface components {
         /** @description Every error body: what went wrong and, where it can, how to fix it. */
         ErrorBody: {
             error: string;
+            /**
+             * @description On a `308` for a merged-away id: the survivor's public id, so a client can update what it
+             *     stored without parsing `Location`.
+             */
+            into?: string | null;
         };
         /** @description One journal event: a merge, or the split that undid one. */
         EventDto: {
@@ -2890,13 +2896,15 @@ export interface components {
             members: components["schemas"]["MemberDto"][];
             playlist: components["schemas"]["PlaylistDto"];
         };
-        /** @description Import the playlist files under a folder of the library as one's own playlists. */
+        /** @description Import the playlist files under a folder of the library as one user's playlists (admin). */
         PlaylistDirImport: {
             /**
              * @description A folder relative to the library root (`Sync/ListenBrainz_recommendations`); `""` is the
              *     whole library.
              */
             dir: string;
+            /** @description The user name whose playlists these become; the caller (an admin) when absent. */
+            owner?: string | null;
         };
         /** @description What a playlist folder import did. */
         PlaylistDirReport: {
@@ -4106,6 +4114,63 @@ export interface operations {
             };
         };
     };
+    admin_import_playlist_dir: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaylistDirImport"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaylistDirReport"];
+                };
+            };
+            /** @description not a relative path */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no such folder in the library, or no such owner */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     scan_status: {
         parameters: {
             query?: never;
@@ -5111,15 +5176,15 @@ export interface operations {
     };
     exclusions: {
         parameters: {
-            query?: never;
-            header?: never;
-            path: {
+            query?: {
                 /**
                  * @description Which exclusion list (default `shuffle_radio`, today's only one; listing without it
                  *     lists every scope).
                  */
-                scope: components["schemas"]["ExclusionScope"] | null;
+                scope?: components["schemas"]["ExclusionScope"];
             };
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -5152,17 +5217,18 @@ export interface operations {
     };
     exclude: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Which exclusion list (default `shuffle_radio`, today's only one; listing without it
+                 *     lists every scope).
+                 */
+                scope?: components["schemas"]["ExclusionScope"];
+            };
             header?: never;
             path: {
                 kind: components["schemas"]["TargetKind"];
                 /** @description the uuid of a recording, release group, release or artist */
                 id: string;
-                /**
-                 * @description Which exclusion list (default `shuffle_radio`, today's only one; listing without it
-                 *     lists every scope).
-                 */
-                scope: components["schemas"]["ExclusionScope"] | null;
             };
             cookie?: never;
         };
@@ -5213,17 +5279,18 @@ export interface operations {
     };
     include: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Which exclusion list (default `shuffle_radio`, today's only one; listing without it
+                 *     lists every scope).
+                 */
+                scope?: components["schemas"]["ExclusionScope"];
+            };
             header?: never;
             path: {
                 kind: components["schemas"]["TargetKind"];
                 /** @description the uuid of a recording, release group, release or artist */
                 id: string;
-                /**
-                 * @description Which exclusion list (default `shuffle_radio`, today's only one; listing without it
-                 *     lists every scope).
-                 */
-                scope: components["schemas"]["ExclusionScope"] | null;
             };
             cookie?: never;
         };
@@ -5274,19 +5341,19 @@ export interface operations {
     };
     list_history: {
         parameters: {
-            query?: never;
-            header?: never;
-            path: {
+            query?: {
                 /** @description Only events by this kind of actor. */
-                actor: components["schemas"]["ActorKind"] | null;
-                kind: components["schemas"]["EventKind"] | null;
+                actor?: components["schemas"]["ActorKind"];
+                kind?: components["schemas"]["EventKind"];
                 /** @description Only merges of this entity kind (and the splits that undid them). */
-                entity: components["schemas"]["LibraryEntity"] | null;
+                entity?: components["schemas"]["LibraryEntity"];
                 /** @description Only events older than this one (the previous page's `next`). */
-                before: components["schemas"]["EventUid"] | null;
+                before?: components["schemas"]["EventUid"];
                 /** @description At most this many (default 50, at most 500). */
-                limit: number | null;
+                limit?: number;
             };
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -6020,20 +6087,22 @@ export interface operations {
     };
     entity_history: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only events by this kind of actor. */
+                actor?: components["schemas"]["ActorKind"];
+                kind?: components["schemas"]["EventKind"];
+                /** @description Only merges of this entity kind (and the splits that undid them). */
+                entity?: components["schemas"]["LibraryEntity"];
+                /** @description Only events older than this one (the previous page's `next`). */
+                before?: components["schemas"]["EventUid"];
+                /** @description At most this many (default 50, at most 500). */
+                limit?: number;
+            };
             header?: never;
             path: {
-                kind: components["schemas"]["EventKind"] | null;
+                kind: components["schemas"]["LibraryEntity"];
                 /** @description The entity's uuid */
                 id: string;
-                /** @description Only events by this kind of actor. */
-                actor: components["schemas"]["ActorKind"] | null;
-                /** @description Only merges of this entity kind (and the splits that undid them). */
-                entity: components["schemas"]["LibraryEntity"] | null;
-                /** @description Only events older than this one (the previous page's `next`). */
-                before: components["schemas"]["EventUid"] | null;
-                /** @description At most this many (default 50, at most 500). */
-                limit: number | null;
             };
             cookie?: never;
         };
@@ -6067,12 +6136,12 @@ export interface operations {
     };
     list: {
         parameters: {
-            query?: never;
-            header?: never;
-            path: {
+            query?: {
                 /** @description At most this many (default 500, at most 10,000). */
-                limit: number | null;
+                limit?: number;
             };
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -6193,14 +6262,14 @@ export interface operations {
     };
     listens: {
         parameters: {
-            query?: never;
-            header?: never;
-            path: {
+            query?: {
                 /** @description Only listens strictly before this time (Unix ms); the next page starts at the last `at`. */
-                before: number | null;
+                before?: number;
                 /** @description At most this many (default 50, at most 1000). */
-                limit: number | null;
+                limit?: number;
             };
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -6275,13 +6344,14 @@ export interface operations {
     };
     unlink: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Keep it unlinked: the resolver won't link it again (default `true`). */
+                keep?: boolean;
+            };
             header?: never;
             path: {
                 /** @description The text key (32 hex digits) */
                 key: string;
-                /** @description Keep it unlinked: the resolver won't link it again (default `true`). */
-                keep: boolean | null;
             };
             cookie?: never;
         };
@@ -6350,14 +6420,14 @@ export interface operations {
     };
     suspicious: {
         parameters: {
-            query?: never;
-            header?: never;
-            path: {
+            query?: {
                 /** @description List links scoring below this (0..1, default 0.9). */
-                below: number | null;
+                below?: number;
                 /** @description At most this many (default 100, at most 1,000). */
-                limit: number | null;
+                limit?: number;
             };
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -6390,13 +6460,13 @@ export interface operations {
     };
     unlinked: {
         parameters: {
-            query?: never;
-            header?: never;
-            path: {
+            query?: {
                 /** @description At most this many (default 100, at most 1,000). */
-                limit: number | null;
-                offset: number | null;
+                limit?: number;
+                offset?: number;
             };
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -6867,63 +6937,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Restored"];
-                };
-            };
-        };
-    };
-    playlist_import_dir: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PlaylistDirImport"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PlaylistDirReport"];
-                };
-            };
-            /** @description not a relative path */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description no such folder in the library */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -7520,16 +7533,16 @@ export interface operations {
     };
     list_reviews: {
         parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                kind: components["schemas"]["ReviewKind"] | null;
+            query?: {
+                kind?: components["schemas"]["ReviewKind"];
                 /** @description Only items in this state (default: all, open first). */
-                state: components["schemas"]["ReviewState"] | null;
+                state?: components["schemas"]["ReviewState"];
                 /** @description At most this many (default 50, at most 500). */
-                limit: number | null;
-                offset: number | null;
+                limit?: number;
+                offset?: number;
             };
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;

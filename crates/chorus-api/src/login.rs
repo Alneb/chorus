@@ -11,8 +11,9 @@
 
 use std::sync::Arc;
 
-use axum::Json;
-use axum::extract::{Query, State};
+use crate::extract::Json;
+use axum::extract::State;
+use crate::extract::Query;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Redirect, Response};
 use chorus_auth::oidc::{Login, resolve_user};
@@ -33,9 +34,9 @@ use crate::{ApiError, ApiState, ErrorBody, cookie, now_ms};
 /// credential. Device API keys, Subsonic app passwords and signed URLs work in every mode.
 #[utoipa::path(get, path = "/api/auth/methods", tag = "auth", security(()),
     responses((status = 200, body = AuthMethods)))]
-pub async fn methods(State(state): State<Arc<ApiState>>) -> axum::Json<AuthMethods> {
+pub async fn methods(State(state): State<Arc<ApiState>>) -> Json<AuthMethods> {
     let mode = state.deployment.mode();
-    axum::Json(AuthMethods {
+    Json(AuthMethods {
         mode,
         methods: mode.login_methods().to_vec(),
         redirect_to_idp: mode.redirects_to_idp(),
@@ -50,7 +51,7 @@ fn not_offered(state: &ApiState, method: LoginMethod) -> Response {
         "{method} login is not available in auth mode `{}`; see GET /api/auth/methods",
         state.deployment.mode()
     );
-    (StatusCode::NOT_FOUND, axum::Json(ErrorBody { error: why })).into_response()
+    (StatusCode::NOT_FOUND, axum::Json(ErrorBody::new(why))).into_response()
 }
 
 /// The cookie binding an OIDC login to the browser that started it (`__Host-` when secure).
@@ -116,7 +117,7 @@ const FAILED: &str = "the login failed; start again at /auth/oidc/login (details
 
 /// A refused OIDC login: a generic body (details only in the server log, never reflected).
 fn oidc_refused(state: &ApiState, status: StatusCode, msg: &str) -> Response {
-    let body = axum::Json(ErrorBody { error: msg.to_owned() });
+    let body = axum::Json(ErrorBody::new(msg.to_owned()));
     match set_cookie(state, oidc_cookie_name(state), "", 0) {
         Some(clear) => (status, [(header::SET_COOKIE, clear)], body).into_response(),
         None => (status, body).into_response(),

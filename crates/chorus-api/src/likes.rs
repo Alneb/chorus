@@ -9,8 +9,9 @@
 
 use std::sync::Arc;
 
-use axum::Json;
-use axum::extract::{Path, Query, State};
+use crate::extract::Json;
+use axum::extract::State;
+use crate::extract::{Path, Query};
 use chorus_domain::entity::Recording;
 use chorus_domain::id::{Id, ListenId, RecordingUid};
 use chorus_domain::like::{Feeling, LikeTarget};
@@ -31,6 +32,7 @@ fn internal(e: &ScrobbleError) -> ApiError {
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct LikesQuery {
     /// At most this many (default 500, at most 10,000).
     pub limit: Option<u32>,

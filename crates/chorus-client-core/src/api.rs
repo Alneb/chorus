@@ -12,18 +12,17 @@
 use std::time::Duration;
 
 use chorus_domain::curation::{ActorKind, EventKind, LibraryEntity, ReviewKind, ReviewState, Verdict};
-use chorus_domain::id::{ArtistUid, DeviceId, EventUid, RecordingUid, ReleaseGroupUid, ReleaseUid, ReviewUid, TrackUid};
+use chorus_domain::id::{ArtistUid, EventUid, RecordingUid, ReleaseGroupUid, ReleaseUid, ReviewUid, TrackUid};
 use chorus_domain::listen::ImportSource;
 use chorus_domain::outbox::Sink;
 use chorus_domain::queue::{QueueOp, QueueVersion};
 use chorus_domain::rating::{ExclusionScope, Stars};
 use chorus_domain::secret::Secret;
-use chorus_wire::accounts::{DeviceDto, LoggedOut, NewUser, SetAdmin, SetPassword, UserDto};
 use chorus_wire::curation::{
-    BatchDecided, BatchDecision, CuratorDto, Decide, DecideBatch, Decided, EventDto, EventPage, JobsStatus, LibraryRef,
-    LibraryStats, MergeRequest, ReviewDto, ReviewPage, ScanStatus, SetCurator,
+    BatchDecided, BatchDecision, Decide, DecideBatch, Decided, EventDto, EventPage, LibraryRef,
+    LibraryStats, MergeRequest, ReviewDto, ReviewPage, ScanStatus,
 };
-use chorus_wire::imports::{ImportId, ImportStatus, PlaylistDirImport, PlaylistDirReport, PlaylistSyncReport};
+use chorus_wire::imports::{ImportId, ImportStatus};
 use chorus_wire::library::{AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, TrackDto};
 use chorus_wire::likes::LikeDto;
 use chorus_wire::per_user::{ExclusionDto, ExclusionOut, RatingDto, RatingIn, RatingOut, StarDto, StarOut};
@@ -380,18 +379,8 @@ impl Api {
         self.get("api/admin/scans").await
     }
 
-    // Administration (scope `admin`).
-
-    /// The background jobs' state.
-    pub async fn jobs(&self) -> Result<JobsStatus, Failure> {
-        self.get("api/admin/jobs").await
-    }
-
-    /// Grant or revoke a user's `curate` scope.
-    pub async fn set_curator(&self, user: &str, curator: bool) -> Result<CuratorDto, Failure> {
-        let path = format!("api/admin/users/{}/curate", percent_encode(user));
-        self.send(Method::PUT, &path, Some(&SetCurator { curator })).await
-    }
+    // Administration (scope `admin`) is browser-only (owner, session 007): the server refuses
+    // `admin` to every device key, so this client has no admin methods.
 
     // ── sinks (scope `scrobble`): the user's ListenBrainz and Last.fm accounts ──
     // Devices, one's password and "log out everywhere" are session-only routes: a device key
@@ -458,68 +447,11 @@ impl Api {
     pub async fn import(&self, id: ImportId) -> Result<ImportStatus, Failure> {
         self.get(&format!("api/imports/{id}")).await
     }
-
-    /// Import the playlist files under a library folder (relative to the root) as one's own.
-    pub async fn import_playlist_dir(&self, dir: &str) -> Result<PlaylistDirReport, Failure> {
-        let body = PlaylistDirImport { dir: dir.to_owned() };
-        self.send(Method::POST, "api/playlists/imports", Some(&body)).await
-    }
-
-    // ── admin (scope `admin`) ──
-
-    pub async fn admin_users(&self) -> Result<Vec<UserDto>, Failure> {
-        self.get("api/admin/users").await
-    }
-
-    pub async fn admin_create_user(&self, user: &NewUser) -> Result<UserDto, Failure> {
-        self.send(Method::POST, "api/admin/users", Some(user)).await
-    }
-
-    pub async fn admin_set_password(&self, user: &str, password: &str) -> Result<(), Failure> {
-        let body = SetPassword { password: password.to_owned() };
-        self.no_content(Method::PUT, &["api", "admin", "users", user, "password"], Some(&body)).await
-    }
-
-    pub async fn admin_logout_user(&self, user: &str) -> Result<LoggedOut, Failure> {
-        self.json_at::<(), _>(Method::POST, &["api", "admin", "users", user, "logout"], None).await
-    }
-
-    pub async fn admin_set_admin(&self, user: &str, admin: bool) -> Result<(), Failure> {
-        self.no_content(Method::PUT, &["api", "admin", "users", user, "admin"], Some(&SetAdmin { admin })).await
-    }
-
-    pub async fn admin_devices(&self) -> Result<Vec<DeviceDto>, Failure> {
-        self.get("api/admin/devices").await
-    }
-
-    pub async fn admin_revoke_device(&self, id: DeviceId) -> Result<(), Failure> {
-        self.no_content::<()>(Method::DELETE, &["api", "admin", "devices", &id.raw().to_string()], None).await
-    }
-
-    /// Every user's sink accounts and outbox counts.
-    pub async fn admin_sinks(&self) -> Result<Vec<SinkDto>, Failure> {
-        self.get("api/admin/sinks").await
-    }
-
-    pub async fn admin_sync_playlist_files(&self) -> Result<PlaylistSyncReport, Failure> {
-        self.send::<(), _>(Method::POST, "api/admin/playlist-files/sync", None).await
-    }
 }
 
 /// `&name=value` for each value present (values here are enum names and uuids: URL-safe).
 fn query(pairs: &[(&str, Option<&str>)]) -> String {
     pairs.iter().filter_map(|(k, v)| v.map(|v| format!("&{k}={v}"))).collect()
-}
-
-/// A path segment, percent-encoded (a user name may hold spaces, slashes or any UTF-8).
-fn percent_encode(segment: &str) -> String {
-    segment
-        .bytes()
-        .map(|b| match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => char::from(b).to_string(),
-            _ => format!("%{b:02X}"),
-        })
-        .collect()
 }
 
 /// What a star can be on (songs are liked, not starred).
@@ -616,9 +548,8 @@ mod tests {
     }
 
     #[test]
-    fn filters_become_query_pairs_and_names_are_escaped() {
+    fn filters_become_query_pairs() {
         assert_eq!(query(&[("kind", Some("merge_recordings")), ("state", None)]), "&kind=merge_recordings");
-        assert_eq!(percent_encode("Zoë B"), "Zo%C3%AB%20B");
     }
 
     #[test]

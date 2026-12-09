@@ -114,7 +114,8 @@ impl Server {
 
     /// A client whose device holds the `admin` scope (no route mints one today; a device given
     /// it later is what the admin calls are for).
-    pub async fn admin_api(&self) -> chorus_client_core::api::Api {
+    /// A device key whose row lists `admin` (the server must refuse it anyway: admin is browser-only).
+    pub async fn admin_listed_key(&self) -> String {
         let (key, hash) = chorus_auth::new_api_key().unwrap();
         let mut scopes = DeviceKind::ChorusApp.default_scopes().to_vec();
         scopes.push(chorus_domain::scope::Scope::Admin);
@@ -122,7 +123,7 @@ impl Server {
         let id = tx.create_device(self.user, "admin console", DeviceKind::ChorusApp, &scopes, false).await.unwrap();
         tx.add_api_key(id, &hash).await.unwrap();
         tx.commit().await.unwrap();
-        chorus_client_core::api::Api::new(&self.url, key.expose().clone()).unwrap()
+        key.expose().clone()
     }
 
     /// A temp mirror for this server.

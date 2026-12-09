@@ -5,21 +5,23 @@
 //!   pipeline as `chorusd import` ([`crate::ports::ListenImports`]). Progress and the per-file
 //!   reports are kept **in memory** (an import is idempotent, so one lost to a restart is simply
 //!   uploaded again); one import per user at a time.
-//! * **Playlist files in the library** (`POST /api/playlists/imports`, scope `playlists`): a
-//!   folder of the library imported as the caller's own playlists (`chorusd playlist import`).
+//! * **Playlist files in the library** (`POST /api/admin/playlists/imports`, admin): a folder of
+//!   the library imported as one user's playlists (`chorusd playlist import`). Admin-only (owner,
+//!   session 007): it reads server folders.
 //! * **The playlist-file mirror** (`POST /api/admin/playlist-files/sync`, admin): one sync now
 //!   (`chorusd playlist sync`; the server also runs it on a timer).
 
 use std::path::{Component, Path as FsPath, PathBuf};
 use std::sync::Arc;
 
-use axum::Json;
+use crate::extract::Json;
 use axum::body::Body;
-use axum::extract::{Path, Query, State};
+use axum::extract::State;
+use crate::extract::{Path, Query};
 use axum::http::{HeaderMap, StatusCode, header};
 use chorus_domain::id::UserId;
 use chorus_domain::listen::ImportSource;
-use chorus_domain::scope::{AdminScope, PlaylistsScope, ScrobbleScope};
+use chorus_domain::scope::{AdminScope, ScrobbleScope};
 use chorus_domain::time::UnixMs;
 use chorus_services::playlist_files::import::import_dir;
 use chorus_services::playlist_files::sync::{SyncError, sync_all};
@@ -235,24 +237,29 @@ fn sync_err(e: SyncError) -> ApiError {
     }
 }
 
-/// Import the playlist files (JSPF, XSPF, M3U8) under a folder of the library as the caller's
-/// own playlists, where they are. Safe to run again: unchanged files are skipped, changed ones
-/// refresh their playlist, deleted imports stay deleted. Writes nothing to the library.
-#[utoipa::path(post, operation_id = "playlist_import_dir", path = "/api/playlists/imports", tag = "playlists", request_body = PlaylistDirImport,
-    security(("device_key" = ["playlists"]), ("session" = [])),
+/// Import the playlist files (JSPF, XSPF, M3U8) under a folder of the library as one user's
+/// playlists (the admin's own unless `owner` names another), where they are. Safe to run again:
+/// unchanged files are skipped, changed ones refresh their playlist, deleted imports stay
+/// deleted. Writes nothing to the library.
+#[utoipa::path(post, operation_id = "admin_import_playlist_dir", path = "/api/admin/playlists/imports", tag = "admin", request_body = PlaylistDirImport,
+    security(("device_key" = ["admin"]), ("session" = [])),
     responses((status = 200, body = PlaylistDirReport), (status = 400, body = ErrorBody, description = "not a relative path"),
         (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
-        (status = 404, body = ErrorBody, description = "no such folder in the library")))]
+        (status = 404, body = ErrorBody, description = "no such folder in the library, or no such owner")))]
 pub async fn playlist_dir(
     State(state): State<Arc<ApiState>>,
-    auth: Authed<PlaylistsScope>,
+    auth: Authed<AdminScope>,
     Json(body): Json<PlaylistDirImport>,
 ) -> Result<Json<PlaylistDirReport>, ApiError> {
+    let owner = match &body.owner {
+        Some(name) => crate::accounts::named(&state, name).await?.id,
+        None => auth.principal.user().id,
+    };
     let root = state.root.as_path();
     let dir = library_dir(root, &body.dir)?;
     // The importer strips the root from file paths: give it the root as the folder was found.
     let canon_root = root.canonicalize().map_err(|_| ApiError::NotFound("library"))?;
-    let r = import_dir(&state.store, &canon_root, auth.principal.user().id, &dir).await.map_err(sync_err)?;
+    let r = import_dir(&state.store, &canon_root, owner, &dir).await.map_err(sync_err)?;
     Ok(Json(PlaylistDirReport {
         files: r.files,
         siblings_skipped: r.siblings_skipped,

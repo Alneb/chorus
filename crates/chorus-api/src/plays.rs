@@ -13,8 +13,9 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use axum::Json;
-use axum::extract::{Query, State};
+use crate::extract::Json;
+use axum::extract::State;
+use crate::extract::Query;
 use chorus_domain::id::{DeviceId, TrackUid};
 use chorus_domain::listen::{EventSeq, PlayEvent, PlayId, check_listen_time};
 use chorus_domain::scope::ScrobbleScope;
@@ -104,6 +105,7 @@ pub async fn post_events(
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct ListensQuery {
     /// Only listens strictly before this time (Unix ms); the next page starts at the last `at`.
     pub before: Option<i64>,

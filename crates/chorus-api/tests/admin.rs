@@ -88,6 +88,7 @@ fn admin_routes() -> Vec<(&'static str, &'static str, Option<Value>)> {
         ("DELETE", "/api/admin/devices/1", None),
         ("GET", "/api/admin/sinks", None),
         ("POST", "/api/admin/playlist-files/sync", None),
+        ("POST", "/api/admin/playlists/imports", Some(json!({"dir": ""}))),
     ]
 }
 
@@ -178,4 +179,31 @@ async fn admins_sync_the_playlist_files() {
     assert!(w.root.join("Playlists/guest/Mix.m3u8").exists());
     let (_, again) = w.web("POST", "/api/admin/playlist-files/sync", &w.admin, None).await;
     assert_eq!((again["written"].as_u64(), again["unchanged"].as_u64()), (Some(0), Some(2)));
+}
+
+#[tokio::test]
+async fn an_admin_imports_a_library_folder_of_playlists_for_a_user() {
+    let w = World::new().await;
+    std::fs::create_dir_all(w.root.join("Sync/Lists")).unwrap();
+    std::fs::write(w.root.join("Sync/Lists/Night.m3u8"), "#EXTM3U\n#EXTINF:200,Burial - Archangel\nnowhere.opus\n").unwrap();
+    let body = |dir: &str, owner: Option<&str>| Some(json!({"dir": dir, "owner": owner}));
+    let (status, report) = w.web("POST", "/api/admin/playlists/imports", &w.admin, body("Sync/Lists", Some("guest"))).await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!((report["files"].as_u64(), report["created"].as_u64(), report["unresolved"].as_u64()), (Some(1), Some(1), Some(1)));
+    let (_, theirs) = w.web("GET", "/api/playlists", &w.guest, None).await;
+    assert!(theirs.to_string().contains("Night"), "imported for guest: {theirs}");
+    let (_, mine) = w.web("GET", "/api/playlists", &w.admin, None).await;
+    assert!(!mine.to_string().contains("Night"), "not for the admin: {mine}");
+    // Again: unchanged.
+    let (_, again) = w.web("POST", "/api/admin/playlists/imports", &w.admin, body("Sync/Lists/", Some("guest"))).await;
+    assert_eq!(again["unchanged"].as_u64(), Some(1));
+    // Out of the library, not there, or no such owner.
+    for (dir, owner, want) in [
+        ("../", None, StatusCode::BAD_REQUEST),
+        ("/etc", None, StatusCode::BAD_REQUEST),
+        ("Missing", None, StatusCode::NOT_FOUND),
+        ("Sync", Some("nobody"), StatusCode::NOT_FOUND),
+    ] {
+        assert_eq!(w.web("POST", "/api/admin/playlists/imports", &w.admin, body(dir, owner)).await.0, want, "{dir} {owner:?}");
+    }
 }

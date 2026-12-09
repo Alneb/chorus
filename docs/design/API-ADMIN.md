@@ -31,7 +31,7 @@ The routes that make every `chorusd` account, device, sink and import command re
 | POST | `/api/imports?format=…` | `scrobble` | `import <format> <files>` |
 | GET | `/api/imports` | `scrobble` | — (one's imports since the start) |
 | GET | `/api/imports/{id}` | `scrobble` | — (progress and per-file reports) |
-| POST | `/api/playlists/imports` | `playlists` | `playlist import <user> <dir>` (for oneself) |
+| POST | `/api/admin/playlists/imports` | `admin` | `playlist import <user> <dir>` (`owner` names the user; oneself when absent) |
 | POST | `/api/admin/playlist-files/sync` | `admin` | `playlist sync` |
 
 "session" means the `Person` extractor: a browser session or the trusted proxy's user. Every operation has an explicit, module-prefixed `operation_id` (main's `operation_ids_are_unique` test).
@@ -73,7 +73,7 @@ The ListenBrainz/Last.fm clients and the listen-import pipeline live in chorus-s
 - Imported listens are never forwarded to the sinks (as on the CLI).
 
 ### Playlist imports and the mirror sync
-- `POST /api/playlists/imports {dir}` imports the playlist files under a folder of the library as the caller's own playlists (`chorusd playlist import` for oneself). The folder is relative to the library root; `..`, absolute paths and symlinks leading out of the library are refused (400/404). It writes nothing to the library. Note: API-SURFACE.md said this would become an admin route with the scan routes; the brief for this step asked for a `playlists`-scoped route for oneself, which is what is built (see the questions).
+- `POST /api/admin/playlists/imports {dir, owner?}` imports the playlist files under a folder of the library as `owner`'s playlists (the admin's own when absent; `chorusd playlist import <user> <dir>`). The folder is relative to the library root; `..`, absolute paths and symlinks leading out of the library are refused (400/404); an unknown owner is a 404. It writes nothing to the library. **Admin-only** (owner, session 007): it reads server folders. It was first built as a `playlists` route for oneself.
 - `POST /api/admin/playlist-files/sync` runs one mirror sync now. The services crate gained a process-wide lock around `sync_all`, so a sync asked for while the timer's sync runs waits for it instead of racing it. A file that can't be written (a read-only library) is 409 with the path.
 
 ### Clients
@@ -93,16 +93,17 @@ The ListenBrainz/Last.fm clients and the listen-import pipeline live in chorus-s
 - multer (MIT) for streaming multipart, already the engine of axum's `Multipart`; credited in `docs/CREDITS.md`.
 
 ## Questions for the owner
-1. **Granting `curate`.** Scopes are per device, not per user: every first-party device already gets `curate` (`presets::FIRST_PARTY`), so there is no per-user grant to expose. Options: (a, default) leave as is; (b) add a per-user `can_curate` flag the admin toggles, which first-party devices then respect; (c) let `POST /api/devices` take a scope list so a person can mint a device without `curate`.
-2. **Users and devices by name/integer id.** Keep names and integer ids (default; they are what the CLI shows), or give users and devices public uuids before release?
-3. **Playlist folder import scope.** Keep `POST /api/playlists/imports` for any user with `playlists` (default: it only reads the shared library and imports for oneself), or make it admin-only as API-SURFACE.md once suggested?
+1. ~~**Granting `curate`.**~~ **Answered by the curation step (session 007): a per-user `curator` flag an admin sets (`PUT /api/admin/users/{name}/curate`); `curate` needs the scope and the flag (or admin).** Original question: Scopes are per device, not per user: every first-party device already gets `curate` (`presets::FIRST_PARTY`), so there is no per-user grant to expose. Options: (a, default) leave as is; (b) add a per-user `can_curate` flag the admin toggles, which first-party devices then respect; (c) let `POST /api/devices` take a scope list so a person can mint a device without `curate`.
+2. ~~**Users and devices by name/integer id.**~~ **Answered (session 007): uuids for both, to build.** Original question: Keep names and integer ids (default; they are what the CLI shows), or give users and devices public uuids before release?
+3. ~~**Playlist folder import scope.**~~ **Answered (session 007): admin only**, moved to `/api/admin/playlists/imports` with an optional `owner`.
 4. **Import status durability.** In memory (default) or an `import_job` table so progress survives a restart?
-5. **Admin disabling a user.** The store has no "disabled" flag; today an admin can log a user out and revoke their devices. Add a disable flag?
+5. ~~**Admin disabling a user.**~~ **Answered (session 007): a `disabled` flag now (login refused, sessions and devices revoked, data kept); deleting later.** Original question: The store has no "disabled" flag; today an admin can log a user out and revoke their devices. Add a disable flag?
 
-6. **Admin from the TUI/desktop.** Should an admin be able to mint a device with the `admin` scope (e.g. `POST /api/devices` with `admin: true`, session-only)? Default: no, admin work happens in a browser session; client-core's admin methods wait for that decision.
+6. ~~**Admin from the TUI/desktop.**~~ **Answered (session 007): browser only.** No device key carries `admin` (enforced in `Principal::allows`), and chorus-client-core's admin methods were removed. Original question: Should an admin be able to mint a device with the `admin` scope (e.g. `POST /api/devices` with `admin: true`, session-only)? Default: no, admin work happens in a browser session; client-core's admin methods wait for that decision.
 
 ## Not built
-- Disabling a user (needs a store flag; question 5). Deleting a user (needs a decision on what happens to their listens, playlists and sink accounts).
+- Disabling a user (decided, question 5; to build). Deleting a user (needs a decision on what happens to their listens, playlists and sink accounts).
 - A per-user curate grant (question 1).
 
 _Written in [session-007](../memory/sessions/session-007-2026-12-09.md) — 2026-12-09._
+_Updated in [session-007](../memory/sessions/session-007-2026-12-09.md) — 2026-12-09 (playlist folder import is admin-only; admin is browser-only, so chorus-client-core has no admin methods)._

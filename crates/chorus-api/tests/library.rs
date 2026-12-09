@@ -31,17 +31,10 @@ async fn get(app: &axum::Router, uri: &str, auth: Option<&str>, range: Option<&s
     (st, resp.into_body().collect().await.unwrap().to_bytes().to_vec())
 }
 
-#[tokio::test]
-async fn browse_then_play_and_cover_through_signed_urls() {
-    let dir = tempfile::tempdir().unwrap();
-    let lib = dir.path().join("lib");
-    std::fs::create_dir_all(lib.join("Sync/Caribou/Swim")).unwrap();
-    std::fs::write(lib.join("Sync/Caribou/Swim/01.opus"), vec![3_u8; 2048]).unwrap();
-    std::fs::write(lib.join("Sync/Caribou/Swim/cover.jpg"), b"\xff\xd8 jpeg").unwrap();
-    let store = Store::open(&dir.path().join("db"), &StoreOptions::default()).await.unwrap();
-    let scan = store.begin_scan().await.unwrap();
+/// The one file of the library: Caribou, Swim, 01 Odessa.
+fn odessa() -> NewLocalFile {
     let a = vec![TagArtist { name: "Caribou".into(), join: String::new(), mbid: None }];
-    let f = NewLocalFile {
+    NewLocalFile {
         path: LibPath::existing("Sync/Caribou/Swim/01.opus").unwrap(),
         codec: Codec::Opus,
         size: 2048,
@@ -64,7 +57,19 @@ async fn browse_then_play_and_cover_through_signed_urls() {
             release_mbid: None,
             isrcs: Vec::new(),
         },
-    };
+    }
+}
+
+#[tokio::test]
+async fn browse_then_play_and_cover_through_signed_urls() {
+    let dir = tempfile::tempdir().unwrap();
+    let lib = dir.path().join("lib");
+    std::fs::create_dir_all(lib.join("Sync/Caribou/Swim")).unwrap();
+    std::fs::write(lib.join("Sync/Caribou/Swim/01.opus"), vec![3_u8; 2048]).unwrap();
+    std::fs::write(lib.join("Sync/Caribou/Swim/cover.jpg"), b"\xff\xd8 jpeg").unwrap();
+    let store = Store::open(&dir.path().join("db"), &StoreOptions::default()).await.unwrap();
+    let scan = store.begin_scan().await.unwrap();
+    let f = odessa();
     let mut tx = store.write().await.unwrap();
     tx.upsert_local_file(&f, scan).await.unwrap();
     let owner = tx.create_user("owner", false).await.unwrap();
@@ -135,7 +140,6 @@ async fn browse_then_play_and_cover_through_signed_urls() {
 
     signed_url_marks_its_device_seen(&app, &store, dir.path(), owner, &album_id).await;
 
-
     keyset_pages_walk_by_id(&app, &key).await;
 
     a_merged_album_answers_308_to_the_survivor(&app, &store, &key, &f, &album_id).await;
@@ -191,6 +195,8 @@ async fn a_merged_album_answers_308_to_the_survivor(
     assert_eq!(resp.status(), StatusCode::PERMANENT_REDIRECT);
     let location = resp.headers()[header::LOCATION].to_str().unwrap().to_owned();
     assert_eq!(location, format!("/api/library/albums/{survivor}?x=1"));
+    let moved: Value = serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(moved, serde_json::json!({"error": "merged", "into": survivor}), "the survivor's id is in the body too");
     assert_eq!(get(app, &location, Some(key), None).await.0, StatusCode::OK);
     let unknown = chorus_domain::id::Uid::<chorus_domain::entity::Release>::new_v7();
     assert_eq!(get(app, &format!("/api/library/albums/{unknown}"), Some(key), None).await.0, StatusCode::NOT_FOUND);
@@ -214,7 +220,10 @@ async fn keyset_pages_walk_by_id(app: &axum::Router, key: &str) {
     }
     assert_eq!(get(app, "/api/library/albums?after=0&order=name", Some(key), None).await.0, StatusCode::BAD_REQUEST);
     assert_eq!(get(app, "/api/library/tracks?order=name", Some(key), None).await.0, StatusCode::BAD_REQUEST);
-    assert_eq!(get(app, "/api/library/tracks?after=-1", Some(key), None).await.0, StatusCode::BAD_REQUEST);
+    let (st, body) = get(app, "/api/library/tracks?after=-1", Some(key), None).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    let refusal: Value = serde_json::from_slice(&body).expect("a malformed query is refused in JSON too");
+    assert!(refusal["error"].is_string(), "{refusal}");
     let (_, body) = get(app, "/api/library/tracks?offset=0", Some(key), None).await;
     let page: Value = serde_json::from_slice(&body).unwrap();
     assert_eq!((page["items"][0]["title"].as_str(), page.get("next")), (Some("Odessa"), None), "offset mode");

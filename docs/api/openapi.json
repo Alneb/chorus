@@ -219,6 +219,84 @@
         ]
       }
     },
+    "/api/admin/playlists/imports": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Import the playlist files (JSPF, XSPF, M3U8) under a folder of the library as one user's\nplaylists (the admin's own unless `owner` names another), where they are. Safe to run again:\nunchanged files are skipped, changed ones refresh their playlist, deleted imports stay\ndeleted. Writes nothing to the library.",
+        "operationId": "admin_import_playlist_dir",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaylistDirImport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaylistDirReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "not a relative path",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such folder in the library, or no such owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/admin/scans": {
       "get": {
         "tags": [
@@ -1569,18 +1647,11 @@
         "parameters": [
           {
             "name": "scope",
-            "in": "path",
+            "in": "query",
             "description": "Which exclusion list (default `shuffle_radio`, today's only one; listing without it\nlists every scope).",
-            "required": true,
+            "required": false,
             "schema": {
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/ExclusionScope"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "$ref": "#/components/schemas/ExclusionScope"
             }
           }
         ],
@@ -1655,18 +1726,11 @@
           },
           {
             "name": "scope",
-            "in": "path",
+            "in": "query",
             "description": "Which exclusion list (default `shuffle_radio`, today's only one; listing without it\nlists every scope).",
-            "required": true,
+            "required": false,
             "schema": {
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/ExclusionScope"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "$ref": "#/components/schemas/ExclusionScope"
             }
           }
         ],
@@ -1755,18 +1819,11 @@
           },
           {
             "name": "scope",
-            "in": "path",
+            "in": "query",
             "description": "Which exclusion list (default `shuffle_radio`, today's only one; listing without it\nlists every scope).",
-            "required": true,
+            "required": false,
             "schema": {
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/ExclusionScope"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "$ref": "#/components/schemas/ExclusionScope"
             }
           }
         ],
@@ -1840,77 +1897,46 @@
         "parameters": [
           {
             "name": "actor",
-            "in": "path",
+            "in": "query",
             "description": "Only events by this kind of actor.",
-            "required": true,
+            "required": false,
             "schema": {
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/ActorKind"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "$ref": "#/components/schemas/ActorKind"
             }
           },
           {
             "name": "kind",
-            "in": "path",
-            "required": true,
+            "in": "query",
+            "required": false,
             "schema": {
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/EventKind"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "$ref": "#/components/schemas/EventKind"
             }
           },
           {
             "name": "entity",
-            "in": "path",
+            "in": "query",
             "description": "Only merges of this entity kind (and the splits that undid them).",
-            "required": true,
+            "required": false,
             "schema": {
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/LibraryEntity"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "$ref": "#/components/schemas/LibraryEntity"
             }
           },
           {
             "name": "before",
-            "in": "path",
+            "in": "query",
             "description": "Only events older than this one (the previous page's `next`).",
-            "required": true,
+            "required": false,
             "schema": {
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/EventUid"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "$ref": "#/components/schemas/EventUid"
             }
           },
           {
             "name": "limit",
-            "in": "path",
+            "in": "query",
             "description": "At most this many (default 50, at most 500).",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "integer",
-                "null"
-              ],
+              "type": "integer",
               "format": "int32",
               "minimum": 0
             }
@@ -3148,77 +3174,46 @@
           },
           {
             "name": "actor",
-            "in": "path",
+            "in": "query",
             "description": "Only events by this kind of actor.",
-            "required": true,
+            "required": false,
             "schema": {
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/ActorKind"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "$ref": "#/components/schemas/ActorKind"
             }
           },
           {
             "name": "kind",
-            "in": "path",
-            "required": true,
+            "in": "query",
+            "required": false,
             "schema": {
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/EventKind"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "$ref": "#/components/schemas/EventKind"
             }
           },
           {
             "name": "entity",
-            "in": "path",
+            "in": "query",
             "description": "Only merges of this entity kind (and the splits that undid them).",
-            "required": true,
+            "required": false,
             "schema": {
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/LibraryEntity"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "$ref": "#/components/schemas/LibraryEntity"
             }
           },
           {
             "name": "before",
-            "in": "path",
+            "in": "query",
             "description": "Only events older than this one (the previous page's `next`).",
-            "required": true,
+            "required": false,
             "schema": {
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/EventUid"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "$ref": "#/components/schemas/EventUid"
             }
           },
           {
             "name": "limit",
-            "in": "path",
+            "in": "query",
             "description": "At most this many (default 50, at most 500).",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "integer",
-                "null"
-              ],
+              "type": "integer",
               "format": "int32",
               "minimum": 0
             }
@@ -3275,14 +3270,11 @@
         "parameters": [
           {
             "name": "limit",
-            "in": "path",
+            "in": "query",
             "description": "At most this many (default 500, at most 10,000).",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "integer",
-                "null"
-              ],
+              "type": "integer",
               "format": "int32",
               "minimum": 0
             }
@@ -3477,27 +3469,21 @@
         "parameters": [
           {
             "name": "before",
-            "in": "path",
+            "in": "query",
             "description": "Only listens strictly before this time (Unix ms); the next page starts at the last `at`.",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "integer",
-                "null"
-              ],
+              "type": "integer",
               "format": "int64"
             }
           },
           {
             "name": "limit",
-            "in": "path",
+            "in": "query",
             "description": "At most this many (default 50, at most 1000).",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "integer",
-                "null"
-              ],
+              "type": "integer",
               "format": "int32",
               "minimum": 0
             }
@@ -3633,14 +3619,11 @@
           },
           {
             "name": "keep",
-            "in": "path",
+            "in": "query",
             "description": "Keep it unlinked: the resolver won't link it again (default `true`).",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "boolean",
-                "null"
-              ]
+              "type": "boolean"
             }
           }
         ],
@@ -3743,27 +3726,21 @@
         "parameters": [
           {
             "name": "below",
-            "in": "path",
+            "in": "query",
             "description": "List links scoring below this (0..1, default 0.9).",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "number",
-                "null"
-              ],
+              "type": "number",
               "format": "double"
             }
           },
           {
             "name": "limit",
-            "in": "path",
+            "in": "query",
             "description": "At most this many (default 100, at most 1,000).",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "integer",
-                "null"
-              ],
+              "type": "integer",
               "minimum": 0
             }
           }
@@ -3822,27 +3799,21 @@
         "parameters": [
           {
             "name": "limit",
-            "in": "path",
+            "in": "query",
             "description": "At most this many (default 100, at most 1,000).",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "integer",
-                "null"
-              ],
+              "type": "integer",
               "format": "int32",
               "minimum": 0
             }
           },
           {
             "name": "offset",
-            "in": "path",
-            "required": true,
+            "in": "query",
+            "required": false,
             "schema": {
-              "type": [
-                "integer",
-                "null"
-              ],
+              "type": "integer",
               "format": "int32",
               "minimum": 0
             }
@@ -4514,84 +4485,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Restored"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "device_key": [
-              "playlists"
-            ]
-          },
-          {
-            "session": []
-          }
-        ]
-      }
-    },
-    "/api/playlists/imports": {
-      "post": {
-        "tags": [
-          "playlists"
-        ],
-        "summary": "Import the playlist files (JSPF, XSPF, M3U8) under a folder of the library as the caller's\nown playlists, where they are. Safe to run again: unchanged files are skipped, changed ones\nrefresh their playlist, deleted imports stay deleted. Writes nothing to the library.",
-        "operationId": "playlist_import_dir",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PlaylistDirImport"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PlaylistDirReport"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "not a relative path",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "no such folder in the library",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -5530,58 +5423,38 @@
         "parameters": [
           {
             "name": "kind",
-            "in": "path",
-            "required": true,
+            "in": "query",
+            "required": false,
             "schema": {
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/ReviewKind"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "$ref": "#/components/schemas/ReviewKind"
             }
           },
           {
             "name": "state",
-            "in": "path",
+            "in": "query",
             "description": "Only items in this state (default: all, open first).",
-            "required": true,
+            "required": false,
             "schema": {
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/ReviewState"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "$ref": "#/components/schemas/ReviewState"
             }
           },
           {
             "name": "limit",
-            "in": "path",
+            "in": "query",
             "description": "At most this many (default 50, at most 500).",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "integer",
-                "null"
-              ],
+              "type": "integer",
               "format": "int32",
               "minimum": 0
             }
           },
           {
             "name": "offset",
-            "in": "path",
-            "required": true,
+            "in": "query",
+            "required": false,
             "schema": {
-              "type": [
-                "integer",
-                "null"
-              ],
+              "type": "integer",
               "format": "int32",
               "minimum": 0
             }
@@ -8967,6 +8840,13 @@
         "properties": {
           "error": {
             "type": "string"
+          },
+          "into": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "On a `308` for a merged-away id: the survivor's public id, so a client can update what it\nstored without parsing `Location`."
           }
         }
       },
@@ -11266,7 +11146,7 @@
       },
       "PlaylistDirImport": {
         "type": "object",
-        "description": "Import the playlist files under a folder of the library as one's own playlists.",
+        "description": "Import the playlist files under a folder of the library as one user's playlists (admin).",
         "required": [
           "dir"
         ],
@@ -11274,6 +11154,13 @@
           "dir": {
             "type": "string",
             "description": "A folder relative to the library root (`Sync/ListenBrainz_recommendations`); `\"\"` is the\nwhole library."
+          },
+          "owner": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The user name whose playlists these become; the caller (an admin) when absent."
           }
         }
       },

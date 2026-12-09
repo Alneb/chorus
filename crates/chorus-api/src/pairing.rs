@@ -20,9 +20,9 @@ use std::net::IpAddr;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use axum::Json;
+use crate::extract::Json;
 use axum::extract::State;
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use chorus_auth::device_flow::DeviceTokens;
 use chorus_auth::oidc::{OidcError, OidcPolicy, resolve_user};
@@ -30,7 +30,6 @@ use chorus_auth::pairing::{PairingError, Pairings, PendingInfo, Poll, Timing, de
 use chorus_auth::{AuthError, register_device};
 use chorus_domain::device::DeviceKind;
 use chorus_domain::id::UserId;
-use chorus_domain::scope::LibraryScope;
 use chorus_store::UserRow;
 use chorus_wire::login::NewDeviceKey;
 use chorus_wire::pairing::{
@@ -41,7 +40,8 @@ use tracing::{info, warn};
 
 use crate::client_addr::ClientAddr;
 use crate::login::new_device_key;
-use crate::{ApiState, Authed, ErrorBody, Principal};
+use crate::accounts::Person;
+use crate::{ApiState, ErrorBody};
 
 /// Starts allowed per client address ([`ClientAddr`]) per minute. Behind a reverse proxy that
 /// isn't in `--forwarded-for-from`, every request has the proxy's address, so this becomes one
@@ -154,7 +154,7 @@ impl<K: std::hash::Hash + Eq + Copy> Limiter<K> {
 }
 
 fn refuse(status: StatusCode, msg: impl Into<String>) -> Response {
-    (status, Json(ErrorBody { error: msg.into() })).into_response()
+    (status, Json(ErrorBody::new(msg.into()))).into_response()
 }
 
 fn internal(e: &dyn std::fmt::Display) -> Response {
@@ -195,19 +195,6 @@ pub(crate) async fn device_start(
 
 /// The person approving: a session or the trusted proxy's user. A device key is refused (a stolen
 /// key must not mint more keys), and so is a cross-site request.
-fn approver(auth: &Authed<LibraryScope>, headers: &HeaderMap) -> Result<UserRow, Response> {
-    if headers.get("sec-fetch-site").is_some_and(|v| v.as_bytes() == b"cross-site") {
-        return Err(refuse(StatusCode::FORBIDDEN, "pairings are approved from chorus's own pages only"));
-    }
-    match &auth.principal {
-        Principal::Session(u) | Principal::Proxy(u) => Ok(u.clone()),
-        Principal::Device(_) => Err(refuse(
-            StatusCode::FORBIDDEN,
-            "a device key can't approve pairings; sign in in a browser and open /pair",
-        )),
-    }
-}
-
 fn pending_dto(code: &str, info: PendingInfo) -> PendingPairing {
     PendingPairing {
         user_code: code.to_owned(),
@@ -238,14 +225,9 @@ fn pairing_refusal(e: &PairingError) -> Response {
         (status = 429, description = "too many wrong codes", body = ErrorBody)))]
 pub(crate) async fn device_pending(
     State(state): State<Arc<ApiState>>,
-    auth: Authed<LibraryScope>,
-    headers: HeaderMap,
+    Person(user): Person,
     Json(body): Json<UserCodeBody>,
 ) -> Response {
-    let user = match approver(&auth, &headers) {
-        Ok(u) => u,
-        Err(r) => return r,
-    };
     let dl = &state.device_login;
     if let Some(r) = guessing(dl, &user) {
         return r;
@@ -281,11 +263,10 @@ fn counted(dl: &DeviceLogin, user: &UserRow, r: Result<PendingInfo, PairingError
         (status = 404, body = ErrorBody), (status = 409, body = ErrorBody), (status = 429, body = ErrorBody)))]
 pub(crate) async fn device_approve(
     State(state): State<Arc<ApiState>>,
-    auth: Authed<LibraryScope>,
-    headers: HeaderMap,
+    Person(user): Person,
     Json(body): Json<UserCodeBody>,
 ) -> Response {
-    decide(&state, &auth, &headers, &body.user_code, true)
+    decide(&state, &user, &body.user_code, true)
 }
 
 /// Deny a pairing: the device's next poll gets `access_denied`.
@@ -296,23 +277,19 @@ pub(crate) async fn device_approve(
         (status = 429, body = ErrorBody)))]
 pub(crate) async fn device_deny(
     State(state): State<Arc<ApiState>>,
-    auth: Authed<LibraryScope>,
-    headers: HeaderMap,
+    Person(user): Person,
     Json(body): Json<UserCodeBody>,
 ) -> Response {
-    decide(&state, &auth, &headers, &body.user_code, false)
+    decide(&state, &user, &body.user_code, false)
 }
 
-fn decide(state: &ApiState, auth: &Authed<LibraryScope>, headers: &HeaderMap, code: &str, approve: bool) -> Response {
-    let user = match approver(auth, headers) {
-        Ok(u) => u,
-        Err(r) => return r,
-    };
+/// A person (a browser session, never a device key) decides a pairing.
+fn decide(state: &ApiState, user: &UserRow, code: &str, approve: bool) -> Response {
     let dl = &state.device_login;
-    if let Some(r) = guessing(dl, &user) {
+    if let Some(r) = guessing(dl, user) {
         return r;
     }
-    match counted(dl, &user, dl.pairings.decide(code, approve.then_some(user.clone()))) {
+    match counted(dl, user, dl.pairings.decide(code, approve.then_some(user.clone()))) {
         Ok(info) => {
             let from = info.requested_from.map(|ip| ip.to_string()).unwrap_or_default();
             info!(user = %user.name, device = %info.device_name, kind = %info.kind, %from, approve, "pairing decided");

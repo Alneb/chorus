@@ -52,12 +52,15 @@ pub async fn call(app: &axum::Router, req: Request<Body>) -> (StatusCode, String
     (status, String::from_utf8(resp.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap())
 }
 
-/// A request with a device key, and a JSON body when given.
+/// A request with a credential (a device key, or a `chorus_session=…` cookie from [`session`]),
+/// and a JSON body when given.
 pub fn req(method: &str, uri: &str, key: &str, body: Option<&serde_json::Value>) -> Request<Body> {
-    let r = Request::builder()
-        .method(method)
-        .uri(uri)
-        .header(axum::http::header::AUTHORIZATION, format!("Bearer {key}"));
+    let r = Request::builder().method(method).uri(uri);
+    let r = if key.starts_with("chorus_session=") {
+        r.header(axum::http::header::COOKIE, key)
+    } else {
+        r.header(axum::http::header::AUTHORIZATION, format!("Bearer {key}"))
+    };
     match body {
         Some(b) => r
             .header(axum::http::header::CONTENT_TYPE, "application/json")
@@ -154,4 +157,14 @@ pub async fn fake_oidc(public_url: &str) -> Oidc {
     let issuer = fake_idp().await;
     let redirect = format!("{public_url}/auth/oidc/callback");
     Oidc::discover(&issuer, "chorus", None, &redirect, OidcPolicy::default()).await.unwrap()
+}
+
+/// A browser session of `user`, as the `Cookie` value [`req`] takes in place of a key.
+pub async fn session(store: &Store, user: chorus_domain::id::UserId) -> String {
+    let (token, hash) = chorus_auth::new_session_token().unwrap();
+    let mut tx = store.write().await.unwrap();
+    let now = i64::try_from(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis()).unwrap();
+    tx.create_session(&hash, user, chorus_store::SessionMethod::Password, now + chorus_auth::SESSION_TTL_MS).await.unwrap();
+    tx.commit().await.unwrap();
+    format!("chorus_session={}", token.expose())
 }

@@ -148,3 +148,27 @@ fn untagged_unions_invent_no_tag() {
     let text = serde_json::to_string(&schemas["Command"]).unwrap() + &serde_json::to_string(&schemas["Push"]).unwrap();
     assert!(!text.contains("\"remote\"") && !text.contains("\"connect\""), "{text}");
 }
+
+/// A path parameter is a `{name}` of its path, and every `{name}` is described: a query filter
+/// declared `in: path` would make generated clients build wrong URLs.
+#[test]
+fn path_parameters_are_in_the_path() {
+    let s = spec();
+    for (path, item) in s["paths"].as_object().unwrap() {
+        for (method, op) in item.as_object().unwrap() {
+            let declared: Vec<&str> = op["parameters"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|p| p["in"] == "path")
+                .map(|p| p["name"].as_str().unwrap())
+                .collect();
+            let mut named: Vec<&str> =
+                path.split('{').skip(1).map(|rest| rest.split('}').next().unwrap()).collect();
+            let mut sorted = declared.clone();
+            sorted.sort_unstable();
+            named.sort_unstable();
+            assert_eq!(sorted, named, "{method} {path}: path parameters described vs in the path");
+        }
+    }
+}

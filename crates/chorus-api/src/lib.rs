@@ -14,6 +14,7 @@ pub mod accounts;
 pub mod catalog;
 pub mod client_addr;
 pub mod curation;
+pub mod extract;
 pub mod found;
 pub mod imports;
 pub mod library;
@@ -262,7 +263,8 @@ impl Principal {
         let user = self.user();
         let carried = match self {
             Self::Session(_) | Self::Proxy(_) => presets::FIRST_PARTY.contains(&scope) || scope == Scope::Admin,
-            Self::Device(d) => d.allows(scope),
+            // Admin is browser-only (owner, session 007): no device key carries it, whatever its row says.
+            Self::Device(d) => scope != Scope::Admin && d.allows(scope),
         };
         carried
             && match scope {
@@ -310,6 +312,11 @@ pub enum ApiError {
     NotAllowed(&'static str),
     /// A cookie-authenticated WebSocket from a page outside `--public-url`.
     BadOrigin,
+    /// A body, query string or path axum could not read, with axum's status (400, 415, 422).
+    Rejected {
+        status: StatusCode,
+        why: String,
+    },
     Internal,
 }
 
@@ -323,7 +330,7 @@ impl IntoResponse for ApiError {
             Self::Forbidden(s) => (StatusCode::FORBIDDEN, format!("this credential lacks the `{s}` scope")),
             Self::NotFound(what) => (StatusCode::NOT_FOUND, format!("{what} not found")),
             Self::Moved { location, to } => {
-                let body = ErrorBody { error: format!("merged into {to}") };
+                let body = ErrorBody { error: "merged".to_owned(), into: Some(to) };
                 return (StatusCode::PERMANENT_REDIRECT, [(header::LOCATION, location)], axum::Json(body))
                     .into_response();
             }
@@ -332,7 +339,7 @@ impl IntoResponse for ApiError {
             Self::WrongCredentials => (StatusCode::UNAUTHORIZED, "wrong username or password".to_owned()),
             Self::TooManyAttempts(wait) => {
                 let secs = wait.as_secs().max(1);
-                let body = ErrorBody { error: format!("too many failed logins; try again in {secs} s") };
+                let body = ErrorBody::new(format!("too many failed logins; try again in {secs} s"));
                 return (StatusCode::TOO_MANY_REQUESTS, [(header::RETRY_AFTER, secs.to_string())], axum::Json(body))
                     .into_response();
             }
@@ -343,9 +350,10 @@ impl IntoResponse for ApiError {
             Self::BadOrigin => {
                 (StatusCode::FORBIDDEN, "this origin may not use the session; open chorus at its public URL".to_owned())
             }
+            Self::Rejected { status, why } => (status, why),
             Self::Internal => (StatusCode::INTERNAL_SERVER_ERROR, "internal error; see the server log".to_owned()),
         };
-        (status, axum::Json(ErrorBody { error: msg })).into_response()
+        (status, axum::Json(ErrorBody::new(msg))).into_response()
     }
 }
 

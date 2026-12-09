@@ -13,8 +13,9 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use axum::Json;
-use axum::extract::{Path, Query, State};
+use crate::extract::Json;
+use axum::extract::State;
+use crate::extract::{Path, Query};
 use axum::http::Uri;
 use chorus_domain::entity::{Artist, Recording, Release, ReleaseGroup};
 use chorus_domain::id::{ArtistId, ReleaseGroupId, UserId};
@@ -222,6 +223,7 @@ pub async fn unrate(
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct ScopeQuery {
     /// Which exclusion list (default `shuffle_radio`, today's only one; listing without it
     /// lists every scope).

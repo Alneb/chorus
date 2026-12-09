@@ -8,8 +8,9 @@
 
 use std::sync::Arc;
 
-use axum::Json;
-use axum::extract::{Path, Query, State};
+use crate::extract::Json;
+use axum::extract::State;
+use crate::extract::{Path, Query};
 use axum::http::StatusCode;
 use chorus_domain::curation::{ActorKind, EventKind, LibraryEntity, ReviewKind, ReviewState};
 use chorus_domain::entity::{Artist, Event, Recording, Release, ReleaseGroup, Review};
@@ -88,6 +89,7 @@ async fn merge_target(state: &ApiState, r: LibraryRef) -> Result<(MergeKind, i64
 // ───────────────────────────── the review inbox ─────────────────────────────
 
 #[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct ReviewQuery {
     pub kind: Option<ReviewKind>,
     /// Only items in this state (default: all, open first).
@@ -242,6 +244,7 @@ pub async fn decide_batch(
 // ───────────────────────────── the journal ─────────────────────────────
 
 #[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct HistoryQuery {
     /// Only events by this kind of actor.
     pub actor: Option<ActorKind>,

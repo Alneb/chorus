@@ -13,8 +13,9 @@
 
 use std::sync::Arc;
 
-use axum::Json;
-use axum::extract::{FromRequestParts, Path, State};
+use crate::extract::Json;
+use axum::extract::{FromRequestParts, State};
+use crate::extract::Path;
 use axum::http::StatusCode;
 use axum::http::request::Parts;
 use chorus_auth::password::{LoginRefusal, hash_password};
@@ -121,7 +122,7 @@ async fn set_password(state: &ApiState, user: UserId, password: String) -> Resul
 }
 
 /// The user named `name` (admin routes).
-async fn named(state: &ApiState, name: &str) -> Result<UserRow, ApiError> {
+pub(crate) async fn named(state: &ApiState, name: &str) -> Result<UserRow, ApiError> {
     state.store.user_by_name(name).await.map_err(store_err)?.ok_or(ApiError::NotFound("user"))
 }
 

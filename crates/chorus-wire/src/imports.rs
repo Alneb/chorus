@@ -1,5 +1,5 @@
 //! Imports: a listening history uploaded as export files (`/api/imports`), a folder of playlist
-//! files in the library (`/api/playlists/imports`) and the admin's playlist-file sync
+//! files in the library (`/api/admin/playlists/imports`) and the admin's playlist-file sync
 //! (`/api/admin/playlist-files/sync`; design/API-ADMIN.md).
 
 use chorus_domain::listen::ImportSource;
@@ -84,13 +84,16 @@ pub struct ImportUpload {
     pub file: Vec<String>,
 }
 
-/// Import the playlist files under a folder of the library as one's own playlists.
+/// Import the playlist files under a folder of the library as one user's playlists (admin).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct PlaylistDirImport {
     /// A folder relative to the library root (`Sync/ListenBrainz_recommendations`); `""` is the
     /// whole library.
     pub dir: String,
+    /// The user name whose playlists these become; the caller (an admin) when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
 }
 
 /// What a playlist folder import did.

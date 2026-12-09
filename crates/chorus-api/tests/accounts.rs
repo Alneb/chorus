@@ -352,28 +352,3 @@ async fn listen_imports_run_in_the_background_and_are_ones_own() {
     let spool = w.dir.path().join("spool");
     assert_eq!(std::fs::read_dir(&spool).unwrap().count(), 0, "spooled uploads are removed when done");
 }
-
-#[tokio::test]
-async fn a_library_folder_of_playlists_is_imported_for_oneself() {
-    let w = World::new().await;
-    let lib = w.dir.path().join("lib");
-    std::fs::create_dir_all(lib.join("Sync/Lists")).unwrap();
-    std::fs::write(lib.join("Sync/Lists/Night.m3u8"), "#EXTM3U\n#EXTINF:200,Burial - Archangel\nnowhere.opus\n").unwrap();
-    let body = |dir: &str| Some(json!({"dir": dir}));
-    let (status, report) = w.call("POST", "/api/playlists/imports", &w.alice, body("Sync/Lists")).await;
-    assert_eq!(status, StatusCode::OK, "{report}");
-    assert_eq!((report["files"].as_u64(), report["created"].as_u64(), report["unresolved"].as_u64()), (Some(1), Some(1), Some(1)));
-    let (_, mine) = w.call("GET", "/api/playlists", &w.alice, None).await;
-    assert!(mine.to_string().contains("Night"), "{mine}");
-    let (_, theirs) = w.call("GET", "/api/playlists", &w.bob, None).await;
-    assert!(!theirs.to_string().contains("Night"), "imported for alice only: {theirs}");
-    // Again: unchanged.
-    let (_, again) = w.call("POST", "/api/playlists/imports", &w.alice, body("Sync/Lists/")).await;
-    assert_eq!(again["unchanged"].as_u64(), Some(1));
-    // Out of the library, or not there.
-    assert_eq!(w.call("POST", "/api/playlists/imports", &w.alice, body("../")).await.0, StatusCode::BAD_REQUEST);
-    assert_eq!(w.call("POST", "/api/playlists/imports", &w.alice, body("/etc")).await.0, StatusCode::BAD_REQUEST);
-    assert_eq!(w.call("POST", "/api/playlists/imports", &w.alice, body("Missing")).await.0, StatusCode::NOT_FOUND);
-    // The scrobbler key lacks `playlists`.
-    assert_eq!(w.call("POST", "/api/playlists/imports", &w.alice_scrobbler, body("Sync")).await.0, StatusCode::FORBIDDEN);
-}
