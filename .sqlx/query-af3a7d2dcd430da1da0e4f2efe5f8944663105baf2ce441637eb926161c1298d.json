@@ -1,0 +1,64 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT u.name AS \"user!: String\", q.sink AS \"sink!: String\", q.listens AS \"listens!: bool\",\n                      q.state AS \"state!: String\", q.n AS \"n!: i64\"\n               FROM (SELECT l.user_id, o.sink, 1 AS listens, o.state, COUNT(*) AS n\n                       FROM outbox o JOIN listen l ON l.id = o.listen_id GROUP BY l.user_id, o.sink, o.state\n                     UNION ALL\n                     SELECT user_id, sink, 0, state, COUNT(*) FROM sink_job GROUP BY user_id, sink, state) q\n               JOIN user u ON u.id = q.user_id\n               ORDER BY u.name, q.sink, q.listens DESC, q.state",
+  "describe": {
+    "columns": [
+      {
+        "name": "user!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "user",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "sink!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sink_job",
+            "name": "sink"
+          }
+        }
+      },
+      {
+        "name": "listens!: bool",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "state!: String",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sink_job",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "name": "n!: i64",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "af3a7d2dcd430da1da0e4f2efe5f8944663105baf2ce441637eb926161c1298d"
+}

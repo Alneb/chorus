@@ -1,0 +1,35 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT COALESCE(SUM(outcome = 'matched'), 0) AS \"matched!: i64\",\n                      COALESCE(SUM(outcome = 'no_match'), 0) AS \"waiting!: i64\",\n                      COALESCE(SUM(outcome = 'no_match' AND check_again_at <= ?), 0) AS \"due!: i64\"\n               FROM mb_lookup",
+  "describe": {
+    "columns": [
+      {
+        "name": "matched!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "waiting!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "due!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "3bcfd11a0d1412390d791330943071d480c5902d7baea949afecd821f6c2d5e1"
+}

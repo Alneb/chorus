@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id!: i64\", name, is_admin, generation FROM user WHERE id = ?",
+  "query": "SELECT id AS \"id!: i64\", name, is_admin, curator, generation FROM user WHERE name = ?",
   "describe": {
     "columns": [
       {
@@ -37,8 +37,19 @@
         }
       },
       {
-        "name": "generation",
+        "name": "curator",
         "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "user",
+            "name": "curator"
+          }
+        }
+      },
+      {
+        "name": "generation",
+        "ordinal": 4,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -55,8 +66,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "363c37baa4e35861db0db1a9e51c77ff1a285bda6d05944452f4ab246b32653a"
+  "hash": "ccb9659d708310de7451790bab828c99e7261d2a2275a12e2633f21d7cb847f1"
 }

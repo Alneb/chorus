@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT u.id AS \"id!: i64\", u.name, u.is_admin, u.generation FROM oidc_identity i JOIN user u ON u.id = i.user_id\n               WHERE i.issuer = ? AND i.subject = ?",
+  "query": "SELECT id AS \"id!: i64\", name, is_admin, curator, generation, password_hash FROM user WHERE name = ?",
   "describe": {
     "columns": [
       {
@@ -37,8 +37,19 @@
         }
       },
       {
-        "name": "generation",
+        "name": "curator",
         "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "user",
+            "name": "curator"
+          }
+        }
+      },
+      {
+        "name": "generation",
+        "ordinal": 4,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -46,17 +57,30 @@
             "name": "generation"
           }
         }
+      },
+      {
+        "name": "password_hash",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "user",
+            "name": "password_hash"
+          }
+        }
       }
     ],
     "parameters": {
-      "Right": 2
+      "Right": 1
     },
     "nullable": [
       false,
       false,
       false,
-      false
+      false,
+      false,
+      true
     ]
   },
-  "hash": "a76faaceb5562309bdba89a96723eda974d3a5cf59613734b3ec3bffbcb38251"
+  "hash": "e098f9a80cc7be5064f87a42348ad351b749c564d13c73ba40d0d0a0a2090722"
 }

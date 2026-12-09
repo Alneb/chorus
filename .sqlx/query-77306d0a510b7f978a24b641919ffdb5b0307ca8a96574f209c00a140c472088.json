@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO review_item (uuid, kind, subjects, evidence, features, scorer, confidence, created_at, event_id)\n                 VALUES (?, 'merge_releases', ?, ?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 8
+    },
+    "nullable": []
+  },
+  "hash": "77306d0a510b7f978a24b641919ffdb5b0307ca8a96574f209c00a140c472088"
+}

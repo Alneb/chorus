@@ -500,3 +500,141 @@ impl Store {
         }))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use chorus_domain::audio::Codec;
+    use chorus_domain::entity::Recording;
+    use chorus_domain::id::RecordingId;
+
+    use super::*;
+    use crate::merge::{Decision, MergeKind};
+    use crate::review::tests::doubtful_pair;
+    use crate::testutil::{add_file, file, store};
+
+    fn by_scan() -> Decision {
+        Decision { actor: Actor::Scan, evidence: vec![], confidence: Some(0.9), scorer: Some("test"), features: None }
+    }
+
+    async fn recordings(store: &Store, n: u32) -> Vec<RecordingId> {
+        let mut out = Vec::new();
+        for i in 1..=n {
+            let (rec, _) = add_file(store, &file(&format!("Sync/B/U/{i}.opus"), &format!("Song {i}"), i, Codec::Opus)).await;
+            out.push(rec);
+        }
+        out
+    }
+
+    async fn merge(store: &Store, from: RecordingId, into: RecordingId) -> i64 {
+        let mut tx = store.write().await.unwrap();
+        let event = tx.merge(MergeKind::Recording, from.raw(), into.raw(), &by_scan()).await.unwrap();
+        tx.commit().await.unwrap();
+        event
+    }
+
+    async fn undo(store: &Store, event: i64) -> Result<i64> {
+        let mut tx = store.write().await.unwrap();
+        let out = tx.undo_event(event, &Actor::Auto).await;
+        if out.is_ok() {
+            tx.commit().await.unwrap();
+        }
+        out
+    }
+
+    async fn uuid_of(store: &Store, id: RecordingId) -> String {
+        sqlx::query_scalar("SELECT uuid FROM recording WHERE id = ?").bind(id.raw()).fetch_one(store.reader()).await.unwrap()
+    }
+
+    fn all() -> EventFilter {
+        EventFilter { limit: 50, ..EventFilter::default() }
+    }
+
+    #[tokio::test]
+    async fn the_journal_names_merges_by_uuid_and_follows_their_undo() {
+        let (store, _dir) = store().await;
+        let recs = recordings(&store, 2).await;
+        let (from, into) = (uuid_of(&store, recs[0]).await, uuid_of(&store, recs[1]).await);
+        let merged = merge(&store, recs[0], recs[1]).await;
+
+        let events = store.events(&all()).await.unwrap();
+        assert_eq!(events.len(), 1);
+        let m = &events[0];
+        assert_eq!((m.kind, m.entity, m.actor.kind()), (EventKind::Merge, Some(LibraryEntity::Recording), ActorKind::Scan));
+        assert_eq!((m.from.as_deref(), m.into.as_deref()), (Some(from.as_str()), Some(into.as_str())), "the merged-away id reads back via its redirect");
+        assert!(m.undoable);
+
+        let split = undo(&store, merged).await.unwrap();
+        let events = store.events(&all()).await.unwrap();
+        assert_eq!(events.iter().map(|e| e.id.raw()).collect::<Vec<_>>(), [split, merged], "newest first");
+        assert_eq!(events[0].kind, EventKind::Split);
+        assert_eq!(events[0].undoes, Some(m.uid));
+        assert_eq!(events[1].undone_by, Some(events[0].uid));
+        assert!(!events[1].undoable && !events[0].undoable, "an undone merge and a split have nothing to undo");
+
+        // Both sides' histories hold the merge and its split; the filters narrow them.
+        for side in [&from, &into] {
+            let h = store.entity_events(LibraryEntity::Recording, side, &all()).await.unwrap();
+            assert_eq!(h.len(), 2, "{side}");
+        }
+        let splits = EventFilter { kind: Some(EventKind::Split), ..all() };
+        assert_eq!(store.events(&splits).await.unwrap().len(), 1);
+        let by_users = EventFilter { actor: Some(ActorKind::User), ..all() };
+        assert_eq!(store.events(&by_users).await.unwrap().len(), 0, "the merge was the scan's, the split auto's");
+        let groups = EventFilter { entity: Some(LibraryEntity::ReleaseGroup), ..all() };
+        assert!(store.events(&groups).await.unwrap().is_empty());
+        let older = EventFilter { before: Some(Id::from_raw(split)), ..all() };
+        assert_eq!(store.events(&older).await.unwrap().len(), 1, "keyset paging");
+        assert_eq!(store.event(Id::from_raw(merged)).await.unwrap().map(|e| e.id.raw()), Some(merged));
+        let unknown = Uid::<Recording>::new_v7().to_string();
+        assert!(store.entity_events(LibraryEntity::Recording, &unknown, &all()).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn undo_refuses_what_it_cannot_undo() {
+        let (store, _dir) = store().await;
+        let recs = recordings(&store, 3).await;
+        let first = merge(&store, recs[0], recs[1]).await;
+        let second = merge(&store, recs[1], recs[2]).await;
+
+        let moved = undo(&store, first).await;
+        assert!(matches!(&moved, Err(StoreError::Refused(m)) if m.contains("merged away")), "{moved:?}");
+        let split = undo(&store, second).await.unwrap();
+        assert!(matches!(undo(&store, second).await, Err(StoreError::Refused(_))), "already undone");
+        assert!(matches!(undo(&store, split).await, Err(StoreError::Refused(_))), "a split has nothing to undo");
+        assert!(matches!(undo(&store, 9999).await, Err(StoreError::NotFound(_))));
+        undo(&store, first).await.expect("the later merge is undone: the first one can go too");
+        let live: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM recording").fetch_one(store.reader()).await.unwrap();
+        assert_eq!(live, 3);
+    }
+
+    #[tokio::test]
+    async fn the_inbox_lists_open_items_with_both_sides() {
+        let (store, _dir) = store().await;
+        let item = doubtful_pair(&store).await;
+        assert_eq!(store.open_reviews().await.unwrap(), 1);
+        let (rows, total) = store.reviews(ReviewFilter { limit: 10, ..ReviewFilter::default() }).await.unwrap();
+        assert_eq!((rows.len(), total), (1, 1));
+        let row = &rows[0];
+        assert_eq!((row.id, row.state, row.kind), (item, ReviewState::Open, ReviewKind::MergeRecordings));
+        assert_eq!(row.subjects.len(), 2);
+        for subject in &row.subjects {
+            let side = store.review_side(LibraryEntity::Recording, subject).await.unwrap().expect("a live side");
+            assert_eq!((side.title.as_str(), side.artist.as_deref(), side.count), ("Cloudbusting", Some("Kate Bush"), 1));
+            assert_eq!(side.albums.len(), 1);
+        }
+        assert_eq!(store.review(item).await.unwrap().as_ref(), Some(row));
+        let decided = ReviewFilter { state: Some(ReviewState::Accepted), limit: 10, ..ReviewFilter::default() };
+        assert_eq!(store.reviews(decided).await.unwrap().1, 0);
+        assert!(store.review_side(LibraryEntity::Recording, "not-a-uuid").await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn job_counts_start_empty() {
+        let (store, _dir) = store().await;
+        assert_eq!(store.mb_lookup_counts(UnixMs(0)).await.unwrap(), MbLookupCounts::default());
+        assert!(store.outbox_counts_by_account().await.unwrap().is_empty());
+        assert!(store.last_scan().await.unwrap().is_none());
+        recordings(&store, 1).await;
+        assert!(store.last_scan().await.unwrap().is_some(), "add_file runs a scan");
+    }
+}

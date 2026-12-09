@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO review_item (uuid, kind, subjects, evidence, features, scorer, confidence, created_at)\n                 SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM review_item WHERE kind = ? AND subjects = ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 10
+    },
+    "nullable": []
+  },
+  "hash": "77fbae80dd3096a1333cbe90985d52a45516a6fd38d825d5331c75af29f47e3a"
+}

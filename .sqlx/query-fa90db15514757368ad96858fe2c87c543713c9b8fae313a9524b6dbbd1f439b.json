@@ -1,0 +1,122 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT started_at, finished_at, state, files_seen, files_read, files_new, files_gone, errors, note\n               FROM scan ORDER BY id DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "started_at",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "scan",
+            "name": "started_at"
+          }
+        }
+      },
+      {
+        "name": "finished_at",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "scan",
+            "name": "finished_at"
+          }
+        }
+      },
+      {
+        "name": "state",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "scan",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "name": "files_seen",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "scan",
+            "name": "files_seen"
+          }
+        }
+      },
+      {
+        "name": "files_read",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "scan",
+            "name": "files_read"
+          }
+        }
+      },
+      {
+        "name": "files_new",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "scan",
+            "name": "files_new"
+          }
+        }
+      },
+      {
+        "name": "files_gone",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "scan",
+            "name": "files_gone"
+          }
+        }
+      },
+      {
+        "name": "errors",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "scan",
+            "name": "errors"
+          }
+        }
+      },
+      {
+        "name": "note",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "scan",
+            "name": "note"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "fa90db15514757368ad96858fe2c87c543713c9b8fae313a9524b6dbbd1f439b"
+}

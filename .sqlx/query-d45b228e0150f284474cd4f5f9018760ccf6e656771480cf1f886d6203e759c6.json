@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id!: i64\", name, is_admin, generation, password_hash FROM user WHERE name = ?",
+  "query": "SELECT u.id AS \"id!: i64\", u.name, u.is_admin, u.curator, u.generation, s.expires_at, s.last_used_at\n               FROM session s JOIN user u ON u.id = s.user_id\n               WHERE s.hash = ? AND s.expires_at > ? AND s.created_at > ?",
   "describe": {
     "columns": [
       {
@@ -37,8 +37,19 @@
         }
       },
       {
-        "name": "generation",
+        "name": "curator",
         "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "user",
+            "name": "curator"
+          }
+        }
+      },
+      {
+        "name": "generation",
+        "ordinal": 4,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -48,27 +59,40 @@
         }
       },
       {
-        "name": "password_hash",
-        "ordinal": 4,
-        "type_info": "Text",
+        "name": "expires_at",
+        "ordinal": 5,
+        "type_info": "Integer",
         "origin": {
           "Table": {
-            "table": "user",
-            "name": "password_hash"
+            "table": "session",
+            "name": "expires_at"
+          }
+        }
+      },
+      {
+        "name": "last_used_at",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "session",
+            "name": "last_used_at"
           }
         }
       }
     ],
     "parameters": {
-      "Right": 1
+      "Right": 3
     },
     "nullable": [
       false,
       false,
       false,
       false,
-      true
+      false,
+      false,
+      false
     ]
   },
-  "hash": "1985aa39b536234e0b12e0acab20f199fe59c6c98005046b01f47ea573960614"
+  "hash": "d45b228e0150f284474cd4f5f9018760ccf6e656771480cf1f886d6203e759c6"
 }
