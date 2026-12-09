@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 04:14:38 CET
+Last regenerated: 2026-12-09 04:27:59 CET
 
 ## Summary
 
-- Commits: 153
+- Commits: 155
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 04:14:38 CET
 ## Graph
 
 ```
-* 98484bf 2026-12-09 alneb  (HEAD -> main) docs: session 004 (M2 perf done, M3 agent)
+* 4e57fd9 2026-12-09 alneb  (HEAD -> main) docs(m3): prior art (research/07), CLIENT-CORE.md and TUI.md designs with open questions
+* c09df18 2026-12-09 alneb  docs: update HISTORY.md
+* 98484bf 2026-12-09 alneb  docs: session 004 (M2 perf done, M3 agent)
 * 640d1f9 2026-12-09 alneb  docs: update HISTORY.md
 * 09688cb 2026-12-09 alneb  docs: M2 night hardening (commit table, FindCache in Linking, status, session log)
 * 0fbf4b1 2026-12-09 alneb  docs: update HISTORY.md
@@ -171,6 +173,25 @@ Last regenerated: 2026-12-09 04:14:38 CET
 ```
 
 ## Commits with stats
+
+### 4e57fd9 — docs(m3): prior art (research/07), CLIENT-CORE.md and TUI.md designs with open questions
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/INDEX.md                  |   4 +
+ docs/design/CLIENT-CORE.md     | 192 +++++++++++++++++++++++++++++++++++++++++
+ docs/design/TUI.md             |  76 ++++++++++++++++
+ docs/research/07-m3-clients.md | 114 ++++++++++++++++++++++++
+ 4 files changed, 386 insertions(+)
+
+### c09df18 — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 24 +++++++++++++++++++++---
+ 1 file changed, 21 insertions(+), 3 deletions(-)
 
 ### 98484bf — docs: session 004 (M2 perf done, M3 agent)
 
