@@ -304,6 +304,9 @@ const fn refusal(r: PlayRefusal) -> &'static str {
         PlayRefusal::OtherDevice => "this play id belongs to another device",
         PlayRefusal::OtherTrack => "this play id was started with another track",
         PlayRefusal::MixedPlays => "events of one play must name that play",
+        PlayRefusal::TooManyEvents => {
+            "a play holds at most 1000 events (MAX_EVENTS_PER_PLAY); nothing of this batch was stored for it"
+        }
     }
 }
 

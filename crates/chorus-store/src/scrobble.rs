@@ -14,8 +14,8 @@ use chorus_domain::entity::{Artist, Recording, Release};
 use chorus_domain::id::{DeviceId, Id, Isrc, ListenId, Mbid, RecordingId, TrackId, UserId};
 use chorus_domain::link::{Link, LinkMethod};
 use chorus_domain::listen::{
-    EndReason, EventSeq, ImportSource, ListenFacts, ListenOrigin, ListenText, MessyKey, NewListen, OriginKind,
-    PlayEvent, PlayEventKind, PlayId, PlayVerdict, judge, same_listen,
+    EndReason, EventSeq, ImportSource, ListenFacts, ListenOrigin, ListenText, MAX_EVENTS_PER_PLAY, MessyKey, NewListen,
+    OriginKind, PlayEvent, PlayEventKind, PlayId, PlayVerdict, judge, same_listen,
 };
 use chorus_domain::outbox::{Delivery, DeliveryState, FailureClass, Job, Sink};
 use chorus_domain::time::{DurationMs, Position, UnixMs};
@@ -110,6 +110,9 @@ pub enum PlayRefusal {
     OtherTrack,
     /// An event names another play than the header.
     MixedPlays,
+    /// The play would hold more than `MAX_EVENTS_PER_PLAY` events (nothing of this batch is
+    /// stored: the caller drops the transaction).
+    TooManyEvents,
 }
 
 /// Where a play stands after new events.
@@ -669,6 +672,9 @@ impl WriteTx {
             new_events += u32::try_from(done.rows_affected()).unwrap_or(0);
         }
         let all = self.play_events(h).await?;
+        if all.len() > MAX_EVENTS_PER_PLAY {
+            return Ok(Err(PlayRefusal::TooManyEvents));
+        }
         let verdict = judge(&all, len);
         let heard = i64::try_from(verdict.heard.get()).unwrap_or(i64::MAX);
         let ended = verdict.ended.map(EndReason::as_str);

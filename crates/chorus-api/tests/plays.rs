@@ -86,3 +86,46 @@ async fn a_play_posted_in_two_batches_is_one_listen() {
         assert_eq!(s, StatusCode::BAD_REQUEST, "{at}: {b}");
     }
 }
+
+/// Open question 26: a play holds at most `MAX_EVENTS_PER_PLAY` events across requests; the
+/// batch that would pass it is refused whole (409), resends of stored events still pass.
+#[tokio::test]
+async fn a_play_holds_a_bounded_number_of_events() {
+    use chorus_domain::listen::MAX_EVENTS_PER_PLAY;
+    let (store, dir) = store().await;
+    let (_, track) = add_file(&store, &file("Sync/a.opus", "Archangel", 1, Codec::Opus)).await;
+    let mut tx = store.write().await.unwrap();
+    let user = tx.create_user("owner", true).await.unwrap();
+    tx.commit().await.unwrap();
+    let phone = register_device(&store, user, "phone", DeviceKind::ChorusApp).await.unwrap();
+    let app = router(Arc::new(common::state(store.clone(), dir.path(), Deployment::local(), false)));
+    let key = phone.api_key.expose();
+    let play = "7a1c3e5f-2b4d-4f6a-8c0e-1d3f5a7b9c2e";
+    let t = 1_700_000_000_000_i64;
+    let ev = |seq: usize| {
+        let kind = if seq.is_multiple_of(2) { "paused" } else { "resumed" };
+        json!({ "play": play, "track": track.raw(), "seq": seq, "at": t + i64::try_from(seq).unwrap() * 10, "event": { "kind": kind, "at": 0 } })
+    };
+    let batch = |r: std::ops::Range<usize>| json!({ "events": r.map(ev).collect::<Vec<_>>() });
+    let half = MAX_EVENTS_PER_PLAY / 2;
+    assert_eq!(common::call(&app, post(key, &batch(0..half))).await.0, StatusCode::OK);
+    assert_eq!(common::call(&app, post(key, &batch(half..MAX_EVENTS_PER_PLAY))).await.0, StatusCode::OK);
+    let (s, b) = common::call(&app, post(key, &batch(MAX_EVENTS_PER_PLAY - 2..MAX_EVENTS_PER_PLAY + 3))).await;
+    assert_eq!(s, StatusCode::CONFLICT, "{b}");
+    assert!(b.contains("at most 1000 events"), "{b}");
+    // Nothing of the refused batch was kept; a resend of stored events is still fine.
+    let (s, b) = common::call(&app, post(key, &batch(0..10))).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    let v: Value = serde_json::from_str(&b).unwrap();
+    assert_eq!(v["plays"][0]["new_events"], json!(0));
+    // One request alone over the cap for a fresh play: refused, and the play isn't created.
+    let fresh = "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b";
+    let over: Vec<Value> = (0..=MAX_EVENTS_PER_PLAY)
+        .map(|seq| json!({ "play": fresh, "track": track.raw(), "seq": seq, "at": t, "event": { "kind": "paused", "at": 0 } }))
+        .collect();
+    assert_eq!(common::call(&app, post(key, &json!({ "events": over }))).await.0, StatusCode::CONFLICT);
+    let again = json!({ "events": [{ "play": fresh, "track": track.raw(), "seq": 0, "at": t, "event": { "kind": "started", "at": 0 } }] });
+    let (s, b) = common::call(&app, post(key, &again)).await;
+    let v: Value = serde_json::from_str(&b).unwrap();
+    assert_eq!((s, v["plays"][0]["new_events"].clone()), (StatusCode::OK, json!(1)), "{b}");
+}

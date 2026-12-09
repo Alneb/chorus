@@ -181,6 +181,11 @@ pub const MIN_TRACK: DurationMs = DurationMs(30_000);
 pub const ALWAYS_COUNTS: u64 = 240_000;
 /// At most this many listens from one play (a track left on repeat all night is not 500 listens).
 pub const MAX_LISTENS_PER_PLAY: u32 = 20;
+/// At most this many stored events per play, across all requests. A playthrough is a start, an
+/// end and a few pauses and seeks (20 loops of a track are 20 seeks); every batch re-judges all
+/// of a play's events, so the cap also bounds that work, and one scrobble key can't grow
+/// `play_event` without end under a single play id.
+pub const MAX_EVENTS_PER_PLAY: usize = 1_000;
 
 /// The Last.fm/ListenBrainz scrobble rule, on heard time: the track is longer than 30 s and at
 /// least half of it, or 4 minutes, was heard. With an unknown length, 4 minutes heard counts.
