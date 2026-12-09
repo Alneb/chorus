@@ -103,4 +103,22 @@ Fetches are de-duplicated per page with at most 8 in flight. The writes and the 
 2. **Bootstrap size on the phone:** at the 100k-track perf target, every document is about 100–200 MB of JSON in SQLite (estimate; measured once built). Default: mirror everything everywhere (your decision: the full catalogue). Alternative: on metered networks the phone takes rows first and fills documents on Wi-Fi.
 3. **Offline search:** default SQLite FTS5 over the rows (titles, artists, aliases), with its own ranking and exempt from parity. Alternative: no offline search.
 
+## As built (session 008)
+The owner was asleep, so the three open questions above took their **defaults** (online-only as listed; the full catalogue everywhere; offline search later, exempt from parity). Built in `987e4df`:
+
+- **Server:** `GET /api/sync/snapshot/{release-groups,releases,recordings,recording-copies,artists}?after&limit` (default 100, cap 200), `Page<detail DTO>`. Each item is built by the detail route's own function (`catalog::release_group_page`, `edition_page`, `recording_page`, `copy_list`, `artist_profile_page`), so the two can't drift; an entity gone between the id walk and its build is skipped. The ids come from `Store::catalog_ids_after(CatalogKind, …)`. Playlists have no snapshot route: a user has few, and the client fetches each.
+- **Server:** `/api/library/release-groups` breaks title ties by uuid instead of the internal id, so the mirror (which never sees internal ids) orders the same way.
+- **Client storage** (`crates/chorus-client-core/migrations/0003_documents.sql`): `doc(kind, id, body, sort, snap)`, `doc_ref(kind, id, ref_kind, ref_id)`, `doc_moved(kind, id, into_id)`. The old album/track/liked/queue tables are dropped; the mirror re-snapshots.
+- **Differences from the design above, and why:**
+  - *URLs are kept without their signature, not nulled.* Nulling loses "this track is playable" (`stream_url` is absent for a file-less track). The body keeps `/stream/{id}`, cut at `?` (`mirror::unsigned`); the parity test compares the same way. A UI asks the server for a signed URL when it plays (`Api::track`, `Api::recording_copies`). Re-signing for the desktop's web UI over IPC is open.
+  - *The user's lists are single documents, not rows.* Likes, stars, ratings, exclusions, the playlists list and the queue are each refetched whole on any change, so one row per item bought nothing. Only the albums list is built from documents (`doc.sort` = the group title).
+  - *References are typed* (`Doc::refs`, one exhaustive `match` per kind), not a generic uuid scan: the same function then names the pages a fetched page needs but the mirror lacks, which a further round fetches (`MAX_ROUNDS` = 4).
+  - *Merged ids:* a refetch answered by the survivor (reqwest follows the 308) records `doc_moved`, and reads follow it (up to 8 hops), so an old id answers like on the server. A mirror built after the merge doesn't know the old id (the server still redirects it).
+  - *A release change also refetches its album page* after the edition is known: a new edition isn't on its album's page yet, and no change names the album.
+- **`reads::Reads`** (13 methods, one per mirrored GET) is implemented by `Api` and `Mirror`; `ReadError::NotFound` stands for the server's 404 and the mirror's missing document.
+- **The parity test** (`crates/chorus-client-core/tests/parity.rs`): `MIRRORED` (13 operation ids) and `ONLINE_ONLY` (41, each with a reason) must cover every GET in the OpenAPI document, and name no operation that no longer exists. The fixture: two albums, every mark, two playlists, the queue. It compares after the snapshot, after a set of mutations (a new track, a new artist, a recording merge, every mark changed, a playlist deleted, a retag synced on its own), and on a second, fresh mirror. Every mirrored change kind must occur (`entity()` is an exhaustive match). **Checked by mutation:** with the reference refetch disabled, the retag leaves the playlist page stale and the test fails; with likes unplanned, it fails too.
+
+**Still to build** (in this order): the generalised write outbox (safe offline writes, applied optimistically); a `Client` that reads the mirror first and reports staleness; client-chosen playlist entry uuids on the server; retiring the old album/track routes once the TUI and web UI read the new ones.
+
 _Written in [session-007](../memory/sessions/session-007-2026-12-09.md) — 2026-12-09._
+_Updated in [session-008](../memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (as built)._

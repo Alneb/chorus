@@ -1,40 +1,53 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 21:38:47 CET
+Last regenerated: 2026-12-10 00:42:44 CET
 
 ## Summary
 
-- Commits: 307
+- Commits: 320
 - Branch: main
 - First commit: 2026-12-08
-- Latest commit: 2026-12-09
+- Latest commit: 2026-12-10
 
 ## Graph
 
 ```
-*   9aade63 2026-12-09 alneb  (HEAD -> main) merge: A6 curation routes (reviews, history/undo, merges, scans, stats, jobs, curate grant)
+* 987e4df 2026-12-10 alneb  (HEAD -> main) feat(mirror): documents + reference index, bulk snapshot routes, Reads trait, API/mirror parity test
+* 4df075e 2026-12-10 alneb  style: cargo fmt (drift from the A6 merges)
+* 301d081 2026-12-09 alneb  docs: mirror redesign (MIRROR.md), with open questions
+* c882ce4 2026-12-09 alneb  docs(roadmap): status per milestone after session 007
+* d51b253 2026-12-09 alneb  (worktree-agent-adacff18f3b4140cc, worktree-agent-a5bfdf9ed11e4b854) docs: A6 close-out audit (API-FINISH.md)
+* 909d14a 2026-12-09 alneb  feat(api): router-wide scope and ownership sweeps; admin browser-only; JSON extractor rejections; survivor uuid in 308; playlist folder import is admin
+* 943b1f8 2026-12-09 alneb  docs: owner: admin is browser-only, TUI scope is browse + play and playlists
+* c18de2e 2026-12-09 alneb  docs: owner decisions: user/device uuids, admin browser-only, playlist folder import admin-only, disable users
+*   459a031 2026-12-09 alneb  merge: A6 accounts, devices, sinks, imports and admin routes
 |\  
-| * 5ad5caf 2026-12-09 alneb  (worktree-agent-a2b81f98e9cbbd5d3) feat(api): curation routes green: admin test credential, clippy fixes, prior-art credits
-| * bdc18f3 2026-12-09 alneb  feat(api): curation openapi (LibraryEntity component, snapshot), web client regenerated, API-CURATION.md
-| *   212dea8 2026-12-09 alneb  merge main into curation branch
-| |\  
-| * | 1cc0cc4 2026-12-09 alneb  test(store): journal reads, undo refusals, inbox and job counts; sqlx data
-| * | 6f13e01 2026-12-09 alneb  wip(api): curation routes, curate grant, journal reads, scan handle (unverified checkpoint)
-* | |   9a1ded0 2026-12-09 alneb  merge: A6 library reads on the new model (release groups, editions, copies, credits, artist profile, /stream/copies)
-|\ \ \  
-| * | | 37799bf 2026-12-09 alneb  (worktree-agent-a8fc14d692e9a0eb1) feat(web): regenerated client for the library-model routes; docs: API-LIBRARY-MODEL.md, credits; clippy fixes
-| * | | 4127d2e 2026-12-09 alneb  feat(api): library-model routes (release groups, editions, recordings, copies, artist profiles), /stream/copies/{id}, client-core calls, tests
-| * | | 2e093b2 2026-12-09 alneb  feat(store): library-model catalog reads; sqlx data
-| * | |   d87c78d 2026-12-09 alneb  Merge branch 'main' into worktree-agent-a8fc14d692e9a0eb1
-| |\ \ \  
-| | | |/  
-| | |/|   
-| * | | 904f450 2026-12-09 alneb  wip(api): library model catalog reads (domain, store, wire, api draft)
-| * | | f41d0c9 2026-12-09 alneb  feat(domain): Copy entity marker with CopyId/CopyUid and HasUid (copies never merge)
-* | | | 9550615 2026-12-09 alneb  docs: owner decisions: web UI with two adapters (server / Tauri core), Tauri, TUI scope in tuna's style
-* | | | 4458832 2026-12-09 alneb  docs: owner decisions: TUI and web UI first; desktop = web UI over the client core; offline playlist edits later
-| | | | * 27e15a0 2026-12-09 alneb  (worktree-agent-af0bcc6b21d24da06) feat(api): accounts, devices, sinks, imports and admin routes (A6): /api/me password+logout, /api/devices, /api/admin/{users,devices,sinks,playlist-files/sync}, /api/sinks (LB token, Last.fm web-auth, enable/disable/remove/retry), /api/imports (multipart, background), /api/playlists/imports; ports seam; client-core calls; web client regenerated
+| * 075d9e5 2026-12-09 alneb  fix(api): admin routes clippy-clean after rebase; per_user uses store_call; chorusd serve split (ports helper, beside_db)
+| * 27e15a0 2026-12-09 alneb  feat(api): accounts, devices, sinks, imports and admin routes (A6): /api/me password+logout, /api/devices, /api/admin/{users,devices,sinks,playlist-files/sync}, /api/sinks (LB token, Last.fm web-auth, enable/disable/remove/retry), /api/imports (multipart, background), /api/playlists/imports; ports seam; client-core calls; web client regenerated
+* | 7917d5f 2026-12-09 alneb  docs: owner decisions: lossless-first copy pick (Opus transcoding coming), merged id in 308 body, per-user undo later, old album routes retire
+* | e473e1f 2026-12-09 alneb  docs: session log (three A6 merges, owner answers)
+* |   9aade63 2026-12-09 alneb  merge: A6 curation routes (reviews, history/undo, merges, scans, stats, jobs, curate grant)
+|\ \  
+| * | 5ad5caf 2026-12-09 alneb  feat(api): curation routes green: admin test credential, clippy fixes, prior-art credits
+| * | bdc18f3 2026-12-09 alneb  feat(api): curation openapi (LibraryEntity component, snapshot), web client regenerated, API-CURATION.md
+| * |   212dea8 2026-12-09 alneb  merge main into curation branch
+| |\ \  
+| * | | 1cc0cc4 2026-12-09 alneb  test(store): journal reads, undo refusals, inbox and job counts; sqlx data
+| * | | 6f13e01 2026-12-09 alneb  wip(api): curation routes, curate grant, journal reads, scan handle (unverified checkpoint)
+* | | |   9a1ded0 2026-12-09 alneb  merge: A6 library reads on the new model (release groups, editions, copies, credits, artist profile, /stream/copies)
+|\ \ \ \  
+| * | | | 37799bf 2026-12-09 alneb  feat(web): regenerated client for the library-model routes; docs: API-LIBRARY-MODEL.md, credits; clippy fixes
+| * | | | 4127d2e 2026-12-09 alneb  feat(api): library-model routes (release groups, editions, recordings, copies, artist profiles), /stream/copies/{id}, client-core calls, tests
+| * | | | 2e093b2 2026-12-09 alneb  feat(store): library-model catalog reads; sqlx data
+| * | | |   d87c78d 2026-12-09 alneb  Merge branch 'main' into worktree-agent-a8fc14d692e9a0eb1
+| |\ \ \ \  
+| | | |/ /  
+| | |/| |   
+| * | | | 904f450 2026-12-09 alneb  wip(api): library model catalog reads (domain, store, wire, api draft)
+| * | | | f41d0c9 2026-12-09 alneb  feat(domain): Copy entity marker with CopyId/CopyUid and HasUid (copies never merge)
+* | | | | 9550615 2026-12-09 alneb  docs: owner decisions: web UI with two adapters (server / Tauri core), Tauri, TUI scope in tuna's style
+* | | | | 4458832 2026-12-09 alneb  docs: owner decisions: TUI and web UI first; desktop = web UI over the client core; offline playlist edits later
 | |_|_|/  
 |/| | |   
 * | | | aed10ad 2026-12-09 alneb  docs: owner answers on Subsonic createPlaylist, user settings table, stars ids-only
@@ -343,6 +356,210 @@ Last regenerated: 2026-12-09 21:38:47 CET
 
 ## Commits with stats
 
+### 987e4df — feat(mirror): documents + reference index, bulk snapshot routes, Reads trait, API/mirror parity test
+
+- Author: alneb
+- Date: 2026-12-10
+
+ ...fc9a25e2659dcb42caa21554957510ad5fb3f41850.json |  26 +
+ ...4c29a7a50d5e55f0aba4c6d549411413cc75eeed4.json} |   4 +-
+ ...d4b7607a31022ddad702e76c6383fb8e782f3a105e.json |  26 +
+ ...5566bcf5b77b833450d316e9b0575832c2911cd034.json |  26 +
+ crates/chorus-api/src/catalog.rs                   |  83 +-
+ crates/chorus-api/src/lib.rs                       |   9 +-
+ crates/chorus-api/src/snapshot.rs                  | 148 ++++
+ .../migrations/0003_documents.sql                  |  44 ++
+ crates/chorus-client-core/src/catalog.rs           |  23 +
+ crates/chorus-client-core/src/lib.rs               |   1 +
+ crates/chorus-client-core/src/mirror.rs            | 733 ++++++++++--------
+ crates/chorus-client-core/src/reads.rs             | 183 +++++
+ crates/chorus-client-core/src/sync.rs              | 446 ++++++-----
+ crates/chorus-client-core/tests/parity.rs          | 358 +++++++++
+ crates/chorus-client-core/tests/sync.rs            |  77 +-
+ crates/chorus-store/src/catalog.rs                 | 115 ++-
+ crates/chorus-store/src/lib.rs                     |   6 +-
+ docs/api/openapi.json                              | 849 +++++++++++++++++++--
+ web/src/lib/api/schema.ts                          | 436 +++++++++++
+ 19 files changed, 2940 insertions(+), 653 deletions(-)
+
+### 4df075e — style: cargo fmt (drift from the A6 merges)
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-api/src/accounts.rs             |  2 +-
+ crates/chorus-api/src/curation.rs             | 28 ++++++---
+ crates/chorus-api/src/imports.rs              | 14 ++++-
+ crates/chorus-api/src/library.rs              |  2 +-
+ crates/chorus-api/src/likes.rs                |  2 +-
+ crates/chorus-api/src/links.rs                | 17 +++++-
+ crates/chorus-api/src/login.rs                |  2 +-
+ crates/chorus-api/src/pairing.rs              |  2 +-
+ crates/chorus-api/src/per_user.rs             | 22 +++----
+ crates/chorus-api/src/playlists.rs            | 22 +++++--
+ crates/chorus-api/src/plays.rs                |  2 +-
+ crates/chorus-api/src/ports.rs                |  8 +--
+ crates/chorus-api/src/sinks.rs                |  8 +--
+ crates/chorus-api/src/sync.rs                 | 24 +++++---
+ crates/chorus-api/tests/accounts.rs           | 49 ++++++++++++----
+ crates/chorus-api/tests/admin.rs              | 83 +++++++++++++++++++++------
+ crates/chorus-api/tests/auth.rs               |  8 ++-
+ crates/chorus-api/tests/common/mod.rs         | 14 +++--
+ crates/chorus-api/tests/connect.rs            | 14 +++--
+ crates/chorus-api/tests/curation.rs           | 41 +++++++++----
+ crates/chorus-api/tests/library.rs            | 12 +++-
+ crates/chorus-api/tests/library_model.rs      | 19 ++++--
+ crates/chorus-api/tests/likes.rs              |  8 ++-
+ crates/chorus-api/tests/links.rs              | 11 ++--
+ crates/chorus-api/tests/openapi.rs            | 10 +++-
+ crates/chorus-api/tests/ownership.rs          |  6 +-
+ crates/chorus-api/tests/per_user.rs           | 14 +++--
+ crates/chorus-api/tests/playlists.rs          | 60 +++++++++++++------
+ crates/chorus-api/tests/scopes.rs             | 20 +++++--
+ crates/chorus-auth/src/pairing.rs             |  8 ++-
+ crates/chorus-client-core/src/api.rs          | 38 +++++++++---
+ crates/chorus-client-core/src/player/tests.rs |  7 +--
+ crates/chorus-client-core/src/playlists.rs    |  6 +-
+ crates/chorus-client-core/tests/admin.rs      |  4 +-
+ crates/chorus-client-core/tests/playlists.rs  |  8 ++-
+ crates/chorus-domain/src/catalog.rs           | 10 +++-
+ crates/chorus-server/src/api_ports.rs         | 10 +++-
+ crates/chorus-server/src/main.rs              |  3 +-
+ crates/chorus-services/src/scanner.rs         |  8 ++-
+ crates/chorus-services/src/scans.rs           |  3 +-
+ crates/chorus-store/src/auth.rs               | 25 +++++---
+ crates/chorus-store/src/identify.rs           |  6 +-
+ crates/chorus-store/src/journal.rs            | 35 ++++++++---
+ crates/chorus-store/src/like.rs               |  6 +-
+ crates/chorus-store/src/playlist.rs           | 27 +++++----
+ crates/chorus-store/src/uid.rs                |  7 +--
+ crates/chorus-subsonic/src/lib.rs             | 15 +++--
+ crates/chorus-subsonic/src/payload.rs         |  7 ++-
+ crates/chorus-subsonic/src/playlists.rs       | 18 +++---
+ crates/chorus-subsonic/tests/http.rs          |  9 +--
+ crates/chorus-wire/src/lib.rs                 |  2 +-
+ crates/chorus-wire/src/sync.rs                | 68 +++++++++++++++++-----
+ 52 files changed, 604 insertions(+), 250 deletions(-)
+
+### 301d081 — docs: mirror redesign (MIRROR.md), with open questions
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/INDEX.md         |   1 +
+ docs/design/MIRROR.md | 106 ++++++++++++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 107 insertions(+)
+
+### c882ce4 — docs(roadmap): status per milestone after session 007
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/ROADMAP.md | 23 ++++++++++++++++-------
+ 1 file changed, 16 insertions(+), 7 deletions(-)
+
+### d51b253 — docs: A6 close-out audit (API-FINISH.md)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/INDEX.md             |  2 ++
+ docs/design/API-FINISH.md | 34 ++++++++++++++++++++++++++++++++++
+ 2 files changed, 36 insertions(+)
+
+### 909d14a — feat(api): router-wide scope and ownership sweeps; admin browser-only; JSON extractor rejections; survivor uuid in 308; playlist folder import is admin
+
+- Author: alneb
+- Date: 2026-12-09
+
+ crates/chorus-api/src/accounts.rs              |   7 +-
+ crates/chorus-api/src/catalog.rs               |   5 +-
+ crates/chorus-api/src/curation.rs              |   7 +-
+ crates/chorus-api/src/extract.rs               |  65 ++++
+ crates/chorus-api/src/imports.rs               |  33 +-
+ crates/chorus-api/src/lib.rs                   |  16 +-
+ crates/chorus-api/src/library.rs               |   5 +-
+ crates/chorus-api/src/likes.rs                 |   6 +-
+ crates/chorus-api/src/links.rs                 |   8 +-
+ crates/chorus-api/src/login.rs                 |  13 +-
+ crates/chorus-api/src/pairing.rs               |  51 +--
+ crates/chorus-api/src/per_user.rs              |   6 +-
+ crates/chorus-api/src/playlists.rs             |   5 +-
+ crates/chorus-api/src/plays.rs                 |   6 +-
+ crates/chorus-api/src/queue.rs                 |   2 +-
+ crates/chorus-api/src/sinks.rs                 |   5 +-
+ crates/chorus-api/src/sync.rs                  |   5 +-
+ crates/chorus-api/tests/accounts.rs            |  25 --
+ crates/chorus-api/tests/admin.rs               |  28 ++
+ crates/chorus-api/tests/common/mod.rs          |  23 +-
+ crates/chorus-api/tests/curation.rs            |  18 +-
+ crates/chorus-api/tests/library.rs             |  35 +-
+ crates/chorus-api/tests/openapi.rs             |  24 ++
+ crates/chorus-api/tests/ownership.rs           | 224 ++++++++++++
+ crates/chorus-api/tests/scopes.rs              | 187 ++++++++++
+ crates/chorus-client-core/src/api.rs           |  83 +----
+ crates/chorus-client-core/tests/admin.rs       |  32 +-
+ crates/chorus-client-core/tests/support/mod.rs |   5 +-
+ crates/chorus-wire/src/error.rs                |  11 +
+ crates/chorus-wire/src/imports.rs              |   7 +-
+ docs/api/openapi.json                          | 449 +++++++++----------------
+ docs/design/API-ADMIN.md                       |  17 +-
+ docs/design/API-SURFACE.md                     |  14 +-
+ docs/memory/sessions/session-007-2026-12-09.md |  12 +
+ web/src/lib/api/schema.ts                      | 297 ++++++++--------
+ 35 files changed, 1052 insertions(+), 684 deletions(-)
+
+### 943b1f8 — docs: owner: admin is browser-only, TUI scope is browse + play and playlists
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/memory/decisions_owner.md | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+### c18de2e — docs: owner decisions: user/device uuids, admin browser-only, playlist folder import admin-only, disable users
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/memory/decisions_owner.md | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+### 459a031 — merge: A6 accounts, devices, sinks, imports and admin routes
+
+- Author: alneb
+- Date: 2026-12-09
+
+### 7917d5f — docs: owner decisions: lossless-first copy pick (Opus transcoding coming), merged id in 308 body, per-user undo later, old album routes retire
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/memory/decisions_owner.md | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+### 075d9e5 — fix(api): admin routes clippy-clean after rebase; per_user uses store_call; chorusd serve split (ports helper, beside_db)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ crates/chorus-api/tests/accounts.rs      | 16 ++++++++++------
+ crates/chorus-client-core/tests/admin.rs |  7 +++----
+ crates/chorus-server/src/api_ports.rs    | 10 ++++++++--
+ crates/chorus-server/src/main.rs         | 16 +++++++---------
+ crates/chorus-store/src/auth.rs          |  2 +-
+ docs/design/API-ADMIN.md                 |  2 +-
+ 6 files changed, 30 insertions(+), 23 deletions(-)
+
+### e473e1f — docs: session log (three A6 merges, owner answers)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md                                | 274 ++++++++++++++++++++++---
+ docs/memory/sessions/session-007-2026-12-09.md |   8 +
+ 2 files changed, 259 insertions(+), 23 deletions(-)
+
 ### 9aade63 — merge: A6 curation routes (reviews, history/undo, merges, scans, stats, jobs, curate grant)
 
 - Author: alneb
@@ -352,6 +569,55 @@ Last regenerated: 2026-12-09 21:38:47 CET
 
 - Author: alneb
 - Date: 2026-12-09
+
+### 27e15a0 — feat(api): accounts, devices, sinks, imports and admin routes (A6): /api/me password+logout, /api/devices, /api/admin/{users,devices,sinks,playlist-files/sync}, /api/sinks (LB token, Last.fm web-auth, enable/disable/remove/retry), /api/imports (multipart, background), /api/playlists/imports; ports seam; client-core calls; web client regenerated
+
+- Author: alneb
+- Date: 2026-12-09
+
+ ...6cfc98fcbe229c33c98d90a27869e05b3dd32af15b.json |   88 +
+ ...0b48c5260f4aefc6488c2483f05c71022f77a2544f.json |   21 +
+ ...25ca0a4f1ac62aa12f189bc1fc767df960914fcf2.json} |    6 +-
+ ...78946902673f0d8e42f0bef67487fe354206fbc7e1.json |  170 +
+ Cargo.lock                                         |   46 +
+ crates/chorus-api/Cargo.toml                       |    5 +-
+ crates/chorus-api/src/accounts.rs                  |  390 ++
+ crates/chorus-api/src/imports.rs                   |  289 ++
+ crates/chorus-api/src/lib.rs                       |   38 +
+ crates/chorus-api/src/per_user.rs                  |    2 +-
+ crates/chorus-api/src/playlists.rs                 |   28 +-
+ crates/chorus-api/src/ports.rs                     |  202 +
+ crates/chorus-api/src/sinks.rs                     |  234 +
+ crates/chorus-api/src/store_call.rs                |   32 +
+ crates/chorus-api/tests/accounts.rs                |  375 ++
+ crates/chorus-api/tests/admin.rs                   |  181 +
+ crates/chorus-api/tests/common/mod.rs              |    1 +
+ crates/chorus-api/tests/connect.rs                 |    1 +
+ crates/chorus-api/tests/library.rs                 |    1 +
+ crates/chorus-api/tests/sync.rs                    |    1 +
+ crates/chorus-client-core/Cargo.toml               |    2 +-
+ crates/chorus-client-core/src/api.rs               |  155 +-
+ crates/chorus-client-core/tests/admin.rs           |   81 +
+ crates/chorus-client-core/tests/support/mod.rs     |   14 +
+ crates/chorus-domain/src/openapi.rs                |    3 +
+ crates/chorus-server/Cargo.toml                    |    2 +
+ crates/chorus-server/src/api_ports.rs              |  157 +
+ crates/chorus-server/src/lib.rs                    |    1 +
+ crates/chorus-server/src/main.rs                   |   13 +-
+ crates/chorus-server/src/sinks.rs                  |    4 +-
+ crates/chorus-services/src/playlist_files/sync.rs  |    8 +-
+ crates/chorus-store/src/auth.rs                    |   98 +
+ crates/chorus-store/src/lib.rs                     |    4 +-
+ crates/chorus-store/src/sink.rs                    |   30 +-
+ crates/chorus-wire/src/accounts.rs                 |  104 +
+ crates/chorus-wire/src/imports.rs                  |  127 +
+ crates/chorus-wire/src/lib.rs                      |    3 +
+ crates/chorus-wire/src/sinks.rs                    |   86 +
+ docs/CREDITS.md                                    |    2 +
+ docs/api/openapi.json                              | 4879 +++++++++++++++-----
+ docs/design/API-ADMIN.md                           |  108 +
+ web/src/lib/api/schema.ts                          | 3252 ++++++++++---
+ 42 files changed, 9390 insertions(+), 1854 deletions(-)
 
 ### 9550615 — docs: owner decisions: web UI with two adapters (server / Tauri core), Tauri, TUI scope in tuna's style
 
@@ -4760,6 +5026,9 @@ Last regenerated: 2026-12-09 21:38:47 CET
  M docs/HISTORY.md
  M docs/memory/sessions/session-007-733306c7-e229-463a-b173-cea850436748.json
  M docs/memory/sessions/session-007-733306c7-e229-463a-b173-cea850436748.md
+?? docs/memory/sessions/session-008-2026-12-10.md
+?? docs/memory/sessions/session-30f006eb-0722-4a6a-8fce-59d919488d9e.json
+?? docs/memory/sessions/session-30f006eb-0722-4a6a-8fce-59d919488d9e.md
 ?? docs/memory/sessions/session-df502319-0189-47a2-a668-0004a6794b13.json
 ?? docs/memory/sessions/session-df502319-0189-47a2-a668-0004a6794b13.md
 ```
