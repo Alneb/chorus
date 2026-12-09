@@ -194,6 +194,15 @@ CREATE INDEX recording_by_tag_key ON recording(tag_key) WHERE tag_key IS NOT NUL
 CREATE INDEX recording_by_isrc ON recording(isrc) WHERE isrc IS NOT NULL;
 CREATE INDEX recording_by_credit ON recording(credit_id);
 
+-- Tag keys of recordings merged into this one (A3): rescanning a merged-away file finds the
+-- survivor instead of recreating the old recording. `recording.tag_key` stays the first key.
+CREATE TABLE recording_key (
+    key           TEXT    NOT NULL,
+    recording_id  INTEGER NOT NULL REFERENCES recording(id) ON DELETE CASCADE,
+    PRIMARY KEY (key, recording_id)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX recording_key_by_recording ON recording_key(recording_id);
+
 CREATE TABLE recording_alias (
     recording_id  INTEGER NOT NULL REFERENCES recording(id) ON DELETE CASCADE,
     text          TEXT    NOT NULL CHECK (length(trim(text)) > 0),

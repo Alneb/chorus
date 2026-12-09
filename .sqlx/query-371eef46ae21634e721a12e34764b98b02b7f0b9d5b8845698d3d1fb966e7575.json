@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR IGNORE INTO external_id (namespace, value, source, recording_id) VALUES ('mb', ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "371eef46ae21634e721a12e34764b98b02b7f0b9d5b8845698d3d1fb966e7575"
+}

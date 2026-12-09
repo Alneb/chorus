@@ -1,0 +1,76 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT g.id AS \"id!: i64\", g.uuid AS \"uuid!: String\", g.mbid,\n                      (SELECT a.text FROM release r JOIN release_alias a ON a.release_id = r.id AND a.is_primary = 1\n                        WHERE r.release_group_id = g.id ORDER BY r.id = g.default_release_id DESC, r.id LIMIT 1) AS \"title?: String\",\n                      (SELECT json_group_array(p.artist_id) FROM artist_credit_part p WHERE p.credit_id = g.credit_id) AS \"artists!: String\",\n                      (SELECT json_group_array(t.recording_id) FROM release r JOIN track t ON t.release_id = r.id\n                        WHERE r.release_group_id = g.id) AS \"recordings!: String\"\n               FROM release_group g ORDER BY g.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release_group",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "uuid!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release_group",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "mbid",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release_group",
+            "name": "mbid"
+          }
+        }
+      },
+      {
+        "name": "title?: String",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release_alias",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "name": "artists!: String",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "recordings!: String",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "251b1693e6c73d4da8f048c4612f61537e1bfde7aa02d7d6a3ec0f8708087866"
+}

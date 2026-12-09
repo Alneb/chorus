@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE redirect SET new_id = ? WHERE entity = ? AND old_id IN (SELECT value FROM json_each(?))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "7a2253b58bb5ad920e5ecc5de9053577632a69db767756af68f75ab486f88bd1"
+}

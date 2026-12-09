@@ -36,6 +36,7 @@ use chorus_domain::listen::normalise;
 use chorus_domain::path::{LibPath, Tree};
 use chorus_domain::release::{MediumFormat, PartialDate, PrimaryType, SecondaryType};
 use chorus_domain::time::{DurationMs, UnixMs};
+use chorus_domain::title::Title;
 
 use crate::scan::ScanId;
 use crate::{Result, Store, StoreError, WriteTx};
@@ -66,7 +67,8 @@ pub struct TagFacts {
     pub edition: EditionFacts,
     pub recording_mbid: Option<Mbid<Recording>>,
     pub release_mbid: Option<Mbid<Release>>,
-    pub isrc: Option<Isrc>,
+    /// Every ISRC the tags carry (one recording may have several; research/09 A4).
+    pub isrcs: Vec<Isrc>,
 }
 
 /// What a file's tags say about its release and medium (REFACTOR-base-schema.md §5.5). Read from
@@ -169,7 +171,7 @@ pub(crate) fn recording_key(t: &TagFacts) -> String {
 }
 
 /// A new public id (REFACTOR-base-schema.md §1): UUIDv7, so ids sort by creation time.
-fn public_id() -> String {
+pub(crate) fn public_id() -> String {
     uuid::Uuid::now_v7().to_string()
 }
 
@@ -253,7 +255,8 @@ impl WriteTx {
         if let Some(raw) = &f.raw_tags {
             self.record_tags(file, raw).await?;
         }
-        let provenance = root.map_or(Provenance::default_for(None), |r| r.1);
+        // By the path's shape, not the root's default: `Originals/Bandcamp` is a purchase.
+        let provenance = Provenance::infer(&f.path, f.codec);
         self.upsert_whole_file_copy(f, file, rec, track, provenance).await?;
 
         self.record(Change::Assets { recording });
@@ -578,36 +581,90 @@ impl WriteTx {
     ) -> Result<Id<Recording>> {
         let mbid = t.recording_mbid.map(|m| m.to_string());
         let key = recording_key(t);
+        let isrcs = serde_json::to_string(&t.isrcs.iter().map(Isrc::as_str).collect::<Vec<_>>()).unwrap_or_default();
+        // MBID, then ISRC (one-way: the same ISRC is the same recording, unless MusicBrainz says
+        // otherwise), then the tag key, including keys of recordings merged into another.
         let found = sqlx::query_scalar!(
-            r#"SELECT id AS "id!: i64" FROM recording WHERE mbid = ? OR tag_key = ? ORDER BY mbid IS NULL LIMIT 1"#,
+            r#"SELECT id AS "id!: i64" FROM (
+                 SELECT id, 0 AS rank FROM recording WHERE mbid = ?
+                 UNION ALL
+                 SELECT r.id, 1 FROM external_id e JOIN recording r ON r.id = e.recording_id
+                  WHERE e.namespace = 'isrc' AND e.value IN (SELECT value FROM json_each(?))
+                    AND (r.mbid IS NULL OR ? IS NULL OR r.mbid = ?)
+                 UNION ALL
+                 SELECT id, 2 FROM recording WHERE tag_key = ? AND (mbid IS NULL OR ? IS NULL OR mbid = ?)
+                 UNION ALL
+                 SELECT k.recording_id, 3 FROM recording_key k JOIN recording r ON r.id = k.recording_id
+                  WHERE k.key = ? AND (r.mbid IS NULL OR ? IS NULL OR r.mbid = ?))
+               ORDER BY rank, id LIMIT 1"#,
             mbid,
-            key
+            isrcs,
+            mbid,
+            mbid,
+            key,
+            mbid,
+            mbid,
+            key,
+            mbid,
+            mbid
         )
         .fetch_optional(self.conn())
         .await?;
-        if let Some(id) = found {
-            return Ok(Id::from_raw(id));
-        }
-        let now = self.now().0;
-        let isrc = t.isrc.as_ref().map(Isrc::as_str);
-        let dur = duration.map(|d| u64_to_i64(d.0));
-        let uuid = public_id();
-        let id = sqlx::query_scalar!(
-            r#"INSERT INTO recording (uuid, mbid, credit_id, isrc, duration_ms, tag_key, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id AS "id!: i64""#,
-            uuid,
-            mbid,
-            credit,
-            isrc,
-            dur,
-            key,
-            now
-        )
-        .fetch_one(self.conn())
-        .await?;
-        self.insert_primary_alias(AliasTable::Recording, id, &t.title).await?;
-        self.record(Change::Recording { id: Id::from_raw(id), op: Op::Upsert });
+        let id = if let Some(id) = found {
+            id
+        } else {
+            let now = self.now().0;
+            let isrc = t.isrcs.first().map(Isrc::as_str);
+            let dur = duration.map(|d| u64_to_i64(d.0));
+            let version = Title::parse(&t.title).version().as_str();
+            let uuid = public_id();
+            let id = sqlx::query_scalar!(
+                r#"INSERT INTO recording (uuid, mbid, credit_id, isrc, duration_ms, version, tag_key, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS "id!: i64""#,
+                uuid,
+                mbid,
+                credit,
+                isrc,
+                dur,
+                version,
+                key,
+                now
+            )
+            .fetch_one(self.conn())
+            .await?;
+            self.insert_primary_alias(AliasTable::Recording, id, &t.title).await?;
+            self.record(Change::Recording { id: Id::from_raw(id), op: Op::Upsert });
+            id
+        };
+        self.add_recording_ids(id, mbid.as_deref(), &t.isrcs).await?;
         Ok(Id::from_raw(id))
+    }
+
+    /// The file's identifiers become evidence on its recording (`external_id`, REFACTOR §5.6).
+    async fn add_recording_ids(&mut self, id: i64, mbid: Option<&str>, isrcs: &[Isrc]) -> Result<()> {
+        let src = "file_tag";
+        for isrc in isrcs {
+            let v = isrc.as_str();
+            sqlx::query!(
+                "INSERT OR IGNORE INTO external_id (namespace, value, source, recording_id) VALUES ('isrc', ?, ?, ?)",
+                v,
+                src,
+                id
+            )
+            .execute(self.conn())
+            .await?;
+        }
+        if let Some(m) = mbid {
+            sqlx::query!(
+                "INSERT OR IGNORE INTO external_id (namespace, value, source, recording_id) VALUES ('mb', ?, ?, ?)",
+                m,
+                src,
+                id
+            )
+            .execute(self.conn())
+            .await?;
+        }
+        Ok(())
     }
 
     /// The first name of a new entity: primary, from the file's tags.

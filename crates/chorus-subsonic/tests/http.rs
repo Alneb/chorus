@@ -56,7 +56,7 @@ async fn fixture_with_scrobbles() -> (axum::Router, tempfile::TempDir, String, S
             edition: EditionFacts::dated(2010),
             recording_mbid: None,
             release_mbid: None,
-            isrc: None,
+            isrcs: Vec::new(),
         },
     };
     let mut tx = store.write().await.unwrap();

@@ -49,7 +49,7 @@ fn track(n: u32) -> NewLocalFile {
             edition: EditionFacts::dated(2010),
             recording_mbid: None,
             release_mbid: None,
-            isrc: None,
+            isrcs: Vec::new(),
         },
     }
 }

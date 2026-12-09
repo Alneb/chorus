@@ -9,7 +9,9 @@
 //! 3. **read**: read tags and audio properties of new/changed files with lofty, in parallel on
 //!    the blocking pool, and write them in batched transactions (one commit per batch, so the
 //!    change log gets one row per touched entity per batch, not per file).
-//! 4. **sweep**: only when the walk completed, remove files the scan did not see, then entities
+//! 4. **identify**: recordings that are one are merged, editions of one album grouped, doubtful
+//!    pairs become review items (chorus-store's `identify`, rules in `chorus_domain::identity`).
+//! 5. **sweep**: only when the walk completed, remove files the scan did not see, then entities
 //!    left without files. A walk that failed part-way never deletes anything.
 //!
 //! The scanner only *reads* the library. It never writes tags or moves files (that is the
@@ -147,6 +149,19 @@ impl Scanner {
                 "batch committed"
             );
         }
+
+        info!(stage = "identify", "merging recordings that are one, grouping editions");
+        let mut tx = self.store.write().await?;
+        let found = tx.identify().await?;
+        tx.commit().await?;
+        info!(
+            stage = "identify",
+            recordings_merged = found.recordings_merged,
+            groups_merged = found.groups_merged,
+            reviews_opened = found.reviews_opened,
+            buckets_skipped = found.buckets_skipped,
+            "identify finished"
+        );
 
         if walk_errors.is_empty() {
             info!(stage = "sweep", "marking files the scan did not see as missing");
@@ -440,7 +455,16 @@ pub(crate) fn facts_from_tag(tag: Option<&Tag>, rel: &LibPath) -> TagFacts {
         edition: edition_of(tag),
         recording_mbid: text(tag, ItemKey::MusicBrainzRecordingId).and_then(|s| Mbid::parse(&s).ok()),
         release_mbid: text(tag, ItemKey::MusicBrainzReleaseId).and_then(|s| Mbid::parse(&s).ok()),
-        isrc: text(tag, ItemKey::Isrc).and_then(|s| Isrc::parse(&s).ok()),
+        isrcs: texts(tag, ItemKey::Isrc)
+            .iter()
+            .flat_map(|v| v.split([';', ',']))
+            .filter_map(|s| Isrc::parse(s.trim()).ok())
+            .fold(Vec::new(), |mut all, i| {
+                if !all.contains(&i) {
+                    all.push(i);
+                }
+                all
+            }),
     }
 }
 
@@ -586,7 +610,7 @@ mod tests {
         let f = facts_from_tag(Some(&tag), &rel);
         assert_eq!(f.title, "Archangel");
         assert_eq!((f.disc, f.track, f.edition.date.map(release::PartialDate::year)), (Some(1), Some(2), Some(2007)));
-        assert_eq!(f.isrc.map(|i| i.as_str().to_owned()).as_deref(), Some("GBDCB0700002"));
+        assert_eq!(f.isrcs.iter().map(Isrc::as_str).collect::<Vec<_>>(), ["GBDCB0700002"]);
         assert_eq!(f.album_artists[0].name, "Burial"); // no album artist tag → track artist
     }
 }

@@ -151,7 +151,7 @@ mod tests {
                 edition: EditionFacts::default(),
                 recording_mbid: None,
                 release_mbid: None,
-                isrc: None,
+                isrcs: Vec::new(),
             },
         }
     }

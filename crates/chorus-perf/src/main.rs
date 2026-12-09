@@ -242,7 +242,7 @@ async fn add_real_files(store: &Store, lib: &Path) -> Result<()> {
                 edition: EditionFacts::dated(2026),
                 recording_mbid: None,
                 release_mbid: None,
-                isrc: None,
+                isrcs: Vec::new(),
             },
         };
         tx.upsert_local_file(&file, scan).await?;

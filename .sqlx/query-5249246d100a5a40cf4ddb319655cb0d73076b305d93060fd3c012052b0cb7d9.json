@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id AS \"id!: i64\" FROM (\n                 SELECT id, 0 AS rank FROM recording WHERE mbid = ?\n                 UNION ALL\n                 SELECT r.id, 1 FROM external_id e JOIN recording r ON r.id = e.recording_id\n                  WHERE e.namespace = 'isrc' AND e.value IN (SELECT value FROM json_each(?))\n                    AND (r.mbid IS NULL OR ? IS NULL OR r.mbid = ?)\n                 UNION ALL\n                 SELECT id, 2 FROM recording WHERE tag_key = ? AND (mbid IS NULL OR ? IS NULL OR mbid = ?)\n                 UNION ALL\n                 SELECT k.recording_id, 3 FROM recording_key k JOIN recording r ON r.id = k.recording_id\n                  WHERE k.key = ? AND (r.mbid IS NULL OR ? IS NULL OR r.mbid = ?))\n               ORDER BY rank, id LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "recording_key",
+            "name": "recording_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 10
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5249246d100a5a40cf4ddb319655cb0d73076b305d93060fd3c012052b0cb7d9"
+}

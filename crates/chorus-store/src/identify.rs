@@ -1,0 +1,439 @@
+//! The identify stage of a scan: find recordings that are one, and editions of one album
+//! (REFACTOR-base-schema.md §5.5, §6; rules in `chorus_domain::identity`).
+//!
+//! 1. Load what the index knows about every recording (or release group): ids, artists, title,
+//!    length, releases.
+//! 2. Bucket candidates: by a shared ISRC or MBID, and by (artists, title core). Only pairs within
+//!    a bucket are judged, so the cost grows with the library, not its square.
+//! 3. Judge each pair. Merges are applied per connected group, into one survivor (an MBID'd one
+//!    first, then the oldest); each merged member gets its own journal event with the evidence
+//!    that linked it. Pairs worth a question become review items, once.
+//! 4. Never again: a pair whose merge was undone, or whose review was rejected, is skipped.
+//!
+//! Idempotent: a second run over an unchanged library merges nothing and opens nothing.
+
+use std::collections::{BTreeSet, HashMap, HashSet};
+
+use chorus_domain::identity::{self, Evidence, GroupFacts, RecordingFacts, Verdict};
+use chorus_domain::title::Title;
+use serde_json::Value;
+
+use crate::merge::{Actor, Decision, MergeKind};
+use crate::{Result, WriteTx};
+
+/// A bucket larger than this is not judged pair by pair (a title like "Intro" by one artist
+/// across 300 albums); its pairs would be noise. Logged by the caller through the report.
+const MAX_BUCKET: usize = 64;
+
+/// What one identify pass did.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct IdentifyReport {
+    pub recordings_merged: u64,
+    pub groups_merged: u64,
+    pub reviews_opened: u64,
+    pub buckets_skipped: u64,
+}
+
+/// One candidate: its row id and uuid, plus the facts the rules read.
+struct Candidate<F> {
+    id: i64,
+    uuid: String,
+    facts: F,
+}
+
+/// A judged pair, by index into the candidate list.
+struct Judged {
+    a: usize,
+    b: usize,
+    verdict: Verdict,
+    evidence: Vec<Evidence>,
+}
+
+fn ids(json: &str) -> Vec<i64> {
+    let mut v: Vec<i64> = serde_json::from_str(json).unwrap_or_default();
+    v.sort_unstable();
+    v.dedup();
+    v
+}
+
+fn texts(json: &str) -> Vec<String> {
+    let mut v: Vec<String> = serde_json::from_str::<Vec<Value>>(json)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|x| x.as_str().map(str::to_owned))
+        .collect();
+    v.sort();
+    v.dedup();
+    v
+}
+
+/// The pair's subjects as stored in `review_item` and `match_label`: sorted uuids.
+fn subjects(a: &str, b: &str) -> String {
+    let mut v = [a, b];
+    v.sort_unstable();
+    serde_json::to_string(&v).unwrap_or_default()
+}
+
+/// Union-find over candidate indexes.
+struct Components(Vec<usize>);
+
+impl Components {
+    fn new(n: usize) -> Self {
+        Self((0..n).collect())
+    }
+
+    fn root(&mut self, mut i: usize) -> usize {
+        while self.0[i] != i {
+            self.0[i] = self.0[self.0[i]];
+            i = self.0[i];
+        }
+        i
+    }
+
+    fn join(&mut self, a: usize, b: usize) {
+        let (ra, rb) = (self.root(a), self.root(b));
+        if ra != rb {
+            self.0[ra.max(rb)] = ra.min(rb);
+        }
+    }
+}
+
+/// Judge every pair of every bucket once.
+fn judge_buckets<F>(
+    cands: &[Candidate<F>],
+    buckets: impl IntoIterator<Item = Vec<usize>>,
+    judge: impl Fn(&F, &F) -> (Verdict, Vec<Evidence>),
+    report: &mut IdentifyReport,
+) -> Vec<Judged> {
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for bucket in buckets {
+        if bucket.len() < 2 {
+            continue;
+        }
+        if bucket.len() > MAX_BUCKET {
+            report.buckets_skipped += 1;
+            continue;
+        }
+        for (i, &a) in bucket.iter().enumerate() {
+            for &b in &bucket[i + 1..] {
+                let pair = (a.min(b), a.max(b));
+                if !seen.insert(pair) {
+                    continue;
+                }
+                let (verdict, evidence) = judge(&cands[pair.0].facts, &cands[pair.1].facts);
+                if verdict != Verdict::Distinct {
+                    out.push(Judged { a: pair.0, b: pair.1, verdict, evidence });
+                }
+            }
+        }
+    }
+    out
+}
+
+impl WriteTx {
+    /// Run both passes: recordings first (shared recordings are what groups editions).
+    pub async fn identify(&mut self) -> Result<IdentifyReport> {
+        let mut report = IdentifyReport::default();
+        self.identify_recordings(&mut report).await?;
+        self.identify_groups(&mut report).await?;
+        Ok(report)
+    }
+
+    /// Pairs never to merge again: undone merges and rejected reviews.
+    async fn refused_pairs(&mut self) -> Result<HashSet<String>> {
+        let rows = sqlx::query_scalar!(
+            r#"SELECT subjects AS "s!: String" FROM match_label WHERE label = 0
+               UNION SELECT subjects FROM review_item WHERE state = 'rejected'"#
+        )
+        .fetch_all(self.conn())
+        .await?;
+        Ok(rows.into_iter().collect())
+    }
+
+    async fn identify_recordings(&mut self, report: &mut IdentifyReport) -> Result<()> {
+        let rows = sqlx::query!(
+            r#"SELECT r.id AS "id!: i64", r.uuid AS "uuid!: String", r.duration_ms,
+                      (SELECT text FROM recording_alias a WHERE a.recording_id = r.id AND a.is_primary = 1) AS "title?: String",
+                      (SELECT json_group_array(p.artist_id) FROM artist_credit_part p WHERE p.credit_id = r.credit_id) AS "artists!: String",
+                      (SELECT json_group_array(e.value) FROM external_id e WHERE e.recording_id = r.id AND e.namespace = 'isrc') AS "isrcs!: String",
+                      (SELECT json_group_array(e.value) FROM external_id e WHERE e.recording_id = r.id AND e.namespace = 'mb') AS "mbids!: String",
+                      (SELECT json_group_array(t.release_id) FROM track t WHERE t.recording_id = r.id) AS "releases!: String"
+               FROM recording r ORDER BY r.id"#
+        )
+        .fetch_all(self.conn())
+        .await?;
+        let cands: Vec<Candidate<RecordingFacts>> = rows
+            .into_iter()
+            .map(|r| Candidate {
+                id: r.id,
+                uuid: r.uuid,
+                facts: RecordingFacts {
+                    mbids: texts(&r.mbids),
+                    isrcs: texts(&r.isrcs),
+                    artists: ids(&r.artists),
+                    title: Title::parse(r.title.as_deref().unwrap_or_default()),
+                    duration_ms: r.duration_ms.and_then(|d| u64::try_from(d).ok()),
+                    releases: ids(&r.releases),
+                },
+            })
+            .collect();
+
+        let mut buckets: HashMap<String, Vec<usize>> = HashMap::new();
+        for (i, c) in cands.iter().enumerate() {
+            let f = &c.facts;
+            for v in &f.isrcs {
+                buckets.entry(format!("isrc\u{1f}{v}")).or_default().push(i);
+            }
+            for v in &f.mbids {
+                buckets.entry(format!("mb\u{1f}{v}")).or_default().push(i);
+            }
+            let core = f.title.core_key();
+            if !core.is_empty() {
+                let key = format!("text\u{1f}{:?}\u{1f}{}", f.artists, core.as_str());
+                buckets.entry(key).or_default().push(i);
+            }
+        }
+        let judged = judge_buckets(&cands, buckets.into_values(), identity::judge_recordings, report);
+        let has_mbid = |c: &Candidate<RecordingFacts>| !c.facts.mbids.is_empty();
+        let conflict = |a: &RecordingFacts, b: &RecordingFacts| {
+            !a.mbids.is_empty() && !b.mbids.is_empty() && !a.mbids.iter().any(|m| b.mbids.contains(m))
+        };
+        let done = self
+            .apply(MergeKind::Recording, "merge_recordings", &cands, judged, has_mbid, |a, b| {
+                conflict(&a.facts, &b.facts)
+            })
+            .await?;
+        report.recordings_merged += done.0;
+        report.reviews_opened += done.1;
+        Ok(())
+    }
+
+    async fn identify_groups(&mut self, report: &mut IdentifyReport) -> Result<()> {
+        let rows = sqlx::query!(
+            r#"SELECT g.id AS "id!: i64", g.uuid AS "uuid!: String", g.mbid,
+                      (SELECT a.text FROM release r JOIN release_alias a ON a.release_id = r.id AND a.is_primary = 1
+                        WHERE r.release_group_id = g.id ORDER BY r.id = g.default_release_id DESC, r.id LIMIT 1) AS "title?: String",
+                      (SELECT json_group_array(p.artist_id) FROM artist_credit_part p WHERE p.credit_id = g.credit_id) AS "artists!: String",
+                      (SELECT json_group_array(t.recording_id) FROM release r JOIN track t ON t.release_id = r.id
+                        WHERE r.release_group_id = g.id) AS "recordings!: String"
+               FROM release_group g ORDER BY g.id"#
+        )
+        .fetch_all(self.conn())
+        .await?;
+        let cands: Vec<Candidate<GroupFacts>> = rows
+            .into_iter()
+            .map(|r| Candidate {
+                id: r.id,
+                uuid: r.uuid,
+                facts: GroupFacts {
+                    mbid: r.mbid,
+                    artists: ids(&r.artists),
+                    title: Title::parse(r.title.as_deref().unwrap_or_default()),
+                    recordings: ids(&r.recordings),
+                },
+            })
+            .collect();
+        let mut buckets: HashMap<String, Vec<usize>> = HashMap::new();
+        for (i, c) in cands.iter().enumerate() {
+            if let Some(m) = &c.facts.mbid {
+                buckets.entry(format!("mb\u{1f}{m}")).or_default().push(i);
+            }
+            let core = c.facts.title.core_key();
+            if !core.is_empty() {
+                buckets.entry(format!("text\u{1f}{:?}\u{1f}{}", c.facts.artists, core.as_str())).or_default().push(i);
+            }
+        }
+        let judged = judge_buckets(&cands, buckets.into_values(), identity::judge_groups, report);
+        let has_mbid = |c: &Candidate<GroupFacts>| c.facts.mbid.is_some();
+        let conflict = |a: &Candidate<GroupFacts>, b: &Candidate<GroupFacts>| matches!((&a.facts.mbid, &b.facts.mbid), (Some(x), Some(y)) if x != y);
+        let done = self.apply(MergeKind::ReleaseGroup, "group_editions", &cands, judged, has_mbid, conflict).await?;
+        report.groups_merged += done.0;
+        report.reviews_opened += done.1;
+        Ok(())
+    }
+
+    /// Merge connected merge verdicts into one survivor each; open review items for the rest.
+    /// Returns (merged, reviews opened).
+    async fn apply<F>(
+        &mut self,
+        kind: MergeKind,
+        review_kind: &str,
+        cands: &[Candidate<F>],
+        judged: Vec<Judged>,
+        has_mbid: impl Fn(&Candidate<F>) -> bool,
+        conflict: impl Fn(&Candidate<F>, &Candidate<F>) -> bool,
+    ) -> Result<(u64, u64)> {
+        let refused = self.refused_pairs().await?;
+        let mut comps = Components::new(cands.len());
+        let mut link: HashMap<usize, (Vec<Evidence>, f64)> = HashMap::new();
+        let mut reviews = Vec::new();
+        for j in judged {
+            if refused.contains(&subjects(&cands[j.a].uuid, &cands[j.b].uuid)) {
+                continue;
+            }
+            match j.verdict {
+                Verdict::Merge { confidence } => {
+                    comps.join(j.a, j.b);
+                    for i in [j.a, j.b] {
+                        link.entry(i).or_insert_with(|| (j.evidence.clone(), confidence));
+                    }
+                }
+                Verdict::Review { confidence } => reviews.push((j, confidence)),
+                Verdict::Distinct => {}
+            }
+        }
+
+        let mut members: HashMap<usize, Vec<usize>> = HashMap::new();
+        for i in 0..cands.len() {
+            members.entry(comps.root(i)).or_default().push(i);
+        }
+        let mut merged_away = BTreeSet::new();
+        let mut merged = 0;
+        for group in members.into_values().filter(|g| g.len() > 1) {
+            // The survivor: one MusicBrainz knows, else the oldest.
+            let survivor = group.iter().copied().find(|i| has_mbid(&cands[*i])).unwrap_or(group[0]);
+            for &m in group.iter().filter(|m| **m != survivor) {
+                if conflict(&cands[m], &cands[survivor]) {
+                    // Linked only through others, and MusicBrainz keeps these two apart.
+                    continue;
+                }
+                let (evidence, confidence) = link.get(&m).cloned().unwrap_or_default();
+                let why = Decision {
+                    actor: Actor::Auto,
+                    features: Some(serde_json::to_value(&evidence).unwrap_or_default()),
+                    evidence,
+                    confidence: Some(confidence),
+                    scorer: Some(identity::SCORER),
+                };
+                self.merge(kind, cands[m].id, cands[survivor].id, &why).await?;
+                merged_away.insert(m);
+                merged += 1;
+            }
+        }
+
+        let mut opened = 0;
+        for (j, confidence) in reviews {
+            if merged_away.contains(&j.a) || merged_away.contains(&j.b) || comps.root(j.a) == comps.root(j.b) {
+                continue;
+            }
+            let subj = subjects(&cands[j.a].uuid, &cands[j.b].uuid);
+            let evidence = serde_json::to_string(&j.evidence).unwrap_or_default();
+            let now = self.now().0;
+            let added = sqlx::query!(
+                "INSERT INTO review_item (kind, subjects, evidence, features, scorer, confidence, created_at)
+                 SELECT ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM review_item WHERE kind = ? AND subjects = ?)",
+                review_kind,
+                subj,
+                evidence,
+                evidence,
+                identity::SCORER,
+                confidence,
+                now,
+                review_kind,
+                subj
+            )
+            .execute(self.conn())
+            .await?
+            .rows_affected();
+            opened += added;
+        }
+        Ok((merged, opened))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chorus_domain::audio::Codec;
+    use chorus_domain::time::DurationMs;
+
+    use super::*;
+    use crate::Store;
+    use crate::testutil::{add_file, artist, file, store};
+
+    fn kate(path: &str, album: &str, title: &str, ms: u64) -> crate::NewLocalFile {
+        let mut f = file(path, title, 3, Codec::Opus);
+        f.tags.album = album.into();
+        f.tags.artists = vec![artist("Kate Bush")];
+        f.tags.album_artists = vec![artist("Kate Bush")];
+        f.duration = Some(DurationMs(ms));
+        f
+    }
+
+    async fn identify(store: &Store) -> IdentifyReport {
+        let mut tx = store.write().await.unwrap();
+        let r = tx.identify().await.unwrap();
+        tx.commit().await.unwrap();
+        r
+    }
+
+    async fn count(store: &Store, sql: &str) -> i64 {
+        sqlx::query_scalar(sqlx::AssertSqlSafe(sql.to_owned())).fetch_one(store.reader()).await.unwrap()
+    }
+
+    /// research/09: Kate Bush "Cloudbusting" vs "- 2018 Remaster", 1 s apart, different ISRCs.
+    #[tokio::test]
+    async fn a_remaster_merges_and_its_editions_group() {
+        let (store, _dir) = store().await;
+        add_file(&store, &kate("Sync/KB/HoL/03.opus", "Hounds of Love", "Cloudbusting", 309_000)).await;
+        add_file(
+            &store,
+            &kate("Sync/KB/HoL18/03.opus", "Hounds of Love (2018 Remaster)", "Cloudbusting - 2018 Remaster", 310_000),
+        )
+        .await;
+        assert_eq!(count(&store, "SELECT COUNT(*) FROM release_group").await, 2);
+        let r = identify(&store).await;
+        assert_eq!((r.recordings_merged, r.groups_merged, r.reviews_opened), (1, 1, 0), "{r:?}");
+        assert_eq!(count(&store, "SELECT COUNT(*) FROM recording").await, 1);
+        assert_eq!(count(&store, "SELECT COUNT(*) FROM release").await, 2, "editions stay separate");
+        assert_eq!(count(&store, "SELECT COUNT(DISTINCT release_group_id) FROM release").await, 1);
+        let ev: String = sqlx::query_scalar("SELECT evidence FROM event WHERE kind = 'merge' ORDER BY id LIMIT 1")
+            .fetch_one(store.reader())
+            .await
+            .unwrap();
+        assert!(ev.contains("\"duration\"") && ev.contains("cloudbusting"), "{ev}");
+        assert_eq!(identify(&store).await, IdentifyReport::default(), "idempotent");
+    }
+
+    #[tokio::test]
+    async fn doubtful_pairs_become_one_review_item() {
+        let (store, _dir) = store().await;
+        add_file(&store, &kate("Sync/KB/A/03.opus", "Hounds of Love", "Cloudbusting", 309_000)).await;
+        add_file(&store, &kate("Sync/KB/B/03.opus", "The Whole Story", "Cloudbusting", 313_500)).await;
+        let r = identify(&store).await;
+        assert_eq!((r.recordings_merged, r.reviews_opened), (0, 1), "{r:?}");
+        assert_eq!(identify(&store).await.reviews_opened, 0, "asked once");
+        let kind: String = sqlx::query_scalar("SELECT kind FROM review_item").fetch_one(store.reader()).await.unwrap();
+        assert_eq!(kind, "merge_recordings");
+    }
+
+    #[tokio::test]
+    async fn an_undone_merge_is_never_redone() {
+        let (store, _dir) = store().await;
+        add_file(&store, &kate("Sync/KB/A/03.opus", "Hounds of Love", "Cloudbusting", 309_000)).await;
+        add_file(&store, &kate("Sync/KB/B/03.opus", "The Whole Story", "Cloudbusting", 309_500)).await;
+        assert_eq!(identify(&store).await.recordings_merged, 1);
+        let event: i64 =
+            sqlx::query_scalar("SELECT id FROM event WHERE kind = 'merge'").fetch_one(store.reader()).await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        tx.undo_event(event, &Actor::Scan).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(count(&store, "SELECT COUNT(*) FROM recording").await, 2);
+        assert_eq!(identify(&store).await.recordings_merged, 0);
+        assert_eq!(count(&store, "SELECT COUNT(*) FROM recording").await, 2);
+    }
+
+    /// "Untitled" twice on one album stays two songs, however close their lengths.
+    #[tokio::test]
+    async fn two_tracks_of_one_album_never_merge() {
+        let (store, _dir) = store().await;
+        let mut a = kate("Sync/KB/A/01.opus", "Album", "Untitled", 60_000);
+        a.tags.track = Some(1);
+        let mut b = kate("Sync/KB/A/02.opus", "Album", "Untitled", 60_100);
+        b.tags.track = Some(2);
+        add_file(&store, &a).await;
+        add_file(&store, &b).await;
+        let r = identify(&store).await;
+        assert_eq!((r.recordings_merged, r.reviews_opened), (0, 0), "{r:?}");
+    }
+}

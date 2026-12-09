@@ -62,7 +62,7 @@ async fn browse_then_play_and_cover_through_signed_urls() {
             edition: EditionFacts::dated(2010),
             recording_mbid: None,
             release_mbid: None,
-            isrc: None,
+            isrcs: Vec::new(),
         },
     };
     let mut tx = store.write().await.unwrap();

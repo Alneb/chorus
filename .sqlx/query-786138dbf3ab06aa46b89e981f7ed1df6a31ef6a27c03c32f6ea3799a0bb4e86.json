@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT subjects AS \"s!: String\" FROM match_label WHERE label = 0\n               UNION SELECT subjects FROM review_item WHERE state = 'rejected'",
+  "describe": {
+    "columns": [
+      {
+        "name": "s!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "match_label",
+            "name": "subjects"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "786138dbf3ab06aa46b89e981f7ed1df6a31ef6a27c03c32f6ea3799a0bb4e86"
+}

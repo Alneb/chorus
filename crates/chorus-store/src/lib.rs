@@ -17,10 +17,12 @@
 
 mod auth;
 mod browse;
+mod identify;
 mod jobs;
 mod library;
 mod like;
 mod links;
+mod merge;
 mod queue;
 mod scan;
 mod scrobble;
@@ -40,10 +42,12 @@ use tokio::sync::watch;
 
 pub use auth::{DeviceRow, OidcLink, PasswordRow, SEEN_EVERY_MS, Seen, SessionMethod, SessionRow, UserRow};
 pub use browse::{AlbumOrder, AlbumRow, ArtistRow, Keyset, PlayableFile, TrackRow};
+pub use identify::IdentifyReport;
 pub use jobs::{ClaimedJob, StoredJob};
 pub use library::{EditionFacts, FileFingerprint, LibraryCounts, NewLocalFile, RawTagsJson, TagArtist, TagFacts};
 pub use like::{LikeKey, LikeSet, Starred, StoredLike, UnlinkedLike};
 pub use links::{MbCached, RecordingFacts, Relinked, ReviewLink, UnlinkedGroup};
+pub use merge::{Actor, Decision, MergeKind};
 pub use queue::{QueueRefusal, StoredQueue};
 pub use scan::{ScanCounts, ScanId};
 pub use scrobble::{
@@ -225,7 +229,7 @@ pub mod testutil {
                 edition: EditionFacts::dated(2007),
                 recording_mbid: None,
                 release_mbid: None,
-                isrc: None,
+                isrcs: Vec::new(),
             },
         }
     }

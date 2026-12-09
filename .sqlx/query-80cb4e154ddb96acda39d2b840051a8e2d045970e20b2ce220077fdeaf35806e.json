@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id!: i64\" FROM recording WHERE mbid = ? OR tag_key = ? ORDER BY mbid IS NULL LIMIT 1",
+  "query": "UPDATE redirect SET new_id = ? WHERE entity = ? AND new_id = ? RETURNING old_id AS \"id!: i64\"",
   "describe": {
     "columns": [
       {
@@ -9,18 +9,18 @@
         "type_info": "Integer",
         "origin": {
           "Table": {
-            "table": "recording",
-            "name": "id"
+            "table": "redirect",
+            "name": "old_id"
           }
         }
       }
     ],
     "parameters": {
-      "Right": 2
+      "Right": 3
     },
     "nullable": [
       false
     ]
   },
-  "hash": "fe37206c0e68844ff9e117a7ecf36dab5d9b20dfdd233d9de6ef44007794e4fb"
+  "hash": "80cb4e154ddb96acda39d2b840051a8e2d045970e20b2ce220077fdeaf35806e"
 }

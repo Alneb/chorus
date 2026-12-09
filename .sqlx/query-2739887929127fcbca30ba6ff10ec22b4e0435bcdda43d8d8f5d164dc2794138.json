@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM redirect WHERE entity = ? AND old_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "2739887929127fcbca30ba6ff10ec22b4e0435bcdda43d8d8f5d164dc2794138"
+}

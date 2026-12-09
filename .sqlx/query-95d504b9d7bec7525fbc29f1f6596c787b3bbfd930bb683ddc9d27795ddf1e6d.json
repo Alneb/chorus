@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR IGNORE INTO recording_key (key, recording_id)\n               SELECT tag_key, ? FROM recording WHERE id = ? AND tag_key IS NOT NULL\n               RETURNING json_object('key', key, 'recording_id', recording_id) AS \"k!: String\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "k!: String",
+        "ordinal": 0,
+        "type_info": "Null",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "95d504b9d7bec7525fbc29f1f6596c787b3bbfd930bb683ddc9d27795ddf1e6d"
+}

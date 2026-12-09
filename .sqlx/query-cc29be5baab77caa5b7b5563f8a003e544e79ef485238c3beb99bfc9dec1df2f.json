@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO redirect (entity, old_id, new_id, old_uuid, event_id) VALUES (?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "cc29be5baab77caa5b7b5563f8a003e544e79ef485238c3beb99bfc9dec1df2f"
+}

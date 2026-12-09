@@ -194,7 +194,7 @@ pub fn plan(tracks: usize) -> (Vec<Planned>, SynthCounts) {
                                 edition: EditionFacts::dated(i32::try_from(year).unwrap_or(2000)),
                                 recording_mbid: None,
                                 release_mbid: None,
-                                isrc: None,
+                                isrcs: Vec::new(),
                             },
                         },
                     });

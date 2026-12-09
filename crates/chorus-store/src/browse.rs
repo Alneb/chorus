@@ -596,7 +596,7 @@ mod tests {
                 edition: EditionFacts::dated(2010),
                 recording_mbid: None,
                 release_mbid: None,
-                isrc: None,
+                isrcs: Vec::new(),
             },
         }
     }

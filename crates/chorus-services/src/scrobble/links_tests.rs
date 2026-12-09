@@ -90,7 +90,7 @@ struct World {
 async fn world() -> World {
     let (store, dir) = store().await;
     let mut f = file("Sync/archangel.opus", "Archangel", 1, Codec::Opus);
-    f.tags.isrc = Some(Isrc::parse("GBAYE0601498").unwrap());
+    f.tags.isrcs = vec![Isrc::parse("GBAYE0601498").unwrap()];
     let (archangel, _) = add_file(&store, &f).await;
     let mut f = file("Sync/near.opus", "Near Dark", 2, Codec::Opus);
     f.tags.recording_mbid = Some(Mbid::parse(OTHER_MBID).unwrap());
