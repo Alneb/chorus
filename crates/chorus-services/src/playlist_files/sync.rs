@@ -1,0 +1,533 @@
+//! Two-way sync between the playlists in the DB and their files under `Playlists/<owner>/`.
+//!
+//! For each playlist, [`sync_playlist`]:
+//!
+//! 1. **Reads back** every file it wrote before. A file whose bytes no longer hash to what was
+//!    recorded was edited outside chorus: its entries are matched ([`match_entry`]) and applied.
+//!    If chorus also changed the playlist since that write (the revisions differ), the file can't
+//!    tell "added in chorus" from "removed in the file", so only the file's **additions** are
+//!    taken; nothing is removed or reordered (no entry is ever lost to a conflict).
+//! 2. **Writes** the current entries as `.m3u8` and `.xspf`: to a temporary file beside the
+//!    target, then a rename, so a reader never sees half a playlist. A file whose bytes are
+//!    already right is left alone (its mtime too, so device sync doesn't recopy it).
+//! 3. **Removes** a file it wrote at a path the playlist no longer has (renamed, moved to another
+//!    folder), unless it was edited since (then it was read in step 1 and is left for the user).
+//!
+//! Paths are FAT-safe ([`SafeName`]): the tree is synced to phones.
+
+use std::collections::{HashMap, HashSet};
+use std::path::{Component, Path, PathBuf};
+
+use chorus_domain::id::{Id, PlaylistId};
+use chorus_domain::listen::ListenText;
+use chorus_domain::name::SafeName;
+use chorus_domain::path::{LibPath, PathError, Tree};
+use chorus_domain::playlist::{EntryHints, EntryMatch};
+use chorus_domain::time::DurationMs;
+use chorus_store::{Desired, NewEntry, PlaylistFileRow, Store, StoreError};
+
+use super::{Doc, DocEntry, Format};
+use crate::scrobble::ScrobbleError;
+use crate::scrobble::resolve::FindCache;
+
+#[derive(Debug, thiserror::Error)]
+pub enum SyncError {
+    #[error(transparent)]
+    Store(#[from] StoreError),
+    #[error(transparent)]
+    Scrobble(#[from] ScrobbleError),
+    #[error(transparent)]
+    Path(#[from] PathError),
+    #[error("{path}: {source}")]
+    Io { path: PathBuf, source: std::io::Error },
+}
+
+fn io(path: &Path) -> impl FnOnce(std::io::Error) -> SyncError + '_ {
+    move |source| SyncError::Io { path: path.to_owned(), source }
+}
+
+/// What one sync did, for the log.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SyncReport {
+    pub written: u32,
+    pub unchanged: u32,
+    pub removed: u32,
+    /// Files edited outside chorus whose changes were taken.
+    pub edits_read: u32,
+    /// Of those, edits made while chorus had also changed the playlist (additions only).
+    pub conflicts: u32,
+    pub entries_added: u32,
+    pub entries_removed: u32,
+}
+
+impl SyncReport {
+    fn add(&mut self, o: Self) {
+        self.written += o.written;
+        self.unchanged += o.unchanged;
+        self.removed += o.removed;
+        self.edits_read += o.edits_read;
+        self.conflicts += o.conflicts;
+        self.entries_added += o.entries_added;
+        self.entries_removed += o.entries_removed;
+    }
+}
+
+/// Sync every playlist (after a scan, and at startup).
+pub async fn sync_all(store: &Store, root: &Path) -> Result<SyncReport, SyncError> {
+    let mut report = SyncReport::default();
+    let mut cache = FindCache::default();
+    for p in store.all_playlist_ids().await? {
+        report.add(sync_playlist(store, root, p, &mut cache).await?);
+    }
+    tracing::info!(?report, "playlist files synced");
+    Ok(report)
+}
+
+/// The library path a playlist's file of this format goes to.
+pub fn file_path(owner: &str, folders: &[String], name: &str, format: Format) -> Result<LibPath, PathError> {
+    let mut parts = vec![SafeName::component(owner)];
+    parts.extend(folders.iter().map(|f| SafeName::component(f)));
+    parts.push(SafeName::component(&format!("{name}.{}", format.as_str())));
+    LibPath::build(Tree::Playlists, &parts)
+}
+
+/// Sync one playlist (see the module docs for the three steps).
+pub async fn sync_playlist(
+    store: &Store,
+    root: &Path,
+    playlist: PlaylistId,
+    cache: &mut FindCache,
+) -> Result<SyncReport, SyncError> {
+    let mut report = SyncReport::default();
+    let Some(place) = store.playlist_place(playlist).await? else { return Ok(report) };
+    let mirrored: Vec<(Format, LibPath)> = Format::MIRRORED
+        .iter()
+        .map(|&f| Ok((f, file_path(&place.owner_name, &place.folders, &place.name, f)?)))
+        .collect::<Result<_, PathError>>()?;
+
+    // 1. Read back outside edits (only files chorus writes: an imported source is read on import).
+    let mut edited_away = HashSet::new();
+    for row in store.playlist_files(playlist).await? {
+        if !row.path.starts_with(Tree::Playlists.dir()) {
+            continue;
+        }
+        let abs = root.join(&row.path);
+        let Some(bytes) = read_if_exists(&abs).await? else { continue };
+        if *blake3::hash(&bytes).as_bytes() == row.hash {
+            continue;
+        }
+        let Some(doc) = super::read(row.format, &bytes) else {
+            tracing::warn!(path = %row.path, "a playlist file no longer parses; left as it is, rewritten from the DB");
+            continue;
+        };
+        let conflict = row.revision != place.revision;
+        let edit =
+            read_edit(store, FileAt { format: row.format, file: &abs, root }, playlist, &doc, conflict, cache).await?;
+        let mut tx = store.write().await?;
+        let r = tx.apply_file_edit(playlist, &edit).await?;
+        tx.commit().await?;
+        tracing::info!(path = %row.path, conflict, added = r.added, removed = r.removed, reordered = r.reordered, "playlist file edited outside chorus: read back");
+        report.edits_read += 1;
+        report.conflicts += u32::from(conflict);
+        report.entries_added += r.added;
+        report.entries_removed += r.removed;
+        edited_away.insert(row.path);
+    }
+
+    // 2. Write the current entries.
+    let place = store.playlist_place(playlist).await?.ok_or(StoreError::NotFound("playlist"))?;
+    let entries = store.playlist_entries(place.owner, playlist).await?;
+    let recs: Vec<_> = entries.iter().filter_map(|e| e.matched.recording()).collect();
+    let facts = store.entry_facts(&recs).await?;
+    let wanted: HashSet<String> = mirrored.iter().map(|(_, p)| lib_str(p)).collect();
+    for (format, path) in &mirrored {
+        let depth = path.as_path().parent().map_or(0, |d| d.components().count());
+        let doc = Doc {
+            title: Some(place.name.clone()),
+            entries: entries
+                .iter()
+                .map(|e| {
+                    let mut hints = e.hints.clone();
+                    let f = e.matched.recording().and_then(|r| facts.get(&r));
+                    if let Some(f) = f {
+                        // The library's names win for a matched entry: the file shows what plays.
+                        hints.title = f.title.clone().or(hints.title);
+                        hints.artist = f.artist.clone().or(hints.artist);
+                        hints.album = f.album.clone().or(hints.album);
+                        hints.duration_ms = f.duration_ms.or(hints.duration_ms);
+                        hints.recording_mbid = hints.recording_mbid.or_else(|| f.mbid.clone());
+                        hints.isrc = hints.isrc.or_else(|| f.isrc.clone());
+                        if let Some(p) = &f.path {
+                            hints.location = Some(relative_location(*format, depth, p));
+                        }
+                    }
+                    DocEntry { hints, entry_uuid: Some(e.uuid.clone()), recording_uuid: f.map(|f| f.uuid.clone()) }
+                })
+                .collect(),
+        };
+        let text = super::write(*format, &doc);
+        let hash = *blake3::hash(text.as_bytes()).as_bytes();
+        let rel = lib_str(path);
+        let abs = root.join(path.as_path());
+        if read_if_exists(&abs).await?.is_some_and(|b| *blake3::hash(&b).as_bytes() == hash) {
+            report.unchanged += 1;
+        } else {
+            write_atomic(&abs, text.as_bytes()).await?;
+            report.written += 1;
+        }
+        let mut tx = store.write().await?;
+        tx.record_playlist_file(&rel, playlist, *format, &hash, place.revision).await?;
+        tx.commit().await?;
+    }
+
+    // 3. Files at paths the playlist no longer has.
+    for row in store.playlist_files(playlist).await? {
+        if wanted.contains(&row.path) || !row.path.starts_with(Tree::Playlists.dir()) {
+            continue;
+        }
+        if !edited_away.contains(&row.path) {
+            remove_if_ours(root, &row).await?;
+            report.removed += 1;
+        }
+        let mut tx = store.write().await?;
+        tx.forget_playlist_file(&row.path).await?;
+        tx.commit().await?;
+    }
+    Ok(report)
+}
+
+fn lib_str(p: &LibPath) -> String {
+    p.as_path().to_string_lossy().into_owned()
+}
+
+async fn read_if_exists(abs: &Path) -> Result<Option<Vec<u8>>, SyncError> {
+    match tokio::fs::read(abs).await {
+        Ok(b) => Ok(Some(b)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(io(abs)(e)),
+    }
+}
+
+/// Write beside the target and rename over it: a reader sees the old file or the new one.
+async fn write_atomic(abs: &Path, bytes: &[u8]) -> Result<(), SyncError> {
+    let dir = abs.parent().unwrap_or(Path::new("."));
+    tokio::fs::create_dir_all(dir).await.map_err(io(dir))?;
+    let name = abs.file_name().map_or_else(Default::default, |n| n.to_string_lossy().into_owned());
+    let tmp = dir.join(format!(".{name}.chorus-tmp"));
+    tokio::fs::write(&tmp, bytes).await.map_err(io(&tmp))?;
+    tokio::fs::rename(&tmp, abs).await.map_err(io(abs))?;
+    Ok(())
+}
+
+/// Delete a file chorus wrote, only if it still holds what chorus wrote.
+async fn remove_if_ours(root: &Path, row: &PlaylistFileRow) -> Result<(), SyncError> {
+    let abs = root.join(&row.path);
+    if let Some(b) = read_if_exists(&abs).await?
+        && *blake3::hash(&b).as_bytes() == row.hash
+    {
+        tokio::fs::remove_file(&abs).await.map_err(io(&abs))?;
+    }
+    Ok(())
+}
+
+/// A library file as the playlist file names it: relative to the playlist's folder (so the
+/// tree can move, and a phone with the same layout plays it). XSPF locations are URIs, so
+/// they are percent-encoded; M3U8 lines are plain paths.
+fn relative_location(format: Format, depth: usize, target: &LibPath) -> String {
+    let mut s = "../".repeat(depth);
+    let p = lib_str(target);
+    match format {
+        Format::Xspf | Format::Jspf => s.push_str(&encode_uri_path(&p)),
+        Format::M3u8 => s.push_str(&p),
+    }
+    s
+}
+
+fn encode_uri_path(p: &str) -> String {
+    let mut out = String::with_capacity(p.len());
+    for b in p.bytes() {
+        if b.is_ascii_alphanumeric() || b"-._~/!$&'()*+,;=:@".contains(&b) {
+            out.push(char::from(b));
+        } else {
+            const HEX: &[u8; 16] = b"0123456789ABCDEF";
+            out.extend(['%', char::from(HEX[usize::from(b >> 4)]), char::from(HEX[usize::from(b & 15)])]);
+        }
+    }
+    out
+}
+
+fn decode_uri_path(p: &str) -> String {
+    let bytes = p.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && let Some(h) = p.get(i + 1..i + 3)
+            && let Ok(b) = u8::from_str_radix(h, 16)
+        {
+            out.push(b);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// The library path a file's location points at, if it points inside the library. XSPF and
+/// JSPF locations are URIs (percent-decoded); an M3U line is a plain path unless it says `file://`.
+pub fn library_path_of(location: &str, format: Format, playlist_file: &Path, root: &Path) -> Option<String> {
+    let loc = match (location.strip_prefix("file://"), format) {
+        (Some(rest), _) => decode_uri_path(rest),
+        (None, Format::Xspf | Format::Jspf) => decode_uri_path(location),
+        (None, Format::M3u8) => location.to_owned(),
+    };
+    if loc.contains("://") {
+        return None;
+    }
+    let joined = playlist_file.parent()?.join(&loc);
+    let mut clean = PathBuf::new();
+    for c in joined.components() {
+        match c {
+            Component::ParentDir => {
+                clean.pop();
+            }
+            Component::CurDir => {}
+            other => clean.push(other),
+        }
+    }
+    let rel = clean.strip_prefix(root).ok()?;
+    Some(rel.to_string_lossy().into_owned())
+}
+
+/// A playlist file being read: its format, where it is, and the library root its locations
+/// are relative to.
+#[derive(Debug, Clone, Copy)]
+pub struct FileAt<'a> {
+    pub format: Format,
+    pub file: &'a Path,
+    pub root: &'a Path,
+}
+
+impl FileAt<'_> {
+    fn library_path(&self, location: &str) -> Option<String> {
+        library_path_of(location, self.format, self.file, self.root)
+    }
+}
+
+/// The entries a file now asks for, as edits to apply.
+async fn read_edit(
+    store: &Store,
+    at: FileAt<'_>,
+    playlist: PlaylistId,
+    doc: &Doc,
+    conflict: bool,
+    cache: &mut FindCache,
+) -> Result<Vec<Desired>, SyncError> {
+    let place = store.playlist_place(playlist).await?.ok_or(StoreError::NotFound("playlist"))?;
+    let current = store.playlist_entries(place.owner, playlist).await?;
+    let by_uuid: HashMap<&str, Id<_>> = current.iter().map(|e| (e.uuid.as_str(), e.id)).collect();
+    let mut desired = Vec::with_capacity(doc.entries.len());
+    let mut seen = HashSet::new();
+    let mut added = Vec::new();
+    for e in &doc.entries {
+        match e.entry_uuid.as_deref().and_then(|u| by_uuid.get(u)) {
+            Some(&id) if seen.insert(id) => desired.push(Desired::Keep(id)),
+            // A line copied within the file, or a new one: a new entry.
+            _ => {
+                let new = NewEntry { matched: match_entry(store, e, at, cache).await?, hints: stored_hints(e, at) };
+                desired.push(Desired::New(new.clone()));
+                added.push(new);
+            }
+        }
+    }
+    if conflict {
+        // Keep everything chorus has, in its order; take only the additions.
+        let mut keep: Vec<Desired> = current.iter().map(|e| Desired::Keep(e.id)).collect();
+        keep.extend(added.into_iter().map(Desired::New));
+        return Ok(keep);
+    }
+    Ok(desired)
+}
+
+/// The hints kept for an entry read from a file: a library location is stored relative to the
+/// library root (the file's own relative form depends on where the file is).
+fn stored_hints(e: &DocEntry, at: FileAt<'_>) -> EntryHints {
+    let mut h = e.hints.clone();
+    if let Some(loc) = &h.location
+        && let Some(lib) = at.library_path(loc)
+    {
+        h.location = Some(lib);
+    }
+    h
+}
+
+/// Match one entry of a file: our recording uuid, then the library file it names, then the
+/// scrobble resolver (MBID → a unique ISRC → text). Several recordings for an ISRC and nothing
+/// better is `Ambiguous`, for the owner to pick.
+pub async fn match_entry(
+    store: &Store,
+    e: &DocEntry,
+    at: FileAt<'_>,
+    cache: &mut FindCache,
+) -> Result<EntryMatch, SyncError> {
+    if let Some(u) = &e.recording_uuid
+        && let Some(r) = store.recording_by_uuid(u).await?
+    {
+        return Ok(EntryMatch::Resolved(r));
+    }
+    if let Some(loc) = &e.hints.location
+        && let Some(lib) = at.library_path(loc)
+        && let Some(r) = store.recording_at_path(&lib).await?
+    {
+        return Ok(EntryMatch::Resolved(r));
+    }
+    let h = &e.hints;
+    let text = match (&h.artist, &h.title) {
+        (Some(a), Some(t)) => ListenText::new(a, t, h.album.as_deref()).ok(),
+        _ => None,
+    };
+    let mbid = h.recording_mbid.as_deref().and_then(|m| chorus_domain::id::Mbid::parse(m).ok());
+    let isrc = h.isrc.as_deref().and_then(|i| chorus_domain::id::Isrc::parse(i).ok());
+    if let Some(mut text) = text {
+        text.recording_mbid = mbid;
+        text.isrc.clone_from(&isrc);
+        text.duration = h.duration_ms.map(DurationMs);
+        if let Some(link) = cache.find(store, &text).await? {
+            return Ok(EntryMatch::Resolved(link.found.target));
+        }
+    } else if let Some(m) = mbid
+        && let Some(r) = store.recording_by_mbid(m).await?
+    {
+        return Ok(EntryMatch::Resolved(r));
+    }
+    if let Some(i) = &isrc {
+        match store.recordings_by_isrc(i).await?.as_slice() {
+            [] => {}
+            [r] => return Ok(EntryMatch::Resolved(*r)),
+            _ => return Ok(EntryMatch::Ambiguous),
+        }
+    }
+    Ok(EntryMatch::Unresolved)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn locations_point_back_into_the_library() {
+        let root = Path::new("/lib");
+        let file = Path::new("/lib/Playlists/owner/Moods/Late.m3u8");
+        let target = LibPath::existing("Sync/Burial/Untrue/02 Archangel #1.opus").unwrap();
+        let m3u = relative_location(Format::M3u8, 3, &target);
+        assert_eq!(m3u, "../../../Sync/Burial/Untrue/02 Archangel #1.opus");
+        let xspf = relative_location(Format::Xspf, 3, &target);
+        assert_eq!(xspf, "../../../Sync/Burial/Untrue/02%20Archangel%20%231.opus");
+        for (loc, f) in [(m3u, Format::M3u8), (xspf, Format::Xspf)] {
+            assert_eq!(
+                library_path_of(&loc, f, file, root).as_deref(),
+                Some("Sync/Burial/Untrue/02 Archangel #1.opus")
+            );
+        }
+        assert_eq!(
+            library_path_of("../../../Sync/100%25.opus", Format::M3u8, file, root).as_deref(),
+            Some("Sync/100%25.opus")
+        );
+        assert_eq!(library_path_of("https://www.youtube.com/watch?v=x", Format::M3u8, file, root), None);
+        assert_eq!(library_path_of("../../../../etc/passwd", Format::M3u8, file, root), None, "outside the library");
+        assert_eq!(
+            library_path_of("file:///lib/Sync/a%C3%A9.opus", Format::M3u8, file, root).as_deref(),
+            Some("Sync/aé.opus")
+        );
+    }
+
+    use chorus_domain::audio::Codec;
+    use chorus_domain::id::{RecordingId, UserId};
+    use chorus_store::Place;
+    use chorus_store::testutil::{add_file, file, store};
+
+    /// The blocks of an M3U8 we wrote: the header, then one block per entry.
+    fn blocks(text: &str) -> (String, Vec<String>) {
+        let mut parts = text.split("#EXTINF:");
+        let head = parts.next().unwrap().to_owned();
+        (head, parts.map(|b| format!("#EXTINF:{b}")).collect())
+    }
+
+    async fn order(store: &Store, owner: UserId, p: PlaylistId) -> Vec<Option<RecordingId>> {
+        store.playlist_entries(owner, p).await.unwrap().iter().map(|e| e.matched.recording()).collect()
+    }
+
+    /// A5's exit test: DB → files → an edit outside chorus → a sync keeps every entry and the
+    /// order; then a conflicting edit loses nothing, and a rename moves the files.
+    #[tokio::test]
+    async fn files_mirror_the_db_and_outside_edits_come_back() {
+        let (store, dir) = store().await;
+        let root = dir.path();
+        let mut r = Vec::new();
+        for (i, t) in ["Archangel", "Ghost Hardware", "Raver"].iter().enumerate() {
+            r.push(
+                add_file(&store, &file(&format!("Sync/{i}.opus"), t, u32::try_from(i).unwrap() + 1, Codec::Opus))
+                    .await
+                    .0,
+            );
+        }
+        let mut tx = store.write().await.unwrap();
+        let owner = tx.create_user("owner", true).await.unwrap();
+        let p = tx.create_playlist(owner, None, "Night bus").await.unwrap();
+        let new = |m| NewEntry { matched: m, hints: EntryHints::default() };
+        let wish = NewEntry {
+            matched: EntryMatch::Unresolved,
+            hints: EntryHints { title: Some("Untrue".into()), artist: Some("Burial".into()), ..EntryHints::default() },
+        };
+        let entries =
+            [new(EntryMatch::Resolved(r[0])), new(EntryMatch::Resolved(r[1])), wish, new(EntryMatch::Resolved(r[2]))];
+        tx.add_playlist_entries(owner, p, Place::End, &entries).await.unwrap();
+        tx.commit().await.unwrap();
+        let mut cache = FindCache::default();
+
+        let first = sync_playlist(&store, root, p, &mut cache).await.unwrap();
+        assert_eq!((first.written, first.unchanged), (2, 0));
+        let m3u = root.join("Playlists/owner/Night bus.m3u8");
+        let text = std::fs::read_to_string(&m3u).unwrap();
+        assert!(text.contains("\n../../Sync/0.opus\n"), "{text}");
+        assert!(root.join("Playlists/owner/Night bus.xspf").exists());
+        let again = sync_playlist(&store, root, p, &mut cache).await.unwrap();
+        assert_eq!((again.written, again.unchanged), (0, 2), "nothing changed, nothing written");
+
+        // Outside: reverse the order, drop "Ghost Hardware", add a bare line for a library file.
+        let (head, mut b) = blocks(&text);
+        b.reverse();
+        b.retain(|x| !x.contains("Ghost Hardware"));
+        b.push("../../Sync/1.opus\n".into());
+        std::fs::write(&m3u, format!("{head}{}", b.concat())).unwrap();
+        let edited = sync_playlist(&store, root, p, &mut cache).await.unwrap();
+        assert_eq!((edited.edits_read, edited.conflicts, edited.entries_added, edited.entries_removed), (1, 0, 1, 1));
+        assert_eq!(order(&store, owner, p).await, [Some(r[2]), None, Some(r[0]), Some(r[1])]);
+        let xspf = std::fs::read_to_string(root.join("Playlists/owner/Night bus.xspf")).unwrap();
+        assert!(xspf.find("Sync/2.opus").unwrap() < xspf.find("Sync/0.opus").unwrap(), "the other file follows");
+        let unresolved = &store.playlist_entries(owner, p).await.unwrap()[1];
+        assert_eq!(unresolved.hints.title.as_deref(), Some("Untrue"), "an unmatched entry survives the round trip");
+
+        // Conflict: chorus adds an entry, and the file (written before that) drops one.
+        let text = std::fs::read_to_string(&m3u).unwrap();
+        let mut tx = store.write().await.unwrap();
+        tx.add_playlist_entries(owner, p, Place::End, &[new(EntryMatch::Resolved(r[0]))]).await.unwrap();
+        tx.commit().await.unwrap();
+        let (head, mut b) = blocks(&text);
+        b.remove(0);
+        std::fs::write(&m3u, format!("{head}{}", b.concat())).unwrap();
+        let conflict = sync_playlist(&store, root, p, &mut cache).await.unwrap();
+        assert_eq!((conflict.conflicts, conflict.entries_removed), (1, 0));
+        assert_eq!(order(&store, owner, p).await.len(), 5, "a conflict loses nothing");
+
+        // A rename moves the files; the old ones go.
+        let mut tx = store.write().await.unwrap();
+        tx.rename_playlist(owner, p, "Night bus 2").await.unwrap();
+        tx.commit().await.unwrap();
+        let renamed = sync_playlist(&store, root, p, &mut cache).await.unwrap();
+        assert_eq!((renamed.written, renamed.removed), (2, 2));
+        assert!(!m3u.exists() && root.join("Playlists/owner/Night bus 2.m3u8").exists());
+    }
+}

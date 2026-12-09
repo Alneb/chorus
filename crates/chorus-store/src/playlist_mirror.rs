@@ -21,6 +21,11 @@ pub struct EntryFacts {
     /// A file to play: a `Sync/` copy when there is one (devices play that tree), else any
     /// present local copy.
     pub path: Option<LibPath>,
+    /// What the library calls it (from that copy's track), for the file's display lines.
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+    pub duration_ms: Option<u64>,
 }
 
 /// Where a playlist's files go: `Playlists/<owner>/<folders…>/<name>.<ext>`.
@@ -87,6 +92,9 @@ impl Store {
                 r#"SELECT uuid,
                      (SELECT value FROM external_id WHERE recording_id = ?1 AND namespace = 'mb' ORDER BY id LIMIT 1) AS mbid,
                      (SELECT value FROM external_id WHERE recording_id = ?1 AND namespace = 'isrc' ORDER BY id LIMIT 1) AS isrc,
+                     (SELECT t.id FROM track t JOIN copy c ON c.track_id = t.id JOIN file f ON f.id = c.file_id
+                       WHERE t.recording_id = ?1 AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL
+                       ORDER BY (f.path LIKE 'Sync/%') DESC, c.bitrate_kbps DESC, c.id LIMIT 1) AS track,
                      (SELECT f.path FROM track t JOIN copy c ON c.track_id = t.id JOIN file f ON f.id = c.file_id
                        WHERE t.recording_id = ?1 AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL
                        ORDER BY (f.path LIKE 'Sync/%') DESC, c.bitrate_kbps DESC, c.id LIMIT 1) AS path
@@ -95,10 +103,24 @@ impl Store {
             )
             .fetch_optional(self.reader())
             .await?;
-            if let Some(row) = row {
-                let path = row.path.and_then(|p| LibPath::existing(p).ok());
-                out.insert(rec, EntryFacts { uuid: row.uuid, mbid: row.mbid, isrc: row.isrc, path });
-            }
+            let Some(row) = row else { continue };
+            let track = match row.track {
+                Some(t) => self.track_rows(&[t]).await?.into_iter().next(),
+                None => None,
+            };
+            out.insert(
+                rec,
+                EntryFacts {
+                    uuid: row.uuid,
+                    mbid: row.mbid,
+                    isrc: row.isrc,
+                    path: row.path.and_then(|p| LibPath::existing(p).ok()),
+                    title: track.as_ref().map(|t| t.title.clone()),
+                    artist: track.as_ref().map(|t| t.artist.clone()),
+                    album: track.as_ref().map(|t| t.album.clone()),
+                    duration_ms: track.and_then(|t| t.duration_ms),
+                },
+            );
         }
         Ok(out)
     }

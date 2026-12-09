@@ -7,6 +7,7 @@
 
 pub mod jspf;
 pub mod m3u8;
+pub mod sync;
 pub mod xspf;
 
 use chorus_domain::playlist::EntryHints;
