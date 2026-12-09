@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 11:32:28 CET
+Last regenerated: 2026-12-09 11:34:25 CET
 
 ## Summary
 
-- Commits: 205
+- Commits: 207
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 11:32:28 CET
 ## Graph
 
 ```
-* 81aabef 2026-12-09 alneb  (HEAD -> main) docs: ROADMAP.md, the working order after session 005's decisions
+* 15748ea 2026-12-09 alneb  (HEAD -> main) docs(roadmap): owner's answers (deploy after TUI, PWA phone client), Spotify scrape note
+* 8fba52b 2026-12-09 alneb  docs: history
+* 81aabef 2026-12-09 alneb  docs: ROADMAP.md, the working order after session 005's decisions
 * 260b84e 2026-12-09 alneb  docs(refactor): scorer hooks (features, scorer version, match_label)
 * d7cd19f 2026-12-09 alneb  docs(memory): organiser AI decisions
 * 97cc1d5 2026-12-09 alneb  docs: owner's answers to the base schema's open questions
@@ -37,9 +39,6 @@ Last regenerated: 2026-12-09 11:32:28 CET
 * 322c946 2026-12-09 alneb  docs: identity proposal (formats, editions, artist graph), M5 tagger requirements
 * 449ac99 2026-12-09 alneb  fix(client-core): read only device_login from /api/auth/methods
 * 4247886 2026-12-09 alneb  refactor: chorus-wire crate shares the API's DTOs between server and client-core
-| * 8cb9dce 2026-12-09 alneb  (worktree-agent-ad02b6bd13424c484) docs: update HISTORY.md
-| * 2455612 2026-12-09 alneb  eval(client-core): symphonia-opus behind the opus-rust feature (research/07 §5b)
-|/  
 * b4e0662 2026-12-09 alneb  docs: session 005 answers (opus, terminal, lyrics, order)
 * cad45c1 2026-12-09 alneb  docs: owner answers every M2 open question (session 005)
 * 8dea533 2026-12-09 alneb  docs: owner answers M3 and M2 open questions (session 005)
@@ -226,6 +225,26 @@ Last regenerated: 2026-12-09 11:32:28 CET
 ```
 
 ## Commits with stats
+
+### 15748ea — docs(roadmap): owner's answers (deploy after TUI, PWA phone client), Spotify scrape note
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/ROADMAP.md                                    |   41 +-
+ docs/memory/decisions_owner.md                     |    7 +
+ docs/memory/sessions/session-005-2026-12-09.md     |    1 +
+ ...ssion-4eddacde-a12b-4523-9c4b-cec32d17f555.json |  316 +++++
+ ...session-4eddacde-a12b-4523-9c4b-cec32d17f555.md | 1332 +++++++++++++++++++-
+ 5 files changed, 1686 insertions(+), 11 deletions(-)
+
+### 8fba52b — docs: history
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 59 ++++++++++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 56 insertions(+), 3 deletions(-)
 
 ### 81aabef — docs: ROADMAP.md, the working order after session 005's decisions
 
@@ -3065,6 +3084,4 @@ Last regenerated: 2026-12-09 11:32:28 CET
 ```
 ## main
  M docs/HISTORY.md
- M docs/memory/sessions/session-4eddacde-a12b-4523-9c4b-cec32d17f555.json
- M docs/memory/sessions/session-4eddacde-a12b-4523-9c4b-cec32d17f555.md
 ```
