@@ -118,16 +118,16 @@ The order of [REFACTOR-base-schema.md §14](REFACTOR-base-schema.md), each step 
 - M2 leftovers: SCROBBLES.md questions 21, 27 and 28; the perf budgets; the Last.fm API account.
 
 ## The Spotify metadata scrape (raised 2026-12-09, not decided)
-The owner pointed out that Anna's Archive published a scrape of Spotify's catalogue metadata: very large, and close to complete. Notes for when phase E decides:
-- **What it could add:**
-  - ISRCs and Spotify ids for nearly every track;
-  - popularity;
-  - matching the owner's Spotify export (the M2 importer) and YouTube results;
-  - training pairs for the scorer.
-- **What it costs:**
-  - it is scraped against Spotify's terms, with no licence, so chorus can never ship it, depend on it, or redistribute anything derived from it (chorus is AGPL and public);
-  - its size is a problem on a laptop that is already tight on disk.
-- **MusicBrainz stays the base:** open (CC0), with stable ids that the owner's Picard-tagged files already carry.
-- **If used at all:** only as an optional, owner-supplied, local-only evidence source behind the same adapter as MusicBrainz, off by default. Its facts count as evidence, never as identity. Claude does not download it.
+The owner pointed out that Anna's Archive published a scrape of Spotify's catalogue metadata: very large, and close to complete. Two uses, with different risks (not legal advice):
+- **As training data for the learned scorer (M5): a grey area, and small in practice.**
+  - Training on scraped data is legally unsettled, not clearly forbidden.
+  - Facts such as titles, durations and ISRCs aren't copyrightable in the US. The EU has a database right, and a text-and-data-mining exception that rights holders can opt out of.
+  - The trained scorer is a few dozen to a few thousand weights over similarity features: it contains no Spotify records and can't reproduce any.
+  - What it adds: positive and negative pairs (the same ISRC across releases, versions, remasters) far beyond what MusicBrainz covers, which matters for the scorer's accuracy on music MusicBrainz lacks.
+  - Owner's call. If yes: the owner fetches it; we extract the training pairs locally, low priority, and keep only the pairs, as with the MusicBrainz dump; the provenance of the weights goes in the docs.
+- **As a lookup source at runtime (ISRCs, Spotify ids, popularity): riskier.**
+  - That would ship or query Spotify's records themselves.
+  - If used at all: optional, owner-supplied, local-only, off by default, and evidence, never identity.
+- Either way, **MusicBrainz stays the base:** open (CC0), with stable ids that the Picard-tagged files already carry. The dump is very large and the laptop's disk is already tight.
 
 _Written in [session-005](memory/sessions/session-005-2026-12-09.md) — 2026-12-09._
