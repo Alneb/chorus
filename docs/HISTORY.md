@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 02:52:00 CET
+Last regenerated: 2026-12-09 03:02:29 CET
 
 ## Summary
 
-- Commits: 125
+- Commits: 128
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,10 @@ Last regenerated: 2026-12-09 02:52:00 CET
 ## Graph
 
 ```
-* b5634f5 2026-12-09 alneb  (HEAD -> main) docs: session 004 (resolver done, M2 review agent)
+* df51d64 2026-12-09 alneb  (HEAD -> main) fix(likes): the relink sweep respects a person's "keep unlinked"
+* da94b14 2026-12-09 alneb  fix(musicbrainz): space requests from the previous answer, not the previous send
+* b22dd17 2026-12-09 alneb  docs: update HISTORY.md
+* b5634f5 2026-12-09 alneb  docs: session 004 (resolver done, M2 review agent)
 * 78b7503 2026-12-09 alneb  docs: update HISTORY.md
 * b76fe2a 2026-12-09 alneb  docs: session 004 (agent E commits)
 * bc28ea5 2026-12-09 alneb  docs: update HISTORY.md
@@ -143,6 +146,33 @@ Last regenerated: 2026-12-09 02:52:00 CET
 ```
 
 ## Commits with stats
+
+### df51d64 — fix(likes): the relink sweep respects a person's "keep unlinked"
+
+- Author: alneb
+- Date: 2026-12-09
+
+ ...12b8688ff5f5559b9619d5c053f65a2c475431d0d7.json | 26 +++++++++++++++++++
+ crates/chorus-services/src/scrobble/likes.rs       |  6 +++--
+ crates/chorus-services/src/scrobble/links_tests.rs | 29 ++++++++++++++++++++++
+ crates/chorus-store/src/like.rs                    | 18 ++++++++++++++
+ 4 files changed, 77 insertions(+), 2 deletions(-)
+
+### da94b14 — fix(musicbrainz): space requests from the previous answer, not the previous send
+
+- Author: alneb
+- Date: 2026-12-09
+
+ crates/chorus-providers/src/musicbrainz.rs | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+### b22dd17 — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 24 +++++++++++++++++++++---
+ 1 file changed, 21 insertions(+), 3 deletions(-)
 
 ### b5634f5 — docs: session 004 (resolver done, M2 review agent)
 
