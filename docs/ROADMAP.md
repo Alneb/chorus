@@ -16,7 +16,7 @@
 - **Base schema:** the design is final ([REFACTOR-base-schema.md](REFACTOR-base-schema.md)), every question is answered, and the prior art is written up ([research/09](research/09-identity-prior-art.md)). The scorer hooks are in.
 - **The deploy is on hold** until the base schema lands (the owner's call).
 - **Running:** the survey of local AI models for the N100 (16 GB). It becomes `docs/research/10-organiser-models.md`.
-- **Leftover:** the worktree `worktree-agent-ad02b6bd…` holds the symphonia-opus evaluation (`2455612`). The owner chose libopus only, and research/07 §5b already records the result, so that branch can be deleted (once the owner says yes).
+- The symphonia-opus evaluation worktree was deleted with the owner's yes; its findings are in research/07 §5b.
 
 ## Phase A: the base schema (next; about 4–6 sessions)
 The order of [REFACTOR-base-schema.md §14](REFACTOR-base-schema.md), each step with its own tests:
@@ -31,13 +31,7 @@ The order of [REFACTOR-base-schema.md §14](REFACTOR-base-schema.md), each step 
 | A6 | **API:** the `chorus-wire` crate (DTOs shared with client-core, `openapi.json` byte-identical first, then blessed with the new shapes), uuids in the API, redirects served for merged ids, hidden songs never sent to Subsonic apps, the client mirror on uuids | The OpenAPI test and the TS client are regenerated; client-core tests pass against the new server |
 | A7 | **Docs:** STORE.md, IDENTITY.md (marked implemented, the corrections of §13), ARCHITECTURE.md, INDEX.md; **M1 wrap-up:** the perf harness at 100k tracks on the new schema | Perf numbers recorded in PERF.md; budgets proposed for the owner |
 
-**Then the first deploy** (only with the owner's yes), following [DEPLOY.md](DEPLOY.md):
-- a full scan of the real library on homeserver;
-- the owner's LB/Last.fm history imported;
-- Symfonium/Feishin smoke test;
-- backup of the DB + `server.key`.
-
-**From the first deploy on, migrations are permanent:** we only add `0002_…`, and never edit an applied one.
+**No deploy yet:** the owner chose to deploy **after phase C** (the TUI), so phases A–C run against local dev databases. Until then, schema changes may still be folded into `0001`.
 
 ## Phase B: discovery on the server (M8's stream tier, pulled forward; about 4–6 sessions)
 - **B0: survey** (`docs/research/11-discovery.md`):
@@ -71,9 +65,23 @@ The order of [REFACTOR-base-schema.md §14](REFACTOR-base-schema.md), each step 
 
   tuna's keys are the defaults, plus `f`/`F` love/hate and `d` for the Connect device picker.
 - **C4:** discovery in the TUI: one search across the owned library and the streams, playlists, and the review count in the status bar.
+- **C5: the first deploy** (only with the owner's yes), following [DEPLOY.md](DEPLOY.md):
+  - a full scan of the real library on homeserver;
+  - the owner's LB/Last.fm history imported;
+  - a Symfonium/Feishin smoke test;
+  - a backup of the DB + `server.key`.
+
+  **From the first deploy on, migrations are permanent:** we only add `0002_…`, and never edit an applied one.
 - **Done when:** the owner uses the TUI with the deployed server instead of Jellyfin on the desktop for a week, and notes what's missing.
 
 ## Phase D: the web (M6; about 5–7 sessions)
+- **D1 first: a minimal phone client** (the owner's choice: pulled earlier instead of waiting for M11). It is the web player as an installable PWA, phone layout first:
+  - library, queue, playback and discovery search;
+  - playlists and love/hate;
+  - lock-screen controls (Media Session API);
+  - listens sent like any client's.
+
+  Offline audio is best-effort; the native app (M11) remains the real phone client.
 - The web player and full web UI:
   - discovery and playlists;
   - **the review inbox** (quiet, batch decisions with the evidence);
@@ -104,9 +112,22 @@ The order of [REFACTOR-base-schema.md §14](REFACTOR-base-schema.md), each step 
 
 ## Decisions still open (asked when their phase starts)
 - Phase A: none.
-- First deploy: when exactly, and whether Subsonic apps (Symfonium) bridge the phone until M11. The owner said no stopgap *app of ours*; a third-party Subsonic app is a separate question.
+- **Answered (2026-12-09):** keep the order A → B → C → D → E; deploy after phase C; a minimal PWA phone client as D1.
 - Phase B: which providers' ToS/fragility trade-offs are acceptable; cache size.
-- Phase E: the local LLM (after research/10); the AcoustID key.
+- Phase E: the local LLM (after research/10); the AcoustID key; whether to use the Anna's Archive scrape of Spotify's metadata (raised by the owner; see below).
 - M2 leftovers: SCROBBLES.md questions 21, 27 and 28; the perf budgets; the Last.fm API account.
+
+## The Spotify metadata scrape (raised 2026-12-09, not decided)
+The owner pointed out that Anna's Archive published a scrape of Spotify's catalogue metadata: very large, and close to complete. Notes for when phase E decides:
+- **What it could add:**
+  - ISRCs and Spotify ids for nearly every track;
+  - popularity;
+  - matching the owner's Spotify export (the M2 importer) and YouTube results;
+  - training pairs for the scorer.
+- **What it costs:**
+  - it is scraped against Spotify's terms, with no licence, so chorus can never ship it, depend on it, or redistribute anything derived from it (chorus is AGPL and public);
+  - its size is a problem on a laptop that is already tight on disk.
+- **MusicBrainz stays the base:** open (CC0), with stable ids that the owner's Picard-tagged files already carry.
+- **If used at all:** only as an optional, owner-supplied, local-only evidence source behind the same adapter as MusicBrainz, off by default. Its facts count as evidence, never as identity. Claude does not download it.
 
 _Written in [session-005](memory/sessions/session-005-2026-12-09.md) — 2026-12-09._
