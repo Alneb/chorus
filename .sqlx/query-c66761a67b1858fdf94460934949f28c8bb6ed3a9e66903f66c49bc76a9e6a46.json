@@ -1,0 +1,74 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT a.uuid AS \"uid!: String\", al.text AS \"name!: String\", cr.role AS \"role!: String\",\n                      cr.credited_as, cr.source AS \"source!: String\"\n               FROM credit_role cr\n               JOIN artist a ON a.id = cr.artist_id\n               JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1\n               WHERE cr.recording_id = ?1 AND (?2 OR a.hidden = 0)\n               ORDER BY cr.role, al.sort_key, cr.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "uid!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "name!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist_alias",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "name": "role!: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "credit_role",
+            "name": "role"
+          }
+        }
+      },
+      {
+        "name": "credited_as",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "credit_role",
+            "name": "credited_as"
+          }
+        }
+      },
+      {
+        "name": "source!: String",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "credit_role",
+            "name": "source"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "c66761a67b1858fdf94460934949f28c8bb6ed3a9e66903f66c49bc76a9e6a46"
+}

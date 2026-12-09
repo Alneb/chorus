@@ -40,6 +40,7 @@ has_uid!(
     Release => "release", true;
     Recording => "recording", true;
     Track => "track", true;
+    chorus_domain::entity::Copy => "copy", false;
     Playlist => "playlist", false;
     PlaylistFolder => "playlist_folder", false;
     PlaylistEntry => "playlist_entry", false;
@@ -259,5 +260,17 @@ mod tests {
             .map(|e| e.uid)
             .collect();
         assert_eq!(deleted, [Some(pb.uuid()), Some(pa.uuid())]);
+    }
+
+    /// Copies have public ids too (the format selector and the copy pin name them); they never merge.
+    #[tokio::test]
+    async fn a_copy_uid_resolves_to_its_row() {
+        use chorus_domain::entity::Copy;
+        let (store, _dir) = store().await;
+        add_file(&store, &file("Sync/A/x/1.opus", "One", 1, Codec::Opus)).await;
+        let id: Id<Copy> = Id::from_raw(sqlx::query_scalar("SELECT id FROM copy").fetch_one(store.reader()).await.unwrap());
+        let uid = store.uid_of(id).await.unwrap().unwrap();
+        assert_eq!(store.resolve_uid(uid).await.unwrap(), Resolved::Live(id));
+        assert_eq!(store.resolve_uid(Uid::<Copy>::new_v7()).await.unwrap(), Resolved::Unknown);
     }
 }

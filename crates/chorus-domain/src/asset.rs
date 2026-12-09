@@ -62,6 +62,14 @@ crate::wire_enum! {
 }
 
 crate::wire_enum! {
+    /// What a copy holds (`copy.media`): audio, or a video (a Blu-ray concert chapter).
+    pub enum CopyMedia {
+        Audio = "audio",
+        Video = "video",
+    }
+}
+
+crate::wire_enum! {
     /// Where a copy's bytes live (`copy.kind`).
     pub enum CopyKind {
         /// A library file.

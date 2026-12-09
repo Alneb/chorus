@@ -1,0 +1,282 @@
+//! The library model over the native API (docs/design/API-LIBRARY-MODEL.md): release groups with
+//! their editions and the default's reason, an edition's media, a recording with its copies and
+//! the copy stream, artist profiles; merged-away uuids answer 308, hidden rows 404, and a key
+//! without the `library` scope is refused.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod common;
+
+use std::sync::Arc;
+
+use axum::Router;
+use axum::http::{StatusCode, header};
+use chorus_api::mode::Deployment;
+use chorus_api::router;
+use chorus_auth::register_device;
+use chorus_domain::audio::Codec;
+use chorus_domain::device::DeviceKind;
+use chorus_domain::id::{Mbid, Uid};
+use chorus_store::testutil::{file, store};
+use chorus_store::{Actor, Decision, HasUid, MergeKind, NewLocalFile, Store};
+use common::req;
+use serde_json::Value;
+use tower::ServiceExt;
+
+const GROUP_MBID: &str = "6f0d7d8f-1111-4222-8333-944455566677";
+
+/// "Untrue" in two editions (a 3-track lossy deluxe and a 1-track lossless original, one group by
+/// MusicBrainz id), plus "Kindred" on its own; an app key and a scrobbler key (no `library`).
+struct World {
+    app: Router,
+    store: Store,
+    key: String,
+    scrobbler: String,
+    _dir: tempfile::TempDir,
+}
+
+fn deluxe(n: u32) -> NewLocalFile {
+    let mut f = file(&format!("Sync/YT/Burial/Untrue Deluxe/{n}.opus"), &format!("Song {n}"), n, Codec::Opus);
+    f.tags.album = "Untrue (Deluxe)".into();
+    f.tags.edition.group_mbid = Some(Mbid::parse(GROUP_MBID).unwrap());
+    f
+}
+
+fn original() -> NewLocalFile {
+    let mut f = file("ORIGINALS/Burial/Untrue/1.flac", "Song 1", 1, Codec::Flac);
+    f.tags.edition.group_mbid = Some(Mbid::parse(GROUP_MBID).unwrap());
+    f
+}
+
+/// A lossless second copy of the deluxe Song 1, beside its Opus.
+fn deluxe_flac() -> NewLocalFile {
+    let mut f = deluxe(1);
+    f.path = chorus_domain::path::LibPath::existing("Sync/YT/Burial/Untrue Deluxe/1.flac").unwrap();
+    f.codec = Codec::Flac;
+    f.bitrate_kbps = Some(900);
+    f
+}
+
+fn kindred() -> NewLocalFile {
+    let mut f = file("Sync/Burial/Kindred/1.opus", "Kindred", 1, Codec::Opus);
+    f.tags.album = "Kindred".into();
+    f
+}
+
+impl World {
+    async fn new() -> Self {
+        let (store, dir) = store().await;
+        let app = router(Arc::new(common::state(store.clone(), dir.path(), Deployment::local(), false)));
+        // The lossless file exists on disk, so its copy streams.
+        let flac = dir.path().join("lib").join(deluxe_flac().path.as_path());
+        std::fs::create_dir_all(flac.parent().unwrap()).unwrap();
+        std::fs::write(&flac, vec![7_u8; 1000]).unwrap();
+        let w = Self { app, store, key: String::new(), scrobbler: String::new(), _dir: dir };
+        w.scan(&[deluxe(1), deluxe(2), deluxe(3), original(), kindred()]).await;
+        let mut tx = w.store.write().await.unwrap();
+        let owner = tx.create_user("owner", true).await.unwrap();
+        tx.commit().await.unwrap();
+        let key = async |name, kind| register_device(&w.store, owner, name, kind).await.unwrap().api_key.expose().to_owned();
+        let (key, scrobbler) = (key("phone", DeviceKind::ChorusApp).await, key("pano", DeviceKind::Scrobbler).await);
+        Self { key, scrobbler, ..w }
+    }
+
+    /// One full scan of exactly `files`: what isn't listed goes missing, then the library settles.
+    async fn scan(&self, files: &[NewLocalFile]) {
+        let scan = self.store.begin_scan().await.unwrap();
+        let mut tx = self.store.write().await.unwrap();
+        for f in files {
+            tx.upsert_local_file(f, scan).await.unwrap();
+        }
+        tx.mark_missing(scan).await.unwrap();
+        tx.settle_library().await.unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    async fn get_as(&self, uri: &str, key: &str) -> (StatusCode, Value) {
+        let (status, text) = common::call(&self.app, req("GET", uri, key, None)).await;
+        (status, if text.is_empty() { Value::Null } else { serde_json::from_str(&text).unwrap_or(Value::String(text)) })
+    }
+
+    async fn get(&self, uri: &str) -> (StatusCode, Value) {
+        self.get_as(uri, &self.key).await
+    }
+
+    async fn ok(&self, uri: &str) -> Value {
+        let (status, body) = self.get(uri).await;
+        assert_eq!(status, StatusCode::OK, "{uri}: {body}");
+        body
+    }
+
+    /// The release group whose title (its default edition's) starts with `title`.
+    async fn group(&self, title: &str) -> Value {
+        let page = self.ok("/api/library/release-groups").await;
+        let starts = |g: &&Value| g["title"].as_str().unwrap().starts_with(title);
+        page["items"].as_array().unwrap().iter().find(starts).unwrap().clone()
+    }
+
+    async fn merge<T: HasUid>(&self, kind: MergeKind, from: &str, into: &str) {
+        let row = async |u: &str| self.store.resolve_uid(Uid::<T>::parse(u).unwrap()).await.unwrap().id().unwrap().raw();
+        let (from, into) = (row(from).await, row(into).await);
+        let why = Decision { actor: Actor::Scan, evidence: vec![], confidence: None, scorer: None, features: None };
+        let mut tx = self.store.write().await.unwrap();
+        tx.merge(kind, from, into, &why).await.unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    /// `uri` answers 308 to `to` (query kept), and the survivor answers 200.
+    async fn redirects(&self, uri: &str, to: &str) {
+        let resp = self.app.clone().oneshot(req("GET", &format!("{uri}?x=1"), &self.key, None)).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::PERMANENT_REDIRECT, "{uri}");
+        assert_eq!(resp.headers()[header::LOCATION].to_str().unwrap(), format!("{to}?x=1"));
+        self.ok(to).await;
+    }
+}
+
+fn strs<'a>(v: &'a Value, field: &str) -> Vec<&'a str> {
+    v.as_array().unwrap().iter().map(|x| x[field].as_str().unwrap()).collect()
+}
+
+#[tokio::test]
+async fn a_group_shows_its_editions_and_why_the_default_was_picked() {
+    let w = World::new().await;
+    let list = w.ok("/api/library/release-groups?limit=10").await;
+    assert_eq!(strs(&list["items"], "title"), ["Kindred", "Untrue"], "by title");
+    let keyset = w.ok("/api/library/release-groups?after=0&limit=1").await;
+    assert_eq!((keyset["items"].as_array().unwrap().len(), keyset["next"].is_i64()), (1, true));
+    let (status, _) = w.get("/api/library/release-groups?order=name").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "groups have one order");
+
+    let untrue = w.group("Untrue").await;
+    assert_eq!((untrue["editions"].as_u64(), untrue["credit"][0]["credited_as"].as_str()), (Some(2), Some("Burial")));
+    assert!(untrue["cover_url"].as_str().unwrap().contains("&sig="), "an app key may stream");
+    let page = w.ok(&format!("/api/library/release-groups/{}", untrue["id"].as_str().unwrap())).await;
+    assert_eq!(strs(&page["editions"], "title"), ["Untrue (Deluxe)", "Untrue"], "oldest first");
+    // Lossless beats the bigger deluxe edition; the rule's pick is the stored default.
+    assert_eq!(page["default"]["reason"], "owned_lossless");
+    assert_eq!(page["default"]["edition"], page["default"]["rule_pick"]);
+    let original = page["editions"].as_array().unwrap().iter().find(|e| e["title"] == "Untrue").unwrap();
+    assert_eq!(page["default"]["edition"], original["id"]);
+    assert_eq!(original["rank"]["owned_lossless"], true);
+
+    let deluxe_id = page["editions"][0]["id"].as_str().unwrap();
+    let edition = w.ok(&format!("/api/library/releases/{deluxe_id}")).await;
+    assert_eq!(edition["edition"]["group"], untrue["id"]);
+    let tracks = &edition["media"][0]["tracks"];
+    assert_eq!(strs(tracks, "title"), ["Song 1", "Song 2", "Song 3"]);
+    assert!(tracks[0]["stream_url"].as_str().unwrap().starts_with("/stream/"));
+}
+
+#[tokio::test]
+async fn a_recordings_copies_are_the_format_selector_and_each_streams() {
+    let w = World::new().await;
+    w.scan(&[deluxe(1), deluxe_flac(), deluxe(2), deluxe(3), original(), kindred()]).await;
+    let rec = edition_recording(&w, "Song 1").await;
+
+    let page = w.ok(&format!("/api/library/recordings/{rec}")).await;
+    assert_eq!((page["title"].as_str(), page["credit"][0]["name"].as_str()), (Some("Song 1"), Some("Burial")));
+    let appearances = page["appearances"].as_array().unwrap();
+    assert_eq!(appearances.len(), 1, "the original's Song 1 is another recording until A3 merges them");
+    assert_eq!(appearances[0]["edition_title"], "Untrue (Deluxe)");
+    assert_eq!(page["roles"], Value::Array(vec![]), "nothing writes roles yet");
+
+    let list = w.ok(&format!("/api/library/recordings/{rec}/copies")).await;
+    assert_eq!(list["recording"], rec.as_str());
+    let copies = list["copies"].as_array().unwrap();
+    assert_eq!(strs(&list["copies"], "codec"), ["flac", "opus"], "best first");
+    assert_eq!((copies[0]["lossless"].as_bool(), copies[0]["plays_by_default"].as_bool()), (Some(true), Some(true)));
+    assert_eq!((copies[0]["kind"].as_str(), copies[0]["status"].as_str()), (Some("local"), Some("present")));
+    assert!(copies[0]["provenance"].is_string() && copies[0]["segment_start_ms"].is_null());
+    assert_eq!(copies[0]["path"], "Sync/YT/Burial/Untrue Deluxe/1.flac");
+    assert_eq!(copies[0]["found_on_edition"], appearances[0]["edition"]);
+
+    // The chosen copy streams through its own signed URL, Range included; nothing else does.
+    let url = copies[0]["stream_url"].as_str().unwrap();
+    assert!(url.starts_with(&format!("/stream/copies/{}?", copies[0]["id"].as_str().unwrap())), "{url}");
+    let ranged = axum::http::Request::get(url).header(header::RANGE, "bytes=0-9").body(axum::body::Body::empty()).unwrap();
+    let resp = w.app.clone().oneshot(ranged).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::PARTIAL_CONTENT);
+    let unsigned = axum::http::Request::get(url.split('?').next().unwrap()).body(axum::body::Body::empty()).unwrap();
+    assert_eq!(w.app.clone().oneshot(unsigned).await.unwrap().status(), StatusCode::BAD_REQUEST);
+    // A signature is bound to its copy: the other copy's id with this signature is refused.
+    let other = url.replace(copies[0]["id"].as_str().unwrap(), copies[1]["id"].as_str().unwrap());
+    let forged = axum::http::Request::get(other).body(axum::body::Body::empty()).unwrap();
+    assert_eq!(w.app.clone().oneshot(forged).await.unwrap().status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn an_artist_profile_has_aliases_and_albums() {
+    let w = World::new().await;
+    let untrue = w.group("Untrue").await;
+    let artist = untrue["credit"][0]["artist"].as_str().unwrap();
+    let profile = w.ok(&format!("/api/library/artists/{artist}/profile")).await;
+    assert_eq!(profile["name"], "Burial");
+    assert_eq!(strs(&profile["aliases"], "text"), ["Burial"]);
+    assert_eq!(profile["aliases"][0]["primary"], true);
+    assert_eq!(profile["relations"], Value::Array(vec![]));
+    assert_eq!(profile["groups"].as_array().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn merged_ids_redirect_and_unknown_or_hidden_ones_are_404() {
+    let w = World::new().await;
+    let (untrue, kindred_group) = (w.group("Untrue").await, w.group("Kindred").await);
+    let (survivor, gone) = (untrue["id"].as_str().unwrap(), kindred_group["id"].as_str().unwrap());
+    let edition = w.ok(&format!("/api/library/releases/{}", untrue["default_edition"].as_str().unwrap())).await;
+    let song1 = edition["media"][0]["tracks"][0]["recording"].as_str().unwrap().to_owned();
+    let kindred_rec = {
+        let e = w.ok(&format!("/api/library/releases/{}", kindred_group["default_edition"].as_str().unwrap())).await;
+        e["media"][0]["tracks"][0]["recording"].as_str().unwrap().to_owned()
+    };
+
+    w.merge::<chorus_domain::entity::ReleaseGroup>(MergeKind::ReleaseGroup, gone, survivor).await;
+    w.redirects(&format!("/api/library/release-groups/{gone}"), &format!("/api/library/release-groups/{survivor}")).await;
+    w.merge::<chorus_domain::entity::Recording>(MergeKind::Recording, &kindred_rec, &song1).await;
+    for tail in ["", "/copies"] {
+        w.redirects(&format!("/api/library/recordings/{kindred_rec}{tail}"), &format!("/api/library/recordings/{song1}{tail}"))
+            .await;
+    }
+
+    let unknown = Uid::<chorus_domain::entity::Recording>::new_v7();
+    assert_eq!(w.get(&format!("/api/library/recordings/{unknown}")).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(w.get("/api/library/release-groups/42").await.0, StatusCode::BAD_REQUEST, "row ids are not ids");
+
+    // Song 3 loses its only copy: hidden, it reads as absent, copies included.
+    let song3 = edition_recording(&w, "Song 3").await;
+    w.scan(&[deluxe(1), deluxe(2), original(), kindred()]).await;
+    for tail in ["", "/copies"] {
+        assert_eq!(w.get(&format!("/api/library/recordings/{song3}{tail}")).await.0, StatusCode::NOT_FOUND, "{tail}");
+    }
+}
+
+/// The recording of the deluxe track titled `title`.
+async fn edition_recording(w: &World, title: &str) -> String {
+    let page = w.ok(&format!("/api/library/release-groups/{}", w.group("Untrue").await["id"].as_str().unwrap())).await;
+    let deluxe = page["editions"].as_array().unwrap().iter().find(|e| e["title"] == "Untrue (Deluxe)").unwrap();
+    let edition = w.ok(&format!("/api/library/releases/{}", deluxe["id"].as_str().unwrap())).await;
+    let tracks = edition["media"][0]["tracks"].as_array().unwrap();
+    tracks.iter().find(|t| t["title"] == title).unwrap()["recording"].as_str().unwrap().to_owned()
+}
+
+#[tokio::test]
+async fn every_route_needs_the_library_scope() {
+    let w = World::new().await;
+    let untrue = w.group("Untrue").await;
+    let group = untrue["id"].as_str().unwrap();
+    let edition = untrue["default_edition"].as_str().unwrap();
+    let artist = untrue["credit"][0]["artist"].as_str().unwrap();
+    let rec = w.ok(&format!("/api/library/releases/{edition}")).await["media"][0]["tracks"][0]["recording"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    for uri in [
+        "/api/library/release-groups".to_owned(),
+        format!("/api/library/release-groups/{group}"),
+        format!("/api/library/releases/{edition}"),
+        format!("/api/library/recordings/{rec}"),
+        format!("/api/library/recordings/{rec}/copies"),
+        format!("/api/library/artists/{artist}/profile"),
+    ] {
+        assert_eq!(w.get_as(&uri, &w.scrobbler).await.0, StatusCode::FORBIDDEN, "{uri}");
+        assert_eq!(w.get_as(&uri, "chorus_nope").await.0, StatusCode::UNAUTHORIZED, "{uri}");
+    }
+}

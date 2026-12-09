@@ -89,7 +89,7 @@ pub struct Keyset<T> {
 }
 
 impl<T> Keyset<T> {
-    fn next_of(ids: &[i64], limit: i64) -> Option<i64> {
+    pub(crate) fn next_of(ids: &[i64], limit: i64) -> Option<i64> {
         if i64::try_from(ids.len()).is_ok_and(|n| n >= limit) { ids.last().copied() } else { None }
     }
 }
@@ -123,7 +123,7 @@ pub(crate) fn id_list(ids: &[i64]) -> Result<String> {
 
 /// Put hydrated rows back in the order their ids were selected in (SQL `IN` has no order).
 /// Ids with no row are skipped; a repeated id gets its row each time.
-fn in_order<T: Clone>(ids: &[i64], rows: impl IntoIterator<Item = (i64, T)>) -> Vec<T> {
+pub(crate) fn in_order<T: Clone>(ids: &[i64], rows: impl IntoIterator<Item = (i64, T)>) -> Vec<T> {
     let by_id: std::collections::HashMap<i64, T> = rows.into_iter().collect();
     ids.iter().filter_map(|id| by_id.get(id).cloned()).collect()
 }
@@ -461,25 +461,7 @@ impl Store {
     /// The file to play for a track: the copy [`served_copy`] picks.
     pub async fn best_file(&self, id: Id<Track>) -> Result<Option<PlayableFile>> {
         let Some(copy) = served_copy(self.reader(), id).await? else { return Ok(None) };
-        let r = sqlx::query!(
-            r#"SELECT f.path AS "path!: String", c.codec AS "codec!: String", f.size AS "size!: i64", f.mtime_ms AS "mtime!: i64", c.bitrate_kbps
-               FROM copy c JOIN file f ON f.id = c.file_id WHERE c.id = ?"#,
-            copy
-        )
-        .fetch_one(self.reader())
-        .await?;
-        let path = LibPath::existing(&r.path).map_err(|_| StoreError::Corrupt {
-            table: "file",
-            column: "path",
-            value: r.path.clone(),
-        })?;
-        Ok(Some(PlayableFile {
-            path,
-            codec: codec_of(r.codec)?,
-            size: u64_of(r.size),
-            mtime_ms: r.mtime,
-            bitrate_kbps: r.bitrate_kbps.map(u32_of),
-        }))
+        self.copy_file(Id::from_raw(copy)).await
     }
 
     /// One file of a release (its folder is where cover art lives).

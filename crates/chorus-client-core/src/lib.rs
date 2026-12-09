@@ -15,6 +15,7 @@
 
 pub mod api;
 pub mod audio;
+pub mod catalog;
 pub mod clock;
 pub mod connect;
 pub mod credentials;

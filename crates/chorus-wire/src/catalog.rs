@@ -1,0 +1,267 @@
+//! The library as modelled (`/api/library/release-groups`, `/releases`, `/recordings`,
+//! `/artists/{id}/profile`; docs/design/API-LIBRARY-MODEL.md): albums with every edition and why
+//! one is shown by default, editions with their media and printed tracks, recordings with their
+//! copies (the format selector), and artist profiles. The flat album/track lists in
+//! [`crate::library`] stay as they are.
+//!
+//! Credits travel as their parts: the name as printed **and** the artist it links to, with that
+//! artist's main name, so a client can render "Metric feat. Brie Larson" and link each name.
+
+use chorus_domain::asset::{CopyKind, CopyMedia, CopyStatus, Provenance};
+use chorus_domain::audio::Codec;
+use chorus_domain::catalog::{ArtistKind, ArtistRelationKind, CreditRole, DefaultReason, FactSource};
+use chorus_domain::credit::{AliasKind, AliasSource};
+use chorus_domain::id::{ArtistUid, CopyUid, RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid};
+use chorus_domain::release::{MediumFormat, PrimaryType, ReleaseStatus, SecondaryType};
+use chorus_domain::title::RecordingVersion;
+use serde::{Deserialize, Serialize};
+
+/// One part of a display credit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct CreditPartDto {
+    pub artist: ArtistUid,
+    /// The artist's main name (may differ from how this credit prints it).
+    pub name: String,
+    /// The name as printed here.
+    pub credited_as: String,
+    /// Text after this part (" feat. ", " & ", "" for the last).
+    pub join: String,
+}
+
+/// An album: every edition together.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct ReleaseGroupDto {
+    pub id: ReleaseGroupUid,
+    /// The default edition's title.
+    pub title: String,
+    pub credit: Vec<CreditPartDto>,
+    pub primary_type: Option<PrimaryType>,
+    pub secondary_types: Vec<SecondaryType>,
+    /// The earliest year of its editions.
+    pub first_year: Option<i32>,
+    /// How many editions the caller sees.
+    pub editions: u32,
+    /// The edition shown by default (`null` only while a scan hasn't settled it).
+    pub default_edition: Option<ReleaseUid>,
+    /// Signed cover of the default edition; `None` without the `stream` scope.
+    pub cover_url: Option<String>,
+}
+
+/// Why the group shows its default edition.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct DefaultEditionDto {
+    /// The stored default (what `default_edition` says).
+    pub edition: Option<ReleaseUid>,
+    pub reason: DefaultReason,
+    /// What the rule picks today: the same as `edition`, except when `reason` is `stale`.
+    pub rule_pick: ReleaseUid,
+}
+
+/// `GET /api/library/release-groups/{id}`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct ReleaseGroupPage {
+    pub group: ReleaseGroupDto,
+    /// Oldest first.
+    pub editions: Vec<EditionDto>,
+    pub default: DefaultEditionDto,
+}
+
+/// What the default-edition rule ranked an edition on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct EditionRankDto {
+    pub owned_lossless: bool,
+    pub present_copies: u32,
+    pub tracks: u32,
+}
+
+/// One edition (release) of an album.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct EditionDto {
+    pub id: ReleaseUid,
+    pub group: ReleaseGroupUid,
+    /// As this edition prints it.
+    pub title: String,
+    pub credit: Vec<CreditPartDto>,
+    /// `YYYY`, `YYYY-MM` or `YYYY-MM-DD`: as precise as the source knows.
+    pub date: Option<String>,
+    pub status: Option<ReleaseStatus>,
+    pub country: Option<String>,
+    pub barcode: Option<String>,
+    pub packaging: Option<String>,
+    /// What tells it apart in the picker ("Deluxe", "2011 remaster").
+    pub disambiguation: Option<String>,
+    pub mbid: Option<String>,
+    pub media: u32,
+    pub formats: Vec<MediumFormat>,
+    pub rank: EditionRankDto,
+    /// Signed; `None` without the `stream` scope.
+    pub cover_url: Option<String>,
+}
+
+/// A track as an edition prints it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct EditionTrackDto {
+    pub id: TrackUid,
+    pub recording: RecordingUid,
+    pub position: Option<u32>,
+    /// As printed: "3", "A1".
+    pub number: Option<String>,
+    pub title: String,
+    pub credit: Vec<CreditPartDto>,
+    pub duration_ms: Option<u64>,
+    /// Signed `/stream/{track}`; `None` without `stream` or when nothing plays it.
+    pub stream_url: Option<String>,
+}
+
+/// One medium (disc) of an edition.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct MediumDto {
+    pub position: u32,
+    pub format: Option<MediumFormat>,
+    /// The disc's own title ("Live at Leeds").
+    pub title: Option<String>,
+    pub tracks: Vec<EditionTrackDto>,
+}
+
+/// `GET /api/library/releases/{id}`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct EditionPage {
+    pub edition: EditionDto,
+    pub media: Vec<MediumDto>,
+}
+
+/// Where a recording appears.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct AppearanceDto {
+    pub track: TrackUid,
+    pub edition: ReleaseUid,
+    pub edition_title: String,
+    pub group: ReleaseGroupUid,
+    pub disc: u32,
+    pub position: Option<u32>,
+    pub number: Option<String>,
+    /// The title as that edition prints it.
+    pub title: String,
+}
+
+/// Who did what (composer, producer…).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct RoleDto {
+    pub artist: ArtistUid,
+    pub name: String,
+    pub role: CreditRole,
+    pub credited_as: Option<String>,
+    pub source: FactSource,
+}
+
+/// `GET /api/library/recordings/{id}`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct RecordingPage {
+    pub id: RecordingUid,
+    pub title: String,
+    pub credit: Vec<CreditPartDto>,
+    pub duration_ms: Option<u64>,
+    pub isrc: Option<String>,
+    pub mbid: Option<String>,
+    pub version: Option<RecordingVersion>,
+    /// Oldest edition first.
+    pub appearances: Vec<AppearanceDto>,
+    pub roles: Vec<RoleDto>,
+}
+
+/// One copy of a recording: a row of the format selector.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct CopyDto {
+    pub id: CopyUid,
+    pub kind: CopyKind,
+    pub media: CopyMedia,
+    pub codec: Codec,
+    pub lossless: bool,
+    pub bitrate_kbps: Option<u32>,
+    pub sample_rate: Option<u32>,
+    pub bit_depth: Option<u32>,
+    pub channels: Option<u32>,
+    pub duration_ms: Option<u64>,
+    pub provenance: Provenance,
+    pub status: CopyStatus,
+    /// Start of the range of its file, when the copy is one (a CUE-sheet track).
+    pub segment_start_ms: Option<u64>,
+    /// End of that range; `null` = to the end of the file.
+    pub segment_end_ms: Option<u64>,
+    /// The library file (relative to the library), for local and cached copies.
+    pub path: Option<String>,
+    pub provider: Option<String>,
+    /// The track and edition whose tags named this copy.
+    pub found_on_track: Option<TrackUid>,
+    pub found_on_edition: Option<ReleaseUid>,
+    /// Unix ms.
+    pub added_at: i64,
+    /// The copy the plain `stream_url` of this recording's tracks plays today.
+    pub plays_by_default: bool,
+    /// Signed `/stream/copies/{id}` (same wishes as `/stream`); `None` without `stream`, or
+    /// when this copy can't be streamed yet (segments, remote, missing).
+    pub stream_url: Option<String>,
+}
+
+/// `GET /api/library/recordings/{id}/copies`, best first (present, lossless, higher bitrate).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct CopyList {
+    pub recording: RecordingUid,
+    pub copies: Vec<CopyDto>,
+}
+
+/// One spelling of an artist's name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct AliasDto {
+    pub text: String,
+    pub kind: AliasKind,
+    pub source: AliasSource,
+    pub primary: bool,
+}
+
+/// A relation, read from the artist asked about.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct RelationDto {
+    pub kind: ArtistRelationKind,
+    /// `true`: "this artist `kind` `artist`"; `false`: "`artist` `kind` this artist".
+    pub outgoing: bool,
+    pub artist: ArtistUid,
+    pub name: String,
+    pub begin: Option<String>,
+    pub end: Option<String>,
+    pub source: FactSource,
+}
+
+/// `GET /api/library/artists/{id}/profile`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct ArtistProfile {
+    pub id: ArtistUid,
+    pub name: String,
+    pub sort_name: Option<String>,
+    pub kind: Option<ArtistKind>,
+    /// Tells two artists of one name apart.
+    pub disambiguation: Option<String>,
+    pub mbid: Option<String>,
+    /// The primary first.
+    pub aliases: Vec<AliasDto>,
+    pub relations: Vec<RelationDto>,
+    /// Albums whose editions credit the artist, oldest first.
+    pub groups: Vec<ReleaseGroupDto>,
+}

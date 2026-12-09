@@ -10,6 +10,7 @@
 //! **Login routes** (`/auth/*`, `/api/auth/*`) are in [`login`]; which ones a server offers
 //! depends on its deployment mode ([`mode`]).
 
+pub mod catalog;
 pub mod client_addr;
 pub mod found;
 pub mod library;
@@ -127,6 +128,13 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(library::tracks))
         .routes(routes!(library::track))
         .routes(routes!(library::search))
+        // library model (A6): release groups, editions, recordings, copies, artist profiles
+        .routes(routes!(catalog::release_groups))
+        .routes(routes!(catalog::release_group))
+        .routes(routes!(catalog::release))
+        .routes(routes!(catalog::recording))
+        .routes(routes!(catalog::recording_copies))
+        .routes(routes!(catalog::artist_profile))
         .routes(routes!(queue::get, queue::edit))
         .routes(routes!(plays::post_events))
         .routes(routes!(plays::listens))
@@ -158,6 +166,7 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(sync::changes))
         .routes(routes!(sync::events))
         .routes(routes!(library::stream))
+        .routes(routes!(library::stream_copy))
         .routes(routes!(library::cover))
 }
 

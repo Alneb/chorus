@@ -1,0 +1,62 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT text AS \"text!: String\", kind AS \"kind!: String\", source AS \"source!: String\", is_primary AS \"primary!: bool\"\n               FROM artist_alias WHERE artist_id = ? ORDER BY is_primary DESC, sort_key, text",
+  "describe": {
+    "columns": [
+      {
+        "name": "text!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist_alias",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "name": "kind!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist_alias",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "name": "source!: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist_alias",
+            "name": "source"
+          }
+        }
+      },
+      {
+        "name": "primary!: bool",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "artist_alias",
+            "name": "is_primary"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "ac77a7fd47cf4ec553a78dd9d4f7614620647f1650b7fde34e1943615f66c1e1"
+}

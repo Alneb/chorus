@@ -92,6 +92,22 @@ wire_enum_schema!(
     crate::rating::ExclusionScope,
     crate::rating::TargetKind,
     crate::rating::StarKind,
+    crate::credit::AliasKind,
+    crate::credit::AliasSource,
+    crate::release::PrimaryType,
+    crate::release::SecondaryType,
+    crate::release::ReleaseStatus,
+    crate::release::MediumFormat,
+    crate::title::RecordingVersion,
+    crate::asset::CopyKind,
+    crate::asset::CopyMedia,
+    crate::asset::CopyStatus,
+    crate::asset::Provenance,
+    crate::catalog::ArtistKind,
+    crate::catalog::ArtistRelationKind,
+    crate::catalog::FactSource,
+    crate::catalog::CreditRole,
+    crate::catalog::DefaultReason,
 );
 
 impl PartialSchema for crate::rating::Stars {

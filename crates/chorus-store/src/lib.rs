@@ -17,6 +17,7 @@
 
 mod auth;
 mod browse;
+mod catalog;
 mod identify;
 mod jobs;
 mod library;
@@ -47,6 +48,10 @@ use tokio::sync::watch;
 
 pub use auth::{DeviceRow, OidcLink, PasswordRow, SEEN_EVERY_MS, Seen, SessionMethod, SessionRow, UserRow};
 pub use browse::{AlbumOrder, AlbumRow, ArtistRow, Keyset, PlayableFile, TrackRow};
+pub use catalog::{
+    AliasRow, AppearanceRow, ArtistProfileRow, CopyRow, CreditPartRow, EditionRow, EditionTrackRow, GroupRow,
+    MediumRow, RecordingDetail, RelationRow, RoleRow,
+};
 pub use identify::IdentifyReport;
 pub use jobs::{ClaimedJob, StoredJob};
 pub use library::{

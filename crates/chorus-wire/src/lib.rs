@@ -11,6 +11,7 @@
 //! needs a named type); no axum, sqlx or tokio (client-core builds for Android); every type derives both
 //! `Serialize` and `Deserialize`, so either side can read what the other writes.
 
+pub mod catalog;
 pub mod connect;
 pub mod error;
 pub mod library;
