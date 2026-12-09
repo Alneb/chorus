@@ -2,8 +2,9 @@
 //!
 //! The DTOs are the wire contract and live in chorus-wire (`chorus_wire::library`), shared with
 //! client-core; they are separate from chorus-store's rows, which may change freely.
-//! Ids are integers on the wire, typed per entity here (`ArtistId`, `TrackId`…) and described as
-//! distinct named schemas, so the generated TypeScript client brands them.
+//! Entities are named by public uuids, typed per entity (`ArtistUid`, `TrackUid`…) and described
+//! as distinct named schemas, so the generated TypeScript client brands them. Paths resolve
+//! through [`Found`]: a merged-away uuid answers 308 with the survivor.
 //!
 //! Every track carries `stream_url` and every album `cover_url`: relative URLs signed for the
 //! caller (its device, or its user for browser sessions), valid [`URL_TTL_MS`]. A player, Cast
@@ -15,7 +16,8 @@ use axum::Json;
 use axum::extract::{Path, Query, Request, State};
 use axum::response::{IntoResponse, Response};
 use chorus_auth::{Signer, SignerTag, sign, verify_signature};
-use chorus_domain::id::{ArtistId, ReleaseId, TrackId};
+use chorus_domain::entity::{Artist, Release, Track};
+use chorus_domain::id::{ArtistUid, ReleaseUid, TrackUid, Uid};
 use chorus_domain::scope::{LibraryScope, Scope};
 use chorus_domain::time::UnixMs;
 use chorus_services::playback::{self, PlaybackError, StreamWish};
@@ -25,6 +27,7 @@ use serde::Deserialize;
 use tracing::warn;
 use utoipa::{IntoParams, ToSchema};
 
+use crate::found::{Found, live};
 use crate::{ApiError, ApiState, Authed, ErrorBody, Principal, now_ms};
 
 /// Signed URLs live this long. Long enough for a queue of albums, short enough that a leaked URL
@@ -105,47 +108,47 @@ impl Urls {
         Self { signer, exp: UnixMs(now_ms() + URL_TTL_MS) }
     }
 
-    fn signed<T>(&self, state: &ApiState, kind: &str, id: chorus_domain::id::Id<T>) -> Option<String> {
+    fn signed<T>(&self, state: &ApiState, kind: &str, id: Uid<T>) -> Option<String> {
         let signer = self.signer.as_ref()?;
-        let resource = format!("{kind}/{}", id.raw());
+        let resource = format!("{kind}/{id}");
         let sig = sign(&state.key, &resource, signer, self.exp);
         Some(format!("/{resource}?s={}&exp={}&sig={sig}", signer.tag(), self.exp.0))
     }
 }
 
 fn artist_dto(a: &ArtistRow) -> ArtistDto {
-    ArtistDto { id: a.id, name: a.name.clone(), album_count: a.album_count }
+    ArtistDto { id: a.uid, name: a.name.clone(), album_count: a.album_count }
 }
 
 fn album_dto(state: &ApiState, urls: &Urls, a: &AlbumRow) -> AlbumDto {
     AlbumDto {
-        id: a.id,
+        id: a.uid,
         name: a.name.clone(),
         artist: a.artist.clone(),
-        artist_id: a.artist_id,
+        artist_id: a.artist_uid,
         year: a.year,
         track_count: a.song_count,
         duration_ms: a.duration_ms,
-        cover_url: urls.signed(state, "cover", a.id),
+        cover_url: urls.signed(state, "cover", a.uid),
     }
 }
 
 fn track_dto(state: &ApiState, urls: &Urls, t: &TrackRow) -> TrackDto {
     TrackDto {
-        id: t.id,
-        recording: t.recording,
+        id: t.uid,
+        recording: t.recording_uid,
         title: t.title.clone(),
         artist: t.artist.clone(),
-        artist_id: t.artist_id,
+        artist_id: t.artist_uid,
         album: t.album.clone(),
-        album_id: t.album_id,
+        album_id: t.album_uid,
         disc: t.disc,
         number: t.number,
         year: t.year,
         duration_ms: t.duration_ms,
         codec: t.codec,
         bitrate_kbps: t.bitrate_kbps,
-        stream_url: urls.signed(state, "stream", t.id),
+        stream_url: urls.signed(state, "stream", t.uid),
     }
 }
 
@@ -174,13 +177,13 @@ pub async fn artists(
 }
 
 /// One artist and their albums.
-#[utoipa::path(get, path = "/api/library/artists/{id}", tag = "library", params(("id" = ArtistId, Path)),
+#[utoipa::path(get, path = "/api/library/artists/{id}", tag = "library", params(("id" = ArtistUid, Path)),
     security(("device_key" = ["library"]), ("session" = [])),
-    responses((status = 200, body = ArtistPage), (status = 404, body = ErrorBody)))]
+    responses((status = 200, body = ArtistPage), (status = 308, body = ErrorBody, description = "merged: `Location` names the survivor"), (status = 404, body = ErrorBody)))]
 pub async fn artist(
     auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
-    Path(id): Path<ArtistId>,
+    Found { id, .. }: Found<Artist>,
 ) -> Result<Json<ArtistPage>, ApiError> {
     let a = state.store.artist(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::NotFound("artist"))?;
     let albums = state.store.albums_by_artist(id).await.map_err(|e| store_err(&e))?;
@@ -212,13 +215,13 @@ pub async fn albums(
 }
 
 /// One album and its tracks.
-#[utoipa::path(get, path = "/api/library/albums/{id}", tag = "library", params(("id" = ReleaseId, Path)),
+#[utoipa::path(get, path = "/api/library/albums/{id}", tag = "library", params(("id" = ReleaseUid, Path)),
     security(("device_key" = ["library"]), ("session" = [])),
-    responses((status = 200, body = AlbumPage), (status = 404, body = ErrorBody)))]
+    responses((status = 200, body = AlbumPage), (status = 308, body = ErrorBody, description = "merged: `Location` names the survivor"), (status = 404, body = ErrorBody)))]
 pub async fn album(
     auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
-    Path(id): Path<ReleaseId>,
+    Found { id, .. }: Found<Release>,
 ) -> Result<Json<AlbumPage>, ApiError> {
     let a = state.store.album(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::NotFound("album"))?;
     let tracks = state.store.album_tracks(id).await.map_err(|e| store_err(&e))?;
@@ -229,7 +232,7 @@ pub async fn album(
     }))
 }
 
-/// List tracks, by id (`order` doesn't apply). With `after`, keyset paging for full copies.
+/// List tracks, in storage order (`order` doesn't apply). With `after`, keyset paging for full copies.
 #[utoipa::path(get, path = "/api/library/tracks", tag = "library", params(Paging),
     security(("device_key" = ["library"]), ("session" = [])),
     responses((status = 200, body = Page<TrackDto>), (status = 400, body = ErrorBody)))]
@@ -239,7 +242,7 @@ pub async fn tracks(
     Query(p): Query<Paging>,
 ) -> Result<Json<Page<TrackDto>>, ApiError> {
     if p.order.is_some() {
-        return Err(ApiError::BadRequest("tracks are listed by id; `order` doesn't apply"));
+        return Err(ApiError::BadRequest("tracks are listed in storage order; `order` doesn't apply"));
     }
     let (rows, next) = match p.keyset()? {
         Some(after) => {
@@ -253,13 +256,13 @@ pub async fn tracks(
 }
 
 /// One track.
-#[utoipa::path(get, path = "/api/library/tracks/{id}", tag = "library", params(("id" = TrackId, Path)),
+#[utoipa::path(get, path = "/api/library/tracks/{id}", tag = "library", params(("id" = TrackUid, Path)),
     security(("device_key" = ["library"]), ("session" = [])),
-    responses((status = 200, body = TrackDto), (status = 404, body = ErrorBody)))]
+    responses((status = 200, body = TrackDto), (status = 308, body = ErrorBody, description = "merged: `Location` names the survivor"), (status = 404, body = ErrorBody)))]
 pub async fn track(
     auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
-    Path(id): Path<TrackId>,
+    Found { id, .. }: Found<Track>,
 ) -> Result<Json<TrackDto>, ApiError> {
     let t = state.store.track(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::NotFound("track"))?;
     Ok(Json(track_dto(&state, &Urls::for_principal(&auth.principal), &t)))
@@ -341,19 +344,23 @@ async fn check_signed(state: &ApiState, resource: &str, q: &Signed) -> Result<()
 }
 
 /// `GET /stream/{track}?s&exp&sig[&format&max_kbps&offset]`: no headers needed.
-#[utoipa::path(get, path = "/stream/{id}", tag = "media", params(("id" = TrackId, Path), Signed), security(()),
+#[utoipa::path(get, path = "/stream/{id}", tag = "media", params(("id" = TrackUid, Path), Signed), security(()),
     responses((status = 200, description = "the audio (original or transcoded); `Range` supported", content_type = "audio/*"),
         (status = 206, description = "a byte range"), (status = 401, body = ErrorBody, description = "bad, expired or revoked signature")))]
 pub async fn stream(
     State(state): State<Arc<ApiState>>,
-    Path(id): Path<TrackId>,
+    Path(uid): Path<TrackUid>,
     Query(q): Query<Signed>,
     req: Request,
 ) -> Response {
-    if let Err(e) = check_signed(&state, &format!("stream/{}", id.raw()), &q).await {
+    if let Err(e) = check_signed(&state, &format!("stream/{uid}"), &q).await {
         return e.into_response();
     }
-    let track = id;
+    // Signed for this uuid: a merge since then plays the survivor.
+    let track = match live(&state, uid).await {
+        Ok(id) => id,
+        Err(e) => return e.into_response(),
+    };
     let wish =
         StreamWish { format: q.format.as_deref(), max_kbps: q.max_kbps, offset_secs: q.offset, original_only: false };
     match playback::plan(&state.store, &state.root, &state.transcoder, track, wish).await {
@@ -367,18 +374,22 @@ pub async fn stream(
 }
 
 /// `GET /cover/{album}?s&exp&sig`.
-#[utoipa::path(get, path = "/cover/{id}", tag = "media", params(("id" = ReleaseId, Path), Signed), security(()),
+#[utoipa::path(get, path = "/cover/{id}", tag = "media", params(("id" = ReleaseUid, Path), Signed), security(()),
     responses((status = 200, description = "the cover image", content_type = "image/*"),
         (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn cover(
     State(state): State<Arc<ApiState>>,
-    Path(id): Path<ReleaseId>,
+    Path(uid): Path<ReleaseUid>,
     Query(q): Query<Signed>,
     req: Request,
 ) -> Response {
-    if let Err(e) = check_signed(&state, &format!("cover/{}", id.raw()), &q).await {
+    if let Err(e) = check_signed(&state, &format!("cover/{uid}"), &q).await {
         return e.into_response();
     }
+    let id = match live::<Release>(&state, uid).await {
+        Ok(id) => id,
+        Err(e) => return e.into_response(),
+    };
     match playback::cover_path(&state.store, &state.root, id).await {
         Ok(Some(path)) => playback::http::cover(path, req).await,
         Ok(None) => ApiError::NotFound("cover").into_response(),

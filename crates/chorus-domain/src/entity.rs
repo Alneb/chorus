@@ -48,6 +48,9 @@ pub enum Request {}
 /// A background job.
 #[derive(Debug)]
 pub enum Job {}
+/// A journal event (a scan, a merge, a person's edit): what history lists and undo names.
+#[derive(Debug)]
+pub enum Event {}
 
 /// An entity marker's wire name. Ids are described to clients as named integer schemas
 /// (`TrackId`, `ArtistId`…, see the `openapi` module), so the generated TypeScript can brand them
@@ -74,5 +77,6 @@ entities!(
     Listen,
     PlayEvent,
     Request,
-    Job
+    Job,
+    Event
 );

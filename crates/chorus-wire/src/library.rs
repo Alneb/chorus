@@ -1,15 +1,16 @@
-//! Browse and search (`/api/library/*`). Ids are integers on the wire, typed per entity
-//! (`ArtistId`, `TrackId`…) and described as distinct named schemas. `stream_url` and
+//! Browse and search (`/api/library/*`). Entities are named by their public uuids, typed per
+//! entity (`ArtistUid`, `TrackUid`…) and described as distinct named schemas; a merged-away uuid
+//! answers 308 with the survivor (docs/REFACTOR-public-ids.md). `stream_url` and
 //! `cover_url` are relative, signed and short-lived: a client never stores them.
 
 use chorus_domain::audio::Codec;
-use chorus_domain::id::{ArtistId, RecordingId, ReleaseId, TrackId};
+use chorus_domain::id::{ArtistUid, RecordingUid, ReleaseUid, TrackUid};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ArtistDto {
-    pub id: ArtistId,
+    pub id: ArtistUid,
     pub name: String,
     pub album_count: u32,
 }
@@ -17,11 +18,11 @@ pub struct ArtistDto {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct AlbumDto {
-    pub id: ReleaseId,
+    pub id: ReleaseUid,
     pub name: String,
     /// The credit as it reads ("Metric feat. Brie Larson").
     pub artist: String,
-    pub artist_id: Option<ArtistId>,
+    pub artist_id: Option<ArtistUid>,
     pub year: Option<i32>,
     pub track_count: u32,
     pub duration_ms: u64,
@@ -32,15 +33,15 @@ pub struct AlbumDto {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct TrackDto {
-    pub id: TrackId,
+    pub id: TrackUid,
     /// The recording this track is an appearance of: likes and listens name recordings, and so
     /// do the `recording`/`assets` sync changes (client-core maps them to tracks with it).
-    pub recording: RecordingId,
+    pub recording: RecordingUid,
     pub title: String,
     pub artist: String,
-    pub artist_id: Option<ArtistId>,
+    pub artist_id: Option<ArtistUid>,
     pub album: String,
-    pub album_id: ReleaseId,
+    pub album_id: ReleaseUid,
     pub disc: Option<u32>,
     pub number: Option<u32>,
     pub year: Option<i32>,
@@ -59,7 +60,8 @@ pub struct Page<T> {
     pub offset: u32,
     pub limit: u32,
     /// Keyset paging only (`after` was given): the `after` of the next page; absent on the last
-    /// page. Items are then in id order, and rows deleted meanwhile can't make a page skip any.
+    /// page. An opaque cursor, not an id. Items are then in storage order, and rows deleted
+    /// meanwhile can't make a page skip any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next: Option<i64>,
 }

@@ -13,10 +13,12 @@ use chorus_domain::secret::Secret;
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_services::scrobble::Scrobbles;
 use chorus_services::transcode::Transcoder;
-use chorus_store::{EditionFacts, NewLocalFile, Store, StoreOptions, TagArtist, TagFacts};
+use chorus_domain::entity::Release;
+use chorus_domain::id::Uid;
+use chorus_store::{Actor, Decision, EditionFacts, MergeKind, NewLocalFile, Store, StoreOptions, TagArtist, TagFacts};
 use chorus_subsonic::{SubsonicState, router};
 use http_body_util::BodyExt;
-use serde_json::Value;
+use serde_json::{Value, json};
 use tower::ServiceExt;
 
 /// The router, the temp dir, query auth for a Subsonic-app device, and for a scrobbler device.
@@ -98,6 +100,17 @@ async fn get(app: &axum::Router, uri: &str, range: Option<&str>) -> (StatusCode,
     (status, resp.into_body().collect().await.unwrap().to_bytes().to_vec())
 }
 
+/// A well-formed song id that names nothing.
+const NO_TRACK: &str = "tr-0190f3a4-7b2c-7d3e-8f40-123456789abc";
+
+/// The fixture's song, album and artist ids (public uuids, minted at scan time).
+async fn ids(app: &axum::Router, auth: &str) -> (String, String, String) {
+    let found = json(app, &format!("/rest/search3?{auth}&query=")).await;
+    let song = &found["searchResult3"]["song"][0];
+    let id = |k: &str| song[k].as_str().unwrap_or_else(|| panic!("{k} in {found}")).to_owned();
+    (id("id"), id("albumId"), id("artistId"))
+}
+
 async fn json(app: &axum::Router, uri: &str) -> Value {
     let (_, body) = get(app, uri, None).await;
     let v: Value = serde_json::from_slice(&body).unwrap();
@@ -142,35 +155,37 @@ async fn browse_search_stream_and_cover() {
 
 #[tokio::test]
 async fn scopes_limit_what_a_device_may_do() {
-    let (app, _dir, _, pano) = fixture().await;
+    let (app, _dir, auth, pano) = fixture().await;
+    let (tr, _, _) = ids(&app, &auth).await;
     assert_eq!(json(&app, &format!("/rest/ping?{pano}")).await["status"], "ok");
     let refused = json(&app, &format!("/rest/getArtists?{pano}")).await;
     assert_eq!(refused["error"]["code"], 50, "{refused}");
-    assert_eq!(json(&app, &format!("/rest/scrobble?{pano}&id=tr-1")).await["status"], "ok");
+    assert_eq!(json(&app, &format!("/rest/scrobble?{pano}&id={tr}")).await["status"], "ok");
 }
 
 #[tokio::test]
 async fn scrobble_submissions_are_listens_and_now_playing_is_not() {
     let (app, _dir, auth, _, scrobbles) = fixture_with_scrobbles().await;
+    let (tr, _, _) = ids(&app, &auth).await;
     let owner = chorus_domain::id::Id::from_raw(1);
     let latest = || scrobbles.store().recent_listens(owner, chorus_store::ListenRange::Latest, 10);
     let t = 1_700_000_000_000_i64;
-    assert_eq!(json(&app, &format!("/rest/scrobble?{auth}&id=tr-1&submission=false")).await["status"], "ok");
+    assert_eq!(json(&app, &format!("/rest/scrobble?{auth}&id={tr}&submission=false")).await["status"], "ok");
     assert_eq!(latest().await.unwrap().len(), 0);
     assert!(scrobbles.now_playing(owner, chorus_services::scrobble::now()).is_some());
-    assert_eq!(json(&app, &format!("/rest/scrobble?{auth}&id=tr-1&time={t}")).await["status"], "ok");
+    assert_eq!(json(&app, &format!("/rest/scrobble?{auth}&id={tr}&time={t}")).await["status"], "ok");
     // Symfonium retrying the same submission: still one listen.
-    assert_eq!(json(&app, &format!("/rest/scrobble?{auth}&id=tr-1&time={}", t + 2_000)).await["status"], "ok");
+    assert_eq!(json(&app, &format!("/rest/scrobble?{auth}&id={tr}&time={}", t + 2_000)).await["status"], "ok");
     let listens = latest().await.unwrap();
     assert_eq!(listens.len(), 1);
     assert_eq!((listens[0].at.0, listens[0].text.title()), (t, "Odessa"));
     assert!(listens[0].recording.is_some(), "a library track is linked at once");
-    let missing = json(&app, &format!("/rest/scrobble?{auth}&id=tr-999")).await;
+    let missing = json(&app, &format!("/rest/scrobble?{auth}&id={NO_TRACK}")).await;
     assert_eq!(missing["error"]["code"], 70, "{missing}");
     // Review (session 004, night): a `time` in seconds (1970 read as ms) or years ahead is
     // refused, not stored as a listen that both services would refuse.
     for odd in [t / 1000, 9_000_000_000_000] {
-        let r = json(&app, &format!("/rest/scrobble?{auth}&id=tr-1&time={odd}")).await;
+        let r = json(&app, &format!("/rest/scrobble?{auth}&id={tr}&time={odd}")).await;
         assert_eq!(r["error"]["code"], 0, "{odd}: {r}");
     }
     assert_eq!(latest().await.unwrap().len(), 1);
@@ -183,7 +198,7 @@ async fn xml_is_the_default_format() {
     let (_, body) = get(&app, &format!("/rest/getArtists?{auth}"), None).await;
     let xml = String::from_utf8(body).unwrap();
     assert!(
-        xml.contains(r#"<artist id="ar-1" name="Caribou" albumCount="1">"#) || xml.contains(r#"name="Caribou""#),
+        xml.contains(r#"<artist albumCount="1" id="ar-"#) && xml.contains(r#"name="Caribou">"#),
         "{xml}"
     );
     assert!(xml.starts_with(r#"<?xml version="1.0" encoding="UTF-8"?><subsonic-response"#));
@@ -192,16 +207,17 @@ async fn xml_is_the_default_format() {
 #[tokio::test]
 async fn stars_are_likes_and_show_on_every_listing() {
     let (app, _dir, auth, pano, scrobbles) = fixture_with_scrobbles().await;
+    let (tr, al, ar) = ids(&app, &auth).await;
     let auth = auth.as_str();
     let owner = chorus_domain::id::Id::from_raw(1);
     // A scrobbler key may not star (likes need `playlists`).
-    assert_eq!(json(&app, &format!("/rest/star?{pano}&id=tr-1")).await["error"]["code"], 50);
+    assert_eq!(json(&app, &format!("/rest/star?{pano}&id={tr}")).await["error"]["code"], 50);
     // A bad id changes nothing, even next to a good one.
-    assert_eq!(json(&app, &format!("/rest/star?{auth}&id=tr-1&id=tr-999")).await["error"]["code"], 70);
+    assert_eq!(json(&app, &format!("/rest/star?{auth}&id={tr}&id={NO_TRACK}")).await["error"]["code"], 70);
     assert_eq!(scrobbles.store().likes(owner, 10).await.unwrap().len(), 0);
     assert_eq!(json(&app, &format!("/rest/star?{auth}")).await["error"]["code"], 10);
 
-    assert_eq!(json(&app, &format!("/rest/star?{auth}&id=tr-1&albumId=al-1&artistId=ar-1")).await["status"], "ok");
+    assert_eq!(json(&app, &format!("/rest/star?{auth}&id={tr}&albumId={al}&artistId={ar}")).await["status"], "ok");
     let starred = json(&app, &format!("/rest/getStarred2?{auth}")).await;
     let lists = &starred["starred2"];
     assert_eq!(lists["song"][0]["title"], "Odessa", "{starred}");
@@ -210,9 +226,9 @@ async fn stars_are_likes_and_show_on_every_listing() {
     assert!(lists["song"][0]["starred"].as_str().unwrap().ends_with('Z'));
     let list = json(&app, &format!("/rest/getAlbumList2?{auth}&type=starred")).await;
     assert_eq!(list["albumList2"]["album"][0]["name"], "Swim", "{list}");
-    let album = json(&app, &format!("/rest/getAlbum?{auth}&id=al-1")).await;
+    let album = json(&app, &format!("/rest/getAlbum?{auth}&id={al}")).await;
     assert!(album["album"]["starred"].is_string() && album["album"]["song"][0]["starred"].is_string(), "{album}");
-    assert!(json(&app, &format!("/rest/getSong?{auth}&id=tr-1")).await["song"]["starred"].is_string());
+    assert!(json(&app, &format!("/rest/getSong?{auth}&id={tr}")).await["song"]["starred"].is_string());
     assert!(
         json(&app, &format!("/rest/search3?{auth}&query=")).await["searchResult3"]["song"][0]["starred"].is_string()
     );
@@ -220,12 +236,12 @@ async fn stars_are_likes_and_show_on_every_listing() {
     assert_eq!(likes.len(), 1);
     assert_eq!(likes[0].feeling, chorus_domain::like::Feeling::Love);
 
-    assert_eq!(json(&app, &format!("/rest/unstar?{auth}&id=tr-1&albumId=al-1")).await["status"], "ok");
+    assert_eq!(json(&app, &format!("/rest/unstar?{auth}&id={tr}&albumId={al}")).await["status"], "ok");
     let lists = json(&app, &format!("/rest/getStarred?{auth}")).await;
     assert_eq!(lists["starred"]["song"].as_array().unwrap().len(), 0, "{lists}");
     assert_eq!(lists["starred"]["album"].as_array().unwrap().len(), 0);
     assert_eq!(lists["starred"]["artist"].as_array().unwrap().len(), 1);
-    assert!(json(&app, &format!("/rest/getSong?{auth}&id=tr-1")).await["song"].get("starred").is_none());
+    assert!(json(&app, &format!("/rest/getSong?{auth}&id={tr}")).await["song"].get("starred").is_none());
     assert_eq!(scrobbles.store().likes(owner, 10).await.unwrap().len(), 0);
 }
 
@@ -234,23 +250,84 @@ async fn stars_are_likes_and_show_on_every_listing() {
 #[tokio::test]
 async fn ratings_are_set_shown_and_removed() {
     let (app, _dir, auth, pano, _scrobbles) = fixture_with_scrobbles().await;
+    let (tr, al, ar) = ids(&app, &auth).await;
     let auth = auth.as_str();
     // A scrobbler key may not rate (ratings need `playlists`, like stars).
-    assert_eq!(json(&app, &format!("/rest/setRating?{pano}&id=tr-1&rating=3")).await["error"]["code"], 50);
-    assert_eq!(json(&app, &format!("/rest/setRating?{auth}&id=tr-999&rating=3")).await["error"]["code"], 70);
-    assert_eq!(json(&app, &format!("/rest/setRating?{auth}&id=tr-1&rating=6")).await["error"]["code"], 0);
-    assert_eq!(json(&app, &format!("/rest/setRating?{auth}&id=tr-1")).await["error"]["code"], 10);
+    assert_eq!(json(&app, &format!("/rest/setRating?{pano}&id={tr}&rating=3")).await["error"]["code"], 50);
+    assert_eq!(json(&app, &format!("/rest/setRating?{auth}&id={NO_TRACK}&rating=3")).await["error"]["code"], 70);
+    assert_eq!(json(&app, &format!("/rest/setRating?{auth}&id={tr}&rating=6")).await["error"]["code"], 0);
+    assert_eq!(json(&app, &format!("/rest/setRating?{auth}&id={tr}")).await["error"]["code"], 10);
 
-    for id in ["tr-1", "al-1", "ar-1"] {
+    for id in [&tr, &al, &ar] {
         assert_eq!(json(&app, &format!("/rest/setRating?{auth}&id={id}&rating=4")).await["status"], "ok", "{id}");
     }
-    assert_eq!(json(&app, &format!("/rest/getSong?{auth}&id=tr-1")).await["song"]["userRating"], 4);
-    let album = json(&app, &format!("/rest/getAlbum?{auth}&id=al-1")).await;
+    assert_eq!(json(&app, &format!("/rest/getSong?{auth}&id={tr}")).await["song"]["userRating"], 4);
+    let album = json(&app, &format!("/rest/getAlbum?{auth}&id={al}")).await;
     assert_eq!(album["album"]["userRating"], 4, "{album}");
     assert_eq!(album["album"]["song"][0]["userRating"], 4);
-    let artist = json(&app, &format!("/rest/getArtist?{auth}&id=ar-1")).await;
+    let artist = json(&app, &format!("/rest/getArtist?{auth}&id={ar}")).await;
     assert_eq!(artist["artist"]["userRating"], 4, "{artist}");
 
-    assert_eq!(json(&app, &format!("/rest/setRating?{auth}&id=tr-1&rating=0")).await["status"], "ok");
-    assert!(json(&app, &format!("/rest/getSong?{auth}&id=tr-1")).await["song"].get("userRating").is_none());
+    assert_eq!(json(&app, &format!("/rest/setRating?{auth}&id={tr}&rating=0")).await["status"], "ok");
+    assert!(json(&app, &format!("/rest/getSong?{auth}&id={tr}")).await["song"].get("userRating").is_none());
+}
+
+/// An app that cached an album id before a merge keeps getting the album: the id is followed to
+/// the survivor (Subsonic has no redirect; docs/REFACTOR-public-ids.md).
+#[tokio::test]
+async fn a_merged_away_id_is_followed_to_the_survivor() {
+    let (app, _dir, auth, _, scrobbles) = fixture_with_scrobbles().await;
+    let (_, swim, _) = ids(&app, &auth).await;
+    let store = scrobbles.store();
+    let a = vec![TagArtist { name: "Caribou".into(), join: String::new(), mbid: None }];
+    let deluxe = NewLocalFile {
+        path: LibPath::existing("Sync/Caribou/Swim (Deluxe)/01.opus").unwrap(),
+        codec: Codec::Opus,
+        size: 4096,
+        mtime: UnixMs(1),
+        duration: Some(DurationMs(305_000)),
+        bitrate_kbps: Some(160),
+        sample_rate: None,
+        channels: None,
+        has_lrc: false,
+        raw_tags: None,
+        tags: TagFacts {
+            title: "Odessa".into(),
+            artists: a.clone(),
+            album: "Swim (Deluxe)".into(),
+            album_artists: a,
+            disc: Some(1),
+            track: Some(1),
+            edition: EditionFacts::dated(2010),
+            recording_mbid: None,
+            release_mbid: None,
+            isrcs: Vec::new(),
+        },
+    };
+    let scan = store.begin_scan().await.unwrap();
+    let mut tx = store.write().await.unwrap();
+    tx.upsert_local_file(&deluxe, scan).await.unwrap();
+    tx.commit().await.unwrap();
+    let list = json(&app, &format!("/rest/getAlbumList2?{auth}&type=alphabeticalByName")).await;
+    let old = list["albumList2"]["album"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["name"] == "Swim (Deluxe)")
+        .unwrap_or_else(|| panic!("{list}"))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let row = |id: &str| {
+        let u = Uid::<Release>::parse(id.trim_start_matches("al-")).unwrap();
+        async move { store.resolve_uid(u).await.unwrap().id().unwrap().raw() }
+    };
+    let (from, into) = (row(&old).await, row(&swim).await);
+    let why = Decision { actor: Actor::Scan, evidence: vec![], confidence: None, scorer: None, features: None };
+    let mut tx = store.write().await.unwrap();
+    tx.merge(MergeKind::Release, from, into, &why).await.unwrap();
+    tx.commit().await.unwrap();
+
+    let album = json(&app, &format!("/rest/getAlbum?{auth}&id={old}")).await;
+    assert_eq!((&album["album"]["id"], &album["album"]["name"]), (&json!(swim), &json!("Swim")), "{album}");
 }

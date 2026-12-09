@@ -11,7 +11,7 @@ use std::str::FromStr;
 use std::time::Duration;
 
 use chorus_domain::audio::Codec;
-use chorus_domain::id::{ArtistId, Id, RecordingId, ReleaseId, TrackId};
+use chorus_domain::id::{ArtistUid, RecordingUid, ReleaseUid, TrackUid, Uid};
 use chorus_domain::like::Feeling;
 use chorus_wire::library::{AlbumDto, AlbumPage, ArtistDto, TrackDto};
 use chorus_wire::likes::LikeDto;
@@ -62,12 +62,12 @@ pub struct SyncState {
 /// A mirrored track (a [`chorus_wire::library::TrackDto`] without its short-lived signed URL).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Track {
-    pub id: TrackId,
-    pub recording: RecordingId,
-    pub album: ReleaseId,
+    pub id: TrackUid,
+    pub recording: RecordingUid,
+    pub album: ReleaseUid,
     pub title: String,
     pub artist: String,
-    pub artist_id: Option<ArtistId>,
+    pub artist_id: Option<ArtistUid>,
     pub disc: Option<u32>,
     pub number: Option<u32>,
     pub year: Option<i32>,
@@ -79,10 +79,10 @@ pub struct Track {
 /// A mirrored album.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Album {
-    pub id: ReleaseId,
+    pub id: ReleaseUid,
     pub name: String,
     pub artist: String,
-    pub artist_id: Option<ArtistId>,
+    pub artist_id: Option<ArtistUid>,
     pub year: Option<i32>,
     pub track_count: u32,
     pub duration_ms: u64,
@@ -168,10 +168,10 @@ impl Mirror {
     }
 
     /// Every artist, by name.
-    pub async fn artists(&self) -> Result<Vec<(ArtistId, String)>> {
+    pub async fn artists(&self) -> Result<Vec<(ArtistUid, String)>> {
         let rows =
             sqlx::query("SELECT id, name FROM artist ORDER BY name COLLATE NOCASE, id").fetch_all(&self.pool).await?;
-        rows.iter().map(|r| Ok((Id::from_raw(r.try_get(0)?), r.try_get(1)?))).collect()
+        rows.iter().map(|r| Ok((uid(r.try_get::<&str, _>(0)?)?, r.try_get(1)?))).collect()
     }
 
     /// Every album, by name.
@@ -185,34 +185,34 @@ impl Mirror {
     }
 
     /// An album's tracks in disc/number order (the server's album order); empty when unknown.
-    pub async fn album_tracks(&self, album: ReleaseId) -> Result<Vec<Track>> {
+    pub async fn album_tracks(&self, album: ReleaseUid) -> Result<Vec<Track>> {
         let rows =
             sqlx::query(track_select!("WHERE album_id = ? ORDER BY COALESCE(disc, 1), COALESCE(number, 0), title, id"))
-                .bind(album.raw())
+                .bind(album.to_string())
                 .fetch_all(&self.pool)
                 .await?;
         rows.iter().map(track_of).collect()
     }
 
-    pub async fn track(&self, id: TrackId) -> Result<Option<Track>> {
-        let row = sqlx::query(track_select!("WHERE id = ?")).bind(id.raw()).fetch_optional(&self.pool).await?;
+    pub async fn track(&self, id: TrackUid) -> Result<Option<Track>> {
+        let row = sqlx::query(track_select!("WHERE id = ?")).bind(id.to_string()).fetch_optional(&self.pool).await?;
         row.as_ref().map(track_of).transpose()
     }
 
     /// The albums whose mirrored tracks are appearances of `recording`.
-    pub async fn albums_holding(&self, recording: RecordingId) -> Result<Vec<ReleaseId>> {
-        let rows = sqlx::query_scalar::<_, i64>(
+    pub async fn albums_holding(&self, recording: RecordingUid) -> Result<Vec<ReleaseUid>> {
+        let rows = sqlx::query_scalar::<_, String>(
             "SELECT DISTINCT album_id FROM track WHERE recording_id = ? ORDER BY album_id",
         )
-        .bind(recording.raw())
+        .bind(recording.to_string())
         .fetch_all(&self.pool)
         .await?;
-        Ok(rows.into_iter().map(Id::from_raw).collect())
+        rows.iter().map(|s| uid(s)).collect()
     }
 
-    pub async fn feeling(&self, recording: RecordingId) -> Result<Option<Feeling>> {
+    pub async fn feeling(&self, recording: RecordingUid) -> Result<Option<Feeling>> {
         let f: Option<String> = sqlx::query_scalar("SELECT feeling FROM liked WHERE recording_id = ?")
-            .bind(recording.raw())
+            .bind(recording.to_string())
             .fetch_optional(&self.pool)
             .await?;
         f.map(|s| Feeling::parse(&s).ok_or_else(|| MirrorError::Corrupt(format!("feeling {s:?}")))).transpose()
@@ -228,10 +228,10 @@ impl Mirror {
 
 fn album_of(r: &sqlx::sqlite::SqliteRow) -> Result<Album> {
     Ok(Album {
-        id: Id::from_raw(r.try_get(0)?),
+        id: uid(r.try_get::<&str, _>(0)?)?,
         name: r.try_get(1)?,
         artist: r.try_get(2)?,
-        artist_id: r.try_get::<Option<i64>, _>(3)?.map(Id::from_raw),
+        artist_id: r.try_get::<Option<&str>, _>(3)?.map(uid).transpose()?,
         year: r.try_get(4)?,
         track_count: r.try_get(5)?,
         duration_ms: u64::try_from(r.try_get::<i64, _>(6)?).unwrap_or(0),
@@ -241,12 +241,12 @@ fn album_of(r: &sqlx::sqlite::SqliteRow) -> Result<Album> {
 fn track_of(r: &sqlx::sqlite::SqliteRow) -> Result<Track> {
     let codec: String = r.try_get(10)?;
     Ok(Track {
-        id: Id::from_raw(r.try_get(0)?),
-        recording: Id::from_raw(r.try_get(1)?),
-        album: Id::from_raw(r.try_get(2)?),
+        id: uid(r.try_get::<&str, _>(0)?)?,
+        recording: uid(r.try_get::<&str, _>(1)?)?,
+        album: uid(r.try_get::<&str, _>(2)?)?,
         title: r.try_get(3)?,
         artist: r.try_get(4)?,
-        artist_id: r.try_get::<Option<i64>, _>(5)?.map(Id::from_raw),
+        artist_id: r.try_get::<Option<&str>, _>(5)?.map(uid).transpose()?,
         disc: r.try_get(6)?,
         number: r.try_get(7)?,
         year: r.try_get(8)?,
@@ -254,6 +254,11 @@ fn track_of(r: &sqlx::sqlite::SqliteRow) -> Result<Track> {
         codec: Codec::parse(&codec).ok_or_else(|| MirrorError::Corrupt(format!("codec {codec:?}")))?,
         bitrate_kbps: r.try_get(11)?,
     })
+}
+
+/// A uuid this crate wrote, read back typed.
+fn uid<T>(s: &str) -> Result<Uid<T>> {
+    Uid::parse(s).map_err(|_| MirrorError::Corrupt(format!("id {s:?}")))
 }
 
 fn i64_of(n: u64) -> i64 {
@@ -274,7 +279,7 @@ impl MirrorTx {
             "INSERT INTO artist (id, name, album_count, snap) VALUES (?, ?, ?, ?)
              ON CONFLICT (id) DO UPDATE SET name = excluded.name, album_count = excluded.album_count, snap = excluded.snap",
         )
-        .bind(a.id.raw())
+        .bind(a.id.to_string())
         .bind(&a.name)
         .bind(a.album_count)
         .bind(self.snap)
@@ -283,8 +288,8 @@ impl MirrorTx {
         Ok(())
     }
 
-    pub async fn delete_artist(&mut self, id: ArtistId) -> Result<()> {
-        sqlx::query("DELETE FROM artist WHERE id = ?").bind(id.raw()).execute(&mut *self.tx).await?;
+    pub async fn delete_artist(&mut self, id: ArtistUid) -> Result<()> {
+        sqlx::query("DELETE FROM artist WHERE id = ?").bind(id.to_string()).execute(&mut *self.tx).await?;
         Ok(())
     }
 
@@ -296,10 +301,10 @@ impl MirrorTx {
                 year = excluded.year, track_count = excluded.track_count, duration_ms = excluded.duration_ms,
                 snap = excluded.snap",
         )
-        .bind(a.id.raw())
+        .bind(a.id.to_string())
         .bind(&a.name)
         .bind(&a.artist)
-        .bind(a.artist_id.map(Id::raw))
+        .bind(a.artist_id.map(|u| u.to_string()))
         .bind(a.year)
         .bind(a.track_count)
         .bind(i64_of(a.duration_ms))
@@ -312,7 +317,7 @@ impl MirrorTx {
     /// An album page: the album, and its track list replaced by the page's.
     pub async fn put_album_page(&mut self, page: &AlbumPage) -> Result<()> {
         self.upsert_album(&page.album).await?;
-        let id = page.album.id.raw();
+        let id = page.album.id.to_string();
         sqlx::query("DELETE FROM track WHERE album_id = ?").bind(id).execute(&mut *self.tx).await?;
         for t in &page.tracks {
             self.upsert_track(t).await?;
@@ -333,12 +338,12 @@ impl MirrorTx {
                 number = excluded.number, year = excluded.year, duration_ms = excluded.duration_ms,
                 codec = excluded.codec, bitrate_kbps = excluded.bitrate_kbps, snap = excluded.snap",
         )
-        .bind(t.id.raw())
-        .bind(t.album_id.raw())
-        .bind(t.recording.raw())
+        .bind(t.id.to_string())
+        .bind(t.album_id.to_string())
+        .bind(t.recording.to_string())
         .bind(&t.title)
         .bind(&t.artist)
-        .bind(t.artist_id.map(Id::raw))
+        .bind(t.artist_id.map(|u| u.to_string()))
         .bind(t.disc)
         .bind(t.number)
         .bind(t.year)
@@ -353,8 +358,8 @@ impl MirrorTx {
     }
 
     /// Remove an album and (by cascade) its tracks.
-    pub async fn delete_album(&mut self, id: ReleaseId) -> Result<()> {
-        sqlx::query("DELETE FROM album WHERE id = ?").bind(id.raw()).execute(&mut *self.tx).await?;
+    pub async fn delete_album(&mut self, id: ReleaseUid) -> Result<()> {
+        sqlx::query("DELETE FROM album WHERE id = ?").bind(id.to_string()).execute(&mut *self.tx).await?;
         Ok(())
     }
 
@@ -364,7 +369,7 @@ impl MirrorTx {
         for l in likes {
             if let Some(rec) = l.recording {
                 sqlx::query("INSERT OR REPLACE INTO liked (recording_id, feeling) VALUES (?, ?)")
-                    .bind(rec.raw())
+                    .bind(rec.to_string())
                     .bind(l.feeling.as_str())
                     .execute(&mut *self.tx)
                     .await?;
@@ -424,12 +429,21 @@ mod tests {
 
     use super::*;
 
+    /// Fixed public ids for these tests (`…0005` for "5").
+    fn n<T>(i: i64) -> Uid<T> {
+        Uid::from_u128(u128::from(i.unsigned_abs()))
+    }
+
+    fn num<T>(u: Uid<T>) -> i64 {
+        i64::try_from(u.uuid().as_u128()).unwrap_or(-1)
+    }
+
     fn album(id: i64, name: &str) -> AlbumDto {
         AlbumDto {
-            id: Id::from_raw(id),
+            id: n(id),
             name: name.into(),
             artist: "Burial".into(),
-            artist_id: Some(Id::from_raw(1)),
+            artist_id: Some(n(1)),
             year: Some(2007),
             track_count: 1,
             duration_ms: 200_000,
@@ -439,13 +453,13 @@ mod tests {
 
     fn track(id: i64, album: i64, rec: i64) -> TrackDto {
         TrackDto {
-            id: Id::from_raw(id),
-            recording: Id::from_raw(rec),
+            id: n(id),
+            recording: n(rec),
             title: format!("t{id}"),
             artist: "Burial".into(),
-            artist_id: Some(Id::from_raw(1)),
+            artist_id: Some(n(1)),
             album: "Untrue".into(),
-            album_id: Id::from_raw(album),
+            album_id: n(album),
             disc: Some(1),
             number: Some(u32::try_from(id).unwrap()),
             year: Some(2007),
@@ -468,7 +482,7 @@ mod tests {
 
         let mut tx = m.write().await.unwrap();
         tx.begin_snapshot(10).await.unwrap();
-        tx.upsert_artist(&ArtistDto { id: Id::from_raw(1), name: "Burial".into(), album_count: 2 }).await.unwrap();
+        tx.upsert_artist(&ArtistDto { id: n(1), name: "Burial".into(), album_count: 2 }).await.unwrap();
         tx.put_album_page(&AlbumPage { album: album(5, "Untrue"), tracks: vec![track(1, 5, 7), track(2, 5, 8)] })
             .await
             .unwrap();
@@ -481,29 +495,29 @@ mod tests {
         tx.commit().await.unwrap();
         assert_eq!(m.state().await.unwrap(), SyncState { cursor: Some(10), snapshot_from: None });
         assert_eq!(m.counts().await.unwrap(), Counts { artists: 1, albums: 2, tracks: 3, likes: 0 });
-        assert_eq!(m.albums_holding(Id::from_raw(8)).await.unwrap(), vec![Id::from_raw(5)]);
-        let t = m.track(Id::from_raw(2)).await.unwrap().unwrap();
-        assert_eq!((t.recording, t.codec, t.album), (Id::from_raw(8), Codec::Opus, Id::from_raw(5)));
+        assert_eq!(m.albums_holding(n(8)).await.unwrap(), vec![n(5)]);
+        let t = m.track(n(2)).await.unwrap().unwrap();
+        assert_eq!((t.recording, t.codec, t.album), (n(8), Codec::Opus, n(5)));
 
         // A page replaces the track list (track 2 left the album).
         let mut tx = m.write().await.unwrap();
         tx.put_album_page(&AlbumPage { album: album(5, "Untrue"), tracks: vec![track(1, 5, 7)] }).await.unwrap();
         tx.commit().await.unwrap();
-        assert_eq!(m.album_tracks(Id::from_raw(5)).await.unwrap().len(), 1);
+        assert_eq!(m.album_tracks(n(5)).await.unwrap().len(), 1);
 
         // Tracks come back in disc/number order whatever order they were written in.
         let mut tx = m.write().await.unwrap();
         tx.upsert_track(&track(12, 5, 12)).await.unwrap();
         tx.upsert_track(&track(2, 5, 8)).await.unwrap();
         tx.commit().await.unwrap();
-        let ids: Vec<i64> = m.album_tracks(Id::from_raw(5)).await.unwrap().iter().map(|t| t.id.raw()).collect();
+        let ids: Vec<i64> = m.album_tracks(n(5)).await.unwrap().iter().map(|t| num(t.id)).collect();
         assert_eq!(ids, [1, 2, 12]);
 
         // A second snapshot that sees only album 5 and track 1 sweeps album 6, tracks 2 and 12,
         // and keeps the artist it saw.
         let mut tx = m.write().await.unwrap();
         tx.begin_snapshot(20).await.unwrap();
-        tx.upsert_artist(&ArtistDto { id: Id::from_raw(1), name: "Burial".into(), album_count: 1 }).await.unwrap();
+        tx.upsert_artist(&ArtistDto { id: n(1), name: "Burial".into(), album_count: 1 }).await.unwrap();
         tx.upsert_album(&album(5, "Untrue")).await.unwrap();
         tx.upsert_track(&track(1, 5, 7)).await.unwrap();
         assert_eq!(tx.finish_snapshot().await.unwrap(), 20);
@@ -525,13 +539,13 @@ mod tests {
             recording_mbid: None,
             updated_at: chorus_domain::time::UnixMs(0),
         };
-        tx.set_likes(&[like(Feeling::Love, Some(Id::from_raw(7))), like(Feeling::Hate, None)]).await.unwrap();
+        tx.set_likes(&[like(Feeling::Love, Some(n(7))), like(Feeling::Hate, None)]).await.unwrap();
         let q =
             QueueDto { version: QueueVersion(3), entries: vec![], current: None, repeat: Repeat::All, position_ms: 5 };
         tx.set_queue(&q).await.unwrap();
         tx.commit().await.unwrap();
-        assert_eq!(m.feeling(Id::from_raw(7)).await.unwrap(), Some(Feeling::Love));
-        assert_eq!(m.feeling(Id::from_raw(8)).await.unwrap(), None);
+        assert_eq!(m.feeling(n(7)).await.unwrap(), Some(Feeling::Love));
+        assert_eq!(m.feeling(n(8)).await.unwrap(), None);
         assert_eq!(m.queue().await.unwrap(), Some(q));
         drop(m);
         let other = Mirror::open(&dir.path().join("m/mirror.db"), "https://b", "owner").await;

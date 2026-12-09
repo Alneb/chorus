@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use chorus_client_core::audio::output::{self, DEFAULT_SPEC, Output};
 use chorus_client_core::audio::test_audio::{self, max_error};
 use chorus_client_core::audio::{AudioBackend, BackendEvent, LoadId, Source};
-use chorus_domain::id::TrackId;
+use chorus_domain::id::TrackUid;
 use chorus_domain::time::Position;
 use tokio::sync::mpsc::UnboundedReceiver;
 
@@ -22,7 +22,7 @@ fn write_tracks(server: &support::Server, cut: u64, end: u64) {
     test_audio::sine(&dir, "02", "opus", cut, end);
 }
 
-async fn stream_url(server: &support::Server, track: TrackId) -> Source {
+async fn stream_url(server: &support::Server, track: TrackUid) -> Source {
     let api = server.api();
     let t = api.track(track).await.unwrap();
     Source::Url(api.resolve(&t.stream_url.expect("the device key may stream")).unwrap().to_string())

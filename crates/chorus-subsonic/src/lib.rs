@@ -286,7 +286,7 @@ async fn dispatch(
             ok(f, Some("artists"), Some(to_value(&payload::artist_index(&artists, &st))?))
         }
         Method::GetArtist => {
-            let Some(SubsonicId::Artist(id)) = SubsonicId::parse(p.require("id")?) else {
+            let Some(SubsonicId::Artist(id)) = SubsonicId::find(store, p.require("id")?).await.map_err(|e| internal(&e))? else {
                 return Err(SubsonicError::not_found("artist"));
             };
             let artist =
@@ -295,7 +295,7 @@ async fn dispatch(
             ok(f, Some("artist"), Some(to_value(&payload::artist_with_albums(&artist, &albums, &st))?))
         }
         Method::GetAlbum => {
-            let Some(SubsonicId::Album(id)) = SubsonicId::parse(p.require("id")?) else {
+            let Some(SubsonicId::Album(id)) = SubsonicId::find(store, p.require("id")?).await.map_err(|e| internal(&e))? else {
                 return Err(SubsonicError::not_found("album"));
             };
             let album =
@@ -304,7 +304,7 @@ async fn dispatch(
             ok(f, Some("album"), Some(to_value(&payload::album_with_songs(&album, &tracks, &st))?))
         }
         Method::GetSong => {
-            let Some(SubsonicId::Track(id)) = SubsonicId::parse(p.require("id")?) else {
+            let Some(SubsonicId::Track(id)) = SubsonicId::find(store, p.require("id")?).await.map_err(|e| internal(&e))? else {
                 return Err(SubsonicError::not_found("song"));
             };
             let t = store.track(id).await.map_err(|e| internal(&e))?.ok_or_else(|| SubsonicError::not_found("song"))?;
@@ -377,7 +377,7 @@ async fn scrobble(app: &SubsonicState, p: &Params, device: &DeviceRow) -> Result
         SubsonicError::new(ErrorCode::Generic, "scrobble failed; see the server log")
     };
     for (i, raw) in ids.iter().enumerate() {
-        let Some(SubsonicId::Track(track)) = SubsonicId::parse(raw) else {
+        let Some(SubsonicId::Track(track)) = SubsonicId::find(&app.store, raw).await.map_err(|e| internal(&e))? else {
             return Err(SubsonicError::not_found("song"));
         };
         let user = device.user.id;
@@ -437,7 +437,10 @@ async fn starred(store: &Store, f: Format, st: &Personal, key: &str) -> Result<R
 async fn star(app: &SubsonicState, p: &Params, device: &DeviceRow, on: bool) -> Result<(), SubsonicError> {
     let mut targets = Vec::new();
     for raw in ["id", "albumId", "artistId"].iter().flat_map(|k| p.all(k)) {
-        let id = SubsonicId::parse(raw).ok_or_else(|| SubsonicError::not_found("song, album or artist"))?;
+        let id = SubsonicId::find(&app.store, raw)
+            .await
+            .map_err(|e| internal(&e))?
+            .ok_or_else(|| SubsonicError::not_found("song, album or artist"))?;
         let exists = match id {
             SubsonicId::Track(t) => app.store.track(t).await.map(|r| r.is_some()),
             SubsonicId::Album(a) => app.store.album(a).await.map(|r| r.is_some()),
@@ -472,7 +475,10 @@ async fn star(app: &SubsonicState, p: &Params, device: &DeviceRow, on: bool) -> 
 /// rating is on its recording and an album's on its release group, so every edition shows it.
 /// Kept in chorus only: neither ListenBrainz nor Last.fm has ratings.
 async fn set_rating(store: &Store, p: &Params, device: &DeviceRow) -> Result<(), SubsonicError> {
-    let id = SubsonicId::parse(p.require("id")?).ok_or_else(|| SubsonicError::not_found("song, album or artist"))?;
+    let id = SubsonicId::find(store, p.require("id")?)
+        .await
+        .map_err(|e| internal(&e))?
+        .ok_or_else(|| SubsonicError::not_found("song, album or artist"))?;
     let raw = p.require("rating")?;
     let stars = raw
         .parse::<u8>()
@@ -494,7 +500,7 @@ async fn set_rating(store: &Store, p: &Params, device: &DeviceRow) -> Result<(),
 
 /// `stream` (original or transcode, per [`decide`]) and `download` (always the original).
 async fn stream(app: &SubsonicState, p: &Params, req: Request, download: bool) -> Result<Response, SubsonicError> {
-    let Some(SubsonicId::Track(id)) = SubsonicId::parse(p.require("id")?) else {
+    let Some(SubsonicId::Track(id)) = SubsonicId::find(&app.store, p.require("id")?).await.map_err(|e| internal(&e))? else {
         return Err(SubsonicError::not_found("song"));
     };
     // `download` is always the original file (spec); `stream` may transcode.
@@ -542,7 +548,7 @@ async fn search3(
 /// Cover art: the album's folder image (`cover.*`, `folder.*`, `front.*`). Thumbnails (sizes,
 /// AVIF/WebP, embedded art) come with the art pipeline; `size` is ignored for now.
 async fn cover(app: &SubsonicState, p: &Params, req: Request) -> Result<Response, SubsonicError> {
-    let album = match SubsonicId::parse(p.require("id")?) {
+    let album = match SubsonicId::find(&app.store, p.require("id")?).await.map_err(|e| internal(&e))? {
         Some(SubsonicId::Album(id)) => id,
         Some(SubsonicId::Track(t)) => {
             app.store

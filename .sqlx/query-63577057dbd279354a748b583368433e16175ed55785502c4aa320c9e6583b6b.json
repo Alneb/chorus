@@ -1,16 +1,16 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id!: i64\" FROM track ORDER BY id",
+  "query": "SELECT uuid AS \"uuid!: String\" FROM track ORDER BY id",
   "describe": {
     "columns": [
       {
-        "name": "id!: i64",
+        "name": "uuid!: String",
         "ordinal": 0,
-        "type_info": "Integer",
+        "type_info": "Text",
         "origin": {
           "Table": {
             "table": "track",
-            "name": "id"
+            "name": "uuid"
           }
         }
       }
@@ -22,5 +22,5 @@
       false
     ]
   },
-  "hash": "b9ddc8f881470ad9ef75c249ce409dbfc086bb0fe15fe62695a44ef9024796d7"
+  "hash": "63577057dbd279354a748b583368433e16175ed55785502c4aa320c9e6583b6b"
 }

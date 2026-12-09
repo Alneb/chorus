@@ -11,7 +11,7 @@ use chorus_api::mode::Deployment;
 use chorus_auth::ServerKey;
 use chorus_domain::audio::Codec;
 use chorus_domain::device::DeviceKind;
-use chorus_domain::id::{RecordingId, TrackId, UserId};
+use chorus_domain::id::{RecordingUid, TrackUid, UserId};
 use chorus_domain::path::LibRoot;
 use chorus_services::transcode::Transcoder;
 use chorus_store::Store;
@@ -24,7 +24,7 @@ pub struct Server {
     pub store: Store,
     pub user: UserId,
     /// (track, recording) of the two tracks, in album order.
-    pub tracks: Vec<(TrackId, RecordingId)>,
+    pub tracks: Vec<(TrackUid, RecordingUid)>,
     pub dir: tempfile::TempDir,
 }
 
@@ -42,7 +42,7 @@ pub async fn start_hooked(hook: Option<Hook>) -> Server {
     for (n, title) in [(1, "Archangel"), (2, "Near Dark")] {
         let (rec, track) =
             add_file(&store, &file(&format!("Sync/Burial/Untrue/0{n}.opus"), title, n, Codec::Opus)).await;
-        tracks.push((track, rec));
+        tracks.push((store.uid_of(track).await.unwrap().unwrap(), store.uid_of(rec).await.unwrap().unwrap()));
     }
     let mut tx = store.write().await.unwrap();
     let user = tx.create_user("owner", true).await.unwrap();

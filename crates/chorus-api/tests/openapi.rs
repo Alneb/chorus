@@ -64,16 +64,21 @@ fn every_route_is_described() {
     assert!(s["paths"]["/api/queue"]["post"].is_object() && s["paths"]["/api/queue"]["get"].is_object());
 }
 
-/// Ids are distinct named schemas, referenced (not inlined), so clients can brand them.
+/// Ids are distinct named schemas, referenced (not inlined), so clients can brand them: library
+/// entities by public uuid (`TrackUid`…), per-user rows by integer (`ListenId`, `DeviceId`).
 #[test]
 fn ids_are_named_and_referenced() {
     let s = spec();
     let schemas = &s["components"]["schemas"];
-    for id in ["TrackId", "ArtistId", "ReleaseId", "UserId"] {
+    for id in ["TrackUid", "ArtistUid", "ReleaseUid", "RecordingUid"] {
+        assert_eq!((&schemas[id]["type"], &schemas[id]["format"]), (&"string".into(), &"uuid".into()), "{id}: {}", schemas[id]);
+    }
+    for id in ["ListenId", "DeviceId"] {
         assert_eq!(schemas[id]["type"], "integer", "{id}: {}", schemas[id]);
     }
-    assert_eq!(schemas["TrackDto"]["properties"]["id"]["$ref"], "#/components/schemas/TrackId");
-    assert_eq!(schemas["TrackDto"]["properties"]["album_id"]["$ref"], "#/components/schemas/ReleaseId");
+    assert!(schemas["TrackId"].is_null(), "row ids never reach the wire");
+    assert_eq!(schemas["TrackDto"]["properties"]["id"]["$ref"], "#/components/schemas/TrackUid");
+    assert_eq!(schemas["TrackDto"]["properties"]["album_id"]["$ref"], "#/components/schemas/ReleaseUid");
 }
 
 /// The WebSocket's message types and both security schemes are part of the document.
@@ -81,7 +86,7 @@ fn ids_are_named_and_referenced() {
 fn socket_messages_and_security_are_described() {
     let s = spec();
     let schemas = &s["components"]["schemas"];
-    for m in ["Push", "ClientMsg", "ConnectOut", "QueueOp", "Change"] {
+    for m in ["Push", "ClientMsg", "ConnectOut", "QueueOp", "SyncChange"] {
         assert!(schemas[m].is_object(), "{m} missing");
     }
     let security = &s["components"]["securitySchemes"];

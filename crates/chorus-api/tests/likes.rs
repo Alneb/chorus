@@ -34,6 +34,7 @@ fn json_of(s: &str) -> Value {
 async fn likes_are_set_listed_and_cleared_and_listens_deleted() {
     let (store, dir) = store().await;
     let (rec, _) = add_file(&store, &file("Sync/a.opus", "Archangel", 1, Codec::Opus)).await;
+    let rec = store.uid_of(rec).await.unwrap().unwrap().to_string();
     let mut tx = store.write().await.unwrap();
     let user = tx.create_user("owner", true).await.unwrap();
     tx.set_sink(user, Sink::ListenBrainz, true).await.unwrap();
@@ -43,11 +44,11 @@ async fn likes_are_set_listed_and_cleared_and_listens_deleted() {
     let pano = register_device(&store, user, "pano", DeviceKind::Scrobbler).await.unwrap();
     let app = router(Arc::new(common::state(store.clone(), dir.path(), Deployment::local(), false)));
     let (key, pano) = (phone.api_key.expose(), pano.api_key.expose());
-    let uri = format!("/api/likes/{}", rec.raw());
+    let uri = format!("/api/likes/{rec}");
 
     let (s, b) = common::call(&app, req("PUT", &uri, key, Some(&json!({ "feeling": "love" })))).await;
     assert_eq!(s, StatusCode::OK, "{b}");
-    assert_eq!(json_of(&b), json!({ "recording": rec.raw(), "before": null, "feeling": "love", "changed": true }));
+    assert_eq!(json_of(&b), json!({ "recording": rec, "before": null, "feeling": "love", "changed": true }));
     let (_, b) = common::call(&app, req("PUT", &uri, key, Some(&json!({ "feeling": "love" })))).await;
     assert_eq!(json_of(&b)["changed"], json!(false));
     let (s, b) = common::call(&app, req("GET", "/api/likes", key, None)).await;
@@ -55,11 +56,11 @@ async fn likes_are_set_listed_and_cleared_and_listens_deleted() {
     let likes = json_of(&b);
     assert_eq!(
         (likes[0]["feeling"].clone(), likes[0]["recording"].clone(), likes[0]["title"].clone()),
-        (json!("love"), json!(rec.raw()), json!("Archangel"))
+        (json!("love"), json!(rec), json!("Archangel"))
     );
     let (_, b) = common::call(&app, req("DELETE", &uri, key, None)).await;
     assert_eq!(json_of(&b)["feeling"], Value::Null);
-    let (s, _) = common::call(&app, req("PUT", "/api/likes/999", key, Some(&json!({ "feeling": "hate" })))).await;
+    let (s, _) = common::call(&app, req("PUT", "/api/likes/0190f3a4-7b2c-7d3e-8f40-123456789abc", key, Some(&json!({ "feeling": "hate" })))).await;
     assert_eq!(s, StatusCode::NOT_FOUND);
     let (s, _) = common::call(&app, req("PUT", &uri, key, Some(&json!({ "feeling": "meh" })))).await;
     assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);

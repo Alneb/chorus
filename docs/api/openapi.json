@@ -667,7 +667,7 @@
             "in": "path",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/ReleaseId"
+              "$ref": "#/components/schemas/ReleaseUid"
             }
           }
         ],
@@ -677,6 +677,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AlbumPage"
+                }
+              }
+            }
+          },
+          "308": {
+            "description": "merged: `Location` names the survivor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -813,7 +823,7 @@
             "in": "path",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/ArtistId"
+              "$ref": "#/components/schemas/ArtistUid"
             }
           }
         ],
@@ -823,6 +833,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ArtistPage"
+                }
+              }
+            }
+          },
+          "308": {
+            "description": "merged: `Location` names the survivor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -854,7 +874,7 @@
         "tags": [
           "library"
         ],
-        "summary": "List tracks, by id (`order` doesn't apply). With `after`, keyset paging for full copies.",
+        "summary": "List tracks, in storage order (`order` doesn't apply). With `after`, keyset paging for full copies.",
         "operationId": "tracks",
         "parameters": [
           {
@@ -950,7 +970,7 @@
             "in": "path",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/TrackId"
+              "$ref": "#/components/schemas/TrackUid"
             }
           }
         ],
@@ -960,6 +980,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TrackDto"
+                }
+              }
+            }
+          },
+          "308": {
+            "description": "merged: `Location` names the survivor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -1057,7 +1087,7 @@
             "in": "path",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/RecordingId"
+              "$ref": "#/components/schemas/RecordingUid"
             }
           }
         ],
@@ -1077,6 +1107,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LikeOut"
+                }
+              }
+            }
+          },
+          "308": {
+            "description": "merged: `Location` names the survivor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -1123,7 +1163,7 @@
             "in": "path",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/RecordingId"
+              "$ref": "#/components/schemas/RecordingUid"
             }
           }
         ],
@@ -1133,6 +1173,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LikeOut"
+                }
+              }
+            }
+          },
+          "308": {
+            "description": "merged: `Location` names the survivor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -1793,7 +1843,7 @@
         "tags": [
           "connect"
         ],
-        "summary": "`POST /api/queue` with `{\"expect\": 3, \"op\": {\"op\": \"append\", \"tracks\": [12, 13]}}`.\n200 + the new queue; 409 + the current queue when stale; 422 when the op doesn't fit.",
+        "summary": "`POST /api/queue` with `{\"expect\": 3, \"op\": {\"op\": \"append\", \"tracks\": [\"0190…\", \"0190…\"]}}`.\n200 + the new queue; 409 + the current queue when stale; 422 when the op doesn't fit.",
         "operationId": "edit",
         "requestBody": {
           "content": {
@@ -2155,7 +2205,7 @@
             "in": "path",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/ReleaseId"
+              "$ref": "#/components/schemas/ReleaseUid"
             }
           },
           {
@@ -2260,7 +2310,7 @@
             "in": "path",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/TrackId"
+              "$ref": "#/components/schemas/TrackUid"
             }
           },
           {
@@ -2367,7 +2417,7 @@
           "artist_id": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/ArtistId"
+                "$ref": "#/components/schemas/ArtistUid"
               },
               {
                 "type": "null"
@@ -2387,7 +2437,7 @@
             "minimum": 0
           },
           "id": {
-            "$ref": "#/components/schemas/ReleaseId"
+            "$ref": "#/components/schemas/ReleaseUid"
           },
           "name": {
             "type": "string"
@@ -2438,17 +2488,12 @@
             "minimum": 0
           },
           "id": {
-            "$ref": "#/components/schemas/ArtistId"
+            "$ref": "#/components/schemas/ArtistUid"
           },
           "name": {
             "type": "string"
           }
         }
-      },
-      "ArtistId": {
-        "type": "integer",
-        "format": "int64",
-        "description": "A Artist id (chorus's own; not interchangeable with other kinds)."
       },
       "ArtistPage": {
         "type": "object",
@@ -2467,6 +2512,11 @@
             "$ref": "#/components/schemas/ArtistDto"
           }
         }
+      },
+      "ArtistUid": {
+        "type": "string",
+        "format": "uuid",
+        "description": "A Artist's public id (a uuid; a merged-away one answers 308 with the survivor)."
       },
       "AuthMethods": {
         "type": "object",
@@ -2507,364 +2557,10 @@
           "proxy-header"
         ]
       },
-      "Change": {
-        "oneOf": [
-          {
-            "type": "object",
-            "required": [
-              "id",
-              "op",
-              "entity"
-            ],
-            "properties": {
-              "entity": {
-                "type": "string",
-                "enum": [
-                  "artist"
-                ]
-              },
-              "id": {
-                "$ref": "#/components/schemas/ArtistId"
-              },
-              "op": {
-                "$ref": "#/components/schemas/Op"
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "id",
-              "op",
-              "entity"
-            ],
-            "properties": {
-              "entity": {
-                "type": "string",
-                "enum": [
-                  "release"
-                ]
-              },
-              "id": {
-                "$ref": "#/components/schemas/ReleaseId"
-              },
-              "op": {
-                "$ref": "#/components/schemas/Op"
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "id",
-              "op",
-              "entity"
-            ],
-            "properties": {
-              "entity": {
-                "type": "string",
-                "enum": [
-                  "recording"
-                ]
-              },
-              "id": {
-                "$ref": "#/components/schemas/RecordingId"
-              },
-              "op": {
-                "$ref": "#/components/schemas/Op"
-              }
-            }
-          },
-          {
-            "type": "object",
-            "description": "A recording's assets changed (a file appeared, a stream was added): its tier may differ.",
-            "required": [
-              "recording",
-              "entity"
-            ],
-            "properties": {
-              "entity": {
-                "type": "string",
-                "enum": [
-                  "assets"
-                ]
-              },
-              "recording": {
-                "$ref": "#/components/schemas/RecordingId"
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "user",
-              "id",
-              "op",
-              "entity"
-            ],
-            "properties": {
-              "entity": {
-                "type": "string",
-                "enum": [
-                  "playlist"
-                ]
-              },
-              "id": {
-                "$ref": "#/components/schemas/PlaylistId"
-              },
-              "op": {
-                "$ref": "#/components/schemas/Op"
-              },
-              "user": {
-                "$ref": "#/components/schemas/UserId"
-              }
-            }
-          },
-          {
-            "type": "object",
-            "description": "The user's feeling about a recording (love or hate; `delete` = none). Likes of tracks\nnot in the library aren't logged: no client could show them.",
-            "required": [
-              "user",
-              "recording",
-              "op",
-              "entity"
-            ],
-            "properties": {
-              "entity": {
-                "type": "string",
-                "enum": [
-                  "like"
-                ]
-              },
-              "op": {
-                "$ref": "#/components/schemas/Op"
-              },
-              "recording": {
-                "$ref": "#/components/schemas/RecordingId"
-              },
-              "user": {
-                "$ref": "#/components/schemas/UserId"
-              }
-            }
-          },
-          {
-            "type": "object",
-            "description": "An album the user starred (Subsonic `star?albumId`). An album is a release group:\nstarring any edition stars the group.",
-            "required": [
-              "user",
-              "group",
-              "op",
-              "entity"
-            ],
-            "properties": {
-              "entity": {
-                "type": "string",
-                "enum": [
-                  "album_star"
-                ]
-              },
-              "group": {
-                "$ref": "#/components/schemas/ReleaseGroupId"
-              },
-              "op": {
-                "$ref": "#/components/schemas/Op"
-              },
-              "user": {
-                "$ref": "#/components/schemas/UserId"
-              }
-            }
-          },
-          {
-            "type": "object",
-            "description": "An artist the user starred (Subsonic `star?artistId`).",
-            "required": [
-              "user",
-              "artist",
-              "op",
-              "entity"
-            ],
-            "properties": {
-              "artist": {
-                "$ref": "#/components/schemas/ArtistId"
-              },
-              "entity": {
-                "type": "string",
-                "enum": [
-                  "artist_star"
-                ]
-              },
-              "op": {
-                "$ref": "#/components/schemas/Op"
-              },
-              "user": {
-                "$ref": "#/components/schemas/UserId"
-              }
-            }
-          },
-          {
-            "type": "object",
-            "description": "The user's 1–5 star rating of a song, album or artist (`delete` = no rating).",
-            "required": [
-              "user",
-              "target",
-              "op",
-              "entity"
-            ],
-            "properties": {
-              "entity": {
-                "type": "string",
-                "enum": [
-                  "rating"
-                ]
-              },
-              "op": {
-                "$ref": "#/components/schemas/Op"
-              },
-              "target": {
-                "$ref": "#/components/schemas/Target"
-              },
-              "user": {
-                "$ref": "#/components/schemas/UserId"
-              }
-            }
-          },
-          {
-            "type": "object",
-            "description": "A song, album or artist the user keeps out of shuffle and radio. Carries no scope while\n`ExclusionScope` has one value; a second scope adds it here.",
-            "required": [
-              "user",
-              "target",
-              "op",
-              "entity"
-            ],
-            "properties": {
-              "entity": {
-                "type": "string",
-                "enum": [
-                  "exclusion"
-                ]
-              },
-              "op": {
-                "$ref": "#/components/schemas/Op"
-              },
-              "target": {
-                "$ref": "#/components/schemas/Target"
-              },
-              "user": {
-                "$ref": "#/components/schemas/UserId"
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "user",
-              "id",
-              "op",
-              "entity"
-            ],
-            "properties": {
-              "entity": {
-                "type": "string",
-                "enum": [
-                  "listen"
-                ]
-              },
-              "id": {
-                "$ref": "#/components/schemas/ListenId"
-              },
-              "op": {
-                "$ref": "#/components/schemas/Op"
-              },
-              "user": {
-                "$ref": "#/components/schemas/UserId"
-              }
-            }
-          },
-          {
-            "type": "object",
-            "description": "The user's play queue (server-side, versioned; Chorus Connect).",
-            "required": [
-              "user",
-              "version",
-              "entity"
-            ],
-            "properties": {
-              "entity": {
-                "type": "string",
-                "enum": [
-                  "queue"
-                ]
-              },
-              "user": {
-                "$ref": "#/components/schemas/UserId"
-              },
-              "version": {
-                "type": "integer",
-                "format": "int64",
-                "minimum": 0
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "user",
-              "id",
-              "op",
-              "entity"
-            ],
-            "properties": {
-              "entity": {
-                "type": "string",
-                "enum": [
-                  "device"
-                ]
-              },
-              "id": {
-                "$ref": "#/components/schemas/DeviceId"
-              },
-              "op": {
-                "$ref": "#/components/schemas/Op"
-              },
-              "user": {
-                "$ref": "#/components/schemas/UserId"
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "user",
-              "id",
-              "op",
-              "entity"
-            ],
-            "properties": {
-              "entity": {
-                "type": "string",
-                "enum": [
-                  "request"
-                ]
-              },
-              "id": {
-                "$ref": "#/components/schemas/RequestId"
-              },
-              "op": {
-                "$ref": "#/components/schemas/Op"
-              },
-              "user": {
-                "$ref": "#/components/schemas/UserId"
-              }
-            }
-          }
-        ],
-        "description": "One entry of the change log. Deserialisable because the store reads its own log back\n(`GET /api/sync`); an unreadable row is reported as corruption, never skipped."
-      },
       "ChangeDto": {
         "allOf": [
           {
-            "$ref": "#/components/schemas/Change"
+            "$ref": "#/components/schemas/SyncChange"
           },
           {
             "type": "object",
@@ -2885,7 +2581,7 @@
             }
           }
         ],
-        "description": "One change, flattened: `{\"seq\":41,\"at\":…,\"entity\":\"release\",\"id\":12,\"op\":\"upsert\"}`."
+        "description": "One change, flattened: `{\"seq\":41,\"at\":…,\"entity\":\"release\",\"id\":\"0190…\",\"op\":\"upsert\"}`."
       },
       "ClientMsg": {
         "oneOf": [
@@ -3352,7 +3048,7 @@
             "$ref": "#/components/schemas/EntryId"
           },
           "track": {
-            "$ref": "#/components/schemas/TrackId"
+            "$ref": "#/components/schemas/TrackUid"
           }
         }
       },
@@ -3469,7 +3165,7 @@
           "recording": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/RecordingId",
+                "$ref": "#/components/schemas/RecordingUid",
                 "description": "The library recording, when chorus has the track."
               },
               {
@@ -3545,7 +3241,7 @@
             ]
           },
           "recording": {
-            "$ref": "#/components/schemas/RecordingId"
+            "$ref": "#/components/schemas/RecordingUid"
           }
         }
       },
@@ -3556,7 +3252,7 @@
         ],
         "properties": {
           "recording": {
-            "$ref": "#/components/schemas/RecordingId"
+            "$ref": "#/components/schemas/RecordingUid"
           }
         }
       },
@@ -3583,7 +3279,7 @@
           "before": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/RecordingId"
+                "$ref": "#/components/schemas/RecordingUid"
               },
               {
                 "type": "null"
@@ -3608,7 +3304,7 @@
           "recording": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/RecordingId",
+                "$ref": "#/components/schemas/RecordingUid",
                 "description": "The recording now (`null`: unlinked)."
               },
               {
@@ -3677,7 +3373,7 @@
           "recording": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/RecordingId",
+                "$ref": "#/components/schemas/RecordingUid",
                 "description": "The library recording its text is linked to, if any."
               },
               {
@@ -3877,7 +3573,7 @@
                 "artist_id": {
                   "oneOf": [
                     {
-                      "$ref": "#/components/schemas/ArtistId"
+                      "$ref": "#/components/schemas/ArtistUid"
                     },
                     {
                       "type": "null"
@@ -3897,7 +3593,7 @@
                   "minimum": 0
                 },
                 "id": {
-                  "$ref": "#/components/schemas/ReleaseId"
+                  "$ref": "#/components/schemas/ReleaseUid"
                 },
                 "name": {
                   "type": "string"
@@ -3928,7 +3624,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "Keyset paging only (`after` was given): the `after` of the next page; absent on the last\npage. Items are then in id order, and rows deleted meanwhile can't make a page skip any."
+            "description": "Keyset paging only (`after` was given): the `after` of the next page; absent on the last\npage. An opaque cursor, not an id. Items are then in storage order, and rows deleted\nmeanwhile can't make a page skip any."
           },
           "offset": {
             "type": "integer",
@@ -3961,7 +3657,7 @@
                   "minimum": 0
                 },
                 "id": {
-                  "$ref": "#/components/schemas/ArtistId"
+                  "$ref": "#/components/schemas/ArtistUid"
                 },
                 "name": {
                   "type": "string"
@@ -3980,7 +3676,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "Keyset paging only (`after` was given): the `after` of the next page; absent on the last\npage. Items are then in id order, and rows deleted meanwhile can't make a page skip any."
+            "description": "Keyset paging only (`after` was given): the `after` of the next page; absent on the last\npage. An opaque cursor, not an id. Items are then in storage order, and rows deleted\nmeanwhile can't make a page skip any."
           },
           "offset": {
             "type": "integer",
@@ -4015,7 +3711,7 @@
                   "type": "string"
                 },
                 "album_id": {
-                  "$ref": "#/components/schemas/ReleaseId"
+                  "$ref": "#/components/schemas/ReleaseUid"
                 },
                 "artist": {
                   "type": "string"
@@ -4023,7 +3719,7 @@
                 "artist_id": {
                   "oneOf": [
                     {
-                      "$ref": "#/components/schemas/ArtistId"
+                      "$ref": "#/components/schemas/ArtistUid"
                     },
                     {
                       "type": "null"
@@ -4059,7 +3755,7 @@
                   "minimum": 0
                 },
                 "id": {
-                  "$ref": "#/components/schemas/TrackId"
+                  "$ref": "#/components/schemas/TrackUid"
                 },
                 "number": {
                   "type": [
@@ -4070,7 +3766,7 @@
                   "minimum": 0
                 },
                 "recording": {
-                  "$ref": "#/components/schemas/RecordingId",
+                  "$ref": "#/components/schemas/RecordingUid",
                   "description": "The recording this track is an appearance of: likes and listens name recordings, and so\ndo the `recording`/`assets` sync changes (client-core maps them to tracks with it)."
                 },
                 "stream_url": {
@@ -4104,7 +3800,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "Keyset paging only (`after` was given): the `after` of the next page; absent on the last\npage. Items are then in id order, and rows deleted meanwhile can't make a page skip any."
+            "description": "Keyset paging only (`after` was given): the `after` of the next page; absent on the last\npage. An opaque cursor, not an id. Items are then in storage order, and rows deleted\nmeanwhile can't make a page skip any."
           },
           "offset": {
             "type": "integer",
@@ -4198,7 +3894,7 @@
             "minimum": 0
           },
           "track": {
-            "$ref": "#/components/schemas/TrackId",
+            "$ref": "#/components/schemas/TrackUid",
             "description": "The track being played; the same for every event of a play."
           }
         }
@@ -4428,10 +4124,10 @@
           }
         }
       },
-      "PlaylistId": {
-        "type": "integer",
-        "format": "int64",
-        "description": "A Playlist id (chorus's own; not interchangeable with other kinds)."
+      "PlaylistUid": {
+        "type": "string",
+        "format": "uuid",
+        "description": "A Playlist's public id (a uuid; a merged-away one answers 308 with the survivor)."
       },
       "Position": {
         "type": "integer",
@@ -4539,7 +4235,7 @@
               "tracks": {
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/TrackId"
+                  "$ref": "#/components/schemas/TrackUid"
                 }
               }
             }
@@ -4561,7 +4257,7 @@
               "tracks": {
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/TrackId"
+                  "$ref": "#/components/schemas/TrackUid"
                 }
               }
             }
@@ -4583,7 +4279,7 @@
               "tracks": {
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/TrackId"
+                  "$ref": "#/components/schemas/TrackUid"
                 }
               }
             }
@@ -4707,7 +4403,7 @@
           "tracks": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/TrackId"
+              "$ref": "#/components/schemas/TrackUid"
             }
           }
         }
@@ -4718,20 +4414,20 @@
         "description": "The queue's edit counter.",
         "minimum": 0
       },
-      "RecordingId": {
-        "type": "integer",
-        "format": "int64",
-        "description": "A Recording id (chorus's own; not interchangeable with other kinds)."
+      "RecordingUid": {
+        "type": "string",
+        "format": "uuid",
+        "description": "A Recording's public id (a uuid; a merged-away one answers 308 with the survivor)."
       },
-      "ReleaseGroupId": {
-        "type": "integer",
-        "format": "int64",
-        "description": "A ReleaseGroup id (chorus's own; not interchangeable with other kinds)."
+      "ReleaseGroupUid": {
+        "type": "string",
+        "format": "uuid",
+        "description": "A ReleaseGroup's public id (a uuid; a merged-away one answers 308 with the survivor)."
       },
-      "ReleaseId": {
-        "type": "integer",
-        "format": "int64",
-        "description": "A Release id (chorus's own; not interchangeable with other kinds)."
+      "ReleaseUid": {
+        "type": "string",
+        "format": "uuid",
+        "description": "A Release's public id (a uuid; a merged-away one answers 308 with the survivor)."
       },
       "Remote": {
         "oneOf": [
@@ -4959,7 +4655,7 @@
             ]
           },
           "recording": {
-            "$ref": "#/components/schemas/RecordingId"
+            "$ref": "#/components/schemas/RecordingUid"
           },
           "recording_artist": {
             "type": "string",
@@ -4983,6 +4679,318 @@
             "type": "string"
           }
         }
+      },
+      "SyncChange": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "op",
+              "entity"
+            ],
+            "properties": {
+              "entity": {
+                "type": "string",
+                "enum": [
+                  "artist"
+                ]
+              },
+              "id": {
+                "$ref": "#/components/schemas/ArtistUid"
+              },
+              "op": {
+                "$ref": "#/components/schemas/Op"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "op",
+              "entity"
+            ],
+            "properties": {
+              "entity": {
+                "type": "string",
+                "enum": [
+                  "release"
+                ]
+              },
+              "id": {
+                "$ref": "#/components/schemas/ReleaseUid"
+              },
+              "op": {
+                "$ref": "#/components/schemas/Op"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "op",
+              "entity"
+            ],
+            "properties": {
+              "entity": {
+                "type": "string",
+                "enum": [
+                  "recording"
+                ]
+              },
+              "id": {
+                "$ref": "#/components/schemas/RecordingUid"
+              },
+              "op": {
+                "$ref": "#/components/schemas/Op"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A recording's assets changed (a file appeared, a stream was added).",
+            "required": [
+              "recording",
+              "entity"
+            ],
+            "properties": {
+              "entity": {
+                "type": "string",
+                "enum": [
+                  "assets"
+                ]
+              },
+              "recording": {
+                "$ref": "#/components/schemas/RecordingUid"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "op",
+              "entity"
+            ],
+            "properties": {
+              "entity": {
+                "type": "string",
+                "enum": [
+                  "playlist"
+                ]
+              },
+              "id": {
+                "$ref": "#/components/schemas/PlaylistUid"
+              },
+              "op": {
+                "$ref": "#/components/schemas/Op"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The user's feeling about a recording (`delete` = none).",
+            "required": [
+              "recording",
+              "op",
+              "entity"
+            ],
+            "properties": {
+              "entity": {
+                "type": "string",
+                "enum": [
+                  "like"
+                ]
+              },
+              "op": {
+                "$ref": "#/components/schemas/Op"
+              },
+              "recording": {
+                "$ref": "#/components/schemas/RecordingUid"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "An album (release group) the user starred.",
+            "required": [
+              "group",
+              "op",
+              "entity"
+            ],
+            "properties": {
+              "entity": {
+                "type": "string",
+                "enum": [
+                  "album_star"
+                ]
+              },
+              "group": {
+                "$ref": "#/components/schemas/ReleaseGroupUid"
+              },
+              "op": {
+                "$ref": "#/components/schemas/Op"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "artist",
+              "op",
+              "entity"
+            ],
+            "properties": {
+              "artist": {
+                "$ref": "#/components/schemas/ArtistUid"
+              },
+              "entity": {
+                "type": "string",
+                "enum": [
+                  "artist_star"
+                ]
+              },
+              "op": {
+                "$ref": "#/components/schemas/Op"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The user's 1–5 star rating (`delete` = none).",
+            "required": [
+              "target",
+              "op",
+              "entity"
+            ],
+            "properties": {
+              "entity": {
+                "type": "string",
+                "enum": [
+                  "rating"
+                ]
+              },
+              "op": {
+                "$ref": "#/components/schemas/Op"
+              },
+              "target": {
+                "$ref": "#/components/schemas/TargetUid"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Kept out of shuffle and radio.",
+            "required": [
+              "target",
+              "op",
+              "entity"
+            ],
+            "properties": {
+              "entity": {
+                "type": "string",
+                "enum": [
+                  "exclusion"
+                ]
+              },
+              "op": {
+                "$ref": "#/components/schemas/Op"
+              },
+              "target": {
+                "$ref": "#/components/schemas/TargetUid"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "op",
+              "entity"
+            ],
+            "properties": {
+              "entity": {
+                "type": "string",
+                "enum": [
+                  "listen"
+                ]
+              },
+              "id": {
+                "$ref": "#/components/schemas/ListenId"
+              },
+              "op": {
+                "$ref": "#/components/schemas/Op"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "version",
+              "entity"
+            ],
+            "properties": {
+              "entity": {
+                "type": "string",
+                "enum": [
+                  "queue"
+                ]
+              },
+              "version": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "op",
+              "entity"
+            ],
+            "properties": {
+              "entity": {
+                "type": "string",
+                "enum": [
+                  "device"
+                ]
+              },
+              "id": {
+                "$ref": "#/components/schemas/DeviceId"
+              },
+              "op": {
+                "$ref": "#/components/schemas/Op"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "op",
+              "entity"
+            ],
+            "properties": {
+              "entity": {
+                "type": "string",
+                "enum": [
+                  "request"
+                ]
+              },
+              "id": {
+                "$ref": "#/components/schemas/RequestId"
+              },
+              "op": {
+                "$ref": "#/components/schemas/Op"
+              }
+            }
+          }
+        ],
+        "description": "What changed, as a client sees it: `chorus_domain::change::Change` with library entities\nnamed by their public uuids, and without the user (a client only ever sees its own user's\nprivate changes). The server maps one to the other; the store's log keeps both."
       },
       "SyncPage": {
         "type": "object",
@@ -5084,7 +5092,7 @@
         ],
         "description": "Sync's messages on the event socket."
       },
-      "Target": {
+      "TargetUid": {
         "oneOf": [
           {
             "type": "object",
@@ -5094,7 +5102,7 @@
             ],
             "properties": {
               "id": {
-                "$ref": "#/components/schemas/RecordingId"
+                "$ref": "#/components/schemas/RecordingUid"
               },
               "kind": {
                 "type": "string",
@@ -5112,7 +5120,7 @@
             ],
             "properties": {
               "id": {
-                "$ref": "#/components/schemas/ReleaseGroupId"
+                "$ref": "#/components/schemas/ReleaseGroupUid"
               },
               "kind": {
                 "type": "string",
@@ -5130,7 +5138,7 @@
             ],
             "properties": {
               "id": {
-                "$ref": "#/components/schemas/ArtistId"
+                "$ref": "#/components/schemas/ArtistUid"
               },
               "kind": {
                 "type": "string",
@@ -5141,7 +5149,7 @@
             }
           }
         ],
-        "description": "What a user can rate or exclude."
+        "description": "What a user can rate or exclude, by public id (`chorus_domain::rating::Target` on the wire)."
       },
       "TextDto": {
         "type": "object",
@@ -5216,7 +5224,7 @@
             "type": "string"
           },
           "album_id": {
-            "$ref": "#/components/schemas/ReleaseId"
+            "$ref": "#/components/schemas/ReleaseUid"
           },
           "artist": {
             "type": "string"
@@ -5224,7 +5232,7 @@
           "artist_id": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/ArtistId"
+                "$ref": "#/components/schemas/ArtistUid"
               },
               {
                 "type": "null"
@@ -5260,7 +5268,7 @@
             "minimum": 0
           },
           "id": {
-            "$ref": "#/components/schemas/TrackId"
+            "$ref": "#/components/schemas/TrackUid"
           },
           "number": {
             "type": [
@@ -5271,7 +5279,7 @@
             "minimum": 0
           },
           "recording": {
-            "$ref": "#/components/schemas/RecordingId",
+            "$ref": "#/components/schemas/RecordingUid",
             "description": "The recording this track is an appearance of: likes and listens name recordings, and so\ndo the `recording`/`assets` sync changes (client-core maps them to tracks with it)."
           },
           "stream_url": {
@@ -5293,10 +5301,10 @@
           }
         }
       },
-      "TrackId": {
-        "type": "integer",
-        "format": "int64",
-        "description": "A Track id (chorus's own; not interchangeable with other kinds)."
+      "TrackUid": {
+        "type": "string",
+        "format": "uuid",
+        "description": "A Track's public id (a uuid; a merged-away one answers 308 with the survivor)."
       },
       "UnixMs": {
         "type": "integer",
@@ -5380,11 +5388,6 @@
             "type": "string"
           }
         }
-      },
-      "UserId": {
-        "type": "integer",
-        "format": "int64",
-        "description": "A User id (chorus's own; not interchangeable with other kinds)."
       },
       "Via": {
         "type": "string",

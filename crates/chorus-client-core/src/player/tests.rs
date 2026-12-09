@@ -4,7 +4,7 @@
 
 use std::sync::Mutex;
 
-use chorus_domain::id::Id;
+use chorus_domain::id::Uid;
 
 use super::*;
 use crate::audio::fake::{FakeControl, fake};
@@ -27,11 +27,11 @@ impl EventSink for VecSink {
 struct Urls;
 
 impl TrackSource for Urls {
-    fn source(&self, track: TrackId) -> BoxFuture<'static, Result<Source, String>> {
-        let r = if track.raw() == 99 {
+    fn source(&self, track: TrackUid) -> BoxFuture<'static, Result<Source, String>> {
+        let r = if num(track) == 99 {
             Err("no such file".to_owned())
         } else {
-            Ok(Source::Url(format!("t{}", track.raw())))
+            Ok(Source::Url(format!("t{}", num(track))))
         };
         Box::pin(async move { r })
     }
@@ -60,8 +60,17 @@ fn rig() -> Rig {
     Rig { player, snaps, ctl, clock, sink }
 }
 
-fn tracks(ids: &[i64]) -> Vec<TrackId> {
-    ids.iter().map(|&i| Id::from_raw(i)).collect()
+fn tracks(ids: &[i64]) -> Vec<TrackUid> {
+    ids.iter().map(|&i| tid(i)).collect()
+}
+
+/// Track `n` of these tests (fixed uuids `…0001`, `…0002`).
+fn tid(n: i64) -> TrackUid {
+    Uid::from_u128(u128::from(n.unsigned_abs()))
+}
+
+fn num(t: TrackUid) -> i64 {
+    i64::try_from(t.uuid().as_u128()).unwrap_or(-1)
 }
 
 impl Rig {
@@ -80,7 +89,7 @@ impl Rig {
     /// Wait until `track` plays.
     async fn playing(&mut self, track: i64) {
         self.until(&format!("track {track} playing"), |s| {
-            s.transport == Transport::Playing && s.queue.current_track() == Some(Id::from_raw(track))
+            s.transport == Transport::Playing && s.queue.current_track() == Some(tid(track))
         })
         .await;
     }
@@ -97,7 +106,7 @@ impl Rig {
 
     /// The events so far as (track, seq, event), with `at` relative to T0 for the checks.
     fn events(&self) -> Vec<(i64, u32, i64, PlayEventKind)> {
-        self.sink.0.lock().unwrap().iter().map(|e| (e.track.raw(), e.seq.0, e.at.0 - T0.0, e.kind)).collect()
+        self.sink.0.lock().unwrap().iter().map(|e| (num(e.track), e.seq.0, e.at.0 - T0.0, e.kind)).collect()
     }
 
     fn plays(&self) -> Vec<PlayId> {
@@ -170,7 +179,7 @@ async fn pause_resume_seek_and_next_are_raw_events() {
         ]
     );
     let s = r.snaps.borrow().clone();
-    assert_eq!(s.queue.current_track(), Some(Id::from_raw(2)), "the queue follows what plays");
+    assert_eq!(s.queue.current_track(), Some(tid(2)), "the queue follows what plays");
 }
 
 #[tokio::test]
@@ -228,7 +237,7 @@ async fn events_about_replaced_loads_are_ignored() {
     r.send(Command::SetVolume(Volume::new(150))).await; // a round trip through the actor
     tokio::time::sleep(Duration::from_millis(20)).await;
     let s = r.snaps.borrow().clone();
-    assert_eq!((s.transport, s.queue.current_track(), s.error), (Transport::Playing, Some(Id::from_raw(2)), None));
+    assert_eq!((s.transport, s.queue.current_track(), s.error), (Transport::Playing, Some(tid(2)), None));
     assert_eq!(r.events().len(), 3, "{:?}", r.events());
     assert_eq!(r.ctl.volume(), Some(Volume::MAX), "volume is clamped to 100 %");
 }

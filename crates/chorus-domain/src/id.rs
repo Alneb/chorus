@@ -4,6 +4,11 @@
 //!   and `Id<Release>` are different types, so they cannot be swapped by accident, and the tag
 //!   costs nothing at runtime (`PhantomData<fn() -> T>` keeps it `Copy` and `Send` regardless of
 //!   `T`).
+//! * [`Uid<T>`]: the **public** id of the same entity, its UUIDv7 `uuid` column. It is what the
+//!   API, Subsonic apps and client caches see: it survives database rebuilds, a merged-away one
+//!   still resolves (through `redirect`), and a client can mint one offline. A different type
+//!   from `Id<T>`, so a row id can't leak onto the wire or a uuid into SQL by accident
+//!   (docs/REFACTOR-public-ids.md).
 //! * [`Mbid<T>`]: a MusicBrainz identifier (a UUID) tagged the same way. An artist MBID passed
 //!   where a recording MBID belongs fails to compile; MusicBrainz lookups by the wrong kind of id
 //!   silently return "not found", so this class of bug would otherwise be invisible.
@@ -95,6 +100,110 @@ pub type ListenId = Id<crate::entity::Listen>;
 pub type PlayEventId = Id<crate::entity::PlayEvent>;
 pub type RequestId = Id<crate::entity::Request>;
 pub type JobId = Id<crate::entity::Job>;
+
+/// The public id of an entity of kind `T` (see the module docs). Serialises as the lowercase
+/// hyphenated uuid.
+#[derive(Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Uid<T> {
+    uuid: Uuid,
+    #[serde(skip)]
+    kind: PhantomData<fn() -> T>,
+}
+
+impl<T> Uid<T> {
+    /// A fresh time-ordered id (the store's, or a client's made offline).
+    pub fn new_v7() -> Self {
+        Self::from_uuid(Uuid::now_v7())
+    }
+
+    /// Wrap a uuid read from a row or a request.
+    pub const fn from_uuid(uuid: Uuid) -> Self {
+        Self { uuid, kind: PhantomData }
+    }
+
+    /// A fixed id from a number, for tests and fixtures (`00000000-…-000000000007`). Real ids
+    /// are minted ([`Self::new_v7`]), never derived.
+    pub const fn from_u128(n: u128) -> Self {
+        Self::from_uuid(Uuid::from_u128(n))
+    }
+
+    /// Parse any spelling `Uuid` accepts; the nil uuid is refused (never issued).
+    pub fn parse(s: &str) -> Result<Self, IdError> {
+        let uuid = Uuid::parse_str(s.trim()).map_err(|_| IdError::NotUuid(s.to_owned()))?;
+        if uuid.is_nil() {
+            return Err(IdError::NilUuid);
+        }
+        Ok(Self::from_uuid(uuid))
+    }
+
+    pub const fn uuid(self) -> Uuid {
+        self.uuid
+    }
+
+    /// The same uuid seen as another kind. Only for code that has *checked* the kind elsewhere
+    /// (a redirect row names its entity); the name makes every use easy to find.
+    pub const fn cast<U>(self) -> Uid<U> {
+        Uid::from_uuid(self.uuid)
+    }
+}
+
+impl<T> Clone for Uid<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<T> Copy for Uid<T> {}
+impl<T> PartialEq for Uid<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.uuid == other.uuid
+    }
+}
+impl<T> Eq for Uid<T> {}
+impl<T> PartialOrd for Uid<T> {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+impl<T> Ord for Uid<T> {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.uuid.cmp(&other.uuid)
+    }
+}
+impl<T> Hash for Uid<T> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.uuid.hash(state);
+    }
+}
+impl<T> fmt::Debug for Uid<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let full = std::any::type_name::<T>();
+        let short = full.rsplit("::").next().unwrap_or(full);
+        write!(f, "Uid<{short}>({})", self.uuid)
+    }
+}
+impl<T> fmt::Display for Uid<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.uuid.hyphenated())
+    }
+}
+impl<T> std::str::FromStr for Uid<T> {
+    type Err = IdError;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Self::parse(s)
+    }
+}
+
+/// Public-id aliases, for wire types (named schemas, like the `Id` aliases above).
+pub type ArtistUid = Uid<crate::entity::Artist>;
+pub type ReleaseGroupUid = Uid<crate::entity::ReleaseGroup>;
+pub type ReleaseUid = Uid<crate::entity::Release>;
+pub type RecordingUid = Uid<crate::entity::Recording>;
+pub type TrackUid = Uid<crate::entity::Track>;
+pub type PlaylistUid = Uid<crate::entity::Playlist>;
+pub type PlaylistFolderUid = Uid<crate::entity::PlaylistFolder>;
+pub type PlaylistEntryUid = Uid<crate::entity::PlaylistEntry>;
+pub type EventUid = Uid<crate::entity::Event>;
 
 /// A MusicBrainz identifier for an entity of kind `T`.
 #[derive(Serialize, Deserialize)]
@@ -257,6 +366,16 @@ mod tests {
         // compile-fail doc test on `Id` would need trybuild, so the type annotation here stands in.
         let a: Id<Artist> = Id::from_raw(7);
         assert_eq!(a.raw(), r.raw());
+    }
+
+    #[test]
+    fn uids_print_canonically_and_refuse_nil() {
+        let u: Uid<Recording> = Uid::parse("0190F3A4-7B2C-7D3E-8F40-123456789ABC").unwrap();
+        assert_eq!(u.to_string(), "0190f3a4-7b2c-7d3e-8f40-123456789abc");
+        assert_eq!(serde_json::to_string(&u).unwrap(), "\"0190f3a4-7b2c-7d3e-8f40-123456789abc\"");
+        assert_eq!(format!("{u:?}"), "Uid<Recording>(0190f3a4-7b2c-7d3e-8f40-123456789abc)");
+        assert_eq!(Uid::<Recording>::parse("00000000-0000-0000-0000-000000000000"), Err(IdError::NilUuid));
+        assert_eq!(Uid::<Artist>::new_v7().uuid().get_version_num(), 7);
     }
 
     #[test]

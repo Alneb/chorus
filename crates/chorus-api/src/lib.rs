@@ -11,6 +11,7 @@
 //! depends on its deployment mode ([`mode`]).
 
 pub mod client_addr;
+pub mod found;
 pub mod library;
 pub mod likes;
 pub mod links;
@@ -203,6 +204,11 @@ pub enum ApiError {
     Unauthenticated,
     Forbidden(Scope),
     NotFound(&'static str),
+    /// A merged-away public id: 308 to `location` (the same URL naming the survivor `to`).
+    Moved {
+        location: String,
+        to: String,
+    },
     BadRequest(&'static str),
     /// A request the client can fix, with a reason that names no secret.
     Invalid(String),
@@ -225,6 +231,11 @@ impl IntoResponse for ApiError {
             ),
             Self::Forbidden(s) => (StatusCode::FORBIDDEN, format!("this credential lacks the `{s}` scope")),
             Self::NotFound(what) => (StatusCode::NOT_FOUND, format!("{what} not found")),
+            Self::Moved { location, to } => {
+                let body = ErrorBody { error: format!("merged into {to}") };
+                return (StatusCode::PERMANENT_REDIRECT, [(header::LOCATION, location)], axum::Json(body))
+                    .into_response();
+            }
             Self::BadRequest(why) => (StatusCode::BAD_REQUEST, why.to_owned()),
             Self::Invalid(why) => (StatusCode::BAD_REQUEST, why),
             Self::WrongCredentials => (StatusCode::UNAUTHORIZED, "wrong username or password".to_owned()),

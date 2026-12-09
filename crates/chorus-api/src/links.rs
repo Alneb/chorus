@@ -17,7 +17,8 @@ use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::{Path, Query, State};
-use chorus_domain::id::RecordingId;
+use chorus_domain::entity::Recording;
+use chorus_domain::id::Id;
 use chorus_domain::listen::MessyKey;
 use chorus_domain::scope::ScrobbleScope;
 use chorus_services::scrobble::ScrobbleError;
@@ -28,6 +29,7 @@ use serde::Deserialize;
 use tracing::warn;
 use utoipa::IntoParams;
 
+use crate::found::{live, uid_map};
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 fn internal(e: &ScrobbleError) -> ApiError {
@@ -114,13 +116,16 @@ pub async fn suspicious(
     }
     let limit = q.limit.unwrap_or(100).min(1_000);
     let list = state.scrobbles.suspicious(auth.principal.user().id, below, limit).await.map_err(|e| internal(&e))?;
+    let recordings: Vec<Id<Recording>> = list.iter().map(|s| s.link.recording).collect();
+    let uids = uid_map(&state, &recordings).await?;
     Ok(Json(
         list.into_iter()
-            .map(|s| SuspectDto {
+            .filter_map(|s| Some((uids.get(&s.link.recording).copied()?, s)))
+            .map(|(recording, s)| SuspectDto {
                 key: s.link.key.as_str().to_owned(),
                 text: text_dto(&s.link.text),
                 listens: s.link.listens,
-                recording: s.link.recording,
+                recording,
                 recording_artist: s.recording.names.artist,
                 recording_title: s.recording.names.titles.into_iter().next().unwrap_or_default(),
                 method: s.link.method,
@@ -134,8 +139,11 @@ pub async fn suspicious(
     ))
 }
 
-fn link_out(key: &MessyKey, recording: Option<RecordingId>, r: Relinked) -> LinkOut {
-    LinkOut { key: key.as_str().to_owned(), recording, before: r.before, listens: r.listens, likes: r.likes }
+async fn link_out(state: &ApiState, key: &MessyKey, recording: Option<Id<Recording>>, r: Relinked) -> Result<LinkOut, ApiError> {
+    let ids: Vec<_> = recording.into_iter().chain(r.before).collect();
+    let uids = uid_map(state, &ids).await?;
+    let uid = |id: Option<Id<Recording>>| id.and_then(|i| uids.get(&i).copied());
+    Ok(LinkOut { key: key.as_str().to_owned(), recording: uid(recording), before: uid(r.before), listens: r.listens, likes: r.likes })
 }
 
 /// Link every listen and like with this text to a library recording, by hand.
@@ -153,8 +161,10 @@ pub async fn link(
     let k = key(&k)?;
     let user = auth.principal.user();
     let who = user.name.clone();
-    match state.scrobbles.link_key(user.id, &k, body.recording, &who).await {
-        Ok(Some(r)) => Ok(Json(link_out(&k, Some(body.recording), r))),
+    // A merged-away uuid in a body can't be redirected: it links to the survivor.
+    let recording = live(&state, body.recording).await?;
+    match state.scrobbles.link_key(user.id, &k, recording, &who).await {
+        Ok(Some(r)) => Ok(Json(link_out(&state, &k, Some(recording), r).await?)),
         Ok(None) => Err(ApiError::NotFound("listen text")),
         Err(ScrobbleError::UnknownRecording(_)) => Err(ApiError::NotFound("recording")),
         Err(e) => Err(internal(&e)),
@@ -181,7 +191,7 @@ pub async fn unlink(
 ) -> Result<Json<LinkOut>, ApiError> {
     let k = key(&k)?;
     match state.scrobbles.unlink_key(auth.principal.user().id, &k, q.keep.unwrap_or(true)).await {
-        Ok(Some(r)) => Ok(Json(link_out(&k, None, r))),
+        Ok(Some(r)) => Ok(Json(link_out(&state, &k, None, r).await?)),
         Ok(None) => Err(ApiError::NotFound("listen text")),
         Err(e) => Err(internal(&e)),
     }

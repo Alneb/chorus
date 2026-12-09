@@ -27,6 +27,7 @@ fn post(key: &str, body: &Value) -> Request<Body> {
 async fn a_play_posted_in_two_batches_is_one_listen() {
     let (store, dir) = store().await;
     let (_, track) = add_file(&store, &file("Sync/a.opus", "Archangel", 1, Codec::Opus)).await;
+    let track = store.uid_of(track).await.unwrap().unwrap().to_string();
     let mut tx = store.write().await.unwrap();
     let user = tx.create_user("owner", true).await.unwrap();
     tx.commit().await.unwrap();
@@ -36,7 +37,7 @@ async fn a_play_posted_in_two_batches_is_one_listen() {
     let key = phone.api_key.expose();
     let play = "0b6b1f4e-2f0e-4d7e-b8f7-2b1f0a4f5c11";
     let t = 1_700_000_000_000_i64;
-    let ev = |seq: u32, at: i64, event: Value| json!({ "play": play, "track": track.raw(), "seq": seq, "at": at, "event": event });
+    let ev = |seq: u32, at: i64, event: Value| json!({ "play": play, "track": &track, "seq": seq, "at": at, "event": event });
     let first = json!({ "events": [ev(0, t, json!({ "kind": "started", "at": 0 }))] });
     let (s, b) = common::call(&app, post(key, &first)).await;
     assert_eq!(s, StatusCode::OK, "{b}");
@@ -73,15 +74,15 @@ async fn a_play_posted_in_two_batches_is_one_listen() {
 
     // Refusals: a capture key lacks the scope; an unknown track; a bad play id.
     assert_eq!(common::call(&app, post(atlas.api_key.expose(), &first)).await.0, StatusCode::FORBIDDEN);
-    let bad_track = json!({ "events": [{ "play": play, "track": 999, "seq": 9, "at": t, "event": { "kind": "paused", "at": 1 } }] });
+    let bad_track = json!({ "events": [{ "play": play, "track": "0190f3a4-7b2c-7d3e-8f40-123456789abc", "seq": 9, "at": t, "event": { "kind": "paused", "at": 1 } }] });
     assert_eq!(common::call(&app, post(key, &bad_track)).await.0, StatusCode::BAD_REQUEST);
-    let bad_id = json!({ "events": [{ "play": "nope", "track": track.raw(), "seq": 0, "at": t, "event": { "kind": "paused", "at": 1 } }] });
+    let bad_id = json!({ "events": [{ "play": "nope", "track": &track, "seq": 0, "at": t, "event": { "kind": "paused", "at": 1 } }] });
     assert_eq!(common::call(&app, post(key, &bad_id)).await.0, StatusCode::BAD_REQUEST);
     // Review (session 004, night): event times a clock can't have (1970, years ahead) are
     // refused like ListenBrainz's ingress refuses them, instead of making listens dated then.
     let other = "5d7c1e0a-3b2f-4c6d-9e8f-0a1b2c3d4e5f";
     for at in [0, 9_000_000_000_000_i64, i64::MIN] {
-        let odd = json!({ "events": [{ "play": other, "track": track.raw(), "seq": 0, "at": at, "event": { "kind": "started", "at": 0 } }] });
+        let odd = json!({ "events": [{ "play": other, "track": &track, "seq": 0, "at": at, "event": { "kind": "started", "at": 0 } }] });
         let (s, b) = common::call(&app, post(key, &odd)).await;
         assert_eq!(s, StatusCode::BAD_REQUEST, "{at}: {b}");
     }
@@ -94,6 +95,7 @@ async fn a_play_holds_a_bounded_number_of_events() {
     use chorus_domain::listen::MAX_EVENTS_PER_PLAY;
     let (store, dir) = store().await;
     let (_, track) = add_file(&store, &file("Sync/a.opus", "Archangel", 1, Codec::Opus)).await;
+    let track = store.uid_of(track).await.unwrap().unwrap().to_string();
     let mut tx = store.write().await.unwrap();
     let user = tx.create_user("owner", true).await.unwrap();
     tx.commit().await.unwrap();
@@ -104,7 +106,7 @@ async fn a_play_holds_a_bounded_number_of_events() {
     let t = 1_700_000_000_000_i64;
     let ev = |seq: usize| {
         let kind = if seq.is_multiple_of(2) { "paused" } else { "resumed" };
-        json!({ "play": play, "track": track.raw(), "seq": seq, "at": t + i64::try_from(seq).unwrap() * 10, "event": { "kind": kind, "at": 0 } })
+        json!({ "play": play, "track": &track, "seq": seq, "at": t + i64::try_from(seq).unwrap() * 10, "event": { "kind": kind, "at": 0 } })
     };
     let batch = |r: std::ops::Range<usize>| json!({ "events": r.map(ev).collect::<Vec<_>>() });
     let half = MAX_EVENTS_PER_PLAY / 2;
@@ -121,10 +123,10 @@ async fn a_play_holds_a_bounded_number_of_events() {
     // One request alone over the cap for a fresh play: refused, and the play isn't created.
     let fresh = "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b";
     let over: Vec<Value> = (0..=MAX_EVENTS_PER_PLAY)
-        .map(|seq| json!({ "play": fresh, "track": track.raw(), "seq": seq, "at": t, "event": { "kind": "paused", "at": 0 } }))
+        .map(|seq| json!({ "play": fresh, "track": &track, "seq": seq, "at": t, "event": { "kind": "paused", "at": 0 } }))
         .collect();
     assert_eq!(common::call(&app, post(key, &json!({ "events": over }))).await.0, StatusCode::CONFLICT);
-    let again = json!({ "events": [{ "play": fresh, "track": track.raw(), "seq": 0, "at": t, "event": { "kind": "started", "at": 0 } }] });
+    let again = json!({ "events": [{ "play": fresh, "track": &track, "seq": 0, "at": t, "event": { "kind": "started", "at": 0 } }] });
     let (s, b) = common::call(&app, post(key, &again)).await;
     let v: Value = serde_json::from_str(&b).unwrap();
     assert_eq!((s, v["plays"][0]["new_events"].clone()), (StatusCode::OK, json!(1)), "{b}");

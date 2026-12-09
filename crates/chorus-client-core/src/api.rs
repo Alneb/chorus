@@ -2,7 +2,7 @@
 //!
 //! Hand-written and thin: the bodies are chorus-wire's types, the same definitions chorus-api
 //! serves (a server-side rename fails to compile here), and the rest of the vocabulary is
-//! chorus-domain's (`Change`, `QueueOp`, ids…). The integration tests run these calls against the
+//! chorus-domain's (`QueueOp`, ids…). The integration tests run these calls against the
 //! real router.
 //!
 //! Every failure is a [`Failure`], and [`Failure::admission`] decides once, exhaustively, what a
@@ -11,7 +11,7 @@
 
 use std::time::Duration;
 
-use chorus_domain::id::{ArtistId, ReleaseId, TrackId};
+use chorus_domain::id::{ArtistUid, ReleaseUid, TrackUid};
 use chorus_domain::queue::{QueueOp, QueueVersion};
 use chorus_domain::secret::Secret;
 use chorus_wire::library::{AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, TrackDto};
@@ -162,8 +162,8 @@ impl Api {
         self.get(&format!("api/library/artists?after={after}&limit={limit}")).await
     }
 
-    pub async fn artist(&self, id: ArtistId) -> Result<ArtistPage, Failure> {
-        self.get(&format!("api/library/artists/{}", id.raw())).await
+    pub async fn artist(&self, id: ArtistUid) -> Result<ArtistPage, Failure> {
+        self.get(&format!("api/library/artists/{id}")).await
     }
 
     /// One page of albums by name (a stable order for walking every album).
@@ -177,13 +177,13 @@ impl Api {
     }
 
     /// An album and its tracks.
-    pub async fn album(&self, id: ReleaseId) -> Result<AlbumPage, Failure> {
-        self.get(&format!("api/library/albums/{}", id.raw())).await
+    pub async fn album(&self, id: ReleaseUid) -> Result<AlbumPage, Failure> {
+        self.get(&format!("api/library/albums/{id}")).await
     }
 
     /// One track, with a freshly signed stream URL.
-    pub async fn track(&self, id: TrackId) -> Result<TrackDto, Failure> {
-        self.get(&format!("api/library/tracks/{}", id.raw())).await
+    pub async fn track(&self, id: TrackUid) -> Result<TrackDto, Failure> {
+        self.get(&format!("api/library/tracks/{id}")).await
     }
 
     /// The user's likes, newest first.
@@ -280,11 +280,11 @@ mod tests {
     #[test]
     fn sync_pages_decode_flattened_changes() {
         let page: SyncPage = serde_json::from_str(
-            r#"{"reset":false,"changes":[{"seq":41,"at":1,"entity":"release","id":12,"op":"upsert"},
-                {"seq":42,"at":2,"entity":"queue","user":1,"version":3}],"cursor":42,"latest":42,"more":false}"#,
+            r#"{"reset":false,"changes":[{"seq":41,"at":1,"entity":"release","id":"0190f3a4-7b2c-7d3e-8f40-123456789abc","op":"upsert"},
+                {"seq":42,"at":2,"entity":"queue","version":3}],"cursor":42,"latest":42,"more":false}"#,
         )
         .unwrap();
         assert_eq!(page.changes.len(), 2);
-        assert!(matches!(page.changes[1].change, chorus_domain::change::Change::Queue { version: 3, .. }));
+        assert!(matches!(page.changes[1].change, chorus_wire::sync::SyncChange::Queue { version: 3 }));
     }
 }

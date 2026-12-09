@@ -1,6 +1,6 @@
 //! Raw play events (`POST /api/plays`) and the listens they count (`/api/listens`).
 
-use chorus_domain::id::{ListenId, RecordingId, TrackId};
+use chorus_domain::id::{ListenId, RecordingUid, TrackUid};
 use chorus_domain::listen::{OriginKind, PlayEventKind};
 use chorus_domain::time::UnixMs;
 use serde::{Deserialize, Serialize};
@@ -12,7 +12,7 @@ pub struct PlayEventIn {
     /// The play (one playthrough of one track), a UUID the client mints when the track starts.
     pub play: String,
     /// The track being played; the same for every event of a play.
-    pub track: TrackId,
+    pub track: TrackUid,
     /// The client's counter within the play, from 0. Events are ordered by it.
     pub seq: u32,
     /// When it happened, by the client's clock (Unix ms).
@@ -59,7 +59,7 @@ pub struct ListenDto {
     pub release: Option<String>,
     pub origin: OriginKind,
     /// The library recording its text is linked to, if any.
-    pub recording: Option<RecordingId>,
+    pub recording: Option<RecordingUid>,
     /// Its text key: every listen with this key follows one link (`/api/listens/links/{key}`).
     pub key: String,
 }

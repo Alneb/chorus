@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "INSERT INTO change (at, user_id, entity, body) VALUES (?, ?, ?, ?) RETURNING seq",
+  "query": "INSERT INTO change (at, user_id, entity, body, uid) VALUES (?, ?, ?, ?, ?) RETURNING seq",
   "describe": {
     "columns": [
       {
@@ -16,11 +16,11 @@
       }
     ],
     "parameters": {
-      "Right": 4
+      "Right": 5
     },
     "nullable": [
       false
     ]
   },
-  "hash": "3c5f78134e551c2a4f05aa6a77c0ebc21d8b69301bff7696c5e28dff66485870"
+  "hash": "0102e158030fcc5acddf4a06c49e550a93a95bcf3db6d7a06dfba592fa9a9f3e"
 }

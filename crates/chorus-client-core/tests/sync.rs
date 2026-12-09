@@ -42,6 +42,8 @@ async fn the_mirror_follows_the_server() {
     // 2. A third track joins the existing album (store fix in M3: the release is logged).
     let (third_rec, third) =
         add_file(&server.store, &file("Sync/Burial/Untrue/03.opus", "Ghost Hardware", 3, Codec::Opus)).await;
+    let (third_rec, third) =
+        (server.store.uid_of(third_rec).await.unwrap().unwrap(), server.store.uid_of(third).await.unwrap().unwrap());
     let r = engine.pass().await.unwrap();
     assert!(!r.snapshot && r.changes > 0, "{r:?}");
     assert_eq!(mirror.album_tracks(untrue).await.unwrap().len(), 3);
@@ -55,7 +57,7 @@ async fn the_mirror_follows_the_server() {
     assert_eq!(mirror.counts().await.unwrap().albums, 2);
 
     // 4. A like and a queue edit made by another client.
-    server.call("PUT", &format!("/api/likes/{}", server.tracks[0].1.raw()), Some(json!({"feeling": "love"}))).await;
+    server.call("PUT", &format!("/api/likes/{}", server.tracks[0].1), Some(json!({"feeling": "love"}))).await;
     let api = server.api();
     api.edit_queue(QueueVersion(0), &QueueOp::Append { tracks: vec![server.tracks[1].0] }).await.unwrap();
     let r = engine.pass().await.unwrap();

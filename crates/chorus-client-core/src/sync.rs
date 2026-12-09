@@ -8,10 +8,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chorus_domain::change::{Change, Op};
-use chorus_domain::id::{ArtistId, RecordingId, ReleaseId};
+use chorus_domain::change::Op;
+use chorus_domain::id::{ArtistUid, RecordingUid, ReleaseUid};
 use chorus_wire::library::{AlbumPage, ArtistPage};
-use chorus_wire::sync::ChangeDto;
+use chorus_wire::sync::{ChangeDto, SyncChange as Change};
 use futures_util::{StreamExt, TryStreamExt, stream};
 use thiserror::Error;
 use tracing::{debug, info};
@@ -66,10 +66,10 @@ pub struct PassReport {
 /// current state anyway, and a later delete must not be undone by an earlier upsert.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Plan {
-    pub artists: BTreeMap<ArtistId, Op>,
-    pub releases: BTreeMap<ReleaseId, Op>,
+    pub artists: BTreeMap<ArtistUid, Op>,
+    pub releases: BTreeMap<ReleaseUid, Op>,
     /// Recordings whose tracks (on whichever mirrored albums hold them) must be refetched.
-    pub recordings: BTreeSet<RecordingId>,
+    pub recordings: BTreeSet<RecordingUid>,
     pub likes: bool,
     pub queue: bool,
     /// Changes of data this client doesn't mirror (the cursor still moves past them).
@@ -114,9 +114,9 @@ pub fn plan(changes: &[ChangeDto]) -> Plan {
 #[derive(Debug, Default)]
 struct Fetched {
     artists: Vec<ArtistPage>,
-    gone_artists: Vec<ArtistId>,
+    gone_artists: Vec<ArtistUid>,
     albums: Vec<AlbumPage>,
-    gone_albums: Vec<ReleaseId>,
+    gone_albums: Vec<ReleaseUid>,
     likes: Option<Vec<chorus_wire::likes::LikeDto>>,
     queue: Option<chorus_wire::queue::QueueDto>,
 }
@@ -241,7 +241,7 @@ impl SyncEngine {
     /// Fetch what a plan asks for, at most [`IN_FLIGHT`] requests at a time.
     async fn fetch(&self, plan: &Plan) -> Result<Fetched, SyncError> {
         let mut out = Fetched::default();
-        let mut albums: BTreeSet<ReleaseId> = BTreeSet::new();
+        let mut albums: BTreeSet<ReleaseUid> = BTreeSet::new();
         for (&id, &op) in &plan.releases {
             match op {
                 Op::Upsert => {
@@ -260,8 +260,8 @@ impl SyncEngine {
         // Owned clones (an `Arc` each) in the futures: borrowing closures make the pass's future
         // not provably `Send` for every lifetime, so it couldn't be spawned.
         let api = &self.api;
-        let ids: Vec<ArtistId> = artists.into_iter().map(|(id, _)| *id).collect();
-        let artist_pages: Vec<(ArtistId, Option<ArtistPage>)> = stream::iter(ids)
+        let ids: Vec<ArtistUid> = artists.into_iter().map(|(id, _)| *id).collect();
+        let artist_pages: Vec<(ArtistUid, Option<ArtistPage>)> = stream::iter(ids)
             .map(|id| {
                 let api = api.clone();
                 async move { fetch_or_gone(api.artist(id)).await.map(|p| (id, p)) }
@@ -290,11 +290,11 @@ impl SyncEngine {
     /// Album pages, and the albums that turned out to be gone.
     async fn album_pages(
         &self,
-        ids: impl Iterator<Item = ReleaseId>,
-    ) -> Result<(Vec<AlbumPage>, Vec<ReleaseId>), Failure> {
+        ids: impl Iterator<Item = ReleaseUid>,
+    ) -> Result<(Vec<AlbumPage>, Vec<ReleaseUid>), Failure> {
         let api = &self.api;
-        let ids: Vec<ReleaseId> = ids.collect();
-        let got: Vec<(ReleaseId, Option<AlbumPage>)> = stream::iter(ids)
+        let ids: Vec<ReleaseUid> = ids.collect();
+        let got: Vec<(ReleaseUid, Option<AlbumPage>)> = stream::iter(ids)
             .map(|id| {
                 let api = api.clone();
                 async move { fetch_or_gone(api.album(id)).await.map(|p| (id, p)) }
@@ -384,7 +384,7 @@ impl SyncEngine {
 
 #[cfg(test)]
 mod tests {
-    use chorus_domain::id::Id;
+    use chorus_domain::id::{Id, Uid};
 
     use super::*;
 
@@ -394,23 +394,22 @@ mod tests {
 
     #[test]
     fn the_last_op_per_object_wins_and_unmirrored_changes_are_skipped() {
-        let user = Id::from_raw(1);
         let changes = [
-            entry(1, Change::Release { id: Id::from_raw(5), op: Op::Upsert }),
-            entry(2, Change::Release { id: Id::from_raw(5), op: Op::Delete }),
-            entry(3, Change::Artist { id: Id::from_raw(2), op: Op::Delete }),
-            entry(4, Change::Artist { id: Id::from_raw(2), op: Op::Upsert }),
-            entry(5, Change::Assets { recording: Id::from_raw(9) }),
-            entry(6, Change::Recording { id: Id::from_raw(9), op: Op::Upsert }),
-            entry(7, Change::Like { user, recording: Id::from_raw(9), op: Op::Delete }),
-            entry(8, Change::Queue { user, version: 4 }),
-            entry(9, Change::Device { user, id: Id::from_raw(3), op: Op::Upsert }),
-            entry(10, Change::Listen { user, id: Id::from_raw(3), op: Op::Upsert }),
+            entry(1, Change::Release { id: Uid::from_u128(5), op: Op::Upsert }),
+            entry(2, Change::Release { id: Uid::from_u128(5), op: Op::Delete }),
+            entry(3, Change::Artist { id: Uid::from_u128(2), op: Op::Delete }),
+            entry(4, Change::Artist { id: Uid::from_u128(2), op: Op::Upsert }),
+            entry(5, Change::Assets { recording: Uid::from_u128(9) }),
+            entry(6, Change::Recording { id: Uid::from_u128(9), op: Op::Upsert }),
+            entry(7, Change::Like { recording: Uid::from_u128(9), op: Op::Delete }),
+            entry(8, Change::Queue { version: 4 }),
+            entry(9, Change::Device { id: Id::from_raw(3), op: Op::Upsert }),
+            entry(10, Change::Listen { id: Id::from_raw(3), op: Op::Upsert }),
         ];
         let p = plan(&changes);
-        assert_eq!(p.releases, BTreeMap::from([(Id::from_raw(5), Op::Delete)]));
-        assert_eq!(p.artists, BTreeMap::from([(Id::from_raw(2), Op::Upsert)]));
-        assert_eq!(p.recordings, BTreeSet::from([Id::from_raw(9)]));
+        assert_eq!(p.releases, BTreeMap::from([(Uid::from_u128(5), Op::Delete)]));
+        assert_eq!(p.artists, BTreeMap::from([(Uid::from_u128(2), Op::Upsert)]));
+        assert_eq!(p.recordings, BTreeSet::from([Uid::from_u128(9)]));
         assert!(p.likes && p.queue);
         assert_eq!(p.skipped, 2);
     }

@@ -33,6 +33,7 @@ mod scrobble;
 mod search;
 mod sink;
 mod sync;
+mod uid;
 mod write;
 
 use std::path::Path;
@@ -65,6 +66,7 @@ pub use scrobble::{
 };
 pub use sink::{SinkAccount, SinkError, SinkNote, SinkSummary};
 pub use sync::{ChangeEntry, SyncWindow};
+pub use uid::{HasUid, Resolved};
 pub use write::WriteTx;
 
 /// The migrations, embedded in the binary.

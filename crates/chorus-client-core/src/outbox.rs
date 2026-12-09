@@ -9,7 +9,7 @@
 
 use std::time::Duration;
 
-use chorus_domain::id::{Id, TrackId};
+use chorus_domain::id::{TrackUid, Uid};
 use chorus_domain::listen::{EventSeq, PlayEventKind, PlayId};
 use chorus_domain::time::UnixMs;
 use chorus_wire::plays::PlayEventIn;
@@ -28,7 +28,7 @@ pub const BATCH: u32 = 500;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PlayEventRecord {
     pub play: PlayId,
-    pub track: TrackId,
+    pub track: TrackUid,
     pub seq: EventSeq,
     /// Wall-clock time, by the player's per-play clock.
     pub at: UnixMs,
@@ -76,7 +76,7 @@ impl Outbox {
         sqlx::query("INSERT OR IGNORE INTO play_outbox (play, seq, track, at, event) VALUES (?, ?, ?, ?, ?)")
             .bind(e.play.uuid().to_string())
             .bind(e.seq.0)
-            .bind(e.track.raw())
+            .bind(e.track.to_string())
             .bind(e.at.0)
             .bind(event)
             .execute(self.mirror.pool())
@@ -124,7 +124,10 @@ impl Outbox {
                 Ok(PlayEventIn {
                     play: r.try_get(0)?,
                     seq: r.try_get(1)?,
-                    track: Id::from_raw(r.try_get(2)?),
+                    track: {
+                        let t: String = r.try_get(2)?;
+                        Uid::parse(&t).map_err(|_| OutboxError::Corrupt(format!("track {t:?}")))?
+                    },
                     at: UnixMs(r.try_get(3)?),
                     event: serde_json::from_str(&event).map_err(|e| OutboxError::Corrupt(format!("{event}: {e}")))?,
                 })

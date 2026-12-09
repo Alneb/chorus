@@ -1,11 +1,14 @@
 //! `/api/sync` pages and the event socket's server → client messages (SYNC.md).
 
-use chorus_domain::change::Change;
+use chorus_domain::change::Op;
+use chorus_domain::id::{
+    ArtistUid, DeviceId, ListenId, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, RequestId,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::connect::ConnectOut;
 
-/// One change, flattened: `{"seq":41,"at":…,"entity":"release","id":12,"op":"upsert"}`.
+/// One change, flattened: `{"seq":41,"at":…,"entity":"release","id":"0190…","op":"upsert"}`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ChangeDto {
@@ -13,7 +16,45 @@ pub struct ChangeDto {
     /// Commit time, Unix ms.
     pub at: i64,
     #[serde(flatten)]
-    pub change: Change,
+    pub change: SyncChange,
+}
+
+/// What changed, as a client sees it: `chorus_domain::change::Change` with library entities
+/// named by their public uuids, and without the user (a client only ever sees its own user's
+/// private changes). The server maps one to the other; the store's log keeps both.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "entity", rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub enum SyncChange {
+    Artist { id: ArtistUid, op: Op },
+    Release { id: ReleaseUid, op: Op },
+    Recording { id: RecordingUid, op: Op },
+    /// A recording's assets changed (a file appeared, a stream was added).
+    Assets { recording: RecordingUid },
+    Playlist { id: PlaylistUid, op: Op },
+    /// The user's feeling about a recording (`delete` = none).
+    Like { recording: RecordingUid, op: Op },
+    /// An album (release group) the user starred.
+    AlbumStar { group: ReleaseGroupUid, op: Op },
+    ArtistStar { artist: ArtistUid, op: Op },
+    /// The user's 1–5 star rating (`delete` = none).
+    Rating { target: TargetUid, op: Op },
+    /// Kept out of shuffle and radio.
+    Exclusion { target: TargetUid, op: Op },
+    Listen { id: ListenId, op: Op },
+    Queue { version: u64 },
+    Device { id: DeviceId, op: Op },
+    Request { id: RequestId, op: Op },
+}
+
+/// What a user can rate or exclude, by public id (`chorus_domain::rating::Target` on the wire).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "id", rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub enum TargetUid {
+    Recording(RecordingUid),
+    ReleaseGroup(ReleaseGroupUid),
+    Artist(ArtistUid),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

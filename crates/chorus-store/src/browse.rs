@@ -10,7 +10,7 @@
 
 use chorus_domain::audio::Codec;
 use chorus_domain::entity::{Artist, Recording, Release, Track};
-use chorus_domain::id::Id;
+use chorus_domain::id::{Id, Uid};
 use chorus_domain::path::LibPath;
 
 use crate::{Result, Store, StoreError};
@@ -19,6 +19,7 @@ use crate::{Result, Store, StoreError};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArtistRow {
     pub id: Id<Artist>,
+    pub uid: Uid<Artist>,
     pub name: String,
     pub album_count: u32,
 }
@@ -27,11 +28,13 @@ pub struct ArtistRow {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AlbumRow {
     pub id: Id<Release>,
+    pub uid: Uid<Release>,
     pub name: String,
     /// The derived credit display ("Daft Punk feat. Pharrell Williams").
     pub artist: String,
     /// The first credited artist (Subsonic has a single `artistId`).
     pub artist_id: Option<Id<Artist>>,
+    pub artist_uid: Option<Uid<Artist>>,
     pub year: Option<i32>,
     pub song_count: u32,
     pub duration_ms: u64,
@@ -42,13 +45,17 @@ pub struct AlbumRow {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TrackRow {
     pub id: Id<Track>,
+    pub uid: Uid<Track>,
     /// The recording this track is an appearance of (likes and listens name recordings).
     pub recording: Id<Recording>,
+    pub recording_uid: Uid<Recording>,
     pub title: String,
     pub artist: String,
     pub artist_id: Option<Id<Artist>>,
+    pub artist_uid: Option<Uid<Artist>>,
     pub album: String,
     pub album_id: Id<Release>,
+    pub album_uid: Uid<Release>,
     pub disc: Option<u32>,
     pub number: Option<u32>,
     pub year: Option<i32>,
@@ -118,6 +125,10 @@ fn in_order<T: Clone>(ids: &[i64], rows: impl IntoIterator<Item = (i64, T)>) -> 
     let by_id: std::collections::HashMap<i64, T> = rows.into_iter().collect();
     ids.iter().filter_map(|id| by_id.get(id).cloned()).collect()
 }
+/// A `uuid` column read back as a typed public id.
+pub(crate) fn uid_of<T>(table: &'static str, s: String) -> Result<Uid<T>> {
+    Uid::parse(&s).map_err(|_| StoreError::Corrupt { table, column: "uuid", value: s })
+}
 fn codec_of(s: String) -> Result<Codec> {
     Codec::parse(&s).ok_or(StoreError::Corrupt { table: "copy", column: "codec", value: s })
 }
@@ -154,7 +165,7 @@ impl Store {
         }
         let list = id_list(ids)?;
         let rows = sqlx::query!(
-            r#"SELECT al.artist_id AS "id!: i64", al.text AS "name!: String",
+            r#"SELECT al.artist_id AS "id!: i64", a.uuid AS "uid!: String", al.text AS "name!: String",
                       (SELECT COUNT(DISTINCT r.id) FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = al.artist_id AND r.hidden = 0) AS "albums!: i64"
                FROM artist_alias al JOIN artist a ON a.id = al.artist_id AND a.hidden = 0
                WHERE al.is_primary = 1 AND al.artist_id IN (SELECT value FROM json_each(?1))"#,
@@ -162,16 +173,18 @@ impl Store {
         )
         .fetch_all(self.reader())
         .await?;
-        let rows = rows
-            .into_iter()
-            .map(|r| (r.id, ArtistRow { id: Id::from_raw(r.id), name: r.name, album_count: u32_of(r.albums) }));
-        Ok(in_order(ids, rows))
+        let mut out = Vec::with_capacity(rows.len());
+        for r in rows {
+            let uid = uid_of("artist", r.uid)?;
+            out.push((r.id, ArtistRow { id: Id::from_raw(r.id), uid, name: r.name, album_count: u32_of(r.albums) }));
+        }
+        Ok(in_order(ids, out))
     }
 
     pub async fn artist(&self, id: Id<Artist>) -> Result<Option<ArtistRow>> {
         let raw = id.raw();
         let row = sqlx::query!(
-            r#"SELECT al.text AS "name!: String",
+            r#"SELECT al.text AS "name!: String", a.uuid AS "uid!: String",
                       (SELECT COUNT(DISTINCT r.id) FROM artist_credit_part c JOIN release r ON r.credit_id = c.credit_id WHERE c.artist_id = ?1 AND r.hidden = 0) AS "albums!: i64"
                FROM artist_alias al JOIN artist a ON a.id = al.artist_id AND a.hidden = 0
                WHERE al.artist_id = ?1 AND al.is_primary = 1"#,
@@ -179,7 +192,8 @@ impl Store {
         )
         .fetch_optional(self.reader())
         .await?;
-        Ok(row.map(|r| ArtistRow { id, name: r.name, album_count: u32_of(r.albums) }))
+        row.map(|r| Ok(ArtistRow { id, uid: uid_of("artist", r.uid)?, name: r.name, album_count: u32_of(r.albums) }))
+            .transpose()
     }
 
     /// Releases crediting an artist, oldest first.
@@ -260,9 +274,10 @@ impl Store {
         }
         let list = id_list(ids)?;
         let rows = sqlx::query!(
-            r#"SELECT r.id AS "id!: i64", ra.text AS "name!: String", r.date_year AS year, r.created_at AS "created!: i64",
+            r#"SELECT r.id AS "id!: i64", r.uuid AS "uid!: String", ra.text AS "name!: String", r.date_year AS year, r.created_at AS "created!: i64",
                       (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = r.credit_id) AS "artist: String",
                       (SELECT c.artist_id FROM artist_credit_part c WHERE c.credit_id = r.credit_id ORDER BY c.position LIMIT 1) AS "artist_id: i64",
+                      (SELECT a.uuid FROM artist_credit_part c JOIN artist a ON a.id = c.artist_id WHERE c.credit_id = r.credit_id ORDER BY c.position LIMIT 1) AS "artist_uid: String",
                       (SELECT COUNT(*) FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE t.release_id = r.id AND rec.hidden = 0) AS "songs!: i64",
                       (SELECT COALESCE(SUM(rec.duration_ms), 0) FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE t.release_id = r.id AND rec.hidden = 0) AS "duration!: i64"
                FROM release r JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
@@ -271,20 +286,23 @@ impl Store {
         )
         .fetch_all(self.reader())
         .await?;
-        let rows = rows.into_iter().map(|r| {
+        let mut out = Vec::with_capacity(rows.len());
+        for r in rows {
             let row = AlbumRow {
                 id: Id::from_raw(r.id),
+                uid: uid_of("release", r.uid)?,
                 name: r.name,
                 artist: r.artist.unwrap_or_default(),
                 artist_id: r.artist_id.map(Id::from_raw),
+                artist_uid: r.artist_uid.map(|u| uid_of("artist", u)).transpose()?,
                 year: year_of(r.year),
                 song_count: u32_of(r.songs),
                 duration_ms: u64_of(r.duration),
                 created_ms: r.created,
             };
-            (r.id, row)
-        });
-        Ok(in_order(ids, rows))
+            out.push((r.id, row));
+        }
+        Ok(in_order(ids, out))
     }
 
     /// The full rows of these tracks, in the order given (unknown ids are skipped). The one place
@@ -295,10 +313,11 @@ impl Store {
         }
         let list = id_list(ids)?;
         let rows = sqlx::query!(
-            r#"SELECT t.id AS "id!: i64", t.recording_id AS "recording!: i64", m.position AS "disc!: i64", t.position AS number, ra.text AS "album!: String", r.id AS "album_id!: i64", r.date_year AS year,
+            r#"SELECT t.id AS "id!: i64", t.uuid AS "uid!: String", t.recording_id AS "recording!: i64", rec.uuid AS "recording_uid!: String", m.position AS "disc!: i64", t.position AS number, ra.text AS "album!: String", r.id AS "album_id!: i64", r.uuid AS "album_uid!: String", r.date_year AS year,
                       t.title AS "title!: String", rec.duration_ms,
                       (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM artist_credit_part c WHERE c.credit_id = t.credit_id) AS "artist: String",
                       (SELECT c.artist_id FROM artist_credit_part c WHERE c.credit_id = t.credit_id ORDER BY c.position LIMIT 1) AS "artist_id: i64",
+                      (SELECT a.uuid FROM artist_credit_part c JOIN artist a ON a.id = c.artist_id WHERE c.credit_id = t.credit_id ORDER BY c.position LIMIT 1) AS "artist_uid: String",
                       c.codec AS "codec!: String", f.size AS "size!: i64", c.bitrate_kbps, f.path AS "path!: String"
                FROM track t
                JOIN medium m ON m.id = t.medium_id
@@ -317,12 +336,16 @@ impl Store {
         for r in rows {
             let row = TrackRow {
                 id: Id::from_raw(r.id),
+                uid: uid_of("track", r.uid)?,
                 recording: Id::from_raw(r.recording),
+                recording_uid: uid_of("recording", r.recording_uid)?,
                 title: r.title,
                 artist: r.artist.unwrap_or_default(),
                 artist_id: r.artist_id.map(Id::from_raw),
+                artist_uid: r.artist_uid.map(|u| uid_of("artist", u)).transpose()?,
                 album: r.album,
                 album_id: Id::from_raw(r.album_id),
+                album_uid: uid_of("release", r.album_uid)?,
                 disc: Some(u32_of(r.disc)),
                 number: r.number.map(u32_of),
                 year: year_of(r.year),

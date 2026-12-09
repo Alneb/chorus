@@ -368,7 +368,10 @@ CREATE TABLE change (
     user_id   INTEGER REFERENCES user(id) ON DELETE CASCADE,
     entity    TEXT    NOT NULL,
     -- The serialised `chorus_domain::change::Change`.
-    body      TEXT    NOT NULL CHECK (json_valid(body))
+    body      TEXT    NOT NULL CHECK (json_valid(body)),
+    -- The public uuid of the library entity the change is about (NULL for per-user rows with
+    -- none: listens, devices, the queue). Filled at commit, so a delete still names it.
+    uid       TEXT CHECK (uid IS NULL OR length(uid) = 36)
 ) STRICT;
 CREATE INDEX change_by_user ON change(user_id, seq);
 
@@ -1008,6 +1011,28 @@ CREATE TABLE redirect (
 ) STRICT, WITHOUT ROWID;
 CREATE UNIQUE INDEX redirect_by_uuid ON redirect(old_uuid);
 
+-- The uuids of deleted rows the change log can name (docs/REFACTOR-public-ids.md): a client
+-- holds the uuid, so a `delete` must carry it after the row is gone. Kept by the triggers below.
+-- A reused row id (SQLite may reuse the highest one) replaces the old entry.
+CREATE TABLE retired_uid (
+    entity  TEXT    NOT NULL,
+    id      INTEGER NOT NULL,
+    uuid    TEXT    NOT NULL CHECK (length(uuid) = 36),
+    PRIMARY KEY (entity, id)
+) STRICT, WITHOUT ROWID;
+CREATE TRIGGER artist_retire AFTER DELETE ON artist BEGIN
+    INSERT OR REPLACE INTO retired_uid (entity, id, uuid) VALUES ('artist', OLD.id, OLD.uuid);
+END;
+CREATE TRIGGER release_group_retire AFTER DELETE ON release_group BEGIN
+    INSERT OR REPLACE INTO retired_uid (entity, id, uuid) VALUES ('release_group', OLD.id, OLD.uuid);
+END;
+CREATE TRIGGER release_retire AFTER DELETE ON release BEGIN
+    INSERT OR REPLACE INTO retired_uid (entity, id, uuid) VALUES ('release', OLD.id, OLD.uuid);
+END;
+CREATE TRIGGER recording_retire AFTER DELETE ON recording BEGIN
+    INSERT OR REPLACE INTO retired_uid (entity, id, uuid) VALUES ('recording', OLD.id, OLD.uuid);
+END;
+
 -- The quiet inbox (owner): what chorus wasn't sure enough to decide alone.
 CREATE TABLE review_item (
     id          INTEGER PRIMARY KEY,
@@ -1111,6 +1136,9 @@ CREATE TABLE playlist (
     CHECK ((kind = 'smart') = (rules IS NOT NULL)),
     CHECK ((kind = 'external') = (source_uri IS NOT NULL))
 ) STRICT;
+CREATE TRIGGER playlist_retire AFTER DELETE ON playlist BEGIN
+    INSERT OR REPLACE INTO retired_uid (entity, id, uuid) VALUES ('playlist', OLD.id, OLD.uuid);
+END;
 CREATE INDEX playlist_by_owner ON playlist(owner_id, folder_id);
 
 -- The files mirroring a playlist (DB = truth, files = a two-way mirror, §10): normally

@@ -1,0 +1,263 @@
+//! Public ids (docs/REFACTOR-public-ids.md): turning a [`Uid`] from a request into the row that
+//! holds it today, and a row id back into the uuid clients know.
+//!
+//! A uuid resolves to its own row, or, when that row was merged away, to the survivor through
+//! `redirect` (flattened at merge time: one hop always reaches the survivor). A deleted row's
+//! uuid is kept in `retired_uid` by triggers, so a `delete` in the change log can still name it.
+
+use std::collections::HashMap;
+
+use chorus_domain::change::Change;
+use chorus_domain::entity::{
+    Artist, Entity, Event, Playlist, PlaylistEntry, PlaylistFolder, Recording, Release, ReleaseGroup, Track,
+};
+use chorus_domain::id::{Id, Uid};
+use chorus_domain::rating::Target;
+use sqlx::SqliteConnection;
+use uuid::Uuid;
+
+use crate::{Result, Store};
+
+/// An entity kind with a `uuid` column: its table, and whether merges redirect it.
+pub trait HasUid: Entity {
+    /// The table (a constant, safe to splice into SQL).
+    const TABLE: &'static str;
+    /// `redirect.entity` when this kind can be merged away.
+    const MERGES: bool;
+}
+
+macro_rules! has_uid {
+    ($($t:ty => $table:literal, $merges:literal);+ $(;)?) => {$(
+        impl HasUid for $t {
+            const TABLE: &'static str = $table;
+            const MERGES: bool = $merges;
+        }
+    )+};
+}
+has_uid!(
+    Artist => "artist", true;
+    ReleaseGroup => "release_group", true;
+    Release => "release", true;
+    Recording => "recording", true;
+    Track => "track", true;
+    Playlist => "playlist", false;
+    PlaylistFolder => "playlist_folder", false;
+    PlaylistEntry => "playlist_entry", false;
+    Event => "event", false;
+);
+
+/// Where a public id leads. (Manual impls: derives would demand bounds the markers can't meet.)
+pub enum Resolved<T> {
+    /// Its own row.
+    Live(Id<T>),
+    /// It was merged into this one (the API answers 308; Subsonic follows it silently).
+    Moved { to: Uid<T>, id: Id<T> },
+    /// Never issued here, or deleted.
+    Unknown,
+}
+
+impl<T> Clone for Resolved<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<T> Copy for Resolved<T> {}
+impl<T> PartialEq for Resolved<T> {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Live(a), Self::Live(b)) => a == b,
+            (Self::Moved { to: a, id: x }, Self::Moved { to: b, id: y }) => a == b && x == y,
+            (Self::Unknown, Self::Unknown) => true,
+            _ => false,
+        }
+    }
+}
+impl<T> Eq for Resolved<T> {}
+impl<T> std::fmt::Debug for Resolved<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Live(id) => write!(f, "Live({id:?})"),
+            Self::Moved { to, id } => write!(f, "Moved({to:?}, {id:?})"),
+            Self::Unknown => f.write_str("Unknown"),
+        }
+    }
+}
+
+impl<T> Resolved<T> {
+    /// The row that holds the id today, wherever it lives.
+    pub const fn id(&self) -> Option<Id<T>> {
+        match *self {
+            Self::Live(id) | Self::Moved { id, .. } => Some(id),
+            Self::Unknown => None,
+        }
+    }
+}
+
+impl Store {
+    /// Where `uid` leads today (see [`Resolved`]).
+    pub async fn resolve_uid<T: HasUid>(&self, uid: Uid<T>) -> Result<Resolved<T>> {
+        let mut conn = self.reader().acquire().await?;
+        resolve_in(&mut conn, uid).await
+    }
+
+    /// The uuids of these live rows, for turning store rows into wire rows in one query. A
+    /// row id with no row is left out.
+    pub async fn uids_of<T: HasUid>(&self, ids: &[Id<T>]) -> Result<HashMap<Id<T>, Uid<T>>> {
+        if ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let raw: Vec<i64> = ids.iter().map(|i| i.raw()).collect();
+        let list = crate::browse::id_list(&raw)?;
+        let rows: Vec<(i64, String)> = sqlx::query_as(audited(format!(
+            "SELECT id, uuid FROM {} WHERE id IN (SELECT value FROM json_each(?))",
+            T::TABLE
+        )))
+        .bind(list)
+        .fetch_all(self.reader())
+        .await?;
+        rows.into_iter()
+            .map(|(id, u)| Ok((Id::from_raw(id), crate::browse::uid_of(T::TABLE, u)?)))
+            .collect()
+    }
+
+    /// The uuid of a live row.
+    pub async fn uid_of<T: HasUid>(&self, id: Id<T>) -> Result<Option<Uid<T>>> {
+        let mut conn = self.reader().acquire().await?;
+        let uuid = live_uuid(&mut conn, T::TABLE, id.raw()).await?;
+        Ok(uuid.map(Uid::from_uuid))
+    }
+}
+
+/// [`Store::resolve_uid`] on any connection (a write transaction's too).
+pub(crate) async fn resolve_in<T: HasUid>(conn: &mut SqliteConnection, uid: Uid<T>) -> Result<Resolved<T>> {
+    let text = uid.to_string();
+    let own: Option<i64> = sqlx::query_scalar(audited(format!("SELECT id FROM {} WHERE uuid = ?", T::TABLE)))
+        .bind(&text)
+        .fetch_optional(&mut *conn)
+        .await?;
+    if let Some(id) = own {
+        return Ok(Resolved::Live(Id::from_raw(id)));
+    }
+    if !T::MERGES {
+        return Ok(Resolved::Unknown);
+    }
+    let survivor: Option<i64> = sqlx::query_scalar("SELECT new_id FROM redirect WHERE entity = ? AND old_uuid = ?")
+        .bind(T::TABLE)
+        .bind(&text)
+        .fetch_optional(&mut *conn)
+        .await?;
+    let Some(new_id) = survivor else { return Ok(Resolved::Unknown) };
+    // The survivor may itself be gone since (deleted, not merged): then nothing holds the id.
+    Ok(match live_uuid(conn, T::TABLE, new_id).await? {
+        Some(to) => Resolved::Moved { to: Uid::from_uuid(to), id: Id::from_raw(new_id) },
+        None => Resolved::Unknown,
+    })
+}
+
+/// SQL whose only spliced part is a [`HasUid::TABLE`] constant.
+fn audited(sql: String) -> sqlx::AssertSqlSafe<String> {
+    sqlx::AssertSqlSafe(sql)
+}
+
+async fn live_uuid(conn: &mut SqliteConnection, table: &'static str, id: i64) -> Result<Option<Uuid>> {
+    let text: Option<String> = sqlx::query_scalar(audited(format!("SELECT uuid FROM {table} WHERE id = ?")))
+        .bind(id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    Ok(text.and_then(|t| Uuid::parse_str(&t).ok()))
+}
+
+/// The library entity a change is about, as (table, row id); `None` for per-user rows that have
+/// no uuid (listens, devices, the queue, requests).
+pub(crate) const fn change_subject(change: &Change) -> Option<(&'static str, i64)> {
+    const fn target(t: Target) -> (&'static str, i64) {
+        match t {
+            Target::Recording(id) => (Recording::TABLE, id.raw()),
+            Target::ReleaseGroup(id) => (ReleaseGroup::TABLE, id.raw()),
+            Target::Artist(id) => (Artist::TABLE, id.raw()),
+        }
+    }
+    Some(match *change {
+        Change::Artist { id, .. } | Change::ArtistStar { artist: id, .. } => (Artist::TABLE, id.raw()),
+        Change::Release { id, .. } => (Release::TABLE, id.raw()),
+        Change::Recording { id, .. } | Change::Assets { recording: id } | Change::Like { recording: id, .. } => {
+            (Recording::TABLE, id.raw())
+        }
+        Change::AlbumStar { group, .. } => (ReleaseGroup::TABLE, group.raw()),
+        Change::Playlist { id, .. } => (Playlist::TABLE, id.raw()),
+        Change::Rating { target: t, .. } | Change::Exclusion { target: t, .. } => target(t),
+        Change::Listen { .. } | Change::Queue { .. } | Change::Device { .. } | Change::Request { .. } => {
+            return None;
+        }
+    })
+}
+
+/// The uuid a change names: the live row's, else the one its deleted row left in `retired_uid`.
+pub(crate) async fn change_uid(conn: &mut SqliteConnection, change: &Change) -> Result<Option<String>> {
+    let Some((table, id)) = change_subject(change) else { return Ok(None) };
+    if let Some(u) = live_uuid(conn, table, id).await? {
+        return Ok(Some(u.to_string()));
+    }
+    Ok(sqlx::query_scalar("SELECT uuid FROM retired_uid WHERE entity = ? AND id = ?")
+        .bind(table)
+        .bind(id)
+        .fetch_optional(&mut *conn)
+        .await?)
+}
+
+#[cfg(test)]
+mod tests {
+    use chorus_domain::audio::Codec;
+    use chorus_domain::change::Op;
+
+    use super::*;
+    use crate::merge::{Actor, Decision, MergeKind};
+    use crate::testutil::{add_file, file, store};
+
+    fn by_hand() -> Decision {
+        Decision { actor: Actor::Scan, evidence: vec![], confidence: None, scorer: None, features: None }
+    }
+
+    #[tokio::test]
+    async fn a_merged_away_uid_leads_to_the_survivor_and_its_delete_still_names_it() {
+        let (store, _dir) = store().await;
+        let (a, _) = add_file(&store, &file("Sync/A/x/1.opus", "One", 1, Codec::Opus)).await;
+        let (b, _) = add_file(&store, &file("Sync/B/y/1.opus", "Two", 1, Codec::Opus)).await;
+        let (c, _) = add_file(&store, &file("Sync/C/z/1.opus", "Three", 1, Codec::Opus)).await;
+        let pa = store.uid_of(a).await.unwrap().unwrap();
+        let pb = store.uid_of(b).await.unwrap().unwrap();
+        let pc = store.uid_of(c).await.unwrap().unwrap();
+        assert_eq!(store.resolve_uid(pa).await.unwrap(), Resolved::Live(a));
+
+        let seq = store.sync_window().await.unwrap().latest;
+        // b into a, then a into c: b's uuid must reach c in one lookup (redirects are flattened).
+        for (from, into) in [(b, a), (a, c)] {
+            let mut tx = store.write().await.unwrap();
+            tx.merge(MergeKind::Recording, from.raw(), into.raw(), &by_hand()).await.unwrap();
+            tx.commit().await.unwrap();
+        }
+        for old in [pa, pb] {
+            assert_eq!(store.resolve_uid(old).await.unwrap(), Resolved::Moved { to: pc, id: c }, "{old}");
+        }
+        assert_eq!(store.resolve_uid(Uid::<Recording>::new_v7()).await.unwrap(), Resolved::Unknown);
+        // A uid of one kind never resolves as another: playlists don't merge, and this one is no playlist.
+        assert_eq!(store.resolve_uid(pc.cast::<Playlist>()).await.unwrap(), Resolved::Unknown);
+
+        // The deletes the merges logged carry the uuids clients know, though the rows are gone.
+        let user = {
+            let mut tx = store.write().await.unwrap();
+            let u = tx.create_user("owner", true).await.unwrap();
+            tx.commit().await.unwrap();
+            u
+        };
+        let deleted: Vec<_> = store
+            .changes_since(user, seq, 100)
+            .await
+            .unwrap()
+            .into_iter()
+            .filter(|e| matches!(e.change, Change::Recording { op: Op::Delete, .. }))
+            .map(|e| e.uid)
+            .collect();
+        assert_eq!(deleted, [Some(pb.uuid()), Some(pa.uuid())]);
+    }
+}

@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::entity::Track;
-use crate::id::{Id, TrackId};
+use crate::id::{TrackUid, Uid};
 
 /// Longest queue accepted (a whole large library played in order is about this size; more is a
 /// client bug, and the queue is stored and sent as one document).
@@ -44,7 +44,7 @@ pub struct QueueVersion(pub u64);
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Entry {
     pub id: EntryId,
-    pub track: TrackId,
+    pub track: TrackUid,
 }
 
 crate::wire_enum! {
@@ -65,16 +65,16 @@ crate::wire_enum! {
 pub enum QueueOp {
     /// Play these tracks, starting at index `start` (an album from its third track).
     Replace {
-        tracks: Vec<TrackId>,
+        tracks: Vec<TrackUid>,
         start: usize,
     },
     /// Add to the end.
     Append {
-        tracks: Vec<TrackId>,
+        tracks: Vec<TrackUid>,
     },
     /// Insert right after the current entry (at the front when nothing is current).
     PlayNext {
-        tracks: Vec<TrackId>,
+        tracks: Vec<TrackUid>,
     },
     /// Remove entries. If the current one goes, the next surviving entry becomes current.
     Remove {
@@ -136,7 +136,7 @@ impl Queue {
     }
 
     /// The current entry's track.
-    pub fn current_track(&self) -> Option<Id<Track>> {
+    pub fn current_track(&self) -> Option<Uid<Track>> {
         let cur = self.current?;
         self.entries.iter().find(|e| e.id == cur).map(|e| e.track)
     }
@@ -237,7 +237,7 @@ impl Queue {
 
     /// New entries with fresh ids. Only called after the length check, so the edit can't fail
     /// after ids were consumed (a consumed id is harmless anyway: ids only need to be unique).
-    fn mint(&mut self, tracks: &[Id<Track>]) -> Vec<Entry> {
+    fn mint(&mut self, tracks: &[Uid<Track>]) -> Vec<Entry> {
         tracks
             .iter()
             .map(|&track| {
@@ -255,12 +255,12 @@ mod tests {
 
     use super::*;
 
-    fn t(n: i64) -> Id<Track> {
-        Id::from_raw(n)
+    fn t(n: i64) -> Uid<Track> {
+        Uid::from_uuid(uuid::Uuid::from_u128(n.unsigned_abs().into()))
     }
 
     fn tracks(q: &Queue) -> Vec<i64> {
-        q.entries().iter().map(|e| e.track.raw()).collect()
+        q.entries().iter().map(|e| i64::try_from(e.track.uuid().as_u128()).unwrap()).collect()
     }
 
     #[test]
@@ -299,10 +299,10 @@ mod tests {
 
     #[test]
     fn a_stored_queue_is_checked_when_read_back() {
-        let good = r#"{"version":3,"entries":[{"id":0,"track":5}],"current":0,"repeat":"all","next_id":1}"#;
+        let good = r#"{"version":3,"entries":[{"id":0,"track":"00000000-0000-0000-0000-000000000005"}],"current":0,"repeat":"all","next_id":1}"#;
         let q: Queue = serde_json::from_str(good).unwrap();
         assert_eq!(q.clone().validate().unwrap().repeat(), Repeat::All);
-        let dangling = r#"{"version":3,"entries":[{"id":0,"track":5}],"current":7,"repeat":"off","next_id":1}"#;
+        let dangling = r#"{"version":3,"entries":[{"id":0,"track":"00000000-0000-0000-0000-000000000005"}],"current":7,"repeat":"off","next_id":1}"#;
         let q: Queue = serde_json::from_str(dangling).unwrap();
         assert!(matches!(q.validate(), Err(QueueError::Inconsistent(_))));
     }

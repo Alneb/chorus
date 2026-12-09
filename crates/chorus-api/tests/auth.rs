@@ -140,13 +140,16 @@ async fn logout_everywhere_kills_sessions_and_session_signed_urls() {
     let key = chorus_auth::ServerKey::load_or_create(&dir.path().join("server.key")).unwrap();
     let user = store.user_by_id(owner).await.unwrap().unwrap();
     let (signer, exp) = (chorus_auth::Signer::user(&user), chorus_domain::time::UnixMs(i64::MAX / 2));
+    // A well-formed album uuid that names nothing.
+    let album = "0190f3a4-7b2c-7d3e-8f40-123456789abc";
+    let resource = format!("cover/{album}");
     let url =
-        format!("/cover/1?s={}&exp={}&sig={}", signer.tag(), exp.0, chorus_auth::sign(&key, "cover/1", &signer, exp));
+        format!("/{resource}?s={}&exp={}&sig={}", signer.tag(), exp.0, chorus_auth::sign(&key, &resource, &signer, exp));
     let me =
         || Request::get("/api/me").header(header::COOKIE, "chorus_session=cookie-token").body(Body::empty()).unwrap();
 
     assert_eq!(call(&app, me()).await.0, StatusCode::OK);
-    // A valid signature gets past the check (there is no album 1, hence 404, not 401).
+    // A valid signature gets past the check (that album doesn't exist, hence 404, not 401).
     assert_eq!(call(&app, Request::get(&url).body(Body::empty()).unwrap()).await.0, StatusCode::NOT_FOUND);
 
     let mut tx = store.write().await.unwrap();

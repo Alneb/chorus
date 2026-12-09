@@ -194,17 +194,17 @@ fn rewrite(op: QueueOp, ids: &HashMap<EntryId, EntryId>) -> QueueOp {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use chorus_domain::id::{Id, TrackId};
+    use chorus_domain::id::{TrackUid, Uid};
     use chorus_domain::queue::Repeat;
 
     use super::*;
 
-    fn t(ids: &[i64]) -> Vec<TrackId> {
-        ids.iter().map(|&i| Id::from_raw(i)).collect()
+    fn t(ids: &[i64]) -> Vec<TrackUid> {
+        ids.iter().map(|&i| Uid::from_u128(i.unsigned_abs().into())).collect()
     }
 
     fn tracks(q: &Queue) -> Vec<i64> {
-        q.entries().iter().map(|e| e.track.raw()).collect()
+        q.entries().iter().map(|e| i64::try_from(e.track.uuid().as_u128()).unwrap_or(-1)).collect()
     }
 
     /// The server's queue after `ops` (the server's own apply, its own ids).

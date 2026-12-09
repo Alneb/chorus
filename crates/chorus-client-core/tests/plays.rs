@@ -13,17 +13,17 @@ use chorus_client_core::audio::fake::fake;
 use chorus_client_core::clock::{Clock, ManualClock, SystemClock};
 use chorus_client_core::outbox::{Flushed, Outbox, PlayEventRecord};
 use chorus_client_core::player::{self, Command, PlayerParts, ServerSource, Transport};
-use chorus_domain::id::{Id, TrackId};
+use chorus_domain::id::{TrackUid, Uid};
 use chorus_domain::listen::{EndReason, EventSeq, PlayEventKind, PlayId};
 use chorus_domain::queue::QueueOp;
 use chorus_domain::time::{Position, UnixMs};
 
-fn event(play: PlayId, track: TrackId, seq: u32, at: UnixMs, kind: PlayEventKind) -> PlayEventRecord {
+fn event(play: PlayId, track: TrackUid, seq: u32, at: UnixMs, kind: PlayEventKind) -> PlayEventRecord {
     PlayEventRecord { play, track, seq: EventSeq(seq), at, kind }
 }
 
 /// A whole play of a 200 s track, started an hour ago.
-fn full_play(track: TrackId) -> (PlayId, [PlayEventRecord; 2]) {
+fn full_play(track: TrackUid) -> (PlayId, [PlayEventRecord; 2]) {
     let play = PlayId::from_uuid(uuid_v4()).unwrap();
     let t = UnixMs(SystemClock::new().wall().0 - 3_600_000);
     let ended = PlayEventKind::Ended { at: Position(200_000), reason: EndReason::Completed };
@@ -73,7 +73,7 @@ async fn the_outbox_survives_outages_and_sets_refused_plays_aside() {
 
     // Back online, together with a play the server refuses (an unknown track): the good play is
     // delivered and counted, the bad one is set aside with the server's reason.
-    let (bad, bad_events) = full_play(Id::from_raw(999));
+    let (bad, bad_events) = full_play(Uid::new_v7());
     for e in &bad_events {
         outbox.push(e).await.unwrap();
     }
@@ -116,7 +116,7 @@ async fn the_player_plays_from_signed_urls_and_its_events_become_one_listen() {
     });
     let (t1, t2) = (server.tracks[0].0, server.tracks[1].0);
     player.send(Command::Edit(QueueOp::Replace { tracks: vec![t1, t2], start: 0 })).await.unwrap();
-    let wait = |want: TrackId| {
+    let wait = |want: TrackUid| {
         let mut s = snaps.clone();
         async move {
             tokio::time::timeout(
@@ -133,7 +133,7 @@ async fn the_player_plays_from_signed_urls_and_its_events_become_one_listen() {
     // The backend got an absolute, signed stream URL from the real server.
     let (_, source, playing) = ctl.loaded().unwrap();
     let Source::Url(url) = source else { panic!("{source:?}") };
-    assert!(url.starts_with(&format!("{}/stream/{}?", server.url, t1.raw())) && url.contains("sig="), "{url}");
+    assert!(url.starts_with(&format!("{}/stream/{}?", server.url, t1)) && url.contains("sig="), "{url}");
     assert!(playing);
     for _ in 0..400 {
         if ctl.preloaded().is_some() {

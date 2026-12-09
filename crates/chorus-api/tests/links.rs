@@ -34,6 +34,7 @@ fn json_of(s: &str) -> Value {
 async fn an_unlinked_text_is_listed_linked_by_hand_unlinked_and_resolved() {
     let (store, dir) = store().await;
     let (archangel, _) = add_file(&store, &file("Sync/a.opus", "Archangel", 1, Codec::Opus)).await;
+    let archangel = store.uid_of(archangel).await.unwrap().unwrap().to_string();
     let mut tx = store.write().await.unwrap();
     let user = tx.create_user("owner", true).await.unwrap();
     tx.commit().await.unwrap();
@@ -66,16 +67,16 @@ async fn an_unlinked_text_is_listed_linked_by_hand_unlinked_and_resolved() {
     let text_key = item["key"].as_str().unwrap().to_owned();
 
     let uri = format!("/api/listens/links/{text_key}");
-    let (s, b) = common::call(&app, req("PUT", &uri, key, Some(&json!({ "recording": archangel.raw() })))).await;
+    let (s, b) = common::call(&app, req("PUT", &uri, key, Some(&json!({ "recording": &archangel })))).await;
     assert_eq!(s, StatusCode::OK, "{b}");
     assert_eq!(
         json_of(&b),
-        json!({ "key": text_key, "recording": archangel.raw(), "before": null, "listens": 2, "likes": 0 })
+        json!({ "key": text_key, "recording": archangel, "before": null, "listens": 2, "likes": 0 })
     );
     // The listens show it, with their key.
     let (_, b) = common::call(&app, req("GET", "/api/listens", key, None)).await;
     let listens = json_of(&b);
-    assert!(listens.as_array().unwrap().iter().all(|l| l["recording"] == json!(archangel.raw())), "{listens}");
+    assert!(listens.as_array().unwrap().iter().all(|l| l["recording"] == json!(archangel)), "{listens}");
     assert_eq!(listens.as_array().unwrap().iter().filter(|l| l["key"] == json!(text_key)).count(), 2);
     let (_, b) = common::call(&app, req("GET", "/api/listens/unlinked", key, None)).await;
     assert_eq!(json_of(&b)["total"], json!(0));
@@ -88,7 +89,7 @@ async fn an_unlinked_text_is_listed_linked_by_hand_unlinked_and_resolved() {
     // Unlinked and kept so; resolving doesn't bring it back.
     let (s, b) = common::call(&app, req("DELETE", &uri, key, None)).await;
     assert_eq!(s, StatusCode::OK, "{b}");
-    assert_eq!(json_of(&b)["before"], json!(archangel.raw()));
+    assert_eq!(json_of(&b)["before"], json!(archangel));
     let (_, b) = common::call(&app, req("POST", "/api/listens/resolve", key, None)).await;
     assert_eq!(json_of(&b), json!({ "linked": 0, "musicbrainz": false }));
     let (_, b) = common::call(&app, req("GET", "/api/listens/unlinked", key, None)).await;
@@ -96,16 +97,16 @@ async fn an_unlinked_text_is_listed_linked_by_hand_unlinked_and_resolved() {
 
     // Refusals.
     let (s, _) =
-        common::call(&app, req("PUT", "/api/listens/links/nothex", key, Some(&json!({ "recording": 1 })))).await;
+        common::call(&app, req("PUT", "/api/listens/links/nothex", key, Some(&json!({ "recording": &archangel })))).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
     let none = "0".repeat(32);
     let (s, _) = common::call(
         &app,
-        req("PUT", &format!("/api/listens/links/{none}"), key, Some(&json!({ "recording": archangel.raw() }))),
+        req("PUT", &format!("/api/listens/links/{none}"), key, Some(&json!({ "recording": &archangel }))),
     )
     .await;
     assert_eq!(s, StatusCode::NOT_FOUND, "no listens with that key");
-    let (s, _) = common::call(&app, req("PUT", &uri, key, Some(&json!({ "recording": 999 })))).await;
+    let (s, _) = common::call(&app, req("PUT", &uri, key, Some(&json!({ "recording": "0190f3a4-7b2c-7d3e-8f40-123456789abc" })))).await;
     assert_eq!(s, StatusCode::NOT_FOUND, "no such recording");
     let (s, _) = common::call(&app, req("GET", "/api/listens/unlinked", atlas.api_key.expose(), None)).await;
     assert_eq!(s, StatusCode::FORBIDDEN, "a capture key has no `scrobble`");

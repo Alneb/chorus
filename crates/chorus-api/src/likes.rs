@@ -11,7 +11,8 @@ use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::{Path, Query, State};
-use chorus_domain::id::{ListenId, RecordingId};
+use chorus_domain::entity::Recording;
+use chorus_domain::id::{Id, ListenId, RecordingUid};
 use chorus_domain::like::{Feeling, LikeTarget};
 use chorus_domain::scope::{PlaylistsScope, ScrobbleScope};
 use chorus_services::scrobble::ScrobbleError;
@@ -21,6 +22,7 @@ use serde::Deserialize;
 use tracing::warn;
 use utoipa::IntoParams;
 
+use crate::found::{Found, uid_map};
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 fn internal(e: &ScrobbleError) -> ApiError {
@@ -48,11 +50,13 @@ pub async fn list(
         warn!(error = %e, "reading likes failed");
         ApiError::Internal
     })?;
+    let recordings: Vec<_> = rows.iter().filter_map(|l| l.recording).collect();
+    let uids = uid_map(&state, &recordings).await?;
     Ok(Json(
         rows.into_iter()
             .map(|l| LikeDto {
                 feeling: l.feeling,
-                recording: l.recording,
+                recording: l.recording.and_then(|r| uids.get(&r).copied()),
                 artist: l.artist,
                 title: l.title,
                 release: l.release,
@@ -63,18 +67,19 @@ pub async fn list(
     ))
 }
 
-fn like_out(recording: RecordingId, r: LikeResult) -> LikeOut {
+fn like_out(recording: RecordingUid, r: LikeResult) -> LikeOut {
     LikeOut { recording, before: r.before, feeling: r.after, changed: r.changed }
 }
 
 async fn set(
     state: &ApiState,
     auth: &Authed<PlaylistsScope>,
-    recording: RecordingId,
+    Found { id, uid }: Found<Recording>,
     f: Option<Feeling>,
 ) -> Result<LikeOut, ApiError> {
+    let recording: Id<Recording> = id;
     match state.scrobbles.set_like(auth.principal.user().id, LikeTarget::Recording(recording), f).await {
-        Ok(r) => Ok(like_out(recording, r)),
+        Ok(r) => Ok(like_out(uid, r)),
         Err(ScrobbleError::UnknownRecording(_)) => Err(ApiError::NotFound("recording")),
         Err(e) => Err(internal(&e)),
     }
@@ -82,13 +87,13 @@ async fn set(
 
 /// Love or hate a library recording.
 #[utoipa::path(put, path = "/api/likes/{recording}", tag = "likes", request_body = LikeIn,
-    params(("recording" = RecordingId, Path)),
+    params(("recording" = RecordingUid, Path)),
     security(("device_key" = ["playlists"]), ("session" = [])),
-    responses((status = 200, body = LikeOut), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
+    responses((status = 200, body = LikeOut), (status = 308, body = ErrorBody, description = "merged: `Location` names the survivor"), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn put(
     auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
-    Path(recording): Path<RecordingId>,
+    recording: Found<Recording>,
     Json(body): Json<LikeIn>,
 ) -> Result<Json<LikeOut>, ApiError> {
     set(&state, &auth, recording, Some(body.feeling)).await.map(Json)
@@ -96,13 +101,13 @@ pub async fn put(
 
 /// Clear the feeling about a library recording.
 #[utoipa::path(delete, path = "/api/likes/{recording}", tag = "likes",
-    params(("recording" = RecordingId, Path)),
+    params(("recording" = RecordingUid, Path)),
     security(("device_key" = ["playlists"]), ("session" = [])),
-    responses((status = 200, body = LikeOut), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
+    responses((status = 200, body = LikeOut), (status = 308, body = ErrorBody, description = "merged: `Location` names the survivor"), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn delete(
     auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
-    Path(recording): Path<RecordingId>,
+    recording: Found<Recording>,
 ) -> Result<Json<LikeOut>, ApiError> {
     set(&state, &auth, recording, None).await.map(Json)
 }

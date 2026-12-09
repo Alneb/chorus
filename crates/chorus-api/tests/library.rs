@@ -13,7 +13,7 @@ use chorus_domain::device::DeviceKind;
 use chorus_domain::path::{LibPath, LibRoot};
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_services::transcode::Transcoder;
-use chorus_store::{EditionFacts, NewLocalFile, Store, StoreOptions, TagArtist, TagFacts};
+use chorus_store::{Actor, Decision, EditionFacts, MergeKind, NewLocalFile, Store, StoreOptions, TagArtist, TagFacts};
 use http_body_util::BodyExt;
 use serde_json::Value;
 use tower::ServiceExt;
@@ -103,7 +103,7 @@ async fn browse_then_play_and_cover_through_signed_urls() {
     let page: Value = serde_json::from_slice(&body).unwrap();
     let album = &page["items"][0];
     assert_eq!(album["name"], "Swim");
-    let album_id = album["id"].as_i64().unwrap();
+    let album_id = album["id"].as_str().unwrap().to_owned();
     let cover_url = album["cover_url"].as_str().unwrap().to_owned();
 
     let (_, body) = get(&app, &format!("/api/library/albums/{album_id}"), Some(&key), None).await;
@@ -120,8 +120,9 @@ async fn browse_then_play_and_cover_through_signed_urls() {
     assert_eq!(st, StatusCode::OK);
     assert!(bytes.starts_with(b"\xff\xd8"));
 
-    // Tampering with any part of the URL breaks it.
-    let other_track = stream_url.replacen("/stream/", "/stream/9", 1);
+    // Tampering with any part of the URL breaks it (another well-formed uuid included).
+    let first = stream_url.as_bytes()["/stream/".len()];
+    let other_track = stream_url.replacen(&format!("/stream/{}", first as char), if first == b'f' { "/stream/e" } else { "/stream/f" }, 1);
     assert_eq!(get(&app, &other_track, None, None).await.0, StatusCode::UNAUTHORIZED);
     let mut bad_sig = stream_url.clone();
     let last = bad_sig.pop().unwrap();
@@ -130,9 +131,12 @@ async fn browse_then_play_and_cover_through_signed_urls() {
     let expired = stream_url.replace("exp=", "exp=1");
     assert_eq!(get(&app, &expired, None, None).await.0, StatusCode::UNAUTHORIZED);
 
-    signed_url_marks_its_device_seen(&app, &store, dir.path(), owner, album_id).await;
+    signed_url_marks_its_device_seen(&app, &store, dir.path(), owner, &album_id).await;
+
 
     keyset_pages_walk_by_id(&app, &key).await;
+
+    a_merged_album_answers_308_to_the_survivor(&app, &store, &key, &f, &album_id).await;
 
     // Search finds it; revoking the device kills its signed URLs immediately.
     let (_, body) = get(&app, "/api/search?q=odes", Some(&key), None).await;
@@ -145,16 +149,62 @@ async fn browse_then_play_and_cover_through_signed_urls() {
     assert_eq!(get(&app, "/api/library/albums", Some(&key), None).await.0, StatusCode::UNAUTHORIZED);
 }
 
-/// Keyset paging (full copies): id order from `after`, `next` until the last page; never mixed
+/// A release merged into another keeps answering: its uuid redirects (308) to the survivor's
+/// URL, which serves the album (docs/REFACTOR-public-ids.md).
+async fn a_merged_album_answers_308_to_the_survivor(
+    app: &axum::Router,
+    store: &Store,
+    key: &str,
+    f: &NewLocalFile,
+    survivor: &str,
+) {
+    let mut other = f.clone();
+    other.path = LibPath::existing("Sync/Caribou/Swim (Deluxe)/01.opus").unwrap();
+    other.tags.album = "Swim (Deluxe)".into();
+    let scan = store.begin_scan().await.unwrap();
+    let mut tx = store.write().await.unwrap();
+    tx.upsert_local_file(&other, scan).await.unwrap();
+    tx.commit().await.unwrap();
+    let (_, body) = get(app, "/api/library/albums?order=name", Some(key), None).await;
+    let page: Value = serde_json::from_slice(&body).unwrap();
+    let deluxe = page["items"].as_array().unwrap().iter().find(|a| a["name"] == "Swim (Deluxe)").unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let row = |u: &str| {
+        let u = chorus_domain::id::Uid::<chorus_domain::entity::Release>::parse(u).unwrap();
+        async move { store.resolve_uid(u).await.unwrap().id().unwrap().raw() }
+    };
+    let (from, into) = (row(&deluxe).await, row(survivor).await);
+    let why = Decision { actor: Actor::Scan, evidence: vec![], confidence: None, scorer: None, features: None };
+    let mut tx = store.write().await.unwrap();
+    tx.merge(MergeKind::Release, from, into, &why).await.unwrap();
+    tx.commit().await.unwrap();
+
+    let req = Request::get(format!("/api/library/albums/{deluxe}?x=1"))
+        .header(header::AUTHORIZATION, format!("Bearer {key}"))
+        .body(Body::empty())
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::PERMANENT_REDIRECT);
+    let location = resp.headers()[header::LOCATION].to_str().unwrap().to_owned();
+    assert_eq!(location, format!("/api/library/albums/{survivor}?x=1"));
+    assert_eq!(get(app, &location, Some(key), None).await.0, StatusCode::OK);
+    let unknown = chorus_domain::id::Uid::<chorus_domain::entity::Release>::new_v7();
+    assert_eq!(get(app, &format!("/api/library/albums/{unknown}"), Some(key), None).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(get(app, "/api/library/albums/42", Some(key), None).await.0, StatusCode::BAD_REQUEST, "row ids are not ids");
+}
+
+/// Keyset paging (full copies): storage order from `after`, `next` until the last page; never mixed
 /// with offset paging.
 async fn keyset_pages_walk_by_id(app: &axum::Router, key: &str) {
     for list in ["artists", "albums", "tracks"] {
         let (st, body) = get(app, &format!("/api/library/{list}?after=0&limit=1"), Some(key), None).await;
         assert_eq!(st, StatusCode::OK, "{list}");
         let page: Value = serde_json::from_slice(&body).unwrap();
-        let id = page["items"][0]["id"].as_i64().unwrap();
-        assert_eq!(page["next"].as_i64(), Some(id), "{list}: a full page names the next start");
-        let (_, body) = get(app, &format!("/api/library/{list}?after={id}&limit=1"), Some(key), None).await;
+        assert!(page["items"][0]["id"].is_string(), "{list}: public ids are uuids");
+        let next = page["next"].as_i64().expect("a full page names the next start");
+        let (_, body) = get(app, &format!("/api/library/{list}?after={next}&limit=1"), Some(key), None).await;
         let page: Value = serde_json::from_slice(&body).unwrap();
         assert_eq!((page["items"].as_array().unwrap().len(), page.get("next")), (0, None), "{list}: the end");
         let (st, _) = get(app, &format!("/api/library/{list}?after=0&offset=1"), Some(key), None).await;
@@ -174,7 +224,7 @@ async fn signed_url_marks_its_device_seen(
     store: &Store,
     dir: &std::path::Path,
     owner: chorus_domain::id::Id<chorus_domain::entity::User>,
-    album_id: i64,
+    album_id: &str,
 ) {
     let k = DeviceKind::ChorusApp;
     let mut tx = store.write().await.unwrap();

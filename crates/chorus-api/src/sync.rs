@@ -35,7 +35,11 @@ use chorus_domain::time::UnixMs;
 use chorus_services::connect::SavePosition;
 use chorus_store::ChangeEntry;
 use chorus_wire::connect::{ClientMsg, ConnectOut, EndpointId};
-use chorus_wire::sync::{ChangeDto, Push, SyncPage, SyncPush};
+use chorus_domain::change::Change;
+use chorus_domain::id::Uid;
+use chorus_domain::rating::Target;
+use chorus_wire::sync::{ChangeDto, Push, SyncChange, SyncPage, SyncPush, TargetUid};
+use uuid::Uuid;
 use serde::Deserialize;
 use tokio::sync::mpsc;
 use tokio::time::{Instant, interval, sleep};
@@ -109,8 +113,42 @@ fn visible(p: &Principal, entries: Vec<ChangeEntry>) -> Vec<ChangeDto> {
     entries
         .into_iter()
         .filter(|e| p.allows(e.change.read_scope()))
-        .map(|e| ChangeDto { seq: e.seq, at: e.at.0, change: e.change })
+        .filter_map(|e| Some(ChangeDto { seq: e.seq, at: e.at.0, change: sync_change(e.change, e.uid)? }))
         .collect()
+}
+
+/// A logged change as clients see it: its library entity named by the uuid the log kept. A
+/// library change without one can't be named to a client, so it is skipped (and logged: the
+/// store fills `uid` at commit, so this means a corrupt row).
+fn sync_change(c: Change, uid: Option<Uuid>) -> Option<SyncChange> {
+    use SyncChange as S;
+    if uid.is_none() && !matches!(c, Change::Listen { .. } | Change::Queue { .. } | Change::Device { .. } | Change::Request { .. }) {
+        warn!(?c, "a library change without a uuid; skipped");
+    }
+    let target = |t: Target| -> Option<TargetUid> {
+        let id = uid?;
+        Some(match t {
+            Target::Recording(_) => TargetUid::Recording(Uid::from_uuid(id)),
+            Target::ReleaseGroup(_) => TargetUid::ReleaseGroup(Uid::from_uuid(id)),
+            Target::Artist(_) => TargetUid::Artist(Uid::from_uuid(id)),
+        })
+    };
+    Some(match c {
+        Change::Artist { op, .. } => S::Artist { id: Uid::from_uuid(uid?), op },
+        Change::Release { op, .. } => S::Release { id: Uid::from_uuid(uid?), op },
+        Change::Recording { op, .. } => S::Recording { id: Uid::from_uuid(uid?), op },
+        Change::Assets { .. } => S::Assets { recording: Uid::from_uuid(uid?) },
+        Change::Playlist { op, .. } => S::Playlist { id: Uid::from_uuid(uid?), op },
+        Change::Like { op, .. } => S::Like { recording: Uid::from_uuid(uid?), op },
+        Change::AlbumStar { op, .. } => S::AlbumStar { group: Uid::from_uuid(uid?), op },
+        Change::ArtistStar { op, .. } => S::ArtistStar { artist: Uid::from_uuid(uid?), op },
+        Change::Rating { target: t, op, .. } => S::Rating { target: target(t)?, op },
+        Change::Exclusion { target: t, op, .. } => S::Exclusion { target: target(t)?, op },
+        Change::Listen { id, op, .. } => S::Listen { id, op },
+        Change::Queue { version, .. } => S::Queue { version },
+        Change::Device { id, op, .. } => S::Device { id, op },
+        Change::Request { id, op, .. } => S::Request { id, op },
+    })
 }
 
 /// The event socket: sync pushes and Chorus Connect, both directions JSON text frames.
@@ -295,7 +333,7 @@ async fn send(socket: &mut WebSocket, msg: &Push) -> Result<(), Closed> {
 
 #[cfg(test)]
 mod tests {
-    use chorus_domain::change::{Change, Op};
+    use chorus_domain::change::Op;
     use chorus_domain::device::DeviceKind;
     use chorus_domain::id::Id;
     use chorus_domain::scope::Scope;
@@ -319,7 +357,8 @@ mod tests {
             last_seen_ms: None,
             revoked: false,
         });
-        let entry = |seq, change| ChangeEntry { seq, at: UnixMs(0), change };
+        let release = Uuid::from_u128(4);
+        let entry = |seq, change| ChangeEntry { seq, at: UnixMs(0), change, uid: Some(release) };
         let out = visible(
             &library_only,
             vec![
@@ -330,6 +369,6 @@ mod tests {
         );
         assert_eq!(out.iter().map(|c| c.seq).collect::<Vec<_>>(), [1]);
         let json = serde_json::to_string(&out[0]).unwrap();
-        assert_eq!(json, r#"{"seq":1,"at":0,"entity":"release","id":4,"op":"upsert"}"#);
+        assert_eq!(json, r#"{"seq":1,"at":0,"entity":"release","id":"00000000-0000-0000-0000-000000000004","op":"upsert"}"#);
     }
 }

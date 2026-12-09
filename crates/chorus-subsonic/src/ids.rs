@@ -1,11 +1,14 @@
-//! Subsonic ids are strings. chorus prefixes its typed ids with their kind (`ar-12`, `al-3`,
-//! `tr-40`) so one parameter can name any entity, and parsing gives back a typed `Id<T>`: an album
-//! id can never be looked up as a track.
+//! Subsonic ids are strings. chorus writes its public ids (docs/REFACTOR-public-ids.md) with
+//! their kind as a prefix (`ar-<uuid>`, `al-<uuid>`, `tr-<uuid>`), so one parameter can name any
+//! entity, and [`SubsonicId::find`] gives back the typed row id that holds it today: an album id
+//! can never be looked up as a track, and an id merged away since an app cached it is followed
+//! to the survivor (Subsonic has no redirect to answer with).
 
 use chorus_domain::entity::{Artist, Release, Track};
-use chorus_domain::id::Id;
+use chorus_domain::id::{Id, Uid};
+use chorus_store::{HasUid, Store, StoreError};
 
-/// A parsed Subsonic id.
+/// A Subsonic id, resolved to the row that holds it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SubsonicId {
     Artist(Id<Artist>),
@@ -13,27 +16,47 @@ pub enum SubsonicId {
     Track(Id<Track>),
 }
 
-impl SubsonicId {
-    pub fn parse(s: &str) -> Option<Self> {
-        let (kind, n) = s.split_once('-')?;
-        let n: i64 = n.parse().ok().filter(|n| *n > 0)?;
-        match kind {
-            "ar" => Some(Self::Artist(Id::from_raw(n))),
-            "al" => Some(Self::Album(Id::from_raw(n))),
-            "tr" => Some(Self::Track(Id::from_raw(n))),
-            _ => None,
-        }
+/// The kind and uuid of a well-formed id (not yet looked up).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Parsed {
+    Artist(Uid<Artist>),
+    Album(Uid<Release>),
+    Track(Uid<Track>),
+}
+
+fn parse(s: &str) -> Option<Parsed> {
+    let (kind, rest) = s.split_once('-')?;
+    match kind {
+        "ar" => Uid::parse(rest).ok().map(Parsed::Artist),
+        "al" => Uid::parse(rest).ok().map(Parsed::Album),
+        "tr" => Uid::parse(rest).ok().map(Parsed::Track),
+        _ => None,
     }
 }
 
-pub fn artist(id: Id<Artist>) -> String {
-    format!("ar-{}", id.raw())
+impl SubsonicId {
+    /// The row `s` names today; `None` for a malformed or unknown id.
+    pub async fn find(store: &Store, s: &str) -> Result<Option<Self>, StoreError> {
+        async fn live<T: HasUid>(store: &Store, uid: Uid<T>) -> Result<Option<Id<T>>, StoreError> {
+            Ok(store.resolve_uid(uid).await?.id())
+        }
+        Ok(match parse(s) {
+            Some(Parsed::Artist(u)) => live(store, u).await?.map(Self::Artist),
+            Some(Parsed::Album(u)) => live(store, u).await?.map(Self::Album),
+            Some(Parsed::Track(u)) => live(store, u).await?.map(Self::Track),
+            None => None,
+        })
+    }
 }
-pub fn album(id: Id<Release>) -> String {
-    format!("al-{}", id.raw())
+
+pub fn artist(id: Uid<Artist>) -> String {
+    format!("ar-{id}")
 }
-pub fn track(id: Id<Track>) -> String {
-    format!("tr-{}", id.raw())
+pub fn album(id: Uid<Release>) -> String {
+    format!("al-{id}")
+}
+pub fn track(id: Uid<Track>) -> String {
+    format!("tr-{id}")
 }
 
 #[cfg(test)]
@@ -42,11 +65,13 @@ mod tests {
 
     #[test]
     fn round_trip_and_refusals() {
-        assert_eq!(SubsonicId::parse(&album(Id::from_raw(3))), Some(SubsonicId::Album(Id::from_raw(3))));
-        assert_eq!(SubsonicId::parse("tr-40"), Some(SubsonicId::Track(Id::from_raw(40))));
-        assert_eq!(SubsonicId::parse("40"), None);
-        assert_eq!(SubsonicId::parse("tr-0"), None);
-        assert_eq!(SubsonicId::parse("xx-1"), None);
-        assert_eq!(SubsonicId::parse("tr--1"), None);
+        let u = Uid::<Release>::new_v7();
+        assert_eq!(parse(&album(u)), Some(Parsed::Album(u)));
+        let t = "tr-0190f3a4-7b2c-7d3e-8f40-123456789abc";
+        assert_eq!(parse(t), Some(Parsed::Track(Uid::parse("0190f3a4-7b2c-7d3e-8f40-123456789abc").unwrap())));
+        assert_eq!(parse("40"), None);
+        assert_eq!(parse("tr-40"), None, "row ids are no longer ids");
+        assert_eq!(parse("tr-00000000-0000-0000-0000-000000000000"), None);
+        assert_eq!(parse("xx-0190f3a4-7b2c-7d3e-8f40-123456789abc"), None);
     }
 }

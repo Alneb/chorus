@@ -14,7 +14,7 @@ use chorus_client_core::connect::{self, ConnectHandle, ConnectParts, ConnectView
 use chorus_client_core::outbox::Outbox;
 use chorus_client_core::player::{self, Command, PlayerHandle, PlayerParts, ServerSource, Snapshot, Transport};
 use chorus_client_core::sync::SyncEngine;
-use chorus_domain::id::TrackId;
+use chorus_domain::id::TrackUid;
 use chorus_domain::listen::{EndReason, PlayEventKind};
 use chorus_domain::queue::{QueueOp, QueueVersion};
 use chorus_wire::connect::Remote;
@@ -72,7 +72,7 @@ async fn until<T: Clone + std::fmt::Debug>(rx: &watch::Receiver<T>, what: &str, 
     got.unwrap_or_else(|| panic!("timed out waiting for {what}: {:?}", *rx.borrow()))
 }
 
-fn playing(s: &Snapshot, track: TrackId) -> bool {
+fn playing(s: &Snapshot, track: TrackUid) -> bool {
     s.transport == Transport::Playing && s.queue.current_track() == Some(track) && s.pending_edits == 0
 }
 
@@ -80,9 +80,9 @@ async fn server_queue(server: &support::Server) -> QueueDto {
     server.api().queue().await.unwrap()
 }
 
-async fn kinds(c: &Client) -> Vec<(i64, PlayEventKind)> {
+async fn kinds(c: &Client) -> Vec<(TrackUid, PlayEventKind)> {
     // The outbox's pending events, oldest first, without sending them.
-    c.outbox.peek(1_000).await.unwrap().into_iter().map(|e| (e.track.raw(), e.event)).collect()
+    c.outbox.peek(1_000).await.unwrap().into_iter().map(|e| (e.track, e.event)).collect()
 }
 
 #[tokio::test]

@@ -509,7 +509,7 @@ async fn unlinked_listens_are_linked_by_musicbrainz_and_by_hand() {
         listens_of(&http, &base, &pano)
             .await
             .iter()
-            .any(|l| l["title"] == "Odessa (Radio Edit)" && l["recording"].is_number())
+            .any(|l| l["title"] == "Odessa (Radio Edit)" && l["recording"].is_string())
     };
     let deadline = Instant::now() + Duration::from_secs(20);
     while !radio_edit_linked().await {
@@ -528,7 +528,7 @@ async fn unlinked_listens_are_linked_by_musicbrainz_and_by_hand() {
     let listens = listens_of(&http, &base, &pano).await;
     let recordings: Vec<_> = listens.iter().map(|l| l["recording"].clone()).collect();
     assert_eq!(recordings.len(), 2);
-    assert!(recordings.iter().all(|r| *r == recordings[0] && r.is_number()), "{listens:?}");
+    assert!(recordings.iter().all(|r| *r == recordings[0] && r.is_string()), "{listens:?}");
     // The resolver never asked MusicBrainz about a text it has an answer for.
     let asked_again = mb.seen().into_iter().filter(|s| s.param("query").unwrap_or_default().contains("Odessa")).count();
     assert_eq!(asked_again, 1);

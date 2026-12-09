@@ -39,6 +39,8 @@ pub struct ChangeEntry {
     pub seq: i64,
     pub at: UnixMs,
     pub change: Change,
+    /// The public id of the library entity it is about (`None` for per-user rows without one).
+    pub uid: Option<uuid::Uuid>,
 }
 
 impl Store {
@@ -68,7 +70,7 @@ impl Store {
             // index searches whose union (every row after the cursor) was sorted before the
             // LIMIT: 28 ms at 210k changes. Walking the primary key in seq order and filtering
             // stops after `limit` visible rows: 0.14 ms (docs/design/PERF.md).
-            r#"SELECT seq AS "seq!: i64", at, body FROM change
+            r#"SELECT seq AS "seq!: i64", at, body, uid FROM change
                WHERE seq > ?1 AND (+user_id IS NULL OR +user_id = ?2)
                ORDER BY seq LIMIT ?3"#,
             since,
@@ -84,7 +86,17 @@ impl Store {
                     column: "body",
                     value: r.body.clone(),
                 })?;
-                Ok(ChangeEntry { seq: r.seq, at: UnixMs(r.at), change })
+                let uid = r
+                    .uid
+                    .map(|u| {
+                        uuid::Uuid::parse_str(&u).map_err(|_| StoreError::Corrupt {
+                            table: "change",
+                            column: "uid",
+                            value: u.clone(),
+                        })
+                    })
+                    .transpose()?;
+                Ok(ChangeEntry { seq: r.seq, at: UnixMs(r.at), change, uid })
             })
             .collect()
     }

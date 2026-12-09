@@ -64,12 +64,14 @@ impl WriteTx {
             };
             let entity = change.entity();
             let body = serde_json::to_string(change).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
+            let uid = crate::uid::change_uid(&mut self.tx, change).await?;
             let seq = sqlx::query_scalar!(
-                "INSERT INTO change (at, user_id, entity, body) VALUES (?, ?, ?, ?) RETURNING seq",
+                "INSERT INTO change (at, user_id, entity, body, uid) VALUES (?, ?, ?, ?, ?) RETURNING seq",
                 self.now.0,
                 user,
                 entity,
                 body,
+                uid,
             )
             .fetch_one(&mut *self.tx)
             .await?;

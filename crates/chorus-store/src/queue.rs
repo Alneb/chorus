@@ -6,7 +6,7 @@
 
 use chorus_domain::change::Change;
 use chorus_domain::entity::{Track, User};
-use chorus_domain::id::Id;
+use chorus_domain::id::{Id, Uid};
 use chorus_domain::queue::{Queue, QueueError, QueueOp, QueueVersion};
 
 use crate::{Result, Store, StoreError, WriteTx};
@@ -19,7 +19,7 @@ pub enum QueueRefusal {
     /// The op doesn't fit the queue (unknown entry, start past the end, too long…).
     Invalid(QueueError),
     /// These track ids don't exist.
-    UnknownTracks(Vec<Id<Track>>),
+    UnknownTracks(Vec<Uid<Track>>),
 }
 
 /// The queue plus where the player was in its current entry.
@@ -118,7 +118,7 @@ impl WriteTx {
     }
 
     /// The op's track ids that name no track.
-    async fn missing_tracks(&mut self, op: &QueueOp) -> Result<Vec<Id<Track>>> {
+    async fn missing_tracks(&mut self, op: &QueueOp) -> Result<Vec<Uid<Track>>> {
         let tracks = match op {
             QueueOp::Replace { tracks, .. } | QueueOp::Append { tracks } | QueueOp::PlayNext { tracks } => tracks,
             QueueOp::Remove { .. }
@@ -135,12 +135,15 @@ impl WriteTx {
         let ids = serde_json::to_string(tracks).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
         // Unchecked query on purpose: sqlx's compile-time analysis can't describe table-valued
         // functions like `json_each` ("no such table column"). The test below covers it.
-        let missing: Vec<i64> =
-            sqlx::query_scalar("SELECT DISTINCT value FROM json_each(?) WHERE value NOT IN (SELECT id FROM track)")
-                .bind(ids)
-                .fetch_all(self.conn())
-                .await?;
-        Ok(missing.into_iter().map(Id::from_raw).collect())
+        // A merged-away track still plays (its uuid resolves through `redirect`).
+        let missing: Vec<String> = sqlx::query_scalar(
+            "SELECT DISTINCT value FROM json_each(?) WHERE value NOT IN (SELECT uuid FROM track)
+               AND value NOT IN (SELECT old_uuid FROM redirect WHERE entity = 'track')",
+        )
+        .bind(ids)
+        .fetch_all(self.conn())
+        .await?;
+        missing.into_iter().map(|u| crate::browse::uid_of("track", u)).collect()
     }
 }
 
@@ -152,18 +155,18 @@ mod tests {
     use crate::testutil::{file, store};
 
     /// Two tracks of a real album shape, returning their ids.
-    async fn two_tracks(store: &Store) -> (Id<User>, Id<Track>, Id<Track>) {
+    async fn two_tracks(store: &Store) -> (Id<User>, Uid<Track>, Uid<Track>) {
         let scan = store.begin_scan().await.unwrap();
         let mut tx = store.write().await.unwrap();
         let user = tx.create_user("owner", true).await.unwrap();
         tx.upsert_local_file(&file("Sync/YT/Burial/Untrue/01.opus", "Untitled", 1, Codec::Opus), scan).await.unwrap();
         tx.upsert_local_file(&file("Sync/YT/Burial/Untrue/02.opus", "Archangel", 2, Codec::Opus), scan).await.unwrap();
         tx.commit().await.unwrap();
-        let ids = sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM track ORDER BY id"#)
+        let ids = sqlx::query_scalar!(r#"SELECT uuid AS "uuid!: String" FROM track ORDER BY id"#)
             .fetch_all(store.reader())
             .await
             .unwrap();
-        (user, Id::from_raw(ids[0]), Id::from_raw(ids[1]))
+        (user, Uid::parse(&ids[0]).unwrap(), Uid::parse(&ids[1]).unwrap())
     }
 
     #[tokio::test]
@@ -198,9 +201,10 @@ mod tests {
     async fn unknown_tracks_and_invalid_ops_are_refused_without_writing() {
         let (store, _dir) = store().await;
         let (user, a, _) = two_tracks(&store).await;
+        let stranger = Uid::new_v7();
         let mut tx = store.write().await.unwrap();
-        let r = tx.edit_queue(user, QueueVersion(0), QueueOp::Append { tracks: vec![a, Id::from_raw(999)] }).await;
-        assert_eq!(r.unwrap(), Err(QueueRefusal::UnknownTracks(vec![Id::from_raw(999)])));
+        let r = tx.edit_queue(user, QueueVersion(0), QueueOp::Append { tracks: vec![a, stranger] }).await;
+        assert_eq!(r.unwrap(), Err(QueueRefusal::UnknownTracks(vec![stranger])));
         let r = tx.edit_queue(user, QueueVersion(0), QueueOp::Replace { tracks: vec![a], start: 3 }).await;
         assert!(matches!(r.unwrap(), Err(QueueRefusal::Invalid(_))));
         assert_eq!(tx.pending_changes(), 0);

@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT seq AS \"seq!: i64\", at, body FROM change\n               WHERE seq > ?1 AND (+user_id IS NULL OR +user_id = ?2)\n               ORDER BY seq LIMIT ?3",
+  "query": "SELECT seq AS \"seq!: i64\", at, body, uid FROM change\n               WHERE seq > ?1 AND (+user_id IS NULL OR +user_id = ?2)\n               ORDER BY seq LIMIT ?3",
   "describe": {
     "columns": [
       {
@@ -35,6 +35,17 @@
             "name": "body"
           }
         }
+      },
+      {
+        "name": "uid",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "change",
+            "name": "uid"
+          }
+        }
       }
     ],
     "parameters": {
@@ -43,8 +54,9 @@
     "nullable": [
       false,
       false,
-      false
+      false,
+      true
     ]
   },
-  "hash": "8971f38b8d7098d5fcae3b46f87b53a48fb9b7d1e98af0375927732d01a91d99"
+  "hash": "d3adae15acc59b9913b3cac33c8ed0df3cab1209a9ca6f17bce74db97787e130"
 }

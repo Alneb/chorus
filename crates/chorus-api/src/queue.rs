@@ -51,7 +51,7 @@ pub async fn get(auth: Authed<PlaylistsScope>, State(state): State<Arc<ApiState>
     Ok(Json(stored_dto(&stored)))
 }
 
-/// `POST /api/queue` with `{"expect": 3, "op": {"op": "append", "tracks": [12, 13]}}`.
+/// `POST /api/queue` with `{"expect": 3, "op": {"op": "append", "tracks": ["0190…", "0190…"]}}`.
 /// 200 + the new queue; 409 + the current queue when stale; 422 when the op doesn't fit.
 #[utoipa::path(post, path = "/api/queue", tag = "connect", request_body = Edit,
     security(("device_key" = ["playlists"]), ("session" = [])),

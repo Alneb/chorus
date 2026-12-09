@@ -6,6 +6,7 @@
 //! * [`Id<T>`]: generic over an uninhabited marker. Each kind becomes its own *named* integer
 //!   schema (`TrackId`, `ArtistId`…, from [`Entity::NAME`]), so a generated client sees distinct
 //!   types and can brand them; an anonymous `integer` everywhere would throw that away.
+//! * [`Uid<T>`]: the same for public ids, as named uuid strings (`TrackUid`…).
 //! * [`wire_enum!`](crate::wire_enum) enums: their serde impls are hand-written by the macro, so
 //!   the schema is built from the same `ALL` / `as_str` the macro generates. The macro itself
 //!   can't emit it: it is also expanded in crates without this feature.
@@ -17,7 +18,7 @@ use utoipa::openapi::{RefOr, Schema};
 use utoipa::{PartialSchema, ToSchema};
 
 use crate::entity::Entity;
-use crate::id::Id;
+use crate::id::{Id, Uid};
 
 impl<T: Entity> PartialSchema for Id<T> {
     fn schema() -> RefOr<Schema> {
@@ -32,6 +33,25 @@ impl<T: Entity> PartialSchema for Id<T> {
 impl<T: Entity> ToSchema for Id<T> {
     fn name() -> Cow<'static, str> {
         Cow::Owned(format!("{}Id", T::NAME))
+    }
+}
+
+impl<T: Entity> PartialSchema for Uid<T> {
+    fn schema() -> RefOr<Schema> {
+        ObjectBuilder::new()
+            .schema_type(SchemaType::Type(Type::String))
+            .format(Some(SchemaFormat::Custom("uuid".into())))
+            .description(Some(format!(
+                "A {}'s public id (a uuid; a merged-away one answers 308 with the survivor).",
+                T::NAME
+            )))
+            .into()
+    }
+}
+
+impl<T: Entity> ToSchema for Uid<T> {
+    fn name() -> Cow<'static, str> {
+        Cow::Owned(format!("{}Uid", T::NAME))
     }
 }
 

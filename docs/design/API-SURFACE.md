@@ -25,6 +25,47 @@ The ownership rules that hold whatever the scope:
 - **Undo follows the actor's rights:** a user may undo their own per-user changes; undoing a library event needs `curate`.
 - **The Subsonic adapter keeps its narrower set.** It never exposes curation, and hidden recordings never reach it (owner decision).
 
+## Every `chorusd` command has a route (owner, session 006)
+The owner: "you need to expose everything, the command line is just testing and one-time events." So `chorusd` keeps only first-run setup, recovery and debugging, and **every command below also has a route** that the UIs call:
+
+| `chorusd` command | Route (A6) | Scope |
+|---|---|---|
+| `scan` | `POST /api/admin/scans` (one root or all), `GET /api/admin/scans` (progress and the last report) | `curate` |
+| `stats` | `GET /api/library/stats` | `library` |
+| `user add / passwd / logout` | `POST /api/admin/users`, `PUT /api/admin/users/{id}/password`, `POST /api/admin/users/{id}/logout`; `PUT /api/me/password` and `POST /api/me/logout` for one's own | `admin` / session |
+| `device add / list / password / revoke` | `GET/POST /api/devices`, `GET /api/devices/{id}/password`, `DELETE /api/devices/{id}` (one's own); `/api/admin/devices` (everyone's) | session / `admin` |
+| `sink list / lb set / lastfm link / disable / enable / remove / retry` | `/api/sinks` (one's own accounts: list, set a token, the Last.fm web-auth start and finish, enable, disable, remove, retry) | `scrobble` |
+| `listens unlinked / suspicious / link / unlink / resolve` | `/api/listens/unlinked`, `/suspicious`, `/links/{key}`, `/resolve` (already exist) | `scrobble` |
+| `import <format> <files>` | `POST /api/imports` (multipart upload of the export files), `GET /api/imports/{id}` (progress and report) | `scrobble` |
+| `playlist import <user> <dir>` | `POST /api/playlists/imports` (a folder of the library, imported for oneself) | `playlists` |
+| `playlist deleted / restore` | `GET /api/playlists/imports/deleted`, `DELETE /api/playlists/imports/deleted/{source}` | `playlists` |
+| `playlist sync` | `POST /api/admin/playlist-files/sync` (the server also runs it every minute) | `admin` |
+
+**Stay CLI only:** `serve` (it is the server), creating the first admin when there is no user yet, and recovery commands run with the server stopped.
+
+## Coverage audit: what is built and where it is reachable (session 006, after A5)
+Every public store method was checked against the routes and the `chorusd` commands.
+
+| Built (store/services) | API | `chorusd` | Subsonic |
+|---|---|---|---|
+| Browse, search, stream, covers | yes | `stats` only | yes |
+| Likes (recordings) | yes | no | `star` on songs |
+| Album and artist stars | **no** | no | `star` |
+| Ratings | **no** | no | `setRating` |
+| Shuffle/radio exclusions | **no** | **no** | no |
+| Listens: list, delete, link fixing, resolve | yes | yes | `scrobble` |
+| Play events, queue, Connect, sync | yes | no | n/a |
+| Listen-history import | **no** | yes | no |
+| ListenBrainz/Last.fm accounts and the outbox | **no** | yes | no |
+| Users, devices, passwords, logout everywhere | login, pairing, `/api/me` only | yes | no |
+| Scans and library counts | **no** | yes | no |
+| Playlists: CRUD, folders, entries, members, imports, deleted imports, fixing unmatched entries | **no** | import/sync/deleted/restore only | **no** (`getPlaylists` etc. not yet) |
+| Review inbox (`decide_review`) | **no** | **no** | no |
+| Merges and undo (`merge`, `undo_event`), the journal | **no** | **no** | no |
+| Background jobs (MusicBrainz lookups) | **no** | no | no |
+
+Rows marked **no** in every column were built and tested but can't be used by anyone yet. A6 closes every **no** in the API column. Subsonic gets playlists too (`getPlaylists`, `getPlaylist`, `createPlaylist`, `updatePlaylist`, `deletePlaylist`), because Subsonic apps are the phone players until D1.
+
 ## What exists today (session 006)
 | Area | Routes | Scope |
 |---|---|---|
@@ -80,6 +121,32 @@ The ownership rules that hold whatever the scope:
 
 **Later phases add their own routes in the same pattern.** B: provider search, stream resolve, cache pins. D: stats. E: MusicBrainz match proposals and tag-write approvals, as new review kinds (`match_mb`, `tag_write` are already in the schema).
 
+## Playlist routes (A6 step 2, session 007)
+Scope `playlists`. Ids in paths and bodies are uuids: playlists, folders and entries have their own and are never merged; recordings follow merges silently in bodies. Users are named by their `name`, as `/api/me` does. Access is checked in the store (`Access`). A playlist the caller can't see is a 404, the same as one that doesn't exist, so a probe can't tell them apart. An editor who tries an owner-only change gets a 403.
+
+| Route | Who | Store |
+|---|---|---|
+| `GET /api/playlists` | anyone, sees their own and shared ones | `playlists`, `playlist_folders` |
+| `POST /api/playlists` `{name, folder?}` | anyone | `create_playlist` |
+| `GET /api/playlists/{id}` | viewer+ | `playlist_entries` (+ the row, members) |
+| `PATCH /api/playlists/{id}` `{name?, folder?}` | owner | `rename_playlist`, `move_playlist` (new) |
+| `DELETE /api/playlists/{id}` | owner | `delete_playlist` (an import leaves a tombstone) |
+| `POST /api/playlists/{id}/entries` `{recordings: [uuid], before?: entry}` | editor+ | `add_playlist_entries`, hints filled from the recording |
+| `POST /api/playlists/{id}/entries/move` `{entry, before?}` | editor+ | `move_playlist_entry` |
+| `POST /api/playlists/{id}/entries/remove` `{entries: [uuid]}` | editor+ | `remove_playlist_entries` |
+| `POST /api/playlists/{id}/entries/match` `{entry, recording}` | editor+ | `set_entry_match` (the "fix an unmatched entry" action; the access check is the route's) |
+| `PUT /api/playlists/{id}/members` `{user, role: editor\|viewer\|null}` | owner | `set_playlist_member` |
+| `GET /api/playlist-folders`, `POST`, `PATCH /{id}` `{name?, parent?}`, `DELETE /{id}` | the folder's owner | `create_playlist_folder`, `rename_playlist_folder`/`move_playlist_folder`/`delete_playlist_folder` (new) |
+| `GET /api/playlists/deleted-imports`, `POST /api/playlists/deleted-imports/restore` `{source}` | the owner | `deleted_imports`, `restore_deleted_import` |
+
+**Why moves and removes are `POST …/move` and `…/remove`:** an entry uuid in the path would need a second path parameter that `Found<T>` doesn't take, and a `DELETE` with a body is dropped by some proxies. Batch removal is what UIs do (select, delete).
+
+**Mirror files:** the routes only write to the store. The mirror (`Mirroring`, every `playlist_sync_secs`) compares revisions and rewrites files on its own schedule.
+
+**Not routes:** importing a directory of files (`chorusd playlist import`) reads the server's disk. It becomes an admin route with the scan routes (a root plus a relative directory), not here.
+
+**Subsonic:** `getPlaylists`, `getPlaylist`, `createPlaylist` (also replaces entries when given `playlistId`), `updatePlaylist` (name, `songIdToAdd`, `songIndexToRemove`), `deletePlaylist`. Entries that aren't matched are left out of Subsonic answers, since Subsonic songs need a file.
+
 ## How A6 checks the rule
 - **Scope test:** a table-driven test calls every route with a device that lacks the route's scope (→ 403) and with none (→ 401). The table is built from the router, so a new route can't skip it.
 - **Ownership test:** user B never sees or changes user A's per-user rows, and every per-user route is checked with two users.
@@ -92,3 +159,6 @@ The ownership rules that hold whatever the scope:
 
 _Written in [session-006](../memory/sessions/session-006-2026-12-09.md) — 2026-12-09._
 _Updated in [session-006](../memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (shared playlists answered)._
+_Updated in [session-006](../memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (every `chorusd` command gets a route)._
+_Updated in [session-006](../memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (coverage audit)._
+_Updated in [session-007](../memory/sessions/session-007-2026-12-09.md) — 2026-12-09 (playlist routes)._

@@ -1,6 +1,6 @@
 //! The shared play queue (`/api/queue`, CONNECT.md).
 
-use chorus_domain::id::TrackId;
+use chorus_domain::id::TrackUid;
 use chorus_domain::queue::{Entry, EntryId, QueueOp, QueueVersion, Repeat};
 use serde::{Deserialize, Serialize};
 
@@ -38,5 +38,5 @@ pub struct QueueConflict {
 pub struct QueueRejected {
     pub error: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub tracks: Vec<TrackId>,
+    pub tracks: Vec<TrackUid>,
 }

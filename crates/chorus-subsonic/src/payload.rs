@@ -46,7 +46,7 @@ fn starred(at: Option<&UnixMs>) -> Option<String> {
 
 fn artist(a: &ArtistRow, st: &Personal) -> ArtistId3 {
     ArtistId3 {
-        id: ids::artist(a.id),
+        id: ids::artist(a.uid),
         name: a.name.clone(),
         album_count: a.album_count,
         starred: starred(st.artists.get(&a.id)),
@@ -125,11 +125,11 @@ pub struct AlbumId3 {
 
 fn album(a: &AlbumRow, st: &Personal) -> AlbumId3 {
     AlbumId3 {
-        id: ids::album(a.id),
+        id: ids::album(a.uid),
         name: a.name.clone(),
         artist: a.artist.clone(),
-        artist_id: a.artist_id.map(ids::artist),
-        cover_art: ids::album(a.id),
+        artist_id: a.artist_uid.map(ids::artist),
+        cover_art: ids::album(a.uid),
         song_count: a.song_count,
         duration: a.duration_ms / 1000,
         created: iso8601(a.created_ms),
@@ -221,8 +221,8 @@ pub fn child(t: &TrackRow, st: &Personal) -> Child {
     let suffix =
         std::path::Path::new(&t.path).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     Child {
-        id: ids::track(t.id),
-        parent: ids::album(t.album_id),
+        id: ids::track(t.uid),
+        parent: ids::album(t.album_uid),
         is_dir: false,
         title: t.title.clone(),
         album: t.album.clone(),
@@ -230,15 +230,15 @@ pub fn child(t: &TrackRow, st: &Personal) -> Child {
         track: t.number,
         disc_number: t.disc,
         year: t.year,
-        cover_art: ids::album(t.album_id),
+        cover_art: ids::album(t.album_uid),
         size: t.size,
         content_type: content_type(t.codec),
         suffix,
         duration: t.duration_ms.map(|d| d / 1000),
         bit_rate: t.bitrate_kbps,
         path: t.path.clone(),
-        album_id: ids::album(t.album_id),
-        artist_id: t.artist_id.map(ids::artist),
+        album_id: ids::album(t.album_uid),
+        artist_id: t.artist_uid.map(ids::artist),
         kind: "music",
         media_type: "song",
         is_video: false,
@@ -298,7 +298,7 @@ mod tests {
 
     #[test]
     fn artists_are_indexed_by_letter_ignoring_articles() {
-        let row = |id, name: &str| ArtistRow { id: Id::from_raw(id), name: name.into(), album_count: 1 };
+        let row = |id, name: &str| ArtistRow { id: Id::from_raw(id), uid: chorus_domain::id::Uid::new_v7(), name: name.into(), album_count: 1 };
         let idx = artist_index(
             &[row(1, "The Beatles"), row(2, "Burial"), row(3, "!!!"), row(4, "Ágnes")],
             &Personal::default(),

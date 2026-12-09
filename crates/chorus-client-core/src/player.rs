@@ -22,7 +22,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
-use chorus_domain::id::TrackId;
+use chorus_domain::id::TrackUid;
 use chorus_domain::listen::{EndReason, EventSeq, PlayEventKind, PlayId};
 use chorus_domain::queue::{EntryId, Queue, QueueError, QueueOp, QueueVersion, Repeat};
 use chorus_domain::time::{Position, UnixMs};
@@ -51,7 +51,7 @@ pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 /// Turns a track into something the backend can play (an offline file, else a signed URL).
 pub trait TrackSource: Send + Sync + Debug {
-    fn source(&self, track: TrackId) -> BoxFuture<'static, Result<Source, String>>;
+    fn source(&self, track: TrackUid) -> BoxFuture<'static, Result<Source, String>>;
 }
 
 /// Where play events go (the outbox; a list in tests).
@@ -90,7 +90,7 @@ impl ServerSource {
 }
 
 impl TrackSource for ServerSource {
-    fn source(&self, track: TrackId) -> BoxFuture<'static, Result<Source, String>> {
+    fn source(&self, track: TrackUid) -> BoxFuture<'static, Result<Source, String>> {
         let api = self.api.clone();
         Box::pin(async move {
             let t = api.track(track).await.map_err(|e| e.to_string())?;
@@ -270,7 +270,7 @@ struct Play {
 struct Current {
     load: LoadId,
     entry: EntryId,
-    track: TrackId,
+    track: TrackUid,
     /// The backend has it (playing or paused).
     loaded: bool,
     /// Start (or continue) playing once loaded.
@@ -292,7 +292,7 @@ enum QueueMsg {
 struct Preload {
     load: LoadId,
     entry: EntryId,
-    track: TrackId,
+    track: TrackUid,
     handed: bool,
 }
 
@@ -397,7 +397,7 @@ impl Actor {
         LoadId(self.next_load)
     }
 
-    fn track_of(&self, entry: EntryId) -> Option<TrackId> {
+    fn track_of(&self, entry: EntryId) -> Option<TrackUid> {
         self.queue.entries().iter().find(|e| e.id == entry).map(|e| e.track)
     }
 
@@ -651,7 +651,7 @@ impl Actor {
     }
 
     /// Resolve a track off the actor's loop; the answer comes back as a message.
-    fn resolve(&self, load: LoadId, track: TrackId) {
+    fn resolve(&self, load: LoadId, track: TrackUid) {
         let fut = self.source.source(track);
         let tx = self.resolved_tx.clone();
         tokio::spawn(async move {

@@ -1,6 +1,6 @@
 //! How listen texts link to library recordings (`/api/listens/links/*`).
 
-use chorus_domain::id::RecordingId;
+use chorus_domain::id::RecordingUid;
 use chorus_domain::link::LinkMethod;
 use chorus_domain::matching::Quality;
 use chorus_domain::time::UnixMs;
@@ -58,7 +58,7 @@ pub struct SuspectDto {
     pub key: String,
     pub text: TextDto,
     pub listens: u64,
-    pub recording: RecordingId,
+    pub recording: RecordingUid,
     /// The recording's credit and first title, as the library has them.
     pub recording_artist: String,
     pub recording_title: String,
@@ -75,7 +75,7 @@ pub struct SuspectDto {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct LinkIn {
-    pub recording: RecordingId,
+    pub recording: RecordingUid,
 }
 
 /// What a link or unlink changed.
@@ -84,8 +84,8 @@ pub struct LinkIn {
 pub struct LinkOut {
     pub key: String,
     /// The recording now (`null`: unlinked).
-    pub recording: Option<RecordingId>,
-    pub before: Option<RecordingId>,
+    pub recording: Option<RecordingUid>,
+    pub before: Option<RecordingUid>,
     /// Listens with the key (each synced as changed).
     pub listens: u64,
     /// Likes that moved with the key.

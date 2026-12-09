@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::{Query, State};
-use chorus_domain::id::{DeviceId, TrackId};
+use chorus_domain::id::{DeviceId, TrackUid};
 use chorus_domain::listen::{EventSeq, PlayEvent, PlayId, check_listen_time};
 use chorus_domain::scope::ScrobbleScope;
 use chorus_domain::time::UnixMs;
@@ -26,6 +26,7 @@ use serde::Deserialize;
 use tracing::warn;
 use utoipa::IntoParams;
 
+use crate::found::{resolve, uid_map};
 use crate::{ApiError, ApiState, Authed, ErrorBody, Principal};
 
 /// Most events one request may carry.
@@ -63,7 +64,7 @@ pub async fn post_events(
     }
     // Group by play; a play names one track.
     let now = chorus_services::scrobble::now();
-    let mut plays: BTreeMap<PlayId, (TrackId, Vec<PlayEvent>)> = BTreeMap::new();
+    let mut plays: BTreeMap<PlayId, (TrackUid, Vec<PlayEvent>)> = BTreeMap::new();
     for e in body.events {
         let play = PlayId::parse(&e.play)
             .ok_or_else(|| ApiError::Invalid(format!("`{}` is not a play id (a UUID)", e.play)))?;
@@ -77,7 +78,11 @@ pub async fn post_events(
         entry.1.push(PlayEvent { device, play, seq: EventSeq(e.seq), at: e.at, kind: e.event });
     }
     let mut out = Vec::with_capacity(plays.len());
-    for (play, (track, events)) in plays {
+    for (play, (uid, events)) in plays {
+        // A track merged since the client queued it counts for the survivor.
+        let Some(track) = resolve(&state, uid).await?.id() else {
+            return Err(ApiError::Invalid(format!("track {uid} is not in the library")));
+        };
         let r = match state.scrobbles.play_events(user, device, play, track, &events).await {
             Ok(r) => r,
             Err(ScrobbleError::UnknownTrack(t)) => {
@@ -121,6 +126,8 @@ pub async fn listens(
         warn!(error = %e, "reading listens failed");
         ApiError::Internal
     })?;
+    let recordings: Vec<_> = rows.iter().filter_map(|l| l.recording).collect();
+    let uids = uid_map(&state, &recordings).await?;
     Ok(Json(
         rows.into_iter()
             .map(|l| ListenDto {
@@ -130,7 +137,7 @@ pub async fn listens(
                 title: l.text.title().to_owned(),
                 release: l.text.release().map(str::to_owned),
                 origin: l.origin.kind(),
-                recording: l.recording,
+                recording: l.recording.and_then(|r| uids.get(&r).copied()),
                 key: l.key.as_str().to_owned(),
             })
             .collect(),

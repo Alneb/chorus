@@ -1,6 +1,6 @@
 //! Likes (`/api/likes`) and deleting listens.
 
-use chorus_domain::id::{ListenId, RecordingId};
+use chorus_domain::id::{ListenId, RecordingUid};
 use chorus_domain::like::Feeling;
 use chorus_domain::outbox::Sink;
 use chorus_domain::time::UnixMs;
@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 pub struct LikeDto {
     pub feeling: Feeling,
     /// The library recording, when chorus has the track.
-    pub recording: Option<RecordingId>,
+    pub recording: Option<RecordingUid>,
     /// What the like was made with (always there unless it came as a bare MBID).
     pub artist: Option<String>,
     pub title: Option<String>,
@@ -31,7 +31,7 @@ pub struct LikeIn {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct LikeOut {
-    pub recording: RecordingId,
+    pub recording: RecordingUid,
     pub before: Option<Feeling>,
     /// The feeling now (`null`: none).
     pub feeling: Option<Feeling>,
