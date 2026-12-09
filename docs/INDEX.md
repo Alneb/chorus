@@ -20,6 +20,8 @@
 - [design/PERF.md](design/PERF.md) — the perf harness (`crates/chorus-perf`, `scripts/perf.sh`): synthetic 100k library, budgets vs the real binary, measurements and diagnoses over time
 - [design/SINKS-IMPORTS.md](design/SINKS-IMPORTS.md) — outgoing scrobble sinks (ListenBrainz, Last.fm: batching, signatures, rate limits, error classes) and the streaming history importers (ListenBrainz, Last.fm, Maloja, Spotify) in `chorus-providers`; prior art, failure modes, open questions
 - [design/SEARCH.md](design/SEARCH.md) — search: the in-memory index (`chorus-search`), the ranking criteria and model, freshness; why not FTS5
+- [design/CLIENT-CORE.md](design/CLIENT-CORE.md) — client-core (M3): modules, the hand-written API client and its error admission table, the SQLite mirror, the sync engine (exhaustive change planner, one transaction per page), the player actor (single owner of queue and playback; play-event rules; LoadIds), the AudioBackend trait and the cpal design, the play-event outbox, offline and Connect designs, open questions
+- [design/TUI.md](design/TUI.md) — the chorus TUI (M3): screens, tuna's keys as defaults, one action table for keymap/help/palette, the event loop, open questions
 - [CREDITS.md](CREDITS.md) — code copied with notices, planned sources by milestone, specs reimplemented
 - [HISTORY.md](HISTORY.md) — generated from the git log by `scripts/update-history.sh`
 
@@ -41,6 +43,7 @@
 - [research/04-scrobble-projects-alistral-maloja-listendeck-koito.md](research/04-scrobble-projects-alistral-maloja-listendeck-koito.md) — the four projects the owner pointed at
 - [research/06-design.md](research/06-design.md) — Material 3 Expressive, Apple HIG/Music, Plexamp/Symfonium/Spotify lessons, artwork colour + contrast, Wrapped, terminal players
 - [research/05-oidc-authelia-gate.md](research/05-oidc-authelia-gate.md) — Authelia OIDC, native clients behind a gate, signed stream URLs
+- [research/07-m3-clients.md](research/07-m3-clients.md) — M3 prior art (2026-12-09): tuna's UX and lessons, the owner's other projects, terminal clients (termusic, ncspot, rmpc, spotify-player, jellyfin-tui…), queue/offline models, audio crates (symphonia has no Opus; libopus adapter, cpal, rtrb, rubato, souvlaki), ratatui ecosystem, generated vs hand-written API client
 
 ## Memory and sessions
 - [memory/MEMORY.md](memory/MEMORY.md) — memory index: quick facts, the owner's decisions
@@ -67,3 +70,4 @@ _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (SCROBBLES.md: sink accounts)._
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (SCROBBLES.md: likes and deletes)._
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (SCROBBLES.md: matching and link management)._
+_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (M3 design docs)._

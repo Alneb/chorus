@@ -1,0 +1,192 @@
+# client-core: everything a chorus client does that is not drawing screens
+
+_M3, session 004 (night of 2026-12-09). Crate: `crates/chorus-client-core`. Plan: PLAN §4, ADR 0007. Prior art: [research/07](../research/07-m3-clients.md). The TUI on top of it: [TUI.md](TUI.md)._
+
+## Why it exists, and the one rule
+Every chorus client (TUI, Tauri desktop, Android through UniFFI) is **screens on top of client-core**. The rule that shapes it all is the fix for tuna's "odd playback": **the player actor is the only owner of queue and playback state.** UIs send commands and render snapshots; the audio backend plays "this track now, that one next" and never holds a playlist (research/07 §1, lesson 1).
+
+## Modules and dependencies
+
+| Module | Does | Status |
+|---|---|---|
+| `login`, `credentials` | device pairing, the IdP device flow, keys on disk (AUTH.md) | built (M1) |
+| `api` | the HTTP client: typed calls over chorus-domain types, error classes | **built (M3)** |
+| `mirror` | the local SQLite database: library mirror, likes, queue, sync cursor, play-event outbox | **built (M3)** |
+| `sync` | the `/api/sync` cursor engine that keeps the mirror current | **built (M3)** |
+| `player` | the player actor: commands in, snapshots out; queue + transport; emits play events | **built (M3, skeleton)** |
+| `audio` | `AudioBackend` trait, `FakeBackend` (tests), the cpal backend (feature `cpal`) | trait + fake **built**; cpal see §AudioBackend |
+| `outbox` | durable play events, flushed to `POST /api/plays` | **built (M3)** |
+| `connect` | Chorus Connect on `/api/events` (announce, report, obey, transfer) | designed (§Connect) |
+| `offline` | pins + smart cache within a byte budget | designed (§Offline) |
+
+**Dependencies:** chorus-domain (types and rules, no IO), reqwest (rustls), sqlx (SQLite, the same version and C library as the server: two different SQLite bindings in one workspace collide on `links = "sqlite3"`), tokio, uuid (v4 play ids). The audio stack (symphonia, cpal, rtrb, rubato) sits behind the **`cpal` feature** so the Android build (ExoPlayer renders) never compiles it. client-core never depends on server crates; tests do (dev-dependencies) to run a real chorusd in process.
+
+## API client (`api`)
+
+**Decision: hand-written, thin, typed; not generated.** Why (research/07 §7):
+- progenitor, the maintained Rust generator, reads OpenAPI 3.0 only; ours is 3.1;
+- most wire vocabulary is already shared Rust: `Change`, `QueueOp`, `Entry`, `QueueVersion`, `Repeat`, `PlayEventKind`, `EndReason`, `Feeling`, `Codec` and every id alias come from chorus-domain and are `Deserialize`;
+- the few response shapes (`SyncPage`, `AlbumDto`, `TrackDto`, `QueueDto`, `PlayEventsOut`…) are small structs in `api::wire`, and **drift is caught by tests that run the real router in process** (`tests/` of this crate). A field the server renames breaks a test, not a user.
+- Open question 1: move the server's DTOs into a shared `chorus-wire` crate (both sides then use one definition).
+
+**Errors are classified once, exhaustively** (`api::Failure` → `Admission`), the shape ferrowarden's outbox uses (research/07 §2):
+
+| Failure | Admission | Why |
+|---|---|---|
+| connect, DNS, TLS, timeout | `Retry` | the request never arrived |
+| 5xx, 408, 429 | `Retry` | the server couldn't judge it |
+| **401** | `HoldForCredentials` | a revoked or missing key says nothing about the data; keep it, ask for a login |
+| 403 | `HoldForCredentials` | a key without the scope; a new login with the right scopes fixes it |
+| 400, 404, 409, 422, other 4xx | `Refused` | sending the same bytes again will fail again |
+| a 2xx body we can't decode | `Retry` | only safe because every write we retry is idempotent (play events are keyed by `(play, seq)`; sync is read-only); a persistent decode failure shows up as a stuck outbox, never as lost data |
+
+## The mirror (`mirror`)
+
+One SQLite file per server and user, at `<data dir>/chorus/<server-slug>/<user>/mirror.db` (Linux: `~/.local/share/chorus/…`). WAL, `STRICT` tables, migrations embedded with `sqlx::migrate!` (`crates/chorus-client-core/migrations/`). Queries are runtime-checked (`sqlx::query`), not `query!`: the offline `.sqlx/` data is built from the *server's* schema (ADR 0008), and the mirror is a different database. Every query is exercised by a test.
+
+| Table | Holds | Fed by |
+|---|---|---|
+| `sync_state` (one row) | server URL, user, `cursor`, `snapshot_done` | the sync engine |
+| `artist` | id, name, album count | artist list + artist pages |
+| `album` | id, name, credit, artist id, year, track count, duration | album list + album pages |
+| `track` | id, album, **recording**, title, credit, disc, number, year, duration, codec, bitrate | album pages |
+| `liked` | recording → `love`/`hate` | `GET /api/likes` |
+| `queue` (one row) | the server's queue document (version, entries, current, repeat, position) | `GET /api/queue` |
+| `play_outbox` | unsent play events, keyed `(play, seq)` | the player |
+| `play_outbox_refused` | events the server refused, with the reason (never silently dropped) | the outbox |
+
+**Never stored:** signed stream and cover URLs. They expire after 6 h (API.md) and name a device generation; the player asks for a fresh one when it needs to play (`GET /api/library/tracks/{id}`).
+
+**The server change this needed (made in M3):** `TrackDto` gained `recording` (its `RecordingId`). Likes and `Recording`/`Assets` changes name recordings; without it a client can't tell which tracks a change touches or which track a heart belongs to. Additive; OpenAPI snapshot and TS client regenerated.
+
+## The sync engine (`sync`)
+
+Implements SYNC.md's client side. One pass:
+1. **First run** (no cursor): read `latest` (`/api/sync?since=<latest-probe>`), **snapshot**, then continue from that `latest`. Changes made during the snapshot are replayed after it; upserts are idempotent (SYNC.md §"A brand-new client").
+2. **Pull** `GET /api/sync?since=<cursor>&limit=500`.
+3. **Plan** the page: map every change to an action through one **exhaustive `match` on `Change`** (a new variant is a compile error here, which is the point of `Change`):
+
+   | Change | Action |
+   |---|---|
+   | `Artist{upsert}` | refetch the artist (`/api/library/artists/{id}`) |
+   | `Artist{delete}`, `Release{delete}` | delete the row (a release's tracks go with it) |
+   | `Release{upsert}` | refetch the album page (album + tracks; the track list is replaced) |
+   | `Recording{upsert\|delete}`, `Assets` | refetch every mirrored album holding that recording |
+   | `Like` | refetch the likes list (one request whatever the number of changes) |
+   | `Queue` | refetch the queue (the player is told; §Player) |
+   | `Device`, `Listen`, `Playlist`, `AlbumStar`, `ArtistStar`, `Request` | not mirrored in M3: skipped, the cursor still advances (named in the match so each is a decision, not an accident) |
+
+   Actions are de-duplicated per page (a scan's 500 `Assets` changes on one album make one request).
+4. **Fetch** the planned objects (at most 8 requests in flight). A 404 on a refetch means "gone since": it becomes a delete.
+5. **Apply** every write **and the new cursor in one SQLite transaction**. A crash anywhere before the commit leaves the old cursor, so the pass repeats; nothing is half-applied.
+6. `more: true` → go to 2 at once. `reset: true` → record the returned cursor, snapshot, continue.
+
+**The snapshot** walks `/api/library/artists` and `/api/library/albums?order=name` (500 per page) and then each album page, 8 at a time. On the real library that is 2 + 2 + 825 requests (~2–3 ms each server-side). Known gap: offset paging can skip a row if the server deletes one mid-snapshot, and nothing would ever re-send it. A keyset-paged bulk route (`GET /api/library/tracks?after=<id>`) fixes both cost and gap; it's the next server step (§Next).
+
+**The server fix this needed (made in M3):** a track added to, or removed from, a release that already existed recorded no change naming that release (`Assets`/`Recording` only). A client showing the album never learned of its new track. The store now records `Release{upsert}` when a track row is created in, or pruned from, a surviving release (test in `chorus-store`).
+
+**Wake-ups:** a pass runs at start, after a `changed` push on `/api/events` (with §Connect), on a 5-minute timer as a fallback, and on demand. Failures follow the admission table: `Retry` backs off (1 s doubling to 5 min), `HoldForCredentials` stops and tells the UI.
+
+## The player actor (`player`)
+
+A tokio task owning, and alone owning:
+- the queue: a `chorus_domain::queue::Queue`, so every edit goes through the same `apply` and the same invariants as on the server (unique, never-reused entry ids; `current` always valid; ≤ 10,000 entries; version +1 per edit);
+- the transport: `Idle | Loading | Playing | Paused | Stopped`, position, volume;
+- the current play: its `PlayId`, next `seq`, track.
+
+**Commands in** (`PlayerHandle`, an mpsc sender): `Edit(QueueOp)` (replace/append/play-next/remove/move/jump/clear/repeat), `Play`, `Pause`, `Toggle`, `Next`, `Previous`, `Seek(Position)`, `SetVolume(Volume)`, `Stop`, `Shutdown`.
+**Snapshots out** (`watch::Receiver<Snapshot>`): `{queue: Arc<Queue>, transport, position, position_at, volume, error}`. The queue is behind an `Arc`, so a 10,000-entry queue costs nothing to republish; the UI extrapolates the position from `position_at` while playing, and the actor republishes once a second to correct drift. A slow UI only ever sees the newest snapshot (`watch` coalesces).
+
+**Rules:**
+- `Previous` restarts the current track if more than 3 s were played, else jumps to the previous entry (the convention of Spotify, ncspot and tuna's `N`).
+- End of queue: repeat `all` wraps, `one` replays the entry, `off` → `Stopped` on the last entry (where radio will continue, E4).
+- Every backend instruction carries a **`LoadId`**; backend events carry it back, and events for anything but the current or preloaded load are ignored. That is what makes "the user pressed next while the old track's end-of-stream event was in flight" a non-event (the class of race tuna fought by following mpv's `playlist_pos`).
+- **Gapless:** when a track starts, the actor resolves the next entry and calls `preload`; the backend reports `Advanced{load}` when it crossed into it without a gap.
+- **Resolving a track** to something playable (`TrackSource`: an offline file, else a fresh signed URL) is async and never blocks the command loop: it runs in a task and comes back as an internal message with its `LoadId`.
+
+**Play events** (PLAN §2), generated by the actor, which is the only place that knows both the transport and the queue:
+
+| What happened | Events |
+|---|---|
+| a track starts playing | new `PlayId` (UUID v4), seq 0 `started{at: start position}` |
+| pause / resume | `paused{at}` / `resumed{at}` |
+| seek | `seeked{from, to}` |
+| the backend finished it (or advanced gaplessly) | `ended{at, completed}`; the next track gets a new play |
+| next, jump, previous, replace while playing | `ended{at, skipped}` |
+| stop, clear, the device handing off, quitting | `ended{at, stopped}` |
+| the backend failed | `ended{at, error}` (never counted against the track as a skip) |
+
+`at` (wall time) comes from a per-play clock: the system time at `started`, plus a **monotonic** elapsed time for the play's later events. A wall-clock jump mid-play (NTP, a phone changing time zone) therefore can't make the server see time running backwards or a 3-hour pause; the server caps heard time by wall time + 2 s (SCROBBLES.md), and a monotonic clock is what keeps honest clients inside that cap.
+
+**Server queue sync (designed; built next):** online, an edit is applied locally (instant UI) and sent as `{expect: version, op}`; the server's answer replaces the local queue, so its entry ids win. On 409 the actor re-applies its *intent* on top of the returned queue: track-list ops always re-apply; ops naming entries re-apply if those entries still exist, else are dropped with a notice. Offline edits are kept as a list of intents and replayed the same way on reconnect (open question 4). Position goes to the server through Connect `state` reports, never as a queue edit.
+
+## AudioBackend
+
+```rust
+pub trait AudioBackend: Send {
+    fn load(&mut self, load: LoadId, source: Source, start: Position, play: bool);
+    fn preload(&mut self, load: LoadId, source: Source);  // gapless: decode ahead
+    fn play(&mut self);
+    fn pause(&mut self);
+    fn seek(&mut self, to: Position);
+    fn stop(&mut self);
+    fn set_volume(&mut self, volume: Volume);
+    fn position(&self) -> Position;                      // of the current load
+}
+// and an mpsc of BackendEvent::{Started{load}, Advanced{load}, Ended{load}, Failed{load, error}}
+```
+Non-blocking by contract: real work happens on the backend's own threads. `Source = Url(String) | File(PathBuf)`.
+
+**`FakeBackend`** (always compiled; tests and `--audio none`): positions advance with tokio's clock, so tests pause and advance time deterministically; a `FakeControl` handle lets a test end a track, fail it, or check what was loaded.
+
+**The cpal backend** (feature `cpal`; PLAN §4, research/07 §5):
+- **decode thread:** symphonia (FLAC, MP3, Vorbis, WAV, ALAC, AAC) plus `symphonia-adapter-libopus` for **Opus** (symphonia has no Opus decoder, and the owner's `Sync/` tree is Opus); `enable_gapless` trims encoder delay and padding; samples converted to f32, resampled with rubato when the file rate differs from the device's, multiplied by the volume and ReplayGain factor;
+- **rtrb** SPSC ring buffer (~0.5 s) between the decode thread and the device callback: no locks, no allocation in the callback;
+- **cpal** callback pulls frames; the frame counter it advances is the clock: position = frames played since the load's first frame. When the decode thread moves to the preloaded track it writes a boundary marker (frame index + `LoadId`); the callback crossing it emits `Advanced`;
+- **seek** flushes the ring (a generation counter the callback checks) and asks the decoder to seek;
+- **outputs:** `Device`, `Wav(path)` (real-time render to a file, for checking without speakers) and `Silent` (no device: silence, not an error), as in the owner's poke-audio;
+- **HTTP sources** are read through a small blocking reader with a read-ahead buffer (reqwest blocking off the async runtime), with Range requests for seeking (the server supports Range on files, API.md).
+- **ReplayGain:** a gain the player applies; the value comes from the server with the track (R128 tags for Opus, ReplayGain tags otherwise). Computing loudness (ebur128) is a server scan job, not a client one.
+
+## The play-event outbox (`outbox`)
+
+- `push` writes the event to `play_outbox` (SQLite) **before** anything else happens with it: a crash, a dead network or a week offline loses nothing (tuna's fire-and-forget lost them).
+- A flusher sends the oldest events in batches of ≤ 500 (server limit 10,000 per request, 1,000 per play) and deletes them only after a 200. Resending is harmless: the server keys events by `(play, seq)`.
+- On `Refused` (400/409…), one bad event must not block the rest forever: the flusher retries the batch **one play at a time**, and only the plays the server still refuses move to `play_outbox_refused` with the server's message (kept for inspection; a future "problems" screen shows them).
+- On `Retry` it backs off (1 s doubling to 5 min) and is woken early by a new event or by the network coming back; on `HoldForCredentials` it stops and reports "log in again".
+- Needs a device key with `scrobble` (every `chorus_app` key has it).
+
+## Offline manager (designed, not built in M3)
+- **Pins** (album, playlist, liked) download the original file, or a transcode per network profile (`wifi: original`, `metered: opus 96`), into `<data dir>/chorus/<server>/files/` — never anywhere else (tuna's "never move files" rule extends to "never write outside our cache").
+- **Smart cache:** recently played and the next N queued tracks, within a byte budget, evicted least-recently-played; pins never evicted.
+- A bounded worker pool (tuna's yt-dlp lesson), resumable with Range requests, checked by size (and a hash once the server exposes one).
+- `TrackSource` prefers a local file, so offline playback needs no change in the player.
+
+## Connect client (designed; uses CONNECT.md as is)
+- One WebSocket to `/api/events` per running client: `announce{name, can_play}`; while active, `state{playing, position_ms, entry}` on every transport change and every 10 s; obey `command`s (play/pause/seek/next/previous/volume) by feeding them to the player as ordinary commands; on `stop` → `Stop` (events: `ended{stopped}`), on `start{position_ms, play}` → load the queue's current entry at that position.
+- The socket also carries `changed` pushes, which wake the sync engine.
+- Reconnect with backoff; on reconnect, `hello` → pull.
+
+## Threads and runtimes
+- client-core is async (tokio). The TUI runs one multi-thread runtime; the actor, sync and outbox are tasks. Android (UniFFI) gets a runtime owned by client-core and a blocking facade.
+- The audio callback thread belongs to cpal; the decode thread is a plain `std::thread`. Neither touches tokio or SQLite.
+
+## Tests
+- **Against a real chorusd in process** (`tests/support`): the real `chorus_api::router` over a real store on a loopback port, a real user and device key. Sync (snapshot, incremental, deletes, reset), the outbox (a play posted, judged and counted as a listen; offline then flushed; a refused play set aside) and the player emitting events through the outbox to the server.
+- **Unit:** the exhaustive change planner, the admission table, the player's rules with `FakeBackend` and a paused clock, mirror round trips.
+- No audio device is needed anywhere in the gate.
+
+## Open questions for the owner
+1. **Shared wire types.** Move the API DTOs from chorus-api into a `chorus-wire` crate used by the server and client-core (recommended: one definition, no drift; a mechanical refactor that keeps `openapi.json` byte-identical), or keep the client's own structs checked by tests (today).
+2. **Opus decoding.** (a) libopus through `symphonia-adapter-libopus` with libopus **built from source** (`bundled`, needs cmake + a C compiler at build time; recommended: the reference decoder, no system package); (b) the system libopus (`dnf install opus-devel`); (c) a pure-Rust decoder (ropus/Rusopus: young, ~10★ each, no C at all). The trait makes it swappable later.
+3. **Mirror scope.** Full library on the TUI and desktop (recommended: offline browsing; ~2–3 MB for the real library), and pins-only on the phone?
+4. **Offline queue edits.** Replay my intents on top of the server's queue when I come back (recommended), or "the server wins" (Spotify-like, simpler, loses offline edits)?
+5. **Which device plays after a restart?** When the TUI starts and nothing plays anywhere, should it load the queue paused at the saved position (recommended), or do nothing until asked?
+
+## Next
+1. The server queue sync in the actor (online edits, 409 rebase) + the Connect client.
+2. A keyset-paged `GET /api/library/tracks?after=` for snapshots.
+3. The cpal backend (feature `cpal`) once open question 2 is answered; until then `FakeBackend`/`Silent`.
+4. The offline manager.
+
+_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (M3 design)._

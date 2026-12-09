@@ -1,0 +1,114 @@
+# Research 07: prior art for M3 (client-core and the chorus TUI)
+
+_Session 004 (night of 2026-12-09), at the start of M3, following the owner's standing rule: know what exists before building._
+_Facts were checked on 2026-12-09 against crates.io (`/api/v1/crates/<name>`), the GitHub API (licence, stars, last push) and each project's README. Star counts are rounded and dated. Licences are the SPDX id GitHub or crates.io reports._
+
+**Licence rule (decisions_owner.md):** chorus is AGPL-3.0-or-later, so MIT, BSD, ISC, Zlib, Apache-2.0, MPL-2.0, LGPL, GPL-2.0-or-later, GPL-3 and AGPL-3 code can be reused with credit. GPL-2.0-only, CDDL, EPL-1.0, SSPL, non-commercial and proprietary code is **inspiration only**: we study the design and behaviour and never copy or translate the code. Nothing below is incompatible except where marked.
+
+## 1. tuna (the owner's TUI, which M3 retires)
+
+`~/Projects/apps/tuna`, ~9.4k lines (5.5k in `main.rs`), ratatui 0.29 + mpv over JSON IPC + souvlaki + rustfft + lofty + ureq + tiny_http. Read: source and `docs/memory/*.md` only. Its config file (live ListenBrainz/Last.fm credentials) was **not** opened.
+
+**What the owner likes, and we keep (UX):**
+| Feature | tuna | chorus TUI |
+|---|---|---|
+| Numbered views | `1` Track (now playing) · `2` Queue · `3` Library · `4` Playlists · `5` Explorer; `Tab`/`BackTab` cycle; `Esc` goes home | same numbers and home key; Explorer becomes "Discover" (M8) |
+| Library tree | artist → album → track, `J`/`K` jump artist, albums newest first | same, fed from the local mirror |
+| Search | `/` live filter of the library, grouped into a tree | `/` uses the server's ranked search (SEARCH.md), with a mirror fallback offline |
+| Play semantics | `Enter` plays; on a collapsed album/artist `Enter` expands, `Enter` again plays all and replaces the queue; `e` enqueue; `a`/`A` play next; `i` "enqueue mode" | same keys (owner's muscle memory), mapped to `QueueOp::{Replace, Append, PlayNext}` |
+| Transport | `Space`/`p` pause, `←→`/`h l` seek 5 s, `n`/`N` (also `.`/`,`) next/prev, `+`/`-` volume | same |
+| Queue editing | `Shift+J/K` reorder, `d`/`Del` remove, `Shift+Del` clear, `r` shuffle, `x` save as playlist | same, as queue ops (shuffle waits for the server's shuffle model, CONNECT.md gap) |
+| Multi-select | `Shift+↑↓` ranges, kept while moving | same |
+| Now playing | cover art (ratatui-image), accent colour taken from the cover, FFT visualiser, synced lyrics with scrub (`↑↓`), select (`v`) and copy (`y`) | same; the accent comes from the server's album colour (DESIGN-UI §6) |
+| Help | `?`/`F6` two-column help | `?` overlay plus a command palette and rebindable keys (PLAN §7.2) |
+| Mouse | click tabs and rows; `F9` toggles capture so text can be selected | same |
+| MPRIS | souvlaki; play/pause/next/prev/seek from media keys | same crate (§5) |
+| Settings | `F7`, secrets masked | the TUI has no service secrets any more (the server holds them); settings are local prefs |
+
+**What we drop or move:**
+- **YouTube Music explorer, downloads, `u` paste-a-URL, the web UI, the LB "created for you" playlist sync (`F8`):** these are acquisition and discovery. In chorus they belong to the server (M5 acquire, M8 discovery, M7 capture), so every client gets them. The TUI shows them as screens over the API. Open question 3 in TUI.md asks whether any of them must survive in the interim.
+- **Scrobbling from the client:** tuna posted to LB and Last.fm itself. In chorus the client posts raw play events to `/api/plays`; the server counts and forwards (PLAN §2).
+
+**Lessons (bugs tuna hit, written down in its notes or visible in its code):**
+1. **Two queues** (tuna's `Vec<Track>` and mpv's playlist, followed through `playlist_pos`): the root cause of the "odd playback". Workarounds piled up: mpv only touched on the UI thread, a barriered `mpv::batch()`, and `loadlist` from a temp `.m3u8` because writing thousands of `loadfile` commands filled mpv's socket and froze the UI. **chorus:** one owner of queue and playback state (the player actor); the audio backend never holds a playlist, only "this track now, that one next".
+2. **Scrobble rule:** tuna counted a listen at `min(½ length, 2 min)` of *position*. That differs from the LB/Last.fm rule (½ or **4** min) and counts seeked-over time. Submissions were fire-and-forget (`let _ =` in a spawned thread): an offline play was lost. **chorus:** raw events go into a durable outbox; the server applies `judge` on heard time.
+3. **MPRIS flooding:** publishing the position on every poll backed up souvlaki's D-Bus queue and made the desktop lag; tuna publishes only on a ≥ 1 s jump or a pause flip. **Keep that rule.**
+4. **Blocking the UI thread:** cover fetches, playlist parsing and searches blocked rendering until moved to threads with channels. **chorus:** the TUI's event loop never awaits the network; client-core work runs in tasks and returns through channels/`watch`.
+5. **Visualiser capture fell back to the microphone** (`pw-record --target <sink>.monitor` without `stream.capture.sink=true`). With our own audio pipeline the visualiser can read the samples we already decode, so no capture is needed.
+6. **Unbounded concurrency** (one yt-dlp per track) saturated the network: bound every fan-out (the offline downloader will have a fixed worker count).
+7. **Never move files** (tuna-never-move-files.md): the owner's hard rule. The offline manager writes only into its own cache directory.
+
+## 2. The owner's other projects
+
+| Project | What's relevant | Take |
+|---|---|---|
+| ferrowarden (`apps/ferrowarden`, `fw-tui`, `docs/REFACTOR-offline-writes.md`) | ratatui **0.30** with deliberate feature choices (its Cargo.toml documents the 0.29 → 0.30 bump: RUSTSEC-2024-0436 `paste` and RUSTSEC-2026-0002 `lru` are gone in 0.30); `unicode-width` for column maths; an **outbox admission policy** as an exhaustive match on the API error: transport errors, 5xx, 429 and **401** queue; 403, 404, other 4xx and decode failures refuse | ratatui 0.30, `unicode-width`; the admission policy shape for the play-event outbox (CLIENT-CORE.md §Outbox) |
+| nitro-saga `poke-audio` (`reverse/nitro-saga`) | cpal output with `Output::{Device, Wav(path), Silent}`: no device → silence instead of an error; a WAV sink for checking audio without speakers; f32/i16 sample formats; mono devices get both sides averaged | the same three outputs for our cpal backend (tests and headless machines use `Silent`/`Wav`) |
+| coldstore | the music pipeline (M5, from scratch) | nothing for M3 |
+| fileparty, Atlas | UI style for the web (M6) | the TUI follows research/06 "terminal players" instead |
+
+## 3. Terminal music clients (open source)
+
+| Project | Licence | Activity (2026-12-09) | What it does well | We take | We avoid |
+|---|---|---|---|---|---|
+| [termusic](https://github.com/tramhao/termusic) | GPL-3.0 | ~2.3k★, pushed 2026-12-08 | Rust; a **server/TUI split** (`termusic-server` speaks protobuf/gRPC to the TUI); three backends: "rusty" (symphonia, default), mpv, GStreamer; podcasts | the backend-behind-a-trait shape; its README documents that **symphonia can't decode Opus** without the `rusty-libopus` feature (libopus) | a separate daemon process and gRPC: our "server" is the player actor inside the same process; the TUI links client-core directly (ADR 0007) |
+| [ncspot](https://github.com/hrkfdn/ncspot) | BSD-2-Clause | ~6.8k★, 2026-12-07 | lean ncurses-style UI, vim keys by default, IPC socket for remote control, small footprint | vim defaults; a lean status line | Spotify/librespot specifics |
+| [rmpc](https://github.com/mierak/rmpc) | BSD-3-Clause | ~3.6k★, 2026-12-08 | MPD client; ranger-style three-column browser; Kitty/Sixel/iTerm2 art; every key rebindable, vim defaults; configurable queue columns; LRC; script hooks | rebindable keymap with vim defaults; configurable queue columns (later) | MPD's model (the queue lives in the daemon: the two-queue trap again) |
+| [spotify-player](https://github.com/aome510/spotify-player) | MIT | ~7.3k★, 2026-11-17 | a **named-command model**: every action is a `Command` with default shortcuts and a searchable help page; command palette; media control via souvlaki; desktop notifications; daemon mode | **the action enum + keymap file + searchable `?` page + palette** (all three render from the same table) | — |
+| [jellyfin-tui](https://github.com/dhonus/jellyfin-tui) | GPL-3.0 | ~640★, 2026-12-08 | full offline mode with a **SQLite metadata cache**, track downloads and background updates; keymap file with add/override/`null` to unbind and parameterised actions (`!Seek -10`); MPRIS; ReplayGain through mpv; "Spotify-like double queue" (a temporary "next up" + the main queue) | keymap semantics (add/override/unbind, parameters); the offline cache + "repair downloads" idea | libmpv as the engine (two owners of state again); the double queue (the owner chose one queue: CONNECT.md) |
+| [stmp](https://github.com/wildeyedskies/stmp) / [stmps](https://github.com/spezifisch/stmps) | GPL-3.0 | 124★ / 59★, last pushed 2024-10 / 2025-01 | Go + tview Subsonic TUIs over mpv | — (stale) | — |
+| termsonic | GPL-3.0 (mirror `mksafavi/termsonic`) | inactive (2024) | Go Subsonic TUI | — | — |
+| [SubTUI](https://github.com/MattiaPun/SubTUI) | MIT | ~290★, 2026-12-05 | Go Subsonic TUI | — | — |
+| [Ratune](https://github.com/acmagn/ratune) | "Other" (unclear) | ~100★, 2026-11-22 | Rust Subsonic TUI | ideas only until its licence is clear | copying anything |
+| tuna's inspiration, kew | GPL-2.0-only (reported in research/06; not re-checked) | — | F-key views, cover-colour accent | ideas only | **any code** (GPL-2.0-only) |
+
+## 4. Queue and offline models in GUI clients
+- **[Feishin](https://github.com/jeffvli/feishin)** (GPL-3.0, ~10.6k★, pushed 2026-11-30): its desktop app plays through **mpv or web audio**, so its queue is mirrored into mpv the way tuna's was; its README's troubleshooting ("MPV … rapidly switching between pause/play states", version pins) shows the cost. No offline mode. **Take:** UX (queue sidebar, lyrics). **Avoid:** the external engine.
+- **[Supersonic](https://github.com/supersonic-app/supersonic)** (GPL-3.0, ~2.4k★, pushed 2026-12-07; moved to the `supersonic-app` org): gapless through libmpv, ReplayGain "depends on files being tagged on server", offline mode "eventually planned". **Take:** ReplayGain is metadata from the server, applied by the player.
+- **jellyfin-tui** (above): the only surveyed TUI with a real offline mode, and it uses SQLite for it, as PLAN §4 planned.
+- **Spotify** (proprietary, UX reference only): one queue, "Playing on <device>", explicit transfer: the owner's Connect choice.
+- **Lesson across all of them:** every client that delegates playback to mpv/an external engine keeps a second copy of the queue. Our symphonia pipeline (§5) is what makes the single owner possible on the desktop; Android gets the same shape with ExoPlayer as a "renderer" told one track at a time (ADR 0007).
+
+## 5. Audio building blocks (Rust)
+
+| Crate | Version, licence (crates.io 2026-12-09) | Role | Verdict |
+|---|---|---|---|
+| [symphonia](https://github.com/pdeljanov/Symphonia) | 0.6.1, MPL-2.0 | pure-Rust demux + decode: FLAC, MP3, Vorbis, WAV, ALAC, AAC-LC, MKV/WebM, OGG, MP4; **gapless** (encoder delay/padding trimmed) for FLAC, MP3, Vorbis, ALAC, WAV | **use** (decoder). README status: **Opus "-" (no decoder)**, AAC gapless "No" |
+| [symphonia-adapter-libopus](https://github.com/aschey/symphonia-adapters) | 0.3.0, MIT OR Apache-2.0 (repo Apache-2.0), targets symphonia-core 0.6 | Opus through libopus, as a symphonia `Decoder`; feature `bundled` (default) builds libopus from source through `opusic-sys` (BSD-3-Clause; needs cmake + a C compiler, both present here). This machine has `libopus.so.0` but no `opus.pc` dev files | **use for Opus** (the owner's `Sync/` library is Opus): the reference decoder, no system package needed with `bundled`. See CLIENT-CORE.md open question 2 |
+| pure-Rust Opus: [ropus](https://github.com/0x4D44/ropus) (BSD-3-Clause, 0.12, 9★), [opus-decoder/Rusopus](https://github.com/TadeuszWolfGang/Rusopus) (MIT OR Apache-2.0, 0.1, 11★), mousiki (MIT, 0.2) | young; ropus claims bit-exact parity with the C reference | **watch**; swap in behind the same decoder seam if one matures (no C in the build, easier Android/Windows) |
+| [cpal](https://github.com/RustAudio/cpal) | 0.18.2, Apache-2.0 | the audio device (ALSA/PipeWire/Pulse via ALSA, CoreAudio, WASAPI, AAudio); callback-driven | **use** (device). ALSA dev headers are present (1.2.16) |
+| [rtrb](https://github.com/mgeier/rtrb) | 0.4.1, MIT OR Apache-2.0 | wait-free single-producer single-consumer ring buffer made for real-time audio (no locks or allocation in the callback) | **use** between the decode thread and the cpal callback |
+| [ringbuf](https://github.com/agerasev/ringbuf) | 0.6.0, MIT OR Apache-2.0 | general SPSC ring buffer | alternative; rtrb is narrower and audio-first |
+| [rubato](https://github.com/HEnquist/rubato) | 5.1.0, MIT OR Apache-2.0 | resampling (Opus is always 48 kHz; devices are often 44.1 kHz) | **use** when the device rate differs |
+| [rodio](https://github.com/RustAudio/rodio) | 0.23.0, MIT OR Apache-2.0 | a convenient player (Sink, sources, symphonia decoding, cpal output) | **avoid as the engine**: it hides the clock we need for exact play-event positions and decode-ahead control; study its source chaining |
+| [kira](https://github.com/tesselode/kira) | 0.12.6, MIT OR Apache-2.0 | game audio (tweens, mixer tracks, spatial) | **avoid**: wrong problem (sound effects, not long-form playback) |
+| [ebur128](https://github.com/sdroege/ebur128) | 0.1.11, MIT | EBU R128 loudness (what ReplayGain 2.0 is based on) | **server-side, later**: loudness is a property of the file, computed once at scan time and sent with the track; the client only applies a gain. Opus files carry `R128_TRACK_GAIN` (Q7.8 dB) and an output-gain header; other formats `REPLAYGAIN_*` tags |
+| [souvlaki](https://github.com/Sinono3/souvlaki) | 0.9.3, MIT | media keys + now-playing on Linux (MPRIS), macOS, Windows | **use** in the TUI (cross-platform; tuna's experience) |
+| [mpris-server](https://github.com/SeaDve/mpris-server) | 0.11.0, MPL-2.0 | full MPRIS (TrackList, Playlists interfaces) on zbus, Linux only | **later**, for the Tauri desktop if TrackList/Playlists are wanted |
+
+**Gapless, how others do it:** mpv's `gapless-audio` (Feishin, Supersonic, jellyfin-tui) keeps the output open and appends the next file; symphonia trims encoder delay/padding when `enable_gapless` is set; rodio appends sources to one sink. Our plan (PLAN §4): the decode thread opens track *n + 1* before *n* ends and keeps writing into the same ring buffer, so the device never starts or stops between tracks; the boundary is recorded as a frame count, which is how the player knows exactly when "now playing" changes.
+
+## 6. Ratatui ecosystem
+
+| Crate | Version, licence | Use |
+|---|---|---|
+| [ratatui](https://github.com/ratatui/ratatui) | 0.30.2, MIT (MSRV 1.88, same as ours) | the TUI; follow ferrowarden's notes on its feature flags |
+| crossterm | 0.29.0, MIT | terminal backend (ratatui's default) |
+| [ratatui-image](https://github.com/ratatui/ratatui-image) | 12.0.0, MIT | cover art (Kitty, Sixel, iTerm2, half-blocks fallback); tuna used v4 |
+| [tui-input](https://github.com/sayanarijit/tui-input) | 0.15.5, MIT | single-line inputs (search, palette) |
+| unicode-width | (ratatui dependency) | column widths for CJK and combining marks (ferrowarden's lesson) |
+
+## 7. The API client: generated or written by hand?
+- **[progenitor](https://github.com/oxidecomputer/progenitor)** (MPL-2.0, 0.17.1, Oxide): generates a Rust client from an OpenAPI document. Its README: "OpenAPI **3.0.x**". Ours is **3.1** (OPENAPI.md), with `oneOf` unions for the socket messages. Not usable without down-converting the document.
+- **openapi-generator** (Java toolchain, Rust template of uneven quality): heavy for one Rust consumer.
+- **The server and the client are in the same workspace.** Most wire vocabulary is already shared through chorus-domain (`Change`, `QueueOp`, `Entry`, `Repeat`, `PlayEventKind`, ids, `Codec`, `Feeling`), so a generator would re-create types we already have. Decision in CLIENT-CORE.md §API client: a hand-written, thin, typed client over domain types, with the DTO shapes checked by tests against a real in-process chorusd. Open question 1 there: move the DTOs into a shared `chorus-wire` crate.
+
+## 8. What this means for M3 (summary)
+1. One owner of playback state (the player actor); the backend plays "this, then that", never a playlist.
+2. symphonia + libopus adapter → rtrb → cpal, resampled with rubato when needed; `Silent`/`Wav` outputs for tests and headless boxes (poke-audio).
+3. Raw play events through a durable outbox with an exhaustive admission policy (ferrowarden), never fire-and-forget (tuna).
+4. A SQLite mirror fed by `/api/sync` (jellyfin-tui proves the offline-TUI case).
+5. Keys as named actions in one table → keymap file, `?` page and palette (spotify-player, jellyfin-tui, rmpc), with tuna's bindings as the defaults.
+6. Media keys through souvlaki, position published only on a ≥ 1 s jump or a pause flip (tuna).
+
+_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (M3 prior art)._
