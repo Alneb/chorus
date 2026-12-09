@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 03:02:29 CET
+Last regenerated: 2026-12-09 03:10:57 CET
 
 ## Summary
 
-- Commits: 128
+- Commits: 130
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 03:02:29 CET
 ## Graph
 
 ```
-* df51d64 2026-12-09 alneb  (HEAD -> main) fix(likes): the relink sweep respects a person's "keep unlinked"
+* 5535ce6 2026-12-09 alneb  (HEAD -> main) fix(scrobbles): refuse listen times a clock can't have at every ingress; no overflow on huge heard or duration
+* 606415d 2026-12-09 alneb  docs: update HISTORY.md
+* df51d64 2026-12-09 alneb  fix(likes): the relink sweep respects a person's "keep unlinked"
 * da94b14 2026-12-09 alneb  fix(musicbrainz): space requests from the previous answer, not the previous send
 * b22dd17 2026-12-09 alneb  docs: update HISTORY.md
 * b5634f5 2026-12-09 alneb  docs: session 004 (resolver done, M2 review agent)
@@ -146,6 +148,29 @@ Last regenerated: 2026-12-09 03:02:29 CET
 ```
 
 ## Commits with stats
+
+### 5535ce6 — fix(scrobbles): refuse listen times a clock can't have at every ingress; no overflow on huge heard or duration
+
+- Author: alneb
+- Date: 2026-12-09
+
+ crates/chorus-api/src/plays.rs         |  6 ++++-
+ crates/chorus-api/tests/plays.rs       |  8 ++++++
+ crates/chorus-domain/src/listen.rs     | 46 +++++++++++++++++++++++++++++++++-
+ crates/chorus-lb/src/audioscrobbler.rs | 22 +++++++++-------
+ crates/chorus-lb/src/lib.rs            |  2 +-
+ crates/chorus-lb/tests/http.rs         | 13 ++++++++++
+ crates/chorus-subsonic/src/lib.rs      |  7 ++++++
+ crates/chorus-subsonic/tests/http.rs   |  7 ++++++
+ 8 files changed, 99 insertions(+), 12 deletions(-)
+
+### 606415d — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 36 +++++++++++++++++++++++++++++++++---
+ 1 file changed, 33 insertions(+), 3 deletions(-)
 
 ### df51d64 — fix(likes): the relink sweep respects a person's "keep unlinked"
 
