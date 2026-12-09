@@ -8,7 +8,8 @@ license.workspace = true
 
 [dependencies]
 chorus-domain.workspace = true
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+# `blocking`: the audio engine reads stream URLs on its own threads (audio/source.rs).
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "blocking"] }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
@@ -25,8 +26,29 @@ futures-util = { version = "0.3", default-features = false, features = ["std", "
 # Chorus Connect: the `/api/events` socket (rustls with the same webpki roots as reqwest).
 tokio-tungstenite = { version = "0.29", default-features = false, features = ["connect", "handshake", "rustls-tls-webpki-roots"] }
 tracing.workspace = true
+# Audio (CLIENT-CORE.md §AudioBackend, research/07 §5, §5a). symphonia demuxes and decodes
+# everything but Opus (MPL-2.0); Opus goes through libopus, built from source (`bundled`), behind
+# the same symphonia `Decoder` seam so a pure-Rust decoder can replace it.
+symphonia = { version = "0.6", default-features = false, features = ["all", "opt-simd"] }
+symphonia-adapter-libopus = "0.3"
+# Lock-free SPSC ring between the decode thread and the output callback.
+rtrb = "0.4"
+# Resampling when the file's rate differs from the device's (Opus is always 48 kHz).
+rubato = "5"
+# The `Wav` output (render to a file instead of a device).
+hound = "3"
+# The device output. Optional so headless builds (and later Android, which may use another
+# output) can leave it out; on by default so the gate compiles and lints it.
+cpal = { version = "0.18", optional = true }
+
+[features]
+default = ["cpal"]
+cpal = ["dep:cpal"]
+# Test audio made with ffmpeg (`audio::test_audio`), for this crate's integration tests.
+test-util = []
 
 [dev-dependencies]
+chorus-client-core = { path = ".", features = ["test-util"] }
 tokio = { workspace = true, features = ["test-util", "rt-multi-thread"] }
 tempfile = "3"
 # A real chorusd in process for the integration tests (never a dependency of the client itself).

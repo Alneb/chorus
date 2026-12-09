@@ -6,15 +6,23 @@
 //! events about loads it has already replaced (the race tuna fought by following mpv's
 //! `playlist_pos`).
 //!
-//! Implementations: [`fake::FakeBackend`] (tests, headless). The symphonia → ring buffer → cpal
-//! backend is designed in CLIENT-CORE.md and comes behind the `cpal` feature.
+//! Implementations: [`fake::FakeBackend`] (tests), and [`engine::Engine`]: symphonia (+ libopus)
+//! → lock-free ring → an [`output::Output`] (the cpal device behind the `cpal` feature, a WAV
+//! file, or silence). Start one with [`output::open`].
 
 use std::fmt::Debug;
 use std::path::PathBuf;
 
 use chorus_domain::time::Position;
 
+pub mod convert;
+pub mod decode;
+pub mod engine;
 pub mod fake;
+pub mod output;
+pub mod source;
+#[cfg(any(test, feature = "test-util"))]
+pub mod test_audio;
 
 /// One instruction to load or preload something; events about it carry the same id.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -55,7 +63,8 @@ impl Default for Volume {
 /// What a backend reports, asynchronously.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BackendEvent {
-    /// The load began making sound.
+    /// The load began making sound. Only for [`AudioBackend::load`] with `play`: a load that
+    /// starts paused begins when the player says so, and a seek is no new start.
     Started { load: LoadId },
     /// The current load ended at `ended_at` and the preloaded `load` took over without a gap.
     Advanced { from: LoadId, ended_at: Position, load: LoadId },

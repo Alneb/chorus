@@ -14,7 +14,7 @@ Every chorus client (TUI, Tauri desktop, Android through UniFFI) is **screens on
 | `mirror` | the local SQLite database: library mirror, likes, queue, sync cursor, play-event outbox | **built (M3)** |
 | `sync` | the `/api/sync` cursor engine that keeps the mirror current | **built (M3)** |
 | `player` | the player actor: commands in, snapshots out; queue + transport; emits play events | **built (M3, skeleton)** |
-| `audio` | `AudioBackend` trait, `FakeBackend` (tests), the cpal backend (feature `cpal`) | trait + fake **built**; cpal see §AudioBackend |
+| `audio` | `AudioBackend` trait, `FakeBackend` (tests), the real `Engine` (`decode`, `convert`, `engine`, `source`, `output`; the cpal device behind the default `cpal` feature) | **built** (session 004), see §AudioBackend |
 | `outbox` | durable play events, flushed to `POST /api/plays` | **built (M3)** |
 | `connect` | Chorus Connect on `/api/events` (announce, report, obey, transfer) | designed (§Connect) |
 | `offline` | pins + smart cache within a byte budget | designed (§Offline) |
@@ -157,19 +157,56 @@ Non-blocking by contract: real work happens on the backend's own threads. `Sourc
 
 **`FakeBackend`** (always compiled; tests and `--audio none`): positions advance with an injected `Clock` (`ManualClock` in tests; tokio's paused time would also stall the HTTP of the integration tests), so tests advance time deterministically; a `FakeControl` handle lets a test end a track, fail it, or check what was loaded.
 
-**The cpal backend** (feature `cpal`; PLAN §4, research/07 §5). **Status: designed, Opus decided (research/07 §5a), not built yet.** It was next on 2026-12-09, but /home was down to 3.5 GB free (one rebuild of the workspace writes ~5 GB to `target/debug`), and the brief allows deleting only `target/debug/incremental`. Building symphonia, libopus and cpal needs the owner to free space (e.g. `cargo clean`, 71 GB in `target/debug`). Planned tests, all headless (a `Silent` output, no audio device in the gate):
-- decode a few seconds of a tone generated in the test with ffmpeg as Opus, Vorbis, MP3 and FLAC; check the length (± one frame) and that it isn't silence;
-- **gapless across two Opus files:** split one continuous tone into two files; the decoded concatenation must have no gap and no click at the seam. Pre-skip trimmed from the first packet, end padding from the granule position; checked by sample count and by the absence of a discontinuity at the boundary;
-- seek, and position from the frame counter.
+**The real backend: `audio::engine::Engine`** (PLAN §4, research/07 §5, §5a). **Built 2026-12-09** (session 004); start one with `audio::output::open(Output::Device | Wav(path) | Silent)`, which returns the engine and its event stream for the player.
 
-The design:
-- **decode thread:** symphonia (FLAC, MP3, Vorbis, WAV, ALAC, AAC) plus `symphonia-adapter-libopus` for **Opus** (symphonia has no Opus decoder, and the owner's `Sync/` tree is Opus); `enable_gapless` trims encoder delay and padding; samples converted to f32, resampled with rubato when the file rate differs from the device's, multiplied by the volume and ReplayGain factor;
-- **rtrb** SPSC ring buffer (~0.5 s) between the decode thread and the device callback: no locks, no allocation in the callback;
-- **cpal** callback pulls frames; the frame counter it advances is the clock: position = frames played since the load's first frame. When the decode thread moves to the preloaded track it writes a boundary marker (frame index + `LoadId`); the callback crossing it emits `Advanced`;
-- **seek** flushes the ring (a generation counter the callback checks) and asks the decoder to seek;
-- **outputs:** `Device`, `Wav(path)` (real-time render to a file, for checking without speakers) and `Silent` (no device: silence, not an error), as in the owner's poke-audio;
-- **HTTP sources** are read through a small blocking reader with a read-ahead buffer (reqwest blocking off the async runtime), with Range requests for seeking (the server supports Range on files, API.md).
-- **ReplayGain:** a gain the player applies; the value comes from the server with the track (R128 tags for Opus, ReplayGain tags otherwise). Computing loudness (ebur128) is a server scan job, not a client one.
+| Module | Does |
+|---|---|
+| `decode` | `TrackDecoder`: probe + decode one track to interleaved `f32` at the file's rate. symphonia (all its codecs and containers) plus `symphonia-adapter-libopus` for Opus (libopus built from source, `bundled`), registered in one `CodecRegistry`. Sample-accurate seek |
+| `convert` | `Conformer`: channel mapping (mono spread, many → mono averaged, otherwise the first channels; a real 5.1 → stereo downmix is future work), then rubato's synchronous FFT resampler when rates differ. One per track: the resampler delay is cut at the start and the tail flushed at the end, so a track keeps its exact length (`ceil(frames × out / in)`) |
+| `engine` | the worker thread, the ring, the `Renderer` (the output's callback), the `Engine` handle (`AudioBackend`) |
+| `source` | `File`, or a stream URL read with reqwest's blocking client and `Range: bytes=N-` (a seek drops the body and reopens at the offset; a server that answers 200 instead of 206 makes the source unseekable) |
+| `output` | `Device` (cpal's default device and config; the stream lives on its own thread since it isn't `Send` everywhere; f32/i16/u16/i32 samples), `Wav(path)` (32-bit float, real time) and `Silent` (real time, no sound), both from a clocked thread rendering what a device would have pulled every 10 ms |
+
+**How it works.**
+- **Worker thread:** takes commands, opens sources on short-lived helper threads (a slow server can't starve the track that is playing; the result comes back as a command, ignored if the load was replaced meanwhile), decodes, conforms, and fills the ring. It also turns the renderer's notes into `BackendEvent`s.
+- **Ring** (`rtrb`, ~0.5 s of samples) plus a second ring of **markers** at sample indexes: `Start{start_ms, announce}`, `Advance` (the preload takes over: gapless) and `End`. The renderer acts on a marker when its read position reaches it, so events match what is heard, not what was decoded. A third ring carries the renderer's notes back. The callback never blocks, allocates or locks.
+- **Clock:** the renderer counts frames played; position = the load's start + frames ÷ rate. It publishes (generation, load, ms) in atomics; `Engine::position()` uses them when they belong to the newest generation, else the target of the last load or seek, so a seek reads back at once.
+- **Generations** flush: `load`, `seek` and `stop` bump a shared counter **on the caller's thread**. The renderer falls silent at once instead of playing up to 0.5 s of old audio until the worker gets to the command; the first engine tests caught that. Each command carries its generation, the worker stamps its markers with it, and the renderer drops old samples up to the first marker of the newest one.
+- **`Started` only for a load asked to play.** The player begins a play (a scrobble) on `Started`, so a seek or a paused load must not send it; this matches `FakeBackend` and is now in the trait's docs.
+- **Gapless:** when the current track's decoder ends and a preload is open, the worker marks `Advance` right after the last sample and goes on decoding the next track into the same ring. A preload still opening then is too late for a gapless join: `End` is marked and the player loads the next track itself.
+- **A seek in the last half second before a gapless switch**, after the worker has moved on to the next track: the renderer is still in the old one (`pos_load`). The worker makes the old track current again and the next one a preload from its start, so the seek lands in the track being heard. Tested.
+- **Volume:** an atomic gain the renderer applies; percent² (50 % ≈ −12 dB). ReplayGain (a per-track gain sent by the server) is still to come; it will multiply in the worker.
+
+**Findings from the tests** (each now covered by one):
+- symphonia 0.6 has no `enable_gapless` option: the demuxers always fill packet `trim_start`/`trim_end`, and the decoders apply them. Decoded lengths are exact for Opus, Vorbis, MP3 (LAME header), FLAC and WAV.
+- **Opus pre-skip** is trimmed by the libopus adapter, not by the Ogg demuxer, which only declares it as the track's delay. Packet timestamps therefore run 312 frames (the pre-skip) ahead of the audio. Seeking by timestamp has to subtract it (`pts_offset`), or it lands 312 frames late.
+- **Seek drops audio by packet timestamp** (`pts + trim_start`), not by a frame count from the seek point. Vorbis's first packet after a decoder reset makes no audio, so a count dropped 1,024 frames too many.
+- **Pre-roll after a seek:** decoders need earlier audio to converge. Measured worst error in the first 10 ms after the target, on a 0.5-amplitude sine:
+
+  | Codec | no pre-roll | pre-roll | with it |
+  |---|---|---|---|
+  | Opus | 0.33 | 80 ms (RFC 7845's minimum): 0.038; 120 ms: 0.012; **200 ms**: 0.005 | 200 ms chosen (~1 ms CPU) |
+  | MP3 | 0.55 (bit reservoir, overlap) | 30 ms: 1e-4 | **50 ms** chosen |
+  | Vorbis, FLAC, WAV | fine | none | — |
+
+**Tests** (all headless; ffmpeg makes the audio at test time, a 440 Hz sine, `audio::test_audio`, behind the `test-util` feature for the integration tests; a missing ffmpeg fails loudly):
+- `decode`: every format decodes to the exact length and matches the ideal sine. Allowed error per format: Opus 0.02, Vorbis 0.02, MP3 0.005, FLAC 1e-5, WAV 1e-4. A one-frame shift costs up to 0.029, so these also catch misaligned trimming. Also: a sine cut into two files (at 1.5 s, which no codec frame size divides) decodes back to the sine; seeks to 1,234 ms, 5 ms, 2.5 s, 0 and 700 ms land on the exact frame.
+- `convert`: 44.1 → 48 kHz in uneven blocks keeps `ceil(n × 48000/44100)` frames and the sine (error < 0.01); channel mapping.
+- `engine`, through a renderer pulled by hand (never underrunning, so any silence is the engine's):
+  - a track plays to its end;
+  - **gapless across two files for Opus, FLAC, MP3 and Vorbis:** the exact frame count, the sine across the seam, `Started → Advanced{ended_at 1500} → Ended`, zero underruns. 15 of 15 runs green;
+  - seek: position at once, exact frame, no new `Started`;
+  - a seek just before a gapless switch;
+  - pause (silence, position held, nothing lost or repeated);
+  - a paused load announces nothing;
+  - volume;
+  - a missing file, and a broken preload that fails alone while the current track plays on;
+  - stop, then a new load;
+  - a 48 kHz file on a 44.1 kHz output keeps its length.
+- `output`: `Silent` plays in real time; `Wav` writes exactly the track, every frame, then silence; `plays_on_the_device` (ignored in the gate, no sound card there) passed by hand on this machine on 2026-12-09: 1 s at 30 %, `Ended` at 1,000 ms, no underruns.
+- `tests/audio.rs`, against a real chorusd: two library tracks as real Opus files, played from their **signed stream URLs** over HTTP, preloaded, rendered gaplessly into a WAV and checked sample by sample. Plus a streamed track started at 2 s, which seeks with Range and plays the last second in real time.
+
+**Not yet:** ReplayGain; a real multichannel downmix; the resampler's filter doesn't run across a gapless seam when the device rate differs from the files' (each track is resampled on its own; inaudible for music); device changes (a headset unplugged) are logged by cpal's error callback but don't reopen the stream; HTTP reads have no retry (a dropped connection fails the track: `Failed`, and the player moves on).
 
 ## The play-event outbox (`outbox`)
 
@@ -216,7 +253,7 @@ One `/api/events` socket per running client (`tokio-tungstenite`, rustls like re
 ## Next
 1. ~~The server queue sync in the actor (online edits, 409 rebase) + the Connect client.~~ Done (session 004); pending intents to be persisted in the mirror.
 2. ~~A keyset-paged `GET /api/library/tracks?after=` for snapshots.~~ Done (session 004): `after` on the artists, albums and tracks lists.
-3. The cpal backend (feature `cpal`) once open question 2 is answered; until then `FakeBackend`/`Silent`.
+3. ~~The cpal backend.~~ Done (session 004): `audio::engine::Engine`, see §AudioBackend.
 4. The offline manager.
 
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (M3 design)._
@@ -224,3 +261,4 @@ _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (queue sync, provisional; Connect client)._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (Opus decision)._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (audio backend status)._
+_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (the audio engine built)._
