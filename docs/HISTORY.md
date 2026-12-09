@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 09:04:02 CET
+Last regenerated: 2026-12-09 09:12:08 CET
 
 ## Summary
 
-- Commits: 184
+- Commits: 186
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 09:04:02 CET
 ## Graph
 
 ```
-* 322c946 2026-12-09 alneb  (HEAD -> main) docs: identity proposal (formats, editions, artist graph), M5 tagger requirements
+* 6051348 2026-12-09 alneb  (HEAD -> main) docs(plan): owner reorders: base schema, server discovery, TUI, then the rest
+* 3937300 2026-12-09 alneb  docs(identity): versions grouped in the UI, counted separately
+* 322c946 2026-12-09 alneb  docs: identity proposal (formats, editions, artist graph), M5 tagger requirements
 * 449ac99 2026-12-09 alneb  fix(client-core): read only device_login from /api/auth/methods
 * 4247886 2026-12-09 alneb  refactor: chorus-wire crate shares the API's DTOs between server and client-core
 * b4e0662 2026-12-09 alneb  (worktree-agent-ad02b6bd13424c484) docs: session 005 answers (opus, terminal, lyrics, order)
@@ -202,6 +204,28 @@ Last regenerated: 2026-12-09 09:04:02 CET
 ```
 
 ## Commits with stats
+
+### 6051348 — docs(plan): owner reorders: base schema, server discovery, TUI, then the rest
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/PLAN.md                                       |  12 +-
+ docs/memory/decisions_owner.md                     |  13 +
+ ...n-005-dbe5847e-4488-4b1d-9217-433715883135.json |  69 +++++
+ ...ion-005-dbe5847e-4488-4b1d-9217-433715883135.md | 327 ++++++++++++++++++++-
+ 4 files changed, 419 insertions(+), 2 deletions(-)
+
+### 3937300 — docs(identity): versions grouped in the UI, counted separately
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md                                    |  32 +++++-
+ docs/design/IDENTITY.md                            |   2 +-
+ ...n-005-dbe5847e-4488-4b1d-9217-433715883135.json |  24 ++++
+ ...ion-005-dbe5847e-4488-4b1d-9217-433715883135.md | 124 ++++++++++++++++++++-
+ 4 files changed, 174 insertions(+), 8 deletions(-)
 
 ### 322c946 — docs: identity proposal (formats, editions, artist graph), M5 tagger requirements
 
