@@ -15,7 +15,7 @@ Earlier notes: [research/02](../research/02-servers-scrobblers-recommenders.md) 
 | **Audioscrobbler 1.2.1** ([submissions](https://www.last.fm/api/submissions)) | protocol | Nothing yet | **Skipped in M2.** Every client the owner uses speaks LB or 2.0 (Pano, Web Scrobbler, multi-scrobbler, Symfonium via Subsonic). LB and Maloja still serve it for old desktop players (VLC, Audacious); add it if one turns up. It is a handshake + form posts, a day's work |
 | **Maloja** ([API.md](https://github.com/krateng/maloja/blob/master/API.md)) | GPL-3.0 | The **split rule**, reimplemented: "the first scrobble should be submitted as a scrobble with the duration of the full track length," and the remainder is judged again by the same rule; compat endpoints where the API key goes in the token/password field and the username is ignored | Its string-only artist model (we keep MBIDs and credits) |
 | **Koito** ([repo](https://github.com/gabehf/Koito)) | MIT | Names as aliases (already in the store), importers later in M2, relaying = our outbox | Its listen primary key `(track_id, listened_at)`, which silently drops a second listen in the same second: chorus uses a surrogate id and a ±30 s window |
-| **multi-scrobbler** ([duplicates](https://foxxmd.github.io/multi-scrobbler/configuration/duplicates/), [LB client](https://foxxmd.github.io/multi-scrobbler/configuration/clients/listenbrainz/)) | MIT | The duplicate model: compare a new play with existing scrobbles near it in time; "close" timestamps (≤ 10 s for most sources, 60 s for Subsonic), and **"fuzzy": the timestamp near the other's time *plus the track duration*** (one client stamps the start, another the end). It also reads back the target's recent scrobbles, so chorus serves `GET /1/user/{u}/listens` | Its weighted Levenshtein/Dice text score: we use exact normalised keys plus recording links, which is explainable and needs no threshold tuning. Text similarity can come back with the MusicBrainz resolver (M4) |
+| **multi-scrobbler** ([duplicates](https://foxxmd.github.io/multi-scrobbler/configuration/duplicates/), [LB client](https://foxxmd.github.io/multi-scrobbler/configuration/clients/listenbrainz/)) | MIT | The duplicate model: compare a new play with existing scrobbles near it in time; "close" timestamps (≤ 10 s for most sources, 60 s for Subsonic), and **"fuzzy": the timestamp near the other's time *plus the track duration*** (one client stamps the start, another the end). It also reads back the target's recent scrobbles, so chorus serves `GET /1/user/{u}/listens` | Its weighted Levenshtein/Dice text score: we use exact normalised keys plus recording links, which is explainable and needs no threshold tuning. Text similarity came back with the MusicBrainz step (§Matching), for linking only, never for dedup |
 | **Navidrome** ([scrobbling](https://www.navidrome.org/docs/usage/features/scrobbling/)) | GPL-3.0 | Subsonic `scrobble` semantics (`submission=false` = now playing), per-user LB/Last.fm agents with a configurable LB base URL, a scrobble filter that still counts plays locally | Its buffer retries with no typed error classes (from reading its source in an earlier session; not re-verified) |
 | **Alistral** ([repo](https://github.com/RustyNova016/Alistral)) | MIT | Linking per MSID so one fix relinks every listen; the `unlinked` and `wrong-mapping` reports become a UI page | — |
 | **Web Scrobbler** ([listenbrainz-scrobbler.ts](https://github.com/web-scrobbler/web-scrobbler/blob/master/src/core/scrobbler/listenbrainz/listenbrainz-scrobbler.ts)) | MIT | What a client needs: its custom LB URL replaces the **full** `submit-listens` URL; success only if the body says `"status": "ok"`; 400 and 401 are both reported as auth errors; sends `release_artist_name`, `submission_client`, `music_service_name`, `duration` (seconds) | — |
@@ -49,8 +49,10 @@ Earlier notes: [research/02](../research/02-servers-scrobblers-recommenders.md) 
 
 ### Linking (`chorus_domain::link`)
 - A link is per **MessyKey**: `listen_link(user, key) → recording, method, confidence, why`. Every listen with that key follows it, so fixing one fixes all.
-- `LinkMethod`, strongest first: `manual` (1.0, never overwritten by the resolver) → `library` (1.0: our own track was played) → `mbid` (0.99) → `isrc` (0.95) → `library_text` (0.8). The resolver only replaces a link with an equal or stronger one.
-- Resolver v1 (`chorus_services::scrobble::resolve`, no network): MBID in the library → ISRC on exactly one library recording → normalised (artist, title) equal to exactly one library recording (any title alias; the submitted artist may be the whole credit or its first part at a word boundary, so "Metric" finds "Metric feat. Brie Larson"), narrowed by the release when that leaves one. Ambiguous text stays unlinked: an honest "don't know" beats a wrong link. **Seam:** a MusicBrainz search step goes after these in M4.
+- `LinkMethod`, strongest first: `manual` (1.0, never overwritten by the resolver) → `library` (1.0: our own track was played) → `mbid` (0.99) → `isrc` (0.95) → `library_text` (0.8) → `musicbrainz` (score × 0.9, see "Matching"). Which link wins is decided by the method's **rank**, not its confidence: the resolver only replaces a link with a stronger *method* (`LinkMethod::rank`), so an exact text match in our own library beats any fuzzy MusicBrainz score.
+- Resolver v1 (`chorus_services::scrobble::resolve`, no network): MBID in the library → ISRC on exactly one library recording → normalised (artist, title) equal to exactly one library recording (any title alias; the submitted artist may be the whole credit or its first part at a word boundary, so "Metric" finds "Metric feat. Brie Larson"), narrowed by the release when that leaves one. Ambiguous text stays unlinked: an honest "don't know" beats a wrong link.
+- Step 4, **MusicBrainz** (session 004, off by default): a background sweep asks MusicBrainz about what the library steps left, scores the answers, caches the verdict per text and links when the library has the recording. See "Matching" below.
+- A person's decisions (link by hand, unlink, keep unlinked) are in "Link management".
 - It runs **before** a submitted listen is stored, so its link also counts for dedup. `resolve::link_unlinked_all` retries every user's unlinked keys after each finished scan (`chorusd scan`, `chorusd serve --scan`), since the scan may have added the recording.
 - A library play (our client, or a Subsonic `scrobble` of our track id) links its key with method `library` at once.
 
@@ -83,6 +85,74 @@ A property test checks that once sent, a delivery stays sent whatever happens.
 **Which listens:** those stored while the user has the sink enabled (`scrobble_sink`), from origins `played` and `external`. Enabling a sink later does not replay history.
 **The seam:** `ScrobbleSink { sink(), submit(user, listens) -> Vec<Outcome>, now_playing(user, text) }`, implemented in `chorus-server` by `AccountSink` over the per-account HTTP clients of `chorus-providers` (next section); service tests use a scripted fake.
 **Which users:** only those whose switch (`scrobble_sink.enabled`) is on: `claim_due` leaves a switched-off user's deliveries pending, untouched, until it is on again.
+
+## Matching: the MusicBrainz step
+
+_Added in session 004 (M2, overnight). The resolver's step 4, behind the seam the core already had._
+
+### Prior art (surveyed 2026-12-09)
+| What | Licence (checked) | What we take | What we avoid, and why |
+|---|---|---|---|
+| **ListenBrainz MBID mapper** ([`mbid_mapper.py`](https://github.com/metabrainz/listenbrainz-server/blob/master/listenbrainz/mbid_mapping_writer/mbid_mapper.py), [`matcher.py`](https://github.com/metabrainz/listenbrainz-server/blob/master/listenbrainz/mbid_mapping_writer/matcher.py), [docs](https://listenbrainz.readthedocs.io/en/latest/developers/mapping.html); read at the source) | GPL-2.0-**or-later** (LICENSE header "version 2 … or (at your option) any later version"): compatible | The **rules**, reimplemented in Rust: fold names (`unidecode`, lowercase, drop punctuation); compare artist and recording by **Levenshtein edit distance**: both 0 = `exact_match`, both ≤ 2 = `high_quality`, ≤ 5 = `med_quality`; **detuning** ("Glory Box feat. Sloppy Jo" → "Glory Box": cut from the first `(`, `[`, ` ft `, ` feat. `, ` featuring `, ` - `; artists also from `,`, ` & `, ` with `), and a match found only detuned is at best `low_quality`; search again detuned when the full text finds nothing; strip "- 2008 Remaster"; **a miss is checked again after a day, doubling up to 32 days** (`check_again`) | Its Typesense index over a full MusicBrainz copy (we ask the web service, one text at a time, and cache); absolute edit counts alone (lenient for short titles: "Help"/"Hurt" is 3 edits), so we add a normalised similarity threshold |
+| **Alistral** `listens unlinked` / `listens wrong-mapping` ([unlinked.rs](https://github.com/RustyNova016/Alistral/blob/master/alistral_cli/src/tools/listens/unlinked.rs), [wrong_mapping](https://github.com/RustyNova016/Alistral/blob/master/alistral_cli/src/tools/listens/wrong_mapping/mod.rs)) | MIT | `unlinked`: unmapped listens **grouped by MSID** with counts, sortable by count/name/oldest; `wrong-mapping`: compare "artist title" of the submission with the mapped recording's (Sørensen–Dice, lowercase) and flag anything below 1, with a **whitelist** of confirmed mappings. Our "suspicious" report and "confirm = manual link" are these two | Strict "score ≠ 1 is wrong" (every "feat." credit would be listed): we use the matcher's score and a threshold |
+| **Picard** ([`matching.py`](https://github.com/metabrainz/picard/blob/master/picard/matching.py), [`metadata.py`](https://github.com/metabrainz/picard/blob/master/picard/metadata.py)) | GPL-2.0-or-later | Weighted similarity over fields, **skipping a field missing on either side** (title 22, artist 6, length 8, album 12 …); `length_score = 1 − min(diff, 30 s)/30 s`; its `track_matching_threshold` default is 0.4 | Its release/medium/catalogue factors (a scrobble has no medium or label) |
+| **beets** ([`config_default.yaml`](https://github.com/beetbox/beets/blob/master/beets/config_default.yaml)) | MIT | Track distance weights (title 3, artist 2, length 2), **length grace 10 s, max 30 s**; a "strong recommendation" needs a distance ≤ 0.04 | Album-level distance (we match single tracks) |
+| **Koito** ([`internal/mbz`](https://github.com/gabehf/Koito/tree/main/internal/mbz), [`associate_track.go`](https://github.com/gabehf/Koito/blob/main/internal/catalog/associate_track.go)) | MIT | MusicBrainz behind an interface with a mock for tests; a request queue at a configured rate; a configured User-Agent; MBID first, then exact title + artist + release | Koito only *looks up* MBIDs it was given; it doesn't search |
+| **musicbrainz_rs** ([crates.io](https://crates.io/crates/musicbrainz_rs), 0.15.0, 2026-11-30, maintained by Alistral's author) | MIT | The JSON shapes (checked against its types and MusicBrainz's docs) | **The dependency:** it brings its own HTTP stack (`api_bindium`) and global client settings, where every chorus provider shares one reqwest stack, one error classification (`ProviderError` → `RetryClass`) and per-instance base URLs (tests point at a local mock). Three read-only calls are ~150 lines; written ourselves |
+| **MusicBrainz web service rules** ([rate limiting](https://musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting), [search](https://musicbrainz.org/doc/MusicBrainz_API/Search)) | — | ≈ **1 request/second per IP**, beyond that **503**; the User-Agent must let them contact the maintainer: `Application/<version> ( contact-url or e-mail )`; Lucene `query` with `fmt=json`, `limit` ≤ 100; recordings carry `artist-credit` (name + `joinphrase`), `length` (ms), `releases`, `isrcs` | — |
+| **strsim** ([crates.io](https://crates.io/crates/strsim), 0.11, already in the tree via clap) | MIT | Levenshtein distance and normalised similarity | — |
+
+**Why written ourselves:** no crate does "score a scrobble against a recording"; the rules above are short, and must produce our `Confidence` and `Why`.
+
+### The scoring function (`chorus_domain::matching`, pure, unit-tested)
+- **Folding:** `normalise` (NFKC, lowercase, punctuation as separators) plus accents dropped (NFD without combining marks), so "Beyonce" = "Beyoncé".
+- **Classes** (ListenBrainz's): `exact` (artist and title equal after folding), `high` (each ≤ 2 edits), `medium` (each ≤ 5), `low` (only after detuning either side). Detuned similarity counts 0.9.
+- **Weighted score** 0..1: title 0.45, artist 0.30, length 0.15, release 0.10, each a normalised Levenshtein similarity (the best over the recording's title aliases; the release the best over its releases); a component missing on either side is left out and the weights renormalised.
+- **Length:** within **3 s** is 1.0, then linear to 0 at 33 s; more than **30 s** apart **vetoes** the match (a live or extended version), whatever the names say.
+- **Accepted** when the score is ≥ **0.85** *and* the class is `medium` or better, or `low` with **both lengths known and within 3 s** (a remaster or "feat." spelling is trusted only when the length confirms it).
+- **Why** is a sentence the UI shows: "title exact without decorations, artist exact, length within 3 s, release matches".
+
+Thresholds were set by hand against the unit tests' cases (typos, accents, short titles, remasters, guests, live versions, compilations); they are constants in one file, and the "suspicious" report shows how they behave on real data. Measuring them on the owner's history is future work (open question 18).
+
+### The step (`chorus_services::scrobble::musicbrainz`)
+For an unlinked text (not kept unlinked by a person):
+1. a submitted **recording MBID** not in the library: look it up (MusicBrainz follows merges, so a stale MBID becomes the current one); trusted unless MusicBrainz's names for it score below 0.6 against the text (a client that sent the wrong MBID);
+2. a submitted **ISRC**: the recordings MusicBrainz has with it, scored;
+3. **search** `recording:"<title>" AND artist:"<artist>"` (10 hits, quoted phrases with `\` and `"` escaped), scored; nothing accepted → search again **detuned**.
+The accepted hits, best first (ties keep MusicBrainz's relevance order); hits within 0.02 of the best are treated as one song (MusicBrainz has duplicates), and the first the library has wins. **Library link** from a hit: its MBID in the library → one of its ISRCs on exactly one library recording → MusicBrainz's own artist and title through the library-text step. The link is `musicbrainz` with confidence `score × 0.9` and a Why naming the route ("MusicBrainz “Archangel” by Burial: its ISRC GBAYE0601498 is on one library recording; title exact without decorations, …").
+
+### The cache (`mb_lookup`, migration 0005)
+One row per **text key** (not per user: MusicBrainz's answer is the same for everyone). `matched` keeps the accepted recording as JSON, so after a scan the library is matched against it **locally**, without asking again. `no_match` is asked again after a day, doubling per miss up to 32 days (ListenBrainz's backoff). **Failures are never cached** (network, 503 after retries, unreadable answers): tuna's lesson, an error is not an answer. A query MusicBrainz refuses (400) counts as a miss, so it isn't asked every pass.
+
+### Running it
+- **Off by default.** `--musicbrainz` (env `CHORUS_MUSICBRAINZ=true`) turns it on; `--musicbrainz-url` (a mirror, or a test's mock), `--musicbrainz-contact <url>` (the User-Agent's contact), `--musicbrainz-interval-ms` (≥ 1000 for musicbrainz.org whatever is given), `--musicbrainz-sweep-secs` (600).
+- **`chorusd serve --musicbrainz`:** a background task sweeps at start, every 10 minutes, and when `POST /api/listens/resolve` wakes it. Per pass and user: every cached match is checked locally, then at most 100 texts are asked about. Never on the request path: a scrobble is stored and answered at once. Stops with the server; a lookup cut off is simply asked again.
+- **`chorusd listens resolve --musicbrainz [--max-lookups 100]`:** the same for one user, in the foreground, with a report.
+- **The client** (`chorus-providers::musicbrainz`): one request at a time, at least the interval apart (a gate shared by every caller); a 503 is retried after `Retry-After` or a doubling wait, 3 times, then transient; 404 means "none"; 400 permanent; 3xx is a configuration error; redirects are never followed (the shared client's rule). User-Agent `chorus/<version> ( <contact> )`, `( no contact configured )` without one: chorus never puts personal data in it.
+- **Tests never reach musicbrainz.org:** unit tests of the scoring, the client against a local mock (`tests/musicbrainz_client.rs`: query shape, User-Agent, 1-per-interval spacing under concurrent callers, 503 retry, classification), the step against a scripted fake (`scrobble/links_tests.rs`), and the real `chorusd serve --musicbrainz` against a mock in the e2e test.
+
+## Link management
+
+_Added in session 004 (M2, overnight): Alistral's `unlinked` and `wrong-mapping` tools as use cases (`chorus_services::scrobble::links`), the native API and `chorusd listens`. The web page comes with M6._
+
+| Use case | API (scope `scrobble`) | CLI | Does |
+|---|---|---|---|
+| Unlinked texts | `GET /api/listens/unlinked?limit&offset` | `chorusd listens unlinked [--user] [--limit] [--offset]` | Keys with no link, **most listened first**, newest text, listen count, first/last time, `kept_unlinked`, and MusicBrainz's cached answer (matched-but-not-in-library, or no match + when it asks again) |
+| Possibly wrong links | `GET /api/listens/suspicious?below=0.9&limit` | `chorusd listens suspicious [--below 0.9]` | Every **automatic** link, its text scored against the recording it points at (`matching::score`); listed if the score is below `below` or the matcher wouldn't accept it; worst first, then most listened |
+| Link by hand | `PUT /api/listens/links/{key}` `{"recording": id}` | `chorusd listens link <key> <id \| mbid:<MBID>>` | Method `manual`, confidence 1, Why "linked by <user> to “…”"; **never replaced by the resolver**; every listen with the key follows; lifts a "keep unlinked". Linking a suspicious key to the recording it already has **confirms** it (Alistral's whitelist): manual links aren't reviewed |
+| Unlink | `DELETE /api/listens/links/{key}?keep=true` | `chorusd listens unlink <key> [--let-resolver]` | Removes the link. **`keep` (the default)** records the key in `listen_link_block`: no automatic method (MBID, ISRC, text, MusicBrainz) links it again until a person does, so the wrong link doesn't come back on the next sweep. A play of our own track (`library`) still links: it *is* that track |
+| Resolve now | `POST /api/listens/resolve` | `chorusd listens resolve [--musicbrainz]` | The library resolver over the user's unlinked keys and likes; wakes the MusicBrainz sweep when the server runs one (`{"linked", "musicbrainz"}`) |
+
+`GET /api/listens` now carries each listen's `key`, so a client can go from a listen to its link.
+
+**What follows a person's decision:**
+- **Listens:** each listen with the key is logged `Change::Listen` (upsert), so clients re-read its recording through `/api/sync` (also on unlink: recording `null`).
+- **Likes** made by that text (an unlinked like that followed the old link, `liked.messy_key = key`): they move to the new recording (`Change::Like` delete for the old, upsert for the new; if the user already likes the new one, the newer like wins), or become unlinked again on unlink.
+- **ListenBrainz feedback:** moving a like withdraws the feedback on the old recording's MBID (score 0) and sends it for the new one. Last.fm loves are by text, which didn't change: nothing to send.
+- **Listens already forwarded are not re-sent:** ListenBrainz and Last.fm received the text, and ListenBrainz maps it itself; correcting their mapping is ListenBrainz's own "link listen" tool.
+
+### Likes linked after the fact (the gap in "Likes and deletes", filled)
+A like stored before chorus knew the track (a Last.fm love from Pano, an LB feedback by an MSID) went to ListenBrainz without an MBID and **failed** there ("the like stays in chorus"). When such a like is linked later (by a scan, the resolver, MusicBrainz or a person) to a recording **with an MBID different from what the like had**, a ListenBrainz feedback job by that MBID is queued (`WriteTx::link_like` → `tell_lb_about_linked_like`), if the user forwards to ListenBrainz. Last.fm got the love by text at the time; nothing changes there. The link itself is logged (`Change::Like` upsert), so clients sync it.
 
 ## Ingress
 
@@ -200,7 +270,7 @@ _Added in session 004 (M2, agent D). PLAN §2: "Edits and deletes: sent to LB th
 | Feedback love / hate / none | `recording-feedback` with `recording_mbid` and score 1 / -1 / 0. **No MBID → failed** "the like stays in chorus" (below) | `track.love` / `track.unlove` / `track.unlove` by artist + title; no text (bare MBID) → failed |
 | Delete listen | read back `GET /1/user/<account name>/listens?max_ts=<at+1>&count=100`, find the listen at that second with the same artist and title (normalised), then `delete-listen` with its `recording_msid`. Not found: **transient for a day after our acknowledgement** (LB stores listens asynchronously), then failed "deleted already" (`delete_lookup_miss`) | never queued; the API answers `kept_at: ["lastfm"]` |
 
-**LB without an MBID (SINKS-IMPORTS open question 2), conservative choice:** a like of a track without a recording MBID is not sent to ListenBrainz (the job fails with the reason; the like stays in chorus and still goes to Last.fm). LB's MSID for that text is only knowable for a listen chorus forwarded (by reading it back, as deletes do); guessing a recording would love the wrong one. Open question 12 asks whether to love by the MSID of the newest forwarded listen of that text instead.
+**LB without an MBID (SINKS-IMPORTS open question 2), conservative choice:** a like of a track without a recording MBID is not sent to ListenBrainz (the job fails with the reason; the like stays in chorus and still goes to Last.fm). LB's MSID for that text is only knowable for a listen chorus forwarded (by reading it back, as deletes do); guessing a recording would love the wrong one. Open question 12 asks whether to love by the MSID of the newest forwarded listen of that text instead. **Since session 004 (overnight):** once such a like is linked to a library recording with an MBID, ListenBrainz gets it by that MBID (§"Likes linked after the fact").
 
 ### Deletes
 - `DELETE /api/listens/{id}` and LB `/1/delete-listen` delete the listen **here at once** (`Change::Listen` delete), queue the LB delete in the same transaction, and answer which services keep it. The play and its events stay (so re-judging the play never re-creates the listen).
@@ -243,13 +313,23 @@ Scrobbler keys may set likes through the LB and Last.fm APIs: that is what the l
 | A rescan removes a recording | Its links cascade away; listens keep their text and are linked again when it returns |
 | A love, unlove and love again while ListenBrainz is down | One queued job whose body changed twice: one request when LB is back |
 | The user unloves while the love is on the wire | The answer can't settle the newer wish (version check); it goes right after |
-| A love for a track without a recording MBID | Sent to Last.fm; LB job failed with the reason; the like stays in chorus |
+| A love for a track without a recording MBID | Sent to Last.fm; LB job failed with the reason; the like stays in chorus, and goes to LB by MBID once it is linked to a recording that has one (§Link management) |
 | A track loved on Pano that the library doesn't have | Stored unlinked with its text, forwarded; linked when the track arrives (scan sweep) |
 | A rescan drops a loved recording | The like keeps its text, becomes unlinked, and links again when the recording returns |
 | A listen deleted that LB has | LB `delete-listen` after reading the listen's MSID back; LB not listing it yet: retried for a day, then failed |
 | A listen deleted that Last.fm has | Local only; the API says `kept_at: ["lastfm"]` |
 | Symfonium re-stars every favourite on sync | Unchanged feelings queue nothing and log nothing |
 | A key without `scrobble` (Atlas) | LB: 401 / `valid:false`; Last.fm: error 4 or 9; native API: 403 |
+| MusicBrainz lookups not approved (the default) | No request leaves; the library steps link what they can; texts stay unlinked and listed |
+| MusicBrainz down, or answering 503 | Retried 3 times with `Retry-After`/doubling waits, then the pass stops; nothing cached; the next pass (10 min, or "resolve") continues |
+| MusicBrainz refuses a query (400) | Cached as a miss (asked again after the backoff), not every pass |
+| MusicBrainz names the right song but the library doesn't have it | Cached as matched; linked locally after the scan that adds it, without asking again |
+| A remaster/"feat." spelling with no length | Not linked by MusicBrainz (low class needs the length); listed as unlinked for a person |
+| A live version 90 s longer than the studio recording | Vetoed by the length (> 30 s apart) |
+| Two MusicBrainz duplicates of one song | Within 0.02: the first the library has wins; else the best is cached |
+| A client sent the wrong recording MBID | MusicBrainz's names for it score < 0.6 against the text: ignored, searched by text instead |
+| A wrong automatic link | Listed by "suspicious"; unlink (kept unlinked) or link by hand; every listen and like follows, clients sync, ListenBrainz feedback moves |
+| A person's link vs a later resolver pass | The resolver never replaces `manual` (`may_replace`), nor links a kept-unlinked key |
 
 ## Open questions for the owner
 
@@ -271,8 +351,13 @@ Conservative choices were made so work could continue; each is cheap to change.
 14. **Hate on Last.fm** is sent as `track.unlove` (Last.fm has no hate). Fine, or leave Last.fm untouched on hate?
 15. **Deleted listens have no tombstone:** a client resubmitting one later stores it again. Keep a tombstone (key + time) so resubmits are ignored?
 16. **Subsonic ratings** (`setRating`, 1–5) are not mapped. Map 5 → love and 1 → hate, or keep ratings separate (M9 radio could use them)?
+17. **MusicBrainz lookups are off** (`--musicbrainz` to turn on). They send each unlinked listen's artist and title (and a submitted MBID or ISRC) to musicbrainz.org, one request a second, with a User-Agent naming chorus and its version. Approve turning them on for homeserver? And which **contact** goes into the User-Agent (MusicBrainz asks for one; chorus has no project URL yet, and adds nothing personal by itself): a public repository URL once there is one, the instance URL, or none?
+18. **Matching thresholds** (accept ≥ 0.85 with class ≥ medium, or low with the length within 3 s; length veto 30 s; "suspicious" below 0.9) were set on test cases, not the owner's history. Run `chorusd listens suspicious` and `unlinked` on the real data after the first import and tune?
+19. **Links are per user, the MusicBrainz cache is global** (MusicBrainz's answer about a text is the same for everyone). Fine for several users, or should a household keep separate caches?
+20. **A MusicBrainz match for a track not in the library** is cached (MBID known) but not used further. It could give ListenBrainz loves of such tracks their MBID (open question 12), or feed the M5 acquire queue ("you listen to this a lot and don't own it"). Want either?
 
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M2: prior art and model)._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M2: ingress, outbox worker, app setup, failure modes, open questions)._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (sink accounts, forwarding schedule, imports, open questions 7–11)._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (likes and deletes: prior art, model, typed outbox jobs, ingress, failure modes, open questions 12–16)._
+_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (MusicBrainz matching: prior art, scoring, step, cache; link management; likes linked after the fact; failure modes; open questions 17–20)._

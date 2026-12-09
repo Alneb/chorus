@@ -15,6 +15,11 @@ _M1, session 001 (2026-12-08). Auth is in [AUTH.md](AUTH.md); playback rules in 
 | `GET /api/likes?limit` | playlists | `[LikeDto]` newest first (library recordings and unlinked text likes) |
 | `PUT /api/likes/{recording}` `{"feeling":"love"\|"hate"}`, `DELETE /api/likes/{recording}` | playlists | `{recording, before, feeling, changed}`; mirrored to LB feedback / Last.fm love (SCROBBLES.md §Likes and deletes) |
 | `DELETE /api/listens/{id}` | scrobble | `{id, deleting_at, kept_at}`: LB is asked to delete it if it had it; Last.fm keeps it (no delete API) |
+| `GET /api/listens?limit` | scrobble | `[ListenDto]` newest first, each with its text `key` and linked `recording` |
+| `GET /api/listens/unlinked?limit&offset` | scrobble | `{total, items: [UnlinkedDto]}`: texts with no recording, most listened first, with MusicBrainz's cached answer (SCROBBLES.md §Link management) |
+| `GET /api/listens/suspicious?below=0.9&limit` | scrobble | `[SuspectDto]`: automatic links whose text scores below `below` against their recording, worst first, with the score and why |
+| `PUT /api/listens/links/{key}` `{"recording": id}`, `DELETE /api/listens/links/{key}?keep=true` | scrobble | `{key, recording, before, listens, likes}`: link by hand (never overwritten) or unlink (kept unlinked by default); listens and likes follow and are logged for `/api/sync` |
+| `POST /api/listens/resolve` | scrobble | `{linked, musicbrainz}`: the library resolver now; wakes the MusicBrainz sweep if the server runs one |
 | `GET /stream/{track}?s&exp&sig[&format&max_kbps&offset]` | **signed URL**, no headers | audio (Range on files; chunked on live transcodes) |
 | `GET /cover/{album}?s&exp&sig` | signed URL | the folder image, cacheable for a day |
 | `GET /auth/oidc/login`, `/auth/oidc/callback`, `POST /auth/logout` | n/a | AUTH.md |
@@ -67,3 +72,4 @@ The SQL itself took 15 ms in the sqlite3 shell; the cost was lazy connection set
 
 _Updated in [session-001](../memory/sessions/session-001-2026-12-08.md) and [session-002](../memory/sessions/session-002-2026-12-08.md) — 2026-12-08._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (likes and listen deletes)._
+_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (link management routes)._

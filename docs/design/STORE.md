@@ -24,6 +24,8 @@ first user: it turns the files on disk into the library index.
 | `play`, `play_event` | raw playback (`0002_scrobbles.sql`, M2; [SCROBBLES.md](SCROBBLES.md)) | no |
 | `listen`, `listen_link` | counted listens with their submitted text; MessyKey → recording links | no |
 | `scrobble_sink`, `outbox`, `sink_ack` | forwarding to ListenBrainz/Last.fm, with the services' acknowledgements | no |
+| `listen_link_block` | texts a person unlinked and keeps unlinked: automatic linking skips them (`0005_link_management.sql`) | no |
+| `mb_lookup` | MusicBrainz's verdict per text key (matched recording as JSON, or a miss with its next check); global, not per user | no |
 
 **Rules, and why:**
 - **`STRICT` tables.** SQLite otherwise stores a string in an integer column without complaint.
@@ -127,3 +129,4 @@ cargo build --release -p chorus-server
 _Updated in [session-001](../memory/sessions/session-001-2026-12-08.md) — 2026-12-08._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (migrations squashed)._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M2 scrobble tables)._
+_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (0005 tables)._
