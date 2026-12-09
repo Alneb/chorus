@@ -8,7 +8,7 @@
 //!
 //! **MusicBrainz's rules** (<https://musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting>):
 //! * at most **one request per second** per client: every call waits its turn behind a shared
-//!   gate (one request in flight, the next no sooner than `interval` after the previous one);
+//!   gate (one request in flight, the next no sooner than `interval` after the previous answer);
 //! * a **meaningful User-Agent**: `chorus/<version> ( <contact> )`. The contact is whatever the
 //!   operator configures (a project or instance URL); chorus never fills in personal data, so
 //!   without one it says `no contact configured`;
@@ -60,7 +60,7 @@ pub struct MusicBrainz {
     http: reqwest::Client,
     base: String,
     interval: Duration,
-    /// When the last request was sent; held across a request so calls go one at a time.
+    /// When the last answer arrived; held across a request so calls go one at a time.
     gate: Mutex<Option<Instant>>,
 }
 
@@ -129,6 +129,9 @@ impl MusicBrainz {
             let status = resp.status().as_u16();
             let headers = resp.headers().clone();
             let body = resp.text().await.map_err(|e| ProviderError::from_transport(&e, SERVICE))?;
+            // Space from the answer, not the send: a slow connect delays this request's arrival,
+            // and the next one must still reach MusicBrainz at least `interval` after it.
+            *last = Some(Instant::now());
             match status {
                 200..=299 => return Ok(Some(body)),
                 404 => return Ok(None),
