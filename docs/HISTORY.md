@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 16:49:18 CET
+Last regenerated: 2026-12-09 16:49:52 CET
 
 ## Summary
 
-- Commits: 261
+- Commits: 263
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 16:49:18 CET
 ## Graph
 
 ```
-* e0aa14e 2026-12-09 alneb  (HEAD -> main) feat(services): playlist file formats: M3U8 with #EXTCHORUS ids, XSPF via the xspf crate, JSPF (ListenBrainz shapes) (A5 slice 2)
+* 9adcdea 2026-12-09 alneb  (HEAD -> main) test(services): read the owner's real ListenBrainz playlists (54 files, opt-in); research/11 measured
+* 62c67cf 2026-12-09 alneb  docs: history
+* e0aa14e 2026-12-09 alneb  feat(services): playlist file formats: M3U8 with #EXTCHORUS ids, XSPF via the xspf crate, JSPF (ListenBrainz shapes) (A5 slice 2)
 * bad2487 2026-12-09 alneb  docs: history
 * ec61486 2026-12-09 alneb  feat(store): playlists in the DB: folders, ordered entries (fractional keys), members with viewer/editor roles, unmatched entries kept (A5 slice 1); MBID/ISRC lookups read external_id
 * 16aefbd 2026-12-09 alneb  docs: history
@@ -279,6 +281,23 @@ Last regenerated: 2026-12-09 16:49:18 CET
 ```
 
 ## Commits with stats
+
+### 9adcdea — test(services): read the owner's real ListenBrainz playlists (54 files, opt-in); research/11 measured
+
+- Author: alneb
+- Date: 2026-12-09
+
+ crates/chorus-services/src/playlist_files/mod.rs | 31 ++++++++++++++++++++++++
+ docs/research/11-playlist-libraries.md           | 20 ++++++++++++++-
+ 2 files changed, 50 insertions(+), 1 deletion(-)
+
+### 62c67cf — docs: history
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 32 +++++++++++++++++++++++++++++---
+ 1 file changed, 29 insertions(+), 3 deletions(-)
 
 ### e0aa14e — feat(services): playlist file formats: M3U8 with #EXTCHORUS ids, XSPF via the xspf crate, JSPF (ListenBrainz shapes) (A5 slice 2)
 
