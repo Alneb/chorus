@@ -13,7 +13,7 @@ use std::future::Future;
 use std::time::Duration;
 
 use chorus_domain::device::DeviceKind;
-use chorus_wire::login::{AuthMethods, Me, NewDeviceKey};
+use chorus_wire::login::{Me, NewDeviceKey};
 use chorus_wire::pairing::{DeviceExchange, DeviceLoginMethods, DeviceStart, DeviceTokenRequest, IdpDeviceInfo};
 use openidconnect::core::{
     CoreAuthDisplay, CoreClaimName, CoreClaimType, CoreClient, CoreClientAuthMethod, CoreDeviceAuthorizationResponse,
@@ -196,13 +196,15 @@ impl Server {
         self.base.join(url).map_or_else(|_| url.to_owned(), |u| u.to_string())
     }
 
-    /// Which device logins the server offers (`device_login` in `GET /api/auth/methods`).
+    /// Which device logins the server offers. Reads only `device_login`, not the whole
+    /// `AuthMethods`, so a newer server's new `AuthMode` or login method can't break an older
+    /// client's login. (`device_login` in `GET /api/auth/methods`).
     pub async fn methods(&self) -> Result<DeviceLoginMethods, LoginError> {
         let resp = self.http.get(self.at("api/auth/methods")?).send().await?;
         if resp.status() != StatusCode::OK {
             return Err(refused(resp).await);
         }
-        Ok(resp.json::<AuthMethods>().await?.device_login)
+        Ok(resp.json::<DeviceLoginOnly>().await?.device_login)
     }
 
     /// Who a device key belongs to (`GET /api/me`); also proves the key works before it is stored.
@@ -337,11 +339,27 @@ fn grant_error(e: &dyn std::error::Error) -> String {
     out
 }
 
+/// The part of `GET /api/auth/methods` a device login needs; other fields are ignored on purpose.
+#[derive(Deserialize)]
+struct DeviceLoginOnly {
+    device_login: DeviceLoginMethods,
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::{Arc, Mutex};
 
     use super::*;
+
+    /// A newer server's unknown auth mode and login method must not break an older client's login.
+    #[test]
+    fn methods_ignore_what_a_newer_server_adds() {
+        let body = r#"{"mode":"some_future_mode","methods":["some_future_login"],
+            "redirect_to_idp":false,"device_login":{"pairing":true,"idp_device":null},"extra":1}"#;
+        let got: DeviceLoginOnly = serde_json::from_str(body).unwrap();
+        assert!(got.device_login.pairing);
+        assert!(got.device_login.idp_device.is_none());
+    }
 
     type Answer = std::future::Ready<Result<Poll<u8>, LoginError>>;
 
