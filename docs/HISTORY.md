@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 08:58:14 CET
+Last regenerated: 2026-12-09 09:04:02 CET
 
 ## Summary
 
-- Commits: 182
+- Commits: 184
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 08:58:14 CET
 ## Graph
 
 ```
-* 4247886 2026-12-09 alneb  (HEAD -> main) refactor: chorus-wire crate shares the API's DTOs between server and client-core
+* 322c946 2026-12-09 alneb  (HEAD -> main) docs: identity proposal (formats, editions, artist graph), M5 tagger requirements
+* 449ac99 2026-12-09 alneb  fix(client-core): read only device_login from /api/auth/methods
+* 4247886 2026-12-09 alneb  refactor: chorus-wire crate shares the API's DTOs between server and client-core
 * b4e0662 2026-12-09 alneb  (worktree-agent-ad02b6bd13424c484) docs: session 005 answers (opus, terminal, lyrics, order)
 * cad45c1 2026-12-09 alneb  docs: owner answers every M2 open question (session 005)
 * 8dea533 2026-12-09 alneb  docs: owner answers M3 and M2 open questions (session 005)
@@ -200,6 +202,27 @@ Last regenerated: 2026-12-09 08:58:14 CET
 ```
 
 ## Commits with stats
+
+### 322c946 — docs: identity proposal (formats, editions, artist graph), M5 tagger requirements
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md                                    |   75 +-
+ docs/INDEX.md                                      |    1 +
+ docs/design/IDENTITY.md                            |  114 +
+ docs/memory/decisions_owner.md                     |   22 +
+ ...n-005-dbe5847e-4488-4b1d-9217-433715883135.json |  292 +++
+ ...ion-005-dbe5847e-4488-4b1d-9217-433715883135.md | 2206 +++++++++++++++++++-
+ 6 files changed, 2706 insertions(+), 4 deletions(-)
+
+### 449ac99 — fix(client-core): read only device_login from /api/auth/methods
+
+- Author: alneb
+- Date: 2026-12-09
+
+ crates/chorus-client-core/src/login.rs | 24 +++++++++++++++++++++---
+ 1 file changed, 21 insertions(+), 3 deletions(-)
 
 ### 4247886 — refactor: chorus-wire crate shares the API's DTOs between server and client-core
 
@@ -2820,7 +2843,4 @@ Last regenerated: 2026-12-09 08:58:14 CET
 ```
 ## main
  M docs/HISTORY.md
- M docs/memory/decisions_owner.md
- M docs/memory/sessions/session-005-dbe5847e-4488-4b1d-9217-433715883135.json
- M docs/memory/sessions/session-005-dbe5847e-4488-4b1d-9217-433715883135.md
 ```

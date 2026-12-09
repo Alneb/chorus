@@ -101,7 +101,7 @@ Several `local_file`s can already point at one track, and names are **aliases** 
   - the owner's coldstore `identify.rs`.
 
 ## Owner's answers (2026-12-09)
-- **Versions:** a remaster is the **same song** as the original (merged); live takes, radio edits and re-recordings stay **separate** songs, grouped under the work.
+- **Versions:** a remaster is the **same song** as the original (merged). Live takes, radio edits and re-recordings **are still shown grouped** under the song (one entry with a versions expander, as in §2); they are only *counted* separately: each has its own scrobbles and stats, marked with its version (live, edit, re-recording). Confirmed by the owner: "they still show up grouped, just the scrobbles are marked different".
 - **Family stats:** each artist counts on its own; a family toggle in stats/Wrapped.
 - **Merges:** automatic when sure (fingerprint, MBID), with undo and a "recent merges" list; doubtful ones go to review.
 - **Old copies:** a cleanup *suggestion* you confirm, tucked away in settings (not pushed at you); nothing is deleted automatically.
