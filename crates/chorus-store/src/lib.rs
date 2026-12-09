@@ -236,10 +236,13 @@ pub mod testutil {
         let rec = tx.upsert_local_file(f, scan).await.unwrap();
         tx.commit().await.unwrap();
         let path = f.path.as_path().to_string_lossy().into_owned();
-        let track = sqlx::query_scalar!(r#"SELECT track_id AS "id!: i64" FROM local_file WHERE path = ?"#, path)
-            .fetch_one(store.reader())
-            .await
-            .unwrap();
+        let track = sqlx::query_scalar!(
+            r#"SELECT c.track_id AS "id!: i64" FROM copy c JOIN file f ON f.id = c.file_id WHERE f.path = ?"#,
+            path
+        )
+        .fetch_one(store.reader())
+        .await
+        .unwrap();
         (rec, Id::from_raw(track))
     }
 

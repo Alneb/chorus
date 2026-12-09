@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "DELETE FROM track WHERE NOT EXISTS (SELECT 1 FROM local_file f WHERE f.track_id = track.id)\n               RETURNING release_id AS \"release!: i64\"",
+  "query": "DELETE FROM track WHERE NOT EXISTS (SELECT 1 FROM copy c WHERE c.track_id = track.id)\n               RETURNING release_id AS \"release!: i64\"",
   "describe": {
     "columns": [
       {
@@ -22,5 +22,5 @@
       false
     ]
   },
-  "hash": "74365c127add03b69cfee999a6db2b9a1fd6c554cdcc808dccb589f46e93bc5a"
+  "hash": "c9535c74bd9047a088f6d612856e39af3183ec58b137a2c07bbc267a120104d9"
 }

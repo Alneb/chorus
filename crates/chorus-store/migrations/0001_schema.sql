@@ -168,28 +168,109 @@ CREATE TABLE track (
 ) STRICT;
 CREATE INDEX track_by_recording ON track(recording_id);
 
--- A local audio file: one `Asset::LocalFile`. `path` is a `LibPath` (relative to the library
--- root, first component = the tree). size + mtime are the scanner's fast path: unchanged → the
--- tags are not re-read.
-CREATE TABLE local_file (
+-- ───────────────────────────── files and copies (REFACTOR-base-schema.md §3, §4) ─────────────
+
+-- A top-level folder of the library (`ORIGINALS`, `Sync`, …), created by the scanner the first
+-- time it sees one. Matching is case-insensitive: `Originals` and `ORIGINALS` are one root
+-- (research/08: the case mismatch left 368 files without a tree). `default_provenance` is what a
+-- copy found under it is assumed to be; `scan_rules` holds sub-path rules (`Sync/Spotify` →
+-- download from Spotify), filled later.
+CREATE TABLE library_root (
+    id                  INTEGER PRIMARY KEY,
+    path                TEXT    NOT NULL UNIQUE COLLATE NOCASE CHECK (length(path) > 0 AND instr(path, '/') = 0),
+    label               TEXT    NOT NULL,
+    default_provenance  TEXT    NOT NULL CHECK (default_provenance IN ('rip','rip_verified','transcode','download','purchase','stream_cache','capture','unknown')),
+    scan_rules          TEXT    NOT NULL DEFAULT '{}' CHECK (json_valid(scan_rules))
+) STRICT;
+
+-- Every file chorus knows. `path` is a `LibPath` (relative to the library directory); `root_id`
+-- is NULL for a file lying directly in it. size + mtime are the scanner's fast path: unchanged →
+-- the tags are not re-read. `audio_hash` (a checksum of the decoded audio, unchanged by a retag)
+-- and `content_hash` are filled by later steps.
+CREATE TABLE file (
     id             INTEGER PRIMARY KEY,
+    root_id        INTEGER REFERENCES library_root(id),
     path           TEXT    NOT NULL UNIQUE CHECK (length(path) > 0 AND substr(path, 1, 1) <> '/'),
-    tree           TEXT    CHECK (tree IS NULL OR tree IN ('ORIGINALS','Sync','SORT','Discover')),
-    track_id       INTEGER NOT NULL REFERENCES track(id) ON DELETE CASCADE,
-    codec          TEXT    NOT NULL CHECK (codec IN ('flac','alac','wav','aiff','wavpack','ape','mp3','aac','opus','vorbis','other')),
+    kind           TEXT    NOT NULL CHECK (kind IN ('audio','video','playlist','lyrics','image')),
     size           INTEGER NOT NULL CHECK (size >= 0),
     mtime_ms       INTEGER NOT NULL,
-    duration_ms    INTEGER CHECK (duration_ms IS NULL OR duration_ms >= 0),
-    bitrate_kbps   INTEGER CHECK (bitrate_kbps IS NULL OR bitrate_kbps >= 0),
-    sample_rate    INTEGER CHECK (sample_rate IS NULL OR sample_rate > 0),
-    channels       INTEGER CHECK (channels IS NULL OR channels > 0),
-    has_lrc        INTEGER NOT NULL DEFAULT 0 CHECK (has_lrc IN (0, 1)),
+    content_hash   BLOB,
+    audio_hash     BLOB,
     -- The scan generation that last saw this file; files not seen by a finished scan are gone.
     seen_scan      INTEGER NOT NULL,
+    missing_since  INTEGER,
     scanned_at     INTEGER NOT NULL
 ) STRICT;
-CREATE INDEX local_file_by_track ON local_file(track_id);
-CREATE INDEX local_file_by_seen ON local_file(seen_scan);
+CREATE INDEX file_by_seen ON file(seen_scan);
+CREATE INDEX file_by_audio_hash ON file(audio_hash) WHERE audio_hash IS NOT NULL;
+
+-- Every version of a file's raw tags ever seen (owner): a new row only when `tags_hash` changes,
+-- whoever changed them. `tags` is the structured JSON of REFACTOR-base-schema.md §3.1.
+CREATE TABLE file_tags (
+    file_id    INTEGER NOT NULL REFERENCES file(id) ON DELETE CASCADE,
+    seen_at    INTEGER NOT NULL,
+    tags_hash  BLOB    NOT NULL,
+    tags       TEXT    NOT NULL CHECK (json_valid(tags)),
+    PRIMARY KEY (file_id, seen_at)
+) STRICT, WITHOUT ROWID;
+
+-- Pictures (covers, artist photos, embedded art), stored once by content hash.
+CREATE TABLE image (
+    hash    BLOB    PRIMARY KEY,
+    mime    TEXT    NOT NULL,
+    width   INTEGER CHECK (width IS NULL OR width > 0),
+    height  INTEGER CHECK (height IS NULL OR height > 0),
+    accent  TEXT    CHECK (accent IS NULL OR json_valid(accent))
+) STRICT, WITHOUT ROWID;
+
+-- One playable source of a recording (`Asset`): a library file, a cached or remote stream, a CD
+-- track, or a time range of a file (a CUE-sheet album, a DJ mix, a Blu-ray chapter). Listens,
+-- likes and playlists point at the recording, never here: a copy can be replaced or lost.
+-- `track_id` is the track the file's tags named (where it was found; album pages and cover art
+-- use it), NULL for copies that came from no release.
+CREATE TABLE copy (
+    id                INTEGER PRIMARY KEY,
+    uuid              TEXT    NOT NULL UNIQUE CHECK (length(uuid) = 36),
+    recording_id      INTEGER NOT NULL REFERENCES recording(id) ON DELETE CASCADE,
+    track_id          INTEGER REFERENCES track(id) ON DELETE SET NULL,
+    media             TEXT    NOT NULL DEFAULT 'audio' CHECK (media IN ('audio','video')),
+    kind              TEXT    NOT NULL CHECK (kind IN ('local','cached','remote','cd')),
+    file_id           INTEGER REFERENCES file(id) ON DELETE CASCADE,
+    -- Both NULL: the whole file. Else a range within it; NULL end = to the end of the file.
+    segment_start_ms  INTEGER CHECK (segment_start_ms IS NULL OR segment_start_ms >= 0),
+    segment_end_ms    INTEGER,
+    provider          TEXT,
+    provider_ref      TEXT,
+    provenance        TEXT    NOT NULL CHECK (provenance IN ('rip','rip_verified','transcode','download','purchase','stream_cache','capture','unknown')),
+    -- The copy this one was transcoded from.
+    provenance_of     INTEGER REFERENCES copy(id) ON DELETE SET NULL,
+    codec             TEXT    NOT NULL CHECK (codec IN ('flac','alac','wav','aiff','wavpack','ape','mp3','aac','opus','vorbis','other')),
+    -- Derived, never set by hand (the same list as `Codec::is_lossless`).
+    lossless          INTEGER GENERATED ALWAYS AS (codec IN ('flac','alac','wav','aiff','wavpack','ape')) VIRTUAL,
+    bitrate_kbps      INTEGER CHECK (bitrate_kbps IS NULL OR bitrate_kbps >= 0),
+    sample_rate       INTEGER CHECK (sample_rate IS NULL OR sample_rate > 0),
+    bit_depth         INTEGER CHECK (bit_depth IS NULL OR bit_depth > 0),
+    channels          INTEGER CHECK (channels IS NULL OR channels > 0),
+    duration_ms       INTEGER CHECK (duration_ms IS NULL OR duration_ms >= 0),
+    -- ReplayGain/R128 track and album gain and peak, per copy (a FLAC and its Opus differ).
+    loudness          TEXT    CHECK (loudness IS NULL OR json_valid(loudness)),
+    -- Raw Chromaprint data (research/09 A3), filled by M4/M5.
+    fingerprint       BLOB,
+    -- Measured "true quality" (a fake FLAC's spectral cutoff), later.
+    quality           TEXT    CHECK (quality IS NULL OR json_valid(quality)),
+    -- A sidecar `.lrc` next to the file. Moves to `file` rows of kind `lyrics` with lyrics (A6+).
+    has_lrc           INTEGER NOT NULL DEFAULT 0 CHECK (has_lrc IN (0, 1)),
+    status            TEXT    NOT NULL DEFAULT 'present' CHECK (status IN ('present','missing','retired')),
+    added_at          INTEGER NOT NULL,
+    CHECK (segment_end_ms IS NULL OR (segment_start_ms IS NOT NULL AND segment_end_ms > segment_start_ms)),
+    CHECK (kind NOT IN ('local','cached') OR file_id IS NOT NULL),
+    CHECK (kind <> 'remote' OR (provider IS NOT NULL AND provider_ref IS NOT NULL)),
+    CHECK (file_id IS NOT NULL OR segment_start_ms IS NULL)
+) STRICT;
+CREATE INDEX copy_by_recording ON copy(recording_id);
+CREATE INDEX copy_by_track ON copy(track_id) WHERE track_id IS NOT NULL;
+-- One copy per (file, segment); the whole file counts as segment -1.
+CREATE UNIQUE INDEX copy_one_per_segment ON copy(file_id, ifnull(segment_start_ms, -1)) WHERE file_id IS NOT NULL;
 
 -- ───────────────────────────── the change log ─────────────────────────────
 -- Every write appends here in the same transaction (chorus-store's `WriteTx`). Clients sync with
@@ -206,7 +287,7 @@ CREATE TABLE change (
 ) STRICT;
 CREATE INDEX change_by_user ON change(user_id, seq);
 
--- Scanner runs: progress, counts, and the generation number used by `local_file.seen_scan`.
+-- Scanner runs: progress, counts, and the generation number used by `file.seen_scan`.
 CREATE TABLE scan (
     id           INTEGER PRIMARY KEY,
     started_at   INTEGER NOT NULL,

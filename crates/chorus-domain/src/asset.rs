@@ -50,6 +50,70 @@ pub enum Asset {
     CdTrack { disc: DiscId, number: u8 },
 }
 
+crate::wire_enum! {
+    /// What a file in the library is (`file.kind`).
+    pub enum FileKind {
+        Audio = "audio",
+        Video = "video",
+        Playlist = "playlist",
+        Lyrics = "lyrics",
+        Image = "image",
+    }
+}
+
+crate::wire_enum! {
+    /// Where a copy's bytes live (`copy.kind`).
+    pub enum CopyKind {
+        /// A library file.
+        Local = "local",
+        /// A stream chorus cached while it played: size-capped, evictable.
+        Cached = "cached",
+        /// A stream only.
+        Remote = "remote",
+        /// A track on a disc in a drive.
+        Cd = "cd",
+    }
+}
+
+crate::wire_enum! {
+    /// Whether a copy is still usable (`copy.status`).
+    pub enum CopyStatus {
+        Present = "present",
+        /// The file is gone or the stream is dead.
+        Missing = "missing",
+        /// Replaced by a better copy, kept until cleanup.
+        Retired = "retired",
+    }
+}
+
+crate::wire_enum! {
+    /// How a copy came to be (`copy.provenance`), REFACTOR-base-schema.md §4.
+    pub enum Provenance {
+        Rip = "rip",
+        /// A rip checked against AccurateRip/CTDB.
+        RipVerified = "rip_verified",
+        /// Made by chorus or another tool from another copy (`copy.provenance_of`).
+        Transcode = "transcode",
+        Download = "download",
+        Purchase = "purchase",
+        StreamCache = "stream_cache",
+        /// Recorded from a playing stream.
+        Capture = "capture",
+        Unknown = "unknown",
+    }
+}
+
+impl Provenance {
+    /// What a copy found in this tree is assumed to be until something says otherwise.
+    pub const fn default_for(tree: Option<Tree>) -> Self {
+        match tree {
+            Some(Tree::Originals) => Self::Rip,
+            Some(Tree::Sync | Tree::Discover) => Self::Download,
+            Some(Tree::Inbox) | None => Self::Unknown,
+        }
+    }
+}
+
 /// How "owned" a recording is, from the listener's point of view.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]

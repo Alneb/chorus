@@ -81,7 +81,7 @@ impl WriteTx {
     pub async fn touch_files(&mut self, scan: ScanId, paths: &[String]) -> Result<()> {
         let id = scan.0;
         for p in paths {
-            sqlx::query!("UPDATE local_file SET seen_scan = ? WHERE path = ?", id, p).execute(self.conn()).await?;
+            sqlx::query!("UPDATE file SET seen_scan = ? WHERE path = ?", id, p).execute(self.conn()).await?;
         }
         Ok(())
     }
@@ -91,14 +91,15 @@ impl WriteTx {
     pub async fn remove_unseen(&mut self, scan: ScanId) -> Result<u64> {
         let id = scan.0;
         let recs = sqlx::query_scalar!(
-            r#"DELETE FROM local_file WHERE seen_scan <> ?
-               RETURNING (SELECT recording_id FROM track WHERE track.id = local_file.track_id) AS "rec: i64""#,
+            r#"SELECT DISTINCT c.recording_id AS "rec!: i64" FROM copy c JOIN file f ON f.id = c.file_id
+               WHERE f.seen_scan <> ?"#,
             id
         )
         .fetch_all(self.conn())
         .await?;
-        let n = recs.len() as u64;
-        for rec in recs.into_iter().flatten() {
+        // Their copies go with them (ON DELETE CASCADE).
+        let n = sqlx::query!("DELETE FROM file WHERE seen_scan <> ?", id).execute(self.conn()).await?.rows_affected();
+        for rec in recs {
             self.record(Change::Assets { recording: Id::from_raw(rec) });
         }
         Ok(n)

@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT path AS \"path!: String\", codec AS \"codec!: String\", size AS \"size!: i64\", mtime_ms AS \"mtime!: i64\", bitrate_kbps FROM local_file\n               WHERE track_id = ? ORDER BY bitrate_kbps DESC, id LIMIT 1",
+  "query": "SELECT f.path AS \"path!: String\", c.codec AS \"codec!: String\", f.size AS \"size!: i64\", f.mtime_ms AS \"mtime!: i64\", c.bitrate_kbps\n               FROM copy c JOIN file f ON f.id = c.file_id\n               WHERE c.track_id = ? AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL\n               ORDER BY c.bitrate_kbps DESC, c.id LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "local_file",
+            "table": "file",
             "name": "path"
           }
         }
@@ -20,7 +20,7 @@
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "local_file",
+            "table": "copy",
             "name": "codec"
           }
         }
@@ -31,7 +31,7 @@
         "type_info": "Integer",
         "origin": {
           "Table": {
-            "table": "local_file",
+            "table": "file",
             "name": "size"
           }
         }
@@ -42,7 +42,7 @@
         "type_info": "Integer",
         "origin": {
           "Table": {
-            "table": "local_file",
+            "table": "file",
             "name": "mtime_ms"
           }
         }
@@ -53,7 +53,7 @@
         "type_info": "Integer",
         "origin": {
           "Table": {
-            "table": "local_file",
+            "table": "copy",
             "name": "bitrate_kbps"
           }
         }
@@ -70,5 +70,5 @@
       true
     ]
   },
-  "hash": "1c3c80b7f883b687785ef5ee108fb6210152744dbe0c39a44a7b57aac4fd3ab6"
+  "hash": "9067f2d36b92b67fe178723f26638a30abe26fd1598761f87eec5943c588df33"
 }

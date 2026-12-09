@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE copy SET recording_id = ?, track_id = ?, codec = ?, duration_ms = ?, bitrate_kbps = ?,\n                             sample_rate = ?, channels = ?, has_lrc = ?, status = 'present'\n             WHERE file_id = ? AND segment_start_ms IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 9
+    },
+    "nullable": []
+  },
+  "hash": "beb55c11d97c87274c58e86f1cc479b22e74fd0508d29f1f783b88830b1f94be"
+}

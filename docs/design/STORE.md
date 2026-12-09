@@ -138,8 +138,15 @@ _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026
 - `artist_alias` carries `key` (`NameKey::artist`), `sort_key` (`key::sort_key`) and `kind` (`AliasKind`). The scanner's artist lookup matches `key` (index `artist_alias_by_key`), no longer `text COLLATE NOCASE`: "King Gizzard & The Lizard Wizard" and "King Gizzard And The Lizard Wizard" are one artist. The artist list orders by `sort_key` (index `artist_alias_primary_by_sort`): case, accents and a leading "The" are ignored.
 - `release.tag_key` and `recording.tag_key` are no longer UNIQUE (plain partial indexes): they are evidence. The lookup still groups on them, unchanged, until A3.
 
+**Files and copies (A2 slice 3a, session 005):** `local_file` is gone. In its place:
+- `library_root`: one row per top-level folder, created by the scanner on first sight, matched case-insensitively (`Originals` = `ORIGINALS`), with a default provenance (`Provenance::default_for`: ORIGINALS → rip, Sync/Discover → download, SORT → unknown). It replaces the hardcoded `tree` CHECK.
+- `file`: every file chorus knows (path, kind, size, mtime, scan generation; `content_hash`/`audio_hash`/`missing_since` are for later steps).
+- `copy`: one playable source of a recording (`Asset`), local today; cached/remote/cd and segments (CUE, mixes, Blu-ray chapters) are allowed by the schema. `track_id` is the track the tags named. `lossless` is a generated column, checked against `Codec::class` by a test. A rescan updates the whole-file copy in place, so its uuid survives a retag.
+- `file_tags` and `image`: tables only; filled in slice 3c and later.
+Behaviour is unchanged in 3a: an unseen file is still deleted with its copies, and `prune_orphans` still deletes empty tracks/recordings. Slice 3b replaces that with "missing + hidden".
+
 **Migration 0006 (`0006_listen_key_time.sql`, session 004 night):** `listen_by_user_key (user_id, messy_key)` replaced by `listen_by_user_key_time (user_id, messy_key, listened_at)`, so per-key aggregates (the unlinked report, the review of links) read the index alone. Why and the measurements: [PERF.md §"Scrobbles at 100k"](PERF.md#scrobbles-at-100k-m2-hardening-session-004-night-of-2026-12-09).
 
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (migration 0006)._
 _Updated in [session-005](../memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (0002–0006 folded)._
-_Updated in [session-005](../memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (A2 slice 2: uuids, alias keys)._
+_Updated in [session-005](../memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (A2 slices 2 and 3a: uuids, alias keys, files and copies)._

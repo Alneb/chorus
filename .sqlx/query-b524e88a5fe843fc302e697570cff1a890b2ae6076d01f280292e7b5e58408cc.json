@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT (SELECT COUNT(*) FROM artist) AS \"artists!: i64\",\n                      (SELECT COUNT(*) FROM release) AS \"releases!: i64\",\n                      (SELECT COUNT(*) FROM recording) AS \"recordings!: i64\",\n                      (SELECT COUNT(*) FROM local_file) AS \"files!: i64\"",
+  "query": "SELECT (SELECT COUNT(*) FROM artist) AS \"artists!: i64\",\n                      (SELECT COUNT(*) FROM release) AS \"releases!: i64\",\n                      (SELECT COUNT(*) FROM recording) AS \"recordings!: i64\",\n                      (SELECT COUNT(*) FROM file) AS \"files!: i64\"",
   "describe": {
     "columns": [
       {
@@ -38,5 +38,5 @@
       false
     ]
   },
-  "hash": "c414b75f533cd083b18aac49a085e423496ae060dd0aa98b4b1ffcd1916ede27"
+  "hash": "b524e88a5fe843fc302e697570cff1a890b2ae6076d01f280292e7b5e58408cc"
 }

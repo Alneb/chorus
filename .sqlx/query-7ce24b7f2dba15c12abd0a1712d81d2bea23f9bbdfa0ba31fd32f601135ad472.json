@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE file SET seen_scan = ? WHERE path = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "7ce24b7f2dba15c12abd0a1712d81d2bea23f9bbdfa0ba31fd32f601135ad472"
+}

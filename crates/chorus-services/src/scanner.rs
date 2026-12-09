@@ -194,7 +194,7 @@ impl Scanner {
     }
 }
 
-/// The index key of a library path (the `local_file.path` column).
+/// The index key of a library path (the `file.path` column).
 fn path_key(p: &LibPath) -> String {
     p.as_path().to_string_lossy().into_owned()
 }

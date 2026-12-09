@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE copy SET kind = ?, provider = 'ytm', provider_ref = 'x'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "e043bec0b0f2cf0632c93c22fe7c070e363cc6e1643a50bfaddbead4c36a9984"
+}

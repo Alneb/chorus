@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT f.path AS \"path!: String\" FROM local_file f JOIN track t ON t.id = f.track_id\n               WHERE t.release_id = ? ORDER BY f.id LIMIT 1",
+  "query": "SELECT f.path AS \"path!: String\" FROM copy c JOIN file f ON f.id = c.file_id JOIN track t ON t.id = c.track_id\n               WHERE t.release_id = ? ORDER BY f.id LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "local_file",
+            "table": "file",
             "name": "path"
           }
         }
@@ -22,5 +22,5 @@
       false
     ]
   },
-  "hash": "e55c4d6b7c4768894eac453fe91489d8c73f47034d30f7dd0db19ea9643b3c1d"
+  "hash": "6375e7f5db9ba0846e6805a426a6cb29198c4f52f56642fe212b0952ca2a44dd"
 }

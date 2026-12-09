@@ -42,6 +42,11 @@ impl Tree {
     pub const fn dir(self) -> &'static str {
         self.as_str()
     }
+
+    /// The tree a folder name means, ignoring case (`Originals` is `ORIGINALS`; research/08).
+    pub fn parse_loose(dir: &str) -> Option<Self> {
+        Self::ALL.iter().copied().find(|t| t.dir().eq_ignore_ascii_case(dir))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -102,6 +107,15 @@ impl LibPath {
     pub fn tree(&self) -> Option<Tree> {
         let first = self.0.components().next()?;
         Tree::parse(first.as_os_str().to_str()?)
+    }
+
+    /// The top-level folder this path lives in (its library root), as written on disk; `None`
+    /// for a file lying directly in the library directory.
+    pub fn root_dir(&self) -> Option<&str> {
+        let mut parts = self.0.components();
+        let first = parts.next()?;
+        parts.next()?;
+        first.as_os_str().to_str()
     }
 }
 

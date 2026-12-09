@@ -25,6 +25,7 @@
 
 use std::collections::HashMap;
 
+use chorus_domain::asset::{CopyKind, FileKind, Provenance};
 use chorus_domain::audio::Codec;
 use chorus_domain::change::{Change, Op};
 use chorus_domain::credit::{AliasKind, AliasSource};
@@ -32,7 +33,7 @@ use chorus_domain::entity::{Artist, Recording, Release};
 use chorus_domain::id::{Id, Isrc, Mbid};
 use chorus_domain::key::{KeyKind, NameKey, sort_key};
 use chorus_domain::listen::normalise;
-use chorus_domain::path::LibPath;
+use chorus_domain::path::{LibPath, Tree};
 use chorus_domain::time::{DurationMs, UnixMs};
 
 use crate::scan::ScanId;
@@ -141,7 +142,7 @@ fn u64_to_i64(v: u64) -> i64 {
 
 fn path_str(p: &LibPath) -> Result<&str> {
     p.as_path().to_str().ok_or_else(|| StoreError::Corrupt {
-        table: "local_file",
+        table: "file",
         column: "path",
         value: p.as_path().to_string_lossy().into_owned(),
     })
@@ -149,8 +150,8 @@ fn path_str(p: &LibPath) -> Result<&str> {
 
 impl WriteTx {
     /// Index one scanned file: resolve (or create) its artists, release, recording and track,
-    /// then insert or update the `local_file` row. Records `Assets` for the recording (and for the
-    /// previous recording, when re-tagging moved the file to another one).
+    /// then insert or update its `file` row and its whole-file `copy`. Records `Assets` for the
+    /// recording (and for the previous recording, when re-tagging moved the file to another one).
     pub async fn upsert_local_file(&mut self, f: &NewLocalFile, scan: ScanId) -> Result<Id<Recording>> {
         if f.tags.artists.is_empty() || f.tags.album_artists.is_empty() {
             return Err(StoreError::Uncredited(format!("{:?}", f.path)));
@@ -187,53 +188,138 @@ impl WriteTx {
 
         let path = path_str(&f.path)?;
         let previous = sqlx::query_scalar!(
-            r#"SELECT t.recording_id AS "rec!: i64" FROM local_file f JOIN track t ON t.id = f.track_id WHERE f.path = ?"#,
+            r#"SELECT c.recording_id AS "rec!: i64" FROM copy c JOIN file f ON f.id = c.file_id
+               WHERE f.path = ? AND c.segment_start_ms IS NULL"#,
             path
         )
         .fetch_optional(self.conn())
         .await?;
-
-        let tree = f.path.tree().map(chorus_domain::path::Tree::as_str);
-        let codec = f.codec.as_str();
-        let size = u64_to_i64(f.size);
-        let duration = f.duration.map(|d| u64_to_i64(d.0));
-        let bitrate = f.bitrate_kbps.map(i64::from);
-        let rate = f.sample_rate.map(i64::from);
-        let channels = f.channels.map(i64::from);
-        let now = self.now().0;
-        let seen = scan.raw();
-        sqlx::query!(
-            "INSERT INTO local_file (path, tree, track_id, codec, size, mtime_ms, duration_ms, bitrate_kbps,
-                                     sample_rate, channels, has_lrc, seen_scan, scanned_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-             ON CONFLICT (path) DO UPDATE SET
-                tree = excluded.tree, track_id = excluded.track_id, codec = excluded.codec,
-                size = excluded.size, mtime_ms = excluded.mtime_ms, duration_ms = excluded.duration_ms,
-                bitrate_kbps = excluded.bitrate_kbps, sample_rate = excluded.sample_rate,
-                channels = excluded.channels, has_lrc = excluded.has_lrc,
-                seen_scan = excluded.seen_scan, scanned_at = excluded.scanned_at",
-            path,
-            tree,
-            track,
-            codec,
-            size,
-            f.mtime.0,
-            duration,
-            bitrate,
-            rate,
-            channels,
-            f.has_lrc,
-            seen,
-            now,
-        )
-        .execute(self.conn())
-        .await?;
+        let root = self.ensure_root(&f.path).await?;
+        let file = self.upsert_file(f, root.map(|r| r.0), scan).await?;
+        let provenance = root.map_or(Provenance::default_for(None), |r| r.1);
+        self.upsert_whole_file_copy(f, file, rec, track, provenance).await?;
 
         self.record(Change::Assets { recording });
         if let Some(prev) = previous.filter(|p| *p != rec) {
             self.record(Change::Assets { recording: Id::from_raw(prev) });
         }
         Ok(recording)
+    }
+
+    /// The library root a path lives under (created on first sight) and its default provenance.
+    async fn ensure_root(&mut self, path: &LibPath) -> Result<Option<(i64, Provenance)>> {
+        let Some(dir) = path.root_dir() else { return Ok(None) };
+        let found = sqlx::query!(
+            r#"SELECT id AS "id!: i64", default_provenance AS "prov!: String" FROM library_root WHERE path = ?"#,
+            dir
+        )
+        .fetch_optional(self.conn())
+        .await?;
+        if let Some(r) = found {
+            let prov = Provenance::parse(&r.prov).ok_or(StoreError::Corrupt {
+                table: "library_root",
+                column: "default_provenance",
+                value: r.prov,
+            })?;
+            return Ok(Some((r.id, prov)));
+        }
+        let prov = Provenance::default_for(Tree::parse_loose(dir));
+        let p = prov.as_str();
+        let id = sqlx::query_scalar!(
+            "INSERT INTO library_root (path, label, default_provenance) VALUES (?, ?, ?) RETURNING id",
+            dir,
+            dir,
+            p
+        )
+        .fetch_one(self.conn())
+        .await?;
+        Ok(Some((id, prov)))
+    }
+
+    /// Insert or update the `file` row of a scanned audio file; marks it seen by this scan.
+    async fn upsert_file(&mut self, f: &NewLocalFile, root: Option<i64>, scan: ScanId) -> Result<i64> {
+        let path = path_str(&f.path)?;
+        let kind = FileKind::Audio.as_str();
+        let size = u64_to_i64(f.size);
+        let (now, seen) = (self.now().0, scan.raw());
+        let id = sqlx::query_scalar!(
+            r#"INSERT INTO file (root_id, path, kind, size, mtime_ms, seen_scan, scanned_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT (path) DO UPDATE SET
+                  root_id = excluded.root_id, kind = excluded.kind, size = excluded.size,
+                  mtime_ms = excluded.mtime_ms, seen_scan = excluded.seen_scan,
+                  missing_since = NULL, scanned_at = excluded.scanned_at
+               RETURNING id AS "id!: i64""#,
+            root,
+            path,
+            kind,
+            size,
+            f.mtime.0,
+            seen,
+            now
+        )
+        .fetch_one(self.conn())
+        .await?;
+        Ok(id)
+    }
+
+    /// The copy that is a whole library file (not a segment of it): updated in place on a
+    /// rescan, so its uuid survives a retag.
+    async fn upsert_whole_file_copy(
+        &mut self,
+        f: &NewLocalFile,
+        file: i64,
+        recording: i64,
+        track: i64,
+        provenance: Provenance,
+    ) -> Result<()> {
+        let codec = f.codec.as_str();
+        let duration = f.duration.map(|d| u64_to_i64(d.0));
+        let bitrate = f.bitrate_kbps.map(i64::from);
+        let rate = f.sample_rate.map(i64::from);
+        let channels = f.channels.map(i64::from);
+        let updated = sqlx::query!(
+            "UPDATE copy SET recording_id = ?, track_id = ?, codec = ?, duration_ms = ?, bitrate_kbps = ?,
+                             sample_rate = ?, channels = ?, has_lrc = ?, status = 'present'
+             WHERE file_id = ? AND segment_start_ms IS NULL",
+            recording,
+            track,
+            codec,
+            duration,
+            bitrate,
+            rate,
+            channels,
+            f.has_lrc,
+            file
+        )
+        .execute(self.conn())
+        .await?
+        .rows_affected();
+        if updated > 0 {
+            return Ok(());
+        }
+        let (uuid, kind, prov, now) = (public_id(), CopyKind::Local.as_str(), provenance.as_str(), self.now().0);
+        sqlx::query!(
+            "INSERT INTO copy (uuid, recording_id, track_id, kind, file_id, provenance, codec, duration_ms,
+                               bitrate_kbps, sample_rate, channels, has_lrc, added_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            uuid,
+            recording,
+            track,
+            kind,
+            file,
+            prov,
+            codec,
+            duration,
+            bitrate,
+            rate,
+            channels,
+            f.has_lrc,
+            now
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(())
     }
 
     /// Resolve every part of a tag credit to an artist, creating artists that don't exist yet.
@@ -464,7 +550,7 @@ impl WriteTx {
     /// `NOT EXISTS` guards below.
     pub async fn prune_orphans(&mut self) -> Result<u64> {
         let touched = sqlx::query_scalar!(
-            r#"DELETE FROM track WHERE NOT EXISTS (SELECT 1 FROM local_file f WHERE f.track_id = track.id)
+            r#"DELETE FROM track WHERE NOT EXISTS (SELECT 1 FROM copy c WHERE c.track_id = track.id)
                RETURNING release_id AS "release!: i64""#
         )
         .fetch_all(self.conn())
@@ -526,7 +612,7 @@ impl Store {
     /// Every indexed file's size and mtime, keyed by its library path (the scanner's fast path).
     /// At 100k files this is ~10 MB, read once per scan.
     pub async fn fingerprints(&self) -> Result<HashMap<String, FileFingerprint>> {
-        let rows = sqlx::query!(r#"SELECT path, size, mtime_ms FROM local_file"#).fetch_all(self.reader()).await?;
+        let rows = sqlx::query!(r#"SELECT path, size, mtime_ms FROM file"#).fetch_all(self.reader()).await?;
         Ok(rows
             .into_iter()
             .map(|r| {
@@ -542,12 +628,12 @@ impl Store {
             r#"SELECT (SELECT COUNT(*) FROM artist) AS "artists!: i64",
                       (SELECT COUNT(*) FROM release) AS "releases!: i64",
                       (SELECT COUNT(*) FROM recording) AS "recordings!: i64",
-                      (SELECT COUNT(*) FROM local_file) AS "files!: i64""#
+                      (SELECT COUNT(*) FROM file) AS "files!: i64""#
         )
         .fetch_one(self.reader())
         .await?;
         let by_codec = sqlx::query!(
-            r#"SELECT codec, COUNT(*) AS "n!: i64" FROM local_file GROUP BY codec ORDER BY COUNT(*) DESC, codec"#
+            r#"SELECT codec, COUNT(*) AS "n!: i64" FROM copy WHERE kind = 'local' GROUP BY codec ORDER BY COUNT(*) DESC, codec"#
         )
         .fetch_all(self.reader())
         .await?;
@@ -555,7 +641,7 @@ impl Store {
         for row in by_codec {
             // Validate on the way out: a codec the domain doesn't know is corruption.
             if Codec::parse(&row.codec).is_none() {
-                return Err(StoreError::Corrupt { table: "local_file", column: "codec", value: row.codec });
+                return Err(StoreError::Corrupt { table: "copy", column: "codec", value: row.codec });
             }
             out.push((row.codec, u64::try_from(row.n).unwrap_or(0)));
         }
@@ -831,6 +917,38 @@ mod tests {
         for tree in chorus_domain::path::Tree::ALL {
             let p = format!("{}/t.flac", tree.dir());
             tx.upsert_local_file(&file(&p, "Tree test", 9, Codec::Flac), scan).await.unwrap();
+        }
+        // Copy and file enums: rewrite the existing rows through every value.
+        for p in Provenance::ALL {
+            let v = p.as_str();
+            sqlx::query!("UPDATE copy SET provenance = ?", v).execute(tx.conn()).await.unwrap();
+            sqlx::query!("UPDATE library_root SET default_provenance = ?", v).execute(tx.conn()).await.unwrap();
+        }
+        for st in chorus_domain::asset::CopyStatus::ALL {
+            let v = st.as_str();
+            sqlx::query!("UPDATE copy SET status = ?", v).execute(tx.conn()).await.unwrap();
+        }
+        for k in FileKind::ALL {
+            let v = k.as_str();
+            sqlx::query!("UPDATE file SET kind = ?", v).execute(tx.conn()).await.unwrap();
+        }
+        for k in CopyKind::ALL {
+            // `remote` needs a provider; the others keep their file.
+            let v = k.as_str();
+            sqlx::query!("UPDATE copy SET kind = ?, provider = 'ytm', provider_ref = 'x'", v)
+                .execute(tx.conn())
+                .await
+                .unwrap();
+        }
+        // The generated `lossless` column agrees with the domain's classification.
+        let rows = sqlx::query!(r#"SELECT codec AS "codec!: String", lossless AS "lossless!: i64" FROM copy"#)
+            .fetch_all(tx.conn())
+            .await
+            .unwrap();
+        assert!(rows.len() >= Codec::ALL.len());
+        for r in rows {
+            let lossless = Codec::parse(&r.codec).unwrap().class() == chorus_domain::audio::AudioClass::Lossless;
+            assert_eq!(r.lossless == 1, lossless, "{}", r.codec);
         }
         tx.commit().await.unwrap();
     }

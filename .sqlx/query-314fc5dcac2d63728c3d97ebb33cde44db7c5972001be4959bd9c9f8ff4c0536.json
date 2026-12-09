@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT track_id AS \"id!: i64\" FROM local_file WHERE path = ?",
+  "query": "SELECT c.track_id AS \"id!: i64\" FROM copy c JOIN file f ON f.id = c.file_id WHERE f.path = ?",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Integer",
         "origin": {
           "Table": {
-            "table": "local_file",
+            "table": "copy",
             "name": "track_id"
           }
         }
@@ -19,8 +19,8 @@
       "Right": 1
     },
     "nullable": [
-      false
+      true
     ]
   },
-  "hash": "b768d313f77789f266fc1ef5157b2eaca4d2e13a91f69846ba79813b86dc7072"
+  "hash": "314fc5dcac2d63728c3d97ebb33cde44db7c5972001be4959bd9c9f8ff4c0536"
 }

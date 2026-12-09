@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO copy (uuid, recording_id, track_id, kind, file_id, provenance, codec, duration_ms,\n                               bitrate_kbps, sample_rate, channels, has_lrc, added_at)\n             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 13
+    },
+    "nullable": []
+  },
+  "hash": "1830375714959e8d37d80394adda3495015e809abd03d8d5496f6a0e9936139e"
+}

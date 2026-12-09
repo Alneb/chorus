@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT path, size, mtime_ms FROM local_file",
+  "query": "SELECT path, size, mtime_ms FROM file",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "local_file",
+            "table": "file",
             "name": "path"
           }
         }
@@ -20,7 +20,7 @@
         "type_info": "Integer",
         "origin": {
           "Table": {
-            "table": "local_file",
+            "table": "file",
             "name": "size"
           }
         }
@@ -31,7 +31,7 @@
         "type_info": "Integer",
         "origin": {
           "Table": {
-            "table": "local_file",
+            "table": "file",
             "name": "mtime_ms"
           }
         }
@@ -46,5 +46,5 @@
       false
     ]
   },
-  "hash": "e69c5f7ad798b97545c1ac368face5515cb65d64624500f9d42cc6469b8e4d68"
+  "hash": "edbb3b06e2af29af071ece40219e8e9e8f0c0f8c6370e1681fc59b291787388b"
 }

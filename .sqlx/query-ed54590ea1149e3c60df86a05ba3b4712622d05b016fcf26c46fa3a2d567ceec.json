@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT t.recording_id AS \"rec!: i64\" FROM local_file f JOIN track t ON t.id = f.track_id WHERE f.path = ?",
+  "query": "SELECT c.recording_id AS \"rec!: i64\" FROM copy c JOIN file f ON f.id = c.file_id\n               WHERE f.path = ? AND c.segment_start_ms IS NULL",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Integer",
         "origin": {
           "Table": {
-            "table": "track",
+            "table": "copy",
             "name": "recording_id"
           }
         }
@@ -22,5 +22,5 @@
       false
     ]
   },
-  "hash": "702c835a9b1d86b5f91b94788c87a170c3506f3ec203b28beacede6ccf121744"
+  "hash": "ed54590ea1149e3c60df86a05ba3b4712622d05b016fcf26c46fa3a2d567ceec"
 }

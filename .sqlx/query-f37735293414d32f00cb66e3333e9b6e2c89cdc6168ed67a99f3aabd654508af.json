@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM file WHERE seen_scan <> ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "f37735293414d32f00cb66e3333e9b6e2c89cdc6168ed67a99f3aabd654508af"
+}

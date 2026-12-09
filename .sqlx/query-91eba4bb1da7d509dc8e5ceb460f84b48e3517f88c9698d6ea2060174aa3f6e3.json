@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE copy SET status = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "91eba4bb1da7d509dc8e5ceb460f84b48e3517f88c9698d6ea2060174aa3f6e3"
+}

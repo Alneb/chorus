@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE library_root SET default_provenance = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "82ed12cfa5716e6efb452099f58128e51c0bac6ca6ff83df8800c6b274ecaee4"
+}

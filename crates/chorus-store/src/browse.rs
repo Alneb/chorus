@@ -119,7 +119,7 @@ fn in_order<T: Clone>(ids: &[i64], rows: impl IntoIterator<Item = (i64, T)>) -> 
     ids.iter().filter_map(|id| by_id.get(id).cloned()).collect()
 }
 fn codec_of(s: String) -> Result<Codec> {
-    Codec::parse(&s).ok_or(StoreError::Corrupt { table: "local_file", column: "codec", value: s })
+    Codec::parse(&s).ok_or(StoreError::Corrupt { table: "copy", column: "codec", value: s })
 }
 
 // The album column list is repeated in each query on purpose: sqlx checks every literal at
@@ -296,13 +296,15 @@ impl Store {
                       rca.text AS "title!: String", rec.duration_ms,
                       (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM recording_credit c WHERE c.recording_id = rec.id) AS "artist: String",
                       (SELECT c.artist_id FROM recording_credit c WHERE c.recording_id = rec.id ORDER BY c.position LIMIT 1) AS "artist_id: i64",
-                      f.codec AS "codec!: String", f.size AS "size!: i64", f.bitrate_kbps, f.path AS "path!: String"
+                      c.codec AS "codec!: String", f.size AS "size!: i64", c.bitrate_kbps, f.path AS "path!: String"
                FROM track t
                JOIN release r ON r.id = t.release_id
                JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
                JOIN recording rec ON rec.id = t.recording_id
                JOIN recording_alias rca ON rca.recording_id = rec.id AND rca.is_primary = 1
-               JOIN local_file f ON f.id = (SELECT f2.id FROM local_file f2 WHERE f2.track_id = t.id ORDER BY f2.bitrate_kbps DESC, f2.id LIMIT 1)
+               JOIN copy c ON c.id = (SELECT c2.id FROM copy c2 WHERE c2.track_id = t.id AND c2.kind = 'local' AND c2.status = 'present' AND c2.segment_start_ms IS NULL
+                                      ORDER BY c2.bitrate_kbps DESC, c2.id LIMIT 1)
+               JOIN file f ON f.id = c.file_id
                WHERE t.id IN (SELECT value FROM json_each(?1))"#,
             list
         )
@@ -410,15 +412,17 @@ impl Store {
     pub async fn best_file(&self, id: Id<Track>) -> Result<Option<PlayableFile>> {
         let raw = id.raw();
         let r = sqlx::query!(
-            r#"SELECT path AS "path!: String", codec AS "codec!: String", size AS "size!: i64", mtime_ms AS "mtime!: i64", bitrate_kbps FROM local_file
-               WHERE track_id = ? ORDER BY bitrate_kbps DESC, id LIMIT 1"#,
+            r#"SELECT f.path AS "path!: String", c.codec AS "codec!: String", f.size AS "size!: i64", f.mtime_ms AS "mtime!: i64", c.bitrate_kbps
+               FROM copy c JOIN file f ON f.id = c.file_id
+               WHERE c.track_id = ? AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL
+               ORDER BY c.bitrate_kbps DESC, c.id LIMIT 1"#,
             raw
         )
         .fetch_optional(self.reader())
         .await?;
         let Some(r) = r else { return Ok(None) };
         let path = LibPath::existing(&r.path).map_err(|_| StoreError::Corrupt {
-            table: "local_file",
+            table: "file",
             column: "path",
             value: r.path.clone(),
         })?;
@@ -435,7 +439,7 @@ impl Store {
     pub async fn release_folder_file(&self, id: Id<Release>) -> Result<Option<LibPath>> {
         let raw = id.raw();
         let p = sqlx::query_scalar!(
-            r#"SELECT f.path AS "path!: String" FROM local_file f JOIN track t ON t.id = f.track_id
+            r#"SELECT f.path AS "path!: String" FROM copy c JOIN file f ON f.id = c.file_id JOIN track t ON t.id = c.track_id
                WHERE t.release_id = ? ORDER BY f.id LIMIT 1"#,
             raw
         )

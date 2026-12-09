@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT codec AS \"codec!: String\", lossless AS \"lossless!: i64\" FROM copy",
+  "describe": {
+    "columns": [
+      {
+        "name": "codec!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "codec"
+          }
+        }
+      },
+      {
+        "name": "lossless!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "lossless"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "797086e13570c073eb540aeec946ed3a7e1f7fd14446564565813f1463d44084"
+}
