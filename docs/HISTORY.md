@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 11:36:31 CET
+Last regenerated: 2026-12-09 11:40:26 CET
 
 ## Summary
 
-- Commits: 211
+- Commits: 213
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 11:36:31 CET
 ## Graph
 
 ```
-* 835866e 2026-12-09 alneb  (HEAD -> main) docs(roadmap): what others already did with the Spotify scrape
+* ba5b4f0 2026-12-09 alneb  (HEAD -> main) docs(research/10): local models for the organiser on the N100
+* e0e1ccc 2026-12-09 alneb  docs: history
+* 835866e 2026-12-09 alneb  docs(roadmap): what others already did with the Spotify scrape
 * 1acab40 2026-12-09 alneb  docs: history
 * fc30a5e 2026-12-09 alneb  docs(roadmap): Spotify scrape, training (grey area) vs runtime lookup
 * e866deb 2026-12-09 alneb  docs: history
@@ -229,6 +231,27 @@ Last regenerated: 2026-12-09 11:36:31 CET
 ```
 
 ## Commits with stats
+
+### ba5b4f0 — docs(research/10): local models for the organiser on the N100
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/INDEX.md                                      |   1 +
+ docs/ROADMAP.md                                    |   6 +-
+ docs/memory/sessions/session-005-2026-12-09.md     |   1 +
+ ...ssion-4eddacde-a12b-4523-9c4b-cec32d17f555.json |  66 +++++
+ ...session-4eddacde-a12b-4523-9c4b-cec32d17f555.md | 309 ++++++++++++++++++++-
+ docs/research/10-organiser-models.md               | 139 +++++++++
+ 6 files changed, 518 insertions(+), 4 deletions(-)
+
+### e0e1ccc — docs: history
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 24 +++++++++++++++++++++---
+ 1 file changed, 21 insertions(+), 3 deletions(-)
 
 ### 835866e — docs(roadmap): what others already did with the Spotify scrape
 
