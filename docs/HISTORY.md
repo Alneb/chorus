@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 04:48:46 CET
+Last regenerated: 2026-12-09 04:48:53 CET
 
 ## Summary
 
-- Commits: 158
+- Commits: 160
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 04:48:46 CET
 ## Graph
 
 ```
-* 9085082 2026-12-09 alneb  (HEAD -> main) feat(client-core): API client, SQLite mirror + sync engine, player actor with fake backend, play-event outbox
+* 001d7de 2026-12-09 alneb  (HEAD -> main) docs(session-004): M3 checkpoint, what's next
+* 8effabc 2026-12-09 alneb  docs: update HISTORY.md
+* 9085082 2026-12-09 alneb  feat(client-core): API client, SQLite mirror + sync engine, player actor with fake backend, play-event outbox
 * cf77d09 2026-12-09 alneb  fix(store,api): log Release changes when a surviving release's track list changes; TrackDto.recording
 * 3765c84 2026-12-09 alneb  docs: update HISTORY.md
 * 4e57fd9 2026-12-09 alneb  docs(m3): prior art (research/07), CLIENT-CORE.md and TUI.md designs with open questions
@@ -176,6 +178,22 @@ Last regenerated: 2026-12-09 04:48:46 CET
 ```
 
 ## Commits with stats
+
+### 001d7de — docs(session-004): M3 checkpoint, what's next
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/memory/sessions/session-004-2026-12-08.md | 3 +++
+ 1 file changed, 3 insertions(+)
+
+### 8effabc — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 61 ++++++++++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 58 insertions(+), 3 deletions(-)
 
 ### 9085082 — feat(client-core): API client, SQLite mirror + sync engine, player actor with fake backend, play-event outbox
 
