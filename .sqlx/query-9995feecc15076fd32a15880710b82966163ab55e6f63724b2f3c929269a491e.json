@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT tags_hash AS \"h!: Vec<u8>\" FROM file_tags WHERE file_id = ? ORDER BY seen_at DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "h!: Vec<u8>",
+        "ordinal": 0,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "file_tags",
+            "name": "tags_hash"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "9995feecc15076fd32a15880710b82966163ab55e6f63724b2f3c929269a491e"
+}

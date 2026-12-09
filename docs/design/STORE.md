@@ -151,8 +151,10 @@ Behaviour is unchanged in 3a: an unseen file is still deleted with its copies, a
 - deletes a recording only when it has no track, no copy, no listen link and no like; releases without tracks and artists without credits as before.
 To clients a hidden row looks deleted (a `Delete` change; every list, page, single get and the search index filter `hidden = 0`), and reappearing sends an `Upsert`. The "show hidden" setting needs the mirror on uuids (later in phase A). `counts()` reports visible rows and present files. Before this, a missing file cascaded its recording's listen links away (`listen_link` is ON DELETE CASCADE): that can no longer happen through a scan.
 
+**Raw tag history (A2 slice 3c, session 005):** the scanner reads every tag of a changed file with lofty's format-specific readers (`rawtags.rs`; the generic view drops unknown fields such as Spotify's `spotifyid` or `producer`) and `NewLocalFile.raw_tags` carries the JSON and its blake3 hash. `WriteTx::record_tags` adds a `file_tags` row only when the hash differs from the file's latest version, so every version ever seen is kept once. A file whose raw tags can't be read is still indexed (logged as a warning). Verified on real Opus and Ogg files; FLAC, MP3, MP4 and APE paths compile but await real files (the FLACs live on homeserver).
+
 **Migration 0006 (`0006_listen_key_time.sql`, session 004 night):** `listen_by_user_key (user_id, messy_key)` replaced by `listen_by_user_key_time (user_id, messy_key, listened_at)`, so per-key aggregates (the unlinked report, the review of links) read the index alone. Why and the measurements: [PERF.md §"Scrobbles at 100k"](PERF.md#scrobbles-at-100k-m2-hardening-session-004-night-of-2026-12-09).
 
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (migration 0006)._
 _Updated in [session-005](../memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (0002–0006 folded)._
-_Updated in [session-005](../memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (A2 slices 2, 3a, 3b: uuids, alias keys, files and copies, hidden)._
+_Updated in [session-005](../memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (A2 slices 2–3c: uuids, alias keys, files and copies, hidden, raw tag history)._

@@ -231,6 +231,7 @@ async fn add_real_files(store: &Store, lib: &Path) -> Result<()> {
             sample_rate: Some(44_100),
             channels: Some(2),
             has_lrc: false,
+            raw_tags: None,
             tags: TagFacts {
                 title: format!("Tone {n}"),
                 artists: artist.clone(),

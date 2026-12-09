@@ -1,0 +1,321 @@
+//! Every tag of a file as written, for `file_tags` (REFACTOR-base-schema.md §3.1).
+//!
+//! lofty's generic [`lofty::tag::Tag`] drops fields it has no `ItemKey` for, and the owner wants
+//! *all* tags kept "in a good structured way" for later stages (M5's tagger, genres, credits). So
+//! this reads the container's native tags instead: Vorbis comments, ID3v2 frames, MP4 atoms, APE
+//! items. Other tags (ID3v1, RIFF INFO, AIFF text) go through the generic view, which maps all
+//! of their few fields.
+//!
+//! Shape: `{"tags": [{"format", "items": [{"key", "values", "desc"?, "lang"?, "opaque"?}]}],
+//! "pictures": [{"kind", "mime", "hash", "size"}]}`. Items keep file order; a key repeated in
+//! the file (Vorbis `ARTIST` twice) is one item with every value. `opaque` marks a frame whose
+//! payload isn't text (stored by name only for now). Pictures are stored by blake3 hash.
+//!
+//! This is a second, cheap read of the file (headers and tags; audio frames are not decoded),
+//! done only for files whose size or mtime changed.
+
+use std::fs::File;
+use std::path::Path;
+
+use lofty::ape::ApeTag;
+use lofty::config::{ParseOptions, ParsingMode};
+use lofty::file::{AudioFile, FileType};
+use lofty::flac::FlacFile;
+use lofty::id3::v2::{Frame, Id3v2Tag, Id3v2Version};
+use lofty::mp4::{AtomData, AtomIdent, Ilst, Mp4File};
+use lofty::mpeg::MpegFile;
+use lofty::ogg::tag::VorbisComments;
+use lofty::ogg::{OggPictureStorage, OpusFile, VorbisFile};
+use lofty::picture::Picture;
+use lofty::tag::{ItemValue, Tag};
+use serde::Serialize;
+
+pub use chorus_store::RawTagsJson;
+
+#[derive(Debug, Default, Serialize)]
+struct RawTags {
+    tags: Vec<RawTag>,
+    pictures: Vec<RawPicture>,
+}
+
+#[derive(Debug, Serialize)]
+struct RawTag {
+    format: &'static str,
+    items: Vec<RawItem>,
+}
+
+#[derive(Debug, Serialize)]
+struct RawItem {
+    key: String,
+    values: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    desc: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lang: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    opaque: bool,
+}
+
+#[derive(Debug, Serialize)]
+struct RawPicture {
+    kind: String,
+    mime: Option<String>,
+    hash: String,
+    size: usize,
+}
+
+/// Collects one tag's items, merging repeats of a (key, desc, lang).
+struct Items(Vec<RawItem>);
+
+impl Items {
+    fn push(&mut self, key: &str, desc: Option<&str>, lang: Option<String>, value: Option<&str>) {
+        let desc = desc.filter(|d| !d.is_empty()).map(str::to_owned);
+        let values = value.into_iter().flat_map(|v| v.split('\0')).map(str::to_owned);
+        if let Some(it) = self.0.iter_mut().find(|i| i.key == key && i.desc == desc && i.lang == lang && !i.opaque) {
+            it.values.extend(values);
+            return;
+        }
+        let opaque = value.is_none();
+        self.0.push(RawItem { key: key.to_owned(), values: values.collect(), desc, lang, opaque });
+    }
+
+    fn text(&mut self, key: &str, value: &str) {
+        self.push(key, None, None, Some(value));
+    }
+
+    fn opaque(&mut self, key: &str) {
+        self.push(key, None, None, None);
+    }
+}
+
+/// Read every tag of the file at `abs` (of lofty type `ft`).
+///
+/// # Errors
+/// The file can't be opened or its container can't be parsed.
+pub fn read_raw(abs: &Path, ft: FileType) -> Result<RawTagsJson, String> {
+    let err = |e: &dyn std::fmt::Display| format!("{}: {e}", abs.display());
+    let mut f = File::open(abs).map_err(|e| err(&e))?;
+    let opts = ParseOptions::new().read_properties(false).read_cover_art(true).parsing_mode(ParsingMode::Relaxed);
+    let mut raw = RawTags::default();
+    match ft {
+        FileType::Flac => {
+            let file = FlacFile::read_from(&mut f, opts).map_err(|e| err(&e))?;
+            if let Some(t) = file.vorbis_comments() {
+                vorbis(&mut raw, t);
+            }
+            if let Some(t) = file.id3v2() {
+                id3v2(&mut raw, t);
+            }
+            for p in file.pictures() {
+                raw.pictures.push(picture(&p.0));
+            }
+        }
+        FileType::Opus => vorbis(&mut raw, OpusFile::read_from(&mut f, opts).map_err(|e| err(&e))?.vorbis_comments()),
+        FileType::Vorbis => {
+            vorbis(&mut raw, VorbisFile::read_from(&mut f, opts).map_err(|e| err(&e))?.vorbis_comments());
+        }
+        FileType::Mpeg => {
+            let file = MpegFile::read_from(&mut f, opts).map_err(|e| err(&e))?;
+            if let Some(t) = file.id3v2() {
+                id3v2(&mut raw, t);
+            }
+            if let Some(t) = file.ape() {
+                ape(&mut raw, t);
+            }
+            if let Some(t) = file.id3v1() {
+                generic(&mut raw, "id3v1", &Tag::from(t.clone()));
+            }
+        }
+        FileType::Mp4 => {
+            if let Some(t) = Mp4File::read_from(&mut f, opts).map_err(|e| err(&e))?.ilst() {
+                mp4(&mut raw, t);
+            }
+        }
+        _ => {
+            // WAV, AIFF, WavPack, APE and the rest: the generic view of every tag lofty found.
+            let tagged = lofty::read_from(&mut f).map_err(|e| err(&e))?;
+            for t in lofty::file::TaggedFileExt::tags(&tagged) {
+                generic(&mut raw, format_name(t.tag_type()), t);
+            }
+        }
+    }
+    let json = serde_json::to_string(&raw).map_err(|e| err(&e))?;
+    let hash = *blake3::hash(json.as_bytes()).as_bytes();
+    Ok(RawTagsJson { json, hash })
+}
+
+fn vorbis(raw: &mut RawTags, t: &VorbisComments) {
+    let mut items = Items(Vec::new());
+    if !t.vendor().is_empty() {
+        items.text("vendor", t.vendor());
+    }
+    for (k, v) in t.items() {
+        items.text(k, v);
+    }
+    for (p, _) in t.pictures() {
+        raw.pictures.push(picture(p));
+    }
+    raw.tags.push(RawTag { format: "vorbis", items: items.0 });
+}
+
+fn id3v2(raw: &mut RawTags, t: &Id3v2Tag) {
+    let mut items = Items(Vec::new());
+    for frame in t {
+        let id = frame.id_str();
+        match frame {
+            Frame::Text(f) => items.text(id, &f.value),
+            Frame::UserText(f) => items.push(id, Some(&f.description), None, Some(&f.content)),
+            Frame::Comment(f) => {
+                let lang = String::from_utf8_lossy(&f.language).into_owned();
+                items.push(id, Some(&f.description), Some(lang), Some(&f.content));
+            }
+            Frame::UnsynchronizedText(f) => {
+                let lang = String::from_utf8_lossy(&f.language).into_owned();
+                items.push(id, Some(&f.description), Some(lang), Some(&f.content));
+            }
+            Frame::Url(f) => items.text(id, f.url()),
+            Frame::UserUrl(f) => items.push(id, Some(&f.description), None, Some(&f.content)),
+            Frame::KeyValue(f) => {
+                for (k, v) in f.key_value_pairs.iter() {
+                    items.push(id, Some(k), None, Some(v));
+                }
+            }
+            Frame::UniqueFileIdentifier(f) => {
+                let ident = String::from_utf8_lossy(&f.identifier).into_owned();
+                items.push(id, Some(&f.owner), None, Some(&ident));
+            }
+            Frame::Picture(f) => raw.pictures.push(picture(&f.picture)),
+            _ => items.opaque(id),
+        }
+    }
+    let format = match t.original_version() {
+        Id3v2Version::V2 => "id3v2.2",
+        Id3v2Version::V3 => "id3v2.3",
+        Id3v2Version::V4 => "id3v2.4",
+    };
+    raw.tags.push(RawTag { format, items: items.0 });
+}
+
+fn mp4(raw: &mut RawTags, t: &Ilst) {
+    let mut items = Items(Vec::new());
+    for atom in t {
+        let key = match atom.ident() {
+            AtomIdent::Fourcc(c) => String::from_utf8_lossy(c).into_owned(),
+            AtomIdent::Freeform { mean, name } => format!("----:{mean}:{name}"),
+        };
+        for d in atom.data() {
+            match d {
+                AtomData::UTF8(s) | AtomData::UTF16(s) => items.text(&key, s),
+                AtomData::SignedInteger(n) => items.text(&key, &n.to_string()),
+                AtomData::UnsignedInteger(n) => items.text(&key, &n.to_string()),
+                AtomData::Bool(b) => items.text(&key, if *b { "1" } else { "0" }),
+                AtomData::Picture(p) => raw.pictures.push(picture(p)),
+                AtomData::Unknown { .. } => items.opaque(&key),
+            }
+        }
+    }
+    raw.tags.push(RawTag { format: "mp4", items: items.0 });
+}
+
+fn ape(raw: &mut RawTags, t: &ApeTag) {
+    let mut items = Items(Vec::new());
+    for item in t {
+        match item.value() {
+            ItemValue::Text(s) | ItemValue::Locator(s) => items.text(item.key(), s),
+            ItemValue::Binary(_) => items.opaque(item.key()),
+        }
+    }
+    raw.tags.push(RawTag { format: "ape", items: items.0 });
+}
+
+/// A tag through lofty's generic view: keys mapped back to the format's own names.
+fn generic(raw: &mut RawTags, format: &'static str, t: &Tag) {
+    let mut items = Items(Vec::new());
+    for item in t.items() {
+        let key = item.key().map_key(t.tag_type()).map_or_else(|| format!("{:?}", item.key()), str::to_owned);
+        match item.value() {
+            ItemValue::Text(s) | ItemValue::Locator(s) => items.text(&key, s),
+            ItemValue::Binary(_) => items.opaque(&key),
+        }
+    }
+    for p in t.pictures() {
+        raw.pictures.push(picture(p));
+    }
+    raw.tags.push(RawTag { format, items: items.0 });
+}
+
+fn format_name(t: lofty::tag::TagType) -> &'static str {
+    use lofty::tag::TagType as T;
+    match t {
+        T::Ape => "ape",
+        T::Id3v1 => "id3v1",
+        T::Id3v2 => "id3v2",
+        T::Mp4Ilst => "mp4",
+        T::VorbisComments => "vorbis",
+        T::RiffInfo => "riff",
+        T::AiffText => "aiff",
+        _ => "other",
+    }
+}
+
+fn picture(p: &Picture) -> RawPicture {
+    RawPicture {
+        kind: format!("{:?}", p.pic_type()).to_lowercase(),
+        mime: p.mime_type().map(|m| m.as_str().to_owned()),
+        hash: blake3::hash(p.data()).to_hex().to_string(),
+        size: p.data().len(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn repeated_keys_merge_and_nul_separated_values_split() {
+        let mut items = Items(Vec::new());
+        items.text("ARTIST", "Alcalá Norte");
+        items.text("TITLE", "La vida cañón");
+        items.text("ARTIST", "Sunny Wright IV");
+        items.text("TPE1", "A\0B");
+        items.push("TXXX", Some("MusicBrainz Album Id"), None, Some("x"));
+        items.push("TXXX", Some("CUSTOM"), None, Some("y"));
+        items.opaque("PRIV");
+        let keys: Vec<_> = items.0.iter().map(|i| (i.key.as_str(), i.values.len())).collect();
+        assert_eq!(keys, [("ARTIST", 2), ("TITLE", 1), ("TPE1", 2), ("TXXX", 1), ("TXXX", 1), ("PRIV", 0)]);
+        assert!(items.0[5].opaque);
+    }
+
+    /// Reads one file of each format from the owner's library (`CHORUS_REAL_LIBRARY`, default
+    /// `~/Music`) and checks the JSON is complete. Ignored by default: it needs the real files.
+    #[test]
+    #[ignore = "needs the owner's library"]
+    fn reads_real_files_of_every_format() {
+        let root = std::env::var("CHORUS_REAL_LIBRARY")
+            .unwrap_or_else(|_| format!("{}/Music", std::env::var("HOME").unwrap_or_default()));
+        let mut seen = std::collections::BTreeMap::new();
+        for e in walkdir::WalkDir::new(&root).into_iter().filter_map(Result::ok) {
+            let p = e.path();
+            let Some(ext) = p.extension().and_then(|x| x.to_str()).map(str::to_lowercase) else { continue };
+            if seen.contains_key(&ext) {
+                continue;
+            }
+            let Some(ft) = FileType::from_ext(&ext) else { continue };
+            let raw = read_raw(p, ft).unwrap_or_else(|e| panic!("{e}"));
+            let v: serde_json::Value = serde_json::from_str(&raw.json).unwrap();
+            let items: usize = v["tags"].as_array().unwrap().iter().map(|t| t["items"].as_array().unwrap().len()).sum();
+            println!(
+                "{ext}: {} bytes, {items} items, {} pictures — {}",
+                raw.json.len(),
+                v["pictures"].as_array().unwrap().len(),
+                p.display()
+            );
+            assert!(items > 0, "{}", p.display());
+            seen.insert(ext, raw.json);
+        }
+        for (ext, json) in &seen {
+            println!("--- {ext}\n{json}");
+        }
+        assert!(!seen.is_empty());
+    }
+}

@@ -41,7 +41,7 @@ use tokio::sync::watch;
 pub use auth::{DeviceRow, OidcLink, PasswordRow, SEEN_EVERY_MS, Seen, SessionMethod, SessionRow, UserRow};
 pub use browse::{AlbumOrder, AlbumRow, ArtistRow, Keyset, PlayableFile, TrackRow};
 pub use jobs::{ClaimedJob, StoredJob};
-pub use library::{FileFingerprint, LibraryCounts, NewLocalFile, TagArtist, TagFacts};
+pub use library::{FileFingerprint, LibraryCounts, NewLocalFile, RawTagsJson, TagArtist, TagFacts};
 pub use like::{LikeKey, LikeSet, Starred, StoredLike, UnlinkedLike};
 pub use links::{MbCached, RecordingFacts, Relinked, ReviewLink, UnlinkedGroup};
 pub use queue::{QueueRefusal, StoredQueue};
@@ -214,6 +214,7 @@ pub mod testutil {
             sample_rate: Some(48_000),
             channels: Some(2),
             has_lrc: false,
+            raw_tags: None,
             tags: TagFacts {
                 title: title.into(),
                 artists: vec![artist("Burial")],

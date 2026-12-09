@@ -225,6 +225,7 @@ mod tests {
             sample_rate: None,
             channels: None,
             has_lrc: false,
+            raw_tags: None,
             tags: TagFacts {
                 title: title.into(),
                 artists: a.clone(),

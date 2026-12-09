@@ -45,6 +45,7 @@ async fn fixture_with_scrobbles() -> (axum::Router, tempfile::TempDir, String, S
         sample_rate: Some(48_000),
         channels: Some(2),
         has_lrc: false,
+        raw_tags: None,
         tags: TagFacts {
             title: "Odessa".into(),
             artists: a.clone(),

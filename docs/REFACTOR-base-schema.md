@@ -47,6 +47,7 @@ The schema decides 1 and 2. Everything below is weighed in that order.
            {"key": "TXXX:CUSTOM", "values": ["…"], "native": "TXXX", "desc": "CUSTOM"}],
  "pictures": [{"kind": "front", "hash": "…", "mime": "image/jpeg"}]}
 ```
+- **As built (A2 slice 3c, `chorus-services/src/rawtags.rs`):** one file can carry several tags (an MP3 with ID3v2 and APE), so the object is `{"tags": [{"format", "items": [{"key", "values", "desc"?, "lang"?, "opaque"?}]}], "pictures": [{"kind", "mime", "hash", "size"}]}`. `key` is the native name (Vorbis field, ID3v2 frame id, MP4 fourcc or `----:mean:name`, APE key); `desc` carries TXXX/WXXX/COMM descriptions and TIPL/TMCL roles; `opaque` marks a frame whose payload isn't text (named only, for now). Pictures are hashed with blake3. Measured on the owner's files: 1.7–3 KB per file (Opus, Spotify Ogg), so about 7 MB for today's 2,747 files and 200–300 MB at 100k (compression is a later option).
 - Order is kept, and **multi-value fields keep every value** (today only the first one is read: research/09 C2).
 - `native` keeps the frame or atom id, so a value can be written back exactly.
 - Binary data other than pictures is stored by hash.
@@ -293,3 +294,4 @@ Release and recording titles stay in their `*_alias` tables (primary = the title
    - A write happens only at a threshold that has produced zero wrong merges on that set.
 
 _Updated in [session-005](memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (new: base schema design for review; §15 answered)._
+_Updated in [session-005](memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (§3.1 as built)._

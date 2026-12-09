@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO file_tags (file_id, seen_at, tags_hash, tags) VALUES (?, ?, ?, ?)\n             ON CONFLICT (file_id, seen_at) DO UPDATE SET tags_hash = excluded.tags_hash, tags = excluded.tags",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "399f5378433659a27df17905111d5a91c28bb47b2acb9d17d8b8e62970a4afb6"
+}

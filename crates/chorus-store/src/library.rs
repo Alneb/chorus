@@ -80,6 +80,16 @@ pub struct NewLocalFile {
     pub channels: Option<u8>,
     pub has_lrc: bool,
     pub tags: TagFacts,
+    /// Every tag as written, when the scanner could read them (`file_tags`).
+    pub raw_tags: Option<RawTagsJson>,
+}
+
+/// A file's raw tags as structured JSON (REFACTOR-base-schema.md §3.1) and their hash: a new
+/// `file_tags` version is stored only when the hash differs from the last one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RawTagsJson {
+    pub json: String,
+    pub hash: [u8; 32],
 }
 
 /// What the scanner needs to decide whether a file changed without reading it.
@@ -197,6 +207,9 @@ impl WriteTx {
         .await?;
         let root = self.ensure_root(&f.path).await?;
         let file = self.upsert_file(f, root.map(|r| r.0), scan).await?;
+        if let Some(raw) = &f.raw_tags {
+            self.record_tags(file, raw).await?;
+        }
         let provenance = root.map_or(Provenance::default_for(None), |r| r.1);
         self.upsert_whole_file_copy(f, file, rec, track, provenance).await?;
 
@@ -262,6 +275,33 @@ impl WriteTx {
         .fetch_one(self.conn())
         .await?;
         Ok(id)
+    }
+
+    /// Keep this version of a file's raw tags unless it equals the latest one: every version
+    /// ever seen stays (the owner's choice), whoever changed the file.
+    async fn record_tags(&mut self, file: i64, raw: &RawTagsJson) -> Result<()> {
+        let hash = raw.hash.as_slice();
+        let latest = sqlx::query_scalar!(
+            r#"SELECT tags_hash AS "h!: Vec<u8>" FROM file_tags WHERE file_id = ? ORDER BY seen_at DESC LIMIT 1"#,
+            file
+        )
+        .fetch_optional(self.conn())
+        .await?;
+        if latest.as_deref() == Some(hash) {
+            return Ok(());
+        }
+        let now = self.now().0;
+        sqlx::query!(
+            "INSERT INTO file_tags (file_id, seen_at, tags_hash, tags) VALUES (?, ?, ?, ?)
+             ON CONFLICT (file_id, seen_at) DO UPDATE SET tags_hash = excluded.tags_hash, tags = excluded.tags",
+            file,
+            now,
+            hash,
+            raw.json
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(())
     }
 
     /// The copy that is a whole library file (not a segment of it): updated in place on a
@@ -797,6 +837,34 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(n, 4);
+    }
+
+    /// Every version of a file's raw tags is kept, but a rescan with the same tags adds nothing.
+    #[tokio::test]
+    async fn raw_tag_versions_are_kept_once_each() {
+        let (store, _dir) = store().await;
+        let mut f = file("Sync/t/1.opus", "One", 1, Codec::Opus);
+        let raw = |j: &str| RawTagsJson { json: j.into(), hash: fake_hash(j) };
+        for j in [r#"{"v":1}"#, r#"{"v":1}"#, r#"{"v":2}"#] {
+            f.raw_tags = Some(raw(j));
+            crate::testutil::add_file(&store, &f).await;
+            // Distinct `seen_at` per version (the store's clock is the wall clock).
+            tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+        }
+        let versions = sqlx::query_scalar!(r#"SELECT tags AS "t!: String" FROM file_tags ORDER BY seen_at"#)
+            .fetch_all(store.reader())
+            .await
+            .unwrap();
+        assert_eq!(versions, [r#"{"v":1}"#, r#"{"v":2}"#]);
+    }
+
+    /// A stand-in content hash for tests (the store only compares hashes).
+    fn fake_hash(s: &str) -> [u8; 32] {
+        let mut h = [0u8; 32];
+        for (i, b) in s.bytes().enumerate() {
+            h[i % 32] ^= b;
+        }
+        h
     }
 
     /// The artist list sorts by the sort key: no case, no accents, no leading "The".

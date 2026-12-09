@@ -38,6 +38,7 @@ fn track(n: u32) -> NewLocalFile {
         sample_rate: None,
         channels: None,
         has_lrc: false,
+        raw_tags: None,
         tags: TagFacts {
             title: format!("Song {n}"),
             artists: a.clone(),

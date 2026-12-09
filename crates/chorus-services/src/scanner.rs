@@ -304,6 +304,10 @@ fn read_file(root: &LibRoot, f: &Found) -> Result<NewLocalFile, String> {
         channels: props.channels().filter(|c| *c > 0),
         has_lrc: abs.with_extension("lrc").is_file(),
         tags: facts_from_tag(tag, &f.rel),
+        // A file whose raw tags can't be read is still indexed from the generic view.
+        raw_tags: crate::rawtags::read_raw(&abs, tagged.file_type())
+            .inspect_err(|e| warn!(stage = "read", error = %e, "raw tags unreadable"))
+            .ok(),
         path: f.rel.clone(),
     })
 }

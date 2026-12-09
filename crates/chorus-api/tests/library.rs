@@ -51,6 +51,7 @@ async fn browse_then_play_and_cover_through_signed_urls() {
         sample_rate: None,
         channels: None,
         has_lrc: false,
+        raw_tags: None,
         tags: TagFacts {
             title: "Odessa".into(),
             artists: a.clone(),
