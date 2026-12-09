@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 19:38:43 CET
+Last regenerated: 2026-12-09 19:40:51 CET
 
 ## Summary
 
-- Commits: 275
+- Commits: 277
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 19:38:43 CET
 ## Graph
 
 ```
-* 6fb3176 2026-12-09 alneb  (HEAD -> main) feat(api): public uuids for every library entity and playlist (A6 step 1): Uid<T> beside Id<T>, merged-away ids answer 308 or follow silently, retired uuids for deletes, Subsonic ar-/al-/tr-<uuid>, client mirror keyed by uuid; coverage audit and playlist route plan in API-SURFACE
+* 2c9dad7 2026-12-09 alneb  (HEAD -> main) feat(store): playlist reads and folder edits the routes need: one playlist with its owner's name, members, move a playlist, rename/move/delete folders (contents move up, cycles refused, files below re-revisioned); typed uids on playlist and entry rows
+* 17b3148 2026-12-09 alneb  docs: history
+* 6fb3176 2026-12-09 alneb  feat(api): public uuids for every library entity and playlist (A6 step 1): Uid<T> beside Id<T>, merged-away ids answer 308 or follow silently, retired uuids for deletes, Subsonic ar-/al-/tr-<uuid>, client mirror keyed by uuid; coverage audit and playlist route plan in API-SURFACE
 * bb6909a 2026-12-09 alneb  docs: history
 * 5fc9baf 2026-12-09 alneb  fix(playlists): files other players read right (no #EXTINF for file-less entries, locations re-based per file), Jellyfin-style rewrites keep ids and file-less entries; research/12 players
 * 47b5a4a 2026-12-09 alneb  docs: history
@@ -293,6 +295,35 @@ Last regenerated: 2026-12-09 19:38:43 CET
 ```
 
 ## Commits with stats
+
+### 2c9dad7 — feat(store): playlist reads and folder edits the routes need: one playlist with its owner's name, members, move a playlist, rename/move/delete folders (contents move up, cycles refused, files below re-revisioned); typed uids on playlist and entry rows
+
+- Author: alneb
+- Date: 2026-12-09
+
+ ...8d0b4ed0a88578550f32e7f32b0d466865eea20c0a.json |  12 +
+ ...206db018b436e8a147984346179678208390a4d77d.json |  26 +++
+ ...169df392d262a3ae8381c47bd1f6436da329c23fa.json} |  34 ++-
+ ...c36a24791b7ac4b0f998cd9be540ca4b1bb6b83f2a.json |  21 ++
+ ...8fbe7eb556240bf410ba08d110b3844552c6fa9318.json |  26 +++
+ ...4b728d6654ccc9e58115c3dd71316c7160c7c077cf.json |  12 +
+ ...c1af3d318226811e0c6f9f9eaef9cf22df907078a8.json |  12 +
+ ...bc83097638b7a742e13cc20ab6479009222b556191.json |  12 +
+ ...a7d5cf45d3987dc342c14fba7d585173ec898973d4.json |  12 +
+ ...0256750e51eeffe3bd712d21476df47856b07b8cd5.json |  50 +++++
+ ...206fe317b23efb5aa0748d5c7dc02c1e27cb723669.json |  12 +
+ .../chorus-services/src/playlist_files/import.rs   |   2 +-
+ crates/chorus-services/src/playlist_files/sync.rs  |   4 +-
+ crates/chorus-store/src/playlist.rs                | 247 ++++++++++++++++++++-
+ 14 files changed, 456 insertions(+), 26 deletions(-)
+
+### 17b3148 — docs: history
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 95 +++++++++++++++++++++++++++++++++++++++++++++++++++++++--
+ 1 file changed, 92 insertions(+), 3 deletions(-)
 
 ### 6fb3176 — feat(api): public uuids for every library entity and playlist (A6 step 1): Uid<T> beside Id<T>, merged-away ids answer 308 or follow silently, retired uuids for deletes, Subsonic ar-/al-/tr-<uuid>, client mirror keyed by uuid; coverage audit and playlist route plan in API-SURFACE
 
