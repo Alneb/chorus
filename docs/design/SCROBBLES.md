@@ -328,6 +328,7 @@ Scrobbler keys may set likes through the LB and Last.fm APIs: that is what the l
 | A remaster/"feat." spelling with no length | Not linked by MusicBrainz (low class needs the length); listed as unlinked for a person |
 | A live version 90 s longer than the studio recording | Vetoed by the length (> 30 s apart) |
 | Two MusicBrainz duplicates of one song | Within 0.02: the first the library has wins; else the best is cached |
+| A backlog bigger than one outbox pass (5,000) | The next pass starts at once instead of after the interval (10k listens: 0.7 s, was 30 s) |
 | A client sent the wrong recording MBID | MusicBrainz's names for it score < 0.6 against the text: ignored, searched by text instead |
 | A wrong automatic link | Listed by "suspicious"; unlink (kept unlinked) or link by hand; every listen and like follows, clients sync, ListenBrainz feedback moves |
 | A person's link vs a later resolver pass | The resolver never replaces `manual` (`may_replace`), nor links a kept-unlinked key; the like sweep doesn't either (`link_like_found`) |
@@ -357,12 +358,26 @@ Conservative choices were made so work could continue; each is cheap to change.
 19. **Links are per user, the MusicBrainz cache is global** (MusicBrainz's answer about a text is the same for everyone). Fine for several users, or should a household keep separate caches?
 20. **A MusicBrainz match for a track not in the library** is cached (MBID known) but not used further. It could give ListenBrainz loves of such tracks their MBID (open question 12), or feed the M5 acquire queue ("you listen to this a lot and don't own it"). Want either?
 21. **A wrong Last.fm installation key marks everyone's account.** Last.fm errors 10 and 26 (invalid or suspended *API key*, the installation's, not the person's) are classified `Auth`, so every user's Last.fm account becomes `needs_auth` and each needs `chorusd sink enable` once the flag is fixed. Alternative: classify them as an installation fault (all Last.fm deliveries wait, no account touched). Worth it with one owner?
-22. **Provider answers are read whole.** LB, Last.fm and MusicBrainz bodies have no size cap (base URLs are admin flags, so only a misconfigured or hostile *configured* host could send gigabytes). Cap at e.g. 16 MiB, or trust the configured hosts?
-23. **MusicBrainz `Retry-After` is obeyed however long** (up to 3 times), holding the one-at-a-time gate and the sweep. Cap a wait at, say, 5 minutes and stop the pass instead?
-24. **Very large single items in history files** (one giant JSON object, a single-page Last.fm file) are parsed whole; lines are capped at 1 MiB, items are not. The files are the owner's own exports, so this was left. Cap items too?
-25. **Resolver cost per submission:** each new listen's text runs the library steps (indexed, with a `LIKE` prefilter) inside the submit; an authenticated LB `import` of 1,000 listens does it 1,000 times. Fine at one owner's scale (measured nothing slow), or defer linking of `import` batches to the background sweep?
-26. **`/api/plays` has no cap on events per play across requests** (10,000 per request; `MAX_LISTENS_PER_PLAY` caps the *listens* one play makes at 20). A key with `scrobble` can grow `play_event` without bound, as any authenticated writer can. Cap events per play (e.g. 1,000)?
+22. ~~**Provider answers are read whole.**~~ **Resolved (session 004, night hardening):** every answer is read through `http::read_body`, capped per call kind (writes 1 MiB → transient, pages 4 MiB and MusicBrainz 16 MiB → permanent; error bodies cut at 64 KiB). SINKS-IMPORTS.md §Bounded answers. Was: LB, Last.fm and MusicBrainz bodies have no size cap (base URLs are admin flags, so only a misconfigured or hostile *configured* host could send gigabytes). Cap at e.g. 16 MiB, or trust the configured hosts?
+23. ~~**MusicBrainz `Retry-After` is obeyed however long**~~ **Resolved (night hardening):** up to 60 s it is waited out in the call; longer, the client answers `RateLimited` and refuses lookups locally until then, clamped to 1 h and logged (§Running it). Was: (up to 3 times), holding the one-at-a-time gate and the sweep. Cap a wait at, say, 5 minutes and stop the pass instead?
+24. ~~**Very large single items in history files**~~ **Resolved (night hardening):** items are capped at 4 MiB by a streaming scanner, a bigger one is skipped as `TooLarge` with its size, and one-page Last.fm files stream their tracks (SINKS-IMPORTS.md §Imports). Was: (one giant JSON object, a single-page Last.fm file) are parsed whole; lines are capped at 1 MiB, items are not. The files are the owner's own exports, so this was left. Cap items too?
+25. ~~**Resolver cost per submission:**~~ **Resolved for imports (night hardening):** `resolve::FindCache` resolves each distinct text once per import (and once per request for an LB `import` batch), with the same answers (tested); 100k listens import in 108 s instead of 327 s (PERF.md). What remains per text is open question 27. Was: each new listen's text runs the library steps (indexed, with a `LIKE` prefilter) inside the submit; an authenticated LB `import` of 1,000 listens does it 1,000 times. Fine at one owner's scale (measured nothing slow), or defer linking of `import` batches to the background sweep?
+26. ~~**`/api/plays` has no cap on events per play across requests**~~ **Resolved (night hardening):** `MAX_EVENTS_PER_PLAY` = 1,000, enforced in the store's transaction; a batch that would pass it is refused whole with 409. Was: (10,000 per request; `MAX_LISTENS_PER_PLAY` caps the *listens* one play makes at 20). A key with `scrobble` can grow `play_event` without bound, as any authenticated writer can. Cap events per play (e.g. 1,000)?
+27. **The library text step scans every title alias** (`LIKE '%word%'`, ~12 ms at 100k tracks for a rare word, which is any text the library lacks), keeps only the first 200 candidates, and folds ASCII case only (`LIKE`). An index of *normalised* titles (in memory per run, or a column kept by the scanner) would make it a lookup and would also find what the truncation and the case folding miss: more links, so a matching change, not just a speed-up. It is the main remaining cost of an import (108 s for 100k listens) and of each scrobble. Build it?
+28. **A later listen's MBID doesn't upgrade an earlier text link of the same key.** `submit` resolves only keys with no link yet, so once "Archangel" is linked by text, a later listen of the same text that carries the recording MBID keeps the weaker `library_text` link. The same listens in one batch end with the `mbid` link. Found by the FindCache equivalence test, and left as it was (the night's rule was "identical semantics"). Re-resolve keys whose new listen brings an MBID or ISRC the link didn't use?
 
+## Night hardening (session 004, 2026-12-09)
+
+Open questions 22–26 resolved with conservative defaults, and M2 measured at 100k. Details in SINKS-IMPORTS.md (bounded answers, item cap) and PERF.md (§"Scrobbles at 100k"). Each step had a test that fails without it and a gate PASS before its commit.
+
+| What | Commit | Test |
+|---|---|---|
+| Bounded provider answers, capped import items | `512c684` | `chorus-providers/tests/bounded_answers.rs` (each kind one byte over, at the limit, a 64 MiB error page, a length-less 64 MiB stream cut); `json_stream` and Last.fm unit tests with lazily generated giant items |
+| MusicBrainz `Retry-After` > 60 s pauses lookups, clamped to 1 h | `3d4ac10` | `musicbrainz_client.rs` `a_long_retry_after_pauses_lookups_clamped_to_an_hour` |
+| At most 1,000 events per play (409) | `27af4d0` | `chorus-api/tests/plays.rs` `a_play_holds_a_bounded_number_of_events` |
+| One library lookup per distinct text per import | `732253e` | `scrobble/tests.rs` `cached_lookups_match_the_per_listen_path` |
+| The outbox passes again at once while a pass is full | see HISTORY | `a_pass_that_hits_its_limit_asks_for_another` |
+| Migration 0006 and the unlinked-report rewrite | see HISTORY | existing link-management tests; PERF.md before/after |
 
 ## Review (session 004, night)
 
@@ -390,7 +405,7 @@ An independent security and correctness pass over all M2 code (ingress, store, o
 | `X-Forwarded-For`, `return_to` | Rightmost-untrusted walk over the configured proxies; `return_to` accepts same-origin paths only |
 | CSRF | Session cookies are `SameSite=Lax`, there is no CORS, and every state-changing JSON/PUT/DELETE needs a preflight; the one simple request (`POST /api/listens/resolve`) is harmless |
 | SSRF | Every outbound base URL is an admin flag (CLI/env); redirects are never followed |
-| Hostile import files | Zip entries are streamed, never extracted (no path traversal); lines capped at 1 MiB; bad rows skipped and counted (large single items: open question 24) |
+| Hostile import files | Zip entries are streamed, never extracted (no path traversal); lines capped at 1 MiB; bad rows skipped and counted; items capped at 4 MiB since the night hardening (open question 24, resolved) |
 | Outbox state machine | `sent` is final (`settle` refuses it); claims skip acked rows; the 5-minute lease covers crashes; `needs_auth` holds per credential generation; job versions keep an in-flight answer from settling a newer wish; deleting a listen cascades its pending deliveries |
 | Units and time zones | ms inside, seconds at the LB and Last.fm boundaries (`from_secs`/`to_secs` saturate); Spotify timestamps are RFC 3339 with offsets |
 | Migration 0005 | The `listen_link` rebuild copies every row and keeps its indexes and cascade |
@@ -402,3 +417,4 @@ _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (likes and deletes: prior art, model, typed outbox jobs, ingress, failure modes, open questions 12–16)._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (MusicBrainz matching: prior art, scoring, step, cache; link management; likes linked after the fact; failure modes; open questions 17–20)._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (night review: findings table, ingress time rule, open questions 21–26)._
+_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (night hardening: questions 22–26 resolved, 27–28 added)._

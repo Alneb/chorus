@@ -305,6 +305,74 @@ After the auth work: deployment modes, password login, `last_seen_at` writes, us
 - **The 390 ms transcoded first byte** (run 1) was load noise: the next runs gave 150 and 101 ms, in line with the 108 ms recorded before.
 - **The search tail** is the first searches waiting for the index built after start-up (see "Packed reads"). It moved between 0.55 and 0.81 s with the machine's load. Run 4 matches the 0.58 s recorded before.
 
+## Scrobbles at 100k (M2 hardening, session 004, night of 2026-12-09)
+
+PLAN §3.5 has no budgets for M2's paths, so `chorus-perf` got a second mode that measures them against the same 100k-track synthetic library and the real release `chorusd`:
+
+```sh
+bash docs/scripts/perf.sh --mode scrobbles                    # 100k listens imported, 10k submitted
+bash docs/scripts/perf.sh --mode scrobbles --tracks 5000 --listens 5000 --pending 500   # shakedown
+```
+
+**Stages** (`crates/chorus-perf/src/scrobbles.rs`, each logged):
+1. **Import:** a synthetic ListenBrainz export, `--listens` lines (default 100k, 17 MB), 3 minutes apart from 2020. 80 % quote one of 20k library tracks, picked with a skewed popularity (the square of a uniform draw), and 20 % are 5k texts the library doesn't have. That gives ~24k distinct texts. It goes through `chorusd import listenbrainz perf`, and the child's wall time and peak PSS are recorded.
+2. **Submit:** `--pending` (10k) `single` listens to `POST /1/submit-listens` from 8 clients. `chorusd serve` has a ListenBrainz account (`chorusd sink lb set`) pointing at a mock inside chorus-perf that answers **503**: the outbox keeps waking and failing, as during an outage, while the submits run.
+3. **Paging** at 110k listens: `GET /api/listens?limit=50&before=<random>`, the newest page, and `GET /api/listens/unlinked?limit=50&offset=<0..4000>`, 400 each, 8 clients.
+4. **Outbox:** the server is stopped, the mock switched to accepting, `chorusd sink retry` makes every delivery due, and the server is started again. The time runs until the mock has acknowledged all 10k (also reported: first to last accepted request).
+
+Results go to `target/perf/scrobbles-report.json`. Proposed budgets that are missed are printed as **over**, but they don't fail the run; only errors and lost listens do.
+
+### Proposed budgets (for the owner to accept or change)
+
+| path | proposal | why this number |
+|---|---|---|
+| `submit-listens` single, p99 under 8 clients | < 30 ms | the §3.5 API budget; a scrobbler waits on it |
+| listen pages and the unlinked report, p99 | < 30 ms | the §3.5 API budget |
+| importing a 100k-listen history | < 60 s | a decade of listening, imported once; a minute is tolerable, ten are not |
+| import peak PSS | < 256 MiB | the server's memory budget |
+| outbox throughput against a local service | ≥ 1,000 listens/s | an outage's backlog of a few thousand should drain in seconds, not passes |
+
+### Measurements (the owner's laptop, loopback, synthetic library `synth-100000-v2`)
+
+**Before** (commit `27af4d0`, built without the import cache; load average 2–4):
+
+| endpoint | p50 ms | p95 ms | p99 ms | max ms |
+|---|---:|---:|---:|---:|
+| listens page | 1.1 | 2.1 | 10.2 | 12.9 |
+| listens page (newest) | 1.0 | 2.0 | 4.1 | 12.9 |
+| submit-listens single | 9.7 | 113.5 | 148.1 | 183.7 |
+| unlinked page | 185.0 | 268.5 | 281.4 | 312.1 |
+
+Import 100k: **327 s**, peak PSS 93 MiB. Outbox: 10k in **30.8 s (325/s)**, 10 requests. Serve peak PSS 196 MiB.
+
+**Hot spots found:**
+1. **The outbox waited its interval between full passes.** A pass claims at most `PASS_LIMIT` (5,000) deliveries. The delivery task then slept `--outbox-interval-secs` (30 s) before the next pass, even with thousands still due. So after an outage, 10k listens took 30 s and 100k would take 10 minutes. **Fix:** `PassReport.full`; the task passes again at once while a pass was full. Transient failures push `next_at` out (backoff, or the lease), so a full pass can't spin. Test: `a_pass_that_hits_its_limit_asks_for_another`.
+2. **The unlinked report did two full aggregates per request, joining each group's newest text before sorting.** At 110k listens and 23.5k unlinked keys (synthetic titles are mostly ambiguous, so 98 % stay unlinked: a worst case), sqlite3 alone took 267 + 42 ms. **Fix:** migration **0006** (`0006_listen_key_time.sql`; not the pre-squash `0006_browse_indexes.sql` named above, which is now part of `0001_schema.sql`) replaces `listen_by_user_key (user_id, messy_key)` with `listen_by_user_key_time (user_id, messy_key, listened_at)`, so the per-key aggregate reads the index alone, in key order. The link is checked once per key (`HAVING NOT EXISTS`) instead of once per listen, and the newest text and the MusicBrainz cache are joined only for the page's 50 keys (the `LIMIT` moved inside). sqlite3: 267 → 83 ms (index) → 40 ms (rewrite); the count went from 42 to 20 ms. A window `COUNT(*) OVER ()` to fold in the count saved nothing (60 ms), so it stays two queries.
+3. **Every imported listen ran the library text step** (open question 25): with ~24k distinct texts in 100k listens, three quarters of the lookups were repeats. **Fix:** `resolve::FindCache` (see SCROBBLES.md §Linking).
+
+**After** (all three fixes; load average 2–4):
+
+| endpoint | p50 ms | p95 ms | p99 ms | max ms |
+|---|---:|---:|---:|---:|
+| listens page | 1.2 | 2.6 | 9.3 | 13.7 |
+| listens page (newest) | 1.1 | 2.6 | 10.9 | 16.4 |
+| submit-listens single | 9.7 | 95.6 | 124.8 | 189.2 |
+| unlinked page | 74.1 | 99.2 | 104.0 | 112.0 |
+
+| measure | before | after | proposal |
+|---|---:|---:|---|
+| import 100k listens | 327 s | **108 s** | 60 s: over |
+| import peak PSS | 93 MiB | 98 MiB | within |
+| outbox, 10k pending | 30.8 s (325/s) | **0.71 s from spawn, 0.46 s first to last request (14,000/s)** | within |
+| unlinked page p50 / p99 | 185 / 281 ms | **74 / 104 ms** | 30 ms: over |
+| submit-listens p50 / p99 | 9.7 / 148 ms | 9.7 / 125 ms | 30 ms: over |
+| serve peak PSS | 196 MiB | 192 MiB | 256 MiB (the §3.5 budget): within |
+
+**What is left (not fixed tonight, each a design choice for the owner):**
+- **Import, 108 s:** what remains is mostly the library text step for each *distinct* text. Its candidate query is `recording_alias.text LIKE '%word%'`, a full scan of 100k aliases (~12 ms) whenever the word is rare, which is every text the library doesn't have. The cure is an index of normalised titles (in memory for a run, or a maintained column). That changes *which* candidates the step sees: today it truncates at 200 and its `LIKE` folds ASCII case only, so it would find more links, not the same ones. That makes it a matching change, not a speed-up, and it waits for the owner (SCROBBLES.md open question 27).
+- **Unlinked page, 74 ms under 8 clients** (40 ms alone): still one aggregate over all of a user's listens per request, O(listens). A real history links most texts, so this synthetic case (98 % unlinked) is the worst. Next step if it matters: a per-key summary table kept by the writer (count, first, last, newest id), which makes the page O(page).
+- **`submit-listens` p99 125 ms** (p50 9.7 ms): 8 clients share the one writer with an outbox that wakes on every new listen and settles 503s during the outage, and each submit also runs the text step (the same `LIKE` scan) before its transaction. The tail is queueing; the same normalised-title index would remove most of the per-submit read.
+
 ## RSS vs PSS (why the memory budget is measured as PSS)
 
 The 767 MiB baseline was not chorusd's own memory:
@@ -329,3 +397,4 @@ _Updated in [session-002](../memory/sessions/session-002-2026-12-08.md) — 2026
 
 _Updated in [session-003](../memory/sessions/session-003-2026-12-08.md) — 2026-12-08._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M1 wrap-up rerun)._
+_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (scrobbles at 100k: harness mode, proposed budgets, outbox/unlinked/import fixes, before/after)._

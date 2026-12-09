@@ -6,11 +6,15 @@
 //! ./target/release/chorus-perf                 # or: bash docs/scripts/perf.sh
 //! ```
 //!
+//! `--mode scrobbles` measures M2 instead (imports, submit-listens, the outbox, listen pages):
+//! see `scrobbles.rs`.
+//!
 //! Why a runner and not criterion: the budgets are about a whole process (cold start, peak RSS)
 //! and about HTTP as clients see it (p99 under concurrent load, first audio byte), which an
 //! in-process micro-benchmark can't observe. Stages are named and logged; the exit status is
 //! non-zero when any budget is missed. Details and past results: `docs/design/PERF.md`.
 
+mod scrobbles;
 mod synth;
 
 use std::path::{Path, PathBuf};
@@ -52,6 +56,21 @@ struct Args {
     /// Rebuild the synthetic database even if a cached one exists.
     #[arg(long)]
     rebuild: bool,
+    /// What to measure: PLAN §3.5's budgets, or M2's scrobble paths (docs/design/PERF.md).
+    #[arg(long, value_enum, default_value_t = Mode::Budgets)]
+    mode: Mode,
+    /// Scrobbles mode: listens in the synthetic ListenBrainz export to import.
+    #[arg(long, default_value_t = 100_000)]
+    listens: u64,
+    /// Scrobbles mode: single listens submitted, then forwarded by the outbox.
+    #[arg(long, default_value_t = 10_000)]
+    pending: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+enum Mode {
+    Budgets,
+    Scrobbles,
 }
 
 /// PLAN §3.5. Change them only with the owner's agreement: they are the product's promise.
@@ -81,15 +100,10 @@ async fn main() -> Result<()> {
     stage("prepare the synthetic library (cached per size and generator version)");
     let cached = prepare(&args).await?;
 
-    stage("copy it to a fresh run directory (every run starts from the same bytes)");
-    let run = args.work_dir.join("run");
-    let _ = std::fs::remove_dir_all(&run);
-    std::fs::create_dir_all(&run)?;
-    for ext in ["db", "key", "device"] {
-        std::fs::copy(cached.with_extension(ext), run.join(format!("chorus.{ext}")))?;
+    if args.mode == Mode::Scrobbles {
+        return scrobbles::run(&args, &cached).await;
     }
-    let db = run.join("chorus.db");
-    let key = std::fs::read_to_string(run.join("chorus.device"))?.trim().to_owned();
+    let (run, db, key) = fresh_run(&args, &cached)?;
     let counts = {
         let store = Store::open(&db, &StoreOptions::default()).await?;
         store.counts().await?
@@ -101,7 +115,7 @@ async fn main() -> Result<()> {
     let base = format!("http://127.0.0.1:{port}");
     let http = reqwest::Client::builder().pool_max_idle_per_host(64).build()?;
     let started = Instant::now();
-    let mut server = spawn(&args, &run, port)?;
+    let mut server = spawn(&args, &run, port, &[])?;
     let cold = wait_ready(&http, &base, &key, &mut server).await?;
     eprintln!("cold start: {} ms", cold.as_millis());
     let memory_watch = Memory::sample(server.id().context("chorusd exited")?);
@@ -139,6 +153,20 @@ async fn main() -> Result<()> {
     }
     eprintln!("== perf: all budgets met");
     Ok(())
+}
+
+/// A copy of the cached database in a fresh run directory (every run starts from the same
+/// bytes): the directory, the database, the device key.
+fn fresh_run(args: &Args, cached: &Path) -> Result<(PathBuf, PathBuf, String)> {
+    stage("copy it to a fresh run directory (every run starts from the same bytes)");
+    let run = args.work_dir.join("run");
+    let _ = std::fs::remove_dir_all(&run);
+    std::fs::create_dir_all(&run)?;
+    for ext in ["db", "key", "device"] {
+        std::fs::copy(cached.with_extension(ext), run.join(format!("chorus.{ext}")))?;
+    }
+    let key = std::fs::read_to_string(run.join("chorus.device"))?.trim().to_owned();
+    Ok((run.clone(), run.join("chorus.db"), key))
 }
 
 /// The cached synthetic database for this size (`.db`, its `server.key` as `.key`, the device
@@ -229,10 +257,12 @@ fn free_port() -> Result<u16> {
     Ok(l.local_addr()?.port())
 }
 
-fn spawn(args: &Args, run: &Path, port: u16) -> Result<Child> {
-    let log = std::fs::File::create(run.join("chorusd.log"))?;
+/// `chorusd serve` on the run directory; `global` flags go before the subcommand.
+fn spawn(args: &Args, run: &Path, port: u16, global: &[&str]) -> Result<Child> {
+    let log = std::fs::OpenOptions::new().create(true).append(true).open(run.join("chorusd.log"))?;
     let lib = args.work_dir.join("lib");
     Command::new(&args.chorusd)
+        .args(global)
         .arg("--db")
         .arg(run.join("chorus.db"))
         .arg("--server-key")
@@ -417,8 +447,16 @@ impl Memory {
         let task = tokio::spawn(async move {
             let mut peak = Self { pss: 0, anon: 0, rss: 0 }; // all fields are peaks
             loop {
-                let rollup = std::fs::read_to_string(format!("/proc/{pid}/smaps_rollup"))?;
-                let status = std::fs::read_to_string(format!("/proc/{pid}/status"))?;
+                // A process that exited (an import finishing) ends the sampling with its peaks.
+                let (Ok(rollup), Ok(status)) = (
+                    std::fs::read_to_string(format!("/proc/{pid}/smaps_rollup")),
+                    std::fs::read_to_string(format!("/proc/{pid}/status")),
+                ) else {
+                    return Ok(peak);
+                };
+                if rollup.trim().is_empty() {
+                    return Ok(peak);
+                }
                 peak.pss = peak.pss.max(kib(&rollup, "Pss:")? / 1024);
                 peak.anon = peak.anon.max(kib(&status, "RssAnon:")? / 1024);
                 peak.rss = peak.rss.max(kib(&status, "VmHWM:")? / 1024);
