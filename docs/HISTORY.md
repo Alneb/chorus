@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 10:44:49 CET
+Last regenerated: 2026-12-09 11:16:52 CET
 
 ## Summary
 
-- Commits: 189
+- Commits: 200
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,18 @@ Last regenerated: 2026-12-09 10:44:49 CET
 ## Graph
 
 ```
-* fd62831 2026-12-09 alneb  (HEAD -> main) fix(audio): clamp decoder output to full scale and survive a decoder panic
+* 91243b2 2026-12-09 alneb  (HEAD -> main) docs: base schema refactor design for review; INDEX; session log
+* 1ea34fe 2026-12-09 alneb  docs(memory): owner's answers on covers, review inbox, priorities
+* 845528d 2026-12-09 alneb  docs(memory): owner's answers on playlists, OSTs, exclusions, lyrics
+* 8016c5e 2026-12-09 alneb  docs(memory): owner's answers on tag writes, lost copies, ratings, genres
+* bd59f38 2026-12-09 alneb  docs(memory): owner's answers on video, names, scripts, tag history
+* ec7846d 2026-12-09 alneb  docs(memory): owner's base-schema scope answers
+* b47de99 2026-12-09 alneb  docs(research/09): part A (MusicBrainz, Discogs, AcoustID, ISRC; measured on real data)
+* c0d0ca4 2026-12-09 alneb  docs(research/09): part B (beets, Picard, Lidarr, Navidrome, Roon, playlist formats)
+* e180950 2026-12-09 alneb  docs(research/09): identity prior art, part C (owner code, chorus today, crates)
+* 320f92e 2026-12-09 alneb  docs(memory): build job limit; owner: fold migrations into one base
+* a416afe 2026-12-09 alneb  docs: session-005 crash recovery, build memory note
+* fd62831 2026-12-09 alneb  fix(audio): clamp decoder output to full scale and survive a decoder panic
 * 5d78721 2026-12-09 alneb  docs(research/08): coverage complete; the missed files are tuna's hidden incoming folder
 * 06a2464 2026-12-09 alneb  docs(research): real-library identity measurements (read-only scan of homeserver)
 * 6051348 2026-12-09 alneb  docs(plan): owner reorders: base schema, server discovery, TUI, then the rest
@@ -210,6 +221,102 @@ Last regenerated: 2026-12-09 10:44:49 CET
 ```
 
 ## Commits with stats
+
+### 91243b2 — docs: base schema refactor design for review; INDEX; session log
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/INDEX.md                                      |    2 +
+ docs/REFACTOR-base-schema.md                       |  264 +++
+ docs/memory/sessions/session-005-2026-12-09.md     |   17 +
+ ...ssion-4eddacde-a12b-4523-9c4b-cec32d17f555.json |  205 ++
+ ...session-4eddacde-a12b-4523-9c4b-cec32d17f555.md | 2128 +++++++++++++++++++-
+ 5 files changed, 2615 insertions(+), 1 deletion(-)
+
+### 1ea34fe — docs(memory): owner's answers on covers, review inbox, priorities
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/memory/decisions_owner.md | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+### 845528d — docs(memory): owner's answers on playlists, OSTs, exclusions, lyrics
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/memory/decisions_owner.md | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+### 8016c5e — docs(memory): owner's answers on tag writes, lost copies, ratings, genres
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/memory/decisions_owner.md | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+### bd59f38 — docs(memory): owner's answers on video, names, scripts, tag history
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/memory/decisions_owner.md | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+### ec7846d — docs(memory): owner's base-schema scope answers
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/memory/decisions_owner.md | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+### b47de99 — docs(research/09): part A (MusicBrainz, Discogs, AcoustID, ISRC; measured on real data)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/research/09-identity-prior-art.md | 103 ++++++++++++++++++++++++++++++++-
+ 1 file changed, 101 insertions(+), 2 deletions(-)
+
+### c0d0ca4 — docs(research/09): part B (beets, Picard, Lidarr, Navidrome, Roon, playlist formats)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/research/09-identity-prior-art.md | 125 ++++++++++++++++++++++++++++++++-
+ 1 file changed, 123 insertions(+), 2 deletions(-)
+
+### e180950 — docs(research/09): identity prior art, part C (owner code, chorus today, crates)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/research/09-identity-prior-art.md | 113 +++++++++++++++++++++++++++++++++
+ 1 file changed, 113 insertions(+)
+
+### 320f92e — docs(memory): build job limit; owner: fold migrations into one base
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/memory/decisions_owner.md                     |    3 +
+ docs/memory/project_chorus.md                      |    1 +
+ ...ssion-4eddacde-a12b-4523-9c4b-cec32d17f555.json |  244 +++
+ ...session-4eddacde-a12b-4523-9c4b-cec32d17f555.md | 1645 ++++++++++++++++++++
+ 4 files changed, 1893 insertions(+)
+
+### a416afe — docs: session-005 crash recovery, build memory note
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md                                | 48 +++++++++++++++++++++++---
+ docs/memory/sessions/session-005-2026-12-09.md |  4 +++
+ 2 files changed, 48 insertions(+), 4 deletions(-)
 
 ### fd62831 — fix(audio): clamp decoder output to full scale and survive a decoder panic
 
