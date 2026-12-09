@@ -19,7 +19,7 @@ use chorus_domain::id::{ArtistId, Id, Mbid, RecordingId, ReleaseGroupId, Release
 use chorus_domain::like::Feeling;
 use chorus_domain::listen::{ListenText, MessyKey};
 use chorus_domain::outbox::{Job, Sink};
-use chorus_domain::rating::Stars;
+use chorus_domain::rating::{Stars, Target};
 use chorus_domain::time::UnixMs;
 
 use crate::{Result, Store, StoreError, WriteTx};
@@ -214,6 +214,30 @@ impl Store {
             };
         }
         Ok(p)
+    }
+
+    /// The user's album and artist stars, newest first: each a [`Target::ReleaseGroup`] or a
+    /// [`Target::Artist`] (songs are liked, not starred: [`Store::likes`]).
+    pub async fn stars(&self, user: UserId) -> Result<Vec<(Target, UnixMs)>> {
+        let u = user.raw();
+        let rows = sqlx::query!(
+            "SELECT release_group_id, artist_id, starred_at FROM star WHERE user_id = ? ORDER BY starred_at DESC, rowid DESC",
+            u
+        )
+        .fetch_all(self.reader())
+        .await?;
+        rows.into_iter()
+            .map(|r| {
+                let target = match (r.release_group_id, r.artist_id) {
+                    (Some(g), None) => Target::ReleaseGroup(Id::from_raw(g)),
+                    (None, Some(a)) => Target::Artist(Id::from_raw(a)),
+                    (g, a) => {
+                        return Err(StoreError::Corrupt { table: "star", column: "target", value: format!("{g:?}/{a:?}") });
+                    }
+                };
+                Ok((target, UnixMs(r.starred_at)))
+            })
+            .collect()
     }
 
     /// Likes not linked to a library recording, oldest first (the relink sweep after a scan).
@@ -532,7 +556,11 @@ impl WriteTx {
             .fetch_optional(self.conn())
             .await?;
         let Some(group) = group else { return Ok(false) };
-        let group = Id::from_raw(group);
+        self.star_release_group(user, Id::from_raw(group), on).await
+    }
+
+    /// Star a release group (an album) or take the star away. Returns whether anything changed.
+    pub async fn star_release_group(&mut self, user: UserId, group: ReleaseGroupId, on: bool) -> Result<bool> {
         let changed = self.set_star(user, Some(group), None, on).await?;
         if changed {
             self.record(Change::AlbumStar { user, group, op: Op::set(on) });
@@ -792,6 +820,10 @@ mod tests {
         tx.commit().await.unwrap();
         let s = store.personal(user).await.unwrap();
         assert!(s.albums.contains_key(&album.id) && s.artists.contains_key(&artist) && s.tracks.is_empty());
+        let group = store.release_target(album.id).await.unwrap().unwrap();
+        let listed: Vec<Target> = store.stars(user).await.unwrap().into_iter().map(|(t, _)| t).collect();
+        assert_eq!(listed.len(), 2);
+        assert!(listed.contains(&group) && listed.contains(&Target::Artist(artist)), "{listed:?}");
         let mut tx = store.write().await.unwrap();
         assert!(tx.star_album(user, album.id, false).await.unwrap());
         tx.commit().await.unwrap();

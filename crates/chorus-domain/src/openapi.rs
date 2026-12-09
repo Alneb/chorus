@@ -88,7 +88,23 @@ wire_enum_schema!(
     crate::playlist::Role,
     crate::playlist::Resolution,
     crate::playlist::PlaylistKind,
+    crate::rating::ExclusionScope,
+    crate::rating::TargetKind,
+    crate::rating::StarKind,
 );
+
+impl PartialSchema for crate::rating::Stars {
+    fn schema() -> RefOr<Schema> {
+        ObjectBuilder::new()
+            .schema_type(SchemaType::Type(Type::Integer))
+            .minimum(Some(1))
+            .maximum(Some(crate::rating::Stars::MAX))
+            .description(Some("A rating, 1 to 5 stars (no rating is the absence of one, never 0)."))
+            .into()
+    }
+}
+
+impl ToSchema for crate::rating::Stars {}
 
 #[cfg(test)]
 mod tests {

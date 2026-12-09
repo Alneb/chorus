@@ -331,3 +331,89 @@ async fn a_merged_away_id_is_followed_to_the_survivor() {
     let album = json(&app, &format!("/rest/getAlbum?{auth}&id={old}")).await;
     assert_eq!((&album["album"]["id"], &album["album"]["name"]), (&json!(swim), &json!("Swim")), "{album}");
 }
+
+/// A second user's query auth (a Subsonic-app device of user `bob`).
+async fn second_user(store: &Store, dir: &std::path::Path) -> String {
+    let mut tx = store.write().await.unwrap();
+    let bob = tx.create_user("bob", false).await.unwrap();
+    let kind = DeviceKind::SubsonicApp;
+    let phone = tx.create_device(bob, "phone", kind, kind.default_scopes(), true).await.unwrap();
+    tx.commit().await.unwrap();
+    let key = ServerKey::load_or_create(&dir.join("server.key")).unwrap();
+    let pw = app_password(&key, &store.device(phone).await.unwrap().unwrap());
+    format!("u=bob&p={}&v=1.16.1&c=t&f=json", pw.expose())
+}
+
+/// Playlists (A6): create with songs, list, read, rename, add and remove by index, replace,
+/// delete; ids are `pl-<uuid>`; another user sees and changes none of them.
+#[tokio::test]
+async fn playlists_are_made_read_edited_and_deleted() {
+    let (app, dir, auth, pano, scrobbles) = fixture_with_scrobbles().await;
+    let (tr, al, _) = ids(&app, &auth).await;
+    let auth = auth.as_str();
+    assert_eq!(json(&app, &format!("/rest/getPlaylists?{pano}")).await["error"]["code"], 50, "needs `playlists`");
+    assert_eq!(json(&app, &format!("/rest/createPlaylist?{auth}")).await["error"]["code"], 10, "a name");
+    assert_eq!(json(&app, &format!("/rest/createPlaylist?{auth}&name=x&songId={NO_TRACK}")).await["error"]["code"], 70);
+
+    let made = json(&app, &format!("/rest/createPlaylist?{auth}&name=Night&songId={tr}&songId={tr}")).await;
+    let pl = &made["playlist"];
+    assert_eq!((&pl["name"], &pl["songCount"], &pl["duration"]), (&json!("Night"), &json!(2), &json!(610)), "{made}");
+    assert_eq!((&pl["owner"], &pl["readonly"], &pl["coverArt"]), (&json!("owner"), &json!(false), &json!(al)));
+    assert_eq!(pl["entry"][0]["id"], json!(tr));
+    let id = pl["id"].as_str().unwrap().to_owned();
+    assert!(id.starts_with("pl-"), "{id}");
+
+    let list = json(&app, &format!("/rest/getPlaylists?{auth}")).await;
+    assert_eq!(list["playlists"]["playlist"][0]["songCount"], 2, "{list}");
+    assert!(list["playlists"]["playlist"][0].get("entry").is_none(), "the list carries no songs");
+    assert_eq!(json(&app, &format!("/rest/getPlaylists?{auth}&username=bob")).await["error"]["code"], 50);
+
+    let upd = format!("/rest/updatePlaylist?{auth}&playlistId={id}&name=Nights&songIndexToRemove=0&songIdToAdd={tr}");
+    assert_eq!(json(&app, &upd).await["status"], "ok");
+    let read = json(&app, &format!("/rest/getPlaylist?{auth}&id={id}")).await;
+    assert_eq!((&read["playlist"]["name"], &read["playlist"]["songCount"]), (&json!("Nights"), &json!(2)), "{read}");
+    let bad = json(&app, &format!("/rest/updatePlaylist?{auth}&playlistId={id}&songIndexToRemove=9")).await;
+    assert_eq!(bad["error"]["code"], 0, "{bad}");
+
+    // Another user: not found everywhere, and nothing of the owner's changes.
+    let bob = second_user(scrobbles.store(), dir.path()).await;
+    assert_eq!(json(&app, &format!("/rest/getPlaylists?{bob}")).await["playlists"]["playlist"], json!([]));
+    for probe in [
+        format!("/rest/getPlaylist?{bob}&id={id}"),
+        format!("/rest/updatePlaylist?{bob}&playlistId={id}&name=Mine"),
+        format!("/rest/createPlaylist?{bob}&playlistId={id}"),
+        format!("/rest/deletePlaylist?{bob}&id={id}"),
+    ] {
+        assert_eq!(json(&app, &probe).await["error"]["code"], 70, "{probe}");
+    }
+    assert_eq!(json(&app, &format!("/rest/getPlaylist?{auth}&id={id}")).await["playlist"]["songCount"], 2);
+
+    // Replace the listed songs (createPlaylist with playlistId), then delete.
+    let replaced = json(&app, &format!("/rest/createPlaylist?{auth}&playlistId={id}&songId={tr}")).await;
+    assert_eq!(replaced["playlist"]["songCount"], 1, "{replaced}");
+    assert_eq!(json(&app, &format!("/rest/deletePlaylist?{auth}&id={id}")).await["status"], "ok");
+    assert_eq!(json(&app, &format!("/rest/getPlaylist?{auth}&id={id}")).await["error"]["code"], 70);
+}
+
+/// An entry without a playable file (an import that matched nothing) is left out of Subsonic
+/// answers and survives a `createPlaylist` replace.
+#[tokio::test]
+async fn unmatched_entries_are_left_out_and_kept() {
+    let (app, _dir, auth, _, scrobbles) = fixture_with_scrobbles().await;
+    let (tr, _, _) = ids(&app, &auth).await;
+    let auth = auth.as_str();
+    let made = json(&app, &format!("/rest/createPlaylist?{auth}&name=Mixed&songId={tr}")).await;
+    let id = made["playlist"]["id"].as_str().unwrap().to_owned();
+    let store = scrobbles.store();
+    let owner = chorus_domain::id::Id::from_raw(1);
+    let playlist = store.playlists(owner).await.unwrap()[0].id;
+    let hints = chorus_domain::playlist::EntryHints { title: Some("Elsewhere".into()), ..Default::default() };
+    let entry = chorus_store::NewEntry { matched: chorus_domain::playlist::EntryMatch::Unresolved, hints };
+    let mut tx = store.write().await.unwrap();
+    tx.add_playlist_entries(owner, playlist, chorus_store::Place::End, &[entry]).await.unwrap();
+    tx.commit().await.unwrap();
+    let read = json(&app, &format!("/rest/getPlaylist?{auth}&id={id}")).await;
+    assert_eq!(read["playlist"]["entry"].as_array().unwrap().len(), 1, "{read}");
+    json(&app, &format!("/rest/createPlaylist?{auth}&playlistId={id}")).await;
+    assert_eq!(store.playlist(owner, playlist).await.unwrap().entries, 1, "the unmatched entry stays");
+}

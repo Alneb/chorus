@@ -65,6 +65,28 @@ crate::wire_enum! {
     }
 }
 
+crate::wire_enum! {
+    /// What a native-API path names for a rating or an exclusion (`/api/ratings/{kind}/{id}`).
+    /// A release stands for its group: an album's marks are on the group, so every edition
+    /// shows them.
+    pub enum TargetKind {
+        Recording = "recording",
+        ReleaseGroup = "release_group",
+        Release = "release",
+        Artist = "artist",
+    }
+}
+
+crate::wire_enum! {
+    /// What can be starred (`/api/stars/{kind}/{id}`): albums and artists. A song is liked
+    /// instead (`/api/likes`), which also reaches ListenBrainz and Last.fm.
+    pub enum StarKind {
+        ReleaseGroup = "release_group",
+        Release = "release",
+        Artist = "artist",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

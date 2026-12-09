@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT release_group_id, artist_id, starred_at FROM star WHERE user_id = ? ORDER BY starred_at DESC, rowid DESC",
+  "describe": {
+    "columns": [
+      {
+        "name": "release_group_id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "star",
+            "name": "release_group_id"
+          }
+        }
+      },
+      {
+        "name": "artist_id",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "star",
+            "name": "artist_id"
+          }
+        }
+      },
+      {
+        "name": "starred_at",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "star",
+            "name": "starred_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "ea8a2fabf123609c28373424f8f4e96153101207cfb47c0c75488155ef249583"
+}

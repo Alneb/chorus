@@ -33,12 +33,25 @@ impl<T: HasUid + 'static> FromRequestParts<Arc<ApiState>> for Found<T> {
         let Path(uid) = Path::<Uid<T>>::from_request_parts(parts, state)
             .await
             .map_err(|_| ApiError::BadRequest("the id in the path is not a uuid"))?;
-        match resolve(state, uid).await? {
-            Resolved::Live(id) => Ok(Self { id, uid }),
-            Resolved::Moved { to, .. } => Err(moved(&parts.uri, uid, to)),
-            Resolved::Unknown => Err(ApiError::NotFound(T::NAME)),
-        }
+        Ok(Self { id: live_or_moved(state, &parts.uri, uid).await?, uid })
     }
+}
+
+/// The live row a uuid in `uri`'s path names: a 308 to the same URL naming the survivor for a
+/// merged-away one, a 404 for an unknown one.
+async fn live_or_moved<T: HasUid>(state: &ApiState, uri: &Uri, uid: Uid<T>) -> Result<Id<T>, ApiError> {
+    match resolve(state, uid).await? {
+        Resolved::Live(id) => Ok(id),
+        Resolved::Moved { to, .. } => Err(moved(uri, uid, to)),
+        Resolved::Unknown => Err(ApiError::NotFound(T::NAME)),
+    }
+}
+
+/// [`Found`] for a path with more than one parameter (`/api/ratings/{kind}/{id}`): `raw` is the
+/// uuid segment of `uri`, parsed as a `T`.
+pub async fn follow<T: HasUid>(state: &ApiState, uri: &Uri, raw: &str) -> Result<Id<T>, ApiError> {
+    let uid = Uid::<T>::parse(raw).map_err(|_| ApiError::BadRequest("the id in the path is not a uuid"))?;
+    live_or_moved(state, uri, uid).await
 }
 
 /// Where `uid` leads (store errors logged, answered 500).
