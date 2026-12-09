@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 14:41:03 CET
+Last regenerated: 2026-12-09 15:03:37 CET
 
 ## Summary
 
-- Commits: 251
+- Commits: 253
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 14:41:03 CET
 ## Graph
 
 ```
-* 4f87470 2026-12-09 alneb  (HEAD -> main) docs: A3 measured on the real library; the A6 API surface and its scopes (curate: admins, grantable)
+* 806f50e 2026-12-09 alneb  (HEAD -> main) feat: A4: stars on release groups, plays on the copy heard + recording, ratings and exclusions (Subsonic setRating/userRating); merges move them; the folder rule re-measured
+* d45045a 2026-12-09 alneb  docs: history
+* 4f87470 2026-12-09 alneb  docs: A3 measured on the real library; the A6 API surface and its scopes (curate: admins, grantable)
 * 768083e 2026-12-09 alneb  docs: history
 * 35d85ca 2026-12-09 alneb  feat(store): decide a review item: accept merges as the owner (undoable), reject keeps the pair apart; both become match labels (A3)
 * b584bc7 2026-12-09 alneb  docs: history
@@ -269,6 +271,64 @@ Last regenerated: 2026-12-09 14:41:03 CET
 ```
 
 ## Commits with stats
+
+### 806f50e — feat: A4: stars on release groups, plays on the copy heard + recording, ratings and exclusions (Subsonic setRating/userRating); merges move them; the folder rule re-measured
+
+- Author: alneb
+- Date: 2026-12-09
+
+ ...e36caace7645ea8e61b83d181893c9cd3c1bd6326d.json |  12 +
+ ...ef8688b4aea7d75d6720b8f45ccf63f1745209f5de.json |  12 -
+ ...6dc8425bbb537c0843f583f292a898ead06bea61e.json} |  10 +-
+ ...4f39bb26d78d88354ba3db9b795cd26cb1f7daf019.json |  12 +
+ ...c7495901d4e479e8b7c4d2f6f68dec4798b8548ce4.json |  12 -
+ ...651a7adb3c0f3339d215b9f18a339a41b008fd6007.json |  12 +
+ ...dc981d32d8bd7b840d3384a420d96083a719f578d3.json |  12 -
+ ...9c5895c124d83c829e943935960d0d95b3a8d1e02.json} |   4 +-
+ ...68fc45772203a5f3c558e039380f96610cd17daba5.json |  12 +
+ ...9d63d1efc6100ea16996723026608f2ecbfdb30d90.json |  50 ++++
+ ...9701bb48b74461e1ff2c6df6df2d184244a238eb3b.json |  26 +++
+ ...b99f3a2f09a3bbf392e25fea8e4979bd3bbcdc7924.json |  12 +
+ ...2bd5d578135657e9283ab8a3f11e0a18f6150f7b08.json |  12 -
+ ...406545574e28d8f58c6ce187d7cbbf89c5a53c0659.json |  26 +++
+ ...04acd543d26f6858188b65ad78fa3f529e8abe4055.json |  26 +++
+ ...9c386a77b176772045455d904a15d61ef842dc8150.json |  12 -
+ ...3be842203db92c666684205c3dbf11d42c6a6b50fb.json |  12 +
+ ...1f2901a9dcf73876ddfa1d2fc6cb0adda23308537.json} |   8 +-
+ ...afc3dde04830f7684ed87fceccd5187cdbb947cb91.json |  62 +++++
+ ...427080db2bf3642c87088846cf80e343b81f016107.json |  12 +
+ ...8f5c5e8fdc824ae608c0a6b77496f6c06154062230.json |  45 ++++
+ ...0c9554078036410bd87069b6ae045419bac736f56.json} |  10 +-
+ ...9d143b4d9d386009fa5082fbdb3133d9041313ecdf.json |  12 +
+ crates/chorus-client-core/src/sync.rs              |   6 +-
+ crates/chorus-domain/src/change.rs                 |  36 ++-
+ crates/chorus-domain/src/lib.rs                    |   2 +
+ crates/chorus-domain/src/rating.rs                 |  90 ++++++++
+ crates/chorus-store/migrations/0001_schema.sql     |  39 ++--
+ crates/chorus-store/src/browse.rs                  |  27 ++-
+ crates/chorus-store/src/lib.rs                     |   3 +-
+ crates/chorus-store/src/like.rs                    | 176 ++++++++++----
+ crates/chorus-store/src/merge.rs                   |   4 +-
+ crates/chorus-store/src/rating.rs                  | 254 +++++++++++++++++++++
+ crates/chorus-store/src/scrobble.rs                |  41 ++--
+ crates/chorus-subsonic/src/lib.rs                  |  53 ++++-
+ crates/chorus-subsonic/src/payload.rs              |  37 +--
+ crates/chorus-subsonic/tests/http.rs               |  26 +++
+ docs/REFACTOR-base-schema.md                       |   8 +
+ docs/design/STORE.md                               |   9 +-
+ docs/memory/sessions/session-006-2026-12-09.md     |  12 +
+ ...n-006-fc19e006-286e-40c1-b6ba-94cdb3441c14.json |  25 ++
+ ...ion-006-fc19e006-286e-40c1-b6ba-94cdb3441c14.md | 172 +++++++++++++-
+ docs/research/08-real-library-identity.md          |   8 +-
+ 43 files changed, 1252 insertions(+), 199 deletions(-)
+
+### d45045a — docs: history
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 35 ++++++++++++++++++++++++++++++-----
+ 1 file changed, 30 insertions(+), 5 deletions(-)
 
 ### 4f87470 — docs: A3 measured on the real library; the A6 API surface and its scopes (curate: admins, grantable)
 
