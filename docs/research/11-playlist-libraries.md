@@ -14,4 +14,22 @@ From research/09 §B4: Navidrome imports M3U as read-only (the file is the truth
 
 All three crates are compatible with chorus's AGPL-3.0-or-later. Each reuse goes into `docs/CREDITS.md` when its code lands.
 
-_Updated in [session-006](../memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (new)._
+## Measured on the owner's files (session 006)
+
+The readers were run over every file in `Sync/ListenBrainz_recommendations`: one folder per year, 2019–2026; the weekly lists are in `2026/W26…W31`.
+The check is the test `playlist_files::real_files`, which runs only when `CHORUS_PLAYLIST_SAMPLES` is set.
+
+| Files | Count | Entries | What they carry |
+|---|---|---|---|
+| `.jspf` | 27 | 50 each | Recording MBID (all 50), title, artist. No location. |
+| `.m3u8` | 27 | 48–50 | `#PLAYLIST` title, `#EXTINF` "Artist - Title (Album)". The location is a **YouTube URL**, not a library path. |
+| `.lbtui.json` | 27 | — | The exporter's own sidecar; not a playlist. |
+
+All 54 playlist files read, and none came back empty.
+
+**What the import takes from this:**
+- The JSPF is the playlist: its MBIDs are what the import matches on.
+- The M3U8 beside it is the same list rendered with play links. It is not imported as a second playlist. Its URL is kept as the entry's `location` hint where the titles line up.
+- The 1–2 entries missing from some M3U8s are tracks the exporter found no link for.
+
+_Updated in [session-006](../memory/sessions/session-006-2026-12-09.md) — 2026-12-09._

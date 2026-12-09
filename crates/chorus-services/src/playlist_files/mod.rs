@@ -94,3 +94,34 @@ mod tests {
         assert_eq!(mbid_from_identifier("https://example.org/recording/nope"), None);
     }
 }
+
+/// Reads every playlist under `CHORUS_PLAYLIST_SAMPLES` (the owner's real files; skipped when
+/// unset) and prints what each reader got, so a regression on real shapes shows up.
+#[cfg(test)]
+mod real_files {
+    use super::*;
+
+    #[test]
+    fn real_playlists_read() {
+        let Ok(root) = std::env::var("CHORUS_PLAYLIST_SAMPLES") else { return };
+        let mut seen = 0;
+        for e in walkdir::WalkDir::new(&root).into_iter().filter_map(Result::ok) {
+            let Some(format) = Format::of_path(e.path()) else { continue };
+            let bytes = std::fs::read(e.path()).unwrap();
+            let doc = format.read(&bytes).unwrap_or_else(|| panic!("{} did not read as {format:?}", e.path().display()));
+            let with = |f: fn(&DocEntry) -> bool| doc.entries.iter().filter(|x| f(x)).count();
+            println!(
+                "{:?} {} entries={} mbid={} location={} title={}",
+                format,
+                e.path().strip_prefix(&root).unwrap().display(),
+                doc.entries.len(),
+                with(|x| x.hints.recording_mbid.is_some()),
+                with(|x| x.hints.location.is_some()),
+                with(|x| x.hints.title.is_some()),
+            );
+            assert!(!doc.entries.is_empty(), "{} read as empty", e.path().display());
+            seen += 1;
+        }
+        assert!(seen > 0, "no playlists under {root}");
+    }
+}
