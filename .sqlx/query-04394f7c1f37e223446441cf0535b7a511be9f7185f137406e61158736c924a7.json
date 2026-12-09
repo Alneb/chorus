@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id!: i64\" FROM release ORDER BY random() LIMIT ?",
+  "query": "SELECT id AS \"id!: i64\" FROM release WHERE hidden = 0 ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
   "describe": {
     "columns": [
       {
@@ -16,11 +16,11 @@
       }
     ],
     "parameters": {
-      "Right": 1
+      "Right": 2
     },
     "nullable": [
       false
     ]
   },
-  "hash": "d74cf6edb242751faffe895c150479eb4197e1601dda448ee0bde62be3c710fa"
+  "hash": "04394f7c1f37e223446441cf0535b7a511be9f7185f137406e61158736c924a7"
 }

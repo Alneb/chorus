@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT DISTINCT c.recording_id AS \"rec!: i64\" FROM copy c JOIN file f ON f.id = c.file_id\n               WHERE f.seen_scan <> ?",
+  "query": "SELECT DISTINCT c.recording_id AS \"rec!: i64\" FROM copy c JOIN file f ON f.id = c.file_id\n               WHERE f.seen_scan <> ? AND f.missing_since IS NULL",
   "describe": {
     "columns": [
       {
@@ -22,5 +22,5 @@
       false
     ]
   },
-  "hash": "12044d92e4602effa12cf55c67073025dba72d4039f28b13a7536ddbd37e34c3"
+  "hash": "2047158ea1932c1cc2227592e90a34b2eb546550c60c4ee0a5d7a9e17e9e7cce"
 }

@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id!: i64\", created_at FROM release ORDER BY id",
+  "query": "SELECT id AS \"id!: i64\", created_at FROM artist WHERE hidden = 0 ORDER BY id",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Integer",
         "origin": {
           "Table": {
-            "table": "release",
+            "table": "artist",
             "name": "id"
           }
         }
@@ -20,7 +20,7 @@
         "type_info": "Integer",
         "origin": {
           "Table": {
-            "table": "release",
+            "table": "artist",
             "name": "created_at"
           }
         }
@@ -34,5 +34,5 @@
       false
     ]
   },
-  "hash": "9486627c96f7b6ea3b821bc9e4653cad301f54cf55105b386ab1df3a4758df8d"
+  "hash": "abe9e1faa1dbe437ef17360324b4d8adbcf0bce860ff21df4368af6d34a20ae4"
 }

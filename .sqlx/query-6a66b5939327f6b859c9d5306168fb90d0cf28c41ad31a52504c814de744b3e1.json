@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE recording SET hidden = 1\n               WHERE hidden = 0 AND NOT EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = recording.id AND c.status = 'present')\n               RETURNING id AS \"id!: i64\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "6a66b5939327f6b859c9d5306168fb90d0cf28c41ad31a52504c814de744b3e1"
+}

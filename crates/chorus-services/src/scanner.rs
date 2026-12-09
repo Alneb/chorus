@@ -148,12 +148,12 @@ impl Scanner {
         }
 
         if walk_errors.is_empty() {
-            info!(stage = "sweep", "removing files the scan did not see");
+            info!(stage = "sweep", "marking files the scan did not see as missing");
             let mut tx = self.store.write().await?;
-            counts.gone = tx.remove_unseen(scan).await?;
-            let pruned = tx.prune_orphans().await?;
+            counts.gone = tx.mark_missing(scan).await?;
+            let pruned = tx.settle_library().await?;
             tx.commit().await?;
-            info!(stage = "sweep", gone = counts.gone, pruned, "sweep finished");
+            info!(stage = "sweep", missing = counts.gone, settled = pruned, "sweep finished");
         } else {
             warn!(stage = "sweep", "skipped: the walk was incomplete, so missing files may only be unreadable");
         }

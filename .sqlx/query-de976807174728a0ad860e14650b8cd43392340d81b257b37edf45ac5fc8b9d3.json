@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT release_id AS \"id!: i64\" FROM release_credit WHERE position = 0\n                       ORDER BY credited_as COLLATE NOCASE, release_id LIMIT ? OFFSET ?",
+  "query": "SELECT c.release_id AS \"id!: i64\" FROM release_credit c JOIN release r ON r.id = c.release_id\n                       WHERE c.position = 0 AND r.hidden = 0\n                       ORDER BY c.credited_as COLLATE NOCASE, c.release_id LIMIT ? OFFSET ?",
   "describe": {
     "columns": [
       {
@@ -22,5 +22,5 @@
       false
     ]
   },
-  "hash": "ca9c45ccef2e916836137e55dafe8bf9d9d1c3a230c8a655c8d61573b9f0ede4"
+  "hash": "de976807174728a0ad860e14650b8cd43392340d81b257b37edf45ac5fc8b9d3"
 }

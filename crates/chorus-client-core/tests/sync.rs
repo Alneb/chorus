@@ -73,8 +73,8 @@ async fn the_mirror_follows_the_server() {
             .unwrap();
     }
     tx.upsert_local_file(&other, scan).await.unwrap();
-    tx.remove_unseen(scan).await.unwrap();
-    tx.prune_orphans().await.unwrap();
+    tx.mark_missing(scan).await.unwrap();
+    tx.settle_library().await.unwrap();
     tx.commit().await.unwrap();
     engine.pass().await.unwrap();
     assert_eq!(mirror.album_tracks(untrue).await.unwrap().len(), 2);
@@ -160,8 +160,8 @@ async fn a_full_copy_misses_nothing_when_rows_are_deleted_mid_copy() {
                 for f in &survivors {
                     tx.upsert_local_file(f, scan).await.unwrap();
                 }
-                tx.remove_unseen(scan).await.unwrap();
-                tx.prune_orphans().await.unwrap();
+                tx.mark_missing(scan).await.unwrap();
+                tx.settle_library().await.unwrap();
                 tx.commit().await.unwrap();
             }
         })

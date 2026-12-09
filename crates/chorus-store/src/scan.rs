@@ -86,19 +86,31 @@ impl WriteTx {
         Ok(())
     }
 
-    /// Remove index rows of files this (completed) scan did not see, and record `Assets` for the
-    /// recordings that lost a file. Call `prune_orphans` afterwards.
-    pub async fn remove_unseen(&mut self, scan: ScanId) -> Result<u64> {
+    /// Files this (completed) scan did not see are **missing**: `file.missing_since` is set and
+    /// their copies become `missing`. Nothing is deleted (the file may come back, on a drive that
+    /// was unplugged). Records `Assets` for the recordings that lost a copy. Call
+    /// [`WriteTx::settle_library`] afterwards. Returns the number of files newly missing.
+    pub async fn mark_missing(&mut self, scan: ScanId) -> Result<u64> {
         let id = scan.0;
         let recs = sqlx::query_scalar!(
             r#"SELECT DISTINCT c.recording_id AS "rec!: i64" FROM copy c JOIN file f ON f.id = c.file_id
-               WHERE f.seen_scan <> ?"#,
+               WHERE f.seen_scan <> ? AND f.missing_since IS NULL"#,
             id
         )
         .fetch_all(self.conn())
         .await?;
-        // Their copies go with them (ON DELETE CASCADE).
-        let n = sqlx::query!("DELETE FROM file WHERE seen_scan <> ?", id).execute(self.conn()).await?.rows_affected();
+        let now = self.now().0;
+        let n =
+            sqlx::query!("UPDATE file SET missing_since = ? WHERE seen_scan <> ? AND missing_since IS NULL", now, id)
+                .execute(self.conn())
+                .await?
+                .rows_affected();
+        sqlx::query!(
+            "UPDATE copy SET status = 'missing'
+             WHERE status = 'present' AND file_id IN (SELECT id FROM file WHERE missing_since IS NOT NULL)"
+        )
+        .execute(self.conn())
+        .await?;
         for rec in recs {
             self.record(Change::Assets { recording: Id::from_raw(rec) });
         }
@@ -144,7 +156,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn files_not_seen_by_the_next_scan_are_removed_with_their_orphans() {
+    async fn files_not_seen_by_the_next_scan_are_missing_and_their_recordings_hidden() {
         let (store, _dir) = store().await;
         let first = store.begin_scan().await.unwrap();
         let mut tx = store.write().await.unwrap();
@@ -156,8 +168,8 @@ mod tests {
         let second = store.begin_scan().await.unwrap();
         let mut tx = store.write().await.unwrap();
         tx.touch_files(second, &["Sync/odessa.opus".into()]).await.unwrap();
-        assert_eq!(tx.remove_unseen(second).await.unwrap(), 1);
-        assert_eq!(tx.prune_orphans().await.unwrap(), 2); // its track + its recording
+        assert_eq!(tx.mark_missing(second).await.unwrap(), 1);
+        assert_eq!(tx.settle_library().await.unwrap(), 1); // its recording, hidden (kept for its history)
         tx.commit().await.unwrap();
         store.finish_scan(second, ScanCounts { seen: 1, gone: 1, ..ScanCounts::default() }, None).await.unwrap();
 

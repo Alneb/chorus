@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id!: i64\" FROM release WHERE id > ?1 ORDER BY id LIMIT ?2",
+  "query": "SELECT id AS \"id!: i64\" FROM release WHERE id > ?1 AND hidden = 0 ORDER BY id LIMIT ?2",
   "describe": {
     "columns": [
       {
@@ -22,5 +22,5 @@
       false
     ]
   },
-  "hash": "f9bfb156becd250187a5ff7bf15ac8200fc95810cb8b9ff9a2bff0457c5c84bc"
+  "hash": "371136de5e23160cd5a0f117074ca6d872cf9c6f4c9edf3bce05405eeeaa29fe"
 }

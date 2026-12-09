@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE release SET hidden = 1\n               WHERE hidden = 0 AND NOT EXISTS (SELECT 1 FROM track t JOIN recording r ON r.id = t.recording_id\n                                                WHERE t.release_id = release.id AND r.hidden = 0)\n               RETURNING id AS \"id!: i64\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ef373faf451df4fe5654ed2dc48470ee23a0e1c63014a271699fdc15da3e54eb"
+}

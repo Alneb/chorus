@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT release_id AS \"id!: i64\" FROM release_alias WHERE is_primary = 1\n                       ORDER BY text COLLATE NOCASE, release_id LIMIT ? OFFSET ?",
+  "query": "SELECT DISTINCT release_id AS \"id!: i64\" FROM track WHERE recording_id IN (SELECT value FROM json_each(?))",
   "describe": {
     "columns": [
       {
@@ -9,18 +9,18 @@
         "type_info": "Integer",
         "origin": {
           "Table": {
-            "table": "release_alias",
+            "table": "track",
             "name": "release_id"
           }
         }
       }
     ],
     "parameters": {
-      "Right": 2
+      "Right": 1
     },
     "nullable": [
       false
     ]
   },
-  "hash": "e310176de97d1da405e8524fb0cb8200b99b95c8a32fa20ceb059ec2d6f90d4d"
+  "hash": "a654f5b7ebcc73585a7fe60da7a3fbc5f346af3a75c53c4d04efdbb9a2a2bb52"
 }

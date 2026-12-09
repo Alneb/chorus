@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT r.id AS \"id!: i64\", ra.text AS \"name!: String\", r.year, r.created_at AS \"created!: i64\",\n                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM release_credit c WHERE c.release_id = r.id) AS \"artist: String\",\n                      (SELECT c.artist_id FROM release_credit c WHERE c.release_id = r.id ORDER BY c.position LIMIT 1) AS \"artist_id: i64\",\n                      (SELECT COUNT(*) FROM track t WHERE t.release_id = r.id) AS \"songs!: i64\",\n                      (SELECT COALESCE(SUM(rec.duration_ms), 0) FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE t.release_id = r.id) AS \"duration!: i64\"\n               FROM release r JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1\n               WHERE r.id IN (SELECT value FROM json_each(?1))",
+  "query": "SELECT r.id AS \"id!: i64\", ra.text AS \"name!: String\", r.year, r.created_at AS \"created!: i64\",\n                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM release_credit c WHERE c.release_id = r.id) AS \"artist: String\",\n                      (SELECT c.artist_id FROM release_credit c WHERE c.release_id = r.id ORDER BY c.position LIMIT 1) AS \"artist_id: i64\",\n                      (SELECT COUNT(*) FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE t.release_id = r.id AND rec.hidden = 0) AS \"songs!: i64\",\n                      (SELECT COALESCE(SUM(rec.duration_ms), 0) FROM track t JOIN recording rec ON rec.id = t.recording_id WHERE t.release_id = r.id AND rec.hidden = 0) AS \"duration!: i64\"\n               FROM release r JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1\n               WHERE r.hidden = 0 AND r.id IN (SELECT value FROM json_each(?1))",
   "describe": {
     "columns": [
       {
@@ -91,5 +91,5 @@
       false
     ]
   },
-  "hash": "72664f7f7de52b5288382011bd581a6101518aa09a820d36c65708ad4e158d09"
+  "hash": "62ffe5738eff5fdba3aa22b820d66aa82ebfc22f2f120c645cf93d5edbf0da93"
 }

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE file SET missing_since = ? WHERE seen_scan <> ? AND missing_since IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "9350f24d1690f3b9123ed10dadd9371d832dd77c51f594e6bb5173e9af3335dc"
+}

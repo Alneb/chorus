@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT codec, COUNT(*) AS \"n!: i64\" FROM copy WHERE kind = 'local' GROUP BY codec ORDER BY COUNT(*) DESC, codec",
+  "query": "SELECT codec, COUNT(*) AS \"n!: i64\" FROM copy WHERE kind = 'local' AND status = 'present' GROUP BY codec ORDER BY COUNT(*) DESC, codec",
   "describe": {
     "columns": [
       {
@@ -29,5 +29,5 @@
       false
     ]
   },
-  "hash": "c2da9c910d64f1a14e54a896b5f1b07c50a3da27fa46b6434b8f99e589bf875f"
+  "hash": "e85a57a3907a84df39ba51f08161226b38eba4b7f4ec0500566d8b5a97137163"
 }

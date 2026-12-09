@@ -45,6 +45,10 @@ CREATE TABLE artist (
     mbid        TEXT UNIQUE CHECK (mbid IS NULL OR length(mbid) = 36),
     -- How the artist sorts ("Beatles, The"); NULL = sort by the primary alias.
     sort_name   TEXT,
+    -- Maintained by the scan's settle step (`WriteTx::settle`): 1 when no visible release or recording credits it
+    -- (REFACTOR-base-schema.md §2.6: hidden, never deleted while user data points at it).
+    -- Clients see a hidden row as deleted until they learn the "show hidden" setting.
+    hidden      INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1)),
     created_at  INTEGER NOT NULL
 ) STRICT;
 
@@ -85,6 +89,10 @@ CREATE TABLE release (
     -- Evidence, not identity: normalised (album artist credit, title) from the tags. Files with
     -- the same key are grouped into one release today; A3 makes it one input of the grouping.
     tag_key           TEXT,
+    -- Maintained by the scan's settle step (`WriteTx::settle`): 1 when none of its recordings is visible
+    -- (REFACTOR-base-schema.md §2.6: hidden, never deleted while user data points at it).
+    -- Clients see a hidden row as deleted until they learn the "show hidden" setting.
+    hidden            INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1)),
     created_at        INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX release_by_tag_key ON release(tag_key) WHERE tag_key IS NOT NULL;
@@ -113,7 +121,7 @@ CREATE INDEX release_credit_by_artist ON release_credit(artist_id);
 -- per-album columns (credit, track count, duration).
 
 -- "newest" order: created_at DESC, id DESC, read backwards.
-CREATE INDEX release_by_created ON release(created_at, id);
+CREATE INDEX release_by_created ON release(created_at, id) WHERE hidden = 0;
 
 -- "name" order: the primary alias, case-insensitively (the same collation the query sorts by).
 CREATE INDEX release_alias_primary_by_text ON release_alias(text COLLATE NOCASE, release_id) WHERE is_primary = 1;
@@ -131,6 +139,10 @@ CREATE TABLE recording (
     -- Same idea as release.tag_key: normalised (artist credit, title, release key) for
     -- recordings known only from tags.
     tag_key      TEXT,
+    -- Maintained by the scan's settle step (`WriteTx::settle`): 1 when no copy of it is present
+    -- (REFACTOR-base-schema.md §2.6: hidden, never deleted while user data points at it).
+    -- Clients see a hidden row as deleted until they learn the "show hidden" setting.
+    hidden       INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1)),
     created_at   INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX recording_by_tag_key ON recording(tag_key) WHERE tag_key IS NOT NULL;

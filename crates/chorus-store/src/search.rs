@@ -163,7 +163,8 @@ impl Store {
             "track",
             &sqlx::query_scalar!(
                 r#"SELECT json_group_array(json_array(t.id, t.release_id, t.recording_id, rec.created_at)) AS "j!: String"
-                   FROM track t JOIN recording rec ON rec.id = t.recording_id"#
+                   FROM track t JOIN recording rec ON rec.id = t.recording_id
+                   JOIN release r ON r.id = t.release_id WHERE rec.hidden = 0 AND r.hidden = 0"#
             )
             .fetch_one(db)
             .await?,
@@ -186,7 +187,7 @@ impl Store {
         let count = |m: &HashMap<i64, u32>, k: i64| m.get(&k).copied().unwrap_or(0);
 
         // Artists: those credited on a release (the same set the artist list shows).
-        let artists = sqlx::query!(r#"SELECT id AS "id!: i64", created_at FROM artist ORDER BY id"#)
+        let artists = sqlx::query!(r#"SELECT id AS "id!: i64", created_at FROM artist WHERE hidden = 0 ORDER BY id"#)
             .fetch_all(db)
             .await?
             .into_iter()
@@ -203,7 +204,7 @@ impl Store {
             })
             .collect();
 
-        let albums = sqlx::query!(r#"SELECT id AS "id!: i64", created_at FROM release ORDER BY id"#)
+        let albums = sqlx::query!(r#"SELECT id AS "id!: i64", created_at FROM release WHERE hidden = 0 ORDER BY id"#)
             .fetch_all(db)
             .await?
             .into_iter()

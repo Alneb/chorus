@@ -89,7 +89,8 @@ pub struct FileFingerprint {
     pub mtime: UnixMs,
 }
 
-/// Library totals (status pages, scan logs, the real-data sanity check).
+/// Library totals (status pages, scan logs, the real-data sanity check): visible entities and
+/// present files only.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LibraryCounts {
     pub artists: u64,
@@ -541,14 +542,18 @@ impl WriteTx {
         Ok(())
     }
 
-    /// Delete index rows left without files: tracks, then recordings and releases without
-    /// tracks, then artists credited nowhere. Records a `Delete` for each, and an `Upsert` for a
-    /// release that lost a track but still has others.
+    /// After a scan (or any change to copies): bring the library's shape in line with its copies.
     ///
-    /// M2 adds listens and likes that point at recordings; from then on a recording with user
-    /// data must survive here (it becomes "not playable", not deleted). That migration must add the
-    /// `NOT EXISTS` guards below.
-    pub async fn prune_orphans(&mut self) -> Result<u64> {
+    /// 1. Tracks without any copy (a retag moved the file elsewhere) are deleted.
+    /// 2. A recording, release or artist that nothing playable backs is **hidden**, not deleted
+    ///    (REFACTOR-base-schema.md §2.6): listens, likes and links keep pointing at it, and it
+    ///    comes back when a file does. Clients still see it as deleted (a `Delete` change) until
+    ///    they learn the "show hidden" setting; reappearing sends an `Upsert`.
+    /// 3. Rows that are both empty and unreferenced (no track, no copy, no listen link, no like;
+    ///    no credit for artists) are deleted: leftovers of old tags, not music anyone touched.
+    ///
+    /// Returns the number of rows deleted or newly hidden.
+    pub async fn settle_library(&mut self) -> Result<u64> {
         let touched = sqlx::query_scalar!(
             r#"DELETE FROM track WHERE NOT EXISTS (SELECT 1 FROM copy c WHERE c.track_id = track.id)
                RETURNING release_id AS "release!: i64""#
@@ -556,30 +561,82 @@ impl WriteTx {
         .fetch_all(self.conn())
         .await?;
         let mut n = touched.len() as u64;
+
         let recordings = sqlx::query_scalar!(
-            r#"DELETE FROM recording WHERE NOT EXISTS (SELECT 1 FROM track t WHERE t.recording_id = recording.id)
+            r#"DELETE FROM recording
+               WHERE NOT EXISTS (SELECT 1 FROM track t WHERE t.recording_id = recording.id)
+                 AND NOT EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = recording.id)
+                 AND NOT EXISTS (SELECT 1 FROM listen_link l WHERE l.recording_id = recording.id)
+                 AND NOT EXISTS (SELECT 1 FROM liked k WHERE k.recording_id = recording.id)
                RETURNING id AS "id!: i64""#
         )
         .fetch_all(self.conn())
         .await?;
-        for id in &recordings {
+        let hidden = sqlx::query_scalar!(
+            r#"UPDATE recording SET hidden = 1
+               WHERE hidden = 0 AND NOT EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = recording.id AND c.status = 'present')
+               RETURNING id AS "id!: i64""#
+        )
+        .fetch_all(self.conn())
+        .await?;
+        let shown = sqlx::query_scalar!(
+            r#"UPDATE recording SET hidden = 0
+               WHERE hidden = 1 AND EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = recording.id AND c.status = 'present')
+               RETURNING id AS "id!: i64""#
+        )
+        .fetch_all(self.conn())
+        .await?;
+        for id in recordings.iter().chain(&hidden) {
             self.record(Change::Recording { id: Id::from_raw(*id), op: Op::Delete });
         }
+        for id in &shown {
+            self.record(Change::Recording { id: Id::from_raw(*id), op: Op::Upsert });
+        }
+        n += (recordings.len() + hidden.len()) as u64;
+
         let releases = sqlx::query_scalar!(
             r#"DELETE FROM release WHERE NOT EXISTS (SELECT 1 FROM track t WHERE t.release_id = release.id)
                RETURNING id AS "id!: i64""#
         )
         .fetch_all(self.conn())
         .await?;
-        for id in &releases {
+        let rel_hidden = sqlx::query_scalar!(
+            r#"UPDATE release SET hidden = 1
+               WHERE hidden = 0 AND NOT EXISTS (SELECT 1 FROM track t JOIN recording r ON r.id = t.recording_id
+                                                WHERE t.release_id = release.id AND r.hidden = 0)
+               RETURNING id AS "id!: i64""#
+        )
+        .fetch_all(self.conn())
+        .await?;
+        let rel_shown = sqlx::query_scalar!(
+            r#"UPDATE release SET hidden = 0
+               WHERE hidden = 1 AND EXISTS (SELECT 1 FROM track t JOIN recording r ON r.id = t.recording_id
+                                            WHERE t.release_id = release.id AND r.hidden = 0)
+               RETURNING id AS "id!: i64""#
+        )
+        .fetch_all(self.conn())
+        .await?;
+        for id in releases.iter().chain(&rel_hidden) {
             self.record(Change::Release { id: Id::from_raw(*id), op: Op::Delete });
         }
-        // A release that lost a track but kept others changed too (SYNC.md: clients refetch it).
-        let survivors: std::collections::BTreeSet<i64> =
-            touched.into_iter().filter(|r| !releases.contains(r)).collect();
-        for id in survivors {
+        // A release that lost a track or a visible song but stays visible changed too (SYNC.md:
+        // clients refetch it), as does one that came back.
+        let gone: std::collections::BTreeSet<i64> = releases.iter().chain(&rel_hidden).copied().collect();
+        let mut changed: std::collections::BTreeSet<i64> = touched.into_iter().filter(|r| !gone.contains(r)).collect();
+        changed.extend(rel_shown);
+        changed.extend(self.releases_of(&hidden).await?.into_iter().filter(|r| !gone.contains(r)));
+        changed.extend(self.releases_of(&shown).await?.into_iter().filter(|r| !gone.contains(r)));
+        for id in changed {
             self.record(Change::Release { id: Id::from_raw(id), op: Op::Upsert });
         }
+        n += (releases.len() + rel_hidden.len()) as u64;
+
+        n += self.settle_artists().await?;
+        Ok(n)
+    }
+
+    /// `settle_library`'s last step: unreferenced artists deleted, the rest hidden or shown.
+    async fn settle_artists(&mut self) -> Result<u64> {
         let artists = sqlx::query_scalar!(
             r#"DELETE FROM artist WHERE NOT EXISTS (SELECT 1 FROM recording_credit c WHERE c.artist_id = artist.id)
                                     AND NOT EXISTS (SELECT 1 FROM release_credit c WHERE c.artist_id = artist.id)
@@ -587,11 +644,44 @@ impl WriteTx {
         )
         .fetch_all(self.conn())
         .await?;
-        for id in &artists {
+        // The artist list shows artists with a visible release, so that is what "visible" means.
+        let art_hidden = sqlx::query_scalar!(
+            r#"UPDATE artist SET hidden = 1
+               WHERE hidden = 0 AND NOT EXISTS (SELECT 1 FROM release_credit c JOIN release r ON r.id = c.release_id
+                                                WHERE c.artist_id = artist.id AND r.hidden = 0)
+               RETURNING id AS "id!: i64""#
+        )
+        .fetch_all(self.conn())
+        .await?;
+        let art_shown = sqlx::query_scalar!(
+            r#"UPDATE artist SET hidden = 0
+               WHERE hidden = 1 AND EXISTS (SELECT 1 FROM release_credit c JOIN release r ON r.id = c.release_id
+                                            WHERE c.artist_id = artist.id AND r.hidden = 0)
+               RETURNING id AS "id!: i64""#
+        )
+        .fetch_all(self.conn())
+        .await?;
+        for id in artists.iter().chain(&art_hidden) {
             self.record(Change::Artist { id: Id::from_raw(*id), op: Op::Delete });
         }
-        n += (recordings.len() + releases.len() + artists.len()) as u64;
-        Ok(n)
+        for id in &art_shown {
+            self.record(Change::Artist { id: Id::from_raw(*id), op: Op::Upsert });
+        }
+        Ok((artists.len() + art_hidden.len()) as u64)
+    }
+
+    /// The releases these recordings appear on.
+    async fn releases_of(&mut self, recordings: &[i64]) -> Result<Vec<i64>> {
+        if recordings.is_empty() {
+            return Ok(Vec::new());
+        }
+        let list = crate::browse::id_list(recordings)?;
+        Ok(sqlx::query_scalar!(
+            r#"SELECT DISTINCT release_id AS "id!: i64" FROM track WHERE recording_id IN (SELECT value FROM json_each(?))"#,
+            list
+        )
+        .fetch_all(self.conn())
+        .await?)
     }
 }
 
@@ -625,15 +715,15 @@ impl Store {
     /// Library totals.
     pub async fn counts(&self) -> Result<LibraryCounts> {
         let r = sqlx::query!(
-            r#"SELECT (SELECT COUNT(*) FROM artist) AS "artists!: i64",
-                      (SELECT COUNT(*) FROM release) AS "releases!: i64",
-                      (SELECT COUNT(*) FROM recording) AS "recordings!: i64",
-                      (SELECT COUNT(*) FROM file) AS "files!: i64""#
+            r#"SELECT (SELECT COUNT(*) FROM artist WHERE hidden = 0) AS "artists!: i64",
+                      (SELECT COUNT(*) FROM release WHERE hidden = 0) AS "releases!: i64",
+                      (SELECT COUNT(*) FROM recording WHERE hidden = 0) AS "recordings!: i64",
+                      (SELECT COUNT(*) FROM file WHERE missing_since IS NULL) AS "files!: i64""#
         )
         .fetch_one(self.reader())
         .await?;
         let by_codec = sqlx::query!(
-            r#"SELECT codec, COUNT(*) AS "n!: i64" FROM copy WHERE kind = 'local' GROUP BY codec ORDER BY COUNT(*) DESC, codec"#
+            r#"SELECT codec, COUNT(*) AS "n!: i64" FROM copy WHERE kind = 'local' AND status = 'present' GROUP BY codec ORDER BY COUNT(*) DESC, codec"#
         )
         .fetch_all(self.reader())
         .await?;
@@ -781,7 +871,7 @@ mod tests {
         let second = tx.upsert_local_file(&file("Sync/x.opus", "New title", 1, Codec::Opus), scan).await.unwrap();
         // New recording + its track in the release + Assets for it + Assets for the old one.
         assert_eq!(tx.pending_changes(), 4);
-        tx.prune_orphans().await.unwrap();
+        tx.settle_library().await.unwrap();
         tx.commit().await.unwrap();
         assert_ne!(first, second);
         let n = store.counts().await.unwrap();
@@ -830,8 +920,8 @@ mod tests {
         let rescan = store.begin_scan().await.unwrap();
         let mut tx = store.write().await.unwrap();
         tx.upsert_local_file(&first, rescan).await.unwrap();
-        tx.remove_unseen(rescan).await.unwrap();
-        tx.prune_orphans().await.unwrap();
+        tx.mark_missing(rescan).await.unwrap();
+        tx.settle_library().await.unwrap();
         tx.commit().await.unwrap();
         assert_eq!(release_changes(&store, user, before).await, vec![upsert]);
 
@@ -839,10 +929,48 @@ mod tests {
         let before = *store.subscribe().borrow();
         let empty = store.begin_scan().await.unwrap();
         let mut tx = store.write().await.unwrap();
-        tx.remove_unseen(empty).await.unwrap();
-        tx.prune_orphans().await.unwrap();
+        tx.mark_missing(empty).await.unwrap();
+        tx.settle_library().await.unwrap();
         tx.commit().await.unwrap();
         assert_eq!(release_changes(&store, user, before).await, vec![Change::Release { id: release, op: Op::Delete }]);
+    }
+
+    /// A file that vanishes and comes back (an unplugged drive) keeps its recording: same id,
+    /// hidden while gone, visible again after, with nothing deleted in between.
+    #[tokio::test]
+    async fn a_vanished_file_hides_its_recording_until_it_returns() {
+        let (store, _dir) = store().await;
+        let f = file("Sync/a/01.opus", "One", 1, Codec::Opus);
+        let (rec, _) = crate::testutil::add_file(&store, &f).await;
+        let scan_settle = |seen: bool| {
+            let (store, f) = (&store, &f);
+            async move {
+                let scan = store.begin_scan().await.unwrap();
+                let mut tx = store.write().await.unwrap();
+                if seen {
+                    tx.upsert_local_file(f, scan).await.unwrap();
+                }
+                tx.mark_missing(scan).await.unwrap();
+                tx.settle_library().await.unwrap();
+                tx.commit().await.unwrap();
+            }
+        };
+        scan_settle(false).await;
+        let n = store.counts().await.unwrap();
+        assert_eq!((n.artists, n.releases, n.recordings, n.files), (0, 0, 0, 0));
+        assert_eq!(store.albums_after(0, 10).await.unwrap().items.len(), 0);
+        let raw = rec.raw();
+        let hidden = sqlx::query_scalar!(r#"SELECT hidden AS "h!: i64" FROM recording WHERE id = ?"#, raw)
+            .fetch_one(store.reader())
+            .await
+            .unwrap();
+        assert_eq!(hidden, 1);
+
+        scan_settle(true).await;
+        let n = store.counts().await.unwrap();
+        assert_eq!((n.artists, n.releases, n.recordings, n.files), (1, 1, 1, 1));
+        let (again, _) = crate::testutil::add_file(&store, &f).await;
+        assert_eq!(again, rec);
     }
 
     #[tokio::test]

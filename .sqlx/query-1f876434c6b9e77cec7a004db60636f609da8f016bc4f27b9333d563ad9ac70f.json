@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT al.text AS \"name!: String\",\n                      (SELECT COUNT(DISTINCT c.release_id) FROM release_credit c WHERE c.artist_id = ?1) AS \"albums!: i64\"\n               FROM artist_alias al WHERE al.artist_id = ?1 AND al.is_primary = 1",
+  "query": "SELECT al.text AS \"name!: String\",\n                      (SELECT COUNT(DISTINCT c.release_id) FROM release_credit c WHERE c.artist_id = ?1) AS \"albums!: i64\"\n               FROM artist_alias al JOIN artist a ON a.id = al.artist_id AND a.hidden = 0\n               WHERE al.artist_id = ?1 AND al.is_primary = 1",
   "describe": {
     "columns": [
       {
@@ -29,5 +29,5 @@
       false
     ]
   },
-  "hash": "da83116c2aab072ac1fa2ca85dffbfab351e7e5970f9c3a3bd7658516a83ae3c"
+  "hash": "1f876434c6b9e77cec7a004db60636f609da8f016bc4f27b9333d563ad9ac70f"
 }

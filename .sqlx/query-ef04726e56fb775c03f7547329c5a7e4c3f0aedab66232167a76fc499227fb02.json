@@ -1,26 +1,26 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id!: i64\" FROM track WHERE id > ?1 ORDER BY id LIMIT ?2",
+  "query": "SELECT hidden AS \"h!: i64\" FROM recording WHERE id = ?",
   "describe": {
     "columns": [
       {
-        "name": "id!: i64",
+        "name": "h!: i64",
         "ordinal": 0,
         "type_info": "Integer",
         "origin": {
           "Table": {
-            "table": "track",
-            "name": "id"
+            "table": "recording",
+            "name": "hidden"
           }
         }
       }
     ],
     "parameters": {
-      "Right": 2
+      "Right": 1
     },
     "nullable": [
       false
     ]
   },
-  "hash": "a3dc65256e2ec303833180506c852d2afd4883693e1e383aa18e2836b08fb247"
+  "hash": "ef04726e56fb775c03f7547329c5a7e4c3f0aedab66232167a76fc499227fb02"
 }
