@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 16:38:06 CET
+Last regenerated: 2026-12-09 16:46:58 CET
 
 ## Summary
 
-- Commits: 257
+- Commits: 259
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 16:38:06 CET
 ## Graph
 
 ```
-* 4af4573 2026-12-09 alneb  (HEAD -> main) docs: inherit + review measured on homeserver (folder splits 3 -> 1); A5 crate survey (research/11); shared playlists answered
+* ec61486 2026-12-09 alneb  (HEAD -> main) feat(store): playlists in the DB: folders, ordered entries (fractional keys), members with viewer/editor roles, unmatched entries kept (A5 slice 1); MBID/ISRC lookups read external_id
+* 16aefbd 2026-12-09 alneb  docs: history
+* 4af4573 2026-12-09 alneb  docs: inherit + review measured on homeserver (folder splits 3 -> 1); A5 crate survey (research/11); shared playlists answered
 * a401a04 2026-12-09 alneb  docs: history
 * a462b5c 2026-12-09 alneb  feat(store): tagless files join their folder's album (release merge) with a review item to confirm; reject undoes it (owner: inherit + review)
 * 2be2c1d 2026-12-09 alneb  docs: history
@@ -275,6 +277,58 @@ Last regenerated: 2026-12-09 16:38:06 CET
 ```
 
 ## Commits with stats
+
+### ec61486 — feat(store): playlists in the DB: folders, ordered entries (fractional keys), members with viewer/editor roles, unmatched entries kept (A5 slice 1); MBID/ISRC lookups read external_id
+
+- Author: alneb
+- Date: 2026-12-09
+
+ ...236fc9e452bfe16e315bacb0005f37fabc66f0a529.json |   12 +
+ ...2d26b8f0332898fd48c8ad57b6c7c820b973a90527.json |   21 +
+ ...d99d471bfd7c9ee69fca93d5ac3f15dabd539d8b57.json |   26 +
+ ...2d6854bdcda0aa3dce4a1d328208a3229c04323358.json |   12 +
+ ...b747e2bcef5af232d2dfab670e11ec3b64519564bd.json |   50 +
+ ...e32bb997ff3ac85b7cb570aec762ee8be0742d9a6f.json |   26 +
+ ...0c583955dc86efd21ee4abdf0dcab2dc82e7908028.json |   26 +
+ ...0958ec15aa84aaf9c177ce71e6009758ca7c4ad6bd.json |   26 +
+ ...238e5ff090a7bc7a1ae83ce05785bb1abe0dbe808c.json |   12 +
+ ...a0a374fad25b46baf024c121c8f9e92385826b789c.json |   12 +
+ ...48230301a4d8c61dca5289d5cc7fe12c3de790868e.json |   26 +
+ ...efe4c0a959ba0eac00479e58f394c5fae6eb9d8fa3.json |  136 ++
+ ...e1608c0cb5e1eb60fac0bb4e07f4fe57d66437ac4.json} |   10 +-
+ ...43a3a8e0208d354442915da7ca1b91833939f98789.json |   38 +
+ ...81fb126b6f2399b56cbf7373f03479c385d89c3cfe.json |   26 +
+ ...641c7c71c988aeb3d09f60939ff104ec4988d386a2.json |   26 -
+ ...8c6be68b35c4b87906dd9a36dde4928f9f25647557.json |   12 +
+ ...b26b83e44a36be44d3d27e8e969848c25af3a53354.json |   26 +
+ ...019c80b7f27616b0e810b87389b8df88ad19da5953.json |   12 +
+ ...bf8ab480cd1a08241525f58cb14c11c7f5ef4bed30.json |   38 +
+ ...5808070f6095ca0065b9feec9afbaa6dcfdf89b9c2.json |  110 ++
+ ...2cce0a4d7881e4199056d96ef161059be4f5baa626.json |   12 +
+ ...7cc59b732d963128c71f2acc50169ffadf97966009.json |   26 +
+ Cargo.lock                                         |   10 +
+ Cargo.toml                                         |    2 +
+ crates/chorus-domain/Cargo.toml                    |    1 +
+ crates/chorus-domain/src/entity.rs                 |   23 +-
+ crates/chorus-domain/src/id.rs                     |    2 +
+ crates/chorus-domain/src/lib.rs                    |    2 +
+ crates/chorus-domain/src/playlist.rs               |  246 ++++
+ crates/chorus-store/migrations/0001_schema.sql     |   22 +-
+ crates/chorus-store/src/lib.rs                     |    9 +
+ crates/chorus-store/src/playlist.rs                |  687 +++++++++
+ crates/chorus-store/src/scrobble.rs                |   26 +-
+ docs/memory/sessions/session-006-2026-12-09.md     |    8 +
+ ...n-006-fc19e006-286e-40c1-b6ba-94cdb3441c14.json |  163 +++
+ ...ion-006-fc19e006-286e-40c1-b6ba-94cdb3441c14.md | 1507 +++++++++++++++++++-
+ 37 files changed, 3383 insertions(+), 46 deletions(-)
+
+### 16aefbd — docs: history
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 31 ++++++++++++++++++++++++++++---
+ 1 file changed, 28 insertions(+), 3 deletions(-)
 
 ### 4af4573 — docs: inherit + review measured on homeserver (folder splits 3 -> 1); A5 crate survey (research/11); shared playlists answered
 
