@@ -1,0 +1,106 @@
+# The client mirror, redesigned (after A6)
+
+The mirror is the copy of a user's server data that every first-party client keeps in SQLite (`chorus-client-core`), so that browsing, playlists and marks work offline and the UI never waits on the network. The first mirror (M3, [CLIENT-CORE.md §The mirror](CLIENT-CORE.md)) predates the base schema. It knows the old album/track view, keeps likes and the queue, and drops every other per-user change. This document replaces it.
+
+## Binding decisions (docs/memory/decisions_owner.md, session 007)
+- **The full catalogue on every client, the phone included.** Browsing never depends on pins. Pins choose only which *audio* is stored.
+- **The mirror stores what the API returns (DTOs), guarded by a parity test.** It has its own schema; there is no shared read crate with the server. A test built from the router calls every mirrored read route on the server and on a synced mirror and requires identical answers. Every `Change` variant must be handled.
+- **It covers every read a client shows:** the library model, playlists and their entries, stars, ratings, exclusions, likes, settings and the queue.
+- **Safe writes queue offline:** likes, stars, ratings, and adding or removing playlist entries. Renames, member changes and deletes stay online-only. Offline playlist *editing* beyond entries comes later.
+- **The desktop web UI talks to client-core over Tauri IPC**, so client-core's read interface is the "client backend": it answers from the mirror, and behaves differently from the server where that is the point (offline state, queued writes, local files).
+- **`/api/library/albums` and `/api/library/tracks` retire** once client-core no longer reads them: this redesign is that moment.
+
+## Prior art (what we take, what we avoid)
+| Project | What it does | Taken | Avoided |
+|---|---|---|---|
+| **Symfonium** (Subsonic/Jellyfin client, proprietary) | Copies the whole server library into a local database, then syncs deltas; browsing is fully local | The whole model: full local catalogue, network only for audio and writes | Its periodic full rescans: our change log makes deltas exact |
+| **Finamp / Jellyfin offline** | Offline means "downloaded items only" | Nothing | Browsing limited to downloads: the owner rejected it explicitly |
+| **Replicache / Rocicorp Zero** (Apache-2.0 / source-available) | Client mutations run locally at once, are queued, and the server's authoritative result replaces them ("rebase") | Optimistic local writes from an outbox; the server's next answer wins | Running the same mutator code on both sides: our server is Rust, the writes are few and simple |
+| **Linear's sync engine** (described in talks, proprietary) | Bootstraps an object pool, then applies a delta stream keyed by a sync id | Bootstrap in bulk then deltas; one transaction per delta batch | Its object graph in memory: SQLite queries are enough for a music library |
+| **CouchDB / PouchDB** (Apache-2.0) | Replicates documents by revision; a checkpoint per replication | Documents plus a checkpoint (our `cursor`) | Multi-master conflict handling: the server is the only writer of truth |
+| **chorus M3 mirror** (ours) | Keyset snapshot, exhaustive `match` on `Change`, cursor and data in one transaction, a generation sweep | All four mechanisms carry over unchanged | The hand-made album/track tables |
+
+All of it is design inspiration; no code is taken.
+
+## The shape: documents plus rows
+The rule "store what the API returns" is taken literally, with one split:
+- **Documents** are the detail pages, stored as the DTO's JSON, one row per `(kind, id)`:
+  - release-group page, edition page, recording page, recording copies, artist page and profile;
+  - the playlist detail.
+- **Rows** are the list items, stored as the item DTO's JSON **plus the columns a list is sorted, filtered or searched by**:
+  - artists, release groups, playlists;
+  - likes, stars, ratings, exclusions;
+  - settings, the queue.
+
+  Lists are rebuilt locally from rows. Storing list *pages* would break as soon as one item moves.
+- **Never stored:** signed URLs (`cover_url`, `stream_url`). They expire and name a device generation. The mirror stores the DTO with them set to `null`. The reader fills them in: online, from a fresh signature; offline, with a local file or `null`. The parity test compares DTOs with every `*_url` normalised.
+- **Per-user by construction:** a mirror belongs to one server and one user, as today. Answers that depend on the caller are stored as that caller sees them: the editions a user sees, `show_hidden`, which copy plays by default under their pin.
+
+### Keeping embedded data fresh: the reference index
+A document embeds other entities: an edition page carries its artists' names, a playlist carries its recordings' titles. A `Change` names only the entity that changed. To find every stored document that shows it, each document's referenced ids are written to `doc_ref(doc, entity_kind, entity_id)` when the document is stored; they are extracted from the DTO by one function per document kind. A change to entity X refetches every document with a `doc_ref` to X.
+
+This is generic, so the server needn't know who embeds what. **It relies on one server guarantee:** every change that alters an embedded field records a `Change` naming the changed entity. The parity test checks that guarantee from the client side: after a rename, the mirror must still answer like the server.
+
+## Bootstrap: bulk snapshot routes (server change)
+A first sync must fill every document. Fetching detail pages one by one costs one request per entity: about 3.5k on today's library, and about 130k at the 100k-track perf target. So the server gains **snapshot routes** that return full detail DTOs in keyset pages:
+
+`GET /api/sync/snapshot/{kind}?after=<key>&limit=<n>` → `{ items: [<the same DTO the detail route returns>], next }`
+
+- `kind` is one of `release_group_page`, `edition_page`, `recording_page`, `recording_copies`, `artist_profile` or `playlist`.
+- The answers are built by the same functions as the detail routes, so they can't drift.
+- The scopes are those of the detail routes.
+- Keyset paging, for the same reason as M3: a deletion mid-copy can't shift a page.
+
+The snapshot runs from a recorded `latest`, the changes after it are replayed, and a generation sweep removes rows that weren't seen (all as in M3).
+
+## Deltas: the plan per `Change`
+The exhaustive `match` stays, and every variant now has an action:
+
+| Change | Refetch |
+|---|---|
+| `Artist`, `Release`, `Recording`, `Assets`, release-group and copy changes | The entity's own documents and rows, plus every document with a `doc_ref` to it. A 404 is a delete; a 308 rewrites stored ids to `into` |
+| `Playlist` | The playlist's detail document and the playlists list |
+| `Like`, `AlbumStar`, `ArtistStar`, `Rating`, `Exclusion` | The matching list (one request per page of changes), and documents that show the mark |
+| `Settings` (accounts agent) | The settings, then re-snapshot whatever `show_hidden` changes |
+| `Queue` | The queue (the player is told) |
+| `Device` | Nothing: devices come live from Connect |
+| `Listen`, `Request` | Nothing: listens and curation are online-only (see the question below) |
+
+Fetches are de-duplicated per page with at most 8 in flight. The writes and the new cursor are applied in one transaction, as in M3.
+
+## Reads: one interface, two implementations
+- **`trait Reads`** in client-core has one method per mirrored read route, returning the **wire DTO**.
+- **`Api`** (online) and **`Mirror`** (offline) both implement it.
+- **`Client`** is what UIs and Tauri commands call. It reads the mirror by default (instant, works offline) and uses `Api` only for online-only reads. It reports staleness: whether the last sync was complete, and when it ran.
+- **Local-only behaviour** is outside `Reads`: offline state, pending writes, downloaded files.
+
+## Writes: the outbox, generalised
+- **`write_outbox(seq, op, created_at)`** holds typed `Op`s: `Like`, `Unlike`, `Star`, `Unstar`, `Rate`, `Unrate`, `Exclude`, `Include`, `AddEntries` and `RemoveEntries`.
+- **Applied optimistically:** an op changes the mirror's rows and documents locally in the same transaction that queues it.
+- **Sent in order** by a flusher like the plays outbox. After the server answers, the next sync's refetch replaces the local guess with the truth.
+- **Refused ops** go to `write_outbox_refused` with the reason, never silently dropped, and the affected rows are refetched.
+- **Online-only writes** (renames, members, deletes, curation) go straight to `Api`. They fail fast offline with a typed `Offline` error the UI shows.
+- **Playlist entry ops** name entries by uuid. An add made offline gets a client-made uuid, kept by the server (the API accepts client-supplied entry uuids: a small server change).
+
+## The parity test
+1. Seed a server with the shared fixture library (editions, several copies, credits, a merge with a redirect, hidden rows, two users with playlists and marks).
+2. Sync a fresh mirror, then mutate the server (rename an artist, merge two recordings, star, add playlist entries, change `show_hidden`), and sync again.
+3. For **every GET operation in `openapi.json`**:
+   - If it is in the mirrored table, call it on the server and through `Mirror` for every id the fixture holds, and compare the JSON with URLs normalised.
+   - If it is in `ONLINE_ONLY`, it must carry a reason there.
+   - **An operation in neither list fails the test.** So a new read route must choose.
+4. **Every `Change` variant appears in the fixture's mutations at least once.** A new variant without a fixture mutation fails the test.
+5. **Exempt from equality, by design:**
+   - search, which is local full-text with its own ranking, so the test checks the same hits for exact titles;
+   - `order=random`.
+
+## What this removes
+- The old `artist`, `album` and `track` mirror tables (a new migration; the mirror is a cache, so it is dropped and re-synced).
+- `/api/library/albums`, `/api/library/tracks` and `/api/library/artists?after` in their old shapes, from the server, once nothing reads them. Subsonic keeps its own album view.
+
+## Open questions for the owner
+1. **What is online-only?** Default: listens (history and link management), the curation inbox and history, sinks, imports and devices are online-only; everything a player shows is mirrored. Alternative: also mirror your recent listens (say 90 days) for offline stats.
+2. **Bootstrap size on the phone:** at the 100k-track perf target, every document is about 100–200 MB of JSON in SQLite (estimate; measured once built). Default: mirror everything everywhere (your decision: the full catalogue). Alternative: on metered networks the phone takes rows first and fills documents on Wi-Fi.
+3. **Offline search:** default SQLite FTS5 over the rows (titles, artists, aliases), with its own ranking and exempt from parity. Alternative: no offline search.
+
+_Written in [session-007](../memory/sessions/session-007-2026-12-09.md) — 2026-12-09._
