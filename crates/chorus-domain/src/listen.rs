@@ -19,7 +19,6 @@
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
-use unicode_normalization::UnicodeNormalization;
 use uuid::Uuid;
 
 use crate::entity::{Artist, Recording, Release};
@@ -336,12 +335,11 @@ impl MessyKey {
     }
 }
 
-/// Text normalisation for matching: compatibility-normalise (full-width letters, ligatures),
-/// lowercase, treat every non-alphanumeric character as a separator, and collapse separators.
-/// "Beyoncé" and "BEYONCÉ" match; "Help!" and "Help" match; "AC/DC" and "AC DC" match.
+/// Text normalisation for matching: the text [`NameKey`](crate::key::NameKey) as a string (NFKC,
+/// case fold, "&" = "and", apostrophes dropped, punctuation as separators). "Beyoncé" and
+/// "BEYONCÉ" match; "Help!" and "Help" match; "AC/DC" and "AC DC" match.
 pub fn normalise(s: &str) -> String {
-    let lowered: String = s.nfkc().flat_map(char::to_lowercase).collect();
-    lowered.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
+    crate::key::NameKey::text(s).into_string()
 }
 
 /// Longest text field kept from a submission (characters). ListenBrainz caps a whole listen at

@@ -18,6 +18,14 @@ license = "AGPL-3.0-or-later"
 # across crates (sqlx, axum, the bundled SQLite C code is separate and unaffected). Panics keep
 # unwinding (a panicking request task must not kill the server) and symbols are kept, so crash
 # backtraces still name functions. Measured in docs/design/PERF.md ("Build profile").
+# Smaller debug info: linking test binaries with full debug info took GBs of RAM per link on the
+# owner's 13 GB laptop. Line tables keep backtraces with file:line.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 [profile.release]
 lto = "fat"
 codegen-units = 1
@@ -55,6 +63,7 @@ serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 uuid = { version = "1", features = ["serde"] }
 unicode-normalization = "0.1"
+caseless = "0.2"
 blake3 = "1"
 # Edit distances for matching listens to recordings (chorus-domain `matching`), MIT.
 strsim = "0.11"

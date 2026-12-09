@@ -133,9 +133,9 @@ async fn the_resolver_links_by_mbid_then_text_and_leaves_ambiguity_alone() {
         chorus_store::TagArtist { name: "Brie".into(), join: String::new(), mbid: None },
     ];
     add_file(store, &f).await;
-    let found = resolve::find(store, &ListenText::new("metric", "help i m alive", None).unwrap()).await.unwrap();
+    let found = resolve::find(store, &ListenText::new("metric", "help im alive", None).unwrap()).await.unwrap();
     assert!(found.is_some());
-    let found = resolve::find(store, &ListenText::new("met", "help i m alive", None).unwrap()).await.unwrap();
+    let found = resolve::find(store, &ListenText::new("met", "help im alive", None).unwrap()).await.unwrap();
     assert!(found.is_none());
 }
 

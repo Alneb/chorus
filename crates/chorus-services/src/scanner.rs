@@ -22,7 +22,9 @@ use std::time::{Instant, UNIX_EPOCH};
 
 use chorus_domain::audio::Codec;
 use chorus_domain::id::{Isrc, Mbid};
+use chorus_domain::key::NameKey;
 use chorus_domain::path::{LibPath, LibRoot};
+use chorus_domain::split;
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_store::{FileFingerprint, NewLocalFile, ScanCounts, Store, StoreError, TagArtist, TagFacts};
 use lofty::config::{ParseOptions, ParsingMode};
@@ -342,55 +344,54 @@ fn year_of(s: &str) -> Option<i32> {
     if y.len() == 4 && y.chars().all(|c| c.is_ascii_digit()) { y.parse().ok() } else { None }
 }
 
-/// Build credit parts. With several names (a multi-valued ARTISTS tag), the join phrases are
-/// recovered from the display string when it contains the names in order ("A feat. B" with
-/// names `[A, B]` → joins `[" feat. ", ""]`); otherwise ", " and " & " are used.
-fn credit(
-    display: Option<String>,
-    names: Vec<String>,
-    mbids: &[Mbid<chorus_domain::entity::Artist>],
-) -> Vec<TagArtist> {
-    let names: Vec<String> = names.into_iter().map(|n| n.trim().to_owned()).filter(|n| !n.is_empty()).collect();
-    // MBIDs are only trusted positionally when there is exactly one per credited name.
-    let count = names.len().max(1);
-    let mbid_at = |i: usize| if mbids.len() == count { mbids.get(i).copied() } else { None };
-    if names.len() <= 1 {
-        let name = display.or_else(|| names.into_iter().next()).unwrap_or_else(|| UNKNOWN_ARTIST.to_owned());
-        return vec![TagArtist { name, join: String::new(), mbid: mbid_at(0) }];
-    }
-    let joins = display.as_deref().and_then(|d| joins_from_display(d, &names));
-    let last = names.len() - 1;
-    names
-        .into_iter()
-        .enumerate()
-        .map(|(i, name)| {
-            let join = match &joins {
-                Some(j) => j[i].clone(),
-                None if i == last => String::new(),
-                None if i + 1 == last => " & ".to_owned(),
-                None => ", ".to_owned(),
-            };
-            TagArtist { name, join, mbid: mbid_at(i) }
-        })
-        .collect()
+/// Every non-blank value of a field: Vorbis and APE repeat a field, ID3v2.4 separates values
+/// with NUL (research/08: the library has both shapes).
+fn texts(tag: Option<&Tag>, key: ItemKey) -> Vec<String> {
+    tag.map(|t| {
+        t.get_strings(key)
+            .flat_map(|s| s.split('\0'))
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .collect()
+    })
+    .unwrap_or_default()
 }
 
-/// Find each name in order inside `display`; the text between consecutive names is the join.
-fn joins_from_display(display: &str, names: &[String]) -> Option<Vec<String>> {
-    let mut rest = display;
-    let mut joins = Vec::with_capacity(names.len());
-    for (i, name) in names.iter().enumerate() {
-        let at = rest.find(name.as_str())?;
-        if i == 0 && at != 0 {
-            return None;
-        }
-        if i > 0 {
-            joins.push(rest[..at].to_owned());
-        }
-        rest = &rest[at + name.len()..];
+/// Build credit parts from the artist field's values (`display`) and the multi-value artists
+/// field (`names`), split by [`chorus_domain::split`]. No artist is known at this point, so weak
+/// separators ("&", ",", "y") never split here; the store decides those against known artists.
+fn credit(display: &[String], names: &[String], mbids: &[Mbid<chorus_domain::entity::Artist>]) -> Vec<TagArtist> {
+    let unknown = |_: &NameKey| false;
+    let split = if names.len() >= 2 {
+        let shown = (display.len() == 1).then(|| display[0].as_str());
+        split::from_values(shown, names, unknown)
+    } else if display.len() >= 2 {
+        split::from_values(None, display, unknown)
+    } else {
+        split::from_values(display.first().map(String::as_str), names, unknown)
+    };
+    // MBIDs are only trusted positionally when there is exactly one per credited name.
+    let positional = mbids.len() == split.parts.len();
+    let mut parts: Vec<TagArtist> = split
+        .parts
+        .into_iter()
+        .enumerate()
+        .filter(|(_, p)| !p.name.is_empty())
+        .map(|(i, p)| TagArtist {
+            name: p.name,
+            join: p.join,
+            mbid: if positional { mbids.get(i).copied() } else { None },
+        })
+        .collect();
+    if parts.is_empty() {
+        parts.push(TagArtist {
+            name: UNKNOWN_ARTIST.to_owned(),
+            join: String::new(),
+            mbid: mbids.first().copied().filter(|_| mbids.len() == 1),
+        });
     }
-    joins.push(rest.to_owned()); // trailing text after the last name (normally empty)
-    Some(joins)
+    parts
 }
 
 /// What the tags say, with the gaps filled from the path (title ← file stem, album ← folder).
@@ -405,13 +406,9 @@ pub(crate) fn facts_from_tag(tag: Option<&Tag>, rel: &LibPath) -> TagFacts {
     let artist_mbids: Vec<_> = tag
         .map(|t| t.get_strings(ItemKey::MusicBrainzArtistId).filter_map(|s| Mbid::parse(s.trim()).ok()).collect())
         .unwrap_or_default();
-    let names: Vec<String> =
-        tag.map(|t| t.get_strings(ItemKey::TrackArtists).map(str::to_owned).collect()).unwrap_or_default();
-    let artists = credit(text(tag, ItemKey::TrackArtist), names, &artist_mbids);
-    let album_artists = match text(tag, ItemKey::AlbumArtist) {
-        Some(a) => credit(Some(a), Vec::new(), &[]),
-        None => artists.clone(),
-    };
+    let artists = credit(&texts(tag, ItemKey::TrackArtist), &texts(tag, ItemKey::TrackArtists), &artist_mbids);
+    let album_artist = texts(tag, ItemKey::AlbumArtist);
+    let album_artists = if album_artist.is_empty() { artists.clone() } else { credit(&album_artist, &[], &[]) };
 
     TagFacts {
         title,
@@ -444,11 +441,11 @@ mod tests {
     #[test]
     fn join_phrases_come_from_the_display_string() {
         let c =
-            credit(Some("Daft Punk feat. Pharrell Williams".into()), names(&["Daft Punk", "Pharrell Williams"]), &[]);
+            credit(&names(&["Daft Punk feat. Pharrell Williams"]), &names(&["Daft Punk", "Pharrell Williams"]), &[]);
         assert_eq!(c[0].join, " feat. ");
         assert_eq!(c[1].join, "");
         // Names not found in order: fall back to ", " / " & ".
-        let c = credit(Some("Various".into()), names(&["A", "B", "C"]), &[]);
+        let c = credit(&names(&["Various"]), &names(&["A", "B", "C"]), &[]);
         let joins: Vec<_> = c.iter().map(|p| p.join.as_str()).collect();
         assert_eq!(joins, [", ", " & ", ""]);
     }
@@ -473,10 +470,31 @@ mod tests {
     }
 
     #[test]
-    fn a_single_artist_string_is_never_split() {
-        let c = credit(Some("Simon & Garfunkel".into()), Vec::new(), &[]);
-        assert_eq!(c.len(), 1);
-        assert_eq!(c[0].name, "Simon & Garfunkel");
+    fn weak_separators_never_split_in_the_scanner() {
+        for band in ["Simon & Garfunkel", "Black Country, New Road", "Fito y Fitipaldis"] {
+            let c = credit(&names(&[band]), &[], &[]);
+            assert_eq!(c.len(), 1, "{band}");
+            assert_eq!(c[0].name, band);
+        }
+    }
+
+    /// The Spotify downloads write collaborations as one "A; B" field (research/08: 114 files).
+    #[test]
+    fn semicolon_credits_become_several_artists() {
+        let c = credit(&names(&["Al Di Meola; John McLaughlin; Paco de Lucía"]), &[], &[]);
+        let got: Vec<_> = c.iter().map(|p| (p.name.as_str(), p.join.as_str())).collect();
+        assert_eq!(got, [("Al Di Meola", "; "), ("John McLaughlin", "; "), ("Paco de Lucía", "")]);
+    }
+
+    /// Two ARTIST fields and no ARTISTS (Vorbis files in the library do this).
+    #[test]
+    fn repeated_artist_fields_are_several_artists() {
+        let mut tag = Tag::new(TagType::VorbisComments);
+        tag.push(lofty::tag::TagItem::new(ItemKey::TrackArtist, lofty::tag::ItemValue::Text("Alcalá Norte".into())));
+        tag.push(lofty::tag::TagItem::new(ItemKey::TrackArtist, lofty::tag::ItemValue::Text("Sunny Wright IV".into())));
+        let f = facts_from_tag(Some(&tag), &LibPath::existing("Sync/x.ogg").unwrap());
+        let got: Vec<_> = f.artists.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(got, ["Alcalá Norte", "Sunny Wright IV"]);
     }
 
     #[test]
