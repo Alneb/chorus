@@ -114,12 +114,15 @@ fn mb_cached(
 }
 
 impl Store {
-    /// `user`'s unlinked keys, most listened first, and how many there are in all.
+    /// `user`'s unlinked keys, most listened first, and how many there are in all. The page is
+    /// chosen from the per-key aggregate (read from `listen_by_user_key_time` alone) before the
+    /// newest text and the MusicBrainz answer are joined, so only the page's keys pay for them.
     pub async fn unlinked_groups(&self, user: UserId, limit: u32, offset: u32) -> Result<(Vec<UnlinkedGroup>, u64)> {
         let (u, limit, offset) = (user.raw(), i64::from(limit), i64::from(offset));
         let total = sqlx::query_scalar!(
-            r#"SELECT COUNT(DISTINCT l.messy_key) AS "n!: i64" FROM listen l WHERE l.user_id = ?1
-                 AND NOT EXISTS (SELECT 1 FROM listen_link k WHERE k.user_id = l.user_id AND k.messy_key = l.messy_key)"#,
+            // The link is checked once per key (HAVING), not once per listen.
+            r#"SELECT COUNT(*) AS "n!: i64" FROM (SELECT l.messy_key FROM listen l WHERE l.user_id = ?1 GROUP BY l.messy_key
+                 HAVING NOT EXISTS (SELECT 1 FROM listen_link k WHERE k.user_id = ?1 AND k.messy_key = l.messy_key))"#,
             u
         )
         .fetch_one(self.reader())
@@ -132,12 +135,12 @@ impl Store {
                       t.release_mbid, t.artist_mbids, t.isrc, t.client,
                       m.outcome AS "outcome?: String", m.hit, m.score, m.why, m.misses AS "misses?: i64", m.check_again_at
                FROM (SELECT messy_key, COUNT(*) AS n, MIN(listened_at) AS first_at, MAX(listened_at) AS last_at, MAX(id) AS latest
-                     FROM listen l WHERE l.user_id = ?1
-                       AND NOT EXISTS (SELECT 1 FROM listen_link k WHERE k.user_id = l.user_id AND k.messy_key = l.messy_key)
-                     GROUP BY messy_key) g
+                     FROM listen l WHERE l.user_id = ?1 GROUP BY messy_key
+                     HAVING NOT EXISTS (SELECT 1 FROM listen_link k WHERE k.user_id = ?1 AND k.messy_key = l.messy_key)
+                     ORDER BY n DESC, last_at DESC, messy_key LIMIT ?2 OFFSET ?3) g
                JOIN listen t ON t.id = g.latest
                LEFT JOIN mb_lookup m ON m.messy_key = g.messy_key
-               ORDER BY g.n DESC, g.last_at DESC, g.messy_key LIMIT ?2 OFFSET ?3"#,
+               ORDER BY g.n DESC, g.last_at DESC, g.messy_key"#,
             u,
             limit,
             offset

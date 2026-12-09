@@ -130,3 +130,7 @@ _Updated in [session-001](../memory/sessions/session-001-2026-12-08.md) — 2026
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (migrations squashed)._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M2 scrobble tables)._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (0005 tables)._
+
+**Migration 0006 (`0006_listen_key_time.sql`, session 004 night):** `listen_by_user_key (user_id, messy_key)` replaced by `listen_by_user_key_time (user_id, messy_key, listened_at)`, so per-key aggregates (the unlinked report, the review of links) read the index alone. Why and the measurements: [PERF.md §"Scrobbles at 100k"](PERF.md#scrobbles-at-100k-m2-hardening-session-004-night-of-2026-12-09).
+
+_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (migration 0006)._
