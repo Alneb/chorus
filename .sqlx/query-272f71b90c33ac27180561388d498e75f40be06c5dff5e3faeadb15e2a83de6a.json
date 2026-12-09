@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT r.release_group_id AS \"id!: i64\" FROM release r\n               WHERE r.credit_id IN (SELECT p.credit_id FROM artist_credit_part p WHERE p.artist_id = ?1)\n               GROUP BY r.release_group_id\n               ORDER BY MIN(r.date_year) IS NULL, MIN(r.date_year), r.release_group_id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "release_group_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "272f71b90c33ac27180561388d498e75f40be06c5dff5e3faeadb15e2a83de6a"
+}

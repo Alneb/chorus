@@ -1,0 +1,254 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT c.id AS \"id!: i64\", c.uuid AS \"uid!: String\", c.kind AS \"kind!: String\", c.media AS \"media!: String\",\n                      c.codec AS \"codec!: String\", c.lossless AS \"lossless!: bool\", c.bitrate_kbps, c.sample_rate, c.bit_depth,\n                      c.channels, c.duration_ms, c.provenance AS \"provenance!: String\", c.status AS \"status!: String\",\n                      c.segment_start_ms, c.segment_end_ms, f.path AS \"path?: String\", c.provider,\n                      t.uuid AS \"track_uid?: String\", rel.uuid AS \"release_uid?: String\", c.added_at AS \"added!: i64\"\n               FROM copy c\n               LEFT JOIN file f ON f.id = c.file_id\n               LEFT JOIN track t ON t.id = c.track_id\n               LEFT JOIN release rel ON rel.id = t.release_id\n               WHERE c.recording_id = ?1 AND (?2 OR c.status = 'present')\n               ORDER BY c.status = 'present' DESC, c.lossless DESC, COALESCE(c.bitrate_kbps, 0) DESC, c.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "uid!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "kind!: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "name": "media!: String",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "media"
+          }
+        }
+      },
+      {
+        "name": "codec!: String",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "codec"
+          }
+        }
+      },
+      {
+        "name": "lossless!: bool",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "lossless"
+          }
+        }
+      },
+      {
+        "name": "bitrate_kbps",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "bitrate_kbps"
+          }
+        }
+      },
+      {
+        "name": "sample_rate",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "sample_rate"
+          }
+        }
+      },
+      {
+        "name": "bit_depth",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "bit_depth"
+          }
+        }
+      },
+      {
+        "name": "channels",
+        "ordinal": 9,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "channels"
+          }
+        }
+      },
+      {
+        "name": "duration_ms",
+        "ordinal": 10,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "duration_ms"
+          }
+        }
+      },
+      {
+        "name": "provenance!: String",
+        "ordinal": 11,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "provenance"
+          }
+        }
+      },
+      {
+        "name": "status!: String",
+        "ordinal": 12,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "name": "segment_start_ms",
+        "ordinal": 13,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "segment_start_ms"
+          }
+        }
+      },
+      {
+        "name": "segment_end_ms",
+        "ordinal": 14,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "segment_end_ms"
+          }
+        }
+      },
+      {
+        "name": "path?: String",
+        "ordinal": 15,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "name": "provider",
+        "ordinal": 16,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "provider"
+          }
+        }
+      },
+      {
+        "name": "track_uid?: String",
+        "ordinal": 17,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "release_uid?: String",
+        "ordinal": 18,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "added!: i64",
+        "ordinal": 19,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "added_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "7271f5e4e225fcb04f3e2648fa2f85e57718d8c942181f18694f8846fc3ff1ee"
+}

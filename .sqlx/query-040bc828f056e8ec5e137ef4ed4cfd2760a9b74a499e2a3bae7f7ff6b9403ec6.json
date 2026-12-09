@@ -1,0 +1,160 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT t.id AS \"id!: i64\", t.uuid AS \"uid!: String\", rec.uuid AS \"rec_uid!: String\",\n                      m.position AS \"disc!: i64\", m.format, m.title AS mtitle,\n                      t.position, t.number, t.title AS \"title!: String\", t.credit_id AS \"credit!: i64\",\n                      COALESCE(t.duration_ms, rec.duration_ms) AS \"duration?: i64\", rec.hidden AS \"hidden!: bool\",\n                      EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.kind = 'local' AND c.status = 'present'\n                                                       AND c.segment_start_ms IS NULL) AS \"playable!: bool\"\n               FROM track t\n               JOIN medium m ON m.id = t.medium_id\n               JOIN recording rec ON rec.id = t.recording_id\n               WHERE t.release_id = ?1 AND (?2 OR rec.hidden = 0)\n               ORDER BY m.position, COALESCE(t.position, 0), t.title, t.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "uid!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "rec_uid!: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "disc!: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "medium",
+            "name": "position"
+          }
+        }
+      },
+      {
+        "name": "format",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "medium",
+            "name": "format"
+          }
+        }
+      },
+      {
+        "name": "mtitle",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "medium",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "position",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "position"
+          }
+        }
+      },
+      {
+        "name": "number",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "name": "title!: String",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "credit!: i64",
+        "ordinal": 9,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "credit_id"
+          }
+        }
+      },
+      {
+        "name": "duration?: i64",
+        "ordinal": 10,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "hidden!: bool",
+        "ordinal": 11,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "hidden"
+          }
+        }
+      },
+      {
+        "name": "playable!: bool",
+        "ordinal": 12,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "040bc828f056e8ec5e137ef4ed4cfd2760a9b74a499e2a3bae7f7ff6b9403ec6"
+}

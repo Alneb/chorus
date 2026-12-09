@@ -1,0 +1,227 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT r.id AS \"id!: i64\", r.uuid AS \"uid!: String\", r.release_group_id AS \"group!: i64\", g.uuid AS \"group_uid!: String\",\n                      ra.text AS \"title!: String\", r.credit_id AS \"credit!: i64\",\n                      r.date_year, r.date_month, r.date_day, r.status, r.country, r.barcode, r.packaging, r.disambiguation, r.mbid,\n                      r.hidden AS \"hidden!: bool\",\n                      EXISTS (SELECT 1 FROM track t JOIN copy c ON c.track_id = t.id\n                              WHERE t.release_id = r.id AND c.kind = 'local' AND c.status = 'present' AND c.lossless = 1) AS \"lossless!: bool\",\n                      (SELECT COUNT(*) FROM track t JOIN copy c ON c.track_id = t.id\n                       WHERE t.release_id = r.id AND c.status = 'present') AS \"present!: i64\",\n                      (SELECT COUNT(*) FROM track t WHERE t.release_id = r.id) AS \"tracks!: i64\"\n               FROM release r\n               JOIN release_group g ON g.id = r.release_group_id\n               JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1\n               WHERE r.id IN (SELECT value FROM json_each(?1))",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "uid!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "group!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "release_group_id"
+          }
+        }
+      },
+      {
+        "name": "group_uid!: String",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release_group",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "title!: String",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release_alias",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "name": "credit!: i64",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "credit_id"
+          }
+        }
+      },
+      {
+        "name": "date_year",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "date_year"
+          }
+        }
+      },
+      {
+        "name": "date_month",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "date_month"
+          }
+        }
+      },
+      {
+        "name": "date_day",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "date_day"
+          }
+        }
+      },
+      {
+        "name": "status",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "name": "country",
+        "ordinal": 10,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "country"
+          }
+        }
+      },
+      {
+        "name": "barcode",
+        "ordinal": 11,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "barcode"
+          }
+        }
+      },
+      {
+        "name": "packaging",
+        "ordinal": 12,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "packaging"
+          }
+        }
+      },
+      {
+        "name": "disambiguation",
+        "ordinal": 13,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "disambiguation"
+          }
+        }
+      },
+      {
+        "name": "mbid",
+        "ordinal": 14,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "mbid"
+          }
+        }
+      },
+      {
+        "name": "hidden!: bool",
+        "ordinal": 15,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "hidden"
+          }
+        }
+      },
+      {
+        "name": "lossless!: bool",
+        "ordinal": 16,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "present!: i64",
+        "ordinal": 17,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "tracks!: i64",
+        "ordinal": 18,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "c31b63738df9c29017356942882d52636e2e40b3bdd8c6d45ad0be0e0a2da61c"
+}

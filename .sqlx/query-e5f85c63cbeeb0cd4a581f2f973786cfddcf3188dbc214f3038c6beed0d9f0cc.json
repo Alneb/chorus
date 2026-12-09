@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT release_id AS \"release!: i64\", format FROM medium\n               WHERE release_id IN (SELECT value FROM json_each(?1)) ORDER BY release_id, position",
+  "describe": {
+    "columns": [
+      {
+        "name": "release!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "medium",
+            "name": "release_id"
+          }
+        }
+      },
+      {
+        "name": "format",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "medium",
+            "name": "format"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "e5f85c63cbeeb0cd4a581f2f973786cfddcf3188dbc214f3038c6beed0d9f0cc"
+}

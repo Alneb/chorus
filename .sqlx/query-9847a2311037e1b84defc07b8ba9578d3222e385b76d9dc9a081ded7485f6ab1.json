@@ -1,0 +1,86 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT p.credit_id AS \"credit!: i64\", p.artist_id AS \"artist!: i64\", a.uuid AS \"uid!: String\",\n                      al.text AS \"name!: String\", p.credited_as AS \"credited_as!: String\", p.join_phrase AS \"join!: String\"\n               FROM artist_credit_part p\n               JOIN artist a ON a.id = p.artist_id\n               JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1\n               WHERE p.credit_id IN (SELECT value FROM json_each(?1))\n               ORDER BY p.credit_id, p.position",
+  "describe": {
+    "columns": [
+      {
+        "name": "credit!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "artist_credit_part",
+            "name": "credit_id"
+          }
+        }
+      },
+      {
+        "name": "artist!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "artist_credit_part",
+            "name": "artist_id"
+          }
+        }
+      },
+      {
+        "name": "uid!: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "name!: String",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist_alias",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "name": "credited_as!: String",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist_credit_part",
+            "name": "credited_as"
+          }
+        }
+      },
+      {
+        "name": "join!: String",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist_credit_part",
+            "name": "join_phrase"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "9847a2311037e1b84defc07b8ba9578d3222e385b76d9dc9a081ded7485f6ab1"
+}

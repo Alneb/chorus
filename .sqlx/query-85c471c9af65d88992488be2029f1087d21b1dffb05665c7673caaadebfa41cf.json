@@ -1,0 +1,155 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT g.id AS \"id!: i64\", g.uuid AS \"uid!: String\", g.mbid, g.credit_id AS \"credit!: i64\",\n                      g.primary_type, g.secondary_types AS \"secondary!: String\",\n                      g.default_release_id AS \"default_id?: i64\", dr.uuid AS \"default_uid?: String\",\n                      g.default_pinned AS \"pinned!: i64\",\n                      (SELECT ra.text FROM release r JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1\n                       WHERE r.release_group_id = g.id ORDER BY (r.id = g.default_release_id) DESC, r.id LIMIT 1) AS \"title!: String\",\n                      (SELECT MIN(r.date_year) FROM release r WHERE r.release_group_id = g.id) AS \"first_year?: i64\",\n                      (SELECT COUNT(*) FROM release r WHERE r.release_group_id = g.id AND (?2 OR r.hidden = 0)) AS \"editions!: i64\",\n                      NOT EXISTS (SELECT 1 FROM release r WHERE r.release_group_id = g.id AND r.hidden = 0) AS \"hidden!: bool\"\n               FROM release_group g LEFT JOIN release dr ON dr.id = g.default_release_id\n               WHERE g.id IN (SELECT value FROM json_each(?1))",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release_group",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "uid!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release_group",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "mbid",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release_group",
+            "name": "mbid"
+          }
+        }
+      },
+      {
+        "name": "credit!: i64",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release_group",
+            "name": "credit_id"
+          }
+        }
+      },
+      {
+        "name": "primary_type",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release_group",
+            "name": "primary_type"
+          }
+        }
+      },
+      {
+        "name": "secondary!: String",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release_group",
+            "name": "secondary_types"
+          }
+        }
+      },
+      {
+        "name": "default_id?: i64",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release_group",
+            "name": "default_release_id"
+          }
+        }
+      },
+      {
+        "name": "default_uid?: String",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "pinned!: i64",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release_group",
+            "name": "default_pinned"
+          }
+        }
+      },
+      {
+        "name": "title!: String",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release_alias",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "name": "first_year?: i64",
+        "ordinal": 10,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "editions!: i64",
+        "ordinal": 11,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "hidden!: bool",
+        "ordinal": 12,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+      true,
+      false,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "85c471c9af65d88992488be2029f1087d21b1dffb05665c7673caaadebfa41cf"
+}
