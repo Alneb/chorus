@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 11:59:06 CET
+Last regenerated: 2026-12-09 12:11:42 CET
 
 ## Summary
 
-- Commits: 216
+- Commits: 220
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,11 @@ Last regenerated: 2026-12-09 11:59:06 CET
 ## Graph
 
 ```
-* bc4eb4c 2026-12-09 alneb  (HEAD -> main) feat(domain): name keys and artist-credit splitter; scanner reads every tag value (A1)
+* 3ca7c9d 2026-12-09 alneb  (HEAD -> main) refactor(store): fold migrations 0002–0006 into 0001 (A2 slice 1)
+* 66f5144 2026-12-09 alneb  docs(refactor): A2 slice plan
+* 724cfaf 2026-12-09 alneb  docs(session): A1 gate passed under the cap
+* dce7ec8 2026-12-09 alneb  docs: history
+* bc4eb4c 2026-12-09 alneb  feat(domain): name keys and artist-credit splitter; scanner reads every tag value (A1)
 * 38283dd 2026-12-09 alneb  docs: Kaggle Spotify metadata layout, on-the-fly use, non-commercial licences
 * 1f83d81 2026-12-09 alneb  docs: history
 * ba5b4f0 2026-12-09 alneb  docs(research/10): local models for the organiser on the N100
@@ -234,6 +238,46 @@ Last regenerated: 2026-12-09 11:59:06 CET
 ```
 
 ## Commits with stats
+
+### 3ca7c9d — refactor(store): fold migrations 0002–0006 into 0001 (A2 slice 1)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ crates/chorus-store/migrations/0001_schema.sql     | 330 ++++++++++++++++++++-
+ crates/chorus-store/migrations/0002_scrobbles.sql  | 147 ---------
+ .../chorus-store/migrations/0003_sink_accounts.sql |  37 ---
+ crates/chorus-store/migrations/0004_likes.sql      |  84 ------
+ .../migrations/0005_link_management.sql            |  59 ----
+ .../migrations/0006_listen_key_time.sql            |   8 -
+ docs/design/STORE.md                               |   3 +
+ docs/memory/project_chorus.md                      |   2 +-
+ docs/memory/sessions/session-005-2026-12-09.md     |   1 +
+ 9 files changed, 331 insertions(+), 340 deletions(-)
+
+### 66f5144 — docs(refactor): A2 slice plan
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/REFACTOR-base-schema.md | 24 ++++++++++++++++++++++++
+ 1 file changed, 24 insertions(+)
+
+### 724cfaf — docs(session): A1 gate passed under the cap
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/memory/sessions/session-005-2026-12-09.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+### dce7ec8 — docs: history
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 50 +++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 47 insertions(+), 3 deletions(-)
 
 ### bc4eb4c — feat(domain): name keys and artist-credit splitter; scanner reads every tag value (A1)
 
