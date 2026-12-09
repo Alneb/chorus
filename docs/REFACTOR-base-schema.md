@@ -157,6 +157,10 @@ The schema decides 1 and 2. Everything below is weighed in that order.
   - **owner: a quiet inbox**, grouped by kind, with the evidence and one-click yes/no, batch decisions, never interrupting;
   - `state`: `open`, `accepted`, `rejected`, `expired`.
 - **Automatic when sure** (owner): merges at high confidence (user > MBID > ISRC > fingerprint bit-error rate below ~0.05 with duration within 2 s, the threshold to be tuned on the real data), and **tag writes back into the files** (owner: automatic when sure, with undo). Everything else becomes a review item.
+- **Hooks for the learned scorer** (owner: "hooks now, model in M5"; decisions_owner.md §Organiser AI):
+  - every scored candidate pair (merge or review) stores its **feature vector** (`features JSON`: fingerprint bit-error rate, Δduration, ISRC/MBID agreement, title/artist similarities, version markers, tree/provenance…) and the **`scorer` version** that produced the confidence, on both `event` and `review_item`;
+  - **`match_label(id, kind, subjects JSON, features JSON, label, source, created_at)`**: every accepted or rejected review, every undo of an automatic merge (a negative label) and every hand-labelled evaluation pair (`source = holdout`, never trained on) is kept as a training example.
+  - Training then needs no rescan, and every decision ever made is in the dataset.
 - `user_override(entity, id, field, value JSON, event_id)` holds the owner's corrections to scalar fields, applied on every read and every recomputation.
 
 ## 7. Names: `name_key` and sort keys
