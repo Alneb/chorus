@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 07:54:44 CET
+Last regenerated: 2026-12-09 07:55:21 CET
 
 ## Summary
 
-- Commits: 174
+- Commits: 176
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 07:54:44 CET
 ## Graph
 
 ```
-* 62b875e 2026-12-09 alneb  (HEAD -> main) docs(plan): M3 progress
+* 14c4be1 2026-12-09 alneb  (HEAD -> main) docs: session 004 (M3 sync/Connect, disk freed)
+* 764e69c 2026-12-09 alneb  docs: update HISTORY.md
+* 62b875e 2026-12-09 alneb  docs(plan): M3 progress
 * 640cc42 2026-12-09 alneb  docs: update HISTORY.md
 * 5d3c4d8 2026-12-09 alneb  docs(m3): Opus decision (bundled libopus behind the decoder seam), pure-Rust candidates; audio backend status
 * 31ca1c7 2026-12-09 alneb  docs: update HISTORY.md
@@ -192,6 +194,22 @@ Last regenerated: 2026-12-09 07:54:44 CET
 ```
 
 ## Commits with stats
+
+### 14c4be1 — docs: session 004 (M3 sync/Connect, disk freed)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/memory/sessions/session-004-2026-12-08.md | 3 +++
+ 1 file changed, 3 insertions(+)
+
+### 764e69c — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 24 +++++++++++++++++++++---
+ 1 file changed, 21 insertions(+), 3 deletions(-)
 
 ### 62b875e — docs(plan): M3 progress
 
