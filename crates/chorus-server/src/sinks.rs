@@ -366,10 +366,17 @@ pub async fn run_outbox(
 ) {
     info!(every_s = interval.as_secs_f32(), sinks = sinks.len(), "outbox delivery started");
     loop {
+        let mut more = false;
         for s in &sinks {
-            if let Err(e) = deliver_due(&store, s.as_ref(), now()).await {
-                warn!(sink = %s.sink(), error = %e, "outbox pass failed; trying again next time");
+            match deliver_due(&store, s.as_ref(), now()).await {
+                Ok(r) => more |= r.full,
+                Err(e) => warn!(sink = %s.sink(), error = %e, "outbox pass failed; trying again next time"),
             }
+        }
+        // A backlog bigger than one pass (an outage, a sink switched back on) goes on at once:
+        // waiting the interval between passes made 10k listens take 30 s per 5,000.
+        if more && !*stop.borrow() {
+            continue;
         }
         tokio::select! {
             () = tokio::time::sleep(interval) => {}

@@ -412,3 +412,27 @@ async fn stored_summary(w: &World) -> Vec<(UnixMs, String, Option<RecordingId>, 
     }
     out
 }
+
+/// A backlog bigger than one pass says so (`full`), so the delivery task passes again at once
+/// instead of waiting its interval (measured: 10k pending listens took 30 s, 5,000 per interval).
+#[tokio::test]
+async fn a_pass_that_hits_its_limit_asks_for_another() {
+    let w = world().await;
+    let n = i64::from(super::outbox::PASS_LIMIT) + 1;
+    let listens: Vec<NewListen> = (0..n)
+        .map(|i| {
+            let mut l = external(&w, 1_000_000_000_000 + i * 1_000_000, "Burial", "Archangel");
+            l.recording = Some(w.recording); // known recording: no resolver work in this test
+            l
+        })
+        .collect();
+    for chunk in listens.chunks(1_000) {
+        w.s.submit(chunk).await.unwrap();
+    }
+    let lb = FakeSink::new(Sink::ListenBrainz, Vec::new());
+    let later = UnixMs(now().0 + 1_000);
+    let r = deliver_due(w.s.store(), &lb, later).await.unwrap();
+    assert_eq!((r.sent, r.full), (super::outbox::PASS_LIMIT as usize, true));
+    let r = deliver_due(w.s.store(), &lb, later).await.unwrap();
+    assert_eq!((r.sent, r.full), (1, false));
+}

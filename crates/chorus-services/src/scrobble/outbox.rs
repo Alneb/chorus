@@ -60,6 +60,9 @@ pub struct PassReport {
     pub stale: usize,
     /// Of `claimed`, how many were jobs rather than listens.
     pub jobs: usize,
+    /// A claim hit [`PASS_LIMIT`]: more may be due now, so the caller should pass again at once
+    /// rather than wait for its interval.
+    pub full: bool,
 }
 
 /// One pass: claim everything due for `sink` at `now`, submit it per user in batches, store the
@@ -69,7 +72,8 @@ pub async fn deliver_due<S: ScrobbleSink>(store: &Store, sink: &S, now: UnixMs) 
     let mut tx = store.write().await?;
     let claimed = tx.claim_due(which, now, PASS_LIMIT, LEASE_MS).await?;
     tx.commit().await?;
-    let mut report = PassReport { claimed: claimed.len(), ..PassReport::default() };
+    let full = claimed.len() >= PASS_LIMIT as usize;
+    let mut report = PassReport { claimed: claimed.len(), full, ..PassReport::default() };
     let mut by_user: BTreeMap<UserId, Vec<Claimed>> = BTreeMap::new();
     for c in claimed {
         by_user.entry(c.listen.user).or_default().push(c);
@@ -110,6 +114,7 @@ async fn deliver_due_jobs<S: ScrobbleSink>(
     tx.commit().await?;
     report.claimed += claimed.len();
     report.jobs += claimed.len();
+    report.full |= claimed.len() >= PASS_LIMIT as usize;
     for c in claimed {
         let outcome = sink.run_job(c.user, &c.job).await;
         if let Outcome::Refused { reason, .. } = &outcome {
