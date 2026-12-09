@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 16:31:21 CET
+Last regenerated: 2026-12-09 16:38:06 CET
 
 ## Summary
 
-- Commits: 255
+- Commits: 257
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 16:31:21 CET
 ## Graph
 
 ```
-* a462b5c 2026-12-09 alneb  (HEAD -> main) feat(store): tagless files join their folder's album (release merge) with a review item to confirm; reject undoes it (owner: inherit + review)
+* 4af4573 2026-12-09 alneb  (HEAD -> main) docs: inherit + review measured on homeserver (folder splits 3 -> 1); A5 crate survey (research/11); shared playlists answered
+* a401a04 2026-12-09 alneb  docs: history
+* a462b5c 2026-12-09 alneb  feat(store): tagless files join their folder's album (release merge) with a review item to confirm; reject undoes it (owner: inherit + review)
 * 2be2c1d 2026-12-09 alneb  docs: history
 * 806f50e 2026-12-09 alneb  feat: A4: stars on release groups, plays on the copy heard + recording, ratings and exclusions (Subsonic setRating/userRating); merges move them; the folder rule re-measured
 * d45045a 2026-12-09 alneb  docs: history
@@ -273,6 +275,29 @@ Last regenerated: 2026-12-09 16:31:21 CET
 ```
 
 ## Commits with stats
+
+### 4af4573 — docs: inherit + review measured on homeserver (folder splits 3 -> 1); A5 crate survey (research/11); shared playlists answered
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/INDEX.md                                      |    2 +
+ docs/design/API-SURFACE.md                         |    3 +-
+ docs/memory/decisions_owner.md                     |    1 +
+ docs/memory/sessions/session-006-2026-12-09.md     |    3 +
+ ...n-006-fc19e006-286e-40c1-b6ba-94cdb3441c14.json |  283 +++
+ ...ion-006-fc19e006-286e-40c1-b6ba-94cdb3441c14.md | 1796 +++++++++++++++++++-
+ docs/research/08-real-library-identity.md          |    8 +-
+ docs/research/11-playlist-libraries.md             |   17 +
+ 8 files changed, 2110 insertions(+), 3 deletions(-)
+
+### a401a04 — docs: history
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 47 ++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 44 insertions(+), 3 deletions(-)
 
 ### a462b5c — feat(store): tagless files join their folder's album (release merge) with a review item to confirm; reject undoes it (owner: inherit + review)
 
