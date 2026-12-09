@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 04:49:19 CET
+Last regenerated: 2026-12-09 07:20:56 CET
 
 ## Summary
 
-- Commits: 162
+- Commits: 164
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 04:49:19 CET
 ## Graph
 
 ```
-* a96a280 2026-12-09 alneb  (HEAD -> main) docs: session 004 (M3 foundation, next items)
+* c46aefd 2026-12-09 alneb  (HEAD -> main) docs: session 004 (Opus decision)
+* b779b6e 2026-12-09 alneb  docs: update HISTORY.md
+* a96a280 2026-12-09 alneb  docs: session 004 (M3 foundation, next items)
 * 35c65e5 2026-12-09 alneb  docs: update HISTORY.md
 * 001d7de 2026-12-09 alneb  docs(session-004): M3 checkpoint, what's next
 * 8effabc 2026-12-09 alneb  docs: update HISTORY.md
@@ -180,6 +182,22 @@ Last regenerated: 2026-12-09 04:49:19 CET
 ```
 
 ## Commits with stats
+
+### c46aefd — docs: session 004 (Opus decision)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/memory/sessions/session-004-2026-12-08.md | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+### b779b6e — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 24 +++++++++++++++++++++---
+ 1 file changed, 21 insertions(+), 3 deletions(-)
 
 ### a96a280 — docs: session 004 (M3 foundation, next items)
 
