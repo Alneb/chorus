@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 14:33:47 CET
+Last regenerated: 2026-12-09 14:41:03 CET
 
 ## Summary
 
-- Commits: 249
+- Commits: 251
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 14:33:47 CET
 ## Graph
 
 ```
-* 35d85ca 2026-12-09 alneb  (HEAD -> main) feat(store): decide a review item: accept merges as the owner (undoable), reject keeps the pair apart; both become match labels (A3)
+* 4f87470 2026-12-09 alneb  (HEAD -> main) docs: A3 measured on the real library; the A6 API surface and its scopes (curate: admins, grantable)
+* 768083e 2026-12-09 alneb  docs: history
+* 35d85ca 2026-12-09 alneb  feat(store): decide a review item: accept merges as the owner (undoable), reject keeps the pair apart; both become match labels (A3)
 * b584bc7 2026-12-09 alneb  docs: history
 * 7ac8f20 2026-12-09 alneb  feat(store): the folder rule never replaces a title someone chose; plan the curation API in A6
 * a764c0c 2026-12-09 alneb  docs: history
@@ -267,6 +269,31 @@ Last regenerated: 2026-12-09 14:33:47 CET
 ```
 
 ## Commits with stats
+
+### 4f87470 — docs: A3 measured on the real library; the A6 API surface and its scopes (curate: admins, grantable)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/INDEX.md                                      |    2 +
+ docs/REFACTOR-base-schema.md                       |   14 +
+ docs/ROADMAP.md                                    |    2 +-
+ docs/design/API-SURFACE.md                         |   93 +
+ docs/design/STORE.md                               |    1 +
+ docs/memory/decisions_owner.md                     |    4 +
+ docs/memory/sessions/session-006-2026-12-09.md     |    7 +
+ ...n-006-fc19e006-286e-40c1-b6ba-94cdb3441c14.json |  487 +++
+ ...ion-006-fc19e006-286e-40c1-b6ba-94cdb3441c14.md | 4183 +++++++++++++++++++-
+ docs/research/08-real-library-identity.md          |   27 +
+ 10 files changed, 4818 insertions(+), 2 deletions(-)
+
+### 768083e — docs: history
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 32 +++++++++++++++++++++++++++++---
+ 1 file changed, 29 insertions(+), 3 deletions(-)
 
 ### 35d85ca — feat(store): decide a review item: accept merges as the owner (undoable), reject keeps the pair apart; both become match labels (A3)
 
@@ -3756,6 +3783,4 @@ Last regenerated: 2026-12-09 14:33:47 CET
 ```
 ## main
  M docs/HISTORY.md
- M docs/memory/sessions/session-006-fc19e006-286e-40c1-b6ba-94cdb3441c14.json
- M docs/memory/sessions/session-006-fc19e006-286e-40c1-b6ba-94cdb3441c14.md
 ```
