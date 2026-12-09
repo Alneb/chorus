@@ -6,7 +6,7 @@
 
 use chorus_domain::audio::Codec;
 use chorus_domain::time::UnixMs;
-use chorus_store::{AlbumRow, ArtistRow, Personal, TrackRow};
+use chorus_store::{AlbumRow, ArtistRow, Personal, PlaylistRow, TrackRow};
 use serde::Serialize;
 
 use crate::ids;
@@ -261,6 +261,45 @@ pub fn search_result(a: &[ArtistRow], al: &[AlbumRow], s: &[TrackRow], st: &Pers
 /// `getStarred2` (and `getStarred`, which chorus answers with the same ID3 shapes).
 pub fn starred_lists(a: &[ArtistRow], al: &[AlbumRow], s: &[TrackRow], st: &Personal) -> SearchResult3 {
     search_result(a, al, s, st)
+}
+
+/// A playlist (`Playlist`, and `PlaylistWithSongs` when `entry` is filled). Only entries with a
+/// playable track are listed, so `songCount` and `duration` count those.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaylistOut {
+    id: String,
+    name: String,
+    owner: String,
+    /// chorus shares by invitation only, never with every user.
+    public: bool,
+    song_count: usize,
+    duration: u64,
+    created: String,
+    changed: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cover_art: Option<String>,
+    /// OpenSubsonic: the caller can't change the entries (a viewer of a shared playlist).
+    readonly: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    entry: Vec<Child>,
+}
+
+/// `entries` false for `getPlaylists` (the list carries no songs).
+pub fn playlist(row: &PlaylistRow, tracks: &[TrackRow], st: &Personal, entries: bool) -> PlaylistOut {
+    PlaylistOut {
+        id: ids::playlist(row.uid),
+        name: row.name.clone(),
+        owner: row.owner_name.clone(),
+        public: false,
+        song_count: tracks.len(),
+        duration: tracks.iter().filter_map(|t| t.duration_ms).sum::<u64>() / 1000,
+        created: iso8601(row.created_at.0),
+        changed: iso8601(row.updated_at.0),
+        cover_art: tracks.first().map(|t| ids::album(t.album_uid)),
+        readonly: !row.access.edits_entries(),
+        entry: if entries { songs(tracks, st) } else { Vec::new() },
+    }
 }
 
 /// Unix milliseconds → `YYYY-MM-DDTHH:MM:SS.mmmZ` (UTC). Civil-from-days after Howard Hinnant's

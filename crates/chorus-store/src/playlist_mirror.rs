@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use chorus_domain::change::Op;
 use chorus_domain::id::{Id, PlaylistEntryId, PlaylistId, RecordingId, UserId};
 use chorus_domain::path::LibPath;
-use chorus_domain::playlist::{FileFormat, SortKey};
+use chorus_domain::playlist::{EntryHints, FileFormat, SortKey};
 
 use crate::playlist::NewEntry;
 use crate::{Result, Store, StoreError, WriteTx};
@@ -26,6 +26,22 @@ pub struct EntryFacts {
     pub artist: Option<String>,
     pub album: Option<String>,
     pub duration_ms: Option<u64>,
+}
+
+impl EntryFacts {
+    /// What a new entry of this recording says about it, so files, other players and the
+    /// unmatched view can still find the song if the library loses it.
+    pub fn hints(&self) -> EntryHints {
+        EntryHints {
+            title: self.title.clone(),
+            artist: self.artist.clone(),
+            album: self.album.clone(),
+            duration_ms: self.duration_ms,
+            recording_mbid: self.mbid.clone(),
+            isrc: self.isrc.clone(),
+            location: None,
+        }
+    }
 }
 
 /// Where a playlist's files go: `Playlists/<owner>/<folders…>/<name>.<ext>`.

@@ -16,9 +16,9 @@ use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use chorus_domain::entity::{Playlist, PlaylistEntry, PlaylistFolder, Recording};
 use chorus_domain::id::{Id, PlaylistFolderUid, PlaylistUid, Uid, UserId};
-use chorus_domain::playlist::{EntryHints, EntryMatch, FolderContents};
+use chorus_domain::playlist::{EntryMatch, FolderContents};
 use chorus_domain::scope::PlaylistsScope;
-use chorus_store::{EntryRow, HasUid, NewEntry, Place, PlaylistRow, StoreError, WriteTx};
+use chorus_store::{EntryFacts, EntryRow, HasUid, NewEntry, Place, PlaylistRow, StoreError, WriteTx};
 use chorus_wire::playlists::{
     AddEntries, DeletedImportDto, EntriesAdded, EntryDto, FolderDto, FolderPatch, MatchEntry, MemberDto, Members,
     MoveEntry, NewFolder, NewPlaylist, PlaylistDetail, PlaylistDto, PlaylistList, PlaylistPatch, RemoveEntries,
@@ -33,13 +33,13 @@ use crate::library::{Urls, track_dto};
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 /// A store refusal as the caller's answer; anything else is logged and a 500.
-fn store_err(e: StoreError) -> ApiError {
+pub(crate) fn store_err(e: StoreError) -> ApiError {
     match e {
         StoreError::NotFound(what) => ApiError::NotFound(what),
         StoreError::Forbidden(why) => ApiError::NotAllowed(why),
         StoreError::Refused(why) => ApiError::Invalid(why),
         e => {
-            warn!(error = %e, "playlist store error");
+            warn!(error = %e, "store error");
             ApiError::Internal
         }
     }
@@ -50,7 +50,7 @@ fn me(auth: &Authed<PlaylistsScope>) -> UserId {
 }
 
 /// Run `f` in one write transaction, committed only when it succeeds.
-async fn write<T>(
+pub(crate) async fn write<T>(
     state: &ApiState,
     f: impl AsyncFnOnce(&mut WriteTx) -> Result<T, StoreError>,
 ) -> Result<T, ApiError> {
@@ -236,19 +236,6 @@ pub async fn delete(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// What a new entry says about its recording (so files and unmatched views can show it).
-fn hints_of(facts: Option<&chorus_store::EntryFacts>) -> EntryHints {
-    facts.map_or_else(EntryHints::default, |f| EntryHints {
-        title: f.title.clone(),
-        artist: f.artist.clone(),
-        album: f.album.clone(),
-        duration_ms: f.duration_ms,
-        recording_mbid: f.mbid.clone(),
-        isrc: f.isrc.clone(),
-        location: None,
-    })
-}
-
 /// Add library recordings (owner and editors).
 #[utoipa::path(post, path = "/api/playlists/{id}/entries", tag = "playlists", params(("id" = PlaylistUid, Path)),
     request_body = AddEntries, security(("device_key" = ["playlists"]), ("session" = [])),
@@ -265,7 +252,7 @@ pub async fn add_entries(
     let facts = state.store.entry_facts(&recordings).await.map_err(store_err)?;
     let new: Vec<NewEntry> = recordings
         .iter()
-        .map(|r| NewEntry { matched: EntryMatch::Resolved(*r), hints: hints_of(facts.get(r)) })
+        .map(|r| NewEntry { matched: EntryMatch::Resolved(*r), hints: facts.get(r).map(EntryFacts::hints).unwrap_or_default() })
         .collect();
     let ids = write(&state, async |tx| tx.add_playlist_entries(user, id, place, &new).await).await?;
     let uids = uid_map(&state, &ids).await?;

@@ -19,6 +19,7 @@ pub mod login;
 pub mod mode;
 pub mod openapi;
 pub mod pairing;
+pub mod per_user;
 pub mod plays;
 pub mod playlists;
 pub mod queue;
@@ -143,6 +144,13 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(playlists::patch_folder, playlists::delete_folder))
         .routes(routes!(playlists::deleted_imports))
         .routes(routes!(playlists::restore_import))
+        // per-user marks (A6)
+        .routes(routes!(per_user::stars))
+        .routes(routes!(per_user::star, per_user::unstar))
+        .routes(routes!(per_user::ratings))
+        .routes(routes!(per_user::rate, per_user::unrate))
+        .routes(routes!(per_user::exclusions))
+        .routes(routes!(per_user::exclude, per_user::include))
         .routes(routes!(links::unlinked))
         .routes(routes!(links::suspicious))
         .routes(routes!(links::link, links::unlink))

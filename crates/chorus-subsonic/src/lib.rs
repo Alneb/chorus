@@ -9,15 +9,18 @@
 //! "now playing"; docs/design/SCROBBLES.md), `star`/`unstar` (songs → likes mirrored to
 //! ListenBrainz/Last.fm; albums and artists kept as stars), `getStarred2`/`getStarred`, and a
 //! `starred` date on every song, album and artist listed, `setRating` (A4: songs rate their
-//! recording, albums their release group) with a `userRating` on everything listed. Later:
-//! playlists, lyrics, `getSimilarSongs2`, the `chorus` extension (tiers, why, requests).
+//! recording, albums their release group) with a `userRating` on everything listed; playlists
+//! (A6: `getPlaylists`, `getPlaylist`, `createPlaylist`, `updatePlaylist`, `deletePlaylist`,
+//! [`playlists`]). Later: lyrics, `getSimilarSongs2`, the `chorus` extension (tiers, why, requests).
 //!
 //! One route, `/rest/{method}` (with or without `.view`), dispatches on a [`Method`] enum: an
 //! unknown method is a clear error, and adding one means adding a variant and its match arm.
-//! The adapter only *reads* the store and the library (the owner: strictly read-only in M1).
+//! The adapter writes only the caller's own data (likes, stars, ratings, playlists), never the
+//! library itself: no curation over Subsonic (owner, session 006).
 
 mod ids;
 mod payload;
+mod playlists;
 pub mod response;
 
 use std::sync::Arc;
@@ -80,6 +83,11 @@ enum Method {
     SetRating,
     GetStarred,
     GetStarred2,
+    GetPlaylists,
+    GetPlaylist,
+    CreatePlaylist,
+    UpdatePlaylist,
+    DeletePlaylist,
 }
 
 impl Method {
@@ -104,6 +112,11 @@ impl Method {
             "setRating" => Self::SetRating,
             "getStarred" => Self::GetStarred,
             "getStarred2" => Self::GetStarred2,
+            "getPlaylists" => Self::GetPlaylists,
+            "getPlaylist" => Self::GetPlaylist,
+            "createPlaylist" => Self::CreatePlaylist,
+            "updatePlaylist" => Self::UpdatePlaylist,
+            "deletePlaylist" => Self::DeletePlaylist,
             _ => return None,
         })
     }
@@ -123,8 +136,15 @@ impl Method {
             | Self::Search3
             | Self::GetStarred
             | Self::GetStarred2 => Access::Scope(Scope::Library),
-            // Likes are personal library data, like playlists (`Scope::Playlists` covers likes).
-            Self::Star | Self::Unstar | Self::SetRating => Access::Scope(Scope::Playlists),
+            // Likes and ratings are personal library data, like playlists (`Scope::Playlists` covers them).
+            Self::Star
+            | Self::Unstar
+            | Self::SetRating
+            | Self::GetPlaylists
+            | Self::GetPlaylist
+            | Self::CreatePlaylist
+            | Self::UpdatePlaylist
+            | Self::DeletePlaylist => Access::Scope(Scope::Playlists),
             Self::Stream | Self::Download | Self::GetCoverArt => Access::Scope(Scope::Stream),
             Self::Scrobble => Access::Scope(Scope::Scrobble),
         }
@@ -142,7 +162,9 @@ impl Method {
             | Self::GetAlbumList2
             | Self::Search3
             | Self::GetStarred
-            | Self::GetStarred2 => true,
+            | Self::GetStarred2
+            | Self::GetPlaylist
+            | Self::CreatePlaylist => true,
             Self::Ping
             | Self::GetLicense
             | Self::GetOpenSubsonicExtensions
@@ -153,7 +175,10 @@ impl Method {
             | Self::Scrobble
             | Self::Star
             | Self::Unstar
-            | Self::SetRating => false,
+            | Self::SetRating
+            | Self::GetPlaylists
+            | Self::UpdatePlaylist
+            | Self::DeletePlaylist => false,
         }
     }
 }
@@ -252,6 +277,11 @@ fn internal(e: &chorus_store::StoreError) -> SubsonicError {
     SubsonicError::new(ErrorCode::Generic, "internal error; see the server log")
 }
 
+/// The calling device, for methods that act as a user (every one past the public ones).
+fn need_device<'d>(device: Option<&'d DeviceRow>, why: &'static str) -> Result<&'d DeviceRow, SubsonicError> {
+    device.ok_or_else(|| SubsonicError::new(ErrorCode::NotAuthorized, why))
+}
+
 async fn dispatch(
     app: &SubsonicState,
     method: Method,
@@ -269,9 +299,7 @@ async fn dispatch(
     Ok(match method {
         Method::Ping => ok(f, None, None),
         Method::Scrobble => {
-            let device =
-                device.ok_or_else(|| SubsonicError::new(ErrorCode::NotAuthorized, "scrobble needs a device"))?;
-            scrobble(app, p, device).await?;
+            scrobble(app, p, need_device(device, "scrobble needs a device")?).await?;
             ok(f, None, None)
         }
         Method::GetLicense => ok(f, Some("license"), Some(serde_json::json!({ "valid": true }))),
@@ -335,18 +363,22 @@ async fn dispatch(
         }
         Method::Search3 => search3(&app.search, p, f, &st).await?,
         Method::Star | Method::Unstar => {
-            let device = device.ok_or_else(|| SubsonicError::new(ErrorCode::NotAuthorized, "star needs a device"))?;
-            star(app, p, device, method == Method::Star).await?;
+            star(app, p, need_device(device, "star needs a device")?, method == Method::Star).await?;
             ok(f, None, None)
         }
         Method::SetRating => {
-            let device =
-                device.ok_or_else(|| SubsonicError::new(ErrorCode::NotAuthorized, "setRating needs a device"))?;
-            set_rating(store, p, device).await?;
+            set_rating(store, p, need_device(device, "setRating needs a device")?).await?;
             ok(f, None, None)
         }
         Method::GetStarred | Method::GetStarred2 => {
             starred(store, f, &st, if method == Method::GetStarred2 { "starred2" } else { "starred" }).await?
+        }
+        Method::GetPlaylists
+        | Method::GetPlaylist
+        | Method::CreatePlaylist
+        | Method::UpdatePlaylist
+        | Method::DeletePlaylist => {
+            playlists::answer(store, method, p, f, need_device(device, "playlists need a device")?, &st).await?
         }
         Method::Stream => stream(app, p, req, false).await?,
         Method::Download => stream(app, p, req, true).await?,
@@ -445,6 +477,7 @@ async fn star(app: &SubsonicState, p: &Params, device: &DeviceRow, on: bool) -> 
             SubsonicId::Track(t) => app.store.track(t).await.map(|r| r.is_some()),
             SubsonicId::Album(a) => app.store.album(a).await.map(|r| r.is_some()),
             SubsonicId::Artist(a) => app.store.artist(a).await.map(|r| r.is_some()),
+            SubsonicId::Playlist(_) => Ok(false),
         }
         .map_err(|e| internal(&e))?;
         if !exists {
@@ -465,6 +498,7 @@ async fn star(app: &SubsonicState, p: &Params, device: &DeviceRow, on: bool) -> 
             SubsonicId::Track(track) => app.scrobbles.star_track(user, track, on).await.map(drop),
             SubsonicId::Album(album) => app.scrobbles.star_album(user, album, on).await.map(drop),
             SubsonicId::Artist(artist) => app.scrobbles.star_artist(user, artist, on).await.map(drop),
+            SubsonicId::Playlist(_) => Ok(()),
         };
         r.map_err(|e| fail(&e))?;
     }
@@ -489,6 +523,7 @@ async fn set_rating(store: &Store, p: &Params, device: &DeviceRow) -> Result<(),
         SubsonicId::Track(t) => store.track_target(t).await,
         SubsonicId::Album(a) => store.release_target(a).await,
         SubsonicId::Artist(a) => store.artist(a).await.map(|r| r.map(|_| Target::Artist(a))),
+        SubsonicId::Playlist(_) => Ok(None),
     }
     .map_err(|e| internal(&e))?
     .ok_or_else(|| SubsonicError::not_found("song, album or artist"))?;

@@ -11,11 +11,13 @@
 
 use std::time::Duration;
 
-use chorus_domain::id::{ArtistUid, ReleaseUid, TrackUid};
+use chorus_domain::id::{ArtistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid};
 use chorus_domain::queue::{QueueOp, QueueVersion};
+use chorus_domain::rating::{ExclusionScope, Stars};
 use chorus_domain::secret::Secret;
 use chorus_wire::library::{AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, TrackDto};
 use chorus_wire::likes::LikeDto;
+use chorus_wire::per_user::{ExclusionDto, ExclusionOut, RatingDto, RatingIn, RatingOut, StarDto, StarOut};
 use chorus_wire::plays::{PlayEventIn, PlayEventsIn, PlayEventsOut};
 use chorus_wire::queue::{Edit, QueueConflict, QueueDto};
 use chorus_wire::sync::SyncPage;
@@ -201,6 +203,45 @@ impl Api {
         self.get(&format!("api/likes?limit={limit}")).await
     }
 
+    /// The user's album and artist stars, newest first.
+    pub async fn stars(&self) -> Result<Vec<StarDto>, Failure> {
+        self.get("api/stars").await
+    }
+
+    /// Star (`on`) or unstar an album or artist. A release's star lands on its release group.
+    pub async fn set_star(&self, target: StarOn, on: bool) -> Result<StarOut, Failure> {
+        let method = if on { Method::PUT } else { Method::DELETE };
+        self.send::<(), _>(method, &format!("api/stars/{}", target.path()), None).await
+    }
+
+    /// The user's ratings.
+    pub async fn ratings(&self) -> Result<Vec<RatingDto>, Failure> {
+        self.get("api/ratings").await
+    }
+
+    /// Rate (`Some`) or clear the rating of a target. A release's rating lands on its group.
+    pub async fn set_rating(&self, target: MarkOn, stars: Option<Stars>) -> Result<RatingOut, Failure> {
+        let path = format!("api/ratings/{}", target.path());
+        match stars {
+            Some(stars) => self.send(Method::PUT, &path, Some(&RatingIn { stars })).await,
+            None => self.send::<(), _>(Method::DELETE, &path, None).await,
+        }
+    }
+
+    /// The user's exclusions, in one scope or (`None`) in all of them.
+    pub async fn exclusions(&self, scope: Option<ExclusionScope>) -> Result<Vec<ExclusionDto>, Failure> {
+        match scope {
+            Some(s) => self.get(&format!("api/exclusions?scope={s}")).await,
+            None => self.get("api/exclusions").await,
+        }
+    }
+
+    /// Keep a target out of `scope` (`on`), or let it back in.
+    pub async fn set_exclusion(&self, target: MarkOn, scope: ExclusionScope, on: bool) -> Result<ExclusionOut, Failure> {
+        let method = if on { Method::PUT } else { Method::DELETE };
+        self.send::<(), _>(method, &format!("api/exclusions/{}?scope={scope}", target.path()), None).await
+    }
+
     pub async fn queue(&self) -> Result<QueueDto, Failure> {
         self.get("api/queue").await
     }
@@ -225,6 +266,46 @@ impl Api {
     pub async fn post_plays(&self, events: &[PlayEventIn]) -> Result<PlayEventsOut, Failure> {
         let body = PlayEventsIn { events: events.to_vec() };
         self.send(Method::POST, "api/plays", Some(&body)).await
+    }
+}
+
+/// What a star can be on (songs are liked, not starred).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StarOn {
+    ReleaseGroup(ReleaseGroupUid),
+    /// Stands for its release group.
+    Release(ReleaseUid),
+    Artist(ArtistUid),
+}
+
+impl StarOn {
+    fn path(self) -> String {
+        match self {
+            Self::ReleaseGroup(id) => format!("release_group/{id}"),
+            Self::Release(id) => format!("release/{id}"),
+            Self::Artist(id) => format!("artist/{id}"),
+        }
+    }
+}
+
+/// What a rating or an exclusion can be on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MarkOn {
+    Recording(RecordingUid),
+    ReleaseGroup(ReleaseGroupUid),
+    /// Stands for its release group.
+    Release(ReleaseUid),
+    Artist(ArtistUid),
+}
+
+impl MarkOn {
+    fn path(self) -> String {
+        match self {
+            Self::Recording(id) => format!("recording/{id}"),
+            Self::ReleaseGroup(id) => format!("release_group/{id}"),
+            Self::Release(id) => format!("release/{id}"),
+            Self::Artist(id) => format!("artist/{id}"),
+        }
     }
 }
 

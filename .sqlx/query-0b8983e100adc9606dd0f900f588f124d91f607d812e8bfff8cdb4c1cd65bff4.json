@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT p.id AS \"id!: i64\", p.uuid, p.owner_id, o.name AS owner_name, p.folder_id, p.name, p.kind, p.revision, p.updated_at,\n                      (SELECT role FROM playlist_member m WHERE m.playlist_id = p.id AND m.user_id = ?1) AS role,\n                      (SELECT COUNT(*) FROM playlist_entry e WHERE e.playlist_id = p.id) AS \"entries!: i64\",\n                      (SELECT COUNT(*) FROM playlist_entry e WHERE e.playlist_id = p.id AND e.resolution <> 'resolved') AS \"unresolved!: i64\"\n               FROM playlist p JOIN user o ON o.id = p.owner_id\n               WHERE (p.owner_id = ?1 OR p.id IN (SELECT playlist_id FROM playlist_member WHERE user_id = ?1))\n                 AND (?2 IS NULL OR p.id = ?2)\n               ORDER BY p.name COLLATE NOCASE, p.id",
+  "query": "SELECT p.id AS \"id!: i64\", p.uuid, p.owner_id, o.name AS owner_name, p.folder_id, p.name, p.kind, p.revision, p.created_at, p.updated_at,\n                      (SELECT role FROM playlist_member m WHERE m.playlist_id = p.id AND m.user_id = ?1) AS role,\n                      (SELECT COUNT(*) FROM playlist_entry e WHERE e.playlist_id = p.id) AS \"entries!: i64\",\n                      (SELECT COUNT(*) FROM playlist_entry e WHERE e.playlist_id = p.id AND e.resolution <> 'resolved') AS \"unresolved!: i64\"\n               FROM playlist p JOIN user o ON o.id = p.owner_id\n               WHERE (p.owner_id = ?1 OR p.id IN (SELECT playlist_id FROM playlist_member WHERE user_id = ?1))\n                 AND (?2 IS NULL OR p.id = ?2)\n               ORDER BY p.name COLLATE NOCASE, p.id",
   "describe": {
     "columns": [
       {
@@ -92,8 +92,19 @@
         }
       },
       {
-        "name": "updated_at",
+        "name": "created_at",
         "ordinal": 8,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "playlist",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "name": "updated_at",
+        "ordinal": 9,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -104,7 +115,7 @@
       },
       {
         "name": "role",
-        "ordinal": 9,
+        "ordinal": 10,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -115,13 +126,13 @@
       },
       {
         "name": "entries!: i64",
-        "ordinal": 10,
+        "ordinal": 11,
         "type_info": "Integer",
         "origin": "Expression"
       },
       {
         "name": "unresolved!: i64",
-        "ordinal": 11,
+        "ordinal": 12,
         "type_info": "Integer",
         "origin": "Expression"
       }
@@ -139,10 +150,11 @@
       false,
       false,
       false,
+      false,
       true,
       false,
       false
     ]
   },
-  "hash": "5d7be174e1053dea6a51a88169df392d262a3ae8381c47bd1f6436da329c23fa"
+  "hash": "0b8983e100adc9606dd0f900f588f124d91f607d812e8bfff8cdb4c1cd65bff4"
 }

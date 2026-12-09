@@ -18,6 +18,7 @@ pub mod likes;
 pub mod links;
 pub mod login;
 pub mod pairing;
+pub mod per_user;
 pub mod plays;
 pub mod playlists;
 pub mod queue;

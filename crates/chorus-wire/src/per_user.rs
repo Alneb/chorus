@@ -1,0 +1,98 @@
+//! A user's own marks on the library: album and artist stars (`/api/stars`), ratings
+//! (`/api/ratings`) and shuffle/radio exclusions (`/api/exclusions`); design/API-PER-USER.md.
+//! Song likes are `/api/likes` ([`crate::likes`]).
+
+use chorus_domain::id::{ArtistUid, RecordingUid, ReleaseGroupUid};
+use chorus_domain::rating::{ExclusionScope, Stars};
+use chorus_domain::time::UnixMs;
+use serde::{Deserialize, Serialize};
+
+/// What a mark is on: a recording (a song), a release group (an album: every edition shows the
+/// mark) or an artist. A mark set through a release lands on its group, so it reads back as one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "id", rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub enum TargetRef {
+    Recording(RecordingUid),
+    ReleaseGroup(ReleaseGroupUid),
+    Artist(ArtistUid),
+}
+
+/// One starred album (release group) or artist.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct StarDto {
+    pub target: TargetRef,
+    pub starred_at: UnixMs,
+}
+
+/// What starring or unstarring did.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct StarOut {
+    pub target: TargetRef,
+    /// Starred now.
+    pub starred: bool,
+    /// False when it already was so.
+    pub changed: bool,
+}
+
+/// One rating.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct RatingDto {
+    pub target: TargetRef,
+    pub stars: Stars,
+}
+
+/// A rating to set (1 to 5; clearing one is `DELETE`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct RatingIn {
+    pub stars: Stars,
+}
+
+/// What setting or clearing a rating did.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct RatingOut {
+    pub target: TargetRef,
+    /// The rating now (`null`: none).
+    pub stars: Option<Stars>,
+    /// False when it already was so.
+    pub changed: bool,
+}
+
+/// One thing kept out of a scope (shuffle and radio never pick it; it still plays on purpose).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct ExclusionDto {
+    pub scope: ExclusionScope,
+    pub target: TargetRef,
+}
+
+/// What adding or removing an exclusion did.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct ExclusionOut {
+    pub scope: ExclusionScope,
+    pub target: TargetRef,
+    /// Excluded now.
+    pub excluded: bool,
+    /// False when it already was so.
+    pub changed: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_target_names_its_kind_and_uuid() {
+        let id = "0190f3a4-7b2c-7d3e-8f40-123456789abc";
+        let t: TargetRef = serde_json::from_str(&format!(r#"{{"kind":"release_group","id":"{id}"}}"#)).unwrap();
+        assert!(matches!(t, TargetRef::ReleaseGroup(u) if u.to_string() == id));
+        assert!(serde_json::from_str::<TargetRef>(&format!(r#"{{"kind":"release","id":"{id}"}}"#)).is_err());
+        assert!(serde_json::from_str::<RatingIn>(r#"{"stars":0}"#).is_err(), "zero is no rating");
+    }
+}

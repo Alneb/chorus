@@ -18,7 +18,11 @@
 //!
 //! **The WebSocket** can't be described as an operation beyond its upgrade; its message types
 //! (`Push`, `ClientMsg`) are listed as components so the clients get them generated too.
+//!
+//! **Path-parameter enums** (`TargetKind`, `StarKind`) are listed as components too: the derive
+//! collects schemas only from bodies, and a path `$ref` would dangle otherwise.
 
+use chorus_domain::rating::{StarKind, TargetKind};
 use chorus_wire::connect::ClientMsg;
 use chorus_wire::sync::Push;
 use utoipa::openapi::security::{ApiKey, ApiKeyValue, HttpAuthScheme, HttpBuilder, SecurityScheme};
@@ -32,7 +36,7 @@ use utoipa::{Modify, OpenApi};
         license(name = "AGPL-3.0-or-later", identifier = "AGPL-3.0-or-later"),
     ),
     modifiers(&SecuritySchemes),
-    components(schemas(Push, ClientMsg)),
+    components(schemas(Push, ClientMsg, TargetKind, StarKind)),
     tags(
         (name = "auth", description = "Who is calling; browser login; device pairing and the IdP device flow"),
         (name = "library", description = "Browse and search (read-only)"),
@@ -41,6 +45,7 @@ use utoipa::{Modify, OpenApi};
         (name = "sync", description = "Change cursors and the event socket"),
         (name = "scrobbles", description = "Raw play events from chorus clients, the listens they count, deleting listens, and managing how listen texts link to recordings"),
         (name = "likes", description = "Love or hate recordings; mirrored to ListenBrainz and Last.fm"),
+        (name = "personal", description = "The caller's own album and artist stars, ratings and shuffle/radio exclusions"),
     )
 )]
 #[derive(Debug)]

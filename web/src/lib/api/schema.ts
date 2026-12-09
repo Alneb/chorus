@@ -173,6 +173,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/exclusions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the caller keeps out of shuffle and radio. */
+        get: operations["exclusions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/exclusions/{kind}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Keep a recording, an album (a release group, or any release of it) or an artist out of
+         *     shuffle and radio. It still plays when picked on purpose.
+         */
+        put: operations["exclude"];
+        post?: never;
+        /** Let shuffle and radio pick it again. */
+        delete: operations["include"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library/albums": {
         parameters: {
             query?: never;
@@ -662,6 +700,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ratings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's ratings, oldest first. */
+        get: operations["ratings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ratings/{kind}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Rate a recording, an album (a release group, or any release of it) or an artist, 1 to 5. */
+        put: operations["rate"];
+        post?: never;
+        /** Clear a rating. */
+        delete: operations["unrate"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/search": {
         parameters: {
             query?: never;
@@ -674,6 +747,41 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stars": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's starred albums (release groups) and artists, newest first. */
+        get: operations["stars"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stars/{kind}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Star an album (a release group, or any release of it) or an artist. */
+        put: operations["star"];
+        post?: never;
+        /** Take a star away. */
+        delete: operations["unstar"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1059,6 +1167,22 @@ export interface components {
         ErrorBody: {
             error: string;
         };
+        /** @description One thing kept out of a scope (shuffle and radio never pick it; it still plays on purpose). */
+        ExclusionDto: {
+            scope: components["schemas"]["ExclusionScope"];
+            target: components["schemas"]["TargetRef"];
+        };
+        /** @description What adding or removing an exclusion did. */
+        ExclusionOut: {
+            /** @description False when it already was so. */
+            changed: boolean;
+            /** @description Excluded now. */
+            excluded: boolean;
+            scope: components["schemas"]["ExclusionScope"];
+            target: components["schemas"]["TargetRef"];
+        };
+        /** @enum {string} */
+        ExclusionScope: "shuffle_radio";
         /** @enum {string} */
         Feeling: "love" | "hate";
         FolderDto: {
@@ -1547,6 +1671,22 @@ export interface components {
          * @description The queue's edit counter.
          */
         QueueVersion: number;
+        /** @description One rating. */
+        RatingDto: {
+            stars: components["schemas"]["Stars"];
+            target: components["schemas"]["TargetRef"];
+        };
+        /** @description A rating to set (1 to 5; clearing one is `DELETE`). */
+        RatingIn: {
+            stars: components["schemas"]["Stars"];
+        };
+        /** @description What setting or clearing a rating did. */
+        RatingOut: {
+            /** @description False when it already was so. */
+            changed: boolean;
+            stars?: components["schemas"]["Stars"] | null;
+            target: components["schemas"]["TargetRef"];
+        };
         /**
          * Format: uuid
          * @description A Recording's public id (a uuid; a merged-away one answers 308 with the survivor).
@@ -1634,6 +1774,23 @@ export interface components {
         };
         /** @enum {string} */
         Sink: "listenbrainz" | "lastfm";
+        /** @description One starred album (release group) or artist. */
+        StarDto: {
+            starred_at: components["schemas"]["UnixMs"];
+            target: components["schemas"]["TargetRef"];
+        };
+        /** @enum {string} */
+        StarKind: "release_group" | "release" | "artist";
+        /** @description What starring or unstarring did. */
+        StarOut: {
+            /** @description False when it already was so. */
+            changed: boolean;
+            /** @description Starred now. */
+            starred: boolean;
+            target: components["schemas"]["TargetRef"];
+        };
+        /** @description A rating, 1 to 5 stars (no rating is the absence of one, never 0). */
+        Stars: number;
         /** @description A link that may be wrong. */
         SuspectDto: {
             /**
@@ -1766,6 +1923,25 @@ export interface components {
             message: string;
             /** @enum {string} */
             type: "error";
+        };
+        /** @enum {string} */
+        TargetKind: "recording" | "release_group" | "release" | "artist";
+        /**
+         * @description What a mark is on: a recording (a song), a release group (an album: every edition shows the
+         *     mark) or an artist. A mark set through a release lands on its group, so it reads back as one.
+         */
+        TargetRef: {
+            id: components["schemas"]["RecordingUid"];
+            /** @enum {string} */
+            kind: "recording";
+        } | {
+            id: components["schemas"]["ReleaseGroupUid"];
+            /** @enum {string} */
+            kind: "release_group";
+        } | {
+            id: components["schemas"]["ArtistUid"];
+            /** @enum {string} */
+            kind: "artist";
         };
         /** @description What a user can rate or exclude, by public id (`chorus_domain::rating::Target` on the wire). */
         TargetUid: {
@@ -1906,6 +2082,9 @@ export type SchemaEntryDto = components['schemas']['EntryDto'];
 export type SchemaEntryHints = components['schemas']['EntryHints'];
 export type SchemaEntryId = components['schemas']['EntryId'];
 export type SchemaErrorBody = components['schemas']['ErrorBody'];
+export type SchemaExclusionDto = components['schemas']['ExclusionDto'];
+export type SchemaExclusionOut = components['schemas']['ExclusionOut'];
+export type SchemaExclusionScope = components['schemas']['ExclusionScope'];
 export type SchemaFeeling = components['schemas']['Feeling'];
 export type SchemaFolderDto = components['schemas']['FolderDto'];
 export type SchemaFolderPatch = components['schemas']['FolderPatch'];
@@ -1959,6 +2138,9 @@ export type SchemaQueueDto = components['schemas']['QueueDto'];
 export type SchemaQueueOp = components['schemas']['QueueOp'];
 export type SchemaQueueRejected = components['schemas']['QueueRejected'];
 export type SchemaQueueVersion = components['schemas']['QueueVersion'];
+export type SchemaRatingDto = components['schemas']['RatingDto'];
+export type SchemaRatingIn = components['schemas']['RatingIn'];
+export type SchemaRatingOut = components['schemas']['RatingOut'];
 export type SchemaRecordingUid = components['schemas']['RecordingUid'];
 export type SchemaReleaseGroupUid = components['schemas']['ReleaseGroupUid'];
 export type SchemaReleaseUid = components['schemas']['ReleaseUid'];
@@ -1975,10 +2157,16 @@ export type SchemaScope = components['schemas']['Scope'];
 export type SchemaSearchResult = components['schemas']['SearchResult'];
 export type SchemaSetMember = components['schemas']['SetMember'];
 export type SchemaSink = components['schemas']['Sink'];
+export type SchemaStarDto = components['schemas']['StarDto'];
+export type SchemaStarKind = components['schemas']['StarKind'];
+export type SchemaStarOut = components['schemas']['StarOut'];
+export type SchemaStars = components['schemas']['Stars'];
 export type SchemaSuspectDto = components['schemas']['SuspectDto'];
 export type SchemaSyncChange = components['schemas']['SyncChange'];
 export type SchemaSyncPage = components['schemas']['SyncPage'];
 export type SchemaSyncPush = components['schemas']['SyncPush'];
+export type SchemaTargetKind = components['schemas']['TargetKind'];
+export type SchemaTargetRef = components['schemas']['TargetRef'];
 export type SchemaTargetUid = components['schemas']['TargetUid'];
 export type SchemaTextDto = components['schemas']['TextDto'];
 export type SchemaTokenRequest = components['schemas']['TokenRequest'];
@@ -2428,6 +2616,169 @@ export interface operations {
             };
             /** @description a browser session from another origin */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    exclusions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Which exclusion list (default `shuffle_radio`, today's only one; listing without it
+                 *     lists every scope).
+                 */
+                scope: components["schemas"]["ExclusionScope"] | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExclusionDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    exclude: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["schemas"]["TargetKind"];
+                /** @description the uuid of a recording, release group, release or artist */
+                id: string;
+                /**
+                 * @description Which exclusion list (default `shuffle_radio`, today's only one; listing without it
+                 *     lists every scope).
+                 */
+                scope: components["schemas"]["ExclusionScope"] | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExclusionOut"];
+                };
+            };
+            /** @description merged: `Location` names the survivor */
+            308: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    include: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["schemas"]["TargetKind"];
+                /** @description the uuid of a recording, release group, release or artist */
+                id: string;
+                /**
+                 * @description Which exclusion list (default `shuffle_radio`, today's only one; listing without it
+                 *     lists every scope).
+                 */
+                scope: components["schemas"]["ExclusionScope"] | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExclusionOut"];
+                };
+            };
+            /** @description merged: `Location` names the survivor */
+            308: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3775,6 +4126,157 @@ export interface operations {
             };
         };
     };
+    ratings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RatingDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    rate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["schemas"]["TargetKind"];
+                /** @description the uuid of a recording, release group, release or artist */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RatingIn"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RatingOut"];
+                };
+            };
+            /** @description merged: `Location` names the survivor */
+            308: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    unrate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["schemas"]["TargetKind"];
+                /** @description the uuid of a recording, release group, release or artist */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RatingOut"];
+                };
+            };
+            /** @description merged: `Location` names the survivor */
+            308: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     search: {
         parameters: {
             query: {
@@ -3795,6 +4297,153 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SearchResult"];
+                };
+            };
+        };
+    };
+    stars: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StarDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    star: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["schemas"]["StarKind"];
+                /** @description the uuid of a release group, release or artist */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StarOut"];
+                };
+            };
+            /** @description merged: `Location` names the survivor */
+            308: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    unstar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["schemas"]["StarKind"];
+                /** @description the uuid of a release group, release or artist */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StarOut"];
+                };
+            };
+            /** @description merged: `Location` names the survivor */
+            308: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

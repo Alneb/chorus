@@ -51,6 +51,7 @@ pub struct PlaylistRow {
     pub entries: u32,
     pub unresolved: u32,
     pub revision: u64,
+    pub created_at: UnixMs,
     pub updated_at: UnixMs,
 }
 
@@ -171,7 +172,7 @@ impl Store {
     async fn playlist_rows(&self, user: UserId, only: Option<PlaylistId>) -> Result<Vec<PlaylistRow>> {
         let (u, only) = (user.raw(), only.map(Id::raw));
         let rows = sqlx::query!(
-            r#"SELECT p.id AS "id!: i64", p.uuid, p.owner_id, o.name AS owner_name, p.folder_id, p.name, p.kind, p.revision, p.updated_at,
+            r#"SELECT p.id AS "id!: i64", p.uuid, p.owner_id, o.name AS owner_name, p.folder_id, p.name, p.kind, p.revision, p.created_at, p.updated_at,
                       (SELECT role FROM playlist_member m WHERE m.playlist_id = p.id AND m.user_id = ?1) AS role,
                       (SELECT COUNT(*) FROM playlist_entry e WHERE e.playlist_id = p.id) AS "entries!: i64",
                       (SELECT COUNT(*) FROM playlist_entry e WHERE e.playlist_id = p.id AND e.resolution <> 'resolved') AS "unresolved!: i64"
@@ -203,6 +204,7 @@ impl Store {
                     entries: u32_of(r.entries),
                     unresolved: u32_of(r.unresolved),
                     revision: u64::try_from(r.revision).unwrap_or(0),
+                    created_at: UnixMs(r.created_at),
                     updated_at: UnixMs(r.updated_at),
                 })
             })
