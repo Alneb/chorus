@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 13:17:42 CET
+Last regenerated: 2026-12-09 13:26:49 CET
 
 ## Summary
 
-- Commits: 230
+- Commits: 232
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 13:17:42 CET
 ## Graph
 
 ```
-* b56adc3 2026-12-09 alneb  (HEAD -> main) refactor(store): shared artist credits (A2 slice 4)
+* ef9175b 2026-12-09 alneb  (HEAD -> main) fix(scanner): raw tags keep unknown keys in WavPack/APE/MPC/WAV/AIFF and iTunes © keys
+* 7592114 2026-12-09 alneb  docs: history
+* b56adc3 2026-12-09 alneb  refactor(store): shared artist credits (A2 slice 4)
 * 86d0d57 2026-12-09 alneb  docs: history
 * 030f217 2026-12-09 alneb  feat(scanner): keep every version of every file's raw tags (A2 slice 3c)
 * b9593e0 2026-12-09 alneb  docs: history
@@ -248,6 +250,23 @@ Last regenerated: 2026-12-09 13:17:42 CET
 ```
 
 ## Commits with stats
+
+### ef9175b — fix(scanner): raw tags keep unknown keys in WavPack/APE/MPC/WAV/AIFF and iTunes © keys
+
+- Author: alneb
+- Date: 2026-12-09
+
+ crates/chorus-services/src/rawtags.rs | 114 +++++++++++++++++++++++++++++++---
+ docs/design/STORE.md                  |   8 ++-
+ 2 files changed, 112 insertions(+), 10 deletions(-)
+
+### 7592114 — docs: history
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 58 ++++++++++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 55 insertions(+), 3 deletions(-)
 
 ### b56adc3 — refactor(store): shared artist credits (A2 slice 4)
 
@@ -3473,7 +3492,9 @@ Last regenerated: 2026-12-09 13:17:42 CET
 
 ```
 ## main
+ M crates/chorus-domain/src/lib.rs
  M docs/HISTORY.md
  M docs/memory/sessions/session-4eddacde-a12b-4523-9c4b-cec32d17f555.json
  M docs/memory/sessions/session-4eddacde-a12b-4523-9c4b-cec32d17f555.md
+?? crates/chorus-domain/src/release.rs
 ```
