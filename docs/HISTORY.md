@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 03:20:41 CET
+Last regenerated: 2026-12-09 03:21:28 CET
 
 ## Summary
 
-- Commits: 134
+- Commits: 136
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 03:20:41 CET
 ## Graph
 
 ```
-* 454d615 2026-12-09 alneb  (HEAD -> main) fix(listenbrainz): a huge X-RateLimit-Reset-In saturates instead of overflowing
+* 482b58f 2026-12-09 alneb  (HEAD -> main) docs: M2 night review — findings table, ingress time rule, open questions 21–26
+* a904390 2026-12-09 alneb  docs: update HISTORY.md
+* 454d615 2026-12-09 alneb  fix(listenbrainz): a huge X-RateLimit-Reset-In saturates instead of overflowing
 * d74e880 2026-12-09 alneb  docs: update HISTORY.md
 * f0673ea 2026-12-09 alneb  fix(outbox): one failed request settles the user's other batches without sending them
 * 13ebd6c 2026-12-09 alneb  docs: update HISTORY.md
@@ -152,6 +154,23 @@ Last regenerated: 2026-12-09 03:20:41 CET
 ```
 
 ## Commits with stats
+
+### 482b58f — docs: M2 night review — findings table, ingress time rule, open questions 21–26
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/design/SCROBBLES.md                       | 54 ++++++++++++++++++++++----
+ docs/memory/sessions/session-004-2026-12-08.md | 13 +++++++
+ 2 files changed, 60 insertions(+), 7 deletions(-)
+
+### a904390 — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 24 +++++++++++++++++++++---
+ 1 file changed, 21 insertions(+), 3 deletions(-)
 
 ### 454d615 — fix(listenbrainz): a huge X-RateLimit-Reset-In saturates instead of overflowing
 
