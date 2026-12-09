@@ -20,6 +20,7 @@ thiserror.workspace = true
 serde.workspace = true
 blake3.workspace = true
 serde_json.workspace = true
+xspf.workspace = true
 axum = { workspace = true, optional = true }
 tower = { workspace = true, optional = true }
 tower-http = { workspace = true, optional = true }

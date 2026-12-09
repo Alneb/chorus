@@ -7,6 +7,7 @@
 
 pub mod connect;
 pub mod playback;
+pub mod playlist_files;
 pub mod rawtags;
 pub mod scanner;
 pub mod scrobble;
