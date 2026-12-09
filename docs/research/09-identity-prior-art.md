@@ -108,6 +108,127 @@
 _(pending: agent A)_
 
 ## B. Applications and playlist formats
-_(pending: agent B)_
 
-_Updated in [session-005](../memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (new; part C)._
+### B1. beets (MIT)
+- **Import duplicate check:** `duplicate_keys` defaults to `album: albumartist album` and `item: artist title`. Adding `mb_albumid` separates editions, but then an un-MBID'd album never matches its MBID'd twin.
+- **Actions:** `skip | keep | remove | merge | upgrade | ask`; "upgrade" goes by bitrate only.
+- **duplicates plugin** ([docs](https://beets.readthedocs.io/en/latest/plugins/duplicates.html)): keys `[mb_trackid, mb_albumid]`; optional audio-stream `checksum` (`ffmpeg -i {file} -f crc -`, so tags are ignored); a `tiebreak` rule; merge.
+- `artists`/`albumartists` are multi-valued since **2.0.0** (2024-05), not 1.6.x. `albumtypes` is multi-valued since 1.6.0.
+- No release-group grouping: `%aunique{}` disambiguates editions with `albumtype year label catalognum albumdisambig releasegroupdisambig`.
+- The playlist plugin matches M3U paths against the library and **loses the order**.
+- **Take:**
+  - a tag-independent audio checksum as the "exact same copy" key;
+  - the `aunique` field list as the edition picker's label;
+  - an explicit tiebreak order for the default copy.
+- **Avoid:**
+  - text-only keys (`artist title`), which merge real versions and split punctuation variants (measured in research/08);
+  - playlists as order-losing queries.
+
+### B2. Picard (GPL-2.0+; design only)
+- **Clustering** ([cluster.py](https://github.com/metabrainz/picard/blob/master/picard/cluster.py)):
+  - key = `tokenize(album)` (lowercase, Unicode-aware `\W` stripped, every script survives);
+  - artist = `albumartist or artist`;
+  - no album tag → `Artist/Album/` or `Artist - Album/` from the path, dropping `CD1`/`Disc 2` folders;
+  - cluster tags by **quorum**: a value is kept if more than half the files carry it.
+- **Multi-artist:** `ARTIST` = display string with join phrases; `ARTISTS` multi-valued; `MUSICBRAINZ_ARTISTID` multi-valued and parallel to `ARTISTS` by position. Picard never splits free text: splits come from MusicBrainz credits.
+- **Take:** the Unicode-aware token rule, the path fallback, the album-level majority vote, and `ARTISTS` + artist MBIDs as parallel arrays.
+
+### B3. Lidarr (GPL-3.0)
+- "Album" = a MusicBrainz release group with **exactly one monitored release** ([RefreshAlbumService.cs](https://github.com/Lidarr/Lidarr/blob/develop/src/NzbDrone.Core/Music/Services/RefreshAlbumService.cs)).
+- The default is **most files on disk, then most tracks**. `AnyReleaseOk` auto-switches to the best-matching release. Changing the monitored release unlinks the track files and rescans.
+- Metadata comes from its own SkyHook proxy (`api.lidarr.audio`; repo unlicensed: inspiration only).
+- **Take:**
+  - the default-edition rule (combined with ours: owned lossless first);
+  - a per-album "auto-switch edition" flag.
+- **Avoid:**
+  - unlinking files on an edition change: chorus attaches copies to recordings, so an edition change touches no copy;
+  - depending on a third-party metadata proxy.
+
+### B4. Navidrome (GPL-3.0) and Jellyfin (GPL-2.0, inspiration only)
+- **Persistent ids** (0.55+, [docs](https://navidrome.org/docs/usage/configuration/persistent-ids/)): configurable formulas over tags.
+  - `PID.Album = musicbrainz_albumid|albumartistid,album,albumversion`; `releasedate` was in it until **0.65** and was removed because M4A/WMA and MP3/FLAC copies carried different dates and split albums.
+  - Changing a PID means a full rescan that migrates stars.
+  - Documented: **a retag and a move must not happen in the same scan**; artist ids depend only on the name, so artists get duplicated.
+- **Split bugs** ([#4926](https://github.com/navidrome/navidrome/issues/4926), [#4594](https://github.com/navidrome/navidrome/issues/4594), [#2728](https://github.com/navidrome/navidrome/issues/2728)): one file with a stray `DATE`, a hidden MB tag, or a `version`/`remixer` tag splits the album. **Root cause: the album id is computed per file.** chorus's `release.tag_key UNIQUE` is the same design.
+- **Multi-artist** ([mappings.yaml](https://github.com/navidrome/navidrome/blob/master/resources/mappings.yaml)):
+  - multi-value `ARTISTS`/`ALBUMARTISTS` win;
+  - otherwise split on `" / ", " feat. ", " feat ", " ft. ", " ft ", "; "`, never on a comma;
+  - `albumversion` is read from `albumversion`/`musicbrainz_albumcomment`.
+- **Playlists** ([parse_m3u.go](https://github.com/navidrome/navidrome/blob/master/core/playlists/parse_m3u.go)):
+  - scanned M3U and `.nsp` files are imported as `Sync: true`: the file is the truth, and the playlist is read-only in the UI;
+  - Navidrome never writes the file back;
+  - relative paths resolve against the playlist's folder;
+  - matching tries NFC/NFD and raw/lowercased, because `NOCASE` is ASCII-only ([#4884](https://github.com/navidrome/navidrome/issues/4884));
+  - **`#EXTINF` is ignored, and unmatched entries and URLs are dropped with a log line**, so they are lost on re-import.
+- **Jellyfin:** albums are folders (disc subfolders allowed). Users report duplicate artists from multi-artist tracks and albums split by disc or region. No multi-version support for music found.
+- **Take:**
+  - Navidrome's separator list and "multi-value first" rule;
+  - NFC/NFD path matching;
+  - `albumversion`/`musicbrainz_albumcomment` as edition evidence;
+  - migrating stars on a re-key.
+- **Avoid:**
+  - tag-derived database ids;
+  - per-file album keys;
+  - read-only synced playlists;
+  - silently dropped entries.
+
+### B5. Roon (proprietary; inspiration only)
+- Similar artist + title + length → grouped under a **Versions** tab ([FAQ](https://help.roonlabs.com/portal/en/kb/articles/faq-how-does-roon-handle-multiple-versions-of-the-same-album)), including streamed editions with a source icon.
+- Each version shows format, bitrate, dynamic range and location.
+- The primary version defaults to the best quality. Manual controls: Make Primary Version, Remove from duplicates, Group Alternate Versions.
+- Users report misses when the track counts differ.
+- **Take:** that UI: one album, a versions list with quality and source badges, manual grouping, a primary version pinned per album.
+
+### B6. Playlist formats
+- **M3U8:**
+  - de facto directives only: `#EXTM3U`, `#EXTINF:<secs>,<Artist> - <Title>`, `#PLAYLIST`, and optional `#EXTALB`/`#EXTART`/`#EXTIMG`;
+  - entries are relative or absolute paths, or URLs (the owner's ListenBrainz exports already hold **YouTube watch URLs**);
+  - no identity field; unknown `#` lines are comments, so a `#EXTCHORUS:` line is safe.
+- **XSPF** ([spec](https://www.xspf.org/spec)):
+  - `location` 0–n (render at most one) and `identifier` 0–n (a canonical URI, e.g. an MBID URL);
+  - `title`/`creator`/`album`/`duration` (ms) "for fuzzy lookup";
+  - `meta`/`link` keyed by a `rel` URI, and `<extension application=URI>`;
+  - relative locations follow XML Base, percent-encoded;
+  - an unplayable track is skipped, not fatal;
+  - one track can carry a local path *and* a remote URL, plus MBID/ISRC identifiers.
+- **JSPF** ([doc](https://musicbrainz.org/doc/jspf)):
+  - `identifier` = `https://musicbrainz.org/recording/<MBID>`;
+  - the track extension `https://musicbrainz.org/doc/jspf#track` holds `added_by`, `added_at`, `artist_identifiers`, `release_identifier`, `additional_metadata`;
+  - **in the owner's real files `identifier` is an array** (the doc shows a string), and `additional_metadata.artists[]` holds `{artist_credit_name, artist_mbid, join_phrase}`.
+- **Crates:**
+  - `m3u` 1.0.0 (MIT/Apache, 2017): unmaintained, its `ExtInf` is only duration + name. Hand-write M3U (~100 lines) and keep unknown `#` lines.
+  - `xspf` 0.4.2 (MIT, 2025-08, one author): full model, read + write; usable behind an adapter, or own code on `quick-xml`.
+  - JSPF: no crate; own serde structs accepting a string or an array for `identifier`.
+
+### B7. Implications from part B
+1. **Playlists:** the DB is the source of truth and the files are a two-way mirror.
+   - Every change rewrites `<name>.m3u8` and `<name>.xspf` atomically (temp file + rename) and stores each file's content hash.
+   - A scan that sees a different hash treats it as an external edit and applies it as a new revision. XSPF/JSPF wins over M3U8 (richer).
+   - If the DB also changed since the last write, the DB wins and the file is imported as a conflict copy.
+2. **Entries reference the recording, never the file**, so the same entry plays the FLAC, a cached Opus or a YouTube stream. An optional pinned copy covers "this exact version".
+   - **Recordings must be able to exist without local files** (remote-only, with a remote copy): the scanner can't be the only thing that creates recordings.
+3. **Every entry keeps hints** (title, credit, album, duration, MBID, ISRC, provider URL). An unresolved entry is kept and shown, and re-resolved when new files or merges arrive.
+4. **Merges redirect references** (MusicBrainz-style redirects written by the merge journal); undoing restores them.
+5. **Exports:**
+   - XSPF: `location` = relative path to the default local copy, then the remote URL; `identifier` = MBID URL (an ISRC URN namespace is unverified: use `meta`); a chorus `extension` with recording/entry ids and `added_at`.
+   - M3U8: `#EXTINF` with the real duration and `Artist - Title`; the entry line is a relative path or the provider URL; plus a `#EXTCHORUS:recording=…;mbid=…;isrc=…` line.
+6. **Albums:** surrogate ids; `tag_key` becomes evidence, not identity.
+   - Group per folder by majority vote, never per file.
+   - Never put date or version in the grouping key; `albumversion` only labels the edition.
+   - Default edition: owned lossless, then most owned files, then most tracks.
+7. **Failure modes to design against:**
+   - a stray tag splitting an album; mixed-format dates;
+   - a retag + move in one scan (match by audio checksum/fingerprint);
+   - dropped playlist URLs and unmatched paths;
+   - NFC/NFD paths; ASCII-only `NOCASE`;
+   - stale references after a merge;
+   - JSPF string-or-array;
+   - name-only artist ids; `Album/CD1` folders;
+   - dead remote URLs (keep the hints, fall back to search).
+- **Not verified:**
+  - `mb_artistids` in beets;
+  - Roon's per-track versions;
+  - an ISRC URN namespace;
+  - whether the `m3u` crate keeps unknown directives.
+
+_Updated in [session-005](../memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (new; parts C and B)._
