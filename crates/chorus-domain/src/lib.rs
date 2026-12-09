@@ -17,6 +17,7 @@
 //! | [`why`] | a recommendation or match without an explanation |
 //! | [`time`], [`listen`] | counting seeked-over time as heard; mixing raw events with counted listens; a listen without its origin |
 //! | [`like`] | a third, stored "no feeling" state; a Subsonic unstar erasing a hate |
+//! | [`playlist`] | a viewer editing a shared playlist; a playlist entry dropped because it didn't match; a reorder rewriting every row |
 //! | [`rating`] | a zero-star rating stored as a rating; a rating aimed at an edition instead of its album |
 //! | [`matching`] | a fuzzy match accepted without a reason, or on names alone when the lengths say "another version" |
 //! | [`link`] | a scrobble linked to a recording without a reason, or a person's link overwritten by a guess |
@@ -51,6 +52,7 @@ pub mod openapi;
 pub mod outbox;
 pub mod path;
 pub mod pipeline;
+pub mod playlist;
 pub mod provider;
 pub mod queue;
 pub mod rating;

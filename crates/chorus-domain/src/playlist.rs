@@ -1,0 +1,246 @@
+//! Playlists: who may do what, entry order, and what an entry remembers
+//! (REFACTOR-base-schema.md §10; owner decisions in docs/memory/decisions_owner.md).
+//!
+//! * An entry points at a **recording**, never a file, and always keeps its [`EntryHints`] (what
+//!   the playlist said: title, artist, MBID, ISRC, the path or URL). An entry chorus can't match
+//!   is kept as `unresolved` and matched again when the library changes; nothing is dropped.
+//! * Order is a [`SortKey`] (a fractional index): moving an entry rewrites only that entry.
+//! * Sharing is by invitation: a member is a [`Role::Viewer`] or a [`Role::Editor`]; only the
+//!   owner renames, deletes or manages members ([`Access`]).
+
+use fractional_index::FractionalIndex;
+use serde::{Deserialize, Serialize};
+
+use crate::id::RecordingId;
+
+crate::wire_enum! {
+    /// `playlist.kind`.
+    pub enum PlaylistKind {
+        /// Edited by hand.
+        Static = "static",
+        /// Filled by rules (later).
+        Smart = "smart",
+        /// Mirrors a playlist made elsewhere (a ListenBrainz "created for" list), refreshed.
+        External = "external",
+    }
+}
+
+crate::wire_enum! {
+    /// A member's role (`playlist_member.role`).
+    pub enum Role {
+        /// Plays and copies it.
+        Viewer = "viewer",
+        /// Also adds, removes and reorders entries.
+        Editor = "editor",
+    }
+}
+
+crate::wire_enum! {
+    /// Whether an entry is matched to a recording (`playlist_entry.resolution`).
+    pub enum Resolution {
+        Resolved = "resolved",
+        /// Nothing in the library matches its hints (yet).
+        Unresolved = "unresolved",
+        /// Several recordings match equally well; a person picks.
+        Ambiguous = "ambiguous",
+    }
+}
+
+/// What matching an entry found. The recording exists exactly when it is resolved, which the
+/// table's CHECK repeats.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EntryMatch {
+    Resolved(RecordingId),
+    Unresolved,
+    Ambiguous,
+}
+
+impl EntryMatch {
+    pub const fn resolution(self) -> Resolution {
+        match self {
+            Self::Resolved(_) => Resolution::Resolved,
+            Self::Unresolved => Resolution::Unresolved,
+            Self::Ambiguous => Resolution::Ambiguous,
+        }
+    }
+
+    pub const fn recording(self) -> Option<RecordingId> {
+        match self {
+            Self::Resolved(r) => Some(r),
+            Self::Unresolved | Self::Ambiguous => None,
+        }
+    }
+}
+
+/// What a user may do with one playlist. Derived from ownership and membership, never stored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Access {
+    Viewer,
+    Editor,
+    Owner,
+}
+
+impl Access {
+    pub const fn of_role(role: Role) -> Self {
+        match role {
+            Role::Viewer => Self::Viewer,
+            Role::Editor => Self::Editor,
+        }
+    }
+
+    /// Add, remove and reorder entries.
+    pub const fn edits_entries(self) -> bool {
+        matches!(self, Self::Editor | Self::Owner)
+    }
+
+    /// Rename, move to a folder, delete, and manage members.
+    pub const fn manages(self) -> bool {
+        matches!(self, Self::Owner)
+    }
+}
+
+/// What an entry said about its song, kept forever so it can be matched again (and exported
+/// even while unresolved). Every field is optional: an M3U line may give only a path.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EntryHints {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artist: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub album: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recording_mbid: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub isrc: Option<String>,
+    /// The path or URL as the file wrote it (relative paths against the playlist's folder).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<String>,
+}
+
+impl EntryHints {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// An entry's place in its playlist: text that sorts like the order (hex of a fractional index,
+/// so SQLite's plain BINARY collation orders entries). A move writes one row.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SortKey(String);
+
+impl SortKey {
+    fn of(f: &FractionalIndex) -> Self {
+        Self(f.to_string())
+    }
+
+    fn index(&self) -> FractionalIndex {
+        // Only built from a FractionalIndex or checked by `parse`.
+        FractionalIndex::from_string(&self.0).unwrap_or_default()
+    }
+
+    /// A stored key; `None` if it isn't one.
+    pub fn parse(s: &str) -> Option<Self> {
+        FractionalIndex::from_string(s).ok().map(|f| Self::of(&f))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// A key between two neighbours (either end open). `None` when `lower` isn't before `upper`.
+    pub fn between(lower: Option<&Self>, upper: Option<&Self>) -> Option<Self> {
+        let (l, u) = (lower.map(Self::index), upper.map(Self::index));
+        FractionalIndex::new(l.as_ref(), u.as_ref()).map(|f| Self::of(&f))
+    }
+
+    /// `n` keys in order, all after `lower` (an append of several entries).
+    pub fn run_after(lower: Option<&Self>, n: usize) -> Vec<Self> {
+        let mut out: Vec<Self> = Vec::with_capacity(n);
+        let mut last = lower.cloned();
+        for _ in 0..n {
+            let next = match &last {
+                Some(k) => Self::of(&FractionalIndex::new_after(&k.index())),
+                None => Self::of(&FractionalIndex::default()),
+            };
+            last = Some(next.clone());
+            out.push(next);
+        }
+        out
+    }
+
+    /// `n` keys in order, all strictly between `lower` and `upper` (an insert of several entries).
+    pub fn run_between(lower: Option<&Self>, upper: Option<&Self>, n: usize) -> Option<Vec<Self>> {
+        let Some(upper) = upper else { return Some(Self::run_after(lower, n)) };
+        let mut out: Vec<Self> = Vec::with_capacity(n);
+        let mut low = lower.cloned();
+        for _ in 0..n {
+            let k = Self::between(low.as_ref(), Some(upper))?;
+            low = Some(k.clone());
+            out.push(k);
+        }
+        Some(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::*;
+
+    #[test]
+    fn access_follows_roles() {
+        assert!(Access::of_role(Role::Editor).edits_entries());
+        assert!(!Access::of_role(Role::Viewer).edits_entries());
+        assert!(!Access::of_role(Role::Editor).manages());
+        assert!(Access::Owner.manages() && Access::Owner.edits_entries());
+    }
+
+    #[test]
+    fn keys_sort_as_text_like_their_order() {
+        let run = SortKey::run_after(None, 300);
+        let mut sorted = run.clone();
+        sorted.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+        assert_eq!(sorted, run, "byte order of the text is the order");
+        let mid = SortKey::between(Some(&run[10]), Some(&run[11])).unwrap();
+        assert!(run[10].as_str() < mid.as_str() && mid.as_str() < run[11].as_str());
+        assert_eq!(SortKey::between(Some(&run[11]), Some(&run[10])), None, "out of order");
+        assert_eq!(SortKey::parse(run[5].as_str()), Some(run[5].clone()));
+        assert_eq!(SortKey::parse("zz"), None);
+    }
+
+    proptest! {
+        /// Inserting anywhere, any number of times, keeps the text order equal to the list order.
+        #[test]
+        fn inserts_keep_the_text_order(positions in proptest::collection::vec(0usize..1000, 1..200)) {
+            let mut list: Vec<SortKey> = Vec::new();
+            for p in positions {
+                let at = p % (list.len() + 1);
+                let k = SortKey::between(at.checked_sub(1).map(|i| &list[i]), list.get(at)).unwrap();
+                list.insert(at, k);
+            }
+            for w in list.windows(2) {
+                prop_assert!(w[0].as_str() < w[1].as_str());
+            }
+        }
+    }
+
+    #[test]
+    fn a_run_fits_between_two_neighbours() {
+        let ends = SortKey::run_after(None, 2);
+        let run = SortKey::run_between(Some(&ends[0]), Some(&ends[1]), 50).unwrap();
+        assert!(ends[0].as_str() < run[0].as_str());
+        assert!(run[49].as_str() < ends[1].as_str());
+        assert!(run.windows(2).all(|w| w[0].as_str() < w[1].as_str()));
+    }
+
+    #[test]
+    fn hints_skip_empty_fields() {
+        let h = EntryHints { title: Some("Archangel".into()), ..EntryHints::default() };
+        assert_eq!(serde_json::to_string(&h).unwrap(), r#"{"title":"Archangel"}"#);
+        assert!(EntryHints::default().is_empty());
+    }
+}

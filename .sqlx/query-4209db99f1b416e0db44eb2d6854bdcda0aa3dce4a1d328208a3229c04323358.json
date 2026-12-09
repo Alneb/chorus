@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO playlist_member (playlist_id, user_id, role) VALUES (?, ?, ?)\n                 ON CONFLICT (playlist_id, user_id) DO UPDATE SET role = excluded.role WHERE role <> excluded.role",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "4209db99f1b416e0db44eb2d6854bdcda0aa3dce4a1d328208a3229c04323358"
+}

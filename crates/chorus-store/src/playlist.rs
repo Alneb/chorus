@@ -1,0 +1,687 @@
+//! Playlists in the database, the source of truth (REFACTOR-base-schema.md §10; the files that
+//! mirror them are chorus-services' `playlist_files`).
+//!
+//! * **Access** is checked here, on every read and write, from ownership and `playlist_member`
+//!   ([`Access`]): a viewer reads, an editor also changes entries, only the owner renames,
+//!   deletes or manages members. A playlist someone can't see is [`StoreError::NotFound`], the
+//!   same as one that doesn't exist.
+//! * **Entries** point at a recording when matched and always keep their hints; matching is the
+//!   caller's (chorus-services resolves, the store keeps). Order is a [`SortKey`]: a move rewrites
+//!   one row.
+//! * **Every change** bumps `revision` (the files compare it) and logs `Change::Playlist` once
+//!   for the owner and once per member, so each of them syncs it.
+
+use chorus_domain::change::{Change, Op};
+use chorus_domain::id::{Id, PlaylistEntryId, PlaylistFolderId, PlaylistId, UserId};
+use chorus_domain::playlist::{Access, EntryHints, EntryMatch, PlaylistKind, Resolution, Role, SortKey};
+use chorus_domain::time::UnixMs;
+
+use crate::{Result, Store, StoreError, WriteTx};
+
+/// An entry to add: what matching found, and what the entry said.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewEntry {
+    pub matched: EntryMatch,
+    pub hints: EntryHints,
+}
+
+/// Where entries go.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    End,
+    /// Just before this entry (of the same playlist).
+    Before(PlaylistEntryId),
+}
+
+/// A playlist as its user sees it in a list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlaylistRow {
+    pub id: PlaylistId,
+    pub uuid: String,
+    pub owner: UserId,
+    pub folder: Option<PlaylistFolderId>,
+    pub name: String,
+    pub kind: PlaylistKind,
+    pub access: Access,
+    pub entries: u32,
+    pub unresolved: u32,
+    pub revision: u64,
+    pub updated_at: UnixMs,
+}
+
+/// One entry, in order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EntryRow {
+    pub id: PlaylistEntryId,
+    pub uuid: String,
+    pub sort_key: SortKey,
+    pub matched: EntryMatch,
+    pub hints: EntryHints,
+    pub added_at: UnixMs,
+    pub added_by: Option<UserId>,
+}
+
+/// A playlist folder of the user's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FolderRow {
+    pub id: PlaylistFolderId,
+    pub parent: Option<PlaylistFolderId>,
+    pub name: String,
+}
+
+fn corrupt(column: &'static str, value: impl std::fmt::Display) -> StoreError {
+    StoreError::Corrupt { table: "playlist_entry", column, value: value.to_string() }
+}
+
+fn entry_match(resolution: &str, recording: Option<i64>) -> Result<EntryMatch> {
+    match (Resolution::parse(resolution), recording) {
+        (Some(Resolution::Resolved), Some(r)) => Ok(EntryMatch::Resolved(Id::from_raw(r))),
+        (Some(Resolution::Unresolved), None) => Ok(EntryMatch::Unresolved),
+        (Some(Resolution::Ambiguous), None) => Ok(EntryMatch::Ambiguous),
+        _ => Err(corrupt("resolution", format!("{resolution}/{recording:?}"))),
+    }
+}
+
+fn name_ok(name: &str) -> Result<&str> {
+    let n = name.trim();
+    if n.is_empty() || n.contains('/') {
+        return Err(StoreError::Refused(format!("a playlist or folder name can't be empty or hold '/': {name:?}")));
+    }
+    Ok(n)
+}
+
+fn u32_of(n: i64) -> u32 {
+    u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+/// The access a user has, from the owner and the membership role.
+fn access_of(user: UserId, owner: i64, role: Option<&str>) -> Result<Option<Access>> {
+    if owner == user.raw() {
+        return Ok(Some(Access::Owner));
+    }
+    match role {
+        None => Ok(None),
+        Some(r) => Role::parse(r)
+            .map(|r| Some(Access::of_role(r)))
+            .ok_or_else(|| StoreError::Corrupt { table: "playlist_member", column: "role", value: r.to_owned() }),
+    }
+}
+
+impl Store {
+    /// What `user` may do with a playlist; `None` when they can't see it (or it doesn't exist).
+    pub async fn playlist_access(&self, user: UserId, playlist: PlaylistId) -> Result<Option<Access>> {
+        let (u, p) = (user.raw(), playlist.raw());
+        let row = sqlx::query!(
+            r#"SELECT p.owner_id, (SELECT role FROM playlist_member m WHERE m.playlist_id = p.id AND m.user_id = ?) AS role
+               FROM playlist p WHERE p.id = ?"#,
+            u,
+            p
+        )
+        .fetch_optional(self.reader())
+        .await?;
+        match row {
+            None => Ok(None),
+            Some(r) => access_of(user, r.owner_id, r.role.as_deref()),
+        }
+    }
+
+    /// The playlists `user` owns or was invited to, by name.
+    pub async fn playlists(&self, user: UserId) -> Result<Vec<PlaylistRow>> {
+        let u = user.raw();
+        let rows = sqlx::query!(
+            r#"SELECT p.id AS "id!: i64", p.uuid, p.owner_id, p.folder_id, p.name, p.kind, p.revision, p.updated_at,
+                      (SELECT role FROM playlist_member m WHERE m.playlist_id = p.id AND m.user_id = ?1) AS role,
+                      (SELECT COUNT(*) FROM playlist_entry e WHERE e.playlist_id = p.id) AS "entries!: i64",
+                      (SELECT COUNT(*) FROM playlist_entry e WHERE e.playlist_id = p.id AND e.resolution <> 'resolved') AS "unresolved!: i64"
+               FROM playlist p
+               WHERE p.owner_id = ?1 OR p.id IN (SELECT playlist_id FROM playlist_member WHERE user_id = ?1)
+               ORDER BY p.name COLLATE NOCASE, p.id"#,
+            u
+        )
+        .fetch_all(self.reader())
+        .await?;
+        rows.into_iter()
+            .map(|r| {
+                let access = access_of(user, r.owner_id, r.role.as_deref())?.unwrap_or(Access::Viewer);
+                Ok(PlaylistRow {
+                    id: Id::from_raw(r.id),
+                    uuid: r.uuid,
+                    owner: Id::from_raw(r.owner_id),
+                    folder: r.folder_id.map(Id::from_raw),
+                    name: r.name,
+                    kind: PlaylistKind::parse(&r.kind).ok_or_else(|| StoreError::Corrupt {
+                        table: "playlist",
+                        column: "kind",
+                        value: r.kind.clone(),
+                    })?,
+                    access,
+                    entries: u32_of(r.entries),
+                    unresolved: u32_of(r.unresolved),
+                    revision: u64::try_from(r.revision).unwrap_or(0),
+                    updated_at: UnixMs(r.updated_at),
+                })
+            })
+            .collect()
+    }
+
+    /// A playlist's entries in order, if `user` may see it.
+    pub async fn playlist_entries(&self, user: UserId, playlist: PlaylistId) -> Result<Vec<EntryRow>> {
+        if self.playlist_access(user, playlist).await?.is_none() {
+            return Err(StoreError::NotFound("playlist"));
+        }
+        let p = playlist.raw();
+        let rows = sqlx::query!(
+            r#"SELECT id AS "id!: i64", uuid, sort_key, recording_id, hints, resolution, added_at, added_by
+               FROM playlist_entry WHERE playlist_id = ? ORDER BY sort_key, id"#,
+            p
+        )
+        .fetch_all(self.reader())
+        .await?;
+        rows.into_iter()
+            .map(|r| {
+                Ok(EntryRow {
+                    id: Id::from_raw(r.id),
+                    uuid: r.uuid,
+                    sort_key: SortKey::parse(&r.sort_key).ok_or_else(|| corrupt("sort_key", &r.sort_key))?,
+                    matched: entry_match(&r.resolution, r.recording_id)?,
+                    hints: serde_json::from_str(&r.hints).map_err(|_| corrupt("hints", &r.hints))?,
+                    added_at: UnixMs(r.added_at),
+                    added_by: r.added_by.map(Id::from_raw),
+                })
+            })
+            .collect()
+    }
+
+    /// The user's own folders.
+    pub async fn playlist_folders(&self, user: UserId) -> Result<Vec<FolderRow>> {
+        let u = user.raw();
+        let rows = sqlx::query!(
+            r#"SELECT id AS "id!: i64", parent_id, name FROM playlist_folder WHERE owner_id = ? ORDER BY name COLLATE NOCASE, id"#,
+            u
+        )
+        .fetch_all(self.reader())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| FolderRow { id: Id::from_raw(r.id), parent: r.parent_id.map(Id::from_raw), name: r.name })
+            .collect())
+    }
+
+    /// Entries not matched to a recording, oldest first, for the resolver's sweep after a scan.
+    pub async fn unmatched_entries(&self, after: Option<PlaylistEntryId>, limit: u32) -> Result<Vec<(PlaylistEntryId, EntryHints)>> {
+        let (after, limit) = (after.map_or(0, Id::raw), i64::from(limit));
+        let rows = sqlx::query!(
+            r#"SELECT id AS "id!: i64", hints FROM playlist_entry WHERE resolution <> 'resolved' AND id > ? ORDER BY id LIMIT ?"#,
+            after,
+            limit
+        )
+        .fetch_all(self.reader())
+        .await?;
+        rows.into_iter()
+            .map(|r| Ok((Id::from_raw(r.id), serde_json::from_str(&r.hints).map_err(|_| corrupt("hints", &r.hints))?)))
+            .collect()
+    }
+}
+
+impl WriteTx {
+    /// The access `user` has, or the error to answer with when it isn't `enough`.
+    async fn require(&mut self, user: UserId, playlist: PlaylistId, enough: fn(Access) -> bool) -> Result<Access> {
+        let (u, p) = (user.raw(), playlist.raw());
+        let row = sqlx::query!(
+            r#"SELECT p.owner_id, (SELECT role FROM playlist_member m WHERE m.playlist_id = p.id AND m.user_id = ?) AS role
+               FROM playlist p WHERE p.id = ?"#,
+            u,
+            p
+        )
+        .fetch_optional(self.conn())
+        .await?;
+        let access = match row {
+            None => None,
+            Some(r) => access_of(user, r.owner_id, r.role.as_deref())?,
+        };
+        match access {
+            None => Err(StoreError::NotFound("playlist")),
+            Some(a) if enough(a) => Ok(a),
+            Some(_) => Err(StoreError::Forbidden("this needs more than your role on the playlist")),
+        }
+    }
+
+    /// Bump the revision and tell the owner and every member.
+    async fn touched(&mut self, playlist: PlaylistId, op: Op) -> Result<()> {
+        let (p, now) = (playlist.raw(), self.now().0);
+        sqlx::query!("UPDATE playlist SET revision = revision + 1, updated_at = ? WHERE id = ?", now, p)
+            .execute(self.conn())
+            .await?;
+        self.tell_everyone(playlist, op).await
+    }
+
+    async fn tell_everyone(&mut self, playlist: PlaylistId, op: Op) -> Result<()> {
+        let p = playlist.raw();
+        let users = sqlx::query_scalar!(
+            r#"SELECT owner_id AS "u!: i64" FROM playlist WHERE id = ?1 UNION SELECT user_id FROM playlist_member WHERE playlist_id = ?1"#,
+            p
+        )
+        .fetch_all(self.conn())
+        .await?;
+        for u in users {
+            self.record(Change::Playlist { user: Id::from_raw(u), id: playlist, op });
+        }
+        Ok(())
+    }
+
+    /// A new folder of `owner`'s (under one of their folders, or at the top).
+    pub async fn create_playlist_folder(
+        &mut self,
+        owner: UserId,
+        parent: Option<PlaylistFolderId>,
+        name: &str,
+    ) -> Result<PlaylistFolderId> {
+        let (o, parent, name) = (owner.raw(), parent.map(Id::raw), name_ok(name)?);
+        if let Some(pf) = parent {
+            let mine = sqlx::query_scalar!("SELECT 1 FROM playlist_folder WHERE id = ? AND owner_id = ?", pf, o)
+                .fetch_optional(self.conn())
+                .await?;
+            if mine.is_none() {
+                return Err(StoreError::NotFound("playlist folder"));
+            }
+        }
+        let uuid = crate::library::public_id();
+        let id = sqlx::query_scalar!(
+            r#"INSERT INTO playlist_folder (uuid, owner_id, parent_id, name) VALUES (?, ?, ?, ?) RETURNING id AS "id!: i64""#,
+            uuid,
+            o,
+            parent,
+            name
+        )
+        .fetch_one(self.conn())
+        .await?;
+        Ok(Id::from_raw(id))
+    }
+
+    /// A new, empty, static playlist of `owner`'s.
+    pub async fn create_playlist(
+        &mut self,
+        owner: UserId,
+        folder: Option<PlaylistFolderId>,
+        name: &str,
+    ) -> Result<PlaylistId> {
+        let (o, f, name, now) = (owner.raw(), folder.map(Id::raw), name_ok(name)?, self.now().0);
+        if let Some(f) = f {
+            let mine = sqlx::query_scalar!("SELECT 1 FROM playlist_folder WHERE id = ? AND owner_id = ?", f, o)
+                .fetch_optional(self.conn())
+                .await?;
+            if mine.is_none() {
+                return Err(StoreError::NotFound("playlist folder"));
+            }
+        }
+        let uuid = crate::library::public_id();
+        let id = sqlx::query_scalar!(
+            r#"INSERT INTO playlist (uuid, owner_id, folder_id, name, kind, created_at, updated_at)
+               VALUES (?, ?, ?, ?, 'static', ?, ?) RETURNING id AS "id!: i64""#,
+            uuid,
+            o,
+            f,
+            name,
+            now,
+            now
+        )
+        .fetch_one(self.conn())
+        .await?;
+        let id = Id::from_raw(id);
+        self.record(Change::Playlist { user: owner, id, op: Op::Upsert });
+        Ok(id)
+    }
+
+    /// Rename a playlist (owner only).
+    pub async fn rename_playlist(&mut self, user: UserId, playlist: PlaylistId, name: &str) -> Result<()> {
+        self.require(user, playlist, Access::manages).await?;
+        let (p, name) = (playlist.raw(), name_ok(name)?);
+        sqlx::query!("UPDATE playlist SET name = ? WHERE id = ?", name, p).execute(self.conn()).await?;
+        self.touched(playlist, Op::Upsert).await
+    }
+
+    /// Delete a playlist (owner only). Its members are told; its files go with it (the caller
+    /// removes them from disk).
+    pub async fn delete_playlist(&mut self, user: UserId, playlist: PlaylistId) -> Result<()> {
+        self.require(user, playlist, Access::manages).await?;
+        self.tell_everyone(playlist, Op::Delete).await?;
+        let p = playlist.raw();
+        sqlx::query!("DELETE FROM playlist WHERE id = ?", p).execute(self.conn()).await?;
+        Ok(())
+    }
+
+    /// Invite `member` with `role`, change their role, or (`None`) take them off. Owner only.
+    pub async fn set_playlist_member(
+        &mut self,
+        user: UserId,
+        playlist: PlaylistId,
+        member: UserId,
+        role: Option<Role>,
+    ) -> Result<bool> {
+        self.require(user, playlist, Access::manages).await?;
+        if member == user {
+            return Err(StoreError::Refused("the owner is not a member of their own playlist".into()));
+        }
+        let (p, m) = (playlist.raw(), member.raw());
+        let changed = if let Some(role) = role {
+            let r = role.as_str();
+            sqlx::query!(
+                "INSERT INTO playlist_member (playlist_id, user_id, role) VALUES (?, ?, ?)
+                 ON CONFLICT (playlist_id, user_id) DO UPDATE SET role = excluded.role WHERE role <> excluded.role",
+                p,
+                m,
+                r
+            )
+            .execute(self.conn())
+            .await?
+            .rows_affected()
+                > 0
+        } else {
+            let gone = sqlx::query!("DELETE FROM playlist_member WHERE playlist_id = ? AND user_id = ?", p, m)
+                .execute(self.conn())
+                .await?
+                .rows_affected()
+                > 0;
+            if gone {
+                self.record(Change::Playlist { user: member, id: playlist, op: Op::Delete });
+            }
+            gone
+        };
+        if changed {
+            self.tell_everyone(playlist, Op::Upsert).await?;
+        }
+        Ok(changed)
+    }
+
+    /// The sort key of an entry of `playlist`, or `NotFound`.
+    async fn key_of(&mut self, playlist: PlaylistId, entry: PlaylistEntryId) -> Result<SortKey> {
+        let (p, e) = (playlist.raw(), entry.raw());
+        let k = sqlx::query_scalar!("SELECT sort_key FROM playlist_entry WHERE id = ? AND playlist_id = ?", e, p)
+            .fetch_optional(self.conn())
+            .await?
+            .ok_or(StoreError::NotFound("playlist entry"))?;
+        SortKey::parse(&k).ok_or_else(|| corrupt("sort_key", k))
+    }
+
+    /// The keys around a place: (the entry before it, the entry at it), leaving out `except`
+    /// (the entry being moved).
+    async fn neighbours(
+        &mut self,
+        playlist: PlaylistId,
+        place: Place,
+        except: Option<PlaylistEntryId>,
+    ) -> Result<(Option<SortKey>, Option<SortKey>)> {
+        let (p, ex) = (playlist.raw(), except.map(Id::raw));
+        let upper = match place {
+            Place::End => None,
+            Place::Before(e) => Some(self.key_of(playlist, e).await?),
+        };
+        let up = upper.as_ref().map(SortKey::as_str);
+        let lower = sqlx::query_scalar!(
+            "SELECT sort_key FROM playlist_entry WHERE playlist_id = ? AND id IS NOT ? AND (? IS NULL OR sort_key < ?)
+             ORDER BY sort_key DESC LIMIT 1",
+            p,
+            ex,
+            up,
+            up
+        )
+        .fetch_optional(self.conn())
+        .await?;
+        let lower = lower.map(|k| SortKey::parse(&k).ok_or_else(|| corrupt("sort_key", k))).transpose()?;
+        Ok((lower, upper))
+    }
+
+    /// Add entries at `place`, in the given order (owner and editors).
+    pub async fn add_playlist_entries(
+        &mut self,
+        user: UserId,
+        playlist: PlaylistId,
+        place: Place,
+        entries: &[NewEntry],
+    ) -> Result<Vec<PlaylistEntryId>> {
+        self.require(user, playlist, Access::edits_entries).await?;
+        let (lower, upper) = self.neighbours(playlist, place, None).await?;
+        let keys = SortKey::run_between(lower.as_ref(), upper.as_ref(), entries.len())
+            .ok_or_else(|| corrupt("sort_key", "neighbours out of order"))?;
+        let (p, u, now) = (playlist.raw(), user.raw(), self.now().0);
+        let mut ids = Vec::with_capacity(entries.len());
+        for (e, key) in entries.iter().zip(&keys) {
+            let (uuid, k) = (crate::library::public_id(), key.as_str());
+            let (rec, res) = (e.matched.recording().map(Id::raw), e.matched.resolution().as_str());
+            let hints = serde_json::to_string(&e.hints).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
+            let id = sqlx::query_scalar!(
+                r#"INSERT INTO playlist_entry (uuid, playlist_id, sort_key, recording_id, hints, resolution, added_at, added_by)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS "id!: i64""#,
+                uuid,
+                p,
+                k,
+                rec,
+                hints,
+                res,
+                now,
+                u
+            )
+            .fetch_one(self.conn())
+            .await?;
+            ids.push(Id::from_raw(id));
+        }
+        if !entries.is_empty() {
+            self.touched(playlist, Op::Upsert).await?;
+        }
+        Ok(ids)
+    }
+
+    /// Move one entry to `place` (owner and editors). One row is written.
+    pub async fn move_playlist_entry(
+        &mut self,
+        user: UserId,
+        playlist: PlaylistId,
+        entry: PlaylistEntryId,
+        place: Place,
+    ) -> Result<()> {
+        self.require(user, playlist, Access::edits_entries).await?;
+        if place == Place::Before(entry) {
+            return Ok(());
+        }
+        self.key_of(playlist, entry).await?;
+        // Without the moved entry itself, so it lands between the others.
+        let (lower, upper) = self.neighbours(playlist, place, Some(entry)).await?;
+        let key = SortKey::between(lower.as_ref(), upper.as_ref())
+            .ok_or_else(|| corrupt("sort_key", "neighbours out of order"))?;
+        let (k, e) = (key.as_str(), entry.raw());
+        sqlx::query!("UPDATE playlist_entry SET sort_key = ? WHERE id = ?", k, e).execute(self.conn()).await?;
+        self.touched(playlist, Op::Upsert).await
+    }
+
+    /// Remove entries (owner and editors). Returns how many were removed.
+    pub async fn remove_playlist_entries(
+        &mut self,
+        user: UserId,
+        playlist: PlaylistId,
+        entries: &[PlaylistEntryId],
+    ) -> Result<u64> {
+        self.require(user, playlist, Access::edits_entries).await?;
+        let p = playlist.raw();
+        let mut gone = 0;
+        for e in entries {
+            let e = e.raw();
+            gone += sqlx::query!("DELETE FROM playlist_entry WHERE id = ? AND playlist_id = ?", e, p)
+                .execute(self.conn())
+                .await?
+                .rows_affected();
+        }
+        if gone > 0 {
+            self.touched(playlist, Op::Upsert).await?;
+        }
+        Ok(gone)
+    }
+
+    /// Record what matching found for an entry (the resolver, after a scan or a merge). Not a
+    /// user's edit: no access check, and the revision moves only when the match changed.
+    pub async fn set_entry_match(&mut self, entry: PlaylistEntryId, matched: EntryMatch) -> Result<bool> {
+        let (e, rec, res) = (entry.raw(), matched.recording().map(Id::raw), matched.resolution().as_str());
+        let playlist = sqlx::query_scalar!(
+            r#"UPDATE playlist_entry SET recording_id = ?, resolution = ?
+               WHERE id = ? AND (recording_id IS NOT ? OR resolution <> ?) RETURNING playlist_id AS "p!: i64""#,
+            rec,
+            res,
+            e,
+            rec,
+            res
+        )
+        .fetch_optional(self.conn())
+        .await?;
+        match playlist {
+            Some(p) => {
+                self.touched(Id::from_raw(p), Op::Upsert).await?;
+                Ok(true)
+            }
+            None => Ok(false),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chorus_domain::audio::Codec;
+    use chorus_domain::id::RecordingId;
+
+    use super::*;
+    use crate::testutil::{add_file, file, store};
+
+    struct World {
+        store: Store,
+        owner: UserId,
+        friend: UserId,
+        stranger: UserId,
+        recs: Vec<RecordingId>,
+        _dir: tempfile::TempDir,
+    }
+
+    async fn world() -> World {
+        let (store, dir) = store().await;
+        let mut recs = Vec::new();
+        for (i, t) in ["Archangel", "Ghost Hardware", "Raver", "Shell of Light"].iter().enumerate() {
+            recs.push(add_file(&store, &file(&format!("Sync/{i}.opus"), t, u32::try_from(i).unwrap() + 1, Codec::Opus)).await.0);
+        }
+        let mut tx = store.write().await.unwrap();
+        let owner = tx.create_user("owner", true).await.unwrap();
+        let friend = tx.create_user("friend", false).await.unwrap();
+        let stranger = tx.create_user("stranger", false).await.unwrap();
+        tx.commit().await.unwrap();
+        World { store, owner, friend, stranger, recs, _dir: dir }
+    }
+
+    fn entry(r: RecordingId) -> NewEntry {
+        NewEntry { matched: EntryMatch::Resolved(r), hints: EntryHints::default() }
+    }
+
+    async fn order(w: &World, p: PlaylistId) -> Vec<Option<RecordingId>> {
+        w.store.playlist_entries(w.owner, p).await.unwrap().iter().map(|e| e.matched.recording()).collect()
+    }
+
+    #[tokio::test]
+    async fn entries_keep_their_order_through_inserts_moves_and_removals() {
+        let w = world().await;
+        let r = &w.recs;
+        let mut tx = w.store.write().await.unwrap();
+        let p = tx.create_playlist(w.owner, None, "Burial").await.unwrap();
+        let ids = tx.add_playlist_entries(w.owner, p, Place::End, &[entry(r[0]), entry(r[1]), entry(r[2])]).await.unwrap();
+        tx.add_playlist_entries(w.owner, p, Place::Before(ids[1]), &[entry(r[3])]).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(order(&w, p).await, [r[0], r[3], r[1], r[2]].map(Some));
+
+        let mut tx = w.store.write().await.unwrap();
+        tx.move_playlist_entry(w.owner, p, ids[2], Place::Before(ids[0])).await.unwrap();
+        tx.move_playlist_entry(w.owner, p, ids[0], Place::End).await.unwrap();
+        assert_eq!(tx.remove_playlist_entries(w.owner, p, &[ids[1]]).await.unwrap(), 1);
+        tx.commit().await.unwrap();
+        assert_eq!(order(&w, p).await, [r[2], r[3], r[0]].map(Some));
+        let row = &w.store.playlists(w.owner).await.unwrap()[0];
+        assert_eq!((row.entries, row.revision, row.access), (3, 5, Access::Owner));
+    }
+
+    /// The owner's "invite as viewer or editor" (session 006).
+    #[tokio::test]
+    async fn viewers_read_editors_edit_strangers_see_nothing() {
+        let w = world().await;
+        let mut tx = w.store.write().await.unwrap();
+        let p = tx.create_playlist(w.owner, None, "Shared").await.unwrap();
+        tx.add_playlist_entries(w.owner, p, Place::End, &[entry(w.recs[0])]).await.unwrap();
+        assert!(tx.set_playlist_member(w.owner, p, w.friend, Some(Role::Viewer)).await.unwrap());
+        tx.commit().await.unwrap();
+
+        assert_eq!(w.store.playlist_entries(w.friend, p).await.unwrap().len(), 1);
+        assert_eq!(w.store.playlists(w.friend).await.unwrap()[0].access, Access::Viewer);
+        assert_eq!(w.store.playlists(w.stranger).await.unwrap().len(), 0);
+        assert!(matches!(w.store.playlist_entries(w.stranger, p).await, Err(StoreError::NotFound(_))));
+
+        let mut tx = w.store.write().await.unwrap();
+        let viewer_add = tx.add_playlist_entries(w.friend, p, Place::End, &[entry(w.recs[1])]).await;
+        assert!(matches!(viewer_add, Err(StoreError::Forbidden(_))), "{viewer_add:?}");
+        let stranger_add = tx.add_playlist_entries(w.stranger, p, Place::End, &[entry(w.recs[1])]).await;
+        assert!(matches!(stranger_add, Err(StoreError::NotFound(_))));
+        tx.set_playlist_member(w.owner, p, w.friend, Some(Role::Editor)).await.unwrap();
+        tx.add_playlist_entries(w.friend, p, Place::End, &[entry(w.recs[1])]).await.unwrap();
+        let rename = tx.rename_playlist(w.friend, p, "Mine now").await;
+        assert!(matches!(rename, Err(StoreError::Forbidden(_))), "only the owner renames");
+        let delete = tx.delete_playlist(w.friend, p).await;
+        assert!(matches!(delete, Err(StoreError::Forbidden(_))), "only the owner deletes");
+        let pending = tx.pending_changes();
+        tx.commit().await.unwrap();
+        assert!(pending >= 2, "owner and editor both hear of the edit");
+
+        let entries = w.store.playlist_entries(w.owner, p).await.unwrap();
+        assert_eq!(entries[1].added_by, Some(w.friend), "an editor's addition says who added it");
+        let mut tx = w.store.write().await.unwrap();
+        assert!(tx.set_playlist_member(w.owner, p, w.friend, None).await.unwrap());
+        tx.commit().await.unwrap();
+        assert_eq!(w.store.playlists(w.friend).await.unwrap().len(), 0);
+    }
+
+    /// Unmatched entries are kept and shown; a later match fills them in; a merge moves them.
+    #[tokio::test]
+    async fn unmatched_entries_are_kept_and_matched_later() {
+        let w = world().await;
+        let hints = EntryHints { title: Some("Untrue".into()), artist: Some("Burial".into()), ..EntryHints::default() };
+        let mut tx = w.store.write().await.unwrap();
+        let p = tx.create_playlist(w.owner, None, "Wish list").await.unwrap();
+        let ids = tx
+            .add_playlist_entries(w.owner, p, Place::End, &[NewEntry { matched: EntryMatch::Unresolved, hints: hints.clone() }])
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        let row = &w.store.playlists(w.owner).await.unwrap()[0];
+        assert_eq!((row.entries, row.unresolved), (1, 1));
+        assert_eq!(w.store.unmatched_entries(None, 10).await.unwrap(), vec![(ids[0], hints)]);
+
+        let mut tx = w.store.write().await.unwrap();
+        assert!(tx.set_entry_match(ids[0], EntryMatch::Resolved(w.recs[2])).await.unwrap());
+        assert!(!tx.set_entry_match(ids[0], EntryMatch::Resolved(w.recs[2])).await.unwrap(), "no change, no revision");
+        tx.commit().await.unwrap();
+        assert_eq!(order(&w, p).await, [Some(w.recs[2])]);
+        assert_eq!(w.store.unmatched_entries(None, 10).await.unwrap().len(), 0);
+    }
+
+    #[tokio::test]
+    async fn names_and_folders_are_checked() {
+        let w = world().await;
+        let mut tx = w.store.write().await.unwrap();
+        assert!(matches!(tx.create_playlist(w.owner, None, " ").await, Err(StoreError::Refused(_))));
+        assert!(matches!(tx.create_playlist(w.owner, None, "a/b").await, Err(StoreError::Refused(_))));
+        let f = tx.create_playlist_folder(w.owner, None, "Moods").await.unwrap();
+        let sub = tx.create_playlist_folder(w.owner, Some(f), "Night").await.unwrap();
+        assert!(matches!(
+            tx.create_playlist(w.friend, Some(sub), "In your folder").await,
+            Err(StoreError::NotFound(_))
+        ));
+        let p = tx.create_playlist(w.owner, Some(sub), "Late").await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(w.store.playlist_folders(w.owner).await.unwrap().len(), 2);
+        assert_eq!(w.store.playlists(w.owner).await.unwrap()[0].folder, Some(sub));
+        let mut tx = w.store.write().await.unwrap();
+        tx.delete_playlist(w.owner, p).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(w.store.playlists(w.owner).await.unwrap().len(), 0);
+    }
+}

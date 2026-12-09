@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT recording_id AS \"id!: i64\" FROM external_id\n               WHERE namespace = 'mb' AND value = ? AND recording_id IS NOT NULL ORDER BY recording_id LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "external_id",
+            "name": "recording_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "678d52570d7c0eb8cba3280c583955dc86efd21ee4abdf0dcab2dc82e7908028"
+}

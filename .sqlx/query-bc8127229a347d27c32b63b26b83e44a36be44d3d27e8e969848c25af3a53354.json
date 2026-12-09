@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE playlist_entry SET recording_id = ?, resolution = ?\n               WHERE id = ? AND (recording_id IS NOT ? OR resolution <> ?) RETURNING playlist_id AS \"p!: i64\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "p!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "playlist_entry",
+            "name": "playlist_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "bc8127229a347d27c32b63b26b83e44a36be44d3d27e8e969848c25af3a53354"
+}

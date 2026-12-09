@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT sort_key FROM playlist_entry WHERE playlist_id = ? AND id IS NOT ? AND (? IS NULL OR sort_key < ?)\n             ORDER BY sort_key DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "sort_key",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "playlist_entry",
+            "name": "sort_key"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "88aaa99b1ffe5dc5e837ef48230301a4d8c61dca5289d5cc7fe12c3de790868e"
+}

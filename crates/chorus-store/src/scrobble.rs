@@ -504,21 +504,31 @@ impl Store {
         Ok(id.map(Id::from_raw))
     }
 
-    /// The library recording with this MBID.
+    /// The library recording with this MBID: any of its MBIDs (`external_id`, so the MBIDs of
+    /// recordings merged into it count too).
     pub async fn recording_by_mbid(&self, mbid: Mbid<Recording>) -> Result<Option<RecordingId>> {
         let s = mbid.to_string();
-        let id = sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM recording WHERE mbid = ?"#, s)
-            .fetch_optional(self.reader())
-            .await?;
+        let id = sqlx::query_scalar!(
+            r#"SELECT recording_id AS "id!: i64" FROM external_id
+               WHERE namespace = 'mb' AND value = ? AND recording_id IS NOT NULL ORDER BY recording_id LIMIT 1"#,
+            s
+        )
+        .fetch_optional(self.reader())
+        .await?;
         Ok(id.map(Id::from_raw))
     }
 
-    /// Library recordings with this ISRC (at most a few).
+    /// Library recordings with this ISRC (at most a few): any of a recording's ISRCs, not only
+    /// its first (research/09 A4: ISRCs are many-to-many).
     pub async fn recordings_by_isrc(&self, isrc: &Isrc) -> Result<Vec<RecordingId>> {
         let s = isrc.as_str();
-        let ids = sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM recording WHERE isrc = ? LIMIT 8"#, s)
-            .fetch_all(self.reader())
-            .await?;
+        let ids = sqlx::query_scalar!(
+            r#"SELECT DISTINCT recording_id AS "id!: i64" FROM external_id
+               WHERE namespace = 'isrc' AND value = ? AND recording_id IS NOT NULL ORDER BY 1 LIMIT 8"#,
+            s
+        )
+        .fetch_all(self.reader())
+        .await?;
         Ok(ids.into_iter().map(Id::from_raw).collect())
     }
 

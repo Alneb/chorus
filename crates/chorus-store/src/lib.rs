@@ -23,6 +23,7 @@ mod library;
 mod like;
 mod links;
 mod merge;
+mod playlist;
 mod queue;
 mod rating;
 mod review;
@@ -47,6 +48,7 @@ pub use browse::{AlbumOrder, AlbumRow, ArtistRow, Keyset, PlayableFile, TrackRow
 pub use identify::IdentifyReport;
 pub use jobs::{ClaimedJob, StoredJob};
 pub use library::{AlbumFrom, EditionFacts, FileFingerprint, LibraryCounts, NewLocalFile, RawTagsJson, TagArtist, TagFacts};
+pub use playlist::{EntryRow, FolderRow, NewEntry, Place, PlaylistRow};
 pub use like::{LikeKey, LikeSet, Personal, StoredLike, UnlinkedLike};
 pub use links::{MbCached, RecordingFacts, Relinked, ReviewLink, UnlinkedGroup};
 pub use merge::{Actor, Decision, MergeKind};
@@ -84,6 +86,13 @@ pub enum StoreError {
     /// yet): the caller's mistake, reported as is.
     #[error("refused: {0}")]
     Refused(String),
+    /// No such thing, or the user may not see it (the two look the same, so existence never
+    /// leaks to someone without access).
+    #[error("not found: {0}")]
+    NotFound(&'static str),
+    /// The user may see it but not do this (a viewer editing a shared playlist).
+    #[error("not allowed: {0}")]
+    Forbidden(&'static str),
 }
 
 impl StoreError {

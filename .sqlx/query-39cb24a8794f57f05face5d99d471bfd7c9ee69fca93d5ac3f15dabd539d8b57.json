@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT sort_key FROM playlist_entry WHERE id = ? AND playlist_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "sort_key",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "playlist_entry",
+            "name": "sort_key"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "39cb24a8794f57f05face5d99d471bfd7c9ee69fca93d5ac3f15dabd539d8b57"
+}

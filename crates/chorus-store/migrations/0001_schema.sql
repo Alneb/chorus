@@ -1103,18 +1103,30 @@ CREATE TABLE playlist (
     rules       TEXT    CHECK (rules IS NULL OR json_valid(rules)),
     -- Where an external playlist comes from (a ListenBrainz "created for" URI), refreshed.
     source_uri  TEXT,
-    -- The files mirroring it: Playlists/<user>/<folder>/<file_stem>.m3u8 and .xspf.
-    file_stem   TEXT,
+    -- Bumped by every change of name, folder or entries; a mirror file is current when it was
+    -- written (or read) at this revision.
     revision    INTEGER NOT NULL DEFAULT 0 CHECK (revision >= 0),
-    m3u8_hash   BLOB,
-    xspf_hash   BLOB,
-    written_at  INTEGER,
     created_at  INTEGER NOT NULL,
     updated_at  INTEGER NOT NULL,
     CHECK ((kind = 'smart') = (rules IS NOT NULL)),
     CHECK ((kind = 'external') = (source_uri IS NOT NULL))
 ) STRICT;
 CREATE INDEX playlist_by_owner ON playlist(owner_id, folder_id);
+
+-- The files mirroring a playlist (DB = truth, files = a two-way mirror, §10): normally
+-- Playlists/<owner>/<folders>/<name>.m3u8 and .xspf; an imported one keeps its own file where it
+-- was found (a ListenBrainz .jspf in Sync/). `hash` is blake3 of the bytes last written or read,
+-- so a scan tells an outside edit (different hash) from our own write. `revision` is the
+-- playlist's revision those bytes hold.
+CREATE TABLE playlist_file (
+    path         TEXT    PRIMARY KEY CHECK (length(path) > 0),
+    playlist_id  INTEGER NOT NULL REFERENCES playlist(id) ON DELETE CASCADE,
+    format       TEXT    NOT NULL CHECK (format IN ('m3u8','xspf','jspf')),
+    hash         BLOB    NOT NULL CHECK (length(hash) = 32),
+    revision     INTEGER NOT NULL CHECK (revision >= 0),
+    synced_at    INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+CREATE INDEX playlist_file_by_playlist ON playlist_file(playlist_id);
 
 -- An entry points at the song, never a file; one that can't be matched is kept and shown.
 CREATE TABLE playlist_entry (

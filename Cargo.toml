@@ -67,6 +67,8 @@ caseless = "0.2"
 blake3 = "1"
 # Edit distances for matching listens to recordings (chorus-domain `matching`), MIT.
 strsim = "0.11"
+# Playlist entry order: fractional keys, so a reorder writes one row (research/11), MIT.
+fractional_index = "2"
 zeroize = "1"
 proptest = "1"
 utoipa = { version = "6", default-features = false, features = ["macros"] }

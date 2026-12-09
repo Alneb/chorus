@@ -30,6 +30,12 @@ pub enum Device {}
 /// A playlist (static, smart, or generated).
 #[derive(Debug)]
 pub enum Playlist {}
+/// A folder of playlists (nestable; mirrored as a directory under `Playlists/<owner>/`).
+#[derive(Debug)]
+pub enum PlaylistFolder {}
+/// One entry of a playlist (a recording, or hints while unresolved).
+#[derive(Debug)]
+pub enum PlaylistEntry {}
 /// A counted listen (see [`crate::listen`]).
 #[derive(Debug)]
 pub enum Listen {}
@@ -54,4 +60,19 @@ pub trait Entity {
 macro_rules! entities {
     ($($t:ident),+ $(,)?) => { $( impl Entity for $t { const NAME: &'static str = stringify!($t); } )+ };
 }
-entities!(Artist, ReleaseGroup, Release, Recording, Track, User, Device, Playlist, Listen, PlayEvent, Request, Job);
+entities!(
+    Artist,
+    ReleaseGroup,
+    Release,
+    Recording,
+    Track,
+    User,
+    Device,
+    Playlist,
+    PlaylistFolder,
+    PlaylistEntry,
+    Listen,
+    PlayEvent,
+    Request,
+    Job
+);

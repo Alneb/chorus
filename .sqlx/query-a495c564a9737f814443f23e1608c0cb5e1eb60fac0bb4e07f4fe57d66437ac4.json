@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id!: i64\" FROM recording WHERE mbid = ?",
+  "query": "INSERT INTO playlist_folder (uuid, owner_id, parent_id, name) VALUES (?, ?, ?, ?) RETURNING id AS \"id!: i64\"",
   "describe": {
     "columns": [
       {
@@ -9,18 +9,18 @@
         "type_info": "Integer",
         "origin": {
           "Table": {
-            "table": "recording",
+            "table": "playlist_folder",
             "name": "id"
           }
         }
       }
     ],
     "parameters": {
-      "Right": 1
+      "Right": 4
     },
     "nullable": [
-      false
+      null
     ]
   },
-  "hash": "b0eec6e2a35c48769bd119641c7c71c988aeb3d09f60939ff104ec4988d386a2"
+  "hash": "a495c564a9737f814443f23e1608c0cb5e1eb60fac0bb4e07f4fe57d66437ac4"
 }

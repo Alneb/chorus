@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO playlist (uuid, owner_id, folder_id, name, kind, created_at, updated_at)\n               VALUES (?, ?, ?, ?, 'static', ?, ?) RETURNING id AS \"id!: i64\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "playlist",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "a74a7796fbe5653f943a8981fb126b6f2399b56cbf7373f03479c385d89c3cfe"
+}
