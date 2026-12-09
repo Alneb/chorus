@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 03:22:10 CET
+Last regenerated: 2026-12-09 03:31:49 CET
 
 ## Summary
 
-- Commits: 138
+- Commits: 140
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 03:22:10 CET
 ## Graph
 
 ```
-* 11d3417 2026-12-09 alneb  (HEAD -> main) docs: session 004 (M2 review done, hardening/perf agent)
+* 512c684 2026-12-09 alneb  (HEAD -> main) fix(providers): bounded answers and capped import items
+* 47be515 2026-12-09 alneb  docs: update HISTORY.md
+* 11d3417 2026-12-09 alneb  docs: session 004 (M2 review done, hardening/perf agent)
 * 205eab2 2026-12-09 alneb  docs: update HISTORY.md
 * 482b58f 2026-12-09 alneb  docs: M2 night review — findings table, ingress time rule, open questions 21–26
 * a904390 2026-12-09 alneb  docs: update HISTORY.md
@@ -156,6 +158,33 @@ Last regenerated: 2026-12-09 03:22:10 CET
 ```
 
 ## Commits with stats
+
+### 512c684 — fix(providers): bounded answers and capped import items
+
+- Author: alneb
+- Date: 2026-12-09
+
+ crates/chorus-providers/src/http.rs                |  77 +++++
+ crates/chorus-providers/src/import/json_stream.rs  | 369 +++++++++++++++++----
+ crates/chorus-providers/src/import/lastfm.rs       |  45 ++-
+ crates/chorus-providers/src/import/listenbrainz.rs |   2 +-
+ crates/chorus-providers/src/import/maloja.rs       |   2 +-
+ crates/chorus-providers/src/import/mod.rs          |  12 +
+ crates/chorus-providers/src/import/spotify.rs      |   2 +-
+ crates/chorus-providers/src/lastfm.rs              |   9 +-
+ crates/chorus-providers/src/listenbrainz.rs        |  16 +-
+ crates/chorus-providers/src/musicbrainz.rs         |   4 +-
+ crates/chorus-providers/tests/bounded_answers.rs   | 125 +++++++
+ docs/design/SINKS-IMPORTS.md                       |  21 +-
+ 12 files changed, 601 insertions(+), 83 deletions(-)
+
+### 47be515 — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 24 +++++++++++++++++++++---
+ 1 file changed, 21 insertions(+), 3 deletions(-)
 
 ### 11d3417 — docs: session 004 (M2 review done, hardening/perf agent)
 
