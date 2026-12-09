@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 13:08:24 CET
+Last regenerated: 2026-12-09 13:13:53 CET
 
 ## Summary
 
-- Commits: 226
+- Commits: 228
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 13:08:24 CET
 ## Graph
 
 ```
-* 0813820 2026-12-09 alneb  (HEAD -> main) feat(store): missing files hide their recordings instead of deleting them (A2 slice 3b)
+* 030f217 2026-12-09 alneb  (HEAD -> main) feat(scanner): keep every version of every file's raw tags (A2 slice 3c)
+* b9593e0 2026-12-09 alneb  docs: history
+* 0813820 2026-12-09 alneb  feat(store): missing files hide their recordings instead of deleting them (A2 slice 3b)
 * ba741df 2026-12-09 alneb  docs: history
 * c26d584 2026-12-09 alneb  refactor(store): local_file becomes library_root + file + copy (A2 slice 3a)
 * 030402f 2026-12-09 alneb  docs: history
@@ -244,6 +246,41 @@ Last regenerated: 2026-12-09 13:08:24 CET
 ```
 
 ## Commits with stats
+
+### 030f217 — feat(scanner): keep every version of every file's raw tags (A2 slice 3c)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ ...05111d5a91c28bb47b2acb9d17d8b8e62970a4afb6.json |  12 +
+ ...80710b82966163ab55e6f63724b2f3c929269a491e.json |  26 ++
+ ...87610c1341a114227f252ade3d8ef774a84fc6e713.json |  26 ++
+ crates/chorus-api/tests/connect.rs                 |   1 +
+ crates/chorus-api/tests/library.rs                 |   1 +
+ crates/chorus-perf/src/main.rs                     |   1 +
+ crates/chorus-perf/src/synth.rs                    |   1 +
+ crates/chorus-services/Cargo.toml                  |   2 +-
+ crates/chorus-services/src/lib.rs                  |   1 +
+ crates/chorus-services/src/rawtags.rs              | 321 +++++++++++++++++++++
+ crates/chorus-services/src/scanner.rs              |   4 +
+ crates/chorus-services/src/search.rs               |   1 +
+ crates/chorus-store/src/browse.rs                  |   1 +
+ crates/chorus-store/src/lib.rs                     |   3 +-
+ crates/chorus-store/src/library.rs                 |  68 +++++
+ crates/chorus-store/src/scan.rs                    |   1 +
+ crates/chorus-subsonic/tests/http.rs               |   1 +
+ docs/REFACTOR-base-schema.md                       |   2 +
+ docs/design/STORE.md                               |   4 +-
+ docs/memory/sessions/session-005-2026-12-09.md     |   1 +
+ 20 files changed, 475 insertions(+), 3 deletions(-)
+
+### b9593e0 — docs: history
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 63 ++++++++++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 60 insertions(+), 3 deletions(-)
 
 ### 0813820 — feat(store): missing files hide their recordings instead of deleting them (A2 slice 3b)
 
