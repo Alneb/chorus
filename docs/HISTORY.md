@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 12:11:42 CET
+Last regenerated: 2026-12-09 12:54:27 CET
 
 ## Summary
 
-- Commits: 220
+- Commits: 222
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 12:11:42 CET
 ## Graph
 
 ```
-* 3ca7c9d 2026-12-09 alneb  (HEAD -> main) refactor(store): fold migrations 0002–0006 into 0001 (A2 slice 1)
+* e143fc9 2026-12-09 alneb  (HEAD -> main) feat(store): public uuids, name-keyed artist aliases, tag_key as evidence (A2 slice 2)
+* f2533db 2026-12-09 alneb  docs: history
+* 3ca7c9d 2026-12-09 alneb  refactor(store): fold migrations 0002–0006 into 0001 (A2 slice 1)
 * 66f5144 2026-12-09 alneb  docs(refactor): A2 slice plan
 * 724cfaf 2026-12-09 alneb  docs(session): A1 gate passed under the cap
 * dce7ec8 2026-12-09 alneb  docs: history
@@ -238,6 +240,46 @@ Last regenerated: 2026-12-09 12:11:42 CET
 ```
 
 ## Commits with stats
+
+### e143fc9 — feat(store): public uuids, name-keyed artist aliases, tag_key as evidence (A2 slice 2)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ ...bea6f133ce40151feb46de48f64ca4ed103c3fb6d0.json |  12 ++
+ ...e0316e888a2d2f71fba96e1489b34dd74b7916e2aa.json |  12 --
+ ...bec8cee7171f44f85f7a2a85236c67e070990dff11.json |  12 ++
+ ...748d98e6a15d6eb7dbac892bdfdbf23aa9987ab3f.json} |   4 +-
+ ...df1ab99f2ed137fa3455f88e0920fa93fd45a32df5.json |  26 ++++
+ ...a2d97e6d65397cdac09cc927d5ec0bcab870a0ecab.json |  12 ++
+ ...cc444857c22ee5dafdd6382f0dc02bb6d64a6e7a0.json} |   6 +-
+ ...498c01be0de375a0c2325dbb4b8dbd94de650fad1.json} |   6 +-
+ ...3f58079e9c05776ee73ed88d587a6eaf7fb8f88c9e.json |  12 --
+ ...81904901d1bbb13b29241ffcf351afcd53dead2fdb.json |  21 +++
+ ...a4467a2f1cd16f4adb20509684d4c34d2932367692.json |  12 --
+ ...5d24ae3a5829066a6bc1450bfbc427f080fd9e53b.json} |   6 +-
+ ...3a2d463b2bb785223e6202204263df8f44d900b8a0.json |  12 --
+ ...2e67ddc1d435688a56a79bf2242cdac0f2663eabcc.json |  12 ++
+ ...376c85a058c0bdf2429a627f05bba333804bf279c.json} |   4 +-
+ Cargo.lock                                         |   1 +
+ Cargo.toml                                         |   2 +-
+ crates/chorus-domain/src/credit.rs                 |  16 ++
+ crates/chorus-store/Cargo.toml                     |   1 +
+ crates/chorus-store/migrations/0001_schema.sql     |  28 +++-
+ crates/chorus-store/src/browse.rs                  |   5 +-
+ crates/chorus-store/src/library.rs                 | 168 ++++++++++++++++++---
+ docs/CREDITS.md                                    |   2 +-
+ docs/design/STORE.md                               |   6 +
+ docs/memory/sessions/session-005-2026-12-09.md     |   1 +
+ 25 files changed, 303 insertions(+), 96 deletions(-)
+
+### f2533db — docs: history
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 50 +++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 47 insertions(+), 3 deletions(-)
 
 ### 3ca7c9d — refactor(store): fold migrations 0002–0006 into 0001 (A2 slice 1)
 
