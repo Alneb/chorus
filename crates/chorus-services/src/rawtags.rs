@@ -3,7 +3,8 @@
 //! lofty's generic [`lofty::tag::Tag`] drops fields it has no `ItemKey` for, and the owner wants
 //! *all* tags kept "in a good structured way" for later stages (M5's tagger, genres, credits). So
 //! this reads the container's native tags instead: Vorbis comments, ID3v2 frames, MP4 atoms, APE
-//! items. Other tags (ID3v1, RIFF INFO, AIFF text) go through the generic view, which maps all
+//! items, in every container that has them (MP3, FLAC, MP4, Ogg, WavPack, APE, Musepack, WAV and
+//! AIFF ID3v2). Other tags (ID3v1, RIFF INFO, AIFF text) go through the generic view, which maps all
 //! of their few fields.
 //!
 //! Shape: `{"tags": [{"format", "items": [{"key", "values", "desc"?, "lang"?, "opaque"?}]}],
@@ -17,17 +18,21 @@
 use std::fs::File;
 use std::path::Path;
 
-use lofty::ape::ApeTag;
+use lofty::ape::{ApeFile, ApeTag};
 use lofty::config::{ParseOptions, ParsingMode};
 use lofty::file::{AudioFile, FileType};
 use lofty::flac::FlacFile;
 use lofty::id3::v2::{Frame, Id3v2Tag, Id3v2Version};
+use lofty::iff::aiff::AiffFile;
+use lofty::iff::wav::WavFile;
 use lofty::mp4::{AtomData, AtomIdent, Ilst, Mp4File};
 use lofty::mpeg::MpegFile;
+use lofty::musepack::MpcFile;
 use lofty::ogg::tag::VorbisComments;
 use lofty::ogg::{OggPictureStorage, OpusFile, VorbisFile};
 use lofty::picture::Picture;
 use lofty::tag::{ItemValue, Tag};
+use lofty::wavpack::WavPackFile;
 use serde::Serialize;
 
 pub use chorus_store::RawTagsJson;
@@ -92,6 +97,23 @@ impl Items {
 ///
 /// # Errors
 /// The file can't be opened or its container can't be parsed.
+/// The tags of the formats that carry ID3v2, APEv2 and ID3v1 side by side (MP3, Monkey's Audio,
+/// Musepack): each read natively, so unknown keys survive (ID3v1 has no free-form keys).
+macro_rules! id3_ape {
+    ($raw:ident, $file:expr) => {{
+        let file = $file;
+        if let Some(t) = file.id3v2() {
+            id3v2(&mut $raw, t);
+        }
+        if let Some(t) = file.ape() {
+            ape(&mut $raw, t);
+        }
+        if let Some(t) = file.id3v1() {
+            generic(&mut $raw, "id3v1", &Tag::from(t.clone()));
+        }
+    }};
+}
+
 pub fn read_raw(abs: &Path, ft: FileType) -> Result<RawTagsJson, String> {
     let err = |e: &dyn std::fmt::Display| format!("{}: {e}", abs.display());
     let mut f = File::open(abs).map_err(|e| err(&e))?;
@@ -114,11 +136,10 @@ pub fn read_raw(abs: &Path, ft: FileType) -> Result<RawTagsJson, String> {
         FileType::Vorbis => {
             vorbis(&mut raw, VorbisFile::read_from(&mut f, opts).map_err(|e| err(&e))?.vorbis_comments());
         }
-        FileType::Mpeg => {
-            let file = MpegFile::read_from(&mut f, opts).map_err(|e| err(&e))?;
-            if let Some(t) = file.id3v2() {
-                id3v2(&mut raw, t);
-            }
+        FileType::Mpeg => id3_ape!(raw, MpegFile::read_from(&mut f, opts).map_err(|e| err(&e))?),
+        FileType::WavPack => {
+            // APEv2 and ID3v1 only (WavPack has no ID3v2).
+            let file = WavPackFile::read_from(&mut f, opts).map_err(|e| err(&e))?;
             if let Some(t) = file.ape() {
                 ape(&mut raw, t);
             }
@@ -126,13 +147,33 @@ pub fn read_raw(abs: &Path, ft: FileType) -> Result<RawTagsJson, String> {
                 generic(&mut raw, "id3v1", &Tag::from(t.clone()));
             }
         }
+        FileType::Ape => id3_ape!(raw, ApeFile::read_from(&mut f, opts).map_err(|e| err(&e))?),
+        FileType::Mpc => id3_ape!(raw, MpcFile::read_from(&mut f, opts).map_err(|e| err(&e))?),
         FileType::Mp4 => {
             if let Some(t) = Mp4File::read_from(&mut f, opts).map_err(|e| err(&e))?.ilst() {
                 mp4(&mut raw, t);
             }
         }
+        FileType::Wav => {
+            let file = WavFile::read_from(&mut f, opts).map_err(|e| err(&e))?;
+            if let Some(t) = file.id3v2() {
+                id3v2(&mut raw, t);
+            }
+            if let Some(t) = file.riff_info() {
+                generic(&mut raw, "riff_info", &Tag::from(t.clone()));
+            }
+        }
+        FileType::Aiff => {
+            let file = AiffFile::read_from(&mut f, opts).map_err(|e| err(&e))?;
+            if let Some(t) = file.id3v2() {
+                id3v2(&mut raw, t);
+            }
+            if let Some(t) = file.text_chunks() {
+                generic(&mut raw, "aiff_text", &Tag::from(t.clone()));
+            }
+        }
         _ => {
-            // WAV, AIFF, WavPack, APE and the rest: the generic view of every tag lofty found.
+            // AAC (ADTS), DSF and the rest: the generic view of every tag lofty found.
             let tagged = lofty::read_from(&mut f).map_err(|e| err(&e))?;
             for t in lofty::file::TaggedFileExt::tags(&tagged) {
                 generic(&mut raw, format_name(t.tag_type()), t);
@@ -200,7 +241,9 @@ fn mp4(raw: &mut RawTags, t: &Ilst) {
     let mut items = Items(Vec::new());
     for atom in t {
         let key = match atom.ident() {
-            AtomIdent::Fourcc(c) => String::from_utf8_lossy(c).into_owned(),
+            // Fourccs are Latin-1 by iTunes convention: `©nam` starts with the byte 0xA9, which as
+            // UTF-8 would turn every iTunes key into "\u{fffd}nam".
+            AtomIdent::Fourcc(c) => c.iter().map(|&b| char::from(b)).collect(),
             AtomIdent::Freeform { mean, name } => format!("----:{mean}:{name}"),
         };
         for d in atom.data() {
@@ -272,6 +315,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn itunes_keys_keep_their_copyright_sign() {
+        let mut ilst = Ilst::default();
+        ilst.insert(lofty::mp4::Atom::new(AtomIdent::Fourcc(*b"\xa9nam"), AtomData::UTF8("Beach Cave".into())));
+        let mut raw = RawTags::default();
+        mp4(&mut raw, &ilst);
+        let json = serde_json::to_string(&raw).unwrap();
+        assert!(json.contains(r#""key":"©nam""#), "{json}");
+    }
+
+    #[test]
     fn repeated_keys_merge_and_nul_separated_values_split() {
         let mut items = Items(Vec::new());
         items.text("ARTIST", "Alcalá Norte");
@@ -317,5 +370,48 @@ mod tests {
             println!("--- {ext}\n{json}");
         }
         assert!(!seen.is_empty());
+    }
+
+    /// Every file in `CHORUS_TAGTEST_DIR`: one tagged FLAC converted by ffmpeg into ID3v2.3/2.4
+    /// (+ID3v1) MP3, MP4, Vorbis, Opus and WavPack (APEv2), so each reader sees the same facts
+    /// (recipe: docs/design/STORE.md, "Raw tags"). An unusual key must survive in every format.
+    #[test]
+    #[ignore = "needs converted test files"]
+    fn every_format_keeps_unknown_keys() {
+        let dir = std::env::var("CHORUS_TAGTEST_DIR").expect("CHORUS_TAGTEST_DIR");
+        let mut checked = 0;
+        for e in std::fs::read_dir(&dir).unwrap().filter_map(Result::ok) {
+            let p = e.path();
+            let Some(ext) = p.extension().and_then(|x| x.to_str()).map(str::to_lowercase) else { continue };
+            let Some(ft) = FileType::from_ext(&ext) else { continue };
+            let raw = read_raw(&p, ft).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+            let v: serde_json::Value = serde_json::from_str(&raw.json).unwrap();
+            let formats: Vec<&str> =
+                v["tags"].as_array().unwrap().iter().map(|t| t["format"].as_str().unwrap()).collect();
+            let items: Vec<&serde_json::Value> =
+                v["tags"].as_array().unwrap().iter().flat_map(|t| t["items"].as_array().unwrap()).collect();
+            let has = |needle: &str| {
+                items.iter().any(|i| {
+                    let key = i["key"].as_str().unwrap_or_default().to_lowercase();
+                    let desc = i["desc"].as_str().unwrap_or_default().to_lowercase();
+                    key.contains(needle) || desc.contains(needle)
+                })
+            };
+            let pictures = v["pictures"].as_array().unwrap().len();
+            println!(
+                "{}: {formats:?}, {} items, {pictures} pictures, {} bytes",
+                p.display(),
+                items.len(),
+                raw.json.len()
+            );
+            assert!(has("chorus_test_custom"), "{}: custom key lost\n{}", p.display(), raw.json);
+            assert!(has("isrc") || has("tsrc"), "{}: ISRC lost", p.display());
+            assert!(has("title") || has("tit2") || has("©nam"), "{}: title lost", p.display());
+            if matches!(ext.as_str(), "flac" | "mp3" | "m4a") {
+                assert_eq!(pictures, 1, "{}: cover lost", p.display());
+            }
+            checked += 1;
+        }
+        assert!(checked >= 6, "only {checked} files in {dir}");
     }
 }
