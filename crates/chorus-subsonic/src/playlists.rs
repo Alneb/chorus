@@ -140,30 +140,26 @@ async fn songs(store: &Store, p: &Params, key: &str) -> Result<Vec<NewEntry>, Su
 async fn create(store: &Store, p: &Params, user: UserId) -> Result<PlaylistId, SubsonicError> {
     let new = songs(store, p, "songId").await?;
     let name = p.get("name");
-    match p.get("playlistId") {
-        Some(raw) => {
-            let id = playlist_id(store, raw).await?;
-            let old: Vec<_> = listed(store, user, id).await?.into_iter().map(|(e, _)| e).collect();
-            write(store, async |tx| {
-                if let Some(n) = name {
-                    tx.rename_playlist(user, id, n).await?;
-                }
-                tx.remove_playlist_entries(user, id, &old).await?;
-                tx.add_playlist_entries(user, id, Place::End, &new).await
-            })
-            .await?;
+    let Some(raw) = p.get("playlistId") else {
+        let name = name.ok_or_else(|| SubsonicError::missing("name"))?;
+        return write(store, async |tx| {
+            let id = tx.create_playlist(user, None, name).await?;
+            tx.add_playlist_entries(user, id, Place::End, &new).await?;
             Ok(id)
+        })
+        .await;
+    };
+    let id = playlist_id(store, raw).await?;
+    let old: Vec<_> = listed(store, user, id).await?.into_iter().map(|(e, _)| e).collect();
+    write(store, async |tx| {
+        if let Some(n) = name {
+            tx.rename_playlist(user, id, n).await?;
         }
-        None => {
-            let name = name.ok_or_else(|| SubsonicError::missing("name"))?;
-            write(store, async |tx| {
-                let id = tx.create_playlist(user, None, name).await?;
-                tx.add_playlist_entries(user, id, Place::End, &new).await?;
-                Ok(id)
-            })
-            .await
-        }
-    }
+        tx.remove_playlist_entries(user, id, &old).await?;
+        tx.add_playlist_entries(user, id, Place::End, &new).await
+    })
+    .await?;
+    Ok(id)
 }
 
 /// `updatePlaylist`: `name`, `songIndexToRemove` (positions in the listed songs, before any

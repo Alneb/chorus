@@ -93,6 +93,17 @@ The response shape follows the OpenSubsonic spec (`Playlist`, `PlaylistWithSongs
 
 No schema change.
 
+## Clients and OpenAPI
+- **client-core** (`crates/chorus-client-core/src/api.rs`), one typed call per route:
+  - `stars()`, `set_star(StarOn, on)`;
+  - `ratings()`, `set_rating(MarkOn, Option<Stars>)` (`None` clears);
+  - `exclusions(Option<ExclusionScope>)`, `set_exclusion(MarkOn, ExclusionScope, on)`.
+  
+  `StarOn`/`MarkOn` pair a kind with a uuid, so a star on a recording can't be written (the type has no such case). Tests: `crates/chorus-client-core/tests/per_user.rs`.
+- **Web client:** `web/src/lib/api/schema.ts` regenerated (`npm run gen:api`, `npm run check` clean). The generator and `client.ts` were brought to main's uuid-branding version (`…Uid` → `Brand<string, …>`), the same content as main's 3aeb6c9, so the merge is clean.
+- **Operation ids are unique** (main's `operation_ids_are_unique` test): the routes here are `stars`/`star`/`unstar`, `ratings`/`rate`/`unrate`, `exclusions`/`exclude`/`include`; the playlist handlers carry main's explicit ids (`list_playlists`, `create_playlist`, `get_playlist`, `patch_playlist`, `delete_playlist`).
+- `StarKind` and `TargetKind` are path-parameter enums, which the derive doesn't collect, so `openapi.rs` lists them as components explicitly and the generated clients can name them. The routes sit under a `personal` tag.
+
 ## Tests
 - `crates/chorus-api/tests/per_user.rs` covers stars, ratings and exclusions, each with two users. It also checks:
   - a scrobbler key gets 403 and a bad key 401, on every route;

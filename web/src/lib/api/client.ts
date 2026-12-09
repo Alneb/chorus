@@ -17,7 +17,7 @@ export type Push = Schemas["Push"];
 export type ClientMsg = Schemas["ClientMsg"];
 
 // Compile-time guarantees the generator must keep: ids of different kinds don't mix, and a plain
-// number isn't an id. If branding broke, these stop compiling (svelte-check runs in the gate).
+// string isn't an id. If branding broke, these stop compiling (svelte-check runs in the gate).
 type Assert<T extends true> = T;
-export type IdsAreDistinct = Assert<Schemas["ReleaseId"] extends Schemas["TrackId"] ? false : true>;
-export type NumbersAreNotIds = Assert<number extends Schemas["TrackId"] ? false : true>;
+export type IdsAreDistinct = Assert<Schemas["ReleaseUid"] extends Schemas["TrackUid"] ? false : true>;
+export type StringsAreNotIds = Assert<string extends Schemas["TrackUid"] ? false : true>;

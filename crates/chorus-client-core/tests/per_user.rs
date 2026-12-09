@@ -28,12 +28,12 @@ async fn stars_ratings_and_exclusions_round_trip() {
     assert_eq!((rated.target, rated.stars), (TargetRef::Recording(rec), Some(four)));
     assert_eq!(api.ratings().await.unwrap().len(), 1);
     assert_eq!(api.set_rating(MarkOn::Recording(rec), None).await.unwrap().stars, None);
-    assert!(api.ratings().await.unwrap().is_empty());
+    assert_eq!(api.ratings().await.unwrap().len(), 0);
 
     let scope = ExclusionScope::ShuffleRadio;
     assert!(api.set_exclusion(MarkOn::Recording(rec), scope, true).await.unwrap().excluded);
     assert_eq!(api.exclusions(Some(scope)).await.unwrap().len(), 1);
     assert_eq!(api.exclusions(None).await.unwrap().len(), 1);
     assert!(api.set_exclusion(MarkOn::Recording(rec), scope, false).await.unwrap().changed);
-    assert!(api.exclusions(None).await.unwrap().is_empty());
+    assert_eq!(api.exclusions(None).await.unwrap().len(), 0);
 }

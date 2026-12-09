@@ -136,9 +136,11 @@ impl Method {
             | Self::Search3
             | Self::GetStarred
             | Self::GetStarred2 => Access::Scope(Scope::Library),
-            // Likes are personal library data, like playlists (`Scope::Playlists` covers likes).
-            Self::Star | Self::Unstar | Self::SetRating => Access::Scope(Scope::Playlists),
-            Self::GetPlaylists
+            // Likes and ratings are personal library data, like playlists (`Scope::Playlists` covers them).
+            Self::Star
+            | Self::Unstar
+            | Self::SetRating
+            | Self::GetPlaylists
             | Self::GetPlaylist
             | Self::CreatePlaylist
             | Self::UpdatePlaylist
@@ -275,6 +277,11 @@ fn internal(e: &chorus_store::StoreError) -> SubsonicError {
     SubsonicError::new(ErrorCode::Generic, "internal error; see the server log")
 }
 
+/// The calling device, for methods that act as a user (every one past the public ones).
+fn need_device<'d>(device: Option<&'d DeviceRow>, why: &'static str) -> Result<&'d DeviceRow, SubsonicError> {
+    device.ok_or_else(|| SubsonicError::new(ErrorCode::NotAuthorized, why))
+}
+
 async fn dispatch(
     app: &SubsonicState,
     method: Method,
@@ -292,9 +299,7 @@ async fn dispatch(
     Ok(match method {
         Method::Ping => ok(f, None, None),
         Method::Scrobble => {
-            let device =
-                device.ok_or_else(|| SubsonicError::new(ErrorCode::NotAuthorized, "scrobble needs a device"))?;
-            scrobble(app, p, device).await?;
+            scrobble(app, p, need_device(device, "scrobble needs a device")?).await?;
             ok(f, None, None)
         }
         Method::GetLicense => ok(f, Some("license"), Some(serde_json::json!({ "valid": true }))),
@@ -358,14 +363,11 @@ async fn dispatch(
         }
         Method::Search3 => search3(&app.search, p, f, &st).await?,
         Method::Star | Method::Unstar => {
-            let device = device.ok_or_else(|| SubsonicError::new(ErrorCode::NotAuthorized, "star needs a device"))?;
-            star(app, p, device, method == Method::Star).await?;
+            star(app, p, need_device(device, "star needs a device")?, method == Method::Star).await?;
             ok(f, None, None)
         }
         Method::SetRating => {
-            let device =
-                device.ok_or_else(|| SubsonicError::new(ErrorCode::NotAuthorized, "setRating needs a device"))?;
-            set_rating(store, p, device).await?;
+            set_rating(store, p, need_device(device, "setRating needs a device")?).await?;
             ok(f, None, None)
         }
         Method::GetStarred | Method::GetStarred2 => {
@@ -376,9 +378,7 @@ async fn dispatch(
         | Method::CreatePlaylist
         | Method::UpdatePlaylist
         | Method::DeletePlaylist => {
-            let device =
-                device.ok_or_else(|| SubsonicError::new(ErrorCode::NotAuthorized, "playlists need a device"))?;
-            playlists::answer(store, method, p, f, device, &st).await?
+            playlists::answer(store, method, p, f, need_device(device, "playlists need a device")?, &st).await?
         }
         Method::Stream => stream(app, p, req, false).await?,
         Method::Download => stream(app, p, req, true).await?,

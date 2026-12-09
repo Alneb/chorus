@@ -138,7 +138,7 @@ async fn entry_dtos(state: &ApiState, urls: &Urls, rows: Vec<EntryRow>) -> Resul
 }
 
 /// The caller's playlists (their own and shared ones, by name) and their folders.
-#[utoipa::path(get, path = "/api/playlists", tag = "playlists",
+#[utoipa::path(get, path = "/api/playlists", tag = "playlists", operation_id = "list_playlists",
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = PlaylistList), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
 pub async fn list(auth: Authed<PlaylistsScope>, State(state): State<Arc<ApiState>>) -> Result<Json<PlaylistList>, ApiError> {
@@ -157,7 +157,7 @@ pub async fn list(auth: Authed<PlaylistsScope>, State(state): State<Arc<ApiState
 }
 
 /// A new, empty playlist of the caller's.
-#[utoipa::path(post, path = "/api/playlists", tag = "playlists", request_body = NewPlaylist,
+#[utoipa::path(post, path = "/api/playlists", tag = "playlists", operation_id = "create_playlist", request_body = NewPlaylist,
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 201, body = PlaylistDto), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody, description = "no such folder of the caller's")))]
 pub async fn create(
@@ -172,7 +172,7 @@ pub async fn create(
 }
 
 /// One playlist with its members and entries in order.
-#[utoipa::path(get, path = "/api/playlists/{id}", tag = "playlists", params(("id" = PlaylistUid, Path)),
+#[utoipa::path(get, path = "/api/playlists/{id}", tag = "playlists", operation_id = "get_playlist", params(("id" = PlaylistUid, Path)),
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = PlaylistDetail), (status = 404, body = ErrorBody)))]
 pub async fn get(
@@ -192,7 +192,7 @@ pub async fn get(
 }
 
 /// Rename and/or move to a folder (owner only).
-#[utoipa::path(patch, path = "/api/playlists/{id}", tag = "playlists", params(("id" = PlaylistUid, Path)),
+#[utoipa::path(patch, path = "/api/playlists/{id}", tag = "playlists", operation_id = "patch_playlist", params(("id" = PlaylistUid, Path)),
     request_body = PlaylistPatch, security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = PlaylistDto), (status = 400, body = ErrorBody), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn patch(
@@ -221,7 +221,7 @@ pub async fn patch(
 
 /// Delete a playlist (owner only). An imported one is remembered, so importing again skips it
 /// until it is restored (`/api/playlists/deleted-imports`).
-#[utoipa::path(delete, path = "/api/playlists/{id}", tag = "playlists", params(("id" = PlaylistUid, Path)),
+#[utoipa::path(delete, path = "/api/playlists/{id}", tag = "playlists", operation_id = "delete_playlist", params(("id" = PlaylistUid, Path)),
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 204), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn delete(

@@ -2188,7 +2188,7 @@
           "playlists"
         ],
         "summary": "The caller's playlists (their own and shared ones, by name) and their folders.",
-        "operationId": "list",
+        "operationId": "list_playlists",
         "responses": {
           "200": {
             "content": {
@@ -2234,7 +2234,7 @@
           "playlists"
         ],
         "summary": "A new, empty playlist of the caller's.",
-        "operationId": "create",
+        "operationId": "create_playlist",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2366,7 +2366,7 @@
           "playlists"
         ],
         "summary": "One playlist with its members and entries in order.",
-        "operationId": "get",
+        "operationId": "get_playlist",
         "parameters": [
           {
             "name": "id",
@@ -2413,7 +2413,7 @@
           "playlists"
         ],
         "summary": "Delete a playlist (owner only). An imported one is remembered, so importing again skips it\nuntil it is restored (`/api/playlists/deleted-imports`).",
-        "operationId": "delete",
+        "operationId": "delete_playlist",
         "parameters": [
           {
             "name": "id",
@@ -2461,7 +2461,7 @@
           "playlists"
         ],
         "summary": "Rename and/or move to a folder (owner only).",
-        "operationId": "patch",
+        "operationId": "patch_playlist",
         "parameters": [
           {
             "name": "id",
