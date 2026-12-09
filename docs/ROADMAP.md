@@ -9,14 +9,22 @@
 - Test against the real library (research/08 numbers), and add regression tests from real strings.
 - Nothing is deployed, pushed or written to the owner's files without an explicit yes.
 
-## Where we are (2026-12-09)
-- **M0** is done. **M1** is done except the M1 wrap-up: the 100k-track perf harness and merging native pairing + the IdP device flow.
-- **M2** (scrobbles) core is done. Left: `/api/sinks` + the settings page (M6), the Last.fm API account, SCROBBLES.md questions 21, 27 and 28, and the perf budgets (PERF.md, the owner decides).
-- **M3:** client-core is built (API client, mirror, sync, player actor, outbox, queue sync, Connect, and the audio engine with symphonia + libopus + cpal, hardened in `fd62831`). Left: the offline manager, the `chorus-wire` crate, and the TUI screens.
-- **Base schema:** the design is final ([REFACTOR-base-schema.md](REFACTOR-base-schema.md)), every question is answered, and the prior art is written up ([research/09](research/09-identity-prior-art.md)). The scorer hooks are in.
-- **The deploy is on hold** until the base schema lands (the owner's call).
+## Where we are (2026-12-09, end of session 007)
+| Milestone | State |
+|---|---|
+| **M0** foundations | Done. |
+| **M1** server core | Done except its wrap-up: the 100k-track perf harness on the new schema (A7). Native pairing and the IdP device flow are merged. |
+| **M2** scrobbles | Core done. Left: the settings page (M6/D), the Last.fm API account, SCROBBLES.md questions 21, 27 and 28, the perf budgets. |
+| **Phase A** base schema | A1–A5 done. **A6 (API) is closing:** 108 routes, router-wide scope and ownership sweeps; the close-out list is [design/API-FINISH.md](design/API-FINISH.md). Manual edits (part of A6 in the plan) were moved by the owner to after the mirror redesign. A7 (docs + perf) not started. |
+| **M3** client-core + TUI | client-core: API client (~60 methods), player, audio engine, Connect, queue sync, plays outbox. **The mirror still has the old album/track shape** and drops per-user changes: its redesign is next after the API. The TUI only logs in (98 lines): it is rebuilt from scratch in phase C (tuna's style). |
+| **Phase B** discovery (M8 stream tier) | Not started. |
+| **M6 / phase D** web | Login and pairing screens only; generated types are current. |
+| M4, M5, M7, M9–M14 | Not started. |
+
+**The owner's order inside A6's close-out (session 007):** finish the API → check nothing is left unexposed → the wire → the mirror redesign → manual edits → roots and settings in the DB. Clients after that: the TUI and the web UI first (the web UI with two adapters: the server in a browser, client-core over Tauri IPC on the desktop).
+
+- **The deploy is on hold** until after phase C (the owner's call).
 - **Done:** the survey of local AI models for the N100, [research/10](research/10-organiser-models.md): yes, it can run them.
-- The symphonia-opus evaluation worktree was deleted with the owner's yes; its findings are in research/07 §5b.
 
 ## Phase A: the base schema (next; about 4–6 sessions)
 The order of [REFACTOR-base-schema.md §14](REFACTOR-base-schema.md), each step with its own tests:
@@ -153,3 +161,4 @@ The owner pointed out that Anna's Archive published a scrape of Spotify's catalo
 _Written in [session-005](memory/sessions/session-005-2026-12-09.md) — 2026-12-09._
 _Updated in [session-006](memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (A6: the curation API)._
 _Updated in [session-006](memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (A5 done)._
+_Updated in [session-007](memory/sessions/session-007-2026-12-09.md) — 2026-12-09 (status per milestone; the owner's close-out order)._
