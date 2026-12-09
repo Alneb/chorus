@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 03:16:08 CET
+Last regenerated: 2026-12-09 03:20:41 CET
 
 ## Summary
 
-- Commits: 132
+- Commits: 134
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 03:16:08 CET
 ## Graph
 
 ```
-* f0673ea 2026-12-09 alneb  (HEAD -> main) fix(outbox): one failed request settles the user's other batches without sending them
+* 454d615 2026-12-09 alneb  (HEAD -> main) fix(listenbrainz): a huge X-RateLimit-Reset-In saturates instead of overflowing
+* d74e880 2026-12-09 alneb  docs: update HISTORY.md
+* f0673ea 2026-12-09 alneb  fix(outbox): one failed request settles the user's other batches without sending them
 * 13ebd6c 2026-12-09 alneb  docs: update HISTORY.md
 * 5535ce6 2026-12-09 alneb  fix(scrobbles): refuse listen times a clock can't have at every ingress; no overflow on huge heard or duration
 * 606415d 2026-12-09 alneb  docs: update HISTORY.md
@@ -150,6 +152,22 @@ Last regenerated: 2026-12-09 03:16:08 CET
 ```
 
 ## Commits with stats
+
+### 454d615 — fix(listenbrainz): a huge X-RateLimit-Reset-In saturates instead of overflowing
+
+- Author: alneb
+- Date: 2026-12-09
+
+ crates/chorus-providers/src/listenbrainz.rs | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+### d74e880 — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 25 ++++++++++++++++++++++---
+ 1 file changed, 22 insertions(+), 3 deletions(-)
 
 ### f0673ea — fix(outbox): one failed request settles the user's other batches without sending them
 
