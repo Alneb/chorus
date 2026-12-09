@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 11:16:52 CET
+Last regenerated: 2026-12-09 11:32:28 CET
 
 ## Summary
 
-- Commits: 200
+- Commits: 205
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,12 @@ Last regenerated: 2026-12-09 11:16:52 CET
 ## Graph
 
 ```
-* 91243b2 2026-12-09 alneb  (HEAD -> main) docs: base schema refactor design for review; INDEX; session log
+* 81aabef 2026-12-09 alneb  (HEAD -> main) docs: ROADMAP.md, the working order after session 005's decisions
+* 260b84e 2026-12-09 alneb  docs(refactor): scorer hooks (features, scorer version, match_label)
+* d7cd19f 2026-12-09 alneb  docs(memory): organiser AI decisions
+* 97cc1d5 2026-12-09 alneb  docs: owner's answers to the base schema's open questions
+* 008f1a2 2026-12-09 alneb  docs: history
+* 91243b2 2026-12-09 alneb  docs: base schema refactor design for review; INDEX; session log
 * 1ea34fe 2026-12-09 alneb  docs(memory): owner's answers on covers, review inbox, priorities
 * 845528d 2026-12-09 alneb  docs(memory): owner's answers on playlists, OSTs, exclusions, lyrics
 * 8016c5e 2026-12-09 alneb  docs(memory): owner's answers on tag writes, lost copies, ratings, genres
@@ -221,6 +226,52 @@ Last regenerated: 2026-12-09 11:16:52 CET
 ```
 
 ## Commits with stats
+
+### 81aabef — docs: ROADMAP.md, the working order after session 005's decisions
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/INDEX.md                                  |   1 +
+ docs/PLAN.md                                   |   2 +
+ docs/ROADMAP.md                                | 112 +++++++++++++++++++++++++
+ docs/memory/sessions/session-005-2026-12-09.md |   3 +
+ 4 files changed, 118 insertions(+)
+
+### 260b84e — docs(refactor): scorer hooks (features, scorer version, match_label)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/REFACTOR-base-schema.md | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+### d7cd19f — docs(memory): organiser AI decisions
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/memory/decisions_owner.md | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+### 97cc1d5 — docs: owner's answers to the base schema's open questions
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/REFACTOR-base-schema.md                       |  15 +-
+ docs/memory/decisions_owner.md                     |   3 +
+ ...ssion-4eddacde-a12b-4523-9c4b-cec32d17f555.json |  52 ++
+ ...session-4eddacde-a12b-4523-9c4b-cec32d17f555.md | 612 ++++++++++++++++++++-
+ 4 files changed, 675 insertions(+), 7 deletions(-)
+
+### 008f1a2 — docs: history
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 113 ++++++++++++++++++++++++++++++++++++++++++++++++++++++--
+ 1 file changed, 110 insertions(+), 3 deletions(-)
 
 ### 91243b2 — docs: base schema refactor design for review; INDEX; session log
 
@@ -3014,4 +3065,6 @@ Last regenerated: 2026-12-09 11:16:52 CET
 ```
 ## main
  M docs/HISTORY.md
+ M docs/memory/sessions/session-4eddacde-a12b-4523-9c4b-cec32d17f555.json
+ M docs/memory/sessions/session-4eddacde-a12b-4523-9c4b-cec32d17f555.md
 ```
