@@ -572,6 +572,277 @@
         ]
       }
     },
+    "/api/exclusions": {
+      "get": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "What the caller keeps out of shuffle and radio.",
+        "operationId": "exclusions",
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "path",
+            "description": "Which exclusion list (default `shuffle_radio`, today's only one; listing without it\nlists every scope).",
+            "required": true,
+            "schema": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/ExclusionScope"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ExclusionDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/exclusions/{kind}/{id}": {
+      "put": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "Keep a recording, an album (a release group, or any release of it) or an artist out of\nshuffle and radio. It still plays when picked on purpose.",
+        "operationId": "exclude",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TargetKind"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "the uuid of a recording, release group, release or artist",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "path",
+            "description": "Which exclusion list (default `shuffle_radio`, today's only one; listing without it\nlists every scope).",
+            "required": true,
+            "schema": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/ExclusionScope"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExclusionOut"
+                }
+              }
+            }
+          },
+          "308": {
+            "description": "merged: `Location` names the survivor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "Let shuffle and radio pick it again.",
+        "operationId": "include",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TargetKind"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "the uuid of a recording, release group, release or artist",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "path",
+            "description": "Which exclusion list (default `shuffle_radio`, today's only one; listing without it\nlists every scope).",
+            "required": true,
+            "schema": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/ExclusionScope"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExclusionOut"
+                }
+              }
+            }
+          },
+          "308": {
+            "description": "merged: `Location` names the survivor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/library/albums": {
       "get": {
         "tags": [
@@ -2769,6 +3040,237 @@
         ]
       }
     },
+    "/api/ratings": {
+      "get": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "The caller's ratings, oldest first.",
+        "operationId": "ratings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RatingDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/ratings/{kind}/{id}": {
+      "put": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "Rate a recording, an album (a release group, or any release of it) or an artist, 1 to 5.",
+        "operationId": "rate",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TargetKind"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "the uuid of a recording, release group, release or artist",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RatingIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RatingOut"
+                }
+              }
+            }
+          },
+          "308": {
+            "description": "merged: `Location` names the survivor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "Clear a rating.",
+        "operationId": "unrate",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TargetKind"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "the uuid of a recording, release group, release or artist",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RatingOut"
+                }
+              }
+            }
+          },
+          "308": {
+            "description": "merged: `Location` names the survivor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/search": {
       "get": {
         "tags": [
@@ -2813,6 +3315,227 @@
           {
             "device_key": [
               "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/stars": {
+      "get": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "The caller's starred albums (release groups) and artists, newest first.",
+        "operationId": "stars",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StarDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/stars/{kind}/{id}": {
+      "put": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "Star an album (a release group, or any release of it) or an artist.",
+        "operationId": "star",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/StarKind"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "the uuid of a release group, release or artist",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StarOut"
+                }
+              }
+            }
+          },
+          "308": {
+            "description": "merged: `Location` names the survivor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "Take a star away.",
+        "operationId": "unstar",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/StarKind"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "the uuid of a release group, release or artist",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StarOut"
+                }
+              }
+            }
+          },
+          "308": {
+            "description": "merged: `Location` names the survivor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
             ]
           },
           {
@@ -4121,6 +4844,54 @@
             "type": "string"
           }
         }
+      },
+      "ExclusionDto": {
+        "type": "object",
+        "description": "One thing kept out of a scope (shuffle and radio never pick it; it still plays on purpose).",
+        "required": [
+          "scope",
+          "target"
+        ],
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/ExclusionScope"
+          },
+          "target": {
+            "$ref": "#/components/schemas/TargetRef"
+          }
+        }
+      },
+      "ExclusionOut": {
+        "type": "object",
+        "description": "What adding or removing an exclusion did.",
+        "required": [
+          "scope",
+          "target",
+          "excluded",
+          "changed"
+        ],
+        "properties": {
+          "changed": {
+            "type": "boolean",
+            "description": "False when it already was so."
+          },
+          "excluded": {
+            "type": "boolean",
+            "description": "Excluded now."
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ExclusionScope"
+          },
+          "target": {
+            "$ref": "#/components/schemas/TargetRef"
+          }
+        }
+      },
+      "ExclusionScope": {
+        "type": "string",
+        "enum": [
+          "shuffle_radio"
+        ]
       },
       "Feeling": {
         "type": "string",
@@ -5784,6 +6555,62 @@
         "description": "The queue's edit counter.",
         "minimum": 0
       },
+      "RatingDto": {
+        "type": "object",
+        "description": "One rating.",
+        "required": [
+          "target",
+          "stars"
+        ],
+        "properties": {
+          "stars": {
+            "$ref": "#/components/schemas/Stars"
+          },
+          "target": {
+            "$ref": "#/components/schemas/TargetRef"
+          }
+        }
+      },
+      "RatingIn": {
+        "type": "object",
+        "description": "A rating to set (1 to 5; clearing one is `DELETE`).",
+        "required": [
+          "stars"
+        ],
+        "properties": {
+          "stars": {
+            "$ref": "#/components/schemas/Stars"
+          }
+        }
+      },
+      "RatingOut": {
+        "type": "object",
+        "description": "What setting or clearing a rating did.",
+        "required": [
+          "target",
+          "changed"
+        ],
+        "properties": {
+          "changed": {
+            "type": "boolean",
+            "description": "False when it already was so."
+          },
+          "stars": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Stars",
+                "description": "The rating now (`null`: none)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "target": {
+            "$ref": "#/components/schemas/TargetRef"
+          }
+        }
+      },
       "RecordingUid": {
         "type": "string",
         "format": "uuid",
@@ -6054,6 +6881,58 @@
           "listenbrainz",
           "lastfm"
         ]
+      },
+      "StarDto": {
+        "type": "object",
+        "description": "One starred album (release group) or artist.",
+        "required": [
+          "target",
+          "starred_at"
+        ],
+        "properties": {
+          "starred_at": {
+            "$ref": "#/components/schemas/UnixMs"
+          },
+          "target": {
+            "$ref": "#/components/schemas/TargetRef"
+          }
+        }
+      },
+      "StarKind": {
+        "type": "string",
+        "enum": [
+          "release_group",
+          "release",
+          "artist"
+        ]
+      },
+      "StarOut": {
+        "type": "object",
+        "description": "What starring or unstarring did.",
+        "required": [
+          "target",
+          "starred",
+          "changed"
+        ],
+        "properties": {
+          "changed": {
+            "type": "boolean",
+            "description": "False when it already was so."
+          },
+          "starred": {
+            "type": "boolean",
+            "description": "Starred now."
+          },
+          "target": {
+            "$ref": "#/components/schemas/TargetRef"
+          }
+        }
+      },
+      "Stars": {
+        "type": "integer",
+        "description": "A rating, 1 to 5 stars (no rating is the absence of one, never 0).",
+        "maximum": 5,
+        "minimum": 1
       },
       "SuspectDto": {
         "type": "object",
@@ -6536,6 +7415,74 @@
         ],
         "description": "Sync's messages on the event socket."
       },
+      "TargetKind": {
+        "type": "string",
+        "enum": [
+          "recording",
+          "release_group",
+          "release",
+          "artist"
+        ]
+      },
+      "TargetRef": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "kind"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/components/schemas/RecordingUid"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "recording"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "kind"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/components/schemas/ReleaseGroupUid"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "release_group"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "kind"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/components/schemas/ArtistUid"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "artist"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What a mark is on: a recording (a song), a release group (an album: every edition shows the\nmark) or an artist. A mark set through a release lands on its group, so it reads back as one."
+      },
       "TargetUid": {
         "oneOf": [
           {
@@ -6886,6 +7833,10 @@
     {
       "name": "likes",
       "description": "Love or hate recordings; mirrored to ListenBrainz and Last.fm"
+    },
+    {
+      "name": "personal",
+      "description": "The caller's own album and artist stars, ratings and shuffle/radio exclusions"
     }
   ]
 }

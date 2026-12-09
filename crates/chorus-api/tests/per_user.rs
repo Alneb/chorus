@@ -16,7 +16,7 @@ use chorus_domain::device::DeviceKind;
 use chorus_domain::entity::{Artist, Release};
 use chorus_domain::rating::Target;
 use chorus_store::testutil::{add_file, file, store};
-use common::{json_of, req};
+use common::req;
 use serde_json::{Value, json};
 
 /// One song, its album (release and group) and artist; two users with app keys; a scrobbler key.
@@ -69,7 +69,8 @@ impl World {
 
     async fn call(&self, method: &str, uri: &str, key: &str, body: Option<Value>) -> (StatusCode, Value) {
         let (status, text) = common::call(&self.app, req(method, uri, key, body.as_ref())).await;
-        (status, if text.is_empty() { Value::Null } else { json_of(&text) })
+        // axum's own rejections (a bad path or query) answer plain text.
+        (status, serde_json::from_str(&text).unwrap_or(Value::String(text)))
     }
 
     /// `call` that must answer 200.
