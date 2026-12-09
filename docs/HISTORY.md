@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 16:49:52 CET
+Last regenerated: 2026-12-09 16:54:55 CET
 
 ## Summary
 
-- Commits: 263
+- Commits: 265
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 16:49:52 CET
 ## Graph
 
 ```
-* 9adcdea 2026-12-09 alneb  (HEAD -> main) test(services): read the owner's real ListenBrainz playlists (54 files, opt-in); research/11 measured
+* 5270a00 2026-12-09 alneb  (HEAD -> main) feat(store): playlist mirror bookkeeping: entry facts, file rows with hash+revision, apply an outside file edit (A5 slice 3); Tree::Playlists
+* 7799778 2026-12-09 alneb  docs: history
+* 9adcdea 2026-12-09 alneb  test(services): read the owner's real ListenBrainz playlists (54 files, opt-in); research/11 measured
 * 62c67cf 2026-12-09 alneb  docs: history
 * e0aa14e 2026-12-09 alneb  feat(services): playlist file formats: M3U8 with #EXTCHORUS ids, XSPF via the xspf crate, JSPF (ListenBrainz shapes) (A5 slice 2)
 * bad2487 2026-12-09 alneb  docs: history
@@ -281,6 +283,51 @@ Last regenerated: 2026-12-09 16:49:52 CET
 ```
 
 ## Commits with stats
+
+### 5270a00 — feat(store): playlist mirror bookkeeping: entry facts, file rows with hash+revision, apply an outside file edit (A5 slice 3); Tree::Playlists
+
+- Author: alneb
+- Date: 2026-12-09
+
+ ...8de9a4037d3ceeff59f9a2b152c635876f8290b8c9.json |  12 +
+ ...aca2ed44dfdc3be28be99c331b945e97b9ad66082d.json |  26 ++
+ ...c77f86e14b721d5a617c238cfa9c0f9b8403484b6a.json |  74 ++++
+ ...b1917d6bc75b2fff4a15bbee60b68e20494ffd7172.json |  26 ++
+ ...438b4197a8116c69ab7a7079336bce31647b10ec01.json |  38 ++
+ ...cd6da0b8e40144282ba3b10424d2174af9b0b1c8df.json |  74 ++++
+ ...309d3457f6711a7767d85f0d62462c3be4d1be561f.json |  38 ++
+ ...2af136aa1b97df8751cd26a472e2d923dcdfde6c47.json |  12 +
+ ...f9018aa4a0f7cf2fa058fe56b3b7a0507411feb843.json |  26 ++
+ ...118ef9b9c7c652e2534ac8e063500694bc7093d569.json |  12 +
+ ...601cd851660784001710c260715ec024cc74e6de88.json |  12 +
+ ...159d547bef0fc90c1d9f22430045ea7fd33dcbfbb4.json |  74 ++++
+ ...45b8471378c8a65ea2ff7810080fc755009000fc32.json |  62 ++++
+ crates/chorus-domain/src/asset.rs                  |   4 +-
+ crates/chorus-domain/src/path.rs                   |   2 +
+ crates/chorus-domain/src/playlist.rs               |  25 ++
+ crates/chorus-services/src/playlist_files/jspf.rs  |   7 +-
+ crates/chorus-services/src/playlist_files/m3u8.rs  |  34 +-
+ crates/chorus-services/src/playlist_files/mod.rs   |  54 +--
+ crates/chorus-services/src/scanner.rs              |   4 +-
+ crates/chorus-store/src/identify.rs                |  18 +-
+ crates/chorus-store/src/lib.rs                     |   8 +-
+ crates/chorus-store/src/library.rs                 |  17 +-
+ crates/chorus-store/src/like.rs                    |  11 +-
+ crates/chorus-store/src/merge.rs                   |   6 +-
+ crates/chorus-store/src/playlist.rs                |  32 +-
+ crates/chorus-store/src/playlist_mirror.rs         | 413 +++++++++++++++++++++
+ crates/chorus-store/src/rating.rs                  |  12 +-
+ crates/chorus-store/src/review.rs                  |  14 +-
+ docs/memory/sessions/session-006-2026-12-09.md     |  11 +
+ 30 files changed, 1060 insertions(+), 98 deletions(-)
+
+### 7799778 — docs: history
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 25 ++++++++++++++++++++++---
+ 1 file changed, 22 insertions(+), 3 deletions(-)
 
 ### 9adcdea — test(services): read the owner's real ListenBrainz playlists (54 files, opt-in); research/11 measured
 
