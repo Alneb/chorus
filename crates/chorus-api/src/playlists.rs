@@ -12,11 +12,11 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use axum::Json;
-use axum::extract::State;
+use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use chorus_domain::entity::{Playlist, PlaylistEntry, PlaylistFolder, Recording};
 use chorus_domain::id::{Id, PlaylistFolderUid, PlaylistUid, Uid, UserId};
-use chorus_domain::playlist::{EntryHints, EntryMatch};
+use chorus_domain::playlist::{EntryHints, EntryMatch, FolderContents};
 use chorus_domain::scope::PlaylistsScope;
 use chorus_store::{EntryRow, HasUid, NewEntry, Place, PlaylistRow, StoreError, WriteTx};
 use chorus_wire::playlists::{
@@ -24,7 +24,9 @@ use chorus_wire::playlists::{
     MoveEntry, NewFolder, NewPlaylist, PlaylistDetail, PlaylistDto, PlaylistList, PlaylistPatch, RemoveEntries,
     RestoreImport, Restored, SetMember,
 };
+use serde::Deserialize;
 use tracing::warn;
+use utoipa::IntoParams;
 
 use crate::found::{Found, live, uid_map};
 use crate::library::{Urls, track_dto};
@@ -414,18 +416,28 @@ pub async fn patch_folder(
     Ok(Json(folder_dto(&state, user, id).await?))
 }
 
-/// Delete a folder of the caller's. Nothing in it is lost: its playlists and subfolders move up
-/// to its parent.
-#[utoipa::path(delete, path = "/api/playlist-folders/{id}", tag = "playlists", params(("id" = PlaylistFolderUid, Path)),
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct DeleteFolderQuery {
+    /// `keep` (the default): its playlists and subfolders move up to its parent. `delete`: they
+    /// are deleted with it.
+    #[param(inline)]
+    contents: Option<FolderContents>,
+}
+
+/// Delete a folder of the caller's, keeping or deleting what is inside it (`?contents=`).
+#[utoipa::path(delete, path = "/api/playlist-folders/{id}", tag = "playlists",
+    params(("id" = PlaylistFolderUid, Path), DeleteFolderQuery),
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn delete_folder(
     auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<PlaylistFolder>,
+    Query(q): Query<DeleteFolderQuery>,
 ) -> Result<StatusCode, ApiError> {
-    let user = me(&auth);
-    write(&state, async |tx| tx.delete_playlist_folder(user, id).await).await?;
+    let (user, contents) = (me(&auth), q.contents.unwrap_or(FolderContents::Keep));
+    write(&state, async |tx| tx.delete_playlist_folder(user, id, contents).await).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

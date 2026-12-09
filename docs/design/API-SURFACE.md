@@ -146,7 +146,10 @@ Scope `playlists`. Ids in paths and bodies are uuids: playlists, folders and ent
 **Decisions made while building (session 007):**
 - **Entries carry a playable `track`:** the store's `playable_tracks` picks one per recording: a present local copy, a `Sync/` one first, then the higher bitrate. The mirror files (`entry_facts`) use the same choice, so the app and the files agree. An unmatched entry has `track: null` and shows its `hints`.
 - **New entries get hints from the recording** (title, artist, album, duration, MBID, ISRC), so files and other players can still find the song if the library loses it.
-- **Deleting a folder loses nothing:** its playlists and subfolders move up to its parent. Spotify deletes the contents instead; we chose the reversible behaviour. An open question for the owner.
+- **Deleting a folder is the caller's choice (owner, session 007: "both? give a choice"):** `DELETE /api/playlist-folders/{id}?contents=keep|delete`.
+  - `keep` (the default, so a client that forgets loses nothing): its playlists and subfolders move up to its parent. A subfolder whose name the parent already has is refused (400) and nothing changes.
+  - `delete` (Spotify's behaviour): every playlist below is deleted as `DELETE /api/playlists/{id}` would (members lose it, imported ones leave a tombstone so a re-import skips them), and the subfolders go by `ON DELETE CASCADE`.
+  - The enum is `FolderContents` in chorus-domain, shared by the store and the query string.
 - **Folder names are unique among siblings, at the top level too.** A plain `UNIQUE (owner_id, parent_id, name)` let two top-level folders share a name, because NULLs are distinct in SQLite. The schema now has an index on `ifnull(parent_id, 0)`.
 - **Patches tell an absent field from `null`:** `{"folder": null}` moves a playlist to the top, and leaving `folder` out keeps it where it is (`Within::{Top, Folder}` in chorus-wire; no `Option<Option<_>>`).
 - **A member sees the owner's folder id but not the folder.** `GET /api/playlists` lists only the caller's own folders. UIs put shared playlists in their own section.
@@ -172,3 +175,4 @@ _Updated in [session-006](../memory/sessions/session-006-2026-12-09.md) — 2026
 _Updated in [session-006](../memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (every `chorusd` command gets a route)._
 _Updated in [session-006](../memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (coverage audit)._
 _Updated in [session-007](../memory/sessions/session-007-2026-12-09.md) — 2026-12-09 (playlist routes)._
+_Updated in [session-007](../memory/sessions/session-007-2026-12-09.md) — 2026-12-09 (folder delete: keep or delete contents)._

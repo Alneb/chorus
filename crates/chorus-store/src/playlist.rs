@@ -15,7 +15,7 @@ use chorus_domain::change::{Change, Op};
 use chorus_domain::entity::{Playlist, PlaylistEntry};
 use chorus_domain::id::{Id, PlaylistEntryId, PlaylistFolderId, PlaylistId, RecordingId, Uid, UserId};
 use chorus_domain::path::Tree;
-use chorus_domain::playlist::{Access, EntryHints, EntryMatch, PlaylistKind, Resolution, Role, SortKey};
+use chorus_domain::playlist::{Access, EntryHints, EntryMatch, FolderContents, PlaylistKind, Resolution, Role, SortKey};
 use chorus_domain::time::UnixMs;
 
 use crate::browse::uid_of;
@@ -525,6 +525,14 @@ impl WriteTx {
 
     /// Every playlist in `folder` or below gets a new revision: its mirror file's path changed.
     async fn touch_folder_tree(&mut self, folder: PlaylistFolderId) -> Result<()> {
+        for p in self.folder_tree_playlists(folder).await? {
+            self.touched(p, Op::Upsert).await?;
+        }
+        Ok(())
+    }
+
+    /// The playlists in `folder` or any folder below it.
+    async fn folder_tree_playlists(&mut self, folder: PlaylistFolderId) -> Result<Vec<PlaylistId>> {
         let f = folder.raw();
         let playlists = sqlx::query_scalar!(
             r#"WITH RECURSIVE tree(id) AS (SELECT ?1 UNION ALL SELECT c.id FROM playlist_folder c JOIN tree t ON c.parent_id = t.id)
@@ -533,10 +541,7 @@ impl WriteTx {
         )
         .fetch_all(self.conn())
         .await?;
-        for p in playlists {
-            self.touched(Id::from_raw(p), Op::Upsert).await?;
-        }
-        Ok(())
+        Ok(playlists.into_iter().map(Id::from_raw).collect())
     }
 
     /// Rename one of `owner`'s folders. A sibling with that name already is `Refused`.
@@ -589,12 +594,27 @@ impl WriteTx {
         Ok(())
     }
 
-    /// Delete one of `owner`'s folders. Nothing in it is lost: its playlists and subfolders move
-    /// up to its parent. A subfolder whose name the parent already has is `Refused`, and nothing
-    /// changes.
-    pub async fn delete_playlist_folder(&mut self, owner: UserId, folder: PlaylistFolderId) -> Result<()> {
+    /// Delete one of `owner`'s folders. With [`FolderContents::Keep`] nothing in it is lost: its
+    /// playlists and subfolders move up to its parent, and a subfolder whose name the parent
+    /// already has is `Refused` with nothing changed. With [`FolderContents::Delete`] every
+    /// playlist below goes too, each as [`Self::delete_playlist`] would (members told, imports
+    /// remembered), and the subfolders with it.
+    pub async fn delete_playlist_folder(
+        &mut self,
+        owner: UserId,
+        folder: PlaylistFolderId,
+        contents: FolderContents,
+    ) -> Result<()> {
         self.require_folder(owner, folder).await?;
         let f = folder.raw();
+        if contents == FolderContents::Delete {
+            for playlist in self.folder_tree_playlists(folder).await? {
+                self.delete_playlist(owner, playlist).await?;
+            }
+            // Subfolders go by `ON DELETE CASCADE`.
+            sqlx::query!("DELETE FROM playlist_folder WHERE id = ?", f).execute(self.conn()).await?;
+            return Ok(());
+        }
         let parent = sqlx::query_scalar!("SELECT parent_id FROM playlist_folder WHERE id = ?", f)
             .fetch_one(self.conn())
             .await?;
@@ -1039,7 +1059,7 @@ mod tests {
 
         // Deleting "Nights" keeps "Late" and "Deep": both move up into "Moods".
         let mut tx = w.store.write().await.unwrap();
-        tx.delete_playlist_folder(w.owner, night).await.unwrap();
+        tx.delete_playlist_folder(w.owner, night, FolderContents::Keep).await.unwrap();
         tx.commit().await.unwrap();
         let rows = w.store.playlists(w.owner).await.unwrap();
         assert_eq!(rows.iter().find(|r| r.id == late).unwrap().folder, Some(moods));
@@ -1053,5 +1073,15 @@ mod tests {
         assert_eq!((members[0].name.as_str(), members[0].role), ("friend", Role::Editor));
         assert!(matches!(w.store.playlist(w.stranger, late).await, Err(StoreError::NotFound(_))));
         assert!(matches!(w.store.playlist_members(w.stranger, late).await, Err(StoreError::NotFound(_))));
+
+        // Deleting "Moods" with its contents takes "Late", "Deep" and "Taken"; "Other" and "Top" stay.
+        let mut tx = w.store.write().await.unwrap();
+        tx.delete_playlist_folder(w.owner, moods, FolderContents::Delete).await.unwrap();
+        tx.commit().await.unwrap();
+        let rows = w.store.playlists(w.owner).await.unwrap();
+        assert_eq!(rows.iter().map(|r| r.id).collect::<Vec<_>>(), [top]);
+        let folders = w.store.playlist_folders(w.owner).await.unwrap();
+        assert_eq!(folders.iter().map(|f| f.id).collect::<Vec<_>>(), [other]);
+        assert!(matches!(w.store.playlist(w.friend, late).await, Err(StoreError::NotFound(_))), "gone for its member too");
     }
 }

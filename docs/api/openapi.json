@@ -1800,7 +1800,7 @@
         "tags": [
           "playlists"
         ],
-        "summary": "Delete a folder of the caller's. Nothing in it is lost: its playlists and subfolders move up\nto its parent.",
+        "summary": "Delete a folder of the caller's, keeping or deleting what is inside it (`?contents=`).",
         "operationId": "delete_folder",
         "parameters": [
           {
@@ -1809,6 +1809,19 @@
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/PlaylistFolderUid"
+            }
+          },
+          {
+            "name": "contents",
+            "in": "query",
+            "description": "`keep` (the default): its playlists and subfolders move up to its parent. `delete`: they\nare deleted with it.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "keep",
+                "delete"
+              ]
             }
           }
         ],
