@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 07:51:18 CET
+Last regenerated: 2026-12-09 07:54:44 CET
 
 ## Summary
 
-- Commits: 172
+- Commits: 174
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 07:51:18 CET
 ## Graph
 
 ```
-* 5d3c4d8 2026-12-09 alneb  (HEAD -> main) docs(m3): Opus decision (bundled libopus behind the decoder seam), pure-Rust candidates; audio backend status
+* 62b875e 2026-12-09 alneb  (HEAD -> main) docs(plan): M3 progress
+* 640cc42 2026-12-09 alneb  docs: update HISTORY.md
+* 5d3c4d8 2026-12-09 alneb  docs(m3): Opus decision (bundled libopus behind the decoder seam), pure-Rust candidates; audio backend status
 * 31ca1c7 2026-12-09 alneb  docs: update HISTORY.md
 * 4295563 2026-12-09 alneb  feat(client-core): queue sync with intent replay (provisional) and the Chorus Connect client
 * ffbd49e 2026-12-09 alneb  docs: update HISTORY.md
@@ -190,6 +192,22 @@ Last regenerated: 2026-12-09 07:51:18 CET
 ```
 
 ## Commits with stats
+
+### 62b875e — docs(plan): M3 progress
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/PLAN.md | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+### 640cc42 — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 27 ++++++++++++++++++++++++---
+ 1 file changed, 24 insertions(+), 3 deletions(-)
 
 ### 5d3c4d8 — docs(m3): Opus decision (bundled libopus behind the decoder seam), pure-Rust candidates; audio backend status
 
