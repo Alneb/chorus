@@ -5,6 +5,7 @@
 //! [`EntryHints`] plus the chorus ids we wrote (so an edit made outside maps back onto the same
 //! entries). Formats: [`m3u8`] (ours), [`xspf`] (the `xspf` crate), [`jspf`] (ours, serde).
 
+pub mod import;
 pub mod jspf;
 pub mod m3u8;
 pub mod sync;
@@ -16,6 +17,8 @@ use chorus_domain::playlist::EntryHints;
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Doc {
     pub title: Option<String>,
+    /// Where the playlist itself comes from (a ListenBrainz playlist URL), when the file says.
+    pub identifier: Option<String>,
     pub entries: Vec<DocEntry>,
 }
 

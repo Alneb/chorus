@@ -1,0 +1,94 @@
+//! Playlist files from `chorusd`: `chorusd playlist import|sync` ([`PlaylistCmd`]) and, while
+//! serving, the mirror task ([`Mirroring`]) that keeps `Playlists/<owner>/` in step with the DB
+//! (chorus-services `playlist_files`; ROADMAP A5).
+//!
+//! These are the only library writes chorus makes, and only under `Playlists/`. `chorusd scan`
+//! stays read-only: it never syncs.
+
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use anyhow::Context;
+use chorus_services::playlist_files::import::import_dir;
+use chorus_services::playlist_files::sync::sync_all;
+use chorus_store::Store;
+use tokio::sync::watch;
+use tokio::task::JoinHandle;
+use tracing::{info, warn};
+
+#[derive(Debug, clap::Subcommand)]
+pub enum PlaylistCmd {
+    /// Import the playlist files under a folder of the library as a user's playlists, where
+    /// they are (JSPF, XSPF, M3U8; one playlist per name). Safe to run again: unchanged files
+    /// are skipped, changed ones refresh their playlist. Writes nothing to the library.
+    Import {
+        user: String,
+        /// A folder inside the library (absolute, or relative to --root).
+        dir: PathBuf,
+    },
+    /// Write every playlist to `Playlists/<owner>/` (M3U8 + XSPF) and read back edits made to
+    /// those files outside chorus.
+    Sync,
+}
+
+pub async fn run(store: &Store, root: &Path, cmd: PlaylistCmd) -> anyhow::Result<()> {
+    match cmd {
+        PlaylistCmd::Import { user, dir } => {
+            let owner = store.user_by_name(&user).await?.with_context(|| format!("no user `{user}`"))?.id;
+            let dir = if dir.is_absolute() { dir } else { root.join(dir) };
+            anyhow::ensure!(dir.starts_with(root), "{} is not inside the library {}", dir.display(), root.display());
+            let r = import_dir(store, root, owner, &dir).await?;
+            println!(
+                "{user}: {} files ({} same-name siblings set aside), {} playlists created, {} refreshed, {} unchanged, {} unreadable; {} entries, {} unmatched",
+                r.files, r.siblings_skipped, r.created, r.refreshed, r.unchanged, r.unreadable, r.entries, r.unresolved
+            );
+        }
+        PlaylistCmd::Sync => {
+            let r = sync_all(store, root).await?;
+            println!(
+                "{} files written, {} unchanged, {} removed; {} outside edits read ({} conflicts: additions only), +{} −{} entries",
+                r.written, r.unchanged, r.removed, r.edits_read, r.conflicts, r.entries_added, r.entries_removed
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The mirror task: a sync at once, then every `interval`, until stopped. A failed pass (a
+/// read-only library, a full disk) is logged and tried again next time; serving goes on.
+#[derive(Debug)]
+pub struct Mirroring {
+    stop: watch::Sender<bool>,
+    task: JoinHandle<()>,
+}
+
+impl Mirroring {
+    pub fn start(store: Store, root: PathBuf, interval: Duration) -> Self {
+        let (stop, mut stopped) = watch::channel(false);
+        let task = tokio::spawn(async move {
+            info!(every_s = interval.as_secs(), "playlist file mirror started");
+            loop {
+                if let Err(e) = sync_all(&store, &root).await {
+                    warn!(error = %e, "playlist file sync failed; trying again next time");
+                }
+                tokio::select! {
+                    () = tokio::time::sleep(interval) => {}
+                    _ = stopped.changed() => break,
+                }
+                if *stopped.borrow() {
+                    break;
+                }
+            }
+            info!("playlist file mirror stopped");
+        });
+        Self { stop, task }
+    }
+
+    /// Stop after the pass in flight (waiting up to 10 s).
+    pub async fn stop(self) {
+        let _ = self.stop.send(true);
+        if tokio::time::timeout(Duration::from_secs(10), self.task).await.is_err() {
+            warn!("the playlist file mirror did not stop within 10 s; leaving it");
+        }
+    }
+}

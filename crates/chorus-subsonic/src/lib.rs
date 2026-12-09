@@ -340,7 +340,8 @@ async fn dispatch(
             ok(f, None, None)
         }
         Method::SetRating => {
-            let device = device.ok_or_else(|| SubsonicError::new(ErrorCode::NotAuthorized, "setRating needs a device"))?;
+            let device =
+                device.ok_or_else(|| SubsonicError::new(ErrorCode::NotAuthorized, "setRating needs a device"))?;
             set_rating(store, p, device).await?;
             ok(f, None, None)
         }

@@ -31,11 +31,14 @@ pub struct EntryFacts {
 /// Where a playlist's files go: `Playlists/<owner>/<folders…>/<name>.<ext>`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlaylistPlace {
+    pub uuid: String,
     pub owner: UserId,
     pub owner_name: String,
     pub folders: Vec<String>,
     pub name: String,
     pub revision: u64,
+    /// An external playlist's origin (written back into its files as the playlist identifier).
+    pub source_uri: Option<String>,
 }
 
 /// A file the DB knows it wrote (or imported).
@@ -132,17 +135,33 @@ impl Store {
         Ok(id.map(Id::from_raw))
     }
 
-    /// The recording a library file holds, when it holds exactly one (a whole-file copy).
+    /// The recording a library file holds, when it holds exactly one (a whole-file copy). A path
+    /// that names no file exactly is tried without (ASCII) case, when that finds one file only:
+    /// playlists made on a phone's FAT card often differ from the library in case.
     pub async fn recording_at_path(&self, path: &str) -> Result<Option<RecordingId>> {
-        let ids = sqlx::query_scalar!(
-            r#"SELECT DISTINCT t.recording_id AS "r!: i64" FROM file f JOIN copy c ON c.file_id = f.id JOIN track t ON t.id = c.track_id
-               WHERE f.path = ? AND t.recording_id IS NOT NULL LIMIT 2"#,
+        let exact = sqlx::query!(
+            r#"SELECT f.id AS "file!: i64", t.recording_id AS "r!: i64" FROM file f JOIN copy c ON c.file_id = f.id JOIN track t ON t.id = c.track_id
+               WHERE f.path = ? LIMIT 2"#,
             path
         )
         .fetch_all(self.reader())
         .await?;
-        Ok(match ids.as_slice() {
-            [r] => Some(Id::from_raw(*r)),
+        let rows: Vec<(i64, i64)> = if exact.is_empty() {
+            sqlx::query!(
+                r#"SELECT f.id AS "file!: i64", t.recording_id AS "r!: i64" FROM file f JOIN copy c ON c.file_id = f.id JOIN track t ON t.id = c.track_id
+                   WHERE f.path = ? COLLATE NOCASE LIMIT 2"#,
+                path
+            )
+            .fetch_all(self.reader())
+            .await?
+            .into_iter()
+            .map(|r| (r.file, r.r))
+            .collect()
+        } else {
+            exact.into_iter().map(|r| (r.file, r.r)).collect()
+        };
+        Ok(match rows.as_slice() {
+            [(_, r)] => Some(Id::from_raw(*r)),
             _ => None,
         })
     }
@@ -151,7 +170,7 @@ impl Store {
     pub async fn playlist_place(&self, playlist: PlaylistId) -> Result<Option<PlaylistPlace>> {
         let p = playlist.raw();
         let Some(row) = sqlx::query!(
-            r#"SELECT p.owner_id, u.name AS owner_name, p.folder_id, p.name, p.revision
+            r#"SELECT p.uuid, p.owner_id, u.name AS owner_name, p.folder_id, p.name, p.revision, p.source_uri
                FROM playlist p JOIN user u ON u.id = p.owner_id WHERE p.id = ?"#,
             p
         )
@@ -171,12 +190,38 @@ impl Store {
         }
         folders.reverse();
         Ok(Some(PlaylistPlace {
+            uuid: row.uuid,
             owner: Id::from_raw(row.owner_id),
             owner_name: row.owner_name,
             folders,
             name: row.name,
             revision: u64::try_from(row.revision).unwrap_or(0),
+            source_uri: row.source_uri,
         }))
+    }
+
+    /// The playlist whose file is at this path, compared without case (FAT phones fold it).
+    pub async fn playlist_at_path_nocase(&self, path: &str) -> Result<Option<PlaylistId>> {
+        let id = sqlx::query_scalar!(
+            r#"SELECT playlist_id AS "id!: i64" FROM playlist_file WHERE path = ? COLLATE NOCASE LIMIT 1"#,
+            path
+        )
+        .fetch_optional(self.reader())
+        .await?;
+        Ok(id.map(Id::from_raw))
+    }
+
+    /// `owner`'s external playlist from this source, if imported before.
+    pub async fn playlist_by_source(&self, owner: UserId, source_uri: &str) -> Result<Option<PlaylistId>> {
+        let o = owner.raw();
+        let id = sqlx::query_scalar!(
+            r#"SELECT id AS "id!: i64" FROM playlist WHERE owner_id = ? AND source_uri = ? ORDER BY id LIMIT 1"#,
+            o,
+            source_uri
+        )
+        .fetch_optional(self.reader())
+        .await?;
+        Ok(id.map(Id::from_raw))
     }
 
     /// Every playlist (the writer's sweep).

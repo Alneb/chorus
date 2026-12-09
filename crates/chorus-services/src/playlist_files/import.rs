@@ -1,0 +1,404 @@
+//! Import of playlists found in the library, where they are (ROADMAP A5; research/11).
+//!
+//! [`import_dir`] walks a folder for `.jspf`, `.xspf` and `.m3u8`/`.m3u` files and imports each
+//! as a playlist of one user's:
+//!
+//! * **One playlist per name.** Files beside each other with the same stem are one playlist in
+//!   several formats (ListenBrainz exports write `x.jspf` and an `x.m3u8` of YouTube links): the
+//!   richest is read, JSPF before XSPF before M3U8.
+//! * **Kind.** A file naming where the playlist comes from (a JSPF or XSPF `identifier` that is
+//!   an http(s) URL, e.g. `https://listenbrainz.org/playlist/<uuid>`) becomes an `external`
+//!   playlist with that `source_uri`; any other a `static` one.
+//! * **Folders** follow the file's folders in the library, without a leading `Sync/` and without
+//!   folders named for a format (`Spotify/M3U/x.m3u8` → folder `Spotify`).
+//! * **Idempotent.** The source file is recorded in `playlist_file` (path, blake3, revision):
+//!   the same bytes again change nothing. Changed bytes refresh the playlist through the same
+//!   edit as an outside edit of a mirror (sync.rs): entries are paired by identity, so a
+//!   matched entry keeps its id; if the playlist was also changed in chorus since, only the
+//!   file's additions are taken. An external playlist found again at another path (its file
+//!   moved) is recognised by `source_uri`, not imported twice.
+//! * Files under `Playlists/` are chorus' own mirrors and are never imported.
+//!
+//! Every entry is matched like a mirror edit ([`super::sync::match_entry`]); what doesn't match
+//! is kept with its hints, unresolved.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use chorus_domain::id::{PlaylistId, UserId};
+use chorus_domain::path::Tree;
+use chorus_store::{NewEntry, Place, Store, StoreError};
+
+use super::sync::{FileAt, SyncError, match_entry, read_edit, stored_hints};
+use super::{Doc, Format};
+use crate::scrobble::resolve::FindCache;
+
+/// What an import did, for the log.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ImportReport {
+    /// Playlist files found (before same-name siblings were set aside).
+    pub files: u32,
+    /// Siblings of a richer file of the same name, not read.
+    pub siblings_skipped: u32,
+    pub created: u32,
+    pub refreshed: u32,
+    pub unchanged: u32,
+    /// Files that didn't parse as their format (logged one by one).
+    pub unreadable: u32,
+    /// Entries of created or refreshed playlists, and how many of them matched nothing.
+    pub entries: u32,
+    pub unresolved: u32,
+}
+
+/// What became of one file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Imported {
+    Created(PlaylistId),
+    Refreshed(PlaylistId),
+    Unchanged(PlaylistId),
+    Unreadable,
+}
+
+/// Import every playlist file under `dir` (absolute, inside `root`) as `owner`'s.
+pub async fn import_dir(store: &Store, root: &Path, owner: UserId, dir: &Path) -> Result<ImportReport, SyncError> {
+    let mut report = ImportReport::default();
+    let mirrors = root.join(Tree::Playlists.dir());
+    // (folder, lower-case stem) → the best file of that name.
+    let mut best: BTreeMap<(PathBuf, String), (Format, PathBuf)> = BTreeMap::new();
+    for e in walkdir::WalkDir::new(dir).sort_by_file_name() {
+        let e = e.map_err(|e| {
+            let path = e.path().map(Path::to_owned).unwrap_or_default();
+            SyncError::Io { path, source: e.into() }
+        })?;
+        let p = e.path();
+        if !e.file_type().is_file() || p.starts_with(&mirrors) || is_hidden(p) {
+            continue;
+        }
+        let Some(format) = Format::of_path(p) else { continue };
+        report.files += 1;
+        let stem = p.file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
+        let key = (p.parent().unwrap_or(dir).to_owned(), stem);
+        match best.get(&key) {
+            Some((have, _)) if richness(*have) <= richness(format) => report.siblings_skipped += 1,
+            Some(_) => {
+                report.siblings_skipped += 1;
+                best.insert(key, (format, p.to_owned()));
+            }
+            None => {
+                best.insert(key, (format, p.to_owned()));
+            }
+        }
+    }
+    let mut cache = FindCache::default();
+    for (format, path) in best.into_values() {
+        let before = report;
+        match import_file(store, FileAt { format, file: &path, root }, owner, &mut cache, &mut report).await? {
+            Imported::Created(_) => report.created += 1,
+            Imported::Refreshed(_) => report.refreshed += 1,
+            Imported::Unchanged(_) => report.unchanged += 1,
+            Imported::Unreadable => report.unreadable += 1,
+        }
+        tracing::debug!(path = %path.display(), entries = report.entries - before.entries, "playlist imported");
+    }
+    tracing::info!(?report, dir = %dir.display(), "playlists imported");
+    Ok(report)
+}
+
+/// JSPF carries the most (MBIDs, the playlist's origin), M3U8 the least.
+fn richness(f: Format) -> u8 {
+    match f {
+        Format::Jspf => 0,
+        Format::Xspf => 1,
+        Format::M3u8 => 2,
+    }
+}
+
+fn is_hidden(p: &Path) -> bool {
+    p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.'))
+}
+
+/// The playlist folders a file's library folders give (see the module docs).
+pub fn folders_of(rel_dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = rel_dir.iter().map(|c| c.to_string_lossy().into_owned()).collect();
+    if names.first().is_some_and(|n| n == Tree::Sync.dir()) {
+        names.remove(0);
+    }
+    names.retain(|n| {
+        let l = n.to_lowercase();
+        Format::of_path(Path::new(&format!("x.{l}"))).is_none() && l != "playlists"
+    });
+    names
+}
+
+/// The URL a file gives for where the playlist comes from, when it gives one.
+fn source_of(doc: &Doc) -> Option<&str> {
+    let id = doc.identifier.as_deref()?.trim();
+    (id.starts_with("https://") || id.starts_with("http://")).then_some(id)
+}
+
+/// Import one file (`at.file` absolute, inside `at.root`).
+pub async fn import_file(
+    store: &Store,
+    at: FileAt<'_>,
+    owner: UserId,
+    cache: &mut FindCache,
+    report: &mut ImportReport,
+) -> Result<Imported, SyncError> {
+    let rel = at
+        .file
+        .strip_prefix(at.root)
+        .map_err(|_| SyncError::Io {
+            path: at.file.to_owned(),
+            source: std::io::Error::other("a playlist to import must be inside the library"),
+        })?
+        .to_owned();
+    let rel_str = rel.to_string_lossy().into_owned();
+    let bytes = tokio::fs::read(at.file).await.map_err(|source| SyncError::Io { path: at.file.to_owned(), source })?;
+    let hash = *blake3::hash(&bytes).as_bytes();
+    let known = store.playlist_file_at(&rel_str).await?;
+    if let Some(row) = &known
+        && row.hash == hash
+    {
+        return Ok(Imported::Unchanged(row.playlist));
+    }
+    let Some(doc) = super::read(at.format, &bytes) else {
+        tracing::warn!(path = %rel_str, format = ?at.format, "a playlist file doesn't read as its format; skipped");
+        return Ok(Imported::Unreadable);
+    };
+    let source = source_of(&doc);
+
+    // Known (this path, or this origin at another path): refresh it.
+    let again = match (&known, source) {
+        (Some(row), _) => Some((row.playlist, Some(row.revision))),
+        (None, Some(uri)) => store.playlist_by_source(owner, uri).await?.map(|p| (p, None)),
+        (None, None) => None,
+    };
+    if let Some((playlist, file_revision)) = again {
+        let place = store.playlist_place(playlist).await?.ok_or(StoreError::NotFound("playlist"))?;
+        // A moved external file is its source's latest word: no conflict.
+        let conflict = file_revision.is_some_and(|r| r != place.revision);
+        let edit = read_edit(store, at, playlist, &doc, conflict, cache).await?;
+        let mut tx = store.write().await?;
+        let r = tx.apply_file_edit(playlist, &edit).await?;
+        tx.commit().await?;
+        tracing::info!(path = %rel_str, conflict, added = r.added, removed = r.removed, "imported playlist refreshed from its file");
+        count_entries(store, playlist, report).await?;
+        record(store, &rel_str, playlist, at.format, &hash).await?;
+        return Ok(Imported::Refreshed(playlist));
+    }
+
+    // New.
+    let mut entries = Vec::with_capacity(doc.entries.len());
+    for e in &doc.entries {
+        entries.push(NewEntry { matched: match_entry(store, e, at, cache).await?, hints: stored_hints(e, at) });
+    }
+    let name = doc
+        .title
+        .as_deref()
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map_or_else(|| rel.file_stem().unwrap_or_default().to_string_lossy().into_owned(), str::to_owned)
+        .replace('/', "∕");
+    let folders = folders_of(rel.parent().unwrap_or(Path::new("")));
+    let folder_refs: Vec<&str> = folders.iter().map(String::as_str).collect();
+    let mut tx = store.write().await?;
+    let folder = tx.ensure_playlist_folders(owner, &folder_refs).await?;
+    let playlist = match source {
+        Some(uri) => tx.create_external_playlist(owner, folder, &name, uri).await?,
+        None => tx.create_playlist(owner, folder, &name).await?,
+    };
+    tx.add_playlist_entries(owner, playlist, Place::End, &entries).await?;
+    tx.commit().await?;
+    count_entries(store, playlist, report).await?;
+    record(store, &rel_str, playlist, at.format, &hash).await?;
+    Ok(Imported::Created(playlist))
+}
+
+async fn count_entries(store: &Store, playlist: PlaylistId, report: &mut ImportReport) -> Result<(), SyncError> {
+    let place = store.playlist_place(playlist).await?.ok_or(StoreError::NotFound("playlist"))?;
+    let entries = store.playlist_entries(place.owner, playlist).await?;
+    report.entries += u32::try_from(entries.len()).unwrap_or(u32::MAX);
+    report.unresolved +=
+        u32::try_from(entries.iter().filter(|e| e.matched.recording().is_none()).count()).unwrap_or(u32::MAX);
+    Ok(())
+}
+
+/// Note the source file at the playlist's current revision.
+async fn record(
+    store: &Store,
+    rel: &str,
+    playlist: PlaylistId,
+    format: Format,
+    hash: &[u8; 32],
+) -> Result<(), SyncError> {
+    let place = store.playlist_place(playlist).await?.ok_or(StoreError::NotFound("playlist"))?;
+    let mut tx = store.write().await?;
+    tx.record_playlist_file(rel, playlist, format, hash, place.revision).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::playlist_files::sync::sync_all;
+    use chorus_domain::audio::Codec;
+    use chorus_domain::id::Mbid;
+    use chorus_domain::playlist::PlaylistKind;
+    use chorus_store::testutil::{add_file, file, store};
+
+    const MBID_A: &str = "3a3b1d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d";
+    const MBID_B: &str = "4a3b1d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d";
+    const LB_URL: &str = "https://listenbrainz.org/playlist/32eb8dad-da2e-4f70-bddf-be573556ae6c";
+
+    fn jspf(tracks: &[(&str, &str)]) -> String {
+        let t: Vec<String> = tracks
+            .iter()
+            .map(|(title, mbid)| {
+                format!(
+                    r#"{{"title":"{title}","creator":"Burial","identifier":["https://musicbrainz.org/recording/{mbid}"]}}"#
+                )
+            })
+            .collect();
+        format!(
+            r#"{{"playlist":{{"title":"Weekly Jams for owner, week of 2026-06-22 Mon","identifier":"{LB_URL}","track":[{}]}}}}"#,
+            t.join(",")
+        )
+    }
+
+    #[test]
+    fn folders_drop_sync_and_format_names() {
+        assert_eq!(folders_of(Path::new("Sync/Spotify/M3U")), ["Spotify"]);
+        assert_eq!(
+            folders_of(Path::new("ListenBrainz_recommendations/2026/W26")),
+            ["ListenBrainz_recommendations", "2026", "W26"]
+        );
+        assert_eq!(folders_of(Path::new("")), Vec::<String>::new());
+    }
+
+    /// The owner's ListenBrainz exports: a JSPF with a YouTube M3U8 beside it becomes one
+    /// external playlist; importing again changes nothing; a changed file refreshes it, keeping
+    /// the ids of entries still there; the same playlist moved elsewhere is not imported twice.
+    #[tokio::test]
+    async fn listenbrainz_exports_import_once_and_refresh() {
+        let (store, dir) = store().await;
+        let root = dir.path();
+        let mut f = file("Sync/Burial/01.opus", "Archangel", 1, Codec::Opus);
+        f.tags.recording_mbid = Some(Mbid::parse(MBID_A).unwrap());
+        let (archangel, _) = add_file(&store, &f).await;
+        let mut tx = store.write().await.unwrap();
+        let owner = tx.create_user("owner", true).await.unwrap();
+        tx.commit().await.unwrap();
+
+        let week = root.join("Sync/ListenBrainz_recommendations/2026/W26");
+        std::fs::create_dir_all(&week).unwrap();
+        let lb = week.join("weekly-jams.jspf");
+        std::fs::write(&lb, jspf(&[("Archangel", MBID_A), ("Not Here", MBID_B)])).unwrap();
+        std::fs::write(week.join("weekly-jams.m3u8"), "#EXTM3U\nhttps://www.youtube.com/watch?v=x\n").unwrap();
+        std::fs::write(week.join("weekly-jams.lbtui.json"), "{}").unwrap();
+
+        let first = import_dir(&store, root, owner, &root.join("Sync")).await.unwrap();
+        assert_eq!((first.files, first.siblings_skipped, first.created), (2, 1, 1));
+        assert_eq!((first.entries, first.unresolved), (2, 1));
+        let lists = store.playlists(owner).await.unwrap();
+        assert_eq!(lists.len(), 1);
+        let p = &lists[0];
+        assert_eq!(
+            (p.kind, p.name.as_str()),
+            (PlaylistKind::External, "Weekly Jams for owner, week of 2026-06-22 Mon")
+        );
+        let folders: Vec<_> = store.playlist_folders(owner).await.unwrap().into_iter().map(|f| f.name).collect();
+        assert_eq!(folders.len(), 3, "{folders:?}");
+        let entries = store.playlist_entries(owner, p.id).await.unwrap();
+        assert_eq!(entries[0].matched.recording(), Some(archangel), "matched by MBID");
+        assert_eq!(entries[1].hints.title.as_deref(), Some("Not Here"), "an unmatched entry is kept");
+
+        let again = import_dir(&store, root, owner, &root.join("Sync")).await.unwrap();
+        assert_eq!((again.created, again.unchanged), (0, 1));
+
+        // ListenBrainz rewrote the list: one entry gone, one new.
+        std::fs::write(&lb, jspf(&[("Archangel", MBID_A), ("Brand New", "5a3b1d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d")]))
+            .unwrap();
+        let refreshed = import_dir(&store, root, owner, &root.join("Sync")).await.unwrap();
+        assert_eq!(refreshed.refreshed, 1);
+        let now = store.playlist_entries(owner, p.id).await.unwrap();
+        let titles: Vec<_> = now.iter().map(|e| e.hints.title.clone().unwrap()).collect();
+        assert_eq!(titles, ["Archangel", "Brand New"]);
+        assert_eq!(now[0].uuid, entries[0].uuid, "an entry still there keeps its id");
+
+        // The same list moved to another folder: recognised by its origin.
+        let moved = root.join("Sync/Elsewhere/weekly-jams.jspf");
+        std::fs::create_dir_all(moved.parent().unwrap()).unwrap();
+        std::fs::rename(&lb, &moved).unwrap();
+        // (its YouTube sibling goes with it: left alone, it would be a playlist of its own)
+        std::fs::rename(week.join("weekly-jams.m3u8"), moved.with_extension("m3u8")).unwrap();
+        let after_move = import_dir(&store, root, owner, &root.join("Sync")).await.unwrap();
+        assert_eq!((after_move.created, after_move.refreshed), (0, 1));
+        assert_eq!(store.playlists(owner).await.unwrap().len(), 1);
+        assert_eq!(store.playlist_entries(owner, p.id).await.unwrap().len(), 2, "nothing doubled");
+
+        // Its mirrors carry the origin, and are never imported back.
+        sync_all(&store, root).await.unwrap();
+        let mirror = std::fs::read_to_string(
+            root.join("Playlists/owner/ListenBrainz_recommendations/2026/W26")
+                .join("Weekly Jams for owner, week of 2026-06-22 Mon.xspf"),
+        )
+        .unwrap();
+        assert!(mirror.contains(LB_URL), "{mirror}");
+        let whole = import_dir(&store, root, owner, root).await.unwrap();
+        assert_eq!(whole.created, 0, "{whole:?}");
+    }
+
+    /// The owner's Spotify playlists: M3U8 lines relative to the file, into `../Tracks/`.
+    #[tokio::test]
+    async fn m3u8_paths_match_library_files() {
+        let (store, dir) = store().await;
+        let root = dir.path();
+        let (raver, _) =
+            add_file(&store, &file("Sync/Spotify/Tracks/Burial/Raver.ogg", "Raver", 3, Codec::Vorbis)).await;
+        let mut tx = store.write().await.unwrap();
+        let owner = tx.create_user("owner", true).await.unwrap();
+        tx.commit().await.unwrap();
+        let m3u = root.join("Sync/Spotify/M3U");
+        std::fs::create_dir_all(&m3u).unwrap();
+        std::fs::write(
+            m3u.join("Filtered top.m3u8"),
+            "#EXTM3U\n#EXTINF:240, 1. Burial - Raver\n../Tracks/Burial/RAVER.ogg\n#EXTINF:100, 2. Nobody - Nothing\n../Tracks/Nobody/Nothing.ogg\n",
+        )
+        .unwrap();
+        let r = import_dir(&store, root, owner, &root.join("Sync/Spotify")).await.unwrap();
+        assert_eq!((r.created, r.entries, r.unresolved), (1, 2, 1));
+        let p = &store.playlists(owner).await.unwrap()[0];
+        assert_eq!((p.kind, p.name.as_str()), (PlaylistKind::Static, "Filtered top"));
+        let entries = store.playlist_entries(owner, p.id).await.unwrap();
+        assert_eq!(entries[0].matched.recording(), Some(raver), "the path matches without case (a FAT-made list)");
+        assert_eq!(entries[1].hints.artist.as_deref(), Some("Nobody"), "the line's number is not the artist's");
+        assert_eq!(entries[1].hints.location.as_deref(), Some("Sync/Spotify/Tracks/Nobody/Nothing.ogg"));
+        let folders: Vec<_> = store.playlist_folders(owner).await.unwrap().into_iter().map(|f| f.name).collect();
+        assert_eq!(folders, ["Spotify"]);
+    }
+
+    /// Two playlists with one name in one folder (or names differing in case) get their own files.
+    #[tokio::test]
+    async fn same_named_playlists_get_their_own_files() {
+        let (store, dir) = store().await;
+        let root = dir.path();
+        let mut tx = store.write().await.unwrap();
+        let owner = tx.create_user("owner", true).await.unwrap();
+        let a = tx.create_playlist(owner, None, "Mix").await.unwrap();
+        let b = tx.create_playlist(owner, None, "mix").await.unwrap();
+        tx.commit().await.unwrap();
+        let r = sync_all(&store, root).await.unwrap();
+        assert_eq!(r.written, 4);
+        let again = sync_all(&store, root).await.unwrap();
+        assert_eq!((again.written, again.unchanged), (0, 4), "no ping-pong between the two");
+        let paths = |p| {
+            let store = &store;
+            async move { store.playlist_files(p).await.unwrap().into_iter().map(|f| f.path).collect::<Vec<_>>() }
+        };
+        let (pa, pb) = (paths(a).await, paths(b).await);
+        assert_eq!(pa, ["Playlists/owner/Mix.m3u8", "Playlists/owner/Mix.xspf"]);
+        assert!(pb.iter().all(|x| x.starts_with("Playlists/owner/mix (") && !pa.contains(x)), "{pb:?}");
+        assert_eq!(std::fs::read_dir(root.join("Playlists/owner")).unwrap().count(), 4);
+    }
+}

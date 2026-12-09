@@ -149,6 +149,24 @@ impl EntryHints {
     pub fn is_empty(&self) -> bool {
         *self == Self::default()
     }
+
+    /// What says two entries are the same song, strongest first: the MBID, the location, then
+    /// artist and title (case and spacing ignored). Used to pair a file's entries with the
+    /// playlist's when the file carries no entry ids (an imported or hand-written file).
+    pub fn identity(&self) -> Option<String> {
+        let norm = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+        if let Some(m) = &self.recording_mbid {
+            return Some(format!("mbid:{}", m.to_ascii_lowercase()));
+        }
+        if let Some(l) = &self.location {
+            return Some(format!("loc:{l}"));
+        }
+        match (&self.artist, &self.title) {
+            (Some(a), Some(t)) => Some(format!("text:{}\u{1f}{}", norm(a), norm(t))),
+            (None, Some(t)) => Some(format!("text:\u{1f}{}", norm(t))),
+            _ => None,
+        }
+    }
 }
 
 /// An entry's place in its playlist: text that sorts like the order (hex of a fractional index,

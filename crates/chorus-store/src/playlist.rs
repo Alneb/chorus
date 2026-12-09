@@ -311,6 +311,54 @@ impl WriteTx {
         folder: Option<PlaylistFolderId>,
         name: &str,
     ) -> Result<PlaylistId> {
+        self.insert_playlist(owner, folder, name, None).await
+    }
+
+    /// A new, empty playlist mirroring one made elsewhere (`kind = 'external'`), e.g. a
+    /// ListenBrainz "created for" list; `source_uri` is where it comes from.
+    pub async fn create_external_playlist(
+        &mut self,
+        owner: UserId,
+        folder: Option<PlaylistFolderId>,
+        name: &str,
+        source_uri: &str,
+    ) -> Result<PlaylistId> {
+        if source_uri.trim().is_empty() {
+            return Err(StoreError::Refused("an external playlist needs its source URI".into()));
+        }
+        self.insert_playlist(owner, folder, name, Some(source_uri)).await
+    }
+
+    /// The folder at this chain of names under `owner`'s top level, created where missing.
+    pub async fn ensure_playlist_folders(&mut self, owner: UserId, names: &[&str]) -> Result<Option<PlaylistFolderId>> {
+        let o = owner.raw();
+        let mut at: Option<PlaylistFolderId> = None;
+        for name in names {
+            let (n, parent) = (name_ok(name)?, at.map(Id::raw));
+            let found = sqlx::query_scalar!(
+                r#"SELECT id AS "id!: i64" FROM playlist_folder WHERE owner_id = ? AND parent_id IS ? AND name = ?"#,
+                o,
+                parent,
+                n
+            )
+            .fetch_optional(self.conn())
+            .await?;
+            at = Some(match found {
+                Some(id) => Id::from_raw(id),
+                None => self.create_playlist_folder(owner, at, n).await?,
+            });
+        }
+        Ok(at)
+    }
+
+    async fn insert_playlist(
+        &mut self,
+        owner: UserId,
+        folder: Option<PlaylistFolderId>,
+        name: &str,
+        source_uri: Option<&str>,
+    ) -> Result<PlaylistId> {
+        let kind = if source_uri.is_some() { PlaylistKind::External } else { PlaylistKind::Static }.as_str();
         let (o, f, name, now) = (owner.raw(), folder.map(Id::raw), name_ok(name)?, self.now().0);
         if let Some(f) = f {
             let mine = sqlx::query_scalar!("SELECT 1 FROM playlist_folder WHERE id = ? AND owner_id = ?", f, o)
@@ -322,12 +370,14 @@ impl WriteTx {
         }
         let uuid = crate::library::public_id();
         let id = sqlx::query_scalar!(
-            r#"INSERT INTO playlist (uuid, owner_id, folder_id, name, kind, created_at, updated_at)
-               VALUES (?, ?, ?, ?, 'static', ?, ?) RETURNING id AS "id!: i64""#,
+            r#"INSERT INTO playlist (uuid, owner_id, folder_id, name, kind, source_uri, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS "id!: i64""#,
             uuid,
             o,
             f,
             name,
+            kind,
+            source_uri,
             now,
             now
         )

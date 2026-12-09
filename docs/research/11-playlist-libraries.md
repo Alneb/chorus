@@ -32,4 +32,22 @@ All 54 playlist files read, and none came back empty.
 - The M3U8 beside it is the same list rendered with play links. It is not imported as a second playlist. Its URL is kept as the entry's `location` hint where the titles line up.
 - The 1–2 entries missing from some M3U8s are tracks the exporter found no link for.
 
+## The import, measured (session 006)
+
+`chorusd playlist import --root ~/Music alneb ~/Music` on the laptop's mirror of `Sync/` (2,739 files, scanned first into a scratch DB). The import writes nothing to the library.
+
+| | Playlists | Entries | Matched |
+|---|---|---|---|
+| ListenBrainz JSPF → `external` (with `source_uri` = the LB playlist URL) | 27 | 1,350 | 423 (31 %) |
+| `Spotify/M3U/*.m3u8` → `static` (lines `../Tracks/…`) | 12 | 1,462 | 1,462 (100 %) |
+
+- 66 files found. The 27 YouTube `.m3u8` beside the JSPFs were set aside as same-name siblings, as planned above. Folders follow the library: `ListenBrainz_recommendations/2026/W26`, and `Spotify` (a folder named for a format, `M3U`, is dropped).
+- A second run: 27 unchanged, nothing created (the JSPFs' blake3 hashes match `playlist_file`).
+- `playlist sync` into a scratch root wrote 78 files (39 × M3U8 + XSPF) in 0.36 s, and nothing on the second run. Names like `Daft Punk 😔🤘🏼` and `¿Dónde está la hoguera?` came out FAT-safe (`?` dropped).
+- **Two fixes found by the real files:**
+  - One Spotify line named `…A la Sombra de la Sierra.ogg`, but the file is `…A la sombra de la sierra.ogg`: the list was made on a case-insensitive card. `recording_at_path` now retries without (ASCII) case when the exact path names nothing, and only takes a single file.
+  - Spotify exporters number their lines (`#EXTINF:241, 40. La Raíz - …`), so the artist read as `40. La Raíz`. A leading `N. ` is stripped.
+- **The 927 unmatched LB entries:** these are recommendations, mostly of songs not in the library. 45 share a title with a library recording. Most are covers (Ghost's "Enter Sandman", Turisas' "Rasputin" vs Boney M.) and are rightly apart. About 4 are real misses, and they belong to the scrobble resolver's text matching, not to the import: three credits with `feat.` (`ALI feat. AKLO`, `Avantasia feat. Hansi Kürsch & Jørn Lande`, `Ladilla Rusa feat. Joan Colomo & Los Ganglios`) against the library's main artist, and Ghost's "Hunter’s Moon". Follow-up: compare the resolver's text step on the primary artist of a split credit.
+
 _Updated in [session-006](../memory/sessions/session-006-2026-12-09.md) — 2026-12-09._
+_Updated in [session-006](../memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (the import measured)._

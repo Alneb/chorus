@@ -121,11 +121,12 @@ fn secs_to_ms(s: &str) -> Option<u64> {
     whole.checked_mul(1000)?.checked_add(ms).filter(|ms| *ms > 0)
 }
 
-/// `#EXTINF:<secs>[ attributes],<Artist - Title>`.
+/// `#EXTINF:<secs>[ attributes],<Artist - Title>`. A leading ordinal (`40. La Raíz - …`, as
+/// Spotify exporters number their lines) is not part of the artist.
 fn extinf(inf: &str, e: &mut DocEntry) {
     let (head, shown) = inf.split_once(',').unwrap_or((inf, ""));
     e.hints.duration_ms = head.split_whitespace().next().and_then(secs_to_ms);
-    let shown = shown.trim();
+    let shown = strip_ordinal(shown.trim());
     match shown.split_once(" - ") {
         Some((a, t)) if !a.trim().is_empty() && !t.trim().is_empty() => {
             e.hints.artist = Some(a.trim().to_owned());
@@ -133,6 +134,15 @@ fn extinf(inf: &str, e: &mut DocEntry) {
         }
         _ if !shown.is_empty() => e.hints.title = Some(shown.to_owned()),
         _ => {}
+    }
+}
+
+/// `"40. La Raíz - x"` → `"La Raíz - x"`; only digits, a dot and a space, before more text.
+fn strip_ordinal(s: &str) -> &str {
+    let digits = s.bytes().take_while(u8::is_ascii_digit).count();
+    match s[digits..].strip_prefix(". ") {
+        Some(rest) if digits > 0 && !rest.trim().is_empty() => rest.trim_start(),
+        _ => s,
     }
 }
 
@@ -162,6 +172,7 @@ mod tests {
     fn what_we_write_reads_back_the_same() {
         let doc = Doc {
             title: Some("Night bus".into()),
+            identifier: None,
             entries: vec![entry("Archangel", Some("../../Sync/Burial/02.opus")), entry("Wish list", None)],
         };
         let text = write(&doc);
@@ -178,5 +189,14 @@ mod tests {
         assert_eq!(doc.entries[0].hints.title.as_deref(), Some("Just A Title"));
         assert_eq!(doc.entries[0].hints.duration_ms, None, "-1 means unknown");
         assert_eq!(doc.entries[1].hints, EntryHints { location: Some("b.mp3".into()), ..EntryHints::default() });
+    }
+
+    /// The owner's Spotify exports number their lines: `#EXTINF:241, 40. La Raíz - A la Sombra…`.
+    #[test]
+    fn numbered_lines_lose_the_number() {
+        let doc = read("#EXTM3U\n#EXTINF:241, 40. La Raíz - A la Sombra de la Sierra\na.ogg\n#EXTINF:1,1984\nb.ogg\n");
+        assert_eq!(doc.entries[0].hints.artist.as_deref(), Some("La Raíz"));
+        assert_eq!(doc.entries[1].hints.title.as_deref(), Some("1984"), "a title that is a number stays");
+        assert_eq!(strip_ordinal("7. "), "7. ");
     }
 }

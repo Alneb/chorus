@@ -307,6 +307,20 @@ Deferred:
 - Merges move `play`, `star`, `rating` and `exclusion` rows (the foreign-key coverage test lists them).
 - The M2 e2e tests, the LB/Last.fm import tests and the sink tests pass unchanged. That is the exit condition: an import gives the same counts as before.
 
+**Step A5 as built (session 006):** the exit test (`files_mirror_the_db_and_outside_edits_come_back`) is green.
+- **Store** (`playlist.rs`, `playlist_mirror.rs`): folders, static and external playlists, ordered entries (`SortKey`, one row per move), members as viewer/editor, access checked on every read and write (no access is `NotFound`), unmatched entries kept with their hints, `Change::Playlist` for the owner and every member.
+- **Files** (`chorus_services::playlist_files`): M3U8 (ours, `#EXTCHORUS:` ids), XSPF (`xspf` crate, ids in `<meta>`), JSPF (ours). The mirror goes to `Playlists/<owner>/<folders>/<name>.m3u8` + `.xspf`, written atomically, and rewritten only when the bytes differ.
+- **Deviations from §10 above, and why:**
+  - The per-playlist hash columns became a `playlist_file` table (path, format, blake3, revision): one playlist has several files, and an imported one keeps its own path.
+  - **Conflicts:** §10 planned "the DB wins and the file is imported as a conflict copy". Built instead: when both changed, the file's **additions** are taken and nothing is removed or reordered. No entry is lost, and no second playlist appears for the user to reconcile.
+  - "XSPF wins over M3U8" is moot: each file is read back on its own, in path order, and each applies its own edit.
+  - Same-named playlists (or names differing only in case, which a FAT phone folds) get the later one's uuid block appended, so two playlists never share files.
+- **Pairing without ids:** a file entry with no chorus entry id (an imported or hand-written file) is paired with an existing entry by `EntryHints::identity` (MBID, then location, then artist + title), so a refresh keeps matched entries' ids.
+- **Import** (`playlist_files/import.rs`, `chorusd playlist import <user> <dir>`): JSPF > XSPF > M3U8 among same-name siblings; an http(s) `identifier` makes it `external` with that `source_uri`; folders follow the library path; idempotent by `playlist_file` and, for a moved external file, by `source_uri`. Measured in research/11.
+- **When files are written:** `chorusd serve` runs the mirror at startup (after `--scan`) and every `--playlist-sync-secs` (default 60; 0 turns it off). `chorusd playlist sync` runs it once. `chorusd scan` never writes to the library.
+- **Left for A6:** the playlist HTTP routes and the Subsonic playlist methods (API-SURFACE.md), and re-matching unresolved entries after a scan.
+- **Open:** deleting an imported playlist in chorus and running the import again brings it back (the source file is still there). The owner decides whether a deletion should leave a tombstone.
+
 ## 15. Answered by the owner (2026-12-09)
 1. **Hidden songs never reach Subsonic apps.** They appear only in chorus's own clients, with the setting on.
 2. **Streamed and cached songs are first-class.** They can be added to playlists and they count in stats, like any song. This is already true by design: playlists and listens attach to the recording, not the copy. "Owned" (a copy of kind `local`) is only a badge and a library filter. It also decides whether a like should fetch a proper copy (E3).
@@ -319,3 +333,4 @@ _Updated in [session-005](memory/sessions/session-005-2026-12-09.md) — 2026-12
 _Updated in [session-005](memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (§3.1 as built)._
 _Updated in [session-006](memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (A3 as built)._
 _Updated in [session-006](memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (A4 as built)._
+_Updated in [session-006](memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (A5 as built)._

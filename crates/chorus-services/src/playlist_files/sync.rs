@@ -100,10 +100,7 @@ pub async fn sync_playlist(
 ) -> Result<SyncReport, SyncError> {
     let mut report = SyncReport::default();
     let Some(place) = store.playlist_place(playlist).await? else { return Ok(report) };
-    let mirrored: Vec<(Format, LibPath)> = Format::MIRRORED
-        .iter()
-        .map(|&f| Ok((f, file_path(&place.owner_name, &place.folders, &place.name, f)?)))
-        .collect::<Result<_, PathError>>()?;
+    let mirrored = mirror_paths(store, playlist, &place).await?;
 
     // 1. Read back outside edits (only files chorus writes: an imported source is read on import).
     let mut edited_away = HashSet::new();
@@ -144,6 +141,7 @@ pub async fn sync_playlist(
         let depth = path.as_path().parent().map_or(0, |d| d.components().count());
         let doc = Doc {
             title: Some(place.name.clone()),
+            identifier: place.source_uri.clone(),
             entries: entries
                 .iter()
                 .map(|e| {
@@ -194,6 +192,27 @@ pub async fn sync_playlist(
         tx.commit().await?;
     }
     Ok(report)
+}
+
+/// The paths this playlist's files go to. Two playlists may share a name (or differ only in
+/// case, which a FAT phone folds): the one that has the plain path keeps it, the other gets
+/// its uuid's first block appended.
+async fn mirror_paths(
+    store: &Store,
+    playlist: PlaylistId,
+    place: &chorus_store::PlaylistPlace,
+) -> Result<Vec<(Format, LibPath)>, SyncError> {
+    let at = |name: &str| -> Result<Vec<(Format, LibPath)>, PathError> {
+        Format::MIRRORED.iter().map(|&f| Ok((f, file_path(&place.owner_name, &place.folders, name, f)?))).collect()
+    };
+    let plain = at(&place.name)?;
+    for (_, p) in &plain {
+        if store.playlist_at_path_nocase(&lib_str(p)).await?.is_some_and(|other| other != playlist) {
+            let short = place.uuid.split('-').next().unwrap_or(&place.uuid);
+            return Ok(at(&format!("{} ({short})", place.name))?);
+        }
+    }
+    Ok(plain)
 }
 
 fn lib_str(p: &LibPath) -> String {
@@ -316,8 +335,10 @@ impl FileAt<'_> {
     }
 }
 
-/// The entries a file now asks for, as edits to apply.
-async fn read_edit(
+/// The entries a file now asks for, as edits to apply. A file entry is the playlist entry its
+/// entry id names; without one (a file chorus didn't write), the first unused entry with the
+/// same [`EntryHints::identity`]; otherwise it is new.
+pub(super) async fn read_edit(
     store: &Store,
     at: FileAt<'_>,
     playlist: PlaylistId,
@@ -328,18 +349,38 @@ async fn read_edit(
     let place = store.playlist_place(playlist).await?.ok_or(StoreError::NotFound("playlist"))?;
     let current = store.playlist_entries(place.owner, playlist).await?;
     let by_uuid: HashMap<&str, Id<_>> = current.iter().map(|e| (e.uuid.as_str(), e.id)).collect();
+    let mut by_identity: HashMap<String, std::collections::VecDeque<Id<_>>> = HashMap::new();
+    for e in &current {
+        if let Some(k) = e.hints.identity() {
+            by_identity.entry(k).or_default().push_back(e.id);
+        }
+    }
+    // Entries the file names by id are theirs: identity pairing never takes them.
+    let named_ids: HashSet<_> =
+        doc.entries.iter().filter_map(|e| by_uuid.get(e.entry_uuid.as_deref()?).copied()).collect();
     let mut desired = Vec::with_capacity(doc.entries.len());
     let mut seen = HashSet::new();
     let mut added = Vec::new();
     for e in &doc.entries {
-        match e.entry_uuid.as_deref().and_then(|u| by_uuid.get(u)) {
-            Some(&id) if seen.insert(id) => desired.push(Desired::Keep(id)),
-            // A line copied within the file, or a new one: a new entry.
-            _ => {
-                let new = NewEntry { matched: match_entry(store, e, at, cache).await?, hints: stored_hints(e, at) };
-                desired.push(Desired::New(new.clone()));
-                added.push(new);
+        let hints = stored_hints(e, at);
+        let named = e.entry_uuid.as_deref().and_then(|u| by_uuid.get(u)).copied().filter(|id| !seen.contains(id));
+        let paired = named.or_else(|| {
+            let q = by_identity.get_mut(&hints.identity()?)?;
+            while let Some(id) = q.pop_front() {
+                if !seen.contains(&id) && !named_ids.contains(&id) {
+                    return Some(id);
+                }
             }
+            None
+        });
+        if let Some(id) = paired {
+            seen.insert(id);
+            desired.push(Desired::Keep(id));
+        } else {
+            // A line copied within the file, or a new one: a new entry.
+            let new = NewEntry { matched: match_entry(store, e, at, cache).await?, hints };
+            desired.push(Desired::New(new.clone()));
+            added.push(new);
         }
     }
     if conflict {
@@ -353,7 +394,7 @@ async fn read_edit(
 
 /// The hints kept for an entry read from a file: a library location is stored relative to the
 /// library root (the file's own relative form depends on where the file is).
-fn stored_hints(e: &DocEntry, at: FileAt<'_>) -> EntryHints {
+pub(super) fn stored_hints(e: &DocEntry, at: FileAt<'_>) -> EntryHints {
     let mut h = e.hints.clone();
     if let Some(loc) = &h.location
         && let Some(lib) = at.library_path(loc)

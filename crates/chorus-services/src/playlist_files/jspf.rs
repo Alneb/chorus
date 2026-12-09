@@ -15,6 +15,8 @@ struct File {
 struct Playlist {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    identifier: Option<String>,
     #[serde(default)]
     track: Vec<Track>,
 }
@@ -98,7 +100,7 @@ pub fn write(doc: &Doc) -> String {
             }
         })
         .collect();
-    let file = File { playlist: Playlist { title: doc.title.clone(), track } };
+    let file = File { playlist: Playlist { title: doc.title.clone(), identifier: doc.identifier.clone(), track } };
     serde_json::to_string_pretty(&file).unwrap_or_default() + "\n"
 }
 
@@ -124,7 +126,7 @@ pub fn read(bytes: &[u8]) -> Option<Doc> {
             e
         })
         .collect();
-    Some(Doc { title: file.playlist.title, entries })
+    Some(Doc { title: file.playlist.title, identifier: file.playlist.identifier, entries })
 }
 
 #[cfg(test)]
@@ -135,13 +137,17 @@ mod tests {
     /// a list in others).
     #[test]
     fn listenbrainz_exports_read_both_shapes() {
-        let lb = br#"{"playlist":{"title":"Weekly Jams for owner","track":[
+        let lb = br#"{"playlist":{"title":"Weekly Jams for owner","identifier":"https://listenbrainz.org/playlist/32eb8dad-da2e-4f70-bddf-be573556ae6c","track":[
             {"title":"Archangel","creator":"Burial","identifier":"https://musicbrainz.org/recording/3a3b1d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d",
              "extension":{"https://musicbrainz.org/doc/jspf#track":{"added_by":"troi-bot"}}},
             {"title":"Raver","creator":"Burial","identifier":["https://musicbrainz.org/recording/4a3b1d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d"]}
         ]}}"#;
         let doc = read(lb).unwrap();
         assert_eq!(doc.title.as_deref(), Some("Weekly Jams for owner"));
+        assert_eq!(
+            doc.identifier.as_deref(),
+            Some("https://listenbrainz.org/playlist/32eb8dad-da2e-4f70-bddf-be573556ae6c")
+        );
         let mbids: Vec<_> = doc.entries.iter().map(|e| e.hints.recording_mbid.as_deref().unwrap()).collect();
         assert_eq!(mbids, ["3a3b1d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d", "4a3b1d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d"]);
         assert_eq!(read(&write(&doc).into_bytes()).unwrap(), doc);

@@ -15,6 +15,7 @@ const REL_ISRC: &str = "https://chorus.invalid/ns/isrc";
 pub fn write(doc: &Doc) -> String {
     let mut p = xspf::Playlist::default();
     p.title.clone_from(&doc.title);
+    p.identifier.clone_from(&doc.identifier);
     for e in &doc.entries {
         let h = &e.hints;
         let mut t = xspf::Track::default();
@@ -55,7 +56,7 @@ pub fn read(bytes: &[u8]) -> Option<Doc> {
             e
         })
         .collect();
-    Some(Doc { title: p.title, entries })
+    Some(Doc { title: p.title, identifier: p.identifier, entries })
 }
 
 #[cfg(test)]
@@ -68,6 +69,7 @@ mod tests {
     fn what_we_write_reads_back_the_same() {
         let doc = Doc {
             title: Some("Night bus & <friends>".into()),
+            identifier: Some("https://listenbrainz.org/playlist/x".into()),
             entries: vec![
                 DocEntry {
                     hints: EntryHints {

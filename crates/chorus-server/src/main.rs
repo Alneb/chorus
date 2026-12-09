@@ -29,6 +29,7 @@ use chorus_domain::path::LibRoot;
 use chorus_domain::secret::Secret;
 use chorus_server::listens_cmd::ListensCmd;
 use chorus_server::musicbrainz::{MusicBrainzArgs, Resolving};
+use chorus_server::playlists::Mirroring;
 use chorus_server::sink_cmd::SinkCmd;
 use chorus_server::sinks::{self, SinkArgs};
 use chorus_server::{import, read_secret, scan_and_relink};
@@ -67,8 +68,8 @@ enum Cmd {
     },
     /// Print library totals.
     Stats,
-    /// Serve OpenSubsonic (`/rest`), the native API (`/api`) and logins (`/auth`). Read-only on
-    /// the library.
+    /// Serve OpenSubsonic (`/rest`), the native API (`/api`) and logins (`/auth`). Writes to the
+    /// library only under `Playlists/` (the playlist file mirror).
     Serve(Box<ServeArgs>),
     /// Manage users.
     User {
@@ -90,6 +91,15 @@ enum Cmd {
     Listens {
         #[command(subcommand)]
         cmd: ListensCmd,
+    },
+    /// Playlist files: import the ones in the library, or sync the `Playlists/` mirror.
+    Playlist {
+        /// The library root (absolute).
+        // Optional only to clap: a global argument can't be required (checked below).
+        #[arg(long, env = "CHORUS_LIBRARY", global = true)]
+        root: Option<PathBuf>,
+        #[command(subcommand)]
+        cmd: chorus_server::playlists::PlaylistCmd,
     },
     /// Import a listening history (never forwarded to ListenBrainz/Last.fm). Safe to run again:
     /// listens already stored are recognised and skipped.
@@ -148,6 +158,10 @@ struct ServeArgs {
     /// starts a pass at once.
     #[arg(long, env = "CHORUS_OUTBOX_INTERVAL_SECS", default_value_t = 30)]
     outbox_interval_secs: u64,
+    /// Seconds between playlist file syncs (`Playlists/<owner>/`, both ways); 0 turns the mirror
+    /// off (a read-only library).
+    #[arg(long, env = "CHORUS_PLAYLIST_SYNC_SECS", default_value_t = 60)]
+    playlist_sync_secs: u64,
 }
 
 /// OpenID Connect login (`--auth-mode oidc` and `oidc-gated`).
@@ -220,6 +234,7 @@ async fn serve(
         proxy_admin_group,
         forwarded_for_from,
         outbox_interval_secs,
+        playlist_sync_secs,
     } = args;
     chorus_api::mode::validate(auth_mode, oidc.oidc_issuer.is_some(), &trusted_proxies).map_err(anyhow::Error::msg)?;
     // Plain cookies are for development on this machine only: refused anywhere else.
@@ -241,6 +256,7 @@ async fn serve(
         tracing::info!(proxies = ?forwarded_for.proxies(), "X-Forwarded-For is read from these peers only");
     }
     let root = LibRoot::new(root).context("the library root must be an absolute path")?;
+    let mirror_root = root.as_path().to_owned();
     if scan {
         scan_and_relink(store, root.clone()).await?;
     }
@@ -283,14 +299,18 @@ async fn serve(
         scrobbles: scrobbles.clone(),
         forwarded_for,
     });
-    // Forwarding to each user's ListenBrainz/Last.fm accounts, stopped with the server.
     let sealer = chorus_auth::seal::Sealer::for_sinks(&ServerKey::load_or_create(&key_file)?);
-    let forwarding =
-        sinks::Forwarding::start(&scrobbles, sealer, sink_config, Duration::from_secs(outbox_interval_secs.max(1)));
-    // The resolver's MusicBrainz step: only with --musicbrainz (it sends listen texts out).
-    let resolving = musicbrainz
-        .client()?
-        .map(|c| Resolving::start(&scrobbles, c, Duration::from_secs(musicbrainz.musicbrainz_sweep_secs.max(1))));
+    let background = Background {
+        // Forwarding to each user's ListenBrainz/Last.fm accounts, stopped with the server.
+        forwarding: sinks::Forwarding::start(&scrobbles, sealer, sink_config, secs(outbox_interval_secs)),
+        // The playlist file mirror (after the startup scan, so new library files are matched first).
+        mirroring: (playlist_sync_secs > 0)
+            .then(|| Mirroring::start(store.clone(), mirror_root, secs(playlist_sync_secs))),
+        // The resolver's MusicBrainz step: only with --musicbrainz (it sends listen texts out).
+        resolving: musicbrainz
+            .client()?
+            .map(|c| Resolving::start(&scrobbles, c, secs(musicbrainz.musicbrainz_sweep_secs))),
+    };
     let lb = Arc::new(chorus_lb::LbState { scrobbles });
     // The span records the method and *path* only: Subsonic puts credentials in the query
     // string (p=, t=, s=, apiKey=), so the URI must never reach a log, at any level.
@@ -306,13 +326,34 @@ async fn serve(
     // Connect info gives handlers the TCP peer (the gate trusts only its proxy's address).
     let svc = app.into_make_service_with_connect_info::<std::net::SocketAddr>();
     let served = axum::serve(listener, svc).with_graceful_shutdown(shutdown()).await;
-    // Whatever ended the server, stop forwarding (and the MusicBrainz sweep) too.
-    forwarding.stop().await;
-    if let Some(r) = resolving {
-        r.stop().await;
-    }
+    // Whatever ended the server, stop the background tasks too.
+    background.stop().await;
     served?;
     Ok(())
+}
+
+/// A whole number of seconds, at least one.
+fn secs(n: u64) -> Duration {
+    Duration::from_secs(n.max(1))
+}
+
+/// What runs beside the server, stopped with it.
+struct Background {
+    forwarding: sinks::Forwarding,
+    mirroring: Option<Mirroring>,
+    resolving: Option<Resolving>,
+}
+
+impl Background {
+    async fn stop(self) {
+        self.forwarding.stop().await;
+        if let Some(m) = self.mirroring {
+            m.stop().await;
+        }
+        if let Some(r) = self.resolving {
+            r.stop().await;
+        }
+    }
 }
 
 /// `chorusd import`'s format, by its wire name.
@@ -419,6 +460,11 @@ async fn main() -> anyhow::Result<()> {
         }
         Cmd::Import { format, user, paths } => import_cmd(&store, format, &user, &paths).await?,
         Cmd::Listens { cmd } => chorus_server::listens_cmd::run(&store, &cli.musicbrainz, cmd).await?,
+        Cmd::Playlist { root, cmd } => {
+            let root = root.context("--root (or CHORUS_LIBRARY) is required")?;
+            let root = LibRoot::new(root).context("the library root must be an absolute path")?;
+            chorus_server::playlists::run(&store, root.as_path(), cmd).await?;
+        }
         Cmd::Serve(args) => {
             serve(&store, &cli.db, cli.server_key.as_deref(), cli.sinks.resolve()?, &cli.musicbrainz, *args).await?;
         }

@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT f.id AS \"file!: i64\", t.recording_id AS \"r!: i64\" FROM file f JOIN copy c ON c.file_id = f.id JOIN track t ON t.id = c.track_id\n                   WHERE f.path = ? COLLATE NOCASE LIMIT 2",
+  "describe": {
+    "columns": [
+      {
+        "name": "file!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "r!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "recording_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "713a8af4ddad93d691228e8484293e59cdbe9a5d791b4e4a69848ba8ba618644"
+}
