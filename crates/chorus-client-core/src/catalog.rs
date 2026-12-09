@@ -1,0 +1,46 @@
+//! The library-model reads (`/api/library/release-groups`, `/releases`, `/recordings`,
+//! `/artists/{id}/profile`) as typed [`Api`] calls. Bodies are chorus-wire's catalog types;
+//! design: docs/design/API-LIBRARY-MODEL.md.
+
+use chorus_domain::id::{ArtistUid, RecordingUid, ReleaseGroupUid, ReleaseUid};
+use chorus_wire::catalog::{ArtistProfile, CopyList, EditionPage, RecordingPage, ReleaseGroupDto, ReleaseGroupPage};
+use chorus_wire::library::Page;
+
+use crate::api::{Api, Failure};
+
+impl Api {
+    /// One page of albums (release groups) by title.
+    pub async fn release_groups(&self, offset: u32, limit: u32) -> Result<Page<ReleaseGroupDto>, Failure> {
+        self.get(&format!("api/library/release-groups?offset={offset}&limit={limit}")).await
+    }
+
+    /// Albums by id after `after` (keyset paging: full copies; `0` for the first page).
+    pub async fn release_groups_after(&self, after: i64, limit: u32) -> Result<Page<ReleaseGroupDto>, Failure> {
+        self.get(&format!("api/library/release-groups?after={after}&limit={limit}")).await
+    }
+
+    /// An album: its editions and the default edition with why it was picked.
+    pub async fn release_group(&self, id: ReleaseGroupUid) -> Result<ReleaseGroupPage, Failure> {
+        self.get(&format!("api/library/release-groups/{id}")).await
+    }
+
+    /// One edition with its media and tracks.
+    pub async fn release(&self, id: ReleaseUid) -> Result<EditionPage, Failure> {
+        self.get(&format!("api/library/releases/{id}")).await
+    }
+
+    /// A recording: credit, appearances and roles.
+    pub async fn recording(&self, id: RecordingUid) -> Result<RecordingPage, Failure> {
+        self.get(&format!("api/library/recordings/{id}")).await
+    }
+
+    /// A recording's copies, best first (the format selector), each with its own stream URL.
+    pub async fn recording_copies(&self, id: RecordingUid) -> Result<CopyList, Failure> {
+        self.get(&format!("api/library/recordings/{id}/copies")).await
+    }
+
+    /// An artist's aliases, relations and albums.
+    pub async fn artist_profile(&self, id: ArtistUid) -> Result<ArtistProfile, Failure> {
+        self.get(&format!("api/library/artists/{id}/profile")).await
+    }
+}
