@@ -13,7 +13,10 @@
 //!   operator configures (a project or instance URL); chorus never fills in personal data, so
 //!   without one it says `no contact configured`;
 //! * a rate-limited request is answered **503**: retried after `Retry-After` (or a doubling wait)
-//!   up to [`MAX_RETRIES`] times, then reported transient.
+//!   up to [`MAX_RETRIES`] times, then reported transient. A `Retry-After` longer than
+//!   [`MAX_INLINE_WAIT`] is not waited out inside the call (that would hold the gate and the
+//!   sweep): the client answers `RateLimited` and refuses further calls locally until then,
+//!   clamped to [`MAX_RETRY_AFTER`] so a nonsense header can't stop lookups for days.
 //!
 //! **Why not the `musicbrainz_rs` crate** (MIT, maintained by Alistral's author): it brings its
 //! own HTTP stack (`api_bindium`) and global client configuration, while every provider here
@@ -27,11 +30,11 @@ use chorus_domain::entity::Recording;
 use chorus_domain::id::{Isrc, Mbid};
 use chorus_domain::matching::MbRecording;
 use chorus_domain::retry::classify_http;
-use chorus_domain::time::DurationMs;
+use chorus_domain::time::{DurationMs, UnixMs};
 use serde::Deserialize;
 use tokio::sync::Mutex;
 use tokio::time::Instant;
-use tracing::debug;
+use tracing::{debug, warn};
 
 use crate::http::{self, Answer, ProviderError, now, retry_after};
 
@@ -41,6 +44,10 @@ pub const DEFAULT_BASE_URL: &str = "https://musicbrainz.org";
 pub const MIN_INTERVAL: Duration = Duration::from_secs(1);
 /// Retries of a 503 (rate limited or overloaded) before the call is reported transient.
 pub const MAX_RETRIES: u32 = 3;
+/// The longest `Retry-After` waited out inside a call (holding the one-at-a-time gate).
+pub const MAX_INLINE_WAIT: Duration = Duration::from_secs(60);
+/// The longest `Retry-After` honoured at all; longer values are clamped to it (and logged).
+pub const MAX_RETRY_AFTER: Duration = Duration::from_secs(3600);
 /// Search hits asked for: enough for MusicBrainz's duplicates of one song, few enough to read.
 pub const SEARCH_LIMIT: u32 = 10;
 /// Release titles kept per recording (a hit on 200 compilations needs only a few to compare).
@@ -62,6 +69,8 @@ pub struct MusicBrainz {
     interval: Duration,
     /// When the last answer arrived; held across a request so calls go one at a time.
     gate: Mutex<Option<Instant>>,
+    /// Set by a long `Retry-After`: calls before then are refused without a request.
+    blocked_until: std::sync::Mutex<Option<UnixMs>>,
 }
 
 impl MusicBrainz {
@@ -72,6 +81,7 @@ impl MusicBrainz {
             base: base.trim_end_matches('/').to_owned(),
             interval,
             gate: Mutex::new(None),
+            blocked_until: std::sync::Mutex::new(None),
         })
     }
 
@@ -116,6 +126,11 @@ impl MusicBrainz {
     /// Send one GET through the gate. `Ok(None)` for a 404 (no such entity).
     async fn send(&self, req: reqwest::RequestBuilder) -> Result<Option<String>, ProviderError> {
         let mut last = self.gate.lock().await;
+        if let Some(until) = self.blocked()
+            && until > now()
+        {
+            return Err(ProviderError::rate_limited(until, format!("{SERVICE}: asked to wait (Retry-After)")));
+        }
         let mut attempt = 0;
         loop {
             if let Some(t) = *last {
@@ -140,15 +155,18 @@ impl MusicBrainz {
                     attempt += 1;
                     // Retry-After if given, else the interval doubled per attempt.
                     let at = now();
-                    let wait = retry_after(&headers, at)
-                        .and_then(|t| u64::try_from(t.0 - at.0).ok())
-                        .map_or(self.interval * 2u32.pow(attempt), Duration::from_millis);
+                    let asked = asked_wait(&headers, at);
+                    if let Some(asked) = asked.filter(|w| *w > MAX_INLINE_WAIT) {
+                        return Err(self.block(at, asked));
+                    }
+                    let wait = asked.unwrap_or(self.interval * 2u32.pow(attempt));
                     debug!(attempt, wait_ms = wait.as_millis(), "MusicBrainz answered 503; waiting");
                     tokio::time::sleep(wait).await;
                 }
                 _ => {
                     let at = now();
-                    let after = retry_after(&headers, at).and_then(|t| u64::try_from(t.0 - at.0).ok());
+                    let after =
+                        asked_wait(&headers, at).map(|w| u64::try_from(clamp_wait(w).as_millis()).unwrap_or(u64::MAX));
                     let class = classify_http(status, at, after);
                     return Err(ProviderError::new(
                         class,
@@ -158,6 +176,36 @@ impl MusicBrainz {
             }
         }
     }
+}
+
+impl MusicBrainz {
+    fn blocked(&self) -> Option<UnixMs> {
+        *self.blocked_until.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// A long `Retry-After`: refuse calls locally until then (clamped), and say so.
+    fn block(&self, at: UnixMs, asked: Duration) -> ProviderError {
+        let wait = clamp_wait(asked);
+        let ms = i64::try_from(wait.as_millis()).unwrap_or(i64::MAX);
+        let until = UnixMs(at.0.saturating_add(ms));
+        *self.blocked_until.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(until);
+        warn!(
+            asked_secs = asked.as_secs(),
+            waiting_secs = wait.as_secs(),
+            "MusicBrainz asked to wait; lookups pause until then (the sweep stops this pass)"
+        );
+        ProviderError::rate_limited(until, format!("{SERVICE} answered 503: wait {} s", wait.as_secs()))
+    }
+}
+
+/// How long `Retry-After` asks to wait, from `at`.
+fn asked_wait(headers: &reqwest::header::HeaderMap, at: UnixMs) -> Option<Duration> {
+    retry_after(headers, at).and_then(|t| u64::try_from(t.0 - at.0).ok()).map(Duration::from_millis)
+}
+
+/// At most [`MAX_RETRY_AFTER`].
+fn clamp_wait(asked: Duration) -> Duration {
+    asked.min(MAX_RETRY_AFTER)
 }
 
 /// A Lucene phrase: quoted, with `\` and `"` escaped (the only specials inside quotes).

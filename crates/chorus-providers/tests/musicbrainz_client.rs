@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use axum::http::StatusCode;
 use chorus_domain::id::{Isrc, Mbid};
 use chorus_domain::retry::RetryClass;
-use chorus_providers::musicbrainz::{MAX_RETRIES, MusicBrainz};
+use chorus_providers::musicbrainz::{MAX_RETRIES, MAX_RETRY_AFTER, MusicBrainz};
 use mock::{Mock, ok};
 
 const ARCHANGEL: &str = r#"{"id":"4c6a6a3e-61c9-4f7a-8dd4-07c7f0bd2c4e","score":"100","title":"Archangel","length":238000,
@@ -116,4 +116,33 @@ async fn other_failures_are_classified() {
         Mock::start(|_| (StatusCode::MOVED_PERMANENTLY, vec![("location", "https://x".to_owned())], String::new()))
             .await;
     assert_eq!(mb(&moved, 0).search("a", "b").await.unwrap_err().class, RetryClass::Permanent);
+}
+
+/// A long `Retry-After` is not waited out inside the call: one request, a `RateLimited` answer
+/// clamped to an hour, and no request at all until then.
+#[tokio::test]
+async fn a_long_retry_after_pauses_lookups_clamped_to_an_hour() {
+    let m =
+        Mock::start(|_| (StatusCode::SERVICE_UNAVAILABLE, vec![("retry-after", "86400".to_owned())], String::new()))
+            .await;
+    let c = mb(&m, 0);
+    let before = chorus_providers::http::now();
+    let t = Instant::now();
+    let e = c.search("a", "b").await.unwrap_err();
+    assert!(t.elapsed() < Duration::from_secs(5), "waited inside the call");
+    let RetryClass::RateLimited { until } = e.class else { panic!("{e:?}") };
+    let max = i64::try_from(MAX_RETRY_AFTER.as_millis()).unwrap();
+    let wait = until.0 - before.0;
+    assert!(wait <= max + 1_000 && wait >= max - 5_000, "clamped to an hour: {wait} ms");
+    let again = c.search("a", "b").await.unwrap_err();
+    assert!(matches!(again.class, RetryClass::RateLimited { .. }), "{again:?}");
+    assert_eq!(m.seen().len(), 1, "no request while paused");
+
+    // A 429 with a huge Retry-After is clamped the same way.
+    let m =
+        Mock::start(|_| (StatusCode::TOO_MANY_REQUESTS, vec![("retry-after", "999999999".to_owned())], String::new()))
+            .await;
+    let before = chorus_providers::http::now();
+    let RetryClass::RateLimited { until } = mb(&m, 0).search("a", "b").await.unwrap_err().class else { panic!() };
+    assert!(until.0 - before.0 <= max + 1_000);
 }
