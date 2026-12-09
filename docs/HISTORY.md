@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 07:47:31 CET
+Last regenerated: 2026-12-09 07:51:18 CET
 
 ## Summary
 
-- Commits: 170
+- Commits: 172
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 07:47:31 CET
 ## Graph
 
 ```
-* 4295563 2026-12-09 alneb  (HEAD -> main) feat(client-core): queue sync with intent replay (provisional) and the Chorus Connect client
+* 5d3c4d8 2026-12-09 alneb  (HEAD -> main) docs(m3): Opus decision (bundled libopus behind the decoder seam), pure-Rust candidates; audio backend status
+* 31ca1c7 2026-12-09 alneb  docs: update HISTORY.md
+* 4295563 2026-12-09 alneb  feat(client-core): queue sync with intent replay (provisional) and the Chorus Connect client
 * ffbd49e 2026-12-09 alneb  docs: update HISTORY.md
 * 8d38897 2026-12-09 alneb  test(api): keyset assertions in their own helper (clippy too_many_lines)
 * 8a95de7 2026-12-09 alneb  docs: update HISTORY.md
@@ -188,6 +190,25 @@ Last regenerated: 2026-12-09 07:47:31 CET
 ```
 
 ## Commits with stats
+
+### 5d3c4d8 — docs(m3): Opus decision (bundled libopus behind the decoder seam), pure-Rust candidates; audio backend status
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/design/CLIENT-CORE.md                     | 13 ++++++++++---
+ docs/memory/project_chorus.md                  |  3 ++-
+ docs/memory/sessions/session-004-2026-12-08.md |  4 ++++
+ docs/research/07-m3-clients.md                 | 20 ++++++++++++++++++++
+ 4 files changed, 36 insertions(+), 4 deletions(-)
+
+### 31ca1c7 — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 39 ++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 36 insertions(+), 3 deletions(-)
 
 ### 4295563 — feat(client-core): queue sync with intent replay (provisional) and the Chorus Connect client
 
