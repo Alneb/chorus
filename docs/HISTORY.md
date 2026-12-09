@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 03:21:28 CET
+Last regenerated: 2026-12-09 03:22:10 CET
 
 ## Summary
 
-- Commits: 136
+- Commits: 138
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 03:21:28 CET
 ## Graph
 
 ```
-* 482b58f 2026-12-09 alneb  (HEAD -> main) docs: M2 night review — findings table, ingress time rule, open questions 21–26
+* 11d3417 2026-12-09 alneb  (HEAD -> main) docs: session 004 (M2 review done, hardening/perf agent)
+* 205eab2 2026-12-09 alneb  docs: update HISTORY.md
+* 482b58f 2026-12-09 alneb  docs: M2 night review — findings table, ingress time rule, open questions 21–26
 * a904390 2026-12-09 alneb  docs: update HISTORY.md
 * 454d615 2026-12-09 alneb  fix(listenbrainz): a huge X-RateLimit-Reset-In saturates instead of overflowing
 * d74e880 2026-12-09 alneb  docs: update HISTORY.md
@@ -154,6 +156,22 @@ Last regenerated: 2026-12-09 03:21:28 CET
 ```
 
 ## Commits with stats
+
+### 11d3417 — docs: session 004 (M2 review done, hardening/perf agent)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/memory/sessions/session-004-2026-12-08.md | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+### 205eab2 — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 25 ++++++++++++++++++++++---
+ 1 file changed, 22 insertions(+), 3 deletions(-)
 
 ### 482b58f — docs: M2 night review — findings table, ingress time rule, open questions 21–26
 
