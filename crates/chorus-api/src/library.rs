@@ -94,13 +94,13 @@ impl Paging {
 }
 
 /// Signs URLs for one caller.
-struct Urls {
+pub(crate) struct Urls {
     signer: Option<Signer>,
     exp: UnixMs,
 }
 
 impl Urls {
-    fn for_principal(p: &Principal) -> Self {
+    pub(crate) fn for_principal(p: &Principal) -> Self {
         let signer = p.allows(Scope::Stream).then(|| match p {
             Principal::Device(d) => Signer::device(d),
             Principal::Session(u) | Principal::Proxy(u) => Signer::user(u),
@@ -133,7 +133,7 @@ fn album_dto(state: &ApiState, urls: &Urls, a: &AlbumRow) -> AlbumDto {
     }
 }
 
-fn track_dto(state: &ApiState, urls: &Urls, t: &TrackRow) -> TrackDto {
+pub(crate) fn track_dto(state: &ApiState, urls: &Urls, t: &TrackRow) -> TrackDto {
     TrackDto {
         id: t.uid,
         recording: t.recording_uid,

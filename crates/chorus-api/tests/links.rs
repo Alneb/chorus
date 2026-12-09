@@ -4,10 +4,11 @@
 
 mod common;
 
+use common::{json_of, req};
+
 use std::sync::Arc;
 
-use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
+use axum::http::StatusCode;
 use chorus_api::mode::Deployment;
 use chorus_api::router;
 use chorus_auth::register_device;
@@ -18,17 +19,7 @@ use chorus_domain::time::UnixMs;
 use chorus_store::testutil::{add_file, file, store};
 use serde_json::{Value, json};
 
-fn req(method: &str, uri: &str, key: &str, body: Option<&Value>) -> Request<Body> {
-    let r = Request::builder().method(method).uri(uri).header(header::AUTHORIZATION, format!("Bearer {key}"));
-    match body {
-        Some(b) => r.header(header::CONTENT_TYPE, "application/json").body(Body::from(b.to_string())).unwrap(),
-        None => r.body(Body::empty()).unwrap(),
-    }
-}
 
-fn json_of(s: &str) -> Value {
-    serde_json::from_str(s).unwrap()
-}
 
 #[tokio::test]
 async fn an_unlinked_text_is_listed_linked_by_hand_unlinked_and_resolved() {

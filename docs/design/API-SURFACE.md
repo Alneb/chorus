@@ -143,6 +143,16 @@ Scope `playlists`. Ids in paths and bodies are uuids: playlists, folders and ent
 
 **Mirror files:** the routes only write to the store. The mirror (`Mirroring`, every `playlist_sync_secs`) compares revisions and rewrites files on its own schedule.
 
+**Decisions made while building (session 007):**
+- **Entries carry a playable `track`:** the store's `playable_tracks` picks one per recording: a present local copy, a `Sync/` one first, then the higher bitrate. The mirror files (`entry_facts`) use the same choice, so the app and the files agree. An unmatched entry has `track: null` and shows its `hints`.
+- **New entries get hints from the recording** (title, artist, album, duration, MBID, ISRC), so files and other players can still find the song if the library loses it.
+- **Deleting a folder loses nothing:** its playlists and subfolders move up to its parent. Spotify deletes the contents instead; we chose the reversible behaviour. An open question for the owner.
+- **Folder names are unique among siblings, at the top level too.** A plain `UNIQUE (owner_id, parent_id, name)` let two top-level folders share a name, because NULLs are distinct in SQLite. The schema now has an index on `ifnull(parent_id, 0)`.
+- **Patches tell an absent field from `null`:** `{"folder": null}` moves a playlist to the top, and leaving `folder` out keeps it where it is (`Within::{Top, Folder}` in chorus-wire; no `Option<Option<_>>`).
+- **A member sees the owner's folder id but not the folder.** `GET /api/playlists` lists only the caller's own folders. UIs put shared playlists in their own section.
+- **Members are named by user name.** Only the owner learns whether a name exists: the access check runs before the user lookup, so a stranger gets the playlist's 404.
+- **A role refusal is `ApiError::NotAllowed` (403 with the reason).** `ApiError::Forbidden` stays for a missing scope.
+
 **Not routes:** importing a directory of files (`chorusd playlist import`) reads the server's disk. It becomes an admin route with the scan routes (a root plus a relative directory), not here.
 
 **Subsonic:** `getPlaylists`, `getPlaylist`, `createPlaylist` (also replaces entries when given `playlistId`), `updatePlaylist` (name, `songIdToAdd`, `songIndexToRemove`), `deletePlaylist`. Entries that aren't matched are left out of Subsonic answers, since Subsonic songs need a file.

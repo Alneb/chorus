@@ -89,15 +89,13 @@ impl Store {
     /// The facts for each matched recording (missing ones are simply absent).
     pub async fn entry_facts(&self, recordings: &[RecordingId]) -> Result<HashMap<RecordingId, EntryFacts>> {
         let mut out = HashMap::with_capacity(recordings.len());
+        let tracks = self.playable_tracks(recordings).await?;
         for &rec in recordings {
             let r = rec.raw();
             let row = sqlx::query!(
                 r#"SELECT uuid,
                      (SELECT value FROM external_id WHERE recording_id = ?1 AND namespace = 'mb' ORDER BY id LIMIT 1) AS mbid,
                      (SELECT value FROM external_id WHERE recording_id = ?1 AND namespace = 'isrc' ORDER BY id LIMIT 1) AS isrc,
-                     (SELECT t.id FROM track t JOIN copy c ON c.track_id = t.id JOIN file f ON f.id = c.file_id
-                       WHERE t.recording_id = ?1 AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL
-                       ORDER BY (f.path LIKE 'Sync/%') DESC, c.bitrate_kbps DESC, c.id LIMIT 1) AS track,
                      (SELECT f.path FROM track t JOIN copy c ON c.track_id = t.id JOIN file f ON f.id = c.file_id
                        WHERE t.recording_id = ?1 AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL
                        ORDER BY (f.path LIKE 'Sync/%') DESC, c.bitrate_kbps DESC, c.id LIMIT 1) AS path
@@ -107,10 +105,7 @@ impl Store {
             .fetch_optional(self.reader())
             .await?;
             let Some(row) = row else { continue };
-            let track = match row.track {
-                Some(t) => self.track_rows(&[t]).await?.into_iter().next(),
-                None => None,
-            };
+            let track = tracks.get(&rec);
             out.insert(
                 rec,
                 EntryFacts {
@@ -118,9 +113,9 @@ impl Store {
                     mbid: row.mbid,
                     isrc: row.isrc,
                     path: row.path.and_then(|p| LibPath::existing(p).ok()),
-                    title: track.as_ref().map(|t| t.title.clone()),
-                    artist: track.as_ref().map(|t| t.artist.clone()),
-                    album: track.as_ref().map(|t| t.album.clone()),
+                    title: track.map(|t| t.title.clone()),
+                    artist: track.map(|t| t.artist.clone()),
+                    album: track.map(|t| t.album.clone()),
                     duration_ms: track.and_then(|t| t.duration_ms),
                 },
             );

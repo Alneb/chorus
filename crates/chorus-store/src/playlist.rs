@@ -13,7 +13,7 @@
 
 use chorus_domain::change::{Change, Op};
 use chorus_domain::entity::{Playlist, PlaylistEntry};
-use chorus_domain::id::{Id, PlaylistEntryId, PlaylistFolderId, PlaylistId, Uid, UserId};
+use chorus_domain::id::{Id, PlaylistEntryId, PlaylistFolderId, PlaylistId, RecordingId, Uid, UserId};
 use chorus_domain::path::Tree;
 use chorus_domain::playlist::{Access, EntryHints, EntryMatch, PlaylistKind, Resolution, Role, SortKey};
 use chorus_domain::time::UnixMs;
@@ -398,7 +398,9 @@ impl WriteTx {
             name
         )
         .fetch_one(self.conn())
-        .await?;
+        .await
+        .map_err(StoreError::from)
+        .map_err(taken)?;
         Ok(Id::from_raw(id))
     }
 
@@ -806,6 +808,20 @@ impl WriteTx {
         Ok(gone)
     }
 
+    /// Match one entry of `playlist` to `recording` by hand (owner and editors): an unmatched
+    /// or ambiguous entry, or a wrong match. `false`: it was already matched to it.
+    pub async fn match_playlist_entry(
+        &mut self,
+        user: UserId,
+        playlist: PlaylistId,
+        entry: PlaylistEntryId,
+        recording: RecordingId,
+    ) -> Result<bool> {
+        self.require(user, playlist, Access::edits_entries).await?;
+        self.key_of(playlist, entry).await?;
+        self.set_entry_match(entry, EntryMatch::Resolved(recording)).await
+    }
+
     /// Record what matching found for an entry (the resolver, after a scan or a merge). Not a
     /// user's edit: no access check, and the revision moves only when the match changed.
     pub async fn set_entry_match(&mut self, entry: PlaylistEntryId, matched: EntryMatch) -> Result<bool> {
@@ -834,7 +850,6 @@ impl WriteTx {
 #[cfg(test)]
 mod tests {
     use chorus_domain::audio::Codec;
-    use chorus_domain::id::RecordingId;
 
     use super::*;
     use crate::testutil::{add_file, file, store};
@@ -1014,6 +1029,8 @@ mod tests {
         tx.rename_playlist_folder(w.owner, night, "Nights").await.unwrap();
         tx.create_playlist_folder(w.owner, Some(moods), "Taken").await.unwrap();
         assert!(matches!(tx.rename_playlist_folder(w.owner, night, "Taken").await, Err(StoreError::Refused(_))));
+        // At the top level too (a NULL parent is still one place).
+        assert!(matches!(tx.create_playlist_folder(w.owner, None, "Other").await, Err(StoreError::Refused(_))));
         tx.commit().await.unwrap();
         let after = w.store.playlists(w.owner).await.unwrap();
         assert!(rev(&after, late) > rev(&before, late), "a renamed folder moves the files below it");

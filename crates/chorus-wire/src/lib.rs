@@ -19,6 +19,7 @@ pub mod links;
 pub mod login;
 pub mod pairing;
 pub mod plays;
+pub mod playlists;
 pub mod queue;
 pub mod sync;
 

@@ -1737,6 +1737,879 @@
         ]
       }
     },
+    "/api/playlist-folders": {
+      "post": {
+        "tags": [
+          "playlists"
+        ],
+        "summary": "The caller's folders are listed with `GET /api/playlists`; this makes a new one.",
+        "operationId": "create_folder",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewFolder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/playlist-folders/{id}": {
+      "delete": {
+        "tags": [
+          "playlists"
+        ],
+        "summary": "Delete a folder of the caller's. Nothing in it is lost: its playlists and subfolders move up\nto its parent.",
+        "operationId": "delete_folder",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PlaylistFolderUid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "playlists"
+        ],
+        "summary": "Rename and/or move a folder of the caller's. The playlists below it keep their place.",
+        "operationId": "patch_folder",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PlaylistFolderUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/playlists": {
+      "get": {
+        "tags": [
+          "playlists"
+        ],
+        "summary": "The caller's playlists (their own and shared ones, by name) and their folders.",
+        "operationId": "list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaylistList"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "playlists"
+        ],
+        "summary": "A new, empty playlist of the caller's.",
+        "operationId": "create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewPlaylist"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaylistDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such folder of the caller's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/playlists/deleted-imports": {
+      "get": {
+        "tags": [
+          "playlists"
+        ],
+        "summary": "The caller's deleted imports, newest first.",
+        "operationId": "deleted_imports",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DeletedImportDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/playlists/deleted-imports/restore": {
+      "post": {
+        "tags": [
+          "playlists"
+        ],
+        "summary": "Let a deleted import come back on the next import.",
+        "operationId": "restore_import",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreImport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Restored"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/playlists/{id}": {
+      "get": {
+        "tags": [
+          "playlists"
+        ],
+        "summary": "One playlist with its members and entries in order.",
+        "operationId": "get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PlaylistUid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaylistDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "playlists"
+        ],
+        "summary": "Delete a playlist (owner only). An imported one is remembered, so importing again skips it\nuntil it is restored (`/api/playlists/deleted-imports`).",
+        "operationId": "delete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PlaylistUid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "playlists"
+        ],
+        "summary": "Rename and/or move to a folder (owner only).",
+        "operationId": "patch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PlaylistUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaylistPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaylistDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/playlists/{id}/entries": {
+      "post": {
+        "tags": [
+          "playlists"
+        ],
+        "summary": "Add library recordings (owner and editors).",
+        "operationId": "add_entries",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PlaylistUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddEntries"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntriesAdded"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/playlists/{id}/entries/match": {
+      "post": {
+        "tags": [
+          "playlists"
+        ],
+        "summary": "Match an entry to a library recording by hand (owner and editors).",
+        "operationId": "match_entry",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PlaylistUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MatchEntry"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaylistDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/playlists/{id}/entries/move": {
+      "post": {
+        "tags": [
+          "playlists"
+        ],
+        "summary": "Move one entry (owner and editors).",
+        "operationId": "move_entry",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PlaylistUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveEntry"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaylistDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/playlists/{id}/entries/remove": {
+      "post": {
+        "tags": [
+          "playlists"
+        ],
+        "summary": "Remove entries (owner and editors). Entries already gone are skipped.",
+        "operationId": "remove_entries",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PlaylistUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveEntries"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaylistDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/playlists/{id}/members": {
+      "put": {
+        "tags": [
+          "playlists"
+        ],
+        "summary": "Invite a user, change their role, or take them off (owner only).",
+        "operationId": "set_member",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PlaylistUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetMember"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Members"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/plays": {
       "post": {
         "tags": [
@@ -2400,6 +3273,40 @@
   },
   "components": {
     "schemas": {
+      "Access": {
+        "type": "string",
+        "enum": [
+          "viewer",
+          "editor",
+          "owner"
+        ]
+      },
+      "AddEntries": {
+        "type": "object",
+        "description": "Add library recordings (a merged-away uuid is followed to its survivor).",
+        "required": [
+          "recordings"
+        ],
+        "properties": {
+          "before": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlaylistEntryUid",
+                "description": "Insert just before this entry (absent or `null`: at the end)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recordings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordingUid"
+            }
+          }
+        }
+      },
       "AlbumDto": {
         "type": "object",
         "required": [
@@ -2813,6 +3720,27 @@
         ],
         "description": "Server → client."
       },
+      "DeletedImportDto": {
+        "type": "object",
+        "description": "An imported playlist its owner deleted: importing skips its source until restored.",
+        "required": [
+          "source",
+          "name",
+          "deleted_at"
+        ],
+        "properties": {
+          "deleted_at": {
+            "$ref": "#/components/schemas/UnixMs"
+          },
+          "name": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "description": "A library path, or an external playlist's source URI."
+          }
+        }
+      },
       "DeviceExchange": {
         "type": "object",
         "required": [
@@ -3037,6 +3965,25 @@
           }
         }
       },
+      "EntriesAdded": {
+        "type": "object",
+        "required": [
+          "playlist",
+          "entries"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaylistEntryUid"
+            },
+            "description": "The new entries, in the order given."
+          },
+          "playlist": {
+            "$ref": "#/components/schemas/PlaylistDto"
+          }
+        }
+      },
       "Entry": {
         "type": "object",
         "required": [
@@ -3049,6 +3996,111 @@
           },
           "track": {
             "$ref": "#/components/schemas/TrackUid"
+          }
+        }
+      },
+      "EntryDto": {
+        "type": "object",
+        "description": "One entry, in order.",
+        "required": [
+          "id",
+          "resolution",
+          "hints",
+          "added_at"
+        ],
+        "properties": {
+          "added_at": {
+            "$ref": "#/components/schemas/UnixMs"
+          },
+          "added_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who added it (`null`: an import, or a user since deleted)."
+          },
+          "hints": {
+            "$ref": "#/components/schemas/EntryHints",
+            "description": "What the entry said (shown for an unmatched one; kept so it can be matched again)."
+          },
+          "id": {
+            "$ref": "#/components/schemas/PlaylistEntryUid"
+          },
+          "recording": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RecordingUid",
+                "description": "The matched recording (`resolved` only)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resolution": {
+            "$ref": "#/components/schemas/Resolution"
+          },
+          "track": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TrackDto",
+                "description": "The track that plays it now; `null` when unmatched, or matched with no playable copy."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "EntryHints": {
+        "type": "object",
+        "description": "What an entry said about its song, kept forever so it can be matched again (and exported\neven while unresolved). Every field is optional: an M3U line may give only a path.",
+        "properties": {
+          "album": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "isrc": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "location": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The path or URL as the file wrote it (relative paths against the playlist's folder)."
+          },
+          "recording_mbid": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -3076,6 +4128,54 @@
           "love",
           "hate"
         ]
+      },
+      "FolderDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/PlaylistFolderUid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parent": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlaylistFolderUid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "FolderPatch": {
+        "type": "object",
+        "description": "Rename and/or move a folder. An absent field is left as it is.",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "parent": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlaylistFolderUid",
+                "description": "Another folder of the caller's, or `null` for the top."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
       },
       "Handoff": {
         "oneOf": [
@@ -3405,6 +4505,22 @@
           "proxy"
         ]
       },
+      "MatchEntry": {
+        "type": "object",
+        "description": "Match an entry to a recording by hand (an unmatched or ambiguous one, or a wrong match).",
+        "required": [
+          "entry",
+          "recording"
+        ],
+        "properties": {
+          "entry": {
+            "$ref": "#/components/schemas/PlaylistEntryUid"
+          },
+          "recording": {
+            "$ref": "#/components/schemas/RecordingUid"
+          }
+        }
+      },
       "Me": {
         "type": "object",
         "required": [
@@ -3428,6 +4544,63 @@
           },
           "via": {
             "$ref": "#/components/schemas/Via"
+          }
+        }
+      },
+      "MemberDto": {
+        "type": "object",
+        "description": "Someone a playlist is shared with.",
+        "required": [
+          "user",
+          "role"
+        ],
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "user": {
+            "type": "string"
+          }
+        }
+      },
+      "Members": {
+        "type": "object",
+        "required": [
+          "changed",
+          "members"
+        ],
+        "properties": {
+          "changed": {
+            "type": "boolean",
+            "description": "False when it was already so."
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemberDto"
+            }
+          }
+        }
+      },
+      "MoveEntry": {
+        "type": "object",
+        "required": [
+          "entry"
+        ],
+        "properties": {
+          "before": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlaylistEntryUid",
+                "description": "Just before this entry (absent or `null`: to the end)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "entry": {
+            "$ref": "#/components/schemas/PlaylistEntryUid"
           }
         }
       },
@@ -3527,6 +4700,49 @@
             "items": {
               "$ref": "#/components/schemas/Scope"
             }
+          }
+        }
+      },
+      "NewFolder": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "parent": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlaylistFolderUid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "NewPlaylist": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "folder": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlaylistFolderUid",
+                "description": "One of the caller's folders (absent or `null`: at the top)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
           }
         }
       },
@@ -4124,6 +5340,160 @@
           }
         }
       },
+      "PlaylistDetail": {
+        "type": "object",
+        "description": "`GET /api/playlists/{id}`.",
+        "required": [
+          "playlist",
+          "members",
+          "entries"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntryDto"
+            }
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemberDto"
+            }
+          },
+          "playlist": {
+            "$ref": "#/components/schemas/PlaylistDto"
+          }
+        }
+      },
+      "PlaylistDto": {
+        "type": "object",
+        "description": "A playlist as one user sees it.",
+        "required": [
+          "id",
+          "name",
+          "owner",
+          "kind",
+          "access",
+          "entries",
+          "unresolved",
+          "revision",
+          "updated_at"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Access",
+            "description": "What the caller may do: `viewer` reads, `editor` also changes entries, `owner` all."
+          },
+          "entries": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "folder": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlaylistFolderUid",
+                "description": "The owner's folder (`null`: at the top). A member sees the owner's folder id, which\nisn't in their own folder list: put shared playlists in their own section."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/PlaylistUid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PlaylistKind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string",
+            "description": "The owner's user name."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bumped by every change.",
+            "minimum": 0
+          },
+          "unresolved": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Entries not matched to a library recording (kept, shown, matched again later).",
+            "minimum": 0
+          },
+          "updated_at": {
+            "$ref": "#/components/schemas/UnixMs"
+          }
+        }
+      },
+      "PlaylistEntryUid": {
+        "type": "string",
+        "format": "uuid",
+        "description": "A PlaylistEntry's public id (a uuid; a merged-away one answers 308 with the survivor)."
+      },
+      "PlaylistFolderUid": {
+        "type": "string",
+        "format": "uuid",
+        "description": "A PlaylistFolder's public id (a uuid; a merged-away one answers 308 with the survivor)."
+      },
+      "PlaylistKind": {
+        "type": "string",
+        "enum": [
+          "static",
+          "smart",
+          "external"
+        ]
+      },
+      "PlaylistList": {
+        "type": "object",
+        "description": "`GET /api/playlists`: the caller's own and shared playlists, and their own folders.",
+        "required": [
+          "playlists",
+          "folders"
+        ],
+        "properties": {
+          "folders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FolderDto"
+            }
+          },
+          "playlists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaylistDto"
+            }
+          }
+        }
+      },
+      "PlaylistPatch": {
+        "type": "object",
+        "description": "Rename and/or move (owner only). An absent field is left as it is.",
+        "properties": {
+          "folder": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlaylistFolderUid",
+                "description": "A folder of the owner's, or `null` for the top."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "PlaylistUid": {
         "type": "string",
         "format": "uuid",
@@ -4531,6 +5901,20 @@
         ],
         "description": "Remote control a client may send to another endpoint."
       },
+      "RemoveEntries": {
+        "type": "object",
+        "required": [
+          "entries"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaylistEntryUid"
+            }
+          }
+        }
+      },
       "Repeat": {
         "type": "string",
         "enum": [
@@ -4543,6 +5927,14 @@
         "type": "integer",
         "format": "int64",
         "description": "A Request id (chorus's own; not interchangeable with other kinds)."
+      },
+      "Resolution": {
+        "type": "string",
+        "enum": [
+          "resolved",
+          "unresolved",
+          "ambiguous"
+        ]
       },
       "ResolveOut": {
         "type": "object",
@@ -4563,6 +5955,36 @@
             "description": "Whether the MusicBrainz sweep was started too (only when the server has it on; it\nworks in the background, one request a second)."
           }
         }
+      },
+      "RestoreImport": {
+        "type": "object",
+        "required": [
+          "source"
+        ],
+        "properties": {
+          "source": {
+            "type": "string"
+          }
+        }
+      },
+      "Restored": {
+        "type": "object",
+        "required": [
+          "restored"
+        ],
+        "properties": {
+          "restored": {
+            "type": "boolean",
+            "description": "False: there was no such deleted import."
+          }
+        }
+      },
+      "Role": {
+        "type": "string",
+        "enum": [
+          "viewer",
+          "editor"
+        ]
       },
       "Scope": {
         "type": "string",
@@ -4601,6 +6023,28 @@
             "items": {
               "$ref": "#/components/schemas/TrackDto"
             }
+          }
+        }
+      },
+      "SetMember": {
+        "type": "object",
+        "description": "Invite a user, change their role, or (`role: null`) take them off. Owner only.",
+        "required": [
+          "user"
+        ],
+        "properties": {
+          "role": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Role"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "user": {
+            "type": "string"
           }
         }
       },

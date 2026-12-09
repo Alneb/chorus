@@ -50,6 +50,26 @@ pub async fn call(app: &axum::Router, req: Request<Body>) -> (StatusCode, String
     (status, String::from_utf8(resp.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap())
 }
 
+/// A request with a device key, and a JSON body when given.
+pub fn req(method: &str, uri: &str, key: &str, body: Option<&serde_json::Value>) -> Request<Body> {
+    let r = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header(axum::http::header::AUTHORIZATION, format!("Bearer {key}"));
+    match body {
+        Some(b) => r
+            .header(axum::http::header::CONTENT_TYPE, "application/json")
+            .body(Body::from(b.to_string()))
+            .unwrap(),
+        None => r.body(Body::empty()).unwrap(),
+    }
+}
+
+/// A response body as JSON.
+pub fn json_of(s: &str) -> serde_json::Value {
+    serde_json::from_str(s).unwrap()
+}
+
 /// Mark a request as coming from TCP peer `peer` (what axum's connect info would say).
 pub fn from_peer(mut req: Request<Body>, peer: &str) -> Request<Body> {
     let peer: SocketAddr = peer.parse().unwrap();

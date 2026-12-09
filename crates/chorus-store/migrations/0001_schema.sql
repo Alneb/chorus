@@ -1114,9 +1114,11 @@ CREATE TABLE playlist_folder (
     uuid       TEXT    NOT NULL UNIQUE CHECK (length(uuid) = 36),
     owner_id   INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
     parent_id  INTEGER REFERENCES playlist_folder(id) ON DELETE CASCADE,
-    name       TEXT    NOT NULL CHECK (length(trim(name)) > 0 AND instr(name, '/') = 0),
-    UNIQUE (owner_id, parent_id, name)
+    name       TEXT    NOT NULL CHECK (length(trim(name)) > 0 AND instr(name, '/') = 0)
 ) STRICT;
+-- Sibling names are unique, at the top level too: a plain UNIQUE (owner_id, parent_id, name)
+-- would let two top-level folders share a name (NULLs are all distinct to SQLite).
+CREATE UNIQUE INDEX playlist_folder_name ON playlist_folder(owner_id, ifnull(parent_id, 0), name);
 
 CREATE TABLE playlist (
     id          INTEGER PRIMARY KEY,

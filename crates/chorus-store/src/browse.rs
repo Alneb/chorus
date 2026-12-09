@@ -8,6 +8,8 @@
 //! file plays is decided by [`Store::best_file`] (several files can back one track: the Spotify
 //! and YT copies of one album).
 
+use std::collections::HashMap;
+
 use chorus_domain::audio::Codec;
 use chorus_domain::entity::{Artist, Recording, Release, Track};
 use chorus_domain::id::{Id, Uid};
@@ -372,6 +374,28 @@ impl Store {
         .fetch_all(self.reader())
         .await?;
         self.track_rows(&ids).await
+    }
+
+    /// The track to play for each recording: a present local copy, a `Sync/` one first (devices
+    /// play that tree), then the higher bitrate. A recording with no playable copy is absent.
+    /// Playlist entries and their mirror files name recordings; this turns them into tracks.
+    pub async fn playable_tracks(&self, recordings: &[Id<Recording>]) -> Result<HashMap<Id<Recording>, TrackRow>> {
+        if recordings.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let raw: Vec<i64> = recordings.iter().map(|r| r.raw()).collect();
+        let list = id_list(&raw)?;
+        let ids = sqlx::query_scalar!(
+            r#"SELECT (SELECT t.id FROM track t JOIN copy c ON c.track_id = t.id JOIN file f ON f.id = c.file_id
+                       WHERE t.recording_id = r.value AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL
+                       ORDER BY (f.path LIKE 'Sync/%') DESC, c.bitrate_kbps DESC, c.id LIMIT 1) AS "track?: i64"
+               FROM json_each(?) r"#,
+            list
+        )
+        .fetch_all(self.reader())
+        .await?;
+        let ids: Vec<i64> = ids.into_iter().flatten().collect();
+        Ok(self.track_rows(&ids).await?.into_iter().map(|t| (t.recording, t)).collect())
     }
 
     pub async fn track(&self, id: Id<Track>) -> Result<Option<TrackRow>> {

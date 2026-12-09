@@ -20,6 +20,7 @@ pub mod mode;
 pub mod openapi;
 pub mod pairing;
 pub mod plays;
+pub mod playlists;
 pub mod queue;
 pub mod sync;
 
@@ -131,6 +132,17 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(likes::list))
         .routes(routes!(likes::put, likes::delete))
         .routes(routes!(likes::delete_listen))
+        .routes(routes!(playlists::list, playlists::create))
+        .routes(routes!(playlists::get, playlists::patch, playlists::delete))
+        .routes(routes!(playlists::add_entries))
+        .routes(routes!(playlists::move_entry))
+        .routes(routes!(playlists::remove_entries))
+        .routes(routes!(playlists::match_entry))
+        .routes(routes!(playlists::set_member))
+        .routes(routes!(playlists::create_folder))
+        .routes(routes!(playlists::patch_folder, playlists::delete_folder))
+        .routes(routes!(playlists::deleted_imports))
+        .routes(routes!(playlists::restore_import))
         .routes(routes!(links::unlinked))
         .routes(routes!(links::suspicious))
         .routes(routes!(links::link, links::unlink))
@@ -217,6 +229,9 @@ pub enum ApiError {
     /// Too many failed logins for this username from this peer.
     TooManyAttempts(std::time::Duration),
     Conflict(String),
+    /// The credential has the scope, but the caller's role doesn't allow this (a viewer editing
+    /// a shared playlist).
+    NotAllowed(&'static str),
     /// A cookie-authenticated WebSocket from a page outside `--public-url`.
     BadOrigin,
     Internal,
@@ -246,6 +261,7 @@ impl IntoResponse for ApiError {
                     .into_response();
             }
             Self::Conflict(why) => (StatusCode::CONFLICT, why),
+            Self::NotAllowed(why) => (StatusCode::FORBIDDEN, why.to_owned()),
             Self::BadOrigin => {
                 (StatusCode::FORBIDDEN, "this origin may not use the session; open chorus at its public URL".to_owned())
             }

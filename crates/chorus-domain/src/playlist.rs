@@ -97,12 +97,15 @@ impl EntryMatch {
     }
 }
 
-/// What a user may do with one playlist. Derived from ownership and membership, never stored.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Access {
-    Viewer,
-    Editor,
-    Owner,
+crate::wire_enum! {
+    /// What a user may do with one playlist. Derived from ownership and membership, never
+    /// stored; ordered from least to most.
+    #[derive(PartialOrd, Ord)]
+    pub enum Access {
+        Viewer = "viewer",
+        Editor = "editor",
+        Owner = "owner",
+    }
 }
 
 impl Access {
@@ -127,6 +130,7 @@ impl Access {
 /// What an entry said about its song, kept forever so it can be matched again (and exported
 /// even while unresolved). Every field is optional: an M3U line may give only a path.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct EntryHints {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,

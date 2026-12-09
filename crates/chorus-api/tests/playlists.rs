@@ -1,0 +1,252 @@
+//! Playlists over the native API: every route, with an owner, an invited friend (viewer, then
+//! editor) and a stranger, so each access rule is seen from both sides.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod common;
+
+use std::sync::Arc;
+
+use axum::Router;
+use axum::http::StatusCode;
+use chorus_api::mode::Deployment;
+use chorus_api::router;
+use chorus_auth::register_device;
+use chorus_domain::audio::Codec;
+use chorus_domain::device::DeviceKind;
+use chorus_domain::id::UserId;
+use chorus_domain::playlist::{EntryHints, EntryMatch};
+use chorus_store::testutil::{add_file, file, store};
+use chorus_store::{NewEntry, Place, Store};
+use common::{json_of, req};
+use serde_json::{Value, json};
+
+struct Keys {
+    owner: String,
+    friend: String,
+    stranger: String,
+    scrobbler: String,
+}
+
+/// A library of three recordings, three users with app keys, and a scrobbler key for the owner.
+struct World {
+    app: Router,
+    store: Store,
+    owner: UserId,
+    recs: Vec<String>,
+    keys: Keys,
+    _dir: tempfile::TempDir,
+}
+
+impl World {
+    async fn new() -> Self {
+        let (store, dir) = store().await;
+        let mut recs = Vec::new();
+        for (i, title) in ["Archangel", "Raver", "Shell of Light"].iter().enumerate() {
+            let track = u32::try_from(i).unwrap() + 1;
+            let (rec, _) = add_file(&store, &file(&format!("Sync/{i}.opus"), title, track, Codec::Opus)).await;
+            recs.push(store.uid_of(rec).await.unwrap().unwrap().to_string());
+        }
+        let mut tx = store.write().await.unwrap();
+        let owner = tx.create_user("owner", true).await.unwrap();
+        let friend = tx.create_user("friend", false).await.unwrap();
+        let stranger = tx.create_user("stranger", false).await.unwrap();
+        tx.commit().await.unwrap();
+        let key = async |user, name, kind| register_device(&store, user, name, kind).await.unwrap().api_key.expose().to_owned();
+        let keys = Keys {
+            owner: key(owner, "phone", DeviceKind::ChorusApp).await,
+            friend: key(friend, "phone", DeviceKind::ChorusApp).await,
+            stranger: key(stranger, "phone", DeviceKind::ChorusApp).await,
+            scrobbler: key(owner, "pano", DeviceKind::Scrobbler).await,
+        };
+        let app = router(Arc::new(common::state(store.clone(), dir.path(), Deployment::local(), false)));
+        Self { app, store, owner, recs, keys, _dir: dir }
+    }
+
+    async fn call(&self, method: &str, uri: &str, key: &str, body: Option<Value>) -> (StatusCode, Value) {
+        let (status, text) = common::call(&self.app, req(method, uri, key, body.as_ref())).await;
+        (status, if text.is_empty() { Value::Null } else { json_of(&text) })
+    }
+
+    /// The owner's playlist "Night" with every recording in library order; returns its url.
+    async fn night(&self) -> String {
+        let (status, made) = self.call("POST", "/api/playlists", &self.keys.owner, Some(json!({"name": "Night"}))).await;
+        assert_eq!(status, StatusCode::CREATED, "{made}");
+        let url = format!("/api/playlists/{}", made["id"].as_str().unwrap());
+        let (status, added) = self.call("POST", &format!("{url}/entries"), &self.keys.owner, Some(json!({"recordings": self.recs}))).await;
+        assert_eq!(status, StatusCode::OK, "{added}");
+        url
+    }
+
+    async fn share(&self, url: &str, role: &str) {
+        let (status, body) =
+            self.call("PUT", &format!("{url}/members"), &self.keys.owner, Some(json!({"user": "friend", "role": role}))).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+}
+
+fn titles(detail: &Value) -> Vec<String> {
+    detail["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["hints"]["title"].as_str().unwrap_or("?").to_owned())
+        .collect()
+}
+
+#[tokio::test]
+async fn playlists_are_made_in_folders_renamed_and_moved() {
+    let w = World::new().await;
+    let (status, folder) = w.call("POST", "/api/playlist-folders", &w.keys.owner, Some(json!({"name": "Moods"}))).await;
+    assert_eq!(status, StatusCode::CREATED, "{folder}");
+    let (status, again) = w.call("POST", "/api/playlist-folders", &w.keys.owner, Some(json!({"name": "Moods"}))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "a sibling with that name: {again}");
+
+    let body = json!({"name": "Night", "folder": folder["id"]});
+    let (status, made) = w.call("POST", "/api/playlists", &w.keys.owner, Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    assert_eq!((&made["owner"], &made["access"], &made["folder"]), (&json!("owner"), &json!("owner"), &folder["id"]));
+    let url = format!("/api/playlists/{}", made["id"].as_str().unwrap());
+    let (status, renamed) = w.call("PATCH", &url, &w.keys.owner, Some(json!({"name": "Nights"}))).await;
+    assert_eq!((status, &renamed["name"], &renamed["folder"]), (StatusCode::OK, &json!("Nights"), &folder["id"]), "a rename keeps the folder");
+    let (_, moved) = w.call("PATCH", &url, &w.keys.owner, Some(json!({"folder": null}))).await;
+    assert_eq!(moved["folder"], Value::Null);
+}
+
+#[tokio::test]
+async fn entries_are_added_inserted_moved_and_read_with_playable_tracks() {
+    let w = World::new().await;
+    let (_, made) = w.call("POST", "/api/playlists", &w.keys.owner, Some(json!({"name": "Night"}))).await;
+    let url = format!("/api/playlists/{}", made["id"].as_str().unwrap());
+    let entries = format!("{url}/entries");
+
+    let (status, added) = w.call("POST", &entries, &w.keys.owner, Some(json!({"recordings": [w.recs[0], w.recs[1]]}))).await;
+    assert_eq!(status, StatusCode::OK, "{added}");
+    assert_eq!(added["playlist"]["entries"], json!(2));
+    let ids = added["entries"].as_array().unwrap().clone();
+    let (status, _) = w.call("POST", &entries, &w.keys.owner, Some(json!({"recordings": [w.recs[2]], "before": ids[1]}))).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = w.call("POST", &format!("{entries}/move"), &w.keys.owner, Some(json!({"entry": ids[0], "before": null}))).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, detail) = w.call("GET", &url, &w.keys.owner, None).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(titles(&detail), ["Shell of Light", "Raver", "Archangel"]);
+    let first = &detail["entries"][0];
+    assert_eq!((&first["resolution"], &first["recording"], &first["added_by"]), (&json!("resolved"), &json!(w.recs[2]), &json!("owner")));
+    assert!(first["track"]["stream_url"].as_str().unwrap().starts_with("/stream/"), "{first}");
+}
+
+#[tokio::test]
+async fn strangers_and_narrow_keys_are_kept_out() {
+    let w = World::new().await;
+    let url = w.night().await;
+    let probes = [("GET", url.clone(), None), ("POST", format!("{url}/entries"), Some(json!({"recordings": [w.recs[0]]})))];
+    for (method, uri, body) in probes {
+        assert_eq!(w.call(method, &uri, &w.keys.stranger, body).await.0, StatusCode::NOT_FOUND, "{method} {uri}");
+    }
+    let invite = Some(json!({"user": "nobody", "role": "viewer"}));
+    let (status, _) = w.call("PUT", &format!("{url}/members"), &w.keys.stranger, invite).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "a stranger learns nothing about user names either");
+    assert_eq!(w.call("GET", "/api/playlists", &w.keys.scrobbler, None).await.0, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn viewers_read_and_editors_change_only_entries() {
+    let w = World::new().await;
+    let url = w.night().await;
+    let members = format!("{url}/members");
+    let (status, shared) = w.call("PUT", &members, &w.keys.owner, Some(json!({"user": "friend", "role": "viewer"}))).await;
+    assert_eq!(
+        (status, &shared["changed"], &shared["members"]),
+        (StatusCode::OK, &json!(true), &json!([{"user": "friend", "role": "viewer"}]))
+    );
+    let (status, _) = w.call("PUT", &members, &w.keys.owner, Some(json!({"user": "nobody", "role": "viewer"}))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "no such user");
+
+    // A viewer reads but can't add.
+    let (_, listing) = w.call("GET", "/api/playlists", &w.keys.friend, None).await;
+    let seen = &listing["playlists"][0];
+    assert_eq!((&seen["access"], &seen["owner"]), (&json!("viewer"), &json!("owner")));
+    assert_eq!(listing["folders"], json!([]), "a member doesn't see the owner's folders");
+    let add = Some(json!({"recordings": [w.recs[0]]}));
+    assert_eq!(w.call("POST", &format!("{url}/entries"), &w.keys.friend, add.clone()).await.0, StatusCode::FORBIDDEN);
+
+    // An editor changes entries, but not the name, the members or the playlist itself.
+    w.share(&url, "editor").await;
+    let (status, added) = w.call("POST", &format!("{url}/entries"), &w.keys.friend, add).await;
+    assert_eq!(status, StatusCode::OK, "{added}");
+    let (_, detail) = w.call("GET", &url, &w.keys.friend, None).await;
+    assert_eq!(detail["entries"][3]["added_by"], json!("friend"));
+    let refused = [
+        ("PATCH", url.clone(), Some(json!({"name": "Mine now"}))),
+        ("PUT", members.clone(), Some(json!({"user": "stranger", "role": "editor"}))),
+        ("DELETE", url.clone(), None),
+    ];
+    for (method, uri, body) in refused {
+        assert_eq!(w.call(method, &uri, &w.keys.friend, body).await.0, StatusCode::FORBIDDEN, "{method} {uri}");
+    }
+}
+
+#[tokio::test]
+async fn entries_are_removed_and_matched_by_hand() {
+    let w = World::new().await;
+    let url = w.night().await;
+    w.share(&url, "editor").await;
+    let (_, detail) = w.call("GET", &url, &w.keys.owner, None).await;
+    let unknown = "0190f3a4-7b2c-7d3e-8f40-123456789abc";
+    let body = Some(json!({"entries": [detail["entries"][1]["id"], unknown]}));
+    let (status, after) = w.call("POST", &format!("{url}/entries/remove"), &w.keys.friend, body).await;
+    assert_eq!((status, &after["entries"]), (StatusCode::OK, &json!(2)), "an unknown uuid is skipped");
+
+    // An entry an import couldn't match, then matched by the editor.
+    let playlist = w.store.playlists(w.owner).await.unwrap()[0].id;
+    let hints = EntryHints { title: Some("Shell of Light".into()), ..EntryHints::default() };
+    let mut tx = w.store.write().await.unwrap();
+    tx.add_playlist_entries(w.owner, playlist, Place::End, &[NewEntry { matched: EntryMatch::Unresolved, hints }]).await.unwrap();
+    tx.commit().await.unwrap();
+    let (_, detail) = w.call("GET", &url, &w.keys.owner, None).await;
+    let unmatched = &detail["entries"][2];
+    assert_eq!((&unmatched["resolution"], &unmatched["track"]), (&json!("unresolved"), &Value::Null));
+    assert_eq!(detail["playlist"]["unresolved"], json!(1));
+    let body = Some(json!({"entry": unmatched["id"], "recording": w.recs[2]}));
+    let (status, after) = w.call("POST", &format!("{url}/entries/match"), &w.keys.friend, body).await;
+    assert_eq!((status, &after["unresolved"]), (StatusCode::OK, &json!(0)));
+}
+
+#[tokio::test]
+async fn folders_are_renamed_kept_acyclic_and_deleted_into_their_parent() {
+    let w = World::new().await;
+    let url = w.night().await;
+    w.share(&url, "editor").await;
+    let (_, folder) = w.call("POST", "/api/playlist-folders", &w.keys.owner, Some(json!({"name": "Moods"}))).await;
+    let (_, sub) = w.call("POST", "/api/playlist-folders", &w.keys.owner, Some(json!({"name": "Late", "parent": folder["id"]}))).await;
+    let furl = format!("/api/playlist-folders/{}", folder["id"].as_str().unwrap());
+
+    let (status, renamed) = w.call("PATCH", &furl, &w.keys.owner, Some(json!({"name": "Mood"}))).await;
+    assert_eq!((status, &renamed["name"]), (StatusCode::OK, &json!("Mood")));
+    let (status, _) = w.call("PATCH", &furl, &w.keys.owner, Some(json!({"parent": sub["id"]}))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "a folder can't go inside itself");
+    assert_eq!(w.call("DELETE", &furl, &w.keys.friend, None).await.0, StatusCode::NOT_FOUND, "not the friend's folder");
+
+    w.call("PATCH", &url, &w.keys.owner, Some(json!({"folder": sub["id"]}))).await;
+    assert_eq!(w.call("DELETE", &furl, &w.keys.owner, None).await.0, StatusCode::NO_CONTENT);
+    let (_, listing) = w.call("GET", "/api/playlists", &w.keys.owner, None).await;
+    assert_eq!(listing["folders"], json!([{"id": sub["id"], "parent": null, "name": "Late"}]));
+    assert_eq!(listing["playlists"][0]["folder"], sub["id"]);
+}
+
+#[tokio::test]
+async fn a_deleted_playlist_is_gone_for_its_members_too() {
+    let w = World::new().await;
+    let url = w.night().await;
+    w.share(&url, "viewer").await;
+    assert_eq!(w.call("DELETE", &url, &w.keys.owner, None).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(w.call("GET", &url, &w.keys.friend, None).await.0, StatusCode::NOT_FOUND);
+
+    // Nothing was imported, so nothing is remembered.
+    let (status, gone) = w.call("GET", "/api/playlists/deleted-imports", &w.keys.owner, None).await;
+    assert_eq!((status, gone), (StatusCode::OK, json!([])));
+    let body = Some(json!({"source": "x.m3u8"}));
+    let (_, restored) = w.call("POST", "/api/playlists/deleted-imports/restore", &w.keys.owner, body).await;
+    assert_eq!(restored, json!({"restored": false}));
+}

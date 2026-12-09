@@ -84,6 +84,10 @@ wire_enum_schema!(
     crate::matching::Quality,
     crate::like::Feeling,
     crate::outbox::Sink,
+    crate::playlist::Access,
+    crate::playlist::Role,
+    crate::playlist::Resolution,
+    crate::playlist::PlaylistKind,
 );
 
 #[cfg(test)]

@@ -1,0 +1,255 @@
+//! Playlists and their folders (`/api/playlists`, `/api/playlist-folders`; design/API-SURFACE.md
+//! §Playlist routes). Playlists, folders and entries are named by their own uuids; users by name.
+
+use chorus_domain::id::{PlaylistEntryUid, PlaylistFolderUid, PlaylistUid, RecordingUid};
+use chorus_domain::playlist::{Access, EntryHints, PlaylistKind, Resolution, Role};
+use chorus_domain::time::UnixMs;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+use crate::library::TrackDto;
+
+/// Where a playlist or folder goes: in a folder, or at the top (`null` on the wire). A patch
+/// field of this type that is absent leaves the place as it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Within {
+    Top,
+    Folder(PlaylistFolderUid),
+}
+
+impl Serialize for Within {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Top => s.serialize_none(),
+            Self::Folder(f) => f.serialize(s),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Within {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Option::<PlaylistFolderUid>::deserialize(d).map(|f| f.map_or(Self::Top, Self::Folder))
+    }
+}
+
+impl Within {
+    pub const fn folder(self) -> Option<PlaylistFolderUid> {
+        match self {
+            Self::Top => None,
+            Self::Folder(f) => Some(f),
+        }
+    }
+}
+
+/// A present field, `null` included (serde would read a `null` as an absent `Option`).
+fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
+    T::deserialize(d).map(Some)
+}
+
+/// A playlist as one user sees it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct PlaylistDto {
+    pub id: PlaylistUid,
+    pub name: String,
+    /// The owner's user name.
+    pub owner: String,
+    /// The owner's folder (`null`: at the top). A member sees the owner's folder id, which
+    /// isn't in their own folder list: put shared playlists in their own section.
+    pub folder: Option<PlaylistFolderUid>,
+    pub kind: PlaylistKind,
+    /// What the caller may do: `viewer` reads, `editor` also changes entries, `owner` all.
+    pub access: Access,
+    pub entries: u32,
+    /// Entries not matched to a library recording (kept, shown, matched again later).
+    pub unresolved: u32,
+    /// Bumped by every change.
+    pub revision: u64,
+    pub updated_at: UnixMs,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct FolderDto {
+    pub id: PlaylistFolderUid,
+    pub parent: Option<PlaylistFolderUid>,
+    pub name: String,
+}
+
+/// `GET /api/playlists`: the caller's own and shared playlists, and their own folders.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct PlaylistList {
+    pub playlists: Vec<PlaylistDto>,
+    pub folders: Vec<FolderDto>,
+}
+
+/// Someone a playlist is shared with.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct MemberDto {
+    pub user: String,
+    pub role: Role,
+}
+
+/// One entry, in order.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct EntryDto {
+    pub id: PlaylistEntryUid,
+    pub resolution: Resolution,
+    /// The matched recording (`resolved` only).
+    pub recording: Option<RecordingUid>,
+    /// The track that plays it now; `null` when unmatched, or matched with no playable copy.
+    pub track: Option<TrackDto>,
+    /// What the entry said (shown for an unmatched one; kept so it can be matched again).
+    pub hints: EntryHints,
+    pub added_at: UnixMs,
+    /// Who added it (`null`: an import, or a user since deleted).
+    pub added_by: Option<String>,
+}
+
+/// `GET /api/playlists/{id}`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct PlaylistDetail {
+    pub playlist: PlaylistDto,
+    pub members: Vec<MemberDto>,
+    pub entries: Vec<EntryDto>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct NewPlaylist {
+    pub name: String,
+    /// One of the caller's folders (absent or `null`: at the top).
+    #[serde(default)]
+    pub folder: Option<PlaylistFolderUid>,
+}
+
+/// Rename and/or move (owner only). An absent field is left as it is.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct PlaylistPatch {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// A folder of the owner's, or `null` for the top.
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "openapi", schema(value_type = Option<PlaylistFolderUid>))]
+    pub folder: Option<Within>,
+}
+
+/// Add library recordings (a merged-away uuid is followed to its survivor).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct AddEntries {
+    pub recordings: Vec<RecordingUid>,
+    /// Insert just before this entry (absent or `null`: at the end).
+    #[serde(default)]
+    pub before: Option<PlaylistEntryUid>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct EntriesAdded {
+    pub playlist: PlaylistDto,
+    /// The new entries, in the order given.
+    pub entries: Vec<PlaylistEntryUid>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct MoveEntry {
+    pub entry: PlaylistEntryUid,
+    /// Just before this entry (absent or `null`: to the end).
+    #[serde(default)]
+    pub before: Option<PlaylistEntryUid>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct RemoveEntries {
+    pub entries: Vec<PlaylistEntryUid>,
+}
+
+/// Match an entry to a recording by hand (an unmatched or ambiguous one, or a wrong match).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct MatchEntry {
+    pub entry: PlaylistEntryUid,
+    pub recording: RecordingUid,
+}
+
+/// Invite a user, change their role, or (`role: null`) take them off. Owner only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct SetMember {
+    pub user: String,
+    pub role: Option<Role>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Members {
+    /// False when it was already so.
+    pub changed: bool,
+    pub members: Vec<MemberDto>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct NewFolder {
+    pub name: String,
+    #[serde(default)]
+    pub parent: Option<PlaylistFolderUid>,
+}
+
+/// Rename and/or move a folder. An absent field is left as it is.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct FolderPatch {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Another folder of the caller's, or `null` for the top.
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "openapi", schema(value_type = Option<PlaylistFolderUid>))]
+    pub parent: Option<Within>,
+}
+
+/// An imported playlist its owner deleted: importing skips its source until restored.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct DeletedImportDto {
+    /// A library path, or an external playlist's source URI.
+    pub source: String,
+    pub name: String,
+    pub deleted_at: UnixMs,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct RestoreImport {
+    pub source: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Restored {
+    /// False: there was no such deleted import.
+    pub restored: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_patch_tells_absent_from_null() {
+        let absent: PlaylistPatch = serde_json::from_str(r#"{"name":"x"}"#).unwrap();
+        assert_eq!(absent.folder, None);
+        let top: PlaylistPatch = serde_json::from_str(r#"{"folder":null}"#).unwrap();
+        assert_eq!(top.folder, Some(Within::Top));
+        for p in [absent, top] {
+            assert_eq!(serde_json::from_str::<PlaylistPatch>(&serde_json::to_string(&p).unwrap()).unwrap(), p);
+        }
+    }
+}
