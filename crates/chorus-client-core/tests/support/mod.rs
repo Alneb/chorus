@@ -28,7 +28,15 @@ pub struct Server {
     pub dir: tempfile::TempDir,
 }
 
+/// Runs after the server answered a request (path and query given), before the client sees the
+/// answer: a test's way to change the server between two pages of a walk.
+pub type Hook = Arc<dyn Fn(Store, String) -> futures_util::future::BoxFuture<'static, ()> + Send + Sync>;
+
 pub async fn start() -> Server {
+    start_hooked(None).await
+}
+
+pub async fn start_hooked(hook: Option<Hook>) -> Server {
     let (store, dir) = chorus_store::testutil::store().await;
     let mut tracks = Vec::new();
     for (n, title) in [(1, "Archangel"), (2, "Near Dark")] {
@@ -56,7 +64,19 @@ pub async fn start() -> Server {
         device_login: chorus_api::pairing::DeviceLogin::new(None, None),
         forwarded_for: chorus_api::client_addr::ForwardedFor::none(),
     };
-    let app = chorus_api::router(Arc::new(state));
+    let mut app = chorus_api::router(Arc::new(state));
+    if let Some(hook) = hook {
+        let store = store.clone();
+        app = app.layer(axum::middleware::from_fn(move |req: axum::extract::Request, next: axum::middleware::Next| {
+            let (hook, store) = (hook.clone(), store.clone());
+            async move {
+                let path = req.uri().path_and_query().map(ToString::to_string).unwrap_or_default();
+                let resp = next.run(req).await;
+                hook(store, path).await;
+                resp
+            }
+        }));
+    }
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move {

@@ -46,10 +46,10 @@ One SQLite file per server and user, at `<data dir>/chorus/<server-slug>/<user>/
 
 | Table | Holds | Fed by |
 |---|---|---|
-| `sync_state` (one row) | server URL, user, `cursor`, `snapshot_done` | the sync engine |
+| `sync_state` (one row) | server URL, user, `cursor`, `snapshot_from` (a snapshot in progress), `snap` (the generation) | the sync engine |
 | `artist` | id, name, album count | artist list + artist pages |
 | `album` | id, name, credit, artist id, year, track count, duration | album list + album pages |
-| `track` | id, album, **recording**, title, credit, disc, number, year, duration, codec, bitrate | album pages |
+| `track` | id, album, **recording**, title, credit, disc, number, year, duration, codec, bitrate (shown in disc/number order) | the tracks walk + album pages |
 | `liked` | recording → `love`/`hate` | `GET /api/likes` |
 | `queue` (one row) | the server's queue document (version, entries, current, repeat, position) | `GET /api/queue` |
 | `play_outbox` | unsent play events, keyed `(play, seq)` | the player |
@@ -81,7 +81,10 @@ Implements SYNC.md's client side. One pass:
 5. **Apply** every write **and the new cursor in one SQLite transaction**. A crash anywhere before the commit leaves the old cursor, so the pass repeats; nothing is half-applied.
 6. `more: true` → go to 2 at once. `reset: true` → record the returned cursor, snapshot, continue.
 
-**The snapshot** walks `/api/library/artists` and `/api/library/albums?order=name` (500 per page) and then each album page, 8 at a time. On the real library that is 2 + 2 + 825 requests (~2–3 ms each server-side). Known gap: offset paging can skip a row if the server deletes one mid-snapshot, and nothing would ever re-send it. A keyset-paged bulk route (`GET /api/library/tracks?after=<id>`) fixes both cost and gap; it's the next server step (§Next).
+**The snapshot** is three keyset walks, each in id order and a page (500) per transaction: `GET /api/library/artists?after=`, `/albums?after=`, `/tracks?after=` (`next` names the following page's `after`; absent on the last). On the real library that is about 2 + 2 + 26 requests, where the first design (album lists by offset, then every album page) needed ~830.
+- **Why keyset, not offsets:** with offsets, a row deleted on the server between two pages shifts the next page by one and a row is skipped; if no change names that row's album, nothing ever sends it again. Keyset pages start after an id, so a deletion can't shift them. Test `a_full_copy_misses_nothing_when_rows_are_deleted_mid_copy` deletes a track between the first and second tracks page; mutated to offsets, it fails by missing exactly the predicted track.
+- Rows created or changed mid-copy are in the change log after the snapshot's starting cursor, which the engine pulls next. A track listed before its album exists in the mirror (an album created after the album walk) is skipped; that album's `Release` change brings its page.
+- Every row (artist, album, track) carries the snapshot generation; `finish_snapshot` sweeps the rows it didn't see. A resumed snapshot walks again in the same generation (idempotent upserts).
 
 **The server fix this needed (made in M3):** a track added to, or removed from, a release that already existed recorded no change naming that release (`Assets`/`Recording` only). A client showing the album never learned of its new track. The store now records `Release{upsert}` when a track row is created in, or pruned from, a surviving release (test in `chorus-store`).
 
@@ -185,8 +188,9 @@ Non-blocking by contract: real work happens on the backend's own threads. `Sourc
 
 ## Next
 1. The server queue sync in the actor (online edits, 409 rebase) + the Connect client.
-2. A keyset-paged `GET /api/library/tracks?after=` for snapshots.
+2. ~~A keyset-paged `GET /api/library/tracks?after=` for snapshots.~~ Done (session 004): `after` on the artists, albums and tracks lists.
 3. The cpal backend (feature `cpal`) once open question 2 is answered; until then `FakeBackend`/`Silent`.
 4. The offline manager.
 
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (M3 design)._
+_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (keyset snapshots)._

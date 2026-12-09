@@ -139,8 +139,9 @@ impl Api {
     }
 
     /// One page of artists, alphabetical.
-    pub async fn artists(&self, offset: u32, limit: u32) -> Result<wire::Page<wire::ArtistDto>, Failure> {
-        self.get(&format!("api/library/artists?offset={offset}&limit={limit}")).await
+    /// Artists by id after `after` (keyset paging: full copies; `0` for the first page).
+    pub async fn artists_after(&self, after: i64, limit: u32) -> Result<wire::Page<wire::ArtistDto>, Failure> {
+        self.get(&format!("api/library/artists?after={after}&limit={limit}")).await
     }
 
     pub async fn artist(&self, id: ArtistId) -> Result<wire::ArtistPage, Failure> {
@@ -148,8 +149,13 @@ impl Api {
     }
 
     /// One page of albums by name (a stable order for walking every album).
-    pub async fn albums(&self, offset: u32, limit: u32) -> Result<wire::Page<wire::AlbumDto>, Failure> {
-        self.get(&format!("api/library/albums?order=name&offset={offset}&limit={limit}")).await
+    /// Albums by id after `after` (keyset paging).
+    pub async fn albums_after(&self, after: i64, limit: u32) -> Result<wire::Page<wire::AlbumDto>, Failure> {
+        self.get(&format!("api/library/albums?after={after}&limit={limit}")).await
+    }
+    /// Tracks by id after `after` (keyset paging).
+    pub async fn tracks_after(&self, after: i64, limit: u32) -> Result<wire::Page<wire::TrackDto>, Failure> {
+        self.get(&format!("api/library/tracks?after={after}&limit={limit}")).await
     }
 
     /// An album and its tracks.
@@ -226,6 +232,9 @@ pub mod wire {
         pub items: Vec<T>,
         pub offset: u32,
         pub limit: u32,
+        /// Keyset paging: the `after` of the next page; `None` on the last.
+        #[serde(default)]
+        pub next: Option<i64>,
     }
 
     #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]

@@ -120,6 +120,7 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(library::artist))
         .routes(routes!(library::albums))
         .routes(routes!(library::album))
+        .routes(routes!(library::tracks))
         .routes(routes!(library::track))
         .routes(routes!(library::search))
         .routes(routes!(queue::get, queue::edit))

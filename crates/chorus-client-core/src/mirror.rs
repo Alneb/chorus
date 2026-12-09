@@ -17,7 +17,7 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePo
 use sqlx::{Row, Sqlite, Transaction};
 use thiserror::Error;
 
-use crate::api::wire::{AlbumDto, AlbumPage, ArtistDto, LikeDto, QueueDto};
+use crate::api::wire::{AlbumDto, AlbumPage, ArtistDto, LikeDto, QueueDto, TrackDto};
 
 static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
 
@@ -183,12 +183,13 @@ impl Mirror {
         rows.iter().map(album_of).collect()
     }
 
-    /// An album's tracks in the server's order; empty when unknown.
+    /// An album's tracks in disc/number order (the server's album order); empty when unknown.
     pub async fn album_tracks(&self, album: ReleaseId) -> Result<Vec<Track>> {
-        let rows = sqlx::query(track_select!("WHERE album_id = ? ORDER BY ord"))
-            .bind(album.raw())
-            .fetch_all(&self.pool)
-            .await?;
+        let rows =
+            sqlx::query(track_select!("WHERE album_id = ? ORDER BY COALESCE(disc, 1), COALESCE(number, 0), title, id"))
+                .bind(album.raw())
+                .fetch_all(&self.pool)
+                .await?;
         rows.iter().map(track_of).collect()
     }
 
@@ -205,16 +206,6 @@ impl Mirror {
         .bind(recording.raw())
         .fetch_all(&self.pool)
         .await?;
-        Ok(rows.into_iter().map(Id::from_raw).collect())
-    }
-
-    /// The albums the snapshot in progress saw and whose tracks it hasn't fetched yet.
-    pub async fn albums_to_snapshot(&self) -> Result<Vec<ReleaseId>> {
-        let rows = sqlx::query_scalar::<_, i64>(
-            "SELECT id FROM album WHERE tracks_known = 0 AND snap = (SELECT snap FROM sync_state WHERE id = 1) ORDER BY id",
-        )
-            .fetch_all(&self.pool)
-            .await?;
         Ok(rows.into_iter().map(Id::from_raw).collect())
     }
 
@@ -322,34 +313,42 @@ impl MirrorTx {
         self.upsert_album(&page.album).await?;
         let id = page.album.id.raw();
         sqlx::query("DELETE FROM track WHERE album_id = ?").bind(id).execute(&mut *self.tx).await?;
-        for (ord, t) in page.tracks.iter().enumerate() {
-            sqlx::query(
-                "INSERT INTO track (id, album_id, recording_id, title, artist, artist_id, disc, number, year, duration_ms,
-                                    codec, bitrate_kbps, ord)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                 ON CONFLICT (id) DO UPDATE SET album_id = excluded.album_id, recording_id = excluded.recording_id,
-                    title = excluded.title, artist = excluded.artist, artist_id = excluded.artist_id, disc = excluded.disc,
-                    number = excluded.number, year = excluded.year, duration_ms = excluded.duration_ms,
-                    codec = excluded.codec, bitrate_kbps = excluded.bitrate_kbps, ord = excluded.ord",
-            )
-            .bind(t.id.raw())
-            .bind(id)
-            .bind(t.recording.raw())
-            .bind(&t.title)
-            .bind(&t.artist)
-            .bind(t.artist_id.map(Id::raw))
-            .bind(t.disc)
-            .bind(t.number)
-            .bind(t.year)
-            .bind(t.duration_ms.map(i64_of))
-            .bind(t.codec.as_str())
-            .bind(t.bitrate_kbps)
-            .bind(i64::try_from(ord).unwrap_or(i64::MAX))
-            .execute(&mut *self.tx)
-            .await?;
+        for t in &page.tracks {
+            self.upsert_track(t).await?;
         }
-        sqlx::query("UPDATE album SET tracks_known = 1 WHERE id = ?").bind(id).execute(&mut *self.tx).await?;
         Ok(())
+    }
+
+    /// A track, if its album is mirrored; returns whether it was written. A track listed before
+    /// its album exists here (an album added during a full copy, after the album pass) is
+    /// skipped: the change log from the snapshot's cursor brings the album page later.
+    pub async fn upsert_track(&mut self, t: &TrackDto) -> Result<bool> {
+        let done = sqlx::query(
+            "INSERT INTO track (id, album_id, recording_id, title, artist, artist_id, disc, number, year, duration_ms,
+                                codec, bitrate_kbps, snap)
+             SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13 WHERE EXISTS (SELECT 1 FROM album WHERE id = ?2)
+             ON CONFLICT (id) DO UPDATE SET album_id = excluded.album_id, recording_id = excluded.recording_id,
+                title = excluded.title, artist = excluded.artist, artist_id = excluded.artist_id, disc = excluded.disc,
+                number = excluded.number, year = excluded.year, duration_ms = excluded.duration_ms,
+                codec = excluded.codec, bitrate_kbps = excluded.bitrate_kbps, snap = excluded.snap",
+        )
+        .bind(t.id.raw())
+        .bind(t.album_id.raw())
+        .bind(t.recording.raw())
+        .bind(&t.title)
+        .bind(&t.artist)
+        .bind(t.artist_id.map(Id::raw))
+        .bind(t.disc)
+        .bind(t.number)
+        .bind(t.year)
+        .bind(t.duration_ms.map(i64_of))
+        .bind(t.codec.as_str())
+        .bind(t.bitrate_kbps)
+        .bind(self.snap)
+        .execute(&mut *self.tx)
+        .await?
+        .rows_affected();
+        Ok(done > 0)
     }
 
     /// Remove an album and (by cascade) its tracks.
@@ -394,8 +393,6 @@ impl MirrorTx {
             .bind(self.snap)
             .execute(&mut *self.tx)
             .await?;
-        // Every album's tracks are fetched again: after a reset they may all have changed.
-        sqlx::query("UPDATE album SET tracks_known = 0").execute(&mut *self.tx).await?;
         Ok(())
     }
 
@@ -404,6 +401,7 @@ impl MirrorTx {
         let from: Option<i64> =
             sqlx::query_scalar("SELECT snapshot_from FROM sync_state WHERE id = 1").fetch_one(&mut *self.tx).await?;
         let from = from.ok_or_else(|| MirrorError::Corrupt("finishing a snapshot that never began".into()))?;
+        sqlx::query("DELETE FROM track WHERE snap <> ?").bind(self.snap).execute(&mut *self.tx).await?;
         sqlx::query("DELETE FROM album WHERE snap <> ?").bind(self.snap).execute(&mut *self.tx).await?;
         sqlx::query("DELETE FROM artist WHERE snap <> ?").bind(self.snap).execute(&mut *self.tx).await?;
         sqlx::query("UPDATE sync_state SET cursor = ?, snapshot_from = NULL WHERE id = 1")
@@ -424,7 +422,6 @@ mod tests {
     use chorus_domain::queue::{QueueVersion, Repeat};
 
     use super::*;
-    use crate::api::wire::TrackDto;
 
     fn album(id: i64, name: &str) -> AlbumDto {
         AlbumDto {
@@ -475,13 +472,14 @@ mod tests {
             .await
             .unwrap();
         tx.upsert_album(&album(6, "Rival Dealer")).await.unwrap();
+        assert!(tx.upsert_track(&track(3, 6, 9)).await.unwrap());
+        assert!(!tx.upsert_track(&track(4, 99, 9)).await.unwrap(), "no album 99 here: skipped");
         tx.commit().await.unwrap();
-        assert_eq!(m.albums_to_snapshot().await.unwrap(), vec![Id::from_raw(6)]);
         let mut tx = m.write().await.unwrap();
         assert_eq!(tx.finish_snapshot().await.unwrap(), 10);
         tx.commit().await.unwrap();
         assert_eq!(m.state().await.unwrap(), SyncState { cursor: Some(10), snapshot_from: None });
-        assert_eq!(m.counts().await.unwrap(), Counts { artists: 1, albums: 2, tracks: 2, likes: 0 });
+        assert_eq!(m.counts().await.unwrap(), Counts { artists: 1, albums: 2, tracks: 3, likes: 0 });
         assert_eq!(m.albums_holding(Id::from_raw(8)).await.unwrap(), vec![Id::from_raw(5)]);
         let t = m.track(Id::from_raw(2)).await.unwrap().unwrap();
         assert_eq!((t.recording, t.codec, t.album), (Id::from_raw(8), Codec::Opus, Id::from_raw(5)));
@@ -492,11 +490,21 @@ mod tests {
         tx.commit().await.unwrap();
         assert_eq!(m.album_tracks(Id::from_raw(5)).await.unwrap().len(), 1);
 
-        // A second snapshot that sees only album 5 sweeps album 6 and keeps the artist it saw.
+        // Tracks come back in disc/number order whatever order they were written in.
+        let mut tx = m.write().await.unwrap();
+        tx.upsert_track(&track(12, 5, 12)).await.unwrap();
+        tx.upsert_track(&track(2, 5, 8)).await.unwrap();
+        tx.commit().await.unwrap();
+        let ids: Vec<i64> = m.album_tracks(Id::from_raw(5)).await.unwrap().iter().map(|t| t.id.raw()).collect();
+        assert_eq!(ids, [1, 2, 12]);
+
+        // A second snapshot that sees only album 5 and track 1 sweeps album 6, tracks 2 and 12,
+        // and keeps the artist it saw.
         let mut tx = m.write().await.unwrap();
         tx.begin_snapshot(20).await.unwrap();
         tx.upsert_artist(&ArtistDto { id: Id::from_raw(1), name: "Burial".into(), album_count: 1 }).await.unwrap();
-        tx.put_album_page(&AlbumPage { album: album(5, "Untrue"), tracks: vec![track(1, 5, 7)] }).await.unwrap();
+        tx.upsert_album(&album(5, "Untrue")).await.unwrap();
+        tx.upsert_track(&track(1, 5, 7)).await.unwrap();
         assert_eq!(tx.finish_snapshot().await.unwrap(), 20);
         tx.commit().await.unwrap();
         assert_eq!(m.counts().await.unwrap(), Counts { artists: 1, albums: 1, tracks: 1, likes: 0 });

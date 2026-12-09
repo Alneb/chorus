@@ -591,6 +591,16 @@
             }
           },
           {
+            "name": "after",
+            "in": "query",
+            "description": "Keyset paging: items with an id above this (`0` for the first page). Excludes `offset`\nand `order`.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "description": "Default 50, capped at 500.",
@@ -629,7 +639,7 @@
             }
           },
           "400": {
-            "description": "unknown `order`"
+            "description": "unknown `order`, or `after` mixed with `offset`/`order`"
           }
         },
         "security": [
@@ -709,6 +719,16 @@
               "type": "integer",
               "format": "int32",
               "minimum": 0
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Keyset paging: items with an id above this (`0` for the first page). Excludes `offset`\nand `order`.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
             }
           },
           {
@@ -808,6 +828,94 @@
             }
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/library/tracks": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "List tracks, by id (`order` doesn't apply). With `after`, keyset paging for full copies.",
+        "operationId": "tracks",
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Keyset paging: items with an id above this (`0` for the first page). Excludes `offset`\nand `order`.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Default 50, capped at 500.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "description": "Albums only (default `newest`). An unknown value is a 400 from the extractor.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "How `/api/library/albums` is ordered.",
+              "enum": [
+                "newest",
+                "name",
+                "artist",
+                "random"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_TrackDto"
+                }
+              }
+            }
+          },
+          "400": {
             "content": {
               "application/json": {
                 "schema": {
@@ -3760,6 +3868,14 @@
             "format": "int32",
             "minimum": 0
           },
+          "next": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Keyset paging only (`after` was given): the `after` of the next page; absent on the last\npage. Items are then in id order, and rows deleted meanwhile can't make a page skip any."
+          },
           "offset": {
             "type": "integer",
             "format": "int32",
@@ -3803,6 +3919,138 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "next": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Keyset paging only (`after` was given): the `after` of the next page; absent on the last\npage. Items are then in id order, and rows deleted meanwhile can't make a page skip any."
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "Page_TrackDto": {
+        "type": "object",
+        "required": [
+          "items",
+          "offset",
+          "limit"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "recording",
+                "title",
+                "artist",
+                "album",
+                "album_id",
+                "codec"
+              ],
+              "properties": {
+                "album": {
+                  "type": "string"
+                },
+                "album_id": {
+                  "$ref": "#/components/schemas/ReleaseId"
+                },
+                "artist": {
+                  "type": "string"
+                },
+                "artist_id": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ArtistId"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "bitrate_kbps": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "codec": {
+                  "$ref": "#/components/schemas/Codec",
+                  "description": "Codec of the file that plays by default."
+                },
+                "disc": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "duration_ms": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "id": {
+                  "$ref": "#/components/schemas/TrackId"
+                },
+                "number": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "recording": {
+                  "$ref": "#/components/schemas/RecordingId",
+                  "description": "The recording this track is an appearance of: likes and listens name recordings, and so\ndo the `recording`/`assets` sync changes (client-core maps them to tracks with it)."
+                },
+                "stream_url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Signed; append `&format=opus&max_kbps=96` to ask for a transcode. `None` without `stream`."
+                },
+                "title": {
+                  "type": "string"
+                },
+                "year": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int32"
+                }
+              }
+            }
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "next": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Keyset paging only (`after` was given): the `after` of the next page; absent on the last\npage. Items are then in id order, and rows deleted meanwhile can't make a page skip any."
           },
           "offset": {
             "type": "integer",

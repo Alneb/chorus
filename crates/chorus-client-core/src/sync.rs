@@ -21,12 +21,9 @@ use crate::mirror::{Mirror, MirrorError, MirrorTx};
 /// Changes per `/api/sync` page.
 const PAGE: u32 = 500;
 /// Items per library list page during a snapshot (the server's cap).
-const LIST_PAGE: u32 = 500;
+pub const LIST_PAGE: u32 = 500;
 /// Refetches in flight at once.
 const IN_FLIGHT: usize = 8;
-/// Albums per snapshot transaction (a snapshot of a big library commits as it goes, and an
-/// interrupted one resumes: the `snapshot_from` cursor and the generation survive).
-const SNAPSHOT_BATCH: usize = 100;
 /// `GET /api/likes` returns at most this many (the server's cap).
 const MAX_LIKES: u32 = 10_000;
 
@@ -168,11 +165,20 @@ async fn fetch_or_gone<T>(f: impl Future<Output = Result<T, Failure>>) -> Result
 pub struct SyncEngine {
     api: Api,
     mirror: Mirror,
+    list_page: u32,
 }
 
 impl SyncEngine {
     pub fn new(api: Api, mirror: Mirror) -> Self {
-        Self { api, mirror }
+        Self { api, mirror, list_page: LIST_PAGE }
+    }
+
+    /// Smaller snapshot pages (tests that interleave server edits with a full copy; very slow
+    /// links). Clamped to 1..=[`LIST_PAGE`].
+    #[must_use]
+    pub fn with_list_page(mut self, n: u32) -> Self {
+        self.list_page = n.clamp(1, LIST_PAGE);
+        self
     }
 
     pub fn mirror(&self) -> &Mirror {
@@ -291,8 +297,11 @@ impl SyncEngine {
     /// Mirror everything from scratch. `start` is the cursor the log continues from afterwards
     /// (`None`: resume the snapshot already in progress). Returns that cursor.
     ///
-    /// Resumable: the lists are walked again on resume (idempotent upserts in the same
-    /// generation), and only albums whose tracks this generation hasn't fetched are fetched.
+    /// Three keyset walks (artists, albums, tracks, each in id order, a page per transaction):
+    /// a row deleted on the server mid-copy can't make a page skip another, as offsets would.
+    /// Rows created or changed mid-copy are in the change log after `start`, which the caller
+    /// pulls next. Resumable: a resumed snapshot walks again in the same generation
+    /// (idempotent upserts), and the sweep at the end only removes rows it didn't see.
     async fn snapshot(&self, start: Option<i64>) -> Result<i64, SyncError> {
         if let Some(from) = start {
             info!(from, "sync: snapshot starts");
@@ -302,45 +311,41 @@ impl SyncEngine {
         } else {
             info!("sync: resuming an interrupted snapshot");
         }
-        // Artists and album rows, a list page per transaction.
-        let mut offset = 0;
-        loop {
-            let page = self.api.artists(offset, LIST_PAGE).await?;
+        let n = self.list_page;
+        let mut after = Some(0);
+        while let Some(a) = after {
+            let page = self.api.artists_after(a, n).await?;
             let mut tx = self.mirror.write().await?;
-            for a in &page.items {
-                tx.upsert_artist(a).await?;
+            for x in &page.items {
+                tx.upsert_artist(x).await?;
             }
             tx.commit().await?;
-            if page.items.len() < LIST_PAGE as usize {
-                break;
-            }
-            offset += LIST_PAGE;
+            after = page.next;
         }
-        let mut offset = 0;
-        loop {
-            let page = self.api.albums(offset, LIST_PAGE).await?;
+        let mut after = Some(0);
+        while let Some(a) = after {
+            let page = self.api.albums_after(a, n).await?;
             let mut tx = self.mirror.write().await?;
-            for a in &page.items {
-                tx.upsert_album(a).await?;
+            for x in &page.items {
+                tx.upsert_album(x).await?;
             }
             tx.commit().await?;
-            if page.items.len() < LIST_PAGE as usize {
-                break;
-            }
-            offset += LIST_PAGE;
+            after = page.next;
         }
-        // Then every album's tracks, in batches; resumable because each batch commits.
-        let pending = self.mirror.albums_to_snapshot().await?;
-        for chunk in pending.chunks(SNAPSHOT_BATCH) {
-            let (pages, gone) = self.album_pages(chunk.iter().copied()).await?;
+        let (mut after, mut orphans) = (Some(0), 0_u32);
+        while let Some(a) = after {
+            let page = self.api.tracks_after(a, n).await?;
             let mut tx = self.mirror.write().await?;
-            for p in &pages {
-                tx.put_album_page(p).await?;
-            }
-            for id in gone {
-                tx.delete_album(id).await?;
+            for x in &page.items {
+                if !tx.upsert_track(x).await? {
+                    orphans += 1;
+                }
             }
             tx.commit().await?;
+            after = page.next;
+        }
+        if orphans > 0 {
+            debug!(orphans, "sync: tracks of albums created mid-copy wait for the change log");
         }
         let mut tx = self.mirror.write().await?;
         let from = tx.finish_snapshot().await?;

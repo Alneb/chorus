@@ -130,3 +130,57 @@ async fn an_unreachable_or_revoked_server_is_classified() {
     assert_eq!(e.admission(), Admission::HoldForCredentials, "{e}");
     assert_eq!(mirror.state().await.unwrap().cursor, None, "nothing was applied");
 }
+
+/// A full copy pages by id (`after`), so a row deleted on the server between two pages can't
+/// make the next page skip one. Here track 1 disappears right after the first tracks page: an
+/// offset walk would then skip track 3, whose album no change names, and never learn of it.
+#[tokio::test]
+async fn a_full_copy_misses_nothing_when_rows_are_deleted_mid_copy() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let mut files = vec![
+        file("Sync/Burial/Untrue/01.opus", "Archangel", 1, Codec::Opus),
+        file("Sync/Burial/Untrue/02.opus", "Near Dark", 2, Codec::Opus),
+    ];
+    for n in 3..=5 {
+        let mut f = file(&format!("Sync/Burial/Single {n}/01.opus"), &format!("Single {n}"), 1, Codec::Opus);
+        f.tags.album = format!("Single {n}");
+        files.push(f);
+    }
+    let survivors = files[1..].to_vec();
+    let fired = Arc::new(AtomicBool::new(false));
+    let once = fired.clone();
+    let hook: support::Hook = Arc::new(move |store, path: String| {
+        let (once, survivors) = (once.clone(), survivors.clone());
+        Box::pin(async move {
+            if path.starts_with("/api/library/tracks?") && !once.swap(true, Ordering::SeqCst) {
+                let scan = store.begin_scan().await.unwrap();
+                let mut tx = store.write().await.unwrap();
+                for f in &survivors {
+                    tx.upsert_local_file(f, scan).await.unwrap();
+                }
+                tx.remove_unseen(scan).await.unwrap();
+                tx.prune_orphans().await.unwrap();
+                tx.commit().await.unwrap();
+            }
+        })
+    });
+    let server = support::start_hooked(Some(hook)).await;
+    for f in &files[2..] {
+        add_file(&server.store, f).await;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let mirror = server.mirror(dir.path()).await;
+    let r = SyncEngine::new(server.api(), mirror.clone()).with_list_page(2).pass().await.unwrap();
+    assert!(r.snapshot && fired.load(Ordering::SeqCst), "{r:?}");
+
+    let on_server = server.api().tracks_after(0, 500).await.unwrap().items;
+    assert_eq!(on_server.len(), 4);
+    let mut mirrored = Vec::new();
+    for t in &on_server {
+        mirrored.push(mirror.track(t.id).await.unwrap().map(|m| m.title));
+    }
+    assert_eq!(mirrored, on_server.iter().map(|t| Some(t.title.clone())).collect::<Vec<_>>());
+    assert_eq!(mirror.counts().await.unwrap().tracks, 4, "the deleted track is gone too");
+}

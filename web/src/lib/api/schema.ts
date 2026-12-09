@@ -241,6 +241,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/library/tracks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List tracks, by id (`order` doesn't apply). With `after`, keyset paging for full copies. */
+        get: operations["tracks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library/tracks/{id}": {
         parameters: {
             query?: never;
@@ -1023,6 +1040,12 @@ export interface components {
             }[];
             /** Format: int32 */
             limit: number;
+            /**
+             * Format: int64
+             * @description Keyset paging only (`after` was given): the `after` of the next page; absent on the last
+             *     page. Items are then in id order, and rows deleted meanwhile can't make a page skip any.
+             */
+            next?: number | null;
             /** Format: int32 */
             offset: number;
         };
@@ -1035,6 +1058,51 @@ export interface components {
             }[];
             /** Format: int32 */
             limit: number;
+            /**
+             * Format: int64
+             * @description Keyset paging only (`after` was given): the `after` of the next page; absent on the last
+             *     page. Items are then in id order, and rows deleted meanwhile can't make a page skip any.
+             */
+            next?: number | null;
+            /** Format: int32 */
+            offset: number;
+        };
+        Page_TrackDto: {
+            items: {
+                album: string;
+                album_id: components["schemas"]["ReleaseId"];
+                artist: string;
+                artist_id?: components["schemas"]["ArtistId"] | null;
+                /** Format: int32 */
+                bitrate_kbps?: number | null;
+                /** @description Codec of the file that plays by default. */
+                codec: components["schemas"]["Codec"];
+                /** Format: int32 */
+                disc?: number | null;
+                /** Format: int64 */
+                duration_ms?: number | null;
+                id: components["schemas"]["TrackId"];
+                /** Format: int32 */
+                number?: number | null;
+                /**
+                 * @description The recording this track is an appearance of: likes and listens name recordings, and so
+                 *     do the `recording`/`assets` sync changes (client-core maps them to tracks with it).
+                 */
+                recording: components["schemas"]["RecordingId"];
+                /** @description Signed; append `&format=opus&max_kbps=96` to ask for a transcode. `None` without `stream`. */
+                stream_url?: string | null;
+                title: string;
+                /** Format: int32 */
+                year?: number | null;
+            }[];
+            /** Format: int32 */
+            limit: number;
+            /**
+             * Format: int64
+             * @description Keyset paging only (`after` was given): the `after` of the next page; absent on the last
+             *     page. Items are then in id order, and rows deleted meanwhile can't make a page skip any.
+             */
+            next?: number | null;
             /** Format: int32 */
             offset: number;
         };
@@ -1485,6 +1553,7 @@ export type SchemaOp = components['schemas']['Op'];
 export type SchemaOriginKind = components['schemas']['OriginKind'];
 export type SchemaPageAlbumDto = components['schemas']['Page_AlbumDto'];
 export type SchemaPageArtistDto = components['schemas']['Page_ArtistDto'];
+export type SchemaPageTrackDto = components['schemas']['Page_TrackDto'];
 export type SchemaPasswordLogin = components['schemas']['PasswordLogin'];
 export type SchemaPendingPairing = components['schemas']['PendingPairing'];
 export type SchemaPlayEventIn = components['schemas']['PlayEventIn'];
@@ -1976,6 +2045,11 @@ export interface operations {
         parameters: {
             query?: {
                 offset?: number;
+                /**
+                 * @description Keyset paging: items with an id above this (`0` for the first page). Excludes `offset`
+                 *     and `order`.
+                 */
+                after?: number;
                 /** @description Default 50, capped at 500. */
                 limit?: number;
                 /** @description Albums only (default `newest`). An unknown value is a 400 from the extractor. */
@@ -1995,7 +2069,7 @@ export interface operations {
                     "application/json": components["schemas"]["Page_AlbumDto"];
                 };
             };
-            /** @description unknown `order` */
+            /** @description unknown `order`, or `after` mixed with `offset`/`order` */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -2037,6 +2111,11 @@ export interface operations {
         parameters: {
             query?: {
                 offset?: number;
+                /**
+                 * @description Keyset paging: items with an id above this (`0` for the first page). Excludes `offset`
+                 *     and `order`.
+                 */
+                after?: number;
                 /** @description Default 50, capped at 500. */
                 limit?: number;
                 /** @description Albums only (default `newest`). An unknown value is a 400 from the extractor. */
@@ -2094,6 +2173,44 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    tracks: {
+        parameters: {
+            query?: {
+                offset?: number;
+                /**
+                 * @description Keyset paging: items with an id above this (`0` for the first page). Excludes `offset`
+                 *     and `order`.
+                 */
+                after?: number;
+                /** @description Default 50, capped at 500. */
+                limit?: number;
+                /** @description Albums only (default `newest`). An unknown value is a 400 from the extractor. */
+                order?: "newest" | "name" | "artist" | "random";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_TrackDto"];
+                };
+            };
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

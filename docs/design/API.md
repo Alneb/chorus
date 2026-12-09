@@ -6,9 +6,10 @@ _M1, session 001 (2026-12-08). Auth is in [AUTH.md](AUTH.md); playback rules in 
 | Route | Auth | Returns |
 |---|---|---|
 | `GET /api/me` | `Authed<LibraryScope>` | user, admin, via (`session`/`device`/`proxy`), device name |
-| `GET /api/library/artists?offset&limit` | library | `Page<ArtistDto>` (alphabetical) |
+| `GET /api/library/artists?offset&limit` or `?after&limit` | library | `Page<ArtistDto>`: alphabetical by `offset`; with `after` (an id, `0` first), keyset paging in id order with `next` for the following page (full copies: deletions mid-walk can't skip rows). `after` with `offset`/`order` is a 400 |
 | `GET /api/library/artists/{id}` | library | `{artist, albums}` |
-| `GET /api/library/albums?order=newest\|name\|artist\|random&offset&limit` | library | `Page<AlbumDto>` |
+| `GET /api/library/albums?order=newest\|name\|artist\|random&offset&limit` or `?after&limit` | library | `Page<AlbumDto>` (keyset with `after`, as for artists) |
+| `GET /api/library/tracks?offset&limit` or `?after&limit` | library | `Page<TrackDto>` by id (keyset with `after`; `order` is a 400) |
 | `GET /api/library/albums/{id}` | library | `{album, tracks}` |
 | `GET /api/library/tracks/{id}` | library | `TrackDto` (carries its `recording` id since M3: likes and `Recording`/`Assets` changes name recordings) |
 | `GET /api/search?q&limit` | library | `{artists, albums, tracks}` (FTS5: word prefixes, accents ignored) |
@@ -74,3 +75,4 @@ _Updated in [session-001](../memory/sessions/session-001-2026-12-08.md) and [ses
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (likes and listen deletes)._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (link management routes)._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (TrackDto.recording for client-core)._
+_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (keyset paging)._

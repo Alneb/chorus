@@ -78,6 +78,10 @@ pub struct Page<T> {
     pub items: Vec<T>,
     pub offset: u32,
     pub limit: u32,
+    /// Keyset paging only (`after` was given): the `after` of the next page; absent on the last
+    /// page. Items are then in id order, and rows deleted meanwhile can't make a page skip any.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next: Option<i64>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -99,12 +103,16 @@ pub struct SearchResult {
     pub tracks: Vec<TrackDto>,
 }
 
-/// Paging parameters.
+/// Paging parameters: by `offset` (browsing), or by `after` (keyset, for full copies: in id order,
+/// starting after that id; pass the previous page's `next`). Not both.
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct Paging {
     #[serde(default)]
     pub offset: u32,
+    /// Keyset paging: items with an id above this (`0` for the first page). Excludes `offset`
+    /// and `order`.
+    pub after: Option<i64>,
     /// Default 50, capped at 500.
     pub limit: Option<u32>,
     /// Albums only (default `newest`). An unknown value is a 400 from the extractor.
@@ -136,6 +144,21 @@ impl From<AlbumSort> for AlbumOrder {
 impl Paging {
     fn limit(&self) -> u32 {
         self.limit.unwrap_or(50).clamp(1, 500)
+    }
+
+    /// The keyset start, when this is a keyset request (refusing a mix of both kinds).
+    fn keyset(&self) -> Result<Option<i64>, ApiError> {
+        match self.after {
+            Some(_) if self.offset != 0 || self.order.is_some() => {
+                Err(ApiError::BadRequest("`after` (keyset paging, id order) excludes `offset` and `order`"))
+            }
+            Some(a) if a < 0 => Err(ApiError::BadRequest("`after` is an id (0 for the first page)")),
+            a => Ok(a),
+        }
+    }
+
+    fn page<T>(&self, items: Vec<T>, next: Option<i64>) -> Page<T> {
+        Page { items, offset: self.offset, limit: self.limit(), next }
     }
 }
 
@@ -212,8 +235,14 @@ pub async fn artists(
     State(state): State<Arc<ApiState>>,
     Query(p): Query<Paging>,
 ) -> Result<Json<Page<ArtistDto>>, ApiError> {
-    let rows = state.store.artists_page(p.limit(), p.offset).await.map_err(|e| store_err(&e))?;
-    Ok(Json(Page { items: rows.iter().map(artist_dto).collect(), offset: p.offset, limit: p.limit() }))
+    let (rows, next) = match p.keyset()? {
+        Some(after) => {
+            let k = state.store.artists_after(after, p.limit()).await.map_err(|e| store_err(&e))?;
+            (k.items, k.next)
+        }
+        None => (state.store.artists_page(p.limit(), p.offset).await.map_err(|e| store_err(&e))?, None),
+    };
+    Ok(Json(p.page(rows.iter().map(artist_dto).collect(), next)))
 }
 
 /// One artist and their albums.
@@ -237,20 +266,21 @@ pub async fn artist(
 /// List albums (releases).
 #[utoipa::path(get, path = "/api/library/albums", tag = "library", params(Paging),
     security(("device_key" = ["library"]), ("session" = [])),
-    responses((status = 200, body = Page<AlbumDto>), (status = 400, description = "unknown `order`")))]
+    responses((status = 200, body = Page<AlbumDto>), (status = 400, description = "unknown `order`, or `after` mixed with `offset`/`order`")))]
 pub async fn albums(
     auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
     Query(p): Query<Paging>,
 ) -> Result<Json<Page<AlbumDto>>, ApiError> {
-    let order = p.order.map_or(AlbumOrder::Newest, AlbumOrder::from);
-    let rows = state.store.albums(order, p.offset, p.limit()).await.map_err(|e| store_err(&e))?;
+    let (rows, next) = if let Some(after) = p.keyset()? {
+        let k = state.store.albums_after(after, p.limit()).await.map_err(|e| store_err(&e))?;
+        (k.items, k.next)
+    } else {
+        let order = p.order.map_or(AlbumOrder::Newest, AlbumOrder::from);
+        (state.store.albums(order, p.offset, p.limit()).await.map_err(|e| store_err(&e))?, None)
+    };
     let urls = Urls::for_principal(&auth.principal);
-    Ok(Json(Page {
-        items: rows.iter().map(|r| album_dto(&state, &urls, r)).collect(),
-        offset: p.offset,
-        limit: p.limit(),
-    }))
+    Ok(Json(p.page(rows.iter().map(|r| album_dto(&state, &urls, r)).collect(), next)))
 }
 
 /// One album and its tracks.
@@ -269,6 +299,29 @@ pub async fn album(
         album: album_dto(&state, &urls, &a),
         tracks: tracks.iter().map(|t| track_dto(&state, &urls, t)).collect(),
     }))
+}
+
+/// List tracks, by id (`order` doesn't apply). With `after`, keyset paging for full copies.
+#[utoipa::path(get, path = "/api/library/tracks", tag = "library", params(Paging),
+    security(("device_key" = ["library"]), ("session" = [])),
+    responses((status = 200, body = Page<TrackDto>), (status = 400, body = ErrorBody)))]
+pub async fn tracks(
+    auth: Authed<LibraryScope>,
+    State(state): State<Arc<ApiState>>,
+    Query(p): Query<Paging>,
+) -> Result<Json<Page<TrackDto>>, ApiError> {
+    if p.order.is_some() {
+        return Err(ApiError::BadRequest("tracks are listed by id; `order` doesn't apply"));
+    }
+    let (rows, next) = match p.keyset()? {
+        Some(after) => {
+            let k = state.store.tracks_after(after, p.limit()).await.map_err(|e| store_err(&e))?;
+            (k.items, k.next)
+        }
+        None => (state.store.tracks_page(p.limit(), p.offset).await.map_err(|e| store_err(&e))?, None),
+    };
+    let urls = Urls::for_principal(&auth.principal);
+    Ok(Json(p.page(rows.iter().map(|t| track_dto(&state, &urls, t)).collect(), next)))
 }
 
 /// One track.

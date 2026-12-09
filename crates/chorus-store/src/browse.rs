@@ -69,6 +69,22 @@ pub enum AlbumOrder {
     Random,
 }
 
+/// One keyset page: the rows, and the `after` for the next page (`None`: this was the last).
+///
+/// `next` comes from the ids selected, not the rows returned: a row that can't be hydrated (a
+/// track whose file vanished between the two queries) must not end the walk early.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Keyset<T> {
+    pub items: Vec<T>,
+    pub next: Option<i64>,
+}
+
+impl<T> Keyset<T> {
+    fn next_of(ids: &[i64], limit: i64) -> Option<i64> {
+        if i64::try_from(ids.len()).is_ok_and(|n| n >= limit) { ids.last().copied() } else { None }
+    }
+}
+
 /// The file chosen to play a track.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlayableFile {
@@ -344,6 +360,51 @@ impl Store {
         self.track_rows(&ids).await
     }
 
+    /// The artists credited on a release with an id above `after`, by id: keyset paging for
+    /// full copies (a row deleted mid-copy can't shift the next page, as it would with offsets).
+    pub async fn artists_after(&self, after: i64, limit: u32) -> Result<Keyset<ArtistRow>> {
+        let limit = i64::from(limit);
+        let ids = sqlx::query_scalar!(
+            r#"SELECT a.id AS "id!: i64" FROM artist a
+               WHERE a.id > ?1 AND EXISTS (SELECT 1 FROM release_credit c WHERE c.artist_id = a.id)
+               ORDER BY a.id LIMIT ?2"#,
+            after,
+            limit
+        )
+        .fetch_all(self.reader())
+        .await?;
+        let next = Keyset::<()>::next_of(&ids, limit);
+        Ok(Keyset { items: self.artist_rows(&ids).await?, next })
+    }
+
+    /// The releases with an id above `after`, by id (keyset paging, see [`Self::artists_after`]).
+    pub async fn albums_after(&self, after: i64, limit: u32) -> Result<Keyset<AlbumRow>> {
+        let limit = i64::from(limit);
+        let ids = sqlx::query_scalar!(
+            r#"SELECT id AS "id!: i64" FROM release WHERE id > ?1 ORDER BY id LIMIT ?2"#,
+            after,
+            limit
+        )
+        .fetch_all(self.reader())
+        .await?;
+        let next = Keyset::<()>::next_of(&ids, limit);
+        Ok(Keyset { items: self.album_rows(&ids).await?, next })
+    }
+
+    /// The tracks with an id above `after`, by id (keyset paging, see [`Self::artists_after`]).
+    pub async fn tracks_after(&self, after: i64, limit: u32) -> Result<Keyset<TrackRow>> {
+        let limit = i64::from(limit);
+        let ids = sqlx::query_scalar!(
+            r#"SELECT id AS "id!: i64" FROM track WHERE id > ?1 ORDER BY id LIMIT ?2"#,
+            after,
+            limit
+        )
+        .fetch_all(self.reader())
+        .await?;
+        let next = Keyset::<()>::next_of(&ids, limit);
+        Ok(Keyset { items: self.track_rows(&ids).await?, next })
+    }
+
     /// The file to play for a track: highest bitrate first (deterministic on ties).
     pub async fn best_file(&self, id: Id<Track>) -> Result<Option<PlayableFile>> {
         let raw = id.raw();
@@ -419,6 +480,57 @@ mod tests {
         random.sort();
         assert_eq!(random, ["Alpha", "Mid", "zeta"]);
         assert_eq!(names(store.albums(AlbumOrder::AlphabeticalByName, 1, 1).await.unwrap()), ["Mid"], "paging");
+    }
+
+    /// Keyset pages walk every row once in id order even when rows before the cursor are
+    /// deleted between pages, where an offset walk skips one (the reason the native API's full
+    /// copies page by `after`, CLIENT-CORE.md §Snapshot).
+    #[tokio::test]
+    async fn keyset_pages_survive_deletes_between_pages() {
+        let (store, _dir) = store().await;
+        let scan = store.begin_scan().await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        let mut files = Vec::new();
+        for n in 1..=5 {
+            let mut f = file(&format!("Sync/{n}.opus"), &format!("Song {n}"), n, 128);
+            f.tags.album = format!("Album {n}");
+            tx.upsert_local_file(&f, scan).await.unwrap();
+            files.push(f);
+        }
+        tx.commit().await.unwrap();
+        let ids = |rows: &[TrackRow]| rows.iter().map(|t| t.id.raw()).collect::<Vec<_>>();
+        let all = ids(&store.tracks_after(0, 10).await.unwrap().items);
+        assert_eq!(all.len(), 5);
+        let first = store.tracks_after(0, 2).await.unwrap();
+        assert_eq!((ids(&first.items), first.next), (all[..2].to_vec(), Some(all[1])));
+        let offset_first = store.tracks_page(2, 0).await.unwrap();
+        assert_eq!(ids(&offset_first), all[..2]);
+        // The first file disappears between pages (a rescan without it).
+        let scan = store.begin_scan().await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        for f in &files[1..] {
+            tx.upsert_local_file(f, scan).await.unwrap();
+        }
+        tx.remove_unseen(scan).await.unwrap();
+        tx.prune_orphans().await.unwrap();
+        tx.commit().await.unwrap();
+        let offset_second = store.tracks_page(2, 2).await.unwrap();
+        assert_eq!(ids(&offset_second), all[3..5], "an offset walk skips the third track");
+        let mut walked = ids(&first.items);
+        let mut after = first.next;
+        while let Some(a) = after {
+            let page = store.tracks_after(a, 2).await.unwrap();
+            walked.extend(ids(&page.items));
+            after = page.next;
+        }
+        assert_eq!(walked, all, "the keyset walk saw every track (the deleted one before it went)");
+        // Albums and artists page the same way; the last page says so.
+        let albums = store.albums_after(0, 3).await.unwrap();
+        assert_eq!((albums.items.len(), albums.next.is_some()), (3, true));
+        let rest = store.albums_after(albums.next.unwrap(), 3).await.unwrap();
+        assert_eq!((rest.items.len(), rest.next), (1, None));
+        let artists = store.artists_after(0, 500).await.unwrap();
+        assert_eq!((artists.items.len(), artists.next), (2, None));
     }
 
     /// The search index over what the store holds (the store supplies the documents, chorus-search

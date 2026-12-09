@@ -29,8 +29,6 @@ CREATE TABLE album (
     year         INTEGER,
     track_count  INTEGER NOT NULL,
     duration_ms  INTEGER NOT NULL,
-    -- 1 once this album's tracks were fetched (album pages carry them; album lists don't).
-    tracks_known INTEGER NOT NULL DEFAULT 0 CHECK (tracks_known IN (0, 1)),
     snap         INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX album_by_artist ON album(artist_id);
@@ -48,10 +46,9 @@ CREATE TABLE track (
     duration_ms   INTEGER,
     codec         TEXT    NOT NULL,
     bitrate_kbps  INTEGER,
-    -- The position in the album page (disc/number order as the server sorted it).
-    ord           INTEGER NOT NULL
+    snap          INTEGER NOT NULL
 ) STRICT;
-CREATE INDEX track_by_album ON track(album_id, ord);
+CREATE INDEX track_by_album ON track(album_id);
 CREATE INDEX track_by_recording ON track(recording_id);
 
 CREATE TABLE liked (

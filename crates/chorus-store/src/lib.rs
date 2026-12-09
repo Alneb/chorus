@@ -39,7 +39,7 @@ use thiserror::Error;
 use tokio::sync::watch;
 
 pub use auth::{DeviceRow, OidcLink, PasswordRow, SEEN_EVERY_MS, Seen, SessionMethod, SessionRow, UserRow};
-pub use browse::{AlbumOrder, AlbumRow, ArtistRow, PlayableFile, TrackRow};
+pub use browse::{AlbumOrder, AlbumRow, ArtistRow, Keyset, PlayableFile, TrackRow};
 pub use jobs::{ClaimedJob, StoredJob};
 pub use library::{FileFingerprint, LibraryCounts, NewLocalFile, TagArtist, TagFacts};
 pub use like::{LikeKey, LikeSet, Starred, StoredLike, UnlinkedLike};

@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT a.id AS \"id!: i64\" FROM artist a\n               WHERE a.id > ?1 AND EXISTS (SELECT 1 FROM release_credit c WHERE c.artist_id = a.id)\n               ORDER BY a.id LIMIT ?2",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "artist",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "22e75304bee8dc5a4b89ed5b0dff82e4a04711b67b1952ce14fb0be393d5654b"
+}
