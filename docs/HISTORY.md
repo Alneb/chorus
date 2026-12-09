@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 21:15:39 CET
+Last regenerated: 2026-12-09 21:38:47 CET
 
 ## Summary
 
-- Commits: 291
+- Commits: 307
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,30 +13,39 @@ Last regenerated: 2026-12-09 21:15:39 CET
 ## Graph
 
 ```
-*   3ca0ab8 2026-12-09 alneb  (HEAD -> main) merge: A6 per-user marks (stars, ratings, exclusions) and Subsonic playlists
+*   9aade63 2026-12-09 alneb  (HEAD -> main) merge: A6 curation routes (reviews, history/undo, merges, scans, stats, jobs, curate grant)
 |\  
-| * 9359322 2026-12-09 alneb  (worktree-agent-af84aa55c852bcd6b) feat(api): unique operation ids (playlist handlers use main's explicit ids); web client regenerated with uuid branding (generator and client.ts as on main); subsonic: need_device helper, clippy clean; per-user doc: clients and OpenAPI section
-| * 3841aab 2026-12-09 alneb  feat(client-core): stars, ratings, exclusions calls (StarOn, MarkOn); openapi: path enums as components, personal tag; per-user design doc
-| * b699c3c 2026-12-09 alneb  feat(api): per-user marks (A6): /api/stars, /api/ratings, /api/exclusions by {kind}/{uuid}; Subsonic playlists (getPlaylists, getPlaylist, createPlaylist, updatePlaylist, deletePlaylist; pl-<uuid> ids); store: stars list, star_release_group, playlist created_at, EntryFacts::hints
-* | a8590dc 2026-12-09 alneb  build: capped.sh caps the build cache on disk (CAP_TARGET_GB, default 40); owner decisions: mirror covers all reads, safe offline writes, post-merge order
-| | * 4127d2e 2026-12-09 alneb  (worktree-agent-a8fc14d692e9a0eb1) feat(api): library-model routes (release groups, editions, recordings, copies, artist profiles), /stream/copies/{id}, client-core calls, tests
-| | * 2e093b2 2026-12-09 alneb  feat(store): library-model catalog reads; sqlx data
-| | *   d87c78d 2026-12-09 alneb  Merge branch 'main' into worktree-agent-a8fc14d692e9a0eb1
-| | |\  
-| |_|/  
-|/| |   
-| | * 904f450 2026-12-09 alneb  wip(api): library model catalog reads (domain, store, wire, api draft)
-| | * f41d0c9 2026-12-09 alneb  feat(domain): Copy entity marker with CopyId/CopyUid and HasUid (copies never merge)
-| | | * bdc18f3 2026-12-09 alneb  (worktree-agent-a2b81f98e9cbbd5d3) feat(api): curation openapi (LibraryEntity component, snapshot), web client regenerated, API-CURATION.md
-| | | *   212dea8 2026-12-09 alneb  merge main into curation branch
-| | | |\  
+| * 5ad5caf 2026-12-09 alneb  (worktree-agent-a2b81f98e9cbbd5d3) feat(api): curation routes green: admin test credential, clippy fixes, prior-art credits
+| * bdc18f3 2026-12-09 alneb  feat(api): curation openapi (LibraryEntity component, snapshot), web client regenerated, API-CURATION.md
+| *   212dea8 2026-12-09 alneb  merge main into curation branch
+| |\  
+| * | 1cc0cc4 2026-12-09 alneb  test(store): journal reads, undo refusals, inbox and job counts; sqlx data
+| * | 6f13e01 2026-12-09 alneb  wip(api): curation routes, curate grant, journal reads, scan handle (unverified checkpoint)
+* | |   9a1ded0 2026-12-09 alneb  merge: A6 library reads on the new model (release groups, editions, copies, credits, artist profile, /stream/copies)
+|\ \ \  
+| * | | 37799bf 2026-12-09 alneb  (worktree-agent-a8fc14d692e9a0eb1) feat(web): regenerated client for the library-model routes; docs: API-LIBRARY-MODEL.md, credits; clippy fixes
+| * | | 4127d2e 2026-12-09 alneb  feat(api): library-model routes (release groups, editions, recordings, copies, artist profiles), /stream/copies/{id}, client-core calls, tests
+| * | | 2e093b2 2026-12-09 alneb  feat(store): library-model catalog reads; sqlx data
+| * | |   d87c78d 2026-12-09 alneb  Merge branch 'main' into worktree-agent-a8fc14d692e9a0eb1
+| |\ \ \  
+| | | |/  
+| | |/|   
+| * | | 904f450 2026-12-09 alneb  wip(api): library model catalog reads (domain, store, wire, api draft)
+| * | | f41d0c9 2026-12-09 alneb  feat(domain): Copy entity marker with CopyId/CopyUid and HasUid (copies never merge)
+* | | | 9550615 2026-12-09 alneb  docs: owner decisions: web UI with two adapters (server / Tauri core), Tauri, TUI scope in tuna's style
+* | | | 4458832 2026-12-09 alneb  docs: owner decisions: TUI and web UI first; desktop = web UI over the client core; offline playlist edits later
+| | | | * 27e15a0 2026-12-09 alneb  (worktree-agent-af0bcc6b21d24da06) feat(api): accounts, devices, sinks, imports and admin routes (A6): /api/me password+logout, /api/devices, /api/admin/{users,devices,sinks,playlist-files/sync}, /api/sinks (LB token, Last.fm web-auth, enable/disable/remove/retry), /api/imports (multipart, background), /api/playlists/imports; ports seam; client-core calls; web client regenerated
 | |_|_|/  
 |/| | |   
-| | | * 1cc0cc4 2026-12-09 alneb  test(store): journal reads, undo refusals, inbox and job counts; sqlx data
-| | | * 6f13e01 2026-12-09 alneb  wip(api): curation routes, curate grant, journal reads, scan handle (unverified checkpoint)
-| | |/  
-| |/|   
-| | | * afd165d 2026-12-09 alneb  (worktree-agent-af0bcc6b21d24da06) wip(api): accounts, devices, sinks, imports, admin routes (checkpoint)
+* | | | aed10ad 2026-12-09 alneb  docs: owner answers on Subsonic createPlaylist, user settings table, stars ids-only
+* | | |   3ca0ab8 2026-12-09 alneb  merge: A6 per-user marks (stars, ratings, exclusions) and Subsonic playlists
+|\ \ \ \  
+| * | | | 9359322 2026-12-09 alneb  feat(api): unique operation ids (playlist handlers use main's explicit ids); web client regenerated with uuid branding (generator and client.ts as on main); subsonic: need_device helper, clippy clean; per-user doc: clients and OpenAPI section
+| * | | | 3841aab 2026-12-09 alneb  feat(client-core): stars, ratings, exclusions calls (StarOn, MarkOn); openapi: path enums as components, personal tag; per-user design doc
+| * | | | b699c3c 2026-12-09 alneb  feat(api): per-user marks (A6): /api/stars, /api/ratings, /api/exclusions by {kind}/{uuid}; Subsonic playlists (getPlaylists, getPlaylist, createPlaylist, updatePlaylist, deletePlaylist; pl-<uuid> ids); store: stars list, star_release_group, playlist created_at, EntryFacts::hints
+| | |_|/  
+| |/| |   
+* | | | a8590dc 2026-12-09 alneb  build: capped.sh caps the build cache on disk (CAP_TARGET_GB, default 40); owner decisions: mirror covers all reads, safe offline writes, post-merge order
 | |_|/  
 |/| |   
 * | | 9763c51 2026-12-09 alneb  docs: session log (client parity, mirror decision, agents resumed)
@@ -334,10 +343,92 @@ Last regenerated: 2026-12-09 21:15:39 CET
 
 ## Commits with stats
 
+### 9aade63 — merge: A6 curation routes (reviews, history/undo, merges, scans, stats, jobs, curate grant)
+
+- Author: alneb
+- Date: 2026-12-09
+
+### 9a1ded0 — merge: A6 library reads on the new model (release groups, editions, copies, credits, artist profile, /stream/copies)
+
+- Author: alneb
+- Date: 2026-12-09
+
+### 9550615 — docs: owner decisions: web UI with two adapters (server / Tauri core), Tauri, TUI scope in tuna's style
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/memory/decisions_owner.md | 3 +++
+ 1 file changed, 3 insertions(+)
+
+### 5ad5caf — feat(api): curation routes green: admin test credential, clippy fixes, prior-art credits
+
+- Author: alneb
+- Date: 2026-12-09
+
+ crates/chorus-api/tests/curation.rs | 28 ++++++++++++++++++++--------
+ crates/chorus-store/src/journal.rs  | 10 +++++-----
+ docs/CREDITS.md                     |  2 ++
+ 3 files changed, 27 insertions(+), 13 deletions(-)
+
+### 37799bf — feat(web): regenerated client for the library-model routes; docs: API-LIBRARY-MODEL.md, credits; clippy fixes
+
+- Author: alneb
+- Date: 2026-12-09
+
+ crates/chorus-api/src/catalog.rs           |  15 +-
+ crates/chorus-client-core/tests/catalog.rs |   4 +-
+ crates/chorus-store/src/catalog.rs         |   4 +-
+ docs/CREDITS.md                            |   2 +
+ docs/design/API-LIBRARY-MODEL.md           | 144 ++++++
+ web/src/lib/api/schema.ts                  | 760 +++++++++++++++++++++++++++++
+ 6 files changed, 917 insertions(+), 12 deletions(-)
+
+### 4458832 — docs: owner decisions: TUI and web UI first; desktop = web UI over the client core; offline playlist edits later
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/memory/decisions_owner.md | 2 ++
+ 1 file changed, 2 insertions(+)
+
+### aed10ad — docs: owner answers on Subsonic createPlaylist, user settings table, stars ids-only
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md                | 118 ++++++++++++++++++++++++++++++++++++-----
+ docs/design/API-PER-USER.md    |   2 +
+ docs/memory/decisions_owner.md |   3 ++
+ 3 files changed, 111 insertions(+), 12 deletions(-)
+
 ### 3ca0ab8 — merge: A6 per-user marks (stars, ratings, exclusions) and Subsonic playlists
 
 - Author: alneb
 - Date: 2026-12-09
+
+### 4127d2e — feat(api): library-model routes (release groups, editions, recordings, copies, artist profiles), /stream/copies/{id}, client-core calls, tests
+
+- Author: alneb
+- Date: 2026-12-09
+
+ crates/chorus-api/tests/library_model.rs   |  282 +++++
+ crates/chorus-client-core/src/catalog.rs   |   46 +
+ crates/chorus-client-core/src/lib.rs       |    1 +
+ crates/chorus-client-core/tests/catalog.rs |   32 +
+ docs/api/openapi.json                      | 1685 +++++++++++++++++++++++++++-
+ 5 files changed, 2025 insertions(+), 21 deletions(-)
+
+### bdc18f3 — feat(api): curation openapi (LibraryEntity component, snapshot), web client regenerated, API-CURATION.md
+
+- Author: alneb
+- Date: 2026-12-09
+
+ crates/chorus-api/src/openapi.rs |    4 +-
+ docs/api/openapi.json            | 4451 ++++++++++++++++++++++++++++----------
+ docs/design/API-CURATION.md      |  151 ++
+ web/src/lib/api/schema.ts        | 1091 +++++++++-
+ 4 files changed, 4506 insertions(+), 1191 deletions(-)
 
 ### 9359322 — feat(api): unique operation ids (playlist handlers use main's explicit ids); web client regenerated with uuid branding (generator and client.ts as on main); subsonic: need_device helper, clippy clean; per-user doc: clients and OpenAPI section
 
@@ -355,6 +446,30 @@ Last regenerated: 2026-12-09 21:15:39 CET
  web/src/lib/api/schema.ts                   | 2108 +++++++++++++++++++++++----
  9 files changed, 1933 insertions(+), 305 deletions(-)
 
+### 2e093b2 — feat(store): library-model catalog reads; sqlx data
+
+- Author: alneb
+- Date: 2026-12-09
+
+ ...f4ed4cfd2760a9b74a499e2a3bae7f7ff6b9403ec6.json | 160 +++++++++++++
+ ...388d498e75f40be06c5dff5e3faeadb15e2a83de6a.json |  26 +++
+ ...942938d1ce1db46a016a987caa207dc38115b9e969.json | 110 +++++++++
+ ...5a19ffa0cd3c0305b845e0e6cfecc551ac4883d511.json |  98 ++++++++
+ ...44b5eca91fe309d312dbd14c5dec6f191af371782e.json | 110 +++++++++
+ ...48fa2f85e57718d8c942181f18694f8846fc3ff1ee.json | 254 +++++++++++++++++++++
+ ...e2029f1087d21b1dffb05665c7673caaadebfa41cf.json | 155 +++++++++++++
+ ...7b8ba9578d3222e385b76d9dc9a081ded7485f6ab1.json |  86 +++++++
+ ...d9d4f7614620647f1650b7fde34e1943615f66c1e1.json |  62 +++++
+ ...42882d52636e2e40b3bdd8c6d45ad0be0e0a2da61c.json | 227 ++++++++++++++++++
+ ...2cf101c96f3ab2b71e5360c2a31140279b17994b45.json |  26 +++
+ ...934949f28c8bb6ed3a9e66903f66c49bc76a9e6a46.json |  74 ++++++
+ ...51a8e10dceb522540982cefe397b1487033625f467.json |  93 ++++++++
+ ...d4027794e4b599d343b6ab4c84dddd3fe5a57353aa.json |  26 +++
+ ...2f973786cfddcf3188dbc214f3038c6beed0d9f0cc.json |  38 +++
+ ...0e82507ee3160f3da1d013d6e3c3108903035a8b41.json |  26 +++
+ ...6fc4483ff123f1ba7164f4f6f23998a2db711a622.json} |   4 +-
+ 17 files changed, 1573 insertions(+), 2 deletions(-)
+
 ### a8590dc — build: capped.sh caps the build cache on disk (CAP_TARGET_GB, default 40); owner decisions: mirror covers all reads, safe offline writes, post-merge order
 
 - Author: alneb
@@ -367,6 +482,67 @@ Last regenerated: 2026-12-09 21:15:39 CET
  docs/scripts/capped.sh                         | 42 ++++++++++++++++++++++++++
  5 files changed, 70 insertions(+), 7 deletions(-)
 
+### 212dea8 — merge main into curation branch
+
+- Author: alneb
+- Date: 2026-12-09
+
+### 1cc0cc4 — test(store): journal reads, undo refusals, inbox and job counts; sqlx data
+
+- Author: alneb
+- Date: 2026-12-09
+
+ ...1c89f100b41aea914ad8d5ae5a8378e625f80ad61.json} |  18 ++-
+ ...3d187cb9253e562fdb725f946d7c8edb73d5fccdaa.json |  78 ++++++++++++
+ ...f78b5f8881227ef94c3a401d129b75bb349588df18.json |  64 ++++++++++
+ ...7669eea2324e9847b3032cb7e67665c1461ecd7659.json |  12 --
+ ...30943071d480c5902d7baea949afecd821f6c2d5e1.json |  35 ++++++
+ ...52588f9f7ff015f0fa60f85b0b14174b68afbdc168.json |  21 ++++
+ ...41919ffdb5b0307ca8a96574f209c00a140c472088.json |  12 ++
+ ...90985d52a45516a6fd38d825d5331c75af29f47e3a.json |  12 ++
+ ...29ba83b8e577e711a887402d8dcefe2ac7b1baedd.json} |  34 +++--
+ ...bdb43b476be2c385e62b3ef51037c944ede0b50d8.json} |  34 +++--
+ ...85a1aaff6320ad19a4a5db79e8f5e1917511d7115.json} |  34 +++--
+ ...2b9fdf330bef21a5d93a22a05ff1a7e3ea43376b4a.json |  71 +++++++++++
+ ...2efe5f8944663105baf2ce441637eb926161c1298d.json |  64 ++++++++++
+ ...4ea0b1b39eb77ac0d3c50375a3fdafd57de7affdc.json} |  16 +--
+ ...0d9944844b7f749a15684b631b9526ae3a74e7135f.json |  12 --
+ ...bab828c99e7261d2a2275a12e2633f21d7cb847f1.json} |  18 ++-
+ ...f8cf9a618161ad457db8c73295bd31daa9d0d325e.json} |  34 +++--
+ ...5f9018760ccf6e656771480cf1f886d6203e759c6.json} |  22 +++-
+ ...be55cba0f12b9e34b5840da9cca92be3070e61854b.json |  12 ++
+ ...2348ad351b749c564d13c73ba40d0d0a0a2090722.json} |  32 ++++-
+ ...8105dada4dc77eb8acb8083b3a9b50adb7bb93fb67.json |  26 ++++
+ ...58fe2c87c543713c9b8fae313a9524b6dbbd1f439b.json | 122 ++++++++++++++++++
+ crates/chorus-client-core/src/connect.rs           |   2 +
+ crates/chorus-store/src/journal.rs                 | 138 +++++++++++++++++++++
+ 24 files changed, 832 insertions(+), 91 deletions(-)
+
+### d87c78d — Merge branch 'main' into worktree-agent-a8fc14d692e9a0eb1
+
+- Author: alneb
+- Date: 2026-12-09
+
+### 904f450 — wip(api): library model catalog reads (domain, store, wire, api draft)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ crates/chorus-api/src/catalog.rs       | 314 +++++++++++
+ crates/chorus-api/src/lib.rs           |   9 +
+ crates/chorus-api/src/library.rs       |  63 ++-
+ crates/chorus-domain/src/asset.rs      |   8 +
+ crates/chorus-domain/src/catalog.rs    | 233 ++++++++
+ crates/chorus-domain/src/lib.rs        |   2 +
+ crates/chorus-domain/src/openapi.rs    |  16 +
+ crates/chorus-services/src/playback.rs |  28 +-
+ crates/chorus-store/src/browse.rs      |  24 +-
+ crates/chorus-store/src/catalog.rs     | 983 +++++++++++++++++++++++++++++++++
+ crates/chorus-store/src/lib.rs         |   5 +
+ crates/chorus-wire/src/catalog.rs      | 267 +++++++++
+ crates/chorus-wire/src/lib.rs          |   1 +
+ 13 files changed, 1918 insertions(+), 35 deletions(-)
+
 ### 9763c51 — docs: session log (client parity, mirror decision, agents resumed)
 
 - Author: alneb
@@ -375,6 +551,48 @@ Last regenerated: 2026-12-09 21:15:39 CET
  docs/HISTORY.md                                | 65 ++++++++++++++++++++++++--
  docs/memory/sessions/session-007-2026-12-09.md |  4 ++
  2 files changed, 65 insertions(+), 4 deletions(-)
+
+### 6f13e01 — wip(api): curation routes, curate grant, journal reads, scan handle (unverified checkpoint)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ crates/chorus-api/src/curation.rs              | 481 +++++++++++++++++++++++
+ crates/chorus-api/src/lib.rs                   |  34 +-
+ crates/chorus-api/src/openapi.rs               |   4 +-
+ crates/chorus-api/src/sync.rs                  |  42 ++-
+ crates/chorus-api/tests/common/mod.rs          |   1 +
+ crates/chorus-api/tests/connect.rs             |   1 +
+ crates/chorus-api/tests/curation.rs            | 286 ++++++++++++++
+ crates/chorus-api/tests/library.rs             |   1 +
+ crates/chorus-api/tests/sync.rs                |   1 +
+ crates/chorus-auth/src/pairing.rs              |   2 +-
+ crates/chorus-client-core/src/api.rs           | 116 +++++-
+ crates/chorus-client-core/tests/support/mod.rs |   1 +
+ crates/chorus-domain/src/curation.rs           | 140 +++++++
+ crates/chorus-domain/src/entity.rs             |   6 +-
+ crates/chorus-domain/src/id.rs                 |   1 +
+ crates/chorus-domain/src/identity.rs           |   1 +
+ crates/chorus-domain/src/lib.rs                |   1 +
+ crates/chorus-domain/src/openapi.rs            |   9 +
+ crates/chorus-server/src/lib.rs                |  11 +-
+ crates/chorus-server/src/main.rs               |   1 +
+ crates/chorus-services/src/lib.rs              |   1 +
+ crates/chorus-services/src/scanner.rs          |  81 +++-
+ crates/chorus-services/src/scans.rs            | 133 +++++++
+ crates/chorus-store/migrations/0001_schema.sql |   5 +
+ crates/chorus-store/src/auth.rs                |  62 +--
+ crates/chorus-store/src/identify.rs            |  17 +-
+ crates/chorus-store/src/journal.rs             | 502 +++++++++++++++++++++++++
+ crates/chorus-store/src/lib.rs                 |   4 +-
+ crates/chorus-store/src/merge.rs               |  66 +++-
+ crates/chorus-store/src/review.rs              |  86 +++--
+ crates/chorus-store/src/uid.rs                 |   3 +-
+ crates/chorus-wire/src/curation.rs             | 289 ++++++++++++++
+ crates/chorus-wire/src/lib.rs                  |   1 +
+ crates/chorus-wire/src/login.rs                |   3 +
+ crates/chorus-wire/src/sync.rs                 |   4 +
+ 35 files changed, 2296 insertions(+), 101 deletions(-)
 
 ### 3aeb6c9 — feat(client): client-core playlist calls; web client regenerated with branded uuid ids; unique operationIds (test); owner decisions: clients updated per feature, mirror parity by test
 
@@ -407,6 +625,16 @@ Last regenerated: 2026-12-09 21:15:39 CET
  docs/api/openapi.json                       | 1075 +++++++++++++++++++++++++--
  docs/design/API-PER-USER.md                 |  116 +++
  7 files changed, 1261 insertions(+), 66 deletions(-)
+
+### f41d0c9 — feat(domain): Copy entity marker with CopyId/CopyUid and HasUid (copies never merge)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ crates/chorus-domain/src/entity.rs |  6 ++++++
+ crates/chorus-domain/src/id.rs     |  2 ++
+ crates/chorus-store/src/uid.rs     | 13 +++++++++++++
+ 3 files changed, 21 insertions(+)
 
 ### b699c3c — feat(api): per-user marks (A6): /api/stars, /api/ratings, /api/exclusions by {kind}/{uuid}; Subsonic playlists (getPlaylists, getPlaylist, createPlaylist, updatePlaylist, deletePlaylist; pl-<uuid> ids); store: stars list, star_release_group, playlist created_at, EntryFacts::hints
 
