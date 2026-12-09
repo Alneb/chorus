@@ -306,3 +306,32 @@ async fn likes_follow_a_manual_link_and_listenbrainz_hears_the_mbid() {
     assert_eq!(unlinked.likes, 1);
     assert_eq!(store.feeling_about(w.user, w.archangel).await.unwrap(), None, "the like is unlinked again");
 }
+
+#[tokio::test]
+async fn a_like_unlinked_with_its_key_stays_unlinked_when_the_resolver_runs() {
+    // Review (session 004, night): the like sweep used to resolve a like's text on its own,
+    // ignoring the person's "keep unlinked", so the wrong link came back with the next scan or
+    // "resolve now", and ListenBrainz's withdrawn love was turned back into a love.
+    let w = world().await;
+    let store = w.s.store();
+    let text = listen(&w, 1_700_000_000_000, "Burial", "Near Dark", None).await;
+    assert_eq!(store.link_of(w.user, &text.key()).await.unwrap().unwrap().recording, w.near_dark);
+    w.s.set_like(w.user, LikeTarget::Text(Box::new(text.clone())), Some(Feeling::Love)).await.unwrap();
+    assert_eq!(store.feeling_about(w.user, w.near_dark).await.unwrap(), Some(Feeling::Love));
+    assert_eq!(w.s.unlink_key(w.user, &text.key(), true).await.unwrap().unwrap().likes, 1);
+    w.s.resolve_now(w.user).await.unwrap();
+    resolve::link_unlinked_all(store, 100).await.unwrap();
+    assert_eq!(store.feeling_about(w.user, w.near_dark).await.unwrap(), None, "kept unlinked");
+    let open: Vec<_> = store
+        .jobs(w.user, Sink::ListenBrainz)
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|j| j.state == chorus_domain::outbox::DeliveryState::Pending)
+        .filter(|j| j.subject == format!("recording:{}", w.near_dark.raw()))
+        .collect();
+    assert!(
+        open.iter().all(|j| matches!(j.job, Job::Feedback { feeling: None, .. })),
+        "LB keeps the withdrawal: {open:?}"
+    );
+}

@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT messy_key FROM liked WHERE id = ? AND user_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "messy_key",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "liked",
+            "name": "messy_key"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "82856a5f8e69e2b71697c712b8688ff5f5559b9619d5c053f65a2c475431d0d7"
+}

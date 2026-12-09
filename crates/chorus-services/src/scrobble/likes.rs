@@ -138,7 +138,8 @@ impl Scrobbles {
 }
 
 /// Link `user`'s unlinked likes whose track the library now has (by MBID, by the link of their
-/// text, or by the resolver). Run after each scan. Returns how many were linked.
+/// text, or by the resolver), unless a person keeps its text unlinked. Run after each scan.
+/// Returns how many were linked.
 pub async fn link_unlinked_likes(store: &Store, user: UserId, limit: u32) -> Result<u32, ScrobbleError> {
     let mut linked = 0;
     for like in store.unlinked_likes(user, limit).await? {
@@ -156,7 +157,8 @@ pub async fn link_unlinked_likes(store: &Store, user: UserId, limit: u32) -> Res
         }
         if let Some(r) = found {
             let mut tx = store.write().await?;
-            if tx.link_like(user, like.id, r).await? {
+            // A person's "keep unlinked" on the like's text holds here too (link_like_found).
+            if tx.link_like_found(user, like.id, r).await? {
                 linked += 1;
             }
             tx.commit().await?;

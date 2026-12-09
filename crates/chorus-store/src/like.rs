@@ -376,6 +376,24 @@ impl WriteTx {
         Ok(true)
     }
 
+    /// [`Self::link_like`] for an automatic match (the relink sweep): refused when a person keeps
+    /// the like's text unlinked (`listen_link_block`), as the listens of that text are. Checked in
+    /// this transaction, so an unlink made meanwhile holds.
+    pub async fn link_like_found(&mut self, user: UserId, like: i64, recording: RecordingId) -> Result<bool> {
+        let u = user.raw();
+        let key = sqlx::query_scalar!("SELECT messy_key FROM liked WHERE id = ? AND user_id = ?", like, u)
+            .fetch_optional(self.conn())
+            .await?
+            .flatten();
+        if let Some(k) = key {
+            let k = MessyKey::from_stored(&k).ok_or_else(|| corrupt("messy_key", &k))?;
+            if self.kept_unlinked(user, &k).await? {
+                return Ok(false);
+            }
+        }
+        self.link_like(user, like, recording).await
+    }
+
     /// A like just linked to `recording`: if ListenBrainz couldn't have it right (the like had
     /// no MBID, so its feedback was refused, or another one), queue feedback by the recording's
     /// MBID. Last.fm loves are by text, which didn't change, so Last.fm hears nothing new.
