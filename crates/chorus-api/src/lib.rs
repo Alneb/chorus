@@ -11,6 +11,7 @@
 //! depends on its deployment mode ([`mode`]).
 
 pub mod client_addr;
+pub mod curation;
 pub mod found;
 pub mod library;
 pub mod likes;
@@ -81,6 +82,8 @@ pub struct ApiState {
     pub scrobbles: chorus_services::scrobble::Scrobbles,
     /// Proxies whose `X-Forwarded-For` names the client (see [`client_addr`]).
     pub forwarded_for: client_addr::ForwardedFor,
+    /// Library scans started over the API, one at a time (see [`curation`]).
+    pub scans: chorus_services::scans::Scans,
 }
 
 /// The origin (`scheme://host[:port]`, lowercase) of an `http(s)` URL; `None` if it isn't one.
@@ -151,6 +154,18 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(sync::events))
         .routes(routes!(library::stream))
         .routes(routes!(library::cover))
+        // curation (A6): reviews, the journal, merges, scans, stats, jobs, granting `curate`
+        .routes(routes!(curation::reviews))
+        .routes(routes!(curation::review, curation::decide))
+        .routes(routes!(curation::decide_batch))
+        .routes(routes!(curation::history))
+        .routes(routes!(curation::entity_history))
+        .routes(routes!(curation::undo))
+        .routes(routes!(curation::merge))
+        .routes(routes!(curation::start_scan, curation::scans))
+        .routes(routes!(curation::stats))
+        .routes(routes!(curation::jobs))
+        .routes(routes!(curation::set_curator))
 }
 
 /// The OpenAPI document (what `GET /api/openapi.json` serves).
@@ -191,13 +206,21 @@ impl Principal {
         }
     }
 
+    /// The credential carries `scope`, and the user holds the role it needs: `admin` only for
+    /// admins, `curate` only for admins and users an admin granted it to (owner, session 006).
+    /// So a paired device keeps `curate` in its scope list, but it works only while its user curates.
     pub fn allows(&self, scope: Scope) -> bool {
-        match self {
-            Self::Session(u) | Self::Proxy(u) => {
-                presets::FIRST_PARTY.contains(&scope) || (scope == Scope::Admin && u.is_admin)
-            }
+        let user = self.user();
+        let carried = match self {
+            Self::Session(_) | Self::Proxy(_) => presets::FIRST_PARTY.contains(&scope) || scope == Scope::Admin,
             Self::Device(d) => d.allows(scope),
-        }
+        };
+        carried
+            && match scope {
+                Scope::Admin => user.is_admin,
+                Scope::Curate => user.curates(),
+                Scope::Library | Scope::Stream | Scope::Playlists | Scope::Scrobble | Scope::Capture => true,
+            }
     }
 }
 
@@ -388,6 +411,7 @@ async fn me(auth: Authed<chorus_domain::scope::LibraryScope>) -> axum::Json<Me> 
     axum::Json(Me {
         user: p.user().name.clone(),
         admin: p.user().is_admin,
+        curate: p.allows(Scope::Curate),
         via: match p {
             Principal::Session(_) => Via::Session,
             Principal::Device(_) => Via::Device,

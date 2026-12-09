@@ -12,6 +12,7 @@
 //! `Serialize` and `Deserialize`, so either side can read what the other writes.
 
 pub mod connect;
+pub mod curation;
 pub mod error;
 pub mod library;
 pub mod likes;

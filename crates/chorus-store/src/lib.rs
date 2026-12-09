@@ -18,6 +18,7 @@
 mod auth;
 mod browse;
 mod identify;
+mod journal;
 mod jobs;
 mod library;
 mod like;
@@ -49,6 +50,7 @@ pub use auth::{DeviceRow, OidcLink, PasswordRow, SEEN_EVERY_MS, Seen, SessionMet
 pub use browse::{AlbumOrder, AlbumRow, ArtistRow, Keyset, PlayableFile, TrackRow};
 pub use identify::IdentifyReport;
 pub use jobs::{ClaimedJob, StoredJob};
+pub use journal::{EventFilter, EventRow, MbLookupCounts, OutboxCount, ReviewFilter, ReviewRow, ScanRow, SideFacts};
 pub use library::{
     AlbumFrom, EditionFacts, FileFingerprint, LibraryCounts, NewLocalFile, RawTagsJson, TagArtist, TagFacts,
 };
@@ -58,7 +60,7 @@ pub use merge::{Actor, Decision, MergeKind};
 pub use playlist::{DeletedImport, EntryRow, FolderRow, MemberRow, NewEntry, Place, PlaylistRow};
 pub use playlist_mirror::{Desired, EditReport, EntryFacts, PlaylistFileRow, PlaylistPlace};
 pub use queue::{QueueRefusal, StoredQueue};
-pub use review::{Outcome as ReviewOutcome, Verdict as ReviewVerdict};
+pub use review::{Outcome as ReviewOutcome, Verdict as ReviewVerdict, decidable as review_decidable};
 pub use scan::{ScanCounts, ScanId};
 pub use scrobble::{
     Claimed, DeletedListen, ListenInsert, ListenRange, OutgoingListen, PlayHeader, PlayProgress, PlayRefusal,

@@ -15,11 +15,7 @@ use std::path::Path;
 use anyhow::Context;
 use chorus_domain::path::LibRoot;
 use chorus_services::scanner::Scanner;
-use chorus_services::scrobble::resolve;
 use chorus_store::Store;
-
-/// Unlinked listen texts retried per user after a scan.
-const RELINK_PER_USER: u32 = 50_000;
 
 /// Read a secret from a file: the first line, trimmed. The value is never logged.
 pub fn read_secret(path: &Path) -> anyhow::Result<String> {
@@ -30,10 +26,9 @@ pub fn read_secret(path: &Path) -> anyhow::Result<String> {
 }
 
 /// Scan the library, then give every unlinked listen another chance to find its recording
-/// (a scan may have added it).
+/// (a scan may have added it). The same routine the curation API's scans run
+/// (chorus-services `scans`).
 pub async fn scan_and_relink(store: &Store, root: LibRoot) -> anyhow::Result<()> {
-    Scanner::new(store.clone(), root).scan().await?;
-    let linked = resolve::link_unlinked_all(store, RELINK_PER_USER).await?;
-    tracing::info!(linked, "listens linked after the scan");
+    chorus_services::scans::scan_and_relink(Scanner::new(store.clone(), root), store).await?;
     Ok(())
 }

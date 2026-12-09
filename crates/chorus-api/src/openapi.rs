@@ -14,7 +14,7 @@
 //! **Security.** Two schemes, either works: a device key (`Authorization: Bearer chk_…`) or the
 //! browser's session cookie. Each operation lists the scope a device key needs as the role of its
 //! `device_key` requirement (OpenAPI 3.1 allows roles on non-OAuth schemes). Sessions have every
-//! first-party scope. `/stream` and `/cover` need none: their signed query string is the credential.
+//! first-party scope; `curate` and `admin` also need the user's role (an admin, or `curate` granted). `/stream` and `/cover` need none: their signed query string is the credential.
 //!
 //! **The WebSocket** can't be described as an operation beyond its upgrade; its message types
 //! (`Push`, `ClientMsg`) are listed as components so the clients get them generated too.
@@ -41,6 +41,8 @@ use utoipa::{Modify, OpenApi};
         (name = "sync", description = "Change cursors and the event socket"),
         (name = "scrobbles", description = "Raw play events from chorus clients, the listens they count, deleting listens, and managing how listen texts link to recordings"),
         (name = "likes", description = "Love or hate recordings; mirrored to ListenBrainz and Last.fm"),
+        (name = "curation", description = "Library-wide changes (scope `curate`: admins and users an admin granted it to): the review inbox, the journal and its undo, merges, scans"),
+        (name = "admin", description = "Server administration (admins only): background jobs, granting `curate`"),
     )
 )]
 #[derive(Debug)]

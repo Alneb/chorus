@@ -94,4 +94,8 @@ pub enum SyncPush {
     Changed { latest: i64 },
     /// A client message was refused (malformed, or a Connect rule said no).
     Error { message: String },
+    /// Curators only: the review inbox's open count, on connect and whenever it changes.
+    Reviews { open: u64 },
+    /// Curators only: a library scan's progress, as it goes; `None` when it ended.
+    Scan { progress: Option<crate::curation::ScanProgress> },
 }

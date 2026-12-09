@@ -11,6 +11,8 @@
 //! guessed album joined to its folder's, the owner's "inherit + review"). Accepting keeps it;
 //! rejecting undoes it as the user, and the pair is never merged again.
 
+use chorus_domain::curation::{LibraryEntity, ReviewKind};
+use chorus_domain::entity::Review;
 use chorus_domain::id::Id;
 use chorus_domain::identity::Evidence;
 use serde_json::Value;
@@ -18,13 +20,8 @@ use serde_json::Value;
 use crate::merge::{Actor, Decision, MergeKind};
 use crate::{Result, StoreError, WriteTx};
 
-chorus_domain::wire_enum! {
-    /// What the owner decided.
-    pub enum Verdict {
-        Accept = "accept",
-        Reject = "reject",
-    }
-}
+/// What the owner decided (the wire enum lives in chorus-domain).
+pub use chorus_domain::curation::Verdict;
 
 /// What deciding did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,13 +41,41 @@ pub enum Outcome {
     Expired,
 }
 
-/// The entity a review kind is about; `None` for kinds whose decision isn't a merge yet.
-fn merge_kind(kind: &str) -> Option<MergeKind> {
-    match kind {
-        "merge_recordings" => Some(MergeKind::Recording),
-        "group_editions" => Some(MergeKind::ReleaseGroup),
-        "merge_releases" => Some(MergeKind::Release),
-        _ => None,
+/// What deciding a review kind merges; `None` for kinds whose decision isn't a merge (yet).
+pub(crate) const fn merge_kind(kind: ReviewKind) -> Option<MergeKind> {
+    match kind.merges() {
+        Some(LibraryEntity::Recording) => Some(MergeKind::Recording),
+        Some(LibraryEntity::ReleaseGroup) => Some(MergeKind::ReleaseGroup),
+        Some(LibraryEntity::Release) => Some(MergeKind::Release),
+        Some(LibraryEntity::Artist) | None => None,
+    }
+}
+
+/// Can items of this kind be accepted or rejected today?
+pub const fn decidable(kind: ReviewKind) -> bool {
+    merge_kind(kind).is_some()
+}
+
+impl Outcome {
+    /// The wire form (chorus-domain), without the store's event ids.
+    pub const fn wire(self) -> chorus_domain::curation::ReviewOutcome {
+        use chorus_domain::curation::ReviewOutcome as W;
+        match self {
+            Self::Merged { .. } => W::Merged,
+            Self::AlreadyOne => W::AlreadyOne,
+            Self::KeptApart => W::KeptApart,
+            Self::Confirmed { .. } => W::Confirmed,
+            Self::Undone { .. } => W::Undone,
+            Self::Expired => W::Expired,
+        }
+    }
+
+    /// The event the decision made or kept (a merge, or the split that undid one).
+    pub const fn event(self) -> Option<i64> {
+        match self {
+            Self::Merged { event } | Self::Confirmed { event } | Self::Undone { split: event, .. } => Some(event),
+            Self::AlreadyOne | Self::KeptApart | Self::Expired => None,
+        }
     }
 }
 
@@ -58,24 +83,30 @@ impl WriteTx {
     /// Decide an open review item as `user`.
     pub async fn decide_review(
         &mut self,
-        item: i64,
+        item: Id<Review>,
         verdict: Verdict,
         user: Id<chorus_domain::entity::User>,
     ) -> Result<Outcome> {
+        let item_id = item.raw();
         let row = sqlx::query!(
             r#"SELECT kind AS "kind!: String", subjects AS "subjects!: String", evidence AS "evidence!: String",
                       features, scorer, state AS "state!: String", event_id,
                       (SELECT undone_by FROM event e WHERE e.id = review_item.event_id) AS undone_by
                FROM review_item WHERE id = ?"#,
-            item
+            item_id
         )
         .fetch_optional(self.conn())
         .await?
-        .ok_or_else(|| StoreError::Refused(format!("no review item {item}")))?;
+        .ok_or(StoreError::NotFound("review"))?;
         if row.state != "open" {
-            return Err(StoreError::Refused(format!("review item {item} is already {}", row.state)));
+            return Err(StoreError::Refused(format!("this review item is already {}", row.state)));
         }
-        let kind = merge_kind(&row.kind)
+        let review_kind = ReviewKind::parse(&row.kind).ok_or_else(|| StoreError::Corrupt {
+            table: "review_item",
+            column: "kind",
+            value: row.kind.clone(),
+        })?;
+        let kind = merge_kind(review_kind)
             .ok_or_else(|| StoreError::Refused(format!("review kind {} can't be decided yet", row.kind)))?;
         let uuids: Vec<String> = serde_json::from_str(&row.subjects).map_err(|_| StoreError::Corrupt {
             table: "review_item",
@@ -126,7 +157,7 @@ impl WriteTx {
             state,
             now,
             event,
-            item
+            item_id
         )
         .execute(self.conn())
         .await?;
@@ -184,7 +215,7 @@ impl WriteTx {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::identify::tests::{count, identify, kate};
     use crate::testutil::{add_file, store};
@@ -199,11 +230,16 @@ mod tests {
         u
     }
 
-    async fn open_item(store: &crate::Store) -> i64 {
-        sqlx::query_scalar("SELECT id FROM review_item WHERE state = 'open'").fetch_one(store.reader()).await.unwrap()
+    async fn open_item(store: &crate::Store) -> Id<Review> {
+        Id::from_raw(
+            sqlx::query_scalar("SELECT id FROM review_item WHERE state = 'open'")
+                .fetch_one(store.reader())
+                .await
+                .unwrap(),
+        )
     }
 
-    async fn decide(store: &crate::Store, item: i64, v: Verdict) -> Result<Outcome> {
+    async fn decide(store: &crate::Store, item: Id<Review>, v: Verdict) -> Result<Outcome> {
         let u = user(store).await;
         let mut tx = store.write().await.unwrap();
         let out = tx.decide_review(item, v, u).await;
@@ -211,7 +247,7 @@ mod tests {
         out
     }
 
-    async fn doubtful_pair(store: &crate::Store) -> i64 {
+    pub(crate) async fn doubtful_pair(store: &crate::Store) -> Id<Review> {
         add_file(store, &kate("Sync/KB/A/03.opus", "Hounds of Love", "Cloudbusting", 309_000)).await;
         add_file(store, &kate("Sync/KB/B/03.opus", "The Whole Story", "Cloudbusting", 313_500)).await;
         assert_eq!(identify(store).await.reviews_opened, 1);

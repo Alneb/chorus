@@ -23,6 +23,7 @@ use std::sync::Arc;
 use std::time::{Instant, UNIX_EPOCH};
 
 use chorus_domain::audio::Codec;
+use chorus_domain::curation::ScanStage;
 use chorus_domain::id::{Isrc, Mbid};
 use chorus_domain::key::NameKey;
 use chorus_domain::path::{LibPath, LibRoot};
@@ -30,13 +31,16 @@ use chorus_domain::release::{self, PartialDate};
 use chorus_domain::split;
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_store::{
-    AlbumFrom, EditionFacts, FileFingerprint, NewLocalFile, ScanCounts, Store, StoreError, TagArtist, TagFacts,
+    AlbumFrom, EditionFacts, FileFingerprint, IdentifyReport, NewLocalFile, ScanCounts, ScanId, Store, StoreError,
+    TagArtist, TagFacts,
 };
+use chorus_wire::curation::ScanProgress;
 use lofty::config::{ParseOptions, ParsingMode};
 use lofty::file::{AudioFile, FileType, TaggedFile, TaggedFileExt};
 use lofty::probe::Probe;
 use lofty::tag::{ItemKey, Tag};
 use thiserror::Error;
+use tokio::sync::watch;
 use tokio::task::JoinSet;
 use tracing::{info, warn};
 
@@ -60,6 +64,7 @@ pub enum ScanError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ScanReport {
     pub counts: ScanCounts,
+    pub identify: IdentifyReport,
     pub millis: u128,
 }
 
@@ -77,17 +82,33 @@ pub struct Scanner {
     store: Store,
     root: Arc<LibRoot>,
     workers: usize,
+    /// Where the stage and file counts are published while scanning (the curation API's
+    /// progress); `None` for the command line, which only logs.
+    progress: Option<watch::Sender<Option<ScanProgress>>>,
 }
 
 impl Scanner {
     pub fn new(store: Store, root: LibRoot) -> Self {
         let workers = std::thread::available_parallelism().map_or(4, std::num::NonZero::get);
-        Self { store, root: Arc::new(root), workers }
+        Self { store, root: Arc::new(root), workers, progress: None }
+    }
+
+    /// Publish progress on `to` while scanning (cleared by the caller when the scan ends).
+    #[must_use]
+    pub fn with_progress(mut self, to: watch::Sender<Option<ScanProgress>>) -> Self {
+        self.progress = Some(to);
+        self
+    }
+
+    fn report(&self, started_at: UnixMs, stage: ScanStage, done: u64, total: Option<u64>) {
+        if let Some(p) = &self.progress {
+            p.send_replace(Some(ScanProgress { started_at, stage, done, total }));
+        }
     }
 
     /// Run a full scan (stages in the module docs).
     pub async fn scan(&self) -> Result<ScanReport, ScanError> {
-        let started = Instant::now();
+        let (started, started_at) = (Instant::now(), now_ms());
         let root = self.root.as_path().to_path_buf();
         if !root.is_dir() {
             return Err(ScanError::Root(root));
@@ -95,6 +116,7 @@ impl Scanner {
         let scan = self.store.begin_scan().await?;
         let mut counts = ScanCounts::default();
 
+        self.report(started_at, ScanStage::Walk, 0, None);
         info!(stage = "walk", root = %root.display(), "listing audio files");
         let r = Arc::clone(&self.root);
         let (found, walk_errors) = tokio::task::spawn_blocking(move || walk(&r))
@@ -107,6 +129,7 @@ impl Scanner {
         counts.errors += walk_errors.len() as u64;
         info!(stage = "walk", files = counts.seen, errors = walk_errors.len(), "walk finished");
 
+        self.report(started_at, ScanStage::Diff, 0, Some(counts.seen));
         info!(stage = "diff", "comparing with the index (size + mtime)");
         let known = self.store.fingerprints().await?;
         let (unchanged, to_read) = diff(found, &known);
@@ -117,6 +140,8 @@ impl Scanner {
             tx.commit().await?;
         }
 
+        let total = Some(to_read.len() as u64);
+        self.report(started_at, ScanStage::Read, 0, total);
         info!(stage = "read", files = to_read.len(), workers = self.workers, "reading tags");
         for (i, batch) in to_read.chunks(BATCH).enumerate() {
             let read_started = Instant::now();
@@ -140,6 +165,7 @@ impl Scanner {
                 }
             }
             tx.commit().await?;
+            self.report(started_at, ScanStage::Read, counts.read + counts.errors, total);
             let write_ms = write_started.elapsed().as_millis();
             info!(
                 stage = "read",
@@ -152,6 +178,31 @@ impl Scanner {
             );
         }
 
+        let identify = self.identify_and_sweep(started_at, scan, &mut counts, walk_errors.is_empty()).await?;
+        self.store.finish_scan(scan, counts, None).await?;
+        let millis = started.elapsed().as_millis();
+        info!(
+            stage = "done",
+            seen = counts.seen,
+            read = counts.read,
+            new = counts.new,
+            gone = counts.gone,
+            errors = counts.errors,
+            millis,
+            "scan finished"
+        );
+        Ok(ScanReport { counts, identify, millis })
+    }
+
+    /// Stages 4 and 5: identify, then sweep (only after a complete walk).
+    async fn identify_and_sweep(
+        &self,
+        started_at: UnixMs,
+        scan: ScanId,
+        counts: &mut ScanCounts,
+        walk_complete: bool,
+    ) -> Result<IdentifyReport, ScanError> {
+        self.report(started_at, ScanStage::Identify, 0, None);
         info!(stage = "identify", "merging recordings that are one, grouping editions");
         let mut tx = self.store.write().await?;
         let found = tx.identify().await?;
@@ -166,7 +217,8 @@ impl Scanner {
             "identify finished"
         );
 
-        if walk_errors.is_empty() {
+        if walk_complete {
+            self.report(started_at, ScanStage::Sweep, 0, None);
             info!(stage = "sweep", "marking files the scan did not see as missing");
             let mut tx = self.store.write().await?;
             counts.gone = tx.mark_missing(scan).await?;
@@ -176,20 +228,7 @@ impl Scanner {
         } else {
             warn!(stage = "sweep", "skipped: the walk was incomplete, so missing files may only be unreadable");
         }
-
-        self.store.finish_scan(scan, counts, None).await?;
-        let millis = started.elapsed().as_millis();
-        info!(
-            stage = "done",
-            seen = counts.seen,
-            read = counts.read,
-            new = counts.new,
-            gone = counts.gone,
-            errors = counts.errors,
-            millis,
-            "scan finished"
-        );
-        Ok(ScanReport { counts, millis })
+        Ok(found)
     }
 
     /// Read a batch in parallel on the blocking pool, keeping the batch's order.
@@ -214,6 +253,12 @@ impl Scanner {
 }
 
 /// The index key of a library path (the `file.path` column).
+fn now_ms() -> UnixMs {
+    UnixMs(std::time::SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| {
+        i64::try_from(d.as_millis()).unwrap_or(i64::MAX)
+    }))
+}
+
 fn path_key(p: &LibPath) -> String {
     p.as_path().to_string_lossy().into_owned()
 }

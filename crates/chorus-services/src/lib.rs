@@ -10,6 +10,7 @@ pub mod playback;
 pub mod playlist_files;
 pub mod rawtags;
 pub mod scanner;
+pub mod scans;
 pub mod scrobble;
 pub mod search;
 pub mod transcode;

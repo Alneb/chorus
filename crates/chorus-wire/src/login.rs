@@ -11,6 +11,9 @@ use serde::{Deserialize, Serialize};
 pub struct Me {
     pub user: String,
     pub admin: bool,
+    /// This credential may curate (library-wide changes): the user is an admin or was granted
+    /// `curate`, and the credential carries the scope. Clients show the review inbox only then.
+    pub curate: bool,
     pub via: Via,
     /// The device's name, for a device key.
     pub device: Option<String>,

@@ -84,10 +84,19 @@ wire_enum_schema!(
     crate::matching::Quality,
     crate::like::Feeling,
     crate::outbox::Sink,
+    crate::outbox::DeliveryState,
     crate::playlist::Access,
     crate::playlist::Role,
     crate::playlist::Resolution,
     crate::playlist::PlaylistKind,
+    crate::curation::ReviewKind,
+    crate::curation::ReviewState,
+    crate::curation::Verdict,
+    crate::curation::ReviewOutcome,
+    crate::curation::EventKind,
+    crate::curation::ActorKind,
+    crate::curation::LibraryEntity,
+    crate::curation::ScanStage,
 );
 
 #[cfg(test)]

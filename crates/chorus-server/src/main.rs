@@ -286,6 +286,7 @@ async fn serve(
     let api = Arc::new(ApiState {
         store: store.clone(),
         search,
+        scans: chorus_services::scans::Scans::new(store.clone(), root.clone()),
         root,
         transcoder,
         // The same key file, loaded again: `ServerKey` is deliberately not `Clone`.

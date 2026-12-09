@@ -26,6 +26,9 @@ CREATE TABLE user (
     name           TEXT    NOT NULL UNIQUE CHECK (length(trim(name)) > 0),
     created_at     INTEGER NOT NULL,
     is_admin       INTEGER NOT NULL DEFAULT 0 CHECK (is_admin IN (0, 1)),
+    -- Granted the `curate` scope by an admin (owner, session 006: admins curate, and an admin can
+    -- grant it to another user). Admins curate without it. design/API-CURATION.md §Who curates.
+    curator        INTEGER NOT NULL DEFAULT 0 CHECK (curator IN (0, 1)),
     -- A local password (docs/design/AUTH.md §Password login), as an argon2id PHC string
     -- (`$argon2id$v=19$m=…,t=…,p=…$salt$hash`): the parameters travel with the hash, so they can
     -- be raised without a migration. NULL = no password (OIDC, proxy or device keys only).
@@ -1036,6 +1039,8 @@ END;
 -- The quiet inbox (owner): what chorus wasn't sure enough to decide alone.
 CREATE TABLE review_item (
     id          INTEGER PRIMARY KEY,
+    -- Public id (UUIDv7): the curation API names items by it (design/API-CURATION.md).
+    uuid        TEXT    NOT NULL UNIQUE CHECK (length(uuid) = 36),
     kind        TEXT    NOT NULL CHECK (kind IN ('merge_recordings','merge_releases','group_editions','merge_artists','split_credit',
                                                  'link_listen','match_mb','tag_write')),
     subjects    TEXT    NOT NULL CHECK (json_valid(subjects)),

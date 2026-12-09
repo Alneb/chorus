@@ -36,6 +36,7 @@ pub mod asset;
 pub mod audio;
 pub mod change;
 pub mod credit;
+pub mod curation;
 pub mod device;
 pub mod entity;
 pub mod id;
