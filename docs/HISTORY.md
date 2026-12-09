@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 08:31:38 CET
+Last regenerated: 2026-12-09 08:37:55 CET
 
 ## Summary
 
-- Commits: 179
+- Commits: 180
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,8 @@ Last regenerated: 2026-12-09 08:31:38 CET
 ## Graph
 
 ```
-* 8dea533 2026-12-09 alneb  (HEAD -> main) docs: owner answers M3 and M2 open questions (session 005)
+* cad45c1 2026-12-09 alneb  (HEAD -> main) docs: owner answers every M2 open question (session 005)
+* 8dea533 2026-12-09 alneb  docs: owner answers M3 and M2 open questions (session 005)
 * f741520 2026-12-09 alneb  feat(client-core): symphonia + libopus + cpal audio engine
 * a6cff9b 2026-12-09 alneb  docs: update HISTORY.md
 * 14c4be1 2026-12-09 alneb  docs: session 004 (M3 sync/Connect, disk freed)
@@ -197,6 +198,20 @@ Last regenerated: 2026-12-09 08:31:38 CET
 ```
 
 ## Commits with stats
+
+### cad45c1 — docs: owner answers every M2 open question (session 005)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md                                    |  36 +-
+ docs/design/SCROBBLES.md                           |  27 +-
+ docs/design/SINKS-IMPORTS.md                       |   8 +-
+ docs/memory/decisions_owner.md                     |   4 +
+ docs/memory/sessions/session-005-2026-12-09.md     |  11 +
+ ...n-005-dbe5847e-4488-4b1d-9217-433715883135.json |  57 +++
+ ...ion-005-dbe5847e-4488-4b1d-9217-433715883135.md | 504 ++++++++++++++++++++-
+ 7 files changed, 622 insertions(+), 25 deletions(-)
 
 ### 8dea533 — docs: owner answers M3 and M2 open questions (session 005)
 
