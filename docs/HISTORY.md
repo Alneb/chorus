@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 16:54:55 CET
+Last regenerated: 2026-12-09 16:59:39 CET
 
 ## Summary
 
-- Commits: 265
+- Commits: 267
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 16:54:55 CET
 ## Graph
 
 ```
-* 5270a00 2026-12-09 alneb  (HEAD -> main) feat(store): playlist mirror bookkeeping: entry facts, file rows with hash+revision, apply an outside file edit (A5 slice 3); Tree::Playlists
+* 1ebf21a 2026-12-09 alneb  (HEAD -> main) feat(services): two-way playlist file sync: atomic M3U8/XSPF writes, outside edits read back, conflicts keep every entry, renames move files (A5 exit test)
+* d0d1a24 2026-12-09 alneb  docs: history
+* 5270a00 2026-12-09 alneb  feat(store): playlist mirror bookkeeping: entry facts, file rows with hash+revision, apply an outside file edit (A5 slice 3); Tree::Playlists
 * 7799778 2026-12-09 alneb  docs: history
 * 9adcdea 2026-12-09 alneb  test(services): read the owner's real ListenBrainz playlists (54 files, opt-in); research/11 measured
 * 62c67cf 2026-12-09 alneb  docs: history
@@ -283,6 +285,26 @@ Last regenerated: 2026-12-09 16:54:55 CET
 ```
 
 ## Commits with stats
+
+### 1ebf21a — feat(services): two-way playlist file sync: atomic M3U8/XSPF writes, outside edits read back, conflicts keep every entry, renames move files (A5 exit test)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ ...431a5fe70a7176791b395fb8e64f3c1f3d9db233c.json} |  18 +-
+ crates/chorus-services/src/playlist_files/mod.rs   |   1 +
+ crates/chorus-services/src/playlist_files/sync.rs  | 533 +++++++++++++++++++++
+ crates/chorus-store/src/playlist_mirror.rs         |  30 +-
+ docs/memory/sessions/session-006-2026-12-09.md     |  15 +
+ 5 files changed, 590 insertions(+), 7 deletions(-)
+
+### d0d1a24 — docs: history
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 53 ++++++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 50 insertions(+), 3 deletions(-)
 
 ### 5270a00 — feat(store): playlist mirror bookkeeping: entry facts, file rows with hash+revision, apply an outside file edit (A5 slice 3); Tree::Playlists
 
