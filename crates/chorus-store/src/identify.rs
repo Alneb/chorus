@@ -15,7 +15,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use chorus_domain::identity::{self, Evidence, GroupFacts, RecordingFacts, Verdict};
-use chorus_domain::title::Title;
+use chorus_domain::title::{Title, mentions_remaster};
 use serde_json::Value;
 
 use crate::merge::{Actor, Decision, MergeKind};
@@ -158,7 +158,9 @@ impl WriteTx {
                       (SELECT json_group_array(p.artist_id) FROM artist_credit_part p WHERE p.credit_id = r.credit_id) AS "artists!: String",
                       (SELECT json_group_array(e.value) FROM external_id e WHERE e.recording_id = r.id AND e.namespace = 'isrc') AS "isrcs!: String",
                       (SELECT json_group_array(e.value) FROM external_id e WHERE e.recording_id = r.id AND e.namespace = 'mb') AS "mbids!: String",
-                      (SELECT json_group_array(t.release_id) FROM track t WHERE t.recording_id = r.id) AS "releases!: String"
+                      (SELECT json_group_array(t.release_id) FROM track t WHERE t.recording_id = r.id) AS "releases!: String",
+                      (SELECT group_concat(a.text, ' | ') FROM track t JOIN release_alias a ON a.release_id = t.release_id
+                        WHERE t.recording_id = r.id) AS "release_titles?: String"
                FROM recording r ORDER BY r.id"#
         )
         .fetch_all(self.conn())
@@ -175,6 +177,10 @@ impl WriteTx {
                     title: Title::parse(r.title.as_deref().unwrap_or_default()),
                     duration_ms: r.duration_ms.and_then(|d| u64::try_from(d).ok()),
                     releases: ids(&r.releases),
+                    remastered: [r.title.as_deref(), r.release_titles.as_deref()]
+                        .into_iter()
+                        .flatten()
+                        .any(mentions_remaster),
                 },
             })
             .collect();

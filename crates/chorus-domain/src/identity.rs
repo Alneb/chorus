@@ -12,7 +12,10 @@
 //! 4. different artists, cores or versions → distinct; on one release together → distinct
 //!    (two tracks of one album, "Untitled" and "Untitled");
 //! 5. durations within [`SAME_LENGTH_MS`] → merge (the owner's "strict" rule: equal titles once a
-//!    remaster suffix is gone, same artists, within 2 s);
+//!    remaster suffix is gone, same artists, within 2 s). **But** when both carry ISRCs and they
+//!    differ, only with a remaster word in a song or album title; otherwise review (owner,
+//!    session 006: a new mix, such as Steven Wilson's King Crimson mixes, can be as long as the
+//!    original, and different ISRCs are the hint; fingerprints settle it in M4/M5);
 //! 6. within [`REVIEW_LENGTH_MS`], or a length unknown → review; further apart → distinct
 //!    (*Red* 388 s vs 375 s are different mixes).
 //!
@@ -80,6 +83,8 @@ pub struct RecordingFacts {
     pub duration_ms: Option<u64>,
     /// Releases it appears on, sorted.
     pub releases: Vec<i64>,
+    /// A remaster word in its title or one of its releases' titles ([`crate::title::mentions_remaster`]).
+    pub remastered: bool,
 }
 
 fn shared<'a, T: PartialEq>(a: &'a [T], b: &'a [T]) -> Option<&'a T> {
@@ -113,7 +118,12 @@ pub fn judge_recordings(a: &RecordingFacts, b: &RecordingFacts) -> (Verdict, Vec
     let text = Evidence::Text { core: core.into_string() };
     match delta(a.duration_ms, b.duration_ms) {
         Some(d) if d <= SAME_LENGTH_MS => {
-            (Verdict::Merge { confidence: 0.9 }, vec![text, Evidence::Duration { delta_ms: d }])
+            let isrcs_differ = !a.isrcs.is_empty() && !b.isrcs.is_empty();
+            if isrcs_differ && !(a.remastered || b.remastered) {
+                (Verdict::Review { confidence: 0.7 }, vec![text, Evidence::Duration { delta_ms: d }])
+            } else {
+                (Verdict::Merge { confidence: 0.9 }, vec![text, Evidence::Duration { delta_ms: d }])
+            }
         }
         Some(d) if d <= REVIEW_LENGTH_MS => {
             (Verdict::Review { confidence: 0.6 }, vec![text, Evidence::Duration { delta_ms: d }])
@@ -176,6 +186,7 @@ mod tests {
             title: Title::parse(title),
             duration_ms: ms,
             releases: vec![],
+            remastered: crate::title::mentions_remaster(title),
         }
     }
 
@@ -208,6 +219,21 @@ mod tests {
         let other = rec("Cloudbusting - 2018 Remaster", Some(330_000));
         assert_eq!(verdict(&a, &other), Verdict::Distinct);
         assert!(matches!(verdict(&a, &rec("Cloudbusting", None)), Verdict::Review { .. }), "no length: ask");
+    }
+
+    /// Owner (session 006): different ISRCs merge on name + length only with a remaster word.
+    #[test]
+    fn different_isrcs_need_a_remaster_word() {
+        let mut a = rec("Moonchild (including The Dream and The Illusion)", Some(733_080));
+        let mut b = rec("Moonchild - Including \"The Dream\" and \"The Illusion\"", Some(732_807));
+        a.isrcs = vec!["GBCTX9900194".into()];
+        b.isrcs = vec!["GBCTX1400803".into()];
+        assert!(matches!(verdict(&a, &b), Verdict::Review { .. }), "a new mix could look like this");
+        b.remastered = true; // its album: "(Expanded & Remastered Original Album Mix)"
+        assert!(matches!(verdict(&a, &b), Verdict::Merge { .. }));
+        b.isrcs.clear();
+        b.remastered = false;
+        assert!(matches!(verdict(&a, &b), Verdict::Merge { .. }), "one side without an ISRC: the length rule");
     }
 
     #[test]

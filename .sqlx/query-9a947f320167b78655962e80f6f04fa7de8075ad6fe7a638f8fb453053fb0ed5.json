@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT r.id AS \"id!: i64\", r.uuid AS \"uuid!: String\", r.duration_ms,\n                      (SELECT text FROM recording_alias a WHERE a.recording_id = r.id AND a.is_primary = 1) AS \"title?: String\",\n                      (SELECT json_group_array(p.artist_id) FROM artist_credit_part p WHERE p.credit_id = r.credit_id) AS \"artists!: String\",\n                      (SELECT json_group_array(e.value) FROM external_id e WHERE e.recording_id = r.id AND e.namespace = 'isrc') AS \"isrcs!: String\",\n                      (SELECT json_group_array(e.value) FROM external_id e WHERE e.recording_id = r.id AND e.namespace = 'mb') AS \"mbids!: String\",\n                      (SELECT json_group_array(t.release_id) FROM track t WHERE t.recording_id = r.id) AS \"releases!: String\"\n               FROM recording r ORDER BY r.id",
+  "query": "SELECT r.id AS \"id!: i64\", r.uuid AS \"uuid!: String\", r.duration_ms,\n                      (SELECT text FROM recording_alias a WHERE a.recording_id = r.id AND a.is_primary = 1) AS \"title?: String\",\n                      (SELECT json_group_array(p.artist_id) FROM artist_credit_part p WHERE p.credit_id = r.credit_id) AS \"artists!: String\",\n                      (SELECT json_group_array(e.value) FROM external_id e WHERE e.recording_id = r.id AND e.namespace = 'isrc') AS \"isrcs!: String\",\n                      (SELECT json_group_array(e.value) FROM external_id e WHERE e.recording_id = r.id AND e.namespace = 'mb') AS \"mbids!: String\",\n                      (SELECT json_group_array(t.release_id) FROM track t WHERE t.recording_id = r.id) AS \"releases!: String\",\n                      (SELECT group_concat(a.text, ' | ') FROM track t JOIN release_alias a ON a.release_id = t.release_id\n                        WHERE t.recording_id = r.id) AS \"release_titles?: String\"\n               FROM recording r ORDER BY r.id",
   "describe": {
     "columns": [
       {
@@ -70,6 +70,12 @@
         "ordinal": 7,
         "type_info": "Integer",
         "origin": "Expression"
+      },
+      {
+        "name": "release_titles?: String",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -83,8 +89,9 @@
       true,
       true,
       true,
+      true,
       true
     ]
   },
-  "hash": "ebc9a41f8edc3f9f95b822c62780c645dba64db31d5cd82d88426863657ce8e4"
+  "hash": "9a947f320167b78655962e80f6f04fa7de8075ad6fe7a638f8fb453053fb0ed5"
 }

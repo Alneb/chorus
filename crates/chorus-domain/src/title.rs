@@ -106,6 +106,12 @@ impl Title {
     }
 }
 
+/// Whether a text says "remaster" anywhere ("Remastered Original Album Mix", "Remasterizado"),
+/// not only in a trailing decoration: album titles bury it mid-bracket.
+pub fn mentions_remaster(s: &str) -> bool {
+    fold(s).split(|c: char| !c.is_alphanumeric()).any(|w| w.starts_with("remaster"))
+}
+
 /// Remove one trailing decoration, if the end of `s` is one.
 fn strip_one(s: &str) -> Option<(String, Decoration)> {
     let s = s.trim_end();
@@ -274,6 +280,13 @@ mod tests {
         let live = Title::parse("Radical Action to Unseat the Hold of Monkey Mind (Live)");
         assert_eq!(live.version(), RecordingVersion::Live);
         assert!(!live.has_edition_word());
+    }
+
+    #[test]
+    fn remaster_words_are_found_anywhere() {
+        assert!(mentions_remaster("In The Court Of The Crimson King (Expanded & Remastered Original Album Mix)"));
+        assert!(mentions_remaster("Canción (Remasterizado 2015)"));
+        assert!(!mentions_remaster("In the Court of the Crimson King"));
     }
 
     #[test]
