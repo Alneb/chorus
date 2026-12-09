@@ -241,7 +241,7 @@ pub async fn add_entries(
             hints: facts.get(r).map(EntryFacts::hints).unwrap_or_default(),
         })
         .collect();
-    let ids = write(&state, async |tx| tx.add_playlist_entries(user, id, place, &new).await).await?;
+    let ids = write(&state, async |tx| tx.add_playlist_entries_as(user, id, place, &new, &body.ids).await).await?;
     let uids = uid_map(&state, &ids).await?;
     Ok(Json(EntriesAdded {
         playlist: playlist_dto(&state, user, id).await?,

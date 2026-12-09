@@ -27,3 +27,4 @@ pub mod playlists;
 pub mod queue_sync;
 pub mod reads;
 pub mod sync;
+pub mod writes;

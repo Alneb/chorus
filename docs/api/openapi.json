@@ -7527,6 +7527,13 @@
               }
             ]
           },
+          "ids": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaylistEntryUid"
+            },
+            "description": "The new entries' ids, chosen by the client (one per recording; absent or empty: the\nserver picks). An id already in this playlist is skipped, so a replayed add (an offline\nclient's outbox) is harmless; an id used elsewhere is a 400."
+          },
           "recordings": {
             "type": "array",
             "items": {

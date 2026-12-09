@@ -146,6 +146,11 @@ pub struct AddEntries {
     /// Insert just before this entry (absent or `null`: at the end).
     #[serde(default)]
     pub before: Option<PlaylistEntryUid>,
+    /// The new entries' ids, chosen by the client (one per recording; absent or empty: the
+    /// server picks). An id already in this playlist is skipped, so a replayed add (an offline
+    /// client's outbox) is harmless; an id used elsewhere is a 400.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ids: Vec<PlaylistEntryUid>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

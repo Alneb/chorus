@@ -45,7 +45,19 @@ impl Api {
         recordings: Vec<RecordingUid>,
         before: Option<PlaylistEntryUid>,
     ) -> Result<EntriesAdded, Failure> {
-        let body = AddEntries { recordings, before };
+        self.add_entries_as(id, recordings, before, Vec::new()).await
+    }
+
+    /// [`Self::add_entries`] with the entries' ids chosen here (one per recording): a replay
+    /// adds nothing twice (the write outbox's way to add offline).
+    pub async fn add_entries_as(
+        &self,
+        id: PlaylistUid,
+        recordings: Vec<RecordingUid>,
+        before: Option<PlaylistEntryUid>,
+        ids: Vec<PlaylistEntryUid>,
+    ) -> Result<EntriesAdded, Failure> {
+        let body = AddEntries { recordings, before, ids };
         self.send(Method::POST, &format!("api/playlists/{id}/entries"), Some(&body)).await
     }
 

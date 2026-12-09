@@ -455,6 +455,11 @@ pub struct MirrorTx {
 }
 
 impl MirrorTx {
+    /// The transaction's connection (the write outbox shares it).
+    pub(crate) fn conn(&mut self) -> &mut sqlx::SqliteConnection {
+        &mut self.tx
+    }
+
     /// Store a document and its references (replacing both).
     pub async fn put(&mut self, doc: &Doc) -> Result<()> {
         let key = doc.key();

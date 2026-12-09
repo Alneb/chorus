@@ -13,6 +13,7 @@ use std::time::Duration;
 
 use chorus_domain::curation::{ActorKind, EventKind, LibraryEntity, ReviewKind, ReviewState, Verdict};
 use chorus_domain::id::{ArtistUid, EventUid, RecordingUid, ReleaseGroupUid, ReleaseUid, ReviewUid, TrackUid};
+use chorus_domain::like::Feeling;
 use chorus_domain::listen::ImportSource;
 use chorus_domain::outbox::Sink;
 use chorus_domain::queue::{QueueOp, QueueVersion};
@@ -24,7 +25,7 @@ use chorus_wire::curation::{
 };
 use chorus_wire::imports::{ImportId, ImportStatus};
 use chorus_wire::library::{AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, TrackDto};
-use chorus_wire::likes::LikeDto;
+use chorus_wire::likes::{LikeDto, LikeIn, LikeOut};
 use chorus_wire::per_user::{ExclusionDto, ExclusionOut, RatingDto, RatingIn, RatingOut, StarDto, StarOut};
 use chorus_wire::plays::{PlayEventIn, PlayEventsIn, PlayEventsOut};
 use chorus_wire::queue::{Edit, QueueConflict, QueueDto};
@@ -248,6 +249,17 @@ impl Api {
     /// One track, with a freshly signed stream URL.
     pub async fn track(&self, id: TrackUid) -> Result<TrackDto, Failure> {
         self.get(&format!("api/library/tracks/{id}")).await
+    }
+
+    /// Love or hate a recording, or (`None`) clear the feeling.
+    pub async fn set_like(&self, recording: RecordingUid, feeling: Option<Feeling>) -> Result<LikeOut, Failure> {
+        match feeling {
+            Some(feeling) => {
+                let body = LikeIn { feeling };
+                self.send(Method::PUT, &format!("api/likes/{recording}"), Some(&body)).await
+            }
+            None => self.send::<(), _>(Method::DELETE, &format!("api/likes/{recording}"), None).await,
+        }
     }
 
     /// The user's likes, newest first.

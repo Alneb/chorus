@@ -13,7 +13,9 @@
 
 use chorus_domain::change::{Change, Op};
 use chorus_domain::entity::{Playlist, PlaylistEntry};
-use chorus_domain::id::{Id, PlaylistEntryId, PlaylistFolderId, PlaylistId, RecordingId, Uid, UserId};
+use chorus_domain::id::{
+    Id, PlaylistEntryId, PlaylistEntryUid, PlaylistFolderId, PlaylistId, RecordingId, Uid, UserId,
+};
 use chorus_domain::path::Tree;
 use chorus_domain::playlist::{
     Access, EntryHints, EntryMatch, FolderContents, PlaylistKind, Resolution, Role, SortKey,
@@ -755,14 +757,53 @@ impl WriteTx {
         place: Place,
         entries: &[NewEntry],
     ) -> Result<Vec<PlaylistEntryId>> {
+        self.add_playlist_entries_as(user, playlist, place, entries, &[]).await
+    }
+
+    /// [`Self::add_playlist_entries`] with the entries' public ids chosen by the client (one per
+    /// entry, or none: then the server picks). This makes a replayed add harmless, which an
+    /// offline client's outbox relies on (MIRROR.md §Writes): an id already in **this** playlist
+    /// is skipped (its id is returned, nothing moves); an id used anywhere else is refused.
+    pub async fn add_playlist_entries_as(
+        &mut self,
+        user: UserId,
+        playlist: PlaylistId,
+        place: Place,
+        entries: &[NewEntry],
+        uuids: &[PlaylistEntryUid],
+    ) -> Result<Vec<PlaylistEntryId>> {
         self.require(user, playlist, Access::edits_entries).await?;
+        if !uuids.is_empty() && uuids.len() != entries.len() {
+            return Err(StoreError::Refused("give one entry id per recording, or none".into()));
+        }
+        let mut ids: Vec<Option<PlaylistEntryId>> = vec![None; entries.len()];
+        for (slot, u) in ids.iter_mut().zip(uuids) {
+            let text = u.to_string();
+            let found = sqlx::query!(
+                r#"SELECT id AS "id!: i64", playlist_id AS "playlist!: i64" FROM playlist_entry WHERE uuid = ?"#,
+                text
+            )
+            .fetch_optional(self.conn())
+            .await?;
+            match found {
+                Some(f) if f.playlist == playlist.raw() => *slot = Some(Id::from_raw(f.id)),
+                Some(_) => return Err(StoreError::Refused(format!("entry id {u} is already used"))),
+                None => {}
+            }
+        }
+        let fresh = ids.iter().filter(|i| i.is_none()).count();
         let (lower, upper) = self.neighbours(playlist, place, None).await?;
-        let keys = SortKey::run_between(lower.as_ref(), upper.as_ref(), entries.len())
+        let keys = SortKey::run_between(lower.as_ref(), upper.as_ref(), fresh)
             .ok_or_else(|| corrupt("sort_key", "neighbours out of order"))?;
         let (p, u, now) = (playlist.raw(), user.raw(), self.now().0);
-        let mut ids = Vec::with_capacity(entries.len());
-        for (e, key) in entries.iter().zip(&keys) {
-            let (uuid, k) = (crate::library::public_id(), key.as_str());
+        let mut keys = keys.iter();
+        for (n, e) in entries.iter().enumerate() {
+            if ids[n].is_some() {
+                continue;
+            }
+            let key = keys.next().ok_or_else(|| corrupt("sort_key", "too few keys"))?;
+            let uuid = uuids.get(n).map_or_else(crate::library::public_id, ToString::to_string);
+            let k = key.as_str();
             let (rec, res) = (e.matched.recording().map(Id::raw), e.matched.resolution().as_str());
             let hints = serde_json::to_string(&e.hints).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
             let id = sqlx::query_scalar!(
@@ -779,12 +820,12 @@ impl WriteTx {
             )
             .fetch_one(self.conn())
             .await?;
-            ids.push(Id::from_raw(id));
+            ids[n] = Some(Id::from_raw(id));
         }
-        if !entries.is_empty() {
+        if fresh > 0 {
             self.touched(playlist, Op::Upsert).await?;
         }
-        Ok(ids)
+        ids.into_iter().map(|i| i.ok_or_else(|| corrupt("id", "an entry was not written"))).collect()
     }
 
     /// Move one entry to `place` (owner and editors). One row is written.

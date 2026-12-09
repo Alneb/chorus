@@ -233,6 +233,8 @@ impl SyncEngine {
             report.queue |= batch.put.iter().any(|d| matches!(d, Doc::Queue(_)));
             let mut tx = self.mirror.write().await?;
             batch.write(&mut tx).await?;
+            // The user's unsent writes stay visible on top of what the server sent.
+            crate::writes::reapply(&mut tx).await?;
             tx.set_cursor(page.cursor).await?;
             tx.commit().await?;
             debug!(from = cursor, to = page.cursor, changes = page.changes.len(), "sync: page applied");
@@ -349,6 +351,7 @@ impl SyncEngine {
 
         let mut tx = self.mirror.write().await?;
         let from = tx.finish_snapshot().await?;
+        crate::writes::reapply(&mut tx).await?;
         tx.commit().await?;
         let counts = self.mirror.counts().await?;
         info!(from, ?counts, "sync: snapshot done");
