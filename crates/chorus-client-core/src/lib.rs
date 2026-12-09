@@ -16,9 +16,11 @@
 pub mod api;
 pub mod audio;
 pub mod clock;
+pub mod connect;
 pub mod credentials;
 pub mod login;
 pub mod mirror;
 pub mod outbox;
 pub mod player;
+pub mod queue_sync;
 pub mod sync;

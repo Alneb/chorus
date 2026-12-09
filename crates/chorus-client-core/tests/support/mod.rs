@@ -104,6 +104,12 @@ impl Server {
         serde_json::from_str(&text).unwrap_or(serde_json::Value::Null)
     }
 
+    /// The key of another device of the same user (a second client: phone, laptop…).
+    pub async fn device_key(&self, name: &str) -> String {
+        let d = chorus_auth::register_device(&self.store, self.user, name, DeviceKind::ChorusApp).await.unwrap();
+        d.api_key.expose().clone()
+    }
+
     /// A temp mirror for this server.
     pub async fn mirror(&self, dir: &std::path::Path) -> chorus_client_core::mirror::Mirror {
         chorus_client_core::mirror::Mirror::open(&dir.join("mirror.db"), &self.url, "owner").await.unwrap()

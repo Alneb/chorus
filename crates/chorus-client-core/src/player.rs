@@ -8,7 +8,13 @@
 //! transport and the queue, so it produces the raw play events (SCROBBLES.md) and hands them to
 //! an [`EventSink`] (the durable [`crate::outbox::Outbox`]).
 //!
-//! Not built yet (designed): sending queue edits to the server and Connect.
+//! **Queue sync** (CLIENT-CORE.md §Queue sync, provisional): every edit, including the
+//! player's own advancing (`jump`), is applied at once and kept as an intent in a
+//! [`QueueSync`]; one at a time is sent to the server (`POST /api/queue`). A 409 brings the
+//! server's queue, the intents are replayed on it; someone else's edit arrives as
+//! [`Command::Adopt`] (from sync), and the player follows the queue's current entry when it
+//! changed under it (a remote tapped a row). Chorus Connect drives the rest through ordinary
+//! commands (see [`crate::connect`]).
 
 use std::fmt::Debug;
 use std::future::Future;
@@ -18,22 +24,28 @@ use std::time::Duration;
 
 use chorus_domain::id::TrackId;
 use chorus_domain::listen::{EndReason, EventSeq, PlayEventKind, PlayId};
-use chorus_domain::queue::{EntryId, Queue, QueueError, QueueOp, Repeat};
+use chorus_domain::queue::{EntryId, Queue, QueueError, QueueOp, QueueVersion, Repeat};
 use chorus_domain::time::{Position, UnixMs};
 use thiserror::Error;
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use tokio::sync::{oneshot, watch};
 use tracing::warn;
 
-use crate::api::Api;
+use crate::api::wire::QueueDto;
+use crate::api::{Admission, Api, QueueEditError};
 use crate::audio::{AudioBackend, BackendEvent, LoadId, Source, Volume};
 use crate::clock::Clock;
 use crate::outbox::{Outbox, PlayEventRecord};
+use crate::queue_sync::{QueueSync, Remap, queue_of};
 
 /// `Previous` restarts the track when more than this was played (Spotify's and ncspot's rule).
 pub const RESTART_AFTER: Position = Position(3_000);
 /// While playing, a snapshot is republished this often so the UI's extrapolation stays honest.
 const TICK: Duration = Duration::from_secs(1);
+/// Queue edits that failed to reach the server are retried after this, doubling up to
+/// [`RETRY_MAX`] (offline edits wait as intents meanwhile).
+const RETRY_FIRST: Duration = Duration::from_secs(1);
+const RETRY_MAX: Duration = Duration::from_secs(60);
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -50,6 +62,18 @@ pub trait EventSink: Send + Sync + Debug {
 impl EventSink for Outbox {
     fn record(&self, event: PlayEventRecord) -> BoxFuture<'_, Result<(), String>> {
         Box::pin(async move { self.push(&event).await.map_err(|e| e.to_string()) })
+    }
+}
+
+/// Where queue edits go (the server; nothing in local-only use and most unit tests).
+pub trait QueueRemote: Send + Sync + Debug {
+    fn edit(&self, expect: QueueVersion, op: QueueOp) -> BoxFuture<'static, Result<QueueDto, QueueEditError>>;
+}
+
+impl QueueRemote for Api {
+    fn edit(&self, expect: QueueVersion, op: QueueOp) -> BoxFuture<'static, Result<QueueDto, QueueEditError>> {
+        let api = self.clone();
+        Box::pin(async move { api.edit_queue(expect, &op).await })
     }
 }
 
@@ -100,6 +124,8 @@ pub struct Snapshot {
     pub volume: Volume,
     /// The last problem (a track that can't be played, a sink that failed), for the status line.
     pub error: Option<String>,
+    /// Queue edits the server hasn't confirmed yet (offline, or in flight): "syncing…".
+    pub pending_edits: usize,
 }
 
 /// What a UI (or Connect, or media keys) asks.
@@ -116,6 +142,18 @@ pub enum Command {
     SetVolume(Volume),
     /// Stop playing (the queue stays; `Play` resumes from the current entry's start).
     Stop,
+    /// The session: the server's queue as sync or Connect fetched it (older versions are
+    /// ignored; the pending intents are replayed on a newer one).
+    Adopt(QueueDto),
+    /// The session (a Connect `start` handoff, or "play here"): play or load the queue's current
+    /// entry from `at`.
+    StartAt {
+        at: Position,
+        play: bool,
+    },
+    /// The session: whether another endpoint is the active player. While it is and nothing plays
+    /// here, edits only edit the queue (the active player follows it); `Play` still plays here.
+    OtherPlayer(bool),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -171,12 +209,15 @@ pub struct PlayerParts {
     pub source: Arc<dyn TrackSource>,
     pub sink: Arc<dyn EventSink>,
     pub clock: Arc<dyn Clock>,
+    /// `None`: local-only (edits are final at once).
+    pub queue_remote: Option<Arc<dyn QueueRemote>>,
 }
 
 /// Start the actor.
 pub fn spawn(parts: PlayerParts) -> (PlayerHandle, watch::Receiver<Snapshot>, tokio::task::JoinHandle<()>) {
     let (tx, rx) = mpsc::channel(64);
     let (resolved_tx, resolved_rx) = mpsc::unbounded_channel();
+    let (queue_tx, queue_rx) = mpsc::unbounded_channel();
     let first = Snapshot {
         queue: Arc::new(Queue::default()),
         transport: Transport::Idle,
@@ -184,10 +225,19 @@ pub fn spawn(parts: PlayerParts) -> (PlayerHandle, watch::Receiver<Snapshot>, to
         position_at: parts.clock.monotonic(),
         volume: Volume::default(),
         error: None,
+        pending_edits: 0,
     };
     let (snap_tx, snap_rx) = watch::channel(first);
     let actor = Actor {
         queue: Arc::new(Queue::default()),
+        qs: QueueSync::default(),
+        remote: parts.queue_remote,
+        in_flight: None,
+        stash: None,
+        hold: false,
+        retry: None,
+        other_active: false,
+        queue_tx,
         transport: Transport::Idle,
         volume: Volume::default(),
         error: None,
@@ -201,7 +251,7 @@ pub fn spawn(parts: PlayerParts) -> (PlayerHandle, watch::Receiver<Snapshot>, to
         resolved_tx,
         snapshots: snap_tx,
     };
-    let task = tokio::spawn(actor.run(rx, parts.backend_events, resolved_rx));
+    let task = tokio::spawn(actor.run(rx, parts.backend_events, resolved_rx, queue_rx));
     (PlayerHandle { tx }, snap_rx, task)
 }
 
@@ -225,7 +275,16 @@ struct Current {
     loaded: bool,
     /// Start (or continue) playing once loaded.
     want_play: bool,
+    /// Where to start when loaded.
+    start_at: Position,
     play: Option<Play>,
+}
+
+/// The queue writer's messages back to the actor.
+#[derive(Debug)]
+enum QueueMsg {
+    Answer(u64, Result<QueueDto, QueueEditError>),
+    Retry,
 }
 
 /// The entry resolved and handed to the backend to follow the current one.
@@ -238,7 +297,21 @@ struct Preload {
 }
 
 struct Actor {
+    /// `qs.local()`, shared with snapshots (refreshed after every change).
     queue: Arc<Queue>,
+    qs: QueueSync,
+    remote: Option<Arc<dyn QueueRemote>>,
+    /// The intent being sent.
+    in_flight: Option<u64>,
+    /// A newer server queue that arrived while an intent was in flight (adopting it then could
+    /// replay an intent the server had already applied).
+    stash: Option<Queue>,
+    /// The server refused our credentials: stop sending until restart.
+    hold: bool,
+    /// The retry delay, while a retry is scheduled.
+    retry: Option<Duration>,
+    other_active: bool,
+    queue_tx: UnboundedSender<QueueMsg>,
     transport: Transport,
     volume: Volume,
     error: Option<String>,
@@ -259,6 +332,7 @@ impl Actor {
         mut commands: mpsc::Receiver<Msg>,
         mut backend: UnboundedReceiver<BackendEvent>,
         mut resolved: UnboundedReceiver<(LoadId, Result<Source, String>)>,
+        mut queue_answers: UnboundedReceiver<QueueMsg>,
     ) {
         let mut tick = tokio::time::interval(TICK);
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -290,6 +364,10 @@ impl Actor {
                     self.resolved(load, res);
                     self.publish();
                 }
+                Some(msg) = queue_answers.recv() => {
+                    self.queue_msg(msg).await;
+                    self.publish();
+                }
                 _ = tick.tick(), if self.transport == Transport::Playing => self.publish(),
             }
         }
@@ -303,6 +381,7 @@ impl Actor {
             position_at: self.clock.monotonic(),
             volume: self.volume,
             error: self.error.clone(),
+            pending_edits: self.qs.pending(),
         });
     }
 
@@ -347,13 +426,145 @@ impl Actor {
         }
     }
 
-    /// Make `entry` the queue's current entry (a `Jump`, as the server would record it).
+    /// Make `entry` the queue's current entry (a `Jump`, sent to the server like any edit).
     fn mark_current(&mut self, entry: EntryId) {
         if self.queue.current() != Some(entry)
-            && let Err(e) = Arc::make_mut(&mut self.queue).apply(QueueOp::Jump { entry })
+            && let Err(e) = self.local_edit(QueueOp::Jump { entry })
         {
             warn!(error = %e, "player: could not mark the playing entry current");
         }
+    }
+
+    // ---- queue sync ----
+
+    /// Apply an edit here at once and queue it for the server.
+    fn local_edit(&mut self, op: QueueOp) -> Result<(), QueueError> {
+        self.qs.edit(op)?;
+        if self.remote.is_none() {
+            self.qs.settle_locally();
+        }
+        self.queue = Arc::new(self.qs.local().clone());
+        self.pump();
+        Ok(())
+    }
+
+    /// Send the next intent, unless one is in flight, a retry is pending or we're held.
+    fn pump(&mut self) {
+        if self.in_flight.is_some() || self.hold || self.retry.is_some() {
+            return;
+        }
+        let (Some(remote), Some((seq, expect, op))) = (&self.remote, self.qs.next_to_send()) else { return };
+        self.in_flight = Some(seq);
+        let fut = remote.edit(expect, op);
+        let tx = self.queue_tx.clone();
+        tokio::spawn(async move {
+            let _ = tx.send(QueueMsg::Answer(seq, fut.await));
+        });
+    }
+
+    async fn queue_msg(&mut self, msg: QueueMsg) {
+        match msg {
+            QueueMsg::Retry => {
+                // Keep the delay for the next failure; a success resets it.
+                self.retry = None;
+                self.pump();
+            }
+            QueueMsg::Answer(seq, res) => {
+                self.in_flight = None;
+                let mut backoff = None;
+                match res {
+                    Ok(dto) => match queue_of(&dto) {
+                        Ok(q) => {
+                            let r = self.qs.confirmed(seq, q);
+                            self.rebased(r).await;
+                        }
+                        Err(e) => self.refuse(seq, format!("the server's queue is unreadable: {e}")).await,
+                    },
+                    Err(QueueEditError::Conflict(dto)) => match queue_of(&dto) {
+                        Ok(q) => {
+                            if let Some(r) = self.qs.adopt(q) {
+                                self.rebased(r).await;
+                            }
+                        }
+                        Err(e) => self.refuse(seq, format!("the server's queue is unreadable: {e}")).await,
+                    },
+                    Err(QueueEditError::Failed(f)) => match f.admission() {
+                        Admission::Retry => backoff = Some(f),
+                        Admission::HoldForCredentials => {
+                            self.hold = true;
+                            self.error = Some(format!("queue edits wait: log in again ({f})"));
+                        }
+                        Admission::Refused => self.refuse(seq, f.to_string()).await,
+                    },
+                }
+                if let Some(stash) = self.stash.take()
+                    && let Some(r) = self.qs.adopt(stash)
+                {
+                    self.rebased(r).await;
+                }
+                if let Some(f) = backoff {
+                    let delay = self.retry.map_or(RETRY_FIRST, |d| (d * 2).min(RETRY_MAX));
+                    warn!(error = %f, retry_in = ?delay, "player: a queue edit didn't reach the server");
+                    self.retry = Some(delay);
+                    let tx = self.queue_tx.clone();
+                    tokio::spawn(async move {
+                        tokio::time::sleep(delay).await;
+                        let _ = tx.send(QueueMsg::Retry);
+                    });
+                } else {
+                    self.pump();
+                }
+            }
+        }
+    }
+
+    async fn refuse(&mut self, seq: u64, why: String) {
+        warn!(error = %why, "player: the server refused a queue edit");
+        self.error = Some(format!("queue edit refused: {why}"));
+        let r = self.qs.refused(seq);
+        self.rebased(r).await;
+    }
+
+    /// A newer server queue to replay our intents on (someone else's edit, from sync).
+    async fn adopt(&mut self, dto: &QueueDto) {
+        let q = match queue_of(dto) {
+            Ok(q) => q,
+            Err(e) => {
+                warn!(error = %e, "player: ignoring an unreadable server queue");
+                return;
+            }
+        };
+        if self.in_flight.is_some() {
+            if self.stash.as_ref().is_none_or(|s| s.version() < q.version()) {
+                self.stash = Some(q);
+            }
+        } else if let Some(r) = self.qs.adopt(q) {
+            self.rebased(r).await;
+        }
+    }
+
+    /// The local queue was re-derived: follow the ids, report dropped intents, and play what is
+    /// current now if that changed under us.
+    async fn rebased(&mut self, r: Remap) {
+        if let Some(c) = self.current.as_mut() {
+            c.entry = r.id(c.entry);
+        }
+        if let Some(p) = self.preload.as_mut() {
+            p.entry = r.id(p.entry);
+        }
+        if let Some((op, e)) = r.dropped.first() {
+            warn!(?op, error = %e, dropped = r.dropped.len(), "player: queue edits no longer fit the server's queue");
+            self.error = Some(format!("{} queue edit(s) no longer fit: {e}", r.dropped.len()));
+        }
+        self.queue = Arc::new(self.qs.local().clone());
+        let want = self.queue.current();
+        if let Some(c) = &self.current
+            && Some(c.entry) != want
+        {
+            let play = c.want_play;
+            self.start_or(want, play, EndReason::Skipped, Transport::Idle).await;
+        }
+        self.refresh_preload();
     }
 
     // ---- play events ----
@@ -406,6 +617,11 @@ impl Actor {
 
     /// Play (or load paused) `entry` from its start, ending the current play with `reason`.
     async fn start(&mut self, entry: EntryId, play: bool, reason: EndReason) {
+        self.start_from(entry, play, reason, Position(0)).await;
+    }
+
+    /// [`Self::start`] from `at`.
+    async fn start_from(&mut self, entry: EntryId, play: bool, reason: EndReason, at: Position) {
         self.end_play(reason).await;
         let Some(track) = self.track_of(entry) else {
             self.halt(EndReason::Stopped).await;
@@ -417,7 +633,7 @@ impl Actor {
             self.backend.cancel_preload();
         }
         let load = self.new_load();
-        self.current = Some(Current { load, entry, track, loaded: false, want_play: play, play: None });
+        self.current = Some(Current { load, entry, track, loaded: false, want_play: play, start_at: at, play: None });
         self.transport = Transport::Loading;
         self.error = None;
         self.resolve(load, track);
@@ -447,7 +663,7 @@ impl Actor {
         if let Some(cur) = self.current.as_mut().filter(|c| c.load == load && !c.loaded) {
             match res {
                 Ok(src) => {
-                    self.backend.load(load, src, Position(0), cur.want_play);
+                    self.backend.load(load, src, cur.start_at, cur.want_play);
                     if !cur.want_play {
                         cur.loaded = true;
                         self.transport = Transport::Paused;
@@ -515,8 +731,15 @@ impl Actor {
                     return;
                 };
                 self.mark_current(p.entry);
-                self.current =
-                    Some(Current { load, entry: p.entry, track: p.track, loaded: true, want_play: true, play: None });
+                self.current = Some(Current {
+                    load,
+                    entry: p.entry,
+                    track: p.track,
+                    loaded: true,
+                    want_play: true,
+                    start_at: Position(0),
+                    play: None,
+                });
                 self.transport = Transport::Playing;
                 self.begin_play(Position(0)).await;
                 self.refresh_preload();
@@ -585,6 +808,14 @@ impl Actor {
                 self.halt(EndReason::Stopped).await;
                 self.transport = if self.queue.current().is_some() { Transport::Stopped } else { Transport::Idle };
             }
+            Command::Adopt(dto) => self.adopt(&dto).await,
+            Command::StartAt { at, play } => {
+                let entry = self.queue.current().or_else(|| self.queue.entries().first().map(|e| e.id));
+                if let Some(e) = entry {
+                    self.start_from(e, play, EndReason::Stopped, at).await;
+                }
+            }
+            Command::OtherPlayer(other) => self.other_active = other,
         }
         Ok(())
     }
@@ -642,11 +873,11 @@ impl Actor {
     }
 
     async fn edit(&mut self, op: QueueOp) -> Result<(), PlayerError> {
-        let starts = matches!(op, QueueOp::Replace { .. } | QueueOp::Jump { .. });
+        // A remote (another endpoint plays, nothing here) only edits: the player follows.
+        let remote = self.other_active && self.current.is_none();
+        let starts = matches!(op, QueueOp::Replace { .. } | QueueOp::Jump { .. }) && !remote;
         let clears = matches!(op, QueueOp::Clear);
-        let mut next = (*self.queue).clone();
-        next.apply(op)?;
-        self.queue = Arc::new(next);
+        self.local_edit(op)?;
         if clears {
             self.halt(EndReason::Stopped).await;
             self.transport = Transport::Idle;

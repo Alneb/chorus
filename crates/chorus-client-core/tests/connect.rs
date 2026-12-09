@@ -1,0 +1,168 @@
+//! Queue sync and Chorus Connect against a real chorusd: a stale queue edit replayed on the
+//! server's queue (409), and two clients of one user handing playback back and forth over real
+//! `/api/events` sockets (remote edits followed, remote control, transfer, takeover).
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod support;
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use chorus_client_core::api::wire::{ConnectCommand, QueueDto};
+use chorus_client_core::audio::fake::{FakeControl, fake};
+use chorus_client_core::clock::{Clock, ManualClock, SystemClock};
+use chorus_client_core::connect::{self, ConnectHandle, ConnectParts, ConnectView};
+use chorus_client_core::outbox::Outbox;
+use chorus_client_core::player::{self, Command, PlayerHandle, PlayerParts, ServerSource, Snapshot, Transport};
+use chorus_client_core::sync::SyncEngine;
+use chorus_domain::id::TrackId;
+use chorus_domain::listen::{EndReason, PlayEventKind};
+use chorus_domain::queue::{QueueOp, QueueVersion};
+use tokio::sync::{Notify, watch};
+
+struct Client {
+    player: PlayerHandle,
+    snaps: watch::Receiver<Snapshot>,
+    _ctl: FakeControl,
+    connect: ConnectHandle,
+    view: watch::Receiver<ConnectView>,
+    outbox: Outbox,
+    _dir: tempfile::TempDir,
+}
+
+/// A whole client: mirror + sync, a player on a fake backend sending its queue edits to the
+/// server, the outbox, and (with `name`) a Connect socket.
+async fn client(server: &support::Server, key: String, name: &str) -> Client {
+    let dir = tempfile::tempdir().unwrap();
+    let api = chorus_client_core::api::Api::new(&server.url, key).unwrap();
+    let mirror =
+        chorus_client_core::mirror::Mirror::open(&dir.path().join("m.db"), &server.url, "owner").await.unwrap();
+    let outbox = Outbox::new(mirror.clone());
+    // An hour behind, so the played minutes fit before "now" (the server refuses the future).
+    let clock = ManualClock::new(chorus_domain::time::UnixMs(SystemClock::new().wall().0 - 3_600_000));
+    let (backend, ctl, backend_events) = fake(Arc::new(clock.clone()));
+    let (player, snaps, _task) = player::spawn(PlayerParts {
+        backend: Box::new(backend),
+        backend_events,
+        source: Arc::new(ServerSource::new(api.clone())),
+        sink: Arc::new(outbox.clone()),
+        clock: Arc::new(clock.clone()),
+        queue_remote: Some(Arc::new(api.clone())),
+    });
+    let wake = Arc::new(Notify::new());
+    connect::follow_sync(SyncEngine::new(api.clone(), mirror), player.clone(), wake.clone());
+    let (connect, view, _task) = connect::spawn(ConnectParts {
+        api,
+        name: name.into(),
+        player: player.clone(),
+        snapshots: snaps.clone(),
+        wake_sync: wake,
+        clock: Arc::new(clock),
+    });
+    Client { player, snaps, _ctl: ctl, connect, view, outbox, _dir: dir }
+}
+
+async fn until<T: Clone + std::fmt::Debug>(rx: &watch::Receiver<T>, what: &str, f: impl Fn(&T) -> bool) -> T {
+    let mut rx = rx.clone();
+    let got = match tokio::time::timeout(Duration::from_secs(5), rx.wait_for(|v| f(v))).await {
+        Ok(Ok(v)) => Some(v.clone()),
+        _ => None,
+    };
+    got.unwrap_or_else(|| panic!("timed out waiting for {what}: {:?}", *rx.borrow()))
+}
+
+fn playing(s: &Snapshot, track: TrackId) -> bool {
+    s.transport == Transport::Playing && s.queue.current_track() == Some(track) && s.pending_edits == 0
+}
+
+async fn server_queue(server: &support::Server) -> QueueDto {
+    server.api().queue().await.unwrap()
+}
+
+async fn kinds(c: &Client) -> Vec<(i64, PlayEventKind)> {
+    // The outbox's pending events, oldest first, without sending them.
+    c.outbox.peek(1_000).await.unwrap().into_iter().map(|e| (e.track.raw(), e.event)).collect()
+}
+
+#[tokio::test]
+async fn a_stale_edit_is_replayed_on_the_servers_queue_and_playback_follows_the_ids() {
+    let server = support::start().await;
+    let (t1, t2) = (server.tracks[0].0, server.tracks[1].0);
+    // Another device filled the queue; this client hasn't heard (version 0, empty).
+    server.api().edit_queue(QueueVersion(0), &QueueOp::Append { tracks: vec![t2, t2] }).await.unwrap();
+    let a = client(&server, server.key.clone(), "laptop").await;
+    a.player.send(Command::Edit(QueueOp::Replace { tracks: vec![t1, t2], start: 0 })).await.unwrap();
+    let s = until(&a.snaps, "t1 playing, edits confirmed", |s| playing(s, t1)).await;
+    let q = server_queue(&server).await;
+    assert_eq!(q.version, QueueVersion(2), "409 on version 0, then replayed on version 1");
+    assert_eq!((q.entries.as_slice(), q.current), (s.queue.entries(), s.queue.current()));
+    let first = serde_json::to_value(q.entries[0].id).unwrap().as_u64().unwrap();
+    assert!(first >= 2, "the server minted ids past the other device's: {first}");
+
+    // Playback continued through the remap: one play, not a restart.
+    let started = kinds(&a).await.into_iter().filter(|(_, k)| matches!(k, PlayEventKind::Started { .. })).count();
+    assert_eq!(started, 1);
+    // The player's own advance is an edit too (a `jump`), and lands on the server.
+    a.player.send(Command::Next).await.unwrap();
+    until(&a.snaps, "t2 playing", |s| playing(s, t2)).await;
+    assert_eq!(server_queue(&server).await.current, a.snaps.borrow().queue.current());
+}
+
+#[tokio::test]
+async fn two_clients_hand_playback_over() {
+    let server = support::start().await;
+    let (t1, t2) = (server.tracks[0].0, server.tracks[1].0);
+    let a = client(&server, server.key.clone(), "desk TUI").await;
+    let b = client(&server, server.device_key("phone").await, "phone").await;
+    let va = until(&a.view, "a connected", |v| v.endpoint.is_some()).await;
+    let vb = until(&b.view, "b sees both devices", |v| v.endpoint.is_some() && v.devices.len() == 2).await;
+    let (ea, eb) = (va.endpoint.unwrap(), vb.endpoint.unwrap());
+
+    // A plays an album; B shows "playing on A".
+    a.player.send(Command::Edit(QueueOp::Replace { tracks: vec![t1, t2], start: 0 })).await.unwrap();
+    until(&a.snaps, "a plays t1", |s| playing(s, t1)).await;
+    until(&b.view, "b sees a playing", |v| v.player.active == Some(ea) && v.player.playing).await;
+    until(&b.snaps, "b's player knows another plays", |s| s.queue.entries().len() == 2).await;
+
+    // B (a remote) adds a track: it only edits; A follows the server's queue.
+    b.player.send(Command::Edit(QueueOp::Append { tracks: vec![t1] })).await.unwrap();
+    until(&a.snaps, "a got b's edit", |s| s.queue.entries().len() == 3).await;
+    assert_eq!(b.snaps.borrow().transport, Transport::Idle, "a remote's edit doesn't play there");
+
+    // Remote control: B skips; A plays t2 and reports it.
+    b.connect.command(None, ConnectCommand::Next).await;
+    until(&a.snaps, "a plays t2", |s| playing(s, t2)).await;
+    until(&b.view, "b sees a on t2", |v| v.player.entry == a.snaps.borrow().queue.current()).await;
+
+    // Transfer to B: A stops, B plays the same entry.
+    b.connect.transfer(eb, true).await;
+    until(&b.snaps, "b plays t2", |s| playing(s, t2)).await;
+    until(&a.snaps, "a stopped", |s| s.transport == Transport::Stopped).await;
+    until(&a.view, "a sees b active", |v| v.player.active == Some(eb) && v.player.playing).await;
+
+    // Takeover: "play here" on A; B stops.
+    a.connect.play_here().await;
+    until(&a.snaps, "a plays again", |s| playing(s, t2)).await;
+    until(&b.snaps, "b stopped", |s| s.transport == Transport::Stopped).await;
+    until(&b.view, "b sees a active", |v| v.player.active == Some(ea)).await;
+
+    // The raw play events tell the story; the server judges them later.
+    let ended = |r| PlayEventKind::Ended { at: chorus_domain::time::Position(0), reason: r };
+    let mut a_events: Vec<PlayEventKind> = kinds(&a).await.into_iter().map(|(_, k)| k).collect();
+    // The takeover starts where B was, extrapolated on real server time: a few ms in.
+    let takeover = a_events.pop();
+    assert!(matches!(takeover, Some(PlayEventKind::Started { at }) if at.0 < 5_000), "{takeover:?}");
+    assert_eq!(
+        a_events,
+        vec![
+            PlayEventKind::Started { at: chorus_domain::time::Position(0) },
+            ended(EndReason::Skipped),
+            PlayEventKind::Started { at: chorus_domain::time::Position(0) },
+            ended(EndReason::Stopped),
+        ]
+    );
+    let b_events: Vec<PlayEventKind> = kinds(&b).await.into_iter().map(|(_, k)| k).collect();
+    assert_eq!(b_events.len(), 2, "{b_events:?}");
+    assert!(matches!(b_events[0], PlayEventKind::Started { .. }), "{b_events:?}");
+    assert!(matches!(b_events[1], PlayEventKind::Ended { reason: EndReason::Stopped, .. }), "{b_events:?}");
+}

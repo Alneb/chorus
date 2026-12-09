@@ -100,6 +100,11 @@ impl Outbox {
     }
 
     /// The oldest events, at most `limit`, optionally of one play only.
+    /// The oldest unsent events (a "waiting to be sent" view; tests).
+    pub async fn peek(&self, limit: u32) -> Result<Vec<PlayEventOut>, OutboxError> {
+        self.oldest(limit, None).await
+    }
+
     async fn oldest(&self, limit: u32, play: Option<&str>) -> Result<Vec<PlayEventOut>, OutboxError> {
         let rows = match play {
             None => {

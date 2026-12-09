@@ -21,7 +21,9 @@ openidconnect.workspace = true
 sqlx.workspace = true
 # Play ids are UUID v4, minted by the client (SCROBBLES.md: an offline client names its plays).
 uuid = { workspace = true, features = ["v4"] }
-futures-util = { version = "0.3", default-features = false, features = ["std"] }
+futures-util = { version = "0.3", default-features = false, features = ["std", "sink"] }
+# Chorus Connect: the `/api/events` socket (rustls with the same webpki roots as reqwest).
+tokio-tungstenite = { version = "0.29", default-features = false, features = ["connect", "handshake", "rustls-tls-webpki-roots"] }
 tracing.workspace = true
 
 [dev-dependencies]

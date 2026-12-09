@@ -121,7 +121,22 @@ A tokio task owning, and alone owning:
 
 `at` (wall time) comes from a per-play clock: the system time at `started`, plus a **monotonic** elapsed time for the play's later events. A wall-clock jump mid-play (NTP, a phone changing time zone) therefore can't make the server see time running backwards or a 3-hour pause; the server caps heard time by wall time + 2 s (SCROBBLES.md), and a monotonic clock is what keeps honest clients inside that cap.
 
-**Server queue sync (designed; built next):** online, an edit is applied locally (instant UI) and sent as `{expect: version, op}`; the server's answer replaces the local queue, so its entry ids win. On 409 the actor re-applies its *intent* on top of the returned queue: track-list ops always re-apply; ops naming entries re-apply if those entries still exist, else are dropped with a notice. Offline edits are kept as a list of intents and replayed the same way on reconnect (open question 4). Position goes to the server through Connect `state` reports, never as a queue edit.
+## Queue sync (`queue_sync`, in the actor) — built; **provisional**
+
+**Provisional:** this is open question 4's recommended option (replay my intents), built ahead of the owner's answer at the coordinator's request. If the owner prefers "the server wins", only `QueueSync::adopt` changes (drop the pending intents instead of replaying them).
+
+- **Model.** `base` = the last queue the server confirmed; `pending` = intents not confirmed yet; what plays and shows is `local` = `base` + `pending`, re-derived whenever `base` changes. Every edit, *including the player's own advancing* (`jump`), is applied locally at once and queued.
+- **Sending.** One intent in flight at a time: `POST /api/queue {expect: base.version, op}`.
+  - **200:** the intent is confirmed; the answer becomes `base`.
+  - **409:** the body carries the server's queue, which becomes `base`, and the intents are replayed on it, then sending resumes.
+  - **422/400 (`Refused`):** that intent is dropped and reported in `Snapshot.error`.
+  - **Unreachable/5xx (`Retry`):** retried after 1 s, doubling to 60 s. Intents pile up offline and replay on reconnect.
+  - **401/403:** held until restart, with "log in again".
+- **Someone else's edit** reaches the player as `Command::Adopt(QueueDto)` (from `connect::follow_sync`: a `changed` push, then a sync pass that refetched the queue). Older versions are ignored. While an intent is in flight, the newer queue is **stashed** and adopted after the answer: adopting it at once could replay an intent the server had already applied (the duplicate-append race).
+- **Entry ids.** `QueueDto` has no id counter, so a client's ids are provisional. Each intent remembers the ids it created. When a re-derivation or the server's answer mints others, later intents naming them (`jump`, `remove`, `move`) are rewritten, and the actor remaps the playing and preloaded entries through the same map, so playback continues without a restart. Test: `a_stale_edit_is_replayed_on_the_servers_queue_and_playback_follows_the_ids` (one `started` event across a 409 and an id remap).
+- **An intent that no longer fits** (it removes an entry someone else already removed) is dropped with a notice; the others still apply.
+- **Following the queue.** After any re-derivation, if the queue's current entry is no longer the one playing (a remote tapped a row, or removed what played), the actor plays the new current; if nothing is current, it stops.
+- **Not yet:** pending intents live in memory (a crash loses unsent offline edits; persisting them in the mirror is a small follow-up). Position goes to the server through Connect `state` reports, never as a queue edit.
 
 ## AudioBackend
 
@@ -165,10 +180,16 @@ Non-blocking by contract: real work happens on the backend's own threads. `Sourc
 - A bounded worker pool (tuna's yt-dlp lesson), resumable with Range requests, checked by size (and a hash once the server exposes one).
 - `TrackSource` prefers a local file, so offline playback needs no change in the player.
 
-## Connect client (designed; uses CONNECT.md as is)
-- One WebSocket to `/api/events` per running client: `announce{name, can_play}`; while active, `state{playing, position_ms, entry}` on every transport change and every 10 s; obey `command`s (play/pause/seek/next/previous/volume) by feeding them to the player as ordinary commands; on `stop` → `Stop` (events: `ended{stopped}`), on `start{position_ms, play}` → load the queue's current entry at that position.
-- The socket also carries `changed` pushes, which wake the sync engine.
-- Reconnect with backoff; on reconnect, `hello` → pull.
+## Connect client (`connect`) — built; uses CONNECT.md as is
+
+One `/api/events` socket per running client (`tokio-tungstenite`, rustls like reqwest). It translates; the player stays the authority on transport.
+- **On connect:** `announce{name, can_play: true}`. Reconnects with backoff (1 s doubling to 60 s), announcing again, because the server forgets endpoints. While disconnected, the player is told nobody else is active.
+- **`player` messages** update `ConnectView` (the device picker, "Playing on X") and tell the actor `OtherPlayer(bool)`. While another endpoint plays and nothing plays here, **edits only edit the queue**: the active player follows it through sync. That is the owner's "nothing jumps devices by surprise".
+- **Commands:** relayed remote control becomes ordinary player commands. `start{position_ms, play}` fetches the server's queue, `Adopt`s it, then `StartAt{at, play}`. `stop` stops the player; its `ended{stopped}` is the play event.
+- **`state` out:** sent on every transport or entry change, and every 10 s while this endpoint is active. From a non-active endpoint it is sent only when playing (a paused report would be refused), and that report *is* the takeover. `Loading` is never reported (it would flicker "paused").
+- **UI calls:** `ConnectHandle::{command, transfer, play_here}`. "Play here" starts the queue's current entry at the active player's position, extrapolated with its `at`.
+- **`hello`/`changed`** wake `follow_sync`, which runs a sync pass and hands a refetched queue to the player.
+- **Test** `two_clients_hand_playback_over`: two devices of one user over real sockets to an in-process chorusd. A plays; B is a remote whose edit A follows; B's `next` skips A; B transfers to itself (A stops, B plays the same entry); A takes over with "play here" (B stops). The play events of both are checked. Run 15 times in a row without a flake.
 
 ## Threads and runtimes
 - client-core is async (tokio). The TUI runs one multi-thread runtime; the actor, sync and outbox are tasks. Android (UniFFI) gets a runtime owned by client-core and a blocking facade.
@@ -176,7 +197,8 @@ Non-blocking by contract: real work happens on the backend's own threads. `Sourc
 
 ## Tests
 - **Against a real chorusd in process** (`tests/support`): the real `chorus_api::router` over a real store on a loopback port, a real user and device key. Sync (snapshot, incremental, deletes, reset), the outbox (a play posted, judged and counted as a listen; offline then flushed; a refused play set aside) and the player emitting events through the outbox to the server.
-- **Unit:** the exhaustive change planner, the admission table, the player's rules with `FakeBackend` and a paused clock, mirror round trips.
+- **Queue sync and Connect** (`tests/connect.rs`): a stale edit replayed after a 409 with ids remapped; two clients handing playback over.
+- **Unit:** queue intents (replay, id remap, dropped intents, stale versions), the exhaustive change planner, the admission table, the player's rules with `FakeBackend` and a paused clock, mirror round trips.
 - No audio device is needed anywhere in the gate.
 
 ## Open questions for the owner
@@ -187,10 +209,11 @@ Non-blocking by contract: real work happens on the backend's own threads. `Sourc
 5. **Which device plays after a restart?** When the TUI starts and nothing plays anywhere, should it load the queue paused at the saved position (recommended), or do nothing until asked?
 
 ## Next
-1. The server queue sync in the actor (online edits, 409 rebase) + the Connect client.
+1. ~~The server queue sync in the actor (online edits, 409 rebase) + the Connect client.~~ Done (session 004); pending intents to be persisted in the mirror.
 2. ~~A keyset-paged `GET /api/library/tracks?after=` for snapshots.~~ Done (session 004): `after` on the artists, albums and tracks lists.
 3. The cpal backend (feature `cpal`) once open question 2 is answered; until then `FakeBackend`/`Silent`.
 4. The offline manager.
 
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (M3 design)._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (keyset snapshots)._
+_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (queue sync, provisional; Connect client)._

@@ -120,13 +120,25 @@ impl Api {
         if let Some(b) = body {
             req = req.json(b);
         }
-        let resp = req.send().await.map_err(Failure::Unreachable)?;
-        let status = resp.status();
-        let bytes = resp.bytes().await.map_err(Failure::Unreachable)?;
+        let (status, bytes) = self.request(req).await?;
         if !status.is_success() {
             return Err(Failure::Status { status, message: error_message(&bytes) });
         }
-        serde_json::from_slice(&bytes).map_err(|e| Failure::Decode(format!("{path}: {e}")))
+        decode(path, &bytes)
+    }
+
+    async fn request(&self, req: reqwest::RequestBuilder) -> Result<(StatusCode, Vec<u8>), Failure> {
+        let resp = req.send().await.map_err(Failure::Unreachable)?;
+        let status = resp.status();
+        Ok((status, resp.bytes().await.map_err(Failure::Unreachable)?.to_vec()))
+    }
+
+    /// The event socket's URL (`ws`/`wss` for `http`/`https`) and the `Authorization` value.
+    pub fn events(&self) -> Result<(Url, String), Failure> {
+        let mut url = self.at("api/events")?;
+        let scheme = if url.scheme() == "https" { "wss" } else { "ws" };
+        url.set_scheme(scheme).map_err(|()| Failure::BadUrl(url.to_string()))?;
+        Ok((url, format!("Bearer {}", self.key.expose())))
     }
 
     async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, Failure> {
@@ -177,10 +189,20 @@ impl Api {
         self.get("api/queue").await
     }
 
-    /// Edit the server's queue (409 when `expect` is stale: CONNECT.md).
-    pub async fn edit_queue(&self, expect: QueueVersion, op: &QueueOp) -> Result<wire::QueueDto, Failure> {
+    /// Edit the server's queue. A stale `expect` is a [`QueueEditError::Conflict`] carrying the
+    /// server's queue, to re-apply the intent on (CONNECT.md).
+    pub async fn edit_queue(&self, expect: QueueVersion, op: &QueueOp) -> Result<wire::QueueDto, QueueEditError> {
         let body = serde_json::json!({ "expect": expect, "op": op });
-        self.send(Method::POST, "api/queue", Some(&body)).await
+        let req = self.http.request(Method::POST, self.at("api/queue")?).bearer_auth(self.key.expose()).json(&body);
+        let (status, bytes) = self.request(req).await?;
+        if status == StatusCode::CONFLICT {
+            let c: wire::QueueConflict = decode("api/queue (409)", &bytes)?;
+            return Err(QueueEditError::Conflict(c.queue));
+        }
+        if !status.is_success() {
+            return Err(Failure::Status { status, message: error_message(&bytes) }.into());
+        }
+        Ok(decode("api/queue", &bytes)?)
     }
 
     /// `POST /api/plays`: raw play events; the server counts the listens.
@@ -188,6 +210,20 @@ impl Api {
         let body = serde_json::json!({ "events": events });
         self.send(Method::POST, "api/plays", Some(&body)).await
     }
+}
+
+/// A queue edit that didn't land.
+#[derive(Debug, Error)]
+pub enum QueueEditError {
+    /// Someone edited first: this is the server's queue now.
+    #[error("the queue changed on the server (now version {})", .0.version.0)]
+    Conflict(wire::QueueDto),
+    #[error(transparent)]
+    Failed(#[from] Failure),
+}
+
+fn decode<T: DeserializeOwned>(what: &str, bytes: &[u8]) -> Result<T, Failure> {
+    serde_json::from_slice(bytes).map_err(|e| Failure::Decode(format!("{what}: {e}")))
 }
 
 /// The server's `{"error": "…"}` message, else the body as text (cut to 500 characters).
@@ -293,6 +329,99 @@ pub mod wire {
         pub feeling: Feeling,
         /// `None` for a like of a track chorus doesn't have (not mirrored).
         pub recording: Option<RecordingId>,
+    }
+
+    /// A Chorus Connect endpoint (one open event socket), as the server numbers it.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+    #[serde(transparent)]
+    pub struct EndpointId(pub u64);
+
+    /// One endpoint in the device picker.
+    #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+    pub struct EndpointView {
+        pub id: EndpointId,
+        pub name: String,
+        pub device: Option<i64>,
+        pub can_play: bool,
+    }
+
+    /// The live player as the server last heard it (CONNECT.md).
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+    pub struct PlayerView {
+        pub active: Option<EndpointId>,
+        pub playing: bool,
+        pub position_ms: u64,
+        pub at: Option<UnixMs>,
+        pub entry: Option<EntryId>,
+    }
+
+    /// What the server tells an endpoint to do: relayed remote control, or a handoff.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+    #[serde(tag = "kind", rename_all = "snake_case")]
+    pub enum ConnectCommand {
+        /// Become the player: the queue's current entry at `position_ms`.
+        Start {
+            position_ms: u64,
+            play: bool,
+        },
+        /// Another endpoint took over.
+        Stop,
+        Play,
+        Pause,
+        Seek {
+            position_ms: u64,
+        },
+        Next,
+        Previous,
+        Volume {
+            percent: u8,
+        },
+    }
+
+    /// Server → client on `/api/events` (SYNC.md's pushes and CONNECT.md's messages).
+    #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+    #[serde(tag = "type", rename_all = "snake_case")]
+    pub enum Push {
+        Hello {
+            latest: i64,
+        },
+        Changed {
+            latest: i64,
+        },
+        Error {
+            message: String,
+        },
+        Welcome {
+            endpoint: EndpointId,
+        },
+        Devices {
+            endpoints: Vec<EndpointView>,
+        },
+        Player(PlayerView),
+        Command {
+            from: EndpointId,
+            command: ConnectCommand,
+        },
+        /// A message type this client doesn't know yet (a newer server): ignored.
+        #[serde(other)]
+        Unknown,
+    }
+
+    /// Client → server on `/api/events`. `command` takes only the relayed kinds (the server
+    /// refuses a forged `start`/`stop`).
+    #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+    #[serde(tag = "type", rename_all = "snake_case")]
+    pub enum ClientMsg {
+        Announce { name: String, can_play: bool },
+        State { playing: bool, position_ms: u64, entry: Option<EntryId> },
+        Command { target: Option<EndpointId>, command: ConnectCommand },
+        Transfer { to: EndpointId, play: bool },
+    }
+
+    /// The 409 body of a queue edit.
+    #[derive(Debug, Clone, Deserialize)]
+    pub struct QueueConflict {
+        pub queue: QueueDto,
     }
 
     #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

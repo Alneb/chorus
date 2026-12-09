@@ -1,0 +1,314 @@
+//! The player's queue against the server's (docs/design/CLIENT-CORE.md §Queue sync; CONNECT.md).
+//!
+//! **Provisional** (open question 4, the recommended option, until the owner confirms): local
+//! edits are *intents* replayed on top of the server's queue, never overwritten by it.
+//!
+//! - `base` is the last queue the server confirmed; `pending` the intents it hasn't yet. What
+//!   the player shows and plays is `local` = `base` + `pending`, re-derived whenever `base`
+//!   changes (an edit confirmed, a 409 carrying the server's queue, someone else's edit).
+//! - An intent that no longer fits (it removes an entry someone else removed) is dropped and
+//!   reported; the others still apply.
+//! - **Entry ids.** The server mints ids with its own counter, which `QueueDto` doesn't carry,
+//!   and a rebase mints new ones anyway. Each intent remembers the ids it created; when a
+//!   re-derivation (or the server's answer) gives them other ids, later intents that name them
+//!   (`jump`, `remove`, `move`) are rewritten, and the caller remaps what it is playing through
+//!   the same [`Remap`].
+//!
+//! Pure: no I/O, no clock. The player actor drives it (one edit in flight at a time).
+
+use std::collections::{HashMap, HashSet, VecDeque};
+
+use chorus_domain::queue::{EntryId, Queue, QueueError, QueueOp, QueueVersion};
+
+use crate::api::wire::QueueDto;
+
+/// A queue from the server's DTO. The DTO has no id counter; the next id after the largest is
+/// enough for a client (ids it mints are provisional until the server answers).
+pub fn queue_of(dto: &QueueDto) -> Result<Queue, QueueError> {
+    let next_id = dto.entries.iter().map(|e| e.id).max().map_or(Ok(0), |id| {
+        serde_json::to_value(id)
+            .ok()
+            .and_then(|v| v.as_u64())
+            .map(|n| n + 1)
+            .ok_or(QueueError::Inconsistent("entry id is not a number"))
+    })?;
+    let v = serde_json::json!({
+        "version": dto.version, "entries": dto.entries, "current": dto.current,
+        "repeat": dto.repeat, "next_id": next_id,
+    });
+    serde_json::from_value::<Queue>(v).map_err(|_| QueueError::Inconsistent("not a queue"))?.validate()
+}
+
+/// An edit not yet confirmed by the server.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Intent {
+    seq: u64,
+    op: QueueOp,
+    /// The entries this intent created when last applied, in order.
+    created: Vec<EntryId>,
+}
+
+/// How entry ids moved in a re-derivation, and the intents that no longer fit.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Remap {
+    pub ids: HashMap<EntryId, EntryId>,
+    pub dropped: Vec<(QueueOp, QueueError)>,
+}
+
+impl Remap {
+    pub fn id(&self, id: EntryId) -> EntryId {
+        self.ids.get(&id).copied().unwrap_or(id)
+    }
+}
+
+/// See the module docs.
+#[derive(Debug, Clone, Default)]
+pub struct QueueSync {
+    base: Queue,
+    pending: VecDeque<Intent>,
+    local: Queue,
+    next_seq: u64,
+}
+
+impl QueueSync {
+    pub fn new(base: Queue) -> Self {
+        Self { local: base.clone(), base, pending: VecDeque::new(), next_seq: 0 }
+    }
+
+    /// What plays and shows: the server's queue with the pending intents applied.
+    pub fn local(&self) -> &Queue {
+        &self.local
+    }
+
+    pub fn base_version(&self) -> QueueVersion {
+        self.base.version()
+    }
+
+    pub fn pending(&self) -> usize {
+        self.pending.len()
+    }
+
+    /// Apply an edit locally and keep it as an intent. Refused (and forgotten) if it doesn't fit.
+    pub fn edit(&mut self, op: QueueOp) -> Result<(), QueueError> {
+        let created = apply(&mut self.local, &op)?;
+        self.next_seq += 1;
+        self.pending.push_back(Intent { seq: self.next_seq, op, created });
+        Ok(())
+    }
+
+    /// The intent to send next: `(seq, expect, op)`.
+    pub fn next_to_send(&self) -> Option<(u64, QueueVersion, QueueOp)> {
+        self.pending.front().map(|i| (i.seq, self.base.version(), i.op.clone()))
+    }
+
+    /// No server (offline-only use, or tests): every intent is final at once.
+    pub fn settle_locally(&mut self) {
+        self.pending.clear();
+        self.base = self.local.clone();
+    }
+
+    /// The server applied intent `seq` and answered `server`.
+    pub fn confirmed(&mut self, seq: u64, server: Queue) -> Remap {
+        let mut ids = HashMap::new();
+        if self.pending.front().is_some_and(|i| i.seq == seq)
+            && let Some(intent) = self.pending.pop_front()
+        {
+            for (mine, theirs) in intent.created.iter().zip(new_ids(&self.base, &server)) {
+                if *mine != theirs {
+                    ids.insert(*mine, theirs);
+                }
+            }
+        }
+        self.base = server;
+        self.rederive(ids)
+    }
+
+    /// A newer server queue (someone else's edit, or a 409's body): replay the intents on it.
+    /// An older or equal version changes nothing.
+    pub fn adopt(&mut self, server: Queue) -> Option<Remap> {
+        if server.version() <= self.base.version() {
+            return None;
+        }
+        self.base = server;
+        Some(self.rederive(HashMap::new()))
+    }
+
+    /// The server refused intent `seq` (422/400): forget it.
+    pub fn refused(&mut self, seq: u64) -> Remap {
+        self.pending.retain(|i| i.seq != seq);
+        self.rederive(HashMap::new())
+    }
+
+    fn rederive(&mut self, mut ids: HashMap<EntryId, EntryId>) -> Remap {
+        let mut local = self.base.clone();
+        let mut kept = VecDeque::with_capacity(self.pending.len());
+        let mut dropped = Vec::new();
+        for intent in std::mem::take(&mut self.pending) {
+            let op = rewrite(intent.op, &ids);
+            match apply(&mut local, &op) {
+                Ok(created) => {
+                    for (old, new) in intent.created.iter().zip(&created) {
+                        if old != new {
+                            ids.insert(*old, *new);
+                        }
+                    }
+                    kept.push_back(Intent { seq: intent.seq, op, created });
+                }
+                Err(e) => dropped.push((op, e)),
+            }
+        }
+        self.pending = kept;
+        self.local = local;
+        Remap { ids, dropped }
+    }
+}
+
+/// Apply `op`; the ids it created, in queue order.
+fn apply(q: &mut Queue, op: &QueueOp) -> Result<Vec<EntryId>, QueueError> {
+    let before = q.clone();
+    q.apply(op.clone())?;
+    Ok(new_ids(&before, q))
+}
+
+/// The entries of `after` that `before` didn't have, in queue order (minting order).
+fn new_ids(before: &Queue, after: &Queue) -> Vec<EntryId> {
+    let old: HashSet<EntryId> = before.entries().iter().map(|e| e.id).collect();
+    after.entries().iter().map(|e| e.id).filter(|id| !old.contains(id)).collect()
+}
+
+/// `op` with the entry ids it names moved through `ids`.
+fn rewrite(op: QueueOp, ids: &HashMap<EntryId, EntryId>) -> QueueOp {
+    let m = |id: EntryId| ids.get(&id).copied().unwrap_or(id);
+    match op {
+        QueueOp::Remove { entries } => QueueOp::Remove { entries: entries.into_iter().map(m).collect() },
+        QueueOp::Move { entry, before } => QueueOp::Move { entry: m(entry), before: before.map(m) },
+        QueueOp::Jump { entry } => QueueOp::Jump { entry: m(entry) },
+        op @ (QueueOp::Replace { .. }
+        | QueueOp::Append { .. }
+        | QueueOp::PlayNext { .. }
+        | QueueOp::Clear
+        | QueueOp::SetRepeat { .. }) => op,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use chorus_domain::id::{Id, TrackId};
+    use chorus_domain::queue::Repeat;
+
+    use super::*;
+
+    fn t(ids: &[i64]) -> Vec<TrackId> {
+        ids.iter().map(|&i| Id::from_raw(i)).collect()
+    }
+
+    fn tracks(q: &Queue) -> Vec<i64> {
+        q.entries().iter().map(|e| e.track.raw()).collect()
+    }
+
+    /// The server's queue after `ops` (the server's own apply, its own ids).
+    fn server(ops: &[QueueOp]) -> Queue {
+        let mut q = Queue::default();
+        for op in ops {
+            q.apply(op.clone()).unwrap();
+        }
+        q
+    }
+
+    #[test]
+    fn a_dto_round_trips_and_keeps_the_invariants() {
+        let q = server(&[QueueOp::Append { tracks: t(&[1, 2]) }, QueueOp::SetRepeat { repeat: Repeat::All }]);
+        let dto = QueueDto {
+            version: q.version(),
+            entries: q.entries().to_vec(),
+            current: q.current(),
+            repeat: q.repeat(),
+            position_ms: 0,
+        };
+        let back = queue_of(&dto).unwrap();
+        assert_eq!((back.entries(), back.version(), back.repeat()), (q.entries(), q.version(), Repeat::All));
+        let dangling = QueueDto { current: Some(back.entries()[0].id), entries: vec![], ..dto };
+        assert!(queue_of(&dangling).is_err());
+    }
+
+    #[test]
+    fn a_conflict_replays_intents_and_remaps_the_ids_they_minted() {
+        // We think the queue is empty; meanwhile the server got two entries from another device.
+        let mut s = QueueSync::new(Queue::default());
+        s.edit(QueueOp::Replace { tracks: t(&[10]), start: 0 }).unwrap();
+        let mine = s.local().current().unwrap();
+        s.edit(QueueOp::Append { tracks: t(&[11]) }).unwrap();
+        let appended = s.local().entries()[1].id;
+        s.edit(QueueOp::Jump { entry: appended }).unwrap();
+        let (_, expect, _) = s.next_to_send().unwrap();
+        assert_eq!(expect, QueueVersion(0));
+
+        let theirs = server(&[QueueOp::Append { tracks: t(&[1, 2]) }]);
+        let remap = s.adopt(theirs.clone()).unwrap();
+        assert_eq!(remap.dropped, vec![]);
+        // Replace wins (it replaces), the ids moved past the server's, the jump followed.
+        assert_eq!(tracks(s.local()), [10, 11]);
+        let (now_mine, now_appended) = (s.local().entries()[0].id, s.local().entries()[1].id);
+        assert_ne!(now_mine, mine);
+        assert_eq!((remap.id(mine), remap.id(appended)), (now_mine, now_appended));
+        assert_eq!(s.local().current(), Some(now_appended));
+        assert_eq!(s.next_to_send().unwrap().1, theirs.version());
+
+        // The server applies the three intents one by one; its ids are the ones we derived.
+        let mut srv = theirs;
+        for _ in 0..3 {
+            let (seq, expect, op) = s.next_to_send().unwrap();
+            assert_eq!(expect, srv.version());
+            srv.apply(op).unwrap();
+            let r = s.confirmed(seq, srv.clone());
+            assert!(r.ids.is_empty(), "{r:?}");
+        }
+        assert_eq!((s.pending(), s.local()), (0, &srv));
+    }
+
+    #[test]
+    fn the_servers_ids_win_when_they_differ_from_ours() {
+        // The server's counter is past ours (it minted ids for entries since removed).
+        let mut srv = server(&[QueueOp::Append { tracks: t(&[1, 2]) }]);
+        let gone = srv.entries().to_vec();
+        srv.apply(QueueOp::Remove { entries: gone.iter().map(|e| e.id).collect() }).unwrap();
+        let dto =
+            QueueDto { version: srv.version(), entries: vec![], current: None, repeat: Repeat::Off, position_ms: 0 };
+        let mut s = QueueSync::new(queue_of(&dto).unwrap());
+        s.edit(QueueOp::Append { tracks: t(&[7]) }).unwrap();
+        let mine = s.local().entries()[0].id;
+        s.edit(QueueOp::Jump { entry: mine }).unwrap();
+        let (seq, _, op) = s.next_to_send().unwrap();
+        srv.apply(op).unwrap();
+        let theirs = srv.entries()[0].id;
+        assert_ne!(theirs, mine, "the server minted another id");
+        let r = s.confirmed(seq, srv.clone());
+        assert_eq!(r.id(mine), theirs);
+        let (_, _, jump) = s.next_to_send().unwrap();
+        assert_eq!(jump, QueueOp::Jump { entry: theirs }, "the pending jump names the server's id");
+    }
+
+    #[test]
+    fn an_intent_that_no_longer_fits_is_dropped_and_the_rest_apply() {
+        let base = server(&[QueueOp::Append { tracks: t(&[1, 2, 3]) }]);
+        let ids: Vec<EntryId> = base.entries().iter().map(|e| e.id).collect();
+        let mut s = QueueSync::new(base.clone());
+        s.edit(QueueOp::Remove { entries: vec![ids[1]] }).unwrap();
+        s.edit(QueueOp::Append { tracks: t(&[4]) }).unwrap();
+        // Someone else removed entry 2 first.
+        let mut srv = base;
+        srv.apply(QueueOp::Remove { entries: vec![ids[1]] }).unwrap();
+        let r = s.adopt(srv.clone()).unwrap();
+        assert_eq!(r.dropped.len(), 1);
+        assert!(matches!(r.dropped[0].1, QueueError::UnknownEntry(_)));
+        assert_eq!(tracks(s.local()), [1, 3, 4]);
+        assert_eq!(s.pending(), 1);
+        // A stale server queue is ignored; a refusal forgets the intent.
+        assert_eq!(s.adopt(srv.clone()), None);
+        let (seq, _, _) = s.next_to_send().unwrap();
+        s.refused(seq);
+        assert_eq!((s.pending(), tracks(s.local())), (0, vec![1, 3]));
+    }
+}

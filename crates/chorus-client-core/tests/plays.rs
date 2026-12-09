@@ -112,6 +112,7 @@ async fn the_player_plays_from_signed_urls_and_its_events_become_one_listen() {
         source: Arc::new(ServerSource::new(server.api())),
         sink: Arc::new(outbox.clone()),
         clock: Arc::new(clock.clone()),
+        queue_remote: None,
     });
     let (t1, t2) = (server.tracks[0].0, server.tracks[1].0);
     player.send(Command::Edit(QueueOp::Replace { tracks: vec![t1, t2], start: 0 })).await.unwrap();

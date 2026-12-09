@@ -55,6 +55,7 @@ fn rig() -> Rig {
         source: Arc::new(Urls),
         sink: sink.clone(),
         clock: Arc::new(clock.clone()),
+        queue_remote: None,
     });
     Rig { player, snaps, ctl, clock, sink }
 }

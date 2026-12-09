@@ -57,6 +57,8 @@ pub struct PassReport {
     pub refetched: u32,
     /// The cursor after the pass.
     pub cursor: i64,
+    /// The mirrored queue was replaced (a snapshot, or a `queue` change): hand it to the player.
+    pub queue: bool,
 }
 
 /// What a page of changes asks for. Per object the **last** op wins: a refetch shows the
@@ -193,6 +195,7 @@ impl SyncEngine {
             // A snapshot was interrupted: resume it (same generation, same starting cursor).
             (_, Some(_)) => {
                 report.snapshot = true;
+                report.queue = true;
                 self.snapshot(None).await?
             }
             (Some(c), None) => c,
@@ -200,6 +203,7 @@ impl SyncEngine {
             (None, None) => {
                 let latest = self.api.sync(i64::MAX, 1).await?.cursor;
                 report.snapshot = true;
+                report.queue = true;
                 self.snapshot(Some(latest)).await?
             }
         };
@@ -209,12 +213,14 @@ impl SyncEngine {
             if page.reset {
                 info!(cursor = page.cursor, "sync: the server reset our cursor; taking a new snapshot");
                 report.snapshot = true;
+                report.queue = true;
                 cursor = self.snapshot(Some(page.cursor)).await?;
                 continue;
             }
             report.changes += u32::try_from(page.changes.len()).unwrap_or(u32::MAX);
             let fetched = self.fetch(&plan(&page.changes)).await?;
             report.refetched += fetched.count();
+            report.queue |= fetched.queue.is_some();
             let mut tx = self.mirror.write().await?;
             fetched.write(&mut tx).await?;
             tx.set_cursor(page.cursor).await?;
@@ -248,9 +254,15 @@ impl SyncEngine {
         let (artists, gone): (Vec<_>, Vec<_>) = plan.artists.iter().partition(|(_, op)| **op == Op::Upsert);
         out.gone_artists = gone.into_iter().map(|(id, _)| *id).collect();
 
+        // Owned clones (an `Arc` each) in the futures: borrowing closures make the pass's future
+        // not provably `Send` for every lifetime, so it couldn't be spawned.
         let api = &self.api;
-        let artist_pages: Vec<(ArtistId, Option<ArtistPage>)> = stream::iter(artists.into_iter().map(|(id, _)| *id))
-            .map(|id| async move { fetch_or_gone(api.artist(id)).await.map(|p| (id, p)) })
+        let ids: Vec<ArtistId> = artists.into_iter().map(|(id, _)| *id).collect();
+        let artist_pages: Vec<(ArtistId, Option<ArtistPage>)> = stream::iter(ids)
+            .map(|id| {
+                let api = api.clone();
+                async move { fetch_or_gone(api.artist(id)).await.map(|p| (id, p)) }
+            })
             .buffer_unordered(IN_FLIGHT)
             .try_collect()
             .await?;
@@ -278,8 +290,12 @@ impl SyncEngine {
         ids: impl Iterator<Item = ReleaseId>,
     ) -> Result<(Vec<AlbumPage>, Vec<ReleaseId>), Failure> {
         let api = &self.api;
+        let ids: Vec<ReleaseId> = ids.collect();
         let got: Vec<(ReleaseId, Option<AlbumPage>)> = stream::iter(ids)
-            .map(|id| async move { fetch_or_gone(api.album(id)).await.map(|p| (id, p)) })
+            .map(|id| {
+                let api = api.clone();
+                async move { fetch_or_gone(api.album(id)).await.map(|p| (id, p)) }
+            })
             .buffer_unordered(IN_FLIGHT)
             .try_collect()
             .await?;
