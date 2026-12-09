@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 09:12:08 CET
+Last regenerated: 2026-12-09 10:44:49 CET
 
 ## Summary
 
-- Commits: 186
+- Commits: 189
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,12 +13,18 @@ Last regenerated: 2026-12-09 09:12:08 CET
 ## Graph
 
 ```
-* 6051348 2026-12-09 alneb  (HEAD -> main) docs(plan): owner reorders: base schema, server discovery, TUI, then the rest
+* fd62831 2026-12-09 alneb  (HEAD -> main) fix(audio): clamp decoder output to full scale and survive a decoder panic
+* 5d78721 2026-12-09 alneb  docs(research/08): coverage complete; the missed files are tuna's hidden incoming folder
+* 06a2464 2026-12-09 alneb  docs(research): real-library identity measurements (read-only scan of homeserver)
+* 6051348 2026-12-09 alneb  docs(plan): owner reorders: base schema, server discovery, TUI, then the rest
 * 3937300 2026-12-09 alneb  docs(identity): versions grouped in the UI, counted separately
 * 322c946 2026-12-09 alneb  docs: identity proposal (formats, editions, artist graph), M5 tagger requirements
 * 449ac99 2026-12-09 alneb  fix(client-core): read only device_login from /api/auth/methods
 * 4247886 2026-12-09 alneb  refactor: chorus-wire crate shares the API's DTOs between server and client-core
-* b4e0662 2026-12-09 alneb  (worktree-agent-ad02b6bd13424c484) docs: session 005 answers (opus, terminal, lyrics, order)
+| * 8cb9dce 2026-12-09 alneb  (worktree-agent-ad02b6bd13424c484) docs: update HISTORY.md
+| * 2455612 2026-12-09 alneb  eval(client-core): symphonia-opus behind the opus-rust feature (research/07 §5b)
+|/  
+* b4e0662 2026-12-09 alneb  docs: session 005 answers (opus, terminal, lyrics, order)
 * cad45c1 2026-12-09 alneb  docs: owner answers every M2 open question (session 005)
 * 8dea533 2026-12-09 alneb  docs: owner answers M3 and M2 open questions (session 005)
 * f741520 2026-12-09 alneb  feat(client-core): symphonia + libopus + cpal audio engine
@@ -204,6 +210,40 @@ Last regenerated: 2026-12-09 09:12:08 CET
 ```
 
 ## Commits with stats
+
+### fd62831 — fix(audio): clamp decoder output to full scale and survive a decoder panic
+
+- Author: alneb
+- Date: 2026-12-09
+
+ crates/chorus-client-core/src/audio/decode.rs      |   72 +-
+ ...n-005-dbe5847e-4488-4b1d-9217-433715883135.json |  111 +++
+ ...ion-005-dbe5847e-4488-4b1d-9217-433715883135.md | 1011 +++++++++++++++++++-
+ docs/research/07-m3-clients.md                     |   43 +
+ 4 files changed, 1228 insertions(+), 9 deletions(-)
+
+### 5d78721 — docs(research/08): coverage complete; the missed files are tuna's hidden incoming folder
+
+- Author: alneb
+- Date: 2026-12-09
+
+ ...n-005-dbe5847e-4488-4b1d-9217-433715883135.json |  50 +++
+ ...ion-005-dbe5847e-4488-4b1d-9217-433715883135.md | 445 ++++++++++++++++++++-
+ docs/research/08-real-library-identity.md          |   3 +-
+ 3 files changed, 496 insertions(+), 2 deletions(-)
+
+### 06a2464 — docs(research): real-library identity measurements (read-only scan of homeserver)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md                                    |  30 +-
+ docs/INDEX.md                                      |   1 +
+ ...n-005-dbe5847e-4488-4b1d-9217-433715883135.json | 143 ++++
+ ...ion-005-dbe5847e-4488-4b1d-9217-433715883135.md | 858 ++++++++++++++++++++-
+ docs/research/08-real-library-identity.md          |  49 ++
+ docs/scripts/identity-report.py                    |  83 ++
+ 6 files changed, 1160 insertions(+), 4 deletions(-)
 
 ### 6051348 — docs(plan): owner reorders: base schema, server discovery, TUI, then the rest
 
