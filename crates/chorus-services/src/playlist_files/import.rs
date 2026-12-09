@@ -18,6 +18,9 @@
 //!   file's additions are taken. An external playlist found again at another path (its file
 //!   moved) is recognised by `source_uri`, not imported twice.
 //! * Files under `Playlists/` are chorus' own mirrors and are never imported.
+//! * **Deleted stays deleted** (owner, session 006): deleting an imported playlist leaves a
+//!   tombstone for its source path and `source_uri`; importing skips it until it is restored
+//!   (`WriteTx::restore_deleted_import`).
 //!
 //! Every entry is matched like a mirror edit ([`super::sync::match_entry`]); what doesn't match
 //! is kept with its hints, unresolved.
@@ -45,6 +48,8 @@ pub struct ImportReport {
     pub unchanged: u32,
     /// Files that didn't parse as their format (logged one by one).
     pub unreadable: u32,
+    /// Imports the owner deleted in chorus (tombstoned): not brought back.
+    pub deleted: u32,
     /// Entries of created or refreshed playlists, and how many of them matched nothing.
     pub entries: u32,
     pub unresolved: u32,
@@ -57,6 +62,8 @@ pub enum Imported {
     Refreshed(PlaylistId),
     Unchanged(PlaylistId),
     Unreadable,
+    /// The owner deleted this import; it stays deleted until restored.
+    Deleted,
 }
 
 /// Import every playlist file under `dir` (absolute, inside `root`) as `owner`'s.
@@ -97,6 +104,7 @@ pub async fn import_dir(store: &Store, root: &Path, owner: UserId, dir: &Path) -
             Imported::Refreshed(_) => report.refreshed += 1,
             Imported::Unchanged(_) => report.unchanged += 1,
             Imported::Unreadable => report.unreadable += 1,
+            Imported::Deleted => report.deleted += 1,
         }
         tracing::debug!(path = %path.display(), entries = report.entries - before.entries, "playlist imported");
     }
@@ -166,6 +174,9 @@ pub async fn import_file(
         return Ok(Imported::Unreadable);
     };
     let source = source_of(&doc);
+    if known.is_none() && store.import_deleted(owner, &[rel_str.as_str(), source.unwrap_or_default()]).await? {
+        return Ok(Imported::Deleted);
+    }
 
     // Known (this path, or this origin at another path): refresh it.
     let again = match (&known, source) {
@@ -347,6 +358,24 @@ mod tests {
         assert!(mirror.contains(LB_URL), "{mirror}");
         let whole = import_dir(&store, root, owner, root).await.unwrap();
         assert_eq!(whole.created, 0, "{whole:?}");
+
+        // Deleted in chorus: importing again doesn't bring it back, until it is restored.
+        let mut tx = store.write().await.unwrap();
+        tx.delete_playlist(owner, p.id).await.unwrap();
+        tx.commit().await.unwrap();
+        let gone = import_dir(&store, root, owner, &root.join("Sync")).await.unwrap();
+        assert_eq!((gone.created, gone.deleted), (0, 1), "{gone:?}");
+        let deleted = store.deleted_imports(owner).await.unwrap();
+        let sources: Vec<_> = deleted.iter().map(|d| d.source.as_str()).collect();
+        assert!(sources.contains(&LB_URL) && sources.contains(&"Sync/Elsewhere/weekly-jams.jspf"), "{sources:?}");
+        assert!(sources.iter().all(|s| !s.starts_with("Playlists/")), "mirrors are not sources");
+        let mut tx = store.write().await.unwrap();
+        for s in &sources {
+            assert!(tx.restore_deleted_import(owner, s).await.unwrap());
+        }
+        tx.commit().await.unwrap();
+        let back = import_dir(&store, root, owner, &root.join("Sync")).await.unwrap();
+        assert_eq!(back.created, 1, "{back:?}");
     }
 
     /// The owner's Spotify playlists: M3U8 lines relative to the file, into `../Tracks/`.

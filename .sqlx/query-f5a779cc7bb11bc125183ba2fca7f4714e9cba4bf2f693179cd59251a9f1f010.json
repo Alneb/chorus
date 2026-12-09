@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT source, name, deleted_at FROM playlist_import_tombstone WHERE owner_id = ? ORDER BY deleted_at DESC, source",
+  "describe": {
+    "columns": [
+      {
+        "name": "source",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "playlist_import_tombstone",
+            "name": "source"
+          }
+        }
+      },
+      {
+        "name": "name",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "playlist_import_tombstone",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "deleted_at",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "playlist_import_tombstone",
+            "name": "deleted_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "f5a779cc7bb11bc125183ba2fca7f4714e9cba4bf2f693179cd59251a9f1f010"
+}

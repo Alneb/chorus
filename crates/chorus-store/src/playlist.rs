@@ -13,6 +13,7 @@
 
 use chorus_domain::change::{Change, Op};
 use chorus_domain::id::{Id, PlaylistEntryId, PlaylistFolderId, PlaylistId, UserId};
+use chorus_domain::path::Tree;
 use chorus_domain::playlist::{Access, EntryHints, EntryMatch, PlaylistKind, Resolution, Role, SortKey};
 use chorus_domain::time::UnixMs;
 
@@ -59,6 +60,15 @@ pub struct EntryRow {
     pub hints: EntryHints,
     pub added_at: UnixMs,
     pub added_by: Option<UserId>,
+}
+
+/// An imported playlist its owner deleted: importing skips its source until it is restored.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeletedImport {
+    /// A library path (a file imported where it was) or an external playlist's source URI.
+    pub source: String,
+    pub name: String,
+    pub deleted_at: UnixMs,
 }
 
 /// A playlist folder of the user's.
@@ -192,6 +202,36 @@ impl Store {
                 })
             })
             .collect()
+    }
+
+    /// `owner`'s deleted imports, newest first.
+    pub async fn deleted_imports(&self, owner: UserId) -> Result<Vec<DeletedImport>> {
+        let o = owner.raw();
+        let rows = sqlx::query!(
+            "SELECT source, name, deleted_at FROM playlist_import_tombstone WHERE owner_id = ? ORDER BY deleted_at DESC, source",
+            o
+        )
+        .fetch_all(self.reader())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| DeletedImport { source: r.source, name: r.name, deleted_at: UnixMs(r.deleted_at) })
+            .collect())
+    }
+
+    /// Whether `owner` deleted the playlist imported from any of these sources.
+    pub async fn import_deleted(&self, owner: UserId, sources: &[&str]) -> Result<bool> {
+        let o = owner.raw();
+        for s in sources {
+            let hit =
+                sqlx::query_scalar!("SELECT 1 FROM playlist_import_tombstone WHERE owner_id = ? AND source = ?", o, s)
+                    .fetch_optional(self.reader())
+                    .await?;
+            if hit.is_some() {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// The user's own folders.
@@ -398,12 +438,36 @@ impl WriteTx {
 
     /// Delete a playlist (owner only). Its members are told; its files go with it (the caller
     /// removes them from disk).
+    /// Delete a playlist (owner only). An imported one leaves a tombstone per source (its
+    /// files outside `Playlists/`, and its `source_uri`), so importing again skips it.
     pub async fn delete_playlist(&mut self, user: UserId, playlist: PlaylistId) -> Result<()> {
         self.require(user, playlist, Access::manages).await?;
         self.tell_everyone(playlist, Op::Delete).await?;
-        let p = playlist.raw();
+        let (p, now, mirrors) = (playlist.raw(), self.now().0, format!("{}/%", Tree::Playlists.dir()));
+        sqlx::query!(
+            "INSERT OR REPLACE INTO playlist_import_tombstone (owner_id, source, name, deleted_at)
+             SELECT p.owner_id, s.source, p.name, ? FROM playlist p JOIN (
+               SELECT playlist_id, path AS source FROM playlist_file WHERE playlist_id = ? AND path NOT LIKE ?
+               UNION SELECT id, source_uri FROM playlist WHERE id = ? AND source_uri IS NOT NULL
+             ) s ON s.playlist_id = p.id",
+            now,
+            p,
+            mirrors,
+            p
+        )
+        .execute(self.conn())
+        .await?;
         sqlx::query!("DELETE FROM playlist WHERE id = ?", p).execute(self.conn()).await?;
         Ok(())
+    }
+
+    /// Let a deleted import come back on the next import (`false`: there was no such tombstone).
+    pub async fn restore_deleted_import(&mut self, owner: UserId, source: &str) -> Result<bool> {
+        let o = owner.raw();
+        let r = sqlx::query!("DELETE FROM playlist_import_tombstone WHERE owner_id = ? AND source = ?", o, source)
+            .execute(self.conn())
+            .await?;
+        Ok(r.rows_affected() > 0)
     }
 
     /// Invite `member` with `role`, change their role, or (`None`) take them off. Owner only.

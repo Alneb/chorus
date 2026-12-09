@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR REPLACE INTO playlist_import_tombstone (owner_id, source, name, deleted_at)\n             SELECT p.owner_id, s.source, p.name, ? FROM playlist p JOIN (\n               SELECT playlist_id, path AS source FROM playlist_file WHERE playlist_id = ? AND path NOT LIKE ?\n               UNION SELECT id, source_uri FROM playlist WHERE id = ? AND source_uri IS NOT NULL\n             ) s ON s.playlist_id = p.id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "c1c2799dc2e4b8a9267584ebe3a19706613f8d744182adf88b7093e05c0393af"
+}

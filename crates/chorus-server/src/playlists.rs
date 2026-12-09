@@ -29,12 +29,16 @@ pub enum PlaylistCmd {
     /// Write every playlist to `Playlists/<owner>/` (M3U8 + XSPF) and read back edits made to
     /// those files outside chorus.
     Sync,
+    /// Imported playlists the user deleted, which `import` skips.
+    Deleted { user: String },
+    /// Let a deleted import come back on the next `import` (a source as `deleted` lists it).
+    Restore { user: String, source: String },
 }
 
 pub async fn run(store: &Store, root: &Path, cmd: PlaylistCmd) -> anyhow::Result<()> {
     match cmd {
         PlaylistCmd::Import { user, dir } => {
-            let owner = store.user_by_name(&user).await?.with_context(|| format!("no user `{user}`"))?.id;
+            let owner = user_id(store, &user).await?;
             let dir = if dir.is_absolute() { dir } else { root.join(dir) };
             anyhow::ensure!(dir.starts_with(root), "{} is not inside the library {}", dir.display(), root.display());
             let r = import_dir(store, root, owner, &dir).await?;
@@ -42,6 +46,20 @@ pub async fn run(store: &Store, root: &Path, cmd: PlaylistCmd) -> anyhow::Result
                 "{user}: {} files ({} same-name siblings set aside), {} playlists created, {} refreshed, {} unchanged, {} unreadable; {} entries, {} unmatched",
                 r.files, r.siblings_skipped, r.created, r.refreshed, r.unchanged, r.unreadable, r.entries, r.unresolved
             );
+        }
+        PlaylistCmd::Deleted { user } => {
+            let owner = user_id(store, &user).await?;
+            for d in store.deleted_imports(owner).await? {
+                println!("{}\t{}\t{}", d.deleted_at.0, d.name, d.source);
+            }
+        }
+        PlaylistCmd::Restore { user, source } => {
+            let owner = user_id(store, &user).await?;
+            let mut tx = store.write().await?;
+            let found = tx.restore_deleted_import(owner, &source).await?;
+            tx.commit().await?;
+            anyhow::ensure!(found, "{user} has no deleted import from {source}");
+            println!("restored: the next import brings {source} back");
         }
         PlaylistCmd::Sync => {
             let r = sync_all(store, root).await?;
@@ -52,6 +70,10 @@ pub async fn run(store: &Store, root: &Path, cmd: PlaylistCmd) -> anyhow::Result
         }
     }
     Ok(())
+}
+
+async fn user_id(store: &Store, name: &str) -> anyhow::Result<chorus_domain::id::UserId> {
+    Ok(store.user_by_name(name).await?.with_context(|| format!("no user `{name}`"))?.id)
 }
 
 /// The mirror task: a sync at once, then every `interval`, until stopped. A failed pass (a

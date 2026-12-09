@@ -1148,6 +1148,17 @@ CREATE INDEX playlist_entry_order ON playlist_entry(playlist_id, sort_key);
 CREATE INDEX playlist_entry_unresolved ON playlist_entry(playlist_id) WHERE resolution <> 'resolved';
 CREATE INDEX playlist_entry_by_recording ON playlist_entry(recording_id) WHERE recording_id IS NOT NULL;
 
+-- An imported playlist its owner deleted (owner decision, session 006): its source (a file
+-- path in the library, or an external playlist's source_uri) is remembered so a later import
+-- doesn't bring it back. Deleting the row restores the import.
+CREATE TABLE playlist_import_tombstone (
+    owner_id    INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    source      TEXT    NOT NULL CHECK (length(source) > 0),
+    name        TEXT    NOT NULL,
+    deleted_at  INTEGER NOT NULL,
+    PRIMARY KEY (owner_id, source)
+) STRICT, WITHOUT ROWID;
+
 CREATE TABLE playlist_member (
     playlist_id  INTEGER NOT NULL REFERENCES playlist(id) ON DELETE CASCADE,
     user_id      INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,

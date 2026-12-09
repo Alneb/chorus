@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM playlist_import_tombstone WHERE owner_id = ? AND source = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "61531c177ab787e52e36eb4e63cb80c08aa2201eeb457028935ee68c0af08015"
+}

@@ -319,7 +319,7 @@ Deferred:
 - **Import** (`playlist_files/import.rs`, `chorusd playlist import <user> <dir>`): JSPF > XSPF > M3U8 among same-name siblings; an http(s) `identifier` makes it `external` with that `source_uri`; folders follow the library path; idempotent by `playlist_file` and, for a moved external file, by `source_uri`. Measured in research/11.
 - **When files are written:** `chorusd serve` runs the mirror at startup (after `--scan`) and every `--playlist-sync-secs` (default 60; 0 turns it off). `chorusd playlist sync` runs it once. `chorusd scan` never writes to the library.
 - **Left for A6:** the playlist HTTP routes and the Subsonic playlist methods (API-SURFACE.md), and re-matching unresolved entries after a scan.
-- **Open:** deleting an imported playlist in chorus and running the import again brings it back (the source file is still there). The owner decides whether a deletion should leave a tombstone.
+- **Deleted imports stay deleted** (owner): `delete_playlist` writes a `playlist_import_tombstone` row per source (its files outside `Playlists/`, and its `source_uri`), and the import skips them. `chorusd playlist deleted <user>` lists them; `chorusd playlist restore <user> <source>` lets one come back. The owner's plan is to import, delete the originals by hand, and keep only chorus' files (decisions_owner.md).
 
 ## 15. Answered by the owner (2026-12-09)
 1. **Hidden songs never reach Subsonic apps.** They appear only in chorus's own clients, with the setting on.
