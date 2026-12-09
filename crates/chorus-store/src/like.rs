@@ -232,7 +232,11 @@ impl Store {
                     (Some(g), None) => Target::ReleaseGroup(Id::from_raw(g)),
                     (None, Some(a)) => Target::Artist(Id::from_raw(a)),
                     (g, a) => {
-                        return Err(StoreError::Corrupt { table: "star", column: "target", value: format!("{g:?}/{a:?}") });
+                        return Err(StoreError::Corrupt {
+                            table: "star",
+                            column: "target",
+                            value: format!("{g:?}/{a:?}"),
+                        });
                     }
                 };
                 Ok((target, UnixMs(r.starred_at)))

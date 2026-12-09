@@ -51,7 +51,9 @@ impl World {
         let friend = tx.create_user("friend", false).await.unwrap();
         let stranger = tx.create_user("stranger", false).await.unwrap();
         tx.commit().await.unwrap();
-        let key = async |user, name, kind| register_device(&store, user, name, kind).await.unwrap().api_key.expose().to_owned();
+        let key = async |user, name, kind| {
+            register_device(&store, user, name, kind).await.unwrap().api_key.expose().to_owned()
+        };
         let keys = Keys {
             owner: key(owner, "phone", DeviceKind::ChorusApp).await,
             friend: key(friend, "phone", DeviceKind::ChorusApp).await,
@@ -70,17 +72,21 @@ impl World {
 
     /// The owner's playlist "Night" with every recording in library order; returns its url.
     async fn night(&self) -> String {
-        let (status, made) = self.call("POST", "/api/playlists", &self.keys.owner, Some(json!({"name": "Night"}))).await;
+        let (status, made) =
+            self.call("POST", "/api/playlists", &self.keys.owner, Some(json!({"name": "Night"}))).await;
         assert_eq!(status, StatusCode::CREATED, "{made}");
         let url = format!("/api/playlists/{}", made["id"].as_str().unwrap());
-        let (status, added) = self.call("POST", &format!("{url}/entries"), &self.keys.owner, Some(json!({"recordings": self.recs}))).await;
+        let (status, added) = self
+            .call("POST", &format!("{url}/entries"), &self.keys.owner, Some(json!({"recordings": self.recs})))
+            .await;
         assert_eq!(status, StatusCode::OK, "{added}");
         url
     }
 
     async fn share(&self, url: &str, role: &str) {
-        let (status, body) =
-            self.call("PUT", &format!("{url}/members"), &self.keys.owner, Some(json!({"user": "friend", "role": role}))).await;
+        let (status, body) = self
+            .call("PUT", &format!("{url}/members"), &self.keys.owner, Some(json!({"user": "friend", "role": role})))
+            .await;
         assert_eq!(status, StatusCode::OK, "{body}");
     }
 }
@@ -108,7 +114,11 @@ async fn playlists_are_made_in_folders_renamed_and_moved() {
     assert_eq!((&made["owner"], &made["access"], &made["folder"]), (&json!("owner"), &json!("owner"), &folder["id"]));
     let url = format!("/api/playlists/{}", made["id"].as_str().unwrap());
     let (status, renamed) = w.call("PATCH", &url, &w.keys.owner, Some(json!({"name": "Nights"}))).await;
-    assert_eq!((status, &renamed["name"], &renamed["folder"]), (StatusCode::OK, &json!("Nights"), &folder["id"]), "a rename keeps the folder");
+    assert_eq!(
+        (status, &renamed["name"], &renamed["folder"]),
+        (StatusCode::OK, &json!("Nights"), &folder["id"]),
+        "a rename keeps the folder"
+    );
     let (_, moved) = w.call("PATCH", &url, &w.keys.owner, Some(json!({"folder": null}))).await;
     assert_eq!(moved["folder"], Value::Null);
 }
@@ -120,20 +130,26 @@ async fn entries_are_added_inserted_moved_and_read_with_playable_tracks() {
     let url = format!("/api/playlists/{}", made["id"].as_str().unwrap());
     let entries = format!("{url}/entries");
 
-    let (status, added) = w.call("POST", &entries, &w.keys.owner, Some(json!({"recordings": [w.recs[0], w.recs[1]]}))).await;
+    let (status, added) =
+        w.call("POST", &entries, &w.keys.owner, Some(json!({"recordings": [w.recs[0], w.recs[1]]}))).await;
     assert_eq!(status, StatusCode::OK, "{added}");
     assert_eq!(added["playlist"]["entries"], json!(2));
     let ids = added["entries"].as_array().unwrap().clone();
-    let (status, _) = w.call("POST", &entries, &w.keys.owner, Some(json!({"recordings": [w.recs[2]], "before": ids[1]}))).await;
+    let (status, _) =
+        w.call("POST", &entries, &w.keys.owner, Some(json!({"recordings": [w.recs[2]], "before": ids[1]}))).await;
     assert_eq!(status, StatusCode::OK);
-    let (status, _) = w.call("POST", &format!("{entries}/move"), &w.keys.owner, Some(json!({"entry": ids[0], "before": null}))).await;
+    let (status, _) =
+        w.call("POST", &format!("{entries}/move"), &w.keys.owner, Some(json!({"entry": ids[0], "before": null}))).await;
     assert_eq!(status, StatusCode::OK);
 
     let (status, detail) = w.call("GET", &url, &w.keys.owner, None).await;
     assert_eq!(status, StatusCode::OK, "{detail}");
     assert_eq!(titles(&detail), ["Shell of Light", "Raver", "Archangel"]);
     let first = &detail["entries"][0];
-    assert_eq!((&first["resolution"], &first["recording"], &first["added_by"]), (&json!("resolved"), &json!(w.recs[2]), &json!("owner")));
+    assert_eq!(
+        (&first["resolution"], &first["recording"], &first["added_by"]),
+        (&json!("resolved"), &json!(w.recs[2]), &json!("owner"))
+    );
     assert!(first["track"]["stream_url"].as_str().unwrap().starts_with("/stream/"), "{first}");
 }
 
@@ -141,7 +157,8 @@ async fn entries_are_added_inserted_moved_and_read_with_playable_tracks() {
 async fn strangers_and_narrow_keys_are_kept_out() {
     let w = World::new().await;
     let url = w.night().await;
-    let probes = [("GET", url.clone(), None), ("POST", format!("{url}/entries"), Some(json!({"recordings": [w.recs[0]]})))];
+    let probes =
+        [("GET", url.clone(), None), ("POST", format!("{url}/entries"), Some(json!({"recordings": [w.recs[0]]})))];
     for (method, uri, body) in probes {
         assert_eq!(w.call(method, &uri, &w.keys.stranger, body).await.0, StatusCode::NOT_FOUND, "{method} {uri}");
     }
@@ -156,7 +173,8 @@ async fn viewers_read_and_editors_change_only_entries() {
     let w = World::new().await;
     let url = w.night().await;
     let members = format!("{url}/members");
-    let (status, shared) = w.call("PUT", &members, &w.keys.owner, Some(json!({"user": "friend", "role": "viewer"}))).await;
+    let (status, shared) =
+        w.call("PUT", &members, &w.keys.owner, Some(json!({"user": "friend", "role": "viewer"}))).await;
     assert_eq!(
         (status, &shared["changed"], &shared["members"]),
         (StatusCode::OK, &json!(true), &json!([{"user": "friend", "role": "viewer"}]))
@@ -203,7 +221,9 @@ async fn entries_are_removed_and_matched_by_hand() {
     let playlist = w.store.playlists(w.owner).await.unwrap()[0].id;
     let hints = EntryHints { title: Some("Shell of Light".into()), ..EntryHints::default() };
     let mut tx = w.store.write().await.unwrap();
-    tx.add_playlist_entries(w.owner, playlist, Place::End, &[NewEntry { matched: EntryMatch::Unresolved, hints }]).await.unwrap();
+    tx.add_playlist_entries(w.owner, playlist, Place::End, &[NewEntry { matched: EntryMatch::Unresolved, hints }])
+        .await
+        .unwrap();
     tx.commit().await.unwrap();
     let (_, detail) = w.call("GET", &url, &w.keys.owner, None).await;
     let unmatched = &detail["entries"][2];
@@ -220,7 +240,9 @@ async fn folders_are_renamed_kept_acyclic_and_deleted_keeping_or_deleting_their_
     let url = w.night().await;
     w.share(&url, "editor").await;
     let (_, folder) = w.call("POST", "/api/playlist-folders", &w.keys.owner, Some(json!({"name": "Moods"}))).await;
-    let (_, sub) = w.call("POST", "/api/playlist-folders", &w.keys.owner, Some(json!({"name": "Late", "parent": folder["id"]}))).await;
+    let (_, sub) = w
+        .call("POST", "/api/playlist-folders", &w.keys.owner, Some(json!({"name": "Late", "parent": folder["id"]})))
+        .await;
     let furl = format!("/api/playlist-folders/{}", folder["id"].as_str().unwrap());
 
     let (status, renamed) = w.call("PATCH", &furl, &w.keys.owner, Some(json!({"name": "Mood"}))).await;
@@ -237,8 +259,14 @@ async fn folders_are_renamed_kept_acyclic_and_deleted_keeping_or_deleting_their_
 
     // Or with what's inside: the playlist goes too, for its member as well.
     let surl = format!("/api/playlist-folders/{}", sub["id"].as_str().unwrap());
-    assert_eq!(w.call("DELETE", &format!("{surl}?contents=nuke"), &w.keys.owner, None).await.0, StatusCode::BAD_REQUEST);
-    assert_eq!(w.call("DELETE", &format!("{surl}?contents=delete"), &w.keys.owner, None).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(
+        w.call("DELETE", &format!("{surl}?contents=nuke"), &w.keys.owner, None).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        w.call("DELETE", &format!("{surl}?contents=delete"), &w.keys.owner, None).await.0,
+        StatusCode::NO_CONTENT
+    );
     let (_, listing) = w.call("GET", "/api/playlists", &w.keys.owner, None).await;
     assert_eq!((&listing["folders"], &listing["playlists"]), (&json!([]), &json!([])));
     assert_eq!(w.call("GET", &url, &w.keys.friend, None).await.0, StatusCode::NOT_FOUND);

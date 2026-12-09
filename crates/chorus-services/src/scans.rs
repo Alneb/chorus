@@ -57,8 +57,7 @@ struct Inner {
 
 impl Scans {
     pub fn new(store: Store, root: LibRoot) -> Self {
-        let inner =
-            Inner { store, root, progress: watch::Sender::new(None), last_identify: Mutex::new(None) };
+        let inner = Inner { store, root, progress: watch::Sender::new(None), last_identify: Mutex::new(None) };
         Self { inner: Arc::new(inner) }
     }
 

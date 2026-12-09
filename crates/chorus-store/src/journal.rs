@@ -369,7 +369,8 @@ ORDER BY ev.id DESC
 LIMIT ?6";
 
 fn event_row(row: &SqliteRow) -> Result<EventRow> {
-    let (actor, kind, uuid): (String, String, String) = (row.try_get("actor")?, row.try_get("kind")?, row.try_get("uuid")?);
+    let (actor, kind, uuid): (String, String, String) =
+        (row.try_get("actor")?, row.try_get("kind")?, row.try_get("uuid")?);
     let ent: Option<String> = row.try_get("ent")?;
     Ok(EventRow {
         id: Id::from_raw(row.try_get("id")?),
@@ -405,7 +406,12 @@ impl Store {
 
     /// Every event that touched the entity `uuid` names, under any id it was known by: merges
     /// into or out of it, and the splits that undid those. Newest first.
-    pub async fn entity_events(&self, entity: LibraryEntity, uuid: &str, filter: &EventFilter) -> Result<Vec<EventRow>> {
+    pub async fn entity_events(
+        &self,
+        entity: LibraryEntity,
+        uuid: &str,
+        filter: &EventFilter,
+    ) -> Result<Vec<EventRow>> {
         let ent = entity.as_str();
         let ids: Vec<i64> = sqlx::query_scalar(audited(format!(
             "SELECT id FROM {ent} WHERE uuid = ?1
@@ -519,7 +525,8 @@ mod tests {
     async fn recordings(store: &Store, n: u32) -> Vec<RecordingId> {
         let mut out = Vec::new();
         for i in 1..=n {
-            let (rec, _) = add_file(store, &file(&format!("Sync/B/U/{i}.opus"), &format!("Song {i}"), i, Codec::Opus)).await;
+            let (rec, _) =
+                add_file(store, &file(&format!("Sync/B/U/{i}.opus"), &format!("Song {i}"), i, Codec::Opus)).await;
             out.push(rec);
         }
         out
@@ -542,7 +549,11 @@ mod tests {
     }
 
     async fn uuid_of(store: &Store, id: RecordingId) -> String {
-        sqlx::query_scalar("SELECT uuid FROM recording WHERE id = ?").bind(id.raw()).fetch_one(store.reader()).await.unwrap()
+        sqlx::query_scalar("SELECT uuid FROM recording WHERE id = ?")
+            .bind(id.raw())
+            .fetch_one(store.reader())
+            .await
+            .unwrap()
     }
 
     fn all() -> EventFilter {
@@ -559,8 +570,15 @@ mod tests {
         let events = store.events(&all()).await.unwrap();
         assert_eq!(events.len(), 1);
         let m = &events[0];
-        assert_eq!((m.kind, m.entity, m.actor.kind()), (EventKind::Merge, Some(LibraryEntity::Recording), ActorKind::Scan));
-        assert_eq!((m.from.as_deref(), m.into.as_deref()), (Some(from.as_str()), Some(into.as_str())), "the merged-away id reads back via its redirect");
+        assert_eq!(
+            (m.kind, m.entity, m.actor.kind()),
+            (EventKind::Merge, Some(LibraryEntity::Recording), ActorKind::Scan)
+        );
+        assert_eq!(
+            (m.from.as_deref(), m.into.as_deref()),
+            (Some(from.as_str()), Some(into.as_str())),
+            "the merged-away id reads back via its redirect"
+        );
         assert!(m.undoable);
 
         let split = undo(&store, merged).await.unwrap();
@@ -619,7 +637,10 @@ mod tests {
         assert_eq!(row.subjects.len(), 2);
         for subject in &row.subjects {
             let side = store.review_side(LibraryEntity::Recording, subject).await.unwrap().expect("a live side");
-            assert_eq!((side.title.as_str(), side.artist.as_deref(), side.count), ("Cloudbusting", Some("Kate Bush"), 1));
+            assert_eq!(
+                (side.title.as_str(), side.artist.as_deref(), side.count),
+                ("Cloudbusting", Some("Kate Bush"), 1)
+            );
             assert_eq!(side.albums.len(), 1);
         }
         assert_eq!(store.review(item).await.unwrap().as_ref(), Some(row));

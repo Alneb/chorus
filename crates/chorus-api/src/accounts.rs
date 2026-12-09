@@ -14,8 +14,8 @@
 use std::sync::Arc;
 
 use crate::extract::Json;
-use axum::extract::{FromRequestParts, State};
 use crate::extract::Path;
+use axum::extract::{FromRequestParts, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
 use chorus_auth::password::{LoginRefusal, hash_password};

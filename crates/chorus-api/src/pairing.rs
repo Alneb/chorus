@@ -38,9 +38,9 @@ use chorus_wire::pairing::{
 };
 use tracing::{info, warn};
 
+use crate::accounts::Person;
 use crate::client_addr::ClientAddr;
 use crate::login::new_device_key;
-use crate::accounts::Person;
 use crate::{ApiState, ErrorBody};
 
 /// Starts allowed per client address ([`ClientAddr`]) per minute. Behind a reverse proxy that

@@ -61,7 +61,11 @@ impl Api {
     }
 
     /// Remove entries; ones already gone are skipped.
-    pub async fn remove_entries(&self, id: PlaylistUid, entries: Vec<PlaylistEntryUid>) -> Result<PlaylistDto, Failure> {
+    pub async fn remove_entries(
+        &self,
+        id: PlaylistUid,
+        entries: Vec<PlaylistEntryUid>,
+    ) -> Result<PlaylistDto, Failure> {
         let body = RemoveEntries { entries };
         self.send(Method::POST, &format!("api/playlists/{id}/entries/remove"), Some(&body)).await
     }

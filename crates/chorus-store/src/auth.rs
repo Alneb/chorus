@@ -295,17 +295,21 @@ impl Store {
     }
 
     pub async fn user_by_name(&self, name: &str) -> Result<Option<UserRow>> {
-        let r = sqlx::query!(r#"SELECT id AS "id!: i64", name, is_admin, curator, generation FROM user WHERE name = ?"#, name)
-            .fetch_optional(self.reader())
-            .await?;
+        let r = sqlx::query!(
+            r#"SELECT id AS "id!: i64", name, is_admin, curator, generation FROM user WHERE name = ?"#,
+            name
+        )
+        .fetch_optional(self.reader())
+        .await?;
         Ok(r.map(|r| UserRow::from_db(r.id, r.name, (r.is_admin, r.curator), r.generation)))
     }
 
     pub async fn user_by_id(&self, user: Id<User>) -> Result<Option<UserRow>> {
         let u = user.raw();
-        let r = sqlx::query!(r#"SELECT id AS "id!: i64", name, is_admin, curator, generation FROM user WHERE id = ?"#, u)
-            .fetch_optional(self.reader())
-            .await?;
+        let r =
+            sqlx::query!(r#"SELECT id AS "id!: i64", name, is_admin, curator, generation FROM user WHERE id = ?"#, u)
+                .fetch_optional(self.reader())
+                .await?;
         Ok(r.map(|r| UserRow::from_db(r.id, r.name, (r.is_admin, r.curator), r.generation)))
     }
 
@@ -594,9 +598,12 @@ impl WriteTx {
     }
 
     async fn user_by_name_tx(&mut self, name: &str) -> Result<Option<UserRow>> {
-        let r = sqlx::query!(r#"SELECT id AS "id!: i64", name, is_admin, curator, generation FROM user WHERE name = ?"#, name)
-            .fetch_optional(self.conn())
-            .await?;
+        let r = sqlx::query!(
+            r#"SELECT id AS "id!: i64", name, is_admin, curator, generation FROM user WHERE name = ?"#,
+            name
+        )
+        .fetch_optional(self.conn())
+        .await?;
         Ok(r.map(|r| UserRow::from_db(r.id, r.name, (r.is_admin, r.curator), r.generation)))
     }
 

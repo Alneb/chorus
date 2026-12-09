@@ -9,8 +9,8 @@
 use std::sync::Arc;
 
 use crate::extract::Json;
-use axum::extract::State;
 use crate::extract::{Path, Query};
+use axum::extract::State;
 use axum::http::StatusCode;
 use chorus_domain::curation::{ActorKind, EventKind, LibraryEntity, ReviewKind, ReviewState};
 use chorus_domain::entity::{Artist, Event, Recording, Release, ReleaseGroup, Review};
@@ -50,10 +50,7 @@ fn me(auth: &Authed<CurateScope>) -> UserId {
 }
 
 /// Run `f` in one write transaction, committed only when it succeeds (so a batch is all or nothing).
-async fn write<T>(
-    state: &ApiState,
-    f: impl AsyncFnOnce(&mut WriteTx) -> Result<T, StoreError>,
-) -> Result<T, ApiError> {
+async fn write<T>(state: &ApiState, f: impl AsyncFnOnce(&mut WriteTx) -> Result<T, StoreError>) -> Result<T, ApiError> {
     let mut tx = state.store.write().await.map_err(store_err)?;
     let out = f(&mut tx).await.map_err(store_err)?;
     tx.commit().await.map_err(store_err)?;
@@ -432,7 +429,10 @@ pub async fn start_scan(
 #[utoipa::path(get, path = "/api/admin/scans", tag = "curation", operation_id = "scan_status",
     security(("device_key" = ["curate"]), ("session" = [])),
     responses((status = 200, body = ScanStatus), (status = 403, body = ErrorBody)))]
-pub async fn scans(_auth: Authed<CurateScope>, State(state): State<Arc<ApiState>>) -> Result<Json<ScanStatus>, ApiError> {
+pub async fn scans(
+    _auth: Authed<CurateScope>,
+    State(state): State<Arc<ApiState>>,
+) -> Result<Json<ScanStatus>, ApiError> {
     Ok(Json(scan_status(&state).await?))
 }
 
@@ -440,11 +440,21 @@ pub async fn scans(_auth: Authed<CurateScope>, State(state): State<Arc<ApiState>
 #[utoipa::path(get, path = "/api/library/stats", tag = "library", operation_id = "library_stats",
     security(("device_key" = ["library"]), ("session" = [])),
     responses((status = 200, body = LibraryStats), (status = 403, body = ErrorBody)))]
-pub async fn stats(_auth: Authed<LibraryScope>, State(state): State<Arc<ApiState>>) -> Result<Json<LibraryStats>, ApiError> {
+pub async fn stats(
+    _auth: Authed<LibraryScope>,
+    State(state): State<Arc<ApiState>>,
+) -> Result<Json<LibraryStats>, ApiError> {
     let c = state.store.counts().await.map_err(store_err)?;
-    let mut by_codec: Vec<CodecCount> = c.by_codec.into_iter().map(|(codec, files)| CodecCount { codec, files }).collect();
+    let mut by_codec: Vec<CodecCount> =
+        c.by_codec.into_iter().map(|(codec, files)| CodecCount { codec, files }).collect();
     by_codec.sort_by(|a, b| b.files.cmp(&a.files).then_with(|| a.codec.cmp(&b.codec)));
-    Ok(Json(LibraryStats { artists: c.artists, releases: c.releases, recordings: c.recordings, files: c.files, by_codec }))
+    Ok(Json(LibraryStats {
+        artists: c.artists,
+        releases: c.releases,
+        recordings: c.recordings,
+        files: c.files,
+        by_codec,
+    }))
 }
 
 /// The background jobs, read-only: MusicBrainz lookups, deliveries to the services per account,

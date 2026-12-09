@@ -210,8 +210,14 @@ mod tests {
             why(Some(2), false, &[ed(1, false, false, 3, 9), ed(2, false, false, 4, 1)]),
             Some((R::MostPresentCopies, 2))
         );
-        assert_eq!(why(Some(2), false, &[ed(1, false, false, 3, 3), ed(2, false, false, 3, 4)]), Some((R::MostTracks, 2)));
-        assert_eq!(why(Some(1), false, &[ed(1, false, false, 3, 3), ed(2, false, false, 3, 3)]), Some((R::FirstAdded, 1)));
+        assert_eq!(
+            why(Some(2), false, &[ed(1, false, false, 3, 3), ed(2, false, false, 3, 4)]),
+            Some((R::MostTracks, 2))
+        );
+        assert_eq!(
+            why(Some(1), false, &[ed(1, false, false, 3, 3), ed(2, false, false, 3, 3)]),
+            Some((R::FirstAdded, 1))
+        );
     }
 
     #[test]

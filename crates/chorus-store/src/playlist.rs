@@ -15,7 +15,9 @@ use chorus_domain::change::{Change, Op};
 use chorus_domain::entity::{Playlist, PlaylistEntry};
 use chorus_domain::id::{Id, PlaylistEntryId, PlaylistFolderId, PlaylistId, RecordingId, Uid, UserId};
 use chorus_domain::path::Tree;
-use chorus_domain::playlist::{Access, EntryHints, EntryMatch, FolderContents, PlaylistKind, Resolution, Role, SortKey};
+use chorus_domain::playlist::{
+    Access, EntryHints, EntryMatch, FolderContents, PlaylistKind, Resolution, Role, SortKey,
+};
 use chorus_domain::time::UnixMs;
 
 use crate::browse::uid_of;
@@ -115,11 +117,7 @@ fn name_ok(name: &str) -> Result<&str> {
 
 /// A duplicate name among siblings is the caller's mistake.
 fn taken(e: StoreError) -> StoreError {
-    if e.is_unique_violation() {
-        StoreError::Refused("a folder with that name is already there".into())
-    } else {
-        e
-    }
+    if e.is_unique_violation() { StoreError::Refused("a folder with that name is already there".into()) } else { e }
 }
 
 fn u32_of(n: i64) -> u32 {
@@ -499,7 +497,12 @@ impl WriteTx {
     }
 
     /// Put a playlist in one of the owner's folders, or (`None`) at the top (owner only).
-    pub async fn move_playlist(&mut self, user: UserId, playlist: PlaylistId, folder: Option<PlaylistFolderId>) -> Result<()> {
+    pub async fn move_playlist(
+        &mut self,
+        user: UserId,
+        playlist: PlaylistId,
+        folder: Option<PlaylistFolderId>,
+    ) -> Result<()> {
         self.require(user, playlist, Access::manages).await?;
         if let Some(f) = folder {
             self.require_folder(user, f).await?;
@@ -617,9 +620,8 @@ impl WriteTx {
             sqlx::query!("DELETE FROM playlist_folder WHERE id = ?", f).execute(self.conn()).await?;
             return Ok(());
         }
-        let parent = sqlx::query_scalar!("SELECT parent_id FROM playlist_folder WHERE id = ?", f)
-            .fetch_one(self.conn())
-            .await?;
+        let parent =
+            sqlx::query_scalar!("SELECT parent_id FROM playlist_folder WHERE id = ?", f).fetch_one(self.conn()).await?;
         // Revisions first, while the tree still names them: every playlist below gets a new path.
         self.touch_folder_tree(folder).await?;
         sqlx::query!("UPDATE playlist_folder SET parent_id = ? WHERE parent_id = ?", parent, f)
@@ -1084,6 +1086,9 @@ mod tests {
         assert_eq!(rows.iter().map(|r| r.id).collect::<Vec<_>>(), [top]);
         let folders = w.store.playlist_folders(w.owner).await.unwrap();
         assert_eq!(folders.iter().map(|f| f.id).collect::<Vec<_>>(), [other]);
-        assert!(matches!(w.store.playlist(w.friend, late).await, Err(StoreError::NotFound(_))), "gone for its member too");
+        assert!(
+            matches!(w.store.playlist(w.friend, late).await, Err(StoreError::NotFound(_))),
+            "gone for its member too"
+        );
     }
 }

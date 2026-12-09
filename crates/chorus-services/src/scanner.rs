@@ -254,9 +254,11 @@ impl Scanner {
 
 /// The index key of a library path (the `file.path` column).
 fn now_ms() -> UnixMs {
-    UnixMs(std::time::SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| {
-        i64::try_from(d.as_millis()).unwrap_or(i64::MAX)
-    }))
+    UnixMs(
+        std::time::SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX)),
+    )
 }
 
 fn path_key(p: &LibPath) -> String {

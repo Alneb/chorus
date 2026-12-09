@@ -13,8 +13,8 @@
 use std::sync::Arc;
 
 use crate::extract::Json;
-use axum::extract::State;
 use crate::extract::Path;
+use axum::extract::State;
 use axum::http::StatusCode;
 use chorus_auth::seal::Sealer;
 use chorus_domain::id::UserId;
@@ -22,13 +22,11 @@ use chorus_domain::outbox::{DeliveryState, Sink};
 use chorus_domain::scope::{AdminScope, ScrobbleScope};
 use chorus_domain::secret::Secret;
 use chorus_store::SinkSummary;
-use chorus_wire::sinks::{
-    LastFmFinish, LastFmStarted, LbToken, Retried, SinkDto, SinkFailure, SinkList, StateCount,
-};
+use chorus_wire::sinks::{LastFmFinish, LastFmStarted, LbToken, Retried, SinkDto, SinkFailure, SinkList, StateCount};
 use tracing::{info, warn};
 
-use crate::store_call::{store_err, write};
 use crate::ports::LinkError;
+use crate::store_call::{store_err, write};
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 fn counts(v: Vec<(DeliveryState, u64)>) -> Vec<StateCount> {

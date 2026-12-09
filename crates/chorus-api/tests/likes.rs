@@ -19,8 +19,6 @@ use chorus_domain::time::UnixMs;
 use chorus_store::testutil::{add_file, file, store};
 use serde_json::{Value, json};
 
-
-
 #[tokio::test]
 async fn likes_are_set_listed_and_cleared_and_listens_deleted() {
     let (store, dir) = store().await;
@@ -51,7 +49,11 @@ async fn likes_are_set_listed_and_cleared_and_listens_deleted() {
     );
     let (_, b) = common::call(&app, req("DELETE", &uri, key, None)).await;
     assert_eq!(json_of(&b)["feeling"], Value::Null);
-    let (s, _) = common::call(&app, req("PUT", "/api/likes/0190f3a4-7b2c-7d3e-8f40-123456789abc", key, Some(&json!({ "feeling": "hate" })))).await;
+    let (s, _) = common::call(
+        &app,
+        req("PUT", "/api/likes/0190f3a4-7b2c-7d3e-8f40-123456789abc", key, Some(&json!({ "feeling": "hate" }))),
+    )
+    .await;
     assert_eq!(s, StatusCode::NOT_FOUND);
     let (s, _) = common::call(&app, req("PUT", &uri, key, Some(&json!({ "feeling": "meh" })))).await;
     assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);

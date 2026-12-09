@@ -45,9 +45,12 @@ impl World {
         let admin = tx.create_user("owner", true).await.unwrap();
         let friend = tx.create_user("friend", false).await.unwrap();
         tx.commit().await.unwrap();
-        let key = async |user, name, kind| register_device(&store, user, name, kind).await.unwrap().api_key.expose().to_owned();
+        let key = async |user, name, kind| {
+            register_device(&store, user, name, kind).await.unwrap().api_key.expose().to_owned()
+        };
         // Admin is browser-only: the admin works from a session.
-        let (admin_key, friend_key) = (common::session(&store, admin).await, key(friend, "phone", DeviceKind::ChorusApp).await);
+        let (admin_key, friend_key) =
+            (common::session(&store, admin).await, key(friend, "phone", DeviceKind::ChorusApp).await);
         let scrobbler = key(admin, "pano", DeviceKind::Scrobbler).await;
         let app = router(Arc::new(common::state(store.clone(), dir.path(), Deployment::local(), false)));
         Self { app, store, admin: admin_key, friend: friend_key, scrobbler, dir }
@@ -127,10 +130,9 @@ async fn only_curators_curate_and_admins_grant_it() {
     assert_eq!(me["curate"], json!(true), "admins curate: {me}");
 
     // Admin routes: an admin only.
-    for (method, path, body) in [
-        ("GET", "/api/admin/jobs", None),
-        ("PUT", "/api/admin/users/friend/curate", Some(json!({"curator": true}))),
-    ] {
+    for (method, path, body) in
+        [("GET", "/api/admin/jobs", None), ("PUT", "/api/admin/users/friend/curate", Some(json!({"curator": true})))]
+    {
         let (status, refused) = w.call(method, path, &w.friend, body).await;
         assert_eq!(status, StatusCode::FORBIDDEN, "{path}: {refused}");
     }
@@ -181,7 +183,10 @@ async fn accepting_a_review_merges_and_undo_restores_it() {
     let (status, history) = w.call("GET", "/api/history?actor=user&kind=merge", &w.admin, None).await;
     assert_eq!(status, StatusCode::OK, "{history}");
     let merge = &history["items"][0];
-    assert_eq!((&merge["id"], &merge["actor_name"], &merge["undoable"]), (&decided["event"], &json!("owner"), &json!(true)));
+    assert_eq!(
+        (&merge["id"], &merge["actor_name"], &merge["undoable"]),
+        (&decided["event"], &json!("owner"), &json!(true))
+    );
     let gone = merge["from"]["id"].as_str().unwrap();
     assert_eq!(merge["from"]["kind"], json!("recording"));
     let (status, own) = w.call("GET", &format!("/api/library/recording/{gone}/history"), &w.admin, None).await;
@@ -192,7 +197,11 @@ async fn accepting_a_review_merges_and_undo_restores_it() {
     // Undo puts the merged-away recording back, under its own uuid.
     let undo = format!("/api/history/{}/undo", decided["event"].as_str().unwrap());
     let (status, split) = w.call("POST", &undo, &w.admin, None).await;
-    assert_eq!((status, &split["kind"], &split["undoes"]), (StatusCode::OK, &json!("split"), &decided["event"]), "{split}");
+    assert_eq!(
+        (status, &split["kind"], &split["undoes"]),
+        (StatusCode::OK, &json!("split"), &decided["event"]),
+        "{split}"
+    );
     assert_eq!(w.recordings().await, 4);
     assert!(w.recording_uids().await.iter().any(|u| u == gone), "the old uuid is live again");
     let (status, twice) = w.call("POST", &undo, &w.admin, None).await;
@@ -230,7 +239,11 @@ async fn merges_by_hand_undo_in_order() {
         w.call("POST", "/api/merges", &w.admin, Some(body)).await
     };
     let (status, first) = merge(&recs[0], &recs[1]).await;
-    assert_eq!((status, &first["kind"], &first["actor"]), (StatusCode::CREATED, &json!("merge"), &json!("user")), "{first}");
+    assert_eq!(
+        (status, &first["kind"], &first["actor"]),
+        (StatusCode::CREATED, &json!("merge"), &json!("user")),
+        "{first}"
+    );
     let (status, same) = merge(&recs[0], &recs[1]).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "already one (the old uuid follows the merge): {same}");
     let (status, second) = merge(&recs[1], &recs[2]).await;
@@ -240,7 +253,10 @@ async fn merges_by_hand_undo_in_order() {
     let undo = |e: &Value| format!("/api/history/{}/undo", e["id"].as_str().unwrap());
     let (status, refused) = w.call("POST", &undo(&first), &w.admin, None).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "its survivor was merged away since: {refused}");
-    assert!(refused["error"].as_str().unwrap().contains(second["id"].as_str().unwrap()), "names the later merge: {refused}");
+    assert!(
+        refused["error"].as_str().unwrap().contains(second["id"].as_str().unwrap()),
+        "names the later merge: {refused}"
+    );
     for e in [&second, &first] {
         let (status, split) = w.call("POST", &undo(e), &w.admin, None).await;
         assert_eq!(status, StatusCode::OK, "{split}");
@@ -282,5 +298,8 @@ async fn scans_run_in_the_background_and_report() {
 
     let (status, jobs) = w.call("GET", "/api/admin/jobs", &w.admin, None).await;
     assert_eq!(status, StatusCode::OK, "{jobs}");
-    assert_eq!((&jobs["musicbrainz"]["matched"], &jobs["outbox"], &jobs["scan"]), (&json!(0), &json!([]), &Value::Null));
+    assert_eq!(
+        (&jobs["musicbrainz"]["matched"], &jobs["outbox"], &jobs["scan"]),
+        (&json!(0), &json!([]), &Value::Null)
+    );
 }

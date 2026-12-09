@@ -524,7 +524,8 @@ pub(crate) mod tests {
         let item: i64 = sqlx::query_scalar("SELECT id FROM review_item").fetch_one(store.reader()).await.unwrap();
         let mut tx = store.write().await.unwrap();
         let owner = tx.create_user("owner", true).await.unwrap();
-        let out = tx.decide_review(chorus_domain::id::Id::from_raw(item), crate::ReviewVerdict::Reject, owner).await.unwrap();
+        let out =
+            tx.decide_review(chorus_domain::id::Id::from_raw(item), crate::ReviewVerdict::Reject, owner).await.unwrap();
         tx.commit().await.unwrap();
         assert!(matches!(out, crate::ReviewOutcome::Undone { .. }), "{out:?}");
         assert_eq!(crate::merge::tests::dump(&store).await, before, "every row back as it was");
@@ -543,7 +544,8 @@ pub(crate) mod tests {
         let item: i64 = sqlx::query_scalar("SELECT id FROM review_item").fetch_one(store.reader()).await.unwrap();
         let mut tx = store.write().await.unwrap();
         let owner = tx.create_user("owner", true).await.unwrap();
-        let out = tx.decide_review(chorus_domain::id::Id::from_raw(item), crate::ReviewVerdict::Accept, owner).await.unwrap();
+        let out =
+            tx.decide_review(chorus_domain::id::Id::from_raw(item), crate::ReviewVerdict::Accept, owner).await.unwrap();
         tx.commit().await.unwrap();
         assert!(matches!(out, crate::ReviewOutcome::Confirmed { .. }), "{out:?}");
         assert_eq!(count(&store, "SELECT COUNT(*) FROM release").await, 1);

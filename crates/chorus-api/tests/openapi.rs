@@ -71,7 +71,12 @@ fn ids_are_named_and_referenced() {
     let s = spec();
     let schemas = &s["components"]["schemas"];
     for id in ["TrackUid", "ArtistUid", "ReleaseUid", "RecordingUid"] {
-        assert_eq!((&schemas[id]["type"], &schemas[id]["format"]), (&"string".into(), &"uuid".into()), "{id}: {}", schemas[id]);
+        assert_eq!(
+            (&schemas[id]["type"], &schemas[id]["format"]),
+            (&"string".into(), &"uuid".into()),
+            "{id}: {}",
+            schemas[id]
+        );
     }
     for id in ["ListenId", "DeviceId"] {
         assert_eq!(schemas[id]["type"], "integer", "{id}: {}", schemas[id]);
@@ -163,8 +168,7 @@ fn path_parameters_are_in_the_path() {
                 .filter(|p| p["in"] == "path")
                 .map(|p| p["name"].as_str().unwrap())
                 .collect();
-            let mut named: Vec<&str> =
-                path.split('{').skip(1).map(|rest| rest.split('}').next().unwrap()).collect();
+            let mut named: Vec<&str> = path.split('{').skip(1).map(|rest| rest.split('}').next().unwrap()).collect();
             let mut sorted = declared.clone();
             sorted.sort_unstable();
             named.sort_unstable();

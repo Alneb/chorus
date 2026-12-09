@@ -8,13 +8,13 @@ use axum::http::{Request, StatusCode, header};
 use chorus_auth::{Authenticator, ServerKey, app_password};
 use chorus_domain::audio::Codec;
 use chorus_domain::device::DeviceKind;
+use chorus_domain::entity::Release;
+use chorus_domain::id::Uid;
 use chorus_domain::path::{LibPath, LibRoot};
 use chorus_domain::secret::Secret;
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_services::scrobble::Scrobbles;
 use chorus_services::transcode::Transcoder;
-use chorus_domain::entity::Release;
-use chorus_domain::id::Uid;
 use chorus_store::{Actor, Decision, EditionFacts, MergeKind, NewLocalFile, Store, StoreOptions, TagArtist, TagFacts};
 use chorus_subsonic::{SubsonicState, router};
 use http_body_util::BodyExt;
@@ -197,10 +197,7 @@ async fn xml_is_the_default_format() {
     let auth = auth.replace("&f=json", "");
     let (_, body) = get(&app, &format!("/rest/getArtists?{auth}"), None).await;
     let xml = String::from_utf8(body).unwrap();
-    assert!(
-        xml.contains(r#"<artist albumCount="1" id="ar-"#) && xml.contains(r#"name="Caribou">"#),
-        "{xml}"
-    );
+    assert!(xml.contains(r#"<artist albumCount="1" id="ar-"#) && xml.contains(r#"name="Caribou">"#), "{xml}");
     assert!(xml.starts_with(r#"<?xml version="1.0" encoding="UTF-8"?><subsonic-response"#));
 }
 

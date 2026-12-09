@@ -67,7 +67,8 @@ impl World {
         let bob = tx.create_user("bob", false).await.unwrap();
         tx.commit().await.unwrap();
         let phone = register_device(&store, alice, "alice-phone", DeviceKind::ChorusApp).await.unwrap();
-        let bob_key = register_device(&store, bob, "bob-phone", DeviceKind::ChorusApp).await.unwrap().api_key.expose().to_owned();
+        let bob_key =
+            register_device(&store, bob, "bob-phone", DeviceKind::ChorusApp).await.unwrap().api_key.expose().to_owned();
         let bob_session = common::session(&store, bob).await;
         let app = router(Arc::new(common::state(store.clone(), dir.path(), Deployment::local(), false)));
         let a = phone.api_key.expose().to_owned();
@@ -184,7 +185,8 @@ async fn nobody_reaches_another_users_things() {
             }
             let session_only = security.iter().all(|s| s.get("device_key").is_none());
             let cred = if session_only { &w.bob_session } else { &w.bob };
-            let params: Vec<&Value> = op["parameters"].as_array().into_iter().flatten().filter(|p| p["in"] == "path").collect();
+            let params: Vec<&Value> =
+                op["parameters"].as_array().into_iter().flatten().filter(|p| p["in"] == "path").collect();
             let mut uri = path.clone();
             let mut private = false;
             for p in &params {

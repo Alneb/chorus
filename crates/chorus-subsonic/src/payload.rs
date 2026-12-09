@@ -337,7 +337,12 @@ mod tests {
 
     #[test]
     fn artists_are_indexed_by_letter_ignoring_articles() {
-        let row = |id, name: &str| ArtistRow { id: Id::from_raw(id), uid: chorus_domain::id::Uid::new_v7(), name: name.into(), album_count: 1 };
+        let row = |id, name: &str| ArtistRow {
+            id: Id::from_raw(id),
+            uid: chorus_domain::id::Uid::new_v7(),
+            name: name.into(),
+            album_count: 1,
+        };
         let idx = artist_index(
             &[row(1, "The Beatles"), row(2, "Burial"), row(3, "!!!"), row(4, "Ágnes")],
             &Personal::default(),

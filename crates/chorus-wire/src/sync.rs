@@ -26,25 +26,65 @@ pub struct ChangeDto {
 #[serde(tag = "entity", rename_all = "snake_case")]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum SyncChange {
-    Artist { id: ArtistUid, op: Op },
-    Release { id: ReleaseUid, op: Op },
-    Recording { id: RecordingUid, op: Op },
+    Artist {
+        id: ArtistUid,
+        op: Op,
+    },
+    Release {
+        id: ReleaseUid,
+        op: Op,
+    },
+    Recording {
+        id: RecordingUid,
+        op: Op,
+    },
     /// A recording's assets changed (a file appeared, a stream was added).
-    Assets { recording: RecordingUid },
-    Playlist { id: PlaylistUid, op: Op },
+    Assets {
+        recording: RecordingUid,
+    },
+    Playlist {
+        id: PlaylistUid,
+        op: Op,
+    },
     /// The user's feeling about a recording (`delete` = none).
-    Like { recording: RecordingUid, op: Op },
+    Like {
+        recording: RecordingUid,
+        op: Op,
+    },
     /// An album (release group) the user starred.
-    AlbumStar { group: ReleaseGroupUid, op: Op },
-    ArtistStar { artist: ArtistUid, op: Op },
+    AlbumStar {
+        group: ReleaseGroupUid,
+        op: Op,
+    },
+    ArtistStar {
+        artist: ArtistUid,
+        op: Op,
+    },
     /// The user's 1–5 star rating (`delete` = none).
-    Rating { target: TargetUid, op: Op },
+    Rating {
+        target: TargetUid,
+        op: Op,
+    },
     /// Kept out of shuffle and radio.
-    Exclusion { target: TargetUid, op: Op },
-    Listen { id: ListenId, op: Op },
-    Queue { version: u64 },
-    Device { id: DeviceId, op: Op },
-    Request { id: RequestId, op: Op },
+    Exclusion {
+        target: TargetUid,
+        op: Op,
+    },
+    Listen {
+        id: ListenId,
+        op: Op,
+    },
+    Queue {
+        version: u64,
+    },
+    Device {
+        id: DeviceId,
+        op: Op,
+    },
+    Request {
+        id: RequestId,
+        op: Op,
+    },
 }
 
 /// What a user can rate or exclude, by public id (`chorus_domain::rating::Target` on the wire).

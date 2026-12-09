@@ -28,11 +28,8 @@ struct Urls;
 
 impl TrackSource for Urls {
     fn source(&self, track: TrackUid) -> BoxFuture<'static, Result<Source, String>> {
-        let r = if num(track) == 99 {
-            Err("no such file".to_owned())
-        } else {
-            Ok(Source::Url(format!("t{}", num(track))))
-        };
+        let r =
+            if num(track) == 99 { Err("no such file".to_owned()) } else { Ok(Source::Url(format!("t{}", num(track)))) };
         Box::pin(async move { r })
     }
 }

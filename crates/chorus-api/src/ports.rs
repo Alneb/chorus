@@ -139,12 +139,8 @@ impl Jobs {
         self.next += 1;
         status.id = self.next;
         self.by_id.insert(self.next, ImportJob { user, status });
-        let finished: Vec<ImportId> = self
-            .by_id
-            .iter()
-            .filter(|(_, j)| j.status.finished_at.is_some())
-            .map(|(id, _)| *id)
-            .collect();
+        let finished: Vec<ImportId> =
+            self.by_id.iter().filter(|(_, j)| j.status.finished_at.is_some()).map(|(id, _)| *id).collect();
         for id in finished.iter().take(finished.len().saturating_sub(KEPT_IMPORTS)) {
             self.by_id.remove(id);
         }

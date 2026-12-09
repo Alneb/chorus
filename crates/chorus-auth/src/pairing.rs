@@ -338,7 +338,13 @@ mod tests {
     const S: Duration = Duration::from_secs(1);
 
     fn owner() -> UserRow {
-        UserRow { id: chorus_domain::id::Id::from_raw(1), name: "owner".into(), is_admin: false, curator: false, generation: 0 }
+        UserRow {
+            id: chorus_domain::id::Id::from_raw(1),
+            name: "owner".into(),
+            is_admin: false,
+            curator: false,
+            generation: 0,
+        }
     }
 
     fn pairings() -> Pairings {

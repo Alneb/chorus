@@ -87,7 +87,8 @@ fn resolve<'a>(spec: &'a Value, schema: &'a Value) -> &'a Value {
 async fn session(store: &Store, user: UserId) -> String {
     let (token, hash) = new_session_token().unwrap();
     let mut tx = store.write().await.unwrap();
-    let now = i64::try_from(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis()).unwrap();
+    let now =
+        i64::try_from(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis()).unwrap();
     tx.create_session(&hash, user, SessionMethod::Password, now + SESSION_TTL_MS).await.unwrap();
     tx.commit().await.unwrap();
     format!("chorus_session={}", token.expose())
@@ -158,9 +159,19 @@ async fn every_route_refuses_what_its_security_refuses() {
             None => expect(op, "a device key", StatusCode::FORBIDDEN, call(&app, op, &Cred::Key(&all_key)).await),
             Some(s) => {
                 let k = &lacking[&s];
-                expect(op, &format!("a key without `{}`", s.as_str()), StatusCode::FORBIDDEN, call(&app, op, &Cred::Key(k)).await);
+                expect(
+                    op,
+                    &format!("a key without `{}`", s.as_str()),
+                    StatusCode::FORBIDDEN,
+                    call(&app, op, &Cred::Key(k)).await,
+                );
                 if s == Scope::Admin {
-                    expect(op, "an admin's key holding every scope", StatusCode::FORBIDDEN, call(&app, op, &Cred::Key(&all_key)).await);
+                    expect(
+                        op,
+                        "an admin's key holding every scope",
+                        StatusCode::FORBIDDEN,
+                        call(&app, op, &Cred::Key(&all_key)).await,
+                    );
                 }
                 if matches!(s, Scope::Admin | Scope::Curate) {
                     let c = Cred::Cookie(&plain_session);
@@ -181,7 +192,8 @@ async fn refusals_are_json() {
     let spec = serde_json::to_value(chorus_api::openapi_spec()).unwrap();
     for op in operations(&spec) {
         let (status, body) = call(&app, &op, &Cred::None).await;
-        let v: Value = serde_json::from_str(&body).unwrap_or_else(|_| panic!("{} {} → {status}: not JSON: {body}", op.method, op.path));
+        let v: Value = serde_json::from_str(&body)
+            .unwrap_or_else(|_| panic!("{} {} → {status}: not JSON: {body}", op.method, op.path));
         assert!(v["error"].is_string(), "{} {} → {status}: no `error` field: {body}", op.method, op.path);
     }
 }

@@ -47,7 +47,9 @@ impl World {
         let alice = tx.create_user("alice", true).await.unwrap();
         let bob = tx.create_user("bob", false).await.unwrap();
         tx.commit().await.unwrap();
-        let key = async |user, name, kind| register_device(&store, user, name, kind).await.unwrap().api_key.expose().to_owned();
+        let key = async |user, name, kind| {
+            register_device(&store, user, name, kind).await.unwrap().api_key.expose().to_owned()
+        };
         let (a, b, s) = (
             key(alice, "phone", DeviceKind::ChorusApp).await,
             key(bob, "phone", DeviceKind::ChorusApp).await,
@@ -114,13 +116,17 @@ async fn ratings_are_set_listed_cleared_and_private() {
         let out = w.ok("PUT", &format!("/api/ratings/{kind}/{id}"), &w.alice, Some(json!({"stars": 4}))).await;
         assert_eq!((&out["stars"], &out["changed"]), (&json!(4), &json!(true)), "{kind}");
     }
-    let changed = w.ok("PUT", &format!("/api/ratings/release_group/{}", w.group), &w.alice, Some(json!({"stars": 2}))).await;
+    let changed =
+        w.ok("PUT", &format!("/api/ratings/release_group/{}", w.group), &w.alice, Some(json!({"stars": 2}))).await;
     assert_eq!(changed["target"], json!({"kind": "release_group", "id": w.group}), "a release rates its group");
     let listed = w.ok("GET", "/api/ratings", &w.alice, None).await;
     assert_eq!(listed.as_array().unwrap().len(), 3, "{listed}");
-    assert!(listed.as_array().unwrap().contains(&json!({"target": {"kind": "release_group", "id": w.group}, "stars": 2})));
+    assert!(
+        listed.as_array().unwrap().contains(&json!({"target": {"kind": "release_group", "id": w.group}, "stars": 2}))
+    );
 
-    let (status, _) = w.call("PUT", &format!("/api/ratings/recording/{}", w.rec), &w.alice, Some(json!({"stars": 0}))).await;
+    let (status, _) =
+        w.call("PUT", &format!("/api/ratings/recording/{}", w.rec), &w.alice, Some(json!({"stars": 0}))).await;
     assert!(status.is_client_error(), "zero is not a rating: {status}");
 
     // Bob: none listed; his clear changes nothing of Alice's.

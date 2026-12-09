@@ -16,8 +16,8 @@
 use std::sync::Arc;
 
 use crate::extract::Json;
-use axum::extract::State;
 use crate::extract::{Path, Query};
+use axum::extract::State;
 use chorus_domain::entity::Recording;
 use chorus_domain::id::Id;
 use chorus_domain::listen::MessyKey;
@@ -142,11 +142,22 @@ pub async fn suspicious(
     ))
 }
 
-async fn link_out(state: &ApiState, key: &MessyKey, recording: Option<Id<Recording>>, r: Relinked) -> Result<LinkOut, ApiError> {
+async fn link_out(
+    state: &ApiState,
+    key: &MessyKey,
+    recording: Option<Id<Recording>>,
+    r: Relinked,
+) -> Result<LinkOut, ApiError> {
     let ids: Vec<_> = recording.into_iter().chain(r.before).collect();
     let uids = uid_map(state, &ids).await?;
     let uid = |id: Option<Id<Recording>>| id.and_then(|i| uids.get(&i).copied());
-    Ok(LinkOut { key: key.as_str().to_owned(), recording: uid(recording), before: uid(r.before), listens: r.listens, likes: r.likes })
+    Ok(LinkOut {
+        key: key.as_str().to_owned(),
+        recording: uid(recording),
+        before: uid(r.before),
+        listens: r.listens,
+        likes: r.likes,
+    })
 }
 
 /// Link every listen and like with this text to a library recording, by hand.

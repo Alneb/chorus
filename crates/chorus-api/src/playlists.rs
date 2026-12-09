@@ -12,8 +12,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::extract::Json;
-use axum::extract::State;
 use crate::extract::Query;
+use axum::extract::State;
 use axum::http::StatusCode;
 use chorus_domain::entity::{Playlist, PlaylistEntry, PlaylistFolder, Recording};
 use chorus_domain::id::{Id, PlaylistFolderUid, PlaylistUid, Uid, UserId};
@@ -120,7 +120,10 @@ async fn entry_dtos(state: &ApiState, urls: &Urls, rows: Vec<EntryRow>) -> Resul
 #[utoipa::path(get, operation_id = "list_playlists", path = "/api/playlists", tag = "playlists",
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = PlaylistList), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
-pub async fn list(auth: Authed<PlaylistsScope>, State(state): State<Arc<ApiState>>) -> Result<Json<PlaylistList>, ApiError> {
+pub async fn list(
+    auth: Authed<PlaylistsScope>,
+    State(state): State<Arc<ApiState>>,
+) -> Result<Json<PlaylistList>, ApiError> {
     let user = me(&auth);
     let rows = state.store.playlists(user).await.map_err(store_err)?;
     let folders = state.store.playlist_folders(user).await.map_err(store_err)?;
@@ -129,7 +132,11 @@ pub async fn list(auth: Authed<PlaylistsScope>, State(state): State<Arc<ApiState
     let folders = folders
         .into_iter()
         .filter_map(|f| {
-            Some(FolderDto { id: *uids.get(&f.id)?, parent: f.parent.and_then(|p| uids.get(&p).copied()), name: f.name })
+            Some(FolderDto {
+                id: *uids.get(&f.id)?,
+                parent: f.parent.and_then(|p| uids.get(&p).copied()),
+                name: f.name,
+            })
         })
         .collect();
     Ok(Json(PlaylistList { playlists: playlist_dtos(&state, rows).await?, folders }))
@@ -229,7 +236,10 @@ pub async fn add_entries(
     let facts = state.store.entry_facts(&recordings).await.map_err(store_err)?;
     let new: Vec<NewEntry> = recordings
         .iter()
-        .map(|r| NewEntry { matched: EntryMatch::Resolved(*r), hints: facts.get(r).map(EntryFacts::hints).unwrap_or_default() })
+        .map(|r| NewEntry {
+            matched: EntryMatch::Resolved(*r),
+            hints: facts.get(r).map(EntryFacts::hints).unwrap_or_default(),
+        })
         .collect();
     let ids = write(&state, async |tx| tx.add_playlist_entries(user, id, place, &new).await).await?;
     let uids = uid_map(&state, &ids).await?;
@@ -415,7 +425,9 @@ pub async fn deleted_imports(
 ) -> Result<Json<Vec<DeletedImportDto>>, ApiError> {
     let rows = state.store.deleted_imports(me(&auth)).await.map_err(store_err)?;
     Ok(Json(
-        rows.into_iter().map(|d| DeletedImportDto { source: d.source, name: d.name, deleted_at: d.deleted_at }).collect(),
+        rows.into_iter()
+            .map(|d| DeletedImportDto { source: d.source, name: d.name, deleted_at: d.deleted_at })
+            .collect(),
     ))
 }
 

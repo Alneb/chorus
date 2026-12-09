@@ -143,8 +143,12 @@ async fn logout_everywhere_kills_sessions_and_session_signed_urls() {
     // A well-formed album uuid that names nothing.
     let album = "0190f3a4-7b2c-7d3e-8f40-123456789abc";
     let resource = format!("cover/{album}");
-    let url =
-        format!("/{resource}?s={}&exp={}&sig={}", signer.tag(), exp.0, chorus_auth::sign(&key, &resource, &signer, exp));
+    let url = format!(
+        "/{resource}?s={}&exp={}&sig={}",
+        signer.tag(),
+        exp.0,
+        chorus_auth::sign(&key, &resource, &signer, exp)
+    );
     let me =
         || Request::get("/api/me").header(header::COOKIE, "chorus_session=cookie-token").body(Body::empty()).unwrap();
 

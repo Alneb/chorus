@@ -314,7 +314,9 @@ async fn dispatch(
             ok(f, Some("artists"), Some(to_value(&payload::artist_index(&artists, &st))?))
         }
         Method::GetArtist => {
-            let Some(SubsonicId::Artist(id)) = SubsonicId::find(store, p.require("id")?).await.map_err(|e| internal(&e))? else {
+            let Some(SubsonicId::Artist(id)) =
+                SubsonicId::find(store, p.require("id")?).await.map_err(|e| internal(&e))?
+            else {
                 return Err(SubsonicError::not_found("artist"));
             };
             let artist =
@@ -323,7 +325,9 @@ async fn dispatch(
             ok(f, Some("artist"), Some(to_value(&payload::artist_with_albums(&artist, &albums, &st))?))
         }
         Method::GetAlbum => {
-            let Some(SubsonicId::Album(id)) = SubsonicId::find(store, p.require("id")?).await.map_err(|e| internal(&e))? else {
+            let Some(SubsonicId::Album(id)) =
+                SubsonicId::find(store, p.require("id")?).await.map_err(|e| internal(&e))?
+            else {
                 return Err(SubsonicError::not_found("album"));
             };
             let album =
@@ -332,7 +336,9 @@ async fn dispatch(
             ok(f, Some("album"), Some(to_value(&payload::album_with_songs(&album, &tracks, &st))?))
         }
         Method::GetSong => {
-            let Some(SubsonicId::Track(id)) = SubsonicId::find(store, p.require("id")?).await.map_err(|e| internal(&e))? else {
+            let Some(SubsonicId::Track(id)) =
+                SubsonicId::find(store, p.require("id")?).await.map_err(|e| internal(&e))?
+            else {
                 return Err(SubsonicError::not_found("song"));
             };
             let t = store.track(id).await.map_err(|e| internal(&e))?.ok_or_else(|| SubsonicError::not_found("song"))?;
@@ -535,7 +541,8 @@ async fn set_rating(store: &Store, p: &Params, device: &DeviceRow) -> Result<(),
 
 /// `stream` (original or transcode, per [`decide`]) and `download` (always the original).
 async fn stream(app: &SubsonicState, p: &Params, req: Request, download: bool) -> Result<Response, SubsonicError> {
-    let Some(SubsonicId::Track(id)) = SubsonicId::find(&app.store, p.require("id")?).await.map_err(|e| internal(&e))? else {
+    let Some(SubsonicId::Track(id)) = SubsonicId::find(&app.store, p.require("id")?).await.map_err(|e| internal(&e))?
+    else {
         return Err(SubsonicError::not_found("song"));
     };
     // `download` is always the original file (spec); `stream` may transcode.

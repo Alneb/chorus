@@ -14,16 +14,14 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::extract::Json;
-use axum::extract::State;
 use crate::extract::{Path, Query};
+use axum::extract::State;
 use axum::http::Uri;
 use chorus_domain::entity::{Artist, Recording, Release, ReleaseGroup};
 use chorus_domain::id::{ArtistId, ReleaseGroupId, UserId};
 use chorus_domain::rating::{ExclusionScope, StarKind, Stars, Target, TargetKind};
 use chorus_domain::scope::PlaylistsScope;
-use chorus_wire::per_user::{
-    ExclusionDto, ExclusionOut, RatingDto, RatingIn, RatingOut, StarDto, StarOut, TargetRef,
-};
+use chorus_wire::per_user::{ExclusionDto, ExclusionOut, RatingDto, RatingIn, RatingOut, StarDto, StarOut, TargetRef};
 use serde::Deserialize;
 use utoipa::IntoParams;
 
@@ -111,15 +109,14 @@ async fn one_ref(state: &ApiState, target: Target) -> Result<TargetRef, ApiError
 #[utoipa::path(get, path = "/api/stars", tag = "personal",
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = [StarDto]), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
-pub async fn stars(auth: Authed<PlaylistsScope>, State(state): State<Arc<ApiState>>) -> Result<Json<Vec<StarDto>>, ApiError> {
+pub async fn stars(
+    auth: Authed<PlaylistsScope>,
+    State(state): State<Arc<ApiState>>,
+) -> Result<Json<Vec<StarDto>>, ApiError> {
     let rows = state.store.stars(me(&auth)).await.map_err(store_err)?;
     let targets: Vec<Target> = rows.iter().map(|(t, _)| *t).collect();
     let names = refs(&state, &targets).await?;
-    Ok(Json(
-        rows.into_iter()
-            .filter_map(|(t, at)| Some(StarDto { target: *names.get(&t)?, starred_at: at }))
-            .collect(),
-    ))
+    Ok(Json(rows.into_iter().filter_map(|(t, at)| Some(StarDto { target: *names.get(&t)?, starred_at: at })).collect()))
 }
 
 async fn set_star(
@@ -172,7 +169,10 @@ pub async fn unstar(
 #[utoipa::path(get, path = "/api/ratings", tag = "personal",
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = [RatingDto]), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
-pub async fn ratings(auth: Authed<PlaylistsScope>, State(state): State<Arc<ApiState>>) -> Result<Json<Vec<RatingDto>>, ApiError> {
+pub async fn ratings(
+    auth: Authed<PlaylistsScope>,
+    State(state): State<Arc<ApiState>>,
+) -> Result<Json<Vec<RatingDto>>, ApiError> {
     let rows = state.store.ratings(me(&auth)).await.map_err(store_err)?;
     let targets: Vec<Target> = rows.iter().map(|(t, _)| *t).collect();
     let names = refs(&state, &targets).await?;

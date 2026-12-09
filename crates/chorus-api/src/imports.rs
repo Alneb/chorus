@@ -15,9 +15,9 @@ use std::path::{Component, Path as FsPath, PathBuf};
 use std::sync::Arc;
 
 use crate::extract::Json;
+use crate::extract::{Path, Query};
 use axum::body::Body;
 use axum::extract::State;
-use crate::extract::{Path, Query};
 use axum::http::{HeaderMap, StatusCode, header};
 use chorus_domain::id::UserId;
 use chorus_domain::listen::ImportSource;
@@ -105,7 +105,14 @@ fn update(state: &ApiState, id: ImportId, f: impl FnOnce(&mut ImportStatus)) {
 }
 
 /// The background task: import each file in turn, recording its report; the spool goes when done.
-async fn run(state: Arc<ApiState>, id: ImportId, user: UserId, format: ImportSource, spool: tempfile::TempDir, files: Vec<Spooled>) {
+async fn run(
+    state: Arc<ApiState>,
+    id: ImportId,
+    user: UserId,
+    format: ImportSource,
+    spool: tempfile::TempDir,
+    files: Vec<Spooled>,
+) {
     let mut failed = None;
     for f in &files {
         match state.ports.imports.import_file(user, format, &f.name, &f.path).await {
@@ -148,7 +155,8 @@ pub async fn start(
         return Err(ApiError::Conflict("an import of yours is still running; wait for it to finish".into()));
     }
     std::fs::create_dir_all(&state.ports.spool).map_err(|e| spool_failed(&e))?;
-    let dir = tempfile::Builder::new().prefix("import-").tempdir_in(&state.ports.spool).map_err(|e| spool_failed(&e))?;
+    let dir =
+        tempfile::Builder::new().prefix("import-").tempdir_in(&state.ports.spool).map_err(|e| spool_failed(&e))?;
     let files = spool(form(&headers, body)?, dir.path()).await?;
     let status = ImportStatus {
         id: 0,

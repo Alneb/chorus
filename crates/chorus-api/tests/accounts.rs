@@ -104,7 +104,8 @@ struct World {
 async fn session(store: &Store, user: UserId) -> String {
     let (token, hash) = new_session_token().unwrap();
     let mut tx = store.write().await.unwrap();
-    let now = i64::try_from(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis()).unwrap();
+    let now =
+        i64::try_from(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis()).unwrap();
     tx.create_session(&hash, user, SessionMethod::Password, now + SESSION_TTL_MS).await.unwrap();
     tx.commit().await.unwrap();
     format!("chorus_session={}", token.expose())
@@ -117,7 +118,9 @@ impl World {
         let alice = tx.create_user("alice", false).await.unwrap();
         let bob = tx.create_user("bob", false).await.unwrap();
         tx.commit().await.unwrap();
-        let key = async |user, name, kind| register_device(&store, user, name, kind).await.unwrap().api_key.expose().to_owned();
+        let key = async |user, name, kind| {
+            register_device(&store, user, name, kind).await.unwrap().api_key.expose().to_owned()
+        };
         let links = Arc::new(FakeLinks::default());
         let mut state = common::state(store.clone(), dir.path(), Deployment::local(), false);
         state.ports = Ports::new(links.clone(), Arc::new(FakeImports)).with_spool(dir.path().join("spool"));
@@ -175,8 +178,9 @@ async fn devices_are_managed_from_a_session_and_only_ones_own() {
         .unwrap();
     assert_eq!(w.send(r).await.0, StatusCode::FORBIDDEN);
 
-    let (status, new) =
-        w.web("POST", "/api/devices", &w.alice_session, Some(json!({"name": "Symfonium", "kind": "subsonic_app"}))).await;
+    let (status, new) = w
+        .web("POST", "/api/devices", &w.alice_session, Some(json!({"name": "Symfonium", "kind": "subsonic_app"})))
+        .await;
     assert_eq!(status, StatusCode::CREATED, "{new}");
     let id = new["device_id"].as_i64().unwrap();
     let (key, pw) = (new["api_key"].as_str().unwrap().to_owned(), new["app_password"].as_str().unwrap().to_owned());
@@ -192,13 +196,19 @@ async fn devices_are_managed_from_a_session_and_only_ones_own() {
 
     let uri = format!("/api/devices/{id}/password");
     let (status, got) = w.web("GET", &uri, &w.alice_session, None).await;
-    assert_eq!((status, got["app_password"].as_str(), got["username"].as_str()), (StatusCode::OK, Some(pw.as_str()), Some("alice")));
+    assert_eq!(
+        (status, got["app_password"].as_str(), got["username"].as_str()),
+        (StatusCode::OK, Some(pw.as_str()), Some("alice"))
+    );
     // Bob sees neither the password nor the device.
     assert_eq!(w.web("GET", &uri, &w.bob_session, None).await.0, StatusCode::NOT_FOUND);
     assert_eq!(w.web("DELETE", &format!("/api/devices/{id}"), &w.bob_session, None).await.0, StatusCode::NOT_FOUND);
     // A kind without an app password.
     let phone = list[0]["id"].as_i64().unwrap();
-    assert_eq!(w.web("GET", &format!("/api/devices/{phone}/password"), &w.alice_session, None).await.0, StatusCode::CONFLICT);
+    assert_eq!(
+        w.web("GET", &format!("/api/devices/{phone}/password"), &w.alice_session, None).await.0,
+        StatusCode::CONFLICT
+    );
 
     // Revoked: its key stops working at once.
     assert_eq!(w.call("GET", "/api/me", &key, None).await.0, StatusCode::OK);
@@ -211,8 +221,16 @@ async fn devices_are_managed_from_a_session_and_only_ones_own() {
 async fn ones_password_needs_the_current_one_and_logout_ends_every_session() {
     let w = World::new().await;
     let set = json!({"new": "first password"});
-    assert_eq!(w.call("PUT", "/api/me/password", &w.alice, Some(set.clone())).await.0, StatusCode::FORBIDDEN, "device key");
-    assert_eq!(w.web("PUT", "/api/me/password", &w.alice_session, Some(set)).await.0, StatusCode::NO_CONTENT, "the first one");
+    assert_eq!(
+        w.call("PUT", "/api/me/password", &w.alice, Some(set.clone())).await.0,
+        StatusCode::FORBIDDEN,
+        "device key"
+    );
+    assert_eq!(
+        w.web("PUT", "/api/me/password", &w.alice_session, Some(set)).await.0,
+        StatusCode::NO_CONTENT,
+        "the first one"
+    );
     let short = json!({"current": "first password", "new": "short"});
     assert_eq!(w.web("PUT", "/api/me/password", &w.alice_session, Some(short)).await.0, StatusCode::BAD_REQUEST);
     let missing = json!({"new": "second password"});
@@ -246,7 +264,10 @@ async fn sink_accounts_are_ones_own_and_never_echo_credentials() {
     assert_eq!(w.call("PUT", uri, &w.alice, put("down")).await.0, StatusCode::BAD_GATEWAY);
     let (status, lb) = w.call("PUT", uri, &w.alice, put("good")).await;
     assert_eq!(status, StatusCode::OK, "{lb}");
-    assert_eq!((lb["account_name"].as_str(), lb["enabled"].as_bool(), lb["state"].as_str()), (Some("lb-name"), Some(true), Some("active")));
+    assert_eq!(
+        (lb["account_name"].as_str(), lb["enabled"].as_bool(), lb["state"].as_str()),
+        (Some("lb-name"), Some(true), Some("active"))
+    );
 
     // Last.fm: start, not approved yet, someone else's token, approved.
     let (status, started) = w.call("POST", "/api/sinks/lastfm/start", &w.alice, None).await;
@@ -330,7 +351,12 @@ async fn listen_imports_run_in_the_background_and_are_ones_own() {
     let id = started["id"].as_u64().unwrap();
     let done = w.finished(id, &w.alice).await;
     assert_eq!(done["state"], "done");
-    let rows: Vec<_> = done["reports"].as_array().unwrap().iter().map(|r| (r["name"].as_str().unwrap(), r["rows"].as_u64().unwrap())).collect();
+    let rows: Vec<_> = done["reports"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| (r["name"].as_str().unwrap(), r["rows"].as_u64().unwrap()))
+        .collect();
     assert_eq!(rows, [("a.json", 5), ("b.json", 1)]);
     assert!(done["finished_at"].is_i64());
 
@@ -340,7 +366,8 @@ async fn listen_imports_run_in_the_background_and_are_ones_own() {
     assert_eq!(w.call("GET", "/api/imports", &w.alice, None).await.1.as_array().unwrap().len(), 1);
 
     // A failing file stops the import and says why.
-    let (_, started) = w.send(upload("/api/imports?format=maloja", &w.alice, &[("boom", "x"), ("later.json", "x")])).await;
+    let (_, started) =
+        w.send(upload("/api/imports?format=maloja", &w.alice, &[("boom", "x"), ("later.json", "x")])).await;
     let failed = w.finished(started["id"].as_u64().unwrap(), &w.alice).await;
     assert_eq!(failed["state"], "failed");
     assert!(failed["error"].as_str().unwrap().contains("unreadable export"));

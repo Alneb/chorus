@@ -19,8 +19,8 @@ use chorus_domain::queue::{QueueOp, QueueVersion};
 use chorus_domain::rating::{ExclusionScope, Stars};
 use chorus_domain::secret::Secret;
 use chorus_wire::curation::{
-    BatchDecided, BatchDecision, Decide, DecideBatch, Decided, EventDto, EventPage, LibraryRef,
-    LibraryStats, MergeRequest, ReviewDto, ReviewPage, ScanStatus,
+    BatchDecided, BatchDecision, Decide, DecideBatch, Decided, EventDto, EventPage, LibraryRef, LibraryStats,
+    MergeRequest, ReviewDto, ReviewPage, ScanStatus,
 };
 use chorus_wire::imports::{ImportId, ImportStatus};
 use chorus_wire::library::{AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, TrackDto};
@@ -138,12 +138,22 @@ impl Api {
     }
 
     /// For routes that answer `204 No Content`.
-    pub(crate) async fn send_empty<B: Serialize + ?Sized>(&self, method: Method, path: &str, body: Option<&B>) -> Result<(), Failure> {
+    pub(crate) async fn send_empty<B: Serialize + ?Sized>(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<&B>,
+    ) -> Result<(), Failure> {
         self.call(method, self.at(path)?, body).await.map(drop)
     }
 
     /// One authenticated request; the body of a success status, or the server's refusal.
-    async fn call<B: Serialize + ?Sized>(&self, method: Method, url: Url, body: Option<&B>) -> Result<Vec<u8>, Failure> {
+    async fn call<B: Serialize + ?Sized>(
+        &self,
+        method: Method,
+        url: Url,
+        body: Option<&B>,
+    ) -> Result<Vec<u8>, Failure> {
         let mut req = self.http.request(method, url).bearer_auth(self.key.expose());
         if let Some(b) = body {
             req = req.json(b);
@@ -178,7 +188,12 @@ impl Api {
     }
 
     /// A request answered with no body (204).
-    async fn no_content<B: Serialize + ?Sized>(&self, method: Method, segments: &[&str], body: Option<&B>) -> Result<(), Failure> {
+    async fn no_content<B: Serialize + ?Sized>(
+        &self,
+        method: Method,
+        segments: &[&str],
+        body: Option<&B>,
+    ) -> Result<(), Failure> {
         self.call(method, self.at_segments(segments)?, body).await.map(drop)
     }
 
@@ -274,7 +289,12 @@ impl Api {
     }
 
     /// Keep a target out of `scope` (`on`), or let it back in.
-    pub async fn set_exclusion(&self, target: MarkOn, scope: ExclusionScope, on: bool) -> Result<ExclusionOut, Failure> {
+    pub async fn set_exclusion(
+        &self,
+        target: MarkOn,
+        scope: ExclusionScope,
+        on: bool,
+    ) -> Result<ExclusionOut, Failure> {
         let method = if on { Method::PUT } else { Method::DELETE };
         self.send::<(), _>(method, &format!("api/exclusions/{}?scope={scope}", target.path()), None).await
     }
@@ -428,7 +448,11 @@ impl Api {
 
     /// Upload export files (`(file name, bytes)`) as one listen import of `format`; it runs on
     /// the server, poll [`Self::import`].
-    pub async fn start_import(&self, format: ImportSource, files: Vec<(String, Vec<u8>)>) -> Result<ImportStatus, Failure> {
+    pub async fn start_import(
+        &self,
+        format: ImportSource,
+        files: Vec<(String, Vec<u8>)>,
+    ) -> Result<ImportStatus, Failure> {
         let mut form = reqwest::multipart::Form::new();
         for (name, bytes) in files {
             form = form.part("file", reqwest::multipart::Part::bytes(bytes).file_name(name));

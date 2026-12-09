@@ -472,7 +472,8 @@ async fn main() -> anyhow::Result<()> {
             chorus_server::playlists::run(&store, root.as_path(), cmd).await?;
         }
         Cmd::Serve(args) => {
-            serve(&store, &cli.db, cli.server_key.as_deref(), Arc::new(cli.sinks.resolve()?), &cli.musicbrainz, *args).await?;
+            serve(&store, &cli.db, cli.server_key.as_deref(), Arc::new(cli.sinks.resolve()?), &cli.musicbrainz, *args)
+                .await?;
         }
     }
     store.close().await;

@@ -15,7 +15,8 @@ async fn every_playlist_call_round_trips() {
 
     let folder = api.create_folder("Moods", None).await.unwrap();
     let sub = api.create_folder("Late", Some(folder.id)).await.unwrap();
-    let moved = api.patch_folder(sub.id, &FolderPatch { name: Some("Later".into()), parent: Some(Within::Top) }).await.unwrap();
+    let moved =
+        api.patch_folder(sub.id, &FolderPatch { name: Some("Later".into()), parent: Some(Within::Top) }).await.unwrap();
     assert_eq!((moved.name.as_str(), moved.parent), ("Later", None));
 
     let made = api.create_playlist("Night", Some(folder.id)).await.unwrap();
@@ -31,7 +32,10 @@ async fn every_playlist_call_round_trips() {
     assert_eq!(after.unresolved, 0);
     assert_eq!(api.remove_entries(made.id, vec![detail.entries[1].id]).await.unwrap().entries, 1);
 
-    let renamed = api.patch_playlist(made.id, &PlaylistPatch { name: Some("Nights".into()), folder: Some(Within::Top) }).await.unwrap();
+    let renamed = api
+        .patch_playlist(made.id, &PlaylistPatch { name: Some("Nights".into()), folder: Some(Within::Top) })
+        .await
+        .unwrap();
     assert_eq!((renamed.name.as_str(), renamed.folder), ("Nights", None));
     let refused = api.set_member(made.id, "nobody", None).await.unwrap_err();
     assert!(refused.is_not_found(), "{refused}");

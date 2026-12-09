@@ -14,8 +14,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use crate::extract::Json;
-use axum::extract::State;
 use crate::extract::Query;
+use axum::extract::State;
 use chorus_domain::id::{DeviceId, TrackUid};
 use chorus_domain::listen::{EventSeq, PlayEvent, PlayId, check_listen_time};
 use chorus_domain::scope::ScrobbleScope;

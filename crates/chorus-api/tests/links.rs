@@ -19,8 +19,6 @@ use chorus_domain::time::UnixMs;
 use chorus_store::testutil::{add_file, file, store};
 use serde_json::{Value, json};
 
-
-
 #[tokio::test]
 async fn an_unlinked_text_is_listed_linked_by_hand_unlinked_and_resolved() {
     let (store, dir) = store().await;
@@ -88,7 +86,8 @@ async fn an_unlinked_text_is_listed_linked_by_hand_unlinked_and_resolved() {
 
     // Refusals.
     let (s, _) =
-        common::call(&app, req("PUT", "/api/listens/links/nothex", key, Some(&json!({ "recording": &archangel })))).await;
+        common::call(&app, req("PUT", "/api/listens/links/nothex", key, Some(&json!({ "recording": &archangel }))))
+            .await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
     let none = "0".repeat(32);
     let (s, _) = common::call(
@@ -97,7 +96,11 @@ async fn an_unlinked_text_is_listed_linked_by_hand_unlinked_and_resolved() {
     )
     .await;
     assert_eq!(s, StatusCode::NOT_FOUND, "no listens with that key");
-    let (s, _) = common::call(&app, req("PUT", &uri, key, Some(&json!({ "recording": "0190f3a4-7b2c-7d3e-8f40-123456789abc" })))).await;
+    let (s, _) = common::call(
+        &app,
+        req("PUT", &uri, key, Some(&json!({ "recording": "0190f3a4-7b2c-7d3e-8f40-123456789abc" }))),
+    )
+    .await;
     assert_eq!(s, StatusCode::NOT_FOUND, "no such recording");
     let (s, _) = common::call(&app, req("GET", "/api/listens/unlinked", atlas.api_key.expose(), None)).await;
     assert_eq!(s, StatusCode::FORBIDDEN, "a capture key has no `scrobble`");

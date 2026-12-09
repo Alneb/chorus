@@ -62,10 +62,9 @@ pub fn req(method: &str, uri: &str, key: &str, body: Option<&serde_json::Value>)
         r.header(axum::http::header::AUTHORIZATION, format!("Bearer {key}"))
     };
     match body {
-        Some(b) => r
-            .header(axum::http::header::CONTENT_TYPE, "application/json")
-            .body(Body::from(b.to_string()))
-            .unwrap(),
+        Some(b) => {
+            r.header(axum::http::header::CONTENT_TYPE, "application/json").body(Body::from(b.to_string())).unwrap()
+        }
         None => r.body(Body::empty()).unwrap(),
     }
 }
@@ -163,8 +162,11 @@ pub async fn fake_oidc(public_url: &str) -> Oidc {
 pub async fn session(store: &Store, user: chorus_domain::id::UserId) -> String {
     let (token, hash) = chorus_auth::new_session_token().unwrap();
     let mut tx = store.write().await.unwrap();
-    let now = i64::try_from(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis()).unwrap();
-    tx.create_session(&hash, user, chorus_store::SessionMethod::Password, now + chorus_auth::SESSION_TTL_MS).await.unwrap();
+    let now =
+        i64::try_from(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis()).unwrap();
+    tx.create_session(&hash, user, chorus_store::SessionMethod::Password, now + chorus_auth::SESSION_TTL_MS)
+        .await
+        .unwrap();
     tx.commit().await.unwrap();
     format!("chorus_session={}", token.expose())
 }

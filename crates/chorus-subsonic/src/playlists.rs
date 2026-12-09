@@ -11,10 +11,10 @@
 //!   `playlistId`, which replaces the listed entries only.
 //! * `comment` and `public` are ignored: chorus keeps no comment, and shares by invitation only.
 
+use axum::response::Response;
 use chorus_domain::id::{PlaylistEntryId, PlaylistId, UserId};
 use chorus_domain::playlist::EntryMatch;
 use chorus_store::{DeviceRow, EntryFacts, NewEntry, Personal, Place, Store, StoreError, TrackRow, WriteTx};
-use axum::response::Response;
 
 use crate::ids::SubsonicId;
 use crate::response::{ErrorCode, Format, SubsonicError, ok, to_value};
@@ -64,7 +64,10 @@ pub(crate) async fn answer(
 }
 
 /// Run `f` in one write transaction, committed only when it succeeds.
-async fn write<T>(store: &Store, f: impl AsyncFnOnce(&mut WriteTx) -> Result<T, StoreError>) -> Result<T, SubsonicError> {
+async fn write<T>(
+    store: &Store,
+    f: impl AsyncFnOnce(&mut WriteTx) -> Result<T, StoreError>,
+) -> Result<T, SubsonicError> {
     let mut tx = store.write().await.map_err(refused)?;
     let out = f(&mut tx).await.map_err(refused)?;
     tx.commit().await.map_err(refused)?;
@@ -79,14 +82,15 @@ async fn playlist_id(store: &Store, raw: &str) -> Result<PlaylistId, SubsonicErr
 }
 
 /// The entries an app sees, in order: those with a playable track.
-async fn listed(store: &Store, user: UserId, id: PlaylistId) -> Result<Vec<(PlaylistEntryId, TrackRow)>, SubsonicError> {
+async fn listed(
+    store: &Store,
+    user: UserId,
+    id: PlaylistId,
+) -> Result<Vec<(PlaylistEntryId, TrackRow)>, SubsonicError> {
     let rows = store.playlist_entries(user, id).await.map_err(refused)?;
     let recordings: Vec<_> = rows.iter().filter_map(|e| e.matched.recording()).collect();
     let tracks = store.playable_tracks(&recordings).await.map_err(|e| internal(&e))?;
-    Ok(rows
-        .into_iter()
-        .filter_map(|e| Some((e.id, tracks.get(&e.matched.recording()?)?.clone())))
-        .collect())
+    Ok(rows.into_iter().filter_map(|e| Some((e.id, tracks.get(&e.matched.recording()?)?.clone()))).collect())
 }
 
 fn tracks_of(entries: Vec<(PlaylistEntryId, TrackRow)>) -> Vec<TrackRow> {

@@ -129,7 +129,11 @@ async fn browse_then_play_and_cover_through_signed_urls() {
 
     // Tampering with any part of the URL breaks it (another well-formed uuid included).
     let first = stream_url.as_bytes()["/stream/".len()];
-    let other_track = stream_url.replacen(&format!("/stream/{}", first as char), if first == b'f' { "/stream/e" } else { "/stream/f" }, 1);
+    let other_track = stream_url.replacen(
+        &format!("/stream/{}", first as char),
+        if first == b'f' { "/stream/e" } else { "/stream/f" },
+        1,
+    );
     assert_eq!(get(&app, &other_track, None, None).await.0, StatusCode::UNAUTHORIZED);
     let mut bad_sig = stream_url.clone();
     let last = bad_sig.pop().unwrap();
@@ -200,7 +204,11 @@ async fn a_merged_album_answers_308_to_the_survivor(
     assert_eq!(get(app, &location, Some(key), None).await.0, StatusCode::OK);
     let unknown = chorus_domain::id::Uid::<chorus_domain::entity::Release>::new_v7();
     assert_eq!(get(app, &format!("/api/library/albums/{unknown}"), Some(key), None).await.0, StatusCode::NOT_FOUND);
-    assert_eq!(get(app, "/api/library/albums/42", Some(key), None).await.0, StatusCode::BAD_REQUEST, "row ids are not ids");
+    assert_eq!(
+        get(app, "/api/library/albums/42", Some(key), None).await.0,
+        StatusCode::BAD_REQUEST,
+        "row ids are not ids"
+    );
 }
 
 /// Keyset paging (full copies): storage order from `after`, `next` until the last page; never mixed

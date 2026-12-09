@@ -117,9 +117,7 @@ impl Store {
         .bind(list)
         .fetch_all(self.reader())
         .await?;
-        rows.into_iter()
-            .map(|(id, u)| Ok((Id::from_raw(id), crate::browse::uid_of(T::TABLE, u)?)))
-            .collect()
+        rows.into_iter().map(|(id, u)| Ok((Id::from_raw(id), crate::browse::uid_of(T::TABLE, u)?))).collect()
     }
 
     /// The uuid of a live row.
@@ -269,7 +267,8 @@ mod tests {
         use chorus_domain::entity::Copy;
         let (store, _dir) = store().await;
         add_file(&store, &file("Sync/A/x/1.opus", "One", 1, Codec::Opus)).await;
-        let id: Id<Copy> = Id::from_raw(sqlx::query_scalar("SELECT id FROM copy").fetch_one(store.reader()).await.unwrap());
+        let id: Id<Copy> =
+            Id::from_raw(sqlx::query_scalar("SELECT id FROM copy").fetch_one(store.reader()).await.unwrap());
         let uid = store.uid_of(id).await.unwrap().unwrap();
         assert_eq!(store.resolve_uid(uid).await.unwrap(), Resolved::Live(id));
         assert_eq!(store.resolve_uid(Uid::<Copy>::new_v7()).await.unwrap(), Resolved::Unknown);

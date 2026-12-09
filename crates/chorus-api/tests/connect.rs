@@ -156,8 +156,7 @@ async fn the_queue_is_versioned_and_stale_edits_get_409() {
     let (st, q) = http(addr, "GET", "/api/queue", &phone, None).await;
     assert_eq!((st, q["version"].as_u64()), (200, Some(0)));
 
-    let tracks: Vec<String> =
-        store.tracks_page(10, 0).await.unwrap().iter().map(|t| t.uid.to_string()).collect();
+    let tracks: Vec<String> = store.tracks_page(10, 0).await.unwrap().iter().map(|t| t.uid.to_string()).collect();
     let replace = json!({"expect": 0, "op": {"op": "replace", "tracks": tracks, "start": 0}});
     let (st, q) = http(addr, "POST", "/api/queue", &phone, Some(replace)).await;
     assert_eq!(st, 200, "{q}");
@@ -169,9 +168,14 @@ async fn the_queue_is_versioned_and_stale_edits_get_409() {
     assert_eq!(st, 409, "{body}");
     assert_eq!(body["queue"]["version"], 1);
 
-    let (st, body) =
-        http(addr, "POST", "/api/queue", &tui, Some(json!({"expect": 1, "op": {"op": "append", "tracks": [STRANGER]}})))
-            .await;
+    let (st, body) = http(
+        addr,
+        "POST",
+        "/api/queue",
+        &tui,
+        Some(json!({"expect": 1, "op": {"op": "append", "tracks": [STRANGER]}})),
+    )
+    .await;
     assert_eq!((st, &body["tracks"]), (422, &json!([STRANGER])));
 
     // A scrobbler key can't see or touch the queue.

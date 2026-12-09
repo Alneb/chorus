@@ -75,7 +75,8 @@ impl World {
         let mut tx = w.store.write().await.unwrap();
         let owner = tx.create_user("owner", true).await.unwrap();
         tx.commit().await.unwrap();
-        let key = async |name, kind| register_device(&w.store, owner, name, kind).await.unwrap().api_key.expose().to_owned();
+        let key =
+            async |name, kind| register_device(&w.store, owner, name, kind).await.unwrap().api_key.expose().to_owned();
         let (key, scrobbler) = (key("phone", DeviceKind::ChorusApp).await, key("pano", DeviceKind::Scrobbler).await);
         Self { key, scrobbler, ..w }
     }
@@ -115,7 +116,8 @@ impl World {
     }
 
     async fn merge<T: HasUid>(&self, kind: MergeKind, from: &str, into: &str) {
-        let row = async |u: &str| self.store.resolve_uid(Uid::<T>::parse(u).unwrap()).await.unwrap().id().unwrap().raw();
+        let row =
+            async |u: &str| self.store.resolve_uid(Uid::<T>::parse(u).unwrap()).await.unwrap().id().unwrap().raw();
         let (from, into) = (row(from).await, row(into).await);
         let why = Decision { actor: Actor::Scan, evidence: vec![], confidence: None, scorer: None, features: None };
         let mut tx = self.store.write().await.unwrap();
@@ -192,7 +194,8 @@ async fn a_recordings_copies_are_the_format_selector_and_each_streams() {
     // The chosen copy streams through its own signed URL, Range included; nothing else does.
     let url = copies[0]["stream_url"].as_str().unwrap();
     assert!(url.starts_with(&format!("/stream/copies/{}?", copies[0]["id"].as_str().unwrap())), "{url}");
-    let ranged = axum::http::Request::get(url).header(header::RANGE, "bytes=0-9").body(axum::body::Body::empty()).unwrap();
+    let ranged =
+        axum::http::Request::get(url).header(header::RANGE, "bytes=0-9").body(axum::body::Body::empty()).unwrap();
     let resp = w.app.clone().oneshot(ranged).await.unwrap();
     assert_eq!(resp.status(), StatusCode::PARTIAL_CONTENT);
     let unsigned = axum::http::Request::get(url.split('?').next().unwrap()).body(axum::body::Body::empty()).unwrap();
@@ -229,11 +232,15 @@ async fn merged_ids_redirect_and_unknown_or_hidden_ones_are_404() {
     };
 
     w.merge::<chorus_domain::entity::ReleaseGroup>(MergeKind::ReleaseGroup, gone, survivor).await;
-    w.redirects(&format!("/api/library/release-groups/{gone}"), &format!("/api/library/release-groups/{survivor}")).await;
+    w.redirects(&format!("/api/library/release-groups/{gone}"), &format!("/api/library/release-groups/{survivor}"))
+        .await;
     w.merge::<chorus_domain::entity::Recording>(MergeKind::Recording, &kindred_rec, &song1).await;
     for tail in ["", "/copies"] {
-        w.redirects(&format!("/api/library/recordings/{kindred_rec}{tail}"), &format!("/api/library/recordings/{song1}{tail}"))
-            .await;
+        w.redirects(
+            &format!("/api/library/recordings/{kindred_rec}{tail}"),
+            &format!("/api/library/recordings/{song1}{tail}"),
+        )
+        .await;
     }
 
     let unknown = Uid::<chorus_domain::entity::Recording>::new_v7();

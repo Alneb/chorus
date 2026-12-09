@@ -47,7 +47,6 @@ async fn every_sink_and_import_call_round_trips() {
     assert_eq!(job.state, ImportState::Failed, "the unwired pipeline refuses: {job:?}");
     assert_eq!(api.imports().await.unwrap().len(), 1);
     assert!(api.import(started.id + 1).await.unwrap_err().is_not_found());
-
 }
 
 /// Admin is browser-only: even a device row that lists `admin` is refused it.
@@ -55,6 +54,7 @@ async fn every_sink_and_import_call_round_trips() {
 async fn no_device_key_reaches_an_admin_route() {
     let server = support::start().await;
     let key = server.admin_listed_key().await;
-    let resp = reqwest::Client::new().get(format!("{}/api/admin/users", server.url)).bearer_auth(key).send().await.unwrap();
+    let resp =
+        reqwest::Client::new().get(format!("{}/api/admin/users", server.url)).bearer_auth(key).send().await.unwrap();
     assert_eq!(resp.status(), StatusCode::FORBIDDEN);
 }

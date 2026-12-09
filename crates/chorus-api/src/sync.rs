@@ -28,28 +28,28 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::extract::Json;
-use axum::extract::ws::{CloseFrame, Message, Utf8Bytes, WebSocket, WebSocketUpgrade};
-use axum::extract::State;
 use crate::extract::Query;
+use axum::extract::State;
+use axum::extract::ws::{CloseFrame, Message, Utf8Bytes, WebSocket, WebSocketUpgrade};
 use axum::http::{HeaderMap, header};
 use axum::response::{IntoResponse, Response};
+use chorus_domain::change::Change;
 use chorus_domain::entity::User;
 use chorus_domain::id::Id;
+use chorus_domain::id::Uid;
+use chorus_domain::rating::Target;
 use chorus_domain::scope::{LibraryScope, Scope};
 use chorus_domain::time::UnixMs;
 use chorus_services::connect::SavePosition;
 use chorus_store::ChangeEntry;
 use chorus_wire::connect::{ClientMsg, ConnectOut, EndpointId};
-use chorus_domain::change::Change;
-use chorus_domain::id::Uid;
-use chorus_domain::rating::Target;
 use chorus_wire::sync::{ChangeDto, Push, SyncChange, SyncPage, SyncPush, TargetUid};
-use uuid::Uuid;
 use serde::Deserialize;
 use tokio::sync::mpsc;
 use tokio::time::{Instant, interval, sleep};
 use tracing::{debug, warn};
 use utoipa::IntoParams;
+use uuid::Uuid;
 
 use crate::{ApiError, ApiState, Authed, Principal, principal};
 
@@ -127,7 +127,9 @@ fn visible(p: &Principal, entries: Vec<ChangeEntry>) -> Vec<ChangeDto> {
 /// store fills `uid` at commit, so this means a corrupt row).
 fn sync_change(c: Change, uid: Option<Uuid>) -> Option<SyncChange> {
     use SyncChange as S;
-    if uid.is_none() && !matches!(c, Change::Listen { .. } | Change::Queue { .. } | Change::Device { .. } | Change::Request { .. }) {
+    if uid.is_none()
+        && !matches!(c, Change::Listen { .. } | Change::Queue { .. } | Change::Device { .. } | Change::Request { .. })
+    {
         warn!(?c, "a library change without a uuid; skipped");
     }
     let target = |t: Target| -> Option<TargetUid> {
@@ -385,7 +387,8 @@ mod tests {
 
     #[test]
     fn changes_outside_the_credentials_scopes_are_dropped() {
-        let user = UserRow { id: Id::from_raw(1), name: "owner".into(), is_admin: false, curator: false, generation: 1 };
+        let user =
+            UserRow { id: Id::from_raw(1), name: "owner".into(), is_admin: false, curator: false, generation: 1 };
         let library_only = Principal::Device(DeviceRow {
             id: Id::from_raw(1),
             user,
@@ -410,6 +413,9 @@ mod tests {
         );
         assert_eq!(out.iter().map(|c| c.seq).collect::<Vec<_>>(), [1]);
         let json = serde_json::to_string(&out[0]).unwrap();
-        assert_eq!(json, r#"{"seq":1,"at":0,"entity":"release","id":"00000000-0000-0000-0000-000000000004","op":"upsert"}"#);
+        assert_eq!(
+            json,
+            r#"{"seq":1,"at":0,"entity":"release","id":"00000000-0000-0000-0000-000000000004","op":"upsert"}"#
+        );
     }
 }
