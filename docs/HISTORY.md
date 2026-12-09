@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 03:10:57 CET
+Last regenerated: 2026-12-09 03:16:08 CET
 
 ## Summary
 
-- Commits: 130
+- Commits: 132
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 03:10:57 CET
 ## Graph
 
 ```
-* 5535ce6 2026-12-09 alneb  (HEAD -> main) fix(scrobbles): refuse listen times a clock can't have at every ingress; no overflow on huge heard or duration
+* f0673ea 2026-12-09 alneb  (HEAD -> main) fix(outbox): one failed request settles the user's other batches without sending them
+* 13ebd6c 2026-12-09 alneb  docs: update HISTORY.md
+* 5535ce6 2026-12-09 alneb  fix(scrobbles): refuse listen times a clock can't have at every ingress; no overflow on huge heard or duration
 * 606415d 2026-12-09 alneb  docs: update HISTORY.md
 * df51d64 2026-12-09 alneb  fix(likes): the relink sweep respects a person's "keep unlinked"
 * da94b14 2026-12-09 alneb  fix(musicbrainz): space requests from the previous answer, not the previous send
@@ -148,6 +150,23 @@ Last regenerated: 2026-12-09 03:10:57 CET
 ```
 
 ## Commits with stats
+
+### f0673ea — fix(outbox): one failed request settles the user's other batches without sending them
+
+- Author: alneb
+- Date: 2026-12-09
+
+ crates/chorus-services/src/scrobble/outbox.rs | 24 ++++++++++++++++++++++--
+ crates/chorus-services/src/scrobble/tests.rs  |  6 +++++-
+ 2 files changed, 27 insertions(+), 3 deletions(-)
+
+### 13ebd6c — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 31 ++++++++++++++++++++++++++++---
+ 1 file changed, 28 insertions(+), 3 deletions(-)
 
 ### 5535ce6 — fix(scrobbles): refuse listen times a clock can't have at every ingress; no overflow on huge heard or duration
 
