@@ -107,6 +107,48 @@ Pure-Rust candidates, checked on crates.io (2026-12-09; READMEs read from the pu
 
 The check before switching: decode the 12 RFC 8251 vectors plus our own test files with both decoders and compare (`opus_compare`, or an SNR threshold), and keep the gapless test (pre-skip and end trimming) green.
 
+### 5b. symphonia-opus evaluation (2026-12-09)
+
+**Candidate:** [symphonia-opus](https://github.com/jiztastamablastamarang/symphonia-opus) 0.1.3 (MPL-2.0, like symphonia itself; licence-compatible with AGPL-3.0-or-later): a pure-Rust Opus decoder written directly as a symphonia 0.6 `AudioDecoder`, the code of the still-open upstream PR [pdeljanov/Symphonia#398](https://github.com/pdeljanov/Symphonia/pull/398). It was not in §5a's list (published 2026-11). Compared with what we ship: `symphonia-adapter-libopus` 0.3.0 over libopus **1.6.1** (bundled by `opusic-sys` 0.7.9).
+
+**How it was run** (eval branch only; the default is unchanged): a non-default cargo feature `opus-rust` in `chorus-client-core` registers `audio::opus_rust::TrimmedOpus` instead of the libopus adapter in `decode.rs::codecs()`. libopus is still built under the feature; only the registration changes. `opus_rust.rs` also holds the ignored `eval` tests that produced the numbers below (`cargo test -p chorus-client-core --features opus-rust --release --lib -- --ignored --nocapture eval::`; `CHORUS_OPUS_EVAL_LIST` = a file of Opus paths, `OPUS_TESTVECTORS_DIR` = the RFC 8251 vectors). Machine: this laptop, release build, one thread.
+
+**Finding 1, the important one: symphonia-opus does no gapless trimming.** symphonia 0.6 decoders trim each packet's `trim_start`/`trim_end` themselves (the Vorbis decoder and the libopus adapter call `AudioBuffer::trim`); symphonia-opus 0.1.3 ignores both, and it parses the Ogg pre-skip (`OpusDecoder::pre_skip()`) without applying it. Registered as is, a 3 s test file decodes to 144,960 frames instead of 144,000 (312 pre-skip + 648 end padding), and 6 of our 20 audio tests fail (exact length, gapless seam, seek length, the engine's end positions: `Ended at 1020 ms` instead of 1000). Its README says "pre-skip … full support"; that is only true for a caller that trims by hand. So `TrimmedOpus` (~60 lines) wraps it and trims exactly as the libopus adapter does: `trim_start` + pre-skip on the first packet, `trim_end` on every packet. With the wrapper every test passes; everything below is measured through it.
+
+| Test | libopus 1.6.1 (adapter 0.3.0) | symphonia-opus 0.1.3 (+ `TrimmedOpus`) |
+|---|---|---|
+| Our audio tests, `--lib audio` (21) and `--test audio` (2) | all pass | all pass with the wrapper; **6 fail without it** (no trimming, above) |
+| Exact length, 3 s sine (frames) | 144,000 | 144,000 (144,960 raw) |
+| Max error vs the ideal sine, whole file | 0.011249542 | 0.011249632 |
+| Gapless, one sine cut in two files at 1.5 s | 144,000 frames, max error 0.01125 | identical (0.01125) |
+| Seek, 200 ms pre-roll, to 1234 / 5 / 2500 / 0 / 700 ms | exact frame counts; max error 0.0090 (first 10 ms after the target: 0.0048 / 0.0112 / 0.0034 / 0.0112 / 0.0035) | the same frame counts; errors equal to 6 decimals |
+| RFC 8251 vectors, crate's own conformance suite (`tests/rfc6716_conformance.rs`) | n/a | **120 / 120 runs PASS** (12 vectors × 5 rates × mono/stereo), final range checked on every packet; 48 kHz stereo `opus_compare` Q 99.8–100.0 vs `.dec` |
+| RFC 8251 vectors, 48 kHz stereo, our own cross-check vs libopus | SNR vs the reference `.dec`/`m.dec` (best of the two): 65.6–82.7 dB (CELT/Hybrid), ~328 dB (SILK, i.e. exact) | **the same SNR vs reference on all 12**; vs libopus: SILK vectors 02–04 **bit-identical**, others SNR 135–161 dB, worst sample difference 2.4e-7 |
+| Real library: all 792 decodable Opus files in `~/Music` (52 h of audio) | reference | **identical lengths on all 792**, minimum SNR vs libopus 132.1 dB, worst sample difference 1.07e-6 (float rounding, ~-120 dBFS); 0 decode errors, 0 panics |
+| Speed, real library (decode only, demux excluded) | 537 s for 52 h: **349× real time** | 580 s: **323× real time** (0.93× libopus) |
+| Speed, 3 min 48 kHz stereo at 160 kb/s (tones + noise; 2 runs) | 0.377–0.380 s, 474–478× | 0.424–0.434 s, 415–425× (0.89× libopus) |
+| 20,040 mutated packets straight into the decoder (truncations, bit flips, random bytes, random lengths ≤ 1.5 kB) | 15,832 ok / 4,208 errors / **0 panics**; 191k output samples beyond ±2 | 15,832 ok / 4,208 errors (same split) / **0 panics**; 190k samples beyond ±2 |
+| Damaged files through `TrackDecoder` (new test `a_damaged_opus_file_ends_or_fails_without_a_panic`) | truncated at 60 %: 47,688 frames then a clean end; 400 bytes flipped at 75 %: the bad page dropped, 96,648 frames, clean end | identical (the Ogg demuxer's CRC check drops the page before any decoder sees it) |
+| `unsafe` | C library through FFI | `#![forbid(unsafe_code)]`, `deny(clippy::unwrap_used)` outside tests; the remaining `assert!`s guard constant tables, not packet data |
+| Build | cmake + C compiler (libopus from source) | pure Rust; deps `symphonia-core`, `log`, `thiserror` 1 |
+
+Notes on the numbers: "samples beyond ±2" on garbage packets is not a defect: libopus's float API doesn't clip either, and the two decoders produce it on the same packets; the output stage must clamp anyway. The crate's `rfc8251_reference_decoder_sample_comparison` needs `opus_demo -d` outputs (`OPUS_REFERENCE_OUTPUT_DIR`) and was skipped; our libopus cross-check stands in for it. The conformance suite grades with the crate's own Rust port of `opus_compare`; the libopus cross-check is the independent one. Mono rows that fail against one of `.dec`/`m.dec` and pass against the other are the RFC 8251 rule (either set passes). Vectors from `materials-98-codec-opus-newvectors-00.tar.gz`, sha256 `6b26a22f…fedfa55`.
+
+**pts_offset and pre-roll need no per-decoder handling, provided the wrapper trims like the libopus adapter.** Both decoders output a full packet per packet and drop the pre-skip only from the first decoded packet, so `decode.rs`'s `pts_offset` (track delay for Opus) and the 200 ms Opus pre-roll are right for both; the seek errors match to 6 decimals. Without the wrapper the output would be *longer*, not shifted: `pts_offset` would then be wrong for the first packet (its 312 pre-skip frames would play) and the end padding would play at every track end, breaking gaplessness. One quirk shared by both: the pre-skip is dropped from the first packet decoded, even if that packet comes after a seek; our timestamp-based seek dropping absorbs it (the seek tests pass at 5 ms and 0 ms).
+
+**Maintenance signals (GitHub, 2026-12-09):** one author (28 commits, all theirs), repo created 2026-11-12, last push 2026-11-15, 2 stars, 1 fork, 0 issues ever; 0.1.x. The upstream PR #398 has been open since 2025-07 with 33 review comments; a symphonia reviewer said in 2026-11 they have little interest in reviewing AI-generated code (the repo's `AGENTS.md` suggests it is), so an upstream merge is not near. The README is long and measurement-heavy, and the numbers we could reproduce (120/120 conformance, bit-exact SILK, ~0.8–0.9× libopus on CELT) held up. It registers on symphonia's `CodecRegistry` exactly like the libopus adapter, so swapping back is one line.
+
+**Recommendation: keep libopus as the default now; keep `symphonia-opus` (behind our `TrimmedOpus` wrapper) as the ready replacement, and switch when one of §5a's triggers fires**, most likely (a) the Android build (M11). On quality it is indistinguishable from libopus on the owner's whole Opus library and conformant on the RFC vectors; on speed 0.9× libopus is irrelevant at 300×+ real time. It is the strongest pure-Rust candidate so far and it beats §5a's `opus-decoder`/`opus-rs` on integration (no adapter to write beyond trimming). Not switching yet because libopus costs us nothing today (cmake is present, the build works) and the crate is three weeks old with a single author.
+
+**Risks if we switch:**
+- **Trimming is ours to own.** If the crate starts trimming in a later version (it should, by symphonia's contract), our wrapper would trim twice: the exact-length and gapless tests catch that loudly, but pin the version (`=0.1.3`) and re-run them on every bump.
+- **Bus factor 1, young code, possibly AI-generated**, not merged upstream. A latent bug on some stream shape is likelier than in libopus; the 792-file, 0-difference library run lowers that risk for our own content. Untested here: multichannel (family 1 surround), Opus in MP4/MKV (its README notes a symphonia 0.6.1 `dOps` endianness bug for non-zero output gain in MP4), packet-loss concealment quality.
+- **No fuzzing evidence in the published crate** (`cfg(fuzzing)` is declared but no fuzz targets ship); our 20k mutated-packet run found no panic, which is a smoke test, not a fuzz campaign. A panic would kill the decode thread: worth a `catch_unwind` around `decode` in the backend whichever decoder we use.
+- Licence: MPL-2.0 is file-level copyleft; using it unmodified as a dependency is fine (as with symphonia). If we patch it, the patched files stay MPL-2.0.
+
+**Owner's decision (2026-12-09): libopus only.** The evaluation branch (the `opus-rust` feature and the `TrimmedOpus` wrapper) was dropped. Kept on main: these findings and the decoder-independent test `a_damaged_opus_file_ends_or_fails_without_a_panic`. Re-evaluate from this section if a §5a trigger fires (e.g. Android, M11). The output clamp and the panic guard found here were applied to the engine for every decoder.
+
+
 ## 6. Ratatui ecosystem
 
 | Crate | Version, licence | Use |
@@ -132,3 +174,4 @@ The check before switching: decode the 12 RFC 8251 vectors plus our own test fil
 
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (M3 prior art)._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (Opus decision; pure-Rust candidates)._
+_Updated in [session-005](../memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (symphonia-opus evaluation; the owner chose libopus only)._

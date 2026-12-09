@@ -158,15 +158,25 @@ impl TrackDecoder {
             // (the encoder delay, on the first packets; an MP3 seek to 0 was 47 frames short
             // without this).
             let pts = packet.pts.saturating_add(packet.trim_start).saturating_sub(Duration::new(self.pts_offset));
-            let decoded = match self.decoder.decode(&packet) {
-                Ok(d) => d,
-                Err(SymError::DecodeError(e)) => {
+            // A decoder panic (its bug, on a stream it chokes on) must not take the decode thread
+            // down: it ends this track with an error instead. The decoder's state is then suspect,
+            // so nothing more is read from it.
+            let (decoder, buf) = (&mut self.decoder, &mut self.buf);
+            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let d = decoder.decode(&packet)?;
+                buf.resize(d.samples_interleaved(), 0.0);
+                d.copy_to_slice_interleaved(&mut buf[..]);
+                Ok::<_, SymError>(d.frames())
+            }));
+            let frames = match outcome {
+                Ok(Ok(frames)) => frames,
+                Ok(Err(SymError::DecodeError(e))) => {
                     tracing::debug!(error = e, "skipping a corrupt packet");
                     continue;
                 }
-                Err(e) => return Err(DecodeError::Decode(e.to_string())),
+                Ok(Err(e)) => return Err(DecodeError::Decode(e.to_string())),
+                Err(_) => return Err(DecodeError::Decode("the decoder panicked".into())),
             };
-            let frames = decoded.frames();
             if frames == 0 {
                 continue;
             }
@@ -180,9 +190,11 @@ impl TrackDecoder {
                 continue;
             }
             self.seek_target = None;
-            self.buf.resize(decoded.samples_interleaved(), 0.0);
-            decoded.copy_to_slice_interleaved(&mut self.buf);
-            return Ok(Some(&self.buf[drop_frames * self.spec.channels..]));
+            // Corrupt data makes decoders emit samples far beyond full scale (research/07 §5b:
+            // both Opus decoders, past ±2): clamp, and silence NaN, before anything plays it.
+            let out = &mut self.buf[drop_frames * self.spec.channels..];
+            clamp_to_full_scale(out);
+            return Ok(Some(out));
         }
     }
 
@@ -201,6 +213,13 @@ impl TrackDecoder {
         self.decoder.reset();
         self.seek_target = Some(target);
         Ok(())
+    }
+}
+
+/// Keeps samples within full scale; NaN becomes silence.
+fn clamp_to_full_scale(samples: &mut [f32]) {
+    for s in samples {
+        *s = if s.is_nan() { 0.0 } else { s.clamp(-1.0, 1.0) };
     }
 }
 
@@ -289,6 +308,43 @@ mod tests {
                 let err = max_error(&s, first);
                 assert!(err < tolerance, "{ext} @{ms} ms: after seek, max error {err}");
             }
+        }
+    }
+
+    #[test]
+    fn samples_are_clamped_to_full_scale_and_nan_is_silenced() {
+        let mut s = [2.5, -3.0, 0.5, f32::NAN, f32::INFINITY, -0.25];
+        clamp_to_full_scale(&mut s);
+        assert_eq!(s, [1.0, -1.0, 0.5, 0.0, 1.0, -0.25]);
+    }
+
+    /// A truncated file and one with corrupted bytes: the decoder ends early or skips, never
+    /// panics (research/07 §5b ran this with libopus and symphonia-opus).
+    #[test]
+    fn a_damaged_opus_file_ends_or_fails_without_a_panic() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = test_audio::sine(dir.path(), "t", "opus", 0, 3 * u64::from(RATE));
+        let bytes = std::fs::read(&p).unwrap();
+        let cut = dir.path().join("cut.opus");
+        std::fs::write(&cut, &bytes[..bytes.len() * 3 / 5]).unwrap();
+        let mut bad = bytes.clone();
+        for b in &mut bad[bytes.len() * 3 / 4..bytes.len() * 3 / 4 + 400] {
+            *b ^= 0x5a;
+        }
+        let corrupt = dir.path().join("corrupt.opus");
+        std::fs::write(&corrupt, &bad).unwrap();
+        for path in [cut, corrupt] {
+            let mut d = TrackDecoder::open_file(&path).unwrap();
+            let mut frames = 0;
+            let end = loop {
+                match d.next_block() {
+                    Ok(Some(b)) => frames += b.len() / 2,
+                    other => break other.map(|_| ()),
+                }
+            };
+            eprintln!("{}: {frames} frames, then {end:?}", path.display());
+            // ffmpeg's Ogg pages hold ~1 s, and a damaged or partial page is dropped whole.
+            assert!(frames > RATE as usize / 2 && frames < 3 * RATE as usize, "{}: {frames}", path.display());
         }
     }
 }
