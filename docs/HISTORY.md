@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 13:37:05 CET
+Last regenerated: 2026-12-09 13:40:20 CET
 
 ## Summary
 
-- Commits: 235
+- Commits: 237
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 13:37:05 CET
 ## Graph
 
 ```
-* 2d9a450 2026-12-09 alneb  (HEAD -> main) feat(store): release groups, media and printed tracks (A2 slice 5)
+* bd0d236 2026-12-09 alneb  (HEAD -> main) feat(store): the remaining base tables, no behaviour yet (A2 slice 6)
+* d77939c 2026-12-09 alneb  docs: history
+* 2d9a450 2026-12-09 alneb  feat(store): release groups, media and printed tracks (A2 slice 5)
 * a48ea3a 2026-12-09 alneb  docs(session): tag format test
 * cf9eb79 2026-12-09 alneb  docs: history
 * ef9175b 2026-12-09 alneb  fix(scanner): raw tags keep unknown keys in WavPack/APE/MPC/WAV/AIFF and iTunes © keys
@@ -253,6 +255,24 @@ Last regenerated: 2026-12-09 13:37:05 CET
 ```
 
 ## Commits with stats
+
+### bd0d236 — feat(store): the remaining base tables, no behaviour yet (A2 slice 6)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ crates/chorus-store/migrations/0001_schema.sql | 416 +++++++++++++++++++++++++
+ docs/design/STORE.md                           |   2 +
+ docs/memory/sessions/session-005-2026-12-09.md |   1 +
+ 3 files changed, 419 insertions(+)
+
+### d77939c — docs: history
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 77 +++++++++++++++++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 72 insertions(+), 5 deletions(-)
 
 ### 2d9a450 — feat(store): release groups, media and printed tracks (A2 slice 5)
 
