@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 02:23:24 CET
+Last regenerated: 2026-12-09 02:24:17 CET
 
 ## Summary
 
-- Commits: 116
+- Commits: 118
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 02:23:24 CET
 ## Graph
 
 ```
-* 7ef2b8d 2026-12-09 alneb  (HEAD -> main) docs: likes and deletes (SCROBBLES.md prior art, model, typed outbox jobs, ingress, failure modes, open questions 12-16; SUBSONIC, SINKS-IMPORTS, API, PLAN, ARCHITECTURE, CREDITS, INDEX, project memory)
+* 60524e5 2026-12-09 alneb  (HEAD -> main) docs: session 004 (likes done, resolver agent)
+* fa509dd 2026-12-09 alneb  docs: update HISTORY.md
+* 7ef2b8d 2026-12-09 alneb  docs: likes and deletes (SCROBBLES.md prior art, model, typed outbox jobs, ingress, failure modes, open questions 12-16; SUBSONIC, SINKS-IMPORTS, API, PLAN, ARCHITECTURE, CREDITS, INDEX, project memory)
 * c987a60 2026-12-08 alneb  docs: update HISTORY.md
 * 586665a 2026-12-08 alneb  test: likes and deletes end to end: native API test; e2e with the real chorusd (star → one LB feedback + one Last.fm love, unstar → removed, deleted listen → one LB delete-listen, Last.fm untouched)
 * 6d196f4 2026-12-08 alneb  docs: update HISTORY.md
@@ -134,6 +136,22 @@ Last regenerated: 2026-12-09 02:23:24 CET
 ```
 
 ## Commits with stats
+
+### 60524e5 — docs: session 004 (likes done, resolver agent)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/memory/sessions/session-004-2026-12-08.md | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+### fa509dd — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 35 +++++++++++++++++++++++++++++++----
+ 1 file changed, 31 insertions(+), 4 deletions(-)
 
 ### 7ef2b8d — docs: likes and deletes (SCROBBLES.md prior art, model, typed outbox jobs, ingress, failure modes, open questions 12-16; SUBSONIC, SINKS-IMPORTS, API, PLAN, ARCHITECTURE, CREDITS, INDEX, project memory)
 
