@@ -100,7 +100,7 @@ All of it ends in `chorus_services::scrobble::Scrobbles`; one instance is shared
 | `GET /api/listens?before&limit` | chorus-api | scope `scrobble` (session or device) | the user's listens, newest first, with origin and linked recording |
 
 **Leniency** (clients differ, and a lost scrobble is worse than an odd one): LB numbers may be strings, the body is read whatever its `Content-Type`, an unparseable MBID or ISRC in `additional_info` is dropped instead of refusing the listen, `Token` and `Bearer` are both accepted. **Strictness:** LB's limits (1,000 listens, 10,240 bytes per listen, `listened_at ≥ 1033430400`) and anything more than a day in the future are refused with LB's messages.
-**Not built:** Audioscrobbler 1.2 (no client of the owner's needs it; see Prior art), Last.fm's browser auth flow (`auth.getToken`/`getSession`), LB's `delete-listen`, feedback and `listen-count`.
+**Not built:** Audioscrobbler 1.2 (no client of the owner's needs it; see Prior art), Last.fm's browser auth flow (`auth.getToken`/`getSession`) as ingress, LB's `listen-count`. Likes and deletes: see "Likes and deletes".
 
 ## Pointing the apps at chorus
 
@@ -162,6 +162,65 @@ Service URLs are flags (`--lb-url`, `--lastfm-url`, `--lastfm-auth-url`, also as
 - **Idempotent:** a re-imported row has the same text and time, so `same_listen` returns the stored listen. Overlapping exports, or a history that overlaps live scrobbles, dedup the same way. A file that breaks half-way keeps what was stored before the error; running it again finishes it.
 - **Spotify** (`judge_imported`): ≥ 4 min played always counts; shorter plays count when the row links to a library recording of known length and pass the rule against it ("next" after 3 of 4 minutes counts); otherwise the row is **undecided**: not stored, counted in the report, and decided by importing again once the library knows the track. Rows under 15 s are skipped by the parser.
 
+## Likes and deletes
+
+_Added in session 004 (M2, agent D). PLAN §2: "Edits and deletes: sent to LB through `delete-listen`; Last.fm has no delete API, so the edit is recorded as local-only and you are told. Loved tracks: feedback is mirrored as LB feedback and Last.fm `track.love`."_
+
+### Prior art (surveyed 2026-12-08)
+| What | Licence | Taken | Avoided, and why |
+|---|---|---|---|
+| **ListenBrainz feedback** ([recordings API](https://listenbrainz.readthedocs.io/en/latest/users/api/recordings.html), [feedback JSON](https://listenbrainz.readthedocs.io/en/latest/users/feedback-json.html)) | GPL-2.0-or-later (server), docs read | The contract: `score` **1 love, -1 hate, 0 remove**, one feedback per request, by `recording_mbid` *or* `recording_msid`; `get-feedback` with `score`/`count`/`offset` answering `{feedback[{created, recording_mbid, recording_msid, score, user_id}], count, offset, total_count}`. Reimplemented as ingress, and called as a client | — |
+| **ListenBrainz `delete-listen`** ([core API](https://listenbrainz.readthedocs.io/en/latest/users/api/core.html)) | same | It takes `listened_at` (seconds) + `recording_msid`; deletion is deferred ("shortly after the hour"). The **submit answer carries no MSID** (only `playing_now` with `return_msid=true` does), but every listen read back from `GET /1/user/{u}/listens` has its `recording_msid` ([JSON docs](https://listenbrainz.readthedocs.io/en/latest/users/json.html)) | Storing LB's MSID at submit time: impossible, LB doesn't return it. Calling `playing_now?return_msid` to learn it: it would change the user's "now playing" on LB as a side effect |
+| **Navidrome** (GPL-3.0; docs) | — | Its UI heart *is* the Subsonic star (one stored flag per user and item), and it does **not** mirror stars to Last.fm or ListenBrainz: people use NaviSync for that. Confirms star = love for songs | Leaving loves unmirrored: PLAN §2 wants them mirrored |
+| **NaviSync** ([README](https://github.com/zeroquinc/NaviSync)) | MIT | The need itself (Last.fm hearts ↔ Navidrome stars, push direction opt-in) | Its fuzzy artist/title matching with thresholds and prompts: chorus forwards what the like is about (MBID for LB, the text for Last.fm) and links by the resolver's explainable rules |
+| **Koito, Maloja, multi-scrobbler** | MIT / GPL-3.0 / MIT | Nothing: none of them stores or relays loves or deletes (checked their docs and READMEs; multi-scrobbler relays scrobbles only) | — |
+| **Owner's projects** (tuna, coldstore) | ours | Nothing to take: neither had loves; tuna's lesson (classify transient errors, never cache them as answers) is already in `Delivery` | — |
+
+**Why written here:** the rules are short and sit on the core's types (`MessyKey`, `Delivery`, the change log); the HTTP calls already existed in `chorus-providers`.
+
+### Model (`chorus_domain::like`, migration `0004_likes.sql`)
+- **`Feeling` = love | hate; no feeling = no row.** `Option<Feeling>` everywhere a like can be cleared, so "neutral" can't linger as a third stored state. LB's score maps one to one; Last.fm only knows love, so hate and none both mean "not loved" there (`track.unlove`); Subsonic's star is love.
+- **Keyed by recording, with the text always kept (one table, `liked`).** Decided: a like is about a **library recording** when chorus knows it (that is what clients show and sync: `Change::Like{recording}`), else about **what the client named**: its text (a Last.fm love of a track heard elsewhere, or an LB feedback by an MSID chorus gave out) or a bare recording MBID (LB feedback by MBID). Why not key everything by `MessyKey` like listens: a Subsonic star names a recording, which has no single text key (title aliases, several releases), and clients need the recording. Why not recordings only: the hub must forward a love from Pano for a track not in the library, and must not drop it. Why one table with the text kept even for recording likes: `recording_id` is `ON DELETE SET NULL`, so a rescan that drops the recording turns the like into an unlinked one with its text, which links again later, instead of the like vanishing (user data is never rebuilt by a rescan).
+- **Uniqueness** (one like per user and recording, or per text key / MBID while unlinked) is kept by the store in the write transaction, not by UNIQUE indexes: a rescan's SET NULL could make two rows collide, and a constraint failing inside the scanner's delete would stop the scan.
+- **Linking unlinked likes:** when a listen's key is linked (`link_key`), likes with that key follow; after each scan `link_unlinked_all` also links likes by MBID, by their text's listen link, or by the resolver. If the user already likes that recording, the newer like wins.
+- **Liking a recording folds in** an earlier unlinked like of the same text (same wish, same thing).
+- **Album and artist stars** (Subsonic `albumId`/`artistId`) are kept in `album_star` / `artist_star` with `Change::AlbumStar` / `ArtistStar`. Not forwarded: neither service has album or artist loves. Kept by id (open question 13).
+- **Change log:** `Like` (upsert/delete) for recording likes only (an unlinked like has nothing a client could show), scope `playlists`, private to the user.
+
+### Egress: typed jobs in the outbox (`chorus_domain::outbox::Job`, table `sink_job`)
+- **`Job::Feedback { feeling, recording_mbid, artist, title }`** and **`Job::DeleteListen { listened_at, artist, title, acked_at }`**, frozen as JSON when queued, so a job never depends on rows that change or vanish (the deleted listen, a rescanned recording).
+- **Same machine as listens:** `Delivery::after` (pending → sent | failed | held, backoff, rate limits), the same lease (5 min), the same pass (`deliver_due` runs the sink's due jobs after its listens), the same `AccountSink` (an Auth refusal marks the account `needs_auth` for its generation and holds; `sink enable`/new credentials release held jobs; `sink retry` makes them due). **A `sent` job is final** and never sent again; a new wish is a new job.
+- **Why a second table, not more rows in `outbox`:** `outbox` is keyed by (listen, sink) with a cascading foreign key to the listen, and migration 0002 is permanent. A delete job must outlive its listen. So the *kind* is a typed enum on one state machine and one worker, stored beside the listen outbox.
+- **Coalescing:** while a job is pending or held, a newer wish about the same subject (`recording:12`, `text:<key>`, `mbid:<uuid>`, `listen:40`) replaces its body and bumps its `version`: love, unlove, love while ListenBrainz is down is one request. The worker settles only the version it sent; a body changed while the request was in flight stays pending, due at once, and goes next.
+- **Which sinks:** feedback goes to every sink the user has switched on; a delete only to sinks that **acknowledged** that listen (`sink_ack`) and can delete (`Sink::supports`: Last.fm can't, and the schema refuses such a row). A listen not yet sent anywhere just disappears with its deliveries.
+- **Setting the same feeling again queues nothing** (Symfonium re-stars favourites when it syncs).
+
+| Job | ListenBrainz | Last.fm |
+|---|---|---|
+| Feedback love / hate / none | `recording-feedback` with `recording_mbid` and score 1 / -1 / 0. **No MBID → failed** "the like stays in chorus" (below) | `track.love` / `track.unlove` / `track.unlove` by artist + title; no text (bare MBID) → failed |
+| Delete listen | read back `GET /1/user/<account name>/listens?max_ts=<at+1>&count=100`, find the listen at that second with the same artist and title (normalised), then `delete-listen` with its `recording_msid`. Not found: **transient for a day after our acknowledgement** (LB stores listens asynchronously), then failed "deleted already" (`delete_lookup_miss`) | never queued; the API answers `kept_at: ["lastfm"]` |
+
+**LB without an MBID (SINKS-IMPORTS open question 2), conservative choice:** a like of a track without a recording MBID is not sent to ListenBrainz (the job fails with the reason; the like stays in chorus and still goes to Last.fm). LB's MSID for that text is only knowable for a listen chorus forwarded (by reading it back, as deletes do); guessing a recording would love the wrong one. Open question 12 asks whether to love by the MSID of the newest forwarded listen of that text instead.
+
+### Deletes
+- `DELETE /api/listens/{id}` and LB `/1/delete-listen` delete the listen **here at once** (`Change::Listen` delete), queue the LB delete in the same transaction, and answer which services keep it. The play and its events stay (so re-judging the play never re-creates the listen).
+- **Known gap:** a listen deleted while its delivery is in flight (claimed, request on the wire) may reach LB after all, with no acknowledgement and so no delete. Rare (a lease window of one request); a later "delete at LB by time" tool could clean it up.
+- **Known gap:** a client that resubmits a listen after it was deleted (an offline queue flushing late) stores it again; there is no tombstone.
+
+### Ingress
+| Endpoint | Credentials | Does |
+|---|---|---|
+| Subsonic `star` / `unstar` (`id`, `albumId`, `artistId`, repeatable) | the app's key, scope **`playlists`** | songs → love / clear the love (a hate set elsewhere is not a star, so `unstar` leaves it: `after_unstar`); albums/artists → stars. Every id is checked before anything is written |
+| Subsonic `getStarred2`, `getStarred`, `getAlbumList2?type=starred`; `starred` on every song/album/artist listed | scope `library` | Symfonium and Feishin read `starred` on each item and sync favourites with `getStarred2` |
+| `POST /1/feedback/recording-feedback` | LB token = a scrobbler key (`scrobble`) | score 1/-1/0 (string scores accepted); `recording_mbid` (in the library or not), or a `recording_msid` chorus gave out (`playing_now?return_msid=true`, or a listen read back): its text from a stored listen or what is playing; an unknown MSID is a 400 asking for the MBID |
+| `GET /1/feedback/user/{u}/get-feedback` | a key of that user | LB's shape; `score`, `count`, `offset` |
+| `POST /1/delete-listen` | a key of that user | `listened_at` (s) + `recording_msid`; answers ok when there is no such listen (as LB, so a retried delete is harmless) |
+| Last.fm 2.0 `track.love` / `track.unlove` | session key = the device key | a like of `artist` + `track`; unlove keeps a hate |
+| `GET /api/likes`, `PUT /api/likes/{recording}` `{"feeling"}`, `DELETE /api/likes/{recording}` | scope `playlists` | answers `{recording, before, feeling, changed}` |
+| `DELETE /api/listens/{id}` | scope `scrobble` | answers `{id, deleting_at, kept_at}` (`kept_at: ["lastfm"]` when Last.fm had it) |
+
+Scrobbler keys may set likes through the LB and Last.fm APIs: that is what the love button in Pano does, and those keys carry only `scrobble`.
+
 ## Failure modes
 
 | What happens | What chorus does |
@@ -182,6 +241,14 @@ Service URLs are flags (`--lb-url`, `--lastfm-url`, `--lastfm-auth-url`, also as
 | A listen the service rejects as invalid | `failed`, with the reason kept for the UI |
 | chorus crashes after the service accepted, before our commit | Sent again after the 5-minute lease; both services dedup an identical scrobble |
 | A rescan removes a recording | Its links cascade away; listens keep their text and are linked again when it returns |
+| A love, unlove and love again while ListenBrainz is down | One queued job whose body changed twice: one request when LB is back |
+| The user unloves while the love is on the wire | The answer can't settle the newer wish (version check); it goes right after |
+| A love for a track without a recording MBID | Sent to Last.fm; LB job failed with the reason; the like stays in chorus |
+| A track loved on Pano that the library doesn't have | Stored unlinked with its text, forwarded; linked when the track arrives (scan sweep) |
+| A rescan drops a loved recording | The like keeps its text, becomes unlinked, and links again when the recording returns |
+| A listen deleted that LB has | LB `delete-listen` after reading the listen's MSID back; LB not listing it yet: retried for a day, then failed |
+| A listen deleted that Last.fm has | Local only; the API says `kept_at: ["lastfm"]` |
+| Symfonium re-stars every favourite on sync | Unchanged feelings queue nothing and log nothing |
 | A key without `scrobble` (Atlas) | LB: 401 / `valid:false`; Last.fm: error 4 or 9; native API: 403 |
 
 ## Open questions for the owner
@@ -199,6 +266,13 @@ Conservative choices were made so work could continue; each is cheap to change.
 10. **Spotify rows under 4 minutes of tracks not in the library are not imported** (undecided). Alternatives: count them at Spotify's own 30 s "stream" threshold, or store them as "unverified" listens. Default: wait for the library (import again later).
 11. **`/api/sinks`** (list/set/disable from the web UI) was not built; the CLI covers it until M6. Build it before the settings page, or with it?
 
+12. **Loving on ListenBrainz without an MBID.** Today such a like is not sent to LB (job failed, reason kept). Alternative: love by the `recording_msid` of the newest listen of that text that LB acknowledged (read back as deletes do). Worth it, or wait for M4's MusicBrainz resolver to give more tracks an MBID?
+13. **Album and artist stars are kept by id** and lost if a rescan recreates the album/artist. Keep their names too (like likes), or accept it until the organiser (M5) makes ids stable?
+14. **Hate on Last.fm** is sent as `track.unlove` (Last.fm has no hate). Fine, or leave Last.fm untouched on hate?
+15. **Deleted listens have no tombstone:** a client resubmitting one later stores it again. Keep a tombstone (key + time) so resubmits are ignored?
+16. **Subsonic ratings** (`setRating`, 1–5) are not mapped. Map 5 → love and 1 → hate, or keep ratings separate (M9 radio could use them)?
+
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M2: prior art and model)._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M2: ingress, outbox worker, app setup, failure modes, open questions)._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (sink accounts, forwarding schedule, imports, open questions 7–11)._
+_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (likes and deletes: prior art, model, typed outbox jobs, ingress, failure modes, open questions 12–16)._

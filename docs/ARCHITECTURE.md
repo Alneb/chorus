@@ -91,7 +91,8 @@ outbox pass over the `ScrobbleSink` trait. Adapters: `chorus-lb` (`/1/`, `/2.0/`
 (one per account); `chorus-server::sinks::AccountSink` joins them to the core's per-service `ScrobbleSink`,
 with each user's credential sealed under the server key (`sink_account`, chorus-auth `seal`), and
 `chorusd serve` runs the outbox and now-playing tasks. `chorusd sink …` and `chorusd import …` manage
-accounts and histories.
+accounts and histories. Likes (`like.rs`, `liked` table) and listen deletes travel the same outbox as
+typed jobs (`outbox::Job`, table `sink_job`).
 
 ## Performance budgets (enforced from M1 with criterion on a synthetic 100k-track library)
 | Measure | Budget |
@@ -117,3 +118,4 @@ _Updated in [session-001](memory/sessions/session-001-2026-12-08.md) — 2026-12
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (auth modes)._
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (scrobbles)._
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (scrobble forwarding wired)._
+_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (likes and deletes)._

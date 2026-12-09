@@ -58,6 +58,7 @@ LICENSE file at the moment code is copied.
 - ListenBrainz API (`/1/submit-listens`, `validate-token`, `user/{u}/listens`, `user/{u}/playing-now`): request shapes, limits and error texts from its documentation (ListenBrainz server is GPL-2.0-or-later; behaviour studied, no code used). Session 004.
 - Last.fm scrobble API 2.0 (`auth.getMobileSession`, `track.scrobble`, `track.updateNowPlaying`, error and ignored codes) from its documentation (via the lastfm-docs mirror). Session 004.
 - OpenSubsonic API and extensions (spec: Apache-2.0).
+- Likes and deletes (docs/design/SCROBBLES.md §Likes and deletes), session 004: ListenBrainz feedback API (`recording-feedback`, `get-feedback`) and `delete-listen` contracts from its docs (GPL-2.0-or-later server; behaviour only); NaviSync (MIT) for the need to mirror stars as Last.fm loves (no code); Navidrome (GPL-3.0) for star = heart semantics; lofty (MIT/Apache-2.0) also writes the e2e test's WAV tags.
 - ListenBrainz client side: `submit-listens` (`single`, `import`, `playing_now`), `delete-listen`, `feedback/recording-feedback`, `validate-token`, the `X-RateLimit-*` headers (`chorus-providers::listenbrainz`).
 - Last.fm 2.0 web service: `track.scrobble`, `track.updateNowPlaying`, `track.love`/`unlove`, web auth (`auth.getToken`/`auth.getSession`), `user.getRecentTracks`, the `api_sig` recipe (`chorus-providers::lastfm`).
 - RFC 8628 (OAuth 2.0 device authorization grant) for native pairing. Prior art surveyed, no code copied: GitHub's device flow (code format), Jellyfin Quick Connect, plex.tv/link, TV device logins, Tailscale login links (docs/design/AUTH.md §"Device logins").
@@ -76,3 +77,4 @@ _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (client address walk from fileparty)._
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (scrobble sinks and importers)._
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (chacha20poly1305; Navidrome and multi-scrobbler sink credentials)._
+_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (likes and deletes)._

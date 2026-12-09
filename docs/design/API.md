@@ -12,6 +12,9 @@ _M1, session 001 (2026-12-08). Auth is in [AUTH.md](AUTH.md); playback rules in 
 | `GET /api/library/albums/{id}` | library | `{album, tracks}` |
 | `GET /api/library/tracks/{id}` | library | `TrackDto` |
 | `GET /api/search?q&limit` | library | `{artists, albums, tracks}` (FTS5: word prefixes, accents ignored) |
+| `GET /api/likes?limit` | playlists | `[LikeDto]` newest first (library recordings and unlinked text likes) |
+| `PUT /api/likes/{recording}` `{"feeling":"love"\|"hate"}`, `DELETE /api/likes/{recording}` | playlists | `{recording, before, feeling, changed}`; mirrored to LB feedback / Last.fm love (SCROBBLES.md §Likes and deletes) |
+| `DELETE /api/listens/{id}` | scrobble | `{id, deleting_at, kept_at}`: LB is asked to delete it if it had it; Last.fm keeps it (no delete API) |
 | `GET /stream/{track}?s&exp&sig[&format&max_kbps&offset]` | **signed URL**, no headers | audio (Range on files; chunked on live transcodes) |
 | `GET /cover/{album}?s&exp&sig` | signed URL | the folder image, cacheable for a day |
 | `GET /auth/oidc/login`, `/auth/oidc/callback`, `POST /auth/logout` | n/a | AUTH.md |
@@ -63,3 +66,4 @@ The SQL itself took 15 ms in the sqlite3 shell; the cost was lazy connection set
 - ~~`GET /api/sync?since=` and a WebSocket for live pushes~~: done, see [SYNC.md](SYNC.md). Next: Chorus Connect.
 
 _Updated in [session-001](../memory/sessions/session-001-2026-12-08.md) and [session-002](../memory/sessions/session-002-2026-12-08.md) — 2026-12-08._
+_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (likes and listen deletes)._

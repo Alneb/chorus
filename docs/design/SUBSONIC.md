@@ -8,12 +8,15 @@ _Built in session 001 (2026-12-08) after the owner chose "OpenSubsonic first". T
 | `ping`, `getLicense`, `getMusicFolders` | one folder, "Music" |
 | `getOpenSubsonicExtensions` | no auth needed (spec). Advertises `apiKeyAuthentication` v1 |
 | `getArtists`, `getArtist` | ID3 model. Indexed by letter, ignoring articles (The/El/La/Los/Las/Le/Les/Il/Die); non-letters under `#` |
-| `getAlbum`, `getSong`, `getAlbumList2` | album lists: `newest`/`recent`, `alphabeticalByName`, `alphabeticalByArtist`, `random`. Other types return a clear error (they need listens, ratings, genres: M2+) |
+| `getAlbum`, `getSong`, `getAlbumList2` | album lists: `newest`/`recent`, `alphabeticalByName`, `alphabeticalByArtist`, `random`, `starred`. Other types return a clear error (they need listens, ratings, genres: M2+) |
 | `search3` | FTS5 (see STORE.md §Search): every word must match as a prefix, accents ignored. **An empty query returns everything**, paged, which is how Symfonium syncs |
 | `stream` | the original (`ServeFile`: Range → 206, conditional requests), or an ffmpeg transcode when `maxBitRate`/`format` ask for it (see Transcoding). `timeOffset` supported (extension `transcodeOffset`) |
 | `download` | always the original file |
 | `getCoverArt` | the album folder's `cover|folder|front.{jpg,jpeg,png,webp}`; `Cache-Control: public, max-age=86400`. `size` is ignored (thumbnails come with the art pipeline) |
 | `scrobble` | `submission=true` (default): a listen of each `id`, at `time` (ms) or one track length before now, linked to the track at once; `submission=false`: "now playing" only. Repeats are deduplicated. See [SCROBBLES.md](SCROBBLES.md) |
+| `star`, `unstar` | `id` (songs) = love / clear the love (a hate set elsewhere is kept), `albumId`, `artistId` = stars; repeatable; every id checked first. Needs the `playlists` scope. Loves reach ListenBrainz and Last.fm through the outbox. See [SCROBBLES.md §Likes and deletes](SCROBBLES.md#likes-and-deletes) |
+| `getStarred2`, `getStarred` | starred artists, albums, songs (same payload, `starred2` / `starred`) |
+| `starred` field | an ISO date on every song, album and artist listed anywhere, when starred (how Symfonium and Feishin show hearts) |
 
 Unknown methods answer **HTTP 404** with a Subsonic error saying "`<name>` is not implemented by chorus yet".
 
@@ -80,3 +83,4 @@ Point Symfonium or Feishin at `http://<host>:4533`, user `owner`, the device's a
 
 _Updated in [session-001](../memory/sessions/session-001-2026-12-08.md) — 2026-12-08._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (scrobble)._
+_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (star/unstar, getStarred2, starred fields)._
