@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE playlist_folder SET parent_id = ? WHERE parent_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "948e8056ef4d01d45b4574c1af3d318226811e0c6f9f9eaef9cf22df907078a8"
+}

@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "WITH RECURSIVE tree(id) AS (SELECT ?1 UNION ALL SELECT c.id FROM playlist_folder c JOIN tree t ON c.parent_id = t.id)\n                   SELECT 1 AS \"x!: i64\" FROM tree WHERE id = ?2",
+  "describe": {
+    "columns": [
+      {
+        "name": "x!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "74c4e07023c5d795f22facc36a24791b7ac4b0f998cd9be540ca4b1bb6b83f2a"
+}

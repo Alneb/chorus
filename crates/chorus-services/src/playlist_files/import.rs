@@ -335,7 +335,7 @@ mod tests {
         let now = store.playlist_entries(owner, p.id).await.unwrap();
         let titles: Vec<_> = now.iter().map(|e| e.hints.title.clone().unwrap()).collect();
         assert_eq!(titles, ["Archangel", "Brand New"]);
-        assert_eq!(now[0].uuid, entries[0].uuid, "an entry still there keeps its id");
+        assert_eq!(now[0].uid, entries[0].uid, "an entry still there keeps its id");
 
         // The same list moved to another folder: recognised by its origin.
         let moved = root.join("Sync/Elsewhere/weekly-jams.jspf");

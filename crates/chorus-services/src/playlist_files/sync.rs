@@ -161,7 +161,7 @@ pub async fn sync_playlist(
                             hints.location = Some(relative_location(*format, depth, p));
                         }
                     }
-                    DocEntry { hints, entry_uuid: Some(e.uuid.clone()), recording_uuid: f.map(|f| f.uuid.clone()) }
+                    DocEntry { hints, entry_uuid: Some(e.uid.to_string()), recording_uuid: f.map(|f| f.uuid.clone()) }
                 })
                 .collect(),
         };
@@ -362,7 +362,7 @@ pub(super) async fn read_edit(
 ) -> Result<Vec<Desired>, SyncError> {
     let place = store.playlist_place(playlist).await?.ok_or(StoreError::NotFound("playlist"))?;
     let current = store.playlist_entries(place.owner, playlist).await?;
-    let by_uuid: HashMap<&str, Id<_>> = current.iter().map(|e| (e.uuid.as_str(), e.id)).collect();
+    let by_uuid: HashMap<String, Id<_>> = current.iter().map(|e| (e.uid.to_string(), e.id)).collect();
     let mut by_identity: HashMap<String, std::collections::VecDeque<Id<_>>> = HashMap::new();
     let mut by_recording: HashMap<_, std::collections::VecDeque<Id<_>>> = HashMap::new();
     for e in &current {
