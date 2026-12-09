@@ -113,3 +113,10 @@ web. The server sends two messages:
   assumption the cursor jump relies on. Don't.
 
 _Updated in [session-001](../memory/sessions/session-001-2026-12-08.md) — 2026-12-08._
+
+## Found while building the first client (M3)
+
+- A track joining or leaving a release that survives (a rescan adds or removes one file of an album) used to log only `Recording` changes, so a client showing that album never learned its track list changed. The store now logs `Release{upsert}` for it (`upsert_local_file` when the track row is new, `prune_orphans` for every surviving release that lost a track); test `a_surviving_release_whose_track_list_changes_is_logged`.
+- The client's algorithm (planner, page transactions, resumable snapshot, the change→action table) is in [CLIENT-CORE.md](CLIENT-CORE.md).
+
+_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (release changes on track-list edits)._

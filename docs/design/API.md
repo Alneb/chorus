@@ -10,7 +10,7 @@ _M1, session 001 (2026-12-08). Auth is in [AUTH.md](AUTH.md); playback rules in 
 | `GET /api/library/artists/{id}` | library | `{artist, albums}` |
 | `GET /api/library/albums?order=newest\|name\|artist\|random&offset&limit` | library | `Page<AlbumDto>` |
 | `GET /api/library/albums/{id}` | library | `{album, tracks}` |
-| `GET /api/library/tracks/{id}` | library | `TrackDto` |
+| `GET /api/library/tracks/{id}` | library | `TrackDto` (carries its `recording` id since M3: likes and `Recording`/`Assets` changes name recordings) |
 | `GET /api/search?q&limit` | library | `{artists, albums, tracks}` (FTS5: word prefixes, accents ignored) |
 | `GET /api/likes?limit` | playlists | `[LikeDto]` newest first (library recordings and unlinked text likes) |
 | `PUT /api/likes/{recording}` `{"feeling":"love"\|"hate"}`, `DELETE /api/likes/{recording}` | playlists | `{recording, before, feeling, changed}`; mirrored to LB feedback / Last.fm love (SCROBBLES.md §Likes and deletes) |
@@ -73,3 +73,4 @@ The SQL itself took 15 ms in the sqlite3 shell; the cost was lazy connection set
 _Updated in [session-001](../memory/sessions/session-001-2026-12-08.md) and [session-002](../memory/sessions/session-002-2026-12-08.md) — 2026-12-08._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (likes and listen deletes)._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (link management routes)._
+_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (TrackDto.recording for client-core)._

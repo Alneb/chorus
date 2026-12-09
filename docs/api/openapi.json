@@ -4838,6 +4838,7 @@
         "type": "object",
         "required": [
           "id",
+          "recording",
           "title",
           "artist",
           "album",
@@ -4902,6 +4903,10 @@
             ],
             "format": "int32",
             "minimum": 0
+          },
+          "recording": {
+            "$ref": "#/components/schemas/RecordingId",
+            "description": "The recording this track is an appearance of: likes and listens name recordings, and so\ndo the `recording`/`assets` sync changes (client-core maps them to tracks with it)."
           },
           "stream_url": {
             "type": [

@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM track WHERE NOT EXISTS (SELECT 1 FROM local_file f WHERE f.track_id = track.id)\n               RETURNING release_id AS \"release!: i64\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "release!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "release_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "74365c127add03b69cfee999a6db2b9a1fd6c554cdcc808dccb589f46e93bc5a"
+}

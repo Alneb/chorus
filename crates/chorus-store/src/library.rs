@@ -151,7 +151,7 @@ impl WriteTx {
         let disc = f.tags.disc.map(i64::from);
         let number = f.tags.track.map(i64::from);
         let (rel, rec) = (release.raw(), recording.raw());
-        sqlx::query!(
+        let added = sqlx::query!(
             "INSERT INTO track (release_id, recording_id, disc, number) VALUES (?, ?, ?, ?)
              ON CONFLICT (release_id, recording_id) DO NOTHING",
             rel,
@@ -160,7 +160,12 @@ impl WriteTx {
             number,
         )
         .execute(self.conn())
-        .await?;
+        .await?
+        .rows_affected();
+        if added > 0 {
+            // The release's track list changed: clients showing it must refetch it (SYNC.md).
+            self.record(Change::Release { id: release, op: Op::Upsert });
+        }
         let track = sqlx::query_scalar!(
             r#"SELECT id AS "id!: i64" FROM track WHERE release_id = ? AND recording_id = ?"#,
             rel,
@@ -423,17 +428,20 @@ impl WriteTx {
     }
 
     /// Delete index rows left without files: tracks, then recordings and releases without
-    /// tracks, then artists credited nowhere. Records a `Delete` for each.
+    /// tracks, then artists credited nowhere. Records a `Delete` for each, and an `Upsert` for a
+    /// release that lost a track but still has others.
     ///
     /// M2 adds listens and likes that point at recordings; from then on a recording with user
     /// data must survive here (it becomes "not playable", not deleted). That migration must add the
     /// `NOT EXISTS` guards below.
     pub async fn prune_orphans(&mut self) -> Result<u64> {
-        let mut n =
-            sqlx::query!("DELETE FROM track WHERE NOT EXISTS (SELECT 1 FROM local_file f WHERE f.track_id = track.id)")
-                .execute(self.conn())
-                .await?
-                .rows_affected();
+        let touched = sqlx::query_scalar!(
+            r#"DELETE FROM track WHERE NOT EXISTS (SELECT 1 FROM local_file f WHERE f.track_id = track.id)
+               RETURNING release_id AS "release!: i64""#
+        )
+        .fetch_all(self.conn())
+        .await?;
+        let mut n = touched.len() as u64;
         let recordings = sqlx::query_scalar!(
             r#"DELETE FROM recording WHERE NOT EXISTS (SELECT 1 FROM track t WHERE t.recording_id = recording.id)
                RETURNING id AS "id!: i64""#
@@ -451,6 +459,12 @@ impl WriteTx {
         .await?;
         for id in &releases {
             self.record(Change::Release { id: Id::from_raw(*id), op: Op::Delete });
+        }
+        // A release that lost a track but kept others changed too (SYNC.md: clients refetch it).
+        let survivors: std::collections::BTreeSet<i64> =
+            touched.into_iter().filter(|r| !releases.contains(r)).collect();
+        for id in survivors {
+            self.record(Change::Release { id: Id::from_raw(id), op: Op::Upsert });
         }
         let artists = sqlx::query_scalar!(
             r#"DELETE FROM artist WHERE NOT EXISTS (SELECT 1 FROM recording_credit c WHERE c.artist_id = artist.id)
@@ -581,13 +595,70 @@ mod tests {
         tx.commit().await.unwrap();
         let mut tx = store.write().await.unwrap();
         let second = tx.upsert_local_file(&file("Sync/x.opus", "New title", 1, Codec::Opus), scan).await.unwrap();
-        // New recording + Assets for it + Assets for the old one.
-        assert_eq!(tx.pending_changes(), 3);
+        // New recording + its track in the release + Assets for it + Assets for the old one.
+        assert_eq!(tx.pending_changes(), 4);
         tx.prune_orphans().await.unwrap();
         tx.commit().await.unwrap();
         assert_ne!(first, second);
         let n = store.counts().await.unwrap();
         assert_eq!((n.recordings, n.files), (1, 1));
+    }
+
+    /// The release's changes, after `since`, that a client syncing as `user` sees.
+    async fn release_changes(store: &Store, user: Id<chorus_domain::entity::User>, since: i64) -> Vec<Change> {
+        let all = store.changes_since(user, since, 1000).await.unwrap();
+        all.into_iter().map(|c| c.change).filter(|c| matches!(c, Change::Release { .. })).collect()
+    }
+
+    /// A client showing an album must learn that a track joined or left it, also when the
+    /// release itself already existed and survives (found by client-core's sync, M3).
+    #[tokio::test]
+    async fn a_surviving_release_whose_track_list_changes_is_logged() {
+        let (store, _dir) = store().await;
+        let mut tx = store.write().await.unwrap();
+        let user = tx.create_user("owner", true).await.unwrap();
+        tx.commit().await.unwrap();
+        let first = file("Sync/a/01.opus", "One", 1, Codec::Opus);
+        let scan = store.begin_scan().await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        tx.upsert_local_file(&first, scan).await.unwrap();
+        tx.commit().await.unwrap();
+        let release: i64 = sqlx::query_scalar("SELECT id FROM release").fetch_one(store.reader()).await.unwrap();
+        let release = Id::from_raw(release);
+        let upsert = Change::Release { id: release, op: Op::Upsert };
+
+        // A second track joins the existing release.
+        let before = *store.subscribe().borrow();
+        let mut tx = store.write().await.unwrap();
+        tx.upsert_local_file(&file("Sync/a/02.opus", "Two", 2, Codec::Opus), scan).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(release_changes(&store, user, before).await, vec![upsert]);
+
+        // Rescanning an unchanged file logs nothing for the release.
+        let before = *store.subscribe().borrow();
+        let mut tx = store.write().await.unwrap();
+        tx.upsert_local_file(&first, scan).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(release_changes(&store, user, before).await, vec![]);
+
+        // The second file disappears: its track is pruned, the release survives and is logged.
+        let before = *store.subscribe().borrow();
+        let rescan = store.begin_scan().await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        tx.upsert_local_file(&first, rescan).await.unwrap();
+        tx.remove_unseen(rescan).await.unwrap();
+        tx.prune_orphans().await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(release_changes(&store, user, before).await, vec![upsert]);
+
+        // The last file goes: only the delete.
+        let before = *store.subscribe().borrow();
+        let empty = store.begin_scan().await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        tx.remove_unseen(empty).await.unwrap();
+        tx.prune_orphans().await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(release_changes(&store, user, before).await, vec![Change::Release { id: release, op: Op::Delete }]);
     }
 
     #[tokio::test]

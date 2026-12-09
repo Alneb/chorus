@@ -15,7 +15,7 @@ use axum::extract::{Path, Query, Request, State};
 use axum::response::{IntoResponse, Response};
 use chorus_auth::{Signer, SignerTag, sign, verify_signature};
 use chorus_domain::audio::Codec;
-use chorus_domain::id::{ArtistId, ReleaseId, TrackId};
+use chorus_domain::id::{ArtistId, RecordingId, ReleaseId, TrackId};
 use chorus_domain::scope::{LibraryScope, Scope};
 use chorus_domain::time::UnixMs;
 use chorus_services::playback::{self, PlaybackError, StreamWish};
@@ -54,6 +54,9 @@ pub struct AlbumDto {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct TrackDto {
     pub id: TrackId,
+    /// The recording this track is an appearance of: likes and listens name recordings, and so
+    /// do the `recording`/`assets` sync changes (client-core maps them to tracks with it).
+    pub recording: RecordingId,
     pub title: String,
     pub artist: String,
     pub artist_id: Option<ArtistId>,
@@ -179,6 +182,7 @@ fn album_dto(state: &ApiState, urls: &Urls, a: &AlbumRow) -> AlbumDto {
 fn track_dto(state: &ApiState, urls: &Urls, t: &TrackRow) -> TrackDto {
     TrackDto {
         id: t.id,
+        recording: t.recording,
         title: t.title.clone(),
         artist: t.artist.clone(),
         artist_id: t.artist_id,

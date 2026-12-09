@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT t.id AS \"id!: i64\", t.disc, t.number, ra.text AS \"album!: String\", r.id AS \"album_id!: i64\", r.year,\n                      rca.text AS \"title!: String\", rec.duration_ms,\n                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM recording_credit c WHERE c.recording_id = rec.id) AS \"artist: String\",\n                      (SELECT c.artist_id FROM recording_credit c WHERE c.recording_id = rec.id ORDER BY c.position LIMIT 1) AS \"artist_id: i64\",\n                      f.codec AS \"codec!: String\", f.size AS \"size!: i64\", f.bitrate_kbps, f.path AS \"path!: String\"\n               FROM track t\n               JOIN release r ON r.id = t.release_id\n               JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1\n               JOIN recording rec ON rec.id = t.recording_id\n               JOIN recording_alias rca ON rca.recording_id = rec.id AND rca.is_primary = 1\n               JOIN local_file f ON f.id = (SELECT f2.id FROM local_file f2 WHERE f2.track_id = t.id ORDER BY f2.bitrate_kbps DESC, f2.id LIMIT 1)\n               WHERE t.id IN (SELECT value FROM json_each(?1))",
+  "query": "SELECT t.id AS \"id!: i64\", t.recording_id AS \"recording!: i64\", t.disc, t.number, ra.text AS \"album!: String\", r.id AS \"album_id!: i64\", r.year,\n                      rca.text AS \"title!: String\", rec.duration_ms,\n                      (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM recording_credit c WHERE c.recording_id = rec.id) AS \"artist: String\",\n                      (SELECT c.artist_id FROM recording_credit c WHERE c.recording_id = rec.id ORDER BY c.position LIMIT 1) AS \"artist_id: i64\",\n                      f.codec AS \"codec!: String\", f.size AS \"size!: i64\", f.bitrate_kbps, f.path AS \"path!: String\"\n               FROM track t\n               JOIN release r ON r.id = t.release_id\n               JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1\n               JOIN recording rec ON rec.id = t.recording_id\n               JOIN recording_alias rca ON rca.recording_id = rec.id AND rca.is_primary = 1\n               JOIN local_file f ON f.id = (SELECT f2.id FROM local_file f2 WHERE f2.track_id = t.id ORDER BY f2.bitrate_kbps DESC, f2.id LIMIT 1)\n               WHERE t.id IN (SELECT value FROM json_each(?1))",
   "describe": {
     "columns": [
       {
@@ -15,8 +15,19 @@
         }
       },
       {
-        "name": "disc",
+        "name": "recording!: i64",
         "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "recording_id"
+          }
+        }
+      },
+      {
+        "name": "disc",
+        "ordinal": 2,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -27,7 +38,7 @@
       },
       {
         "name": "number",
-        "ordinal": 2,
+        "ordinal": 3,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -38,7 +49,7 @@
       },
       {
         "name": "album!: String",
-        "ordinal": 3,
+        "ordinal": 4,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -49,7 +60,7 @@
       },
       {
         "name": "album_id!: i64",
-        "ordinal": 4,
+        "ordinal": 5,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -60,7 +71,7 @@
       },
       {
         "name": "year",
-        "ordinal": 5,
+        "ordinal": 6,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -71,7 +82,7 @@
       },
       {
         "name": "title!: String",
-        "ordinal": 6,
+        "ordinal": 7,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -82,7 +93,7 @@
       },
       {
         "name": "duration_ms",
-        "ordinal": 7,
+        "ordinal": 8,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -93,13 +104,13 @@
       },
       {
         "name": "artist: String",
-        "ordinal": 8,
+        "ordinal": 9,
         "type_info": "Text",
         "origin": "Expression"
       },
       {
         "name": "artist_id: i64",
-        "ordinal": 9,
+        "ordinal": 10,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -110,7 +121,7 @@
       },
       {
         "name": "codec!: String",
-        "ordinal": 10,
+        "ordinal": 11,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -121,7 +132,7 @@
       },
       {
         "name": "size!: i64",
-        "ordinal": 11,
+        "ordinal": 12,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -132,7 +143,7 @@
       },
       {
         "name": "bitrate_kbps",
-        "ordinal": 12,
+        "ordinal": 13,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -143,7 +154,7 @@
       },
       {
         "name": "path!: String",
-        "ordinal": 13,
+        "ordinal": 14,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -157,6 +168,7 @@
       "Right": 1
     },
     "nullable": [
+      false,
       false,
       true,
       true,
@@ -173,5 +185,5 @@
       false
     ]
   },
-  "hash": "6b3f2fd0e758243fc052d3fa72bc89ae382bb73786e8bb11aa41873d06144b8a"
+  "hash": "a103edb4e885436b2abf61531145795df150afda41ab02cdefed9c8069ea79c1"
 }

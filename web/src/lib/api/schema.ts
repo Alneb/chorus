@@ -1376,6 +1376,11 @@ export interface components {
             id: components["schemas"]["TrackId"];
             /** Format: int32 */
             number?: number | null;
+            /**
+             * @description The recording this track is an appearance of: likes and listens name recordings, and so
+             *     do the `recording`/`assets` sync changes (client-core maps them to tracks with it).
+             */
+            recording: components["schemas"]["RecordingId"];
             /** @description Signed; append `&format=opus&max_kbps=96` to ask for a transcode. `None` without `stream`. */
             stream_url?: string | null;
             title: string;

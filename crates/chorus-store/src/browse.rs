@@ -9,7 +9,7 @@
 //! and YT copies of one album).
 
 use chorus_domain::audio::Codec;
-use chorus_domain::entity::{Artist, Release, Track};
+use chorus_domain::entity::{Artist, Recording, Release, Track};
 use chorus_domain::id::Id;
 use chorus_domain::path::LibPath;
 
@@ -42,6 +42,8 @@ pub struct AlbumRow {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TrackRow {
     pub id: Id<Track>,
+    /// The recording this track is an appearance of (likes and listens name recordings).
+    pub recording: Id<Recording>,
     pub title: String,
     pub artist: String,
     pub artist_id: Option<Id<Artist>>,
@@ -273,7 +275,7 @@ impl Store {
         }
         let list = id_list(ids)?;
         let rows = sqlx::query!(
-            r#"SELECT t.id AS "id!: i64", t.disc, t.number, ra.text AS "album!: String", r.id AS "album_id!: i64", r.year,
+            r#"SELECT t.id AS "id!: i64", t.recording_id AS "recording!: i64", t.disc, t.number, ra.text AS "album!: String", r.id AS "album_id!: i64", r.year,
                       rca.text AS "title!: String", rec.duration_ms,
                       (SELECT group_concat(c.credited_as || c.join_phrase, '' ORDER BY c.position) FROM recording_credit c WHERE c.recording_id = rec.id) AS "artist: String",
                       (SELECT c.artist_id FROM recording_credit c WHERE c.recording_id = rec.id ORDER BY c.position LIMIT 1) AS "artist_id: i64",
@@ -293,6 +295,7 @@ impl Store {
         for r in rows {
             let row = TrackRow {
                 id: Id::from_raw(r.id),
+                recording: Id::from_raw(r.recording),
                 title: r.title,
                 artist: r.artist.unwrap_or_default(),
                 artist_id: r.artist_id.map(Id::from_raw),
