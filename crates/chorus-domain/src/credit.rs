@@ -104,6 +104,22 @@ crate::wire_enum! {
     }
 }
 
+crate::wire_enum! {
+    /// What kind of name an alias is (MusicBrainz's alias types, plus how a release printed it).
+    pub enum AliasKind {
+        /// A name the artist goes by.
+        Name = "name",
+        /// A legal name ("Robert Allen Zimmerman").
+        Legal = "legal",
+        /// A misspelling or abbreviation that should still find the artist; never shown.
+        SearchHint = "search_hint",
+        /// How one release credited the artist ("Thee Silver Mt. Zion Memorial Orchestra").
+        CreditedAs = "credited_as",
+        /// The Latin-script form of a name in another script: sorting and search use it.
+        Romanised = "romanised",
+    }
+}
+
 /// One spelling of a name.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Alias {

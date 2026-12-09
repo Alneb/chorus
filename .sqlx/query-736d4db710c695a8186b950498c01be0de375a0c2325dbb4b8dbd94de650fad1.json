@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "INSERT INTO release (mbid, year, tag_key, created_at) VALUES (?, ?, ?, ?) RETURNING id",
+  "query": "INSERT INTO recording (uuid, mbid, isrc, duration_ms, tag_key, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
   "describe": {
     "columns": [
       {
@@ -9,18 +9,18 @@
         "type_info": "Integer",
         "origin": {
           "Table": {
-            "table": "release",
+            "table": "recording",
             "name": "id"
           }
         }
       }
     ],
     "parameters": {
-      "Right": 4
+      "Right": 6
     },
     "nullable": [
       false
     ]
   },
-  "hash": "3fcc42cccd7bd66f1b42039cd9d3147da4781738b9518f995c0a2976b1b88631"
+  "hash": "736d4db710c695a8186b950498c01be0de375a0c2325dbb4b8dbd94de650fad1"
 }

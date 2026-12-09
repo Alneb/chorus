@@ -40,6 +40,8 @@ CREATE TABLE user (
 
 CREATE TABLE artist (
     id          INTEGER PRIMARY KEY,
+    -- Public id (UUIDv7, text): sync, exports, ids made offline. Never reused, never derived.
+    uuid        TEXT    NOT NULL UNIQUE CHECK (length(uuid) = 36),
     mbid        TEXT UNIQUE CHECK (mbid IS NULL OR length(mbid) = 36),
     -- How the artist sorts ("Beatles, The"); NULL = sort by the primary alias.
     sort_name   TEXT,
@@ -49,32 +51,43 @@ CREATE TABLE artist (
 CREATE TABLE artist_alias (
     artist_id   INTEGER NOT NULL REFERENCES artist(id) ON DELETE CASCADE,
     text        TEXT    NOT NULL CHECK (length(trim(text)) > 0),
+    -- `NameKey::artist(text)` (chorus-domain key.rs): "King Gizzard & the Lizard Wizard" and
+    -- "King Gizzard And The Lizard Wizard" share it. Artist lookup matches on this, never on text.
+    key         TEXT    NOT NULL CHECK (length(key) > 0),
+    -- `sort_key(text, Artist)`: the key without accents. From the romanised alias when one exists.
+    sort_key    TEXT    NOT NULL,
+    kind        TEXT    NOT NULL DEFAULT 'name' CHECK (kind IN ('name','legal','search_hint','credited_as','romanised')),
     source      TEXT    NOT NULL CHECK (source IN ('user','musicbrainz','file_tag','provider','scrobble')),
     is_primary  INTEGER NOT NULL CHECK (is_primary IN (0, 1)),
     PRIMARY KEY (artist_id, text)
 ) STRICT, WITHOUT ROWID;
 CREATE UNIQUE INDEX artist_alias_one_primary ON artist_alias(artist_id) WHERE is_primary = 1;
 -- Resolving a tag's artist name to an existing artist is the scanner's hottest lookup.
-CREATE INDEX artist_alias_by_text ON artist_alias(text COLLATE NOCASE);
+CREATE INDEX artist_alias_by_key ON artist_alias(key);
+-- The artist list's order.
+CREATE INDEX artist_alias_primary_by_sort ON artist_alias(sort_key, artist_id) WHERE is_primary = 1;
 
 -- The abstract album (all editions). Optional: a release without MusicBrainz data has none yet.
 CREATE TABLE release_group (
     id          INTEGER PRIMARY KEY,
+    -- Public id (UUIDv7, text): sync, exports, ids made offline. Never reused, never derived.
+    uuid        TEXT    NOT NULL UNIQUE CHECK (length(uuid) = 36),
     mbid        TEXT UNIQUE CHECK (mbid IS NULL OR length(mbid) = 36),
     created_at  INTEGER NOT NULL
 ) STRICT;
 
 CREATE TABLE release (
     id                INTEGER PRIMARY KEY,
+    uuid              TEXT    NOT NULL UNIQUE CHECK (length(uuid) = 36),
     release_group_id  INTEGER REFERENCES release_group(id) ON DELETE SET NULL,
     mbid              TEXT UNIQUE CHECK (mbid IS NULL OR length(mbid) = 36),
     year              INTEGER CHECK (year IS NULL OR year BETWEEN 1000 AND 9999),
-    -- Identity of a release found only through tags: normalised (album artist credit, title).
-    -- Two files with the same tag album + album artist are the same release. Matching on
-    -- MusicBrainz later merges these into the MBID's release.
-    tag_key           TEXT UNIQUE,
+    -- Evidence, not identity: normalised (album artist credit, title) from the tags. Files with
+    -- the same key are grouped into one release today; A3 makes it one input of the grouping.
+    tag_key           TEXT,
     created_at        INTEGER NOT NULL
 ) STRICT;
+CREATE INDEX release_by_tag_key ON release(tag_key) WHERE tag_key IS NOT NULL;
 
 CREATE TABLE release_alias (
     release_id  INTEGER NOT NULL REFERENCES release(id) ON DELETE CASCADE,
@@ -111,14 +124,16 @@ CREATE INDEX release_credit_first_by_name ON release_credit(credited_as COLLATE 
 
 CREATE TABLE recording (
     id           INTEGER PRIMARY KEY,
+    uuid         TEXT    NOT NULL UNIQUE CHECK (length(uuid) = 36),
     mbid         TEXT UNIQUE CHECK (mbid IS NULL OR length(mbid) = 36),
     isrc         TEXT CHECK (isrc IS NULL OR length(isrc) = 12),
     duration_ms  INTEGER CHECK (duration_ms IS NULL OR duration_ms >= 0),
     -- Same idea as release.tag_key: normalised (artist credit, title, release key) for
     -- recordings known only from tags.
-    tag_key      TEXT UNIQUE,
+    tag_key      TEXT,
     created_at   INTEGER NOT NULL
 ) STRICT;
+CREATE INDEX recording_by_tag_key ON recording(tag_key) WHERE tag_key IS NOT NULL;
 CREATE INDEX recording_by_isrc ON recording(isrc) WHERE isrc IS NOT NULL;
 
 CREATE TABLE recording_alias (
@@ -144,6 +159,7 @@ CREATE INDEX recording_credit_by_artist ON recording_credit(artist_id);
 -- tags repeat or omit them, and the index must still hold every file (fixed in triage, later).
 CREATE TABLE track (
     id            INTEGER PRIMARY KEY,
+    uuid          TEXT    NOT NULL UNIQUE CHECK (length(uuid) = 36),
     release_id    INTEGER NOT NULL REFERENCES release(id) ON DELETE CASCADE,
     recording_id  INTEGER NOT NULL REFERENCES recording(id) ON DELETE CASCADE,
     disc          INTEGER CHECK (disc IS NULL OR disc >= 0),

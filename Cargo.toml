@@ -61,7 +61,7 @@ chorus-subsonic = { path = "crates/chorus-subsonic" }
 chorus-lb = { path = "crates/chorus-lb" }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
-uuid = { version = "1", features = ["serde"] }
+uuid = { version = "1", features = ["serde", "v7"] }
 unicode-normalization = "0.1"
 caseless = "0.2"
 blake3 = "1"

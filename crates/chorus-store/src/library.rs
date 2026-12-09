@@ -4,8 +4,11 @@
 //!
 //! **Identity from tags.** The scanner hands over [`NewLocalFile`]: what the file's tags say
 //! ([`TagFacts`]) plus its technical facts. Resolution, in order:
-//! * artist: by MBID, else by any alias with the same text (case-insensitive), else new;
+//! * artist: by MBID, else by any alias with the same name key (`NameKey::artist`: case, "&"/"and",
+//!   punctuation and a leading "The" don't matter), else new;
 //! * release: by MBID, else by `tag_key` = normalised (album artist credit, album title), else new.
+//!   `tag_key` is evidence, not a UNIQUE identity (REFACTOR-base-schema.md §1); today it still
+//!   decides the grouping, A3 makes it one input among others.
 //!   Files whose tags agree on album + album artist but carry *different* release MBIDs (two
 //!   editions tagged by different tools) land in one release, which keeps the first MBID. Found on
 //!   the owner's library in the first real scan; telling editions apart is MusicBrainz matching's
@@ -24,9 +27,10 @@ use std::collections::HashMap;
 
 use chorus_domain::audio::Codec;
 use chorus_domain::change::{Change, Op};
-use chorus_domain::credit::AliasSource;
+use chorus_domain::credit::{AliasKind, AliasSource};
 use chorus_domain::entity::{Artist, Recording, Release};
 use chorus_domain::id::{Id, Isrc, Mbid};
+use chorus_domain::key::{KeyKind, NameKey, sort_key};
 use chorus_domain::listen::normalise;
 use chorus_domain::path::LibPath;
 use chorus_domain::time::{DurationMs, UnixMs};
@@ -126,6 +130,11 @@ pub(crate) fn recording_key(t: &TagFacts) -> String {
     format!("{}{SEP}{}{SEP}{}{SEP}{pos}", release_key(t), key_part(&credit_display(&t.artists)), key_part(&t.title))
 }
 
+/// A new public id (REFACTOR-base-schema.md §1): UUIDv7, so ids sort by creation time.
+fn public_id() -> String {
+    uuid::Uuid::now_v7().to_string()
+}
+
 fn u64_to_i64(v: u64) -> i64 {
     i64::try_from(v).unwrap_or(i64::MAX)
 }
@@ -151,9 +160,11 @@ impl WriteTx {
         let disc = f.tags.disc.map(i64::from);
         let number = f.tags.track.map(i64::from);
         let (rel, rec) = (release.raw(), recording.raw());
+        let uuid = public_id();
         let added = sqlx::query!(
-            "INSERT INTO track (release_id, recording_id, disc, number) VALUES (?, ?, ?, ?)
+            "INSERT INTO track (uuid, release_id, recording_id, disc, number) VALUES (?, ?, ?, ?, ?)
              ON CONFLICT (release_id, recording_id) DO NOTHING",
+            uuid,
             rel,
             rec,
             disc,
@@ -244,13 +255,15 @@ impl WriteTx {
             self.add_artist_alias(id, &a.name).await?;
             return Ok(Id::from_raw(id));
         }
-        // Same name, and no conflicting MBID: the same artist. (Two different artists sharing a
-        // name are told apart by MusicBrainz later; tags alone can't.)
+        // Same name key, and no conflicting MBID: the same artist. (Two different artists sharing
+        // a name are told apart by MusicBrainz later; tags alone can't.)
+        let key = NameKey::artist(&a.name);
+        let key = key.as_str();
         let by_name = sqlx::query_scalar!(
             r#"SELECT a.id AS "id!: i64" FROM artist a JOIN artist_alias al ON al.artist_id = a.id
-               WHERE al.text = ? COLLATE NOCASE AND (a.mbid IS NULL OR ? IS NULL OR a.mbid = ?)
+               WHERE al.key = ? AND (a.mbid IS NULL OR ? IS NULL OR a.mbid = ?)
                ORDER BY a.id LIMIT 1"#,
-            a.name,
+            key,
             mbid,
             mbid
         )
@@ -267,9 +280,15 @@ impl WriteTx {
             return Ok(Id::from_raw(id));
         }
         let now = self.now().0;
-        let id = sqlx::query_scalar!("INSERT INTO artist (mbid, created_at) VALUES (?, ?) RETURNING id", mbid, now)
-            .fetch_one(self.conn())
-            .await?;
+        let uuid = public_id();
+        let id = sqlx::query_scalar!(
+            "INSERT INTO artist (uuid, mbid, created_at) VALUES (?, ?, ?) RETURNING id",
+            uuid,
+            mbid,
+            now
+        )
+        .fetch_one(self.conn())
+        .await?;
         self.insert_primary_alias(AliasTable::Artist, id, &a.name).await?;
         self.record(Change::Artist { id: Id::from_raw(id), op: Op::Upsert });
         Ok(Id::from_raw(id))
@@ -291,9 +310,11 @@ impl WriteTx {
         let artists = self.resolve_artists(&t.album_artists).await?;
         let now = self.now().0;
         let year = t.year.map(i64::from).filter(|y| (1000..=9999).contains(y));
+        let uuid = public_id();
         // An MBID'd release still stores its tag key, so later untagged copies of it find it.
         let id = sqlx::query_scalar!(
-            "INSERT INTO release (mbid, year, tag_key, created_at) VALUES (?, ?, ?, ?) RETURNING id",
+            "INSERT INTO release (uuid, mbid, year, tag_key, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id",
+            uuid,
             mbid,
             year,
             key,
@@ -324,8 +345,10 @@ impl WriteTx {
         let now = self.now().0;
         let isrc = t.isrc.as_ref().map(Isrc::as_str);
         let dur = duration.map(|d| u64_to_i64(d.0));
+        let uuid = public_id();
         let id = sqlx::query_scalar!(
-            "INSERT INTO recording (mbid, isrc, duration_ms, tag_key, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id",
+            "INSERT INTO recording (uuid, mbid, isrc, duration_ms, tag_key, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
+            uuid,
             mbid,
             isrc,
             dur,
@@ -344,16 +367,7 @@ impl WriteTx {
     async fn insert_primary_alias(&mut self, table: AliasTable, id: i64, text: &str) -> Result<()> {
         let src = AliasSource::FileTag.as_str();
         match table {
-            AliasTable::Artist => {
-                sqlx::query!(
-                    "INSERT OR IGNORE INTO artist_alias (artist_id, text, source, is_primary) VALUES (?, ?, ?, 1)",
-                    id,
-                    text,
-                    src
-                )
-                .execute(self.conn())
-                .await?
-            }
+            AliasTable::Artist => return self.insert_artist_alias(id, text, true).await,
             AliasTable::Release => {
                 sqlx::query!(
                     "INSERT OR IGNORE INTO release_alias (release_id, text, source, is_primary) VALUES (?, ?, ?, 1)",
@@ -379,12 +393,26 @@ impl WriteTx {
     /// Another spelling of an existing artist (non-primary; `Aliases::add`'s precedence rule
     /// decides promotions when a better source arrives, in M4).
     async fn add_artist_alias(&mut self, id: i64, text: &str) -> Result<()> {
+        self.insert_artist_alias(id, text, false).await
+    }
+
+    /// The one place an artist alias is written: its name key and sort key are computed here.
+    async fn insert_artist_alias(&mut self, id: i64, text: &str, primary: bool) -> Result<()> {
         let src = AliasSource::FileTag.as_str();
+        let key = NameKey::artist(text);
+        let key = key.as_str();
+        let sort = sort_key(text, KeyKind::Artist);
+        let kind = AliasKind::Name.as_str();
         sqlx::query!(
-            "INSERT OR IGNORE INTO artist_alias (artist_id, text, source, is_primary) VALUES (?, ?, ?, 0)",
+            "INSERT OR IGNORE INTO artist_alias (artist_id, text, key, sort_key, kind, source, is_primary)
+             VALUES (?, ?, ?, ?, ?, ?, ?)",
             id,
             text,
-            src
+            key,
+            sort,
+            kind,
+            src,
+            primary
         )
         .execute(self.conn())
         .await?;
@@ -560,6 +588,76 @@ mod tests {
         assert!(matches!(tx.upsert_local_file(&f, scan).await, Err(StoreError::Uncredited(_))));
     }
 
+    fn by(path: &str, album: &str, who: &str) -> NewLocalFile {
+        let mut f = file(path, "Song", 1, Codec::Opus);
+        f.tags.album = album.into();
+        f.tags.artists = vec![artist(who)];
+        f.tags.album_artists = vec![artist(who)];
+        f
+    }
+
+    /// The owner's library spells King Gizzard four ways; one name key makes them one artist.
+    #[tokio::test]
+    async fn spellings_with_one_name_key_are_one_artist() {
+        let (store, _dir) = store().await;
+        let scan = store.begin_scan().await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        for (i, name) in [
+            "King Gizzard & The Lizard Wizard",
+            "King Gizzard And The Lizard Wizard",
+            "King Gizzard and the Lizard Wizard",
+            "KING GIZZARD & THE LIZARD WIZARD",
+        ]
+        .iter()
+        .enumerate()
+        {
+            tx.upsert_local_file(&by(&format!("Sync/k/{i}.opus"), &format!("Album {i}"), name), scan).await.unwrap();
+        }
+        tx.commit().await.unwrap();
+        assert_eq!(store.counts().await.unwrap().artists, 1);
+        // Every spelling is kept as an alias, so search still finds each one as written.
+        let n = sqlx::query_scalar!(r#"SELECT COUNT(*) AS "n!: i64" FROM artist_alias"#)
+            .fetch_one(store.reader())
+            .await
+            .unwrap();
+        assert_eq!(n, 4);
+    }
+
+    /// The artist list sorts by the sort key: no case, no accents, no leading "The".
+    #[tokio::test]
+    async fn the_artist_list_ignores_articles_case_and_accents() {
+        let (store, _dir) = store().await;
+        let scan = store.begin_scan().await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        for (i, name) in
+            ["Cocteau Twins", "The Beatles", "Ólafur Arnalds", "aphex twin", "Nick Drake"].iter().enumerate()
+        {
+            tx.upsert_local_file(&by(&format!("Sync/s/{i}.opus"), &format!("A{i}"), name), scan).await.unwrap();
+        }
+        tx.commit().await.unwrap();
+        let names: Vec<String> = store.artists().await.unwrap().into_iter().map(|a| a.name).collect();
+        assert_eq!(names, ["aphex twin", "The Beatles", "Cocteau Twins", "Nick Drake", "Ólafur Arnalds"]);
+    }
+
+    /// Every new entity gets a distinct public id.
+    #[tokio::test]
+    async fn new_entities_get_public_uuids() {
+        let (store, _dir) = store().await;
+        crate::testutil::add_file(&store, &file("Sync/u/1.opus", "One", 1, Codec::Opus)).await;
+        crate::testutil::add_file(&store, &file("Sync/u/2.opus", "Two", 2, Codec::Opus)).await;
+        let uuids = sqlx::query_scalar!(
+            r#"SELECT uuid AS "u!: String" FROM artist UNION ALL SELECT uuid FROM release
+               UNION ALL SELECT uuid FROM recording UNION ALL SELECT uuid FROM track"#
+        )
+        .fetch_all(store.reader())
+        .await
+        .unwrap();
+        assert_eq!(uuids.len(), 1 + 1 + 2 + 2);
+        let distinct: std::collections::HashSet<_> = uuids.iter().collect();
+        assert_eq!(distinct.len(), uuids.len());
+        assert!(uuids.iter().all(|u| uuid::Uuid::parse_str(u).is_ok_and(|u| u.get_version_num() == 7)));
+    }
+
     #[tokio::test]
     async fn two_copies_of_one_album_share_recordings() {
         let (store, _dir) = store().await;
@@ -705,10 +803,30 @@ mod tests {
         }
         for src in AliasSource::ALL {
             let s = src.as_str();
-            sqlx::query!("INSERT INTO artist_alias (artist_id, text, source, is_primary) VALUES (1, ?, ?, 0)", s, s)
+            sqlx::query!(
+                "INSERT INTO artist_alias (artist_id, text, key, sort_key, source, is_primary) VALUES (1, ?, ?, ?, ?, 0)",
+                s,
+                s,
+                s,
+                s
+            )
                 .execute(tx.conn())
                 .await
                 .unwrap();
+        }
+        for (i, kind) in AliasKind::ALL.iter().enumerate() {
+            let (text, kind) = (format!("kind {i}"), kind.as_str());
+            sqlx::query!(
+                "INSERT INTO artist_alias (artist_id, text, key, sort_key, kind, source, is_primary)
+                 VALUES (1, ?, ?, ?, ?, 'user', 0)",
+                text,
+                text,
+                text,
+                kind
+            )
+            .execute(tx.conn())
+            .await
+            .unwrap();
         }
         for tree in chorus_domain::path::Tree::ALL {
             let p = format!("{}/t.flac", tree.dir());

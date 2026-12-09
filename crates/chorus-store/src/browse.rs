@@ -125,7 +125,8 @@ fn codec_of(s: String) -> Result<Codec> {
 // The album column list is repeated in each query on purpose: sqlx checks every literal at
 // compile time, and a string-built query would lose that.
 impl Store {
-    /// Every artist credited on a release, alphabetically by primary name.
+    /// Every artist credited on a release, alphabetically by primary name's sort key (case,
+    /// accents and a leading "The" ignored).
     pub async fn artists(&self) -> Result<Vec<ArtistRow>> {
         self.artists_page(u32::MAX, 0).await
     }
@@ -136,7 +137,7 @@ impl Store {
         let ids = sqlx::query_scalar!(
             r#"SELECT a.id AS "id!: i64" FROM artist a JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1
                WHERE EXISTS (SELECT 1 FROM release_credit c WHERE c.artist_id = a.id)
-               ORDER BY al.text COLLATE NOCASE, a.id
+               ORDER BY al.sort_key, a.id
                LIMIT ?1 OFFSET ?2"#,
             limit,
             offset

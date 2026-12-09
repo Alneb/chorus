@@ -133,7 +133,13 @@ _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M2 scrobble tables)._
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (0005 tables)._
 
+**Identity columns (A2 slice 2, session 005):**
+- every library entity (`artist`, `release_group`, `release`, `recording`, `track`) has a public `uuid` (UUIDv7 as text, UNIQUE), minted by the store (`library.rs::public_id`). Nothing reads it yet; sync, exports and the client mirror move to it later in phase A.
+- `artist_alias` carries `key` (`NameKey::artist`), `sort_key` (`key::sort_key`) and `kind` (`AliasKind`). The scanner's artist lookup matches `key` (index `artist_alias_by_key`), no longer `text COLLATE NOCASE`: "King Gizzard & The Lizard Wizard" and "King Gizzard And The Lizard Wizard" are one artist. The artist list orders by `sort_key` (index `artist_alias_primary_by_sort`): case, accents and a leading "The" are ignored.
+- `release.tag_key` and `recording.tag_key` are no longer UNIQUE (plain partial indexes): they are evidence. The lookup still groups on them, unchanged, until A3.
+
 **Migration 0006 (`0006_listen_key_time.sql`, session 004 night):** `listen_by_user_key (user_id, messy_key)` replaced by `listen_by_user_key_time (user_id, messy_key, listened_at)`, so per-key aggregates (the unlinked report, the review of links) read the index alone. Why and the measurements: [PERF.md §"Scrobbles at 100k"](PERF.md#scrobbles-at-100k-m2-hardening-session-004-night-of-2026-12-09).
 
 _Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (migration 0006)._
 _Updated in [session-005](../memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (0002–0006 folded)._
+_Updated in [session-005](../memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (A2 slice 2: uuids, alias keys)._
