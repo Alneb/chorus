@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 07:31:27 CET
+Last regenerated: 2026-12-09 07:47:31 CET
 
 ## Summary
 
-- Commits: 168
+- Commits: 170
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 07:31:27 CET
 ## Graph
 
 ```
-* 8d38897 2026-12-09 alneb  (HEAD -> main) test(api): keyset assertions in their own helper (clippy too_many_lines)
+* 4295563 2026-12-09 alneb  (HEAD -> main) feat(client-core): queue sync with intent replay (provisional) and the Chorus Connect client
+* ffbd49e 2026-12-09 alneb  docs: update HISTORY.md
+* 8d38897 2026-12-09 alneb  test(api): keyset assertions in their own helper (clippy too_many_lines)
 * 8a95de7 2026-12-09 alneb  docs: update HISTORY.md
 * 4bc3022 2026-12-09 alneb  feat(api,client-core): keyset paging for full copies (after/next on artists, albums, tracks)
 * 0140fc1 2026-12-09 alneb  docs: update HISTORY.md
@@ -186,6 +188,37 @@ Last regenerated: 2026-12-09 07:31:27 CET
 ```
 
 ## Commits with stats
+
+### 4295563 — feat(client-core): queue sync with intent replay (provisional) and the Chorus Connect client
+
+- Author: alneb
+- Date: 2026-12-09
+
+ Cargo.lock                                     |  20 +-
+ crates/chorus-client-core/Cargo.toml           |   4 +-
+ crates/chorus-client-core/src/api.rs           | 143 +++++++++-
+ crates/chorus-client-core/src/connect.rs       | 361 +++++++++++++++++++++++++
+ crates/chorus-client-core/src/lib.rs           |   2 +
+ crates/chorus-client-core/src/outbox.rs        |   5 +
+ crates/chorus-client-core/src/player.rs        | 259 +++++++++++++++++-
+ crates/chorus-client-core/src/player/tests.rs  |   1 +
+ crates/chorus-client-core/src/queue_sync.rs    | 314 +++++++++++++++++++++
+ crates/chorus-client-core/src/sync.rs          |  22 +-
+ crates/chorus-client-core/tests/connect.rs     | 168 ++++++++++++
+ crates/chorus-client-core/tests/plays.rs       |   1 +
+ crates/chorus-client-core/tests/support/mod.rs |   6 +
+ docs/CREDITS.md                                |   3 +-
+ docs/design/CLIENT-CORE.md                     |  37 ++-
+ docs/memory/sessions/session-004-2026-12-08.md |   9 +
+ 16 files changed, 1320 insertions(+), 35 deletions(-)
+
+### ffbd49e — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 25 ++++++++++++++++++++++---
+ 1 file changed, 22 insertions(+), 3 deletions(-)
 
 ### 8d38897 — test(api): keyset assertions in their own helper (clippy too_many_lines)
 
