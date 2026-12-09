@@ -1,6 +1,7 @@
 # chorus docs index
 
 **Start here:** [PLAN.md](PLAN.md) (what and in which order) → [ARCHITECTURE.md](ARCHITECTURE.md) (how and why) → [adr/](adr/).
+- [ROADMAP.md](ROADMAP.md): the working order from session 005 on: phases A (base schema) → B (discovery) → C (TUI) → D (web) → E (clean and complete: M4 + M5 with the learned scorer), what each ends with, and what is still open.
 
 ## Plan and architecture
 - [PLAN.md](PLAN.md) — the merged plan (v1–v4): experiences E1–E9, scrobbles, server architecture, client-core, radio, auth, clients, design, integrations, milestones M0–M14, verification, open questions, plus §13 restoring everything from the earlier versions

@@ -383,6 +383,8 @@ chorus (bin)       wires everything; one binary, one SQLite DB, files on disk ar
 > 3. **The TUI** (rest of M3), the first client with discovery.
 > 4. Then web (M6) and the others; native Android stays late.
 >
+> **The working order, step by step, is in [ROADMAP.md](ROADMAP.md).**
+>
 > **Why:** the owner switches from Jellyfin + Finamp + YouTube Music only when one app does the owned library and streaming discovery together.
  (each ends tested, documented with ADRs, committed; sizes in sessions)
 | # | Milestone | Size |
