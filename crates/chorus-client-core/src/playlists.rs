@@ -1,0 +1,113 @@
+//! The playlist routes (`/api/playlists`, `/api/playlist-folders`) as typed [`Api`] calls.
+//! Bodies are chorus-wire's playlist types; design and access rules: docs/design/API-SURFACE.md
+//! §Playlist routes.
+
+use chorus_domain::id::{PlaylistEntryUid, PlaylistFolderUid, PlaylistUid, RecordingUid};
+use chorus_domain::playlist::{FolderContents, Role};
+use chorus_wire::playlists::{
+    AddEntries, DeletedImportDto, EntriesAdded, FolderDto, FolderPatch, MatchEntry, Members, MoveEntry, NewFolder,
+    NewPlaylist, PlaylistDetail, PlaylistDto, PlaylistList, PlaylistPatch, RemoveEntries, RestoreImport, Restored,
+    SetMember,
+};
+use reqwest::Method;
+
+use crate::api::{Api, Failure};
+
+impl Api {
+    /// The playlists the user owns or was invited to, and the user's folders.
+    pub async fn playlists(&self) -> Result<PlaylistList, Failure> {
+        self.get("api/playlists").await
+    }
+
+    /// One playlist with its members and entries (each with a playable track, if any).
+    pub async fn playlist(&self, id: PlaylistUid) -> Result<PlaylistDetail, Failure> {
+        self.get(&format!("api/playlists/{id}")).await
+    }
+
+    pub async fn create_playlist(&self, name: &str, folder: Option<PlaylistFolderUid>) -> Result<PlaylistDto, Failure> {
+        let body = NewPlaylist { name: name.to_owned(), folder };
+        self.send(Method::POST, "api/playlists", Some(&body)).await
+    }
+
+    /// Rename and/or move (owner only); a field left `None` is unchanged.
+    pub async fn patch_playlist(&self, id: PlaylistUid, patch: &PlaylistPatch) -> Result<PlaylistDto, Failure> {
+        self.send(Method::PATCH, &format!("api/playlists/{id}"), Some(patch)).await
+    }
+
+    pub async fn delete_playlist(&self, id: PlaylistUid) -> Result<(), Failure> {
+        self.send_empty::<()>(Method::DELETE, &format!("api/playlists/{id}"), None).await
+    }
+
+    /// Add recordings at the end, or before `before`.
+    pub async fn add_entries(
+        &self,
+        id: PlaylistUid,
+        recordings: Vec<RecordingUid>,
+        before: Option<PlaylistEntryUid>,
+    ) -> Result<EntriesAdded, Failure> {
+        let body = AddEntries { recordings, before };
+        self.send(Method::POST, &format!("api/playlists/{id}/entries"), Some(&body)).await
+    }
+
+    /// Move an entry before `before`, or (`None`) to the end.
+    pub async fn move_entry(
+        &self,
+        id: PlaylistUid,
+        entry: PlaylistEntryUid,
+        before: Option<PlaylistEntryUid>,
+    ) -> Result<PlaylistDto, Failure> {
+        let body = MoveEntry { entry, before };
+        self.send(Method::POST, &format!("api/playlists/{id}/entries/move"), Some(&body)).await
+    }
+
+    /// Remove entries; ones already gone are skipped.
+    pub async fn remove_entries(&self, id: PlaylistUid, entries: Vec<PlaylistEntryUid>) -> Result<PlaylistDto, Failure> {
+        let body = RemoveEntries { entries };
+        self.send(Method::POST, &format!("api/playlists/{id}/entries/remove"), Some(&body)).await
+    }
+
+    /// Match an unmatched (or wrongly matched) entry to a recording by hand.
+    pub async fn match_entry(
+        &self,
+        id: PlaylistUid,
+        entry: PlaylistEntryUid,
+        recording: RecordingUid,
+    ) -> Result<PlaylistDto, Failure> {
+        let body = MatchEntry { entry, recording };
+        self.send(Method::POST, &format!("api/playlists/{id}/entries/match"), Some(&body)).await
+    }
+
+    /// Invite `user` (by name) with `role`, change their role, or (`None`) take them off.
+    pub async fn set_member(&self, id: PlaylistUid, user: &str, role: Option<Role>) -> Result<Members, Failure> {
+        let body = SetMember { user: user.to_owned(), role };
+        self.send(Method::PUT, &format!("api/playlists/{id}/members"), Some(&body)).await
+    }
+
+    pub async fn create_folder(&self, name: &str, parent: Option<PlaylistFolderUid>) -> Result<FolderDto, Failure> {
+        let body = NewFolder { name: name.to_owned(), parent };
+        self.send(Method::POST, "api/playlist-folders", Some(&body)).await
+    }
+
+    /// Rename and/or move a folder; a field left `None` is unchanged.
+    pub async fn patch_folder(&self, id: PlaylistFolderUid, patch: &FolderPatch) -> Result<FolderDto, Failure> {
+        self.send(Method::PATCH, &format!("api/playlist-folders/{id}"), Some(patch)).await
+    }
+
+    /// Delete a folder, moving its contents up ([`FolderContents::Keep`]) or deleting them.
+    pub async fn delete_folder(&self, id: PlaylistFolderUid, contents: FolderContents) -> Result<(), Failure> {
+        let path = format!("api/playlist-folders/{id}?contents={}", contents.as_str());
+        self.send_empty::<()>(Method::DELETE, &path, None).await
+    }
+
+    /// Imported playlists the user deleted (a re-import skips them), newest first.
+    pub async fn deleted_imports(&self) -> Result<Vec<DeletedImportDto>, Failure> {
+        self.get("api/playlists/deleted-imports").await
+    }
+
+    /// Let a deleted import come back on the next import (`false`: there was none).
+    pub async fn restore_import(&self, source: &str) -> Result<bool, Failure> {
+        let body = RestoreImport { source: source.to_owned() };
+        let done: Restored = self.send(Method::POST, "api/playlists/deleted-imports/restore", Some(&body)).await?;
+        Ok(done.restored)
+    }
+}

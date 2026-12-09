@@ -116,12 +116,22 @@ impl Api {
         self.base.join(path.trim_start_matches('/')).map_err(|_| Failure::BadUrl(path.to_owned()))
     }
 
-    async fn send<B: Serialize + ?Sized, T: DeserializeOwned>(
+    pub(crate) async fn send<B: Serialize + ?Sized, T: DeserializeOwned>(
         &self,
         method: Method,
         path: &str,
         body: Option<&B>,
     ) -> Result<T, Failure> {
+        let bytes = self.send_raw(method, path, body).await?;
+        decode(path, &bytes)
+    }
+
+    /// For routes that answer `204 No Content`.
+    pub(crate) async fn send_empty<B: Serialize + ?Sized>(&self, method: Method, path: &str, body: Option<&B>) -> Result<(), Failure> {
+        self.send_raw(method, path, body).await.map(drop)
+    }
+
+    async fn send_raw<B: Serialize + ?Sized>(&self, method: Method, path: &str, body: Option<&B>) -> Result<Vec<u8>, Failure> {
         let mut req = self.http.request(method, self.at(path)?).bearer_auth(self.key.expose());
         if let Some(b) = body {
             req = req.json(b);
@@ -130,7 +140,7 @@ impl Api {
         if !status.is_success() {
             return Err(Failure::Status { status, message: error_message(&bytes) });
         }
-        decode(path, &bytes)
+        Ok(bytes)
     }
 
     async fn request(&self, req: reqwest::RequestBuilder) -> Result<(StatusCode, Vec<u8>), Failure> {
@@ -147,7 +157,7 @@ impl Api {
         Ok((url, format!("Bearer {}", self.key.expose())))
     }
 
-    async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, Failure> {
+    pub(crate) async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, Failure> {
         self.send::<(), T>(Method::GET, path, None).await
     }
 
