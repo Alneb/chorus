@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 14:28:10 CET
+Last regenerated: 2026-12-09 14:33:47 CET
 
 ## Summary
 
-- Commits: 247
+- Commits: 249
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 14:28:10 CET
 ## Graph
 
 ```
-* 7ac8f20 2026-12-09 alneb  (HEAD -> main) feat(store): the folder rule never replaces a title someone chose; plan the curation API in A6
+* 35d85ca 2026-12-09 alneb  (HEAD -> main) feat(store): decide a review item: accept merges as the owner (undoable), reject keeps the pair apart; both become match labels (A3)
+* b584bc7 2026-12-09 alneb  docs: history
+* 7ac8f20 2026-12-09 alneb  feat(store): the folder rule never replaces a title someone chose; plan the curation API in A6
 * a764c0c 2026-12-09 alneb  docs: history
 * 98d05bd 2026-12-09 alneb  feat(store): one folder, one album: titles that differ by a leading [year] or 'Album Artist - ' are one release (A3)
 * c7e181d 2026-12-09 alneb  docs: history
@@ -265,6 +267,30 @@ Last regenerated: 2026-12-09 14:28:10 CET
 ```
 
 ## Commits with stats
+
+### 35d85ca — feat(store): decide a review item: accept merges as the owner (undoable), reject keeps the pair apart; both become match labels (A3)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ ...bf8dc7d582f1cdc67d0f01f725478cb29e48ba0c3b.json |  26 +++
+ ...02d8ef044e5a9a6b086edf1753ff6f4c30a9b9e48b.json |  12 ++
+ ...b23d8a6a16547092d5426b0c6b328aeb41b8b18144.json |  86 ++++++++
+ ...98b0d75280895195bc90822e1bb6066225a6224032.json |  26 +++
+ ...41f249ac3adaad6fd46edab9d838be42f6f3667524.json |  26 +++
+ ...f4f6d057e6964d100f0766d88749c2df16fe6bfa6f.json |  12 ++
+ crates/chorus-store/src/identify.rs                |   8 +-
+ crates/chorus-store/src/lib.rs                     |   6 +
+ crates/chorus-store/src/review.rs                  | 224 +++++++++++++++++++++
+ 9 files changed, 422 insertions(+), 4 deletions(-)
+
+### b584bc7 — docs: history
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 28 +++++++++++++++++++++++++---
+ 1 file changed, 25 insertions(+), 3 deletions(-)
 
 ### 7ac8f20 — feat(store): the folder rule never replaces a title someone chose; plan the curation API in A6
 
