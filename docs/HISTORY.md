@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 21:02:51 CET
+Last regenerated: 2026-12-09 21:03:55 CET
 
 ## Summary
 
-- Commits: 285
+- Commits: 286
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,10 +13,15 @@ Last regenerated: 2026-12-09 21:02:51 CET
 ## Graph
 
 ```
-* 3aeb6c9 2026-12-09 alneb  (HEAD -> main) feat(client): client-core playlist calls; web client regenerated with branded uuid ids; unique operationIds (test); owner decisions: clients updated per feature, mirror parity by test
+* 9763c51 2026-12-09 alneb  (HEAD -> main) docs: session log (client parity, mirror decision, agents resumed)
+* 3aeb6c9 2026-12-09 alneb  feat(client): client-core playlist calls; web client regenerated with branded uuid ids; unique operationIds (test); owner decisions: clients updated per feature, mirror parity by test
 * b7b5bf2 2026-12-09 alneb  docs: session log (disk freed, agent answers)
-| * 3841aab 2026-12-09 alneb  (worktree-agent-af84aa55c852bcd6b) feat(client-core): stars, ratings, exclusions calls (StarOn, MarkOn); openapi: path enums as components, personal tag; per-user design doc
-| * b699c3c 2026-12-09 alneb  feat(api): per-user marks (A6): /api/stars, /api/ratings, /api/exclusions by {kind}/{uuid}; Subsonic playlists (getPlaylists, getPlaylist, createPlaylist, updatePlaylist, deletePlaylist; pl-<uuid> ids); store: stars list, star_release_group, playlist created_at, EntryFacts::hints
+| * 295e491 2026-12-09 alneb  (worktree-agent-af0bcc6b21d24da06) wip(api): accounts, devices, sinks, imports, admin routes (checkpoint)
+| | * 6f13e01 2026-12-09 alneb  (worktree-agent-a2b81f98e9cbbd5d3) wip(api): curation routes, curate grant, journal reads, scan handle (unverified checkpoint)
+| |/  
+| | * 3841aab 2026-12-09 alneb  (worktree-agent-af84aa55c852bcd6b) feat(client-core): stars, ratings, exclusions calls (StarOn, MarkOn); openapi: path enums as components, personal tag; per-user design doc
+| | * b699c3c 2026-12-09 alneb  feat(api): per-user marks (A6): /api/stars, /api/ratings, /api/exclusions by {kind}/{uuid}; Subsonic playlists (getPlaylists, getPlaylist, createPlaylist, updatePlaylist, deletePlaylist; pl-<uuid> ids); store: stars list, star_release_group, playlist created_at, EntryFacts::hints
+| |/  
 | | * f41d0c9 2026-12-09 alneb  (worktree-agent-a8fc14d692e9a0eb1) feat(domain): Copy entity marker with CopyId/CopyUid and HasUid (copies never merge)
 | |/  
 |/|   
@@ -24,7 +29,7 @@ Last regenerated: 2026-12-09 21:02:51 CET
 * | ed21e83 2026-12-09 alneb  docs: history
 * | ae007a7 2026-12-09 alneb  feat(api): deleting a playlist folder keeps or deletes its contents (?contents=keep|delete, keep by default); standing rule: every feature ships with its API
 |/  
-* dec32b5 2026-12-09 alneb  (worktree-agent-af0bcc6b21d24da06, worktree-agent-a2b81f98e9cbbd5d3) docs: history
+* dec32b5 2026-12-09 alneb  docs: history
 * c1558a8 2026-12-09 alneb  feat(api): playlist routes (A6 step 2): list/create/get/patch/delete, entries add/move/remove/match, members, folders, deleted imports; NotAllowed (403) for role refusals; folder names unique at the top level too; shared playable-track lookup
 * b2a101b 2026-12-09 alneb  docs: history
 * 2c9dad7 2026-12-09 alneb  feat(store): playlist reads and folder edits the routes need: one playlist with its owner's name, members, move a playlist, rename/move/delete folders (contents move up, cycles refused, files below re-revisioned); typed uids on playlist and entry rows
@@ -309,6 +314,15 @@ Last regenerated: 2026-12-09 21:02:51 CET
 ```
 
 ## Commits with stats
+
+### 9763c51 — docs: session log (client parity, mirror decision, agents resumed)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md                                | 65 ++++++++++++++++++++++++--
+ docs/memory/sessions/session-007-2026-12-09.md |  4 ++
+ 2 files changed, 65 insertions(+), 4 deletions(-)
 
 ### 3aeb6c9 — feat(client): client-core playlist calls; web client regenerated with branded uuid ids; unique operationIds (test); owner decisions: clients updated per feature, mirror parity by test
 
