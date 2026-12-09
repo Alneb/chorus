@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 18:57:12 CET
+Last regenerated: 2026-12-09 19:38:43 CET
 
 ## Summary
 
-- Commits: 273
+- Commits: 275
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 18:57:12 CET
 ## Graph
 
 ```
-* 5fc9baf 2026-12-09 alneb  (HEAD -> main) fix(playlists): files other players read right (no #EXTINF for file-less entries, locations re-based per file), Jellyfin-style rewrites keep ids and file-less entries; research/12 players
+* 6fb3176 2026-12-09 alneb  (HEAD -> main) feat(api): public uuids for every library entity and playlist (A6 step 1): Uid<T> beside Id<T>, merged-away ids answer 308 or follow silently, retired uuids for deletes, Subsonic ar-/al-/tr-<uuid>, client mirror keyed by uuid; coverage audit and playlist route plan in API-SURFACE
+* bb6909a 2026-12-09 alneb  docs: history
+* 5fc9baf 2026-12-09 alneb  fix(playlists): files other players read right (no #EXTINF for file-less entries, locations re-based per file), Jellyfin-style rewrites keep ids and file-less entries; research/12 players
 * 47b5a4a 2026-12-09 alneb  docs: history
 * 27f6368 2026-12-09 alneb  feat(playlists): a deleted import stays deleted (tombstones per source path and URI), chorusd playlist deleted|restore
 * b4c09dd 2026-12-09 alneb  docs: history
@@ -291,6 +293,93 @@ Last regenerated: 2026-12-09 18:57:12 CET
 ```
 
 ## Commits with stats
+
+### 6fb3176 — feat(api): public uuids for every library entity and playlist (A6 step 1): Uid<T> beside Id<T>, merged-away ids answer 308 or follow silently, retired uuids for deletes, Subsonic ar-/al-/tr-<uuid>, client mirror keyed by uuid; coverage audit and playlist route plan in API-SURFACE
+
+- Author: alneb
+- Date: 2026-12-09
+
+ ...6c49e550a93a95bcf3db6d7a06dfba592fa9a9f3e.json} |     6 +-
+ ...6c5111a2c4754319e0a77d102382940562772aba88.json |    45 -
+ ...961949c77fbde07671f64d0555908de0debe502305.json |    45 +
+ ...83368433e16175ed55785502c4aa320c9e6583b6b.json} |    10 +-
+ ...7ebc58f03dd9646df08bad1f3660e1ae91d8161be6.json |    57 +
+ ...d10f486bc87f73b00d90ec6e158cd87a5d0f58f39.json} |    42 +-
+ ...33c8ed0df3cab1209a9ca6f17bce74db97787e130.json} |    18 +-
+ ...b421cc429e99d257178c9c0e541c8ebd42da427c64.json |    33 -
+ ...a3dc3d5be1c9473c3f8757cd325d818fcb366baca.json} |    80 +-
+ Cargo.lock                                         |     1 +
+ crates/chorus-api/Cargo.toml                       |     1 +
+ crates/chorus-api/src/found.rs                     |    79 +
+ crates/chorus-api/src/lib.rs                       |    11 +
+ crates/chorus-api/src/library.rs                   |    75 +-
+ crates/chorus-api/src/likes.rs                     |    27 +-
+ crates/chorus-api/src/links.rs                     |    26 +-
+ crates/chorus-api/src/plays.rs                     |    15 +-
+ crates/chorus-api/src/queue.rs                     |     2 +-
+ crates/chorus-api/src/sync.rs                      |    49 +-
+ crates/chorus-api/tests/auth.rs                    |     7 +-
+ crates/chorus-api/tests/connect.rs                 |    15 +-
+ crates/chorus-api/tests/library.rs                 |    70 +-
+ crates/chorus-api/tests/likes.rs                   |     9 +-
+ crates/chorus-api/tests/links.rs                   |    15 +-
+ crates/chorus-api/tests/openapi.rs                 |    15 +-
+ crates/chorus-api/tests/plays.rs                   |    16 +-
+ .../migrations/0002_public_ids.sql                 |    84 +
+ crates/chorus-client-core/src/api.rs               |    22 +-
+ crates/chorus-client-core/src/mirror.rs            |   122 +-
+ crates/chorus-client-core/src/outbox.rs            |    11 +-
+ crates/chorus-client-core/src/player.rs            |    14 +-
+ crates/chorus-client-core/src/player/tests.rs      |    29 +-
+ crates/chorus-client-core/src/queue_sync.rs        |     8 +-
+ crates/chorus-client-core/src/sync.rs              |    59 +-
+ crates/chorus-client-core/tests/audio.rs           |     4 +-
+ crates/chorus-client-core/tests/connect.rs         |     8 +-
+ crates/chorus-client-core/tests/plays.rs           |    12 +-
+ crates/chorus-client-core/tests/support/mod.rs     |     6 +-
+ crates/chorus-client-core/tests/sync.rs            |     4 +-
+ crates/chorus-domain/src/entity.rs                 |     6 +-
+ crates/chorus-domain/src/id.rs                     |   119 +
+ crates/chorus-domain/src/openapi.rs                |    22 +-
+ crates/chorus-domain/src/queue.rs                  |    24 +-
+ crates/chorus-server/tests/e2e.rs                  |     4 +-
+ crates/chorus-store/migrations/0001_schema.sql     |    30 +-
+ crates/chorus-store/src/browse.rs                  |    51 +-
+ crates/chorus-store/src/lib.rs                     |     2 +
+ crates/chorus-store/src/queue.rs                   |    32 +-
+ crates/chorus-store/src/sync.rs                    |    16 +-
+ crates/chorus-store/src/uid.rs                     |   263 +
+ crates/chorus-store/src/write.rs                   |     4 +-
+ crates/chorus-subsonic/src/ids.rs                  |    75 +-
+ crates/chorus-subsonic/src/lib.rs                  |    22 +-
+ crates/chorus-subsonic/src/payload.rs              |    20 +-
+ crates/chorus-subsonic/tests/http.rs               |   131 +-
+ crates/chorus-wire/src/lib.rs                      |     7 +-
+ crates/chorus-wire/src/library.rs                  |    24 +-
+ crates/chorus-wire/src/likes.rs                    |     6 +-
+ crates/chorus-wire/src/links.rs                    |    10 +-
+ crates/chorus-wire/src/plays.rs                    |     6 +-
+ crates/chorus-wire/src/queue.rs                    |     4 +-
+ crates/chorus-wire/src/sync.rs                     |    47 +-
+ docs/INDEX.md                                      |     2 +
+ docs/REFACTOR-public-ids.md                        |    47 +
+ docs/api/openapi.json                              |  3601 ++---
+ docs/design/API-SURFACE.md                         |    70 +
+ docs/memory/sessions/session-006-2026-12-09.md     |    19 +
+ docs/memory/sessions/session-007-2026-12-09.md     |    27 +
+ ...n-007-733306c7-e229-463a-b173-cea850436748.json |   391 +
+ ...ion-007-733306c7-e229-463a-b173-cea850436748.md |  3844 +++++
+ ...ssion-e4c0675f-bf75-49a1-ae86-5cad827bd8dc.json |  1283 ++
+ ...session-e4c0675f-bf75-49a1-ae86-5cad827bd8dc.md | 14412 ++++++++++++++++++-
+ 72 files changed, 23474 insertions(+), 2299 deletions(-)
+
+### bb6909a — docs: history
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 33 ++++++++++++++++++++++++++++++---
+ 1 file changed, 30 insertions(+), 3 deletions(-)
 
 ### 5fc9baf — fix(playlists): files other players read right (no #EXTINF for file-less entries, locations re-based per file), Jellyfin-style rewrites keep ids and file-less entries; research/12 players
 
