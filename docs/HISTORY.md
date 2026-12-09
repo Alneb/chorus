@@ -1,19 +1,21 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-08 23:20:47 CET
+Last regenerated: 2026-12-09 02:23:24 CET
 
 ## Summary
 
-- Commits: 114
+- Commits: 116
 - Branch: main
 - First commit: 2026-12-08
-- Latest commit: 2026-12-08
+- Latest commit: 2026-12-09
 
 ## Graph
 
 ```
-* 586665a 2026-12-08 alneb  (HEAD -> main) test: likes and deletes end to end: native API test; e2e with the real chorusd (star → one LB feedback + one Last.fm love, unstar → removed, deleted listen → one LB delete-listen, Last.fm untouched)
+* 7ef2b8d 2026-12-09 alneb  (HEAD -> main) docs: likes and deletes (SCROBBLES.md prior art, model, typed outbox jobs, ingress, failure modes, open questions 12-16; SUBSONIC, SINKS-IMPORTS, API, PLAN, ARCHITECTURE, CREDITS, INDEX, project memory)
+* c987a60 2026-12-08 alneb  docs: update HISTORY.md
+* 586665a 2026-12-08 alneb  test: likes and deletes end to end: native API test; e2e with the real chorusd (star → one LB feedback + one Last.fm love, unstar → removed, deleted listen → one LB delete-listen, Last.fm untouched)
 * 6d196f4 2026-12-08 alneb  docs: update HISTORY.md
 * ea60f3a 2026-12-08 alneb  scrobbles: likes and deletes ingress: LB recording-feedback, get-feedback and delete-listen; Last.fm track.love/unlove; native /api/likes and DELETE /api/listens/{id} (OpenAPI blessed, TS regenerated)
 * 182e55d 2026-12-08 alneb  docs: update HISTORY.md
@@ -132,6 +134,31 @@ Last regenerated: 2026-12-08 23:20:47 CET
 ```
 
 ## Commits with stats
+
+### 7ef2b8d — docs: likes and deletes (SCROBBLES.md prior art, model, typed outbox jobs, ingress, failure modes, open questions 12-16; SUBSONIC, SINKS-IMPORTS, API, PLAN, ARCHITECTURE, CREDITS, INDEX, project memory)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/ARCHITECTURE.md                           |  4 +-
+ docs/CREDITS.md                                |  2 +
+ docs/INDEX.md                                  |  3 +-
+ docs/PLAN.md                                   |  3 +-
+ docs/design/API.md                             |  4 ++
+ docs/design/SCROBBLES.md                       | 76 +++++++++++++++++++++++++-
+ docs/design/SINKS-IMPORTS.md                   |  7 ++-
+ docs/design/SUBSONIC.md                        |  6 +-
+ docs/memory/project_chorus.md                  |  2 +
+ docs/memory/sessions/session-004-2026-12-08.md |  1 +
+ 10 files changed, 100 insertions(+), 8 deletions(-)
+
+### c987a60 — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-08
+
+ docs/HISTORY.md | 28 +++++++++++++++++++++++++---
+ 1 file changed, 25 insertions(+), 3 deletions(-)
 
 ### 586665a — test: likes and deletes end to end: native API test; e2e with the real chorusd (star → one LB feedback + one Last.fm love, unstar → removed, deleted listen → one LB delete-listen, Last.fm untouched)
 
