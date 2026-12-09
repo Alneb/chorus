@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 14:18:49 CET
+Last regenerated: 2026-12-09 14:26:21 CET
 
 ## Summary
 
-- Commits: 243
+- Commits: 245
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 14:18:49 CET
 ## Graph
 
 ```
-* 262a702 2026-12-09 alneb  (HEAD -> main) feat(identity): differing ISRCs merge by name and length only with a remaster word in the song or album title (A3)
+* 98d05bd 2026-12-09 alneb  (HEAD -> main) feat(store): one folder, one album: titles that differ by a leading [year] or 'Album Artist - ' are one release (A3)
+* c7e181d 2026-12-09 alneb  docs: history
+* 262a702 2026-12-09 alneb  feat(identity): differing ISRCs merge by name and length only with a remaster word in the song or album title (A3)
 * ba44971 2026-12-09 alneb  docs: history
 * c31b7d2 2026-12-09 alneb  feat(store): merges with journal, redirects and undo; ISRC evidence; the identify stage (A3 slice 2)
 * 90c758d 2026-12-09 alneb  docs: history
@@ -261,6 +263,30 @@ Last regenerated: 2026-12-09 14:18:49 CET
 ```
 
 ## Commits with stats
+
+### 98d05bd — feat(store): one folder, one album: titles that differ by a leading [year] or 'Album Artist - ' are one release (A3)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ ...71197fe9ef8bcb35e8ce96b4072df16ad30fe8e74d.json |    12 +
+ ...958a3e4b59b5fe340d0e85245aae600de7fc3c3192.json |    12 +
+ ...4499ca7702cca0c84ec01962ac502d9c5ac1378dd6.json |    50 +
+ crates/chorus-domain/src/title.rs                  |    37 +
+ crates/chorus-store/src/library.rs                 |   109 +-
+ docs/design/STORE.md                               |     2 +
+ docs/memory/decisions_owner.md                     |     2 +
+ ...n-006-fc19e006-286e-40c1-b6ba-94cdb3441c14.json |  1312 +++
+ ...ion-006-fc19e006-286e-40c1-b6ba-94cdb3441c14.md | 11663 +++++++++++++++++++
+ 9 files changed, 13196 insertions(+), 3 deletions(-)
+
+### c7e181d — docs: history
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 37 ++++++++++++++++++++++++++++++-------
+ 1 file changed, 30 insertions(+), 7 deletions(-)
 
 ### 262a702 — feat(identity): differing ISRCs merge by name and length only with a remaster word in the song or album title (A3)
 
