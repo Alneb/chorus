@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 07:20:56 CET
+Last regenerated: 2026-12-09 07:26:33 CET
 
 ## Summary
 
-- Commits: 164
+- Commits: 166
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 07:20:56 CET
 ## Graph
 
 ```
-* c46aefd 2026-12-09 alneb  (HEAD -> main) docs: session 004 (Opus decision)
+* 4bc3022 2026-12-09 alneb  (HEAD -> main) feat(api,client-core): keyset paging for full copies (after/next on artists, albums, tracks)
+* 0140fc1 2026-12-09 alneb  docs: update HISTORY.md
+* c46aefd 2026-12-09 alneb  docs: session 004 (Opus decision)
 * b779b6e 2026-12-09 alneb  docs: update HISTORY.md
 * a96a280 2026-12-09 alneb  docs: session 004 (M3 foundation, next items)
 * 35c65e5 2026-12-09 alneb  docs: update HISTORY.md
@@ -182,6 +184,40 @@ Last regenerated: 2026-12-09 07:20:56 CET
 ```
 
 ## Commits with stats
+
+### 4bc3022 — feat(api,client-core): keyset paging for full copies (after/next on artists, albums, tracks)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ ...5b0dff82e4a04711b67b1952ce14fb0be393d5654b.json |  26 +++
+ ...506c852d2afd4883693e1e383aa18e2836b08fb247.json |  26 +++
+ ...7bf15ac8200fc95810cb8b9ff9a2bff0457c5c84bc.json |  26 +++
+ crates/chorus-api/src/lib.rs                       |   1 +
+ crates/chorus-api/src/library.rs                   |  75 ++++++-
+ crates/chorus-api/tests/library.rs                 |  21 ++
+ .../chorus-client-core/migrations/0001_mirror.sql  |   7 +-
+ crates/chorus-client-core/src/api.rs               |  17 +-
+ crates/chorus-client-core/src/mirror.rs            | 106 +++++----
+ crates/chorus-client-core/src/sync.rs              |  75 ++++---
+ crates/chorus-client-core/tests/support/mod.rs     |  22 +-
+ crates/chorus-client-core/tests/sync.rs            |  54 +++++
+ crates/chorus-store/src/browse.rs                  | 112 +++++++++
+ crates/chorus-store/src/lib.rs                     |   2 +-
+ docs/api/openapi.json                              | 250 ++++++++++++++++++++-
+ docs/design/API.md                                 |   6 +-
+ docs/design/CLIENT-CORE.md                         |  12 +-
+ docs/memory/sessions/session-004-2026-12-08.md     |   5 +
+ web/src/lib/api/schema.ts                          | 119 +++++++++-
+ 19 files changed, 848 insertions(+), 114 deletions(-)
+
+### 0140fc1 — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 24 +++++++++++++++++++++---
+ 1 file changed, 21 insertions(+), 3 deletions(-)
 
 ### c46aefd — docs: session 004 (Opus decision)
 
