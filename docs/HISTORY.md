@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 03:44:39 CET
+Last regenerated: 2026-12-09 04:09:32 CET
 
 ## Summary
 
-- Commits: 145
+- Commits: 149
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,11 @@ Last regenerated: 2026-12-09 03:44:39 CET
 ## Graph
 
 ```
-* 732253e 2026-12-09 alneb  (HEAD -> main) perf(import): resolve each distinct text once per import (FindCache)
+* 39a12c3 2026-12-09 alneb  (HEAD -> main) perf(harness): chorus-perf --mode scrobbles; M2 measured at 100k
+* a8c64c9 2026-12-09 alneb  perf(store): migration 0006 and a cheaper unlinked report
+* b021de3 2026-12-09 alneb  fix(outbox): pass again at once while a pass is full
+* e261f10 2026-12-09 alneb  docs: update HISTORY.md
+* 732253e 2026-12-09 alneb  perf(import): resolve each distinct text once per import (FindCache)
 * 27af4d0 2026-12-09 alneb  fix(plays): a play holds at most 1000 events across requests
 * 22ec641 2026-12-09 alneb  docs: update HISTORY.md
 * 3d4ac10 2026-12-09 alneb  fix(musicbrainz): a long Retry-After pauses lookups (clamped to 1 h) instead of holding the gate
@@ -163,6 +167,50 @@ Last regenerated: 2026-12-09 03:44:39 CET
 ```
 
 ## Commits with stats
+
+### 39a12c3 — perf(harness): chorus-perf --mode scrobbles; M2 measured at 100k
+
+- Author: alneb
+- Date: 2026-12-09
+
+ Cargo.lock                          |   1 +
+ crates/chorus-perf/Cargo.toml       |   1 +
+ crates/chorus-perf/src/main.rs      |  64 ++++-
+ crates/chorus-perf/src/scrobbles.rs | 549 ++++++++++++++++++++++++++++++++++++
+ docs/design/PERF.md                 |  69 +++++
+ docs/design/SCROBBLES.md            |  28 +-
+ 6 files changed, 693 insertions(+), 19 deletions(-)
+
+### a8c64c9 — perf(store): migration 0006 and a cheaper unlinked report
+
+- Author: alneb
+- Date: 2026-12-09
+
+ ...f479435c86cbaecfeda2a9ffea9ed6a09cedbf3b9ac.json | 21 ---------------------
+ ...cf5ad347c726696a55e1ad778aeda1b1b67e69123a.json} |  4 ++--
+ ...5de62d27f5c3f57a4917a18f63c7f858c2a69dd03bf.json | 21 +++++++++++++++++++++
+ .../migrations/0006_listen_key_time.sql             |  8 ++++++++
+ crates/chorus-store/src/links.rs                    | 17 ++++++++++-------
+ docs/design/STORE.md                                |  4 ++++
+ 6 files changed, 45 insertions(+), 30 deletions(-)
+
+### b021de3 — fix(outbox): pass again at once while a pass is full
+
+- Author: alneb
+- Date: 2026-12-09
+
+ crates/chorus-server/src/sinks.rs             | 11 +++++++++--
+ crates/chorus-services/src/scrobble/outbox.rs |  7 ++++++-
+ crates/chorus-services/src/scrobble/tests.rs  | 24 ++++++++++++++++++++++++
+ 3 files changed, 39 insertions(+), 3 deletions(-)
+
+### e261f10 — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 40 +++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 37 insertions(+), 3 deletions(-)
 
 ### 732253e — perf(import): resolve each distinct text once per import (FindCache)
 
@@ -2327,7 +2375,6 @@ Last regenerated: 2026-12-09 03:44:39 CET
  M docs/HISTORY.md
  M docs/memory/sessions/session-003-bc96ae8e-7273-4147-910a-58f18404e66b.json
  M docs/memory/sessions/session-003-bc96ae8e-7273-4147-910a-58f18404e66b.md
-?? crates/chorus-perf/src/scrobbles.rs
 ?? docs/memory/sessions/session-004-6936c842-9f04-4e40-9d9e-7bf526843da4.json
 ?? docs/memory/sessions/session-004-6936c842-9f04-4e40-9d9e-7bf526843da4.md
 ```
