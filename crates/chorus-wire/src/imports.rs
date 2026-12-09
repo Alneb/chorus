@@ -1,0 +1,127 @@
+//! Imports: a listening history uploaded as export files (`/api/imports`), a folder of playlist
+//! files in the library (`/api/playlists/imports`) and the admin's playlist-file sync
+//! (`/api/admin/playlist-files/sync`; design/API-ADMIN.md).
+
+use chorus_domain::listen::ImportSource;
+use chorus_domain::time::UnixMs;
+use serde::{Deserialize, Serialize};
+
+/// A listen import's id: a server-local number, valid until the server restarts.
+pub type ImportId = u64;
+
+/// Where a listen import is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum ImportState {
+    Running,
+    /// Every file was read (each file's report says what it held).
+    Done,
+    /// Stopped at an error; listens stored before it are kept, and importing the same files
+    /// again finishes the job (imports skip what is already stored).
+    Failed,
+}
+
+/// How many rows were skipped for one reason.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct SkipCount {
+    /// `unreadable`, `no_artist`, `no_title`, `no_time`, `bad_time`, `now_playing`, `podcast`,
+    /// `audiobook`, `no_track_metadata`, `too_short_to_count`, `too_large`.
+    pub reason: String,
+    pub count: u64,
+}
+
+/// What importing one uploaded file did.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct ImportFileReport {
+    /// The uploaded file's name.
+    pub name: String,
+    /// Not read: not an export of this format (a Spotify video history, say).
+    pub ignored: bool,
+    pub rows: u64,
+    /// Rows that were listens.
+    pub listens: u64,
+    /// New listens stored.
+    pub stored: u64,
+    /// Listens already stored (an earlier import, or the same play scrobbled live).
+    pub already_there: u64,
+    /// Rows whose text chorus refuses (a field over 1,000 characters…).
+    pub refused: u64,
+    /// Spotify: under 4 minutes of a track chorus doesn't know; import again once it does.
+    pub undecided: u64,
+    /// Spotify: played too little to count.
+    pub not_listens: u64,
+    pub skipped: Vec<SkipCount>,
+}
+
+/// A listen import and its progress. Imported listens are never forwarded.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct ImportStatus {
+    /// The import's id ([`ImportId`]), valid until the server restarts.
+    pub id: u64,
+    pub format: ImportSource,
+    pub state: ImportState,
+    /// Files uploaded.
+    pub files: u32,
+    /// One report per file read so far.
+    pub reports: Vec<ImportFileReport>,
+    /// Why it failed (`state: failed`).
+    pub error: Option<String>,
+    pub started_at: UnixMs,
+    pub finished_at: Option<UnixMs>,
+}
+
+/// The multipart form of `POST /api/imports` (for the OpenAPI document; the server streams it).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct ImportUpload {
+    /// One or more export files (a ListenBrainz zip or JSON, a Last.fm/Maloja export, Spotify's
+    /// `Streaming_History_Audio_*.json`), each in a part named `file`.
+    #[cfg_attr(feature = "openapi", schema(value_type = Vec<String>, format = Binary))]
+    pub file: Vec<String>,
+}
+
+/// Import the playlist files under a folder of the library as one's own playlists.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct PlaylistDirImport {
+    /// A folder relative to the library root (`Sync/ListenBrainz_recommendations`); `""` is the
+    /// whole library.
+    pub dir: String,
+}
+
+/// What a playlist folder import did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct PlaylistDirReport {
+    /// Playlist files found.
+    pub files: u32,
+    /// Same-name siblings of a richer file, not read.
+    pub siblings_skipped: u32,
+    pub created: u32,
+    pub refreshed: u32,
+    pub unchanged: u32,
+    pub unreadable: u32,
+    /// Imports deleted in chorus (tombstoned): not brought back.
+    pub deleted: u32,
+    pub entries: u32,
+    pub unresolved: u32,
+}
+
+/// What a playlist-file sync did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct PlaylistSyncReport {
+    pub written: u32,
+    pub unchanged: u32,
+    pub removed: u32,
+    /// Files edited outside chorus whose changes were taken.
+    pub edits_read: u32,
+    /// Of those, edits made while chorus had also changed the playlist (additions only).
+    pub conflicts: u32,
+    pub entries_added: u32,
+    pub entries_removed: u32,
+}

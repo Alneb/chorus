@@ -10,6 +10,8 @@ license.workspace = true
 chorus-domain.workspace = true
 chorus-store.workspace = true
 chorus-services.workspace = true
+# The API ports' report types (`api_ports`).
+chorus-wire.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true

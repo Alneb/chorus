@@ -1,0 +1,182 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT d.id AS \"id!: i64\", u.id AS \"user_id!: i64\", u.name AS user_name, u.is_admin, u.curator, u.generation AS user_generation, d.name, d.kind, d.scopes,\n                      d.legacy_login AS legacy, d.generation, d.created_at AS created,\n                      d.last_seen_at AS last_seen, d.revoked_at AS revoked\n               FROM device d JOIN user u ON u.id = d.user_id WHERE d.user_id = ? ORDER BY d.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "device",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "user_id!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "user",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "user_name",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "user",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "is_admin",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "user",
+            "name": "is_admin"
+          }
+        }
+      },
+      {
+        "name": "curator",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "user",
+            "name": "curator"
+          }
+        }
+      },
+      {
+        "name": "user_generation",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "user",
+            "name": "generation"
+          }
+        }
+      },
+      {
+        "name": "name",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "device",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "name": "kind",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "device",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "name": "scopes",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "device",
+            "name": "scopes"
+          }
+        }
+      },
+      {
+        "name": "legacy",
+        "ordinal": 9,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "device",
+            "name": "legacy_login"
+          }
+        }
+      },
+      {
+        "name": "generation",
+        "ordinal": 10,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "device",
+            "name": "generation"
+          }
+        }
+      },
+      {
+        "name": "created",
+        "ordinal": 11,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "device",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "name": "last_seen",
+        "ordinal": 12,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "device",
+            "name": "last_seen_at"
+          }
+        }
+      },
+      {
+        "name": "revoked",
+        "ordinal": 13,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "device",
+            "name": "revoked_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "9072fdaa6171aceec46a0eb983e53a139c7a12ea91ecf7337d312616bf9f49c3"
+}

@@ -41,6 +41,7 @@ pub fn state(store: Store, dir: &std::path::Path, deployment: Deployment, secure
         logouts: tokio::sync::watch::Sender::new(0),
         device_login: chorus_api::pairing::DeviceLogin::new(None, None),
         forwarded_for: chorus_api::client_addr::ForwardedFor::none(),
+        ports: chorus_api::ports::Ports::none(),
     }
 }
 

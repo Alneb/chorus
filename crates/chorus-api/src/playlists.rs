@@ -18,46 +18,22 @@ use chorus_domain::entity::{Playlist, PlaylistEntry, PlaylistFolder, Recording};
 use chorus_domain::id::{Id, PlaylistFolderUid, PlaylistUid, Uid, UserId};
 use chorus_domain::playlist::{EntryMatch, FolderContents};
 use chorus_domain::scope::PlaylistsScope;
-use chorus_store::{EntryFacts, EntryRow, HasUid, NewEntry, Place, PlaylistRow, StoreError, WriteTx};
+use chorus_store::{EntryFacts, EntryRow, HasUid, NewEntry, Place, PlaylistRow};
 use chorus_wire::playlists::{
     AddEntries, DeletedImportDto, EntriesAdded, EntryDto, FolderDto, FolderPatch, MatchEntry, MemberDto, Members,
     MoveEntry, NewFolder, NewPlaylist, PlaylistDetail, PlaylistDto, PlaylistList, PlaylistPatch, RemoveEntries,
     RestoreImport, Restored, SetMember,
 };
 use serde::Deserialize;
-use tracing::warn;
 use utoipa::IntoParams;
 
 use crate::found::{Found, live, uid_map};
 use crate::library::{Urls, track_dto};
+use crate::store_call::{store_err, write};
 use crate::{ApiError, ApiState, Authed, ErrorBody};
-
-/// A store refusal as the caller's answer; anything else is logged and a 500.
-pub(crate) fn store_err(e: StoreError) -> ApiError {
-    match e {
-        StoreError::NotFound(what) => ApiError::NotFound(what),
-        StoreError::Forbidden(why) => ApiError::NotAllowed(why),
-        StoreError::Refused(why) => ApiError::Invalid(why),
-        e => {
-            warn!(error = %e, "store error");
-            ApiError::Internal
-        }
-    }
-}
 
 fn me(auth: &Authed<PlaylistsScope>) -> UserId {
     auth.principal.user().id
-}
-
-/// Run `f` in one write transaction, committed only when it succeeds.
-pub(crate) async fn write<T>(
-    state: &ApiState,
-    f: impl AsyncFnOnce(&mut WriteTx) -> Result<T, StoreError>,
-) -> Result<T, ApiError> {
-    let mut tx = state.store.write().await.map_err(store_err)?;
-    let out = f(&mut tx).await.map_err(store_err)?;
-    tx.commit().await.map_err(store_err)?;
-    Ok(out)
 }
 
 /// The row a body's uuid names (ids of kinds that never merge, or a recording followed to its

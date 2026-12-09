@@ -64,6 +64,7 @@ pub async fn start_hooked(hook: Option<Hook>) -> Server {
         logouts: tokio::sync::watch::Sender::new(0),
         device_login: chorus_api::pairing::DeviceLogin::new(None, None),
         forwarded_for: chorus_api::client_addr::ForwardedFor::none(),
+        ports: chorus_api::ports::Ports::none(),
     };
     let mut app = chorus_api::router(Arc::new(state));
     if let Some(hook) = hook {
@@ -109,6 +110,19 @@ impl Server {
     pub async fn device_key(&self, name: &str) -> String {
         let d = chorus_auth::register_device(&self.store, self.user, name, DeviceKind::ChorusApp).await.unwrap();
         d.api_key.expose().clone()
+    }
+
+    /// A client whose device holds the `admin` scope (no route mints one today; a device given
+    /// it later is what the admin calls are for).
+    pub async fn admin_api(&self) -> chorus_client_core::api::Api {
+        let (key, hash) = chorus_auth::new_api_key().unwrap();
+        let mut scopes = DeviceKind::ChorusApp.default_scopes().to_vec();
+        scopes.push(chorus_domain::scope::Scope::Admin);
+        let mut tx = self.store.write().await.unwrap();
+        let id = tx.create_device(self.user, "admin console", DeviceKind::ChorusApp, &scopes, false).await.unwrap();
+        tx.add_api_key(id, &hash).await.unwrap();
+        tx.commit().await.unwrap();
+        chorus_client_core::api::Api::new(&self.url, key.expose().clone()).unwrap()
     }
 
     /// A temp mirror for this server.

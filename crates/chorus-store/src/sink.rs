@@ -134,15 +134,27 @@ impl Store {
         r.map(RawAccount::into_account).transpose()
     }
 
-    /// Every account with its delivery counts (`chorusd sink list`, the settings page later).
+    /// Every account with its delivery counts (`chorusd sink list`, the admin's outbox page).
     pub async fn sink_summaries(&self) -> Result<Vec<SinkSummary>> {
+        self.summaries(None).await
+    }
+
+    /// `user`'s own accounts with their delivery counts (the settings page).
+    pub async fn user_sink_summaries(&self, user: UserId) -> Result<Vec<SinkSummary>> {
+        self.summaries(Some(user)).await
+    }
+
+    async fn summaries(&self, only: Option<UserId>) -> Result<Vec<SinkSummary>> {
+        let only = only.map(Id::raw);
         let rows = sqlx::query!(
             r#"SELECT u.name AS user_name, a.user_id, a.sink, s.enabled, a.account_name, a.state, a.last_error,
                       a.last_error_text, a.last_error_at, a.last_ok_at
                FROM sink_account a
                JOIN scrobble_sink s ON s.user_id = a.user_id AND s.sink = a.sink
                JOIN user u ON u.id = a.user_id
-               ORDER BY u.name, a.sink"#
+               WHERE ?1 IS NULL OR a.user_id = ?1
+               ORDER BY u.name, a.sink"#,
+            only
         )
         .fetch_all(self.reader())
         .await?;
@@ -396,5 +408,19 @@ mod tests {
         tx.commit().await.unwrap();
         assert_eq!(store.sink_account(u, Sink::LastFm).await.unwrap(), None);
         assert_eq!(store.sink_summaries().await.unwrap(), Vec::new());
+    }
+
+    #[tokio::test]
+    async fn a_users_own_summaries_leave_the_others_out() {
+        let (store, _dir) = store().await;
+        let u = user(&store).await;
+        let mut tx = store.write().await.unwrap();
+        let guest = tx.create_user("guest", false).await.unwrap();
+        tx.put_sink_account(u, Sink::LastFm, "me", &Sealed::from_bytes(vec![1; 40])).await.unwrap();
+        tx.put_sink_account(guest, Sink::ListenBrainz, "g", &Sealed::from_bytes(vec![1; 40])).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(store.sink_summaries().await.unwrap().len(), 2);
+        let own = store.user_sink_summaries(guest).await.unwrap();
+        assert_eq!(own.iter().map(|s| (s.user, s.sink)).collect::<Vec<_>>(), [(guest, Sink::ListenBrainz)]);
     }
 }

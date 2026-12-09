@@ -14,6 +14,10 @@ chorus-services = { workspace = true, features = ["http"] }
 # The wire types (DTOs), with their OpenAPI schemas.
 chorus-wire = { workspace = true, features = ["openapi"] }
 axum = { workspace = true, features = ["ws"] }
+# Import uploads (multipart), read as a stream with our own size limit.
+multer = "3"
+# Spool directories for uploaded import files (removed when the import ends).
+tempfile = "3"
 tokio.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -27,7 +31,6 @@ uuid.workspace = true
 chorus-store = { workspace = true, features = ["test-util"] }
 chorus-auth = { workspace = true, features = ["test-util"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
-tempfile = "3"
 tower.workspace = true
 chorus-services.workspace = true
 http-body-util = "0.1"

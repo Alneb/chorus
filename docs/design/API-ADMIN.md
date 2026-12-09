@@ -1,0 +1,108 @@
+# API: accounts, devices, sinks, imports and admin (A6)
+
+The routes that make every `chorusd` account, device, sink and import command reachable over `/api` (the owner's rule: "you need to expose everything; the command line is just testing and one-time events"). Checklist: the table "Every `chorusd` command has a route" in [API-SURFACE.md](API-SURFACE.md). Code: `crates/chorus-api/src/{accounts,sinks,imports,ports,store_call}.rs`, DTOs in `crates/chorus-wire/src/{accounts,sinks,imports}.rs`, the binary's half in `crates/chorus-server/src/api_ports.rs`, client methods in `crates/chorus-client-core/src/api.rs`. Tests: `crates/chorus-api/tests/{accounts,admin}.rs`.
+
+## Routes
+
+| Method | Path | Who | `chorusd` equivalent |
+|---|---|---|---|
+| PUT | `/api/me/password` | session (a person) | `user passwd` (own) |
+| POST | `/api/me/logout` | session | `user logout` (own) |
+| GET | `/api/devices` | session | `device list` (own) |
+| POST | `/api/devices` | session | `device add` |
+| GET | `/api/devices/{id}/password` | session | `device password` |
+| DELETE | `/api/devices/{id}` | session | `device revoke` |
+| GET | `/api/admin/users` | `admin` | — (new: the list `user` lacked) |
+| POST | `/api/admin/users` | `admin` | `user add` |
+| PUT | `/api/admin/users/{name}/password` | `admin` | `user passwd` |
+| POST | `/api/admin/users/{name}/logout` | `admin` | `user logout` |
+| PUT | `/api/admin/users/{name}/admin` | `admin` | — (new; store method `change_admin`) |
+| GET | `/api/admin/devices` | `admin` | `device list` (everyone's) |
+| DELETE | `/api/admin/devices/{id}` | `admin` | `device revoke` (anyone's) |
+| GET | `/api/sinks` | `scrobble` | `sink list` (own) |
+| PUT | `/api/sinks/listenbrainz/token` | `scrobble` | `sink lb set` |
+| POST | `/api/sinks/lastfm/start` | `scrobble` | `sink lastfm link` (first half) |
+| POST | `/api/sinks/lastfm/finish` | `scrobble` | `sink lastfm link` (second half) |
+| POST | `/api/sinks/{sink}/enable` | `scrobble` | `sink enable` |
+| POST | `/api/sinks/{sink}/disable` | `scrobble` | `sink disable` |
+| DELETE | `/api/sinks/{sink}` | `scrobble` | `sink remove` |
+| POST | `/api/sinks/{sink}/retry` | `scrobble` | `sink retry` |
+| GET | `/api/admin/sinks` | `admin` | `sink list` (everyone's, with outbox counts) |
+| POST | `/api/imports?format=…` | `scrobble` | `import <format> <files>` |
+| GET | `/api/imports` | `scrobble` | — (one's imports since the start) |
+| GET | `/api/imports/{id}` | `scrobble` | — (progress and per-file reports) |
+| POST | `/api/playlists/imports` | `playlists` | `playlist import <user> <dir>` (for oneself) |
+| POST | `/api/admin/playlist-files/sync` | `admin` | `playlist sync` |
+
+"session" means the `Person` extractor: a browser session or the trusted proxy's user. Every operation has an explicit, module-prefixed `operation_id` (main's `operation_ids_are_unique` test).
+
+## Decisions and why
+
+### Credentials that mint credentials are a person's
+Creating a device, reading an app password, changing one's password and "log out everywhere" refuse a device key (403) and refuse a request the browser marks `Sec-Fetch-Site: cross-site` (403). A stolen API key must not be able to mint more keys, read the Subsonic app passwords, or lock its owner out by changing the password. This is the `Person` extractor in `accounts.rs`; `GET /api/devices` uses it too, since a device listing is only useful next to those actions.
+
+### Own rows only; another user's row is a 404
+`/api/devices/{id}` and `/api/sinks/{sink}` look the row up among the caller's own. Someone else's device id answers exactly like a missing one (404), so ids can't be probed.
+
+### Admin routes name users by name
+Users have no public uuid (`user` has only an integer id), and names are unique and never renamed, so the admin routes take `{name}`. Devices are named by their numeric id, which `NewDeviceKey` (the pairing answer) already exposes; devices have no uuid either. If users or devices get uuids later, the routes switch to them (a breaking change to fix before release; see the questions).
+
+### Passwords
+- `PUT /api/me/password` needs the current password when the user has one (checked through the same login path as signing in, so it is rate-limited the same way: a wrong one is 401, too many tries 429). A user without a password (OIDC, proxy) may set a first one without it. Only in auth modes with password logins; otherwise 404.
+- `PUT /api/admin/users/{name}/password` sets anyone's password without the old one. Both go through the password policy (400 with the reason) and hash with argon2id.
+- Neither logs the user out; `POST …/logout` does that explicitly (it ends every browser session and the URLs signed for them; devices keep working, as `chorusd user logout`).
+
+### Admin flag
+`PUT /api/admin/users/{name}/admin` is new: the store gained `change_admin`, which refuses to demote the last admin (400). With an IdP or proxy admin group configured, the group decides again at the next login/request, as the auth design says.
+
+### Devices
+`POST /api/devices` registers through `chorus_auth::register_device` (the same as `chorusd device add`) and shows the API key, plus the app password for Subsonic kinds, once. `GET /api/devices/{id}/password` is the one route that returns a credential after creation: Subsonic apps need the app password retyped, and it is derived (not stored), so showing it again costs nothing; it is session-only. A revoked device, or a kind without an app password, is 409.
+
+### Sinks
+- A credential is checked with the service before it is saved (a wrong ListenBrainz token is 400 and nothing is stored), sealed under the server key bound to (user, sink), and **never** sent back: answers carry the account's name at the service and its health (`state`, `last_error`, delivery counts) only. Tests assert the token is absent from every answer.
+- Last.fm's web-auth is two calls. `start` returns the approval URL and a request token; `finish` with that token trades it for a session. A token is accepted only from the user who started it, within its 60-minute life (kept in memory in `Ports`); otherwise 404. Not yet approved is 409 ("approve it first"), so a client can poll. Without a Last.fm API account on the server, 409 and `SinkList.lastfm_available = false`.
+- The admin's outbox view is `GET /api/admin/sinks`: every account with its per-state counts of listens and jobs. It is read-only; retrying is the owner's call (`/api/sinks/{sink}/retry`).
+
+### The ports seam
+The ListenBrainz/Last.fm clients and the listen-import pipeline live in chorus-server (over chorus-providers), which depends on chorus-api. Rather than move them, chorus-api defines two small traits (`SinkLinks`, `ListenImports` in `ports.rs`) and `chorusd` plugs its implementations in (`api_ports.rs`). Tests plug in fakes, and `Ports::none()` answers "not available on this server" (502/409) for tools that build an `ApiState` without them. `Forwarding::start` now takes `Arc<SinkConfig>` so the forwarder and the API share one config.
+
+### Listen-history imports run in the background, status in memory
+- `POST /api/imports?format=listenbrainz|lastfm|maloja|spotify` takes `multipart/form-data`, every export file in a part named `file` (Spotify's history is many files). The upload is streamed to disk with **multer** (the parser axum's own `Multipart` wraps) read from the raw body, because axum's extractor applies the router-wide 2 MB body limit; our own limit is 1 GiB for the whole stream (413 beyond). Files are spooled under `import-spool/` next to the database (not `/tmp`, which may be RAM), each under a number (the uploaded name is only a label, never a path), and the spool directory is removed when the import ends.
+- The import runs in a `tokio` task through the same pipeline as `chorusd import`, one file at a time, recording each file's report. `GET /api/imports/{id}` shows the state (`running`, `done`, `failed`), the reports so far and the error. 202 on start.
+- **Status is kept in memory, not in a table.** An import is idempotent (re-importing stores nothing twice), so one lost to a restart is simply uploaded again; a table would add schema for no durable value. The last 100 finished imports are kept per process. Ids are small integers valid until a restart (documented in the 404). One running import per user (409 for a second).
+- Imported listens are never forwarded to the sinks (as on the CLI).
+
+### Playlist imports and the mirror sync
+- `POST /api/playlists/imports {dir}` imports the playlist files under a folder of the library as the caller's own playlists (`chorusd playlist import` for oneself). The folder is relative to the library root; `..`, absolute paths and symlinks leading out of the library are refused (400/404). It writes nothing to the library. Note: API-SURFACE.md said this would become an admin route with the scan routes; the brief for this step asked for a `playlists`-scoped route for oneself, which is what is built (see the questions).
+- `POST /api/admin/playlist-files/sync` runs one mirror sync now. The services crate gained a process-wide lock around `sync_all`, so a sync asked for while the timer's sync runs waits for it instead of racing it. A file that can't be written (a read-only library) is 409 with the path.
+
+### Clients
+- client-core (`api.rs`) has a typed method for every route a device key may call: the sinks, the imports (`start_import` uploads `(name, bytes)` pairs as multipart), the playlist-folder import and every admin route; `tests/admin.rs` there calls each once against a real server. Note that a device key holds `admin` only if its device was given that scope, and no route or preset gives it today (an admin's *session* has it; first-party devices don't), so the admin methods are for a future admin-scoped device (the test mints one in the store; question 6). The session-only routes (`/api/me/*`, `/api/devices`) have **no** client-core method on purpose: client-core authenticates with a device key, which those routes refuse by design. The web client (a browser session) gets them from the regenerated `web/src/lib/api/schema.ts`.
+- client-core's path helpers: the existing `send`/`send_empty` take a path string; the new `json_at`/`no_content` take path segments and percent-encode each (user names may hold anything but `/`). Both sit on one `call(method, url, body)`.
+
+### Shared helper
+`store_call.rs` holds the one `store_err` (NotFound → 404, Forbidden → 403, Refused → 400, else a logged 500) and `write` (one transaction per call). `playlists.rs`, `per_user.rs`, `accounts.rs` and `sinks.rs` use it instead of each keeping a copy (main had `per_user.rs` borrowing them from `playlists.rs`).
+
+## Store and schema changes
+- No schema change (`0001_schema.sql` untouched).
+- `Store::users()` (`UserSummary`: name, admin, created, has a password, live devices), `Store::devices_of(user)`, `WriteTx::change_admin(user, bool)` (last-admin guard), `Store::user_sink_summaries(user)` (the existing summary query with an optional user filter). Each has a store unit test. `.sqlx/` regenerated.
+
+## Prior art
+- ListenBrainz: the user-token model (`/1/validate-token` before saving) — reused through our existing client. Last.fm: the documented desktop/web auth flow (`auth.getToken` → user approval → `auth.getSession`), split across two calls so a browser can do the approval in between.
+- Navidrome (GPL-3.0): admin user management under an admin-only API, users by id; we name users by name since ours have no public id. Jellyfin (GPL-2.0-only: inspiration only, nothing copied): per-user device lists with revoke. Neither copied.
+- multer (MIT) for streaming multipart, already the engine of axum's `Multipart`; credited in `docs/CREDITS.md`.
+
+## Questions for the owner
+1. **Granting `curate`.** Scopes are per device, not per user: every first-party device already gets `curate` (`presets::FIRST_PARTY`), so there is no per-user grant to expose. Options: (a, default) leave as is; (b) add a per-user `can_curate` flag the admin toggles, which first-party devices then respect; (c) let `POST /api/devices` take a scope list so a person can mint a device without `curate`.
+2. **Users and devices by name/integer id.** Keep names and integer ids (default; they are what the CLI shows), or give users and devices public uuids before release?
+3. **Playlist folder import scope.** Keep `POST /api/playlists/imports` for any user with `playlists` (default: it only reads the shared library and imports for oneself), or make it admin-only as API-SURFACE.md once suggested?
+4. **Import status durability.** In memory (default) or an `import_job` table so progress survives a restart?
+5. **Admin disabling a user.** The store has no "disabled" flag; today an admin can log a user out and revoke their devices. Add a disable flag?
+
+6. **Admin from the TUI/desktop.** Should an admin be able to mint a device with the `admin` scope (e.g. `POST /api/devices` with `admin: true`, session-only)? Default: no, admin work happens in a browser session; client-core's admin methods wait for that decision.
+
+## Not built
+- Disabling a user (needs a store flag; question 5). Deleting a user (needs a decision on what happens to their listens, playlists and sink accounts).
+- A per-user curate grant (question 1).
+
+_Written in [session-007](../memory/sessions/session-007-2026-12-09.md) — 2026-12-09._
