@@ -1,0 +1,86 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT kind AS \"kind!: String\", subjects AS \"subjects!: String\", evidence AS \"evidence!: String\",\n                      features, scorer, state AS \"state!: String\"\n               FROM review_item WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "kind!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "review_item",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "name": "subjects!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "review_item",
+            "name": "subjects"
+          }
+        }
+      },
+      {
+        "name": "evidence!: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "review_item",
+            "name": "evidence"
+          }
+        }
+      },
+      {
+        "name": "features",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "review_item",
+            "name": "features"
+          }
+        }
+      },
+      {
+        "name": "scorer",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "review_item",
+            "name": "scorer"
+          }
+        }
+      },
+      {
+        "name": "state!: String",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "review_item",
+            "name": "state"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "b920a8ea1efab3cd82bb95b23d8a6a16547092d5426b0c6b328aeb41b8b18144"
+}

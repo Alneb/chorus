@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE review_item SET state = ?, decided_at = ?, event_id = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "dc0de60e47075855595a52f4f6d057e6964d100f0766d88749c2df16fe6bfa6f"
+}

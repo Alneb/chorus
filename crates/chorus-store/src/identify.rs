@@ -349,7 +349,7 @@ impl WriteTx {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use chorus_domain::audio::Codec;
     use chorus_domain::time::DurationMs;
 
@@ -357,7 +357,7 @@ mod tests {
     use crate::Store;
     use crate::testutil::{add_file, artist, file, store};
 
-    fn kate(path: &str, album: &str, title: &str, ms: u64) -> crate::NewLocalFile {
+    pub(crate) fn kate(path: &str, album: &str, title: &str, ms: u64) -> crate::NewLocalFile {
         let mut f = file(path, title, 3, Codec::Opus);
         f.tags.album = album.into();
         f.tags.artists = vec![artist("Kate Bush")];
@@ -366,14 +366,14 @@ mod tests {
         f
     }
 
-    async fn identify(store: &Store) -> IdentifyReport {
+    pub(crate) async fn identify(store: &Store) -> IdentifyReport {
         let mut tx = store.write().await.unwrap();
         let r = tx.identify().await.unwrap();
         tx.commit().await.unwrap();
         r
     }
 
-    async fn count(store: &Store, sql: &str) -> i64 {
+    pub(crate) async fn count(store: &Store, sql: &str) -> i64 {
         sqlx::query_scalar(sqlx::AssertSqlSafe(sql.to_owned())).fetch_one(store.reader()).await.unwrap()
     }
 

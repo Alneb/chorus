@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT new_id AS \"id!: i64\" FROM redirect WHERE entity = ? AND old_uuid = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "redirect",
+            "name": "new_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "d12a75d6049c5a385b9e3041f249ac3adaad6fd46edab9d838be42f6f3667524"
+}

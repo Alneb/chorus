@@ -24,6 +24,7 @@ mod like;
 mod links;
 mod merge;
 mod queue;
+mod review;
 mod scan;
 mod scrobble;
 mod search;
@@ -49,6 +50,7 @@ pub use like::{LikeKey, LikeSet, Starred, StoredLike, UnlinkedLike};
 pub use links::{MbCached, RecordingFacts, Relinked, ReviewLink, UnlinkedGroup};
 pub use merge::{Actor, Decision, MergeKind};
 pub use queue::{QueueRefusal, StoredQueue};
+pub use review::{Outcome as ReviewOutcome, Verdict as ReviewVerdict};
 pub use scan::{ScanCounts, ScanId};
 pub use scrobble::{
     Claimed, DeletedListen, ListenInsert, ListenRange, OutgoingListen, PlayHeader, PlayProgress, PlayRefusal,
@@ -77,6 +79,10 @@ pub enum StoreError {
     /// one: it falls back to "Unknown Artist".
     #[error("a file must credit at least one artist and one album artist: {0}")]
     Uncredited(String),
+    /// A request the current state refuses (a review already decided, a kind not decidable
+    /// yet): the caller's mistake, reported as is.
+    #[error("refused: {0}")]
+    Refused(String),
 }
 
 impl StoreError {

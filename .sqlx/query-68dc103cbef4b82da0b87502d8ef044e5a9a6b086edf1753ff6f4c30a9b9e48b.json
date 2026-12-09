@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO match_label (kind, subjects, features, label, source, created_at)\n                 VALUES (?, ?, ?, ?, 'review', ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "68dc103cbef4b82da0b87502d8ef044e5a9a6b086edf1753ff6f4c30a9b9e48b"
+}
