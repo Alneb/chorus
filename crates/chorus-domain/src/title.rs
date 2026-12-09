@@ -1,0 +1,285 @@
+//! Titles and their decorations: "Cloudbusting - 2018 Remaster", "Meliora (Deluxe Edition)",
+//! "21st Century Schizoid Man (including Mirrors)".
+//!
+//! A title is a **core** plus trailing decorations, each classified by shape and keywords
+//! (REFACTOR-base-schema.md §5.4). The core's name key is what two spellings of one song or one
+//! album must share before anything else is compared (research/08: 46 same-artist + title groups,
+//! research/09: Spotify-style " - Live" suffixes carry the version).
+//!
+//! Rules:
+//! - Only *trailing* decorations come off: "(…)", "[…]", " - …" and a bare " feat. …".
+//! - A " - …" suffix comes off only when it is recognised. "Tubular Bells - Part One" keeps its
+//!   suffix; an unrecognised bracket keeps it too, so "Thick as a Brick (Part 1)" and "(Part 2)"
+//!   never share a core.
+//! - Remasters are the same recording (owner + MusicBrainz), so `Remaster` is a decoration, never
+//!   a [`RecordingVersion`].
+//! - Classification works on folded words (accents and case dropped), English and Spanish (the
+//!   owner's library has both).
+
+use crate::key::NameKey;
+use crate::matching::fold;
+
+crate::wire_enum! {
+    /// What kind of recording this is (`recording.version`). A remaster is not one of them.
+    pub enum RecordingVersion {
+        Original = "original",
+        Live = "live",
+        Edit = "edit",
+        Remix = "remix",
+        Demo = "demo",
+        ReRecording = "re_recording",
+        Acoustic = "acoustic",
+        Instrumental = "instrumental",
+        /// A different mix (mono/stereo), or a version word nothing else covers.
+        Other = "other",
+    }
+}
+
+/// What one decoration says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Decoration {
+    /// "2018 Remaster", "Remastered 2011", "Remasterizado": the same recording, the same album.
+    Remaster,
+    /// "Live", "Radio Edit", "Demo", "Acoustic"… : another recording.
+    Version(RecordingVersion),
+    /// "Deluxe Edition", "Expanded", "Anniversary", "Bonus Track Version": another edition of
+    /// the same album.
+    Edition,
+    /// "feat. X": a credit, not part of the name.
+    Featuring,
+    /// "including Mirrors", "from the film X", "incl. …": an annotation.
+    Note,
+}
+
+/// A title split into its core and its recognised decorations (outermost last).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Title {
+    core: String,
+    decorations: Vec<Decoration>,
+}
+
+impl Title {
+    pub fn parse(s: &str) -> Self {
+        let mut core = s.trim().to_owned();
+        let mut decorations = Vec::new();
+        while let Some((rest, d)) = strip_one(&core) {
+            decorations.push(d);
+            core = rest;
+        }
+        decorations.reverse();
+        Self { core, decorations }
+    }
+
+    /// The title without its recognised decorations, as printed.
+    pub fn core(&self) -> &str {
+        &self.core
+    }
+
+    /// The name key of the core: equal keys are candidates for one song or one album.
+    pub fn core_key(&self) -> NameKey {
+        NameKey::text(&self.core)
+    }
+
+    pub fn decorations(&self) -> &[Decoration] {
+        &self.decorations
+    }
+
+    /// The recording version the decorations name; `Original` when none does. The first version
+    /// decoration wins ("Live - 2011 Remaster" is live).
+    pub fn version(&self) -> RecordingVersion {
+        self.decorations
+            .iter()
+            .find_map(|d| match d {
+                Decoration::Version(v) => Some(*v),
+                _ => None,
+            })
+            .unwrap_or(RecordingVersion::Original)
+    }
+
+    pub fn is_remaster(&self) -> bool {
+        self.decorations.contains(&Decoration::Remaster)
+    }
+
+    /// An album title marked as another edition of the same album: an edition or remaster word.
+    pub fn has_edition_word(&self) -> bool {
+        self.decorations.iter().any(|d| matches!(d, Decoration::Edition | Decoration::Remaster))
+    }
+}
+
+/// Remove one trailing decoration, if the end of `s` is one.
+fn strip_one(s: &str) -> Option<(String, Decoration)> {
+    let s = s.trim_end();
+    // A bracketed group at the end: "(…)" or "[…]", matched back to its opening bracket.
+    if let Some(close) = s.chars().last().filter(|c| *c == ')' || *c == ']') {
+        let open = if close == ')' { '(' } else { '[' };
+        let mut depth = 0usize;
+        for (i, c) in s.char_indices().rev() {
+            if c == close {
+                depth += 1;
+            } else if c == open {
+                depth -= 1;
+                if depth == 0 {
+                    let inner = &s[i + open.len_utf8()..s.len() - close.len_utf8()];
+                    let head = s[..i].trim_end();
+                    return (!head.is_empty()).then(|| classify(inner).map(|d| (head.to_owned(), d))).flatten();
+                }
+            }
+        }
+        return None;
+    }
+    // " - suffix": only the last one, and only when recognised.
+    if let Some(at) = s.rfind(" - ") {
+        let head = s[..at].trim_end();
+        if !head.is_empty()
+            && let Some(d) = classify(&s[at + 3..])
+        {
+            return Some((head.to_owned(), d));
+        }
+    }
+    // A bare " feat. X" at the end.
+    let folded = s.to_lowercase();
+    for cue in [" feat. ", " feat ", " ft. ", " featuring "] {
+        if let Some(at) = folded.rfind(cue)
+            && s.is_char_boundary(at)
+            && !s[..at].trim().is_empty()
+        {
+            return Some((s[..at].trim_end().to_owned(), Decoration::Featuring));
+        }
+    }
+    None
+}
+
+/// Words that mark another edition of the same album.
+const EDITION: &[&str] =
+    &["deluxe", "edition", "edicion", "expanded", "anniversary", "aniversario", "bonus", "reissue", "collector"];
+
+/// What a decoration's text says, or `None` when it is part of the name.
+fn classify(text: &str) -> Option<Decoration> {
+    let f = fold(text);
+    let words: Vec<&str> = f.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    let has = |w: &str| words.contains(&w);
+    let starts = |p: &str| words.iter().any(|w| w.starts_with(p));
+    let phrase = |p: &str| f.contains(p);
+    let first = words.first().copied().unwrap_or("");
+
+    // A version wins over everything else: a live remaster is live.
+    let version = if has("live") || phrase("en vivo") || phrase("en directo") || has("directo") {
+        Some(RecordingVersion::Live)
+    } else if has("demo") {
+        Some(RecordingVersion::Demo)
+    } else if has("acoustic") || starts("acustic") || has("unplugged") {
+        Some(RecordingVersion::Acoustic)
+    } else if has("instrumental") {
+        Some(RecordingVersion::Instrumental)
+    } else if starts("rerecord") || phrase("re record") || phrase("taylor s version") || phrase("taylors version") {
+        Some(RecordingVersion::ReRecording)
+    } else if has("mono") || has("stereo") {
+        // Different mixes; the word "mix" in them is not a remix.
+        Some(RecordingVersion::Other)
+    } else if starts("remix") || has("rmx") || has("mix") || has("dub") {
+        Some(RecordingVersion::Remix)
+    } else if has("edit") || ((has("radio") || has("single")) && has("version")) {
+        Some(RecordingVersion::Edit)
+    } else {
+        None
+    };
+    if let Some(v) = version {
+        return Some(Decoration::Version(v));
+    }
+    if starts("remaster") {
+        return Some(Decoration::Remaster);
+    }
+    if EDITION.iter().any(|w| has(w)) || (has("special") && words.len() <= 3) {
+        return Some(Decoration::Edition);
+    }
+    // Spanish "con"/"de" are left alone: "(Con Te Partirò)", "(De Amor)" are names.
+    if matches!(first, "feat" | "ft" | "featuring") && words.len() > 1 {
+        return Some(Decoration::Featuring);
+    }
+    if matches!(first, "including" | "incl" | "inc" | "from") && words.len() > 1 {
+        return Some(Decoration::Note);
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn core(s: &str) -> String {
+        Title::parse(s).core_key().into_string()
+    }
+
+    /// The pairs research/08 and research/09 found in the owner's library.
+    #[test]
+    fn spellings_of_one_song_share_a_core() {
+        assert_eq!(
+            core("21st Century Schizoid Man (including Mirrors)"),
+            core("21st Century Schizoid Man - Including \"Mirrors\"")
+        );
+        assert_eq!(core("Cloudbusting"), core("Cloudbusting - 2018 Remaster"));
+        assert_eq!(core("Funeralopolis - 2004 Remaster"), core("Funeralopolis"));
+        assert_eq!(core("Glory Box (Remastered 2011)"), core("Glory Box"));
+        assert_eq!(core("Get Lucky (feat. Pharrell Williams)"), core("Get Lucky"));
+        assert_eq!(core("Get Lucky feat. Pharrell Williams"), core("Get Lucky"));
+    }
+
+    #[test]
+    fn real_names_keep_their_suffixes() {
+        for t in ["Tubular Bells - Part One", "Thick as a Brick (Part 1)", "Hey Jude", "(I Can't Get No) Satisfaction"]
+        {
+            let p = Title::parse(t);
+            assert_eq!(p.core(), t, "{t}");
+            assert!(p.decorations().is_empty(), "{t}");
+        }
+        assert_ne!(core("Thick as a Brick (Part 1)"), core("Thick as a Brick (Part 2)"));
+    }
+
+    #[test]
+    fn versions_are_read_from_decorations() {
+        let cases = [
+            ("Red - Live", RecordingVersion::Live),
+            ("Starless (Live at Fillmore, 1974) [2011 Remaster]", RecordingVersion::Live),
+            ("Song (Radio Edit)", RecordingVersion::Edit),
+            ("Song - Single Version", RecordingVersion::Edit),
+            ("Song (Extended Mix)", RecordingVersion::Remix),
+            ("Song (Demo)", RecordingVersion::Demo),
+            ("Canción (Versión Acústica)", RecordingVersion::Acoustic),
+            ("Song (Instrumental)", RecordingVersion::Instrumental),
+            ("Song (Mono)", RecordingVersion::Other),
+            ("Song (2009 Stereo Mix)", RecordingVersion::Other),
+            ("Love Story (Taylor's Version)", RecordingVersion::ReRecording),
+            ("Canción - En Directo", RecordingVersion::Live),
+            ("Cloudbusting - 2018 Remaster", RecordingVersion::Original),
+        ];
+        for (t, v) in cases {
+            assert_eq!(Title::parse(t).version(), v, "{t}");
+        }
+        assert!(Title::parse("Cloudbusting - 2018 Remaster").is_remaster());
+        assert!(Title::parse("Canción (Remasterizado 2015)").is_remaster());
+    }
+
+    /// research/08 §4: the edition groups of the owner's library.
+    #[test]
+    fn album_editions_share_a_core_and_say_so() {
+        for (a, b) in [
+            ("Meliora", "Meliora (Deluxe Edition)"),
+            ("Hounds of Love", "Hounds of Love (2018 Remaster)"),
+            ("Fragile (Deluxe)", "Fragile (Super Deluxe)"),
+            ("Disintegration (Deluxe)", "Disintegration (Remastered)"),
+        ] {
+            assert_eq!(core(a), core(b), "{a} / {b}");
+            assert!(Title::parse(b).has_edition_word(), "{b}");
+        }
+        let live = Title::parse("Radical Action to Unseat the Hold of Monkey Mind (Live)");
+        assert_eq!(live.version(), RecordingVersion::Live);
+        assert!(!live.has_edition_word());
+    }
+
+    #[test]
+    fn nothing_left_means_nothing_stripped() {
+        assert_eq!(Title::parse("(Live)").core(), "(Live)");
+        assert_eq!(Title::parse("Live").core(), "Live");
+        assert_eq!(Title::parse("- Live").core(), "- Live");
+    }
+}

@@ -25,6 +25,8 @@
 //! | [`scope`] | an API route without an authorisation requirement |
 //! | [`change`] | an entity whose changes never reach the clients' sync |
 //! | [`queue`] | a queue edit hitting the wrong entry, a dangling "now playing", two devices overwriting each other |
+//! | [`title`] | a remaster counted as another recording; a real title suffix ("Part One") cut away as decoration |
+//! | [`identity`] | a merge without typed evidence; two MusicBrainz-split recordings merged on their names |
 //! | [`wire`] | an enum spelled one way in SQL and another in JSON |
 //! | `openapi` (feature) | a generated client whose ids are interchangeable integers |
 
@@ -35,6 +37,7 @@ pub mod credit;
 pub mod device;
 pub mod entity;
 pub mod id;
+pub mod identity;
 pub mod key;
 pub mod like;
 pub mod link;
@@ -55,5 +58,6 @@ pub mod scope;
 pub mod secret;
 pub mod split;
 pub mod time;
+pub mod title;
 pub mod why;
 pub mod wire;

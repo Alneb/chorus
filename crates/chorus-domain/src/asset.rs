@@ -112,6 +112,64 @@ impl Provenance {
             Some(Tree::Inbox) | None => Self::Unknown,
         }
     }
+
+    /// What a library file is, from the shape of its path (REFACTOR-base-schema.md §3): a folder
+    /// naming its source decides first (`…/Spotify/…` → download, `…/Bandcamp/…` → purchase,
+    /// `…/CDs/…` → a rip, or a transcode of one when lossy); then the tree (`Originals` → rip,
+    /// a lossy file in `Sync` → transcode). Folder names match ignoring case and plurals. A
+    /// tag or the owner overrides this later.
+    pub fn infer(path: &LibPath, codec: Codec) -> Self {
+        let lossless = codec.class() == crate::audio::AudioClass::Lossless;
+        let mut tree = None;
+        for part in path.as_path().iter().rev().skip(1) {
+            let Some(name) = part.to_str() else { continue };
+            if let Some(source) = Source::of(name) {
+                return match source {
+                    Source::Download => Self::Download,
+                    Source::Purchase => Self::Purchase,
+                    Source::Disc if lossless => Self::Rip,
+                    Source::Disc => Self::Transcode,
+                };
+            }
+            tree = tree.or_else(|| Tree::parse_loose(name));
+        }
+        match tree {
+            Some(Tree::Sync) if !lossless => Self::Transcode,
+            Some(Tree::Originals) => Self::Rip,
+            Some(Tree::Discover) => Self::Download,
+            _ => Self::Unknown,
+        }
+    }
+}
+
+/// The kinds of source a folder name can announce.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Source {
+    Download,
+    Purchase,
+    Disc,
+}
+
+impl Source {
+    /// By shape: the folder's letters, lower-cased, without a trailing "s".
+    fn of(name: &str) -> Option<Self> {
+        let word: String = name.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_ascii_lowercase();
+        let word = word.strip_suffix('s').unwrap_or(&word);
+        match word {
+            "spotify"
+            | "ytmusic"
+            | "youtube"
+            | "youtubemusic"
+            | "download"
+            | "soundcloud"
+            | "deezer"
+            | "tidal"
+            | "listenbrainzrecommendation" => Some(Self::Download),
+            "bandcamp" | "qobuz" | "purchase" | "store" | "itune" => Some(Self::Purchase),
+            "cd" | "rip" | "cdrip" | "vinyl" => Some(Self::Disc),
+            _ => None,
+        }
+    }
 }
 
 /// How "owned" a recording is, from the listener's point of view.
@@ -161,5 +219,24 @@ mod tests {
             tier_of(&[stream, file(Tree::Discover, "Discover/x.opus"), file(Tree::Sync, "Sync/x.opus")]),
             Tier::Library
         );
+    }
+
+    /// research/08: the owner's trees, on homeserver (`Originals/`, `Sync/`) and on the laptop
+    /// (Sync's folders at the top).
+    #[test]
+    fn provenance_follows_the_path_shape() {
+        let p = |s: &str, c: Codec| Provenance::infer(&LibPath::existing(s).unwrap(), c);
+        assert_eq!(p("Originals/CDs/Jethro Tull - Thick as a Brick/01.flac", Codec::Flac), Provenance::Rip);
+        assert_eq!(p("Sync/CDs/Jethro Tull - Thick as a Brick/01.opus", Codec::Opus), Provenance::Transcode);
+        assert_eq!(p("CDs/Album/01.opus", Codec::Opus), Provenance::Transcode);
+        assert_eq!(p("Sync/Spotify/A/B/01.ogg", Codec::Vorbis), Provenance::Download);
+        assert_eq!(p("YTMusic/A/01.opus", Codec::Opus), Provenance::Download);
+        assert_eq!(p("Originals/Bandcamp/A/01.flac", Codec::Flac), Provenance::Purchase);
+        assert_eq!(p("Originals/OSTs/Game/01.flac", Codec::Flac), Provenance::Rip);
+        assert_eq!(p("Sync/OSTs/Game/01.opus", Codec::Opus), Provenance::Transcode);
+        assert_eq!(p("OSTs/Game/01.opus", Codec::Opus), Provenance::Unknown);
+        assert_eq!(p("SORT/x.flac", Codec::Flac), Provenance::Unknown);
+        // A song named like a source is not a folder.
+        assert_eq!(p("Originals/A/Spotify.flac", Codec::Flac), Provenance::Rip);
     }
 }

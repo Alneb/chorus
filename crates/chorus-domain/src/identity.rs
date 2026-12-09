@@ -1,0 +1,250 @@
+//! When two recordings are one, and when two releases are editions of one album
+//! (REFACTOR-base-schema.md §6; the owner's rules in decisions_owner.md §A3).
+//!
+//! Pure rules over facts the store gathers. Each judgement returns a [`Verdict`] and the typed
+//! [`Evidence`] behind it, which the journal stores with the merge (or the review item).
+//!
+//! **Recordings**, in order:
+//! 1. both carry MusicBrainz ids and share none → distinct (MusicBrainz already split them);
+//! 2. a shared MBID → merge;
+//! 3. a shared ISRC → merge (one-way key, research/09 A4: the same ISRC is the same recording,
+//!    a different ISRC proves nothing);
+//! 4. different artists, cores or versions → distinct; on one release together → distinct
+//!    (two tracks of one album, "Untitled" and "Untitled");
+//! 5. durations within [`SAME_LENGTH_MS`] → merge (the owner's "strict" rule: equal titles once a
+//!    remaster suffix is gone, same artists, within 2 s);
+//! 6. within [`REVIEW_LENGTH_MS`], or a length unknown → review; further apart → distinct
+//!    (*Red* 388 s vs 375 s are different mixes).
+//!
+//! **Release groups** (editions of one album): a shared release-group MBID merges, two different
+//! ones never do; otherwise the album artists and title cores must agree, and then shared
+//! recordings or an edition word merge, a lone "(Live)" or two plain equal titles go to review
+//! ("Peter Gabriel" is four different albums).
+
+use serde::{Deserialize, Serialize};
+
+use crate::title::{RecordingVersion, Title};
+
+/// Recordings this close in length, otherwise equal, are one (owner: "within 2 s").
+pub const SAME_LENGTH_MS: u64 = 2_000;
+/// Up to this far apart they are worth a question; beyond it, another version.
+pub const REVIEW_LENGTH_MS: u64 = 5_000;
+
+/// Which version of these rules produced a confidence (stored with every decision, so the
+/// learned scorer of M5 can tell its training data apart).
+pub const SCORER: &str = "rules-v1";
+
+/// Why two things are thought to be one (stored as JSON in `event.evidence`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Evidence {
+    Mbid {
+        value: String,
+    },
+    Isrc {
+        value: String,
+    },
+    /// Equal title cores and artists.
+    Text {
+        core: String,
+    },
+    Duration {
+        delta_ms: u64,
+    },
+    /// Editions sharing this many recordings.
+    SharedRecordings {
+        count: usize,
+    },
+    /// An edition word ("Deluxe", "Remastered") on one of the titles.
+    EditionWord,
+    User,
+}
+
+/// The outcome of a judgement.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Verdict {
+    Merge { confidence: f64 },
+    Review { confidence: f64 },
+    Distinct,
+}
+
+/// What the store knows about one recording.
+#[derive(Debug, Clone)]
+pub struct RecordingFacts {
+    /// MusicBrainz recording ids (several after a MusicBrainz merge).
+    pub mbids: Vec<String>,
+    pub isrcs: Vec<String>,
+    /// The credited artists' ids, sorted: the same people whatever the join phrases.
+    pub artists: Vec<i64>,
+    pub title: Title,
+    pub duration_ms: Option<u64>,
+    /// Releases it appears on, sorted.
+    pub releases: Vec<i64>,
+}
+
+fn shared<'a, T: PartialEq>(a: &'a [T], b: &'a [T]) -> Option<&'a T> {
+    a.iter().find(|x| b.contains(x))
+}
+
+fn delta(a: Option<u64>, b: Option<u64>) -> Option<u64> {
+    Some(a?.abs_diff(b?))
+}
+
+/// Are these two recordings one? (Rules in the module docs.)
+pub fn judge_recordings(a: &RecordingFacts, b: &RecordingFacts) -> (Verdict, Vec<Evidence>) {
+    if let Some(m) = shared(&a.mbids, &b.mbids) {
+        return (Verdict::Merge { confidence: 1.0 }, vec![Evidence::Mbid { value: m.clone() }]);
+    }
+    if !a.mbids.is_empty() && !b.mbids.is_empty() {
+        return (Verdict::Distinct, Vec::new());
+    }
+    if let Some(i) = shared(&a.isrcs, &b.isrcs) {
+        return (Verdict::Merge { confidence: 0.99 }, vec![Evidence::Isrc { value: i.clone() }]);
+    }
+    let core = a.title.core_key();
+    if a.artists != b.artists
+        || core != b.title.core_key()
+        || core.is_empty()
+        || a.title.version() != b.title.version()
+        || shared(&a.releases, &b.releases).is_some()
+    {
+        return (Verdict::Distinct, Vec::new());
+    }
+    let text = Evidence::Text { core: core.into_string() };
+    match delta(a.duration_ms, b.duration_ms) {
+        Some(d) if d <= SAME_LENGTH_MS => {
+            (Verdict::Merge { confidence: 0.9 }, vec![text, Evidence::Duration { delta_ms: d }])
+        }
+        Some(d) if d <= REVIEW_LENGTH_MS => {
+            (Verdict::Review { confidence: 0.6 }, vec![text, Evidence::Duration { delta_ms: d }])
+        }
+        None => (Verdict::Review { confidence: 0.5 }, vec![text]),
+        Some(_) => (Verdict::Distinct, Vec::new()),
+    }
+}
+
+/// What the store knows about one release group.
+#[derive(Debug, Clone)]
+pub struct GroupFacts {
+    pub mbid: Option<String>,
+    /// The group credit's artist ids, sorted.
+    pub artists: Vec<i64>,
+    /// The title of one of its releases (the default edition's).
+    pub title: Title,
+    /// Every recording on any of its releases, sorted.
+    pub recordings: Vec<i64>,
+}
+
+/// Are these two release groups one album? (Rules in the module docs.)
+pub fn judge_groups(a: &GroupFacts, b: &GroupFacts) -> (Verdict, Vec<Evidence>) {
+    match (&a.mbid, &b.mbid) {
+        (Some(x), Some(y)) if x == y => {
+            return (Verdict::Merge { confidence: 1.0 }, vec![Evidence::Mbid { value: x.clone() }]);
+        }
+        (Some(_), Some(_)) => return (Verdict::Distinct, Vec::new()),
+        _ => {}
+    }
+    let core = a.title.core_key();
+    if a.artists != b.artists || core.is_empty() || core != b.title.core_key() {
+        return (Verdict::Distinct, Vec::new());
+    }
+    let text = Evidence::Text { core: core.into_string() };
+    let common = a.recordings.iter().filter(|r| b.recordings.binary_search(r).is_ok()).count();
+    if common > 0 {
+        return (Verdict::Merge { confidence: 0.95 }, vec![text, Evidence::SharedRecordings { count: common }]);
+    }
+    let live = |t: &Title| t.version() == RecordingVersion::Live;
+    if live(&a.title) != live(&b.title) {
+        // "Radical Action … (Live)" beside the studio album: only shared recordings would say so.
+        return (Verdict::Review { confidence: 0.4 }, vec![text]);
+    }
+    if a.title.has_edition_word() || b.title.has_edition_word() {
+        return (Verdict::Merge { confidence: 0.85 }, vec![text, Evidence::EditionWord]);
+    }
+    (Verdict::Review { confidence: 0.5 }, vec![text])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rec(title: &str, ms: Option<u64>) -> RecordingFacts {
+        RecordingFacts {
+            mbids: vec![],
+            isrcs: vec![],
+            artists: vec![1],
+            title: Title::parse(title),
+            duration_ms: ms,
+            releases: vec![],
+        }
+    }
+
+    fn verdict(a: &RecordingFacts, b: &RecordingFacts) -> Verdict {
+        let one = judge_recordings(a, b).0;
+        assert_eq!(one, judge_recordings(b, a).0, "symmetric");
+        one
+    }
+
+    #[test]
+    fn identifiers_decide_first() {
+        let (mut a, mut b) = (rec("A", Some(100_000)), rec("Totally different", Some(300_000)));
+        a.isrcs = vec!["GBAYE1800888".into()];
+        b.isrcs = vec!["GBAYE1800888".into(), "X".into()];
+        assert!(matches!(verdict(&a, &b), Verdict::Merge { .. }), "a shared ISRC");
+        a.mbids = vec!["m1".into()];
+        b.mbids = vec!["m2".into()];
+        assert_eq!(verdict(&a, &b), Verdict::Distinct, "MusicBrainz split them");
+        b.mbids.push("m1".into());
+        assert_eq!(judge_recordings(&a, &b).1, vec![Evidence::Mbid { value: "m1".into() }]);
+    }
+
+    /// The owner's strict rule (decisions_owner.md §A3), on research/09's Kate Bush pair.
+    #[test]
+    fn a_remaster_within_two_seconds_merges() {
+        let (a, b) = (rec("Cloudbusting", Some(309_000)), rec("Cloudbusting - 2018 Remaster", Some(310_000)));
+        assert!(matches!(verdict(&a, &b), Verdict::Merge { .. }));
+        let far = rec("Cloudbusting - 2018 Remaster", Some(313_000));
+        assert!(matches!(verdict(&a, &far), Verdict::Review { .. }), "4 s apart: ask");
+        let other = rec("Cloudbusting - 2018 Remaster", Some(330_000));
+        assert_eq!(verdict(&a, &other), Verdict::Distinct);
+        assert!(matches!(verdict(&a, &rec("Cloudbusting", None)), Verdict::Review { .. }), "no length: ask");
+    }
+
+    #[test]
+    fn versions_artists_and_shared_releases_keep_recordings_apart() {
+        let a = rec("Red", Some(388_000));
+        assert_eq!(verdict(&a, &rec("Red - Live", Some(388_500))), Verdict::Distinct);
+        let mut other_artist = rec("Red", Some(388_000));
+        other_artist.artists = vec![2];
+        assert_eq!(verdict(&a, &other_artist), Verdict::Distinct);
+        let (mut x, mut y) = (rec("Untitled", Some(60_000)), rec("Untitled", Some(60_500)));
+        x.releases = vec![7];
+        y.releases = vec![7];
+        assert_eq!(verdict(&x, &y), Verdict::Distinct, "two tracks of one album");
+    }
+
+    fn group(title: &str, recordings: &[i64]) -> GroupFacts {
+        GroupFacts { mbid: None, artists: vec![1], title: Title::parse(title), recordings: recordings.to_vec() }
+    }
+
+    #[test]
+    fn editions_group_on_edition_words_or_shared_recordings() {
+        let plain = group("Meliora", &[1, 2]);
+        assert!(matches!(judge_groups(&plain, &group("Meliora (Deluxe Edition)", &[8, 9])).0, Verdict::Merge { .. }));
+        let live = group("Radical Action (Live)", &[5]);
+        assert!(matches!(judge_groups(&group("Radical Action", &[6]), &live).0, Verdict::Review { .. }));
+        assert!(matches!(judge_groups(&group("Radical Action", &[5]), &live).0, Verdict::Merge { .. }));
+        assert!(
+            matches!(
+                judge_groups(&group("Peter Gabriel", &[1]), &group("Peter Gabriel", &[2])).0,
+                Verdict::Review { .. }
+            ),
+            "two plain equal titles: ask"
+        );
+        let mut a = group("Meliora", &[1]);
+        let mut b = group("Meliora (Deluxe Edition)", &[1]);
+        a.mbid = Some("g1".into());
+        b.mbid = Some("g2".into());
+        assert_eq!(judge_groups(&a, &b).0, Verdict::Distinct);
+    }
+}
