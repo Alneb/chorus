@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 03:36:24 CET
+Last regenerated: 2026-12-09 03:44:39 CET
 
 ## Summary
 
-- Commits: 142
+- Commits: 145
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,10 @@ Last regenerated: 2026-12-09 03:36:24 CET
 ## Graph
 
 ```
-* 3d4ac10 2026-12-09 alneb  (HEAD -> main) fix(musicbrainz): a long Retry-After pauses lookups (clamped to 1 h) instead of holding the gate
+* 732253e 2026-12-09 alneb  (HEAD -> main) perf(import): resolve each distinct text once per import (FindCache)
+* 27af4d0 2026-12-09 alneb  fix(plays): a play holds at most 1000 events across requests
+* 22ec641 2026-12-09 alneb  docs: update HISTORY.md
+* 3d4ac10 2026-12-09 alneb  fix(musicbrainz): a long Retry-After pauses lookups (clamped to 1 h) instead of holding the gate
 * abef8ef 2026-12-09 alneb  docs: update HISTORY.md
 * 512c684 2026-12-09 alneb  fix(providers): bounded answers and capped import items
 * 47be515 2026-12-09 alneb  docs: update HISTORY.md
@@ -160,6 +163,36 @@ Last regenerated: 2026-12-09 03:36:24 CET
 ```
 
 ## Commits with stats
+
+### 732253e — perf(import): resolve each distinct text once per import (FindCache)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ crates/chorus-server/src/import.rs             | 24 +++++++----
+ crates/chorus-services/src/scrobble/mod.rs     | 12 +++++-
+ crates/chorus-services/src/scrobble/resolve.rs | 44 ++++++++++++++++++-
+ crates/chorus-services/src/scrobble/tests.rs   | 58 ++++++++++++++++++++++++++
+ 4 files changed, 128 insertions(+), 10 deletions(-)
+
+### 27af4d0 — fix(plays): a play holds at most 1000 events across requests
+
+- Author: alneb
+- Date: 2026-12-09
+
+ crates/chorus-api/tests/plays.rs           | 43 ++++++++++++++++++++++++++++++
+ crates/chorus-domain/src/listen.rs         |  5 ++++
+ crates/chorus-services/src/scrobble/mod.rs |  3 +++
+ crates/chorus-store/src/scrobble.rs        | 10 +++++--
+ 4 files changed, 59 insertions(+), 2 deletions(-)
+
+### 22ec641 — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 26 +++++++++++++++++++++++---
+ 1 file changed, 23 insertions(+), 3 deletions(-)
 
 ### 3d4ac10 — fix(musicbrainz): a long Retry-After pauses lookups (clamped to 1 h) instead of holding the gate
 
@@ -2294,6 +2327,7 @@ Last regenerated: 2026-12-09 03:36:24 CET
  M docs/HISTORY.md
  M docs/memory/sessions/session-003-bc96ae8e-7273-4147-910a-58f18404e66b.json
  M docs/memory/sessions/session-003-bc96ae8e-7273-4147-910a-58f18404e66b.md
+?? crates/chorus-perf/src/scrobbles.rs
 ?? docs/memory/sessions/session-004-6936c842-9f04-4e40-9d9e-7bf526843da4.json
 ?? docs/memory/sessions/session-004-6936c842-9f04-4e40-9d9e-7bf526843da4.md
 ```
