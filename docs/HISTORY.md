@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 19:40:51 CET
+Last regenerated: 2026-12-09 19:53:06 CET
 
 ## Summary
 
-- Commits: 277
+- Commits: 279
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 19:40:51 CET
 ## Graph
 
 ```
-* 2c9dad7 2026-12-09 alneb  (HEAD -> main) feat(store): playlist reads and folder edits the routes need: one playlist with its owner's name, members, move a playlist, rename/move/delete folders (contents move up, cycles refused, files below re-revisioned); typed uids on playlist and entry rows
+* c1558a8 2026-12-09 alneb  (HEAD -> main) feat(api): playlist routes (A6 step 2): list/create/get/patch/delete, entries add/move/remove/match, members, folders, deleted imports; NotAllowed (403) for role refusals; folder names unique at the top level too; shared playable-track lookup
+* b2a101b 2026-12-09 alneb  docs: history
+* 2c9dad7 2026-12-09 alneb  feat(store): playlist reads and folder edits the routes need: one playlist with its owner's name, members, move a playlist, rename/move/delete folders (contents move up, cycles refused, files below re-revisioned); typed uids on playlist and entry rows
 * 17b3148 2026-12-09 alneb  docs: history
 * 6fb3176 2026-12-09 alneb  feat(api): public uuids for every library entity and playlist (A6 step 1): Uid<T> beside Id<T>, merged-away ids answer 308 or follow silently, retired uuids for deletes, Subsonic ar-/al-/tr-<uuid>, client mirror keyed by uuid; coverage audit and playlist route plan in API-SURFACE
 * bb6909a 2026-12-09 alneb  docs: history
@@ -295,6 +297,44 @@ Last regenerated: 2026-12-09 19:40:51 CET
 ```
 
 ## Commits with stats
+
+### c1558a8 — feat(api): playlist routes (A6 step 2): list/create/get/patch/delete, entries add/move/remove/match, members, folders, deleted imports; NotAllowed (403) for role refusals; folder names unique at the top level too; shared playable-track lookup
+
+- Author: alneb
+- Date: 2026-12-09
+
+ ...5484e357baddcb0b1756cd5861b7ddcdaf883ed5ec.json |   26 +
+ ...5b8471378c8a65ea2ff7810080fc755009000fc32.json} |   18 +-
+ crates/chorus-api/src/lib.rs                       |   16 +
+ crates/chorus-api/src/library.rs                   |    6 +-
+ crates/chorus-api/src/playlists.rs                 |  458 ++
+ crates/chorus-api/tests/common/mod.rs              |   20 +
+ crates/chorus-api/tests/likes.rs                   |   15 +-
+ crates/chorus-api/tests/links.rs                   |   15 +-
+ crates/chorus-api/tests/playlists.rs               |  252 +
+ crates/chorus-domain/src/openapi.rs                |    4 +
+ crates/chorus-domain/src/playlist.rs               |   16 +-
+ crates/chorus-store/migrations/0001_schema.sql     |    6 +-
+ crates/chorus-store/src/browse.rs                  |   24 +
+ crates/chorus-store/src/lib.rs                     |    2 +-
+ crates/chorus-store/src/playlist.rs                |   23 +-
+ crates/chorus-store/src/playlist_mirror.rs         |   15 +-
+ crates/chorus-wire/src/lib.rs                      |    1 +
+ crates/chorus-wire/src/playlists.rs                |  255 +
+ docs/api/openapi.json                              | 1458 +++++-
+ docs/design/API-SURFACE.md                         |   10 +
+ docs/memory/sessions/session-007-2026-12-09.md     |   20 +
+ ...n-007-733306c7-e229-463a-b173-cea850436748.json |  528 +++
+ ...ion-007-733306c7-e229-463a-b173-cea850436748.md | 4960 +++++++++++++++++++-
+ 23 files changed, 8076 insertions(+), 72 deletions(-)
+
+### b2a101b — docs: history
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 37 ++++++++++++++++++++++++++++++++++---
+ 1 file changed, 34 insertions(+), 3 deletions(-)
 
 ### 2c9dad7 — feat(store): playlist reads and folder edits the routes need: one playlist with its owner's name, members, move a playlist, rename/move/delete folders (contents move up, cycles refused, files below re-revisioned); typed uids on playlist and entry rows
 
