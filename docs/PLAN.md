@@ -375,7 +375,16 @@ chorus (bin)       wires everything; one binary, one SQLite DB, files on disk ar
   | CD | cdtoc, discid, cd-da-reader, cyanrip/CTDB |
   | Desktop | souvlaki, mpris-server, rust_cast, rupnp, Snapcast, projectM |
 
-## 10. Milestones (each ends tested, documented with ADRs, committed; sizes in sessions)
+## 10. Milestones
+
+> **Reordered by the owner (2026-12-09, session 005).** After M3's client core:
+> 1. **Base schema** (docs/design/IDENTITY.md): copies with provenance, including remote/cached ones; works and versions; artist relations; the merge journal; playlists (as files too: M3U8 + XSPF). Lands in the base migration **before the first deploy**, which waits for it.
+> 2. **Discovery on the server**, the stream part of M8 pulled forward: YouTube Music, Bandcamp and SoundCloud search (merged and ranked), streaming, a size-capped cache.
+> 3. **The TUI** (rest of M3), the first client with discovery.
+> 4. Then web (M6) and the others; native Android stays late.
+>
+> **Why:** the owner switches from Jellyfin + Finamp + YouTube Music only when one app does the owned library and streaming discovery together.
+ (each ends tested, documented with ADRs, committed; sizes in sessions)
 | # | Milestone | Size |
 |---|---|---|
 | 0 | Foundations: repo, all crates stubbed, domain types (§3.2) with property tests, ADRs, gate, CREDITS, `docs/research/`, homeserver media survey, **design study** | 3–4 |
@@ -516,3 +525,4 @@ _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (M2 matching and link management)._
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (M3 started)._
 _Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (M3 progress)._
+_Updated in [session-005](memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (milestones reordered by the owner)._
