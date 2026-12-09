@@ -166,6 +166,13 @@ async fn scrobble_submissions_are_listens_and_now_playing_is_not() {
     assert!(listens[0].recording.is_some(), "a library track is linked at once");
     let missing = json(&app, &format!("/rest/scrobble?{auth}&id=tr-999")).await;
     assert_eq!(missing["error"]["code"], 70, "{missing}");
+    // Review (session 004, night): a `time` in seconds (1970 read as ms) or years ahead is
+    // refused, not stored as a listen that both services would refuse.
+    for odd in [t / 1000, 9_000_000_000_000] {
+        let r = json(&app, &format!("/rest/scrobble?{auth}&id=tr-1&time={odd}")).await;
+        assert_eq!(r["error"]["code"], 0, "{odd}: {r}");
+    }
+    assert_eq!(latest().await.unwrap().len(), 1);
 }
 
 #[tokio::test]

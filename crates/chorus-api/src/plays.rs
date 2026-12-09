@@ -16,7 +16,7 @@ use std::sync::Arc;
 use axum::Json;
 use axum::extract::{Query, State};
 use chorus_domain::id::{DeviceId, ListenId, RecordingId, TrackId};
-use chorus_domain::listen::{EventSeq, OriginKind, PlayEvent, PlayEventKind, PlayId};
+use chorus_domain::listen::{EventSeq, OriginKind, PlayEvent, PlayEventKind, PlayId, check_listen_time};
 use chorus_domain::scope::ScrobbleScope;
 use chorus_domain::time::UnixMs;
 use chorus_services::scrobble::ScrobbleError;
@@ -100,10 +100,14 @@ pub async fn post_events(
         return Err(ApiError::Invalid(format!("at most {MAX_EVENTS} events per request")));
     }
     // Group by play; a play names one track.
+    let now = chorus_services::scrobble::now();
     let mut plays: BTreeMap<PlayId, (TrackId, Vec<PlayEvent>)> = BTreeMap::new();
     for e in body.events {
         let play = PlayId::parse(&e.play)
             .ok_or_else(|| ApiError::Invalid(format!("`{}` is not a play id (a UUID)", e.play)))?;
+        // A clock can't say 1970 or next year: such a play would make listens dated then.
+        check_listen_time(e.at, now)
+            .map_err(|why| ApiError::Invalid(format!("event {} of play {}: `at` is {why}", e.seq, e.play)))?;
         let entry = plays.entry(play).or_insert_with(|| (e.track, Vec::new()));
         if entry.0 != e.track {
             return Err(ApiError::Invalid(format!("play {} names two tracks", e.play)));

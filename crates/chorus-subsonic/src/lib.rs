@@ -352,6 +352,13 @@ async fn scrobble(app: &SubsonicState, p: &Params, device: &DeviceRow) -> Result
         return Err(SubsonicError::missing("id"));
     }
     let times: Vec<Option<i64>> = p.all("time").iter().map(|t| t.parse().ok()).collect();
+    // Checked before anything is stored: a `time` in seconds (read as ms, 1970) or years ahead
+    // would make a listen both services refuse.
+    let now = chorus_services::scrobble::now();
+    for t in times.iter().flatten() {
+        chorus_domain::listen::check_listen_time(chorus_domain::time::UnixMs(*t), now)
+            .map_err(|why| SubsonicError::new(ErrorCode::Generic, format!("time {t} (ms) is {why}")))?;
+    }
     let submission = p.get("submission").is_none_or(|v| !v.eq_ignore_ascii_case("false"));
     let fail = |e: &chorus_services::scrobble::ScrobbleError| {
         warn!(error = %e, "scrobble failed");

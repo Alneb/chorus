@@ -25,14 +25,14 @@ use axum::routing::any;
 use chorus_domain::entity::Recording;
 use chorus_domain::id::Mbid;
 use chorus_domain::like::{Feeling, LikeTarget};
-use chorus_domain::listen::{ListenOrigin, ListenText, NewListen};
+use chorus_domain::listen::{ImplausibleTime, ListenOrigin, ListenText, NewListen, check_listen_time};
 use chorus_domain::time::DurationMs;
 use chorus_services::scrobble::{NowPlaying, now};
 use chorus_store::DeviceRow;
 use serde_json::{Value, json};
 use tracing::warn;
 
-use crate::{KeyRefusal, LbState, MAX_FUTURE_MS, from_secs, scrobbler};
+use crate::{KeyRefusal, LbState, from_secs, scrobbler};
 
 /// Last.fm's batch limit for `track.scrobble`.
 pub const MAX_SCROBBLES: usize = 50;
@@ -313,8 +313,11 @@ fn item_text(p: &Params, i: usize) -> Result<ListenText, u8> {
     }
     let mut t = ListenText::new(artist, track, p.item("album", i)).map_err(|_| 2_u8)?;
     t.release_artist = chorus_domain::listen::optional("albumArtist", p.item("albumArtist", i)).ok().flatten();
-    t.duration =
-        p.item("duration", i).and_then(|d| d.parse::<u64>().ok()).filter(|d| *d > 0).map(|s| DurationMs(s * 1000));
+    t.duration = p
+        .item("duration", i)
+        .and_then(|d| d.parse::<u64>().ok())
+        .filter(|d| *d > 0)
+        .map(|s| DurationMs(s.saturating_mul(1000)));
     t.track_number = p.item("trackNumber", i).and_then(|n| n.parse().ok());
     t.recording_mbid = p.item("mbid", i).and_then(|m| Mbid::<Recording>::parse(m).ok());
     Ok(t)
@@ -340,15 +343,16 @@ async fn scrobble(state: &LbState, p: &Params) -> Result<Answer, Fault> {
     if n == 0 || n > MAX_SCROBBLES {
         return Err(Fault::InvalidParameters);
     }
-    let limit = now().0.saturating_add(MAX_FUTURE_MS);
+    let now = now();
     let mut items = Vec::with_capacity(n);
     let mut listens = Vec::with_capacity(n);
     for i in 0..n {
         let ts = p.item("timestamp", i).and_then(|t| t.parse::<i64>().ok()).ok_or(Fault::InvalidParameters)?;
-        let verdict = match item_text(p, i) {
-            Err(code) => Err(code),
-            Ok(_) if from_secs(ts).0 > limit => Err(4),
-            Ok(text) => Ok(text),
+        let verdict = match (item_text(p, i), check_listen_time(from_secs(ts), now)) {
+            (Err(code), _) => Err(code),
+            (Ok(_), Err(ImplausibleTime::TooOld)) => Err(3),
+            (Ok(_), Err(ImplausibleTime::TooNew)) => Err(4),
+            (Ok(text), Ok(())) => Ok(text),
         };
         match verdict {
             Ok(text) => {

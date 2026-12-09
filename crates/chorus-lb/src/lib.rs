@@ -72,4 +72,4 @@ pub(crate) const fn to_secs(t: UnixMs) -> i64 {
 }
 
 /// Listens dated more than this far in the future are refused (a wrong clock, not a listen).
-pub(crate) const MAX_FUTURE_MS: i64 = 24 * 3600 * 1000;
+pub(crate) use chorus_domain::listen::MAX_FUTURE_MS;

@@ -187,8 +187,36 @@ pub const MAX_LISTENS_PER_PLAY: u32 = 20;
 pub fn counts_as_listen(heard: HeardMs, track: Option<DurationMs>) -> bool {
     match track {
         Some(len) if len <= MIN_TRACK => false,
-        Some(len) => heard.0 * 2 >= len.0 || heard.0 >= ALWAYS_COUNTS,
+        // Saturating: heard time comes from client clocks, so it can be anything up to u64::MAX.
+        Some(len) => heard.0.saturating_mul(2) >= len.0 || heard.0 >= ALWAYS_COUNTS,
         None => heard.0 >= ALWAYS_COUNTS,
+    }
+}
+
+/// ListenBrainz's `LISTEN_MINIMUM_TS` (2002-10-01) in milliseconds: no listen is older. Both
+/// services refuse older ones, so chorus refuses them at every ingress instead of storing a listen
+/// that can only fail downstream (a clock reset to 1970, seconds sent as milliseconds).
+pub const LISTEN_MINIMUM_MS: i64 = 1_033_430_400_000;
+/// A listen dated more than this ahead of the server's clock is a wrong clock, not a listen.
+pub const MAX_FUTURE_MS: i64 = 24 * 3600 * 1000;
+
+/// Why a listen's time can't be right.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub enum ImplausibleTime {
+    #[error("before 2002-10-01 (ListenBrainz's minimum)")]
+    TooOld,
+    #[error("more than a day ahead of the server's clock")]
+    TooNew,
+}
+
+/// Whether `at` can be when a listen (or a play event) happened, by the server's clock `now`.
+pub const fn check_listen_time(at: UnixMs, now: UnixMs) -> Result<(), ImplausibleTime> {
+    if at.0 < LISTEN_MINIMUM_MS {
+        Err(ImplausibleTime::TooOld)
+    } else if at.0 > now.0.saturating_add(MAX_FUTURE_MS) {
+        Err(ImplausibleTime::TooNew)
+    } else {
+        Ok(())
     }
 }
 
@@ -535,6 +563,22 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+
+    #[test]
+    fn huge_heard_times_and_implausible_times_are_handled() {
+        // Review (session 004, night): `heard * 2` overflowed (a panic in debug builds) for a
+        // play whose client sent extreme wall-clock times.
+        assert!(counts_as_listen(HeardMs(u64::MAX), Some(DurationMs(200_000))));
+        assert_eq!(listens_in(HeardMs(u64::MAX), Some(DurationMs(200_000))), MAX_LISTENS_PER_PLAY);
+        let now = UnixMs(1_800_000_000_000);
+        assert_eq!(check_listen_time(UnixMs(1_700_000_000_000), now), Ok(()));
+        assert_eq!(check_listen_time(UnixMs(LISTEN_MINIMUM_MS), now), Ok(()));
+        assert_eq!(check_listen_time(UnixMs(LISTEN_MINIMUM_MS - 1), now), Err(ImplausibleTime::TooOld));
+        assert_eq!(check_listen_time(UnixMs(0), now), Err(ImplausibleTime::TooOld));
+        assert_eq!(check_listen_time(UnixMs(now.0 + MAX_FUTURE_MS), now), Ok(()));
+        assert_eq!(check_listen_time(UnixMs(now.0 + MAX_FUTURE_MS + 1), now), Err(ImplausibleTime::TooNew));
+        assert_eq!(check_listen_time(UnixMs(i64::MAX), UnixMs(i64::MAX)), Ok(()));
+    }
 
     #[test]
     fn imported_plays_count_by_the_same_rule_or_wait_for_a_length() {

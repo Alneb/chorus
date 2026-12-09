@@ -240,6 +240,19 @@ async fn audioscrobbler_session_scrobble_and_now_playing() {
     assert_eq!(v["scrobbles"]["scrobble"][1]["ignoredMessage"]["code"], json!("1"));
     assert_eq!(f.scrobbles.store().recent_listens(f.user, ListenRange::Latest, 10).await.unwrap().len(), 1);
 
+    // Review (session 004, night): a pre-2002 timestamp is ignored with code 3 (it was
+    // stored, and then failed at both services), and a huge duration doesn't overflow.
+    let body = format!(
+        "method=track.scrobble&sk={sk}&format=json&artist%5B0%5D=Burial&track%5B0%5D=Etched&timestamp%5B0%5D=1000\
+         &artist%5B1%5D=Burial&track%5B1%5D=Ghost&timestamp%5B1%5D={TS}&duration%5B1%5D=18446744073709551615"
+    );
+    let (s, b) = send(&f.app, form(&body)).await;
+    let v = json_of(&b);
+    assert_eq!(s, StatusCode::OK, "{b}");
+    assert_eq!(v["scrobbles"]["@attr"], json!({ "accepted": 1, "ignored": 1 }));
+    assert_eq!(v["scrobbles"]["scrobble"][0]["ignoredMessage"]["code"], json!("3"));
+    assert_eq!(f.scrobbles.store().recent_listens(f.user, ListenRange::Latest, 10).await.unwrap().len(), 2);
+
     // XML by default, and a bad session key is error 9.
     let (s, b) = send(&f.app, form("method=track.updateNowPlaying&sk=nope&artist=a&track=b")).await;
     assert_eq!(s, StatusCode::FORBIDDEN);

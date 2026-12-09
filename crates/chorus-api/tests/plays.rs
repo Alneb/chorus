@@ -77,4 +77,12 @@ async fn a_play_posted_in_two_batches_is_one_listen() {
     assert_eq!(common::call(&app, post(key, &bad_track)).await.0, StatusCode::BAD_REQUEST);
     let bad_id = json!({ "events": [{ "play": "nope", "track": track.raw(), "seq": 0, "at": t, "event": { "kind": "paused", "at": 1 } }] });
     assert_eq!(common::call(&app, post(key, &bad_id)).await.0, StatusCode::BAD_REQUEST);
+    // Review (session 004, night): event times a clock can't have (1970, years ahead) are
+    // refused like ListenBrainz's ingress refuses them, instead of making listens dated then.
+    let other = "5d7c1e0a-3b2f-4c6d-9e8f-0a1b2c3d4e5f";
+    for at in [0, 9_000_000_000_000_i64, i64::MIN] {
+        let odd = json!({ "events": [{ "play": other, "track": track.raw(), "seq": 0, "at": at, "event": { "kind": "started", "at": 0 } }] });
+        let (s, b) = common::call(&app, post(key, &odd)).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{at}: {b}");
+    }
 }
