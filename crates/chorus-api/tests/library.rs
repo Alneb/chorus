@@ -131,26 +131,7 @@ async fn browse_then_play_and_cover_through_signed_urls() {
 
     signed_url_marks_its_device_seen(&app, &store, dir.path(), owner, album_id).await;
 
-    // Keyset paging (full copies): id order from `after`, `next` until the last page; never
-    // mixed with offset paging.
-    for list in ["artists", "albums", "tracks"] {
-        let (st, body) = get(&app, &format!("/api/library/{list}?after=0&limit=1"), Some(&key), None).await;
-        assert_eq!(st, StatusCode::OK, "{list}");
-        let page: Value = serde_json::from_slice(&body).unwrap();
-        let id = page["items"][0]["id"].as_i64().unwrap();
-        assert_eq!(page["next"].as_i64(), Some(id), "{list}: a full page names the next start");
-        let (_, body) = get(&app, &format!("/api/library/{list}?after={id}&limit=1"), Some(&key), None).await;
-        let page: Value = serde_json::from_slice(&body).unwrap();
-        assert_eq!((page["items"].as_array().unwrap().len(), page.get("next")), (0, None), "{list}: the end");
-        let (st, _) = get(&app, &format!("/api/library/{list}?after=0&offset=1"), Some(&key), None).await;
-        assert_eq!(st, StatusCode::BAD_REQUEST, "{list}: after with offset");
-    }
-    assert_eq!(get(&app, "/api/library/albums?after=0&order=name", Some(&key), None).await.0, StatusCode::BAD_REQUEST);
-    assert_eq!(get(&app, "/api/library/tracks?order=name", Some(&key), None).await.0, StatusCode::BAD_REQUEST);
-    assert_eq!(get(&app, "/api/library/tracks?after=-1", Some(&key), None).await.0, StatusCode::BAD_REQUEST);
-    let (_, body) = get(&app, "/api/library/tracks?offset=0", Some(&key), None).await;
-    let page: Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!((page["items"][0]["title"].as_str(), page.get("next")), (Some("Odessa"), None), "offset mode");
+    keyset_pages_walk_by_id(&app, &key).await;
 
     // Search finds it; revoking the device kills its signed URLs immediately.
     let (_, body) = get(&app, "/api/search?q=odes", Some(&key), None).await;
@@ -161,6 +142,29 @@ async fn browse_then_play_and_cover_through_signed_urls() {
     tx.commit().await.unwrap();
     assert_eq!(get(&app, &stream_url, None, None).await.0, StatusCode::UNAUTHORIZED);
     assert_eq!(get(&app, "/api/library/albums", Some(&key), None).await.0, StatusCode::UNAUTHORIZED);
+}
+
+/// Keyset paging (full copies): id order from `after`, `next` until the last page; never mixed
+/// with offset paging.
+async fn keyset_pages_walk_by_id(app: &axum::Router, key: &str) {
+    for list in ["artists", "albums", "tracks"] {
+        let (st, body) = get(app, &format!("/api/library/{list}?after=0&limit=1"), Some(key), None).await;
+        assert_eq!(st, StatusCode::OK, "{list}");
+        let page: Value = serde_json::from_slice(&body).unwrap();
+        let id = page["items"][0]["id"].as_i64().unwrap();
+        assert_eq!(page["next"].as_i64(), Some(id), "{list}: a full page names the next start");
+        let (_, body) = get(app, &format!("/api/library/{list}?after={id}&limit=1"), Some(key), None).await;
+        let page: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!((page["items"].as_array().unwrap().len(), page.get("next")), (0, None), "{list}: the end");
+        let (st, _) = get(app, &format!("/api/library/{list}?after=0&offset=1"), Some(key), None).await;
+        assert_eq!(st, StatusCode::BAD_REQUEST, "{list}: after with offset");
+    }
+    assert_eq!(get(app, "/api/library/albums?after=0&order=name", Some(key), None).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(get(app, "/api/library/tracks?order=name", Some(key), None).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(get(app, "/api/library/tracks?after=-1", Some(key), None).await.0, StatusCode::BAD_REQUEST);
+    let (_, body) = get(app, "/api/library/tracks?offset=0", Some(key), None).await;
+    let page: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!((page["items"][0]["title"].as_str(), page.get("next")), (Some("Odessa"), None), "offset mode");
 }
 
 /// A URL signed for a device that never sent a header (a Cast receiver) marks it seen.
