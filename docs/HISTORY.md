@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 02:24:17 CET
+Last regenerated: 2026-12-09 02:51:10 CET
 
 ## Summary
 
-- Commits: 118
+- Commits: 121
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,10 @@ Last regenerated: 2026-12-09 02:24:17 CET
 ## Graph
 
 ```
-* 60524e5 2026-12-09 alneb  (HEAD -> main) docs: session 004 (likes done, resolver agent)
+* b3398e7 2026-12-09 alneb  (HEAD -> main) docs: MusicBrainz matching and link management (SCROBBLES prior art, scoring, cache, link tools, failure modes, open questions 17-20; API, STORE, SINKS-IMPORTS, PLAN, CREDITS, INDEX, memory)
+* 3a8c05a 2026-12-09 alneb  feat(scrobbles): MusicBrainz resolver step (off by default) and link management
+* 53ae97d 2026-12-09 alneb  docs: update HISTORY.md
+* 60524e5 2026-12-09 alneb  docs: session 004 (likes done, resolver agent)
 * fa509dd 2026-12-09 alneb  docs: update HISTORY.md
 * 7ef2b8d 2026-12-09 alneb  docs: likes and deletes (SCROBBLES.md prior art, model, typed outbox jobs, ingress, failure modes, open questions 12-16; SUBSONIC, SINKS-IMPORTS, API, PLAN, ARCHITECTURE, CREDITS, INDEX, project memory)
 * c987a60 2026-12-08 alneb  docs: update HISTORY.md
@@ -136,6 +139,93 @@ Last regenerated: 2026-12-09 02:24:17 CET
 ```
 
 ## Commits with stats
+
+### b3398e7 — docs: MusicBrainz matching and link management (SCROBBLES prior art, scoring, cache, link tools, failure modes, open questions 17-20; API, STORE, SINKS-IMPORTS, PLAN, CREDITS, INDEX, memory)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/CREDITS.md                                |  3 +
+ docs/INDEX.md                                  |  3 +-
+ docs/PLAN.md                                   |  3 +-
+ docs/design/API.md                             |  6 ++
+ docs/design/SCROBBLES.md                       | 95 ++++++++++++++++++++++++--
+ docs/design/SINKS-IMPORTS.md                   |  3 +-
+ docs/design/STORE.md                           |  3 +
+ docs/memory/project_chorus.md                  |  2 +
+ docs/memory/sessions/session-004-2026-12-08.md | 13 ++++
+ 9 files changed, 123 insertions(+), 8 deletions(-)
+
+### 3a8c05a — feat(scrobbles): MusicBrainz resolver step (off by default) and link management
+
+- Author: alneb
+- Date: 2026-12-09
+
+ ...b7b1e961a1355ccb0ea725791251a36ae5f55a711e.json |  21 +
+ ...479435c86cbaecfeda2a9ffea9ed6a09cedbf3b9ac.json |  21 +
+ ...d75f1a325b7cb97ef413fe52cfaf69e9b16ef28459.json |  12 +
+ ...5b098576e3e36edf0740b2201b28fe768a96ecf6f5.json |  12 +
+ ...6169bf9d5dd5bbd19fe41ae0dac7a3d6a6e0402326.json |  12 +
+ ...a517fe1f85385fffcc48a7e0787344d463f6ee4659.json | 158 +++++
+ ...2f6e2463754c09e7000ae42f703c228039b21bbac5.json |  86 +++
+ ...7120adaae0c72a54a353073b9bc7f20cbbe7d51224.json |  71 +++
+ ...8aff387ad00209e45f2513c6480704a939c166a349.json |  26 +
+ ...76ef874f6b7df6102485f78f5196459b675d275586.json |  12 +
+ ...ba77202e9348bda70d041a2347d618d36c5a02d35d.json |  62 ++
+ ...e7fc90a5be8d8577b1cd4200d1bb9ea1f9881cddac.json |  21 +
+ ...92e92d3783752007d6d95f1caa8f869ce3d43daa10.json |  21 +
+ ...821976bd350deb3a7d5d313ae8844c8c7c5a64b136.json |  21 +
+ ...945bf88681e8babe9d18b00fd30ff158635752d144.json |  12 +
+ ...6a6cd66f43ef1036fb56845a8349aff063ee89a2a.json} |   4 +-
+ ...7153c5b8541cb3e0d1dee561c9300bb287905495ee.json | 213 +++++++
+ ...5580aa8fb7497ccb53cdb00fbdf7ecd2d2d5c4210c.json |  74 +++
+ ...bd015e693f95c741b370fc6a5a2eb08269f8f20e02.json |  12 +
+ ...c955d5ba848084f4efd08c4044c95af9f2cf9b25cb.json | 258 ++++++++
+ Cargo.lock                                         |   2 +
+ Cargo.toml                                         |   2 +
+ crates/chorus-api/src/lib.rs                       |   5 +
+ crates/chorus-api/src/links.rs                     | 291 +++++++++
+ crates/chorus-api/src/openapi.rs                   |   2 +-
+ crates/chorus-api/src/plays.rs                     |   3 +
+ crates/chorus-api/tests/links.rs                   | 112 ++++
+ crates/chorus-domain/Cargo.toml                    |   1 +
+ crates/chorus-domain/src/lib.rs                    |   2 +
+ crates/chorus-domain/src/link.rs                   |  55 +-
+ crates/chorus-domain/src/matching.rs               | 420 +++++++++++++
+ crates/chorus-domain/src/openapi.rs                |   1 +
+ crates/chorus-providers/Cargo.toml                 |   4 +-
+ crates/chorus-providers/src/http.rs                |   7 +-
+ crates/chorus-providers/src/lib.rs                 |   4 +-
+ crates/chorus-providers/src/musicbrainz.rs         | 287 +++++++++
+ .../chorus-providers/tests/musicbrainz_client.rs   | 119 ++++
+ crates/chorus-server/Cargo.toml                    |   2 +
+ crates/chorus-server/src/lib.rs                    |   7 +-
+ crates/chorus-server/src/listens_cmd.rs            | 200 ++++++
+ crates/chorus-server/src/main.rs                   |  25 +-
+ crates/chorus-server/src/musicbrainz.rs            | 134 ++++
+ crates/chorus-server/tests/e2e.rs                  |  98 +++
+ crates/chorus-services/src/scrobble/links.rs       | 166 +++++
+ crates/chorus-services/src/scrobble/links_tests.rs | 308 ++++++++++
+ crates/chorus-services/src/scrobble/mod.rs         |  35 +-
+ crates/chorus-services/src/scrobble/musicbrainz.rs | 256 ++++++++
+ crates/chorus-services/src/scrobble/resolve.rs     |   5 +-
+ .../migrations/0005_link_management.sql            |  59 ++
+ crates/chorus-store/src/jobs.rs                    |  22 +
+ crates/chorus-store/src/lib.rs                     |   2 +
+ crates/chorus-store/src/like.rs                    |  72 ++-
+ crates/chorus-store/src/links.rs                   | 494 +++++++++++++++
+ crates/chorus-store/src/scrobble.rs                |  49 +-
+ docs/api/openapi.json                              | 676 ++++++++++++++++++++-
+ web/src/lib/api/schema.ts                          | 383 ++++++++++++
+ 56 files changed, 5401 insertions(+), 38 deletions(-)
+
+### 53ae97d — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 24 +++++++++++++++++++++---
+ 1 file changed, 21 insertions(+), 3 deletions(-)
 
 ### 60524e5 — docs: session 004 (likes done, resolver agent)
 
