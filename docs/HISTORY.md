@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 21:03:55 CET
+Last regenerated: 2026-12-09 21:15:39 CET
 
 ## Summary
 
-- Commits: 286
+- Commits: 291
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,16 +13,35 @@ Last regenerated: 2026-12-09 21:03:55 CET
 ## Graph
 
 ```
-* 9763c51 2026-12-09 alneb  (HEAD -> main) docs: session log (client parity, mirror decision, agents resumed)
-* 3aeb6c9 2026-12-09 alneb  feat(client): client-core playlist calls; web client regenerated with branded uuid ids; unique operationIds (test); owner decisions: clients updated per feature, mirror parity by test
-* b7b5bf2 2026-12-09 alneb  docs: session log (disk freed, agent answers)
-| * 295e491 2026-12-09 alneb  (worktree-agent-af0bcc6b21d24da06) wip(api): accounts, devices, sinks, imports, admin routes (checkpoint)
-| | * 6f13e01 2026-12-09 alneb  (worktree-agent-a2b81f98e9cbbd5d3) wip(api): curation routes, curate grant, journal reads, scan handle (unverified checkpoint)
-| |/  
-| | * 3841aab 2026-12-09 alneb  (worktree-agent-af84aa55c852bcd6b) feat(client-core): stars, ratings, exclusions calls (StarOn, MarkOn); openapi: path enums as components, personal tag; per-user design doc
-| | * b699c3c 2026-12-09 alneb  feat(api): per-user marks (A6): /api/stars, /api/ratings, /api/exclusions by {kind}/{uuid}; Subsonic playlists (getPlaylists, getPlaylist, createPlaylist, updatePlaylist, deletePlaylist; pl-<uuid> ids); store: stars list, star_release_group, playlist created_at, EntryFacts::hints
-| |/  
-| | * f41d0c9 2026-12-09 alneb  (worktree-agent-a8fc14d692e9a0eb1) feat(domain): Copy entity marker with CopyId/CopyUid and HasUid (copies never merge)
+*   3ca0ab8 2026-12-09 alneb  (HEAD -> main) merge: A6 per-user marks (stars, ratings, exclusions) and Subsonic playlists
+|\  
+| * 9359322 2026-12-09 alneb  (worktree-agent-af84aa55c852bcd6b) feat(api): unique operation ids (playlist handlers use main's explicit ids); web client regenerated with uuid branding (generator and client.ts as on main); subsonic: need_device helper, clippy clean; per-user doc: clients and OpenAPI section
+| * 3841aab 2026-12-09 alneb  feat(client-core): stars, ratings, exclusions calls (StarOn, MarkOn); openapi: path enums as components, personal tag; per-user design doc
+| * b699c3c 2026-12-09 alneb  feat(api): per-user marks (A6): /api/stars, /api/ratings, /api/exclusions by {kind}/{uuid}; Subsonic playlists (getPlaylists, getPlaylist, createPlaylist, updatePlaylist, deletePlaylist; pl-<uuid> ids); store: stars list, star_release_group, playlist created_at, EntryFacts::hints
+* | a8590dc 2026-12-09 alneb  build: capped.sh caps the build cache on disk (CAP_TARGET_GB, default 40); owner decisions: mirror covers all reads, safe offline writes, post-merge order
+| | * 4127d2e 2026-12-09 alneb  (worktree-agent-a8fc14d692e9a0eb1) feat(api): library-model routes (release groups, editions, recordings, copies, artist profiles), /stream/copies/{id}, client-core calls, tests
+| | * 2e093b2 2026-12-09 alneb  feat(store): library-model catalog reads; sqlx data
+| | *   d87c78d 2026-12-09 alneb  Merge branch 'main' into worktree-agent-a8fc14d692e9a0eb1
+| | |\  
+| |_|/  
+|/| |   
+| | * 904f450 2026-12-09 alneb  wip(api): library model catalog reads (domain, store, wire, api draft)
+| | * f41d0c9 2026-12-09 alneb  feat(domain): Copy entity marker with CopyId/CopyUid and HasUid (copies never merge)
+| | | * bdc18f3 2026-12-09 alneb  (worktree-agent-a2b81f98e9cbbd5d3) feat(api): curation openapi (LibraryEntity component, snapshot), web client regenerated, API-CURATION.md
+| | | *   212dea8 2026-12-09 alneb  merge main into curation branch
+| | | |\  
+| |_|_|/  
+|/| | |   
+| | | * 1cc0cc4 2026-12-09 alneb  test(store): journal reads, undo refusals, inbox and job counts; sqlx data
+| | | * 6f13e01 2026-12-09 alneb  wip(api): curation routes, curate grant, journal reads, scan handle (unverified checkpoint)
+| | |/  
+| |/|   
+| | | * afd165d 2026-12-09 alneb  (worktree-agent-af0bcc6b21d24da06) wip(api): accounts, devices, sinks, imports, admin routes (checkpoint)
+| |_|/  
+|/| |   
+* | | 9763c51 2026-12-09 alneb  docs: session log (client parity, mirror decision, agents resumed)
+* | | 3aeb6c9 2026-12-09 alneb  feat(client): client-core playlist calls; web client regenerated with branded uuid ids; unique operationIds (test); owner decisions: clients updated per feature, mirror parity by test
+* | | b7b5bf2 2026-12-09 alneb  docs: session log (disk freed, agent answers)
 | |/  
 |/|   
 * | ebe2a1a 2026-12-09 alneb  docs: owner decisions (manual edits now, settings into the DB, tests at milestones); session log
@@ -315,6 +334,39 @@ Last regenerated: 2026-12-09 21:03:55 CET
 
 ## Commits with stats
 
+### 3ca0ab8 — merge: A6 per-user marks (stars, ratings, exclusions) and Subsonic playlists
+
+- Author: alneb
+- Date: 2026-12-09
+
+### 9359322 — feat(api): unique operation ids (playlist handlers use main's explicit ids); web client regenerated with uuid branding (generator and client.ts as on main); subsonic: need_device helper, clippy clean; per-user doc: clients and OpenAPI section
+
+- Author: alneb
+- Date: 2026-12-09
+
+ crates/chorus-api/src/playlists.rs          |   10 +-
+ crates/chorus-client-core/tests/per_user.rs |    4 +-
+ crates/chorus-subsonic/src/lib.rs           |   28 +-
+ crates/chorus-subsonic/src/playlists.rs     |   40 +-
+ docs/api/openapi.json                       |   10 +-
+ docs/design/API-PER-USER.md                 |   11 +
+ web/scripts/gen-api.mjs                     |   21 +-
+ web/src/lib/api/client.ts                   |    6 +-
+ web/src/lib/api/schema.ts                   | 2108 +++++++++++++++++++++++----
+ 9 files changed, 1933 insertions(+), 305 deletions(-)
+
+### a8590dc — build: capped.sh caps the build cache on disk (CAP_TARGET_GB, default 40); owner decisions: mirror covers all reads, safe offline writes, post-merge order
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md                                | 26 ++++++++++++----
+ docs/memory/decisions_owner.md                 |  4 +++
+ docs/memory/project_chorus.md                  |  2 +-
+ docs/memory/sessions/session-007-2026-12-09.md |  3 ++
+ docs/scripts/capped.sh                         | 42 ++++++++++++++++++++++++++
+ 5 files changed, 70 insertions(+), 7 deletions(-)
+
 ### 9763c51 — docs: session log (client parity, mirror decision, agents resumed)
 
 - Author: alneb
@@ -341,6 +393,46 @@ Last regenerated: 2026-12-09 21:03:55 CET
  web/src/lib/api/client.ts                    |    6 +-
  web/src/lib/api/schema.ts                    | 1302 ++++++++++++++++++++++----
  11 files changed, 1356 insertions(+), 190 deletions(-)
+
+### 3841aab — feat(client-core): stars, ratings, exclusions calls (StarOn, MarkOn); openapi: path enums as components, personal tag; per-user design doc
+
+- Author: alneb
+- Date: 2026-12-09
+
+ crates/chorus-api/src/openapi.rs            |    7 +-
+ crates/chorus-api/tests/per_user.rs         |    5 +-
+ crates/chorus-client-core/src/api.rs        |   83 ++-
+ crates/chorus-client-core/tests/per_user.rs |   39 +
+ docs/CREDITS.md                             |    2 +
+ docs/api/openapi.json                       | 1075 +++++++++++++++++++++++++--
+ docs/design/API-PER-USER.md                 |  116 +++
+ 7 files changed, 1261 insertions(+), 66 deletions(-)
+
+### b699c3c — feat(api): per-user marks (A6): /api/stars, /api/ratings, /api/exclusions by {kind}/{uuid}; Subsonic playlists (getPlaylists, getPlaylist, createPlaylist, updatePlaylist, deletePlaylist; pl-<uuid> ids); store: stars list, star_release_group, playlist created_at, EntryFacts::hints
+
+- Author: alneb
+- Date: 2026-12-09
+
+ ...0f588f124d91f607d812e8bfff8cdb4c1cd65bff4.json} |  24 +-
+ ...24f8f4e96153101207cfb47c0c75488155ef249583.json |  50 ++++
+ crates/chorus-api/src/found.rs                     |  23 +-
+ crates/chorus-api/src/lib.rs                       |   8 +
+ crates/chorus-api/src/per_user.rs                  | 297 +++++++++++++++++++++
+ crates/chorus-api/src/playlists.rs                 |  25 +-
+ crates/chorus-api/tests/per_user.rs                | 193 +++++++++++++
+ crates/chorus-domain/src/openapi.rs                |  16 ++
+ crates/chorus-domain/src/rating.rs                 |  22 ++
+ crates/chorus-store/src/like.rs                    |  36 ++-
+ crates/chorus-store/src/playlist.rs                |   4 +-
+ crates/chorus-store/src/playlist_mirror.rs         |  18 +-
+ crates/chorus-subsonic/src/ids.rs                  |  13 +-
+ crates/chorus-subsonic/src/lib.rs                  |  45 +++-
+ crates/chorus-subsonic/src/payload.rs              |  41 ++-
+ crates/chorus-subsonic/src/playlists.rs            | 196 ++++++++++++++
+ crates/chorus-subsonic/tests/http.rs               |  86 ++++++
+ crates/chorus-wire/src/lib.rs                      |   1 +
+ crates/chorus-wire/src/per_user.rs                 |  98 +++++++
+ 19 files changed, 1154 insertions(+), 42 deletions(-)
 
 ### b7b5bf2 — docs: session log (disk freed, agent answers)
 
@@ -4440,4 +4532,6 @@ Last regenerated: 2026-12-09 21:03:55 CET
  M docs/HISTORY.md
  M docs/memory/sessions/session-007-733306c7-e229-463a-b173-cea850436748.json
  M docs/memory/sessions/session-007-733306c7-e229-463a-b173-cea850436748.md
+?? docs/memory/sessions/session-df502319-0189-47a2-a668-0004a6794b13.json
+?? docs/memory/sessions/session-df502319-0189-47a2-a668-0004a6794b13.md
 ```

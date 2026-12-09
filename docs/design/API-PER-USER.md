@@ -114,6 +114,8 @@ No schema change.
 - The store unit test for stars now checks `stars()`.
 
 ## Questions for the owner
+**Answered by the owner (session 007, lead):** (1) keep the unseen entries, as built ("we should not lose"); a name-only `createPlaylist` always makes a new playlist. (2) a `user_setting` table behind a typed `Setting` enum, `GET/PATCH /api/me/settings`, built with the settings-into-DB step. (3) `/api/stars` stays ids only.
+
 1. **Subsonic `createPlaylist` with `playlistId`: keep or drop the unmatched entries?**
    - (a) keep them (built: nothing the app couldn't see is lost);
    - (b) drop them, so the playlist is exactly what the app sent (Navidrome's behaviour; the playlist files would lose those lines too).
