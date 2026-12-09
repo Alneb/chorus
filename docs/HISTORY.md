@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 18:32:09 CET
+Last regenerated: 2026-12-09 18:57:12 CET
 
 ## Summary
 
-- Commits: 271
+- Commits: 273
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 18:32:09 CET
 ## Graph
 
 ```
-* 27f6368 2026-12-09 alneb  (HEAD -> main) feat(playlists): a deleted import stays deleted (tombstones per source path and URI), chorusd playlist deleted|restore
+* 5fc9baf 2026-12-09 alneb  (HEAD -> main) fix(playlists): files other players read right (no #EXTINF for file-less entries, locations re-based per file), Jellyfin-style rewrites keep ids and file-less entries; research/12 players
+* 47b5a4a 2026-12-09 alneb  docs: history
+* 27f6368 2026-12-09 alneb  feat(playlists): a deleted import stays deleted (tombstones per source path and URI), chorusd playlist deleted|restore
 * b4c09dd 2026-12-09 alneb  docs: history
 * 8c75c55 2026-12-09 alneb  feat(playlists): import playlists where they are (JSPF/XSPF/M3U8, ListenBrainz lists as external), chorusd playlist import|sync, the mirror in serve; entries paired by identity; FAT-folded path and name fixes from the owner's files (A5 done)
 * 85645ba 2026-12-09 alneb  docs: history
@@ -289,6 +291,31 @@ Last regenerated: 2026-12-09 18:32:09 CET
 ```
 
 ## Commits with stats
+
+### 5fc9baf — fix(playlists): files other players read right (no #EXTINF for file-less entries, locations re-based per file), Jellyfin-style rewrites keep ids and file-less entries; research/12 players
+
+- Author: alneb
+- Date: 2026-12-09
+
+ .../chorus-services/src/playlist_files/import.rs   |    2 +-
+ crates/chorus-services/src/playlist_files/m3u8.rs  |   82 +-
+ crates/chorus-services/src/playlist_files/sync.rs  |  161 ++-
+ docs/INDEX.md                                      |    1 +
+ docs/ROADMAP.md                                    |    1 +
+ docs/memory/decisions_owner.md                     |    5 +
+ docs/memory/sessions/session-006-2026-12-09.md     |   20 +
+ ...ssion-e4c0675f-bf75-49a1-ae86-5cad827bd8dc.json |  185 +++
+ ...session-e4c0675f-bf75-49a1-ae86-5cad827bd8dc.md | 1245 +++++++++++++++++++-
+ docs/research/12-playlist-players.md               |  217 ++++
+ 10 files changed, 1886 insertions(+), 33 deletions(-)
+
+### 47b5a4a — docs: history
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 37 ++++++++++++++++++++++++++++++++++---
+ 1 file changed, 34 insertions(+), 3 deletions(-)
 
 ### 27f6368 — feat(playlists): a deleted import stays deleted (tombstones per source path and URI), chorusd playlist deleted|restore
 
