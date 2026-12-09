@@ -287,6 +287,19 @@ Release and recording titles stay in their `*_alias` tables (primary = the title
 - all 368 `Originals` files have a provenance;
 - `Black Country, New Road` stays one artist.
 
+**Step A3 as built (session 006):** every goal above is met on the real homeserver library (research/08 §"Measured after A3"). What was built:
+- title decorations and merge rules (`chorus_domain::title`, `::identity`);
+- provenance from the path;
+- ISRC/MBID evidence as `external_id`;
+- merges through the journal with redirects and exact undo (`merge.rs`);
+- the identify stage (`identify.rs`);
+- review decisions (`review.rs`);
+- one folder, one album.
+
+Deferred:
+- **CUE parsing:** the library has no CUE sheet. The schema's segments are ready for one.
+- **Edition facts by folder majority:** the first file still decides. No real case needed it.
+
 ## 15. Answered by the owner (2026-12-09)
 1. **Hidden songs never reach Subsonic apps.** They appear only in chorus's own clients, with the setting on.
 2. **Streamed and cached songs are first-class.** They can be added to playlists and they count in stats, like any song. This is already true by design: playlists and listens attach to the recording, not the copy. "Owned" (a copy of kind `local`) is only a badge and a library filter. It also decides whether a like should fetch a proper copy (E3).
@@ -297,3 +310,4 @@ Release and recording titles stay in their `*_alias` tables (primary = the title
 
 _Updated in [session-005](memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (new: base schema design for review; §15 answered)._
 _Updated in [session-005](memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (§3.1 as built)._
+_Updated in [session-006](memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (A3 as built)._
