@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 15:03:37 CET
+Last regenerated: 2026-12-09 16:31:21 CET
 
 ## Summary
 
-- Commits: 253
+- Commits: 255
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 15:03:37 CET
 ## Graph
 
 ```
-* 806f50e 2026-12-09 alneb  (HEAD -> main) feat: A4: stars on release groups, plays on the copy heard + recording, ratings and exclusions (Subsonic setRating/userRating); merges move them; the folder rule re-measured
+* a462b5c 2026-12-09 alneb  (HEAD -> main) feat(store): tagless files join their folder's album (release merge) with a review item to confirm; reject undoes it (owner: inherit + review)
+* 2be2c1d 2026-12-09 alneb  docs: history
+* 806f50e 2026-12-09 alneb  feat: A4: stars on release groups, plays on the copy heard + recording, ratings and exclusions (Subsonic setRating/userRating); merges move them; the folder rule re-measured
 * d45045a 2026-12-09 alneb  docs: history
 * 4f87470 2026-12-09 alneb  docs: A3 measured on the real library; the A6 API surface and its scopes (curate: admins, grantable)
 * 768083e 2026-12-09 alneb  docs: history
@@ -271,6 +273,45 @@ Last regenerated: 2026-12-09 15:03:37 CET
 ```
 
 ## Commits with stats
+
+### a462b5c — feat(store): tagless files join their folder's album (release merge) with a review item to confirm; reject undoes it (owner: inherit + review)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ ...b6fff36b12d35788d90feb8e0a2eb6914185f19e45.json |    38 +
+ ...7669eea2324e9847b3032cb7e67665c1461ecd7659.json |    12 +
+ ...e95f901dd712d6fac4787e522e5d5a6aeca8fdbc84.json |    45 +
+ ...083e6a1bf28b30c5104ae8f72f76bbbb21436cac4.json} |    30 +-
+ ...b00ec5bdbb613e008b090d91ab015b9590f92bdc88.json |    52 +
+ ...ade06b209acdb7e51c8bd2563b6d844fe2c71728a1.json |    26 +
+ ...c925099d55fd74c30c639f6b3daee2e01997bd2bb0.json |    38 +
+ ...39295ace9691567083fc4dc528d0c69fb22d2aa652.json |    38 +
+ crates/chorus-domain/src/credit.rs                 |     2 +
+ crates/chorus-domain/src/identity.rs               |     4 +
+ crates/chorus-services/src/scanner.rs              |    12 +-
+ crates/chorus-store/migrations/0001_schema.sql     |     8 +-
+ crates/chorus-store/src/identify.rs                |   172 +
+ crates/chorus-store/src/lib.rs                     |     2 +-
+ crates/chorus-store/src/library.rs                 |    46 +-
+ crates/chorus-store/src/merge.rs                   |   131 +-
+ crates/chorus-store/src/review.rs                  |    43 +-
+ docs/api/openapi.json                              |   128 +-
+ docs/design/STORE.md                               |     8 +
+ docs/memory/decisions_owner.md                     |     2 +
+ docs/memory/sessions/session-006-2026-12-09.md     |     8 +
+ ...n-006-fc19e006-286e-40c1-b6ba-94cdb3441c14.json |  1070 ++
+ ...ion-006-fc19e006-286e-40c1-b6ba-94cdb3441c14.md | 10888 ++++++++++++++++++-
+ web/src/lib/api/schema.ts                          |    35 +-
+ 24 files changed, 12792 insertions(+), 46 deletions(-)
+
+### 2be2c1d — docs: history
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 66 ++++++++++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 63 insertions(+), 3 deletions(-)
 
 ### 806f50e — feat: A4: stars on release groups, plays on the copy heard + recording, ratings and exclusions (Subsonic setRating/userRating); merges move them; the folder rule re-measured
 
