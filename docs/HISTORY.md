@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 04:13:44 CET
+Last regenerated: 2026-12-09 04:14:38 CET
 
 ## Summary
 
-- Commits: 151
+- Commits: 153
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 04:13:44 CET
 ## Graph
 
 ```
-* 09688cb 2026-12-09 alneb  (HEAD -> main) docs: M2 night hardening (commit table, FindCache in Linking, status, session log)
+* 98484bf 2026-12-09 alneb  (HEAD -> main) docs: session 004 (M2 perf done, M3 agent)
+* 640d1f9 2026-12-09 alneb  docs: update HISTORY.md
+* 09688cb 2026-12-09 alneb  docs: M2 night hardening (commit table, FindCache in Linking, status, session log)
 * 0fbf4b1 2026-12-09 alneb  docs: update HISTORY.md
 * 39a12c3 2026-12-09 alneb  perf(harness): chorus-perf --mode scrobbles; M2 measured at 100k
 * a8c64c9 2026-12-09 alneb  perf(store): migration 0006 and a cheaper unlinked report
@@ -169,6 +171,22 @@ Last regenerated: 2026-12-09 04:13:44 CET
 ```
 
 ## Commits with stats
+
+### 98484bf — docs: session 004 (M2 perf done, M3 agent)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/memory/sessions/session-004-2026-12-08.md | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+### 640d1f9 — docs: update HISTORY.md
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 26 +++++++++++++++++++++++---
+ 1 file changed, 23 insertions(+), 3 deletions(-)
 
 ### 09688cb — docs: M2 night hardening (commit table, FindCache in Linking, status, session log)
 
