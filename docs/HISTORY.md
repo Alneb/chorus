@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 16:59:39 CET
+Last regenerated: 2026-12-09 18:25:41 CET
 
 ## Summary
 
-- Commits: 267
+- Commits: 269
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 16:59:39 CET
 ## Graph
 
 ```
-* 1ebf21a 2026-12-09 alneb  (HEAD -> main) feat(services): two-way playlist file sync: atomic M3U8/XSPF writes, outside edits read back, conflicts keep every entry, renames move files (A5 exit test)
+* 8c75c55 2026-12-09 alneb  (HEAD -> main) feat(playlists): import playlists where they are (JSPF/XSPF/M3U8, ListenBrainz lists as external), chorusd playlist import|sync, the mirror in serve; entries paired by identity; FAT-folded path and name fixes from the owner's files (A5 done)
+* 85645ba 2026-12-09 alneb  docs: history
+* 1ebf21a 2026-12-09 alneb  feat(services): two-way playlist file sync: atomic M3U8/XSPF writes, outside edits read back, conflicts keep every entry, renames move files (A5 exit test)
 * d0d1a24 2026-12-09 alneb  docs: history
 * 5270a00 2026-12-09 alneb  feat(store): playlist mirror bookkeeping: entry facts, file rows with hash+revision, apply an outside file edit (A5 slice 3); Tree::Playlists
 * 7799778 2026-12-09 alneb  docs: history
@@ -285,6 +287,50 @@ Last regenerated: 2026-12-09 16:59:39 CET
 ```
 
 ## Commits with stats
+
+### 8c75c55 — feat(playlists): import playlists where they are (JSPF/XSPF/M3U8, ListenBrainz lists as external), chorusd playlist import|sync, the mirror in serve; entries paired by identity; FAT-folded path and name fixes from the owner's files (A5 done)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ ...49559150feb66f68c0c008c5cd2ce4ec8d2d176714.json |   26 +
+ ...f0fe69cebe7755bb9d3d67d735ac1278111505ac3a.json |   26 +
+ ...36f338c64fee60bffa089b84ad268da7ca016ee36.json} |   40 +-
+ ...8484293e59cdbe9a5d791b4e4a69848ba8ba618644.json |   38 +
+ ...b1917d6bc75b2fff4a15bbee60b68e20494ffd7172.json |   26 -
+ ...a6842bfd25bbda24ab88fabf0a083ec8b67449822c.json |   26 +
+ ...d8cf91eaa06deaa8837119be8853ddd7bd837012f.json} |    6 +-
+ ...ebe35dc328cf6f608753bdcc46e18ade8cd00ee828.json |   38 +
+ crates/chorus-domain/src/playlist.rs               |   18 +
+ crates/chorus-server/src/lib.rs                    |    5 +-
+ crates/chorus-server/src/main.rs                   |   74 +-
+ crates/chorus-server/src/playlists.rs              |   94 +
+ .../chorus-services/src/playlist_files/import.rs   |  404 ++
+ crates/chorus-services/src/playlist_files/jspf.rs  |   12 +-
+ crates/chorus-services/src/playlist_files/m3u8.rs  |   24 +-
+ crates/chorus-services/src/playlist_files/mod.rs   |    3 +
+ crates/chorus-services/src/playlist_files/sync.rs  |   69 +-
+ crates/chorus-services/src/playlist_files/xspf.rs  |    4 +-
+ crates/chorus-store/src/playlist.rs                |   54 +-
+ crates/chorus-store/src/playlist_mirror.rs         |   59 +-
+ crates/chorus-subsonic/src/lib.rs                  |    3 +-
+ docs/CREDITS.md                                    |    2 +
+ docs/REFACTOR-base-schema.md                       |   15 +
+ docs/ROADMAP.md                                    |    3 +-
+ docs/design/STORE.md                               |    6 +
+ docs/memory/sessions/session-006-2026-12-09.md     |   17 +
+ ...n-006-fc19e006-286e-40c1-b6ba-94cdb3441c14.json |  611 ++
+ ...ion-006-fc19e006-286e-40c1-b6ba-94cdb3441c14.md | 6220 +++++++++++++++++++-
+ docs/research/11-playlist-libraries.md             |   18 +
+ 29 files changed, 7856 insertions(+), 85 deletions(-)
+
+### 85645ba — docs: history
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 28 +++++++++++++++++++++++++---
+ 1 file changed, 25 insertions(+), 3 deletions(-)
 
 ### 1ebf21a — feat(services): two-way playlist file sync: atomic M3U8/XSPF writes, outside edits read back, conflicts keep every entry, renames move files (A5 exit test)
 
