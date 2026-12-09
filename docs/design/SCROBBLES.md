@@ -53,7 +53,7 @@ Earlier notes: [research/02](../research/02-servers-scrobblers-recommenders.md) 
 - Resolver v1 (`chorus_services::scrobble::resolve`, no network): MBID in the library → ISRC on exactly one library recording → normalised (artist, title) equal to exactly one library recording (any title alias; the submitted artist may be the whole credit or its first part at a word boundary, so "Metric" finds "Metric feat. Brie Larson"), narrowed by the release when that leaves one. Ambiguous text stays unlinked: an honest "don't know" beats a wrong link.
 - Step 4, **MusicBrainz** (session 004, off by default): a background sweep asks MusicBrainz about what the library steps left, scores the answers, caches the verdict per text and links when the library has the recording. See "Matching" below.
 - A person's decisions (link by hand, unlink, keep unlinked) are in "Link management".
-- It runs **before** a submitted listen is stored, so its link also counts for dedup. `resolve::link_unlinked_all` retries every user's unlinked keys after each finished scan (`chorusd scan`, `chorusd serve --scan`), since the scan may have added the recording.
+- It runs **before** a submitted listen is stored, so its link also counts for dedup. **Cost per distinct text, not per listen:** `resolve::FindCache` remembers `find`'s answer per (key, recording MBID, ISRC), its whole input; `Scrobbles::submit` uses one per request, `chorusd import` one per file (`submit_with`), so 100k imported listens of ~24k texts make ~24k lookups (night hardening; equivalence tested). `resolve::link_unlinked_all` retries every user's unlinked keys after each finished scan (`chorusd scan`, `chorusd serve --scan`), since the scan may have added the recording.
 - A library play (our client, or a Subsonic `scrobble` of our track id) links its key with method `library` at once.
 
 ### Dedup (`same_listen`)
@@ -376,8 +376,8 @@ Open questions 22–26 resolved with conservative defaults, and M2 measured at 1
 | MusicBrainz `Retry-After` > 60 s pauses lookups, clamped to 1 h | `3d4ac10` | `musicbrainz_client.rs` `a_long_retry_after_pauses_lookups_clamped_to_an_hour` |
 | At most 1,000 events per play (409) | `27af4d0` | `chorus-api/tests/plays.rs` `a_play_holds_a_bounded_number_of_events` |
 | One library lookup per distinct text per import | `732253e` | `scrobble/tests.rs` `cached_lookups_match_the_per_listen_path` |
-| The outbox passes again at once while a pass is full | see HISTORY | `a_pass_that_hits_its_limit_asks_for_another` |
-| Migration 0006 and the unlinked-report rewrite | see HISTORY | existing link-management tests; PERF.md before/after |
+| The outbox passes again at once while a pass is full | `b021de3` | `a_pass_that_hits_its_limit_asks_for_another` |
+| Migration 0006 and the unlinked-report rewrite | `a8c64c9` | existing link-management tests; PERF.md before/after |
 
 ## Review (session 004, night)
 
