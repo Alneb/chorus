@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 14:10:40 CET
+Last regenerated: 2026-12-09 14:18:49 CET
 
 ## Summary
 
-- Commits: 241
+- Commits: 243
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 14:10:40 CET
 ## Graph
 
 ```
-* c31b7d2 2026-12-09 alneb  (HEAD -> main) feat(store): merges with journal, redirects and undo; ISRC evidence; the identify stage (A3 slice 2)
+* 262a702 2026-12-09 alneb  (HEAD -> main) feat(identity): differing ISRCs merge by name and length only with a remaster word in the song or album title (A3)
+* ba44971 2026-12-09 alneb  docs: history
+* c31b7d2 2026-12-09 alneb  feat(store): merges with journal, redirects and undo; ISRC evidence; the identify stage (A3 slice 2)
 * 90c758d 2026-12-09 alneb  docs: history
 * 838b5f3 2026-12-09 alneb  feat(domain): title decorations, merge rules, provenance from the path (A3 slice 1)
 * 2d9e053 2026-12-09 alneb  docs: history
@@ -259,6 +261,31 @@ Last regenerated: 2026-12-09 14:10:40 CET
 ```
 
 ## Commits with stats
+
+### 262a702 — feat(identity): differing ISRCs merge by name and length only with a remaster word in the song or album title (A3)
+
+- Author: alneb
+- Date: 2026-12-09
+
+ ...0f6f04fa7de8075ad6fe7a638f8fb453053fb0ed5.json} |    11 +-
+ crates/chorus-domain/src/identity.rs               |    30 +-
+ crates/chorus-domain/src/title.rs                  |    13 +
+ crates/chorus-store/src/identify.rs                |    10 +-
+ docs/design/STORE.md                               |     9 +
+ docs/memory/decisions_owner.md                     |     2 +
+ docs/memory/sessions/session-006-2026-12-09.md     |     3 +
+ ...ssion-4eddacde-a12b-4523-9c4b-cec32d17f555.json |  2266 ++
+ ...session-4eddacde-a12b-4523-9c4b-cec32d17f555.md | 20416 ++++++++++++++++++-
+ docs/scripts/identity-goals.py                     |    64 +
+ 10 files changed, 22817 insertions(+), 7 deletions(-)
+
+### ba44971 — docs: history
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 58 ++++++++++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 55 insertions(+), 3 deletions(-)
 
 ### c31b7d2 — feat(store): merges with journal, redirects and undo; ISRC evidence; the identify stage (A3 slice 2)
 
@@ -3657,8 +3684,4 @@ Last regenerated: 2026-12-09 14:10:40 CET
 ```
 ## main
  M docs/HISTORY.md
- M docs/memory/sessions/session-4eddacde-a12b-4523-9c4b-cec32d17f555.json
- M docs/memory/sessions/session-4eddacde-a12b-4523-9c4b-cec32d17f555.md
-?? docs/memory/sessions/session-fc19e006-286e-40c1-b6ba-94cdb3441c14.json
-?? docs/memory/sessions/session-fc19e006-286e-40c1-b6ba-94cdb3441c14.md
 ```
