@@ -150,11 +150,21 @@ impl Scrobbles {
     /// Store listens counted elsewhere, all in one transaction (a ListenBrainz `import` is all or
     /// nothing), then try to link the text of the new ones.
     pub async fn submit(&self, listens: &[NewListen]) -> Result<Vec<ListenInsert>, ScrobbleError> {
+        self.submit_with(listens, &mut resolve::FindCache::default()).await
+    }
+
+    /// [`Self::submit`] with a lookup cache kept across calls (imports: one per run), so each
+    /// distinct text is resolved once, not once per listen.
+    pub async fn submit_with(
+        &self,
+        listens: &[NewListen],
+        cache: &mut resolve::FindCache,
+    ) -> Result<Vec<ListenInsert>, ScrobbleError> {
         // Resolve first (reads only), so a link can also catch a duplicate spelled differently.
         let mut found = Vec::with_capacity(listens.len());
         for l in listens {
             let unlinked = l.recording.is_none() && self.store.link_of(l.user, &l.text.key()).await?.is_none();
-            found.push(if unlinked { resolve::find(&self.store, &l.text).await? } else { None });
+            found.push(if unlinked { cache.find(&self.store, &l.text).await? } else { None });
         }
         let mut tx = self.store.write().await?;
         let mut out = Vec::with_capacity(listens.len());

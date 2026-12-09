@@ -22,7 +22,8 @@ use anyhow::Context;
 use chorus_domain::id::UserId;
 use chorus_domain::listen::{ImportSource, ImportedPlay, ListenOrigin, NewListen, judge_imported};
 use chorus_providers::import::{self, ExternalListen, ImportReport};
-use chorus_services::scrobble::{Scrobbles, resolve};
+use chorus_services::scrobble::Scrobbles;
+use chorus_services::scrobble::resolve::FindCache;
 use chorus_store::ListenInsert;
 use tokio::sync::mpsc;
 
@@ -100,15 +101,18 @@ pub async fn import_file(
     let parser = tokio::task::spawn_blocking(move || parse(source, &owned, &tx));
     let mut report = FileReport { path: path.to_path_buf(), ..FileReport::default() };
     let mut batch = Vec::with_capacity(BATCH);
+    // One lookup per distinct text for the whole file, not one per row (open question 25).
+    let mut cache = FindCache::default();
     while let Some(row) = rx.recv().await {
-        if let Some(l) = to_listen(scrobbles, user, &row, &mut report).await? {
+        if let Some(l) = to_listen(scrobbles, user, &row, &mut report, &mut cache).await? {
             batch.push(l);
         }
         if batch.len() >= BATCH {
-            store(scrobbles, &mut batch, &mut report).await?;
+            store(scrobbles, &mut batch, &mut report, &mut cache).await?;
         }
     }
-    store(scrobbles, &mut batch, &mut report).await?;
+    store(scrobbles, &mut batch, &mut report, &mut cache).await?;
+    tracing::debug!(hits = cache.hits, misses = cache.misses, "import: library lookups");
     report.parsed = parser.await.context("the parser thread failed")??;
     Ok(report)
 }
@@ -119,6 +123,7 @@ async fn to_listen(
     user: UserId,
     row: &ExternalListen,
     report: &mut FileReport,
+    cache: &mut FindCache,
 ) -> anyhow::Result<Option<NewListen>> {
     let Ok(text) = row.to_listen_text() else {
         report.refused += 1;
@@ -130,7 +135,7 @@ async fn to_listen(
     {
         let length = match text.duration {
             Some(d) => Some(d),
-            None => match resolve::find(scrobbles.store(), &text).await? {
+            None => match cache.find(scrobbles.store(), &text).await? {
                 Some(link) => scrobbles.store().recording_duration(link.found.target).await?,
                 None => None,
             },
@@ -156,11 +161,16 @@ async fn to_listen(
     }))
 }
 
-async fn store(scrobbles: &Scrobbles, batch: &mut Vec<NewListen>, report: &mut FileReport) -> anyhow::Result<()> {
+async fn store(
+    scrobbles: &Scrobbles,
+    batch: &mut Vec<NewListen>,
+    report: &mut FileReport,
+    cache: &mut FindCache,
+) -> anyhow::Result<()> {
     if batch.is_empty() {
         return Ok(());
     }
-    for r in scrobbles.submit(batch).await? {
+    for r in scrobbles.submit_with(batch, cache).await? {
         match r {
             ListenInsert::Inserted(_) => report.inserted += 1,
             ListenInsert::Duplicate(_) => report.duplicates += 1,

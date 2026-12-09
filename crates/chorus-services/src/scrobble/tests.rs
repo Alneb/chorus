@@ -354,3 +354,61 @@ async fn a_deleted_listen_is_deleted_at_listenbrainz_only_if_it_had_it() {
     assert_eq!((r.claimed, r.jobs, r.sent), (1, 1, 1), "one delete, and the undelivered listen went with its row");
     assert!(matches!(&lb.jobs.lock().unwrap()[..], [Job::DeleteListen { title, .. }] if title == "Archangel"));
 }
+
+/// Open question 25: an import resolves each distinct text once (`FindCache`), and that gives
+/// exactly what resolving every listen did: the same links found, the same listens stored.
+#[tokio::test]
+async fn cached_lookups_match_the_per_listen_path() {
+    let mbid = Mbid::parse("4c6a6a3e-61c9-4f7a-8dd4-07c7f0bd2c4e").unwrap();
+    let variants = |w: &World, i: i64| {
+        let at = 1_000_000_000_000 + i * 600_000;
+        let mut l = match i % 6 {
+            0 => external(w, at, "Burial", "Near Dark"),
+            1 => external(w, at, "BURIAL", "near dark!"),
+            2 | 3 => external(w, at, "Burial", "Archangel"),
+            4 => external(w, at, "Burial", "Kindred"),
+            _ => external(w, at, "Burial", "Archangel (Remastered)"),
+        };
+        if i % 6 == 3 || i % 6 == 5 {
+            l.text.recording_mbid = Some(mbid);
+        }
+        l.origin = ListenOrigin::Imported { source: ImportSource::ListenBrainz };
+        l
+    };
+    let (a, b) = (world().await, world().await);
+    let listens_a: Vec<NewListen> = (0..300).map(|i| variants(&a, i)).collect();
+    let listens_b: Vec<NewListen> = (0..300).map(|i| variants(&b, i)).collect();
+
+    // The lookups themselves agree, one by one.
+    let mut cache = resolve::FindCache::default();
+    for l in &listens_a {
+        let per_listen = resolve::find(a.s.store(), &l.text).await.unwrap();
+        assert_eq!(cache.find(a.s.store(), &l.text).await.unwrap(), per_listen, "{:?}", l.text);
+    }
+    assert_eq!((cache.misses, cache.hits), (5, 295), "one library lookup per distinct text");
+
+    // And so does what gets stored: the same batches through one cache, or each listen looked up
+    // (`submit`). Same batches on both sides: batching itself matters, since a key linked in an
+    // earlier batch is not looked up again (`link_of`), so a later listen's MBID doesn't upgrade it.
+    let mut cache = resolve::FindCache::default();
+    for batch in listens_a.chunks(50) {
+        a.s.submit_with(batch, &mut cache).await.unwrap();
+    }
+    for batch in listens_b.chunks(50) {
+        b.s.submit(batch).await.unwrap();
+    }
+    let (sa, sb) = (stored_summary(&a).await, stored_summary(&b).await);
+    assert_eq!(sa.len(), 300);
+    // Recording ids are the same in both worlds (same files added in the same order).
+    assert_eq!(sa, sb);
+}
+
+/// Each stored listen: time, title, recording, and its key's link.
+async fn stored_summary(w: &World) -> Vec<(UnixMs, String, Option<RecordingId>, Option<(LinkMethod, RecordingId)>)> {
+    let mut out = Vec::new();
+    for l in w.s.store().recent_listens(w.user, ListenRange::Latest, 1_000).await.unwrap() {
+        let link = w.s.store().link_of(w.user, &l.text.key()).await.unwrap();
+        out.push((l.at, l.text.title().to_owned(), l.recording, link.map(|k| (k.method, k.recording))));
+    }
+    out
+}

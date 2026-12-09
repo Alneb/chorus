@@ -12,9 +12,12 @@
 //! A link found here never overrides a person's link or a stronger one (`LinkMethod::may_replace`,
 //! enforced by the store), so running the resolver again is always safe.
 
-use chorus_domain::id::{RecordingId, UserId};
+use std::collections::HashMap;
+
+use chorus_domain::entity::Recording;
+use chorus_domain::id::{Isrc, Mbid, RecordingId, UserId};
 use chorus_domain::link::{Link, LinkMethod};
-use chorus_domain::listen::{ListenText, normalise};
+use chorus_domain::listen::{ListenText, MessyKey, normalise};
 use chorus_store::{RecordingNames, Store};
 use tracing::{debug, info};
 
@@ -37,6 +40,43 @@ pub async fn find(store: &Store, text: &ListenText) -> Result<Option<Link>, Scro
         return Ok(Some(link(*r, LinkMethod::Isrc, format!("ISRC {} is on one library recording", isrc.as_str()))?));
     }
     by_text(store, text).await
+}
+
+/// What [`find`] reads of a text: its key (normalised artist, title and release), the submitted
+/// recording MBID and the ISRC. Texts equal in these get the same answer from the same library.
+type FindKey = (MessyKey, Option<Mbid<Recording>>, Option<Isrc>);
+
+/// Remembered [`find`] answers, for a run that submits many listens of the same texts (an
+/// import: 100k listens are typically a few thousand distinct texts). Semantics are those of
+/// [`find`] as long as the library doesn't change during the run; a scan finishing mid-import
+/// is caught by the relink sweep after it, as for any listen stored before a scan.
+#[derive(Debug, Default)]
+pub struct FindCache {
+    found: HashMap<FindKey, Option<Link>>,
+    /// Lookups answered from the cache / from the library.
+    pub hits: u64,
+    pub misses: u64,
+}
+
+/// Entries kept at most (a few MiB); the cache starts over when full.
+const CACHE_ENTRIES: usize = 50_000;
+
+impl FindCache {
+    /// [`find`], once per distinct text.
+    pub async fn find(&mut self, store: &Store, text: &ListenText) -> Result<Option<Link>, ScrobbleError> {
+        let k: FindKey = (text.key(), text.recording_mbid, text.isrc.clone());
+        if let Some(found) = self.found.get(&k) {
+            self.hits += 1;
+            return Ok(found.clone());
+        }
+        self.misses += 1;
+        let found = find(store, text).await?;
+        if self.found.len() >= CACHE_ENTRIES {
+            self.found.clear();
+        }
+        self.found.insert(k, found.clone());
+        Ok(found)
+    }
 }
 
 /// Step 3: normalised artist and title, then the release to break ties.
