@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-09 14:26:21 CET
+Last regenerated: 2026-12-09 14:28:10 CET
 
 ## Summary
 
-- Commits: 245
+- Commits: 247
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-09
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-09 14:26:21 CET
 ## Graph
 
 ```
-* 98d05bd 2026-12-09 alneb  (HEAD -> main) feat(store): one folder, one album: titles that differ by a leading [year] or 'Album Artist - ' are one release (A3)
+* 7ac8f20 2026-12-09 alneb  (HEAD -> main) feat(store): the folder rule never replaces a title someone chose; plan the curation API in A6
+* a764c0c 2026-12-09 alneb  docs: history
+* 98d05bd 2026-12-09 alneb  feat(store): one folder, one album: titles that differ by a leading [year] or 'Album Artist - ' are one release (A3)
 * c7e181d 2026-12-09 alneb  docs: history
 * 262a702 2026-12-09 alneb  feat(identity): differing ISRCs merge by name and length only with a remaster word in the song or album title (A3)
 * ba44971 2026-12-09 alneb  docs: history
@@ -263,6 +265,24 @@ Last regenerated: 2026-12-09 14:26:21 CET
 ```
 
 ## Commits with stats
+
+### 7ac8f20 — feat(store): the folder rule never replaces a title someone chose; plan the curation API in A6
+
+- Author: alneb
+- Date: 2026-12-09
+
+ ...db6616c58d21a2e9b59d3e4c978bb9ed5a4f62a0a1860f8.json} | 16 ++++++++++++++--
+ crates/chorus-store/src/library.rs                       | 14 ++++++++------
+ docs/ROADMAP.md                                          |  3 ++-
+ 3 files changed, 24 insertions(+), 9 deletions(-)
+
+### a764c0c — docs: history
+
+- Author: alneb
+- Date: 2026-12-09
+
+ docs/HISTORY.md | 32 +++++++++++++++++++++++++++++---
+ 1 file changed, 29 insertions(+), 3 deletions(-)
 
 ### 98d05bd — feat(store): one folder, one album: titles that differ by a leading [year] or 'Album Artist - ' are one release (A3)
 
@@ -3710,4 +3730,6 @@ Last regenerated: 2026-12-09 14:26:21 CET
 ```
 ## main
  M docs/HISTORY.md
+ M docs/memory/sessions/session-006-fc19e006-286e-40c1-b6ba-94cdb3441c14.json
+ M docs/memory/sessions/session-006-fc19e006-286e-40c1-b6ba-94cdb3441c14.md
 ```
