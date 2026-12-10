@@ -1,0 +1,128 @@
+//! `GET /api/library/recordings/{id}/lyrics` (docs/design/LYRICS.md §7): every version of a
+//! recording, best first, parsed: a client follows the lines without an LRC parser of its own.
+
+use chorus_domain::id::RecordingUid;
+use chorus_domain::lyrics::{Line, Lyrics, LyricsKind, LyricsSource, Plain, Synced, Word};
+use chorus_domain::time::Position;
+use serde::{Deserialize, Serialize};
+
+/// A recording's lyrics versions, best first; empty when it has none yet.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct LyricsList {
+    pub recording: RecordingUid,
+    pub versions: Vec<LyricsDto>,
+}
+
+/// One version.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct LyricsDto {
+    /// The version's public id (a uuid).
+    pub id: String,
+    pub kind: LyricsKind,
+    /// Which source gave the text (each can be turned off; the UI says which one it was).
+    pub source: LyricsSource,
+    /// A BCP 47 tag; `None` when unknown.
+    pub language: Option<String>,
+    /// Milliseconds to add on top of the stamps (positive = sooner); the text's own
+    /// `[offset:]` is already applied to `content`.
+    pub offset_ms: i64,
+    pub content: LyricsContent,
+}
+
+/// The words, by how finely they are timed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum LyricsContent {
+    /// Timed lines, sorted by time; an empty `text` is an instrumental break.
+    Synced { lines: Vec<LyricsLineDto> },
+    /// Untimed lines; an empty one is a stanza break.
+    Plain { lines: Vec<String> },
+    /// The source says there are no words to sing.
+    Instrumental,
+}
+
+/// One timed line.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct LyricsLineDto {
+    pub at_ms: u64,
+    pub text: String,
+    /// Word timing, when the source has it; empty otherwise.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub words: Vec<LyricsWordDto>,
+}
+
+/// One timed word: its text keeps the space after it (joining the words gives the line).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct LyricsWordDto {
+    pub at_ms: u64,
+    pub text: String,
+}
+
+impl From<&Lyrics> for LyricsContent {
+    fn from(l: &Lyrics) -> Self {
+        match l {
+            Lyrics::Synced(s) => Self::Synced {
+                lines: s
+                    .lines()
+                    .iter()
+                    .map(|l| LyricsLineDto {
+                        at_ms: l.at().0,
+                        text: l.text().to_owned(),
+                        words: l.words().iter().map(|w| LyricsWordDto { at_ms: w.at().0, text: w.text().to_owned() }).collect(),
+                    })
+                    .collect(),
+            },
+            Lyrics::Plain(p) => Self::Plain { lines: p.lines().to_vec() },
+            Lyrics::Instrumental => Self::Instrumental,
+        }
+    }
+}
+
+impl LyricsContent {
+    /// Back to the domain type a player follows; the constructors re-check the invariants
+    /// (sorted, non-empty), so a client never trusts the wire for them. `None` for an empty list.
+    pub fn to_lyrics(&self) -> Option<Lyrics> {
+        match self {
+            Self::Synced { lines } => Synced::new(
+                lines
+                    .iter()
+                    .map(|l| {
+                        let words = l.words.iter().map(|w| Word::new(Position(w.at_ms), w.text.clone())).collect();
+                        Line::new(Position(l.at_ms), l.text.clone(), words)
+                    })
+                    .collect(),
+            )
+            .map(Lyrics::Synced),
+            Self::Plain { lines } => Plain::new(lines).map(Lyrics::Plain),
+            Self::Instrumental => Some(Lyrics::Instrumental),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn content_is_a_tagged_union() {
+        let synced = LyricsContent::Synced { lines: vec![LyricsLineDto { at_ms: 1, text: "a".into(), words: vec![] }] };
+        assert_eq!(
+            serde_json::to_string(&synced).unwrap(),
+            r#"{"type":"synced","lines":[{"at_ms":1,"text":"a"}]}"#
+        );
+        assert_eq!(serde_json::to_string(&LyricsContent::Instrumental).unwrap(), r#"{"type":"instrumental"}"#);
+    }
+
+    #[test]
+    fn content_round_trips_through_the_domain() {
+        let l = chorus_domain::lyrics::parse("[00:02.00]<00:02.00>b <00:02.50>c\n[00:01.00]a\n").lyrics.unwrap();
+        let wire = LyricsContent::from(&l);
+        assert_eq!(wire.to_lyrics(), Some(l));
+        assert_eq!(LyricsContent::Synced { lines: vec![] }.to_lyrics(), None);
+    }
+}

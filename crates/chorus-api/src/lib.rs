@@ -25,6 +25,7 @@ mod library_dirs;
 pub mod likes;
 pub mod links;
 pub mod login;
+pub mod lyrics;
 pub mod mode;
 pub mod openapi;
 pub mod pairing;
@@ -160,6 +161,7 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(catalog::release, edits::edit_release))
         .routes(routes!(catalog::recording, edits::edit_recording))
         .routes(routes!(catalog::recording_copies))
+        .routes(routes!(lyrics::recording_lyrics))
         .routes(routes!(catalog::artist_profile))
         // manual edits (MANUAL-EDITS.md)
         .routes(routes!(edits::edit_copy))

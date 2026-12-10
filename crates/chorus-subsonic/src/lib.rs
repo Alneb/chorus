@@ -11,7 +11,8 @@
 //! `starred` date on every song, album and artist listed, `setRating` (A4: songs rate their
 //! recording, albums their release group) with a `userRating` on everything listed; playlists
 //! (A6: `getPlaylists`, `getPlaylist`, `createPlaylist`, `updatePlaylist`, `deletePlaylist`,
-//! [`playlists`]). Later: lyrics, `getSimilarSongs2`, the `chorus` extension (tiers, why, requests).
+//! [`playlists`]); lyrics (`getLyricsBySongId` with the `songLyrics` extension, `getLyrics`;
+//! [`lyrics`]). Later: `getSimilarSongs2`, the `chorus` extension (tiers, why, requests).
 //!
 //! One route, `/rest/{method}` (with or without `.view`), dispatches on a [`Method`] enum: an
 //! unknown method is a clear error, and adding one means adding a variant and its match arm.
@@ -19,6 +20,7 @@
 //! library itself: no curation over Subsonic (owner, session 006).
 
 mod ids;
+mod lyrics;
 mod payload;
 mod playlists;
 pub mod response;
@@ -97,6 +99,8 @@ enum Method {
     CreatePlaylist,
     UpdatePlaylist,
     DeletePlaylist,
+    GetLyrics,
+    GetLyricsBySongId,
 }
 
 impl Method {
@@ -126,6 +130,8 @@ impl Method {
             "createPlaylist" => Self::CreatePlaylist,
             "updatePlaylist" => Self::UpdatePlaylist,
             "deletePlaylist" => Self::DeletePlaylist,
+            "getLyrics" => Self::GetLyrics,
+            "getLyricsBySongId" => Self::GetLyricsBySongId,
             _ => return None,
         })
     }
@@ -144,7 +150,9 @@ impl Method {
             | Self::GetAlbumList2
             | Self::Search3
             | Self::GetStarred
-            | Self::GetStarred2 => Access::Scope(Scope::Library),
+            | Self::GetStarred2
+            | Self::GetLyrics
+            | Self::GetLyricsBySongId => Access::Scope(Scope::Library),
             // Likes and ratings are personal library data, like playlists (`Scope::Playlists` covers them).
             Self::Star
             | Self::Unstar
@@ -187,7 +195,9 @@ impl Method {
             | Self::SetRating
             | Self::GetPlaylists
             | Self::UpdatePlaylist
-            | Self::DeletePlaylist => false,
+            | Self::DeletePlaylist
+            | Self::GetLyrics
+            | Self::GetLyricsBySongId => false,
         }
     }
 }
@@ -415,6 +425,8 @@ async fn dispatch(
         Method::Stream => stream(app, p, req, false, device.map(|d| (d.user.id, d.id))).await?,
         Method::Download => stream(app, p, req, true, device.map(|d| (d.user.id, d.id))).await?,
         Method::GetCoverArt => cover(app, p, req).await?,
+        Method::GetLyricsBySongId => lyrics::by_song_id(svc, p, f).await?,
+        Method::GetLyrics => lyrics::by_name(svc, &app.search, p, f).await?,
     })
 }
 
