@@ -1,0 +1,204 @@
+//! Playlists (design/API-SURFACE.md §Playlist routes; REFACTOR-base-schema.md): playlists, their
+//! entries, folders, members and history, the tombstones of deleted imports, and the file
+//! mirror. Shared by `/api/playlists` and the Subsonic playlist methods.
+//!
+//! Access is the store's: a playlist the caller can't see is `NotFound`, one they may read but not
+//! change is `Forbidden`.
+
+use std::collections::HashMap;
+use std::path::Path;
+
+use chorus_domain::entity::Recording;
+use chorus_domain::id::{Id, PlaylistEntryId, PlaylistEntryUid, PlaylistFolderId, PlaylistId, RecordingId, UserId};
+use chorus_domain::playlist::{Access, EntryMatch, FolderContents, Role};
+use chorus_store::{
+    DeletedImport, EntryFacts, EntryRow, FolderRow, MemberRow, NewEntry, Place, PlaylistEditRow, PlaylistRow, TrackRow,
+};
+
+use crate::error::Result;
+use crate::playlist_files::import::{ImportReport, import_dir};
+use crate::playlist_files::places::Places;
+use crate::playlist_files::sync::{SyncError, SyncReport, sync_configured};
+use crate::services::{area, pass, pass_write, write};
+
+area!(
+    /// Playlists, folders, members, history and the file mirror.
+    Playlists,
+    playlists
+);
+
+impl Playlists<'_> {
+    pass! {
+        fn playlist(user: UserId, playlist: PlaylistId) -> PlaylistRow;
+        /// The caller's own and shared playlists, by name.
+        fn playlists(user: UserId) -> Vec<PlaylistRow>;
+        fn playlist_folders(user: UserId) -> Vec<FolderRow>;
+        fn playlist_members(user: UserId, playlist: PlaylistId) -> Vec<MemberRow>;
+        fn playlist_entries(user: UserId, playlist: PlaylistId) -> Vec<EntryRow>;
+        /// The track that plays for each recording that has one.
+        fn playable_tracks(recordings: &[Id<Recording>]) -> HashMap<Id<Recording>, TrackRow>;
+        /// What the caller may do with a playlist; `None` if they can't see it.
+        fn playlist_access(user: UserId, playlist: PlaylistId) -> Option<Access>;
+        /// Entry edits by people, newest first, before the event `before`.
+        fn playlist_history(user: UserId, playlist: PlaylistId, before: Option<i64>, limit: u32) -> Vec<PlaylistEditRow>;
+        /// Tombstones of deleted imported playlists (so a later import doesn't bring them back).
+        fn deleted_imports(owner: UserId) -> Vec<DeletedImport>;
+    }
+
+    pass_write! {
+        fn create_playlist(owner: UserId, folder: Option<PlaylistFolderId>, name: &str) -> PlaylistId;
+        fn delete_playlist(user: UserId, playlist: PlaylistId) -> ();
+        /// Save a copy (of a generated playlist, say) as the caller's own.
+        fn copy_playlist(user: UserId, playlist: PlaylistId, folder: Option<PlaylistFolderId>, name: Option<&str>) -> PlaylistId;
+        /// Add entries, with uuids a client chose (offline-made entries keep their ids).
+        fn add_playlist_entries_as(user: UserId, playlist: PlaylistId, place: Place, entries: &[NewEntry], uuids: &[PlaylistEntryUid]) -> Vec<PlaylistEntryId>;
+        fn move_playlist_entry(user: UserId, playlist: PlaylistId, entry: PlaylistEntryId, place: Place) -> ();
+        fn remove_playlist_entries(user: UserId, playlist: PlaylistId, entries: &[PlaylistEntryId]) -> u64;
+        /// Match an entry to a recording by hand.
+        fn match_playlist_entry(user: UserId, playlist: PlaylistId, entry: PlaylistEntryId, recording: RecordingId) -> bool;
+        /// Take back one entry edit; the undo is an edit too.
+        fn undo_playlist_edit(user: UserId, playlist: PlaylistId, event: i64) -> i64;
+        /// Invite, change the role of (`Some`) or remove (`None`) a member (owner only).
+        fn set_playlist_member(user: UserId, playlist: PlaylistId, member: UserId, role: Option<Role>) -> bool;
+        fn create_playlist_folder(owner: UserId, parent: Option<PlaylistFolderId>, name: &str) -> PlaylistFolderId;
+        fn delete_playlist_folder(owner: UserId, folder: PlaylistFolderId, contents: FolderContents) -> ();
+        fn restore_deleted_import(owner: UserId, source: &str) -> bool;
+    }
+
+    /// Rename and/or move a playlist (`folder: Some(None)` is the top level), in one transaction.
+    pub async fn update_playlist(
+        &self,
+        user: UserId,
+        playlist: PlaylistId,
+        name: Option<&str>,
+        folder: Option<Option<PlaylistFolderId>>,
+    ) -> Result<()> {
+        write(self.store, async |tx| {
+            if let Some(name) = name {
+                tx.rename_playlist(user, playlist, name).await?;
+            }
+            if let Some(f) = folder {
+                tx.move_playlist(user, playlist, f).await?;
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    /// Rename and/or move a folder (`parent: Some(None)` is the top level), in one transaction.
+    pub async fn update_folder(
+        &self,
+        owner: UserId,
+        folder: PlaylistFolderId,
+        name: Option<&str>,
+        parent: Option<Option<PlaylistFolderId>>,
+    ) -> Result<()> {
+        write(self.store, async |tx| {
+            if let Some(name) = name {
+                tx.rename_playlist_folder(owner, folder, name).await?;
+            }
+            if let Some(p) = parent {
+                tx.move_playlist_folder(owner, folder, p).await?;
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    /// New entries for these recordings, in order, each with the hints (title, artist…) a
+    /// playlist file needs. Used by `/api/playlists/{id}/entries` and Subsonic's
+    /// `createPlaylist`/`updatePlaylist` alike.
+    pub async fn new_entries(&self, recordings: &[RecordingId]) -> Result<Vec<NewEntry>> {
+        let facts = self.store.entry_facts(recordings).await?;
+        Ok(recordings
+            .iter()
+            .map(|r| NewEntry {
+                matched: EntryMatch::Resolved(*r),
+                hints: facts.get(r).map(EntryFacts::hints).unwrap_or_default(),
+            })
+            .collect())
+    }
+
+    /// The entries a player sees, in order: those whose recording has a playable track.
+    pub async fn playable_entries(
+        &self,
+        user: UserId,
+        playlist: PlaylistId,
+    ) -> Result<Vec<(PlaylistEntryId, TrackRow)>> {
+        let rows = self.store.playlist_entries(user, playlist).await?;
+        let recordings: Vec<_> = rows.iter().filter_map(|e| e.matched.recording()).collect();
+        let tracks = self.store.playable_tracks(&recordings).await?;
+        Ok(rows.into_iter().filter_map(|e| Some((e.id, tracks.get(&e.matched.recording()?)?.clone()))).collect())
+    }
+
+    /// A new playlist at the top level with these entries, in one transaction.
+    pub async fn create_with_entries(&self, owner: UserId, name: &str, entries: &[NewEntry]) -> Result<PlaylistId> {
+        write(self.store, async |tx| {
+            let id = tx.create_playlist(owner, None, name).await?;
+            tx.add_playlist_entries(owner, id, Place::End, entries).await?;
+            Ok(id)
+        })
+        .await
+    }
+
+    /// Rename (when `name` is given), remove `gone` and append `added`, in one transaction.
+    /// Empty lists are skipped.
+    pub async fn edit_entries(
+        &self,
+        user: UserId,
+        playlist: PlaylistId,
+        name: Option<&str>,
+        gone: &[PlaylistEntryId],
+        added: &[NewEntry],
+    ) -> Result<()> {
+        write(self.store, async |tx| {
+            if let Some(n) = name {
+                tx.rename_playlist(user, playlist, n).await?;
+            }
+            if !gone.is_empty() {
+                tx.remove_playlist_entries(user, playlist, gone).await?;
+            }
+            if !added.is_empty() {
+                tx.add_playlist_entries(user, playlist, Place::End, added).await?;
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    /// Replace the entries `old` by `new` (renaming when `name` is given), in one transaction:
+    /// Subsonic's `createPlaylist` with a `playlistId`.
+    pub async fn replace_entries(
+        &self,
+        user: UserId,
+        playlist: PlaylistId,
+        name: Option<&str>,
+        old: &[PlaylistEntryId],
+        new: &[NewEntry],
+    ) -> Result<()> {
+        write(self.store, async |tx| {
+            if let Some(n) = name {
+                tx.rename_playlist(user, playlist, n).await?;
+            }
+            tx.remove_playlist_entries(user, playlist, old).await?;
+            tx.add_playlist_entries(user, playlist, Place::End, new).await
+        })
+        .await
+        .map(drop)
+    }
+
+    /// The playlist folder's places as configured; `None` when there is no library directory.
+    pub async fn configured_places(&self) -> Result<Option<Places>> {
+        Ok(Places::configured(self.store).await?)
+    }
+
+    /// Import the playlist files under `dir` as `owner`'s playlists (writes nothing to disk).
+    pub async fn import_dir(&self, places: &Places, owner: UserId, dir: &Path) -> Result<ImportReport, SyncError> {
+        import_dir(self.store, places, owner, dir).await
+    }
+
+    /// Sync the playlist-file mirror now (write every playlist, read back outside edits).
+    pub async fn sync_files(&self) -> Result<SyncReport, SyncError> {
+        sync_configured(self.store).await
+    }
+}

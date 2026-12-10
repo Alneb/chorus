@@ -8,14 +8,18 @@
 pub mod accounts;
 pub mod catalog;
 pub mod connect;
+pub mod copies;
 pub mod curation;
 pub mod edits;
 pub mod error;
 pub mod ids;
 pub mod library;
 pub mod model;
+pub mod per_user;
 pub mod playback;
 pub mod playlist_files;
+pub mod playlists;
+pub mod queue;
 pub mod rawtags;
 pub mod scanner;
 pub mod scans;
@@ -23,6 +27,8 @@ pub mod scrobble;
 pub mod search;
 mod services;
 pub mod settings;
+pub mod sinks;
+pub mod sync;
 pub mod transcode;
 
 /// The store handle's type, so adapters can hold one (to build [`Services`]) without depending

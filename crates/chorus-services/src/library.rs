@@ -33,6 +33,12 @@ impl Library<'_> {
         fn track(id: Id<Track>) -> Option<TrackRow>;
         fn tracks_page(limit: u32, offset: u32) -> Vec<TrackRow>;
         fn tracks_after(after: i64, limit: u32) -> Keyset<TrackRow>;
+        /// Every artist (Subsonic's index).
+        fn artists() -> Vec<ArtistRow>;
+        /// These rows (by raw id), in id order; missing ones are skipped.
+        fn artist_rows(ids: &[i64]) -> Vec<ArtistRow>;
+        fn album_rows(ids: &[i64]) -> Vec<AlbumRow>;
+        fn track_rows(ids: &[i64]) -> Vec<TrackRow>;
     }
 
     /// Plan the delivery of `track`: its best file for `user`, original or transcoded.

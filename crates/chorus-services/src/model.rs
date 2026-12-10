@@ -21,3 +21,11 @@ pub use chorus_store::{
     CreditRuleRow, Decision, Edit, EventFilter, EventRow, LibraryCounts, MbLookupCounts, MergeKind, OutboxCount,
     ReviewFilter, ReviewOutcome, ReviewRow, ScanRow, Separate, SideFacts,
 };
+// playlists
+pub use chorus_store::{EntryEdit, EntryRow, NewEntry, Place, PlaylistEditRow, PlaylistRow};
+// per-user marks, copy rules
+pub use chorus_store::{CopyPin, CopyRuleRow, Mark, MarkEvent, Personal};
+// listens, links, scrobble accounts
+pub use chorus_store::{AccountRef, ListenRange, MbCached, NewAccount, Relinked, SinkSummary};
+// queue and sync
+pub use chorus_store::{ChangeEntry, QueueRefusal, StoredQueue};
