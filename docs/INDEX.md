@@ -5,22 +5,26 @@
 
 ## Plan and architecture
 - [PLAN.md](PLAN.md) — the merged plan (v1–v4): experiences E1–E9, scrobbles, server architecture, client-core, radio, auth, clients, design, integrations, milestones M0–M14, verification, open questions, plus §13 restoring everything from the earlier versions
-- [design/plan-history/](design/plan-history/) — the original plan files, unchanged (v1 from session c25864f3, v4 approved in session 001)
-- [ARCHITECTURE.md](ARCHITECTURE.md) — shape, hexagonal layers, the type-architecture table (which mistake each type makes impossible), sync, Connect, scrobbles, perf budgets, auth
+- [design/plan-history/](design/plan-history/) — the original plan files, unchanged: [plan-v1](design/plan-history/plan-v1-2026-12-08.md) (the first plan) and [plan-v4](design/plan-history/plan-v4-2026-12-08.md) (approved in session 001)
+- [ARCHITECTURE.md](ARCHITECTURE.md) — how it fits together as built: the diagram, the crate map (what each crate owns and depends on), six data flows (scan, stream, play → listen → forward, write → sync, curation, Connect), the hexagonal rule as planned and as built, the type-architecture table (which mistake each type makes impossible), perf budgets, auth
 - [DEPLOY.md](DEPLOY.md) — running chorus: the container image, first steps, a read-only library, authentication modes, scrobbling, transcoding
 - [CONTRIBUTING.md](CONTRIBUTING.md) — the gate, generated files, conventions · [SECURITY.md](SECURITY.md) — reporting vulnerabilities
 - [design/DESIGN-UI.md](design/DESIGN-UI.md) — the design direction (draft): record-sleeve idea, inherited Atlas/fileparty rules, 14 innovations, type, wireframes, open questions
-- [design/STORE.md](design/STORE.md) — the store (schema, single writer, `WriteTx` + change log, offline sqlx) and the scanner (identity from tags, stages, measurements on the real library)
+- [design/STORE.md](design/STORE.md) — the store as built: the one-file rule for `0001_schema.sql`, conventions, row ids vs uuids, every table by group, the single writer, `WriteTx` and the change log, the journal and its two undos, hidden-not-deleted, library directories and copies, scrobble accounts and the outbox, marks and copy choice, settings, playlists, tables only; the scanner, identity from tags, measurements, known gaps and stale code comments, build history
 - [design/SUBSONIC.md](design/SUBSONIC.md) — the OpenSubsonic adapter: methods that work, ids, XML/JSON, temporary auth, how to run it for Symfonium/Feishin, measurements
 - [design/AUTH.md](design/AUTH.md) — devices, scopes, hashed API keys, derived app passwords (and why not hashed), signed URLs, revocation by generation, log hygiene, the `chorusd user/device` commands; OIDC login, linking policy, sessions, `Authed<S>`, the Dex end-to-end test; device logins (native pairing, the IdP device flow, `chorus login`) with the prior art surveyed; the client address behind trusted proxies (`--forwarded-for-from`) and the OIDC `return_to`
 - [design/SCROBBLES.md](design/SCROBBLES.md) — scrobbles (M2): prior art surveyed, play events vs listens, the listen rule, dedup, linking (resolver v1), the outbox state machine, every ingress endpoint (ListenBrainz `/1/`, Last.fm `/2.0/`, Subsonic `scrobble`, `/api/plays`), how to point Pano/Web Scrobbler/multi-scrobbler/Symfonium at chorus, sink accounts (sealed credentials, `chorusd sink`, forwarding schedule, `chorusd import`), likes (love/hate) and listen deletes mirrored through typed outbox jobs, MusicBrainz matching (prior art, scoring, cache; off by default), link management (unlinked, suspicious, manual link/unlink, resolve), failure modes, open questions for the owner
 - [design/API-SURFACE.md](design/API-SURFACE.md) — the plan for A6: every capability reachable over `/api`, the scope of each route (`curate` for library-wide changes, per-user data always the principal's own), the review inbox, journal and undo, manual edits, and how tests enforce it
+- [design/API-CURATION.md](design/API-CURATION.md) — the curation routes as built: the review inbox (one by one and in batches), the journal and undo, manual merges, scans, stats, jobs, who curates
+- [design/API-LIBRARY-MODEL.md](design/API-LIBRARY-MODEL.md) — library reads on the new model: release groups with their editions and the default edition's reason, media and printed tracks, recordings with appearances, roles and copies (the format selector), artist profiles, streaming one chosen copy
+- [design/API-PER-USER.md](design/API-PER-USER.md) — per-user routes: album and artist stars, ratings, shuffle/radio exclusions, preferences, and the Subsonic playlist methods
+- [design/API-ADMIN.md](design/API-ADMIN.md) — accounts, devices, sinks, imports and admin over `/api`: every `chorusd` command reachable as a route, the decisions and what is not built
 - [design/API-FINISH.md](design/API-FINISH.md) — the A6 close-out audit: how "nothing left to expose" was checked, the gaps found, and the split (accounts, library, wire, mirror)
 - [design/MIRROR.md](design/MIRROR.md) — the client mirror redesigned: DTO documents + rows, the reference index, bulk snapshot routes, the plan per `Change`, one `Reads` trait for online/offline, the generalised write outbox, the parity test
 - [design/MANUAL-EDITS.md](design/MANUAL-EDITS.md) — manual library edits: per-field locks (`user_override`), renames as `user` aliases, one undoable journal event per field; slice 1 built (renames, release/album/recording/artist fields, hide lock, copy provenance)
 - [design/SETTINGS.md](design/SETTINGS.md) — settings in the DB: per-user settings (`/api/me/settings`, mirrored; `show_hidden` honoured by catalogue reads) built; server settings and several library directories designed
 - [REFACTOR-library-dirs.md](REFACTOR-library-dirs.md) — several library directories (settings slice 3): plan, defaults taken, as built; the playlist folder and how playlist files follow it
-- [design/SCHEMA-AUDIT.md](design/SCHEMA-AUDIT.md) — draft: is the schema final? every milestone and some hypothetical features checked against the existing tables, with open questions
+- [design/SCHEMA-AUDIT.md](design/SCHEMA-AUDIT.md) — is the schema final? every table, milestone and some hypothetical features (social, DJ sets, several servers) checked against the schema; the owner's ten answers; applied to `0001` in session 009
 - [design/API.md](design/API.md) — the native API: library routes, signed stream/cover URLs, the shared playback module, performance (cold first request fixed)
 - [design/SYNC.md](design/SYNC.md) — sync: change notifications, `GET /api/sync` cursors and resets, the `/api/events` WebSocket push (privacy, coalescing, 4401 on revocation), measurements
 - [design/CONNECT.md](design/CONNECT.md) — Chorus Connect: the versioned per-user queue (REST, 409 on stale), the live hub (presence, takeover, transfer, remote control) on the events socket, the owner's Spotify-style choices
@@ -32,13 +36,13 @@
 - [design/SEARCH.md](design/SEARCH.md) — search: the in-memory index (`chorus-search`), the ranking criteria and model, freshness; why not FTS5
 - [design/CLIENT-CORE.md](design/CLIENT-CORE.md) — client-core (M3): modules, the hand-written API client and its error admission table, the shared `chorus-wire` DTO crate (what moved, what stayed and why), the SQLite mirror, the sync engine (exhaustive change planner, one transaction per page), the player actor (single owner of queue and playback; play-event rules; LoadIds), the AudioBackend trait and the cpal design, the play-event outbox, offline and Connect designs, open questions
 - [design/TUI.md](design/TUI.md) — the chorus TUI (M3): screens, tuna's keys as defaults, one action table for keymap/help/palette, the event loop, open questions
-- [design/IDENTITY.md](design/IDENTITY.md) — proposal: one recording with many copies (format selector), album editions grouped, artist aliases and the artist-relation graph, safe merges
+- [design/IDENTITY.md](design/IDENTITY.md) — identity, mostly implemented: one recording with many copies (format selector), album editions grouped, artist aliases and the artist-relation graph, safe merges; each part marked built, tables only or design only, with REFACTOR-base-schema §13's corrections applied
 - research/08 (not published: measurements on a private library) — the identity problem measured on a real library: ISRC on 71 %, MBID on 9 %, format pairs, missed merges, editions, multi-artist strings
 - [research/09-identity-prior-art.md](research/09-identity-prior-art.md) — prior art for the base schema: MusicBrainz/Discogs/AcoustID/ISRC (measured), beets/Picard/Lidarr/Navidrome/Roon, playlist formats, the owner's coldstore code, crates
 - [research/10-organiser-models.md](research/10-organiser-models.md): local models for the organiser on the N100: a tiny filename tagger (ONNX in chorusd) first, Qwen3.5-2B in llama-server as fallback, logistic-regression scorer, e5-small embeddings; measured and estimated speeds, licences.
 - [research/11-playlist-libraries.md](research/11-playlist-libraries.md): what A5 reuses for playlist files and ordering: `xspf` and `fractional_index` taken; `m3u` avoided (drops comment lines, ancient deps), so the M3U8 reader/writer and JSPF structs are ours.
 - [research/12-playlist-players.md](research/12-playlist-players.md): what Spotify, Jellyfin, VLC, foobar2000, Strawberry, Rhythmbox, Android players do with M3U8/XSPF; the fixes chorus took and a hand test plan.
-- [REFACTOR-base-schema.md](REFACTOR-base-schema.md) — the base schema redesign (identity, copies with segments, journal/redirects, playlists, credits/works, raw tag history): design for review
+- [REFACTOR-base-schema.md](REFACTOR-base-schema.md) — the base schema redesign (identity, copies with segments, journal/redirects, playlists, credits/works, raw tag history): the design, §13's corrections to IDENTITY.md, §14's steps with A2–A5 "as built" notes
 - [REFACTOR-public-ids.md](REFACTOR-public-ids.md) — A6 step 1: uuids on the wire (API and Subsonic), 308 for merged ids, `retired_uid` so deletes still name their uuid
 - [REFACTOR-scrobble-accounts.md](REFACTOR-scrobble-accounts.md) — several scrobble accounts per person, each a protocol at an address (listenbrainz.org, Koito, Libre.fm…), optional backfill: design, decisions while building, tests
 - [CREDITS.md](CREDITS.md) — code copied with notices, planned sources by milestone, specs reimplemented
@@ -74,6 +78,9 @@ decision itself is always restated in the public document.
 - Svelte 5 + Vite skeleton with TypeScript stricter than Atlas (`tsconfig.json` comments each flag) and eslint `strict-type-checked` with `as`/`!`/`any` banned; a negative test proved the rules fire (session 001)
 
 ## Scripts
+- `scripts/ci-annotate.mjs` — runs a CI step and turns a failure into GitHub annotations (the failed gate stage, compile errors, failing tests)
+- `scripts/identity-goals.py` — measures research/08's identity goals on scan databases side by side (read-only)
+- `scripts/identity-report.py` — measures the identity problem in one scan database (read-only)
 - `scripts/gate-snapshot.sh` — the gate on a snapshot of the working tree, so editing can go on while it runs
 - `scripts/gate.sh` — the quality gate (fmt, clippy pedantic `-D warnings`, tests, sqlx offline data check; web/Android stages switch on when present). CI runs the same stages (`.github/workflows/ci.yml`); the container image: `Dockerfile`, `.github/workflows/image.yml`
 - `scripts/oidc-e2e.sh` — a real OIDC login (Dex in podman) against a real chorusd, scripted with curl; run after touching OIDC code
@@ -83,3 +90,4 @@ decision itself is always restated in the public document.
 - `scripts/perf.sh` — release build + the performance budgets at 100k tracks (see design/PERF.md)
 
 _Updated in sessions 001–009 — 2026-12-08 to 2026-12-10 (session 009: public repository layout; REFACTOR-scrobble-accounts)._
+_Updated in session-010 — 2026-12-10 (A7: the four API design docs and three scripts added; STORE, IDENTITY, ARCHITECTURE, SCHEMA-AUDIT and REFACTOR-base-schema entries updated to their state)._
