@@ -239,12 +239,41 @@ impl OidcArgs {
     }
 }
 
-/// `chorusd serve`: wire the store, auth, transcoder and adapters, then listen until stopped.
 /// A path next to the database file (caches and spools live with the data, not in `/tmp`).
 fn beside_db(db: &std::path::Path, name: &str) -> std::path::PathBuf {
     db.parent().unwrap_or_else(|| std::path::Path::new(".")).join(name)
 }
 
+/// Whose `X-Forwarded-For` is believed: the listed peers plus the trusted proxies (a proxy trusted
+/// to vouch for a person is trusted to report the client's address too; `validate` allowed
+/// --trusted-proxy in proxy-header only).
+fn forwarded_for(
+    from: Vec<std::net::IpAddr>,
+    trusted_proxies: &[std::net::IpAddr],
+) -> anyhow::Result<chorus_api::client_addr::ForwardedFor> {
+    let forwarded_for =
+        chorus_api::client_addr::ForwardedFor::new(from.into_iter().chain(trusted_proxies.iter().copied()))
+            .map_err(|e| anyhow::anyhow!("--forwarded-for-from: {e}"))?;
+    if !forwarded_for.proxies().is_empty() {
+        tracing::info!(proxies = ?forwarded_for.proxies(), "X-Forwarded-For is read from these peers only");
+    }
+    Ok(forwarded_for)
+}
+
+/// The transcode and art caches, each a directory with a budget in MiB.
+fn open_caches(
+    ffmpeg: PathBuf,
+    (transcode, transcode_mib): (&std::path::Path, u64),
+    (art, art_mib): (&std::path::Path, u64),
+) -> anyhow::Result<(Transcoder, chorus_services::art::ArtCache)> {
+    let transcoder = Transcoder::new(ffmpeg, transcode, transcode_mib * 1024 * 1024)
+        .with_context(|| format!("preparing the transcode cache {}", transcode.display()))?;
+    let art_cache = chorus_services::art::ArtCache::new(art, art_mib * 1024 * 1024)
+        .with_context(|| format!("preparing the art cache {}", art.display()))?;
+    Ok((transcoder, art_cache))
+}
+
+/// `chorusd serve`: wire the store, auth, transcoder and adapters, then listen until stopped.
 async fn serve(
     store: &Store,
     db: &std::path::Path,
@@ -282,15 +311,7 @@ async fn serve(
         .with_context(|| format!("--public-url {} must be an http(s) URL", oidc.public_url))?;
     // A dual-stack listener reports IPv4 peers as ::ffff:a.b.c.d; both sides are compared canonical.
     let trusted_proxies: Vec<_> = trusted_proxies.into_iter().map(|ip| ip.to_canonical()).collect();
-    // A proxy trusted to vouch for a person is trusted to report the client's address too
-    // (`validate` allowed --trusted-proxy in proxy-header only).
-    let forwarded_for = chorus_api::client_addr::ForwardedFor::new(
-        forwarded_for_from.into_iter().chain(trusted_proxies.iter().copied()),
-    )
-    .map_err(|e| anyhow::anyhow!("--forwarded-for-from: {e}"))?;
-    if !forwarded_for.proxies().is_empty() {
-        tracing::info!(proxies = ?forwarded_for.proxies(), "X-Forwarded-For is read from these peers only");
-    }
+    let forwarded_for = forwarded_for(forwarded_for_from, &trusted_proxies)?;
     let root = LibRoot::new(root).context("the library root must be an absolute path")?;
     seed_root(store, &root).await?;
     // Settings before the scan: the scan's playlist import and read-only mode read them.
@@ -309,10 +330,7 @@ async fn serve(
     tracing::info!(warm_ms, "store warmed up");
     let key_file = key_path(db, server_key);
     let auth = Authenticator { store: store.clone(), key: ServerKey::load_or_create(&key_file)? };
-    let transcoder = Transcoder::new(ffmpeg, &cache, transcode_cache_mib * 1024 * 1024)
-        .with_context(|| format!("preparing the transcode cache {}", cache.display()))?;
-    let art = chorus_services::art::ArtCache::new(&art_dir, art_cache_mib * 1024 * 1024)
-        .with_context(|| format!("preparing the art cache {}", art_dir.display()))?;
+    let (transcoder, art) = open_caches(ffmpeg, (&cache, transcode_cache_mib), (&art_dir, art_cache_mib))?;
     // Builds its first index in the background: serving does not wait for it.
     let search = chorus_services::search::Search::start(store.clone());
     // One scrobble service for every ingress: "now playing" is shared between them.
