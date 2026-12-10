@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 15:26:17 CET
+Last regenerated: 2026-12-10 15:46:54 CET
 
 ## Summary
 
-- Commits: 361
+- Commits: 367
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,25 +13,31 @@ Last regenerated: 2026-12-10 15:26:17 CET
 ## Graph
 
 ```
-* df8fccb 2026-12-10 alneb  (HEAD -> main) feat(playback): stream quality per person (Wi-Fi and mobile presets) and per-device overrides; Subsonic apps get the mobile preset
-*   0b68930 2026-12-10 alneb  Merge branch 'worktree-agent-aa94c3f916347b84b'
+* fdc9783 2026-12-10 alneb  (HEAD -> main) feat(curation): split what the scanner joined — a recording, an edition or an album (undoable, kept apart)
+*   50f3f28 2026-12-10 alneb  Merge branch 'worktree-agent-a4a66ddbae0ad62a6'
 |\  
-| * 8ca1ae6 2026-12-10 alneb  (worktree-agent-aa94c3f916347b84b) docs(index): every doc listed (the four API design docs, the plan history files), three scripts added, entries updated to their state (A7)
-| * 36c5042 2026-12-10 alneb  docs(architecture): crate map, diagram and data flows as built (A7); the hexagonal rule as built; perf section corrected
-| * 54103a9 2026-12-10 alneb  docs(identity): IDENTITY.md marked built / tables only / design only per section (A7); REFACTOR-base-schema §13 corrections applied; private host name removed
-| * 8b061fa 2026-12-10 alneb  docs(store): STORE.md rewritten as built (A7): table groups, keys, journal and undo, hidden rows, library directories, settings, scrobble accounts, playlists, the one-file rule; private paths removed
-* | 4ae3839 2026-12-10 alneb  docs: history
-* | 1de7196 2026-12-10 alneb  docs(roadmap): A1–A6 and the schema phase done; A7 started; TUI started early
-|/  
-* bac9ba4 2026-12-10 alneb  docs: history
-* 7623ada 2026-12-10 alneb  feat(api): POST /api/playlists/{id}/copy (save a copy); generated playlists answer 403 on entry changes; client-core copy_playlist
-* da379cc 2026-12-10 alneb  docs: history
-* f2049c0 2026-12-10 alneb  feat(playlists): deleting a user hands shared playlists to the first editor; generated playlists are read-only, with copy_playlist (store)
-* bcfa51d 2026-12-10 alneb  docs: history
-* 5dcac28 2026-12-10 alneb  feat(scrobble,playlists): several scrobble accounts per person; playlist files keyed by place
-* 1fba7be 2026-12-10 alneb  feat(api): listens are named by uuid; Connect names devices by uuid
-* 6b37dfe 2026-12-10 alneb  feat(schema): apply the schema audit's lists, keys and indexes
-| * e5562dc 2026-12-10 alneb  (worktree-agent-a4a66ddbae0ad62a6) feat(tui): first usable slice: frame, library/queue/now/search views, transport via the player actor, help and devices overlays, tui-demo.sh
+| * 1ed0df0 2026-12-10 alneb  (worktree-agent-a4a66ddbae0ad62a6) docs: TUI first slice as built (layout, client-core split, prior art taken, open questions 6-8), client-core session/library/playing, tui-demo.sh in the index, credits
+| * 48c10c9 2026-12-10 alneb  refactor(client-core,tui): move everything not TUI-specific into client-core
+| * e5562dc 2026-12-10 alneb  feat(tui): first usable slice: frame, library/queue/now/search views, transport via the player actor, help and devices overlays, tui-demo.sh
+* | 362fb00 2026-12-10 alneb  docs: history
+* | df8fccb 2026-12-10 alneb  feat(playback): stream quality per person (Wi-Fi and mobile presets) and per-device overrides; Subsonic apps get the mobile preset
+* |   0b68930 2026-12-10 alneb  Merge branch 'worktree-agent-aa94c3f916347b84b'
+|\ \  
+| * | 8ca1ae6 2026-12-10 alneb  (worktree-agent-aa94c3f916347b84b) docs(index): every doc listed (the four API design docs, the plan history files), three scripts added, entries updated to their state (A7)
+| * | 36c5042 2026-12-10 alneb  docs(architecture): crate map, diagram and data flows as built (A7); the hexagonal rule as built; perf section corrected
+| * | 54103a9 2026-12-10 alneb  docs(identity): IDENTITY.md marked built / tables only / design only per section (A7); REFACTOR-base-schema §13 corrections applied; private host name removed
+| * | 8b061fa 2026-12-10 alneb  docs(store): STORE.md rewritten as built (A7): table groups, keys, journal and undo, hidden rows, library directories, settings, scrobble accounts, playlists, the one-file rule; private paths removed
+* | | 4ae3839 2026-12-10 alneb  docs: history
+* | | 1de7196 2026-12-10 alneb  docs(roadmap): A1–A6 and the schema phase done; A7 started; TUI started early
+|/ /  
+* | bac9ba4 2026-12-10 alneb  docs: history
+* | 7623ada 2026-12-10 alneb  feat(api): POST /api/playlists/{id}/copy (save a copy); generated playlists answer 403 on entry changes; client-core copy_playlist
+* | da379cc 2026-12-10 alneb  docs: history
+* | f2049c0 2026-12-10 alneb  feat(playlists): deleting a user hands shared playlists to the first editor; generated playlists are read-only, with copy_playlist (store)
+* | bcfa51d 2026-12-10 alneb  docs: history
+* | 5dcac28 2026-12-10 alneb  feat(scrobble,playlists): several scrobble accounts per person; playlist files keyed by place
+* | 1fba7be 2026-12-10 alneb  feat(api): listens are named by uuid; Connect names devices by uuid
+* | 6b37dfe 2026-12-10 alneb  feat(schema): apply the schema audit's lists, keys and indexes
 |/  
 * d65233a 2026-12-10 alneb  (origin/main) docs: history
 * fda2633 2026-12-10 alneb  ci: Atlas's cache design (sccache per crate, cached apt packages, registry layer cache), gate.sh in CI with annotations, thin LTO on main, x86-64-v3 image, Dependabot
@@ -667,6 +673,107 @@ Last regenerated: 2026-12-10 15:26:17 CET
 
 ## Commits with stats
 
+### fdc9783 — feat(curation): split what the scanner joined — a recording, an edition or an album (undoable, kept apart)
+
+- Author: alneb
+- Date: 2026-12-10
+
+ ...ce40db7b2b0e73123290d3b5f21045747e5ea5f832.json |  26 ++
+ ...cd5d8e91ae7afc292d8c5991b0912fe62a3cdd682d.json |  35 ++
+ ...56bb3e79c3cfec4e31e1039699606aebd42502a9dc.json |  26 ++
+ ...fc25456fb2f1929627541590556df6d03c5b77dd77.json |  26 ++
+ ...08824753c0c8ca73ef0789b6b865ea72642f64c6b9.json |  26 ++
+ ...053b11eeb2e064749ab66556d00e1a8ca31d798363.json |  21 +
+ ...17892df69d0f893a0c1a618d8a63745056e7b77e3b.json |  35 ++
+ ...dd0bb317dcfe5abe6f3d9d57b765c638d00346aa84.json |  12 +
+ ...b7dbd81edb27d9e416badca51e1f81e033c7c49cfc.json |  38 ++
+ ...7da20668cb4bb8011792a21b72c4723c39796457c6.json |  21 +
+ ...1344d67ef65e46a25e97f1dbb7f51d0752c3805bc6.json |  35 ++
+ ...30b10d651256d2da55346a1d9c1ef2085c54b359dc.json |  26 ++
+ ...8d92c2240ac8107808f7fd5edd16fd0709a7416c66.json |  26 ++
+ ...1384ee299214ff30c434bebc4415fa19ae40257cce.json |  26 ++
+ ...ae39bdb35ff36578f54a64126b7ab016a5fd7ab4ae.json |  21 +
+ ...669a9dfcde29a1c8c068a9e72b6c367542d2c9295f.json |  26 ++
+ ...0644c18649b1b8685cd5e2870852cf8713e5f29519.json |  26 ++
+ ...b1781a18085b72ce54f93d1da6cf05ba5ac0ffb166.json |  12 +
+ ...aedafdfb8d3640d25aa7e743512967f4489301caa5.json |  38 ++
+ ...fb48b8bca84284e57ec5cdb1e9b27bac14d1eeecb2.json |  26 ++
+ crates/chorus-api/src/edits.rs                     |  83 +++-
+ crates/chorus-api/src/lib.rs                       |   3 +
+ crates/chorus-api/tests/edits.rs                   | 148 +++++++
+ crates/chorus-api/tests/ownership.rs               |   3 +
+ crates/chorus-client-core/src/catalog.rs           |  22 +-
+ crates/chorus-client-core/tests/layers.rs          |   3 +
+ crates/chorus-domain/src/curation.rs               |   2 +
+ crates/chorus-store/migrations/0001_schema.sql     |   2 +-
+ crates/chorus-store/src/edit.rs                    |  34 +-
+ crates/chorus-store/src/lib.rs                     |   2 +-
+ crates/chorus-store/src/library.rs                 |  24 +-
+ crates/chorus-store/src/merge.rs                   |  24 +-
+ crates/chorus-store/src/separate.rs                | 445 +++++++++++++++++++++
+ crates/chorus-tui/tests/render.rs                  |   2 +-
+ crates/chorus-wire/src/edits.rs                    |  19 +-
+ docs/api/openapi.json                              | 267 ++++++++++++-
+ docs/design/MANUAL-EDITS.md                        |  34 ++
+ docs/scripts/tui-demo.sh                           |  44 +-
+ web/src/lib/api/schema.ts                          | 230 ++++++++++-
+ 39 files changed, 1884 insertions(+), 35 deletions(-)
+
+### 50f3f28 — Merge branch 'worktree-agent-a4a66ddbae0ad62a6'
+
+- Author: alneb
+- Date: 2026-12-10
+
+### 1ed0df0 — docs: TUI first slice as built (layout, client-core split, prior art taken, open questions 6-8), client-core session/library/playing, tui-demo.sh in the index, credits
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/CREDITS.md            |  3 ++-
+ docs/INDEX.md              |  4 +++-
+ docs/design/CLIENT-CORE.md | 13 +++++++++++++
+ docs/design/TUI.md         | 36 ++++++++++++++++++++++--------------
+ 4 files changed, 40 insertions(+), 16 deletions(-)
+
+### 48c10c9 — refactor(client-core,tui): move everything not TUI-specific into client-core
+
+- Author: alneb
+- Date: 2026-12-10
+
+ Cargo.lock                                         |   2 -
+ crates/chorus-client-core/src/credentials.rs       |  41 +++
+ .../text.rs => chorus-client-core/src/format.rs}   |  19 +-
+ crates/chorus-client-core/src/lib.rs               |  10 +-
+ .../src/library.rs}                                |  98 +++++-
+ crates/chorus-client-core/src/login.rs             | 129 ++++++++
+ crates/chorus-client-core/src/playing.rs           | 115 +++++++
+ crates/chorus-client-core/src/session.rs           | 349 +++++++++++++++++++++
+ crates/chorus-client-core/tests/session.rs         |  85 +++++
+ crates/chorus-tui/Cargo.toml                       |   2 -
+ crates/chorus-tui/src/app.rs                       | 148 ++++-----
+ crates/chorus-tui/src/event.rs                     |  28 +-
+ crates/chorus-tui/src/lib.rs                       |  14 +-
+ crates/chorus-tui/src/login.rs                     |  81 +----
+ crates/chorus-tui/src/main.rs                      |  52 ++-
+ crates/chorus-tui/src/run.rs                       |  17 +-
+ crates/chorus-tui/src/search.rs                    |  51 ---
+ crates/chorus-tui/src/services.rs                  |  77 +++++
+ crates/chorus-tui/src/session.rs                   | 325 -------------------
+ crates/chorus-tui/src/tree.rs                      |  34 +-
+ crates/chorus-tui/src/ui/mod.rs                    |  31 +-
+ crates/chorus-tui/src/ui/overlay.rs                |  14 +-
+ crates/chorus-tui/src/ui/views.rs                  |  82 +++--
+ crates/chorus-tui/tests/render.rs                  |  24 +-
+ 24 files changed, 1155 insertions(+), 673 deletions(-)
+
+### 362fb00 — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 158 +++++++++++++++++++++++++++++++++++++++-----------------
+ 1 file changed, 110 insertions(+), 48 deletions(-)
+
 ### df8fccb — feat(playback): stream quality per person (Wi-Fi and mobile presets) and per-device overrides; Subsonic apps get the mobile preset
 
 - Author: alneb
@@ -725,6 +832,33 @@ Last regenerated: 2026-12-10 15:26:17 CET
 
 - Author: alneb
 - Date: 2026-12-10
+
+### e5562dc — feat(tui): first usable slice: frame, library/queue/now/search views, transport via the player actor, help and devices overlays, tui-demo.sh
+
+- Author: alneb
+- Date: 2026-12-10
+
+ Cargo.lock                          | 1048 +++++++++++++++++++++++++++++++++--
+ crates/chorus-tui/Cargo.toml        |   23 +-
+ crates/chorus-tui/src/action.rs     |  394 +++++++++++++
+ crates/chorus-tui/src/app.rs        |  564 +++++++++++++++++++
+ crates/chorus-tui/src/catalog.rs    |  244 ++++++++
+ crates/chorus-tui/src/event.rs      |   39 ++
+ crates/chorus-tui/src/lib.rs        |   18 +
+ crates/chorus-tui/src/login.rs      |   76 +++
+ crates/chorus-tui/src/main.rs       |  134 ++---
+ crates/chorus-tui/src/run.rs        |   43 ++
+ crates/chorus-tui/src/search.rs     |   51 ++
+ crates/chorus-tui/src/session.rs    |  325 +++++++++++
+ crates/chorus-tui/src/text.rs       |   32 ++
+ crates/chorus-tui/src/tree.rs       |  117 ++++
+ crates/chorus-tui/src/ui/mod.rs     |  179 ++++++
+ crates/chorus-tui/src/ui/overlay.rs |   82 +++
+ crates/chorus-tui/src/ui/views.rs   |  303 ++++++++++
+ crates/chorus-tui/tests/render.rs   |  193 +++++++
+ docs/design/TUI.md                  |   65 ++-
+ docs/scripts/tui-demo.sh            |  164 ++++++
+ 20 files changed, 3989 insertions(+), 105 deletions(-)
 
 ### 4ae3839 — docs: history
 
@@ -6272,6 +6406,6 @@ Last regenerated: 2026-12-10 15:26:17 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 16]
+## main...origin/main [adelante 22]
  M docs/HISTORY.md
 ```
