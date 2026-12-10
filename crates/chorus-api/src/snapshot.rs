@@ -12,7 +12,7 @@ use axum::extract::State;
 use chorus_domain::entity::{Artist, Recording, Release, ReleaseGroup};
 use chorus_domain::id::Id;
 use chorus_domain::scope::LibraryScope;
-use chorus_store::CatalogKind;
+use chorus_services::model::CatalogKind;
 use chorus_wire::catalog::{ArtistProfile, CopyList, EditionPage, RecordingPage, ReleaseGroupPage};
 use chorus_wire::library::Page;
 use serde::Deserialize;
@@ -59,7 +59,8 @@ where
         return Err(ApiError::BadRequest("`after` is a cursor (0 for the first page)"));
     }
     let limit = q.limit();
-    let ids = state.store.catalog_ids_after(kind, q.after, limit, view.hidden).await.map_err(|e| store_err(&e))?;
+    let ids =
+        state.svc().catalog().catalog_ids_after(kind, q.after, limit, view.hidden).await.map_err(|e| store_err(&e))?;
     let mut items = Vec::with_capacity(ids.items.len());
     for id in ids.items {
         match build(id).await {
