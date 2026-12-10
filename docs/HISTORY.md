@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 11:47:10 CET
+Last regenerated: 2026-12-10 12:00:01 CET
 
 ## Summary
 
-- Commits: 342
+- Commits: 344
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-10 11:47:10 CET
 ## Graph
 
 ```
-* 900be6c 2026-12-10 alneb  (HEAD -> main) chore: public repository: README, deploy guide, contributing and security notes, CI and container image, private notes split out
+* 46761be 2026-12-10 alneb  (HEAD -> main, origin/main) ci: Atlas's cache design (sccache per crate, cached apt packages, registry layer cache), gate.sh in CI with annotations, thin LTO on main, x86-64-v3 image, Dependabot
+* 0e0f3fd 2026-12-10 alneb  docs: history
+* 900be6c 2026-12-10 alneb  chore: public repository: README, deploy guide, contributing and security notes, CI and container image, private notes split out
 * 87d8d4e 2026-12-10 alneb  feat(playlists): moving the playlist folder moves the playlist files; song paths in playlist files are always relative
 * ac18b52 2026-12-10 alneb  feat(personal): per-edition copy pins (copy_preference.release_id; PUT/DELETE /api/copy-pins/{recording} take an edition; copy lists say pinned_on)
 * eb9304d 2026-12-10 alneb  docs: history, session 009 log
@@ -377,6 +379,31 @@ Last regenerated: 2026-12-10 11:47:10 CET
 ```
 
 ## Commits with stats
+
+### 46761be — ci: Atlas's cache design (sccache per crate, cached apt packages, registry layer cache), gate.sh in CI with annotations, thin LTO on main, x86-64-v3 image, Dependabot
+
+- Author: alneb
+- Date: 2026-12-10
+
+ .github/actions/rust-cache/action.yml  | 35 ++++++++++++++
+ .github/actions/system-libs/action.yml | 25 ++++++++++
+ .github/dependabot.yml                 | 26 ++++++++++
+ .github/workflows/ci.yml               | 73 ++++++++++++----------------
+ .github/workflows/image.yml            | 38 +++++++++++----
+ Dockerfile                             | 13 ++++-
+ docs/CONTRIBUTING.md                   |  3 +-
+ docs/CREDITS.md                        |  3 ++
+ docs/DEPLOY.md                         |  4 ++
+ docs/scripts/ci-annotate.mjs           | 87 ++++++++++++++++++++++++++++++++++
+ 10 files changed, 253 insertions(+), 54 deletions(-)
+
+### 0e0f3fd — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 3935 +++++++++++++++++++++++--------------------------------
+ 1 file changed, 1662 insertions(+), 2273 deletions(-)
 
 ### 900be6c — chore: public repository: README, deploy guide, contributing and security notes, CI and container image, private notes split out
 
@@ -5534,6 +5561,6 @@ Last regenerated: 2026-12-10 11:47:10 CET
 ## Working tree status at generation time
 
 ```
-## main
+## main...origin/main
  M docs/HISTORY.md
 ```
