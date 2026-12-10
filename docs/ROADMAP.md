@@ -51,7 +51,7 @@ Checked against decisions_owner.md; each item was decided by the owner and isn't
   - the **services refactor** (adapters never touch the store; a test forbids it);
   - tests that the **TUI uses only client-core**, and that **every 2xx answer decodes** in client-core;
   - a **written offline plan** (what works offline, what doesn't), enforced by a test;
-  - shuffle **end to end** (a shared queue flag + permutation, honouring shuffle exclusions): in the TUI work.
+  - **shuffle: its own design pass first** (owner: "pay attention to how we do the shuffle"): how it's modelled in the shared queue, how exclusions, ratings and smart orders play in, prior art. A later task.
 - **Scrobbles (M2), answered but not built:**
   - Q17: MusicBrainz lookups on by default;
   - Q21: a bad installation Last.fm key pauses Last.fm server-wide;
