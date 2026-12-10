@@ -7,8 +7,10 @@ use anyhow::{Context, bail};
 use chorus_client_core::credentials::{self, Choice};
 use chorus_client_core::login::{Method, Server};
 use chorus_client_core::session::{self, Account, Audio, Options};
-use chorus_tui::app::App;
-use chorus_tui::login;
+use chorus_tui::action::Keymap;
+use chorus_tui::app::{App, Setup};
+use chorus_tui::config::{Config, Files};
+use chorus_tui::{art, login};
 use chorus_tui::services::Services;
 use clap::{Parser, Subcommand};
 
@@ -61,10 +63,39 @@ fn main() -> anyhow::Result<()> {
 async fn tui(server: Option<String>, audio: Audio, connect: bool) -> anyhow::Result<()> {
     let account = account(server).await?;
     let data_dir = dirs::data_dir().context("no data directory (set XDG_DATA_HOME or HOME)")?;
+    let files = Files::standard();
+    let mut problems = Vec::new();
+    let config = files.load().unwrap_or_else(|e| {
+        problems.push(format!("{e} (using the defaults)"));
+        Config::default()
+    });
+    let keys = files.keys().unwrap_or_else(|e| {
+        problems.push(e.to_string());
+        std::collections::BTreeMap::default()
+    });
+    let (keymap, bad) = Keymap::with_overrides(keys.iter().map(|(k, a)| (k.as_str(), a.as_str())));
+    problems.extend(bad);
+    // Before raw mode and before anything reads stdin: ratatui-image asks the terminal.
+    let picker = art::detect(config.art);
     let (session, streams) = session::start(&account, &Options { audio, connect, data_dir }).await?;
-    let (services, mut inputs) = Services::new(session, streams);
+    #[cfg(feature = "media-keys")]
+    let media = {
+        let s = session.clone();
+        chorus_client_core::media_keys::MediaKeys::start("chorus", "chorus", move |c| s.player(c))
+            .map_err(|e| tracing::info!(error = %e, "no media keys (no session bus?)"))
+            .ok()
+    };
+    let (services, mut inputs) = Services::new(session, streams, files);
     let snapshot = inputs.streams.snapshots.borrow_and_update().clone();
-    let mut app = App::new(services.clone(), snapshot);
+    let setup = Setup {
+        config,
+        keymap,
+        picker,
+        #[cfg(feature = "media-keys")]
+        media,
+        problems,
+    };
+    let mut app = App::new(services.clone(), snapshot, setup);
     // `init` puts the terminal in raw mode on the alternate screen and installs a panic hook that
     // restores it first, so a panic never leaves the shell unusable.
     let mut terminal = ratatui::init();

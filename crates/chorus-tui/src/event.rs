@@ -4,9 +4,26 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use chorus_client_core::library::{Hit, Library};
-use chorus_domain::id::RecordingUid;
+use chorus_client_core::cover::Cover;
+use chorus_client_core::explore::CopyRow;
+use chorus_client_core::library::Library;
+use chorus_client_core::search::Answer;
+use chorus_domain::id::{RecordingUid, ReleaseUid};
 use chorus_domain::like::Feeling;
+use chorus_wire::settings::UserSettingsDto;
+use ratatui::layout::Size;
+use ratatui_image::protocol::Protocol;
+
+use crate::page::Page;
+
+/// An encoded image (ratatui-image's `Protocol` has no `Debug`).
+pub struct Encoded(pub Protocol);
+
+impl std::fmt::Debug for Encoded {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Encoded({:?})", self.0.size())
+    }
+}
 
 #[derive(Debug)]
 pub enum Event {
@@ -15,7 +32,16 @@ pub enum Event {
     /// The likes after a love/hate.
     Likes(HashMap<RecordingUid, Feeling>),
     /// Answers to search number `seq` (older answers are dropped).
-    Search { seq: u64, hits: Result<Vec<Hit>, String> },
+    Search { seq: u64, answer: Result<Answer, String> },
     /// One line for the status bar.
     Notice(String),
+    Cover { edition: ReleaseUid, result: Result<Option<Arc<Cover>>, String> },
+    Encoded { edition: ReleaseUid, size: Size, result: Result<Encoded, String> },
+    /// A page to show; `replace`: instead of the one on top (another edition of an album).
+    Page { page: Result<Page, String>, replace: bool },
+    Copies { recording: RecordingUid, rows: Vec<CopyRow> },
+    /// The user's settings (read, or as the server answered a change).
+    Settings(Result<UserSettingsDto, String>),
+    /// The scrobble accounts, one line each.
+    Accounts(Result<Vec<String>, String>),
 }

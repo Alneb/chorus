@@ -18,6 +18,7 @@ Every chorus client (TUI, Tauri desktop, Android through UniFFI) is **screens on
 | `audio` | `AudioBackend` trait, `FakeBackend` (tests), the real `Engine` (`decode`, `convert`, `engine`, `source`, `output`; the cpal device behind the default `cpal` feature) | **built** (session 004), see §AudioBackend |
 | `outbox` | durable play events, flushed to `POST /api/plays` | **built (M3)** |
 | `connect` | Chorus Connect on `/api/events` (announce, report, obey, transfer) | designed (§Connect) |
+| `cover`, `accent`, `search`, `explore`, `account_settings`, `prefs`, `media_keys` | covers on disk, the accent, online/offline search choice, explore pages, the user's settings, preference files, MPRIS | **built (session 012)**, see §Covers, accent… |
 | `offline` | pins + smart cache within a byte budget | designed (§Offline) |
 
 **Dependencies:** chorus-domain (types and rules, no IO), chorus-wire (the API's bodies and socket messages, §Wire types), reqwest (rustls), sqlx (SQLite, the same version and C library as the server: two different SQLite bindings in one workspace collide on `links = "sqlite3"`), tokio, uuid (v4 play ids). The audio stack (symphonia, cpal, rtrb, rubato) sits behind the **`cpal` feature** so the Android build (ExoPlayer renders) never compiles it. client-core never depends on server crates; tests do (dev-dependencies) to run a real chorusd in process.
@@ -258,6 +259,18 @@ Built with the TUI's first slice, under the owner's rule that **a client crate h
 - **`credentials::choose`** (which stored login to open: `Use`, `LogIn`, `NoLogins`, `Several`) and **`login::log_in`** (method choice, the code shown through a `show(&Prompt)` callback, wait, `/api/me` check, store), with `choose_method`, `Server::canonical`, `default_device_name`.
 - **Tests:** `tests/session.rs` (a whole session against a real chorusd: first sync bumps the generation, the library's shape, search, `album_from`, a like set then toggled off, playing through the port); unit tests in `playing`, `format`, `credentials`, `login`, `session`.
 
+## Covers, accent, search, explore, settings, prefs, media keys (session 012) — built
+
+Added for the TUI redesign (TUI.md §Redesign), here because the web and desktop clients need the same:
+- **`cover`**: an edition's cover through a freshly signed URL (`GET /api/library/releases/{id}` → `cover_url`; the body fetched without the key), cached atomically as `<dir>/<edition>.img`, "no cover" remembered as `<edition>.none` for a while, `prune` to a byte budget oldest first; offline, cached covers load and uncached ones are a retryable error. `Library::cover_of(hit)` picks the edition: an album its shown (default) edition, a track its album's, an artist the first of its albums that has a cover.
+- **`accent`**: pure `pick` (24 hue bins weighted by chroma, greys don't vote, an almost colourless cover has none) and `readable` (cap saturation, move lightness until the WCAG contrast against `Background::{Dark, Light}` reaches the floor). Until the server stores an accent per album (DESIGN-UI §6).
+- **`search`**: `search(client, library, query, Mode)`: `Auto` asks the server's ranked `/api/search` (3 s bound) and falls back to the mirror's FTS; `Offline` skips the wait. `Answer { hits, source }` says who answered; server ids the mirror doesn't hold are dropped.
+- **`explore`**: `artist_page` (discography grouped by `Kind`: Albums, EPs, Singles, Live, Compilations, Soundtracks, Remixes, Other; edition counts; related artists), `album_page` (editions with `edition_label`, the shown edition's tracks by disc), `copies` (a recording's files: the format selector, which one plays by default), `playlist_page` (every entry, matched or not; `play_from`). All read the mirror.
+- **`account_settings`**: quality presets per network (`Net::{Wifi, Mobile}`), `show_hidden`, scrobble accounts read-only; changes are online-only `PATCH /api/me/settings`. `DEVICE_OVERRIDE_NOTE`: a device key can't read or set its own per-device quality (the server takes a browser session there).
+- **`prefs`**: a client's own TOML files in `~/.config/chorus/` (`load`, `save` atomically; a broken file is an error naming the file and line, never replaced).
+- **`media_keys`** (feature `media-keys`, default on): MPRIS and media keys through souvlaki over zbus; one thread owns the controls; `Publisher` publishes only on change (track, play/pause flip, a ≥ 1 s position jump, volume); requests become player `Command`s; no session bus → the client runs without.
+- **Tests:** unit tests in each module (accent picks and contrast, cover cache and negative cache, search ordering, explore grouping and labels, settings patches, prefs round trip and typos, the media-keys publisher), `tests/explore.rs` against a real chorusd.
+
 ## Threads and runtimes
 - client-core is async (tokio). The TUI runs one multi-thread runtime; the actor, sync and outbox are tasks. Android (UniFFI) gets a runtime owned by client-core and a blocking facade.
 - The audio callback thread belongs to cpal; the decode thread is a plain `std::thread`. Neither touches tokio or SQLite.
@@ -291,3 +304,4 @@ _Updated in session-005 — 2026-12-09 (owner answered the M3 open questions)._
 _Updated in session-005 — 2026-12-09 (chorus-wire)._
 _Updated in session-008 — 2026-12-10 (mirror superseded by MIRROR.md)._
 _Updated in session-010 — 2026-12-10 (session, library, playing, format moved in from the TUI)._
+_Updated in session-012 — 2026-12-10 (cover, accent, search, explore, account_settings, prefs, media_keys)._

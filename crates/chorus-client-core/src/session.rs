@@ -27,6 +27,7 @@ use crate::audio::{AudioBackend, BackendEvent, fake};
 use crate::client::{Client, Freshness};
 use crate::clock::{Clock, SystemClock};
 use crate::connect::{self, ConnectHandle, ConnectParts, ConnectView};
+use crate::cover::{self, Covers};
 use crate::credentials::Stored;
 use crate::mirror::{Mirror, MirrorError};
 use crate::outbox::Outbox;
@@ -112,6 +113,8 @@ pub enum SessionError {
 #[derive(Debug, Clone)]
 pub struct Session {
     pub client: Client,
+    /// Covers, cached beside the mirror (`<mirror dir>/covers`).
+    pub covers: Covers,
     pub clock: Arc<dyn Clock>,
     /// For a settings screen: who, where, the mirror's file and the audio output in use.
     pub server: String,
@@ -155,6 +158,13 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
         .await
         .map_err(|source| SessionError::Mirror { path: path.clone(), source })?;
     let client = Client::new(api.clone(), mirror.clone());
+    let covers = Covers::new(api.clone(), path.parent().map_or_else(|| path.clone(), |d| d.join("covers")));
+    let dir = covers.dir().to_owned();
+    tokio::task::spawn_blocking(move || match cover::prune(&dir, cover::DEFAULT_BUDGET) {
+        Ok(0) => {}
+        Ok(n) => info!(n, "cover cache: deleted the oldest covers"),
+        Err(e) => warn!(error = %e, "cover cache: couldn't prune"),
+    });
     let outbox = Outbox::new(mirror);
     outbox.spawn_flusher(api.clone());
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
@@ -189,6 +199,7 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
     let commands = command_port(player.clone(), problems_tx);
     let session = Session {
         client,
+        covers,
         clock,
         server: account.server.clone(),
         user: user.to_owned(),
