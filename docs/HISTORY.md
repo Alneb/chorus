@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 01:36:57 CET
+Last regenerated: 2026-12-10 02:14:28 CET
 
 ## Summary
 
-- Commits: 330
+- Commits: 334
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,11 @@ Last regenerated: 2026-12-10 01:36:57 CET
 ## Graph
 
 ```
-* ea295ec 2026-12-10 alneb  (HEAD -> main) docs: artist merge as built (MANUAL-EDITS, API-CURATION); session log
+* 1f5e609 2026-12-10 alneb  (HEAD -> main) fix(store): settle keeps an uncredited artist a user starred, rated or excluded (hidden), instead of deleting it with the marks
+* 4796668 2026-12-10 alneb  feat(curation): credit rules, splitting or joining printed credits (PUT/GET /api/library/credit-rules), undoable
+* 841797e 2026-12-10 alneb  feat(curation): move a track to another edition or disc (POST /api/library/tracks/{id}/move), locked and undoable
+* 42aa833 2026-12-10 alneb  docs: history
+* ea295ec 2026-12-10 alneb  docs: artist merge as built (MANUAL-EDITS, API-CURATION); session log
 * f9444b8 2026-12-10 alneb  feat(curation): merge artists by hand (POST /api/merges kind artist), undoable
 * d818b9e 2026-12-10 alneb  docs: history
 * 4a19070 2026-12-10 alneb  feat(curation): pin an album's default edition (PATCH release-groups default_edition), undoable
@@ -365,6 +369,78 @@ Last regenerated: 2026-12-10 01:36:57 CET
 ```
 
 ## Commits with stats
+
+### 1f5e609 — fix(store): settle keeps an uncredited artist a user starred, rated or excluded (hidden), instead of deleting it with the marks
+
+- Author: alneb
+- Date: 2026-12-10
+
+ ...a4ebd75d12f740f1d9023bc31b1a0d53a94f13e17.json} |  4 +--
+ crates/chorus-store/src/library.rs                 | 31 ++++++++++++++++++++++
+ 2 files changed, 33 insertions(+), 2 deletions(-)
+
+### 4796668 — feat(curation): credit rules, splitting or joining printed credits (PUT/GET /api/library/credit-rules), undoable
+
+- Author: alneb
+- Date: 2026-12-10
+
+ ...63584f35beb4b5a524fa51619417ab9c0ed5e27eb6.json |  21 ++
+ ...7866f02e334c41b307463a12df4dd9a160a0662606.json |  12 +
+ ...6ebf5aa7d959a9c2423a2983214e8d623f22fa08ec.json |  38 +++
+ ...6a9a390cdb6419bc52d4456b4bf247dc29dbdb0ac0.json |  74 ++++
+ ...b8e071b8707064ae5277208450867627e4cd824d3e.json |  38 +++
+ ...e5ac800545b6f1c32036cddec568ae1d20a1025481.json |  26 ++
+ ...8856e7e6293263bd0deeb6923270aa48b978ced98e.json |  33 ++
+ ...6e1a54be9b3838ccda73f50d06a0cafb90bedef143.json |  21 ++
+ ...b52b9a5d9e54d73ec18391cd6f5a8afa228c7977d7.json |  26 ++
+ ...e5b3973fdf68241f94a3d2f920883f8bd7677c2bdc.json |  12 +
+ crates/chorus-api/src/curation.rs                  |   2 +-
+ crates/chorus-api/src/edits.rs                     |  43 ++-
+ crates/chorus-api/src/lib.rs                       |   1 +
+ crates/chorus-api/tests/edits.rs                   |  79 +++++
+ crates/chorus-client-core/src/catalog.rs           |  12 +-
+ crates/chorus-client-core/tests/parity.rs          |   1 +
+ crates/chorus-domain/src/curation.rs               |   2 +
+ crates/chorus-domain/src/split.rs                  |  80 +++++
+ crates/chorus-store/migrations/0001_schema.sql     |  12 +-
+ crates/chorus-store/src/credit_rule.rs             | 378 +++++++++++++++++++++
+ crates/chorus-store/src/edit.rs                    |  90 ++++-
+ crates/chorus-store/src/lib.rs                     |   2 +-
+ crates/chorus-store/src/library.rs                 |   3 +
+ crates/chorus-store/src/merge.rs                   |   3 +
+ crates/chorus-wire/src/edits.rs                    |  32 +-
+ docs/api/openapi.json                              | 160 ++++++++-
+ web/src/lib/api/schema.ts                          | 119 ++++++-
+ 27 files changed, 1296 insertions(+), 24 deletions(-)
+
+### 841797e — feat(curation): move a track to another edition or disc (POST /api/library/tracks/{id}/move), locked and undoable
+
+- Author: alneb
+- Date: 2026-12-10
+
+ ...c26a6529a665cb86dfc6b2ad9581060f2b6e375d8f.json |  26 ++++
+ ...9292199af933387d1d8caa4595e61c61151df84106.json |  28 ++++
+ ...c8f43569ee0f3b2fcb158019c82a02f384c7bd0a67.json |  21 +++
+ ...7434fdabd284d3191d1e1604ce2b71e34ee266a932.json |  26 ++++
+ ...b2464f832c8a6146331bc359ceb613f341bf903a6f.json |  50 +++++++
+ crates/chorus-api/src/edits.rs                     |  26 +++-
+ crates/chorus-api/src/lib.rs                       |  45 +++---
+ crates/chorus-api/tests/edits.rs                   |  75 ++++++++++
+ crates/chorus-client-core/src/catalog.rs           |   8 +-
+ crates/chorus-store/src/edit.rs                    | 160 +++++++++++++++++++--
+ crates/chorus-store/src/library.rs                 |  81 +++++++----
+ crates/chorus-wire/src/edits.rs                    |  18 +++
+ docs/api/openapi.json                              | 105 ++++++++++++++
+ web/src/lib/api/schema.ts                          |  85 +++++++++++
+ 14 files changed, 698 insertions(+), 56 deletions(-)
+
+### 42aa833 — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 18 +++++++++++++++---
+ 1 file changed, 15 insertions(+), 3 deletions(-)
 
 ### ea295ec — docs: artist merge as built (MANUAL-EDITS, API-CURATION); session log
 

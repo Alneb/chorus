@@ -57,11 +57,41 @@ undone alone. The answer is the entity's page, as `GET` returns it.
 
 Sync: the old artist is a delete; the survivor and every release and recording crediting it are upserts. An undo does the same for both. The undo is exact (the store test compares every row of the artist, credit, relation and catalogue tables).
 
+## Move a track (built, session 008)
+`POST /api/library/tracks/{id}/move` with `{"release": uuid, "disc": 1, "position": n?}` (`Edit::MoveTrack`). It answers with the destination edition's page.
+
+- The disc is created when the edition doesn't have it yet (logged). Without `position` the track goes to the end of the disc. An old disc left empty is deleted (logged), so the edition doesn't show an empty disc.
+- The track row itself moves: its copies, likes and playlist entries follow it, and its uuid stays.
+- The lock is `user_override('track', id, 'release')`. On a rescan, `library.rs::moved_track` keeps a locked track for the same file and recording instead of placing the file by its tags (`place_track`). A mutation check shows the move is otherwise undone by the next scan.
+- Refused when the destination edition already has the recording (a track per recording per edition): merge the two tracks instead.
+- If the user retags the file as another recording, the tags win again: the lock only holds for the recording that was moved.
+
+## Credit rules: splitting and joining credits (built, session 008)
+**What exists.** The scanner splits a printed credit only on strong separators (`;`, ` / `, `feat.`; `chorus_domain::split`). Weak ones (`&`, `,`, `and`, `y`) never split, because "Earth, Wind & Fire" must stay one artist. So "Burial & Four Tet" becomes one artist of that name, and a band whose name contains " / " is cut in two. Prior art: MusicBrainz artist credits (a credit is a list of artist + credited-as name + join phrase, which our parts copy); beets' `artist_credit`, where hand fixes get overwritten. We avoid the latter.
+
+**Design.** A *credit rule* is the owner's reading of one printed text: `{"text": "Burial & Four Tet", "parts": [{"name": "Burial", "join": " & "}, {"name": "Four Tet"}]}`, or a join, `{"text": "Bob / Alice", "parts": [{"name": "Bob / Alice"}]}`.
+
+- The parts must spell the text exactly (`split::rule_spells`), so the printed credit never changes, only which artists it names. One mechanism covers both split and join: `split::apply_rules` replaces the longest matching runs, left to right, and the last part keeps the run's own join.
+- `PUT /api/library/credit-rules` (scope `curate`) writes one journal event (kind `credit_rule`) and answers `{rule, event, credits_changed}`. `GET` lists the rules (online-only in the mirror parity: clients mirror the effect, not the rule). The same text again replaces the rule.
+
+**Applied now.** Every credit whose printed parts the rule reads differently is re-read:
+
+- A part whose name stays keeps its artist.
+- A new name means the artist already known by that name key, or a new artist (logged).
+- The credit's parts are rewritten and re-keyed. If another credit already reads that way, the credit is folded into it (as in an artist merge).
+- An artist no credit names any more is deleted now, logged with every row that points at it. If the scan's settle deleted it instead, unlogged, the undo would have no artist to restore the credit's parts onto; the first test run failed on exactly that, with a foreign key error at commit.
+
+**Applied on every scan.** `WriteTx::read_credits` rewrites a file's artists and album artists by the rules before they are resolved; an MBID stays on a part that keeps its name. With no rules this costs one query per file.
+
+**Undo.** The event's undo restores the parts, keys, folded credits and dropped artists, and removes the artists it made and the rule itself. The payload carries `credits` and `created` for the undo's sync changes.
+
+## Found on the way: settle deleted users' marks
+`settle_artists` deleted every artist no credit named, and `ON DELETE CASCADE` took a user's star, rating or exclusion of that artist with it. This contradicts the schema's own rule ("hidden, never deleted while user data points at it"). Fixed in `1f5e609`: such an artist stays, hidden. Recordings and releases were already only hidden.
+
 ## Later slices
-- **Move a track** to another release or medium.
-- **Split or join a credit.**
 - **Journalling per-user changes** (undo of a like or star), as decided by the owner in session 007.
 
 _Written in [session-008](../memory/sessions/session-008-2026-12-10.md) — 2026-12-10._
 _Updated in [session-008](../memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (slice 1 as built)._
 _Updated in [session-008](../memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (pin, artist merge)._
+_Updated in [session-008](../memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (move a track, credit rules, settle fix)._
