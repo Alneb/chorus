@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 02:56:28 CET
+Last regenerated: 2026-12-10 02:56:29 CET
 
 ## Summary
 
-- Commits: 343
+- Commits: 344
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,8 @@ Last regenerated: 2026-12-10 02:56:28 CET
 ## Graph
 
 ```
-* 974f7b5 2026-12-10 alneb  (HEAD -> main) fix(store,mirror): settle never deletes a recording a user touched; a moved default edition is synced; artist profiles follow their albums
+* 4c662d5 2026-12-10 alneb  (HEAD -> main) docs: session log
+* 974f7b5 2026-12-10 alneb  fix(store,mirror): settle never deletes a recording a user touched; a moved default edition is synced; artist profiles follow their albums
 * 4f25d24 2026-12-10 alneb  docs: history
 * dc769fe 2026-12-10 alneb  docs: session log (settings slice; open 500 on hiding a retag-orphaned recording)
 * 0190ef8 2026-12-10 alneb  feat(settings): per-user settings (GET/PATCH /api/me/settings), mirrored; "show hidden" honoured by the catalogue reads
@@ -378,6 +379,15 @@ Last regenerated: 2026-12-10 02:56:28 CET
 ```
 
 ## Commits with stats
+
+### 4c662d5 — docs: session log
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md                                | 30 +++++++++++++++++++++++---
+ docs/memory/sessions/session-008-2026-12-10.md |  1 +
+ 2 files changed, 28 insertions(+), 3 deletions(-)
 
 ### 974f7b5 — fix(store,mirror): settle never deletes a recording a user touched; a moved default edition is synced; artist profiles follow their albums
 
