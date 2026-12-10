@@ -213,7 +213,7 @@ pub fn sample(image: &DynamicImage) -> Vec<Rgb> {
     image.thumbnail(SAMPLE, SAMPLE).to_rgb8().pixels().map(|p| Rgb(p[0], p[1], p[2])).collect()
 }
 
-fn read_if_exists(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
+pub(crate) fn read_if_exists(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
     match std::fs::read(path) {
         Ok(b) => Ok(Some(b)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -229,7 +229,7 @@ fn recently(path: &Path) -> bool {
 }
 
 /// Write to a temp file beside `path`, then rename: a reader never sees half a cover.
-fn write_atomically(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_atomically(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }

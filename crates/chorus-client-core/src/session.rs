@@ -28,6 +28,7 @@ use crate::client::{Client, Freshness};
 use crate::clock::{Clock, SystemClock};
 use crate::connect::{self, ConnectHandle, ConnectParts, ConnectView};
 use crate::cover::{self, Covers};
+use crate::lyrics::LyricsStore;
 use crate::credentials::Stored;
 use crate::mirror::{Mirror, MirrorError};
 use crate::outbox::Outbox;
@@ -115,6 +116,8 @@ pub struct Session {
     pub client: Client,
     /// Covers, cached beside the mirror (`<mirror dir>/covers`).
     pub covers: Covers,
+    /// Lyrics, cached beside the mirror (`<mirror dir>/lyrics`).
+    pub lyrics: LyricsStore,
     pub clock: Arc<dyn Clock>,
     /// For a settings screen: who, where, the mirror's file and the audio output in use.
     pub server: String,
@@ -159,6 +162,7 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
         .map_err(|source| SessionError::Mirror { path: path.clone(), source })?;
     let client = Client::new(api.clone(), mirror.clone());
     let covers = Covers::new(api.clone(), path.parent().map_or_else(|| path.clone(), |d| d.join("covers")));
+    let lyrics = LyricsStore::new(api.clone(), path.parent().map_or_else(|| path.clone(), |d| d.join("lyrics")));
     let dir = covers.dir().to_owned();
     tokio::task::spawn_blocking(move || match cover::prune(&dir, cover::DEFAULT_BUDGET) {
         Ok(0) => {}
@@ -200,6 +204,7 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
     let session = Session {
         client,
         covers,
+        lyrics,
         clock,
         server: account.server.clone(),
         user: user.to_owned(),
