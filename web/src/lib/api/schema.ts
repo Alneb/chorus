@@ -598,11 +598,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One of one's devices' stream quality override (`null`: it follows one's own setting). */
+        /**
+         * One of one's devices' stream quality override (`null`: it follows one's own setting). A
+         *     device key reads its own device's only.
+         */
         get: operations["device_stream_quality"];
         /**
          * Set (or, with `null`, clear) a device's stream quality override: e.g. Opus on the phone's
-         *     Subsonic app, which doesn't say which network it is on (owner, session 009).
+         *     Subsonic app, which doesn't say which network it is on (owner, session 009). A device key
+         *     sets its own device's only (owner, session 012).
          */
         put: operations["set_device_stream_quality"];
         post?: never;
@@ -6901,7 +6905,7 @@ export interface operations {
                     "application/json": components["schemas"]["DeviceStreamQuality"];
                 };
             };
-            /** @description a device key, or a cross-site request */
+            /** @description a device key without `stream`, or a cross-site request */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6910,7 +6914,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description not one of your devices */
+            /** @description not one of your devices (for a device key: not this device) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6945,7 +6949,7 @@ export interface operations {
                     "application/json": components["schemas"]["DeviceStreamQuality"];
                 };
             };
-            /** @description a device key, or a cross-site request */
+            /** @description a device key without `stream`, or a cross-site request */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6954,7 +6958,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description not one of your devices */
+            /** @description not one of your devices (for a device key: not this device) */
             404: {
                 headers: {
                     [name: string]: unknown;

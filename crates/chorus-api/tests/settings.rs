@@ -118,7 +118,7 @@ async fn settings_default_patch_sync_and_show_hidden() {
 }
 
 /// Stream quality (owner, session 009): one setting per person, a device of theirs may override
-/// it; only its owner's session can see or change the override.
+/// it; its owner's sessions and the device's own key can see or change the override.
 #[tokio::test]
 async fn stream_quality_per_person_and_per_device() {
     let w = World::new().await;
@@ -142,10 +142,47 @@ async fn stream_quality_per_person_and_per_device() {
     assert_eq!(w.ok(&w.admin, "PUT", &uri, Some(opus.clone())).await, opus);
     assert_eq!(w.ok(&w.admin, "GET", &uri, None).await, opus);
     assert_eq!(w.settings_changes(&w.admin).await, before + 1, "the user's devices hear of it");
-    // Another person's session, or a device key, can't reach it.
-    assert_eq!(w.call(&w.friend, "GET", &uri, None).await.0, StatusCode::FORBIDDEN);
+    // Another person's device key can't reach it: not its device, a 404 like a missing one.
+    assert_eq!(w.call(&w.friend, "GET", &uri, None).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(w.call(&w.friend, "PUT", &uri, Some(opus.clone())).await.0, StatusCode::NOT_FOUND);
     w.ok(&w.admin, "PUT", &uri, Some(json!({"quality": null}))).await;
     assert_eq!(w.ok(&w.admin, "GET", &uri, None).await, json!({"quality": null}), "cleared");
+}
+
+/// A device key reads and sets its own device's stream quality, and no other device's, not even
+/// one of the same person's (owner, session 012); a key without `stream` is refused first.
+#[tokio::test]
+async fn a_device_key_manages_its_own_stream_quality_only() {
+    let w = World::new().await;
+    let new_device = async |name: &str, kind: &str| {
+        let (status, made) = w.call(&w.admin, "POST", "/api/devices", Some(json!({"name": name, "kind": kind}))).await;
+        assert_eq!(status, StatusCode::CREATED, "{made}");
+        let id = made["device_id"].as_str().unwrap().to_owned();
+        (format!("/api/devices/{id}/stream-quality"), made["api_key"].as_str().unwrap().to_owned())
+    };
+    let (tui_uri, tui_key) = new_device("tui", "chorus_app").await;
+    let (car_uri, _) = new_device("car", "subsonic_app").await;
+    let (_, scrobbler_key) = new_device("scrobbler", "scrobbler").await;
+    let low = json!({"quality": {"wifi": "low", "mobile": "low"}});
+
+    // Its own: read, set, read back, clear.
+    assert_eq!(w.ok(&tui_key, "GET", &tui_uri, None).await, json!({"quality": null}));
+    let before = w.settings_changes(&w.admin).await;
+    assert_eq!(w.ok(&tui_key, "PUT", &tui_uri, Some(low.clone())).await, low);
+    assert_eq!(w.ok(&tui_key, "GET", &tui_uri, None).await, low);
+    assert_eq!(w.settings_changes(&w.admin).await, before + 1, "the user's devices hear of it");
+    // The person's session sees what the device set, and still manages it.
+    assert_eq!(w.ok(&w.admin, "GET", &tui_uri, None).await, low);
+    w.ok(&w.admin, "PUT", &tui_uri, Some(json!({"quality": null}))).await;
+    assert_eq!(w.ok(&tui_key, "GET", &tui_uri, None).await, json!({"quality": null}), "cleared by the session");
+
+    // Another device of the same person: a 404, and nothing written.
+    assert_eq!(w.call(&tui_key, "GET", &car_uri, None).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(w.call(&tui_key, "PUT", &car_uri, Some(low.clone())).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(w.ok(&w.admin, "GET", &car_uri, None).await, json!({"quality": null}));
+
+    // A key without `stream` (a scrobbler) is refused before any lookup, its own device or not.
+    assert_eq!(w.call(&scrobbler_key, "GET", &tui_uri, None).await.0, StatusCode::FORBIDDEN);
 }
 
 /// Server settings: admin-only, range-checked, journaled, applied live, undoable once.

@@ -7,6 +7,8 @@
 //!   password, changing one's password and logging out everywhere take a [`Person`]: a browser
 //!   session or the trusted proxy's user, never a device key (a stolen key must not mint more
 //!   keys or lock its owner out), and never a cross-site request.
+//! * **A device's own settings are the device's too:** its stream quality takes a
+//!   [`PersonOrDevice`], so a key (holding `stream`) reads and sets its own device's, no other.
 //! * **Own rows only:** another user's device is a 404, the same as one that doesn't exist.
 //! * **Users and devices are named by their public uuids** (`UserUid`, `DeviceUid`; owner,
 //!   session 007): a rename can't break a reference, and row ids stay private.
@@ -21,7 +23,7 @@ use axum::http::request::Parts;
 use chorus_auth::password::{LoginRefusal, hash_password};
 use chorus_auth::{AuthError, app_password};
 use chorus_domain::id::{DeviceId, DeviceUid, UserId, UserUid};
-use chorus_domain::scope::AdminScope;
+use chorus_domain::scope::{AdminScope, Scope};
 use chorus_domain::secret::Secret;
 use chorus_domain::time::UnixMs;
 use chorus_domain::user::UserName;
@@ -47,15 +49,54 @@ impl FromRequestParts<Arc<ApiState>> for Person {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, state: &Arc<ApiState>) -> Result<Self, Self::Rejection> {
-        let Peer(peer) = Peer::of(parts);
-        if parts.headers.get("sec-fetch-site").is_some_and(|v| v.as_bytes() == b"cross-site") {
-            return Err(ApiError::NotAllowed("this is done from chorus's own pages only"));
-        }
-        match principal(state, &parts.headers, peer).await? {
+        match caller(parts, state).await? {
             Principal::Session(u) | Principal::Proxy(u) => Ok(Self(u)),
             Principal::Device(_) => {
                 Err(ApiError::NotAllowed("a device key can't do this; sign in in a browser (a session)"))
             }
+        }
+    }
+}
+
+/// Who calls, after the cross-site guard every route of this module shares.
+async fn caller(parts: &Parts, state: &ApiState) -> Result<Principal, ApiError> {
+    let Peer(peer) = Peer::of(parts);
+    if parts.headers.get("sec-fetch-site").is_some_and(|v| v.as_bytes() == b"cross-site") {
+        return Err(ApiError::NotAllowed("this is done from chorus's own pages only"));
+    }
+    principal(state, &parts.headers, peer).await
+}
+
+/// A [`Person`], or a device key holding `stream`: for a device's own settings, which the device
+/// may read and change itself (owner, session 012: a client sets its own stream quality). A key
+/// without `stream` is a 403 before any lookup, like every scoped route; which device the key may
+/// manage is [`PersonOrDevice::device`]'s rule.
+#[derive(Debug)]
+pub enum PersonOrDevice {
+    Person(UserRow),
+    Device(DeviceRow),
+}
+
+impl FromRequestParts<Arc<ApiState>> for PersonOrDevice {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &Arc<ApiState>) -> Result<Self, Self::Rejection> {
+        match caller(parts, state).await? {
+            Principal::Session(u) | Principal::Proxy(u) => Ok(Self::Person(u)),
+            p @ Principal::Device(_) if !p.allows(Scope::Stream) => Err(ApiError::Forbidden(Scope::Stream)),
+            Principal::Device(d) => Ok(Self::Device(d)),
+        }
+    }
+}
+
+impl PersonOrDevice {
+    /// The device `id` names, if the caller may manage it: any of a person's own devices, or a
+    /// key's own device only. Anything else is a 404, the same as a device that doesn't exist.
+    async fn device(&self, state: &ApiState, id: DeviceUid) -> Result<DeviceRow, ApiError> {
+        match self {
+            Self::Person(me) => own_device(state, me.id, id).await,
+            Self::Device(d) if d.uid == id => Ok(d.clone()),
+            Self::Device(_) => Err(ApiError::NotFound("device")),
         }
     }
 }
@@ -251,34 +292,39 @@ pub async fn revoke_device(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// One of one's devices' stream quality override (`null`: it follows one's own setting).
+/// One of one's devices' stream quality override (`null`: it follows one's own setting). A
+/// device key reads its own device's only.
 #[utoipa::path(get, operation_id = "device_stream_quality", path = "/api/devices/{id}/stream-quality", tag = "accounts",
-    params(("id" = DeviceUid, Path, description = "the device")), security(("session" = [])),
-    responses((status = 200, body = DeviceStreamQuality), (status = 403, body = ErrorBody, description = "a device key, or a cross-site request"),
-        (status = 404, body = ErrorBody, description = "not one of your devices")))]
+    params(("id" = DeviceUid, Path, description = "the device")), security(("device_key" = ["stream"]), ("session" = [])),
+    responses((status = 200, body = DeviceStreamQuality),
+        (status = 403, body = ErrorBody, description = "a device key without `stream`, or a cross-site request"),
+        (status = 404, body = ErrorBody, description = "not one of your devices (for a device key: not this device)")))]
 pub async fn device_stream_quality(
     State(state): State<Arc<ApiState>>,
-    Person(me): Person,
+    caller: PersonOrDevice,
     Path(id): Path<DeviceUid>,
 ) -> Result<Json<DeviceStreamQuality>, ApiError> {
-    let d = own_device(&state, me.id, id).await?;
+    let d = caller.device(&state, id).await?;
     let quality = state.svc().accounts().device_stream_quality(d.id).await.map_err(service_err)?;
     Ok(Json(DeviceStreamQuality { quality }))
 }
 
 /// Set (or, with `null`, clear) a device's stream quality override: e.g. Opus on the phone's
-/// Subsonic app, which doesn't say which network it is on (owner, session 009).
+/// Subsonic app, which doesn't say which network it is on (owner, session 009). A device key
+/// sets its own device's only (owner, session 012).
 #[utoipa::path(put, operation_id = "set_device_stream_quality", path = "/api/devices/{id}/stream-quality", tag = "accounts",
-    params(("id" = DeviceUid, Path, description = "the device")), request_body = DeviceStreamQuality, security(("session" = [])),
-    responses((status = 200, body = DeviceStreamQuality), (status = 403, body = ErrorBody, description = "a device key, or a cross-site request"),
-        (status = 404, body = ErrorBody, description = "not one of your devices")))]
+    params(("id" = DeviceUid, Path, description = "the device")), request_body = DeviceStreamQuality,
+    security(("device_key" = ["stream"]), ("session" = [])),
+    responses((status = 200, body = DeviceStreamQuality),
+        (status = 403, body = ErrorBody, description = "a device key without `stream`, or a cross-site request"),
+        (status = 404, body = ErrorBody, description = "not one of your devices (for a device key: not this device)")))]
 pub async fn set_device_stream_quality(
     State(state): State<Arc<ApiState>>,
-    Person(me): Person,
+    caller: PersonOrDevice,
     Path(id): Path<DeviceUid>,
     Json(body): Json<DeviceStreamQuality>,
 ) -> Result<Json<DeviceStreamQuality>, ApiError> {
-    let d = own_device(&state, me.id, id).await?;
+    let d = caller.device(&state, id).await?;
     state.svc().accounts().set_device_stream_quality(d.id, body.quality).await.map_err(service_err)?;
     Ok(Json(body))
 }
