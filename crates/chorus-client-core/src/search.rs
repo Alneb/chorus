@@ -87,11 +87,13 @@ mod tests {
         let g: ReleaseGroupUid = id(10);
         let (e1, e2, e3): (ReleaseUid, ReleaseUid, ReleaseUid) = (id(20), id(21), id(22));
         let t: TrackUid = id(30);
-        let mut lib = Library::default();
-        lib.artists = vec![
-            Artist { id: a1, name: "B".into(), albums: vec![g] },
-            Artist { id: a2, name: "A".into(), albums: vec![] },
-        ];
+        let mut lib = Library {
+            artists: vec![
+                Artist { id: a1, name: "B".into(), albums: vec![g] },
+                Artist { id: a2, name: "A".into(), albums: vec![] },
+            ],
+            ..Library::default()
+        };
         lib.albums.insert(
             g,
             Album {
