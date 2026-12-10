@@ -797,7 +797,7 @@ mod tests {
             origin: ListenOrigin::External { client: pano },
             recording: None,
         };
-        let id = tx.insert_listen(&l, None, None).await.unwrap().id();
+        let id = tx.insert_listen(&l, None, None).await.unwrap().id().unwrap();
         tx.commit().await.unwrap();
         // Both services acknowledge it.
         let now = UnixMs(crate::now().0 + 1_000);

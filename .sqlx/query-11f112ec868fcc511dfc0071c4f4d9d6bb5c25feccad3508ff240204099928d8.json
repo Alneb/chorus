@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT listened_at, messy_key, title_key FROM listen_tombstone\n             WHERE user_id = ? AND listened_at BETWEEN ? AND ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "listened_at",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "listen_tombstone",
+            "name": "listened_at"
+          }
+        }
+      },
+      {
+        "name": "messy_key",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen_tombstone",
+            "name": "messy_key"
+          }
+        }
+      },
+      {
+        "name": "title_key",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen_tombstone",
+            "name": "title_key"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "11f112ec868fcc511dfc0071c4f4d9d6bb5c25feccad3508ff240204099928d8"
+}

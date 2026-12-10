@@ -54,18 +54,18 @@ would belong to.
 
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: base schema + close-out | 11 | 3 | 16 | 30 |
+| A: base schema + close-out | 13 | 5 | 12 | 30 |
 | B: discovery (M8 stream tier) | 0 | 0 | 1 | 1 |
 | C: TUI (rest of M3) | 0 | 1 | 19 | 20 |
 | D: web (M6) | 0 | 1 | 12 | 13 |
 | E: clean and complete (M4 + M5) | 0 | 0 | 13 | 13 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 15 | 15 |
-| **all** | 11 | 5 | 76 | 92 |
+| **all** | 13 | 7 | 72 | 92 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 4 | 2 | 17 | 23 |
-| M2 | 3 | 1 | 14 | 18 |
+| M2 | 5 | 3 | 10 | 18 |
 | M3 | 2 | 2 | 16 | 20 |
 | M4 | 0 | 0 | 6 | 6 |
 | M5 | 0 | 0 | 6 | 6 |
@@ -131,12 +131,12 @@ would belong to.
 | G-046 | done | M2 | A | LB loves for likes linked after the fact (session 004) | [SCROBBLES](design/SCROBBLES.md) |
 | G-047 | missing | M2 | F | Audioscrobbler 1.2, Last.fm's browser auth as ingress, LB `listen-count` (no client of the owner's needs them) | [SCROBBLES](design/SCROBBLES.md) |
 | G-048 | missing | M2 | F | A listen deleted while its delivery is in flight may reach LB (a "delete at LB by time" tool) | [SCROBBLES](design/SCROBBLES.md) |
-| G-049 | missing | M2 | A | Q15: tombstones for deleted listens, so resubmits are ignored | [SCROBBLES](design/SCROBBLES.md), [SCHEMA-AUDIT](design/SCHEMA-AUDIT.md), [ROADMAP](ROADMAP.md) |
+| G-049 | done | M2 | A | Q15: tombstones for deleted listens, so resubmits are ignored (session 012; the API import report's count is pending) | [SCROBBLES](design/SCROBBLES.md), [SCHEMA-AUDIT](design/SCHEMA-AUDIT.md), [ROADMAP](ROADMAP.md) |
 | G-050 | partial | M2 | D | Q11: `/api/sinks` built; the settings page waits for the web | [SCROBBLES](design/SCROBBLES.md) |
 | G-051 | done | M2 | A | Q12: love on ListenBrainz by MSID | [SCROBBLES](design/SCROBBLES.md), [SCHEMA-AUDIT](design/SCHEMA-AUDIT.md), [ROADMAP](ROADMAP.md) |
 | G-052 | done | M2 | A | Q13: stars survive rescans (superseded by "hidden, never deleted") | [SCROBBLES](design/SCROBBLES.md) |
-| G-053 | missing | M2 | A | Q16: a Subsonic rating of 5 loves, 1 hates (the 1–5 rating kept) | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
-| G-054 | missing | M2 | A | Q17: MusicBrainz lookups on by default, with an off switch | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
+| G-053 | partial | M2 | A | Q16: a Subsonic rating of 5 loves, 1 hates (the 1–5 rating kept; the rule `Stars::feeling` built session 012, the `setRating` wiring waits for the services merge) | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
+| G-054 | done | M2 | A | Q17: MusicBrainz lookups on by default, with an off switch (`--musicbrainz false`, session 012) | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
 | G-055 | missing | M2 | A | Q21: a Last.fm installation-key error pauses Last.fm server-wide and alerts the admin | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
 | G-056 | missing | M6 | D | Skip statistics from short plays | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |
 | G-057 | missing | M4 | E | The "tables only" group filled by later milestones (works, series, labels, images, tags, genres, lyrics…) | [STORE](design/STORE.md) |
@@ -166,7 +166,7 @@ would belong to.
 | G-081 | missing | M2 | A | Q18: matching thresholds tuned on the owner's real history, borderline cases reviewed in a UI | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
 | G-082 | missing | M2 | A | Q20: a MusicBrainz match for a song not owned feeds LB loves and a "listened but not owned" list | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
 | G-083 | missing | M2 | A | Q27: the normalised-title index for the resolver's text step | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
-| G-084 | missing | M2 | A | Q28: a later listen's MBID upgrades an earlier text link | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
+| G-084 | partial | M2 | A | Q28: a later listen's MBID upgrades an earlier text link (built session 012; the real-data run the owner asked for is still to do) | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
 | G-085 | missing | M2 | A | Resolver misses: `feat.` credits against the main artist; Ghost's "Hunter’s Moon" | [research/11](research/11-playlist-libraries.md), [ROADMAP](ROADMAP.md) |
 | G-086 | missing | M6 | D | The scrobble UI: history, stats, link fixing (web, and the TUI where it fits) | [ROADMAP](ROADMAP.md) |
 | G-087 | missing | M2 | D | The installation's Last.fm API key (the owner creates it; mocked until then) | [ROADMAP](ROADMAP.md) |
@@ -177,3 +177,5 @@ would belong to.
 | G-091 | missing | M3 | C | TUI keys and touch: multi-select, mouse taps and wheel everywhere, the lyrics keys | [TUI](design/TUI.md) |
 
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._
+
+_Updated in session-012 — 2026-12-10 (statuses after batches 2–4: read-only mode, the three checks, scrobble answers)._

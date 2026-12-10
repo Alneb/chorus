@@ -38,6 +38,19 @@ impl Stars {
     pub const fn get(self) -> u8 {
         self.0
     }
+
+    /// The feeling a song's rating also sets (owner, SCROBBLES.md question 16: "store the 1–5
+    /// rating and also map 5 → love, 1 → hate"): Subsonic apps have stars where chorus has
+    /// love and hate, and love is what reaches ListenBrainz and Last.fm. Ratings 2–4 (and a
+    /// cleared rating) set no feeling and leave the one there alone: a feeling is only ever
+    /// cleared by unloving (`unstar`), never as a side effect of re-rating.
+    pub const fn feeling(self) -> Option<crate::like::Feeling> {
+        match self.0 {
+            Self::MAX => Some(crate::like::Feeling::Love),
+            1 => Some(crate::like::Feeling::Hate),
+            _ => None,
+        }
+    }
 }
 
 impl<'de> Deserialize<'de> for Stars {
@@ -105,6 +118,13 @@ mod tests {
         assert_eq!(Stars::from_subsonic(9), Err(9));
         assert!(serde_json::from_str::<Stars>("0").is_err());
         assert_eq!(serde_json::from_str::<Stars>("4").unwrap(), Stars::new(4).unwrap());
+    }
+
+    #[test]
+    fn five_stars_love_and_one_star_hates() {
+        use crate::like::Feeling;
+        let feelings: Vec<_> = (1..=5).map(|n| Stars::new(n).unwrap().feeling()).collect();
+        assert_eq!(feelings, [Some(Feeling::Hate), None, None, None, Some(Feeling::Love)]);
     }
 
     #[test]

@@ -643,7 +643,7 @@ mod tests {
             origin: ListenOrigin::External { client: pano },
             recording: None,
         };
-        let id = tx.insert_listen(&l, None, None).await.unwrap().id();
+        let id = tx.insert_listen(&l, None, None).await.unwrap().id().unwrap();
         tx.commit().await.unwrap();
         let mut tx = store.write().await.unwrap();
         let c = tx.claim_due(Sink::ListenBrainz, UnixMs(i64::MAX - 1), 10, 1).await.unwrap();

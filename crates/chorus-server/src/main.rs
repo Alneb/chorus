@@ -424,7 +424,7 @@ impl Background {
             // The playlist file mirror (after the startup scan, so new library files are matched
             // first); paused while its period is 0.
             mirroring: Mirroring::start(store.clone(), settings.subscribe()),
-            // The resolver's MusicBrainz step: only with --musicbrainz (it sends listen texts out).
+            // The resolver's MusicBrainz step: on unless --musicbrainz false (it sends listen texts out).
             resolving: musicbrainz
                 .client()?
                 .map(|c| Resolving::start(scrobbles, c, secs(musicbrainz.musicbrainz_sweep_secs))),

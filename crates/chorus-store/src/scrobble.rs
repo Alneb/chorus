@@ -174,12 +174,16 @@ pub enum ListenInsert {
     Inserted(ListenId),
     /// The same play was already stored (`same_listen`); nothing was written.
     Duplicate(ListenId),
+    /// The user deleted this listen; a resubmission is ignored (`listen_tombstone`, Q15).
+    Tombstoned,
 }
 
 impl ListenInsert {
-    pub const fn id(self) -> ListenId {
+    /// The stored listen this submission is, if any (none for a deleted one).
+    pub const fn id(self) -> Option<ListenId> {
         match self {
-            Self::Inserted(id) | Self::Duplicate(id) => id,
+            Self::Inserted(id) | Self::Duplicate(id) => Some(id),
+            Self::Tombstoned => None,
         }
     }
 }
@@ -767,6 +771,9 @@ impl WriteTx {
             (None, Some(link)) => Some(link.found.target),
             (None, None) => self.linked(l.user, &key).await?,
         };
+        if self.tombstoned(l, &key).await? {
+            return Ok(ListenInsert::Tombstoned);
+        }
         if let Some(dup) = self.find_duplicate(l, &key, recording).await? {
             return Ok(ListenInsert::Duplicate(dup));
         }
@@ -844,6 +851,40 @@ impl WriteTx {
     /// An already stored listen that is the same play as `l`: every listen of the user within
     /// [`DEDUP_HORIZON_MS`], compared by `same_listen` (keys, title keys and links are compared in
     /// Rust, so a listen without an album still meets its twin with one).
+    /// Whether `l` is a listen this user deleted (`chorus_domain::listen::buried`).
+    async fn tombstoned(&mut self, l: &NewListen, key: &MessyKey) -> Result<bool> {
+        let window = chorus_domain::listen::SAME_LISTEN_WINDOW_MS;
+        let (user, from, to) = (l.user.raw(), l.at.0.saturating_sub(window), l.at.0.saturating_add(window));
+        let rows = sqlx::query!(
+            "SELECT listened_at, messy_key, title_key FROM listen_tombstone
+             WHERE user_id = ? AND listened_at BETWEEN ? AND ?",
+            user,
+            from,
+            to
+        )
+        .fetch_all(self.conn())
+        .await?;
+        let title_key = l.text.title_key();
+        let new = ListenFacts {
+            at: l.at,
+            key,
+            title_key: &title_key,
+            recording: None,
+            origin: l.origin,
+            duration: l.text.duration,
+        };
+        for r in rows {
+            let bad = |k: &str| corrupt("listen_tombstone", "key", k);
+            let k = MessyKey::from_stored(&r.messy_key).ok_or_else(|| bad(&r.messy_key))?;
+            let t = MessyKey::from_stored(&r.title_key).ok_or_else(|| bad(&r.title_key))?;
+            let tomb = chorus_domain::listen::Tombstone { at: UnixMs(r.listened_at), key: &k, title_key: &t };
+            if chorus_domain::listen::buried(&tomb, &new) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     async fn find_duplicate(
         &mut self,
         l: &NewListen,
@@ -1097,10 +1138,25 @@ impl WriteTx {
     /// dropped with the listen (the cascade). `None` if the user has no such listen.
     pub async fn delete_listen(&mut self, user: UserId, listen: ListenId) -> Result<Option<DeletedListen>> {
         let (u, l) = (user.raw(), listen.raw());
-        let row = sqlx::query!("SELECT listened_at, artist, title FROM listen WHERE id = ? AND user_id = ?", l, u)
-            .fetch_optional(self.conn())
-            .await?;
+        let row =
+            sqlx::query!("SELECT listened_at, messy_key, artist, title FROM listen WHERE id = ? AND user_id = ?", l, u)
+                .fetch_optional(self.conn())
+                .await?;
         let Some(row) = row else { return Ok(None) };
+        // The tombstone (Q15): a client resubmitting this listen later is ignored.
+        let title_key = MessyKey::of(&row.artist, &row.title, None);
+        let (tk, now) = (title_key.as_str(), self.now().0);
+        sqlx::query!(
+            "INSERT OR IGNORE INTO listen_tombstone (user_id, listened_at, messy_key, title_key, deleted_at)
+             VALUES (?, ?, ?, ?, ?)",
+            u,
+            row.listened_at,
+            row.messy_key,
+            tk,
+            now
+        )
+        .execute(self.conn())
+        .await?;
         let acks = sqlx::query!(
             r#"SELECT k.account_id, k.acked_at FROM sink_ack k WHERE k.listen_id = ? ORDER BY k.account_id"#,
             l
@@ -1304,9 +1360,15 @@ mod tests {
         let a = insert(&w, &listen(&w, 1_000_000, pano, "Archangel")).await;
         assert!(matches!(a, ListenInsert::Inserted(_)));
         // The same source 20 s later: the same listen.
-        assert_eq!(insert(&w, &listen(&w, 1_020_000, pano, "Archangel!")).await, ListenInsert::Duplicate(a.id()));
+        assert_eq!(
+            insert(&w, &listen(&w, 1_020_000, pano, "Archangel!")).await,
+            ListenInsert::Duplicate(a.id().unwrap())
+        );
         // Another source stamping the end of the play (200 s later): the same listen.
-        assert_eq!(insert(&w, &listen(&w, 1_200_000, phone, "ARCHANGEL")).await, ListenInsert::Duplicate(a.id()));
+        assert_eq!(
+            insert(&w, &listen(&w, 1_200_000, phone, "ARCHANGEL")).await,
+            ListenInsert::Duplicate(a.id().unwrap())
+        );
         // The same source 200 s later played it again.
         let again = insert(&w, &listen(&w, 1_200_000, pano, "Archangel")).await;
         assert!(matches!(again, ListenInsert::Inserted(_)));
@@ -1347,7 +1409,7 @@ mod tests {
         tx.commit().await.unwrap();
         let all = w.store.recent_listens(w.user, ListenRange::Latest, 10).await.unwrap();
         assert_eq!(all.len(), 2);
-        assert!(all.iter().all(|l| l.recording.is_none()) && all.iter().any(|l| l.id == a.id()));
+        assert!(all.iter().all(|l| l.recording.is_none()) && all.iter().any(|l| l.id == a.id().unwrap()));
     }
 
     #[tokio::test]
@@ -1366,26 +1428,26 @@ mod tests {
         let mut tx = w.store.write().await.unwrap();
         let claimed = tx.claim_due(Sink::ListenBrainz, now, 10, 300_000).await.unwrap();
         assert_eq!(claimed.len(), 1, "imports are never forwarded");
-        assert_eq!(claimed[0].listen.id, live.id());
+        assert_eq!(claimed[0].listen.id, live.id().unwrap());
         // Claimed: not due again until the lease runs out.
         assert_eq!(tx.claim_due(Sink::ListenBrainz, now, 10, 300_000).await.unwrap().len(), 0);
         let failed = claimed[0]
             .delivery
             .clone()
             .after(Outcome::Refused { class: RetryClass::Transient, reason: "503".into() }, now);
-        assert!(tx.settle(live.id(), lb, &failed, None).await.unwrap());
+        assert!(tx.settle(live.id().unwrap(), lb, &failed, None).await.unwrap());
         tx.commit().await.unwrap();
-        assert_eq!(w.store.delivery(live.id(), lb).await.unwrap(), Some(failed.clone()));
+        assert_eq!(w.store.delivery(live.id().unwrap(), lb).await.unwrap(), Some(failed.clone()));
 
         let later = UnixMs(now.0 + backoff(1));
         let mut tx = w.store.write().await.unwrap();
         let claimed = tx.claim_due(Sink::ListenBrainz, later, 10, 300_000).await.unwrap();
         assert_eq!(claimed[0].delivery, failed);
         let sent = claimed[0].delivery.clone().after(Outcome::Accepted, later);
-        assert!(tx.settle(live.id(), lb, &sent, Some("ok")).await.unwrap());
+        assert!(tx.settle(live.id().unwrap(), lb, &sent, Some("ok")).await.unwrap());
         // A late "failed" for the same listen can't un-send it.
         let pending = Delivery::new(later);
-        assert!(!tx.settle(live.id(), lb, &pending, None).await.unwrap());
+        assert!(!tx.settle(live.id().unwrap(), lb, &pending, None).await.unwrap());
         tx.commit().await.unwrap();
         let mut tx = w.store.write().await.unwrap();
         assert_eq!(tx.claim_due(Sink::ListenBrainz, UnixMs(i64::MAX), 10, 1).await.unwrap().len(), 0);
@@ -1405,11 +1467,11 @@ mod tests {
         let c = tx.claim_due(Sink::LastFm, UnixMs(crate::now().0 + 1_000), 10, 1_000).await.unwrap();
         let held =
             c[0].delivery.clone().after(Outcome::Refused { class: RetryClass::Auth, reason: "9".into() }, UnixMs(2));
-        tx.settle(l.id(), fm, &held, None).await.unwrap();
+        tx.settle(l.id().unwrap(), fm, &held, None).await.unwrap();
         assert_eq!(tx.claim_due(Sink::LastFm, UnixMs(i64::MAX), 10, 1).await.unwrap().len(), 0);
         assert_eq!(tx.release_held(fm).await.unwrap(), 1);
         tx.commit().await.unwrap();
-        let d = w.store.delivery(l.id(), fm).await.unwrap().unwrap();
+        let d = w.store.delivery(l.id().unwrap(), fm).await.unwrap().unwrap();
         assert!(matches!(d, Delivery::Pending { attempts: 1, last_error: Some(FailureClass::Auth), .. }));
     }
 
@@ -1427,7 +1489,7 @@ mod tests {
         let c = tx.claim_due(Sink::LastFm, UnixMs(i64::MAX), 10, 1).await.unwrap();
         tx.commit().await.unwrap();
         assert_eq!(c.len(), 1, "on again: the waiting delivery goes");
-        assert_eq!(c[0].listen.id, l.id());
+        assert_eq!(c[0].listen.id, l.id().unwrap());
         assert_eq!(w.store.users_with_listens().await.unwrap(), vec![w.user]);
         assert_eq!(w.store.recording_duration(w.recording).await.unwrap(), Some(DurationMs(200_000)));
     }

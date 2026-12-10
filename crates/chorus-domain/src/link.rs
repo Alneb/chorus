@@ -88,6 +88,14 @@ impl LinkMethod {
     pub fn may_replace(self, old: Self) -> bool {
         self == Self::Manual || (old != Self::Manual && self.rank() > old.rank())
     }
+
+    /// SCROBBLES.md Q28 (owner: "upgrade text links when a later listen carries an MBID"):
+    /// whether a new listen of a text already linked this way is worth resolving again, because
+    /// it carries an id (`has_mbid`, `has_isrc`) whose link would replace this one. The resolver
+    /// then finds the stronger link (or none, and the old one stays).
+    pub fn upgradable_by(self, has_mbid: bool, has_isrc: bool) -> bool {
+        (has_mbid && Self::Mbid.may_replace(self)) || (has_isrc && Self::Isrc.may_replace(self))
+    }
 }
 
 /// A resolved link.
@@ -146,5 +154,16 @@ mod tests {
         assert!(Link::new(Id::from_raw(1), LinkMethod::Isrc, " ").is_err());
         let l = Link::new(Id::from_raw(1), LinkMethod::Isrc, "ISRC GBAYE0601498").unwrap();
         assert!((l.found.confidence.get() - 0.95).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn a_text_link_is_upgraded_by_an_id_and_a_manual_one_never() {
+        assert!(LinkMethod::LibraryText.upgradable_by(true, false));
+        assert!(LinkMethod::MusicBrainz.upgradable_by(false, true));
+        assert!(LinkMethod::Isrc.upgradable_by(true, false), "an MBID beats an ISRC");
+        assert!(!LinkMethod::Isrc.upgradable_by(false, true), "nothing stronger to find");
+        assert!(!LinkMethod::LibraryText.upgradable_by(false, false), "no id: nothing new to learn");
+        assert!(!LinkMethod::Manual.upgradable_by(true, true), "a person's choice stays");
+        assert!(!LinkMethod::Library.upgradable_by(true, true));
     }
 }

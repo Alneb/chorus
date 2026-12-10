@@ -107,8 +107,9 @@ also needs an API account for the installation: create one at
 `--lastfm-secret-file` (a file holding the shared secret). Without it, Last.fm deliveries wait;
 ListenBrainz is unaffected. Details: [design/SCROBBLES.md](design/SCROBBLES.md).
 
-MusicBrainz lookups for listens the library can't match are off unless `--musicbrainz` is given
-(they send the artist and title to MusicBrainz, one request a second). Set
+MusicBrainz lookups for listens the library can't match are **on by default** (the owner's
+answer to SCROBBLES.md question 17): they send the artist and title to MusicBrainz, one request a
+second. Turn them off with `--musicbrainz false` (`CHORUS_MUSICBRAINZ=false`). Set
 `--musicbrainz-contact` to a URL for your installation, as MusicBrainz asks.
 
 ## Transcoding
@@ -117,4 +118,4 @@ MusicBrainz lookups for listens the library can't match are off unless `--musicb
 cached under `/data/transcode-cache` (`--transcode-cache`, budget `--transcode-cache-mib`,
 default 2048).
 
-_Updated in session-012 — 2026-12-10 (read-only library mode, playlist import at scan time)._
+_Updated in session-012 — 2026-12-10 (read-only library mode, playlist import at scan time; MusicBrainz lookups on by default)._

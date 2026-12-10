@@ -126,6 +126,16 @@ async fn the_resolver_links_by_mbid_then_text_and_leaves_ambiguity_alone() {
     assert_eq!((arch.recording, arch.method), (w.recording, LinkMethod::Mbid));
     assert_eq!(store.unlinked_keys(w.user, 10).await.unwrap().len(), 1);
     assert_eq!(resolve::link_unlinked(store, w.user, 10).await.unwrap(), 0);
+    // Q28: "Archangel" first linked by its text; a later listen of the same text carrying the
+    // recording MBID upgrades the link to `mbid`.
+    w.s.submit(&[external(&w, 1_000_300_000_000, "Burial", "Archangel")]).await.unwrap();
+    let plain = ListenText::new("Burial", "Archangel", None).unwrap().key();
+    assert_eq!(store.link_of(w.user, &plain).await.unwrap().map(|l| l.method), Some(LinkMethod::LibraryText));
+    let mut later = external(&w, 1_000_400_000_000, "Burial", "Archangel");
+    later.text.recording_mbid = by_mbid.text.recording_mbid;
+    w.s.submit(&[later]).await.unwrap();
+    let upgraded = store.link_of(w.user, &plain).await.unwrap().unwrap();
+    assert_eq!((upgraded.recording, upgraded.method), (w.recording, LinkMethod::Mbid));
     // A feat. credit matches its first artist only at a word boundary.
     let mut f = file("Sync/feat.opus", "Help I'm Alive", 3, Codec::Opus);
     f.tags.artists = vec![
@@ -347,19 +357,28 @@ async fn a_deleted_listen_is_deleted_at_listenbrainz_only_if_it_had_it() {
     .await
     .unwrap();
     tx.commit().await.unwrap();
-    let done = w.s.delete_listen(w.user, ids[0].id()).await.unwrap().unwrap();
+    let done = w.s.delete_listen(w.user, ids[0].id().unwrap()).await.unwrap().unwrap();
     let protocols = |v: &[chorus_store::AccountRef]| v.iter().map(|a| a.protocol).collect::<Vec<_>>();
     assert_eq!(
         (protocols(&done.deleting_at), protocols(&done.kept_at)),
         (vec![Sink::ListenBrainz], vec![Sink::LastFm])
     );
-    let done = w.s.delete_listen(w.user, ids[1].id()).await.unwrap().unwrap();
+    let done = w.s.delete_listen(w.user, ids[1].id().unwrap()).await.unwrap().unwrap();
     assert_eq!(done.deleting_at.len(), 0, "never sent to ListenBrainz: nothing to delete there");
-    assert!(w.s.delete_listen(w.user, ids[1].id()).await.unwrap().is_none(), "already gone");
+    assert!(w.s.delete_listen(w.user, ids[1].id().unwrap()).await.unwrap().is_none(), "already gone");
     let lb = FakeSink::new(Sink::ListenBrainz, vec![]);
     let r = deliver_due(w.s.store(), &lb, UnixMs(now().0 + 1_000)).await.unwrap();
     assert_eq!((r.claimed, r.jobs, r.sent), (1, 1, 1), "one delete, and the undelivered listen went with its row");
     assert!(matches!(&lb.jobs.lock().unwrap()[..], [Job::DeleteListen { title, .. }] if title == "Archangel"));
+
+    // Q15: a client sending a deleted listen again is ignored (the tombstone), 20 s off or not;
+    // a later play of the same song still counts.
+    let again = w.s.submit(&[external(&w, 1_700_000_000_000, "Burial", "Archangel")]).await.unwrap();
+    assert_eq!(again, [ListenInsert::Tombstoned]);
+    let near = w.s.submit(&[external(&w, 1_700_000_020_000, "Burial", "Archangel")]).await.unwrap();
+    assert_eq!(near, [ListenInsert::Tombstoned]);
+    let later = w.s.submit(&[external(&w, 1_700_000_300_000, "Burial", "Archangel")]).await.unwrap();
+    assert!(matches!(later[..], [ListenInsert::Inserted(_)]), "{later:?}");
 }
 
 /// Open question 25: an import resolves each distinct text once (`FindCache`), and that gives

@@ -42,6 +42,8 @@ pub struct FileReport {
     pub inserted: u64,
     /// Listens already stored (an earlier import, or the same play from a live scrobble).
     pub duplicates: u64,
+    /// Listens the user deleted before: they stay deleted (SCROBBLES.md Q15).
+    pub deleted_before: u64,
     /// Rows whose text chorus refuses (a field over 1,000 characters…).
     pub refused: u64,
     /// Played less than 4 minutes of a track whose length isn't known (Spotify).
@@ -174,6 +176,7 @@ async fn store(
         match r {
             ListenInsert::Inserted(_) => report.inserted += 1,
             ListenInsert::Duplicate(_) => report.duplicates += 1,
+            ListenInsert::Tombstoned => report.deleted_before += 1,
         }
     }
     batch.clear();
@@ -185,8 +188,8 @@ pub fn print_report(r: &FileReport) {
     let p = &r.parsed;
     println!("{}", r.path.display());
     println!(
-        "  rows {}  listens found {}  stored {}  already there {}  refused {}",
-        p.rows, p.listens, r.inserted, r.duplicates, r.refused
+        "  rows {}  listens found {}  stored {}  already there {}  deleted before {}  refused {}",
+        p.rows, p.listens, r.inserted, r.duplicates, r.deleted_before, r.refused
     );
     if r.undecided + r.not_listens > 0 {
         println!(

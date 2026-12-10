@@ -71,7 +71,7 @@ async fn likes_are_set_listed_and_cleared_and_listens_deleted() {
         origin: ListenOrigin::External { client: pano_dev },
         recording: None,
     };
-    let id = tx.insert_listen(&listen, None, None).await.unwrap().id();
+    let id = tx.insert_listen(&listen, None, None).await.unwrap().id().unwrap();
     let now = UnixMs(chorus_services::scrobble::now().0 + 1_000);
     for sink in [Sink::ListenBrainz, Sink::LastFm] {
         let claimed = tx.claim_due(sink, now, 10, 1_000).await.unwrap();
