@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 09:41:15 CET
+Last regenerated: 2026-12-10 10:38:06 CET
 
 ## Summary
 
-- Commits: 379
+- Commits: 381
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-10 09:41:15 CET
 ## Graph
 
 ```
-* 278bb11 2026-12-10 alneb  (HEAD -> main) test: CLI <-> API and API <-> wire parity, mechanized; chorusd settings, jobs, user admin|curate (A6 closed)
+* 5d48157 2026-12-10 alneb  (HEAD -> main) feat: copy rules; several library directories; the playlist folder setting
+* 9e40a6e 2026-12-10 alneb  docs: history
+* 278bb11 2026-12-10 alneb  test: CLI <-> API and API <-> wire parity, mechanized; chorusd settings, jobs, user admin|curate (A6 closed)
 * 29b39db 2026-12-10 alneb  docs: history
 * b115284 2026-12-10 alneb  test(client-core): API <-> client layer parity, mechanized; the client methods it found missing
 * 4d6d925 2026-12-10 alneb  feat(accounts): disable a user (PUT /api/admin/users/{user}/disabled, chorusd user disable|enable|list)
@@ -414,6 +416,148 @@ Last regenerated: 2026-12-10 09:41:15 CET
 ```
 
 ## Commits with stats
+
+### 5d48157 — feat: copy rules; several library directories; the playlist folder setting
+
+- Author: alneb
+- Date: 2026-12-10
+
+ ...ebf7badfc7976b8c75649024506a790395fb3a996.json} |     6 +-
+ ...048de049f06e032b39f1076965e944f928ccb4048.json} |     6 +-
+ ...aa00264d22fe5ed04a554252f7da11b93054d64504.json |    26 -
+ ...53b9c0d17ea2f501144c7939c9fc2bf940f210f535.json |    12 +
+ ...80c4d3049e548b0dd196e3cf46b59779ddf15d2ab.json} |     4 +-
+ ...eb57b4c060e1dd69c3acff910b6698a29bee89f5c.json} |     8 +-
+ ...7505644f95f64648d1dfbdea59a58929d4dcde1a78.json |    98 +
+ ...f3e3668d4b6eb1a94bcc544230e0cb2f004846d700.json |    12 +
+ ...6918762ba59e360528b9a1cfff9ef441188b3afe29.json |    12 +
+ ...e4569c356824bd5c150308e0a269e3906e36171d93.json |    26 +
+ ...750640f65d2ce52db6fb0d6359c79b4429996a995.json} |     6 +-
+ ...624ab99b548eb3ef9eb0d69113285818adcce5388e.json |    26 +
+ ...62ba857a9beec348d55a44f348e388a1e54937c18.json} |     6 +-
+ ...a426a6cb29198c4f52f56642fe212b0952ca2a44dd.json |    26 -
+ ...8e481472e00e8f04fa3f2d3bfa63929520c1a1b82.json} |    13 +-
+ ...db8bcf5555671abfd86a5e869f98b564f467c84250.json |    21 -
+ ...1712d81d2bea23f9bbdfa0ba31fd32f601135ad472.json |    12 -
+ ...526d1175f0ff675bdad4e678ff09a2e777442ccfeb.json |    26 +
+ ...30df59377441dc53e8ce9a9036ca257befee281776.json |    26 +
+ ...61b39a8b3867f4c0c63264ed9d6af931f99394b1f.json} |    26 +-
+ ...ce9da161fffff0bbde890992420fc346bdc4424a1.json} |     6 +-
+ ...0dadd9371d832dd77c51f594e6bb5173e9af3335dc.json |    12 -
+ ...359ce36dacc2ce01af6ba74d22b9d2161b47cedfd6.json |   146 +
+ ...d7350aa13bedb4e6a26af40e41265a9be3f4420ba5.json |    12 +
+ ...6c4dc7d92fe90c14aaa89789855a038c1ef10385cc.json |    38 +
+ ...d8127a4bb0fcbe8260ec9d4f2c642a3154e3d4aa82.json |    12 +
+ ...4a7f9e618a1740fe9807feed2b30ce787f7fa6ff4f.json |    26 +
+ ...10d92347fb5a9fcfb288cb260089015db6c1ace5b.json} |     6 +-
+ ...27eec11e79f39fed2dc6d54961e80cdab392fb4681.json |    26 +
+ ...1984842ccbc3ab2586bddbfae9f215cd1d9f60427a.json |    81 +
+ ...d9bcd4aa310ef4628edfcbb7c43f4ffdefebe87cba.json |    12 +
+ ...725ad824ae3bcc45c483f8ad8d62b0e67d2d28ce0.json} |     6 +-
+ ...41a38cb694888573ecbab8b6786f9a8eeb3d9816c7.json |    12 +
+ ...f585ccb0c2901ed0057d995afc1169cd0b941cbca.json} |     6 +-
+ ...4b272eb560e14cd17c40b01866655e2059322da48.json} |    11 +-
+ ...d43b33fdc085e22df865450dfa82058160294e5ab.json} |     8 +-
+ ...918766bc0309c5a9d1d740278234096f151bfe2db4.json |    12 +
+ ...8acc82c5e91c89b2bbca980b40c21a587605331b32.json |    21 +
+ ...af8f6c9fd80b527b43e7cbb5c9b3ff2b64ac47075e.json |    26 +
+ ...b05cb75cf9fdc12438533b8f09873600ecf3d1f5c9.json |    26 +
+ ...c7bc6ed7e6c2f4652fb7e27b84596218112793067.json} |     6 +-
+ ...ada308dc2db72e70793cf8b1f90dda1682ad4c8772.json |    86 +
+ crates/chorus-api/src/copy_rules.rs                |   123 +
+ crates/chorus-api/src/imports.rs                   |    22 +-
+ crates/chorus-api/src/lib.rs                       |     6 +
+ crates/chorus-api/src/library.rs                   |    10 +-
+ crates/chorus-api/src/library_dirs.rs              |    99 +
+ crates/chorus-api/src/settings.rs                  |    29 +-
+ crates/chorus-api/src/sync.rs                      |     1 +
+ crates/chorus-api/tests/admin.rs                   |     2 +-
+ crates/chorus-api/tests/common/mod.rs              |     8 +-
+ crates/chorus-api/tests/connect.rs                 |     5 +-
+ crates/chorus-api/tests/copy_pins.rs               |    99 +-
+ crates/chorus-api/tests/edits.rs                   |     2 +-
+ crates/chorus-api/tests/library.rs                 |     7 +-
+ crates/chorus-api/tests/library_dirs.rs            |    72 +
+ crates/chorus-api/tests/library_model.rs           |     4 +-
+ crates/chorus-api/tests/settings.rs                |    27 +-
+ crates/chorus-api/tests/sync.rs                    |     2 +-
+ crates/chorus-client-core/src/api.rs               |    50 +
+ crates/chorus-client-core/src/mirror.rs            |    15 +-
+ crates/chorus-client-core/src/reads.rs             |     8 +
+ crates/chorus-client-core/src/sync.rs              |    23 +-
+ crates/chorus-client-core/tests/layers.rs          |     7 +
+ crates/chorus-client-core/tests/parity.rs          |    10 +
+ crates/chorus-client-core/tests/support/mod.rs     |     4 +-
+ crates/chorus-client-core/tests/sync.rs            |     4 +-
+ crates/chorus-domain/src/change.rs                 |    12 +-
+ crates/chorus-domain/src/copy_rule.rs              |   218 +
+ crates/chorus-domain/src/entity.rs                 |    10 +-
+ crates/chorus-domain/src/id.rs                     |     4 +
+ crates/chorus-domain/src/lib.rs                    |     1 +
+ crates/chorus-domain/src/openapi.rs                |     2 +
+ crates/chorus-domain/src/settings.rs               |   129 +-
+ crates/chorus-perf/src/main.rs                     |     2 +-
+ crates/chorus-perf/src/synth.rs                    |     2 +-
+ crates/chorus-server/src/admin_cmd.rs              |   103 +-
+ crates/chorus-server/src/cli_parity.rs             |     4 +
+ crates/chorus-server/src/lib.rs                    |    17 +
+ crates/chorus-server/src/main.rs                   |    23 +-
+ crates/chorus-server/src/playlists.rs              |    15 +-
+ crates/chorus-services/src/playback.rs             |    29 +-
+ .../chorus-services/src/playlist_files/import.rs   |    56 +-
+ crates/chorus-services/src/playlist_files/mod.rs   |     1 +
+ .../chorus-services/src/playlist_files/places.rs   |   149 +
+ crates/chorus-services/src/playlist_files/sync.rs  |   255 +-
+ crates/chorus-services/src/scanner.rs              |     6 +-
+ crates/chorus-services/src/scans.rs                |   129 +-
+ crates/chorus-services/src/search.rs               |     3 +-
+ crates/chorus-store/migrations/0001_schema.sql     |    65 +-
+ crates/chorus-store/src/browse.rs                  |   174 +-
+ crates/chorus-store/src/catalog.rs                 |    15 +-
+ crates/chorus-store/src/copy_pin.rs                |     6 +-
+ crates/chorus-store/src/copy_rule.rs               |   166 +
+ crates/chorus-store/src/identify.rs                |     9 +-
+ crates/chorus-store/src/lib.rs                     |    27 +-
+ crates/chorus-store/src/library.rs                 |    95 +-
+ crates/chorus-store/src/library_dir.rs             |   152 +
+ crates/chorus-store/src/merge.rs                   |     4 +-
+ crates/chorus-store/src/playlist_mirror.rs         |    44 +-
+ crates/chorus-store/src/queue.rs                   |     2 +-
+ crates/chorus-store/src/scan.rs                    |    84 +-
+ crates/chorus-store/src/scrobble.rs                |     8 +-
+ crates/chorus-store/src/server_settings.rs         |    24 +-
+ crates/chorus-store/src/uid.rs                     |     8 +-
+ crates/chorus-subsonic/src/lib.rs                  |     6 +-
+ crates/chorus-subsonic/tests/http.rs               |     5 +-
+ crates/chorus-wire/src/curation.rs                 |     2 +-
+ crates/chorus-wire/src/edits.rs                    |     7 +-
+ crates/chorus-wire/src/lib.rs                      |     8 +
+ crates/chorus-wire/src/per_user.rs                 |    57 +
+ crates/chorus-wire/src/settings.rs                 |    55 +-
+ crates/chorus-wire/src/sync.rs                     |     2 +
+ docs/INDEX.md                                      |     1 +
+ docs/REFACTOR-library-dirs.md                      |    31 +-
+ docs/api/openapi.json                              |   873 +-
+ docs/design/COPY-RULES.md                          |    57 +
+ docs/design/SETTINGS.md                            |     6 +-
+ docs/memory/decisions_owner.md                     |     2 +
+ docs/memory/sessions/session-008-2026-12-10.md     |     9 +
+ ...n-008-30f006eb-0722-4a6a-8fce-59d919488d9e.json |  2497 +++
+ ...ion-008-30f006eb-0722-4a6a-8fce-59d919488d9e.md | 17611 ++++++++++++++++++-
+ docs/memory/sessions/session-009-2026-12-10.md     |    21 +
+ ...n-009-ab5188ae-606a-487c-a2f1-cac56abd5d30.json |  1087 ++
+ ...ion-009-ab5188ae-606a-487c-a2f1-cac56abd5d30.md | 10698 +++++++++++
+ docs/scripts/gate-snapshot.sh                      |    28 +
+ web/src/lib/api/schema.ts                          |   528 +-
+ 127 files changed, 36700 insertions(+), 578 deletions(-)
+
+### 9e40a6e — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 47 ++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 44 insertions(+), 3 deletions(-)
 
 ### 278bb11 — test: CLI <-> API and API <-> wire parity, mechanized; chorusd settings, jobs, user admin|curate (A6 closed)
 
@@ -5948,23 +6092,5 @@ Last regenerated: 2026-12-10 09:41:15 CET
 
 ```
 ## main
- M crates/chorus-api/src/library.rs
- M crates/chorus-api/tests/copy_pins.rs
- M crates/chorus-domain/src/lib.rs
- M crates/chorus-domain/src/openapi.rs
- M crates/chorus-services/src/playback.rs
- M crates/chorus-store/migrations/0001_schema.sql
- M crates/chorus-store/src/browse.rs
- M crates/chorus-store/src/catalog.rs
- M crates/chorus-store/src/copy_pin.rs
- M crates/chorus-store/src/merge.rs
- M crates/chorus-store/src/scrobble.rs
- M crates/chorus-subsonic/src/lib.rs
  M docs/HISTORY.md
- M docs/INDEX.md
- M docs/memory/decisions_owner.md
- M docs/memory/sessions/session-008-30f006eb-0722-4a6a-8fce-59d919488d9e.json
- M docs/memory/sessions/session-008-30f006eb-0722-4a6a-8fce-59d919488d9e.md
-?? crates/chorus-domain/src/copy_rule.rs
-?? docs/design/COPY-RULES.md
 ```
