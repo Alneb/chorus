@@ -298,7 +298,10 @@ async fn a_song_rated_5_is_loved_and_1_hated() {
     assert_eq!(json(&app, &rate(&tr, 5)).await["status"], "ok");
     assert_eq!(feelings().await, vec![Feeling::Love], "5 loves");
     assert_eq!(json(&app, &format!("/rest/getSong?{auth}&id={tr}")).await["song"]["userRating"], 5, "rating kept");
-    assert!(json(&app, &format!("/rest/getSong?{auth}&id={tr}")).await["song"]["starred"].is_string(), "a love is a star");
+    assert!(
+        json(&app, &format!("/rest/getSong?{auth}&id={tr}")).await["song"]["starred"].is_string(),
+        "a love is a star"
+    );
     for kept in [3, 0] {
         assert_eq!(json(&app, &rate(&tr, kept)).await["status"], "ok");
         assert_eq!(feelings().await, vec![Feeling::Love], "{kept} leaves the love alone");
@@ -453,4 +456,46 @@ async fn unmatched_entries_are_left_out_and_kept() {
     assert_eq!(read["playlist"]["entry"].as_array().unwrap().len(), 1, "{read}");
     json(&app, &format!("/rest/createPlaylist?{auth}&playlistId={id}")).await;
     assert_eq!(store.playlist(owner, playlist).await.unwrap().entries, 1, "the unmatched entry stays");
+}
+
+/// OpenSubsonic `getLyricsBySongId` (the `songLyrics` extension, advertised): every version,
+/// best first, synced lines with `start` in ms; a song without lyrics answers an empty list.
+/// Classic `getLyrics` answers the best version as plain text.
+#[tokio::test]
+async fn lyrics_by_song_id_are_structured_and_by_name_plain() {
+    use chorus_domain::lyrics::{Language, LyricsKind, LyricsSource, Version};
+    let (app, dir, auth, _) = fixture().await;
+    let (song, _, _) = ids(&app, &auth).await;
+    let extensions = json(&app, &format!("/rest/getOpenSubsonicExtensions?{auth}")).await;
+    assert!(extensions["openSubsonicExtensions"].as_array().unwrap().iter().any(|e| e["name"] == "songLyrics"));
+    let by_id = format!("/rest/getLyricsBySongId?{auth}&id={song}");
+    let empty = json(&app, &by_id).await;
+    assert_eq!(empty["lyricsList"]["structuredLyrics"], json!([]), "{empty}");
+
+    // The provider sweep's write, through a second handle on the same database.
+    let store = Store::open(&dir.path().join("db"), &StoreOptions::default()).await.unwrap();
+    let rec = store.tracks_page(1, 0).await.unwrap()[0].recording;
+    let versions = [
+        Version::from_text("Plain words\nSecond line", LyricsKind::Translation, Language::parse("es")).unwrap(),
+        Version::from_text("[00:01.00]One\n[00:02.50]Two", LyricsKind::Original, None).unwrap(),
+    ];
+    let mut tx = store.write().await.unwrap();
+    tx.replace_fetched_lyrics(rec, LyricsSource::Lrclib, &versions).await.unwrap();
+    tx.commit().await.unwrap();
+
+    let got = json(&app, &by_id).await;
+    let list = got["lyricsList"]["structuredLyrics"].as_array().unwrap_or_else(|| panic!("{got}"));
+    assert_eq!(list.len(), 2);
+    assert_eq!(
+        (&list[0]["lang"], &list[0]["synced"], &list[0]["displayTitle"]),
+        (&json!("und"), &json!(true), &json!("Odessa"))
+    );
+    assert_eq!(list[0]["line"], json!([{ "start": 1000, "value": "One" }, { "start": 2500, "value": "Two" }]));
+    assert_eq!((&list[1]["lang"], &list[1]["synced"]), (&json!("es"), &json!(false)));
+    assert_eq!(list[1]["line"][0], json!({ "value": "Plain words" }), "unsynced lines have no start");
+
+    let classic = json(&app, &format!("/rest/getLyrics?{auth}&artist=caribou&title=odessa")).await;
+    assert_eq!(classic["lyrics"], json!({ "artist": "Caribou", "title": "Odessa", "value": "One\nTwo" }));
+    let unknown = format!("/rest/getLyricsBySongId?{auth}&id=tr-0190f3a4-7b2c-7d3e-8f40-123456789abc");
+    assert_eq!(json(&app, &unknown).await["error"]["code"], 70, "an unknown song is not found");
 }
