@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 07:22:44 CET
+Last regenerated: 2026-12-10 07:34:45 CET
 
 ## Summary
 
-- Commits: 361
+- Commits: 363
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-10 07:22:44 CET
 ## Graph
 
 ```
-* ad8df7c 2026-12-10 alneb  (HEAD -> main) docs: API-FINISH progress; session log
+* 49c9e6c 2026-12-10 alneb  (HEAD -> main) feat(personal): ratings carry rated_at and are listed by it
+* 834732d 2026-12-10 alneb  docs: history
+* ad8df7c 2026-12-10 alneb  docs: API-FINISH progress; session log
 * df26b42 2026-12-10 alneb  feat(server): hourly housekeeping (expired sessions purged, unmatched playlist entries re-matched)
 * 0672ec0 2026-12-10 alneb  docs: history
 * 68bf9f1 2026-12-10 alneb  docs: REFACTOR-library-dirs, the two traps (global missing sweep, relative playlist paths); session log
@@ -396,6 +398,29 @@ Last regenerated: 2026-12-10 07:22:44 CET
 ```
 
 ## Commits with stats
+
+### 49c9e6c — feat(personal): ratings carry rated_at and are listed by it
+
+- Author: alneb
+- Date: 2026-12-10
+
+ ...d54fe87fc0b2d554b57cbdc03e55f67b55e744755299a.json} | 18 +++++++++++++++---
+ crates/chorus-api/src/per_user.rs                      | 10 +++++++---
+ crates/chorus-api/tests/per_user.rs                    |  9 ++++++---
+ crates/chorus-client-core/src/writes.rs                |  3 ++-
+ crates/chorus-store/src/rating.rs                      | 17 ++++++++++++-----
+ crates/chorus-wire/src/per_user.rs                     |  2 ++
+ docs/api/openapi.json                                  |  9 +++++++--
+ web/src/lib/api/schema.ts                              |  4 +++-
+ 8 files changed, 54 insertions(+), 18 deletions(-)
+
+### 834732d — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 21 ++++++++++++++++-----
+ 1 file changed, 16 insertions(+), 5 deletions(-)
 
 ### ad8df7c — docs: API-FINISH progress; session log
 
