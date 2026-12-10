@@ -824,7 +824,9 @@ impl WriteTx {
         let (p, t, u, now) = (playlist.raw(), to.raw(), user.raw(), self.now().0);
         let kind = sqlx::query_scalar!("SELECT kind FROM playlist WHERE id = ?", p).fetch_one(self.conn()).await?;
         if PlaylistKind::parse(&kind) == Some(PlaylistKind::Generated) {
-            return Err(StoreError::Refused("chorus makes this playlist for you; save a copy and hand that over".into()));
+            return Err(StoreError::Refused(
+                "chorus makes this playlist for you; save a copy and hand that over".into(),
+            ));
         }
         let enabled = sqlx::query_scalar!(r#"SELECT disabled_at IS NULL AS "on!: bool" FROM user WHERE id = ?"#, t)
             .fetch_optional(self.conn())
@@ -1189,12 +1191,13 @@ mod tests {
         let mut tx = w.store.write().await.unwrap();
         tx.transfer_playlist(w.owner, night, w.friend).await.unwrap();
         let seq = tx.commit().await.unwrap().expect("the change log has entries");
-        let mut told: Vec<Option<i64>> = sqlx::query_scalar("SELECT user_id FROM change WHERE seq <= ? AND entity = 'playlist' AND seq > ? - 3")
-            .bind(seq)
-            .bind(seq)
-            .fetch_all(w.store.reader())
-            .await
-            .unwrap();
+        let mut told: Vec<Option<i64>> =
+            sqlx::query_scalar("SELECT user_id FROM change WHERE seq <= ? AND entity = 'playlist' AND seq > ? - 3")
+                .bind(seq)
+                .bind(seq)
+                .fetch_all(w.store.reader())
+                .await
+                .unwrap();
         told.sort_unstable();
         let mut want = vec![Some(w.owner.raw()), Some(w.friend.raw()), Some(w.stranger.raw())];
         want.sort_unstable();

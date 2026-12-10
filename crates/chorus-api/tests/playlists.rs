@@ -419,7 +419,11 @@ async fn the_owner_hands_a_playlist_over_and_stays_an_editor() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "to themselves");
 
     let (status, mine) = w.call("PUT", &owner_url, &w.keys.owner, to("friend")).await;
-    assert_eq!((status, &mine["owner"], &mine["access"]), (StatusCode::OK, &json!("friend"), &json!("editor")), "{mine}");
+    assert_eq!(
+        (status, &mine["owner"], &mine["access"]),
+        (StatusCode::OK, &json!("friend"), &json!("editor")),
+        "{mine}"
+    );
     let (_, detail) = w.call("GET", &url, &w.keys.friend, None).await;
     assert_eq!(detail["playlist"]["access"], json!("owner"), "{detail}");
     assert_eq!(detail["members"], json!([{"user": "owner", "role": "editor"}]));

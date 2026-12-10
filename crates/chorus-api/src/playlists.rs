@@ -23,8 +23,7 @@ use chorus_services::model::{EntryEdit, EntryRow, HasUid, Place, PlaylistEditRow
 use chorus_wire::playlists::{
     AddEntries, CopyPlaylist, DeletedImportDto, EntriesAdded, EntryDto, FolderDto, FolderPatch, MatchEntry, MemberDto,
     Members, MoveEntry, NewFolder, NewPlaylist, PlaylistDetail, PlaylistDto, PlaylistEditDto, PlaylistEditOp,
-    PlaylistHistory, PlaylistList, PlaylistPatch, RemoveEntries, RestoreImport, Restored, SetMember,
-    TransferPlaylist,
+    PlaylistHistory, PlaylistList, PlaylistPatch, RemoveEntries, RestoreImport, Restored, SetMember, TransferPlaylist,
 };
 use serde::Deserialize;
 use utoipa::IntoParams;

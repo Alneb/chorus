@@ -182,8 +182,9 @@ the transcode cache and the import spool sit beside the database.
   allowed again and the same mirror pass writes `Playlists/<admin>/…`, so the check can fail.
 
 **Questions for the owner** (defaults taken, reversible):
-1. Who owns playlists found by a scan? Default: the oldest enabled admin (Navidrome's rule).
-   Alternative: a setting naming the owner, or the folder's name (`Playlists/<user>/`).
+1. ~~Who owns playlists found by a scan?~~ Answered (owner, session 012): the oldest enabled
+   admin, as built; the owner of a playlist can then hand it to another user
+   (`PUT /api/playlists/{id}/owner`, API-SURFACE.md §Handing a playlist over).
 2. ~~Should `--read-only-library` also stop an admin from turning the mode off while that run
    lasts?~~ Answered (owner, session 012): yes, the flag locks it; only a restart without the
    flag turns it off. Built: §The flag locks the mode above.
@@ -198,3 +199,4 @@ _Updated in session-012 — 2026-12-10 (slice 5: read-only library mode, playlis
 _Updated in session-012 — 2026-12-10 (a device key may read and set its own device's stream quality)._
 _Updated in session-012 — 2026-12-10 (the two read-only flags in the admin settings API; a read-only sync is a 409)._
 _Updated in session-012 — 2026-12-10 (`--read-only-library` locks the mode: `server_setting_lock`, 409, open question 2 closed)._
+_Updated in session-012 — 2026-12-10 (question 1 answered: scanned playlists stay the oldest admin's, and can be handed over)._

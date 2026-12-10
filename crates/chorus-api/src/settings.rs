@@ -15,8 +15,8 @@ use chorus_domain::settings::{
 };
 use chorus_services::model::{Actor, SettingEvent};
 use chorus_wire::settings::{
-    LockedSettingDto, ServerSettingsDto, ServerSettingsPage, ServerSettingsPatch, SettingChangeDto, SettingEventDto, UserSettingsDto,
-    UserSettingsPatch,
+    LockedSettingDto, ServerSettingsDto, ServerSettingsPage, ServerSettingsPatch, SettingChangeDto, SettingEventDto,
+    UserSettingsDto, UserSettingsPatch,
 };
 
 use crate::found::Found;
@@ -84,7 +84,10 @@ async fn server_page(state: &ApiState) -> Result<ServerSettingsPage, ApiError> {
     let settings = state.svc().settings().server_settings().await.map_err(service_err)?;
     let locks = state.svc().settings().server_setting_locks().await.map_err(service_err)?;
     let history = state.svc().settings().setting_events(HISTORY).await.map_err(service_err)?;
-    Ok(ServerSettingsPage { settings: server_dto(settings, locks), history: history.into_iter().map(event_dto).collect() })
+    Ok(ServerSettingsPage {
+        settings: server_dto(settings, locks),
+        history: history.into_iter().map(event_dto).collect(),
+    })
 }
 
 /// Tell the background loops (outbox, playlist mirror) what is in force now.

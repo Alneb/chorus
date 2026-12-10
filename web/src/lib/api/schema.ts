@@ -1650,6 +1650,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/playlists/{id}/owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Hand the playlist to another user (owner only; owner decision, session 012). The new owner
+         *     must be an enabled user; the caller stays on as an editor, the new owner stops being a
+         *     member, and the playlist leaves the caller's folder. Every member's next sync sees it. A
+         *     playlist chorus generates can't be handed over (400; save a copy). The answer is the playlist
+         *     as the caller now sees it.
+         */
+        put: operations["transfer_playlist"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/plays": {
         parameters: {
             query?: never;
@@ -4763,6 +4786,10 @@ export interface components {
          * @description A Track's public id (a uuid; a merged-away one answers 308 with the survivor).
          */
         TrackUid: Brand<string, "TrackUid">;
+        /** @description Hand a playlist to another user, by name. Owner only; the old owner stays on as an editor. */
+        TransferPlaylist: {
+            user: string;
+        };
         /**
          * Format: int64
          * @description A wall-clock instant: milliseconds since the Unix epoch, UTC.
@@ -5113,6 +5140,7 @@ export type SchemaTokenRequest = components['schemas']['TokenRequest'];
 export type SchemaTrackDto = components['schemas']['TrackDto'];
 export type SchemaTrackMove = components['schemas']['TrackMove'];
 export type SchemaTrackUid = components['schemas']['TrackUid'];
+export type SchemaTransferPlaylist = components['schemas']['TransferPlaylist'];
 export type SchemaUnixMs = components['schemas']['UnixMs'];
 export type SchemaUnlinkedDto = components['schemas']['UnlinkedDto'];
 export type SchemaUnlinkedPage = components['schemas']['UnlinkedPage'];
@@ -9948,6 +9976,57 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    transfer_playlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["PlaylistUid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferPlaylist"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaylistDto"];
+                };
+            };
+            /** @description to themselves, a disabled account, or a generated playlist */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no such playlist, or (for its owner) no such user */
             404: {
                 headers: {
                     [name: string]: unknown;
