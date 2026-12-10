@@ -73,5 +73,5 @@ _M3, session 004 (night of 2026-12-09). Crate: `crates/chorus-tui` (binary `chor
 2. MPRIS (souvlaki), search, the Devices picker.
 3. Art, lyrics, visualiser; keymap file, help, palette.
 
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (M3 design)._
-_Updated in [session-005](../memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (owner answered the M3 open questions)._
+_Updated in session-004 — 2026-12-09 (M3 design)._
+_Updated in session-005 — 2026-12-09 (owner answered the M3 open questions)._

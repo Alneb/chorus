@@ -1,0 +1,97 @@
+# Deploying chorus
+
+chorus is one binary, `chorusd`, with one SQLite database and one key file. This page covers the
+container image and the settings a real installation needs. Every flag also has an environment
+variable (`chorusd serve --help` lists them).
+
+## The container image
+
+Images are published to `ghcr.io/alneb/chorus`: `edge` follows `main`; releases are tagged
+`X.Y.Z`, `X.Y` and `latest`. Or build it yourself: `docker build -t chorus .`.
+
+```yaml
+# compose.yaml
+services:
+  chorus:
+    image: ghcr.io/alneb/chorus:edge
+    restart: unless-stopped
+    ports: ["4533:4533"]
+    volumes:
+      - chorus-data:/data          # chorus.db, server.key, transcode cache, playlist folder
+      - /path/to/music:/music:ro   # the library; chorus never writes to it (see below)
+    environment:
+      CHORUS_PUBLIC_URL: https://music.example.org
+volumes:
+  chorus-data:
+```
+
+The image runs `chorusd serve --scan` as an unprivileged user (uid 10001) with
+`CHORUS_DB=/data/chorus.db`, `CHORUS_LIBRARY=/music` and `CHORUS_LISTEN=0.0.0.0:4533`.
+
+**Back up `/data`.** `server.key` next to the database derives every app password and signed URL:
+without it, every device must be paired again.
+
+## First steps
+
+```sh
+docker exec -it chorus chorusd user add me --admin
+docker exec -it chorus chorusd user passwd me             # for --auth-mode local
+docker exec -it chorus chorusd device add --user me --name "Phone" --kind subsonic_app
+```
+
+`device add` prints the device's API key once and, for a Subsonic app, its app password: use
+that password (not your account password) in the app.
+
+## A read-only library
+
+chorus reads the music and never changes it. The one thing it writes is the playlist mirror:
+every playlist as M3U8 + XSPF files, by default in `Playlists/` inside the first library folder.
+With the music mounted read-only, give it a writable playlist folder instead:
+
+```sh
+docker exec chorus mkdir -p /data/playlists
+docker exec chorus chorusd settings set playlist_dir /data/playlists
+```
+
+Changing the playlist folder later moves the existing playlist files there. Song paths inside the
+files are always relative to the file. To turn the mirror off entirely, start once with
+`CHORUS_PLAYLIST_SYNC_SECS=0` (after that, the setting lives in the database:
+`chorusd settings set playlist_sync_secs 0`).
+
+More library folders: `chorusd dir add /music2 --label "Second disk"` (mount it into the
+container first). A folder that is unreachable at scan time (an unmounted disk) is skipped and its
+songs are kept.
+
+## Authentication
+
+`--auth-mode` (`CHORUS_AUTH_MODE`) chooses how people sign in; details in
+[design/AUTH.md](design/AUTH.md) §Deployment modes.
+
+| Mode | Who signs people in | Needs |
+|---|---|---|
+| `local` (default) | chorus, with passwords (`chorusd user passwd`) | nothing |
+| `oidc` | an OpenID Connect provider (Authelia, Authentik, Keycloak, Dex…) | `--oidc-issuer`, `--public-url`, a client id and secret file |
+| `oidc-gated` | the same, with chorus behind a forward-auth gate; app routes stay open to device keys | as `oidc` |
+| `proxy-header` | a trusted reverse proxy sending `Remote-User` | `--trusted-proxy` |
+
+`--oidc-allowed-group` and `--oidc-admin-group` map provider groups to access and admin rights.
+Behind a reverse proxy, pass its address with `--forwarded-for-from` so login limits see the real
+client address. Serve chorus over HTTPS; `--insecure-cookies` is for local development only.
+
+## Scrobbling
+
+People link their own ListenBrainz and Last.fm accounts (`chorusd sink …` or the API). Last.fm
+also needs an API account for the installation: create one at
+<https://www.last.fm/api/account/create>, then pass `--lastfm-api-key` and
+`--lastfm-secret-file` (a file holding the shared secret). Without it, Last.fm deliveries wait;
+ListenBrainz is unaffected. Details: [design/SCROBBLES.md](design/SCROBBLES.md).
+
+MusicBrainz lookups for listens the library can't match are off unless `--musicbrainz` is given
+(they send the artist and title to MusicBrainz, one request a second). Set
+`--musicbrainz-contact` to a URL for your installation, as MusicBrainz asks.
+
+## Transcoding
+
+`ffmpeg` (in the image) transcodes when a client asks for another format or bitrate. Results are
+cached under `/data/transcode-cache` (`--transcode-cache`, budget `--transcode-cache-mib`,
+default 2048).

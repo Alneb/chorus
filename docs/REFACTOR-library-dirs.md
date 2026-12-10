@@ -79,6 +79,6 @@ The owner's order (session 007): library roots and server settings move into the
 - A folder `kind` other than `path` (web/WebDAV), maybe later (owner).
 - The Subsonic `getMusicFolders` answer still lists one folder.
 
-_Updated in [session-009](memory/sessions/session-009-2026-12-10.md) — 2026-12-10 (as built: scans of every directory, the playlist folder, `Places`; then always-relative song paths, and moving the playlist folder moves the files)._
+_Updated in session-009 — 2026-12-10 (as built: scans of every directory, the playlist folder, `Places`; then always-relative song paths, and moving the playlist folder moves the files)._
 
-_Written in [session-008](memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (with the two traps found while starting; CLI and copy-rule interactions added)._
+_Written in session-008 — 2026-12-10 (with the two traps found while starting; CLI and copy-rule interactions added)._

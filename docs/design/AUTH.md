@@ -309,9 +309,9 @@ The public client needs `redirectURIs: ['/device/callback']`, the **relative** p
 - Pairing by QR code from the phone app (the `verification_uri_complete` is already there).
 - Registering chorus as a client in Authelia on homeserver: the deploy session, with your yes.
 
-_Updated in [session-001](../memory/sessions/session-001-2026-12-08.md) — 2026-12-08._
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (deployment modes)._
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (modes built, password login, review fixes)._
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (device logins)._
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (migrations squashed)._
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (client address behind proxies, return after login)._
+_Updated in session-001 — 2026-12-08._
+_Updated in session-004 — 2026-12-08 (deployment modes)._
+_Updated in session-004 — 2026-12-08 (modes built, password login, review fixes)._
+_Updated in session-004 — 2026-12-08 (device logins)._
+_Updated in session-004 — 2026-12-08 (migrations squashed)._
+_Updated in session-004 — 2026-12-08 (client address behind proxies, return after login)._

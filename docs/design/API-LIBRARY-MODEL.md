@@ -141,4 +141,4 @@ them to these reads (the store module's docs say so too).
 - Streaming segments, remote and disc copies (`/stream/copies/{id}` answers 404 for them).
 - Applying `user_override` (manual-edits step).
 
-_Written in [session-007](../memory/sessions/session-007-2026-12-09.md) — 2026-12-09._
+_Written in session-007 — 2026-12-09._

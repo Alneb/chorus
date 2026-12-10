@@ -75,4 +75,4 @@ _A web research pass made in session 001. "(unverified)" marks licences that cam
 - **Don't port:** scdl (GPL-2.0-only).
 - **Check first:** original cdparanoia, Tubifarry, iliana/bandcamp-dl, LyricsPlus.
 
-_Updated in [session-001](../memory/sessions/session-001-2026-12-08.md) — 2026-12-08._
+_Updated in session-001 — 2026-12-08._

@@ -1,0 +1,25 @@
+name: Bug report
+description: Something doesn't work as documented
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: How to reproduce
+      description: Commands, requests or steps; the client app you used, if any.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Image tag or commit.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      render: text

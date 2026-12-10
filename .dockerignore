@@ -1,0 +1,10 @@
+# Allow-list: the image needs only the Rust workspace and the sqlx offline data.
+*
+!Cargo.toml
+!Cargo.lock
+!.cargo/
+!.sqlx/
+!crates/
+!rustfmt.toml
+!clippy.toml
+crates/**/target

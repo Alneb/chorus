@@ -31,7 +31,7 @@ The owner's order (session 007): **finish the API → check nothing is left unex
 - **Then the wire (lead):** query-parameter structs and `AlbumSort` move from `chorus-api` into `chorus-wire`, so client-core builds query strings from the same types instead of `format!`; client-core's private login DTOs are replaced by wire types; a test fails if `chorus-api` defines a schema type of its own.
 - **Then the mirror redesign:** [design/MIRROR.md](MIRROR.md) (to write).
 
-_Written in [session-007](../memory/sessions/session-007-2026-12-09.md) — 2026-12-09._
+_Written in session-007 — 2026-12-09._
 
 ## Progress (session 008)
 - **Done:** expired sessions purged and unmatched playlist entries re-matched, hourly, by `chorusd`'s housekeeping (`chorus_server::housekeeping`, `chorus_services::playlist_files::sync::rematch_unmatched`). Also per-user settings with `show_hidden` (design/SETTINGS.md).
@@ -63,4 +63,4 @@ The tables live in those tests (`EXEMPT`, `MIRRORED`/`ONLINE_ONLY`, `COMMANDS`/`
 
 **What the checks found, and what was added:** client methods for search, the listen routes (listens, delete, unlinked, suspicious, link, unlink, resolve) and `password_token`; `chorusd settings show|set|history|undo`, `chorusd jobs`, `chorusd user admin|curate|disable|enable|list`; devices named by uuid in the CLI. **Deliberate exceptions:** playlist members are added by typed user name (owner); listens keep numeric ids (per-user rows, never shared); `chorusd settings set` applies at the next server start (the API applies live).
 
-_Updated in [session-008](../memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (layer parity as built; A6 closed)._
+_Updated in session-008 — 2026-12-10 (layer parity as built; A6 closed)._

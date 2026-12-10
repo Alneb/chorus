@@ -1,6 +1,6 @@
 # chorus: the working roadmap (after session 005's decisions)
 
-[PLAN.md](PLAN.md) says *what* chorus is and lists the milestones. This file says **in which order we build it from here, what each phase ends with, and how we know it's done**. It folds in every decision of session 005 ([memory/decisions_owner.md](memory/decisions_owner.md)): the reordered milestones, the base schema scope, the organiser AI, and the build limits.
+[PLAN.md](PLAN.md) says *what* chorus is and lists the milestones. This file says **in which order we build it from here, what each phase ends with, and how we know it's done**. It folds in every decision of session 005 (memory/decisions_owner.md): the reordered milestones, the base schema scope, the organiser AI, and the build limits.
 
 **Rules that apply to every phase:**
 - Every step ends with a green gate (`bash docs/scripts/gate.sh`) and a commit, then `update-history.sh` and the session log.
@@ -74,7 +74,7 @@ The order of [REFACTOR-base-schema.md §14](REFACTOR-base-schema.md), each step 
 
   tuna's keys are the defaults, plus `f`/`F` love/hate and `d` for the Connect device picker.
 - **C4:** discovery in the TUI: one search across the owned library and the streams, playlists, and the review count in the status bar.
-- **C5: the first deploy** (only with the owner's yes), following [DEPLOY.md](DEPLOY.md):
+- **C5: the first deploy** (only with the owner's yes), following DEPLOY.md:
   - a full scan of the real library on homeserver;
   - the owner's LB/Last.fm history imported;
   - a Symfonium/Feishin smoke test;
@@ -158,10 +158,10 @@ The owner pointed out that Anna's Archive published a scrape of Spotify's catalo
   - The defaults stay permissive, so chorus works for anyone who deploys it.
 - Either way, **MusicBrainz stays the base:** open (CC0), with stable ids that the Picard-tagged files already carry. The dump is very large and the laptop's disk is already tight.
 
-_Written in [session-005](memory/sessions/session-005-2026-12-09.md) — 2026-12-09._
-_Updated in [session-006](memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (A6: the curation API)._
-_Updated in [session-006](memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (A5 done)._
-_Updated in [session-007](memory/sessions/session-007-2026-12-09.md) — 2026-12-09 (status per milestone; the owner's close-out order)._
-_Updated in [session-008](memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (mirror redesigned)._
+_Written in session-005 — 2026-12-09._
+_Updated in session-006 — 2026-12-09 (A6: the curation API)._
+_Updated in session-006 — 2026-12-09 (A5 done)._
+_Updated in session-007 — 2026-12-09 (status per milestone; the owner's close-out order)._
+_Updated in session-008 — 2026-12-10 (mirror redesigned)._
 
-_Updated in [session-008](memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (A6 closed; schema-first order)._
+_Updated in session-008 — 2026-12-10 (A6 closed; schema-first order)._

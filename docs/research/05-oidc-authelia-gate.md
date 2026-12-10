@@ -76,4 +76,4 @@ _A web research pass made in session 001. Authelia details come from its docs an
 - Gate modes: `none`, `authelia`, `authelia-strict`.
 - Signed stream URLs.
 
-_Updated in [session-001](../memory/sessions/session-001-2026-12-08.md) — 2026-12-08._
+_Updated in session-001 — 2026-12-08._

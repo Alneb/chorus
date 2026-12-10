@@ -128,10 +128,10 @@ cargo build --release -p chorus-server
 - auth; sync (`GET /api/sync?since=`) on top of `change`; Connect;
 - the perf harness with a synthetic 100k library.
 
-_Updated in [session-001](../memory/sessions/session-001-2026-12-08.md) — 2026-12-08._
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (migrations squashed)._
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M2 scrobble tables)._
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (0005 tables)._
+_Updated in session-001 — 2026-12-08._
+_Updated in session-004 — 2026-12-08 (migrations squashed)._
+_Updated in session-004 — 2026-12-08 (M2 scrobble tables)._
+_Updated in session-004 — 2026-12-09 (0005 tables)._
 
 **Identity columns (A2 slice 2, session 005):**
 - every library entity (`artist`, `release_group`, `release`, `recording`, `track`) has a public `uuid` (UUIDv7 as text, UNIQUE), minted by the store (`library.rs::public_id`). Nothing reads it yet; sync, exports and the client mirror move to it later in phase A.
@@ -202,10 +202,10 @@ Measured: 900–1,480 bytes of JSON per file (ID3v2.4 + ID3v1 is the largest).
 
 **Migration 0006 (`0006_listen_key_time.sql`, session 004 night):** `listen_by_user_key (user_id, messy_key)` replaced by `listen_by_user_key_time (user_id, messy_key, listened_at)`, so per-key aggregates (the unlinked report, the review of links) read the index alone. Why and the measurements: [PERF.md §"Scrobbles at 100k"](PERF.md#scrobbles-at-100k-m2-hardening-session-004-night-of-2026-12-09).
 
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (migration 0006)._
-_Updated in [session-005](../memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (0002–0006 folded)._
-_Updated in [session-005](../memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (A2 slices 2–5: uuids, alias keys, files and copies, hidden, raw tag history, shared credits, releases and media; raw tag format test)._
-_Updated in [session-006](../memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (A3: merges, journal and undo, ISRC evidence, the identify stage)._
-_Updated in [session-006](../memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (A4: stars on groups, plays on copies, ratings and exclusions)._
-_Updated in [session-006](../memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (tagless files: inherit + review; release merges)._
-_Updated in [session-006](../memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (A5 playlists)._
+_Updated in session-004 — 2026-12-09 (migration 0006)._
+_Updated in session-005 — 2026-12-09 (0002–0006 folded)._
+_Updated in session-005 — 2026-12-09 (A2 slices 2–5: uuids, alias keys, files and copies, hidden, raw tag history, shared credits, releases and media; raw tag format test)._
+_Updated in session-006 — 2026-12-09 (A3: merges, journal and undo, ISRC evidence, the identify stage)._
+_Updated in session-006 — 2026-12-09 (A4: stars on groups, plays on copies, ratings and exclusions)._
+_Updated in session-006 — 2026-12-09 (tagless files: inherit + review; release merges)._
+_Updated in session-006 — 2026-12-09 (A5 playlists)._

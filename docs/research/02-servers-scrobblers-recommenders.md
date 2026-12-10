@@ -85,4 +85,4 @@ Unverified items are marked._
 
 **Not verified:** the troi and Funkwhale LICENSE files, the AudioMuse model licence text, muspy's activity, Deezer's own docs.
 
-_Updated in [session-001](../memory/sessions/session-001-2026-12-08.md) — 2026-12-08._
+_Updated in session-001 — 2026-12-08._

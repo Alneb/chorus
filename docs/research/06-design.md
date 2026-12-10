@@ -56,4 +56,4 @@ _A web research pass made in session 001 for chorus's design study. **[unverifie
 - **ncspot:** a lean list plus a status bar.
 - **The lesson:** a persistent status line, numbered views, columns, one accent colour, optional art, and panels that hide when they don't apply.
 
-_Updated in [session-001](../memory/sessions/session-001-2026-12-08.md) — 2026-12-08._
+_Updated in session-001 — 2026-12-08._

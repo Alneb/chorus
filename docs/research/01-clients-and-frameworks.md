@@ -76,4 +76,4 @@ Our tiers, triage and discovery go into an OpenSubsonic extension (`chorus`) tha
 - **Android:** Compose + Media3 on client-core via UniFFI, forking Subtracks.
 - **Licences to avoid:** Musly, Naviamp's BASS, and Jellyfin-web unless it is GPL-2+.
 
-_Updated in [session-001](../memory/sessions/session-001-2026-12-08.md) — 2026-12-08._
+_Updated in session-001 — 2026-12-08._

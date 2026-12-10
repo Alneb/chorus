@@ -40,6 +40,6 @@ The owner's step 3 (session 007): **"Library roots and server settings move into
 - `--root` becomes the seed of the first directory. `GET/POST/PATCH /api/admin/library-dirs` add, rename, disable or remove one (removing only when it holds no files, or with `?forget=true`, journaled). `POST /api/admin/scans {dir}` scans one directory.
 - Streaming, the playlist file mirror (which writes under one directory, the first or a chosen one) and the scanner resolve `(dir, LibPath)` instead of `LibPath`. This is the largest change of the three, and its own REFACTOR doc when built.
 
-_Written in [session-008](../memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (slices 1 and 2 built, bugs slice 1 found)._
+_Written in session-008 — 2026-12-10 (slices 1 and 2 built, bugs slice 1 found)._
 
-_Updated in [session-009](../memory/sessions/session-009-2026-12-10.md) — 2026-12-10 (typed setting values, `playlist_dir`; slice 3 built)._
+_Updated in session-009 — 2026-12-10 (typed setting values, `playlist_dir`; slice 3 built)._

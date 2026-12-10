@@ -81,19 +81,19 @@ LICENSE file at the moment code is copied.
 - **Admin and import routes (A6, session 007; design/API-ADMIN.md):** [multer](https://github.com/rwf2/multer) (MIT) streams `POST /api/imports` uploads to disk under our own size limit (the parser inside axum's `Multipart`, used directly to escape the router-wide body limit); [tempfile](https://github.com/Stebalien/tempfile) (MIT OR Apache-2.0) for the spool directories; reqwest's `multipart` feature for client-core's upload call.
 
 
-_Updated in [session-001](memory/sessions/session-001-2026-12-08.md) — 2026-12-08._
-_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M6↔M7)._
-_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (auth crates and designs)._
-_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (device logins)._
-_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M2 scrobbles)._
-_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (client address walk from fileparty)._
-_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (scrobble sinks and importers)._
-_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (chacha20poly1305; Navidrome and multi-scrobbler sink credentials)._
-_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (likes and deletes)._
-_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (matching prior art, strsim)._
-_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (M3 client-core crates and designs)._
-_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (tokio-tungstenite in client-core)._
-_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (audio engine crates)._
-_Updated in [session-005](memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (caseless, splitter)._
-_Updated in [session-006](memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (xspf, fractional_index)._
-_Updated in [session-007](memory/sessions/session-007-2026-12-09.md) — 2026-12-09 (per-user routes, Subsonic playlists, library-model reads, curation, multer)._
+_Updated in session-001 — 2026-12-08._
+_Updated in session-004 — 2026-12-08 (M6↔M7)._
+_Updated in session-004 — 2026-12-08 (auth crates and designs)._
+_Updated in session-004 — 2026-12-08 (device logins)._
+_Updated in session-004 — 2026-12-08 (M2 scrobbles)._
+_Updated in session-004 — 2026-12-08 (client address walk from fileparty)._
+_Updated in session-004 — 2026-12-08 (scrobble sinks and importers)._
+_Updated in session-004 — 2026-12-08 (chacha20poly1305; Navidrome and multi-scrobbler sink credentials)._
+_Updated in session-004 — 2026-12-08 (likes and deletes)._
+_Updated in session-004 — 2026-12-09 (matching prior art, strsim)._
+_Updated in session-004 — 2026-12-09 (M3 client-core crates and designs)._
+_Updated in session-004 — 2026-12-09 (tokio-tungstenite in client-core)._
+_Updated in session-004 — 2026-12-09 (audio engine crates)._
+_Updated in session-005 — 2026-12-09 (caseless, splitter)._
+_Updated in session-006 — 2026-12-09 (xspf, fractional_index)._
+_Updated in session-007 — 2026-12-09 (per-user routes, Subsonic playlists, library-model reads, curation, multer)._

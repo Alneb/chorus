@@ -44,4 +44,4 @@ Every library row already has a `uuid` column (UUIDv7, never reused), and the `r
 - The OpenAPI test is re-blessed, and the TS client is regenerated.
 - The client-core tests pass against the new server.
 
-_Written in [session-006](memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (A6 step 1)._
+_Written in session-006 — 2026-12-09 (A6 step 1)._

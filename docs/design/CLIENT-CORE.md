@@ -269,12 +269,12 @@ One `/api/events` socket per running client (`tokio-tungstenite`, rustls like re
 3. ~~The cpal backend.~~ Done (session 004): `audio::engine::Engine`, see §AudioBackend.
 4. The offline manager.
 
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (M3 design)._
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (keyset snapshots)._
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (queue sync, provisional; Connect client)._
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (Opus decision)._
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (audio backend status)._
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (the audio engine built)._
-_Updated in [session-005](../memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (owner answered the M3 open questions)._
-_Updated in [session-005](../memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (chorus-wire)._
-_Updated in [session-008](memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (mirror superseded by MIRROR.md)._
+_Updated in session-004 — 2026-12-09 (M3 design)._
+_Updated in session-004 — 2026-12-09 (keyset snapshots)._
+_Updated in session-004 — 2026-12-09 (queue sync, provisional; Connect client)._
+_Updated in session-004 — 2026-12-09 (Opus decision)._
+_Updated in session-004 — 2026-12-09 (audio backend status)._
+_Updated in session-004 — 2026-12-09 (the audio engine built)._
+_Updated in session-005 — 2026-12-09 (owner answered the M3 open questions)._
+_Updated in session-005 — 2026-12-09 (chorus-wire)._
+_Updated in session-008 — 2026-12-10 (mirror superseded by MIRROR.md)._

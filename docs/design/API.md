@@ -71,8 +71,8 @@ The SQL itself took 15 ms in the sqlite3 shell; the cost was lazy connection set
 - ~~OpenAPI (utoipa) for these DTOs, then generated TypeScript (branded ids) and Kotlin clients~~: done (TypeScript), see [OPENAPI.md](OPENAPI.md); Kotlin is an open question there.
 - ~~`GET /api/sync?since=` and a WebSocket for live pushes~~: done, see [SYNC.md](SYNC.md). Next: Chorus Connect.
 
-_Updated in [session-001](../memory/sessions/session-001-2026-12-08.md) and [session-002](../memory/sessions/session-002-2026-12-08.md) — 2026-12-08._
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (likes and listen deletes)._
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (link management routes)._
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (TrackDto.recording for client-core)._
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (keyset paging)._
+_Updated in session-001 and session-002 — 2026-12-08._
+_Updated in session-004 — 2026-12-08 (likes and listen deletes)._
+_Updated in session-004 — 2026-12-09 (link management routes)._
+_Updated in session-004 — 2026-12-09 (TrackDto.recording for client-core)._
+_Updated in session-004 — 2026-12-09 (keyset paging)._

@@ -393,8 +393,8 @@ and peak anonymous memory are still printed next to it, so a change in either st
 which brings RSS down at some cost to read speed, or to keep budgeting raw RSS and treat 200 MiB
 as unreachable at 100k with mmap on. The decision is recorded here and in session-002.
 
-_Updated in [session-002](../memory/sessions/session-002-2026-12-08.md) — 2026-12-08._
+_Updated in session-002 — 2026-12-08._
 
-_Updated in [session-003](../memory/sessions/session-003-2026-12-08.md) — 2026-12-08._
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M1 wrap-up rerun)._
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (scrobbles at 100k: harness mode, proposed budgets, outbox/unlinked/import fixes, before/after)._
+_Updated in session-003 — 2026-12-08._
+_Updated in session-004 — 2026-12-08 (M1 wrap-up rerun)._
+_Updated in session-004 — 2026-12-09 (scrobbles at 100k: harness mode, proposed budgets, outbox/unlinked/import fixes, before/after)._

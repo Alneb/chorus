@@ -67,4 +67,4 @@ Licences come from GitHub's sidebar._
 - **Other features:** imports (Maloja, LB, Last.fm, Spotify) and relaying to another LB server.
 - **chorus takes:** the alias schema pattern, the importers (MIT, ported), and relaying (our outbox).
 
-_Updated in [session-001](../memory/sessions/session-001-2026-12-08.md) — 2026-12-08._
+_Updated in session-001 — 2026-12-08._

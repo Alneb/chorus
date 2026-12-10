@@ -114,5 +114,5 @@ generated Kotlin client would duplicate client-core. Not generated for now; this
 question to the owner. `client-core`'s Rust-side API types are the server's own, through the
 `chorus-wire` crate (owner's decision, 2026-12-09).
 
-_Updated in [session-002](../memory/sessions/session-002-2026-12-08.md) — 2026-12-08._
-_Updated in [session-005](../memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (chorus-wire)._
+_Updated in session-002 — 2026-12-08._
+_Updated in session-005 — 2026-12-09 (chorus-wire)._

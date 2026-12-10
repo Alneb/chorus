@@ -173,10 +173,10 @@ Built in session 007. Both sweeps read the OpenAPI document, so a route is cover
 1. ~~**Who curates?**~~ **Answered (session 006): admins, and an admin can grant `curate` to another user.**
 2. **Shared playlists:** answered (session 006): invite-only, a member is a viewer or an editor; a public no-account link is far-future. Routes: members are managed by the playlist's owner, readable by members, and an editor's writes go through the same per-user checks with the membership as the grant.
 
-_Written in [session-006](../memory/sessions/session-006-2026-12-09.md) — 2026-12-09._
-_Updated in [session-006](../memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (shared playlists answered)._
-_Updated in [session-006](../memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (every `chorusd` command gets a route)._
-_Updated in [session-006](../memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (coverage audit)._
-_Updated in [session-007](../memory/sessions/session-007-2026-12-09.md) — 2026-12-09 (playlist routes)._
-_Updated in [session-007](../memory/sessions/session-007-2026-12-09.md) — 2026-12-09 (folder delete: keep or delete contents)._
-_Updated in [session-007](../memory/sessions/session-007-2026-12-09.md) — 2026-12-09 (cross-cutting checks built; admin browser-only; playlist folder import is admin)._
+_Written in session-006 — 2026-12-09._
+_Updated in session-006 — 2026-12-09 (shared playlists answered)._
+_Updated in session-006 — 2026-12-09 (every `chorusd` command gets a route)._
+_Updated in session-006 — 2026-12-09 (coverage audit)._
+_Updated in session-007 — 2026-12-09 (playlist routes)._
+_Updated in session-007 — 2026-12-09 (folder delete: keep or delete contents)._
+_Updated in session-007 — 2026-12-09 (cross-cutting checks built; admin browser-only; playlist folder import is admin)._

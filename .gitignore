@@ -16,3 +16,15 @@ __pycache__/
 /.mcp.json
 /.claude
 *.swp
+# Private working notes (session logs, decisions, deploy notes): a separate private repo
+# checked out here.
+/docs/memory/
+# Local agent tooling, mirrored here by the maintainers' hooks; not part of chorus.
+/docs/scripts/capped.sh
+/docs/scripts/log_notification.py
+/docs/scripts/remind_session_log.py
+/docs/scripts/render_session.sh
+/docs/scripts/save_transcript.py
+/docs/scripts/test_guard.py
+/docs/scripts/usage_guard.py
+/docs/scripts/usagelib.py

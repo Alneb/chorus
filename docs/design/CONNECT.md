@@ -126,5 +126,5 @@ The sync messages `hello` and `changed` share the socket (SYNC.md).
   order.
 - Volume is relayed but not part of `PlayerView`.
 
-_Updated in [session-001](../memory/sessions/session-001-2026-12-08.md) and [session-002](../memory/sessions/session-002-2026-12-08.md) — 2026-12-08._
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (migrations squashed)._
+_Updated in session-001 and session-002 — 2026-12-08._
+_Updated in session-004 — 2026-12-08 (migrations squashed)._

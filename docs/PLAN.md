@@ -518,13 +518,13 @@ Deployment follows server-config's model:
 | Capture hook API | `atlas/docs/guides/PLUGIN-API.md`, `atlas/docs/guides/CAPTURE.md` |
 | Deployment | `server-config/modules/service.nix`, `docs/MODULES.md`, `services/apps/jellyfin.nix` |
 
-_Updated in [session-001](memory/sessions/session-001-2026-12-08.md) — 2026-12-08._
-_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M5 from scratch, M6↔M7 swapped)._
-_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (deployment modes)._
-_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M2 core status)._
-_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M2 forwarding wired)._
-_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M2 likes and deletes)._
-_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (M2 matching and link management)._
-_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (M3 started)._
-_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (M3 progress)._
-_Updated in [session-005](memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (milestones reordered by the owner)._
+_Updated in session-001 — 2026-12-08._
+_Updated in session-004 — 2026-12-08 (M5 from scratch, M6↔M7 swapped)._
+_Updated in session-004 — 2026-12-08 (deployment modes)._
+_Updated in session-004 — 2026-12-08 (M2 core status)._
+_Updated in session-004 — 2026-12-08 (M2 forwarding wired)._
+_Updated in session-004 — 2026-12-08 (M2 likes and deletes)._
+_Updated in session-004 — 2026-12-09 (M2 matching and link management)._
+_Updated in session-004 — 2026-12-09 (M3 started)._
+_Updated in session-004 — 2026-12-09 (M3 progress)._
+_Updated in session-005 — 2026-12-09 (milestones reordered by the owner)._

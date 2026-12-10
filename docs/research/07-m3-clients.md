@@ -172,6 +172,6 @@ Notes on the numbers: "samples beyond ±2" on garbage packets is not a defect: l
 5. Keys as named actions in one table → keymap file, `?` page and palette (spotify-player, jellyfin-tui, rmpc), with tuna's bindings as the defaults.
 6. Media keys through souvlaki, position published only on a ≥ 1 s jump or a pause flip (tuna).
 
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (M3 prior art)._
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (Opus decision; pure-Rust candidates)._
-_Updated in [session-005](../memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (symphonia-opus evaluation; the owner chose libopus only)._
+_Updated in session-004 — 2026-12-09 (M3 prior art)._
+_Updated in session-004 — 2026-12-09 (Opus decision; pure-Rust candidates)._
+_Updated in session-005 — 2026-12-09 (symphonia-opus evaluation; the owner chose libopus only)._

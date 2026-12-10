@@ -1,0 +1,79 @@
+# The quality gate (docs/scripts/gate.sh) on every push and pull request, split into jobs so the
+# Rust and web stages run side by side and a failure names its stage.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  RUST_BACKTRACE: short
+
+jobs:
+  rust:
+    name: Rust (fmt, clippy, tests, sqlx data)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: System packages (ffmpeg for transcode tests, ALSA headers for the client audio backend)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg libasound2-dev pkg-config cmake
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: sqlx-cli@0.9.1
+      - name: rustfmt
+        run: cargo fmt --all -- --check
+      - name: clippy (pedantic, warnings are errors)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: tests
+        run: cargo test --workspace
+      - name: sqlx offline data matches the queries and migrations
+        run: bash docs/scripts/sqlx-prepare.sh --check
+
+  web:
+    name: Web (generated client, svelte-check, eslint)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: the generated API client matches docs/api/openapi.json
+        run: npm run --silent gen:api -- --check
+      - name: svelte-check
+        run: npm run --silent check
+      - name: eslint
+        run: npm run --silent lint
+
+  docker:
+    name: Docker image builds
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

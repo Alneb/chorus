@@ -149,6 +149,6 @@ lists every account.
   run in the background and report; stats; jobs.
 - Client-core: the new methods' query strings.
 
-_Written in [session-007](../memory/sessions/session-007-2026-12-09.md) — 2026-12-09._
-_Updated in [session-008](../memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (manual edits slice 1)._
-_Updated in [session-008](../memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (artist merge)._
+_Written in session-007 — 2026-12-09._
+_Updated in session-008 — 2026-12-10 (manual edits slice 1)._
+_Updated in session-008 — 2026-12-10 (artist merge)._

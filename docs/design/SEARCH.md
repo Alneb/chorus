@@ -141,4 +141,4 @@ albums by name, tracks by id.
 
 See PERF.md § "In-memory search".
 
-_Updated in [session-003](../memory/sessions/session-003-2026-12-08.md) — 2026-12-08._
+_Updated in session-003 — 2026-12-08._

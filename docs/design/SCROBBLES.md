@@ -411,14 +411,14 @@ An independent security and correctness pass over all M2 code (ingress, store, o
 | Migration 0005 | The `listen_link` rebuild copies every row and keeps its indexes and cascade |
 | Known gaps | An in-flight delete and the missing tombstone are already documented (open question 15) |
 
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M2: prior art and model)._
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M2: ingress, outbox worker, app setup, failure modes, open questions)._
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (sink accounts, forwarding schedule, imports, open questions 7–11)._
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (likes and deletes: prior art, model, typed outbox jobs, ingress, failure modes, open questions 12–16)._
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (MusicBrainz matching: prior art, scoring, step, cache; link management; likes linked after the fact; failure modes; open questions 17–20)._
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (night review: findings table, ingress time rule, open questions 21–26)._
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (night hardening: questions 22–26 resolved, 27–28 added)._
-_Updated in [session-005](../memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (owner answers: 3, 12–17, 21)._
-_Updated in [session-005](../memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (owner answers, batch 3)._
-_Updated in [session-005](../memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (owner answers, batch 4)._
-_Updated in [session-005](../memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (owner answers, batch 5: every open question answered)._
+_Updated in session-004 — 2026-12-08 (M2: prior art and model)._
+_Updated in session-004 — 2026-12-08 (M2: ingress, outbox worker, app setup, failure modes, open questions)._
+_Updated in session-004 — 2026-12-08 (sink accounts, forwarding schedule, imports, open questions 7–11)._
+_Updated in session-004 — 2026-12-08 (likes and deletes: prior art, model, typed outbox jobs, ingress, failure modes, open questions 12–16)._
+_Updated in session-004 — 2026-12-09 (MusicBrainz matching: prior art, scoring, step, cache; link management; likes linked after the fact; failure modes; open questions 17–20)._
+_Updated in session-004 — 2026-12-09 (night review: findings table, ingress time rule, open questions 21–26)._
+_Updated in session-004 — 2026-12-09 (night hardening: questions 22–26 resolved, 27–28 added)._
+_Updated in session-005 — 2026-12-09 (owner answers: 3, 12–17, 21)._
+_Updated in session-005 — 2026-12-09 (owner answers, batch 3)._
+_Updated in session-005 — 2026-12-09 (owner answers, batch 4)._
+_Updated in session-005 — 2026-12-09 (owner answers, batch 5: every open question answered)._

@@ -51,5 +51,5 @@ chorus replaces it for music; Jellyfin keeps video. A Finamp-compatible API subs
   - BACKLOG: "Phone capture: what is on screen in each app (YouTube, YT Music, Spotify…)".
 - **TypeScript:** only `strict`, no eslint. chorus goes stricter.
 
-_Updated in [session-001](../memory/sessions/session-001-2026-12-08.md) — 2026-12-08._
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (M5 from scratch)._
+_Updated in session-001 — 2026-12-08._
+_Updated in session-004 — 2026-12-08 (M5 from scratch)._

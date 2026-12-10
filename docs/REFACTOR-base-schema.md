@@ -4,9 +4,9 @@
 **Replaces:** migrations `0001`–`0006` of `chorus-store`, folded into one new `0001` (owner's decision: nothing is deployed, dev databases are rebuilt by a rescan).
 **Inputs:**
 - [design/IDENTITY.md](design/IDENTITY.md): the proposal (corrected in §11 below);
-- [research/08](research/08-real-library-identity.md): the real library, measured;
+- research/08: the real library, measured;
 - [research/09](research/09-identity-prior-art.md): prior art;
-- [memory/decisions_owner.md](memory/decisions_owner.md): every answer, in the sections "Base schema form" and "Base schema scope".
+- memory/decisions_owner.md: every answer, in the sections "Base schema form" and "Base schema scope".
 
 ## 1. What the owner wants, in priority order
 1. **Clean and complete:** no duplicates, whole albums, the right names.
@@ -329,8 +329,8 @@ Deferred:
    - The measured precision at the chosen threshold is reported in docs.
    - A write happens only at a threshold that has produced zero wrong merges on that set.
 
-_Updated in [session-005](memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (new: base schema design for review; §15 answered)._
-_Updated in [session-005](memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (§3.1 as built)._
-_Updated in [session-006](memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (A3 as built)._
-_Updated in [session-006](memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (A4 as built)._
-_Updated in [session-006](memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (A5 as built)._
+_Updated in session-005 — 2026-12-09 (new: base schema design for review; §15 answered)._
+_Updated in session-005 — 2026-12-09 (§3.1 as built)._
+_Updated in session-006 — 2026-12-09 (A3 as built)._
+_Updated in session-006 — 2026-12-09 (A4 as built)._
+_Updated in session-006 — 2026-12-09 (A5 as built)._

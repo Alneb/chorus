@@ -133,11 +133,11 @@ _Trimmed in session 004 (M2 wiring): former 1 (Spotify rows of unknown length) a
 3. ~~**Maloja's `"Main • Feature"` artist strings:**~~ **Decided (owner delegated): split on `" • "` at import** (main artist + featured). Was:  split on `" • "` during import (Koito does), or leave to the core's normaliser for all sources?
 4. ~~**Last.fm's "timestamp too old" window**~~ **Answered: just mark them failed** (no warning); they stay in chorus and LB. Was:  (ignored code 3): multi-scrobbler reports it as about **2 weeks** (not documented by Last.fm, confirmed on its forums). Listens held longer than that (an outage, a revoked session nobody renewed) end up `failed`. Acceptable as "failed, shown in the UI", or should chorus warn when a Last.fm backlog gets older than ~10 days?
 
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (scrobble sinks and history importers, new)._
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (adapter built, free API keys, open questions trimmed)._
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (find_msid; question 2 answered conservatively)._
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (likes linked after the fact)._
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-09 (night hardening: bounded answers, item cap in imports)._
-_Updated in [session-005](../memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (question 2 answered)._
-_Updated in [session-005](../memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (owner answers, batch 3)._
-_Updated in [session-005](../memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (owner answers, batch 4)._
+_Updated in session-004 — 2026-12-08 (scrobble sinks and history importers, new)._
+_Updated in session-004 — 2026-12-08 (adapter built, free API keys, open questions trimmed)._
+_Updated in session-004 — 2026-12-08 (find_msid; question 2 answered conservatively)._
+_Updated in session-004 — 2026-12-09 (likes linked after the fact)._
+_Updated in session-004 — 2026-12-09 (night hardening: bounded answers, item cap in imports)._
+_Updated in session-005 — 2026-12-09 (question 2 answered)._
+_Updated in session-005 — 2026-12-09 (owner answers, batch 3)._
+_Updated in session-005 — 2026-12-09 (owner answers, batch 4)._

@@ -14,4 +14,4 @@
   - Apps keep long-lived, revocable device API keys; there are no access/refresh tokens.
 - **Why:** third-party Subsonic apps, Chromecast and Android Auto cannot carry gate credentials (research/05).
 
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (deployment modes)._
+_Updated in session-004 — 2026-12-08 (deployment modes)._

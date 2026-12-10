@@ -101,7 +101,7 @@ The owner decided in session 007 that per-user changes are journalled with this 
 ## Later slices
 - **Journalling per-user changes** (undo of a like or star), as decided by the owner in session 007.
 
-_Written in [session-008](../memory/sessions/session-008-2026-12-10.md) — 2026-12-10._
-_Updated in [session-008](../memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (slice 1 as built)._
-_Updated in [session-008](../memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (pin, artist merge)._
-_Updated in [session-008](../memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (move a track, credit rules, settle fix)._
+_Written in session-008 — 2026-12-10._
+_Updated in session-008 — 2026-12-10 (slice 1 as built)._
+_Updated in session-008 — 2026-12-10 (pin, artist merge)._
+_Updated in session-008 — 2026-12-10 (move a track, credit rules, settle fix)._

@@ -81,6 +81,6 @@ Point Symfonium or Feishin at `http://<host>:4533`, user `owner`, the device's a
 - `tests/http.rs`: in-process HTTP over a real store and files.
   Covers ping, a wrong password, the album list, the album page, an empty-query search, a Range stream (206, 100 bytes), cover art, a typed-id mismatch (70), an unknown method (404), and the XML default.
 
-_Updated in [session-001](../memory/sessions/session-001-2026-12-08.md) — 2026-12-08._
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (scrobble)._
-_Updated in [session-004](../memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (star/unstar, getStarred2, starred fields)._
+_Updated in session-001 — 2026-12-08._
+_Updated in session-004 — 2026-12-08 (scrobble)._
+_Updated in session-004 — 2026-12-08 (star/unstar, getStarred2, starred fields)._

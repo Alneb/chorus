@@ -105,5 +105,5 @@ The ListenBrainz/Last.fm clients and the listen-import pipeline live in chorus-s
 - Disabling a user (decided, question 5; to build). Deleting a user (needs a decision on what happens to their listens, playlists and sink accounts).
 - A per-user curate grant (question 1).
 
-_Written in [session-007](../memory/sessions/session-007-2026-12-09.md) — 2026-12-09._
-_Updated in [session-007](../memory/sessions/session-007-2026-12-09.md) — 2026-12-09 (playlist folder import is admin-only; admin is browser-only, so chorus-client-core has no admin methods)._
+_Written in session-007 — 2026-12-09._
+_Updated in session-007 — 2026-12-09 (playlist folder import is admin-only; admin is browser-only, so chorus-client-core has no admin methods)._

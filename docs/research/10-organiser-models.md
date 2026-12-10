@@ -136,4 +136,4 @@ Q4_K_M files. "s/file" assumes 150 prompt tokens plus 80 output tokens.
   - forust-ml's licence.
 - **Settling it:** in M5, with the owner's yes, run a one-hour `llama-bench` on homeserver (Qwen3.5-0.8B/2B/4B and LFM3-1.7B; prompt 150, generation 64, `-t 4`) and a 30-file quality test on SORT. That turns the E rows into M rows.
 
-_Written in [session-005](../memory/sessions/session-005-2026-12-09.md) — 2026-12-09._
+_Written in session-005 — 2026-12-09._

@@ -126,4 +126,4 @@ No schema change.
    Which settings beyond "show hidden" do you want synced between devices?
 3. **Should stars be listed with album details** (name, artist) in `/api/stars`, so a "starred albums" page needs one call, or stay ids only, with the client joining against its synced library (as now)?
 
-_Written in [session-007](../memory/sessions/session-007-2026-12-09.md) — 2026-12-09._
+_Written in session-007 — 2026-12-09._

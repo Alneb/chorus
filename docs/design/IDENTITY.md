@@ -111,4 +111,4 @@ Several `local_file`s can already point at one track, and names are **aliases** 
 - §2–§4 (assets, editions, selection) belong to **M4/M5**, the format profile per device to **M3/M6** clients, artist relations to **M4** (providers), and the family radio to **M9**.
 - A schema migration adds: asset provenance, `recording_relation`/work, `artist_relation`, and a `merge_event` journal.
 
-_Updated in [session-005](../memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (proposal, from the owner's request)._
+_Updated in session-005 — 2026-12-09 (proposal, from the owner's request)._

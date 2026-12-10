@@ -119,9 +119,9 @@ Subsonic app passwords and HMAC-signed stream URLs. Deployment modes (`--auth-mo
 `local | oidc | oidc-gated | proxy-header` (homeserver: `oidc-gated`).
 See [design/AUTH.md](design/AUTH.md), [PLAN.md §6](PLAN.md) and [research/05](research/05-oidc-authelia-gate.md).
 
-_Updated in [session-001](memory/sessions/session-001-2026-12-08.md) — 2026-12-08._
-_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (auth modes)._
-_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (scrobbles)._
-_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (scrobble forwarding wired)._
-_Updated in [session-004](memory/sessions/session-004-2026-12-08.md) — 2026-12-08 (likes and deletes)._
-_Updated in [session-005](memory/sessions/session-005-2026-12-09.md) — 2026-12-09 (chorus-wire)._
+_Updated in session-001 — 2026-12-08._
+_Updated in session-004 — 2026-12-08 (auth modes)._
+_Updated in session-004 — 2026-12-08 (scrobbles)._
+_Updated in session-004 — 2026-12-08 (scrobble forwarding wired)._
+_Updated in session-004 — 2026-12-08 (likes and deletes)._
+_Updated in session-005 — 2026-12-09 (chorus-wire)._

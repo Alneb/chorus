@@ -203,7 +203,7 @@ Run the sync. Then check each player:
 
 Record the results (player, version, pass or fail) in the session log. Turn each failure into a regression test fixture in `playlist_files`.
 
-_Updated in [session-006](../memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (new)._
+_Updated in session-006 — 2026-12-09 (new)._
 
 ## What chorus took (session 006, after the owner's answers)
 - **Spotify:** nothing. The owner is leaving Spotify; the word in their request meant **Jellyfin**. A Spotify-CSV → YouTube Music matcher is planned for phase B instead (ROADMAP B).
@@ -214,4 +214,4 @@ _Updated in [session-006](../memory/sessions/session-006-2026-12-09.md) — 2026
   - **Rewrites by Jellyfin (and MusicBee, Poweramp):** lines without our ids pair by identity, then by the recording they match, so entries keep their ids. When a mirror comes back with none of our ids, entries with nothing to play are kept where they were, because the other player dropped them, not the user. Test: the Jellyfin step in `files_mirror_the_db_and_outside_edits_come_back`.
 - **Players to check by hand first** (the owner's): VLC, mpv, foobar2000, Strawberry, Rhythmbox, Tauon, and Jellyfin while it is still running.
 
-_Updated in [session-006](../memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (what chorus took)._
+_Updated in session-006 — 2026-12-09 (what chorus took)._
