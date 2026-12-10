@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 05:34:11 CET
+Last regenerated: 2026-12-10 05:51:30 CET
 
 ## Summary
 
-- Commits: 351
+- Commits: 353
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-10 05:34:11 CET
 ## Graph
 
 ```
-* 05c7d02 2026-12-10 alneb  (HEAD -> main) docs: SETTINGS slice 2 built; session log
+* 357e244 2026-12-10 alneb  (HEAD -> main) feat(mirror): offline search (Mirror::search), SQLite FTS5 over mirrored albums, recordings and artists
+* d308892 2026-12-10 alneb  docs: history
+* 05c7d02 2026-12-10 alneb  docs: SETTINGS slice 2 built; session log
 * 909de98 2026-12-10 alneb  feat(settings): server settings in the DB (GET/PATCH /api/admin/settings, undo), journaled, applied live
 * 96f714f 2026-12-10 alneb  docs: history
 * b756459 2026-12-10 alneb  docs: INDEX trailer
@@ -386,6 +388,24 @@ Last regenerated: 2026-12-10 05:34:11 CET
 ```
 
 ## Commits with stats
+
+### 357e244 — feat(mirror): offline search (Mirror::search), SQLite FTS5 over mirrored albums, recordings and artists
+
+- Author: alneb
+- Date: 2026-12-10
+
+ .../chorus-client-core/migrations/0006_search.sql  | 41 ++++++++++++++++++++++
+ crates/chorus-client-core/src/mirror.rs            | 24 +++++++++++++
+ crates/chorus-client-core/tests/parity.rs          | 15 +++++++-
+ 3 files changed, 79 insertions(+), 1 deletion(-)
+
+### d308892 — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 21 ++++++++++++++++-----
+ 1 file changed, 16 insertions(+), 5 deletions(-)
 
 ### 05c7d02 — docs: SETTINGS slice 2 built; session log
 
@@ -5530,4 +5550,6 @@ Last regenerated: 2026-12-10 05:34:11 CET
 ```
 ## main
  M docs/HISTORY.md
+ M docs/memory/sessions/session-008-30f006eb-0722-4a6a-8fce-59d919488d9e.json
+ M docs/memory/sessions/session-008-30f006eb-0722-4a6a-8fce-59d919488d9e.md
 ```

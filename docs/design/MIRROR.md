@@ -129,9 +129,10 @@ The owner was asleep, so the three open questions above took their **defaults** 
 
 **Still open:**
 - Re-signing mirrored URLs for the desktop web UI over IPC.
-- Offline search (question 3; default: local FTS5, exempt from parity).
+- ~~Offline search~~ **built** (session 008, default of question 3): `Mirror::search(query, limit)` → `Vec<DocKey>`, best first. Migration `0006_search.sql` adds an FTS5 table `doc_search(kind, id, title, names)` (tokenizer `unicode61 remove_diacritics 2`), filled by triggers on `doc` from each album's, recording's and artist's title and its credited names or aliases (the view `doc_search_text`). Every write path keeps it right without Rust code, and existing mirrors are backfilled. A query's words are each quoted (no FTS syntax leaks through) and taken as prefixes, all required; bm25 ranks with the title weighted 5×. Exempt from parity: the server's search ranks differently (`chorus-services` `search`). Checked in the parity story (accents, prefixes, artists, all-words, punctuation-only input); the insert trigger is mutation-checked. Not yet: playlists and the user's lists, and typo tolerance (the server has it).
 - Retiring `/api/library/{albums,artists,tracks}` (lists and pages, old shapes). **Deferred:** the owner's condition is "once the TUI and web UI use the new model routes", and neither reads the library yet. The perf harness (`chorus-perf`) and about a dozen `chorus-api` tests still use them. `GET /api/library/tracks/{id}` stays: it is the player's signed stream URL, and `TrackDto` lives on inside playlist entries.
 
 _Written in [session-007](../memory/sessions/session-007-2026-12-09.md) — 2026-12-09._
 _Updated in [session-008](../memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (as built)._
 _Updated in [session-008](../memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (outbox and client)._
+_Updated in [session-008](../memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (offline search)._
