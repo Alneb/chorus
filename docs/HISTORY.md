@@ -1,22 +1,26 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 19:54:10 CET
+Last regenerated: 2026-12-10 19:56:27 CET
 
 ## Summary
 
-- Commits: 377
-- Branch: worktree-agent-a453fa503fcf90c97
+- Commits: 379
+- Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
 
 ## Graph
 
 ```
-* 5d8a84e 2026-12-10 alneb  (HEAD -> worktree-agent-a453fa503fcf90c97) docs(tui): the session-012 redesign (cover column, player bar, hints per view, popups, touch, explore, settings, MPRIS), open questions 6 and 8 settled; client-core's new modules; credits
-* 9945bd1 2026-12-10 alneb  test(client-core): search test builds its Library in one initializer (clippy pedantic)
-* ba9b0fe 2026-12-10 alneb  feat(tui): cover column in every view, one player bar, contextual hints, rounded popups, touch and mouse, explore pages, settings, MPRIS
-* 22a6be2 2026-12-10 alneb  feat(client-core): covers (disk cache, signed fetch), accent from a cover, search online/offline choice, explore pages, account settings, prefs files, MPRIS media keys
+*   319253c 2026-12-10 alneb  (HEAD -> main) merge: TUI redesign (session 012): cover column, player bar, hints, popups, touch, explore, settings, MPRIS
+|\  
+| * 35bfa9a 2026-12-10 alneb  (worktree-agent-a453fa503fcf90c97) docs: history
+| * 5d8a84e 2026-12-10 alneb  docs(tui): the session-012 redesign (cover column, player bar, hints per view, popups, touch, explore, settings, MPRIS), open questions 6 and 8 settled; client-core's new modules; credits
+| * 9945bd1 2026-12-10 alneb  test(client-core): search test builds its Library in one initializer (clippy pedantic)
+| * ba9b0fe 2026-12-10 alneb  feat(tui): cover column in every view, one player bar, contextual hints, rounded popups, touch and mouse, explore pages, settings, MPRIS
+| * 22a6be2 2026-12-10 alneb  feat(client-core): covers (disk cache, signed fetch), accent from a cover, search online/offline choice, explore pages, account settings, prefs files, MPRIS media keys
+|/  
 | * 573bfd1 2026-12-10 alneb  (services-refactor) test(layers): adapters reach the store only through chorus-services; docs: REFACTOR-services as built, ARCHITECTURE, INDEX
 | * fb049bf 2026-12-10 alneb  refactor(subsonic): browse, ids, stars and ratings, playlists, stream and cover go through SubsonicState::svc()
 | * db08042 2026-12-10 alneb  refactor(api): playlists, imports, per-user marks, likes, plays, links, copy pins and rules, sinks, queue and sync go through their services
@@ -30,7 +34,7 @@ Last regenerated: 2026-12-10 19:54:10 CET
 | * 7daeadf 2026-12-10 alneb  (worktree-agent-a024336f2b563830b) feat(library): read-only library mode (one setting + --read-only-library, enforced by a LibraryWrite token every library writer takes) and playlist import at scan time; byte-identical tree test
 | * d06a731 2026-12-10 alneb  docs: gap registry (GAPS.md, 91 ids) with a shape-based gate check and generated status table; stale not-built items corrected
 |/  
-* 2fbf0a8 2026-12-10 alneb  (main) docs(roadmap): shuffle gets its own design pass
+* 2fbf0a8 2026-12-10 alneb  docs(roadmap): shuffle gets its own design pass
 * 57134cc 2026-12-10 alneb  docs: history
 * d4cadc2 2026-12-10 alneb  docs(manual-edits): a playlist's history and undo
 * aafd63f 2026-12-10 alneb  docs: history
@@ -695,6 +699,19 @@ Last regenerated: 2026-12-10 19:54:10 CET
 ```
 
 ## Commits with stats
+
+### 319253c — merge: TUI redesign (session 012): cover column, player bar, hints, popups, touch, explore, settings, MPRIS
+
+- Author: alneb
+- Date: 2026-12-10
+
+### 35bfa9a — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 110 ++++++++++++++++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 104 insertions(+), 6 deletions(-)
 
 ### 5d8a84e — docs(tui): the session-012 redesign (cover column, player bar, hints per view, popups, touch, explore, settings, MPRIS), open questions 6 and 8 settled; client-core's new modules; credits
 
@@ -6560,6 +6577,6 @@ Last regenerated: 2026-12-10 19:54:10 CET
 ## Working tree status at generation time
 
 ```
-## worktree-agent-a453fa503fcf90c97
+## main...origin/main [adelante 34]
  M docs/HISTORY.md
 ```
