@@ -16,7 +16,8 @@ pub enum SettingsCmd {
     /// Print the server settings in force.
     Show,
     /// Change one setting (one journal entry, undoable). A running server picks it up at its
-    /// next start; change it in the web UI to apply it live.
+    /// next start; change it in the web UI to apply it live. A setting locked by the last
+    /// `chorusd serve` start's flags (`--read-only-library`) is refused until a start without it.
     Set {
         /// outbox_interval_secs | playlist_sync_secs | playlist_dir | library_read_only |
         /// playlist_import_at_scan
@@ -132,8 +133,12 @@ async fn admin(store: &Store, name: &str) -> anyhow::Result<Actor> {
 }
 
 async fn show(store: &Store) -> anyhow::Result<()> {
+    let locks = store.server_setting_locks().await?;
     for (key, value) in store.server_settings().await?.entries() {
-        println!("{key:<22} {value}");
+        match locks.iter().find(|l| l.key() == key) {
+            Some(l) => println!("{key:<22} {value}  (locked by {}: restart without it to change)", l.flag()),
+            None => println!("{key:<22} {value}"),
+        }
     }
     Ok(())
 }

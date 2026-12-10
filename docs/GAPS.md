@@ -54,17 +54,17 @@ would belong to.
 
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: base schema + close-out | 15 | 5 | 19 | 39 |
+| A: base schema + close-out | 17 | 3 | 19 | 39 |
 | B: discovery (M8 stream tier) | 0 | 0 | 2 | 2 |
 | C: TUI (rest of M3) | 2 | 2 | 28 | 32 |
 | D: web (M6) | 0 | 1 | 17 | 18 |
 | E: clean and complete (M4 + M5) | 0 | 0 | 15 | 15 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 22 | 22 |
-| **all** | 17 | 8 | 103 | 128 |
+| **all** | 19 | 6 | 103 | 128 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 5 | 3 | 18 | 26 |
+| M1 | 7 | 1 | 18 | 26 |
 | M2 | 6 | 2 | 14 | 22 |
 | M3 | 4 | 3 | 23 | 30 |
 | M4 | 0 | 0 | 7 | 7 |
@@ -196,9 +196,9 @@ would belong to.
 | G-126 | done | M3 | C | Mirror the recent listens offline: decided as not needed (the owner answered "also recent listens" on 2026-12-09, then confirmed the default, online-only, on 2026-12-11) | [MIRROR](design/MIRROR.md) |
 | G-127 | done | M3 | C | First sync "lists first, details on Wi-Fi": decided as not needed (2026-12-09 answer superseded; the owner confirmed the full catalogue everywhere on 2026-12-11) | [MIRROR](design/MIRROR.md) |
 | G-128 | missing | — | A | Build times and sizes (owner, 2026-12-10: "we need to do something about build times and build sizes"): one test binary per crate, a `target/` per worktree, automatic pruning, at most two builds at once, and a more general fix (owner: "there must be something more general"); after the lyrics and first-sync branches merge | [AUDIT](AUDIT-owner-requests.md) |
-| G-129 | partial | M1 | A | Playlist ownership transfer: playlists imported at scan time belong to the admin, who can hand them to another user (owner, session 012; in progress on a branch) | [AUDIT](AUDIT-owner-requests.md) |
-| G-130 | partial | M1 | A | `--read-only-library` locks read-only mode: the settings page shows it locked and refuses changes until a restart without the flag (owner, session 012; in progress on a branch) | [AUDIT](AUDIT-owner-requests.md) |
-| G-131 | missing | M6 | D | The web import page shows the "deleted before" count next to "already there" (owner, session 012) | [AUDIT](AUDIT-owner-requests.md) |
+| G-129 | done | M1 | A | Playlist ownership transfer: playlists imported at scan time belong to the admin, who can hand them to another user (owner, session 012; built: `PUT /api/playlists/{id}/owner`, `server_setting_lock`) | [AUDIT](AUDIT-owner-requests.md) |
+| G-130 | done | M1 | A | `--read-only-library` locks read-only mode: the settings page shows it locked and refuses changes until a restart without the flag (owner, session 012; built: `PUT /api/playlists/{id}/owner`, `server_setting_lock`) | [AUDIT](AUDIT-owner-requests.md) |
+| G-131 | missing | M6 | D | The web import page shows the "deleted before" count next to "already there", the playlist page a "Transfer ownership…" control and the settings page the `--read-only-library` lock (owner, session 012; the API is built) | [AUDIT](AUDIT-owner-requests.md) |
 | G-132 | missing | M3 | C | TUI: the review inbox and the journal (moved from A6 to phase C; the owner's TUI order Settings → Exploring → review) | [TUI](design/TUI.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-133 | missing | M3 | C | TUI: editing (library and playlist edits; low priority, the web UI first, "still will need to be done eventually") | [TUI](design/TUI.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-134 | missing | M5 | E | The tagger, "at least as good as Picard" (owner, session 005): multi-source consensus (MusicBrainz, Discogs, Deezer, Bandcamp, iTunes, AcoustID), automatic when confident with a review queue, undo and history of every write, one library-wide consistency policy; embedded cover + `cover.jpg`, ReplayGain 2 tags, synced lyrics in files and `.lrc`, rename and move by a template; songs with no usable tags identified from the audio (AcoustID first; survey Panako/Olaf, SongRec) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |

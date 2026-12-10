@@ -714,8 +714,12 @@ impl WriteTx {
     }
 
     /// Undo a server-setting change (admins; design/SETTINGS.md). Other events are "not found".
+    /// An undo that would move a locked setting is refused (`Conflict`; nothing is written once
+    /// the caller drops the transaction).
     pub async fn undo_setting(&mut self, event: i64, actor: &Actor) -> Result<i64> {
-        self.undo_any(event, actor, true).await
+        let undone = self.undo_any(event, actor, true).await?;
+        self.refuse_if_locked_settings_moved().await?;
+        Ok(undone)
     }
 
     async fn undo_any(&mut self, event: i64, actor: &Actor, only_settings: bool) -> Result<i64> {

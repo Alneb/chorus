@@ -205,6 +205,13 @@ pub struct SetMember {
     pub role: Option<Role>,
 }
 
+/// Hand a playlist to another user, by name. Owner only; the old owner stays on as an editor.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct TransferPlaylist {
+    pub user: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Members {

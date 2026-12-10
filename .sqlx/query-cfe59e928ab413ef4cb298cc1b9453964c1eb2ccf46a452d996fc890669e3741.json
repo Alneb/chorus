@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE playlist SET owner_id = ?, folder_id = NULL WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "cfe59e928ab413ef4cb298cc1b9453964c1eb2ccf46a452d996fc890669e3741"
+}

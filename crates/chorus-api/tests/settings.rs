@@ -209,7 +209,8 @@ async fn server_settings_are_admin_journaled_live_and_undoable() {
             "playlist_sync_secs": 60,
             "playlist_dir": null,
             "library_read_only": false,
-            "playlist_import_at_scan": true
+            "playlist_import_at_scan": true,
+            "locked": []
         }),
         "defaults"
     );
@@ -284,4 +285,71 @@ async fn server_settings_are_admin_journaled_live_and_undoable() {
     let page = w.ok(&w.admin, "POST", &format!("{path}/history/{id}/undo"), None).await;
     assert_eq!(page["settings"]["library_read_only"], false, "the undo makes the library writable again");
     assert!(!live.borrow().library_writes.is_read_only());
+}
+
+/// `--read-only-library` locks the mode on (owner, session 012): the page names the lock, a
+/// PATCH or an undo that would turn it off is a 409 naming the flag (and changes nothing, not
+/// even the other keys of that patch), `chorusd settings set` (the store's set by key) refuses
+/// too, other settings still change, and a start without the flag lifts the lock.
+#[tokio::test]
+async fn a_start_flag_locks_read_only_mode_until_a_start_without_it() {
+    use chorus_domain::settings::{ServerSettingKey, SettingLock, SettingValue};
+    let (store, dir) = store().await;
+    let mut tx = store.write().await.unwrap();
+    let admin = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+    tx.commit().await.unwrap();
+    let admin_key = common::session(&store, admin).await;
+    let state = Arc::new(common::state(store.clone(), dir.path(), Deployment::local(), false));
+    let w = World { app: router(state), admin: admin_key.clone(), friend: admin_key, _dir: dir };
+    let path = "/api/admin/settings";
+
+    // Turned on over the API first (an undoable entry), then the start flag locks it.
+    let page = w.ok(&w.admin, "PATCH", path, Some(json!({"library_read_only": true}))).await;
+    let on = page["history"][0]["id"].as_str().unwrap().to_owned();
+    let mut tx = store.write().await.unwrap();
+    tx.set_server_setting_locks(&[SettingLock::ReadOnlyLibraryFlag]).await.unwrap();
+    tx.commit().await.unwrap();
+
+    let page = w.ok(&w.admin, "GET", path, None).await;
+    assert_eq!(
+        page["settings"]["locked"],
+        json!([{"key": "library_read_only", "by": "read_only_library_flag", "flag": "--read-only-library"}])
+    );
+    let entries = page["history"].as_array().unwrap().len();
+
+    let off = json!({"library_read_only": false, "outbox_interval_secs": 9});
+    let (status, body) = w.call(&w.admin, "PATCH", path, Some(off)).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert!(body.to_string().contains("--read-only-library"), "names the flag: {body}");
+    let (status, body) = w.call(&w.admin, "POST", &format!("{path}/history/{on}/undo"), None).await;
+    assert_eq!(status, StatusCode::CONFLICT, "an undo can't turn it off either: {body}");
+    let page = w.ok(&w.admin, "GET", path, None).await;
+    let s = &page["settings"];
+    assert_eq!((s["library_read_only"].as_bool(), s["outbox_interval_secs"].as_u64()), (Some(true), Some(30)));
+    assert_eq!(page["history"].as_array().unwrap().len(), entries, "nothing journaled");
+    assert_eq!(page["history"][0]["undone"], false, "the refused undo left no mark");
+
+    // `chorusd settings set library_read_only false` goes through the same store call.
+    let mut tx = store.write().await.unwrap();
+    let by = chorus_store::Actor::User(admin);
+    let cli = tx.set_server_setting(ServerSettingKey::LibraryReadOnly, SettingValue::Flag(false), &by).await;
+    assert!(matches!(&cli, Err(chorus_store::StoreError::Conflict(m)) if m.contains("--read-only-library")), "{cli:?}");
+    drop(tx);
+
+    // Other settings, and re-stating the locked value, still work.
+    let both = json!({"library_read_only": true, "outbox_interval_secs": 9});
+    let page = w.ok(&w.admin, "PATCH", path, Some(both)).await;
+    assert_eq!(page["settings"]["outbox_interval_secs"], 9);
+
+    // A start without the flag lifts the lock; then the mode turns off like any setting.
+    let mut tx = store.write().await.unwrap();
+    tx.set_server_setting_locks(&[]).await.unwrap();
+    tx.commit().await.unwrap();
+    let page = w.ok(&w.admin, "PATCH", path, Some(json!({"library_read_only": false}))).await;
+    let s = &page["settings"];
+    assert_eq!((s["library_read_only"].as_bool(), &s["locked"]), (Some(false), &json!([])));
+
+    // A lock never sets a value: locking a writable library is refused.
+    let mut tx = store.write().await.unwrap();
+    assert!(tx.set_server_setting_locks(&[SettingLock::ReadOnlyLibraryFlag]).await.is_err());
 }
