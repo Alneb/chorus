@@ -27,6 +27,7 @@ use chorus_domain::listen::ImportFormat;
 use chorus_domain::path::LibRoot;
 use chorus_domain::secret::Secret;
 use chorus_server::listens_cmd::ListensCmd;
+use chorus_server::lyrics::{FetchingLyrics, LrclibArgs};
 use chorus_server::musicbrainz::{MusicBrainzArgs, Resolving};
 use chorus_server::playlists::Mirroring;
 use chorus_server::sink_cmd::SinkCmd;
@@ -183,6 +184,8 @@ struct ServeArgs {
     /// (docs/design/SETTINGS.md §Read-only library).
     #[arg(long, env = "CHORUS_READ_ONLY_LIBRARY")]
     read_only_library: bool,
+    #[command(flatten)]
+    lrclib: LrclibArgs,
 }
 
 /// OpenID Connect login (`--auth-mode oidc` and `oidc-gated`).
@@ -262,6 +265,7 @@ async fn serve(
         outbox_interval_secs,
         playlist_sync_secs,
         read_only_library,
+        lrclib,
     } = args;
     chorus_api::mode::validate(auth_mode, oidc.oidc_issuer.is_some(), &trusted_proxies).map_err(anyhow::Error::msg)?;
     // Plain cookies are for development on this machine only: refused anywhere else.
@@ -335,7 +339,7 @@ async fn serve(
         server_settings: settings.clone(),
     });
     let sealer = chorus_auth::seal::Sealer::for_sinks(&ServerKey::load_or_create(&key_file)?);
-    let background = Background::start(store, &scrobbles, sealer, &sink_config, &settings, musicbrainz)?;
+    let background = Background::start(store, &scrobbles, sealer, &sink_config, &settings, musicbrainz, &lrclib)?;
     let lb = Arc::new(chorus_lb::LbState { scrobbles });
     // The span records the method and *path* only: Subsonic puts credentials in the query
     // string (p=, t=, s=, apiKey=), so the URI must never reach a log, at any level.
@@ -405,6 +409,7 @@ struct Background {
     forwarding: sinks::Forwarding,
     mirroring: Mirroring,
     resolving: Option<Resolving>,
+    lyrics: Option<FetchingLyrics>,
 }
 
 impl Background {
@@ -415,6 +420,7 @@ impl Background {
         sink_config: &Arc<sinks::SinkConfig>,
         settings: &tokio::sync::watch::Sender<chorus_domain::settings::ServerSettings>,
         musicbrainz: &MusicBrainzArgs,
+        lrclib: &LrclibArgs,
     ) -> anyhow::Result<Self> {
         Ok(Self {
             // Expired sessions and the playlist-entry re-match, hourly.
@@ -428,6 +434,8 @@ impl Background {
             resolving: musicbrainz
                 .client()?
                 .map(|c| Resolving::start(scrobbles, c, secs(musicbrainz.musicbrainz_sweep_secs))),
+            // Lyrics from LRCLIB for songs the files have none for: on unless --lrclib false.
+            lyrics: lrclib.client()?.map(|c| FetchingLyrics::start(store.clone(), c, secs(lrclib.lrclib_sweep_secs))),
         })
     }
 
@@ -437,6 +445,9 @@ impl Background {
         self.mirroring.stop().await;
         if let Some(r) = self.resolving {
             r.stop().await;
+        }
+        if let Some(l) = self.lyrics {
+            l.stop().await;
         }
     }
 }
