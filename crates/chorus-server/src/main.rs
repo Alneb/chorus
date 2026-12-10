@@ -177,6 +177,12 @@ struct ServeArgs {
     /// off (a read-only library). A first-start seed, like --outbox-interval-secs.
     #[arg(long, env = "CHORUS_PLAYLIST_SYNC_SECS", default_value_t = 60)]
     playlist_sync_secs: u64,
+    /// Read-only library mode: chorus writes nothing under a library directory (no playlist
+    /// files); scans and playlist imports still read. Sets the `library_read_only` setting at
+    /// every start (journaled); without the flag the stored setting stands
+    /// (docs/design/SETTINGS.md §Read-only library).
+    #[arg(long, env = "CHORUS_READ_ONLY_LIBRARY")]
+    read_only_library: bool,
 }
 
 /// OpenID Connect login (`--auth-mode oidc` and `oidc-gated`).
@@ -255,6 +261,7 @@ async fn serve(
         forwarded_for_from,
         outbox_interval_secs,
         playlist_sync_secs,
+        read_only_library,
     } = args;
     chorus_api::mode::validate(auth_mode, oidc.oidc_issuer.is_some(), &trusted_proxies).map_err(anyhow::Error::msg)?;
     // Plain cookies are for development on this machine only: refused anywhere else.
@@ -277,15 +284,20 @@ async fn serve(
     }
     let root = LibRoot::new(root).context("the library root must be an absolute path")?;
     seed_root(store, &root).await?;
+    // Settings before the scan: the scan's playlist import and read-only mode read them.
+    let settings = seed_settings(store, outbox_interval_secs, playlist_sync_secs, read_only_library).await?;
+    let cache = transcode_cache.unwrap_or_else(|| beside_db(db, "transcode-cache"));
+    if settings.borrow().library_writes.is_read_only() {
+        let ours = [db.to_owned(), key_path(db, server_key), cache.clone(), beside_db(db, "import-spool")];
+        chorus_server::outside_library(store, &ours).await?;
+    }
     if scan {
         scan_dirs_and_relink(store).await?;
     }
-    let settings = seed_settings(store, outbox_interval_secs, playlist_sync_secs).await?;
     let warm_ms = store.warm().await?;
     tracing::info!(warm_ms, "store warmed up");
     let key_file = key_path(db, server_key);
     let auth = Authenticator { store: store.clone(), key: ServerKey::load_or_create(&key_file)? };
-    let cache = transcode_cache.unwrap_or_else(|| beside_db(db, "transcode-cache"));
     let transcoder = Transcoder::new(ffmpeg, &cache, transcode_cache_mib * 1024 * 1024)
         .with_context(|| format!("preparing the transcode cache {}", cache.display()))?;
     // Builds its first index in the background: serving does not wait for it.
@@ -351,18 +363,28 @@ async fn seed_settings(
     store: &Store,
     outbox_interval_secs: u64,
     playlist_sync_secs: u64,
+    read_only_library: bool,
 ) -> anyhow::Result<tokio::sync::watch::Sender<chorus_domain::settings::ServerSettings>> {
-    let seed = chorus_domain::settings::ServerSettings {
+    use chorus_domain::settings::{ServerSettingKey, ServerSettings, SettingValue};
+    let seed = ServerSettings {
         outbox_interval_secs: u32::try_from(outbox_interval_secs).context("--outbox-interval-secs is too large")?,
         playlist_sync_secs: u32::try_from(playlist_sync_secs).context("--playlist-sync-secs is too large")?,
         // No flag: set over the API or `chorusd settings set playlist_dir`.
         playlist_dir: None,
+        ..ServerSettings::default()
     };
     if let Some(why) = seed.invalid() {
         anyhow::bail!("{why}");
     }
     let mut tx = store.write().await?;
-    let now = tx.seed_server_settings(&seed).await?;
+    let mut now = tx.seed_server_settings(&seed).await?;
+    // Unlike the seeds, the read-only flag is forced at every start: a safety switch that a
+    // stored "writable" could silently override would be no switch.
+    if read_only_library && !now.library_writes.is_read_only() {
+        let flag = SettingValue::Flag(true);
+        now = tx.set_server_setting(ServerSettingKey::LibraryReadOnly, flag, &chorus_store::Actor::Auto).await?.0;
+        tracing::info!("--read-only-library: library_read_only set");
+    }
     tx.commit().await?;
     if now == seed {
         tracing::info!(?now, "server settings");

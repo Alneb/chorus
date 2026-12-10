@@ -16789,7 +16789,9 @@
         "enum": [
           "outbox_interval_secs",
           "playlist_sync_secs",
-          "playlist_dir"
+          "playlist_dir",
+          "library_read_only",
+          "playlist_import_at_scan"
         ]
       },
       "ServerSettingsDto": {
@@ -17007,6 +17009,9 @@
       "SettingValue": {
         "oneOf": [
           {
+            "type": "boolean"
+          },
+          {
             "type": "integer",
             "format": "int32",
             "minimum": 0
@@ -17018,7 +17023,7 @@
             ]
           }
         ],
-        "description": "One server setting's value, as stored (`server_setting.value`, JSON) and journaled:\na number, or an optional path (`null` = unset)."
+        "description": "One server setting's value, as stored (`server_setting.value`, JSON) and journaled:\na flag, a number, or an optional path (`null` = unset)."
       },
       "SideDto": {
         "type": "object",

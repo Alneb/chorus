@@ -50,6 +50,7 @@ MARKER_PATTERNS = [
     r"(?<!= )\bnot (yet\b(?! (sent|approved))|(covered|built|wired|modelled|modeled|filled|applied|measured|"
     r"tested|exposed|honoured|persisted|written|designed|decided|run|done) yet\b)",
     r"\b(isn't|aren't|nothing \w+ them) \w+ yet\b",  # "isn't modelled yet"
+    r"\bnot in (it|this|them) yet\b",       # "Not in it yet: …"
     r"\bknown gaps?\b",
     r"\bgaps?\s*:",                     # "Two gaps:", "gap:"
     r"\b[\w-]+\.md gap\b",              # "CONNECT.md gap"

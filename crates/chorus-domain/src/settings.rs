@@ -36,7 +36,7 @@ pub struct SettingsPatch {
 }
 
 crate::wire_enum! {
-    /// A server setting's key (`server_setting.key`; the schema's CHECK lists the same names).
+    /// A server setting's key (`server_setting.key`; checked by the program, not the schema).
     pub enum ServerSettingKey {
         /// Seconds between outbox passes (listens due for ListenBrainz/Last.fm).
         OutboxIntervalSecs = "outbox_interval_secs",
@@ -45,15 +45,44 @@ crate::wire_enum! {
         /// The folder the playlist file mirror writes to (REFACTOR-library-dirs.md); unset is
         /// `Playlists/` in the first library directory.
         PlaylistDir = "playlist_dir",
+        /// Read-only library mode ([`LibraryWrites`], stored as a flag): chorus writes nothing
+        /// under a library directory (design/SETTINGS.md §Read-only library).
+        LibraryReadOnly = "library_read_only",
+        /// Import the playlist files found in each library directory after a scan, as the
+        /// oldest enabled admin's (design/SETTINGS.md §Read-only library).
+        PlaylistImportAtScan = "playlist_import_at_scan",
+    }
+}
+
+/// Whether chorus may write under the library directories. The one gate every library writer
+/// passes is `chorus_services::library_writes::permit`, which reads this setting.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum LibraryWrites {
+    /// The playlist file mirror (and, later, the organiser's tag writes and moves) may write.
+    #[default]
+    Allowed,
+    /// Nothing is written under a library directory; scans and playlist imports still read.
+    ReadOnly,
+}
+
+impl LibraryWrites {
+    /// From the stored `library_read_only` flag.
+    pub const fn from_read_only(read_only: bool) -> Self {
+        if read_only { Self::ReadOnly } else { Self::Allowed }
+    }
+
+    pub const fn is_read_only(self) -> bool {
+        matches!(self, Self::ReadOnly)
     }
 }
 
 /// One server setting's value, as stored (`server_setting.value`, JSON) and journaled:
-/// a number, or an optional path (`null` = unset).
+/// a flag, a number, or an optional path (`null` = unset).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(untagged)]
 pub enum SettingValue {
+    Flag(bool),
     Number(u32),
     Path(Option<String>),
 }
@@ -61,6 +90,7 @@ pub enum SettingValue {
 impl std::fmt::Display for SettingValue {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::Flag(b) => write!(f, "{b}"),
             Self::Number(n) => write!(f, "{n}"),
             Self::Path(Some(p)) => f.write_str(p),
             Self::Path(None) => f.write_str("(unset)"),
@@ -68,19 +98,48 @@ impl std::fmt::Display for SettingValue {
     }
 }
 
+/// What kind of value a key takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ValueKind {
+    Flag,
+    Number,
+    Path,
+}
+
+impl ServerSettingKey {
+    const fn kind(self) -> ValueKind {
+        match self {
+            Self::OutboxIntervalSecs | Self::PlaylistSyncSecs => ValueKind::Number,
+            Self::PlaylistDir => ValueKind::Path,
+            Self::LibraryReadOnly | Self::PlaylistImportAtScan => ValueKind::Flag,
+        }
+    }
+
+    /// The refusal of a value of the wrong kind for this key.
+    const fn wrong_kind(self) -> BadSetting {
+        match self.kind() {
+            ValueKind::Flag => BadSetting::NotAFlag(self),
+            ValueKind::Number => BadSetting::NotANumber(self),
+            ValueKind::Path => BadSetting::NotAPath(self),
+        }
+    }
+}
+
 impl SettingValue {
-    /// A value typed on a command line for `key`: a number, or a path (`none` unsets it).
+    /// A value typed on a command line for `key`: a flag (`true`/`false`, `on`/`off`), a
+    /// number, or a path (`none` unsets it).
     ///
     /// # Errors
-    /// Text that isn't a number for a numeric key.
+    /// Text that isn't a flag or a number for such a key.
     pub fn parse_for(key: ServerSettingKey, text: &str) -> Result<Self, BadSetting> {
-        match key {
-            ServerSettingKey::OutboxIntervalSecs | ServerSettingKey::PlaylistSyncSecs => {
-                text.parse().map(Self::Number).map_err(|_| BadSetting::NotANumber(key))
-            }
-            ServerSettingKey::PlaylistDir => {
-                Ok(Self::Path(Some(text).filter(|t| !t.is_empty() && *t != "none").map(str::to_owned)))
-            }
+        match key.kind() {
+            ValueKind::Flag => match text.to_ascii_lowercase().as_str() {
+                "true" | "on" | "yes" | "1" => Ok(Self::Flag(true)),
+                "false" | "off" | "no" | "0" => Ok(Self::Flag(false)),
+                _ => Err(BadSetting::NotAFlag(key)),
+            },
+            ValueKind::Number => text.parse().map(Self::Number).map_err(|_| BadSetting::NotANumber(key)),
+            ValueKind::Path => Ok(Self::Path(Some(text).filter(|t| !t.is_empty() && *t != "none").map(str::to_owned))),
         }
     }
 }
@@ -88,37 +147,56 @@ impl SettingValue {
 /// Why a server setting can't take a value.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum BadSetting {
+    #[error("{0} takes true or false")]
+    NotAFlag(ServerSettingKey),
     #[error("{0} takes a number")]
     NotANumber(ServerSettingKey),
     #[error("{0} takes a path or null")]
     NotAPath(ServerSettingKey),
     #[error("{0}")]
     OutOfRange(&'static str),
+    /// The admin API's patch doesn't carry this key yet: it is set on its own
+    /// (`WriteTx::set_server_setting`, `chorusd settings set`).
+    #[error("{0} is set on its own, not in a settings patch")]
+    NotInPatch(ServerSettingKey),
 }
 
 /// The server's runtime settings (admin-edited, journaled, applied live). The CLI's values seed
-/// them on first start; the database wins after that.
+/// them on first start; the database wins after that (except `--read-only-library`, which
+/// forces read-only on at every start).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerSettings {
     pub outbox_interval_secs: u32,
     pub playlist_sync_secs: u32,
     /// Absolute; `None` = `Playlists/` in the first library directory.
     pub playlist_dir: Option<String>,
+    pub library_writes: LibraryWrites,
+    /// Import the library's playlist files after each scan (on by default, as Navidrome's
+    /// `AutoImportPlaylists`).
+    pub playlist_import_at_scan: bool,
 }
 
 impl Default for ServerSettings {
     fn default() -> Self {
-        Self { outbox_interval_secs: 30, playlist_sync_secs: 60, playlist_dir: None }
+        Self {
+            outbox_interval_secs: 30,
+            playlist_sync_secs: 60,
+            playlist_dir: None,
+            library_writes: LibraryWrites::Allowed,
+            playlist_import_at_scan: true,
+        }
     }
 }
 
 impl ServerSettings {
     /// Every setting as (key, value), for seeding and journaling.
-    pub fn entries(&self) -> [(ServerSettingKey, SettingValue); 3] {
+    pub fn entries(&self) -> [(ServerSettingKey, SettingValue); 5] {
         [
             (ServerSettingKey::OutboxIntervalSecs, SettingValue::Number(self.outbox_interval_secs)),
             (ServerSettingKey::PlaylistSyncSecs, SettingValue::Number(self.playlist_sync_secs)),
             (ServerSettingKey::PlaylistDir, SettingValue::Path(self.playlist_dir.clone())),
+            (ServerSettingKey::LibraryReadOnly, SettingValue::Flag(self.library_writes.is_read_only())),
+            (ServerSettingKey::PlaylistImportAtScan, SettingValue::Flag(self.playlist_import_at_scan)),
         ]
     }
 
@@ -131,13 +209,11 @@ impl ServerSettings {
             (ServerSettingKey::OutboxIntervalSecs, SettingValue::Number(n)) => self.outbox_interval_secs = n,
             (ServerSettingKey::PlaylistSyncSecs, SettingValue::Number(n)) => self.playlist_sync_secs = n,
             (ServerSettingKey::PlaylistDir, SettingValue::Path(p)) => self.playlist_dir = p,
-            (
-                k @ (ServerSettingKey::OutboxIntervalSecs | ServerSettingKey::PlaylistSyncSecs),
-                SettingValue::Path(_),
-            ) => {
-                return Err(BadSetting::NotANumber(k));
+            (ServerSettingKey::LibraryReadOnly, SettingValue::Flag(b)) => {
+                self.library_writes = LibraryWrites::from_read_only(b);
             }
-            (k @ ServerSettingKey::PlaylistDir, SettingValue::Number(_)) => return Err(BadSetting::NotAPath(k)),
+            (ServerSettingKey::PlaylistImportAtScan, SettingValue::Flag(b)) => self.playlist_import_at_scan = b,
+            (k, _) => return Err(k.wrong_kind()),
         }
         Ok(())
     }
@@ -160,7 +236,7 @@ impl ServerSettings {
 }
 
 /// A change to some server settings: `None` leaves a setting as it is; `playlist_dir:
-/// Some(None)` unsets it.
+/// Some(None)` unsets it. The two flags are set on their own for now (`BadSetting::NotInPatch`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ServerSettingsPatch {
     pub outbox_interval_secs: Option<u32>,
@@ -172,22 +248,32 @@ impl ServerSettingsPatch {
     /// A patch of one setting.
     ///
     /// # Errors
-    /// A value of the wrong kind for `key`.
+    /// A value of the wrong kind for `key`, or a key the patch doesn't carry.
     pub fn one(key: ServerSettingKey, value: SettingValue) -> Result<Self, BadSetting> {
         let mut p = Self::default();
         match (key, value) {
             (ServerSettingKey::OutboxIntervalSecs, SettingValue::Number(n)) => p.outbox_interval_secs = Some(n),
             (ServerSettingKey::PlaylistSyncSecs, SettingValue::Number(n)) => p.playlist_sync_secs = Some(n),
             (ServerSettingKey::PlaylistDir, SettingValue::Path(d)) => p.playlist_dir = Some(d),
-            (
-                k @ (ServerSettingKey::OutboxIntervalSecs | ServerSettingKey::PlaylistSyncSecs),
-                SettingValue::Path(_),
-            ) => {
-                return Err(BadSetting::NotANumber(k));
+            (k @ (ServerSettingKey::LibraryReadOnly | ServerSettingKey::PlaylistImportAtScan), _) => {
+                return Err(BadSetting::NotInPatch(k));
             }
-            (k @ ServerSettingKey::PlaylistDir, SettingValue::Number(_)) => return Err(BadSetting::NotAPath(k)),
+            (k, _) => return Err(k.wrong_kind()),
         }
         Ok(p)
+    }
+
+    /// Apply to `settings`.
+    ///
+    /// # Errors
+    /// Never today (every field has its kind); kept fallible like [`ServerSettings::set`].
+    pub fn apply(self, settings: &mut ServerSettings) -> Result<(), BadSetting> {
+        for (key, value) in self.entries() {
+            if let Some(v) = value {
+                settings.set(key, v)?;
+            }
+        }
+        Ok(())
     }
 
     pub fn entries(self) -> [(ServerSettingKey, Option<SettingValue>); 3] {
@@ -196,5 +282,49 @@ impl ServerSettingsPatch {
             (ServerSettingKey::PlaylistSyncSecs, self.playlist_sync_secs.map(SettingValue::Number)),
             (ServerSettingKey::PlaylistDir, self.playlist_dir.map(SettingValue::Path)),
         ]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_flag_round_trips_through_json_and_the_command_line() {
+        for (text, b) in [("true", true), ("off", false), ("YES", true), ("0", false)] {
+            assert_eq!(SettingValue::parse_for(ServerSettingKey::LibraryReadOnly, text), Ok(SettingValue::Flag(b)));
+        }
+        assert_eq!(
+            SettingValue::parse_for(ServerSettingKey::LibraryReadOnly, "maybe"),
+            Err(BadSetting::NotAFlag(ServerSettingKey::LibraryReadOnly))
+        );
+        // Untagged: a stored `true` reads back as a flag, `null` still as an unset path.
+        let back: SettingValue = serde_json::from_str("true").unwrap();
+        assert_eq!(back, SettingValue::Flag(true));
+        let unset: SettingValue = serde_json::from_str("null").unwrap();
+        assert_eq!(unset, SettingValue::Path(None));
+        let n: SettingValue = serde_json::from_str("60").unwrap();
+        assert_eq!(n, SettingValue::Number(60));
+    }
+
+    #[test]
+    fn read_only_is_a_typed_setting_and_off_by_default() {
+        let mut s = ServerSettings::default();
+        assert_eq!(s.library_writes, LibraryWrites::Allowed);
+        assert!(s.playlist_import_at_scan);
+        s.set(ServerSettingKey::LibraryReadOnly, SettingValue::Flag(true)).unwrap();
+        assert!(s.library_writes.is_read_only());
+        assert_eq!(
+            s.set(ServerSettingKey::LibraryReadOnly, SettingValue::Number(1)),
+            Err(BadSetting::NotAFlag(ServerSettingKey::LibraryReadOnly))
+        );
+        assert_eq!(
+            s.set(ServerSettingKey::PlaylistSyncSecs, SettingValue::Flag(true)),
+            Err(BadSetting::NotANumber(ServerSettingKey::PlaylistSyncSecs))
+        );
+        assert_eq!(
+            ServerSettingsPatch::one(ServerSettingKey::LibraryReadOnly, SettingValue::Flag(true)),
+            Err(BadSetting::NotInPatch(ServerSettingKey::LibraryReadOnly))
+        );
     }
 }

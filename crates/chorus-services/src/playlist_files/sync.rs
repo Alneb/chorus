@@ -29,6 +29,7 @@ use chorus_store::{Desired, NewEntry, PlaylistFileRow, Store, StoreError};
 
 use super::places::Places;
 use super::{Doc, DocEntry, Format};
+use crate::library_writes::{LibraryWrite, permit};
 use crate::scrobble::ScrobbleError;
 use crate::scrobble::resolve::FindCache;
 
@@ -42,6 +43,9 @@ pub enum SyncError {
     Path(#[from] PathError),
     #[error("{path}: {source}")]
     Io { path: PathBuf, source: std::io::Error },
+    /// Read-only library mode: the playlist files are not written (design/SETTINGS.md).
+    #[error("the library is read-only (setting library_read_only): playlist files are not written")]
+    ReadOnlyLibrary,
 }
 
 fn io(path: &Path) -> impl FnOnce(std::io::Error) -> SyncError + '_ {
@@ -80,17 +84,17 @@ pub(super) static SYNCING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_ne
 
 /// Sync every playlist (after a scan, and at startup). A call made while another runs waits for
 /// it, then syncs again (the edits made meanwhile are seen).
-pub async fn sync_all(store: &Store, places: &Places) -> Result<SyncReport, SyncError> {
+pub async fn sync_all(store: &Store, places: &Places, w: &LibraryWrite) -> Result<SyncReport, SyncError> {
     let _one_at_a_time = SYNCING.lock().await;
-    sync_all_held(store, places).await
+    sync_all_held(store, places, w).await
 }
 
 /// [`sync_all`] for a caller already holding [`SYNCING`].
-pub(super) async fn sync_all_held(store: &Store, places: &Places) -> Result<SyncReport, SyncError> {
+pub(super) async fn sync_all_held(store: &Store, places: &Places, w: &LibraryWrite) -> Result<SyncReport, SyncError> {
     let mut report = SyncReport::default();
     let mut cache = FindCache::default();
     for p in store.all_playlist_ids().await? {
-        report.add(sync_playlist(store, places, p, &mut cache).await?);
+        report.add(sync_playlist(store, places, p, &mut cache, w).await?);
     }
     tracing::info!(?report, "playlist files synced");
     Ok(report)
@@ -98,12 +102,16 @@ pub(super) async fn sync_all_held(store: &Store, places: &Places) -> Result<Sync
 
 /// [`sync_all`] with the directories and playlist folder configured now; nothing (logged) when
 /// there is no library directory yet.
+///
+/// # Errors
+/// [`SyncError::ReadOnlyLibrary`] in read-only library mode; a store or file error.
 pub async fn sync_configured(store: &Store) -> Result<SyncReport, SyncError> {
+    let w = permit(store).await?.ok_or(SyncError::ReadOnlyLibrary)?;
     let Some(places) = Places::configured(store).await? else {
         tracing::warn!("no library directory: playlist files not synced");
         return Ok(SyncReport::default());
     };
-    sync_all(store, &places).await
+    sync_all(store, &places, &w).await
 }
 
 /// The library path a playlist's file of this format goes to.
@@ -120,6 +128,7 @@ pub async fn sync_playlist(
     places: &Places,
     playlist: PlaylistId,
     cache: &mut FindCache,
+    w: &LibraryWrite,
 ) -> Result<SyncReport, SyncError> {
     let mut report = SyncReport::default();
     let Some(place) = store.playlist_place(playlist).await? else { return Ok(report) };
@@ -194,7 +203,7 @@ pub async fn sync_playlist(
         if read_if_exists(&abs).await?.is_some_and(|b| *blake3::hash(&b).as_bytes() == hash) {
             report.unchanged += 1;
         } else {
-            write_atomic(&abs, text.as_bytes()).await?;
+            write_atomic(w, &abs, text.as_bytes()).await?;
             report.written += 1;
         }
         let mut tx = store.write().await?;
@@ -208,7 +217,7 @@ pub async fn sync_playlist(
             continue;
         }
         if !edited_away.contains(&row.location) {
-            remove_if_ours(places, &row).await?;
+            remove_if_ours(w, places, &row).await?;
             report.removed += 1;
         }
         let mut tx = store.write().await?;
@@ -256,7 +265,7 @@ async fn read_if_exists(abs: &Path) -> Result<Option<Vec<u8>>, SyncError> {
 }
 
 /// Write beside the target and rename over it: a reader sees the old file or the new one.
-async fn write_atomic(abs: &Path, bytes: &[u8]) -> Result<(), SyncError> {
+async fn write_atomic(_: &LibraryWrite, abs: &Path, bytes: &[u8]) -> Result<(), SyncError> {
     let dir = abs.parent().unwrap_or(Path::new("."));
     tokio::fs::create_dir_all(dir).await.map_err(io(dir))?;
     let name = abs.file_name().map_or_else(Default::default, |n| n.to_string_lossy().into_owned());
@@ -267,7 +276,7 @@ async fn write_atomic(abs: &Path, bytes: &[u8]) -> Result<(), SyncError> {
 }
 
 /// Delete a file chorus wrote, only if it still holds what chorus wrote.
-async fn remove_if_ours(places: &Places, row: &PlaylistFileRow) -> Result<(), SyncError> {
+async fn remove_if_ours(_: &LibraryWrite, places: &Places, row: &PlaylistFileRow) -> Result<(), SyncError> {
     let Some(abs) = places.file(&row.location) else { return Ok(()) };
     if let Some(b) = read_if_exists(&abs).await?
         && *blake3::hash(&b).as_bytes() == row.hash
@@ -727,7 +736,7 @@ mod tests {
 
         let places = Places::configured(&store).await.unwrap().unwrap();
         let mut cache = FindCache::default();
-        sync_playlist(&store, &places, p, &mut cache).await.unwrap();
+        sync_playlist(&store, &places, p, &mut cache, &LibraryWrite::for_tests()).await.unwrap();
         let m3u_path = dir.path().join("Playlists/owner/Both.m3u8");
         let m3u = std::fs::read_to_string(&m3u_path).unwrap();
         let far_abs = other.path().join("Sync/1.opus");
@@ -764,7 +773,7 @@ mod tests {
         tx.set_server_settings(patch, &chorus_store::Actor::User(owner)).await.unwrap();
         tx.commit().await.unwrap();
         let places = Places::configured(&store).await.unwrap().unwrap();
-        sync_playlist(&store, &places, p, &mut cache).await.unwrap();
+        sync_playlist(&store, &places, p, &mut cache, &LibraryWrite::for_tests()).await.unwrap();
         let moved_path = own.path().join("owner/Both.m3u8");
         let moved = std::fs::read_to_string(&moved_path).unwrap();
         for song in [dir.path().join("Sync/1.opus"), other.path().join("Sync/1.opus")] {
@@ -802,13 +811,13 @@ mod tests {
         tx.commit().await.unwrap();
         let mut cache = FindCache::default();
 
-        let first = sync_playlist(&store, &places, p, &mut cache).await.unwrap();
+        let first = sync_playlist(&store, &places, p, &mut cache, &LibraryWrite::for_tests()).await.unwrap();
         assert_eq!((first.written, first.unchanged), (2, 0));
         let m3u = root.join("Playlists/owner/Night bus.m3u8");
         let text = std::fs::read_to_string(&m3u).unwrap();
         assert!(text.contains("\n../../Sync/0.opus\n"), "{text}");
         assert!(root.join("Playlists/owner/Night bus.xspf").exists());
-        let again = sync_playlist(&store, &places, p, &mut cache).await.unwrap();
+        let again = sync_playlist(&store, &places, p, &mut cache, &LibraryWrite::for_tests()).await.unwrap();
         assert_eq!((again.written, again.unchanged), (0, 2), "nothing changed, nothing written");
 
         // Outside: reverse the order, drop "Ghost Hardware", add a bare line for a library file.
@@ -817,7 +826,7 @@ mod tests {
         b.retain(|x| !x.contains("Ghost Hardware"));
         b.push("../../Sync/1.opus\n".into());
         std::fs::write(&m3u, format!("{head}{}", b.concat())).unwrap();
-        let edited = sync_playlist(&store, &places, p, &mut cache).await.unwrap();
+        let edited = sync_playlist(&store, &places, p, &mut cache, &LibraryWrite::for_tests()).await.unwrap();
         // The bare line names the same recording as the dropped block: the same entry, moved.
         assert_eq!((edited.edits_read, edited.conflicts, edited.entries_added, edited.entries_removed), (1, 0, 0, 0));
         assert_eq!(order(&store, owner, p).await, [Some(r[2]), None, Some(r[0]), Some(r[1])]);
@@ -831,13 +840,13 @@ mod tests {
         let jelly =
             "#EXTM3U\n#EXTINF:1,Burial - Raver\n../../Sync/2.opus\n#EXTINF:1,Burial - Archangel\n../../Sync/0.opus\n";
         std::fs::write(&m3u, jelly).unwrap();
-        let jf = sync_playlist(&store, &places, p, &mut cache).await.unwrap();
+        let jf = sync_playlist(&store, &places, p, &mut cache, &LibraryWrite::for_tests()).await.unwrap();
         assert_eq!((jf.entries_added, jf.entries_removed), (0, 1), "{jf:?}");
         assert_eq!(order(&store, owner, p).await, [Some(r[2]), None, Some(r[0])], "the wish keeps its place");
         let mut tx = store.write().await.unwrap();
         tx.add_playlist_entries(owner, p, Place::End, &[new(EntryMatch::Resolved(r[1]))]).await.unwrap();
         tx.commit().await.unwrap();
-        sync_playlist(&store, &places, p, &mut cache).await.unwrap();
+        sync_playlist(&store, &places, p, &mut cache, &LibraryWrite::for_tests()).await.unwrap();
 
         // Conflict: chorus adds an entry, and the file (written before that) drops one.
         let text = std::fs::read_to_string(&m3u).unwrap();
@@ -847,7 +856,7 @@ mod tests {
         let (head, mut b) = blocks(&text);
         b.remove(0);
         std::fs::write(&m3u, format!("{head}{}", b.concat())).unwrap();
-        let conflict = sync_playlist(&store, &places, p, &mut cache).await.unwrap();
+        let conflict = sync_playlist(&store, &places, p, &mut cache, &LibraryWrite::for_tests()).await.unwrap();
         assert_eq!((conflict.conflicts, conflict.entries_removed), (1, 0));
         assert_eq!(order(&store, owner, p).await.len(), 5, "a conflict loses nothing");
 
@@ -855,7 +864,7 @@ mod tests {
         let mut tx = store.write().await.unwrap();
         tx.rename_playlist(owner, p, "Night bus 2").await.unwrap();
         tx.commit().await.unwrap();
-        let renamed = sync_playlist(&store, &places, p, &mut cache).await.unwrap();
+        let renamed = sync_playlist(&store, &places, p, &mut cache, &LibraryWrite::for_tests()).await.unwrap();
         assert_eq!((renamed.written, renamed.removed), (2, 2));
         assert!(!m3u.exists() && root.join("Playlists/owner/Night bus 2.m3u8").exists());
     }

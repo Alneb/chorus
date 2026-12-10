@@ -2,7 +2,7 @@
 //! from the command line on first start, then edited by admins. Each change is one journal
 //! event (`setting`) with its undo, so an admin can take it back.
 
-use chorus_domain::settings::{ServerSettingKey, ServerSettings, ServerSettingsPatch, SettingValue};
+use chorus_domain::settings::{BadSetting, ServerSettingKey, ServerSettings, ServerSettingsPatch, SettingValue};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -65,6 +65,27 @@ impl WriteTx {
         patch: ServerSettingsPatch,
         actor: &Actor,
     ) -> Result<(ServerSettings, Option<i64>)> {
+        self.change_server_settings(actor, |s| patch.apply(s)).await
+    }
+
+    /// Change one setting as `actor` (the keys the patch doesn't carry, such as
+    /// `library_read_only`, are set this way); journaled like [`Self::set_server_settings`].
+    pub async fn set_server_setting(
+        &mut self,
+        key: ServerSettingKey,
+        value: SettingValue,
+        actor: &Actor,
+    ) -> Result<(ServerSettings, Option<i64>)> {
+        self.change_server_settings(actor, |s| s.set(key, value)).await
+    }
+
+    /// The one write path of server settings: `edit` the current ones, check them, journal what
+    /// changed (one event with its undo; none when nothing differs).
+    async fn change_server_settings(
+        &mut self,
+        actor: &Actor,
+        edit: impl FnOnce(&mut ServerSettings) -> std::result::Result<(), BadSetting>,
+    ) -> Result<(ServerSettings, Option<i64>)> {
         let rows = sqlx::query!(r#"SELECT key AS "key!: String", value, updated_at, event_id FROM server_setting"#)
             .fetch_all(self.conn())
             .await?;
@@ -73,11 +94,7 @@ impl WriteTx {
             fill(&mut current, &r.key, &r.value)?;
         }
         let mut next = current.clone();
-        for (key, value) in patch.entries() {
-            if let Some(v) = value {
-                next.set(key, v).map_err(|e| StoreError::Refused(e.to_string()))?;
-            }
-        }
+        edit(&mut next).map_err(|e| StoreError::Refused(e.to_string()))?;
         if let Some(why) = next.invalid() {
             return Err(StoreError::Refused(why.into()));
         }

@@ -42,6 +42,27 @@ pub async fn scan_dirs_and_relink(store: &Store) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Read-only library mode: refuse to start when a file chorus writes (the database, the server
+/// key, the transcode cache, the import spool) lies under a library directory, since writing it
+/// would write into the library (design/SETTINGS.md §Read-only library).
+///
+/// # Errors
+/// One of `ours` is inside a library directory, or the directories can't be read.
+pub async fn outside_library(store: &Store, ours: &[std::path::PathBuf]) -> anyhow::Result<()> {
+    let dirs = store.library_dirs().await?;
+    for path in ours {
+        let abs = std::path::absolute(path)?;
+        if let Some(d) = dirs.iter().find(|d| abs.starts_with(&d.path)) {
+            anyhow::bail!(
+                "the library is read-only, but {} is inside the library directory {}: move it out (--db, --server-key, --transcode-cache)",
+                abs.display(),
+                d.path
+            );
+        }
+    }
+    Ok(())
+}
+
 /// `--root` seeds the first library directory, once: while there is none (REFACTOR-library-dirs.md).
 /// After that the directories are the admin's (`/api/admin/library-dirs`, `chorusd dir`).
 pub async fn seed_root(store: &Store, root: &LibRoot) -> anyhow::Result<()> {

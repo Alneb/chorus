@@ -54,22 +54,22 @@ would belong to.
 
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: base schema + close-out | 8 | 1 | 21 | 30 |
+| A: base schema + close-out | 9 | 2 | 19 | 30 |
 | B: discovery (M8 stream tier) | 0 | 0 | 1 | 1 |
 | C: TUI (rest of M3) | 0 | 1 | 19 | 20 |
-| D: web (M6) | 0 | 1 | 11 | 12 |
+| D: web (M6) | 0 | 1 | 12 | 13 |
 | E: clean and complete (M4 + M5) | 0 | 0 | 13 | 13 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 15 | 15 |
-| **all** | 8 | 3 | 80 | 91 |
+| **all** | 9 | 4 | 79 | 92 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 3 | 1 | 19 | 23 |
+| M1 | 4 | 2 | 17 | 23 |
 | M2 | 3 | 1 | 14 | 18 |
 | M3 | 0 | 1 | 19 | 20 |
 | M4 | 0 | 0 | 6 | 6 |
 | M5 | 0 | 0 | 6 | 6 |
-| M6 | 0 | 0 | 5 | 5 |
+| M6 | 0 | 0 | 6 | 6 |
 | M8 | 1 | 0 | 1 | 2 |
 | M9 | 0 | 0 | 2 | 2 |
 | M10 | 0 | 0 | 1 | 1 |
@@ -156,7 +156,7 @@ would belong to.
 | G-071 | missing | M12 | F | Full MPRIS (TrackList, Playlists) for the desktop | [research/07](research/07-m3-clients.md) |
 | G-072 | missing | M5 | E | Remaster vs original: not measured | [research/09](research/09-identity-prior-art.md) |
 | G-073 | missing | M11 | F | Device playlists with the phone's offline sync | [research/12](research/12-playlist-players.md) |
-| G-074 | missing | M1 | A | Read-only library mode: one switch, nothing written under the library, playlist import still reads | [ROADMAP](ROADMAP.md) |
+| G-074 | partial | M1 | A | Read-only library mode: one switch, nothing written under the library, playlist import still reads (built session 012; the admin page and a 409 for a refused sync wait for the services merge) | [ROADMAP](ROADMAP.md), [SETTINGS](design/SETTINGS.md) |
 | G-075 | partial | M1 | A | The services refactor: adapters never touch the store, a test forbids it (in progress on a branch) | [ROADMAP](ROADMAP.md) |
 | G-076 | missing | M3 | A | Test: the TUI depends only on client-core, domain and wire | [ROADMAP](ROADMAP.md) |
 | G-077 | missing | M3 | A | Test: every 2xx answer of the API decodes in client-core | [ROADMAP](ROADMAP.md) |
@@ -171,7 +171,8 @@ would belong to.
 | G-086 | missing | M6 | D | The scrobble UI: history, stats, link fixing (web, and the TUI where it fits) | [ROADMAP](ROADMAP.md) |
 | G-087 | missing | M2 | D | The installation's Last.fm API key (the owner creates it; mocked until then) | [ROADMAP](ROADMAP.md) |
 | G-088 | missing | M1 | A | Perf budgets decided by the owner (PERF.md's proposals for M1 and M2) | [ROADMAP](ROADMAP.md) |
-| G-089 | missing | M1 | A | Playlist files imported server-side at scan time (today an admin import from the browser) | [ROADMAP](ROADMAP.md) |
+| G-089 | done | M1 | A | Playlist files imported server-side at scan time, as the oldest enabled admin's (session 012) | [ROADMAP](ROADMAP.md), [SETTINGS](design/SETTINGS.md) |
+| G-092 | missing | M6 | D | Server settings not in the DB yet: the transcode cache budget, a scan schedule; the web admin page for settings | [SETTINGS](design/SETTINGS.md) |
 | G-090 | missing | M3 | C | TUI search: the server's ranked search (typo tolerance) as the online upgrade | [TUI](design/TUI.md) |
 | G-091 | missing | M3 | C | TUI keys and touch: multi-select, mouse taps and wheel everywhere, the lyrics keys | [TUI](design/TUI.md) |
 

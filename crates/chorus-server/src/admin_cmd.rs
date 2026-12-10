@@ -5,7 +5,8 @@
 use anyhow::Context;
 use chorus_domain::entity::Event;
 use chorus_domain::id::Uid;
-use chorus_domain::settings::{ServerSettingKey, ServerSettingsPatch, SettingValue};
+use chorus_domain::settings::{ServerSettingKey, SettingValue};
+use chorus_services::library_writes::permit;
 use chorus_services::playlist_files::places::Places;
 use chorus_services::playlist_files::relocate::relocate;
 use chorus_store::{Actor, Resolved, Store};
@@ -17,7 +18,8 @@ pub enum SettingsCmd {
     /// Change one setting (one journal entry, undoable). A running server picks it up at its
     /// next start; change it in the web UI to apply it live.
     Set {
-        /// outbox_interval_secs | playlist_sync_secs | playlist_dir
+        /// outbox_interval_secs | playlist_sync_secs | playlist_dir | library_read_only |
+        /// playlist_import_at_scan
         key: String,
         /// A number, or for playlist_dir an existing absolute folder (`none` unsets it).
         value: String,
@@ -148,11 +150,10 @@ pub async fn settings(store: &Store, cmd: SettingsCmd) -> anyhow::Result<()> {
             if let SettingValue::Path(Some(d)) = &value {
                 anyhow::ensure!(std::path::Path::new(d).is_dir(), "`{d}` is not an existing directory");
             }
-            let patch = ServerSettingsPatch::one(k, value.clone())?;
             let actor = admin(store, &by).await?;
             let placed = Places::configured(store).await?;
             let mut tx = store.write().await?;
-            let (_, event) = tx.set_server_settings(patch, &actor).await?;
+            let (_, event) = tx.set_server_setting(k, value.clone(), &actor).await?;
             tx.commit().await?;
             follow_folder(store, placed).await?;
             match event {
@@ -190,7 +191,11 @@ async fn follow_folder(store: &Store, placed: Option<Places>) -> anyhow::Result<
     if let (Some(from), Some(to)) = (placed, Places::configured(store).await?)
         && from.playlists() != to.playlists()
     {
-        let r = relocate(store, &from, &to).await?;
+        let Some(w) = permit(store).await? else {
+            println!("the library is read-only: the playlist files stay in {}", from.playlists().display());
+            return Ok(());
+        };
+        let r = relocate(store, &from, &to, &w).await?;
         println!(
             "playlist files moved from {} to {}: {} moved, {} rewritten",
             from.playlists().display(),

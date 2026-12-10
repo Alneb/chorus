@@ -48,9 +48,23 @@ that password (not your account password) in the app.
 
 ## A read-only library
 
-chorus reads the music and never changes it. The one thing it writes is the playlist mirror:
-every playlist as M3U8 + XSPF files, by default in `Playlists/` inside the first library folder.
-With the music mounted read-only, give it a writable playlist folder instead:
+chorus reads the music. The one thing it writes there is the playlist mirror: every playlist as
+M3U8 + XSPF files, by default in `Playlists/` inside the first library folder. Two ways to keep
+the library untouched:
+
+**Read-only library mode** (nothing at all is written under a library folder):
+
+```sh
+# docker run … -e CHORUS_READ_ONLY_LIBRARY=1 …   (or chorusd serve --read-only-library)
+```
+
+The flag sets the `library_read_only` setting at every start. In this mode the mirror neither
+writes nor moves files, `chorusd playlist sync` refuses, and the server refuses to start if its
+database, server key, transcode cache or import spool lies inside a library folder. Turning it off
+again is explicit: drop the flag and run `chorusd settings set library_read_only false --by <admin>`.
+Details: [design/SETTINGS.md](design/SETTINGS.md) §Slice 5.
+
+**Or a writable playlist folder outside the music**, keeping the mirror:
 
 ```sh
 docker exec chorus mkdir -p /data/playlists
@@ -58,9 +72,12 @@ docker exec chorus chorusd settings set playlist_dir /data/playlists
 ```
 
 Changing the playlist folder later moves the existing playlist files there. Song paths inside the
-files are always relative to the file. To turn the mirror off entirely, start once with
-`CHORUS_PLAYLIST_SYNC_SECS=0` (after that, the setting lives in the database:
-`chorusd settings set playlist_sync_secs 0`).
+files are always relative to the file.
+
+**Playlist files already in the library** (`.m3u8`, `.xspf`, `.jspf`) are imported after every
+scan as the oldest enabled admin's playlists, in either case: importing only reads. Turn that off
+with `chorusd settings set playlist_import_at_scan false --by <admin>`. (Before this, a read-only
+setup used `CHORUS_PLAYLIST_SYNC_SECS=0`, which pauses the mirror but imports nothing.)
 
 More library folders: `chorusd dir add /music2 --label "Second disk"` (mount it into the
 container first). A folder that is unreachable at scan time (an unmounted disk) is skipped and its
@@ -99,3 +116,5 @@ MusicBrainz lookups for listens the library can't match are off unless `--musicb
 `ffmpeg` (in the image) transcodes when a client asks for another format or bitrate. Results are
 cached under `/data/transcode-cache` (`--transcode-cache`, budget `--transcode-cache-mib`,
 default 2048).
+
+_Updated in session-012 — 2026-12-10 (read-only library mode, playlist import at scan time)._

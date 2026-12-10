@@ -4,12 +4,15 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
+use chorus_domain::id::UserId;
 use chorus_domain::path::LibRoot;
-use chorus_store::Store;
+use chorus_store::{Store, StoreError};
 use chorus_wire::curation::{IdentifySummary, ScanProgress};
 use tokio::sync::watch;
 use tracing::{info, warn};
 
+use crate::playlist_files::import::{ImportReport, import_dir};
+use crate::playlist_files::places::Places;
 use crate::scanner::{ScanError, ScanReport, Scanner};
 use crate::scrobble::{ScrobbleError, resolve};
 
@@ -46,7 +49,8 @@ pub async fn scan_dirs_and_relink(
     store: &Store,
     progress: Option<&watch::Sender<Option<ScanProgress>>>,
 ) -> Result<(Vec<ScanReport>, u32), ScanAndRelinkError> {
-    let mut reports = Vec::new();
+    // The scanned directories: their playlist files are imported after the scans.
+    let (mut reports, mut done_dirs) = (Vec::new(), Vec::new());
     for dir in store.library_dirs().await.map_err(ScanError::from)? {
         if !dir.enabled {
             info!(dir = %dir.path, "library directory disabled: not scanned");
@@ -61,15 +65,69 @@ pub async fn scan_dirs_and_relink(
             continue;
         }
         info!(dir = %dir.path, label = %dir.label, "scanning library directory");
-        let mut scanner = Scanner::new(store.clone(), root);
+        let mut scanner = Scanner::new(store.clone(), root.clone());
         if let Some(p) = progress {
             scanner = scanner.with_progress(p.clone());
         }
         reports.push(scanner.scan().await?);
+        done_dirs.push(root);
     }
+    import_playlists(store, &done_dirs).await;
     let linked = resolve::link_unlinked_all(store, RELINK_PER_USER).await?;
     info!(dirs = reports.len(), linked, "listens linked after the scans");
     Ok((reports, linked))
+}
+
+/// After a scan: import the playlist files (JSPF, XSPF, M3U8) under each scanned directory as
+/// the oldest enabled admin's, when `playlist_import_at_scan` is on (the default; Navidrome's
+/// `AutoImportPlaylists` does the same for its first admin). An import only reads the library,
+/// so it runs in read-only mode too; chorus' own mirror folder is skipped by `import_dir`.
+/// Failures are logged: a bad playlist file never fails a scan. Returns what was imported.
+pub async fn import_playlists(store: &Store, dirs: &[LibRoot]) -> ImportReport {
+    let mut total = ImportReport::default();
+    let wanted = match store.server_settings().await {
+        Ok(s) => s.playlist_import_at_scan,
+        Err(e) => {
+            warn!(error = %e, "can't read the settings: playlist files not imported");
+            return total;
+        }
+    };
+    if !wanted || dirs.is_empty() {
+        return total;
+    }
+    let (owner, places) = match (oldest_admin(store).await, Places::configured(store).await) {
+        (Ok(Some(owner)), Ok(Some(places))) => (owner, places),
+        (Ok(None), _) => {
+            info!("no enabled admin yet: playlist files not imported");
+            return total;
+        }
+        (Err(e), _) | (_, Err(e)) => {
+            warn!(error = %e, "playlist files not imported");
+            return total;
+        }
+        (_, Ok(None)) => return total,
+    };
+    for dir in dirs {
+        match import_dir(store, &places, owner, dir.as_path()).await {
+            Ok(r) => {
+                info!(dir = %dir.as_path().display(), files = r.files, created = r.created, refreshed = r.refreshed, unchanged = r.unchanged, unreadable = r.unreadable, "playlist files imported after the scan");
+                total.add(&r);
+            }
+            Err(e) => warn!(dir = %dir.as_path().display(), error = %e, "importing the playlist files failed"),
+        }
+    }
+    total
+}
+
+/// The admin who owns the playlists found by scans: the oldest enabled one.
+async fn oldest_admin(store: &Store) -> Result<Option<UserId>, StoreError> {
+    Ok(store
+        .users()
+        .await?
+        .into_iter()
+        .filter(|u| u.user.is_admin && !u.user.disabled)
+        .min_by_key(|u| u.user.id.raw())
+        .map(|u| u.user.id))
 }
 
 /// A scan is already running.

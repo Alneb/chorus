@@ -4269,7 +4269,7 @@ export interface components {
         /** @enum {string} */
         SecondaryType: "compilation" | "soundtrack" | "spokenword" | "interview" | "audiobook" | "audio_drama" | "live" | "remix" | "dj_mix" | "mixtape" | "demo" | "field_recording";
         /** @enum {string} */
-        ServerSettingKey: "outbox_interval_secs" | "playlist_sync_secs" | "playlist_dir";
+        ServerSettingKey: "outbox_interval_secs" | "playlist_sync_secs" | "playlist_dir" | "library_read_only" | "playlist_import_at_scan";
         /** @description The server's runtime settings (`/api/admin/settings`): admin-edited, journaled, applied live. */
         ServerSettingsDto: {
             /**
@@ -4353,9 +4353,9 @@ export interface components {
         };
         /**
          * @description One server setting's value, as stored (`server_setting.value`, JSON) and journaled:
-         *     a number, or an optional path (`null` = unset).
+         *     a flag, a number, or an optional path (`null` = unset).
          */
-        SettingValue: number | (string | null);
+        SettingValue: boolean | number | (string | null);
         /** @description One side of a review item, as the library holds it today. */
         SideDto: {
             now?: components["schemas"]["SideFacts"] | null;
