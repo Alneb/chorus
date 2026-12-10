@@ -1,0 +1,244 @@
+//! The library as the screens browse it, built from the mirror in one background read
+//! ([`Catalog::load`]) and then held in memory, so moving through the tree never touches the disk
+//! (TUI.md §How it runs). Rebuilt after a sync pass that changed something.
+//!
+//! Shape: artist → albums (newest first) → the default edition's tracks. Every edition's tracks
+//! are indexed, so a queue entry from any edition (or another device) still has a title.
+
+use std::collections::{HashMap, HashSet};
+
+use chorus_client_core::mirror::{Mirror, MirrorError};
+use chorus_client_core::reads::{ReadError, Reads};
+use chorus_domain::id::{ArtistUid, PlaylistUid, RecordingUid, ReleaseGroupUid, TrackUid};
+use chorus_domain::like::Feeling;
+use chorus_wire::catalog::{ArtistProfile, EditionPage, ReleaseGroupPage};
+use serde::de::DeserializeOwned;
+
+use crate::text::{credit, sort_key};
+
+/// Documents read per mirror query while loading.
+const PAGE: u32 = 500;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Artist {
+    pub id: ArtistUid,
+    pub name: String,
+    /// Newest first.
+    pub albums: Vec<ReleaseGroupUid>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Album {
+    pub id: ReleaseGroupUid,
+    pub title: String,
+    pub credit: String,
+    pub year: Option<i32>,
+    /// The default edition's tracks, in disc and track order.
+    pub tracks: Vec<TrackUid>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Track {
+    pub id: TrackUid,
+    pub recording: RecordingUid,
+    pub title: String,
+    pub credit: String,
+    pub album: ReleaseGroupUid,
+    pub album_title: String,
+    pub number: Option<String>,
+    pub duration_ms: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Playlist {
+    pub id: PlaylistUid,
+    pub name: String,
+    pub owner: String,
+    /// The playable entries' tracks, in order (unmatched entries have none).
+    pub tracks: Vec<TrackUid>,
+    pub entries: u32,
+}
+
+/// See the module docs.
+#[derive(Debug, Clone, Default)]
+pub struct Catalog {
+    /// By name.
+    pub artists: Vec<Artist>,
+    pub albums: HashMap<ReleaseGroupUid, Album>,
+    pub tracks: HashMap<TrackUid, Track>,
+    /// A recording's track on its album's default edition (else the first seen): what a search
+    /// hit or a like plays.
+    pub by_recording: HashMap<RecordingUid, TrackUid>,
+    pub likes: HashMap<RecordingUid, Feeling>,
+    pub playlists: Vec<Playlist>,
+}
+
+impl Catalog {
+    /// Read every album, edition and artist from the mirror (offline-capable).
+    pub async fn load(mirror: &Mirror) -> Result<Self, MirrorError> {
+        let groups: Vec<ReleaseGroupPage> = all(mirror, "group").await?;
+        let editions: Vec<EditionPage> = all(mirror, "edition").await?;
+        let artists: Vec<ArtistProfile> = all(mirror, "artist").await?;
+        let mut c = Self::build(&groups, &editions, &artists);
+        c.likes = likes(mirror).await?;
+        c.playlists = playlists(mirror).await?;
+        Ok(c)
+    }
+
+    /// The pure part of [`Self::load`] (tested without a database).
+    pub fn build(groups: &[ReleaseGroupPage], editions: &[EditionPage], artists: &[ArtistProfile]) -> Self {
+        let mut c = Self::default();
+        let editions: HashMap<_, _> = editions.iter().map(|e| (e.edition.id, e)).collect();
+        let mut album_of_edition = HashMap::new();
+        for g in groups {
+            for e in &g.editions {
+                album_of_edition.insert(e.id, g);
+            }
+        }
+        // Every edition's tracks, so any track id has a title.
+        for (id, page) in &editions {
+            let Some(g) = album_of_edition.get(id) else { continue };
+            for t in page.media.iter().flat_map(|m| &m.tracks) {
+                c.tracks.insert(
+                    t.id,
+                    Track {
+                        id: t.id,
+                        recording: t.recording,
+                        title: t.title.clone(),
+                        credit: credit(&t.credit),
+                        album: g.group.id,
+                        album_title: g.group.title.clone(),
+                        number: t.number.clone(),
+                        duration_ms: t.duration_ms,
+                    },
+                );
+                c.by_recording.entry(t.recording).or_insert(t.id);
+            }
+        }
+        for g in groups {
+            let shown = g.group.default_edition.or_else(|| g.editions.first().map(|e| e.id));
+            let tracks: Vec<TrackUid> = shown
+                .and_then(|e| editions.get(&e))
+                .map(|p| p.media.iter().flat_map(|m| &m.tracks).map(|t| t.id).collect())
+                .unwrap_or_default();
+            // The default edition wins for what a recording plays.
+            for t in &tracks {
+                if let Some(r) = c.tracks.get(t).map(|t| t.recording) {
+                    c.by_recording.insert(r, *t);
+                }
+            }
+            c.albums.insert(
+                g.group.id,
+                Album {
+                    id: g.group.id,
+                    title: g.group.title.clone(),
+                    credit: credit(&g.group.credit),
+                    year: g.group.first_year,
+                    tracks,
+                },
+            );
+        }
+        c.artists = artists_of(artists, &c.albums, groups);
+        c
+    }
+
+    pub fn track(&self, id: TrackUid) -> Option<&Track> {
+        self.tracks.get(&id)
+    }
+
+    pub fn album(&self, id: ReleaseGroupUid) -> Option<&Album> {
+        self.albums.get(&id)
+    }
+
+    pub fn artist(&self, id: ArtistUid) -> Option<&Artist> {
+        self.artists.iter().find(|a| a.id == id)
+    }
+
+    /// Every track of an artist's albums, newest album first.
+    pub fn artist_tracks(&self, artist: &Artist) -> Vec<TrackUid> {
+        artist.albums.iter().filter_map(|a| self.albums.get(a)).flat_map(|a| a.tracks.iter().copied()).collect()
+    }
+
+    pub fn feeling(&self, track: TrackUid) -> Option<Feeling> {
+        self.tracks.get(&track).and_then(|t| self.likes.get(&t.recording)).copied()
+    }
+}
+
+/// Artists with at least one album, by name. Albums whose credited artists have no profile in the
+/// mirror go under their first credited name, so nothing mirrored is unreachable.
+fn artists_of(
+    profiles: &[ArtistProfile],
+    albums: &HashMap<ReleaseGroupUid, Album>,
+    groups: &[ReleaseGroupPage],
+) -> Vec<Artist> {
+    let year = |g: &ReleaseGroupUid| albums.get(g).and_then(|a| a.year).unwrap_or(i32::MIN);
+    let mut placed = HashSet::new();
+    let mut out: Vec<(String, Artist)> = Vec::new();
+    for p in profiles {
+        let mut own: Vec<ReleaseGroupUid> = p.groups.iter().map(|g| g.id).filter(|g| albums.contains_key(g)).collect();
+        if own.is_empty() {
+            continue;
+        }
+        own.sort_by_key(|g| std::cmp::Reverse(year(g)));
+        placed.extend(own.iter().copied());
+        out.push((sort_key(p.sort_name.as_deref().unwrap_or(&p.name)), Artist { id: p.id, name: p.name.clone(), albums: own }));
+    }
+    let mut orphans: HashMap<ArtistUid, Artist> = HashMap::new();
+    for g in groups.iter().filter(|g| !placed.contains(&g.group.id)) {
+        let Some(first) = g.group.credit.first() else { continue };
+        orphans
+            .entry(first.artist)
+            .or_insert_with(|| Artist { id: first.artist, name: first.name.clone(), albums: Vec::new() })
+            .albums
+            .push(g.group.id);
+    }
+    for (_, mut a) in orphans {
+        a.albums.sort_by_key(|g| std::cmp::Reverse(year(g)));
+        out.push((sort_key(&a.name), a));
+    }
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out.into_iter().map(|(_, a)| a).collect()
+}
+
+/// Every mirrored document of `kind`, page by page.
+async fn all<T: DeserializeOwned>(mirror: &Mirror, kind: &str) -> Result<Vec<T>, MirrorError> {
+    let mut out = Vec::new();
+    loop {
+        let offset = u32::try_from(out.len()).unwrap_or(u32::MAX);
+        let page: Vec<T> = mirror.list(kind, offset, PAGE).await?;
+        let done = page.len() < PAGE as usize;
+        out.extend(page);
+        if done {
+            return Ok(out);
+        }
+    }
+}
+
+/// A missing per-user document (not synced yet) is an empty list, not an error.
+fn or_empty<T: Default>(r: Result<T, ReadError>) -> Result<T, MirrorError> {
+    match r {
+        Ok(v) => Ok(v),
+        Err(ReadError::NotFound | ReadError::Api(_)) => Ok(T::default()),
+        Err(ReadError::Mirror(e)) => Err(e),
+    }
+}
+
+pub async fn likes(mirror: &Mirror) -> Result<HashMap<RecordingUid, Feeling>, MirrorError> {
+    let all = or_empty(mirror.likes(chorus_client_core::sync::MAX_LIKES).await)?;
+    Ok(all.into_iter().filter_map(|l| Some((l.recording?, l.feeling))).collect())
+}
+
+async fn playlists(mirror: &Mirror) -> Result<Vec<Playlist>, MirrorError> {
+    let list = or_empty(mirror.playlists().await.map(|l| l.playlists))?;
+    let mut out = Vec::with_capacity(list.len());
+    for p in list {
+        let tracks = match mirror.playlist(p.id).await {
+            Ok(d) => d.entries.iter().filter_map(|e| e.track.as_ref().map(|t| t.id)).collect(),
+            Err(ReadError::NotFound | ReadError::Api(_)) => Vec::new(),
+            Err(ReadError::Mirror(e)) => return Err(e),
+        };
+        out.push(Playlist { id: p.id, name: p.name, owner: p.owner, tracks, entries: p.entries });
+    }
+    out.sort_by_key(|p| sort_key(&p.name));
+    Ok(out)
+}
