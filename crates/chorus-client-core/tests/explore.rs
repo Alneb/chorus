@@ -12,7 +12,7 @@ use chorus_client_core::credentials::Stored;
 use chorus_client_core::explore::{self, Kind};
 use chorus_client_core::library::{Hit, Library};
 use chorus_client_core::search::{self, Mode, Source};
-use chorus_client_core::session::{self, Account, Audio, Options};
+use chorus_client_core::session::{self, Account, Audio, Options, SyncView};
 use chorus_domain::quality::Quality;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -31,7 +31,7 @@ async fn search_pages_covers_and_settings() {
     let opts = Options { audio: Audio::None, connect: false, data_dir: data.path().to_owned() };
     let (session, streams) = session::start(&account, &opts).await.unwrap();
     let mut sync = streams.sync.clone();
-    tokio::time::timeout(Duration::from_secs(10), sync.wait_for(|v| v.generation >= 1)).await.unwrap().unwrap();
+    tokio::time::timeout(Duration::from_secs(10), sync.wait_for(SyncView::synced)).await.unwrap().unwrap();
     let lib = Library::load(session.client.reads()).await.unwrap();
     let artist = lib.artists[0].id;
     let album = lib.artists[0].albums[0];

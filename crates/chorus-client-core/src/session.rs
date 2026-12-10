@@ -106,6 +106,14 @@ pub struct SyncView {
     pub progress: Option<SnapshotProgress>,
 }
 
+impl SyncView {
+    /// A pass has finished and changed the mirror: the whole first sync is in, not only the
+    /// kinds a snapshot has copied so far (`generation` alone moves mid-snapshot).
+    pub fn synced(&self) -> bool {
+        self.generation >= 1 && matches!(self.status, SyncStatus::Done { .. })
+    }
+}
+
 #[derive(Debug, Error)]
 pub enum SessionError {
     #[error("server URL: {0}")]
