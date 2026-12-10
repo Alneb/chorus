@@ -399,7 +399,7 @@ async fn dispatch(
             ok(f, None, None)
         }
         Method::SetRating => {
-            set_rating(svc, p, need_device(device, "setRating needs a device")?).await?;
+            set_rating(app, p, need_device(device, "setRating needs a device")?).await?;
             ok(f, None, None)
         }
         Method::GetStarred | Method::GetStarred2 => {
@@ -539,8 +539,11 @@ async fn star(app: &SubsonicState, p: &Params, device: &DeviceRow, on: bool) -> 
 
 /// `setRating`: `id` (a song, album or artist) and `rating` (0 removes, 1–5 sets). A song's
 /// rating is on its recording and an album's on its release group, so every edition shows it.
-/// Kept in chorus only: neither ListenBrainz nor Last.fm has ratings.
-async fn set_rating(svc: Services<'_>, p: &Params, device: &DeviceRow) -> Result<(), SubsonicError> {
+/// The rating stays in chorus (neither ListenBrainz nor Last.fm has ratings), but a song's 5
+/// also loves it and its 1 hates it, forwarded like any like (`Stars::feeling`, owner, SCROBBLES.md
+/// question 16); 2–4 and 0 leave a feeling as it is.
+async fn set_rating(app: &SubsonicState, p: &Params, device: &DeviceRow) -> Result<(), SubsonicError> {
+    let svc = app.svc();
     let id = SubsonicId::find(svc, p.require("id")?)
         .await
         .map_err(|e| internal(&e))?
@@ -551,15 +554,25 @@ async fn set_rating(svc: Services<'_>, p: &Params, device: &DeviceRow) -> Result
         .ok()
         .and_then(|n| Stars::from_subsonic(n).ok())
         .ok_or_else(|| SubsonicError::new(ErrorCode::Generic, format!("rating must be 0 to 5, not `{raw}`")))?;
+    let user = device.user.id;
     let target = match id {
-        SubsonicId::Track(t) => svc.per_user().track_target(t).await,
+        // A song's rating may also set a feeling: one service call does both, in one write.
+        SubsonicId::Track(track) => {
+            return match app.scrobbles.rate_track(user, track, stars).await {
+                Ok(_) => Ok(()),
+                Err(chorus_services::scrobble::ScrobbleError::UnknownTrack(_)) => {
+                    Err(SubsonicError::not_found("song, album or artist"))
+                }
+                Err(e) => Err(internal(&e)),
+            };
+        }
         SubsonicId::Album(a) => svc.per_user().release_target(a).await,
         SubsonicId::Artist(a) => svc.library().artist(a).await.map(|r| r.map(|_| Target::Artist(a))),
         SubsonicId::Playlist(_) => Ok(None),
     }
     .map_err(|e| internal(&e))?
     .ok_or_else(|| SubsonicError::not_found("song, album or artist"))?;
-    svc.per_user().set_rating(device.user.id, target, stars).await.map_err(|e| internal(&e))?;
+    svc.per_user().set_rating(user, target, stars).await.map_err(|e| internal(&e))?;
     Ok(())
 }
 
