@@ -51,6 +51,7 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("admin_devices", "admin is browser-only"),
     ("admin_sinks", "admin is browser-only"),
     ("admin_users", "admin is browser-only"),
+    ("admin_settings", "admin is browser-only"),
     ("jobs_status", "admin is browser-only"),
     ("scan_status", "curation: live server state"),
     ("methods", "login, before any mirror exists"),

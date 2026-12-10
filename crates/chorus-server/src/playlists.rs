@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::Context;
+use chorus_domain::settings::ServerSettings;
 use chorus_services::playlist_files::import::import_dir;
 use chorus_services::playlist_files::sync::sync_all;
 use chorus_store::Store;
@@ -76,7 +77,8 @@ async fn user_id(store: &Store, name: &str) -> anyhow::Result<chorus_domain::id:
     Ok(store.user_by_name(name).await?.with_context(|| format!("no user `{name}`"))?.id)
 }
 
-/// The mirror task: a sync at once, then every `interval`, until stopped. A failed pass (a
+/// The mirror task: a sync at once, then every `playlist_sync_secs` of the settings, until
+/// stopped; 0 pauses it until an admin sets a period (design/SETTINGS.md). A failed pass (a
 /// read-only library, a full disk) is logged and tried again next time; serving goes on.
 #[derive(Debug)]
 pub struct Mirroring {
@@ -85,16 +87,24 @@ pub struct Mirroring {
 }
 
 impl Mirroring {
-    pub fn start(store: Store, root: PathBuf, interval: Duration) -> Self {
+    pub fn start(store: Store, root: PathBuf, mut settings: watch::Receiver<ServerSettings>) -> Self {
         let (stop, mut stopped) = watch::channel(false);
         let task = tokio::spawn(async move {
-            info!(every_s = interval.as_secs(), "playlist file mirror started");
+            info!(every_s = settings.borrow().playlist_sync_secs, "playlist file mirror started (0 = paused)");
             loop {
-                if let Err(e) = sync_all(&store, &root).await {
+                let every = settings.borrow_and_update().playlist_sync_secs;
+                if every > 0
+                    && let Err(e) = sync_all(&store, &root).await
+                {
                     warn!(error = %e, "playlist file sync failed; trying again next time");
                 }
+                // Paused: wait for a new period (or the stop) only.
+                let wait = if every > 0 { Duration::from_secs(u64::from(every)) } else { Duration::MAX };
                 tokio::select! {
-                    () = tokio::time::sleep(interval) => {}
+                    () = tokio::time::sleep(wait) => {}
+                    Ok(()) = settings.changed() => {
+                        info!(every_s = settings.borrow().playlist_sync_secs, "playlist sync period changed");
+                    }
                     _ = stopped.changed() => break,
                 }
                 if *stopped.borrow() {

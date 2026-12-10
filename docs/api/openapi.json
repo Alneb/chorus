@@ -383,6 +383,188 @@
         ]
       }
     },
+    "/api/admin/settings": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "The server's settings and their latest changes.",
+        "operationId": "admin_settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerSettingsPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Change some server settings (a field left out stays): one journal entry, applied at once.",
+        "operationId": "set_admin_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerSettingsPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerSettingsPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "a value out of range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/settings/history/{id}/undo": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Take back one server-setting change (its values return); the undo is an entry too.",
+        "operationId": "undo_admin_setting",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/EventUid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerSettingsPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "already undone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/admin/sinks": {
       "get": {
         "tags": [
@@ -10282,7 +10464,8 @@
           "relation_remove",
           "copy_retire",
           "credit_rule",
-          "mark"
+          "mark",
+          "setting"
         ]
       },
       "EventPage": {
@@ -14598,6 +14781,77 @@
           "field_recording"
         ]
       },
+      "ServerSettingKey": {
+        "type": "string",
+        "enum": [
+          "outbox_interval_secs",
+          "playlist_sync_secs"
+        ]
+      },
+      "ServerSettingsDto": {
+        "type": "object",
+        "description": "The server's runtime settings (`/api/admin/settings`): admin-edited, journaled, applied live.",
+        "required": [
+          "outbox_interval_secs",
+          "playlist_sync_secs"
+        ],
+        "properties": {
+          "outbox_interval_secs": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Seconds between outbox passes (1–3600); a new listen also starts a pass at once.",
+            "minimum": 0
+          },
+          "playlist_sync_secs": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Seconds between playlist file syncs (0–86400; 0 = the mirror is off).",
+            "minimum": 0
+          }
+        }
+      },
+      "ServerSettingsPage": {
+        "type": "object",
+        "description": "`GET /api/admin/settings`: the settings in force and their latest changes.",
+        "required": [
+          "settings",
+          "history"
+        ],
+        "properties": {
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettingEventDto"
+            },
+            "description": "Newest first, at most 50."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/ServerSettingsDto"
+          }
+        }
+      },
+      "ServerSettingsPatch": {
+        "type": "object",
+        "description": "A change to some server settings: a field left out stays as it is.",
+        "properties": {
+          "outbox_interval_secs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "playlist_sync_secs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
       "SetAdmin": {
         "type": "object",
         "description": "Grant or withdraw admin.",
@@ -14654,6 +14908,71 @@
         "properties": {
           "password": {
             "type": "string"
+          }
+        }
+      },
+      "SettingChangeDto": {
+        "type": "object",
+        "required": [
+          "key",
+          "before",
+          "after"
+        ],
+        "properties": {
+          "after": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "before": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "key": {
+            "$ref": "#/components/schemas/ServerSettingKey"
+          }
+        }
+      },
+      "SettingEventDto": {
+        "type": "object",
+        "description": "One change to the server settings.",
+        "required": [
+          "id",
+          "at",
+          "actor",
+          "changes",
+          "undone"
+        ],
+        "properties": {
+          "actor": {
+            "type": "string",
+            "description": "`user:<id>`, or `scan`/`auto` (never for settings so far)."
+          },
+          "at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unix ms."
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettingChangeDto"
+            },
+            "description": "Each setting it changed; empty for an undo, which names the change it took back."
+          },
+          "id": {
+            "type": "string",
+            "description": "The journal event (undo it at `POST /api/admin/settings/history/{id}/undo`)."
+          },
+          "undoes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "undone": {
+            "type": "boolean"
           }
         }
       },

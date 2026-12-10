@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO server_setting (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT (key) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "8670081f966a73805e4a01077f743165220a152657338b0c27163697a7cf09c3"
+}

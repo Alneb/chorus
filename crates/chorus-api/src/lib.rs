@@ -97,6 +97,8 @@ pub struct ApiState {
     pub scans: chorus_services::scans::Scans,
     /// What the `chorusd` binary plugs in: sink credential checks, listen imports (see [`ports`]).
     pub ports: ports::Ports,
+    /// The server settings in force; the background loops watch it (see [`settings`]).
+    pub server_settings: tokio::sync::watch::Sender<chorus_domain::settings::ServerSettings>,
 }
 
 /// The origin (`scheme://host[:port]`, lowercase) of an `http(s)` URL; `None` if it isn't one.
@@ -208,6 +210,8 @@ fn accounts_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(accounts::device_password))
         .routes(routes!(accounts::revoke_device))
         .routes(routes!(accounts::users, accounts::create_user))
+        .routes(routes!(settings::server_get, settings::server_patch))
+        .routes(routes!(settings::server_undo))
         .routes(routes!(accounts::admin_set_password))
         .routes(routes!(accounts::admin_logout))
         .routes(routes!(accounts::set_admin))

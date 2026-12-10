@@ -122,6 +122,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The server's settings and their latest changes. */
+        get: operations["admin_settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change some server settings (a field left out stays): one journal entry, applied at once. */
+        patch: operations["set_admin_settings"];
+        trace?: never;
+    };
+    "/api/admin/settings/history/{id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take back one server-setting change (its values return); the undo is an entry too. */
+        post: operations["undo_admin_setting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/sinks": {
         parameters: {
             query?: never;
@@ -2471,7 +2506,7 @@ export interface components {
             undone_by?: components["schemas"]["EventUid"] | null;
         };
         /** @enum {string} */
-        EventKind: "merge" | "split" | "rename" | "relink" | "tag_write" | "set_override" | "relation_add" | "relation_remove" | "copy_retire" | "credit_rule" | "mark";
+        EventKind: "merge" | "split" | "rename" | "relink" | "tag_write" | "set_override" | "relation_add" | "relation_remove" | "copy_retire" | "credit_rule" | "mark" | "setting";
         /** @description A page of the journal, newest first. */
         EventPage: {
             items: components["schemas"]["EventDto"][];
@@ -3773,6 +3808,34 @@ export interface components {
         };
         /** @enum {string} */
         SecondaryType: "compilation" | "soundtrack" | "spokenword" | "interview" | "audiobook" | "audio_drama" | "live" | "remix" | "dj_mix" | "mixtape" | "demo" | "field_recording";
+        /** @enum {string} */
+        ServerSettingKey: "outbox_interval_secs" | "playlist_sync_secs";
+        /** @description The server's runtime settings (`/api/admin/settings`): admin-edited, journaled, applied live. */
+        ServerSettingsDto: {
+            /**
+             * Format: int32
+             * @description Seconds between outbox passes (1–3600); a new listen also starts a pass at once.
+             */
+            outbox_interval_secs: number;
+            /**
+             * Format: int32
+             * @description Seconds between playlist file syncs (0–86400; 0 = the mirror is off).
+             */
+            playlist_sync_secs: number;
+        };
+        /** @description `GET /api/admin/settings`: the settings in force and their latest changes. */
+        ServerSettingsPage: {
+            /** @description Newest first, at most 50. */
+            history: components["schemas"]["SettingEventDto"][];
+            settings: components["schemas"]["ServerSettingsDto"];
+        };
+        /** @description A change to some server settings: a field left out stays as it is. */
+        ServerSettingsPatch: {
+            /** Format: int32 */
+            outbox_interval_secs?: number | null;
+            /** Format: int32 */
+            playlist_sync_secs?: number | null;
+        };
         /** @description Grant or withdraw admin. */
         SetAdmin: {
             admin: boolean;
@@ -3790,6 +3853,29 @@ export interface components {
         /** @description Set a user's password (admin). */
         SetPassword: {
             password: string;
+        };
+        SettingChangeDto: {
+            /** Format: int32 */
+            after: number;
+            /** Format: int32 */
+            before: number;
+            key: components["schemas"]["ServerSettingKey"];
+        };
+        /** @description One change to the server settings. */
+        SettingEventDto: {
+            /** @description `user:<id>`, or `scan`/`auto` (never for settings so far). */
+            actor: string;
+            /**
+             * Format: int64
+             * @description Unix ms.
+             */
+            at: number;
+            /** @description Each setting it changed; empty for an undo, which names the change it took back. */
+            changes: components["schemas"]["SettingChangeDto"][];
+            /** @description The journal event (undo it at `POST /api/admin/settings/history/{id}/undo`). */
+            id: string;
+            undoes?: string | null;
+            undone: boolean;
         };
         /** @description One side of a review item, as the library holds it today. */
         SideDto: {
@@ -4398,10 +4484,16 @@ export type SchemaScanStatus = components['schemas']['ScanStatus'];
 export type SchemaScope = components['schemas']['Scope'];
 export type SchemaSearchResult = components['schemas']['SearchResult'];
 export type SchemaSecondaryType = components['schemas']['SecondaryType'];
+export type SchemaServerSettingKey = components['schemas']['ServerSettingKey'];
+export type SchemaServerSettingsDto = components['schemas']['ServerSettingsDto'];
+export type SchemaServerSettingsPage = components['schemas']['ServerSettingsPage'];
+export type SchemaServerSettingsPatch = components['schemas']['ServerSettingsPatch'];
 export type SchemaSetAdmin = components['schemas']['SetAdmin'];
 export type SchemaSetCurator = components['schemas']['SetCurator'];
 export type SchemaSetMember = components['schemas']['SetMember'];
 export type SchemaSetPassword = components['schemas']['SetPassword'];
+export type SchemaSettingChangeDto = components['schemas']['SettingChangeDto'];
+export type SchemaSettingEventDto = components['schemas']['SettingEventDto'];
 export type SchemaSideDto = components['schemas']['SideDto'];
 export type SchemaSideFacts = components['schemas']['SideFacts'];
 export type SchemaSink = components['schemas']['Sink'];
@@ -4698,6 +4790,135 @@ export interface operations {
             };
             /** @description a scan is already running */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerSettingsPage"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_admin_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerSettingsPatch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerSettingsPage"];
+                };
+            };
+            /** @description a value out of range */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    undo_admin_setting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["EventUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerSettingsPage"];
+                };
+            };
+            /** @description already undone */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

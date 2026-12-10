@@ -155,11 +155,12 @@ struct ServeArgs {
     #[arg(long = "forwarded-for-from", env = "CHORUS_FORWARDED_FOR_FROM", value_delimiter = ',')]
     forwarded_for_from: Vec<std::net::IpAddr>,
     /// Seconds between outbox passes (listens due for ListenBrainz/Last.fm); a new listen also
-    /// starts a pass at once.
+    /// starts a pass at once. A first-start seed: after that an admin edits it over
+    /// `/api/admin/settings` and the database wins (docs/design/SETTINGS.md).
     #[arg(long, env = "CHORUS_OUTBOX_INTERVAL_SECS", default_value_t = 30)]
     outbox_interval_secs: u64,
     /// Seconds between playlist file syncs (`Playlists/<owner>/`, both ways); 0 turns the mirror
-    /// off (a read-only library).
+    /// off (a read-only library). A first-start seed, like --outbox-interval-secs.
     #[arg(long, env = "CHORUS_PLAYLIST_SYNC_SECS", default_value_t = 60)]
     playlist_sync_secs: u64,
 }
@@ -265,6 +266,7 @@ async fn serve(
     if scan {
         scan_and_relink(store, root.clone()).await?;
     }
+    let settings = seed_settings(store, outbox_interval_secs, playlist_sync_secs).await?;
     let warm_ms = store.warm().await?;
     tracing::info!(warm_ms, "store warmed up");
     let key_file = key_path(db, server_key);
@@ -304,14 +306,15 @@ async fn serve(
         scrobbles: scrobbles.clone(),
         forwarded_for,
         ports: chorus_server::api_ports::ports(&sink_config, &scrobbles, beside_db(db, "import-spool")),
+        server_settings: settings.clone(),
     });
     let sealer = chorus_auth::seal::Sealer::for_sinks(&ServerKey::load_or_create(&key_file)?);
     let background = Background {
         // Forwarding to each user's ListenBrainz/Last.fm accounts, stopped with the server.
-        forwarding: sinks::Forwarding::start(&scrobbles, sealer, &sink_config, secs(outbox_interval_secs)),
-        // The playlist file mirror (after the startup scan, so new library files are matched first).
-        mirroring: (playlist_sync_secs > 0)
-            .then(|| Mirroring::start(store.clone(), mirror_root, secs(playlist_sync_secs))),
+        forwarding: sinks::Forwarding::start(&scrobbles, sealer, &sink_config, settings.subscribe()),
+        // The playlist file mirror (after the startup scan, so new library files are matched
+        // first); paused while its period is 0.
+        mirroring: Some(Mirroring::start(store.clone(), mirror_root, settings.subscribe())),
         // The resolver's MusicBrainz step: only with --musicbrainz (it sends listen texts out).
         resolving: musicbrainz
             .client()?
@@ -336,6 +339,31 @@ async fn serve(
     background.stop().await;
     served?;
     Ok(())
+}
+
+/// The server settings in force: the command line's values seed keys never stored; stored
+/// values win (docs/design/SETTINGS.md). Logged, so a flag that no longer applies is visible.
+async fn seed_settings(
+    store: &Store,
+    outbox_interval_secs: u64,
+    playlist_sync_secs: u64,
+) -> anyhow::Result<tokio::sync::watch::Sender<chorus_domain::settings::ServerSettings>> {
+    let seed = chorus_domain::settings::ServerSettings {
+        outbox_interval_secs: u32::try_from(outbox_interval_secs).context("--outbox-interval-secs is too large")?,
+        playlist_sync_secs: u32::try_from(playlist_sync_secs).context("--playlist-sync-secs is too large")?,
+    };
+    if let Some(why) = seed.invalid() {
+        anyhow::bail!("{why}");
+    }
+    let mut tx = store.write().await?;
+    let now = tx.seed_server_settings(seed).await?;
+    tx.commit().await?;
+    if now == seed {
+        tracing::info!(?now, "server settings");
+    } else {
+        tracing::info!(?now, flags = ?seed, "server settings come from the database (edit them at /api/admin/settings)");
+    }
+    Ok(tokio::sync::watch::Sender::new(now))
 }
 
 /// A whole number of seconds, at least one.

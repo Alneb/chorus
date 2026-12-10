@@ -95,6 +95,7 @@ async fn browse_then_play_and_cover_through_signed_urls() {
         device_login: chorus_api::pairing::DeviceLogin::new(None, None),
         forwarded_for: chorus_api::client_addr::ForwardedFor::none(),
         ports: chorus_api::ports::Ports::none(),
+        server_settings: tokio::sync::watch::Sender::new(chorus_domain::settings::ServerSettings::default()),
     };
     let app = router(Arc::new(state));
     let key = key.expose().clone();

@@ -65,6 +65,7 @@ pub async fn start_hooked(hook: Option<Hook>) -> Server {
         device_login: chorus_api::pairing::DeviceLogin::new(None, None),
         forwarded_for: chorus_api::client_addr::ForwardedFor::none(),
         ports: chorus_api::ports::Ports::none(),
+        server_settings: tokio::sync::watch::Sender::new(chorus_domain::settings::ServerSettings::default()),
     };
     let mut app = chorus_api::router(Arc::new(state));
     if let Some(hook) = hook {

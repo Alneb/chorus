@@ -85,6 +85,8 @@ crate::wire_enum! {
         CreditRule = "credit_rule",
         /// A user's own like, star, rating or exclusion (their private journal).
         Mark = "mark",
+        /// An admin changed a server setting (design/SETTINGS.md).
+        Setting = "setting",
     }
 }
 

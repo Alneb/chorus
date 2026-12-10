@@ -26,6 +26,7 @@ use chorus_domain::listen::ListenText;
 use chorus_domain::outbox::{AccountState, FailureClass, Job, Outcome, Sink, delete_lookup_miss};
 use chorus_domain::retry::RetryClass;
 use chorus_domain::secret::Secret;
+use chorus_domain::settings::ServerSettings;
 use chorus_providers::http::ProviderError;
 use chorus_providers::lastfm::{self, ApiAccount, LastFm};
 use chorus_providers::listenbrainz::{self, Feedback, FeedbackTarget, ListenBrainz};
@@ -361,11 +362,14 @@ pub async fn run_outbox(
     store: Store,
     sinks: Vec<Arc<AccountSink>>,
     wake: Arc<Notify>,
-    interval: Duration,
+    mut settings: watch::Receiver<ServerSettings>,
     mut stop: watch::Receiver<bool>,
 ) {
-    info!(every_s = interval.as_secs_f32(), sinks = sinks.len(), "outbox delivery started");
+    let every = |s: &ServerSettings| Duration::from_secs(u64::from(s.outbox_interval_secs.max(1)));
+    info!(every_s = every(&settings.borrow()).as_secs(), sinks = sinks.len(), "outbox delivery started");
     loop {
+        // Read each round: an admin may change it live (design/SETTINGS.md).
+        let interval = every(&settings.borrow_and_update());
         let mut more = false;
         for s in &sinks {
             match deliver_due(&store, s.as_ref(), now()).await {
@@ -381,6 +385,7 @@ pub async fn run_outbox(
         tokio::select! {
             () = tokio::time::sleep(interval) => {}
             () = wake.notified() => debug!("outbox woken by a new listen"),
+            Ok(()) = settings.changed() => info!(every_s = every(&settings.borrow()).as_secs(), "outbox interval changed"),
             _ = stop.changed() => break,
         }
         if *stop.borrow() {
@@ -424,13 +429,18 @@ pub struct Forwarding {
 }
 
 impl Forwarding {
-    /// Start delivering `scrobbles`' outbox every `interval` (and on each new listen), and
-    /// forwarding "now playing".
-    pub fn start(scrobbles: &Scrobbles, sealer: Sealer, config: &Arc<SinkConfig>, interval: Duration) -> Self {
+    /// Start delivering `scrobbles`' outbox every `outbox_interval_secs` of `settings` (and on
+    /// each new listen), and forwarding "now playing".
+    pub fn start(
+        scrobbles: &Scrobbles,
+        sealer: Sealer,
+        config: &Arc<SinkConfig>,
+        settings: watch::Receiver<ServerSettings>,
+    ) -> Self {
         let (stop, stopped) = watch::channel(false);
         let store = scrobbles.store().clone();
         let sinks = account_sinks(&store, &Arc::new(sealer), config);
-        let outbox = tokio::spawn(run_outbox(store, sinks.clone(), scrobbles.outbox_wake(), interval, stopped.clone()));
+        let outbox = tokio::spawn(run_outbox(store, sinks.clone(), scrobbles.outbox_wake(), settings, stopped.clone()));
         let playing = tokio::spawn(run_now_playing(sinks, scrobbles.forward_now_playing(64), stopped));
         Self { stop, tasks: vec![("outbox", outbox), ("now playing", playing)] }
     }

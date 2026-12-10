@@ -228,8 +228,11 @@ mod credit_rule;
 pub use credit_rule::CreditRuleRow;
 #[path = "mark.rs"]
 mod mark;
+#[path = "server_settings.rs"]
+mod server_settings;
 pub(crate) use mark::Journal;
 pub use mark::{Mark, MarkEvent};
+pub use server_settings::SettingEvent;
 
 /// One step of a merge, as needed to reverse it. Replayed backwards by [`WriteTx::undo_event`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -308,7 +311,7 @@ const ALL_REFS: [&[Ref]; 7] =
     [RECORDING_REFS, GROUP_REFS, RELEASE_REFS, TRACK_REFS, ARTIST_REFS, CREDIT_REFS, OTHER_MOVES];
 
 /// Tables a merge deletes rows of without moving them (a folded credit).
-const OTHER_TABLES: &[&str] = &["artist_credit"];
+const OTHER_TABLES: &[&str] = &["artist_credit", "server_setting"];
 
 fn known_table(name: &str) -> Option<&'static str> {
     ALL_REFS
@@ -698,14 +701,25 @@ impl WriteTx {
     /// to undo (a split), and a merge whose survivor was itself merged away since: its rows now
     /// live elsewhere, so that later merge has to be undone first.
     pub async fn undo_event(&mut self, event: i64, actor: &Actor) -> Result<i64> {
+        self.undo_any(event, actor, false).await
+    }
+
+    /// Undo a server-setting change (admins; design/SETTINGS.md). Other events are "not found".
+    pub async fn undo_setting(&mut self, event: i64, actor: &Actor) -> Result<i64> {
+        self.undo_any(event, actor, true).await
+    }
+
+    async fn undo_any(&mut self, event: i64, actor: &Actor, only_settings: bool) -> Result<i64> {
         self.defer_foreign_keys().await?;
         let row =
             sqlx::query!(r#"SELECT kind, payload, undo, undone_by, evidence, features FROM event WHERE id = ?"#, event)
                 .fetch_optional(self.conn())
                 .await?
                 .ok_or(StoreError::NotFound("event"))?;
-        if row.kind == "mark" {
-            // A user's own mark undoes through `undo_mark`, by its owner (semantic, with sink jobs).
+        // A user's own mark undoes through `undo_mark`, by its owner (semantic, with sink jobs);
+        // a server setting through `undo_setting`, by an admin.
+        let wanted = if only_settings { row.kind == "setting" } else { row.kind != "mark" && row.kind != "setting" };
+        if !wanted {
             return Err(StoreError::NotFound("event"));
         }
         if row.undone_by.is_some() {

@@ -1,0 +1,202 @@
+//! The server's runtime settings (design/SETTINGS.md): one `server_setting` row per key, seeded
+//! from the command line on first start, then edited by admins. Each change is one journal
+//! event (`setting`) with its undo, so an admin can take it back.
+
+use chorus_domain::settings::{ServerSettingKey, ServerSettings, ServerSettingsPatch};
+use serde_json::{Map, Value, json};
+
+use super::{Actor, Decision, Evidence, Step, corrupt};
+use crate::{Result, Store, StoreError, WriteTx};
+
+fn row_key(key: ServerSettingKey) -> Map<String, Value> {
+    [("key".to_owned(), Value::from(key.as_str()))].into_iter().collect()
+}
+
+fn fill(out: &mut ServerSettings, key: &str, value: &str) -> Result<()> {
+    let bad = || corrupt("server_setting", &format!("{key}={value}"));
+    let key = ServerSettingKey::parse(key).ok_or_else(bad)?;
+    let v: Value = serde_json::from_str(value).map_err(|_| bad())?;
+    out.set(key, v.as_u64().and_then(|n| u32::try_from(n).ok()).ok_or_else(bad)?);
+    Ok(())
+}
+
+impl Store {
+    /// The server settings; a key never written reads as its default.
+    pub async fn server_settings(&self) -> Result<ServerSettings> {
+        let rows =
+            sqlx::query!(r#"SELECT key AS "key!: String", value FROM server_setting"#).fetch_all(self.reader()).await?;
+        let mut out = ServerSettings::default();
+        for r in rows {
+            fill(&mut out, &r.key, &r.value)?;
+        }
+        Ok(out)
+    }
+}
+
+impl WriteTx {
+    /// First start: write `seed` (the command line's values) for every key not stored yet.
+    /// Returns the settings in force.
+    pub async fn seed_server_settings(&mut self, seed: ServerSettings) -> Result<ServerSettings> {
+        let now = self.now().0;
+        for (key, value) in seed.entries() {
+            let (key, value) = (key.as_str(), json!(value).to_string());
+            sqlx::query!(
+                "INSERT INTO server_setting (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT (key) DO NOTHING",
+                key,
+                value,
+                now
+            )
+            .execute(self.conn())
+            .await?;
+        }
+        let rows =
+            sqlx::query!(r#"SELECT key AS "key!: String", value FROM server_setting"#).fetch_all(self.conn()).await?;
+        let mut out = ServerSettings::default();
+        for r in rows {
+            fill(&mut out, &r.key, &r.value)?;
+        }
+        Ok(out)
+    }
+
+    /// Change some settings as `actor`: one journal event for the change (none when nothing
+    /// differs). Returns the settings now in force and the event.
+    pub async fn set_server_settings(
+        &mut self,
+        patch: ServerSettingsPatch,
+        actor: &Actor,
+    ) -> Result<(ServerSettings, Option<i64>)> {
+        let rows = sqlx::query!(r#"SELECT key AS "key!: String", value, updated_at, event_id FROM server_setting"#)
+            .fetch_all(self.conn())
+            .await?;
+        let mut current = ServerSettings::default();
+        for r in &rows {
+            fill(&mut current, &r.key, &r.value)?;
+        }
+        let mut next = current;
+        for (key, value) in patch.entries() {
+            if let Some(v) = value {
+                next.set(key, v);
+            }
+        }
+        if let Some(why) = next.invalid() {
+            return Err(StoreError::Refused(why.into()));
+        }
+        let changed: Vec<(ServerSettingKey, u32, u32)> = current
+            .entries()
+            .into_iter()
+            .zip(next.entries())
+            .filter(|((_, a), (_, b))| a != b)
+            .map(|((k, a), (_, b))| (k, a, b))
+            .collect();
+        if changed.is_empty() {
+            return Ok((current, None));
+        }
+        let payload = Value::Object(
+            changed.iter().map(|(k, a, b)| (k.as_str().to_owned(), json!({"before": a, "after": b}))).collect(),
+        );
+        let why = Decision {
+            actor: actor.clone(),
+            evidence: vec![Evidence::User],
+            confidence: None,
+            scorer: None,
+            features: None,
+        };
+        let event = self.write_event(&crate::library::public_id(), "setting", actor, &payload, &why, None).await?;
+        let mut steps = Vec::new();
+        let now = self.now().0;
+        for (key, _, value) in changed {
+            let k = key.as_str();
+            match rows.iter().find(|r| r.key == k) {
+                Some(r) => steps.push(Step::Updated {
+                    table: "server_setting".into(),
+                    key: row_key(key),
+                    before: [
+                        ("value".to_owned(), Value::from(r.value.clone())),
+                        ("updated_at".to_owned(), Value::from(r.updated_at)),
+                        ("event_id".to_owned(), r.event_id.map_or(Value::Null, Value::from)),
+                    ]
+                    .into_iter()
+                    .collect(),
+                }),
+                None => steps.push(Step::Inserted { table: "server_setting".into(), keys: vec![row_key(key)] }),
+            }
+            let value = json!(value).to_string();
+            sqlx::query!(
+                "INSERT INTO server_setting (key, value, updated_at, event_id) VALUES (?, ?, ?, ?)
+                 ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at,
+                                                 event_id = excluded.event_id",
+                k,
+                value,
+                now,
+                event
+            )
+            .execute(self.conn())
+            .await?;
+        }
+        let undo = serde_json::to_string(&steps).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
+        sqlx::query!("UPDATE event SET undo = ? WHERE id = ?", undo, event).execute(self.conn()).await?;
+        Ok((next, Some(event)))
+    }
+}
+
+/// One server-setting change, for the admin's history.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettingEvent {
+    pub id: i64,
+    pub uuid: String,
+    pub at: i64,
+    pub actor: String,
+    /// (key, before, after) for each setting it changed; an undo's are the values it restored.
+    pub changes: Vec<(ServerSettingKey, u32, u32)>,
+    /// The change this one undid.
+    pub undoes: Option<String>,
+    pub undone: bool,
+}
+
+impl Store {
+    /// The newest server-setting changes first (their undos included).
+    pub async fn setting_events(&self, limit: u32) -> Result<Vec<SettingEvent>> {
+        let limit = i64::from(limit);
+        let rows = sqlx::query!(
+            r#"SELECT id AS "id!: i64", uuid AS "uuid!: String", at AS "at!: i64", actor AS "actor!: String",
+                      payload AS "payload!: String", undone_by,
+               (SELECT u.uuid FROM event u WHERE u.undone_by = event.id) AS undoes
+               FROM event WHERE kind = 'setting' OR (kind = 'split' AND id IN
+                   (SELECT undone_by FROM event WHERE kind = 'setting'))
+               ORDER BY id DESC LIMIT ?"#,
+            limit
+        )
+        .fetch_all(self.reader())
+        .await?;
+        rows.into_iter()
+            .map(|r| {
+                let bad = || corrupt("event", &r.id);
+                let payload: Value = serde_json::from_str(&r.payload).map_err(|_| bad())?;
+                // A split's payload is {undoes}; the change it undid is read back reversed.
+                let changes = match &r.undoes {
+                    None => changes_of(&payload).ok_or_else(bad)?,
+                    Some(_) => Vec::new(),
+                };
+                Ok(SettingEvent {
+                    id: r.id,
+                    uuid: r.uuid,
+                    at: r.at,
+                    actor: r.actor,
+                    changes,
+                    undoes: r.undoes,
+                    undone: r.undone_by.is_some(),
+                })
+            })
+            .collect()
+    }
+}
+
+/// A `setting` event's payload, `{key: {before, after}}`, typed.
+fn changes_of(payload: &Value) -> Option<Vec<(ServerSettingKey, u32, u32)>> {
+    let num = |v: &Value| v.as_u64().and_then(|n| u32::try_from(n).ok());
+    payload
+        .as_object()?
+        .iter()
+        .map(|(k, v)| Some((ServerSettingKey::parse(k)?, num(&v["before"])?, num(&v["after"])?)))
+        .collect()
+}

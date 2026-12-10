@@ -1,13 +1,23 @@
-//! A user's own settings (design/SETTINGS.md): `GET/PATCH /api/me/settings`. Scope `library`,
-//! as they shape library reads; synced to every device of the user (`Change::Settings`).
+//! Settings in the database (design/SETTINGS.md).
+//! - A user's own: `GET/PATCH /api/me/settings`. Scope `library`, as they shape library reads;
+//!   synced to every device of the user (`Change::Settings`).
+//! - The server's: `GET/PATCH /api/admin/settings`, journaled and undoable by an admin, applied
+//!   live through [`ApiState::server_settings`] (the background loops watch it).
 
 use std::sync::Arc;
 
 use crate::extract::Json;
 use axum::extract::State;
-use chorus_domain::scope::LibraryScope;
-use chorus_domain::settings::{SettingsPatch, UserSettings};
-use chorus_wire::settings::{UserSettingsDto, UserSettingsPatch};
+use chorus_domain::entity::Event;
+use chorus_domain::scope::{AdminScope, LibraryScope};
+use chorus_domain::settings::{ServerSettings, ServerSettingsPatch as Patch, SettingsPatch, UserSettings};
+use chorus_store::{Actor, SettingEvent};
+use chorus_wire::settings::{
+    ServerSettingsDto, ServerSettingsPage, ServerSettingsPatch, SettingChangeDto, SettingEventDto, UserSettingsDto,
+    UserSettingsPatch,
+};
+
+use crate::found::Found;
 
 use crate::store_call::{store_err, write};
 use crate::{ApiError, ApiState, Authed, ErrorBody};
@@ -42,4 +52,78 @@ pub async fn patch(
     let patch = SettingsPatch { show_hidden: body.show_hidden };
     let s = write(&state, async |tx| tx.set_user_settings(user, patch).await).await?;
     Ok(Json(dto(s)))
+}
+
+const HISTORY: u32 = 50;
+
+const fn server_dto(s: ServerSettings) -> ServerSettingsDto {
+    ServerSettingsDto { outbox_interval_secs: s.outbox_interval_secs, playlist_sync_secs: s.playlist_sync_secs }
+}
+
+fn event_dto(e: SettingEvent) -> SettingEventDto {
+    SettingEventDto {
+        id: e.uuid,
+        at: e.at,
+        actor: e.actor,
+        changes: e.changes.into_iter().map(|(key, before, after)| SettingChangeDto { key, before, after }).collect(),
+        undoes: e.undoes,
+        undone: e.undone,
+    }
+}
+
+async fn server_page(state: &ApiState) -> Result<ServerSettingsPage, ApiError> {
+    let settings = state.store.server_settings().await.map_err(store_err)?;
+    let history = state.store.setting_events(HISTORY).await.map_err(store_err)?;
+    Ok(ServerSettingsPage { settings: server_dto(settings), history: history.into_iter().map(event_dto).collect() })
+}
+
+/// Tell the background loops (outbox, playlist mirror) what is in force now.
+async fn apply_live(state: &ApiState) -> Result<(), ApiError> {
+    let now = state.store.server_settings().await.map_err(store_err)?;
+    state.server_settings.send_if_modified(|s| std::mem::replace(s, now) != now);
+    Ok(())
+}
+
+/// The server's settings and their latest changes.
+#[utoipa::path(get, path = "/api/admin/settings", tag = "admin", operation_id = "admin_settings",
+    security(("device_key" = ["admin"]), ("session" = [])),
+    responses((status = 200, body = ServerSettingsPage), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
+pub async fn server_get(
+    _: Authed<AdminScope>,
+    State(state): State<Arc<ApiState>>,
+) -> Result<Json<ServerSettingsPage>, ApiError> {
+    Ok(Json(server_page(&state).await?))
+}
+
+/// Change some server settings (a field left out stays): one journal entry, applied at once.
+#[utoipa::path(patch, path = "/api/admin/settings", tag = "admin", operation_id = "set_admin_settings",
+    request_body = ServerSettingsPatch,
+    security(("device_key" = ["admin"]), ("session" = [])),
+    responses((status = 200, body = ServerSettingsPage), (status = 400, body = ErrorBody, description = "a value out of range"), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
+pub async fn server_patch(
+    auth: Authed<AdminScope>,
+    State(state): State<Arc<ApiState>>,
+    Json(body): Json<ServerSettingsPatch>,
+) -> Result<Json<ServerSettingsPage>, ApiError> {
+    let actor = Actor::User(auth.principal.user().id);
+    let patch = Patch { outbox_interval_secs: body.outbox_interval_secs, playlist_sync_secs: body.playlist_sync_secs };
+    write(&state, async |tx| tx.set_server_settings(patch, &actor).await).await?;
+    apply_live(&state).await?;
+    Ok(Json(server_page(&state).await?))
+}
+
+/// Take back one server-setting change (its values return); the undo is an entry too.
+#[utoipa::path(post, path = "/api/admin/settings/history/{id}/undo", tag = "admin", operation_id = "undo_admin_setting",
+    params(("id" = chorus_domain::id::EventUid, Path)),
+    security(("device_key" = ["admin"]), ("session" = [])),
+    responses((status = 200, body = ServerSettingsPage), (status = 400, body = ErrorBody, description = "already undone"), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn server_undo(
+    auth: Authed<AdminScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<Event>,
+) -> Result<Json<ServerSettingsPage>, ApiError> {
+    let actor = Actor::User(auth.principal.user().id);
+    write(&state, async |tx| tx.undo_setting(id.raw(), &actor).await).await?;
+    apply_live(&state).await?;
+    Ok(Json(server_page(&state).await?))
 }

@@ -990,7 +990,7 @@ CREATE TABLE event (
     -- 'user:<id>', 'scan', 'auto' or 'provider:<name>'.
     actor       TEXT    NOT NULL CHECK (actor IN ('scan','auto') OR actor LIKE 'user:%' OR actor LIKE 'provider:%'),
     kind        TEXT    NOT NULL CHECK (kind IN ('merge','split','rename','relink','tag_write','set_override','relation_add',
-                                                 'relation_remove','copy_retire','credit_rule','mark')),
+                                                 'relation_remove','copy_retire','credit_rule','mark','setting')),
     payload     TEXT    NOT NULL CHECK (json_valid(payload)),
     evidence    TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(evidence)),
     -- The learned scorer's hooks (decisions_owner.md, Organiser AI).
@@ -1089,6 +1089,16 @@ CREATE TABLE credit_rule (
 ) STRICT, WITHOUT ROWID;
 
 -- ───────────── per-user data (§9) ─────────────
+
+-- The server's runtime settings (design/SETTINGS.md): admin-edited, journaled (`event_id`: the
+-- change that wrote the value; NULL for the first-start seed from the command line).
+-- `key` lists `chorus_domain::settings::ServerSettingKey`.
+CREATE TABLE server_setting (
+    key         TEXT    PRIMARY KEY CHECK (key IN ('outbox_interval_secs','playlist_sync_secs')),
+    value       TEXT    NOT NULL CHECK (json_valid(value)),
+    updated_at  INTEGER NOT NULL,
+    event_id    INTEGER REFERENCES event(id)
+) STRICT, WITHOUT ROWID;
 
 -- A user's own settings (design/SETTINGS.md): one row per key, a missing row is the default.
 -- `key` lists `chorus_domain::settings::SettingKey`.

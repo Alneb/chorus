@@ -42,6 +42,7 @@ fn state(store: Store, dir: &std::path::Path) -> ApiState {
         device_login: chorus_api::pairing::DeviceLogin::new(None, None),
         forwarded_for: chorus_api::client_addr::ForwardedFor::none(),
         ports: chorus_api::ports::Ports::none(),
+        server_settings: tokio::sync::watch::Sender::new(chorus_domain::settings::ServerSettings::default()),
     }
 }
 

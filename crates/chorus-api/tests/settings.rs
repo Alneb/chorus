@@ -115,3 +115,52 @@ async fn settings_default_patch_sync_and_show_hidden() {
     // A wrong type is refused.
     assert_eq!(w.call(&friend, "PATCH", path, Some(json!({"show_hidden": "yes"}))).await.0.as_u16() / 100, 4);
 }
+
+/// Server settings: admin-only, range-checked, journaled, applied live, undoable once.
+#[tokio::test]
+async fn server_settings_are_admin_journaled_live_and_undoable() {
+    let (store, dir) = store().await;
+    let mut tx = store.write().await.unwrap();
+    let admin = tx.create_user("owner", true).await.unwrap();
+    let friend = tx.create_user("friend", false).await.unwrap();
+    tx.commit().await.unwrap();
+    let admin_key = common::session(&store, admin).await;
+    let friend_key = common::session(&store, friend).await;
+    let state = Arc::new(common::state(store.clone(), dir.path(), Deployment::local(), false));
+    let live = state.server_settings.subscribe();
+    let w = World { app: router(state), admin: admin_key, friend: friend_key, _dir: dir };
+    let path = "/api/admin/settings";
+
+    assert_eq!(w.call(&w.friend, "GET", path, None).await.0, StatusCode::FORBIDDEN);
+    let page = w.ok(&w.admin, "GET", path, None).await;
+    assert_eq!(page["settings"], json!({"outbox_interval_secs": 30, "playlist_sync_secs": 60}), "defaults");
+    assert_eq!(page["history"], json!([]));
+
+    for bad in [json!({"outbox_interval_secs": 0}), json!({"playlist_sync_secs": 100_000})] {
+        assert_eq!(w.call(&w.admin, "PATCH", path, Some(bad)).await.0, StatusCode::BAD_REQUEST);
+    }
+    let page = w.ok(&w.admin, "PATCH", path, Some(json!({"outbox_interval_secs": 5, "playlist_sync_secs": 60}))).await;
+    assert_eq!(page["settings"]["outbox_interval_secs"], 5);
+    let history = page["history"].as_array().unwrap();
+    assert_eq!(history.len(), 1, "one entry, naming only what changed");
+    assert_eq!(history[0]["changes"], json!([{"key": "outbox_interval_secs", "before": 30, "after": 5}]));
+    assert_eq!(live.borrow().outbox_interval_secs, 5, "applied live");
+    let same = w.ok(&w.admin, "PATCH", path, Some(json!({"outbox_interval_secs": 5}))).await;
+    assert_eq!(same["history"].as_array().unwrap().len(), 1, "no change, no entry");
+
+    // Private to admins: not in the library journal, and its undo route doesn't take it.
+    let id = history[0]["id"].as_str().unwrap().to_owned();
+    let lib = w.ok(&w.admin, "GET", "/api/history", None).await;
+    assert!(!lib.to_string().contains(&id), "not in the library journal");
+    assert_eq!(w.call(&w.admin, "POST", &format!("/api/history/{id}/undo"), None).await.0, StatusCode::NOT_FOUND);
+
+    let undo = format!("{path}/history/{id}/undo");
+    assert_eq!(w.call(&w.friend, "POST", &undo, None).await.0, StatusCode::FORBIDDEN);
+    let page = w.ok(&w.admin, "POST", &undo, None).await;
+    assert_eq!(page["settings"]["outbox_interval_secs"], 30, "the earlier value is back");
+    assert_eq!(live.borrow().outbox_interval_secs, 30);
+    let h = page["history"].as_array().unwrap();
+    assert_eq!((h.len(), h[0]["undoes"].as_str(), h[1]["undone"].as_bool()), (2, Some(id.as_str()), Some(true)));
+    assert_eq!(w.call(&w.admin, "POST", &undo, None).await.0, StatusCode::BAD_REQUEST, "undone already");
+    assert_eq!(store.server_settings().await.unwrap(), chorus_domain::settings::ServerSettings::default());
+}

@@ -31,7 +31,7 @@ use chorus_wire::per_user::{
 };
 use chorus_wire::plays::{PlayEventIn, PlayEventsIn, PlayEventsOut};
 use chorus_wire::queue::{Edit, QueueConflict, QueueDto};
-use chorus_wire::settings::{UserSettingsDto, UserSettingsPatch};
+use chorus_wire::settings::{ServerSettingsPage, ServerSettingsPatch, UserSettingsDto, UserSettingsPatch};
 use chorus_wire::sinks::{LastFmFinish, LastFmStarted, LbToken, Retried, SinkDto, SinkList};
 use chorus_wire::sync::SyncPage;
 use reqwest::{Method, StatusCode, Url};
@@ -334,6 +334,21 @@ impl Api {
 
     pub async fn queue(&self) -> Result<QueueDto, Failure> {
         self.get("api/queue").await
+    }
+
+    /// The server's settings and their latest changes (admins).
+    pub async fn admin_settings(&self) -> Result<ServerSettingsPage, Failure> {
+        self.get("api/admin/settings").await
+    }
+
+    /// Change some server settings (admins); applied live, journaled.
+    pub async fn set_admin_settings(&self, patch: &ServerSettingsPatch) -> Result<ServerSettingsPage, Failure> {
+        self.send(Method::PATCH, "api/admin/settings", Some(patch)).await
+    }
+
+    /// Take back one server-setting change (admins), by its history entry's `id`.
+    pub async fn undo_admin_setting(&self, id: &str) -> Result<ServerSettingsPage, Failure> {
+        self.send::<(), _>(Method::POST, &format!("api/admin/settings/history/{id}/undo"), None).await
     }
 
     /// The user's own settings (shared by all their devices).

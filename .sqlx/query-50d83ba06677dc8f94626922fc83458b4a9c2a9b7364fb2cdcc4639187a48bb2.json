@@ -1,0 +1,98 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id AS \"id!: i64\", uuid AS \"uuid!: String\", at AS \"at!: i64\", actor AS \"actor!: String\",\n                      payload AS \"payload!: String\", undone_by,\n               (SELECT u.uuid FROM event u WHERE u.undone_by = event.id) AS undoes\n               FROM event WHERE kind = 'setting' OR (kind = 'split' AND id IN\n                   (SELECT undone_by FROM event WHERE kind = 'setting'))\n               ORDER BY id DESC LIMIT ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "event",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "uuid!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "event",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "at!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "event",
+            "name": "at"
+          }
+        }
+      },
+      {
+        "name": "actor!: String",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "event",
+            "name": "actor"
+          }
+        }
+      },
+      {
+        "name": "payload!: String",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "event",
+            "name": "payload"
+          }
+        }
+      },
+      {
+        "name": "undone_by",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "event",
+            "name": "undone_by"
+          }
+        }
+      },
+      {
+        "name": "undoes",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "event",
+            "name": "uuid"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "50d83ba06677dc8f94626922fc83458b4a9c2a9b7364fb2cdcc4639187a48bb2"
+}
