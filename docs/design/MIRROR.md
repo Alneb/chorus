@@ -149,7 +149,7 @@ The owner was asleep, so the three open questions above took their **defaults** 
 
 - **A second start** is instant: the mirror is kept (per server URL and user, under the data dir), so the TUI shows the library from it at once and the pass that follows only pulls changes. `tui-demo.sh --work DIR` keeps it in `DIR/data`.
 
-Measurements are in docs/design/PERF.md §First sync: the five snapshot walks 10.7 s → 0.9 s on the server (debug), the whole first sync 17.2 s → 3.1 s, the first albums on screen after 0.45 s instead of at the end.
+Measurements are in docs/design/PERF.md §First sync: the five snapshot walks 10.7 s → 0.9 s on the server (debug), the whole first sync 17.2 s → 2.45 s (debug; 1.7 s with a release server), the first albums on screen 0.3–0.5 s after start instead of at the end, and a second start reads the library from the kept mirror in about 0.13 s.
 
 _Written in session-007 — 2026-12-09._
 _Updated in session-008 — 2026-12-10 (as built)._
