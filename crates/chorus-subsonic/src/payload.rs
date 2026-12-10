@@ -211,9 +211,17 @@ const fn content_type(c: Codec) -> &'static str {
         Codec::Aiff => "audio/aiff",
         Codec::WavPack => "audio/x-wavpack",
         Codec::Ape => "audio/x-ape",
-        Codec::Mp3 => "audio/mpeg",
+        Codec::Tta => "audio/x-tta",
+        Codec::Dsd => "audio/x-dsf",
+        Codec::Wma | Codec::WmaLossless => "audio/x-ms-wma",
+        Codec::Mp3 | Codec::Mp2 => "audio/mpeg",
+        Codec::Mpc => "audio/x-musepack",
         Codec::Opus | Codec::Vorbis => "audio/ogg",
-        Codec::Other => "application/octet-stream",
+        Codec::Ac3 => "audio/ac3",
+        Codec::Eac3 => "audio/eac3",
+        Codec::Dts | Codec::DtsHdMa => "audio/vnd.dts",
+        // Inside a video container (Blu-ray); a client gets them transcoded.
+        Codec::Pcm | Codec::TrueHd | Codec::Other => "application/octet-stream",
     }
 }
 

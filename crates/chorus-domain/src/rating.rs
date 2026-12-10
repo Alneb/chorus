@@ -62,6 +62,10 @@ crate::wire_enum! {
     pub enum ExclusionScope {
         /// Never picked by shuffle or radio; still playable on purpose.
         ShuffleRadio = "shuffle_radio",
+        /// Never recommended from outside the library (M8, M9).
+        Recommendations = "recommendations",
+        /// Never shown in the release radar (M10).
+        ReleaseRadar = "release_radar",
     }
 }
 

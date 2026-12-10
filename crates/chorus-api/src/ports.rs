@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use chorus_domain::id::UserId;
-use chorus_domain::listen::ImportSource;
+use chorus_domain::listen::ImportFormat;
 use chorus_domain::secret::Secret;
 use chorus_wire::imports::{ImportFileReport, ImportId, ImportStatus};
 
@@ -60,7 +60,7 @@ pub trait ListenImports: Send + Sync + Debug {
     fn import_file<'a>(
         &'a self,
         user: UserId,
-        format: ImportSource,
+        format: ImportFormat,
         name: &'a str,
         path: &'a Path,
     ) -> BoxFuture<'a, Result<ImportFileReport, String>>;
@@ -94,7 +94,7 @@ impl ListenImports for Unwired {
     fn import_file<'a>(
         &'a self,
         _: UserId,
-        _: ImportSource,
+        _: ImportFormat,
         _: &'a str,
         _: &'a Path,
     ) -> BoxFuture<'a, Result<ImportFileReport, String>> {

@@ -393,6 +393,8 @@ fn codec_of(t: FileType) -> Codec {
         FileType::Aiff => Codec::Aiff,
         FileType::WavPack => Codec::WavPack,
         FileType::Ape => Codec::Ape,
+        FileType::Dsf | FileType::Dff => Codec::Dsd,
+        FileType::Mpc => Codec::Mpc,
         _ => Codec::Other,
     }
 }

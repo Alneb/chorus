@@ -44,8 +44,8 @@ impl World {
             add_file(&store, &untrue(n, title)).await;
         }
         let mut tx = store.write().await.unwrap();
-        let admin = tx.create_user("owner", true).await.unwrap();
-        let friend = tx.create_user("friend", false).await.unwrap();
+        let admin = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+        let friend = tx.create_user(&chorus_domain::user::UserName::parse("friend").unwrap(), false).await.unwrap();
         tx.commit().await.unwrap();
         let admin_key = common::session(&store, admin).await;
         let friend_key =

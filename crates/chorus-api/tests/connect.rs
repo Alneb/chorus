@@ -76,7 +76,7 @@ async fn serve() -> (tempfile::TempDir, SocketAddr, Store, [String; 3]) {
     let mut tx = store.write().await.unwrap();
     tx.upsert_local_file(&track(1), scan).await.unwrap();
     tx.upsert_local_file(&track(2), scan).await.unwrap();
-    let owner = tx.create_user("owner", false).await.unwrap();
+    let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), false).await.unwrap();
     tx.commit().await.unwrap();
     let phone = device(&store, owner, "phone", DeviceKind::ChorusApp).await;
     let tui = device(&store, owner, "tui", DeviceKind::ChorusApp).await;

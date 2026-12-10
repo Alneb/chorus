@@ -22,6 +22,23 @@ crate::wire_enum! {
         Smart = "smart",
         /// Mirrors a playlist made elsewhere (a ListenBrainz "created for" list), refreshed.
         External = "external",
+        /// Made and refreshed by chorus (`Generator`): read-only, "save a copy" makes a static
+        /// one (owner, session 009).
+        Generated = "generated",
+    }
+}
+
+crate::wire_enum! {
+    /// Which chorus feature makes a `Generated` playlist (`playlist.generator`).
+    pub enum Generator {
+        /// Songs captured from streams by the Atlas plugin (M7).
+        Captured = "captured",
+        /// New releases of followed artists (M10).
+        ReleaseRadar = "release_radar",
+        /// Daily mixes (M9).
+        DailyMix = "daily_mix",
+        /// Discovery mixes from outside the library (phase E).
+        Discover = "discover",
     }
 }
 

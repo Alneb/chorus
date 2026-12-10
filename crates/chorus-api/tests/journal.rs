@@ -29,8 +29,8 @@ impl World {
         let (store, dir) = store().await;
         add_file(&store, &file("Sync/Burial/Untrue/01.opus", "Archangel", 1, Codec::Opus)).await;
         let mut tx = store.write().await.unwrap();
-        let admin = tx.create_user("owner", true).await.unwrap();
-        let friend = tx.create_user("friend", false).await.unwrap();
+        let admin = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+        let friend = tx.create_user(&chorus_domain::user::UserName::parse("friend").unwrap(), false).await.unwrap();
         tx.settle_library().await.unwrap();
         tx.commit().await.unwrap();
         let admin_key = common::session(&store, admin).await;

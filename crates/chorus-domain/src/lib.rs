@@ -68,5 +68,6 @@ pub mod settings;
 pub mod split;
 pub mod time;
 pub mod title;
+pub mod user;
 pub mod why;
 pub mod wire;

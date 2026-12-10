@@ -50,7 +50,7 @@ pub async fn start_hooked(hook: Option<Hook>) -> Server {
         tracks.push((store.uid_of(track).await.unwrap().unwrap(), store.uid_of(rec).await.unwrap().unwrap()));
     }
     let mut tx = store.write().await.unwrap();
-    let user = tx.create_user("owner", true).await.unwrap();
+    let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
     tx.commit().await.unwrap();
     let device = chorus_auth::register_device(&store, user, "laptop TUI", DeviceKind::ChorusApp).await.unwrap();
     std::fs::create_dir_all(dir.path().join("lib")).unwrap();

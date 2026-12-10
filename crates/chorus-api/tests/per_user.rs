@@ -44,8 +44,8 @@ impl World {
         let release = store.uid_of::<Release>(row.album_id).await.unwrap().unwrap();
         let artist = store.uid_of::<Artist>(row.artist_id.unwrap()).await.unwrap().unwrap();
         let mut tx = store.write().await.unwrap();
-        let alice = tx.create_user("alice", true).await.unwrap();
-        let bob = tx.create_user("bob", false).await.unwrap();
+        let alice = tx.create_user(&chorus_domain::user::UserName::parse("alice").unwrap(), true).await.unwrap();
+        let bob = tx.create_user(&chorus_domain::user::UserName::parse("bob").unwrap(), false).await.unwrap();
         tx.commit().await.unwrap();
         let key = async |user, name, kind| {
             register_device(&store, user, name, kind).await.unwrap().api_key.expose().to_owned()

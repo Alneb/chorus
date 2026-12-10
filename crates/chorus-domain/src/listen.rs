@@ -432,9 +432,44 @@ crate::wire_enum! {
     pub enum ImportSource {
         ListenBrainz = "listenbrainz",
         LastFm = "lastfm",
+        LibreFm = "librefm",
         Maloja = "maloja",
+        Koito = "koito",
+        Navidrome = "navidrome",
+        Jellyfin = "jellyfin",
+        /// Google Takeout's YouTube Music history.
+        YouTubeMusic = "youtube_music",
         /// Spotify's Extended Streaming History (account-data download).
         Spotify = "spotify",
+        /// Another chorus server's export.
+        Chorus = "chorus",
+        /// A generic CSV file.
+        Csv = "csv",
+    }
+}
+
+crate::wire_enum! {
+    /// An export file chorus can read (`chorusd import`, `POST /api/imports`): the formats with a
+    /// parser today. Each names the `ImportSource` its listens are stored with; the stored list is
+    /// longer, so sources whose importer comes later need no schema change.
+    pub enum ImportFormat {
+        ListenBrainz = "listenbrainz",
+        LastFm = "lastfm",
+        Maloja = "maloja",
+        /// Spotify's Extended Streaming History (a folder of `Streaming_History_Audio_*.json`).
+        Spotify = "spotify",
+    }
+}
+
+impl ImportFormat {
+    /// The source its listens are stored with.
+    pub const fn source(self) -> ImportSource {
+        match self {
+            Self::ListenBrainz => ImportSource::ListenBrainz,
+            Self::LastFm => ImportSource::LastFm,
+            Self::Maloja => ImportSource::Maloja,
+            Self::Spotify => ImportSource::Spotify,
+        }
     }
 }
 

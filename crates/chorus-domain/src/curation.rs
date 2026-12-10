@@ -16,6 +16,20 @@ crate::wire_enum! {
         LinkListen = "link_listen",
         MatchMb = "match_mb",
         TagWrite = "tag_write",
+        /// The files and the database disagree (owner: handle contradictions explicitly).
+        TagConflict = "tag_conflict",
+        /// A file without usable tags: which song is it?
+        IdentifyFile = "identify_file",
+        /// Is this download the song that was asked for (M5)?
+        AcquireMatch = "acquire_match",
+        /// Move a file to where the library layout says (the reorganise job).
+        MoveFile = "move_file",
+        /// An old copy that could go (a cleanup suggestion).
+        RetireCopy = "retire_copy",
+        RelateArtists = "relate_artists",
+        /// Map a raw tag onto the curated genre tree.
+        MapGenre = "map_genre",
+        LinkPlaylistEntry = "link_playlist_entry",
     }
 }
 
@@ -26,7 +40,19 @@ impl ReviewKind {
             Self::MergeRecordings => Some(LibraryEntity::Recording),
             Self::MergeReleases => Some(LibraryEntity::Release),
             Self::GroupEditions => Some(LibraryEntity::ReleaseGroup),
-            Self::MergeArtists | Self::SplitCredit | Self::LinkListen | Self::MatchMb | Self::TagWrite => None,
+            Self::MergeArtists
+            | Self::SplitCredit
+            | Self::LinkListen
+            | Self::MatchMb
+            | Self::TagWrite
+            | Self::TagConflict
+            | Self::IdentifyFile
+            | Self::AcquireMatch
+            | Self::MoveFile
+            | Self::RetireCopy
+            | Self::RelateArtists
+            | Self::MapGenre
+            | Self::LinkPlaylistEntry => None,
         }
     }
 }
@@ -81,12 +107,22 @@ crate::wire_enum! {
         RelationAdd = "relation_add",
         RelationRemove = "relation_remove",
         CopyRetire = "copy_retire",
+        /// A copy added by hand or by an acquisition.
+        CopyAdd = "copy_add",
         /// A printed credit read another way (split into artists, or joined into one).
         CreditRule = "credit_rule",
         /// A user's own like, star, rating or exclusion (their private journal).
         Mark = "mark",
         /// An admin changed a server setting (design/SETTINGS.md).
         Setting = "setting",
+        /// A library folder added, changed or removed.
+        LibraryDir = "library_dir",
+        /// A file moved by chorus (the reorganise job).
+        FileMove = "file_move",
+        /// Something fetched to own (M5).
+        Acquire = "acquire",
+        /// A playlist edit (undoable).
+        Playlist = "playlist",
     }
 }
 

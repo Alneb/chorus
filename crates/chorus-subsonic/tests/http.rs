@@ -64,7 +64,7 @@ async fn fixture_with_scrobbles() -> (axum::Router, tempfile::TempDir, String, S
     };
     let mut tx = store.write().await.unwrap();
     tx.upsert_local_file(&f, scan).await.unwrap();
-    let user = tx.create_user("owner", true).await.unwrap();
+    let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
     let app_kind = DeviceKind::SubsonicApp;
     let phone = tx.create_device(user, "phone", app_kind, app_kind.default_scopes(), true).await.unwrap();
     // A scrobbler that (unusually) has legacy login on: it can authenticate but not browse.
@@ -333,7 +333,7 @@ async fn a_merged_away_id_is_followed_to_the_survivor() {
 /// A second user's query auth (a Subsonic-app device of user `bob`).
 async fn second_user(store: &Store, dir: &std::path::Path) -> String {
     let mut tx = store.write().await.unwrap();
-    let bob = tx.create_user("bob", false).await.unwrap();
+    let bob = tx.create_user(&chorus_domain::user::UserName::parse("bob").unwrap(), false).await.unwrap();
     let kind = DeviceKind::SubsonicApp;
     let phone = tx.create_device(bob, "phone", kind, kind.default_scopes(), true).await.unwrap();
     tx.commit().await.unwrap();

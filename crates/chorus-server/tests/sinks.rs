@@ -68,7 +68,7 @@ impl World {
 async fn world() -> World {
     let (store, dir) = chorus_store::testutil::store().await;
     let mut tx = store.write().await.unwrap();
-    let user = tx.create_user("owner", true).await.unwrap();
+    let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
     let k = DeviceKind::Scrobbler;
     let pano = tx.create_device(user, "pano", k, k.default_scopes(), false).await.unwrap();
     tx.commit().await.unwrap();

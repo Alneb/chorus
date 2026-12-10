@@ -73,7 +73,7 @@ async fn browse_then_play_and_cover_through_signed_urls() {
     let f = odessa();
     let mut tx = store.write().await.unwrap();
     tx.upsert_local_file(&f, scan).await.unwrap();
-    let owner = tx.create_user("owner", false).await.unwrap();
+    let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), false).await.unwrap();
     let k = DeviceKind::ChorusApp;
     let tui = tx.create_device(owner, "tui", k, k.default_scopes(), false).await.unwrap();
     let (key, hash) = new_api_key().unwrap();

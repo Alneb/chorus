@@ -336,7 +336,7 @@ mod tests {
 
     async fn user(store: &Store) -> UserId {
         let mut tx = store.write().await.unwrap();
-        let u = tx.create_user("owner", true).await.unwrap();
+        let u = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
         tx.commit().await.unwrap();
         u
     }
@@ -415,7 +415,7 @@ mod tests {
         let (store, _dir) = store().await;
         let u = user(&store).await;
         let mut tx = store.write().await.unwrap();
-        let guest = tx.create_user("guest", false).await.unwrap();
+        let guest = tx.create_user(&chorus_domain::user::UserName::parse("guest").unwrap(), false).await.unwrap();
         tx.put_sink_account(u, Sink::LastFm, "me", &Sealed::from_bytes(vec![1; 40])).await.unwrap();
         tx.put_sink_account(guest, Sink::ListenBrainz, "g", &Sealed::from_bytes(vec![1; 40])).await.unwrap();
         tx.commit().await.unwrap();

@@ -79,6 +79,7 @@ wire_enum_schema!(
     crate::login::LoginMethod,
     crate::listen::EndReason,
     crate::listen::ImportSource,
+    crate::listen::ImportFormat,
     crate::listen::OriginKind,
     crate::link::LinkMethod,
     crate::matching::Quality,

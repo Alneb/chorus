@@ -47,9 +47,9 @@ impl World {
             recs.push(store.uid_of(rec).await.unwrap().unwrap().to_string());
         }
         let mut tx = store.write().await.unwrap();
-        let owner = tx.create_user("owner", true).await.unwrap();
-        let friend = tx.create_user("friend", false).await.unwrap();
-        let stranger = tx.create_user("stranger", false).await.unwrap();
+        let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+        let friend = tx.create_user(&chorus_domain::user::UserName::parse("friend").unwrap(), false).await.unwrap();
+        let stranger = tx.create_user(&chorus_domain::user::UserName::parse("stranger").unwrap(), false).await.unwrap();
         tx.commit().await.unwrap();
         let key = async |user, name, kind| {
             register_device(&store, user, name, kind).await.unwrap().api_key.expose().to_owned()

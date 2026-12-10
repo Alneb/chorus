@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use chorus_api::ports::{BoxFuture, LastFmSession, LinkError, ListenImports, Ports, SinkLinks};
 use chorus_domain::id::UserId;
-use chorus_domain::listen::ImportSource;
+use chorus_domain::listen::ImportFormat;
 use chorus_domain::secret::Secret;
 use chorus_providers::http::ProviderError;
 use chorus_providers::import::SkipReason;
@@ -91,14 +91,14 @@ impl ListenImports for Imports {
     fn import_file<'a>(
         &'a self,
         user: UserId,
-        format: ImportSource,
+        format: ImportFormat,
         name: &'a str,
         path: &'a Path,
     ) -> BoxFuture<'a, Result<ImportFileReport, String>> {
         Box::pin(async move {
             // A Spotify download holds video and podcast histories too: only the audio ones are
             // listens (what `chorusd import` reads from a folder).
-            if format == ImportSource::Spotify && !chorus_providers::import::spotify::is_audio_history(Path::new(name))
+            if format == ImportFormat::Spotify && !chorus_providers::import::spotify::is_audio_history(Path::new(name))
             {
                 return Ok(ImportFileReport { name: name.to_owned(), ignored: true, ..ImportFileReport::default() });
             }

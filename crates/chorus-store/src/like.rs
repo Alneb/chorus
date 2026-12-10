@@ -663,7 +663,7 @@ mod tests {
 
     async fn owner(store: &Store) -> UserId {
         let mut tx = store.write().await.unwrap();
-        let u = tx.create_user("owner", true).await.unwrap();
+        let u = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
         tx.set_sink(u, Sink::ListenBrainz, true).await.unwrap();
         tx.set_sink(u, Sink::LastFm, true).await.unwrap();
         tx.commit().await.unwrap();
@@ -807,7 +807,7 @@ mod tests {
         }
         tx.commit().await.unwrap();
         let mut tx = store.write().await.unwrap();
-        let other = tx.create_user("someone", false).await.unwrap();
+        let other = tx.create_user(&chorus_domain::user::UserName::parse("someone").unwrap(), false).await.unwrap();
         assert_eq!(tx.delete_listen(other, id).await.unwrap(), None, "only the owner's listen");
         let done = tx.delete_listen(user, id).await.unwrap().unwrap();
         tx.commit().await.unwrap();

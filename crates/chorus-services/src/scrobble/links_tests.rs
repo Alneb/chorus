@@ -96,7 +96,7 @@ async fn world() -> World {
     f.tags.recording_mbid = Some(Mbid::parse(OTHER_MBID).unwrap());
     let (near_dark, _) = add_file(&store, &f).await;
     let mut tx = store.write().await.unwrap();
-    let user = tx.create_user("owner", true).await.unwrap();
+    let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
     let k = chorus_domain::device::DeviceKind::Scrobbler;
     let pano = tx.create_device(user, "pano", k, k.default_scopes(), false).await.unwrap();
     tx.set_sink(user, Sink::ListenBrainz, true).await.unwrap();

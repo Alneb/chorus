@@ -21,7 +21,7 @@ use axum::body::Body;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, header};
 use chorus_domain::id::UserId;
-use chorus_domain::listen::ImportSource;
+use chorus_domain::listen::ImportFormat;
 use chorus_domain::scope::{AdminScope, ScrobbleScope};
 use chorus_domain::time::UnixMs;
 use chorus_services::playlist_files::import::import_dir;
@@ -45,7 +45,7 @@ pub const MAX_UPLOAD: u64 = 1 << 30;
 #[into_params(parameter_in = Query)]
 pub struct ImportQuery {
     /// The export's format.
-    format: ImportSource,
+    format: ImportFormat,
 }
 
 /// An uploaded file, spooled.
@@ -111,7 +111,7 @@ async fn run(
     state: Arc<ApiState>,
     id: ImportId,
     user: UserId,
-    format: ImportSource,
+    format: ImportFormat,
     spool: tempfile::TempDir,
     files: Vec<Spooled>,
 ) {

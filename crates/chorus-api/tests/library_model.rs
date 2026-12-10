@@ -73,7 +73,7 @@ impl World {
         let w = Self { app, store, key: String::new(), scrobbler: String::new(), _dir: dir };
         w.scan(&[deluxe(1), deluxe(2), deluxe(3), original(), kindred()]).await;
         let mut tx = w.store.write().await.unwrap();
-        let owner = tx.create_user("owner", true).await.unwrap();
+        let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
         tx.commit().await.unwrap();
         let key =
             async |name, kind| register_device(&w.store, owner, name, kind).await.unwrap().api_key.expose().to_owned();

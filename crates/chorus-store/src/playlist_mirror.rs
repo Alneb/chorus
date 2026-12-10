@@ -425,7 +425,7 @@ mod tests {
             );
         }
         let mut tx = store.write().await.unwrap();
-        let owner = tx.create_user("owner", true).await.unwrap();
+        let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
         let p = tx.create_playlist(owner, None, "Edited").await.unwrap();
         let new = |r| NewEntry { matched: EntryMatch::Resolved(r), hints: EntryHints::default() };
         let ids =
@@ -471,7 +471,7 @@ mod tests {
     async fn files_are_recorded_and_placed() {
         let (store, _dir) = store().await;
         let mut tx = store.write().await.unwrap();
-        let owner = tx.create_user("owner", true).await.unwrap();
+        let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
         let f = tx.create_playlist_folder(owner, None, "Moods").await.unwrap();
         let sub = tx.create_playlist_folder(owner, Some(f), "Night").await.unwrap();
         let p = tx.create_playlist(owner, Some(sub), "Late").await.unwrap();

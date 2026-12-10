@@ -679,7 +679,7 @@ mod tests {
     async fn the_sweep_matches_entries_whose_song_arrived() {
         let (store, _dir) = store().await;
         let mut tx = store.write().await.unwrap();
-        let owner = tx.create_user("owner", true).await.unwrap();
+        let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
         let p = tx.create_playlist(owner, None, "Wishes").await.unwrap();
         let wish = NewEntry {
             matched: EntryMatch::Unresolved,
@@ -711,7 +711,7 @@ mod tests {
         let scan = store.begin_scan(second).await.unwrap();
         let mut tx = store.write().await.unwrap();
         let there = tx.upsert_local_file(&file("Sync/1.opus", "Near Dark", 1, Codec::Opus), scan).await.unwrap();
-        let owner = tx.create_user("owner", true).await.unwrap();
+        let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
         let p = tx.create_playlist(owner, None, "Both").await.unwrap();
         let new = |m| NewEntry { matched: EntryMatch::Resolved(m), hints: EntryHints::default() };
         tx.add_playlist_entries(owner, p, Place::End, &[new(here), new(there)]).await.unwrap();
@@ -782,7 +782,7 @@ mod tests {
             );
         }
         let mut tx = store.write().await.unwrap();
-        let owner = tx.create_user("owner", true).await.unwrap();
+        let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
         let p = tx.create_playlist(owner, None, "Night bus").await.unwrap();
         let new = |m| NewEntry { matched: m, hints: EntryHints::default() };
         let wish = NewEntry {

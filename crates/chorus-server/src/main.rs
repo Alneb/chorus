@@ -23,7 +23,7 @@ use chorus_auth::oidc::{Oidc, OidcPolicy};
 use chorus_auth::password::hash_password;
 use chorus_auth::{Authenticator, ServerKey, app_password, register_device};
 use chorus_domain::device::DeviceKind;
-use chorus_domain::listen::ImportSource;
+use chorus_domain::listen::ImportFormat;
 use chorus_domain::path::LibRoot;
 use chorus_domain::secret::Secret;
 use chorus_server::listens_cmd::ListensCmd;
@@ -120,7 +120,7 @@ enum Cmd {
     Import {
         /// listenbrainz | lastfm | maloja | spotify
         #[arg(value_parser = parse_import_source)]
-        format: ImportSource,
+        format: ImportFormat,
         user: String,
         /// Export files (a Spotify download folder is read whole).
         #[arg(required = true)]
@@ -420,9 +420,9 @@ impl Background {
 }
 
 /// `chorusd import`'s format, by its wire name.
-fn parse_import_source(s: &str) -> Result<ImportSource, String> {
-    ImportSource::parse(s).ok_or_else(|| {
-        let all: Vec<_> = ImportSource::ALL.iter().map(|m| m.as_str()).collect();
+fn parse_import_source(s: &str) -> Result<ImportFormat, String> {
+    ImportFormat::parse(s).ok_or_else(|| {
+        let all: Vec<_> = ImportFormat::ALL.iter().map(|m| m.as_str()).collect();
         format!("unknown format `{s}`; use one of {}", all.join(", "))
     })
 }
@@ -561,7 +561,7 @@ async fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
-async fn import_cmd(store: &Store, format: ImportSource, user: &str, paths: &[PathBuf]) -> anyhow::Result<()> {
+async fn import_cmd(store: &Store, format: ImportFormat, user: &str, paths: &[PathBuf]) -> anyhow::Result<()> {
     let id = store.user_by_name(user).await?.with_context(|| format!("no user `{user}`"))?.id;
     let scrobbles = chorus_services::scrobble::Scrobbles::new(store.clone());
     let (mut stored, mut known) = (0, 0);
@@ -585,6 +585,7 @@ fn key_path(db: &std::path::Path, explicit: Option<&std::path::Path>) -> PathBuf
 async fn user_cmd(store: &Store, cmd: UserCmd) -> anyhow::Result<()> {
     match cmd {
         UserCmd::Add { name, admin } => {
+            let name = chorus_domain::user::UserName::parse(&name)?;
             let mut tx = store.write().await?;
             let id = tx.create_user(&name, admin).await.with_context(|| format!("creating user `{name}`"))?;
             tx.commit().await?;

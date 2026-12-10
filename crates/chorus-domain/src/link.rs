@@ -19,6 +19,11 @@ crate::wire_enum! {
         Mbid = "mbid",
         /// The submitted ISRC is on exactly one recording in the library.
         Isrc = "isrc",
+        /// An audio fingerprint (AcoustID) matched a library recording.
+        AcoustId = "acoustid",
+        /// A provider's own id for the track (a YouTube Music or Bandcamp id) is on a library
+        /// recording.
+        Provider = "provider",
         /// The normalised artist, title (and release, if given) equal one library recording's.
         LibraryText = "library_text",
         /// A MusicBrainz lookup or search found the recording (scored by `matching`), and the
@@ -35,7 +40,8 @@ impl LinkMethod {
             Self::Manual | Self::Library => 1.0,
             Self::Mbid => 0.99,
             Self::Isrc => 0.95,
-            Self::MusicBrainz => 0.9,
+            Self::AcoustId => 0.93,
+            Self::Provider | Self::MusicBrainz => 0.9,
             Self::LibraryText => 0.8,
         }
     }
@@ -44,10 +50,14 @@ impl LinkMethod {
     /// our own library beats a fuzzy MusicBrainz score, however high.
     pub const fn rank(self) -> u8 {
         match self {
-            Self::Manual => 5,
-            Self::Library => 4,
-            Self::Mbid => 3,
-            Self::Isrc => 2,
+            Self::Manual => 7,
+            Self::Library => 6,
+            Self::Mbid => 5,
+            Self::Isrc => 4,
+            // The same audio; it can still be another release's master of the song.
+            Self::AcoustId => 3,
+            // An exact id, but the provider's own: its track may map to another edition.
+            Self::Provider => 2,
             Self::LibraryText => 1,
             Self::MusicBrainz => 0,
         }
@@ -58,7 +68,7 @@ impl LinkMethod {
     pub const fn respects_block(self) -> bool {
         match self {
             Self::Manual | Self::Library => false,
-            Self::Mbid | Self::Isrc | Self::LibraryText | Self::MusicBrainz => true,
+            Self::Mbid | Self::Isrc | Self::AcoustId | Self::Provider | Self::LibraryText | Self::MusicBrainz => true,
         }
     }
 
@@ -66,7 +76,7 @@ impl LinkMethod {
     pub const fn why_source(self) -> WhySource {
         match self {
             Self::Manual => WhySource::User,
-            Self::Library | Self::Mbid | Self::Isrc => WhySource::ExactId,
+            Self::Library | Self::Mbid | Self::Isrc | Self::AcoustId | Self::Provider => WhySource::ExactId,
             Self::LibraryText | Self::MusicBrainz => WhySource::TagMatch,
         }
     }

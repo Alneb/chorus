@@ -20,7 +20,7 @@ use chorus_api::router;
 use chorus_auth::{SESSION_TTL_MS, new_session_token, register_device};
 use chorus_domain::device::DeviceKind;
 use chorus_domain::id::UserId;
-use chorus_domain::listen::ImportSource;
+use chorus_domain::listen::ImportFormat;
 use chorus_domain::secret::Secret;
 use chorus_store::testutil::store;
 use chorus_store::{SessionMethod, Store};
@@ -73,7 +73,7 @@ impl ListenImports for FakeImports {
     fn import_file<'a>(
         &'a self,
         _: UserId,
-        _: ImportSource,
+        _: ImportFormat,
         name: &'a str,
         path: &'a Path,
     ) -> BoxFuture<'a, Result<ImportFileReport, String>> {
@@ -115,8 +115,8 @@ impl World {
     async fn new() -> Self {
         let (store, dir) = store().await;
         let mut tx = store.write().await.unwrap();
-        let alice = tx.create_user("alice", false).await.unwrap();
-        let bob = tx.create_user("bob", false).await.unwrap();
+        let alice = tx.create_user(&chorus_domain::user::UserName::parse("alice").unwrap(), false).await.unwrap();
+        let bob = tx.create_user(&chorus_domain::user::UserName::parse("bob").unwrap(), false).await.unwrap();
         tx.commit().await.unwrap();
         let key = async |user, name, kind| {
             register_device(&store, user, name, kind).await.unwrap().api_key.expose().to_owned()

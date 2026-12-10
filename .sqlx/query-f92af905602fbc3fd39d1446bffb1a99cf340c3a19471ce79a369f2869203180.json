@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT c.id AS \"id!: i64\", c.codec AS \"codec!: String\", c.bitrate_kbps, c.provenance AS \"provenance!: String\",\n                  lr.path AS \"root?: String\", c.kind AS \"kind!: String\", c.pick_rank AS \"rank!: i64\"\n           FROM copy c JOIN file f ON f.id = c.file_id LEFT JOIN library_root lr ON lr.id = f.root_id\n           WHERE (c.track_id = ?1 OR c.id = ?2)\n             AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL",
+  "query": "SELECT c.id AS \"id!: i64\", c.codec AS \"codec!: String\", c.bitrate_kbps, c.provenance AS \"provenance!: String\",\n                  c.kind AS \"kind!: String\", c.pick_rank AS \"rank!: i64\"\n           FROM copy c\n           WHERE (c.track_id = ?1 OR c.id = ?2)\n             AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL",
   "describe": {
     "columns": [
       {
@@ -48,19 +48,8 @@
         }
       },
       {
-        "name": "root?: String",
-        "ordinal": 4,
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "library_root",
-            "name": "path"
-          }
-        }
-      },
-      {
         "name": "kind!: String",
-        "ordinal": 5,
+        "ordinal": 4,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -71,7 +60,7 @@
       },
       {
         "name": "rank!: i64",
-        "ordinal": 6,
+        "ordinal": 5,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -89,10 +78,9 @@
       false,
       true,
       false,
-      true,
       false,
       false
     ]
   },
-  "hash": "256655af4e2fe1acb79c2d7505644f95f64648d1dfbdea59a58929d4dcde1a78"
+  "hash": "f92af905602fbc3fd39d1446bffb1a99cf340c3a19471ce79a369f2869203180"
 }

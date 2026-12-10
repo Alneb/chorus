@@ -298,7 +298,7 @@ mod tests {
         f.tags.recording_mbid = Some(Mbid::parse(MBID_A).unwrap());
         let (archangel, _) = add_file(&store, &f).await;
         let mut tx = store.write().await.unwrap();
-        let owner = tx.create_user("owner", true).await.unwrap();
+        let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
         tx.commit().await.unwrap();
 
         let week = root.join("Sync/ListenBrainz_recommendations/2026/W26");
@@ -387,7 +387,7 @@ mod tests {
         let (raver, _) =
             add_file(&store, &file("Sync/Spotify/Tracks/Burial/Raver.ogg", "Raver", 3, Codec::Vorbis)).await;
         let mut tx = store.write().await.unwrap();
-        let owner = tx.create_user("owner", true).await.unwrap();
+        let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
         tx.commit().await.unwrap();
         let m3u = root.join("Sync/Spotify/M3U");
         std::fs::create_dir_all(&m3u).unwrap();
@@ -415,7 +415,7 @@ mod tests {
         let root = dir.path();
         let places = Places::new(vec![(DIR, root.to_owned())], None).unwrap();
         let mut tx = store.write().await.unwrap();
-        let owner = tx.create_user("owner", true).await.unwrap();
+        let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
         let a = tx.create_playlist(owner, None, "Mix").await.unwrap();
         let b = tx.create_playlist(owner, None, "mix").await.unwrap();
         tx.commit().await.unwrap();

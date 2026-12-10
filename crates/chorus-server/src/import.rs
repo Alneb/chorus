@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Context;
 use chorus_domain::id::UserId;
-use chorus_domain::listen::{ImportSource, ImportedPlay, ListenOrigin, NewListen, judge_imported};
+use chorus_domain::listen::{ImportFormat, ImportSource, ImportedPlay, ListenOrigin, NewListen, judge_imported};
 use chorus_providers::import::{self, ExternalListen, ImportReport};
 use chorus_services::scrobble::Scrobbles;
 use chorus_services::scrobble::resolve::FindCache;
@@ -52,12 +52,12 @@ pub struct FileReport {
 
 /// The files to read for `path`: the path itself, or for a Spotify download folder every
 /// `Streaming_History_Audio_*.json` in it (sorted, so reports read in order).
-pub fn files_for(source: ImportSource, path: &Path) -> anyhow::Result<Vec<PathBuf>> {
+pub fn files_for(source: ImportFormat, path: &Path) -> anyhow::Result<Vec<PathBuf>> {
     if !path.is_dir() {
         return Ok(vec![path.to_path_buf()]);
     }
     anyhow::ensure!(
-        source == ImportSource::Spotify,
+        source == ImportFormat::Spotify,
         "{} is a folder; give the export file itself (folders are read for Spotify only)",
         path.display()
     );
@@ -72,17 +72,17 @@ pub fn files_for(source: ImportSource, path: &Path) -> anyhow::Result<Vec<PathBu
 }
 
 /// Parse `path` on a blocking thread, sending each row to `tx`.
-fn parse(source: ImportSource, path: &Path, tx: &mpsc::Sender<ExternalListen>) -> anyhow::Result<ImportReport> {
+fn parse(source: ImportFormat, path: &Path, tx: &mpsc::Sender<ExternalListen>) -> anyhow::Result<ImportReport> {
     let mut emit = |l: ExternalListen| {
         // The receiver only goes away when the import failed; the parser then just finishes.
         let _ = tx.blocking_send(l);
     };
     let open = || File::open(path).with_context(|| format!("opening {}", path.display()));
     let report = match source {
-        ImportSource::ListenBrainz => import::listenbrainz::parse_path(path, &mut emit)?,
-        ImportSource::LastFm => import::lastfm::parse_reader(BufReader::new(open()?), &mut emit)?,
-        ImportSource::Maloja => import::maloja::parse_reader(BufReader::new(open()?), &mut emit)?,
-        ImportSource::Spotify => {
+        ImportFormat::ListenBrainz => import::listenbrainz::parse_path(path, &mut emit)?,
+        ImportFormat::LastFm => import::lastfm::parse_reader(BufReader::new(open()?), &mut emit)?,
+        ImportFormat::Maloja => import::maloja::parse_reader(BufReader::new(open()?), &mut emit)?,
+        ImportFormat::Spotify => {
             import::spotify::parse_reader(BufReader::new(open()?), import::spotify::Options::default(), &mut emit)?
         }
     };
@@ -93,7 +93,7 @@ fn parse(source: ImportSource, path: &Path, tx: &mpsc::Sender<ExternalListen>) -
 pub async fn import_file(
     scrobbles: &Scrobbles,
     user: UserId,
-    source: ImportSource,
+    source: ImportFormat,
     path: &Path,
 ) -> anyhow::Result<FileReport> {
     let (tx, mut rx) = mpsc::channel(CHANNEL);

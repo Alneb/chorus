@@ -73,8 +73,8 @@ async fn pull_pages_hides_other_users_and_resets_foreign_cursors() {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(&dir.path().join("db"), &StoreOptions::default()).await.unwrap();
     let mut tx = store.write().await.unwrap();
-    let owner = tx.create_user("owner", true).await.unwrap();
-    let bob = tx.create_user("bob", false).await.unwrap();
+    let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+    let bob = tx.create_user(&chorus_domain::user::UserName::parse("bob").unwrap(), false).await.unwrap();
     tx.commit().await.unwrap();
     let (_, key) = device(&store, owner, "tui").await; // one change per device
     device(&store, owner, "phone").await;
@@ -136,8 +136,8 @@ async fn push_announces_visible_changes_and_closes_on_revocation() {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(&dir.path().join("db"), &StoreOptions::default()).await.unwrap();
     let mut tx = store.write().await.unwrap();
-    let owner = tx.create_user("owner", true).await.unwrap();
-    let bob = tx.create_user("bob", false).await.unwrap();
+    let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+    let bob = tx.create_user(&chorus_domain::user::UserName::parse("bob").unwrap(), false).await.unwrap();
     tx.commit().await.unwrap();
     let (tui, key) = device(&store, owner, "tui").await;
     let app = router(Arc::new(state(store.clone(), dir.path())));
@@ -180,7 +180,7 @@ async fn a_session_socket_needs_the_public_origin_and_closes_at_logout() {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(&dir.path().join("db"), &StoreOptions::default()).await.unwrap();
     let mut tx = store.write().await.unwrap();
-    let owner = tx.create_user("owner", false).await.unwrap();
+    let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), false).await.unwrap();
     let hash = chorus_auth::hash_api_key("cookie-token");
     tx.create_session(&hash, owner, chorus_store::SessionMethod::Password, i64::MAX).await.unwrap();
     tx.commit().await.unwrap();

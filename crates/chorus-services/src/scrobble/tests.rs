@@ -34,7 +34,7 @@ async fn world() -> World {
     let (recording, track) = add_file(&store, &f).await;
     add_file(&store, &file("Sync/near.opus", "Near Dark", 2, Codec::Opus)).await;
     let mut tx = store.write().await.unwrap();
-    let user = tx.create_user("owner", true).await.unwrap();
+    let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
     let k = DeviceKind::ChorusApp;
     let phone = tx.create_device(user, "phone", k, k.default_scopes(), false).await.unwrap();
     let k = DeviceKind::Scrobbler;

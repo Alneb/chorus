@@ -14,7 +14,7 @@ use std::time::Duration;
 use chorus_domain::curation::{ActorKind, EventKind, LibraryEntity, ReviewKind, ReviewState, Verdict};
 use chorus_domain::id::{ArtistUid, EventUid, RecordingUid, ReleaseGroupUid, ReleaseUid, ReviewUid, TrackUid};
 use chorus_domain::like::Feeling;
-use chorus_domain::listen::ImportSource;
+use chorus_domain::listen::ImportFormat;
 use chorus_domain::outbox::Sink;
 use chorus_domain::queue::{QueueOp, QueueVersion};
 use chorus_domain::rating::{ExclusionScope, Stars};
@@ -596,7 +596,7 @@ impl Api {
     /// the server, poll [`Self::import`].
     pub async fn start_import(
         &self,
-        format: ImportSource,
+        format: ImportFormat,
         files: Vec<(String, Vec<u8>)>,
     ) -> Result<ImportStatus, Failure> {
         let mut form = reqwest::multipart::Form::new();

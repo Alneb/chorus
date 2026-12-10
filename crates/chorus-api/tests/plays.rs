@@ -29,7 +29,7 @@ async fn a_play_posted_in_two_batches_is_one_listen() {
     let (_, track) = add_file(&store, &file("Sync/a.opus", "Archangel", 1, Codec::Opus)).await;
     let track = store.uid_of(track).await.unwrap().unwrap().to_string();
     let mut tx = store.write().await.unwrap();
-    let user = tx.create_user("owner", true).await.unwrap();
+    let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
     tx.commit().await.unwrap();
     let phone = register_device(&store, user, "phone", DeviceKind::ChorusApp).await.unwrap();
     let atlas = register_device(&store, user, "atlas", DeviceKind::Capture).await.unwrap();
@@ -97,7 +97,7 @@ async fn a_play_holds_a_bounded_number_of_events() {
     let (_, track) = add_file(&store, &file("Sync/a.opus", "Archangel", 1, Codec::Opus)).await;
     let track = store.uid_of(track).await.unwrap().unwrap().to_string();
     let mut tx = store.write().await.unwrap();
-    let user = tx.create_user("owner", true).await.unwrap();
+    let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
     tx.commit().await.unwrap();
     let phone = register_device(&store, user, "phone", DeviceKind::ChorusApp).await.unwrap();
     let app = router(Arc::new(common::state(store.clone(), dir.path(), Deployment::local(), false)));

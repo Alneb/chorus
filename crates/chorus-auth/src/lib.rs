@@ -389,7 +389,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(&dir.path().join("db"), &StoreOptions::default()).await.unwrap();
         let mut tx = store.write().await.unwrap();
-        let u = tx.create_user("owner", true).await.unwrap();
+        let u = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
         let k = DeviceKind::SubsonicApp;
         let d = tx.create_device(u, "phone", k, k.default_scopes(), true).await.unwrap();
         let (key, hash) = new_api_key().unwrap();

@@ -20,7 +20,7 @@ async fn bearer_keys_sessions_scopes_and_logout() {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(&dir.path().join("db"), &StoreOptions::default()).await.unwrap();
     let mut tx = store.write().await.unwrap();
-    let owner = tx.create_user("owner", true).await.unwrap();
+    let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
     let k = DeviceKind::ChorusApp;
     let tui = tx.create_device(owner, "tui", k, k.default_scopes(), false).await.unwrap();
     let (tui_key, h) = new_api_key().unwrap();
@@ -77,7 +77,7 @@ async fn a_bearer_request_marks_the_device_seen_at_most_once_a_minute() {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(&dir.path().join("db"), &StoreOptions::default()).await.unwrap();
     let mut tx = store.write().await.unwrap();
-    let owner = tx.create_user("owner", false).await.unwrap();
+    let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), false).await.unwrap();
     let k = DeviceKind::ChorusApp;
     let tui = tx.create_device(owner, "tui", k, k.default_scopes(), false).await.unwrap();
     let (key, h) = new_api_key().unwrap();
@@ -104,7 +104,7 @@ async fn proxy_header_mode_trusts_only_its_proxy() {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(&dir.path().join("db"), &StoreOptions::default()).await.unwrap();
     let mut tx = store.write().await.unwrap();
-    tx.create_user("owner", false).await.unwrap();
+    tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), false).await.unwrap();
     tx.commit().await.unwrap();
     let proxy: std::net::SocketAddr = "10.0.0.2:51000".parse().unwrap();
     let trust = ProxyTrust { trusted_proxies: vec![proxy.ip()], admin_group: Some("admins".into()) };
@@ -133,7 +133,7 @@ async fn logout_everywhere_kills_sessions_and_session_signed_urls() {
     let dir = tempfile::tempdir().unwrap();
     let store = common::store(dir.path()).await;
     let mut tx = store.write().await.unwrap();
-    let owner = tx.create_user("owner", false).await.unwrap();
+    let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), false).await.unwrap();
     tx.create_session(&hash_api_key("cookie-token"), owner, chorus_store::SessionMethod::Oidc, i64::MAX).await.unwrap();
     tx.commit().await.unwrap();
     let app = router(Arc::new(state(store.clone(), dir.path(), Deployment::local(), false)));

@@ -158,7 +158,7 @@ mod tests {
     async fn two_tracks(store: &Store) -> (Id<User>, Uid<Track>, Uid<Track>) {
         let scan = store.begin_scan(crate::testutil::DIR).await.unwrap();
         let mut tx = store.write().await.unwrap();
-        let user = tx.create_user("owner", true).await.unwrap();
+        let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
         tx.upsert_local_file(&file("Sync/YT/Burial/Untrue/01.opus", "Untitled", 1, Codec::Opus), scan).await.unwrap();
         tx.upsert_local_file(&file("Sync/YT/Burial/Untrue/02.opus", "Archangel", 2, Codec::Opus), scan).await.unwrap();
         tx.commit().await.unwrap();

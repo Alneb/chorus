@@ -25,7 +25,7 @@ async fn an_unlinked_text_is_listed_linked_by_hand_unlinked_and_resolved() {
     let (archangel, _) = add_file(&store, &file("Sync/a.opus", "Archangel", 1, Codec::Opus)).await;
     let archangel = store.uid_of(archangel).await.unwrap().unwrap().to_string();
     let mut tx = store.write().await.unwrap();
-    let user = tx.create_user("owner", true).await.unwrap();
+    let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
     tx.commit().await.unwrap();
     let pano = register_device(&store, user, "pano", DeviceKind::Scrobbler).await.unwrap();
     let atlas = register_device(&store, user, "atlas", DeviceKind::Capture).await.unwrap();

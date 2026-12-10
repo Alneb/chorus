@@ -48,8 +48,8 @@ impl World {
     async fn new() -> Self {
         let (store, dir) = store().await;
         let mut tx = store.write().await.unwrap();
-        let owner = tx.create_user("owner", true).await.unwrap();
-        let guest = tx.create_user("guest", false).await.unwrap();
+        let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+        let guest = tx.create_user(&chorus_domain::user::UserName::parse("guest").unwrap(), false).await.unwrap();
         tx.put_sink_account(guest, Sink::ListenBrainz, "g-lb", &Sealed::from_bytes(vec![1; 40])).await.unwrap();
         tx.commit().await.unwrap();
         let key = async |user, name| {

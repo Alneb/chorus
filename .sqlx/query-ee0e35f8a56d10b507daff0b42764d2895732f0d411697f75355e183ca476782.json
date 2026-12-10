@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id!: i64\", uuid, name, is_admin, curator, disabled_at IS NOT NULL AS \"disabled!: bool\", generation FROM user WHERE name = ?",
+  "query": "SELECT id AS \"id!: i64\", uuid, name, is_admin, curator, disabled_at IS NOT NULL AS \"disabled!: bool\", generation FROM user WHERE name = ? COLLATE NOCASE",
   "describe": {
     "columns": [
       {
@@ -89,5 +89,5 @@
       false
     ]
   },
-  "hash": "9e8a828fa1e84157c18e0057e43d50364f0cab6b5931710f3a4f1c69d3e2ef01"
+  "hash": "ee0e35f8a56d10b507daff0b42764d2895732f0d411697f75355e183ca476782"
 }

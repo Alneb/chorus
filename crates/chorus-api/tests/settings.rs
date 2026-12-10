@@ -30,8 +30,8 @@ impl World {
         add_file(&store, &file("Sync/Burial/Untrue/01.opus", "Archangel", 1, Codec::Opus)).await;
         add_file(&store, &file("Sync/Burial/Untrue/02.opus", "Near Dark", 2, Codec::Opus)).await;
         let mut tx = store.write().await.unwrap();
-        let admin = tx.create_user("owner", true).await.unwrap();
-        let friend = tx.create_user("friend", false).await.unwrap();
+        let admin = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+        let friend = tx.create_user(&chorus_domain::user::UserName::parse("friend").unwrap(), false).await.unwrap();
         tx.settle_library().await.unwrap();
         tx.commit().await.unwrap();
         let admin_key = common::session(&store, admin).await;
@@ -121,8 +121,8 @@ async fn settings_default_patch_sync_and_show_hidden() {
 async fn server_settings_are_admin_journaled_live_and_undoable() {
     let (store, dir) = store().await;
     let mut tx = store.write().await.unwrap();
-    let admin = tx.create_user("owner", true).await.unwrap();
-    let friend = tx.create_user("friend", false).await.unwrap();
+    let admin = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+    let friend = tx.create_user(&chorus_domain::user::UserName::parse("friend").unwrap(), false).await.unwrap();
     tx.commit().await.unwrap();
     let admin_key = common::session(&store, admin).await;
     let friend_key = common::session(&store, friend).await;

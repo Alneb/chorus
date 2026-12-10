@@ -6,7 +6,7 @@
 use std::path::PathBuf;
 
 use chorus_domain::audio::Codec;
-use chorus_domain::listen::ImportSource;
+use chorus_domain::listen::ImportFormat;
 use chorus_domain::outbox::Sink;
 use chorus_server::import::{files_for, import_file};
 use chorus_services::scrobble::Scrobbles;
@@ -27,7 +27,7 @@ async fn every_format_imports_once_and_nothing_is_forwarded() {
     f.tags.album = "Test Album".into();
     add_file(&store, &f).await;
     let mut tx = store.write().await.unwrap();
-    let user = tx.create_user("owner", true).await.unwrap();
+    let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
     // Forwarding is on: imports must still never reach the outbox.
     tx.set_sink(user, Sink::ListenBrainz, true).await.unwrap();
     tx.set_sink(user, Sink::LastFm, true).await.unwrap();
@@ -35,10 +35,10 @@ async fn every_format_imports_once_and_nothing_is_forwarded() {
     let s = Scrobbles::new(store.clone());
 
     let cases = [
-        (ImportSource::ListenBrainz, "listenbrainz/listens/2023/11.jsonl"),
-        (ImportSource::LastFm, "lastfm/recenttracks-page.json"),
-        (ImportSource::Maloja, "maloja/maloja_export_2023_11_14.json"),
-        (ImportSource::Spotify, "spotify"),
+        (ImportFormat::ListenBrainz, "listenbrainz/listens/2023/11.jsonl"),
+        (ImportFormat::LastFm, "lastfm/recenttracks-page.json"),
+        (ImportFormat::Maloja, "maloja/maloja_export_2023_11_14.json"),
+        (ImportFormat::Spotify, "spotify"),
     ];
     let mut total = 0;
     for (source, rel) in cases {
@@ -53,7 +53,7 @@ async fn every_format_imports_once_and_nothing_is_forwarded() {
             assert_eq!(again.inserted, 0, "{source:?}: a second import stores nothing new");
             assert_eq!(again.duplicates, first.inserted + first.duplicates, "{source:?}");
             assert_eq!(again.parsed, first.parsed);
-            if source == ImportSource::Spotify {
+            if source == ImportFormat::Spotify {
                 // "Next After Three Minutes": 180 s of the library's 200 s counts by the rule;
                 // "First Song": 215 s of a track chorus doesn't know waits (under 4 min).
                 assert_eq!((first.inserted, first.undecided), (1, 1), "{first:?}");
@@ -71,7 +71,7 @@ async fn every_format_imports_once_and_nothing_is_forwarded() {
 
 #[test]
 fn folders_are_for_spotify_downloads_only() {
-    assert!(files_for(ImportSource::ListenBrainz, &fixture("spotify")).is_err());
-    let files = files_for(ImportSource::Spotify, &fixture("spotify")).unwrap();
+    assert!(files_for(ImportFormat::ListenBrainz, &fixture("spotify")).is_err());
+    let files = files_for(ImportFormat::Spotify, &fixture("spotify")).unwrap();
     assert_eq!(files.len(), 1);
 }

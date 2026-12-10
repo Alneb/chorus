@@ -59,10 +59,9 @@ pub enum Prefer {
     Lossless,
     /// The smallest copy (the lowest bitrate), whatever its format.
     Smallest,
-    /// Copies that came this way (a rip, a download…).
+    /// Copies that came this way (a rip, a download…). This, never a folder, is how a rule says
+    /// "my CD rips first": a copy's origin survives the library's reorganisation (owner, session 009).
     Provenance(Provenance),
-    /// Copies under this top folder of the library (`library_root.path`, e.g. `Originals`).
-    Root(String),
     /// A streamed or cached copy over an owned file ("stream, don't use mine"; M8).
     Stream,
 }
@@ -81,8 +80,6 @@ pub struct Candidate {
     pub codec: Codec,
     pub bitrate_kbps: Option<u32>,
     pub provenance: Provenance,
-    /// The library top folder it lies under, if any.
-    pub root: Option<String>,
     pub held: Held,
     /// `copy.pick_rank`: the default order, higher first.
     pub rank: i64,
@@ -103,7 +100,6 @@ impl Prefer {
             Self::Lossless => c.codec.class() == AudioClass::Lossless,
             Self::Smallest => true,
             Self::Provenance(p) => c.provenance == *p,
-            Self::Root(r) => c.root.as_deref().is_some_and(|x| x.eq_ignore_ascii_case(r)),
             Self::Stream => c.held == Held::Streamed,
         }
     }
@@ -152,9 +148,9 @@ pub fn resolve(copies: &[Candidate], pin: Option<i64>, rules: &[Rule], network: 
 mod tests {
     use super::*;
 
-    fn copy(id: i64, codec: Codec, kbps: Option<u32>, provenance: Provenance, root: Option<&str>) -> Candidate {
+    fn copy(id: i64, codec: Codec, kbps: Option<u32>, provenance: Provenance) -> Candidate {
         let rank = i64::from(codec.class() == AudioClass::Lossless) << 50 | i64::from(kbps.unwrap_or(0));
-        Candidate { id, codec, bitrate_kbps: kbps, provenance, root: root.map(str::to_owned), held: Held::Owned, rank }
+        Candidate { id, codec, bitrate_kbps: kbps, provenance, held: Held::Owned, rank }
     }
 
     fn rule(level: RuleLevel, network: Network, prefer: Prefer) -> Rule {
@@ -163,9 +159,9 @@ mod tests {
 
     fn copies() -> Vec<Candidate> {
         vec![
-            copy(1, Codec::Opus, Some(160), Provenance::Download, Some("Sync")),
-            copy(2, Codec::Flac, None, Provenance::Rip, Some("Originals")),
-            copy(3, Codec::Mp3, Some(320), Provenance::Purchase, None),
+            copy(1, Codec::Opus, Some(160), Provenance::Download),
+            copy(2, Codec::Flac, None, Provenance::Rip),
+            copy(3, Codec::Mp3, Some(320), Provenance::Purchase),
         ]
     }
 
@@ -186,9 +182,9 @@ mod tests {
             rule(RuleLevel::All, Network::Any, Prefer::Smallest),
             rule(RuleLevel::Artist, Network::Any, Prefer::Codec(Codec::Mp3)),
             rule(RuleLevel::Album, Network::Any, Prefer::Codec(Codec::Wav)), // matches nothing
-            rule(RuleLevel::Edition, Network::Any, Prefer::Root("originals".into())),
+            rule(RuleLevel::Edition, Network::Any, Prefer::Provenance(Provenance::Rip)),
         ];
-        assert_eq!(resolve(&c, None, &rules, Network::Any), Some(2), "edition rule, folder case-insensitive");
+        assert_eq!(resolve(&c, None, &rules, Network::Any), Some(2), "the edition rule: my rips first");
         assert_eq!(resolve(&c, None, &rules[..3], Network::Any), Some(3), "the album rule falls through to the artist");
         assert_eq!(
             resolve(&c, None, &rules[..1], Network::Any),

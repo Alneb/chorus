@@ -1396,7 +1396,7 @@ mod tests {
     async fn a_surviving_release_whose_track_list_changes_is_logged() {
         let (store, _dir) = store().await;
         let mut tx = store.write().await.unwrap();
-        let user = tx.create_user("owner", true).await.unwrap();
+        let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
         tx.commit().await.unwrap();
         let first = file("Sync/a/01.opus", "One", 1, Codec::Opus);
         let scan = store.begin_scan(crate::testutil::DIR).await.unwrap();
@@ -1623,7 +1623,7 @@ mod tests {
     async fn settle_keeps_an_uncredited_artist_a_user_starred() {
         let (store, _dir) = store().await;
         let mut tx = store.write().await.unwrap();
-        let user = tx.create_user("u", false).await.unwrap();
+        let user = tx.create_user(&chorus_domain::user::UserName::parse("u").unwrap(), false).await.unwrap();
         let mut ids = Vec::new();
         for n in 1..=2 {
             let uuid = format!("01a25d4f-0000-7000-8000-00000000000{n}");
@@ -1661,7 +1661,7 @@ mod tests {
             );
         }
         let mut tx = store.write().await.unwrap();
-        let user = tx.create_user("u", false).await.unwrap();
+        let user = tx.create_user(&chorus_domain::user::UserName::parse("u").unwrap(), false).await.unwrap();
         let raw = |i: usize| recs[i].raw();
         tx.set_rating(user, chorus_domain::rating::Target::Recording(recs[0]), chorus_domain::rating::Stars::new(4))
             .await
@@ -1735,9 +1735,16 @@ mod tests {
             sqlx::query!("UPDATE file SET kind = ?", v).execute(tx.conn()).await.unwrap();
         }
         for k in CopyKind::ALL {
-            // `remote` needs a provider; the others keep their file.
+            // `remote` needs a provider and `cd` the `cd` one; the others keep their file.
             let v = k.as_str();
-            sqlx::query!("UPDATE copy SET kind = ?, provider = 'ytm', provider_ref = 'x'", v)
+            sqlx::query!("UPDATE copy SET kind = ?, provider = 'cd', provider_ref = 'x'", v)
+                .execute(tx.conn())
+                .await
+                .unwrap();
+        }
+        for p in chorus_domain::asset::StreamProvider::ALL {
+            let v = p.as_str();
+            sqlx::query!("UPDATE copy SET kind = 'remote', provider = ?, provider_ref = 'x'", v)
                 .execute(tx.conn())
                 .await
                 .unwrap();

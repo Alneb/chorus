@@ -774,12 +774,13 @@ impl WriteTx {
         let device = l.origin.device().map(Id::raw);
         let source = l.origin.import_source().map(ImportSource::as_str);
         let play = play.map(|p| p.uuid().hyphenated().to_string());
-        let now = self.now().0;
+        let (now, uuid) = (self.now().0, crate::library::public_id());
         let id = sqlx::query_scalar!(
-            r#"INSERT INTO listen (user_id, listened_at, messy_key, artist, title, release, release_artist, track_number,
+            r#"INSERT INTO listen (uuid, user_id, listened_at, messy_key, artist, title, release, release_artist, track_number,
                                    duration_ms, recording_mbid, release_mbid, artist_mbids, isrc, client, origin, device_id,
                                    import_source, play_id, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS "id!: i64""#,
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS "id!: i64""#,
+            uuid,
             user,
             at,
             k,
@@ -1156,7 +1157,7 @@ mod tests {
         let scan = store.begin_scan(crate::testutil::DIR).await.unwrap();
         let mut tx = store.write().await.unwrap();
         let recording = tx.upsert_local_file(&file("Sync/a.opus", "Archangel", 1, Codec::Opus), scan).await.unwrap();
-        let user = tx.create_user("owner", true).await.unwrap();
+        let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
         let k = DeviceKind::ChorusApp;
         let phone = tx.create_device(user, "phone", k, k.default_scopes(), false).await.unwrap();
         let k = DeviceKind::Scrobbler;

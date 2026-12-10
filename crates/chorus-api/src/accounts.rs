@@ -24,6 +24,7 @@ use chorus_domain::id::{DeviceId, DeviceUid, UserId, UserUid};
 use chorus_domain::scope::AdminScope;
 use chorus_domain::secret::Secret;
 use chorus_domain::time::UnixMs;
+use chorus_domain::user::UserName;
 use chorus_store::{DeviceRow, UserRow};
 use chorus_wire::accounts::{
     AppPassword, ChangePassword, DeviceDto, DisabledDto, LoggedOut, NewDevice, NewUser, SetAdmin, SetDisabled,
@@ -275,7 +276,7 @@ pub async fn users(State(state): State<Arc<ApiState>>, _: Authed<AdminScope>) ->
 /// Create a user, optionally with a first password.
 #[utoipa::path(post, operation_id = "admin_create_user", path = "/api/admin/users", tag = "admin", request_body = NewUser,
     security(("device_key" = ["admin"]), ("session" = [])),
-    responses((status = 201, body = UserDto), (status = 400, body = ErrorBody, description = "a blank name, or a password too short or long"),
+    responses((status = 201, body = UserDto), (status = 400, body = ErrorBody, description = "a blank name, a name with `@` or `/`, or a password too short or long"),
         (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
         (status = 409, body = ErrorBody, description = "the name is taken")))]
 pub async fn create_user(
@@ -283,10 +284,7 @@ pub async fn create_user(
     auth: Authed<AdminScope>,
     Json(body): Json<NewUser>,
 ) -> Result<(StatusCode, Json<UserDto>), ApiError> {
-    let name = body.name.trim().to_owned();
-    if name.is_empty() || name.contains('/') {
-        return Err(ApiError::Invalid("a user name can't be blank or contain `/`".into()));
-    }
+    let name = UserName::parse(&body.name).map_err(|e| ApiError::Invalid(e.to_string()))?;
     // Hashed before the transaction, so a refused password creates nothing.
     let phc = match body.password {
         Some(p) => Some(hash(p).await?),
@@ -307,7 +305,7 @@ pub async fn create_user(
     let dto = UserDto {
         id: uid,
         disabled: false,
-        name,
+        name: name.to_string(),
         admin: body.admin,
         has_password: phc.is_some(),
         devices: 0,

@@ -7,7 +7,7 @@ mod support;
 
 use std::time::Duration;
 
-use chorus_domain::listen::ImportSource;
+use chorus_domain::listen::ImportFormat;
 use chorus_domain::outbox::Sink;
 use chorus_wire::imports::ImportState;
 use reqwest::StatusCode;
@@ -34,8 +34,8 @@ async fn every_sink_and_import_call_round_trips() {
     assert!(api.retry_sink(Sink::LastFm).await.unwrap_err().is_not_found());
     assert!(api.remove_sink(Sink::LastFm).await.unwrap_err().is_not_found());
 
-    let started = api.start_import(ImportSource::Maloja, vec![("export.json".into(), b"{}".to_vec())]).await.unwrap();
-    assert_eq!((started.files, started.format), (1, ImportSource::Maloja));
+    let started = api.start_import(ImportFormat::Maloja, vec![("export.json".into(), b"{}".to_vec())]).await.unwrap();
+    assert_eq!((started.files, started.format), (1, ImportFormat::Maloja));
     let mut job = started.clone();
     for _ in 0..100 {
         job = api.import(started.id).await.unwrap();

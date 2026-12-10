@@ -18,8 +18,8 @@ use serde_json::{Value, json};
 async fn an_admin_adds_changes_and_removes_library_directories() {
     let (store, dir) = store().await;
     let mut tx = store.write().await.unwrap();
-    let admin = tx.create_user("owner", true).await.unwrap();
-    let friend = tx.create_user("friend", false).await.unwrap();
+    let admin = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+    let friend = tx.create_user(&chorus_domain::user::UserName::parse("friend").unwrap(), false).await.unwrap();
     tx.commit().await.unwrap();
     let (key, friend_key) = (common::session(&store, admin).await, common::session(&store, friend).await);
     let app = router(Arc::new(common::state(store.clone(), dir.path(), Deployment::local(), false)));

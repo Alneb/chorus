@@ -58,7 +58,6 @@ pub async fn set(
         PreferDto::Lossless => Prefer::Lossless,
         PreferDto::Smallest => Prefer::Smallest,
         PreferDto::Provenance { provenance } => Prefer::Provenance(provenance),
-        PreferDto::Folder { folder } => Prefer::Root(folder),
         PreferDto::Stream => Prefer::Stream,
     };
     let network = body.network;
@@ -116,7 +115,6 @@ async fn dto(state: &ApiState, r: &CopyRuleRow) -> Result<CopyRuleDto, ApiError>
         Prefer::Lossless => PreferDto::Lossless,
         Prefer::Smallest => PreferDto::Smallest,
         Prefer::Provenance(p) => PreferDto::Provenance { provenance: *p },
-        Prefer::Root(folder) => PreferDto::Folder { folder: folder.clone() },
         Prefer::Stream => PreferDto::Stream,
     };
     Ok(CopyRuleDto { id: r.uid, target, network: r.network, prefer })

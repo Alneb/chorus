@@ -538,8 +538,8 @@ pub(crate) async fn served_copy(
     // same recording) when it can play.
     let rows = sqlx::query!(
         r#"SELECT c.id AS "id!: i64", c.codec AS "codec!: String", c.bitrate_kbps, c.provenance AS "provenance!: String",
-                  lr.path AS "root?: String", c.kind AS "kind!: String", c.pick_rank AS "rank!: i64"
-           FROM copy c JOIN file f ON f.id = c.file_id LEFT JOIN library_root lr ON lr.id = f.root_id
+                  c.kind AS "kind!: String", c.pick_rank AS "rank!: i64"
+           FROM copy c
            WHERE (c.track_id = ?1 OR c.id = ?2)
              AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL"#,
         raw,
@@ -556,7 +556,6 @@ pub(crate) async fn served_copy(
                 bitrate_kbps: r.bitrate_kbps.and_then(|k| u32::try_from(k).ok()),
                 provenance: Provenance::parse(&r.provenance)
                     .ok_or_else(|| corrupt("copy", "provenance", &r.provenance))?,
-                root: r.root,
                 held: if matches!(r.kind.as_str(), "cached" | "remote") { Held::Streamed } else { Held::Owned },
                 rank: r.rank,
             })
@@ -578,8 +577,8 @@ fn corrupt(table: &'static str, column: &'static str, value: &str) -> StoreError
 async fn copy_rules_for(conn: &mut sqlx::SqliteConnection, track: i64, user: i64) -> Result<Vec<Rule>> {
     let rows = sqlx::query!(
         r#"SELECT q.level AS "level!: String", q.network AS "network!: String", q.prefer AS "prefer!: String",
-                  q.codec, q.provenance, lr.path AS "root?: String"
-           FROM copy_rule q LEFT JOIN library_root lr ON lr.id = q.root_id
+                  q.codec, q.provenance
+           FROM copy_rule q
            JOIN track t ON t.id = ?1 JOIN release rl ON rl.id = t.release_id JOIN recording rc ON rc.id = t.recording_id
            WHERE q.user_id = ?2
              AND (q.level = 'all'
@@ -602,7 +601,6 @@ async fn copy_rules_for(conn: &mut sqlx::SqliteConnection, track: i64, user: i64
                 "provenance" => Prefer::Provenance(
                     r.provenance.as_deref().and_then(Provenance::parse).ok_or_else(|| bad("provenance"))?,
                 ),
-                "root" => Prefer::Root(r.root.ok_or_else(|| bad("root"))?),
                 "stream" => Prefer::Stream,
                 other => return Err(corrupt("copy_rule", "prefer", other)),
             };

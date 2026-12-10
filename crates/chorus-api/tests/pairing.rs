@@ -43,7 +43,7 @@ async fn env_behind(device_login: DeviceLogin, forwarded_for: ForwardedFor) -> E
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(&dir.path().join("db"), &StoreOptions::default()).await.unwrap();
     let mut tx = store.write().await.unwrap();
-    let owner = tx.create_user("owner", true).await.unwrap();
+    let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
     tx.create_session(&hash_api_key("owner-cookie"), owner, SessionMethod::Oidc, i64::MAX).await.unwrap();
     let k = DeviceKind::ChorusApp;
     let d = tx.create_device(owner, "old phone", k, k.default_scopes(), false).await.unwrap();

@@ -30,6 +30,10 @@ crate::wire_enum! {
         ReRecording = "re_recording",
         Acoustic = "acoustic",
         Instrumental = "instrumental",
+        ACappella = "a_cappella",
+        Karaoke = "karaoke",
+        /// A whole DJ mix or concert as one recording (its parts relate by `dj_mix_of`).
+        DjMix = "dj_mix",
         /// A different mix (mono/stereo), or a version word nothing else covers.
         Other = "other",
     }

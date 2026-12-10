@@ -41,8 +41,8 @@ impl World {
     async fn empty() -> Self {
         let (store, dir) = store().await;
         let mut tx = store.write().await.unwrap();
-        let admin = tx.create_user("owner", true).await.unwrap();
-        let friend = tx.create_user("friend", false).await.unwrap();
+        let admin = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+        let friend = tx.create_user(&chorus_domain::user::UserName::parse("friend").unwrap(), false).await.unwrap();
         tx.commit().await.unwrap();
         let admin_key = common::session(&store, admin).await;
         let friend_key = common::session(&store, friend).await;
@@ -201,8 +201,8 @@ async fn copy_rules_pick_by_level_and_network() {
     assert_eq!(w.ok(&w.friend, "GET", "/api/copy-rules", None).await.as_array().unwrap().len(), 3);
     assert_eq!(heard(Network::Mobile).await, Codec::Flac);
 
-    // A folder that isn't a top folder of the library is refused.
-    let body = json!({"target": {"level": "all"}, "prefer": "folder", "folder": "Nowhere"});
+    // Rules never name a folder (owner, session 009): the old `folder` preference is refused.
+    let body = json!({"target": {"level": "all"}, "prefer": "folder", "folder": "Originals"});
     assert_eq!(w.call(&w.friend, "PUT", "/api/copy-rules", Some(body)).await.0, StatusCode::BAD_REQUEST);
 
     // Synced privately; someone else's rule is not found; deleting falls back to the next level.

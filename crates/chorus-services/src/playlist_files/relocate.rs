@@ -123,7 +123,7 @@ mod tests {
         let song = add_file(&store, &file("Sync/1.opus", "Archangel", 1, Codec::Opus)).await.0;
         let other = add_file(&store, &file("Sync/2.opus", "Near Dark", 2, Codec::Opus)).await.0;
         let mut tx = store.write().await.unwrap();
-        let owner = tx.create_user("owner", true).await.unwrap();
+        let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
         let p = tx.create_playlist(owner, None, "Night").await.unwrap();
         let new = NewEntry { matched: EntryMatch::Resolved(song), hints: EntryHints::default() };
         tx.add_playlist_entries(owner, p, Place::End, &[new]).await.unwrap();

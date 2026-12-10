@@ -2,7 +2,7 @@
 //! files in the library (`/api/admin/playlists/imports`) and the admin's playlist-file sync
 //! (`/api/admin/playlist-files/sync`; design/API-ADMIN.md).
 
-use chorus_domain::listen::ImportSource;
+use chorus_domain::listen::ImportFormat;
 use chorus_domain::time::UnixMs;
 use serde::{Deserialize, Serialize};
 
@@ -62,7 +62,7 @@ pub struct ImportFileReport {
 pub struct ImportStatus {
     /// The import's id ([`ImportId`]), valid until the server restarts.
     pub id: u64,
-    pub format: ImportSource,
+    pub format: ImportFormat,
     pub state: ImportState,
     /// Files uploaded.
     pub files: u32,

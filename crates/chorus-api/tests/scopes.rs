@@ -131,8 +131,8 @@ async fn every_route_refuses_what_its_security_refuses() {
     let dir = tempfile::tempdir().unwrap();
     let store = common::store(dir.path()).await;
     let mut tx = store.write().await.unwrap();
-    let owner = tx.create_user("owner", true).await.unwrap();
-    let plain = tx.create_user("plain", false).await.unwrap();
+    let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+    let plain = tx.create_user(&chorus_domain::user::UserName::parse("plain").unwrap(), false).await.unwrap();
     tx.commit().await.unwrap();
     let app = router(Arc::new(common::state(store.clone(), dir.path(), Deployment::local(), false)));
     let spec = serde_json::to_value(chorus_api::openapi_spec()).unwrap();

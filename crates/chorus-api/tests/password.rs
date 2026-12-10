@@ -22,9 +22,9 @@ const PW: &str = "correct horse battery";
 async fn store_with_owner(dir: &std::path::Path) -> Store {
     let store = store(dir).await;
     let mut tx = store.write().await.unwrap();
-    let owner = tx.create_user("owner", false).await.unwrap();
+    let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), false).await.unwrap();
     tx.set_password_hash(owner, Some(&hash_password(PW).unwrap())).await.unwrap();
-    tx.create_user("keyonly", false).await.unwrap(); // no password at all
+    tx.create_user(&chorus_domain::user::UserName::parse("keyonly").unwrap(), false).await.unwrap(); // no password at all
     tx.commit().await.unwrap();
     store
 }

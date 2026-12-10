@@ -35,7 +35,7 @@ async fn each_mode_offers_its_logins_and_only_proxy_header_reads_remote_user() {
         let dir = tempfile::tempdir().unwrap();
         let store = store(dir.path()).await;
         let mut tx = store.write().await.unwrap();
-        let owner = tx.create_user("owner", false).await.unwrap();
+        let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), false).await.unwrap();
         let k = DeviceKind::ChorusApp;
         let tui = tx.create_device(owner, "tui", k, k.default_scopes(), false).await.unwrap();
         let (key, h) = new_api_key().unwrap();

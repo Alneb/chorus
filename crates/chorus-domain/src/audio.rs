@@ -22,10 +22,30 @@ crate::wire_enum! {
         Aiff = "aiff",
         WavPack = "wavpack",
         Ape = "ape",
+        Tta = "tta",
+        /// Uncompressed PCM inside a video container (Blu-ray LPCM).
+        Pcm = "pcm",
+        /// Dolby TrueHD (Blu-ray, lossless).
+        TrueHd = "truehd",
+        /// DTS-HD Master Audio (Blu-ray, lossless).
+        DtsHdMa = "dts_hd_ma",
+        /// Direct Stream Digital (DSF/DFF, SACD rips).
+        Dsd = "dsd",
+        WmaLossless = "wma_lossless",
         Mp3 = "mp3",
+        Mp2 = "mp2",
         Aac = "aac",
         Opus = "opus",
         Vorbis = "vorbis",
+        /// Musepack.
+        Mpc = "mpc",
+        Wma = "wma",
+        /// Dolby Digital.
+        Ac3 = "ac3",
+        /// Dolby Digital Plus.
+        Eac3 = "eac3",
+        /// DTS core (lossy).
+        Dts = "dts",
         /// Recognised as audio, codec unknown. Treated as lossy (the safe side: never re-encoded).
         Other = "other",
     }
@@ -42,8 +62,30 @@ impl Codec {
     /// Exhaustive on purpose: a new codec must be classified before chorus compiles.
     pub const fn class(self) -> AudioClass {
         match self {
-            Self::Flac | Self::Alac | Self::Wav | Self::Aiff | Self::WavPack | Self::Ape => AudioClass::Lossless,
-            Self::Mp3 | Self::Aac | Self::Opus | Self::Vorbis | Self::Other => AudioClass::Lossy,
+            // The same list as the schema's generated `copy.lossless` and `copy.pick_rank`.
+            Self::Flac
+            | Self::Alac
+            | Self::Wav
+            | Self::Aiff
+            | Self::WavPack
+            | Self::Ape
+            | Self::Tta
+            | Self::Pcm
+            | Self::TrueHd
+            | Self::DtsHdMa
+            | Self::Dsd
+            | Self::WmaLossless => AudioClass::Lossless,
+            Self::Mp3
+            | Self::Mp2
+            | Self::Aac
+            | Self::Opus
+            | Self::Vorbis
+            | Self::Mpc
+            | Self::Wma
+            | Self::Ac3
+            | Self::Eac3
+            | Self::Dts
+            | Self::Other => AudioClass::Lossy,
         }
     }
 }

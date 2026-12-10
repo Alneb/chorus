@@ -25,7 +25,7 @@ async fn likes_are_set_listed_and_cleared_and_listens_deleted() {
     let (rec, _) = add_file(&store, &file("Sync/a.opus", "Archangel", 1, Codec::Opus)).await;
     let rec = store.uid_of(rec).await.unwrap().unwrap().to_string();
     let mut tx = store.write().await.unwrap();
-    let user = tx.create_user("owner", true).await.unwrap();
+    let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
     tx.set_sink(user, Sink::ListenBrainz, true).await.unwrap();
     tx.set_sink(user, Sink::LastFm, true).await.unwrap();
     tx.commit().await.unwrap();

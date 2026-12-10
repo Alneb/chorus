@@ -63,8 +63,8 @@ impl World {
         let (_, track) = add_file(&store, &file("Sync/a.opus", "Archangel", 1, Codec::Opus)).await;
         let track = store.uid_of(track).await.unwrap().unwrap().to_string();
         let mut tx = store.write().await.unwrap();
-        let alice = tx.create_user("alice", false).await.unwrap();
-        let bob = tx.create_user("bob", false).await.unwrap();
+        let alice = tx.create_user(&chorus_domain::user::UserName::parse("alice").unwrap(), false).await.unwrap();
+        let bob = tx.create_user(&chorus_domain::user::UserName::parse("bob").unwrap(), false).await.unwrap();
         tx.commit().await.unwrap();
         let phone = register_device(&store, alice, "alice-phone", DeviceKind::ChorusApp).await.unwrap();
         let bob_key =

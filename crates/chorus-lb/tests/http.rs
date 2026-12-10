@@ -29,7 +29,7 @@ struct Fixture {
 async fn fixture() -> Fixture {
     let (store, dir) = store().await;
     let mut tx = store.write().await.unwrap();
-    let user = tx.create_user("owner", true).await.unwrap();
+    let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
     tx.set_sink(user, Sink::ListenBrainz, true).await.unwrap();
     tx.commit().await.unwrap();
     let pano = register_device(&store, user, "Pano", DeviceKind::Scrobbler).await.unwrap();
