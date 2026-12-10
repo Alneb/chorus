@@ -202,8 +202,24 @@ pub struct App {
     /// Targets drawn in the last frame (built by `ui::draw`).
     pub hits: HitMap,
     pub scrub: Option<Scrub>,
+    /// Whether the cover column shows; `ui::draw` decides `Auto` by width.
+    pub cover_column: CoverColumn,
+    /// Whether the last frame showed the cover column (what `c` flips).
+    pub cover_shown: bool,
     #[cfg(feature = "media-keys")]
     media: Option<MediaKeys>,
+}
+
+/// The cover column's mode (owner, session 012: hide on narrow terminals, a key shows it).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CoverColumn {
+    /// Shown when the terminal is wide enough (`ui::COVER_AUTO_WIDTH`).
+    #[default]
+    Auto,
+    /// Shown whenever it fits at all (`c` on a narrow terminal).
+    Shown,
+    /// Hidden at any width (`c` while it shows).
+    Hidden,
 }
 
 impl App {
@@ -239,6 +255,8 @@ impl App {
             config: setup.config,
             art: Art::new(setup.picker),
             hits: HitMap::default(),
+            cover_column: CoverColumn::Auto,
+            cover_shown: false,
             scrub: None,
             #[cfg(feature = "media-keys")]
             media: setup.media,
@@ -588,6 +606,9 @@ impl App {
                 self.services.load_settings();
             }
             Action::ToggleMouse => self.set_mouse(!self.config.mouse),
+            Action::ToggleCover => {
+                self.cover_column = if self.cover_shown { CoverColumn::Hidden } else { CoverColumn::Shown };
+            }
             Action::Palette => self.say("the command palette comes later; ? lists every key".into()),
             Action::Quit => self.quit = true,
             Action::TogglePlay => self.services.player(Command::Toggle),

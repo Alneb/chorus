@@ -72,6 +72,7 @@ actions! {
     Settings = "settings", "settings";
     Devices = "devices", "devices (Connect)";
     ToggleMouse = "toggle-mouse", "mouse: app ↔ terminal (select text)";
+    ToggleCover = "toggle-cover", "cover column: show / hide";
     Quit = "quit", "quit";
     TogglePlay = "play-pause", "play / pause";
     SeekBack = "seek-back", "seek −5 s";
@@ -257,6 +258,7 @@ pub const DEFAULTS: &[DefaultBinding] = &[
     b(G, A::Settings, &[&[k(KeyCode::F(7))]]),
     b(G, A::Devices, &[&[c('d')]]),
     b(G, A::ToggleMouse, &[&[k(KeyCode::F(9))]]),
+    b(G, A::ToggleCover, &[&[c('c')]]),
     b(G, A::Quit, &[&[c('q')]]),
     b(G, A::TogglePlay, &[&[c(' ')], &[c('p')]]),
     b(G, A::SeekBack, &[&[k(KeyCode::Left)], &[c('h')]]),

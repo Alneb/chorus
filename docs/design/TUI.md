@@ -144,6 +144,8 @@ The owner tried the session-010 slice on the real library and found it not slick
 ```
 (The box marks where the image goes; nothing draws a border there.) Top to bottom: the tab bar (the view's title after the tabs when it isn't a tab), the **cover column** on the left (about a third of the width, in every view) beside the view, a blank line, the **player bar** (two rows), a blank line, the **key hints**. Two cells of margin left and right and blank lines between blocks: the owner asked for "a bit more space".
 
+**Narrow terminals (owner, session 012):** the cover column hides by itself below **90 columns** (`ui::COVER_AUTO_WIDTH`), so lists keep their room. `c` (`toggle-cover`) flips what the last frame showed: on a narrow terminal it shows the column (down to 50 columns, below which the screen would get under 20 cells), on a wide one it hides it. The choice lasts for the run, not saved in `tui.toml`. Modelled as `app::CoverColumn { Auto, Shown, Hidden }`; `tests/render.rs` checks all four transitions at 80 and 110 columns.
+
 ### Cover art (owner, session 010: left column, every view)
 - **What it shows:** the selected row's cover (a track's or album's: the album's shown edition; an artist's first album with a cover until artist images exist; in Playlists the playlist's first matched track, on a playlist page the selected entry), else the playing track's. Under it: title, a dim second line, and "now playing" in the accent when it shows what plays. Tapping the column opens the page of what it shows.
 - **Where covers come from:** client-core's `cover`: `GET /api/library/releases/{id}` answers a freshly signed `cover_url` (the mirror stores URLs without signatures), the bytes are fetched without the key, cached atomically under the data dir as `<edition>.img`, a missing cover is remembered as `<edition>.none` for a while, the cache is pruned to a byte budget; offline, cached covers still load.
@@ -257,3 +259,4 @@ _Updated in session-004 — 2026-12-09 (M3 design)._
 _Updated in session-005 — 2026-12-09 (owner answered the M3 open questions)._
 _Updated in session-010 — 2026-12-10 (first usable slice: as built, prior art taken, tui-demo.sh)._
 _Updated in session-012 — 2026-12-10 (TUI redesign: cover column, player bar, hints, popups, touch, explore, settings, MPRIS)._
+_Updated in session-012 — 2026-12-10 (cover column hides below 90 columns; `c` toggles it)._

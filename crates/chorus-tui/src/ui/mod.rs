@@ -19,15 +19,17 @@ use ratatui::widgets::{Clear, List, ListItem, ListState, Paragraph};
 use ratatui_image::Image;
 
 use crate::action::{Action, Scope};
-use crate::app::{App, Overlay, Subject, View};
+use crate::app::{App, CoverColumn, Overlay, Subject, View};
 use crate::art::Show;
 use crate::hit::Target;
 
 /// Plain text: the terminal's own foreground, so light and dark themes both read.
 const TEXT: Color = Color::Reset;
 const DIM: Color = Color::DarkGray;
-/// The narrowest terminal that still gets the cover column.
-const COVER_MIN_WIDTH: u16 = 72;
+/// Below this width the cover column hides by itself (owner, session 012: ~90 columns).
+pub const COVER_AUTO_WIDTH: u16 = 90;
+/// Below this even `c` can't show it: the cover (22) and gaps (7) leave the screen 20 columns.
+const COVER_MIN_WIDTH: u16 = 50;
 
 /// The colours of one frame (the accent follows the shown cover).
 #[derive(Debug, Clone, Copy)]
@@ -80,7 +82,12 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     ])
     .areas(area);
     draw_tabs(f, app, theme, tabs);
-    let content = if body.width >= COVER_MIN_WIDTH {
+    app.cover_shown = match app.cover_column {
+        CoverColumn::Auto => body.width >= COVER_AUTO_WIDTH,
+        CoverColumn::Shown => body.width >= COVER_MIN_WIDTH,
+        CoverColumn::Hidden => false,
+    };
+    let content = if app.cover_shown {
         let cover_w = (body.width * 3 / 10).clamp(22, 42);
         let [_, cover, _, content, _] = Layout::horizontal([
             Constraint::Length(2),

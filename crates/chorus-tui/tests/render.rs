@@ -108,7 +108,12 @@ fn key(app: &mut App, code: KeyCode) {
 
 /// The screen as text, one line per row (trailing spaces trimmed).
 fn screen(app: &mut App) -> String {
-    let mut term = Terminal::new(TestBackend::new(110, 30)).unwrap();
+    screen_w(app, 110)
+}
+
+/// The screen at a given width.
+fn screen_w(app: &mut App, width: u16) -> String {
+    let mut term = Terminal::new(TestBackend::new(width, 30)).unwrap();
     term.draw(|f| chorus_tui::ui::draw(f, app)).unwrap();
     let buf = term.backend().buffer();
     let mut out = String::new();
@@ -147,8 +152,28 @@ async fn every_view_renders_and_taps_work_against_a_real_server() {
     browse_and_play(&mut app, &mut inputs).await;
     taps(&mut app, &mut inputs).await;
     explore(&mut app, &mut inputs).await;
+    cover_column_follows_width_and_c(&mut app);
     the_other_views(&mut app, &mut inputs, &srv.url).await;
     services.session.shutdown().await;
+}
+
+/// The cover column hides below 90 columns by itself; `c` shows it there and hides it when wide.
+fn cover_column_follows_width_and_c(app: &mut App) {
+    const CAPTION: &str = "artist · 1 album";
+    app.run(Action::ShowLibrary);
+    app.run(Action::Top);
+    assert!(screen_w(app, 110).contains(CAPTION), "wide: shown");
+    let narrow = show("library at 80 columns", &screen_w(app, 80));
+    assert!(!narrow.contains(CAPTION), "narrow: hidden by itself: {narrow}");
+    app.run(Action::ToggleCover);
+    assert!(screen_w(app, 80).contains(CAPTION), "narrow + c: shown");
+    app.run(Action::ToggleCover);
+    assert!(!screen_w(app, 80).contains(CAPTION), "c again: hidden");
+    app.run(Action::ToggleCover);
+    assert!(screen_w(app, 110).contains(CAPTION), "wide + c: shown");
+    app.run(Action::ToggleCover);
+    assert!(!screen_w(app, 110).contains(CAPTION), "wide + c again: hidden at any width");
+    app.run(Action::ToggleCover);
 }
 
 /// Library tree, play an album, transport keys, now playing and queue.
