@@ -13,8 +13,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Art {
-    /// Ask the terminal (sixel on foot; ratatui-image's choice elsewhere), half-blocks if it
-    /// doesn't answer.
+    /// Ask the terminal (ratatui-image's choice: sixel on foot), plus sixel on Konsole, which
+    /// ratatui-image skips (`art::decide`); half-blocks otherwise, with the reason shown once.
     #[default]
     Auto,
     Sixel,

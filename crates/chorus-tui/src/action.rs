@@ -456,7 +456,10 @@ mod tests {
         ]);
         assert_eq!(problems.len(), 2, "{problems:?}");
         let g = [Scope::Global];
-        assert_eq!(m.press(Key { code: KeyCode::Char('s'), mods: KeyModifiers::CONTROL }, &g), Resolved::Run(A::SeekForward));
+        assert_eq!(
+            m.press(Key { code: KeyCode::Char('s'), mods: KeyModifiers::CONTROL }, &g),
+            Resolved::Run(A::SeekForward)
+        );
         assert_eq!(m.press(c('n'), &g), Resolved::Run(A::Previous), "n now means previous");
         assert_eq!(m.press(c('q'), &g), Resolved::Unbound);
         let l = [Scope::List, Scope::Global];

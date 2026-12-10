@@ -20,7 +20,8 @@ fn popup(f: &mut Frame, app: &mut App, theme: Theme, width: u16, height: u16, ti
     f.buffer_mut().set_style(screen, Style::new().fg(Color::DarkGray).add_modifier(Modifier::DIM));
     let w = width.min(screen.width.saturating_sub(4));
     let h = height.min(screen.height.saturating_sub(2));
-    let area = Rect { x: screen.x + (screen.width - w) / 2, y: screen.y + (screen.height - h) / 2, width: w, height: h };
+    let area =
+        Rect { x: screen.x + (screen.width - w) / 2, y: screen.y + (screen.height - h) / 2, width: w, height: h };
     app.hits.push(screen, Target::OutsidePopup);
     app.hits.push(area, Target::Popup);
     f.render_widget(Clear, area);
@@ -55,8 +56,11 @@ pub fn help(f: &mut Frame, app: &mut App, theme: Theme) {
         lines
     };
     let left = section(Scope::Global);
-    let right: Vec<Line> = [Scope::List, Scope::Library, Scope::Queue, Scope::Settings].into_iter().flat_map(section).collect();
-    let [l, _, r] = Layout::horizontal([Constraint::Percentage(48), Constraint::Percentage(4), Constraint::Percentage(48)]).areas(inner);
+    let right: Vec<Line> =
+        [Scope::List, Scope::Library, Scope::Queue, Scope::Settings].into_iter().flat_map(section).collect();
+    let [l, _, r] =
+        Layout::horizontal([Constraint::Percentage(48), Constraint::Percentage(4), Constraint::Percentage(48)])
+            .areas(inner);
     f.render_widget(Paragraph::new(left), l);
     f.render_widget(Paragraph::new(right), r);
 }
@@ -93,7 +97,8 @@ pub fn devices(f: &mut Frame, app: &mut App, theme: Theme) {
         })
         .collect();
     let rows = u16::try_from(items.len()).unwrap_or(1).max(1);
-    let [rows_area, _, note] = Layout::vertical([Constraint::Length(rows), Constraint::Length(1), Constraint::Min(0)]).areas(inner);
+    let [rows_area, _, note] =
+        Layout::vertical([Constraint::Length(rows), Constraint::Length(1), Constraint::Min(0)]).areas(inner);
     list(f, &mut app.hits, theme, rows_area, items, &mut app.device_list);
     // The owner's demo showed only the TUI itself: say why, so it doesn't look broken.
     let hint = if alone {
