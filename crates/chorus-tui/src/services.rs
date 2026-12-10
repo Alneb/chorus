@@ -10,6 +10,7 @@ use std::time::Duration;
 use chorus_client_core::account_settings::{self, Net};
 use chorus_client_core::explore;
 use chorus_client_core::library::{self, Library};
+use chorus_client_core::lyrics;
 use chorus_client_core::player::Command;
 use chorus_client_core::search::{self, Mode};
 use chorus_client_core::session::{Session, Streams};
@@ -157,6 +158,15 @@ impl Services {
         self.spawn(async move {
             let rows = explore::copies(client.reads(), recording).await.unwrap_or_default();
             Event::Copies { recording, rows }
+        });
+    }
+
+    /// A recording's lyrics (the server's, else the copy on disk when it can't be reached).
+    pub fn lyrics(&self, recording: RecordingUid) {
+        let store = self.session.lyrics.clone();
+        self.spawn(async move {
+            let result = store.load(recording).await.map(|l| lyrics::best(&l)).map_err(|e| e.to_string());
+            Event::Lyrics { recording, result }
         });
     }
 
