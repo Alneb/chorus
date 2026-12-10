@@ -165,4 +165,80 @@ Two layers:
    crate, which is why the compile error alone isn't enough. The test was shown failing on a
    planted `state.store.track(…)` before the plant was removed.
 
+## As built (session 012)
+
+### Final counts (adapter `src/`, same kinds as the baseline)
+| | chorus-api | chorus-subsonic |
+|---|---:|---:|
+| direct store method calls | 0 | 0 |
+| calls on a store passed down as a variable | 0 | 0 |
+| the store passed as an argument | 0 | 0 |
+| calls on a write transaction (`tx.x(…)`, `.write()`) | 0 | 0 |
+| lines naming `chorus_store::` | 0 | 0 |
+| lines touching the `store` field at all | 1 (`ApiState::svc()`) | 1 (`SubsonicState::svc()`) |
+
+Every route reaches the store through `svc()` (178 call sites across both adapters at the end).
+chorus-store is a dev-dependency of both adapters, no longer a dependency.
+
+### Commits, one per area
+1. `Services` handle, `ServiceError`, `model`; chorus-api's one error mapping (`service_call.rs`).
+2. accounts (users, devices, sessions, login, pairing, chorus-auth's store checks).
+3. library, catalogue and snapshot reads.
+4. settings and library directories.
+5. curation and manual edits.
+6. the remaining chorus-services areas: playlists (with the file mirror and imports), per_user,
+   copies, sinks, sync, queue, and `library`'s Subsonic reads (`artists`, `*_rows`).
+7. chorus-api's remaining routes (playlists, imports, per_user, likes, plays, links, copy pins and
+   rules, sinks, queue, sync); `store_call.rs` deleted; chorus-store becomes a dev-dependency.
+8. chorus-subsonic (browse, ids, stars and ratings, playlists, stream, cover); chorus-store a
+   dev-dependency.
+9. the enforcing test and these docs.
+
+### Duplicated logic merged
+- **Playlist entries from recordings** (the hints a playlist file needs, from `entry_facts`):
+  `/api/playlists/{id}/entries` and Subsonic's `songs()` (createPlaylist / updatePlaylist) each
+  built `NewEntry`s; now `playlists().new_entries`.
+- **The write-transaction helper:** chorus-api's `store_call::write` and Subsonic's playlist
+  `write` were the same function; now `services::write`, inside the services only.
+- **Error mappings:** chorus-api had six (`store_call::store_err`, `curation::store_err`,
+  `library::store_err`, `queue::internal`, sync's closure, found's two closures); now
+  `service_call::{service_err, internal}`, each route keeping the policy it had.
+- **A uuid named in a body, followed through merges:** `copy_rules::live`, `copy_pins`' and
+  `playlists`' own `resolve_uid` matches → `found::named` over `ids().live`.
+- **Playable entries of a playlist** (entries whose recording has a playable track) moved from
+  Subsonic into `playlists().playable_entries`, ready for `/api` when it wants the same view.
+
+### What did not change
+- No test was changed. The OpenAPI test passes without BLESS (the document is byte-identical);
+  chorus-api, chorus-subsonic and chorus-services tests pass.
+- No SQL, no `.sqlx/` change.
+- Log lines: curation's "curation store error" is the shared "store error". Subsonic's
+  `internal` now takes any `Display`; for a database failure its log text is unchanged.
+
+### The enforcing test, shown failing
+`crates/chorus-api/tests/layers.rs` (chorus-subsonic's `tests/layers.rs` includes the same file,
+so either crate's tests check both adapters). With two plants, `state.store.queue(…)` in
+chorus-api's `queue.rs` and `s.store.subscribe()` in chorus-subsonic's `playlists.rs`, both
+adapters still **compiled** (inherent methods on the re-exported `Store`), and the test failed:
+
+```
+adapters must go through chorus-services (docs/REFACTOR-services.md):
+…/crates/chorus-api/src/queue.rs:48: touches the store outside the services accessor: let stored = state.store.queue(…
+…/crates/chorus-subsonic/src/playlists.rs:155: touches the store outside the services accessor: fn _plant(…) { let _ = s.store.subscribe(); }
+```
+
+A planted `use chorus_store::TrackRow` in chorus-subsonic failed to compile
+(`E0432: unresolved import chorus_store`). Plants removed; the test passes. A second test
+(`the_rule_catches_what_it_should`) pins the matcher itself: each forbidden shape is caught, the
+accessor line, the field declaration, log strings and comments are not.
+
+### Left for later
+- **chorus-lb** still names chorus-store for a few row types and its auth checks (3 lines). It
+  was outside this refactor's scope (the owner named chorus-api and chorus-subsonic); adding it
+  to `ADAPTERS` in tests/layers.rs is the one-line follow-up once those move.
+- `chorus_services::Store` stays re-exported because the adapters' state structs keep their
+  `store` field (chorus-client-core's tests build `ApiState` literally). A constructor on the
+  states would let the field become private and the re-export go.
+
 _Updated in session-012 — 2026-12-10 (design)._
+_Updated in session-012 — 2026-12-10 (as built: final counts, commits, merges, the enforcing test shown failing)._
