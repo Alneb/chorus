@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 08:11:49 CET
+Last regenerated: 2026-12-10 09:01:28 CET
 
 ## Summary
 
-- Commits: 372
+- Commits: 374
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-10 08:11:49 CET
 ## Graph
 
 ```
-* 4ee8aa3 2026-12-10 alneb  (HEAD -> main) docs: session log (next steps)
+* f0244e9 2026-12-10 alneb  (HEAD -> main) feat(accounts): users and devices are named by public uuids in the API (UserUid, DeviceUid)
+* 4a2731a 2026-12-10 alneb  docs: history
+* 4ee8aa3 2026-12-10 alneb  docs: session log (next steps)
 * cc89743 2026-12-10 alneb  docs: history
 * ff19708 2026-12-10 alneb  docs: API-FINISH (copy pins); session log
 * 68ea826 2026-12-10 alneb  feat(personal): copy pins, a user's choice of which copy plays (GET /api/copy-pins, PUT/DELETE /api/copy-pins/{recording})
@@ -407,6 +409,72 @@ Last regenerated: 2026-12-10 08:11:49 CET
 ```
 
 ## Commits with stats
+
+### f0244e9 — feat(accounts): users and devices are named by public uuids in the API (UserUid, DeviceUid)
+
+- Author: alneb
+- Date: 2026-12-10
+
+ ...2db46c99fc43665133fd73dbe8bc58e503c1052c8.json} |    6 +-
+ ...228ab604693533f92100c1cfdf84e8ac86ca361a7.json} |   54 +-
+ ...5e95da8386da034f0888602d03cef8ba1249ba742.json} |   30 +-
+ ...a108ce1bb8ac6fb889078a839c0fa7f84c26cf073.json} |   54 +-
+ ...93267866e0b3cceeb56b899070443644ce31a060b.json} |   24 +-
+ ...a192c5297739d4009f47ee6222d5f64b6f4de21eb.json} |   30 +-
+ ...b06e9805fc9e16ffb2f2b1e30db6b1a1894f95a86.json} |   24 +-
+ ...34d9085fe58830cb479ca80edea5e087d1f9f157e.json} |   54 +-
+ ...70eec7fe4ef8af626c240e80847a547541abe9aec.json} |   24 +-
+ ...c2e7d188ea9c6e0c757109b76877a172a2dee8230.json} |    6 +-
+ ...cdc31efd5f4b5b646be161fea7b3a9426fd731f6ca.json |   26 +
+ ...ba31142e93fddf7d4e22225c9d7217fb068fda921d.json |   98 +
+ ...8b51a5e8c372b01a6617afaec95aa9d75d4fe3bc8.json} |   28 +-
+ ...b947641a8daf375c0e31095fda06d80964ce1f1b3.json} |   54 +-
+ ...e158479c88585d28989ec591c71e19b57431dcd32.json} |   54 +-
+ crates/chorus-api/src/accounts.rs                  |   71 +-
+ crates/chorus-api/src/curation.rs                  |   10 +-
+ crates/chorus-api/src/imports.rs                   |    2 +-
+ crates/chorus-api/src/login.rs                     |    2 +-
+ crates/chorus-api/src/sync.rs                      |   22 +-
+ crates/chorus-api/tests/accounts.rs                |   10 +-
+ crates/chorus-api/tests/admin.rs                   |   66 +-
+ crates/chorus-api/tests/curation.rs                |   11 +-
+ crates/chorus-api/tests/library.rs                 |    2 +-
+ crates/chorus-api/tests/library_model.rs           |    2 +-
+ crates/chorus-api/tests/ownership.rs               |   10 +-
+ crates/chorus-auth/src/pairing.rs                  |    1 +
+ crates/chorus-client-core/src/credentials.rs       |   12 +-
+ crates/chorus-client-core/src/sync.rs              |    2 +-
+ crates/chorus-client-core/tests/catalog.rs         |    2 +-
+ crates/chorus-client-core/tests/plays.rs           |    2 +-
+ crates/chorus-domain/src/id.rs                     |    2 +
+ crates/chorus-store/migrations/0001_schema.sql     |    4 +
+ crates/chorus-store/src/auth.rs                    |  152 +-
+ crates/chorus-store/src/journal.rs                 |    2 +-
+ crates/chorus-store/src/queue.rs                   |    2 +-
+ crates/chorus-store/src/uid.rs                     |   15 +-
+ crates/chorus-subsonic/src/ids.rs                  |    4 +-
+ crates/chorus-subsonic/src/payload.rs              |    2 +-
+ crates/chorus-wire/src/accounts.rs                 |    9 +-
+ crates/chorus-wire/src/curation.rs                 |    3 +-
+ crates/chorus-wire/src/imports.rs                  |    4 +-
+ crates/chorus-wire/src/login.rs                    |    4 +-
+ crates/chorus-wire/src/sync.rs                     |    4 +-
+ docs/REFACTOR-library-dirs.md                      |    6 +
+ docs/api/openapi.json                              |   92 +-
+ docs/design/API-FINISH.md                          |   12 +
+ docs/memory/decisions_owner.md                     |    8 +
+ ...n-008-30f006eb-0722-4a6a-8fce-59d919488d9e.json | 1221 +++
+ ...ion-008-30f006eb-0722-4a6a-8fce-59d919488d9e.md | 8045 +++++++++++++++++++-
+ web/src/lib/api/schema.ts                          |   63 +-
+ 51 files changed, 10097 insertions(+), 350 deletions(-)
+
+### 4a2731a — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 24 +++++++++++++++++++++---
+ 1 file changed, 21 insertions(+), 3 deletions(-)
 
 ### 4ee8aa3 — docs: session log (next steps)
 
