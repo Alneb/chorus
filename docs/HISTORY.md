@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 05:33:49 CET
+Last regenerated: 2026-12-10 05:34:11 CET
 
 ## Summary
 
-- Commits: 350
+- Commits: 351
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,8 @@ Last regenerated: 2026-12-10 05:33:49 CET
 ## Graph
 
 ```
-* 909de98 2026-12-10 alneb  (HEAD -> main) feat(settings): server settings in the DB (GET/PATCH /api/admin/settings, undo), journaled, applied live
+* 05c7d02 2026-12-10 alneb  (HEAD -> main) docs: SETTINGS slice 2 built; session log
+* 909de98 2026-12-10 alneb  feat(settings): server settings in the DB (GET/PATCH /api/admin/settings, undo), journaled, applied live
 * 96f714f 2026-12-10 alneb  docs: history
 * b756459 2026-12-10 alneb  docs: INDEX trailer
 * ba8dd83 2026-12-10 alneb  docs: history
@@ -385,6 +386,18 @@ Last regenerated: 2026-12-10 05:33:49 CET
 ```
 
 ## Commits with stats
+
+### 05c7d02 — docs: SETTINGS slice 2 built; session log
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md                                    |   54 +-
+ docs/design/SETTINGS.md                            |   15 +-
+ docs/memory/sessions/session-008-2026-12-10.md     |    2 +
+ ...n-008-30f006eb-0722-4a6a-8fce-59d919488d9e.json | 1347 +++
+ ...ion-008-30f006eb-0722-4a6a-8fce-59d919488d9e.md | 9180 +++++++++++++++++++-
+ 5 files changed, 10588 insertions(+), 10 deletions(-)
 
 ### 909de98 — feat(settings): server settings in the DB (GET/PATCH /api/admin/settings, undo), journaled, applied live
 
@@ -5517,6 +5530,4 @@ Last regenerated: 2026-12-10 05:33:49 CET
 ```
 ## main
  M docs/HISTORY.md
- M docs/memory/sessions/session-008-30f006eb-0722-4a6a-8fce-59d919488d9e.json
- M docs/memory/sessions/session-008-30f006eb-0722-4a6a-8fce-59d919488d9e.md
 ```
