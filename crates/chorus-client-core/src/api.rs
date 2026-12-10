@@ -208,6 +208,17 @@ impl Api {
         Ok((status, resp.bytes().await.map_err(Failure::Unreachable)?.to_vec()))
     }
 
+    /// The body behind a signed URL the server returned (`/cover/…`): no key is sent, the
+    /// signature is the credential. A 404 is `Ok(None)`.
+    pub async fn fetch_signed(&self, url: &str) -> Result<Option<Vec<u8>>, Failure> {
+        let (status, bytes) = self.request(self.http.get(self.resolve(url)?)).await?;
+        match status {
+            StatusCode::NOT_FOUND => Ok(None),
+            s if s.is_success() => Ok(Some(bytes)),
+            status => Err(Failure::Status { status, message: error_message(&bytes) }),
+        }
+    }
+
     /// The event socket's URL (`ws`/`wss` for `http`/`https`) and the `Authorization` value.
     pub fn events(&self) -> Result<(Url, String), Failure> {
         let mut url = self.at("api/events")?;

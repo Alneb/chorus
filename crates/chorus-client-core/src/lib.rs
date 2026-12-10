@@ -15,11 +15,25 @@
 //!   output); [`library`]: the mirror as a browsable library in memory, with search;
 //!   [`playing`]: what a UI reads off a player snapshot; [`format`]: credits and durations.
 //!
+//! * What a UI shows beyond lists (TUI redesign, session 012): [`cover`] (covers fetched and
+//!   cached on disk) with [`accent`] (a readable accent from a cover), [`search`] (the server's
+//!   ranked search online, the mirror's offline), [`explore`] (artist, album and playlist
+//!   pages), [`account_settings`] (playback quality, show hidden), [`prefs`] (a client's TOML
+//!   files) and [`media_keys`] (MPRIS / media keys, feature `media-keys`).
+//!
 //! Designed, not built yet: the offline manager.
 
+pub mod accent;
+pub mod account_settings;
 pub mod api;
 pub mod audio;
 pub mod catalog;
+pub mod cover;
+pub mod explore;
+#[cfg(feature = "media-keys")]
+pub mod media_keys;
+pub mod prefs;
+pub mod search;
 pub mod client;
 pub mod clock;
 pub mod connect;
