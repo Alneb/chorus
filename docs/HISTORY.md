@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 19:56:27 CET
+Last regenerated: 2026-12-10 20:06:27 CET
 
 ## Summary
 
-- Commits: 379
+- Commits: 381
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,13 +13,19 @@ Last regenerated: 2026-12-10 19:56:27 CET
 ## Graph
 
 ```
-*   319253c 2026-12-10 alneb  (HEAD -> main) merge: TUI redesign (session 012): cover column, player bar, hints, popups, touch, explore, settings, MPRIS
+* 6e65e68 2026-12-10 alneb  (HEAD -> main) feat(tui): cover column hides itself below 90 columns; c shows or hides it (owner, session 012)
+* ac3b79a 2026-12-10 alneb  docs: history
+*   319253c 2026-12-10 alneb  merge: TUI redesign (session 012): cover column, player bar, hints, popups, touch, explore, settings, MPRIS
 |\  
-| * 35bfa9a 2026-12-10 alneb  (worktree-agent-a453fa503fcf90c97) docs: history
+| * 35bfa9a 2026-12-10 alneb  docs: history
 | * 5d8a84e 2026-12-10 alneb  docs(tui): the session-012 redesign (cover column, player bar, hints per view, popups, touch, explore, settings, MPRIS), open questions 6 and 8 settled; client-core's new modules; credits
 | * 9945bd1 2026-12-10 alneb  test(client-core): search test builds its Library in one initializer (clippy pedantic)
 | * ba9b0fe 2026-12-10 alneb  feat(tui): cover column in every view, one player bar, contextual hints, rounded popups, touch and mouse, explore pages, settings, MPRIS
 | * 22a6be2 2026-12-10 alneb  feat(client-core): covers (disk cache, signed fetch), accent from a cover, search online/offline choice, explore pages, account settings, prefs files, MPRIS media keys
+|/  
+| * f85db05 2026-12-10 alneb  (worktree-agent-a024336f2b563830b) test(client-core): the TUI depends only on client-core/domain/wire; every 2xx body decodes (OpenAPI-driven sweep); the offline plan in CLIENT-CORE.md enforced against the parity table
+| * 7daeadf 2026-12-10 alneb  feat(library): read-only library mode (one setting + --read-only-library, enforced by a LibraryWrite token every library writer takes) and playlist import at scan time; byte-identical tree test
+| * d06a731 2026-12-10 alneb  docs: gap registry (GAPS.md, 91 ids) with a shape-based gate check and generated status table; stale not-built items corrected
 |/  
 | * 573bfd1 2026-12-10 alneb  (services-refactor) test(layers): adapters reach the store only through chorus-services; docs: REFACTOR-services as built, ARCHITECTURE, INDEX
 | * fb049bf 2026-12-10 alneb  refactor(subsonic): browse, ids, stars and ratings, playlists, stream and cover go through SubsonicState::svc()
@@ -30,9 +36,6 @@ Last regenerated: 2026-12-10 19:56:27 CET
 | * d621d3e 2026-12-10 alneb  refactor(api): library, catalogue and snapshot reads go through the library and catalog services
 | * 52d094c 2026-12-10 alneb  refactor(api): accounts, login and pairing go through the accounts service (users, devices, sessions, chorus-auth's store checks)
 | * 1309a8a 2026-12-10 alneb  refactor(services): one Services handle with an area per module, ServiceError, the model re-exports; chorus-api reads the store only through ApiState::svc() and maps service errors in one place
-|/  
-| * 7daeadf 2026-12-10 alneb  (worktree-agent-a024336f2b563830b) feat(library): read-only library mode (one setting + --read-only-library, enforced by a LibraryWrite token every library writer takes) and playlist import at scan time; byte-identical tree test
-| * d06a731 2026-12-10 alneb  docs: gap registry (GAPS.md, 91 ids) with a shape-based gate check and generated status table; stale not-built items corrected
 |/  
 * 2fbf0a8 2026-12-10 alneb  docs(roadmap): shuffle gets its own design pass
 * 57134cc 2026-12-10 alneb  docs: history
@@ -699,6 +702,26 @@ Last regenerated: 2026-12-10 19:56:27 CET
 ```
 
 ## Commits with stats
+
+### 6e65e68 — feat(tui): cover column hides itself below 90 columns; c shows or hides it (owner, session 012)
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-tui/src/action.rs   |  2 ++
+ crates/chorus-tui/src/app.rs      | 21 +++++++++++++++++++++
+ crates/chorus-tui/src/ui/mod.rs   | 15 +++++++++++----
+ crates/chorus-tui/tests/render.rs | 27 ++++++++++++++++++++++++++-
+ docs/design/TUI.md                |  3 +++
+ 5 files changed, 63 insertions(+), 5 deletions(-)
+
+### ac3b79a — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 35 ++++++++++++++++++++++++++---------
+ 1 file changed, 26 insertions(+), 9 deletions(-)
 
 ### 319253c — merge: TUI redesign (session 012): cover column, player bar, hints, popups, touch, explore, settings, MPRIS
 
@@ -6577,6 +6600,6 @@ Last regenerated: 2026-12-10 19:56:27 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 34]
+## main...origin/main [adelante 36]
  M docs/HISTORY.md
 ```
