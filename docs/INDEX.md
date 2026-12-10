@@ -90,3 +90,4 @@ _Updated in [session-006](memory/sessions/session-006-2026-12-09.md) — 2026-12
 _Updated in [session-006](memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (research/11)._
 _Updated in [session-006](memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (REFACTOR-public-ids)._
 _Updated in [session-007](memory/sessions/session-007-2026-12-09.md) — 2026-12-09 (API-FINISH.md)._
+_Updated in [session-008](memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (SETTINGS.md)._
