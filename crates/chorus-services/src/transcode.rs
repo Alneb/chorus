@@ -16,8 +16,6 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::SystemTime;
 
 use chorus_domain::audio::{AudioClass, Codec};
 use thiserror::Error;
@@ -25,6 +23,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
 use tokio::sync::mpsc;
 use tracing::{debug, info, warn};
+
+use crate::disk_cache;
 
 pub use chorus_domain::quality::StreamFormat;
 
@@ -125,8 +125,6 @@ pub struct SourceKey<'a> {
     pub mtime_ms: i64,
 }
 
-static PART_COUNTER: AtomicU64 = AtomicU64::new(0);
-
 /// Runs ffmpeg and owns the cache directory.
 #[derive(Debug, Clone)]
 pub struct Transcoder {
@@ -168,8 +166,7 @@ impl Transcoder {
         let offset = offset_secs.filter(|s| *s > 0);
         let cached = self.cache_path(key, profile);
         if offset.is_none() && tokio::fs::metadata(&cached).await.is_ok() {
-            // Refresh the entry's age for LRU trimming; failure only affects eviction order.
-            let _ = std::fs::File::options().write(true).open(&cached).and_then(|f| f.set_modified(SystemTime::now()));
+            disk_cache::touch(&cached);
             debug!(cache = %cached.display(), "transcode cache hit");
             return Ok(TranscodeStream::Cached(cached));
         }
@@ -191,10 +188,7 @@ impl Transcoder {
         info!(source = %source.display(), format = %profile.format, kbps = profile.kbps, offset = offset.unwrap_or(0), "transcoding");
 
         let (tx, rx) = mpsc::channel(16);
-        let part = (offset.is_none()).then(|| {
-            let n = PART_COUNTER.fetch_add(1, Ordering::Relaxed);
-            cached.with_extension(format!("{}.{}.{n}.part", profile.format.extension(), std::process::id()))
-        });
+        let part = offset.is_none().then(|| disk_cache::part_path(&cached));
         let this = self.clone();
         tokio::spawn(async move {
             let Some(mut stdout) = child.stdout.take() else { return };
@@ -255,31 +249,7 @@ impl Transcoder {
 
     /// Delete least-recently-used entries until the cache fits its budget.
     async fn trim(&self) {
-        let dir = self.cache_dir.clone();
-        let budget = self.budget_bytes;
-        let _ = tokio::task::spawn_blocking(move || {
-            let Ok(rd) = std::fs::read_dir(&dir) else { return };
-            let mut entries: Vec<(SystemTime, u64, PathBuf)> = rd
-                .filter_map(Result::ok)
-                .filter(|e| e.path().extension().is_some_and(|x| x != "part"))
-                .filter_map(|e| {
-                    let m = e.metadata().ok()?;
-                    Some((m.modified().ok()?, m.len(), e.path()))
-                })
-                .collect();
-            let mut total: u64 = entries.iter().map(|(_, n, _)| n).sum();
-            entries.sort_by_key(|(t, _, _)| *t);
-            for (_, n, p) in entries {
-                if total <= budget {
-                    break;
-                }
-                if std::fs::remove_file(&p).is_ok() {
-                    total -= n;
-                    debug!(evicted = %p.display(), "transcode cache over budget");
-                }
-            }
-        })
-        .await;
+        disk_cache::trim_async(self.cache_dir.clone(), self.budget_bytes, "transcode").await;
     }
 }
 

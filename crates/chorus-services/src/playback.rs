@@ -10,9 +10,8 @@ use std::path::PathBuf;
 
 use chorus_domain::audio::Codec;
 use chorus_domain::copy_rule::Network;
-use chorus_domain::entity::{self, Release, Track};
+use chorus_domain::entity::{self, Track};
 use chorus_domain::id::{DeviceId, Id, UserId};
-use chorus_domain::path::LibPath;
 use chorus_domain::quality::Quality;
 use chorus_store::{PlayableFile, Store, StoreError};
 use thiserror::Error;
@@ -139,23 +138,6 @@ fn choose(codec: Codec, kbps: Option<u32>, wish: &StreamWish<'_>, preset: Option
     }
 }
 
-/// The album's cover image: the first of `cover|folder|front` × `jpg|jpeg|png|webp` in the folder
-/// of one of its files. Thumbnails (sizes, AVIF/WebP, embedded art) come with the art pipeline.
-pub async fn cover_path(store: &Store, album: Id<Release>) -> Result<Option<PathBuf>, StoreError> {
-    let Some((root, file)) = store.release_folder_file(album).await? else { return Ok(None) };
-    let Some(folder) = file.as_path().parent() else { return Ok(None) };
-    for stem in ["cover", "folder", "front"] {
-        for ext in ["jpg", "jpeg", "png", "webp"] {
-            let Ok(rel) = LibPath::existing(folder.join(format!("{stem}.{ext}"))) else { continue };
-            let abs = root.join(&rel);
-            if tokio::fs::metadata(&abs).await.is_ok_and(|m| m.is_file()) {
-                return Ok(Some(abs));
-            }
-        }
-    }
-    Ok(None)
-}
-
 /// The shared HTTP conversion (feature `http`).
 #[cfg(feature = "http")]
 pub mod http {
@@ -168,7 +150,8 @@ pub mod http {
 
     use super::Planned;
 
-    /// Serve a cover image, cacheable for a day (art only changes with a rescan).
+    /// Serve a cover image (an art cache entry, `art`), cacheable for a day: art only changes
+    /// with a rescan.
     pub async fn cover(path: std::path::PathBuf, req: Request) -> Response {
         let mut resp = respond(Planned::File { path, content_type: None }, req).await;
         resp.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=86400"));
