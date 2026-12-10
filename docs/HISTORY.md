@@ -1,41 +1,50 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 20:06:27 CET
+Last regenerated: 2026-12-10 20:38:29 CET
 
 ## Summary
 
-- Commits: 381
-- Branch: main
+- Commits: 393
+- Branch: services-refactor
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
 
 ## Graph
 
 ```
-* 6e65e68 2026-12-10 alneb  (HEAD -> main) feat(tui): cover column hides itself below 90 columns; c shows or hides it (owner, session 012)
-* ac3b79a 2026-12-10 alneb  docs: history
-*   319253c 2026-12-10 alneb  merge: TUI redesign (session 012): cover column, player bar, hints, popups, touch, explore, settings, MPRIS
+* d3367a4 2026-12-10 alneb  (HEAD -> services-refactor) feat(api): a device key may read and set its own device's stream quality (owner, session 012)
+*   9332478 2026-12-10 alneb  Merge branch 'main' into services-refactor
 |\  
+* | 573bfd1 2026-12-10 alneb  test(layers): adapters reach the store only through chorus-services; docs: REFACTOR-services as built, ARCHITECTURE, INDEX
+* | fb049bf 2026-12-10 alneb  refactor(subsonic): browse, ids, stars and ratings, playlists, stream and cover go through SubsonicState::svc()
+* | db08042 2026-12-10 alneb  refactor(api): playlists, imports, per-user marks, likes, plays, links, copy pins and rules, sinks, queue and sync go through their services
+* | e75b6a0 2026-12-10 alneb  refactor(services): playlists (file mirror and imports), per_user, copies, sinks, sync and queue areas; library's Subsonic reads; model re-exports for them
+* | cdfca1b 2026-12-10 alneb  refactor(api): curation and manual edits go through their services; batch decisions and multi-field edits stay one transaction each
+* | 2b0fd84 2026-12-10 alneb  refactor(api): settings and library directories go through the settings service
+* | d621d3e 2026-12-10 alneb  refactor(api): library, catalogue and snapshot reads go through the library and catalog services
+* | 52d094c 2026-12-10 alneb  refactor(api): accounts, login and pairing go through the accounts service (users, devices, sessions, chorus-auth's store checks)
+* | 1309a8a 2026-12-10 alneb  refactor(services): one Services handle with an area per module, ServiceError, the model re-exports; chorus-api reads the store only through ApiState::svc() and maps service errors in one place
+| | * c733879 2026-12-10 alneb  (worktree-agent-aa0262641b436d462, main) docs: history
+| | * 431e3c3 2026-12-10 alneb  merge: gap registry, read-only library mode + scan-time import, new checks, scrobble answers (session 012)
+| |/| 
+| | * 2a0ea8d 2026-12-10 alneb  docs: history
+| | * 43ab495 2026-12-10 alneb  feat(scrobbles): listen tombstones (Q15), MusicBrainz lookups on by default (Q17), text links upgraded by a later MBID/ISRC (Q28), the 5-love/1-hate rating rule (Q16, adapter wiring pending)
+| | * f85db05 2026-12-10 alneb  test(client-core): the TUI depends only on client-core/domain/wire; every 2xx body decodes (OpenAPI-driven sweep); the offline plan in CLIENT-CORE.md enforced against the parity table
+| | * 7daeadf 2026-12-10 alneb  feat(library): read-only library mode (one setting + --read-only-library, enforced by a LibraryWrite token every library writer takes) and playlist import at scan time; byte-identical tree test
+| | * d06a731 2026-12-10 alneb  docs: gap registry (GAPS.md, 91 ids) with a shape-based gate check and generated status table; stale not-built items corrected
+| |/  
+|/|   
+| * df85199 2026-12-10 alneb  docs: history
+| * 6e65e68 2026-12-10 alneb  feat(tui): cover column hides itself below 90 columns; c shows or hides it (owner, session 012)
+| * ac3b79a 2026-12-10 alneb  docs: history
+| * 319253c 2026-12-10 alneb  merge: TUI redesign (session 012): cover column, player bar, hints, popups, touch, explore, settings, MPRIS
+|/| 
 | * 35bfa9a 2026-12-10 alneb  docs: history
 | * 5d8a84e 2026-12-10 alneb  docs(tui): the session-012 redesign (cover column, player bar, hints per view, popups, touch, explore, settings, MPRIS), open questions 6 and 8 settled; client-core's new modules; credits
 | * 9945bd1 2026-12-10 alneb  test(client-core): search test builds its Library in one initializer (clippy pedantic)
 | * ba9b0fe 2026-12-10 alneb  feat(tui): cover column in every view, one player bar, contextual hints, rounded popups, touch and mouse, explore pages, settings, MPRIS
 | * 22a6be2 2026-12-10 alneb  feat(client-core): covers (disk cache, signed fetch), accent from a cover, search online/offline choice, explore pages, account settings, prefs files, MPRIS media keys
-|/  
-| * f85db05 2026-12-10 alneb  (worktree-agent-a024336f2b563830b) test(client-core): the TUI depends only on client-core/domain/wire; every 2xx body decodes (OpenAPI-driven sweep); the offline plan in CLIENT-CORE.md enforced against the parity table
-| * 7daeadf 2026-12-10 alneb  feat(library): read-only library mode (one setting + --read-only-library, enforced by a LibraryWrite token every library writer takes) and playlist import at scan time; byte-identical tree test
-| * d06a731 2026-12-10 alneb  docs: gap registry (GAPS.md, 91 ids) with a shape-based gate check and generated status table; stale not-built items corrected
-|/  
-| * 573bfd1 2026-12-10 alneb  (services-refactor) test(layers): adapters reach the store only through chorus-services; docs: REFACTOR-services as built, ARCHITECTURE, INDEX
-| * fb049bf 2026-12-10 alneb  refactor(subsonic): browse, ids, stars and ratings, playlists, stream and cover go through SubsonicState::svc()
-| * db08042 2026-12-10 alneb  refactor(api): playlists, imports, per-user marks, likes, plays, links, copy pins and rules, sinks, queue and sync go through their services
-| * e75b6a0 2026-12-10 alneb  refactor(services): playlists (file mirror and imports), per_user, copies, sinks, sync and queue areas; library's Subsonic reads; model re-exports for them
-| * cdfca1b 2026-12-10 alneb  refactor(api): curation and manual edits go through their services; batch decisions and multi-field edits stay one transaction each
-| * 2b0fd84 2026-12-10 alneb  refactor(api): settings and library directories go through the settings service
-| * d621d3e 2026-12-10 alneb  refactor(api): library, catalogue and snapshot reads go through the library and catalog services
-| * 52d094c 2026-12-10 alneb  refactor(api): accounts, login and pairing go through the accounts service (users, devices, sessions, chorus-auth's store checks)
-| * 1309a8a 2026-12-10 alneb  refactor(services): one Services handle with an area per module, ServiceError, the model re-exports; chorus-api reads the store only through ApiState::svc() and maps service errors in one place
 |/  
 * 2fbf0a8 2026-12-10 alneb  docs(roadmap): shuffle gets its own design pass
 * 57134cc 2026-12-10 alneb  docs: history
@@ -703,6 +712,32 @@ Last regenerated: 2026-12-10 20:06:27 CET
 
 ## Commits with stats
 
+### d3367a4 — feat(api): a device key may read and set its own device's stream quality (owner, session 012)
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-api/src/accounts.rs   | 82 +++++++++++++++++++++++++++++--------
+ crates/chorus-api/tests/settings.rs | 43 +++++++++++++++++--
+ docs/api/openapi.json               | 22 +++++++---
+ docs/design/SETTINGS.md             |  9 +++-
+ docs/design/TUI.md                  |  3 +-
+ web/src/lib/api/schema.ts           | 16 +++++---
+ 6 files changed, 139 insertions(+), 36 deletions(-)
+
+### 9332478 — Merge branch 'main' into services-refactor
+
+- Author: alneb
+- Date: 2026-12-10
+
+### df85199 — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 39 +++++++++++++++++++++++++++++++--------
+ 1 file changed, 31 insertions(+), 8 deletions(-)
+
 ### 6e65e68 — feat(tui): cover column hides itself below 90 columns; c shows or hides it (owner, session 012)
 
 - Author: alneb
@@ -745,6 +780,69 @@ Last regenerated: 2026-12-10 20:06:27 CET
  docs/design/CLIENT-CORE.md |  14 +++++
  docs/design/TUI.md         | 127 ++++++++++++++++++++++++++++++++++++++++++---
  3 files changed, 138 insertions(+), 7 deletions(-)
+
+### 573bfd1 — test(layers): adapters reach the store only through chorus-services; docs: REFACTOR-services as built, ARCHITECTURE, INDEX
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-api/tests/layers.rs      | 136 +++++++++++++++++++++++++++++++++
+ crates/chorus-subsonic/tests/layers.rs |   5 ++
+ docs/ARCHITECTURE.md                   |  14 ++--
+ docs/INDEX.md                          |   2 +
+ docs/REFACTOR-services.md              |  76 ++++++++++++++++++
+ 5 files changed, 226 insertions(+), 7 deletions(-)
+
+### fb049bf — refactor(subsonic): browse, ids, stars and ratings, playlists, stream and cover go through SubsonicState::svc()
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-subsonic/Cargo.toml       |   3 +-
+ crates/chorus-subsonic/src/ids.rs       |  17 ++--
+ crates/chorus-subsonic/src/lib.rs       | 110 +++++++++++++++-----------
+ crates/chorus-subsonic/src/payload.rs   |   4 +-
+ crates/chorus-subsonic/src/playlists.rs | 136 ++++++++++++--------------------
+ 5 files changed, 128 insertions(+), 142 deletions(-)
+
+### db08042 — refactor(api): playlists, imports, per-user marks, likes, plays, links, copy pins and rules, sinks, queue and sync go through their services
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-api/Cargo.toml        |   3 +-
+ crates/chorus-api/src/copy_pins.rs  |  39 +++++++-------
+ crates/chorus-api/src/copy_rules.rs |  34 ++++--------
+ crates/chorus-api/src/edits.rs      |   7 +--
+ crates/chorus-api/src/found.rs      |  19 ++++---
+ crates/chorus-api/src/imports.rs    |  13 +++--
+ crates/chorus-api/src/lib.rs        |   1 -
+ crates/chorus-api/src/likes.rs      |   9 ++--
+ crates/chorus-api/src/links.rs      |   2 +-
+ crates/chorus-api/src/per_user.rs   |  37 ++++++-------
+ crates/chorus-api/src/playlists.rs  | 102 +++++++++++++++---------------------
+ crates/chorus-api/src/plays.rs      |  15 ++++--
+ crates/chorus-api/src/queue.rs      |  22 +++-----
+ crates/chorus-api/src/sinks.rs      |  22 ++++----
+ crates/chorus-api/src/store_call.rs |  32 -----------
+ crates/chorus-api/src/sync.rs       |  27 ++++------
+ 16 files changed, 155 insertions(+), 229 deletions(-)
+
+### e75b6a0 — refactor(services): playlists (file mirror and imports), per_user, copies, sinks, sync and queue areas; library's Subsonic reads; model re-exports for them
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-services/src/copies.rs    |  30 +++++
+ crates/chorus-services/src/lib.rs       |   6 +
+ crates/chorus-services/src/library.rs   |   6 +
+ crates/chorus-services/src/model.rs     |   8 ++
+ crates/chorus-services/src/per_user.rs  |  46 +++++++
+ crates/chorus-services/src/playlists.rs | 204 ++++++++++++++++++++++++++++++++
+ crates/chorus-services/src/queue.rs     |  42 +++++++
+ crates/chorus-services/src/sinks.rs     |  34 ++++++
+ crates/chorus-services/src/sync.rs      |  30 +++++
+ 9 files changed, 406 insertions(+)
 
 ### 9945bd1 — test(client-core): search test builds its Library in one initializer (clippy pedantic)
 
@@ -798,6 +896,67 @@ Last regenerated: 2026-12-10 20:06:27 CET
  crates/chorus-client-core/src/session.rs          |  11 +
  crates/chorus-client-core/tests/explore.rs        |  75 ++
  14 files changed, 2600 insertions(+), 37 deletions(-)
+
+### cdfca1b — refactor(api): curation and manual edits go through their services; batch decisions and multi-field edits stay one transaction each
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-api/src/curation.rs | 98 ++++++++++++++++-----------------------
+ crates/chorus-api/src/edits.rs    | 25 ++++------
+ 2 files changed, 49 insertions(+), 74 deletions(-)
+
+### 2b0fd84 — refactor(api): settings and library directories go through the settings service
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-api/src/library_dirs.rs | 12 ++++++------
+ crates/chorus-api/src/settings.rs     | 18 +++++++++---------
+ 2 files changed, 15 insertions(+), 15 deletions(-)
+
+### d621d3e — refactor(api): library, catalogue and snapshot reads go through the library and catalog services
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-api/src/catalog.rs  | 36 ++++++++++++++++++----------
+ crates/chorus-api/src/library.rs  | 50 +++++++++++++++++++++++----------------
+ crates/chorus-api/src/snapshot.rs |  5 ++--
+ 3 files changed, 55 insertions(+), 36 deletions(-)
+
+### 52d094c — refactor(api): accounts, login and pairing go through the accounts service (users, devices, sessions, chorus-auth's store checks)
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-api/src/accounts.rs | 56 +++++++++++++++++++--------------------
+ crates/chorus-api/src/login.rs    | 28 +++++++++-----------
+ crates/chorus-api/src/pairing.rs  | 10 +++----
+ 3 files changed, 46 insertions(+), 48 deletions(-)
+
+### 1309a8a — refactor(services): one Services handle with an area per module, ServiceError, the model re-exports; chorus-api reads the store only through ApiState::svc() and maps service errors in one place
+
+- Author: alneb
+- Date: 2026-12-10
+
+ Cargo.lock                             |   1 +
+ crates/chorus-api/src/lib.rs           |  23 +++--
+ crates/chorus-api/src/service_call.rs  |  34 +++++++
+ crates/chorus-services/Cargo.toml      |   2 +
+ crates/chorus-services/src/accounts.rs | 143 ++++++++++++++++++++++++++++
+ crates/chorus-services/src/catalog.rs  |  34 +++++++
+ crates/chorus-services/src/curation.rs |  65 +++++++++++++
+ crates/chorus-services/src/edits.rs    |  43 +++++++++
+ crates/chorus-services/src/error.rs    |  43 +++++++++
+ crates/chorus-services/src/ids.rs      |  38 ++++++++
+ crates/chorus-services/src/lib.rs      |  16 ++++
+ crates/chorus-services/src/library.rs  |  64 +++++++++++++
+ crates/chorus-services/src/model.rs    |  23 +++++
+ crates/chorus-services/src/services.rs |  76 +++++++++++++++
+ crates/chorus-services/src/settings.rs |  37 ++++++++
+ docs/REFACTOR-services.md              | 168 +++++++++++++++++++++++++++++++++
+ 16 files changed, 802 insertions(+), 8 deletions(-)
 
 ### 2fbf0a8 — docs(roadmap): shuffle gets its own design pass
 
@@ -6600,6 +6759,6 @@ Last regenerated: 2026-12-10 20:06:27 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 36]
+## services-refactor
  M docs/HISTORY.md
 ```
