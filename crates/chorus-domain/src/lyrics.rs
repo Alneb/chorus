@@ -67,6 +67,22 @@ crate::wire_enum! {
     }
 }
 
+crate::wire_enum! {
+    /// What a provider answered about a recording (`lyrics_lookup.outcome`). Failures are not
+    /// answers and are never stored.
+    pub enum LookupOutcome {
+        /// Lyrics came back (and were stored).
+        Found = "found",
+        /// The provider says the song has no words.
+        Instrumental = "instrumental",
+        NotFound = "not_found",
+    }
+}
+
+/// How long a provider's answer stands before the song is asked about again (a new upload may
+/// have appeared): 30 days.
+pub const ASK_AGAIN_AFTER_MS: i64 = 30 * 24 * 3_600_000;
+
 impl LyricsSource {
     /// Read from the library during a scan (and tied to a `file` row), not fetched.
     pub const fn is_local(self) -> bool {

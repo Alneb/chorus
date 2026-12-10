@@ -109,6 +109,8 @@ wire_enum_schema!(
     crate::asset::CopyMedia,
     crate::asset::CopyStatus,
     crate::asset::Provenance,
+    crate::lyrics::LyricsKind,
+    crate::lyrics::LyricsSource,
     crate::copy_rule::Network,
     crate::copy_rule::RuleLevel,
     crate::catalog::ArtistKind,

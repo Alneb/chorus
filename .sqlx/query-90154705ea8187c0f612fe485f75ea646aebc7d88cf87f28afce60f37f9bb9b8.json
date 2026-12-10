@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO lyrics (uuid, recording_id, language, kind, sync, format, body, source, file_id, fetched_at)\n                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 10
+    },
+    "nullable": []
+  },
+  "hash": "90154705ea8187c0f612fe485f75ea646aebc7d88cf87f28afce60f37f9bb9b8"
+}

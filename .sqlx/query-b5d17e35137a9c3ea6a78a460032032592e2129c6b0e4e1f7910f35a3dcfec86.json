@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT COUNT(*) AS \"n!: i64\" FROM file WHERE dir_id = ?",
+  "query": "SELECT COUNT(*) AS \"n!: i64\" FROM file WHERE dir_id = ? AND kind = 'audio'",
   "describe": {
     "columns": [
       {
@@ -17,5 +17,5 @@
       false
     ]
   },
-  "hash": "e9cacc1cb602b21f52d2018acc82c5e91c89b2bbca980b40c21a587605331b32"
+  "hash": "b5d17e35137a9c3ea6a78a460032032592e2129c6b0e4e1f7910f35a3dcfec86"
 }

@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT d.id AS \"id!: i64\", d.uuid AS \"uuid!: String\", d.path, d.label, d.enabled AS \"enabled!: bool\",\n                      (SELECT COUNT(*) FROM file f WHERE f.dir_id = d.id AND f.missing_since IS NULL) AS \"files!: i64\"\n               FROM library_dir d ORDER BY d.id",
+  "query": "SELECT d.id AS \"id!: i64\", d.uuid AS \"uuid!: String\", d.path, d.label, d.enabled AS \"enabled!: bool\",\n                      (SELECT COUNT(*) FROM file f WHERE f.dir_id = d.id AND f.kind = 'audio' AND f.missing_since IS NULL) AS \"files!: i64\"\n               FROM library_dir d ORDER BY d.id",
   "describe": {
     "columns": [
       {
@@ -77,5 +77,5 @@
       false
     ]
   },
-  "hash": "adbcabbbe20f4ed83409201984842ccbc3ab2586bddbfae9f215cd1d9f60427a"
+  "hash": "1fbbbe4029f11ee9ccc9899cf9ff9ed98bc0cdc938d7ee118d719062f3db7777"
 }
