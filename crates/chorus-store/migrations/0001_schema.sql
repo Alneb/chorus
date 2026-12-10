@@ -38,7 +38,11 @@ CREATE TABLE user (
     password_hash  TEXT    CHECK (password_hash IS NULL OR password_hash LIKE '$argon2id$%'),
     -- Part of every URL signed for this user's browser sessions. `chorusd user logout` bumps it,
     -- so those URLs die with the sessions (as a device's do with its generation).
-    generation     INTEGER NOT NULL DEFAULT 1 CHECK (generation >= 1)
+    generation     INTEGER NOT NULL DEFAULT 1 CHECK (generation >= 1),
+    -- When an admin disabled the account (owner, session 007: disabled now, deleted later). A
+    -- disabled user can't sign in any way; disabling also ends their sessions and revokes their
+    -- devices. Their data stays. NULL = enabled.
+    disabled_at    INTEGER
 ) STRICT;
 
 -- ───────────────────────────── library index ─────────────────────────────

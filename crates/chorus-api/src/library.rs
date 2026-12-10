@@ -328,7 +328,7 @@ pub(crate) async fn check_signed(
     let (signer, device, user) = match SignerTag::parse(&q.s).ok_or(ApiError::Unauthenticated)? {
         SignerTag::Device(id) => {
             let d = state.store.device(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::Unauthenticated)?;
-            if !d.allows(Scope::Stream) {
+            if !d.allows(Scope::Stream) || d.user.disabled {
                 return Err(ApiError::Unauthenticated);
             }
             let user = d.user.id;
@@ -337,6 +337,9 @@ pub(crate) async fn check_signed(
         SignerTag::User(id) => {
             // The user's current generation: "log out everywhere" (or deleting the user) kills it.
             let u = state.store.user_by_id(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::Unauthenticated)?;
+            if u.disabled {
+                return Err(ApiError::Unauthenticated);
+            }
             (Signer::user(&u), None, u.id)
         }
     };

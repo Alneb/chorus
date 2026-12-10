@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT COUNT(*) AS \"n!: i64\" FROM user WHERE is_admin = 1",
+  "query": "SELECT COUNT(*) AS \"n!: i64\" FROM user WHERE is_admin = 1 AND disabled_at IS NULL",
   "describe": {
     "columns": [
       {
@@ -17,5 +17,5 @@
       false
     ]
   },
-  "hash": "5e58b9aa41a6bb3ceaf14b0b48c5260f4aefc6488c2483f05c71022f77a2544f"
+  "hash": "82b6fc30137891e25f8ea1dce59cd4ec70fd2f350ba39710e1b296fa7f79bd09"
 }

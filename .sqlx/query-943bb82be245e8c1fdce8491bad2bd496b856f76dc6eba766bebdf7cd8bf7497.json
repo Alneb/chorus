@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT d.id AS \"id!: i64\", d.uuid, u.id AS \"user_id!: i64\", u.uuid AS user_uuid, u.name AS user_name, u.is_admin, u.curator, u.generation AS user_generation, d.name, d.kind, d.scopes,\n                      d.legacy_login AS legacy, d.generation, d.created_at AS created,\n                      d.last_seen_at AS last_seen, d.revoked_at AS revoked\n               FROM device d JOIN user u ON u.id = d.user_id WHERE d.id = ?",
+  "query": "SELECT d.id AS \"id!: i64\", d.uuid, u.id AS \"user_id!: i64\", u.uuid AS user_uuid, u.name AS user_name, u.is_admin, u.curator, u.disabled_at IS NOT NULL AS \"user_disabled!: bool\", u.generation AS user_generation, d.name, d.kind, d.scopes,\n                      d.legacy_login AS legacy, d.generation, d.created_at AS created,\n                      d.last_seen_at AS last_seen, d.revoked_at AS revoked\n               FROM device d JOIN user u ON u.id = d.user_id\n               WHERE u.name = ? AND d.legacy_login = 1 AND d.revoked_at IS NULL AND u.disabled_at IS NULL\n               ORDER BY d.id",
   "describe": {
     "columns": [
       {
@@ -81,8 +81,14 @@
         }
       },
       {
-        "name": "user_generation",
+        "name": "user_disabled!: bool",
         "ordinal": 7,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "user_generation",
+        "ordinal": 8,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -93,7 +99,7 @@
       },
       {
         "name": "name",
-        "ordinal": 8,
+        "ordinal": 9,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -104,7 +110,7 @@
       },
       {
         "name": "kind",
-        "ordinal": 9,
+        "ordinal": 10,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -115,7 +121,7 @@
       },
       {
         "name": "scopes",
-        "ordinal": 10,
+        "ordinal": 11,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -126,7 +132,7 @@
       },
       {
         "name": "legacy",
-        "ordinal": 11,
+        "ordinal": 12,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -137,7 +143,7 @@
       },
       {
         "name": "generation",
-        "ordinal": 12,
+        "ordinal": 13,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -148,7 +154,7 @@
       },
       {
         "name": "created",
-        "ordinal": 13,
+        "ordinal": 14,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -159,7 +165,7 @@
       },
       {
         "name": "last_seen",
-        "ordinal": 14,
+        "ordinal": 15,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -170,7 +176,7 @@
       },
       {
         "name": "revoked",
-        "ordinal": 15,
+        "ordinal": 16,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -198,9 +204,10 @@
       false,
       false,
       false,
+      false,
       true,
       true
     ]
   },
-  "hash": "e68348cf4bd71c18db504e1e158479c88585d28989ec591c71e19b57431dcd32"
+  "hash": "943bb82be245e8c1fdce8491bad2bd496b856f76dc6eba766bebdf7cd8bf7497"
 }

@@ -85,6 +85,26 @@ pub struct UserDto {
     /// Devices not revoked.
     pub devices: u32,
     pub created_at: UnixMs,
+    /// An admin disabled the account: no sign-in works; the data is kept.
+    #[serde(default)]
+    pub disabled: bool,
+}
+
+/// `PUT /api/admin/users/{user}/disabled`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct SetDisabled {
+    /// Disable (`true`: sessions end, devices are revoked, data kept) or enable again.
+    pub disabled: bool,
+}
+
+/// What disabling a user ended (zeros when enabling).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct DisabledDto {
+    pub disabled: bool,
+    pub sessions_ended: u64,
+    pub devices_revoked: u64,
 }
 
 /// Create a user (admin).

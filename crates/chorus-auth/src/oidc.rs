@@ -103,6 +103,8 @@ pub enum OidcError {
     IdToken(String),
     #[error("`{user}` is not in the group `{group}` that may use chorus")]
     NotAllowed { user: String, group: String },
+    #[error("`{0}`'s chorus account is disabled; ask an admin")]
+    Disabled(String),
     #[error("the identity provider sent no usable username (preferred_username or name) for subject {0}")]
     NoUsername(String),
     #[error(transparent)]
@@ -286,6 +288,9 @@ pub async fn resolve_user(store: &Store, policy: &OidcPolicy, id: &Identity) -> 
         Some(u) => u,
         None => link_new_identity(store, policy, id).await?,
     };
+    if user.disabled {
+        return Err(OidcError::Disabled(user.name));
+    }
     if policy.admin_group.is_some() {
         let admin = id.in_group(policy.admin_group.as_deref());
         if admin != user.is_admin {

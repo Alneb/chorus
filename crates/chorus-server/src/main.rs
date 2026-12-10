@@ -23,7 +23,6 @@ use chorus_auth::oidc::{Oidc, OidcPolicy};
 use chorus_auth::password::hash_password;
 use chorus_auth::{Authenticator, ServerKey, app_password, register_device};
 use chorus_domain::device::DeviceKind;
-use chorus_domain::id::Id;
 use chorus_domain::listen::ImportSource;
 use chorus_domain::path::LibRoot;
 use chorus_domain::secret::Secret;
@@ -461,6 +460,13 @@ enum UserCmd {
     /// for them. Devices keep working (revoke those with `chorusd device revoke`). A running
     /// server notices within a minute (open sockets re-check on their next timer).
     Logout { name: String },
+    /// Disable a user: every sign-in is refused, their sessions end and their devices are
+    /// revoked. Nothing of their data is deleted. Never the last enabled admin.
+    Disable { name: String },
+    /// Enable a disabled user again (their devices stay revoked: register or pair new ones).
+    Enable { name: String },
+    /// List users.
+    List,
 }
 
 #[derive(Debug, Subcommand)]
@@ -478,10 +484,11 @@ enum DeviceCmd {
     },
     /// List devices.
     List,
-    /// Print a device's app password again (it is derived, not stored).
-    Password { id: i64 },
+    /// Print a device's app password again (it is derived, not stored). `id`: the device's id
+    /// as `device list` prints it, or any unique start of it.
+    Password { id: String },
     /// Revoke a device: its keys, app password and signed URLs stop working at once.
-    Revoke { id: i64 },
+    Revoke { id: String },
 }
 
 #[tokio::main]
@@ -549,7 +556,8 @@ async fn user_cmd(store: &Store, cmd: UserCmd) -> anyhow::Result<()> {
             let mut tx = store.write().await?;
             let id = tx.create_user(&name, admin).await.with_context(|| format!("creating user `{name}`"))?;
             tx.commit().await?;
-            println!("user {} created (id {})", name, id.raw());
+            let uid = store.user_by_id(id).await?.with_context(|| format!("user `{name}` vanished"))?.uid;
+            println!("user {name} created ({uid})");
         }
         UserCmd::Passwd { name, password_stdin } => {
             let user = store.user_by_name(&name).await?.with_context(|| format!("no user `{name}`"))?;
@@ -567,8 +575,42 @@ async fn user_cmd(store: &Store, cmd: UserCmd) -> anyhow::Result<()> {
             tx.commit().await?;
             println!("{name} logged out everywhere: {n} session(s) ended, session-signed URLs invalidated");
         }
+        UserCmd::Disable { name } => set_disabled(store, &name, true).await?,
+        UserCmd::Enable { name } => set_disabled(store, &name, false).await?,
+        UserCmd::List => {
+            for u in store.users().await? {
+                let role = if u.user.is_admin { "admin" } else { "user" };
+                let state = if u.user.disabled { "disabled" } else { "enabled" };
+                println!("{}  {:<16} {:<5} {:<8} {} device(s)", u.user.uid, u.user.name, role, state, u.live_devices);
+            }
+        }
     }
     Ok(())
+}
+
+/// `chorusd user disable|enable`: the same store call as `PUT /api/admin/users/{user}/disabled`.
+async fn set_disabled(store: &Store, name: &str, disabled: bool) -> anyhow::Result<()> {
+    let user = store.user_by_name(name).await?.with_context(|| format!("no user `{name}`"))?;
+    let mut tx = store.write().await?;
+    let done = tx.set_disabled(user.id, disabled).await?.with_context(|| format!("user `{name}` vanished"))?;
+    tx.commit().await?;
+    if disabled {
+        println!("{name} disabled: {} session(s) ended, {} device(s) revoked; data kept", done.sessions, done.devices);
+    } else {
+        println!("{name} enabled again (devices stay revoked: register or pair new ones)");
+    }
+    Ok(())
+}
+
+/// A device named on the command line by its uuid, or any unique start of it (as `device list`
+/// prints them): the CLI names devices the way the API does, never by row id.
+async fn device_named(store: &Store, prefix: &str) -> anyhow::Result<chorus_store::DeviceRow> {
+    let p = prefix.trim().to_ascii_lowercase();
+    anyhow::ensure!(p.len() >= 4, "give at least 4 characters of the device id");
+    let mut hits = store.devices().await?.into_iter().filter(|d| d.uid.to_string().starts_with(&p));
+    let d = hits.next().with_context(|| format!("no device {prefix}"))?;
+    anyhow::ensure!(hits.next().is_none(), "`{prefix}` matches several devices; give more of the id");
+    Ok(d)
 }
 
 /// A new password from the terminal (twice, no echo) or stdin's first line. Never logged.
@@ -597,9 +639,8 @@ async fn device_cmd(store: &Store, key_path: &std::path::Path, cmd: DeviceCmd) -
                 .await?
                 .with_context(|| format!("no user `{user}`; create it first with `chorusd user add {user} --admin`"))?;
             let new = register_device(store, owner.id, &name, kind).await?;
-            let id = new.device.id;
             let (device, api_key) = (new.device, new.api_key);
-            println!("device {} `{}` ({}) for {}", id.raw(), name, kind, user);
+            println!("device {} `{}` ({}) for {}", device.uid, name, kind, user);
             println!("  scopes:       {}", scope_list(&device));
             // Printed to the terminal of whoever ran the command, once: this is how it is handed over.
             println!("  API key:      {}   (shown once; apps with OpenSubsonic apiKey support)", api_key.expose());
@@ -618,8 +659,8 @@ async fn device_cmd(store: &Store, key_path: &std::path::Path, cmd: DeviceCmd) -
             for d in store.devices().await? {
                 let state = if d.revoked { "revoked" } else { "active" };
                 println!(
-                    "{:>4}  {:<24} {:<13} {:<8} user {:<10} seen {:<12} {}",
-                    d.id.raw(),
+                    "{}  {:<24} {:<13} {:<8} user {:<10} seen {:<12} {}",
+                    d.uid,
                     d.name,
                     d.kind,
                     state,
@@ -630,17 +671,17 @@ async fn device_cmd(store: &Store, key_path: &std::path::Path, cmd: DeviceCmd) -
             }
         }
         DeviceCmd::Password { id } => {
-            let d = store.device(Id::from_raw(id)).await?.with_context(|| format!("no device {id}"))?;
+            let d = device_named(store, &id).await?;
             anyhow::ensure!(!d.revoked, "device {id} is revoked");
             anyhow::ensure!(d.legacy_login, "device {id} has no app password (legacy login is off for {})", d.kind);
             println!("{}", app_password(&key, &d).expose());
         }
         DeviceCmd::Revoke { id } => {
+            let d = device_named(store, &id).await?;
             let mut tx = store.write().await?;
-            let found = tx.revoke_device(Id::from_raw(id)).await?;
+            tx.revoke_device(d.id).await?;
             tx.commit().await?;
-            anyhow::ensure!(found, "no device {id}");
-            println!("device {id} revoked: its API keys, app password and signed URLs no longer work");
+            println!("device {} revoked: its API keys, app password and signed URLs no longer work", d.uid);
         }
     }
     Ok(())

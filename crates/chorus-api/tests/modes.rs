@@ -41,7 +41,7 @@ async fn each_mode_offers_its_logins_and_only_proxy_header_reads_remote_user() {
         let (key, h) = new_api_key().unwrap();
         tx.add_api_key(tui, &h).await.unwrap();
         tx.commit().await.unwrap();
-        let app = router(Arc::new(state(store, dir.path(), deployment(mode).await, false)));
+        let app = router(Arc::new(state(store.clone(), dir.path(), deployment(mode).await, false)));
 
         // What the server offers, unauthenticated.
         let (st, body) = call(&app, Request::get("/api/auth/methods").body(Body::empty()).unwrap()).await;
@@ -72,6 +72,15 @@ async fn each_mode_offers_its_logins_and_only_proxy_header_reads_remote_user() {
         let me = Request::get("/api/me").header(header::AUTHORIZATION, format!("Bearer {}", key.expose()));
         let (st, body) = call(&app, me.body(Body::empty()).unwrap()).await;
         assert_eq!(st, StatusCode::OK, "{mode}: {body}");
+
+        // A disabled user is refused even when the proxy vouches for them (a server with no
+        // admin at all can still disable a non-admin).
+        let mut tx = store.write().await.unwrap();
+        assert!(tx.set_disabled(owner, true).await.unwrap().is_some());
+        tx.commit().await.unwrap();
+        let me = Request::get("/api/me").header("remote-user", "owner").body(Body::empty()).unwrap();
+        let (st, body) = call(&app, from_peer(me, PROXY)).await;
+        assert_eq!(st, StatusCode::UNAUTHORIZED, "{mode}: {body}");
     }
 }
 

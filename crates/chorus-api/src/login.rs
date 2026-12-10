@@ -226,6 +226,10 @@ async fn check_password(
             info!(client = ?client.0, "password login refused");
             Err(ApiError::WrongCredentials.into_response())
         }
+        Ok(Err(LoginRefusal::Disabled)) => {
+            info!(client = ?client.0, user = %username.trim(), "password login of a disabled user refused");
+            Err(ApiError::NotAllowed("this account is disabled; ask an admin").into_response())
+        }
         Ok(Err(LoginRefusal::TooManyAttempts(wait))) => {
             warn!(client = ?client.0, "password login rate-limited");
             Err(ApiError::TooManyAttempts(wait).into_response())

@@ -345,6 +345,7 @@ mod tests {
             is_admin: false,
             curator: false,
             generation: 0,
+            disabled: false,
         }
     }
 

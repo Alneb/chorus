@@ -286,3 +286,62 @@ async fn an_admin_imports_a_library_folder_of_playlists_for_a_user() {
         );
     }
 }
+
+/// Disable (`true`) or enable a user by uuid, as the admin.
+async fn disable(w: &World, user: &str, on: bool) -> (StatusCode, Value) {
+    w.web("PUT", &format!("/api/admin/users/{user}/disabled"), &w.admin, Some(json!({"disabled": on}))).await
+}
+
+/// A password login: its status.
+async fn login(w: &World, user: &str, password: &str) -> StatusCode {
+    let body = json!({"username": user, "password": password}).to_string();
+    let r = Request::builder()
+        .method("POST")
+        .uri("/auth/login")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body))
+        .unwrap();
+    common::call(&w.app, r).await.0
+}
+
+#[tokio::test]
+async fn a_disabled_user_signs_in_nowhere_and_keeps_their_data() {
+    let w = World::new().await;
+    let guest = w.store.user_by_name("guest").await.unwrap().unwrap();
+    let owner = w.store.user_by_name("owner").await.unwrap().unwrap();
+    let pw = "guest's own password";
+    let set = json!({"password": pw});
+    w.web("PUT", &format!("/api/admin/users/{}/password", guest.uid), &w.admin, Some(set)).await;
+    let made = w.web("POST", "/api/playlists", &w.guest, Some(json!({"name": "Kept"}))).await;
+    assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
+    // A URL signed for the guest's device before (it must die with the device).
+    let device = w.store.devices_of(guest.id).await.unwrap().remove(0);
+
+    let (status, done) = disable(&w, &guest.uid.to_string(), true).await;
+    assert_eq!(status, StatusCode::OK, "{done}");
+    assert_eq!(done, json!({"disabled": true, "sessions_ended": 1, "devices_revoked": 1}));
+
+    // Every way in is shut: the session, the device key, a password login.
+    assert_eq!(w.web("GET", "/api/me", &w.guest, None).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(common::call(&w.app, req("GET", "/api/me", &w.guest_key, None)).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(login(&w, "guest", pw).await, StatusCode::FORBIDDEN, "the right password: told it's disabled");
+    assert_eq!(login(&w, "guest", "a wrong password").await, StatusCode::UNAUTHORIZED, "a wrong one: told nothing");
+    assert!(w.store.device(device.id).await.unwrap().unwrap().revoked);
+    let (_, users) = w.web("GET", "/api/admin/users", &w.admin, None).await;
+    let row = users.as_array().unwrap().iter().find(|u| u["name"] == "guest").unwrap().clone();
+    assert_eq!((&row["disabled"], &row["devices"]), (&json!(true), &json!(0)), "{row}");
+
+    // Not yourself; an unknown user is a 404.
+    assert_eq!(disable(&w, &owner.uid.to_string(), true).await.0, StatusCode::BAD_REQUEST);
+    let nobody = chorus_domain::id::UserUid::from_u128(0x7e57_0099).to_string();
+    assert_eq!(disable(&w, &nobody, true).await.0, StatusCode::NOT_FOUND);
+
+    // Enabled again: the password works, the data is there, the old device stays revoked.
+    let (status, back) = disable(&w, &guest.uid.to_string(), false).await;
+    assert_eq!((status, &back["disabled"]), (StatusCode::OK, &json!(false)), "{back}");
+    assert_eq!(login(&w, "guest", pw).await, StatusCode::NO_CONTENT);
+    assert_eq!(common::call(&w.app, req("GET", "/api/me", &w.guest_key, None)).await.0, StatusCode::UNAUTHORIZED);
+    assert!(!w.store.user_by_name("guest").await.unwrap().unwrap().disabled);
+    let mine = w.store.playlists(guest.id).await.unwrap();
+    assert_eq!(mine.len(), 1, "the playlist survived");
+}

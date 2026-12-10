@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT u.id AS \"id!: i64\", u.uuid, u.name, u.is_admin, u.curator, u.generation, s.expires_at, s.last_used_at\n               FROM session s JOIN user u ON u.id = s.user_id\n               WHERE s.hash = ? AND s.expires_at > ? AND s.created_at > ?",
+  "query": "SELECT u.id AS \"id!: i64\", u.uuid, u.name, u.is_admin, u.curator, u.disabled_at IS NOT NULL AS \"disabled!: bool\", u.generation FROM oidc_identity i JOIN user u ON u.id = i.user_id\n               WHERE i.issuer = ? AND i.subject = ?",
   "describe": {
     "columns": [
       {
@@ -59,8 +59,14 @@
         }
       },
       {
-        "name": "generation",
+        "name": "disabled!: bool",
         "ordinal": 5,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "generation",
+        "ordinal": 6,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -68,35 +74,12 @@
             "name": "generation"
           }
         }
-      },
-      {
-        "name": "expires_at",
-        "ordinal": 6,
-        "type_info": "Integer",
-        "origin": {
-          "Table": {
-            "table": "session",
-            "name": "expires_at"
-          }
-        }
-      },
-      {
-        "name": "last_used_at",
-        "ordinal": 7,
-        "type_info": "Integer",
-        "origin": {
-          "Table": {
-            "table": "session",
-            "name": "last_used_at"
-          }
-        }
       }
     ],
     "parameters": {
-      "Right": 3
+      "Right": 2
     },
     "nullable": [
-      false,
       false,
       false,
       false,
@@ -106,5 +89,5 @@
       false
     ]
   },
-  "hash": "e20f1deb656ac911540badd8b51a5e8c372b01a6617afaec95aa9d75d4fe3bc8"
+  "hash": "d1f5cd02c9abff9e513d01afa9d4f8314ead477cb72fc66753e910295203f40c"
 }

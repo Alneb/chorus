@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT is_admin AS \"a!: bool\" FROM user WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "a!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "user",
+            "name": "is_admin"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "aa19246a3a8d5a0b732ab21754c63d66672a23aa7e2ce2bf0830367093dcfa10"
+}

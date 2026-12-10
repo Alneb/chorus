@@ -26,7 +26,8 @@ use chorus_domain::secret::Secret;
 use chorus_domain::time::UnixMs;
 use chorus_store::{DeviceRow, UserRow};
 use chorus_wire::accounts::{
-    AppPassword, ChangePassword, DeviceDto, LoggedOut, NewDevice, NewUser, SetAdmin, SetPassword, UserDto,
+    AppPassword, ChangePassword, DeviceDto, DisabledDto, LoggedOut, NewDevice, NewUser, SetAdmin, SetDisabled,
+    SetPassword, UserDto,
 };
 use chorus_wire::login::NewDeviceKey;
 use tracing::{info, warn};
@@ -154,6 +155,7 @@ pub async fn change_password(
         match logins.login(&state.store, &me.name, current, client.0).await {
             Ok(Ok(_)) => {}
             Ok(Err(LoginRefusal::WrongCredentials)) => return Err(ApiError::WrongCredentials),
+            Ok(Err(LoginRefusal::Disabled)) => return Err(ApiError::Unauthenticated),
             Ok(Err(LoginRefusal::TooManyAttempts(wait))) => return Err(ApiError::TooManyAttempts(wait)),
             Err(e) => {
                 warn!(error = %e, "checking the current password failed");
@@ -259,6 +261,7 @@ pub async fn users(State(state): State<Arc<ApiState>>, _: Authed<AdminScope>) ->
         rows.into_iter()
             .map(|s| UserDto {
                 id: s.user.uid,
+                disabled: s.user.disabled,
                 name: s.user.name,
                 admin: s.user.is_admin,
                 has_password: s.has_password,
@@ -303,6 +306,7 @@ pub async fn create_user(
     let uid = state.store.user_by_id(id).await.map_err(store_err)?.ok_or(ApiError::Internal)?.uid;
     let dto = UserDto {
         id: uid,
+        disabled: false,
         name,
         admin: body.admin,
         has_password: phc.is_some(),
@@ -365,6 +369,34 @@ pub async fn set_admin(
     }
     info!(admin = %auth.principal.user().name, user = %user.name, is_admin = body.admin, "admin flag changed");
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Disable a user (every sign-in refused, sessions ended, devices revoked, data kept) or
+/// enable them again (their devices stay revoked: they pair again). Not yourself, and never
+/// the last enabled admin.
+#[utoipa::path(put, operation_id = "admin_set_disabled", path = "/api/admin/users/{user}/disabled", tag = "admin",
+    request_body = SetDisabled, params(("user" = UserUid, Path, description = "the user")),
+    security(("device_key" = ["admin"]), ("session" = [])),
+    responses((status = 200, body = DisabledDto), (status = 400, body = ErrorBody, description = "yourself, or the last admin"),
+        (status = 401, body = ErrorBody), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn set_disabled(
+    State(state): State<Arc<ApiState>>,
+    auth: Authed<AdminScope>,
+    Path(uid): Path<UserUid>,
+    Json(body): Json<SetDisabled>,
+) -> Result<Json<DisabledDto>, ApiError> {
+    let user = named(&state, uid).await?;
+    if body.disabled && user.id == auth.principal.user().id {
+        return Err(ApiError::Invalid("you can't disable yourself".into()));
+    }
+    let done = write(&state, async |tx| tx.set_disabled(user.id, body.disabled).await)
+        .await?
+        .ok_or(ApiError::NotFound("user"))?;
+    // Open event sockets of the user's sessions and devices close at once.
+    state.logouts.send_modify(|n| *n += 1);
+    info!(admin = %auth.principal.user().name, user = %user.name, disabled = body.disabled,
+        sessions = done.sessions, devices = done.devices, "user disabled flag changed");
+    Ok(Json(DisabledDto { disabled: body.disabled, sessions_ended: done.sessions, devices_revoked: done.devices }))
 }
 
 /// Every user's devices.

@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id!: i64\", uuid, name, is_admin, curator, generation FROM user WHERE uuid = ?",
+  "query": "SELECT u.id AS \"id!: i64\", u.uuid, u.name, u.is_admin, u.curator, u.disabled_at IS NOT NULL AS \"disabled!: bool\", u.generation, u.created_at,\n                      u.password_hash IS NOT NULL AS \"has_password!: bool\",\n                      (SELECT COUNT(*) FROM device d WHERE d.user_id = u.id AND d.revoked_at IS NULL) AS \"live!: i64\"\n               FROM user u ORDER BY u.name",
   "describe": {
     "columns": [
       {
@@ -59,8 +59,14 @@
         }
       },
       {
-        "name": "generation",
+        "name": "disabled!: bool",
         "ordinal": 5,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "generation",
+        "ordinal": 6,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -68,12 +74,39 @@
             "name": "generation"
           }
         }
+      },
+      {
+        "name": "created_at",
+        "ordinal": 7,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "user",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "name": "has_password!: bool",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "live!: i64",
+        "ordinal": 9,
+        "type_info": "Integer",
+        "origin": "Expression"
       }
     ],
     "parameters": {
-      "Right": 1
+      "Right": 0
     },
     "nullable": [
+      false,
+      false,
+      false,
+      false,
       false,
       false,
       false,
@@ -82,5 +115,5 @@
       false
     ]
   },
-  "hash": "5b0337d8188ae7292c170f193267866e0b3cceeb56b899070443644ce31a060b"
+  "hash": "cded6d0a7585f583d9f8fee667682ef221caf84c564efb4b966aeb48d1504da0"
 }

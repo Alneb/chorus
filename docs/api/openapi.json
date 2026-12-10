@@ -891,6 +891,94 @@
         ]
       }
     },
+    "/api/admin/users/{user}/disabled": {
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Disable a user (every sign-in refused, sessions ended, devices revoked, data kept) or\nenable them again (their devices stay revoked: they pair again). Not yourself, and never\nthe last enabled admin.",
+        "operationId": "admin_set_disabled",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "path",
+            "description": "the user",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UserUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetDisabled"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisabledDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "yourself, or the last admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/admin/users/{user}/logout": {
       "post": {
         "tags": [
@@ -10151,6 +10239,30 @@
         "format": "uuid",
         "description": "A Device's public id (a uuid; a merged-away one answers 308 with the survivor)."
       },
+      "DisabledDto": {
+        "type": "object",
+        "description": "What disabling a user ended (zeros when enabling).",
+        "required": [
+          "disabled",
+          "sessions_ended",
+          "devices_revoked"
+        ],
+        "properties": {
+          "devices_revoked": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "disabled": {
+            "type": "boolean"
+          },
+          "sessions_ended": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "Edit": {
         "type": "object",
         "required": [
@@ -15114,6 +15226,19 @@
           }
         }
       },
+      "SetDisabled": {
+        "type": "object",
+        "description": "`PUT /api/admin/users/{user}/disabled`.",
+        "required": [
+          "disabled"
+        ],
+        "properties": {
+          "disabled": {
+            "type": "boolean",
+            "description": "Disable (`true`: sessions end, devices are revoked, data kept) or enable again."
+          }
+        }
+      },
       "SetMember": {
         "type": "object",
         "description": "Invite a user, change their role, or (`role: null`) take them off. Owner only.",
@@ -16467,6 +16592,10 @@
             "format": "int32",
             "description": "Devices not revoked.",
             "minimum": 0
+          },
+          "disabled": {
+            "type": "boolean",
+            "description": "An admin disabled the account: no sign-in works; the data is kept."
           },
           "has_password": {
             "type": "boolean",

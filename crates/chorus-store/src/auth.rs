@@ -40,10 +40,18 @@ pub struct UserRow {
     pub curator: bool,
     /// Bumped by "log out everywhere"; part of every URL signed for this user's sessions.
     pub generation: i64,
+    /// An admin disabled the account: every sign-in is refused (see [`WriteTx::set_disabled`]).
+    pub disabled: bool,
 }
 
 impl UserRow {
-    fn from_db(id: i64, uuid: String, name: String, (is_admin, curator): (i64, i64), generation: i64) -> Result<Self> {
+    fn from_db(
+        id: i64,
+        uuid: String,
+        name: String,
+        (is_admin, curator, disabled): (i64, i64, bool),
+        generation: i64,
+    ) -> Result<Self> {
         Ok(Self {
             id: Id::from_raw(id),
             uid: crate::browse::uid_of("user", uuid)?,
@@ -51,6 +59,7 @@ impl UserRow {
             is_admin: is_admin == 1,
             curator: curator == 1,
             generation,
+            disabled,
         })
     }
 
@@ -156,6 +165,7 @@ struct RawDevice {
     user_name: String,
     is_admin: i64,
     curator: i64,
+    user_disabled: bool,
     user_generation: i64,
     name: String,
     kind: String,
@@ -181,7 +191,7 @@ impl RawDevice {
                 self.user_id,
                 self.user_uuid,
                 self.user_name,
-                (self.is_admin, self.curator),
+                (self.is_admin, self.curator, self.user_disabled),
                 self.user_generation,
             )?,
             name: self.name,
@@ -320,24 +330,24 @@ impl Store {
 
     pub async fn user_by_name(&self, name: &str) -> Result<Option<UserRow>> {
         let r = sqlx::query!(
-            r#"SELECT id AS "id!: i64", uuid, name, is_admin, curator, generation FROM user WHERE name = ?"#,
+            r#"SELECT id AS "id!: i64", uuid, name, is_admin, curator, disabled_at IS NOT NULL AS "disabled!: bool", generation FROM user WHERE name = ?"#,
             name
         )
         .fetch_optional(self.reader())
         .await?;
-        r.map(|r| UserRow::from_db(r.id, r.uuid, r.name, (r.is_admin, r.curator), r.generation)).transpose()
+        r.map(|r| UserRow::from_db(r.id, r.uuid, r.name, (r.is_admin, r.curator, r.disabled), r.generation)).transpose()
     }
 
     /// A user by public id (the API's way to name one).
     pub async fn user_by_uid(&self, user: Uid<User>) -> Result<Option<UserRow>> {
         let u = user.to_string();
         let r = sqlx::query!(
-            r#"SELECT id AS "id!: i64", uuid, name, is_admin, curator, generation FROM user WHERE uuid = ?"#,
+            r#"SELECT id AS "id!: i64", uuid, name, is_admin, curator, disabled_at IS NOT NULL AS "disabled!: bool", generation FROM user WHERE uuid = ?"#,
             u
         )
         .fetch_optional(self.reader())
         .await?;
-        r.map(|r| UserRow::from_db(r.id, r.uuid, r.name, (r.is_admin, r.curator), r.generation)).transpose()
+        r.map(|r| UserRow::from_db(r.id, r.uuid, r.name, (r.is_admin, r.curator, r.disabled), r.generation)).transpose()
     }
 
     /// A device by public id.
@@ -355,25 +365,25 @@ impl Store {
     pub async fn user_by_id(&self, user: Id<User>) -> Result<Option<UserRow>> {
         let u = user.raw();
         let r = sqlx::query!(
-            r#"SELECT id AS "id!: i64", uuid, name, is_admin, curator, generation FROM user WHERE id = ?"#,
+            r#"SELECT id AS "id!: i64", uuid, name, is_admin, curator, disabled_at IS NOT NULL AS "disabled!: bool", generation FROM user WHERE id = ?"#,
             u
         )
         .fetch_optional(self.reader())
         .await?;
-        r.map(|r| UserRow::from_db(r.id, r.uuid, r.name, (r.is_admin, r.curator), r.generation)).transpose()
+        r.map(|r| UserRow::from_db(r.id, r.uuid, r.name, (r.is_admin, r.curator, r.disabled), r.generation)).transpose()
     }
 
     /// A user and their password hash, by name (the first step of a password login).
     pub async fn password_by_name(&self, name: &str) -> Result<Option<PasswordRow>> {
         let r = sqlx::query!(
-            r#"SELECT id AS "id!: i64", uuid, name, is_admin, curator, generation, password_hash FROM user WHERE name = ?"#,
+            r#"SELECT id AS "id!: i64", uuid, name, is_admin, curator, disabled_at IS NOT NULL AS "disabled!: bool", generation, password_hash FROM user WHERE name = ?"#,
             name
         )
         .fetch_optional(self.reader())
         .await?;
         r.map(|r| {
             Ok(PasswordRow {
-                user: UserRow::from_db(r.id, r.uuid, r.name, (r.is_admin, r.curator), r.generation)?,
+                user: UserRow::from_db(r.id, r.uuid, r.name, (r.is_admin, r.curator, r.disabled), r.generation)?,
                 hash: r.password_hash,
             })
         })
@@ -385,11 +395,11 @@ impl Store {
         let h = hash.as_slice();
         let r = sqlx::query_as!(
             RawDevice,
-            r#"SELECT d.id AS "id!: i64", d.uuid, u.id AS "user_id!: i64", u.uuid AS user_uuid, u.name AS user_name, u.is_admin, u.curator, u.generation AS user_generation, d.name, d.kind, d.scopes,
+            r#"SELECT d.id AS "id!: i64", d.uuid, u.id AS "user_id!: i64", u.uuid AS user_uuid, u.name AS user_name, u.is_admin, u.curator, u.disabled_at IS NOT NULL AS "user_disabled!: bool", u.generation AS user_generation, d.name, d.kind, d.scopes,
                       d.legacy_login AS legacy, d.generation, d.created_at AS created,
                       d.last_seen_at AS last_seen, d.revoked_at AS revoked
                FROM api_key k JOIN device d ON d.id = k.device_id JOIN user u ON u.id = d.user_id
-               WHERE k.hash = ? AND d.revoked_at IS NULL"#,
+               WHERE k.hash = ? AND d.revoked_at IS NULL AND u.disabled_at IS NULL"#,
             h
         )
         .fetch_optional(self.reader())
@@ -401,11 +411,11 @@ impl Store {
     pub async fn legacy_devices(&self, user_name: &str) -> Result<Vec<DeviceRow>> {
         let rows = sqlx::query_as!(
             RawDevice,
-            r#"SELECT d.id AS "id!: i64", d.uuid, u.id AS "user_id!: i64", u.uuid AS user_uuid, u.name AS user_name, u.is_admin, u.curator, u.generation AS user_generation, d.name, d.kind, d.scopes,
+            r#"SELECT d.id AS "id!: i64", d.uuid, u.id AS "user_id!: i64", u.uuid AS user_uuid, u.name AS user_name, u.is_admin, u.curator, u.disabled_at IS NOT NULL AS "user_disabled!: bool", u.generation AS user_generation, d.name, d.kind, d.scopes,
                       d.legacy_login AS legacy, d.generation, d.created_at AS created,
                       d.last_seen_at AS last_seen, d.revoked_at AS revoked
                FROM device d JOIN user u ON u.id = d.user_id
-               WHERE u.name = ? AND d.legacy_login = 1 AND d.revoked_at IS NULL
+               WHERE u.name = ? AND d.legacy_login = 1 AND d.revoked_at IS NULL AND u.disabled_at IS NULL
                ORDER BY d.id"#,
             user_name
         )
@@ -418,7 +428,7 @@ impl Store {
     pub async fn devices(&self) -> Result<Vec<DeviceRow>> {
         let rows = sqlx::query_as!(
             RawDevice,
-            r#"SELECT d.id AS "id!: i64", d.uuid, u.id AS "user_id!: i64", u.uuid AS user_uuid, u.name AS user_name, u.is_admin, u.curator, u.generation AS user_generation, d.name, d.kind, d.scopes,
+            r#"SELECT d.id AS "id!: i64", d.uuid, u.id AS "user_id!: i64", u.uuid AS user_uuid, u.name AS user_name, u.is_admin, u.curator, u.disabled_at IS NOT NULL AS "user_disabled!: bool", u.generation AS user_generation, d.name, d.kind, d.scopes,
                       d.legacy_login AS legacy, d.generation, d.created_at AS created,
                       d.last_seen_at AS last_seen, d.revoked_at AS revoked
                FROM device d JOIN user u ON u.id = d.user_id ORDER BY u.name, d.id"#
@@ -432,7 +442,7 @@ impl Store {
         let d = id.raw();
         let r = sqlx::query_as!(
             RawDevice,
-            r#"SELECT d.id AS "id!: i64", d.uuid, u.id AS "user_id!: i64", u.uuid AS user_uuid, u.name AS user_name, u.is_admin, u.curator, u.generation AS user_generation, d.name, d.kind, d.scopes,
+            r#"SELECT d.id AS "id!: i64", d.uuid, u.id AS "user_id!: i64", u.uuid AS user_uuid, u.name AS user_name, u.is_admin, u.curator, u.disabled_at IS NOT NULL AS "user_disabled!: bool", u.generation AS user_generation, d.name, d.kind, d.scopes,
                       d.legacy_login AS legacy, d.generation, d.created_at AS created,
                       d.last_seen_at AS last_seen, d.revoked_at AS revoked
                FROM device d JOIN user u ON u.id = d.user_id WHERE d.id = ?"#,
@@ -448,7 +458,7 @@ impl Store {
         let u = user.raw();
         let rows = sqlx::query_as!(
             RawDevice,
-            r#"SELECT d.id AS "id!: i64", d.uuid, u.id AS "user_id!: i64", u.uuid AS user_uuid, u.name AS user_name, u.is_admin, u.curator, u.generation AS user_generation, d.name, d.kind, d.scopes,
+            r#"SELECT d.id AS "id!: i64", d.uuid, u.id AS "user_id!: i64", u.uuid AS user_uuid, u.name AS user_name, u.is_admin, u.curator, u.disabled_at IS NOT NULL AS "user_disabled!: bool", u.generation AS user_generation, d.name, d.kind, d.scopes,
                       d.legacy_login AS legacy, d.generation, d.created_at AS created,
                       d.last_seen_at AS last_seen, d.revoked_at AS revoked
                FROM device d JOIN user u ON u.id = d.user_id WHERE d.user_id = ? ORDER BY d.id"#,
@@ -462,7 +472,7 @@ impl Store {
     /// Every user, by name, for the admin's user list.
     pub async fn users(&self) -> Result<Vec<UserSummary>> {
         let rows = sqlx::query!(
-            r#"SELECT u.id AS "id!: i64", u.uuid, u.name, u.is_admin, u.curator, u.generation, u.created_at,
+            r#"SELECT u.id AS "id!: i64", u.uuid, u.name, u.is_admin, u.curator, u.disabled_at IS NOT NULL AS "disabled!: bool", u.generation, u.created_at,
                       u.password_hash IS NOT NULL AS "has_password!: bool",
                       (SELECT COUNT(*) FROM device d WHERE d.user_id = u.id AND d.revoked_at IS NULL) AS "live!: i64"
                FROM user u ORDER BY u.name"#
@@ -472,7 +482,7 @@ impl Store {
         rows.into_iter()
             .map(|r| {
                 Ok(UserSummary {
-                    user: UserRow::from_db(r.id, r.uuid, r.name, (r.is_admin, r.curator), r.generation)?,
+                    user: UserRow::from_db(r.id, r.uuid, r.name, (r.is_admin, r.curator, r.disabled), r.generation)?,
                     created_ms: r.created_at,
                     has_password: r.has_password,
                     live_devices: u32::try_from(r.live).unwrap_or(u32::MAX),
@@ -480,6 +490,13 @@ impl Store {
             })
             .collect()
     }
+}
+
+/// What disabling a user ended.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Disabled {
+    pub sessions: u64,
+    pub devices: u64,
 }
 
 /// A user as the admin page lists them: never the password hash itself.
@@ -543,13 +560,61 @@ impl WriteTx {
         if n == 0 {
             return Ok(false);
         }
-        let admins = sqlx::query_scalar!(r#"SELECT COUNT(*) AS "n!: i64" FROM user WHERE is_admin = 1"#)
-            .fetch_one(self.conn())
-            .await?;
+        self.keep_an_admin().await?;
+        Ok(true)
+    }
+
+    /// Refuse (rolling back) a change that leaves no enabled admin.
+    async fn keep_an_admin(&mut self) -> Result<()> {
+        let admins =
+            sqlx::query_scalar!(r#"SELECT COUNT(*) AS "n!: i64" FROM user WHERE is_admin = 1 AND disabled_at IS NULL"#)
+                .fetch_one(self.conn())
+                .await?;
         if admins == 0 {
             return Err(StoreError::Refused("this is the last admin; make another user admin first".into()));
         }
-        Ok(true)
+        Ok(())
+    }
+
+    /// Disable (or enable again) a user. Disabling ends their sessions (the generation is bumped,
+    /// so URLs signed for them die too) and revokes every device of theirs; nothing of their
+    /// data is deleted. Enabling lets them sign in again; revoked devices stay revoked (pair
+    /// again). The last enabled admin can't be disabled. `None`: no such user.
+    pub async fn set_disabled(&mut self, user: Id<User>, disabled: bool) -> Result<Option<Disabled>> {
+        let (u, now) = (user.raw(), self.now().0);
+        let at = disabled.then_some(now);
+        let n = sqlx::query!(
+            "UPDATE user SET disabled_at = CASE WHEN ? IS NULL THEN NULL ELSE COALESCE(disabled_at, ?) END WHERE id = ?",
+            at,
+            at,
+            u
+        )
+        .execute(self.conn())
+        .await?
+        .rows_affected();
+        if n == 0 {
+            return Ok(None);
+        }
+        if !disabled {
+            return Ok(Some(Disabled::default()));
+        }
+        let admin = sqlx::query_scalar!(r#"SELECT is_admin AS "a!: bool" FROM user WHERE id = ?"#, u)
+            .fetch_one(self.conn())
+            .await?;
+        if admin {
+            self.keep_an_admin().await?;
+        }
+        let sessions = self.logout_user(user).await?.unwrap_or(0);
+        let live = sqlx::query_scalar!(
+            r#"SELECT id AS "id!: i64" FROM device WHERE user_id = ? AND revoked_at IS NULL ORDER BY id"#,
+            u
+        )
+        .fetch_all(self.conn())
+        .await?;
+        for d in &live {
+            self.revoke_device(Id::from_raw(*d)).await?;
+        }
+        Ok(Some(Disabled { sessions, devices: u64::try_from(live.len()).unwrap_or(u64::MAX) }))
     }
 
     /// Store a new session (by token hash).
@@ -616,7 +681,7 @@ impl WriteTx {
         new_name: &str,
     ) -> Result<OidcLink> {
         let known = sqlx::query!(
-            r#"SELECT u.id AS "id!: i64", u.uuid, u.name, u.is_admin, u.curator, u.generation FROM oidc_identity i JOIN user u ON u.id = i.user_id
+            r#"SELECT u.id AS "id!: i64", u.uuid, u.name, u.is_admin, u.curator, u.disabled_at IS NOT NULL AS "disabled!: bool", u.generation FROM oidc_identity i JOIN user u ON u.id = i.user_id
                WHERE i.issuer = ? AND i.subject = ?"#,
             issuer,
             subject
@@ -624,7 +689,13 @@ impl WriteTx {
         .fetch_optional(self.conn())
         .await?;
         if let Some(r) = known {
-            return Ok(OidcLink::Known(UserRow::from_db(r.id, r.uuid, r.name, (r.is_admin, r.curator), r.generation)?));
+            return Ok(OidcLink::Known(UserRow::from_db(
+                r.id,
+                r.uuid,
+                r.name,
+                (r.is_admin, r.curator, r.disabled),
+                r.generation,
+            )?));
         }
         if let Some(name) = link_by_name
             && let Some(user) = self.user_by_name_tx(name).await?
@@ -654,12 +725,12 @@ impl WriteTx {
 
     async fn user_by_name_tx(&mut self, name: &str) -> Result<Option<UserRow>> {
         let r = sqlx::query!(
-            r#"SELECT id AS "id!: i64", uuid, name, is_admin, curator, generation FROM user WHERE name = ?"#,
+            r#"SELECT id AS "id!: i64", uuid, name, is_admin, curator, disabled_at IS NOT NULL AS "disabled!: bool", generation FROM user WHERE name = ?"#,
             name
         )
         .fetch_optional(self.conn())
         .await?;
-        r.map(|r| UserRow::from_db(r.id, r.uuid, r.name, (r.is_admin, r.curator), r.generation)).transpose()
+        r.map(|r| UserRow::from_db(r.id, r.uuid, r.name, (r.is_admin, r.curator, r.disabled), r.generation)).transpose()
     }
 
     /// Drop expired sessions; returns how many.
@@ -673,14 +744,14 @@ impl Store {
     /// The user an OpenID Connect identity is linked to.
     pub async fn user_by_identity(&self, issuer: &str, subject: &str) -> Result<Option<UserRow>> {
         let r = sqlx::query!(
-            r#"SELECT u.id AS "id!: i64", u.uuid, u.name, u.is_admin, u.curator, u.generation FROM oidc_identity i JOIN user u ON u.id = i.user_id
+            r#"SELECT u.id AS "id!: i64", u.uuid, u.name, u.is_admin, u.curator, u.disabled_at IS NOT NULL AS "disabled!: bool", u.generation FROM oidc_identity i JOIN user u ON u.id = i.user_id
                WHERE i.issuer = ? AND i.subject = ?"#,
             issuer,
             subject
         )
         .fetch_optional(self.reader())
         .await?;
-        r.map(|r| UserRow::from_db(r.id, r.uuid, r.name, (r.is_admin, r.curator), r.generation)).transpose()
+        r.map(|r| UserRow::from_db(r.id, r.uuid, r.name, (r.is_admin, r.curator, r.disabled), r.generation)).transpose()
     }
 
     /// A live session by token hash: unexpired (sliding) and created after `created_after` (the
@@ -688,7 +759,7 @@ impl Store {
     pub async fn session(&self, hash: &[u8; 32], now_ms: i64, created_after: i64) -> Result<Option<SessionRow>> {
         let h = hash.as_slice();
         let r = sqlx::query!(
-            r#"SELECT u.id AS "id!: i64", u.uuid, u.name, u.is_admin, u.curator, u.generation, s.expires_at, s.last_used_at
+            r#"SELECT u.id AS "id!: i64", u.uuid, u.name, u.is_admin, u.curator, u.disabled_at IS NOT NULL AS "disabled!: bool", u.generation, s.expires_at, s.last_used_at
                FROM session s JOIN user u ON u.id = s.user_id
                WHERE s.hash = ? AND s.expires_at > ? AND s.created_at > ?"#,
             h,
@@ -699,7 +770,7 @@ impl Store {
         .await?;
         r.map(|r| {
             Ok(SessionRow {
-                user: UserRow::from_db(r.id, r.uuid, r.name, (r.is_admin, r.curator), r.generation)?,
+                user: UserRow::from_db(r.id, r.uuid, r.name, (r.is_admin, r.curator, r.disabled), r.generation)?,
                 expires_ms: r.expires_at,
                 last_used_ms: r.last_used_at,
             })
@@ -712,6 +783,33 @@ impl Store {
 mod tests {
     use super::*;
     use crate::testutil::store;
+
+    #[tokio::test]
+    async fn a_disabled_admin_is_no_admin_and_the_last_one_stays() {
+        let (store, _dir) = store().await;
+        let mut tx = store.write().await.unwrap();
+        let (a, b) = (tx.create_user("a", true).await.unwrap(), tx.create_user("b", true).await.unwrap());
+        tx.commit().await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        assert_eq!(tx.set_disabled(a, true).await.unwrap(), Some(Disabled::default()), "nothing to end");
+        tx.commit().await.unwrap();
+        // b is the last enabled admin now: neither disabling nor demoting b is allowed.
+        let mut tx = store.write().await.unwrap();
+        assert!(matches!(tx.set_disabled(b, true).await, Err(StoreError::Refused(_))));
+        drop(tx);
+        let mut tx = store.write().await.unwrap();
+        assert!(
+            matches!(tx.change_admin(b, false).await, Err(StoreError::Refused(_))),
+            "a disabled admin doesn't count"
+        );
+        drop(tx);
+        let mut tx = store.write().await.unwrap();
+        assert_eq!(tx.set_disabled(a, false).await.unwrap(), Some(Disabled::default()));
+        assert!(tx.set_disabled(b, true).await.unwrap().is_some(), "a is back, so b may go");
+        assert_eq!(tx.set_disabled(Id::from_raw(999), true).await.unwrap(), None);
+        tx.commit().await.unwrap();
+        assert!(store.user_by_id(b).await.unwrap().unwrap().disabled);
+    }
 
     #[tokio::test]
     async fn devices_keys_and_revocation() {

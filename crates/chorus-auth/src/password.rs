@@ -163,6 +163,9 @@ pub enum LoginRefusal {
     WrongCredentials,
     /// Too many failures for this username from this peer; retry after this long.
     TooManyAttempts(Duration),
+    /// The password was right, but an admin disabled the account. Said only after a correct
+    /// password, so it doesn't tell a stranger the account exists.
+    Disabled,
 }
 
 /// Username/password logins: the rate limit plus the bounded pool of argon2 verifications.
@@ -205,6 +208,7 @@ impl PasswordLogins {
                 .map_err(|e| AuthError::Hash(e.to_string()))?
         };
         match user {
+            Some(u) if ok && u.disabled => Ok(Err(LoginRefusal::Disabled)),
             Some(u) if ok => {
                 self.limiter.record_success(&key);
                 Ok(Ok(u))

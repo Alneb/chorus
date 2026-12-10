@@ -393,6 +393,7 @@ mod tests {
             id: Id::from_raw(1),
             uid: Uid::from_u128(0x7e57_0001),
             name: "owner".into(),
+            disabled: false,
             is_admin: false,
             curator: false,
             generation: 1,

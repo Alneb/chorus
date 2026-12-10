@@ -218,6 +218,7 @@ fn accounts_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(accounts::admin_set_password))
         .routes(routes!(accounts::admin_logout))
         .routes(routes!(accounts::set_admin))
+        .routes(routes!(accounts::set_disabled))
         .routes(routes!(accounts::all_devices))
         .routes(routes!(accounts::admin_revoke_device))
         .routes(routes!(sinks::list))
@@ -434,6 +435,10 @@ pub(crate) async fn principal(
         .await
         .map_err(|e| internal(&e))?
         .ok_or(ApiError::Unauthenticated)?;
+    // Disabling deletes the sessions; this is the belt for one read in the same instant.
+    if session.user.disabled {
+        return Err(ApiError::Unauthenticated);
+    }
     // Slide the expiry at most once a minute, so reads don't all become writes.
     if now - session.last_used_ms > 60_000 {
         let mut tx = state.store.write().await.map_err(|e| internal(&e))?;
@@ -456,6 +461,10 @@ async fn proxy_principal(state: &ApiState, headers: &HeaderMap, peer: Option<IpA
         warn!(user = %id.user, "the proxy authenticated a user chorus doesn't know; create it with `chorusd user add`");
         return Err(ApiError::Unauthenticated);
     };
+    if user.disabled {
+        warn!(user = %id.user, "the proxy authenticated a disabled user; refused");
+        return Err(ApiError::Unauthenticated);
+    }
     if let Some(g) = &trust.admin_group {
         user.is_admin = id.groups.iter().any(|x| x == g);
     }

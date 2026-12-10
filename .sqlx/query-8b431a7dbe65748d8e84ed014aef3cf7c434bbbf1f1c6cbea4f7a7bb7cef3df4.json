@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id!: i64\", uuid, name, is_admin, curator, generation FROM user WHERE name = ?",
+  "query": "SELECT id AS \"id!: i64\", uuid, name, is_admin, curator, disabled_at IS NOT NULL AS \"disabled!: bool\", generation, password_hash FROM user WHERE name = ?",
   "describe": {
     "columns": [
       {
@@ -59,13 +59,30 @@
         }
       },
       {
-        "name": "generation",
+        "name": "disabled!: bool",
         "ordinal": 5,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "generation",
+        "ordinal": 6,
         "type_info": "Integer",
         "origin": {
           "Table": {
             "table": "user",
             "name": "generation"
+          }
+        }
+      },
+      {
+        "name": "password_hash",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "user",
+            "name": "password_hash"
           }
         }
       }
@@ -79,8 +96,10 @@
       false,
       false,
       false,
-      false
+      false,
+      false,
+      true
     ]
   },
-  "hash": "4d671fd7d8ddd82c017299b5e95da8386da034f0888602d03cef8ba1249ba742"
+  "hash": "8b431a7dbe65748d8e84ed014aef3cf7c434bbbf1f1c6cbea4f7a7bb7cef3df4"
 }

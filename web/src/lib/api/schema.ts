@@ -229,6 +229,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/users/{user}/disabled": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Disable a user (every sign-in refused, sessions ended, devices revoked, data kept) or
+         *     enable them again (their devices stay revoked: they pair again). Not yourself, and never
+         *     the last enabled admin.
+         */
+        put: operations["admin_set_disabled"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/users/{user}/logout": {
         parameters: {
             query?: never;
@@ -2421,6 +2442,14 @@ export interface components {
          * @description A Device's public id (a uuid; a merged-away one answers 308 with the survivor).
          */
         DeviceUid: Brand<string, "DeviceUid">;
+        /** @description What disabling a user ended (zeros when enabling). */
+        DisabledDto: {
+            /** Format: int64 */
+            devices_revoked: number;
+            disabled: boolean;
+            /** Format: int64 */
+            sessions_ended: number;
+        };
         Edit: {
             /** @description The version the client last saw. */
             expect: components["schemas"]["QueueVersion"];
@@ -3903,6 +3932,11 @@ export interface components {
             /** @description Grant (`true`) or revoke (`false`) the `curate` scope. */
             curator: boolean;
         };
+        /** @description `PUT /api/admin/users/{user}/disabled`. */
+        SetDisabled: {
+            /** @description Disable (`true`: sessions end, devices are revoked, data kept) or enable again. */
+            disabled: boolean;
+        };
         /** @description Invite a user, change their role, or (`role: null`) take them off. Owner only. */
         SetMember: {
             role?: components["schemas"]["Role"] | null;
@@ -4310,6 +4344,8 @@ export interface components {
              * @description Devices not revoked.
              */
             devices: number;
+            /** @description An admin disabled the account: no sign-in works; the data is kept. */
+            disabled?: boolean;
             /** @description A local password is set (it only signs in with auth mode `local`). */
             has_password: boolean;
             id: components["schemas"]["UserUid"];
@@ -4404,6 +4440,7 @@ export type SchemaDeviceStarted = components['schemas']['DeviceStarted'];
 export type SchemaDeviceTokenRefusal = components['schemas']['DeviceTokenRefusal'];
 export type SchemaDeviceTokenRequest = components['schemas']['DeviceTokenRequest'];
 export type SchemaDeviceUid = components['schemas']['DeviceUid'];
+export type SchemaDisabledDto = components['schemas']['DisabledDto'];
 export type SchemaEdit = components['schemas']['Edit'];
 export type SchemaEditionDto = components['schemas']['EditionDto'];
 export type SchemaEditionPage = components['schemas']['EditionPage'];
@@ -4561,6 +4598,7 @@ export type SchemaServerSettingsPage = components['schemas']['ServerSettingsPage
 export type SchemaServerSettingsPatch = components['schemas']['ServerSettingsPatch'];
 export type SchemaSetAdmin = components['schemas']['SetAdmin'];
 export type SchemaSetCurator = components['schemas']['SetCurator'];
+export type SchemaSetDisabled = components['schemas']['SetDisabled'];
 export type SchemaSetMember = components['schemas']['SetMember'];
 export type SchemaSetPassword = components['schemas']['SetPassword'];
 export type SchemaSettingChangeDto = components['schemas']['SettingChangeDto'];
@@ -5206,6 +5244,65 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CuratorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_set_disabled: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description the user */
+                user: components["schemas"]["UserUid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetDisabled"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DisabledDto"];
+                };
+            };
+            /** @description yourself, or the last admin */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             403: {
