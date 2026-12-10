@@ -10,7 +10,7 @@ use crate::extract::Json;
 use axum::extract::State;
 use chorus_domain::entity::Event;
 use chorus_domain::scope::{AdminScope, LibraryScope};
-use chorus_domain::settings::{ServerSettings, ServerSettingsPatch as Patch, SettingsPatch, UserSettings};
+use chorus_domain::settings::{LibraryWrites, ServerSettings, ServerSettingsPatch as Patch, SettingsPatch, UserSettings};
 use chorus_services::model::{Actor, SettingEvent};
 use chorus_wire::settings::{
     ServerSettingsDto, ServerSettingsPage, ServerSettingsPatch, SettingChangeDto, SettingEventDto, UserSettingsDto,
@@ -61,6 +61,8 @@ fn server_dto(s: ServerSettings) -> ServerSettingsDto {
         outbox_interval_secs: s.outbox_interval_secs,
         playlist_sync_secs: s.playlist_sync_secs,
         playlist_dir: s.playlist_dir,
+        library_read_only: s.library_writes.is_read_only(),
+        playlist_import_at_scan: s.playlist_import_at_scan,
     }
 }
 
@@ -125,6 +127,8 @@ pub async fn server_patch(
         outbox_interval_secs: body.outbox_interval_secs,
         playlist_sync_secs: body.playlist_sync_secs,
         playlist_dir,
+        library_writes: body.library_read_only.map(LibraryWrites::from_read_only),
+        playlist_import_at_scan: body.playlist_import_at_scan,
     };
     state.svc().settings().set_server_settings(patch, &actor).await.map_err(service_err)?;
     apply_live(&state).await?;
