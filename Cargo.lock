@@ -769,10 +769,8 @@ dependencies = [
  "dirs",
  "futures-util",
  "ratatui",
- "serde",
  "tempfile",
  "tokio",
- "tracing",
  "tracing-subscriber",
 ]
 

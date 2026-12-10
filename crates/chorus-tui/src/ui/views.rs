@@ -11,27 +11,23 @@ use ratatui::widgets::{Block, BorderType, List, ListItem, Paragraph, Wrap};
 
 use super::{ACCENT, DIM, SELECTED, TEXT, heading, progress, state_icon};
 use crate::app::App;
-use crate::search::Hit;
-use crate::text::clock;
 use crate::tree::Row;
+use chorus_client_core::format::clock;
+use chorus_client_core::library::Hit;
 
 /// Now playing: tuna's art panel (cover, then the status block) on the left; lyrics and the
 /// visualiser on the right, both placeholders in this slice.
 pub fn now(f: &mut Frame, app: &App, area: Rect) {
     let [art, right] = Layout::horizontal([Constraint::Percentage(38), Constraint::Min(20)]).areas(area);
     art_panel(f, app, art);
-    let [title, lyrics, vis, next] = Layout::vertical([
-        Constraint::Length(2),
-        Constraint::Min(3),
-        Constraint::Length(5),
-        Constraint::Length(5),
-    ])
-    .areas(right);
+    let [title, lyrics, vis, next] =
+        Layout::vertical([Constraint::Length(2), Constraint::Min(3), Constraint::Length(5), Constraint::Length(5)])
+            .areas(right);
     heading(f, title, "Now playing");
     later(f, lyrics, "Synced lyrics", "later: they arrive with the server's lyrics (M4, pulled forward).");
     later(f, vis, "Visualiser", "later: an FFT over the audio engine's samples (TUI.md).");
     let mut lines = vec![Line::from(Span::styled("Up next", Style::new().fg(ACCENT)))];
-    for t in app.up_next(3) {
+    for t in app.snapshot.up_next(3) {
         lines.push(track_line(app, t, ""));
     }
     f.render_widget(Paragraph::new(lines), next);
@@ -41,7 +37,8 @@ fn art_panel(f: &mut Frame, app: &App, area: Rect) {
     let status_h = 7;
     let side_h = area.height.saturating_sub(status_h + 1).min(area.width / 2).max(3);
     let side_w = (side_h * 2).min(area.width.saturating_sub(2));
-    let cover = Rect { x: area.x + area.width.saturating_sub(side_w) / 2, y: area.y + 1, width: side_w, height: side_h };
+    let cover =
+        Rect { x: area.x + area.width.saturating_sub(side_w) / 2, y: area.y + 1, width: side_w, height: side_h };
     let block = Block::bordered().border_type(BorderType::Rounded).border_style(Style::new().fg(DIM));
     let inner = block.inner(cover);
     f.render_widget(block, cover);
@@ -50,7 +47,8 @@ fn art_panel(f: &mut Frame, app: &App, area: Rect) {
         Paragraph::new(vec![Line::from("♪"), Line::from("cover art · later")]).centered().style(Style::new().fg(DIM)),
         mid,
     );
-    let status = Rect { y: cover.y + cover.height, height: status_h.min(area.height.saturating_sub(side_h + 1)), ..area };
+    let status =
+        Rect { y: cover.y + cover.height, height: status_h.min(area.height.saturating_sub(side_h + 1)), ..area };
     f.render_widget(Paragraph::new(status_lines(app, area.width)).centered(), status);
 }
 
@@ -61,8 +59,9 @@ fn status_lines(app: &App, width: u16) -> Vec<Line<'static>> {
     };
     let t = app.track(id);
     let q = &app.snapshot.queue;
-    let at = q.current().and_then(|c| q.entries().iter().position(|e| e.id == c)).map_or(0, |i| i + 1);
-    let state = format!("{} {:?}  ·  {at}/{}", state_icon(app.snapshot.transport), app.snapshot.transport, q.entries().len());
+    let at = app.snapshot.current_index().map_or(0, |i| i + 1);
+    let state =
+        format!("{} {:?}  ·  {at}/{}", state_icon(app.snapshot.transport), app.snapshot.transport, q.entries().len());
     vec![
         Line::from(progress(app.position_ms(), t.and_then(|t| t.duration_ms), usize::from(width.saturating_sub(14)))),
         Line::from(Span::styled(state, Style::new().fg(ACCENT))),
@@ -78,7 +77,7 @@ fn status_lines(app: &App, width: u16) -> Vec<Line<'static>> {
 
 fn album_line(app: &App, track: TrackUid) -> String {
     let Some(t) = app.track(track) else { return String::new() };
-    match app.catalog.album(t.album).and_then(|a| a.year) {
+    match app.library.album(t.album).and_then(|a| a.year) {
         Some(y) => format!("{}  ({y})", t.album_title),
         None => t.album_title.clone(),
     }
@@ -127,7 +126,7 @@ fn track_line(app: &App, id: TrackUid, prefix: &str) -> Line<'static> {
 }
 
 fn heart(app: &App, id: TrackUid) -> Option<Span<'static>> {
-    match app.catalog.feeling(id)? {
+    match app.library.feeling(id)? {
         Feeling::Love => Some(Span::styled("  ♥", Style::new().fg(Color::Red))),
         Feeling::Hate => Some(Span::styled("  ✗", Style::new().fg(DIM))),
     }
@@ -139,7 +138,12 @@ pub fn library(f: &mut Frame, app: &mut App, area: Rect) {
     heading(f, title, "Library");
     let count = match app.loaded {
         None => "reading the library…".to_owned(),
-        Some(_) => format!("{} artists · {} albums · {} tracks", app.catalog.artists.len(), app.catalog.albums.len(), app.catalog.tracks.len()),
+        Some(_) => format!(
+            "{} artists · {} albums · {} tracks",
+            app.library.artists.len(),
+            app.library.albums.len(),
+            app.library.tracks.len()
+        ),
     };
     dim_centered(f, hint, &format!("Enter: open · again: play all · {count}"));
     let items: Vec<ListItem> = app.tree.rows.iter().map(|r| ListItem::new(library_row(app, *r))).collect();
@@ -153,11 +157,11 @@ fn library_row(app: &App, row: Row) -> Line<'static> {
     let open = if app.tree.is_open(row) { "▾" } else { "▸" };
     match row {
         Row::Artist(a) => {
-            let name = app.catalog.artist(a).map(|a| a.name.clone()).unwrap_or_default();
+            let name = app.library.artist(a).map(|a| a.name.clone()).unwrap_or_default();
             Line::from(Span::styled(format!("{open} {name}"), Style::new().fg(ACCENT).add_modifier(Modifier::BOLD)))
         }
         Row::Album { album, .. } => {
-            let Some(a) = app.catalog.album(album) else { return Line::default() };
+            let Some(a) = app.library.album(album) else { return Line::default() };
             let year = a.year.map(|y| format!("  ({y})")).unwrap_or_default();
             Line::from(vec![
                 Span::styled(format!("   {open} {}", a.title), Style::new().fg(TEXT)),
@@ -183,7 +187,7 @@ pub fn playlists(f: &mut Frame, app: &mut App, area: Rect) {
     heading(f, title, "Playlists");
     dim_centered(f, hint, "Enter: play · e: enqueue · generated playlists come later (M8)");
     let items: Vec<ListItem> = app
-        .catalog
+        .library
         .playlists
         .iter()
         .map(|p| {
@@ -227,7 +231,11 @@ pub fn search(f: &mut Frame, app: &mut App, area: Rect) {
     );
     let items: Vec<ListItem> = app.search.hits.iter().map(|h| ListItem::new(hit_line(app, h))).collect();
     if items.is_empty() {
-        let why = if app.search.input.trim().is_empty() { "Type to search artists, albums and songs (works offline)." } else { "No matches." };
+        let why = if app.search.input.trim().is_empty() {
+            "Type to search artists, albums and songs (works offline)."
+        } else {
+            "No matches."
+        };
         return empty(f, list, why);
     }
     f.render_stateful_widget(List::new(items).highlight_style(SELECTED), list, &mut app.search.list);
@@ -236,11 +244,14 @@ pub fn search(f: &mut Frame, app: &mut App, area: Rect) {
 fn hit_line(app: &App, hit: &Hit) -> Line<'static> {
     match hit {
         Hit::Artist(a) => {
-            let name = app.catalog.artist(*a).map(|a| a.name.clone()).unwrap_or_default();
-            Line::from(vec![Span::styled("artist  ", Style::new().fg(DIM)), Span::styled(name, Style::new().fg(ACCENT))])
+            let name = app.library.artist(*a).map(|a| a.name.clone()).unwrap_or_default();
+            Line::from(vec![
+                Span::styled("artist  ", Style::new().fg(DIM)),
+                Span::styled(name, Style::new().fg(ACCENT)),
+            ])
         }
         Hit::Album(g) => {
-            let Some(a) = app.catalog.album(*g) else { return Line::default() };
+            let Some(a) = app.library.album(*g) else { return Line::default() };
             Line::from(vec![
                 Span::styled("album   ", Style::new().fg(DIM)),
                 Span::styled(a.title.clone(), Style::new().fg(TEXT)),
@@ -254,9 +265,9 @@ fn hit_line(app: &App, hit: &Hit) -> Line<'static> {
 pub fn settings(f: &mut Frame, app: &App, area: Rect) {
     let [title, body] = Layout::vertical([Constraint::Length(2), Constraint::Min(1)]).areas(area);
     heading(f, title, "Settings");
-    let i = &app.info;
-    let fresh = match app.sync {
-        crate::event::SyncStatus::Done { freshness: Some(fr), .. } => format!(
+    let i = &app.services().session;
+    let fresh = match app.sync.status {
+        chorus_client_core::session::SyncStatus::Done { freshness: Some(fr) } => format!(
             "synced {} · {} writes to send · {} refused",
             fr.synced_at.map_or_else(|| "never".to_owned(), |t| format!("at {} (unix ms)", t.0)),
             fr.pending_writes,
@@ -265,7 +276,10 @@ pub fn settings(f: &mut Frame, app: &App, area: Rect) {
         other => format!("{other:?}"),
     };
     let row = |k: &str, v: String| {
-        Line::from(vec![Span::styled(format!(" {k:<12}"), Style::new().fg(ACCENT)), Span::styled(v, Style::new().fg(TEXT))])
+        Line::from(vec![
+            Span::styled(format!(" {k:<12}"), Style::new().fg(ACCENT)),
+            Span::styled(v, Style::new().fg(TEXT)),
+        ])
     };
     let connect = if app.connect.connected { "connected" } else { "not connected" };
     let lines = vec![
@@ -273,7 +287,7 @@ pub fn settings(f: &mut Frame, app: &App, area: Rect) {
         row("User", i.user.clone()),
         row("Device", i.device.clone()),
         row("Audio", i.audio.clone()),
-        row("Mirror", i.mirror.display().to_string()),
+        row("Mirror", i.mirror_path.display().to_string()),
         row("Sync", fresh),
         row("Connect", format!("{connect} · {} devices", app.connect.devices.len())),
         Line::default(),
@@ -291,11 +305,17 @@ pub fn later(f: &mut Frame, area: Rect, title: &str, what: &str) {
         .border_type(BorderType::Rounded)
         .border_style(Style::new().fg(DIM))
         .title(Span::styled(format!(" {title} "), Style::new().fg(ACCENT)));
-    f.render_widget(Paragraph::new(what.to_owned()).style(Style::new().fg(DIM)).wrap(Wrap { trim: true }).block(block), area);
+    f.render_widget(
+        Paragraph::new(what.to_owned()).style(Style::new().fg(DIM)).wrap(Wrap { trim: true }).block(block),
+        area,
+    );
 }
 
 fn empty(f: &mut Frame, area: Rect, text: &str) {
-    f.render_widget(Paragraph::new(text.to_owned()).style(Style::new().fg(DIM)).centered().wrap(Wrap { trim: true }), area);
+    f.render_widget(
+        Paragraph::new(text.to_owned()).style(Style::new().fg(DIM)).centered().wrap(Wrap { trim: true }),
+        area,
+    );
 }
 
 fn dim_centered(f: &mut Frame, area: Rect, text: &str) {

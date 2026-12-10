@@ -1,18 +1,16 @@
-//! The chorus terminal client (TUI.md). Screens and keys only: the mirror, sync, the player actor,
-//! the outbox and Connect are chorus-client-core's, wired in [`session`].
+//! The chorus terminal client (TUI.md): screens, keys and view state only. Everything a web or
+//! desktop client would also need (the session, sync, the library and search, queue
+//! arithmetic, formatting) is chorus-client-core's.
 //!
 //! * [`app`]: state and what keys and events do; [`action`]: the one table of actions and keys.
-//! * [`ui`]: drawing; [`run`]: the event loop; [`catalog`], [`tree`], [`search`]: what the
-//!   library screens browse, held in memory.
+//! * [`ui`]: drawing; [`run`]: the event loop; [`services`]: client-core calls run in tasks;
+//!   [`tree`]: the Library screen's open/closed nodes.
 
 pub mod action;
 pub mod app;
-pub mod catalog;
 pub mod event;
 pub mod login;
 pub mod run;
-pub mod search;
-pub mod session;
-pub mod text;
+pub mod services;
 pub mod tree;
 pub mod ui;

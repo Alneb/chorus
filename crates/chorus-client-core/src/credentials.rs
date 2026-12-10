@@ -77,9 +77,50 @@ pub fn save(path: &Path, server: &str, entry: Stored) -> Result<(), CredentialsE
     std::fs::rename(&tmp, path).map_err(io(path))
 }
 
+/// Which stored login a client opens.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Choice {
+    /// This server's entry.
+    Use(String),
+    /// The server asked for has no stored key: log in to it first.
+    LogIn(String),
+    NoLogins,
+    /// Several stored and none asked for: the user must pick one.
+    Several(Vec<String>),
+}
+
+/// `wanted` (already canonical, see `login::canonical`) if given, else the only stored login.
+pub fn choose(all: &BTreeMap<String, Stored>, wanted: Option<String>) -> Choice {
+    match (wanted, all.len()) {
+        (Some(url), _) if all.contains_key(&url) => Choice::Use(url),
+        (Some(url), _) => Choice::LogIn(url),
+        (None, 0) => Choice::NoLogins,
+        (None, 1) => all.keys().next().cloned().map_or(Choice::NoLogins, Choice::Use),
+        (None, _) => Choice::Several(all.keys().cloned().collect()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn choosing_a_login() {
+        let entry = Stored {
+            user: "owner".into(),
+            device_name: "tui".into(),
+            device_id: chorus_domain::id::Uid::from_u128(1),
+            api_key: "k".into(),
+        };
+        let mut all = BTreeMap::new();
+        assert_eq!(choose(&all, None), Choice::NoLogins);
+        assert_eq!(choose(&all, Some("https://a/".into())), Choice::LogIn("https://a/".into()));
+        all.insert("https://a/".to_owned(), entry.clone());
+        assert_eq!(choose(&all, None), Choice::Use("https://a/".into()));
+        all.insert("https://b/".to_owned(), entry);
+        assert_eq!(choose(&all, None), Choice::Several(vec!["https://a/".into(), "https://b/".into()]));
+        assert_eq!(choose(&all, Some("https://b/".into())), Choice::Use("https://b/".into()));
+    }
 
     #[test]
     fn keys_are_saved_privately_per_server() {

@@ -11,7 +11,11 @@
 //! * [`player`] with [`audio`]: the actor and the backend trait (a fake for tests).
 //! * [`outbox`]: raw play events, stored first, then sent to `/api/plays`.
 //!
-//! Designed, not built yet: the Connect client, the offline manager, the cpal backend.
+//! * [`session`]: all of the above wired for one login (the sync loop, restore, the audio
+//!   output); [`library`]: the mirror as a browsable library in memory, with search;
+//!   [`playing`]: what a UI reads off a player snapshot; [`format`]: credits and durations.
+//!
+//! Designed, not built yet: the offline manager.
 
 pub mod api;
 pub mod audio;
@@ -20,13 +24,17 @@ pub mod client;
 pub mod clock;
 pub mod connect;
 pub mod credentials;
+pub mod format;
+pub mod library;
 pub mod listens;
 pub mod login;
 pub mod mirror;
 pub mod outbox;
 pub mod player;
+pub mod playing;
 pub mod playlists;
 pub mod queue_sync;
 pub mod reads;
+pub mod session;
 pub mod sync;
 pub mod writes;

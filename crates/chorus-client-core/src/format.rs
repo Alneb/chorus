@@ -1,4 +1,4 @@
-//! Small text helpers shared by the catalogue and the screens.
+//! Text every client shows the same way: credits as printed, durations, name sort keys.
 
 use chorus_wire::catalog::CreditPartDto;
 
@@ -14,13 +14,15 @@ pub fn clock(ms: u64) -> String {
     if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m}:{s:02}") }
 }
 
-/// Lower-case key for sorting names ("the" is kept: the server's sort name decides that).
+/// Key for sorting names case-insensitively ("The" is kept: the server's sort name decides that).
 pub fn sort_key(s: &str) -> String {
     s.to_lowercase()
 }
 
 #[cfg(test)]
 mod tests {
+    use chorus_domain::id::Uid;
+
     use super::*;
 
     #[test]
@@ -28,5 +30,18 @@ mod tests {
         assert_eq!(clock(0), "0:00");
         assert_eq!(clock(83_999), "1:23");
         assert_eq!(clock(3_723_000), "1:02:03");
+    }
+
+    #[test]
+    fn credits_join_as_printed() {
+        let part = |name: &str, join: &str| CreditPartDto {
+            artist: Uid::from_u128(1),
+            name: name.into(),
+            credited_as: name.into(),
+            join: join.into(),
+        };
+        assert_eq!(credit(&[part("Burial", " feat. "), part("Four Tet", "")]), "Burial feat. Four Tet");
+        assert_eq!(credit(&[]), "");
+        assert!(sort_key("Ólafur") > sort_key("burial"));
     }
 }

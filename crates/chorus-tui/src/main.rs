@@ -4,10 +4,12 @@
 use std::path::PathBuf;
 
 use anyhow::{Context, bail};
-use chorus_client_core::credentials;
+use chorus_client_core::credentials::{self, Choice};
+use chorus_client_core::login::{Method, Server};
+use chorus_client_core::session::{self, Account, Audio, Options};
 use chorus_tui::app::App;
-use chorus_tui::login::{self, Method};
-use chorus_tui::session::{self, Account, Audio, Options};
+use chorus_tui::login;
+use chorus_tui::services::Services;
 use clap::{Parser, Subcommand};
 
 #[derive(Debug, Parser)]
@@ -18,8 +20,8 @@ struct Cli {
     /// The server to open (as given to `chorus login`); needed only with several logins.
     #[arg(long, env = "CHORUS_SERVER", global = true)]
     server: Option<String>,
-    /// Where sound goes.
-    #[arg(long, value_enum, default_value_t = Audio::Device)]
+    /// Where sound goes: device, silent (decode without sound) or none (no decoding).
+    #[arg(long, default_value = "device")]
     audio: Audio,
     /// Don't announce this TUI on Chorus Connect (no device picker, no remote control).
     #[arg(long)]
@@ -32,8 +34,8 @@ enum Cmd {
     Login {
         /// The server, e.g. https://music.example.org
         server: String,
-        /// How to log in (default: the IdP device flow when the server offers it, else pairing).
-        #[arg(long, value_enum)]
+        /// pair or idp (default: the IdP device flow when the server offers it, else pairing).
+        #[arg(long)]
         method: Option<Method>,
         /// The device name the server shows ("chorus TUI on <hostname>" by default).
         #[arg(long)]
@@ -59,40 +61,34 @@ fn main() -> anyhow::Result<()> {
 async fn tui(server: Option<String>, audio: Audio, connect: bool) -> anyhow::Result<()> {
     let account = account(server).await?;
     let data_dir = dirs::data_dir().context("no data directory (set XDG_DATA_HOME or HOME)")?;
-    let (services, mut inputs, info) = session::start(&account, &Options { audio, connect, data_dir }).await?;
-    let snapshot = inputs.snapshots.borrow_and_update().clone();
-    let mut app = App::new(services.clone(), snapshot, info);
+    let (session, streams) = session::start(&account, &Options { audio, connect, data_dir }).await?;
+    let (services, mut inputs) = Services::new(session, streams);
+    let snapshot = inputs.streams.snapshots.borrow_and_update().clone();
+    let mut app = App::new(services.clone(), snapshot);
     // `init` puts the terminal in raw mode on the alternate screen and installs a panic hook that
     // restores it first, so a panic never leaves the shell unusable.
     let mut terminal = ratatui::init();
     let ran = chorus_tui::run::run(&mut terminal, &mut app, &mut inputs).await;
     ratatui::restore();
-    services.shutdown().await;
+    services.session.shutdown().await;
     ran
 }
 
-/// The stored login to use: `--server`'s, else the only one; with none, log in first when
-/// `--server` says where.
+/// The stored login to use (client-core's `credentials::choose`); with `--server` naming a
+/// server that has none, log in first.
 async fn account(server: Option<String>) -> anyhow::Result<Account> {
     let path = credentials::default_path()?;
-    let mut all = credentials::load(&path)?;
-    let wanted = server.as_deref().map(login::normalise).transpose()?;
-    let key = match (wanted, all.len()) {
-        (Some(url), _) if all.contains_key(&url) => url,
-        (Some(url), _) => {
+    let wanted = server.as_deref().map(Server::canonical).transpose()?;
+    let key = match credentials::choose(&credentials::load(&path)?, wanted) {
+        Choice::Use(url) => url,
+        Choice::LogIn(url) => {
             println!("No login for {url} yet: pairing this machine first.");
-            let stored = login::login(&url, None, None).await?;
-            all = credentials::load(&path)?;
-            stored
+            login::login(&url, None, None).await?
         }
-        (None, 1) => all.keys().next().cloned().unwrap_or_default(),
-        (None, 0) => bail!("not logged in to any server: run `chorus login <server-url>` first"),
-        (None, _) => {
-            let list: Vec<&str> = all.keys().map(String::as_str).collect();
-            bail!("several servers are logged in ({}); pick one with --server", list.join(", "))
-        }
+        Choice::NoLogins => bail!("not logged in to any server: run `chorus login <server-url>` first"),
+        Choice::Several(all) => bail!("several servers are logged in ({}); pick one with --server", all.join(", ")),
     };
-    let stored = all.remove(&key).with_context(|| format!("no stored key for {key}"))?;
+    let stored = credentials::load(&path)?.remove(&key).with_context(|| format!("no stored key for {key}"))?;
     Ok(Account { server: key, stored })
 }
 

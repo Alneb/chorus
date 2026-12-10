@@ -13,6 +13,7 @@ use chorus_api::mode::Deployment;
 use chorus_auth::ServerKey;
 use chorus_client_core::credentials::Stored;
 use chorus_client_core::player::Transport;
+use chorus_client_core::session::{self, Account, Audio, Options};
 use chorus_domain::audio::Codec;
 use chorus_domain::device::DeviceKind;
 use chorus_domain::path::LibRoot;
@@ -20,7 +21,7 @@ use chorus_services::transcode::Transcoder;
 use chorus_store::testutil::{add_file, artist, file};
 use chorus_tui::action::Action;
 use chorus_tui::app::App;
-use chorus_tui::session::{self, Account, Audio, Inputs, Options};
+use chorus_tui::services::{Inputs, Services};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
@@ -88,7 +89,10 @@ async fn pump(app: &mut App, inputs: &mut Inputs, what: &str, done: impl Fn(&App
     while !done(app) {
         tokio::select! {
             Some(ev) = inputs.events.recv() => app.on_event(ev),
-            Ok(()) = inputs.snapshots.changed() => app.on_snapshot(inputs.snapshots.borrow_and_update().clone()),
+            Ok(()) = inputs.streams.snapshots.changed() => {
+                app.on_snapshot(inputs.streams.snapshots.borrow_and_update().clone());
+            }
+            Ok(()) = inputs.streams.sync.changed() => app.on_sync(*inputs.streams.sync.borrow_and_update()),
             () = tokio::time::sleep_until(deadline) => panic!("timed out waiting for {what}"),
         }
     }
@@ -123,12 +127,18 @@ async fn every_view_renders_against_a_real_server() {
     let data = tempfile::tempdir().unwrap();
     let account = Account {
         server: srv.url.clone(),
-        stored: Stored { user: "owner".into(), device_name: "test TUI".into(), device_id: srv.device, api_key: srv.key },
+        stored: Stored {
+            user: "owner".into(),
+            device_name: "test TUI".into(),
+            device_id: srv.device,
+            api_key: srv.key,
+        },
     };
     let opts = Options { audio: Audio::None, connect: false, data_dir: data.path().to_owned() };
-    let (services, mut inputs, info) = session::start(&account, &opts).await.unwrap();
-    let mut app = App::new(services.clone(), inputs.snapshots.borrow().clone(), info);
-    pump(&mut app, &mut inputs, "the first sync and catalogue", |a| a.catalog.albums.len() == 2).await;
+    let (session, streams) = session::start(&account, &opts).await.unwrap();
+    let (services, mut inputs) = Services::new(session, streams);
+    let mut app = App::new(services.clone(), inputs.streams.snapshots.borrow().clone());
+    pump(&mut app, &mut inputs, "the first sync and catalogue", |a| a.library.albums.len() == 2).await;
 
     // Library: artists by name, closed; Enter opens, Enter again on a track plays its album.
     app.run(Action::ShowLibrary);
@@ -189,5 +199,5 @@ async fn every_view_renders_against_a_real_server() {
     assert!(app.overlay.is_none());
     key(&mut app, KeyCode::Char('q'));
     assert!(app.quit);
-    services.shutdown().await;
+    services.session.shutdown().await;
 }

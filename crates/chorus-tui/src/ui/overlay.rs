@@ -26,7 +26,8 @@ fn frame(f: &mut Frame, area: Rect, title: &str) -> Rect {
 pub fn help(f: &mut Frame, area: Rect) {
     let inner = frame(f, area, "Help · Esc closes");
     let section = |scope: Scope| {
-        let mut lines = vec![Line::from(Span::styled(scope.title(), Style::new().fg(ACCENT).add_modifier(Modifier::BOLD)))];
+        let mut lines =
+            vec![Line::from(Span::styled(scope.title(), Style::new().fg(ACCENT).add_modifier(Modifier::BOLD)))];
         let mut seen = Vec::new();
         for b in BINDINGS.iter().filter(|b| b.scope == scope) {
             if seen.contains(&b.action) {
@@ -51,13 +52,18 @@ pub fn help(f: &mut Frame, area: Rect) {
 /// Every announced device; Enter moves playback there.
 pub fn devices(f: &mut Frame, app: &mut App, area: Rect) {
     let [_, mid, _] =
-        Layout::vertical([Constraint::Percentage(20), Constraint::Percentage(60), Constraint::Percentage(20)]).areas(area);
+        Layout::vertical([Constraint::Percentage(20), Constraint::Percentage(60), Constraint::Percentage(20)])
+            .areas(area);
     let [_, mid, _] =
-        Layout::horizontal([Constraint::Percentage(20), Constraint::Percentage(60), Constraint::Percentage(20)]).areas(mid);
+        Layout::horizontal([Constraint::Percentage(20), Constraint::Percentage(60), Constraint::Percentage(20)])
+            .areas(mid);
     let inner = frame(f, mid, "Devices · Enter plays there");
     let view = &app.connect;
     if !view.connected {
-        f.render_widget(Paragraph::new("Not connected to the server's Connect socket (offline?).").style(Style::new().fg(DIM)), inner);
+        f.render_widget(
+            Paragraph::new("Not connected to the server's Connect socket (offline?).").style(Style::new().fg(DIM)),
+            inner,
+        );
         return;
     }
     let items: Vec<ListItem> = view

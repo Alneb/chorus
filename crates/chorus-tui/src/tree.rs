@@ -1,19 +1,27 @@
 //! The Library screen's artist → album → track tree: which nodes are open, the visible rows, and
-//! the selection. Pure state over a [`Catalog`]; drawing is in `ui`.
+//! the selection. Pure state over a [`Library`]; drawing is in `ui`.
 
 use std::collections::HashSet;
 
 use chorus_domain::id::{ArtistUid, ReleaseGroupUid, TrackUid};
 use ratatui::widgets::ListState;
 
-use crate::catalog::Catalog;
+use chorus_client_core::library::Library;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Row {
     Artist(ArtistUid),
-    Album { artist: ArtistUid, album: ReleaseGroupUid },
+    Album {
+        artist: ArtistUid,
+        album: ReleaseGroupUid,
+    },
     /// `index`: the track's place on the album (what Enter starts the album from).
-    Track { artist: ArtistUid, album: ReleaseGroupUid, track: TrackUid, index: usize },
+    Track {
+        artist: ArtistUid,
+        album: ReleaseGroupUid,
+        track: TrackUid,
+        index: usize,
+    },
 }
 
 #[derive(Debug, Default)]
@@ -28,10 +36,10 @@ pub struct Tree {
 impl Tree {
     /// Recompute the rows (after a catalogue load or an open/close), keeping the selected row
     /// when it still exists.
-    pub fn rebuild(&mut self, catalog: &Catalog) {
+    pub fn rebuild(&mut self, library: &Library) {
         let keep = self.selected();
         self.rows.clear();
-        for artist in &catalog.artists {
+        for artist in &library.artists {
             self.rows.push(Row::Artist(artist.id));
             if !self.open_artists.contains(&artist.id) {
                 continue;
@@ -41,7 +49,7 @@ impl Tree {
                 if !self.open_albums.contains(&(artist.id, album)) {
                     continue;
                 }
-                let tracks = catalog.album(album).map(|a| a.tracks.as_slice()).unwrap_or_default();
+                let tracks = library.album(album).map(|a| a.tracks.as_slice()).unwrap_or_default();
                 for (index, &track) in tracks.iter().enumerate() {
                     self.rows.push(Row::Track { artist: artist.id, album, track, index });
                 }
@@ -67,17 +75,17 @@ impl Tree {
     }
 
     /// Open an artist or album row (tracks have nothing to open).
-    pub fn open(&mut self, row: Row, catalog: &Catalog) {
+    pub fn open(&mut self, row: Row, library: &Library) {
         match row {
             Row::Artist(a) => drop(self.open_artists.insert(a)),
             Row::Album { artist, album } => drop(self.open_albums.insert((artist, album))),
             Row::Track { .. } => return,
         }
-        self.rebuild(catalog);
+        self.rebuild(library);
     }
 
     /// Close the selected node, or the node holding it, and select what was closed.
-    pub fn collapse(&mut self, catalog: &Catalog) {
+    pub fn collapse(&mut self, library: &Library) {
         let Some(row) = self.selected() else { return };
         let target = match row {
             Row::Track { artist, album, .. } => Row::Album { artist, album },
@@ -90,7 +98,7 @@ impl Tree {
             Row::Track { .. } => {}
         }
         self.list.select(self.rows.iter().position(|r| *r == target));
-        self.rebuild(catalog);
+        self.rebuild(library);
     }
 
     /// Select the next (`forward`) or previous artist row (tuna's `J`/`K`). Backwards from
@@ -109,9 +117,9 @@ impl Tree {
     }
 
     /// Open an artist and select its row (a search hit).
-    pub fn reveal(&mut self, artist: ArtistUid, catalog: &Catalog) {
+    pub fn reveal(&mut self, artist: ArtistUid, library: &Library) {
         self.open_artists.insert(artist);
-        self.rebuild(catalog);
+        self.rebuild(library);
         self.list.select(self.rows.iter().position(|r| *r == Row::Artist(artist)));
     }
 }

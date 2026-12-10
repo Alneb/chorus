@@ -14,8 +14,8 @@ use ratatui::widgets::Paragraph;
 
 use crate::action::{Action, Scope, keys_label};
 use crate::app::{App, Overlay, View};
-use crate::event::SyncStatus;
-use crate::text::clock;
+use chorus_client_core::format::clock;
+use chorus_client_core::session::SyncStatus;
 
 /// tuna's default accent; the album's colour from the server replaces it later (TUI.md §Colour).
 pub const ACCENT: Color = Color::Rgb(150, 180, 200);
@@ -71,7 +71,7 @@ fn draw_tabs(f: &mut Frame, app: &App, area: Rect) {
 }
 
 fn sync_label(app: &App) -> String {
-    match app.sync {
+    match app.sync.status {
         SyncStatus::Starting => "starting…".into(),
         SyncStatus::Running if app.loaded.is_none() => "first sync…".into(),
         SyncStatus::Running => "syncing…".into(),
@@ -99,14 +99,19 @@ fn now_playing_line(app: &App, width: u16) -> Line<'static> {
         let idle = if app.snapshot.queue.entries().is_empty() { " nothing queued" } else { " stopped" };
         return Line::from(Span::styled(idle, Style::new().fg(DIM)));
     };
-    let (title, credit) = app.track(track).map_or_else(|| ("…".to_owned(), String::new()), |t| (t.title.clone(), t.credit.clone()));
+    let (title, credit) =
+        app.track(track).map_or_else(|| ("…".to_owned(), String::new()), |t| (t.title.clone(), t.credit.clone()));
     let mut spans = vec![
         Span::styled(format!(" {} ", state_icon(app.snapshot.transport)), Style::new().fg(ACCENT)),
         Span::styled(title, Style::new().fg(Color::White).add_modifier(Modifier::BOLD)),
         Span::styled(format!(" · {credit}  "), Style::new().fg(TEXT)),
     ];
     let used: usize = spans.iter().map(Span::width).sum();
-    let tail = format!("  vol {}%{}", app.volume(), other_player(app).map(|d| format!("  · playing on {d}")).unwrap_or_default());
+    let tail = format!(
+        "  vol {}%{}",
+        app.volume(),
+        other_player(app).map(|d| format!("  · playing on {d}")).unwrap_or_default()
+    );
     let bar = usize::from(width).saturating_sub(used + tail.chars().count() + 12).min(40);
     spans.extend(progress(app.position_ms(), app.track(track).and_then(|t| t.duration_ms), bar));
     spans.push(Span::styled(tail, Style::new().fg(DIM)));
@@ -153,13 +158,21 @@ fn hints(app: &App) -> &'static [(Scope, Action)] {
     match (app.overlay, app.view) {
         (Some(Overlay::Devices), _) => &[(Li, A::Activate), (G, A::Home)],
         (Some(Overlay::Help), _) => &[(G, A::Home)],
-        (None, View::Library) => &[(Li, A::Activate), (Li, A::Enqueue), (Li, A::PlayNext), (L, A::NextArtist), (G, A::Search), (G, A::Help)],
+        (None, View::Library) => {
+            &[(Li, A::Activate), (Li, A::Enqueue), (Li, A::PlayNext), (L, A::NextArtist), (G, A::Search), (G, A::Help)]
+        }
         (None, View::Queue) => &[(Li, A::Activate), (Q, A::Remove), (Q, A::MoveDown), (Q, A::ClearQueue), (G, A::Help)],
         (None, View::Search) => &[(G, A::Search), (Li, A::Activate), (Li, A::Enqueue), (G, A::Home)],
         (None, View::Playlists) => &[(Li, A::Activate), (Li, A::Enqueue), (G, A::Help)],
-        (None, View::Now | View::Discover | View::Settings) => {
-            &[(G, A::TogglePlay), (G, A::SeekForward), (G, A::Next), (G, A::VolumeUp), (G, A::Devices), (G, A::Help), (G, A::Quit)]
-        }
+        (None, View::Now | View::Discover | View::Settings) => &[
+            (G, A::TogglePlay),
+            (G, A::SeekForward),
+            (G, A::Next),
+            (G, A::VolumeUp),
+            (G, A::Devices),
+            (G, A::Help),
+            (G, A::Quit),
+        ],
     }
 }
 

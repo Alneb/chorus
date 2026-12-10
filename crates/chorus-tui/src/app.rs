@@ -5,21 +5,22 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use chorus_client_core::audio::Volume;
 use chorus_client_core::connect::ConnectView;
+use chorus_client_core::library::{Hit, Library, Track};
 use chorus_client_core::player::{Command, Snapshot, Transport};
+use chorus_client_core::playing::move_one;
+use chorus_client_core::session::{SyncStatus, SyncView};
 use chorus_domain::id::TrackUid;
 use chorus_domain::like::Feeling;
 use chorus_domain::queue::{EntryId, QueueOp};
 use chorus_domain::time::Position;
-use chorus_client_core::audio::Volume;
 use crossterm::event::{Event as TermEvent, KeyCode, KeyEvent, KeyEventKind};
 use ratatui::widgets::ListState;
 
 use crate::action::{Action, Key, Keymap, Resolved, Scope};
-use crate::catalog::{Catalog, Track};
-use crate::event::{Event, SyncStatus};
-use crate::search::Hit;
-use crate::session::{Info, Services};
+use crate::event::Event;
+use crate::services::Services;
 use crate::tree::{Row, Tree};
 
 const SEEK_STEP: u64 = 5_000;
@@ -88,7 +89,7 @@ pub struct App {
     pub quit: bool,
     services: Services,
     keymap: Keymap,
-    pub catalog: Arc<Catalog>,
+    pub library: Arc<Library>,
     /// `None` until the first load from the mirror finished.
     pub loaded: Option<Instant>,
     pub snapshot: Snapshot,
@@ -100,23 +101,22 @@ pub struct App {
     pub search: SearchState,
     /// tuna's `i`: Enter enqueues instead of replacing the queue.
     pub enqueue_mode: bool,
-    pub sync: SyncStatus,
+    pub sync: SyncView,
     pub notice: Option<(String, Instant)>,
-    pub info: Info,
     /// The volume asked for and not yet in a snapshot (fast `+ + +` adds up).
     pending_volume: Option<u8>,
 }
 
 impl App {
-    pub fn new(services: Services, snapshot: Snapshot, info: Info) -> Self {
-        services.load_catalog();
+    pub fn new(services: Services, snapshot: Snapshot) -> Self {
+        services.load_library();
         Self {
             view: View::Now,
             overlay: None,
             quit: false,
             services,
             keymap: Keymap::default(),
-            catalog: Arc::default(),
+            library: Arc::default(),
             loaded: None,
             snapshot,
             connect: ConnectView::default(),
@@ -126,9 +126,8 @@ impl App {
             device_list: ListState::default(),
             search: SearchState::default(),
             enqueue_mode: false,
-            sync: SyncStatus::Starting,
+            sync: SyncView::default(),
             notice: None,
-            info,
             pending_volume: None,
         }
     }
@@ -145,15 +144,15 @@ impl App {
 
     pub fn on_event(&mut self, ev: Event) {
         match ev {
-            Event::Catalog(Ok(c)) => {
-                self.catalog = c;
+            Event::Library(Ok(l)) => {
+                self.library = l;
                 self.loaded = Some(Instant::now());
-                self.tree.rebuild(&self.catalog);
-                clamp(&mut self.playlist_list, self.catalog.playlists.len());
+                self.tree.rebuild(&self.library);
+                clamp(&mut self.playlist_list, self.library.playlists.len());
                 self.rerun_search();
             }
-            Event::Catalog(Err(e)) => self.say(format!("can't read the library: {e}")),
-            Event::Likes(likes) => Arc::make_mut(&mut self.catalog).likes = likes,
+            Event::Library(Err(e)) => self.say(format!("can't read the library: {e}")),
+            Event::Likes(likes) => Arc::make_mut(&mut self.library).likes = likes,
             Event::Search { seq, hits } if seq == self.search.seq => {
                 self.search.busy = false;
                 match hits {
@@ -165,14 +164,16 @@ impl App {
                 }
             }
             Event::Search { .. } => {}
-            Event::Sync(s) => {
-                if let SyncStatus::Done { changed: true, .. } = s {
-                    self.services.load_catalog();
-                }
-                self.sync = s;
-            }
             Event::Notice(n) => self.say(n),
         }
+    }
+
+    /// The sync loop's state; a new generation means the mirror changed: reload the library.
+    pub fn on_sync(&mut self, view: SyncView) {
+        if view.generation > self.sync.generation {
+            self.services.load_library();
+        }
+        self.sync = view;
     }
 
     pub fn on_snapshot(&mut self, snap: Snapshot) {
@@ -240,10 +241,10 @@ impl App {
             return;
         }
         self.search.busy = true;
-        self.services.search(self.search.seq, self.search.input.clone(), self.catalog.clone());
+        self.services.search(self.search.seq, self.search.input.clone(), self.library.clone());
     }
 
-    fn say(&mut self, text: String) {
+    pub fn say(&mut self, text: String) {
         self.notice = Some((text, Instant::now()));
     }
 
@@ -257,21 +258,15 @@ impl App {
         self.snapshot.transport == Transport::Playing
             || self.search.busy
             || self.loaded.is_none()
-            || matches!(self.sync, SyncStatus::Running)
+            || matches!(self.sync.status, SyncStatus::Running)
             || self.notice().is_some()
     }
 
     // ---- what the screens read ----
 
-    /// The playing position, extrapolated from the snapshot while playing.
+    /// The playing position now (the snapshot's, extrapolated while playing).
     pub fn position_ms(&self) -> u64 {
-        let s = &self.snapshot;
-        let base = s.position.0;
-        if s.transport != Transport::Playing {
-            return base;
-        }
-        let elapsed = self.services.clock.monotonic().saturating_sub(s.position_at);
-        base + u64::try_from(elapsed.as_millis()).unwrap_or(0)
+        self.snapshot.position_now(self.services.session.clock.as_ref()).0
     }
 
     pub fn current_track(&self) -> Option<TrackUid> {
@@ -279,14 +274,11 @@ impl App {
     }
 
     pub fn track(&self, id: TrackUid) -> Option<&Track> {
-        self.catalog.track(id)
+        self.library.track(id)
     }
 
-    /// The entries after the current one (wrapping is the player's business, not shown).
-    pub fn up_next(&self, n: usize) -> Vec<TrackUid> {
-        let q = &self.snapshot.queue;
-        let start = q.current().and_then(|c| q.entries().iter().position(|e| e.id == c)).map_or(0, |i| i + 1);
-        q.entries().iter().skip(start).take(n).map(|e| e.track).collect()
+    pub fn services(&self) -> &Services {
+        &self.services
     }
 
     pub fn volume(&self) -> u8 {
@@ -326,7 +318,9 @@ impl App {
             Action::Hate => self.feel(Feeling::Hate),
             Action::EnqueueMode => {
                 self.enqueue_mode = !self.enqueue_mode;
-                self.say(if self.enqueue_mode { "enqueue mode: Enter adds to the queue" } else { "enqueue mode off" }.into());
+                self.say(
+                    if self.enqueue_mode { "enqueue mode: Enter adds to the queue" } else { "enqueue mode off" }.into(),
+                );
             }
             Action::Up => self.move_by(-1),
             Action::Down => self.move_by(1),
@@ -339,7 +333,7 @@ impl App {
             Action::PlayNext => self.add(true),
             Action::NextArtist => self.tree.jump_artist(true),
             Action::PrevArtist => self.tree.jump_artist(false),
-            Action::Collapse => self.tree.collapse(&self.catalog),
+            Action::Collapse => self.tree.collapse(&self.library),
             Action::MoveDown => self.move_entry(true),
             Action::MoveUp => self.move_entry(false),
             Action::Remove => {
@@ -387,10 +381,9 @@ impl App {
         let Some(track) = self.selected_track().or_else(|| self.current_track()) else {
             return self.say("nothing to like: select or play a track".into());
         };
-        let Some(t) = self.catalog.track(track) else { return };
-        let now = self.catalog.feeling(track);
-        let next = if now == Some(feeling) { None } else { Some(feeling) };
-        self.services.like(t.recording, next);
+        if let Some(op) = self.library.toggle_feeling(track, feeling) {
+            self.services.write(op);
+        }
     }
 
     // ---- lists ----
@@ -402,7 +395,7 @@ impl App {
         match self.view {
             View::Library => Some((&mut self.tree.list, self.tree.rows.len())),
             View::Queue => Some((&mut self.queue_list, self.snapshot.queue.entries().len())),
-            View::Playlists => Some((&mut self.playlist_list, self.catalog.playlists.len())),
+            View::Playlists => Some((&mut self.playlist_list, self.library.playlists.len())),
             View::Search => Some((&mut self.search.list, self.search.hits.len())),
             View::Now | View::Discover | View::Settings => None,
         }
@@ -439,7 +432,9 @@ impl App {
                 Hit::Track(t) => Some(*t),
                 Hit::Artist(_) | Hit::Album(_) => None,
             },
-            View::Queue => self.queue_list.selected().and_then(|i| self.snapshot.queue.entries().get(i)).map(|e| e.track),
+            View::Queue => {
+                self.queue_list.selected().and_then(|i| self.snapshot.queue.entries().get(i)).map(|e| e.track)
+            }
             View::Now | View::Playlists | View::Discover | View::Settings => None,
         }
     }
@@ -447,24 +442,19 @@ impl App {
     /// What the selected row plays: its tracks and where to start (a track starts its album
     /// there, as in tuna and most players).
     fn selection(&self) -> Option<(Vec<TrackUid>, usize)> {
-        let album_from = |album, index| self.catalog.album(album).map(|a| (a.tracks.clone(), index));
+        let lib = &self.library;
         match self.view {
             View::Library => match self.tree.selected()? {
-                Row::Artist(a) => self.catalog.artist(a).map(|a| (self.catalog.artist_tracks(a), 0)),
-                Row::Album { album, .. } => album_from(album, 0),
-                Row::Track { album, index, .. } => album_from(album, index),
+                Row::Artist(a) => Some((lib.hit_tracks(Hit::Artist(a)), 0)),
+                Row::Album { album, .. } => Some((lib.hit_tracks(Hit::Album(album)), 0)),
+                Row::Track { track, .. } => lib.album_from(track),
             },
-            View::Search => match self.search.list.selected().and_then(|i| self.search.hits.get(i))? {
-                Hit::Artist(a) => self.catalog.artist(*a).map(|a| (self.catalog.artist_tracks(a), 0)),
-                Hit::Album(g) => album_from(*g, 0),
-                Hit::Track(t) => {
-                    let album = self.catalog.track(*t)?.album;
-                    let index = self.catalog.album(album)?.tracks.iter().position(|x| x == t)?;
-                    album_from(album, index)
-                }
+            View::Search => match *self.search.list.selected().and_then(|i| self.search.hits.get(i))? {
+                Hit::Track(t) => lib.album_from(t),
+                hit @ (Hit::Artist(_) | Hit::Album(_)) => Some((lib.hit_tracks(hit), 0)),
             },
             View::Playlists => {
-                let p = self.playlist_list.selected().and_then(|i| self.catalog.playlists.get(i))?;
+                let p = self.playlist_list.selected().and_then(|i| self.library.playlists.get(i))?;
                 Some((p.tracks.clone(), 0))
             }
             View::Queue => self.selected_track().map(|t| (vec![t], 0)),
@@ -485,7 +475,7 @@ impl App {
             View::Library => {
                 let Some(row) = self.tree.selected() else { return };
                 if !self.tree.is_open(row) {
-                    return self.tree.open(row, &self.catalog);
+                    return self.tree.open(row, &self.library);
                 }
                 self.play_selection();
             }
@@ -494,9 +484,9 @@ impl App {
                     self.services.player(Command::Edit(QueueOp::Jump { entry }));
                 }
             }
-            View::Search => match self.search.list.selected().and_then(|i| self.search.hits.get(i)).cloned() {
+            View::Search => match self.search.list.selected().and_then(|i| self.search.hits.get(i)).copied() {
                 Some(Hit::Artist(a)) => {
-                    self.tree.reveal(a, &self.catalog);
+                    self.tree.reveal(a, &self.library);
                     self.show(View::Library);
                 }
                 Some(Hit::Album(_) | Hit::Track(_)) => self.play_selection(),
@@ -530,26 +520,20 @@ impl App {
         let n = tracks.len();
         let op = if next { QueueOp::PlayNext { tracks } } else { QueueOp::Append { tracks } };
         self.services.player(Command::Edit(op));
-        self.say(format!("{} {n} track{}", if next { "playing next:" } else { "queued" }, if n == 1 { "" } else { "s" }));
+        self.say(format!(
+            "{} {n} track{}",
+            if next { "playing next:" } else { "queued" },
+            if n == 1 { "" } else { "s" }
+        ));
     }
 
     /// Queue `J`/`K`: move the selected entry one place and keep it selected.
     fn move_entry(&mut self, down: bool) {
-        let entries = self.snapshot.queue.entries();
-        let Some(i) = self.queue_list.selected().filter(|i| *i < entries.len()) else { return };
-        let (before, to) = if down {
-            if i + 1 >= entries.len() {
-                return;
-            }
-            (entries.get(i + 2).map(|e| e.id), i + 1)
-        } else {
-            if i == 0 {
-                return;
-            }
-            (Some(entries[i - 1].id), i - 1)
-        };
-        self.services.player(Command::Edit(QueueOp::Move { entry: entries[i].id, before }));
-        self.queue_list.select(Some(to));
+        let Some(i) = self.queue_list.selected() else { return };
+        if let Some((op, to)) = move_one(&self.snapshot.queue, i, down) {
+            self.services.player(Command::Edit(op));
+            self.queue_list.select(Some(to));
+        }
     }
 }
 

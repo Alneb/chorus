@@ -1,20 +1,26 @@
-//! The library as the screens browse it, built from the mirror in one background read
-//! ([`Catalog::load`]) and then held in memory, so moving through the tree never touches the disk
-//! (TUI.md §How it runs). Rebuilt after a sync pass that changed something.
+//! The library as a client browses it: built from the mirror in one read ([`Library::load`],
+//! offline-capable) and then held in memory, so a UI moving through it never touches the disk
+//! (TUI.md §How it runs). Rebuild it after a sync pass that changed the mirror
+//! ([`crate::session::SyncView::generation`]).
 //!
 //! Shape: artist → albums (newest first) → the default edition's tracks. Every edition's tracks
 //! are indexed, so a queue entry from any edition (or another device) still has a title.
+//! Also here: what a selection plays ([`Library::album_from`]), mirror search hits
+//! ([`Library::search`]) and the love/hate toggle ([`Library::toggle_feeling`]).
 
 use std::collections::{HashMap, HashSet};
 
-use chorus_client_core::mirror::{Mirror, MirrorError};
-use chorus_client_core::reads::{ReadError, Reads};
 use chorus_domain::id::{ArtistUid, PlaylistUid, RecordingUid, ReleaseGroupUid, TrackUid};
 use chorus_domain::like::Feeling;
 use chorus_wire::catalog::{ArtistProfile, EditionPage, ReleaseGroupPage};
 use serde::de::DeserializeOwned;
 
-use crate::text::{credit, sort_key};
+use crate::format::{credit, sort_key};
+use crate::mirror::{DocKey, Mirror, MirrorError};
+use crate::reads::{ReadError, Reads};
+
+/// Search hits asked of the mirror per query.
+pub const SEARCH_LIMIT: u32 = 60;
 
 /// Documents read per mirror query while loading.
 const PAGE: u32 = 500;
@@ -61,7 +67,7 @@ pub struct Playlist {
 
 /// See the module docs.
 #[derive(Debug, Clone, Default)]
-pub struct Catalog {
+pub struct Library {
     /// By name.
     pub artists: Vec<Artist>,
     pub albums: HashMap<ReleaseGroupUid, Album>,
@@ -73,7 +79,7 @@ pub struct Catalog {
     pub playlists: Vec<Playlist>,
 }
 
-impl Catalog {
+impl Library {
     /// Read every album, edition and artist from the mirror (offline-capable).
     pub async fn load(mirror: &Mirror) -> Result<Self, MirrorError> {
         let groups: Vec<ReleaseGroupPage> = all(mirror, "group").await?;
@@ -162,6 +168,75 @@ impl Catalog {
     pub fn feeling(&self, track: TrackUid) -> Option<Feeling> {
         self.tracks.get(&track).and_then(|t| self.likes.get(&t.recording)).copied()
     }
+
+    /// The write that pressing love (or hate) on `track` means: set it, or clear it when it is
+    /// already set. `None` for a track the library doesn't hold.
+    pub fn toggle_feeling(&self, track: TrackUid, feeling: Feeling) -> Option<crate::writes::Op> {
+        let recording = self.tracks.get(&track)?.recording;
+        let next = (self.feeling(track) != Some(feeling)).then_some(feeling);
+        Some(crate::writes::Op::Like { recording, feeling: next })
+    }
+
+    /// What playing a track means: its album's tracks, starting at it (as tuna and most players
+    /// do). A track whose album doesn't list it (another edition) plays alone.
+    pub fn album_from(&self, track: TrackUid) -> Option<(Vec<TrackUid>, usize)> {
+        let album = self.albums.get(&self.tracks.get(&track)?.album)?;
+        Some(match album.tracks.iter().position(|t| *t == track) {
+            Some(i) => (album.tracks.clone(), i),
+            None => (vec![track], 0),
+        })
+    }
+
+    /// What a hit plays from its start.
+    pub fn hit_tracks(&self, hit: Hit) -> Vec<TrackUid> {
+        match hit {
+            Hit::Artist(a) => self.artist(a).map(|a| self.artist_tracks(a)).unwrap_or_default(),
+            Hit::Album(g) => self.album(g).map(|a| a.tracks.clone()).unwrap_or_default(),
+            Hit::Track(t) => vec![t],
+        }
+    }
+
+    /// The mirror's full-text search (accents folded, word prefixes; MIRROR.md §As built) as
+    /// hits this library can show: artists, then albums, then songs (tuna's order), each group in
+    /// the mirror's ranking. Keys the library doesn't hold (an artist with no album, an
+    /// edition) are skipped.
+    pub async fn search(&self, mirror: &Mirror, query: &str) -> Result<Vec<Hit>, MirrorError> {
+        Ok(self.hits(&mirror.search(query, SEARCH_LIMIT).await?))
+    }
+
+    /// The pure part of [`Self::search`].
+    pub fn hits(&self, keys: &[DocKey]) -> Vec<Hit> {
+        let (mut artists, mut albums, mut tracks) = (Vec::new(), Vec::new(), Vec::new());
+        for key in keys {
+            match *key {
+                DocKey::Artist(a) if self.artist(a).is_some() => artists.push(Hit::Artist(a)),
+                DocKey::Group(g) if self.albums.contains_key(&g) => albums.push(Hit::Album(g)),
+                DocKey::Recording(r) => tracks.extend(self.by_recording.get(&r).map(|t| Hit::Track(*t))),
+                DocKey::Artist(_)
+                | DocKey::Group(_)
+                | DocKey::Edition(_)
+                | DocKey::Copies(_)
+                | DocKey::Playlist(_)
+                | DocKey::Playlists
+                | DocKey::Likes
+                | DocKey::Stars
+                | DocKey::Ratings
+                | DocKey::Exclusions
+                | DocKey::Queue
+                | DocKey::Settings
+                | DocKey::CopyRules => {}
+            }
+        }
+        artists.into_iter().chain(albums).chain(tracks).collect()
+    }
+}
+
+/// One search result.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hit {
+    Artist(ArtistUid),
+    Album(ReleaseGroupUid),
+    Track(TrackUid),
 }
 
 /// Artists with at least one album, by name. Albums whose credited artists have no profile in the
@@ -181,7 +256,10 @@ fn artists_of(
         }
         own.sort_by_key(|g| std::cmp::Reverse(year(g)));
         placed.extend(own.iter().copied());
-        out.push((sort_key(p.sort_name.as_deref().unwrap_or(&p.name)), Artist { id: p.id, name: p.name.clone(), albums: own }));
+        out.push((
+            sort_key(p.sort_name.as_deref().unwrap_or(&p.name)),
+            Artist { id: p.id, name: p.name.clone(), albums: own },
+        ));
     }
     let mut orphans: HashMap<ArtistUid, Artist> = HashMap::new();
     for g in groups.iter().filter(|g| !placed.contains(&g.group.id)) {
@@ -224,7 +302,7 @@ fn or_empty<T: Default>(r: Result<T, ReadError>) -> Result<T, MirrorError> {
 }
 
 pub async fn likes(mirror: &Mirror) -> Result<HashMap<RecordingUid, Feeling>, MirrorError> {
-    let all = or_empty(mirror.likes(chorus_client_core::sync::MAX_LIKES).await)?;
+    let all = or_empty(mirror.likes(crate::sync::MAX_LIKES).await)?;
     Ok(all.into_iter().filter_map(|l| Some((l.recording?, l.feeling))).collect())
 }
 
