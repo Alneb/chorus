@@ -1027,8 +1027,13 @@ impl WriteTx {
         )
         .execute(self.conn())
         .await?;
+        // Uncredited artists go, unless a user starred, rated or excluded them: those stay,
+        // hidden (REFACTOR-base-schema.md §2.6), so the user's marks survive a retag.
         let artists = sqlx::query_scalar!(
             r#"DELETE FROM artist WHERE NOT EXISTS (SELECT 1 FROM artist_credit_part p WHERE p.artist_id = artist.id)
+                                    AND NOT EXISTS (SELECT 1 FROM star s WHERE s.artist_id = artist.id)
+                                    AND NOT EXISTS (SELECT 1 FROM rating r WHERE r.artist_id = artist.id)
+                                    AND NOT EXISTS (SELECT 1 FROM exclusion x WHERE x.artist_id = artist.id)
                RETURNING id AS "id!: i64""#
         )
         .fetch_all(self.conn())
@@ -1565,6 +1570,32 @@ mod tests {
         .unwrap();
         assert_eq!(pinned, "Untrue (Deluxe)");
         tx.commit().await.unwrap();
+    }
+
+    /// An artist nothing credits any more goes, unless a user marked it: then it stays hidden
+    /// with the mark (the schema's rule; before, the star was deleted with it).
+    #[tokio::test]
+    async fn settle_keeps_an_uncredited_artist_a_user_starred() {
+        let (store, _dir) = store().await;
+        let mut tx = store.write().await.unwrap();
+        let user = tx.create_user("u", false).await.unwrap();
+        let mut ids = Vec::new();
+        for n in 1..=2 {
+            let uuid = format!("01a25d4f-0000-7000-8000-00000000000{n}");
+            let id: i64 = sqlx::query_scalar("INSERT INTO artist (uuid, created_at) VALUES (?, 1) RETURNING id")
+                .bind(uuid)
+                .fetch_one(tx.conn())
+                .await
+                .unwrap();
+            ids.push(id);
+        }
+        tx.star_artist(user, Id::from_raw(ids[0]), true).await.unwrap();
+        tx.settle_library().await.unwrap();
+        let left: Vec<(i64, i64)> =
+            sqlx::query_as("SELECT id, hidden FROM artist ORDER BY id").fetch_all(tx.conn()).await.unwrap();
+        assert_eq!(left, [(ids[0], 1)], "the starred one stays, hidden; the other goes");
+        let stars: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM star").fetch_one(tx.conn()).await.unwrap();
+        assert_eq!(stars, 1);
     }
 
     #[tokio::test]
