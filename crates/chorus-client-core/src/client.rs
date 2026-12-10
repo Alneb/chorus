@@ -9,7 +9,7 @@ use chorus_domain::time::UnixMs;
 
 use crate::api::{Admission, Api};
 use crate::mirror::{Mirror, MirrorError};
-use crate::sync::{PassReport, SyncEngine, SyncError};
+use crate::sync::{PassReport, SnapshotProgress, SyncEngine, SyncError};
 use crate::writes::{FlushReport, Op, Writes};
 
 /// How current the mirrored reads are.
@@ -78,6 +78,11 @@ impl Client {
         }
         let pass = self.engine.pass().await?;
         Ok(SyncReport { flush, pass: Some(pass) })
+    }
+
+    /// A running snapshot's progress ([`SyncEngine::progress`]).
+    pub fn progress(&self) -> tokio::sync::watch::Receiver<Option<SnapshotProgress>> {
+        self.engine.progress()
     }
 
     pub async fn freshness(&self) -> Result<Freshness, MirrorError> {

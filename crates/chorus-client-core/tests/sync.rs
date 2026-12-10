@@ -7,7 +7,7 @@ mod support;
 
 use chorus_client_core::mirror::Mirror;
 use chorus_client_core::reads::{ReadError, Reads};
-use chorus_client_core::sync::SyncEngine;
+use chorus_client_core::sync::{SnapshotKind, SnapshotProgress, SyncEngine};
 use chorus_domain::audio::Codec;
 use chorus_domain::id::{ReleaseUid, TrackUid};
 use chorus_domain::like::Feeling;
@@ -25,6 +25,35 @@ async fn n(m: &Mirror, kind: &str) -> u64 {
     m.count(kind).await.unwrap()
 }
 
+/// Every progress state a snapshot publishes, as a UI's watcher sees them.
+fn watch_progress(engine: &SyncEngine) -> std::sync::Arc<std::sync::Mutex<Vec<Option<SnapshotProgress>>>> {
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let (mut rx, out) = (engine.progress(), seen.clone());
+    tokio::spawn(async move {
+        while rx.changed().await.is_ok() {
+            let now = *rx.borrow_and_update();
+            out.lock().unwrap().push(now);
+        }
+    });
+    seen
+}
+
+/// The progress moved forward only, never counted past a total, and ended (`None`).
+fn check_progress(seen: &[Option<SnapshotProgress>]) {
+    assert!(seen.iter().any(Option::is_some), "no progress was published: {seen:?}");
+    assert_eq!(seen.last(), Some(&None), "the snapshot's progress ends: {seen:?}");
+    let states: Vec<SnapshotProgress> = seen.iter().flatten().copied().collect();
+    for w in states.windows(2) {
+        assert!(w[1].finished >= w[0].finished, "kinds finish in order: {seen:?}");
+    }
+    for p in &states {
+        for kind in SnapshotKind::ALL {
+            let c = p.count(kind);
+            assert!(c.total.is_none_or(|t| c.done <= t), "{kind:?} counted past its total: {p:?}");
+        }
+    }
+}
+
 #[tokio::test]
 async fn the_mirror_follows_the_server() {
     let server = support::start().await;
@@ -32,9 +61,12 @@ async fn the_mirror_follows_the_server() {
     let mirror = server.mirror(dir.path()).await;
     let engine = SyncEngine::new(server.api(), mirror.clone());
 
-    // 1. First run: a snapshot.
+    // 1. First run: a snapshot, its progress published page by page (what a UI shows).
+    let seen = watch_progress(&engine);
     let r = engine.pass().await.unwrap();
     assert!(r.snapshot, "{r:?}");
+    tokio::task::yield_now().await; // let the watcher see the last state
+    check_progress(&seen.lock().unwrap());
     let counts: Vec<u64> =
         futures_util::future::join_all(["artist", "group", "edition", "recording", "copies"].map(|k| n(&mirror, k)))
             .await;

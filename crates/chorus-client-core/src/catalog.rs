@@ -9,6 +9,7 @@ use chorus_wire::edits::{
     SplitTracks, TrackMove,
 };
 use chorus_wire::library::Page;
+use chorus_wire::sync::SnapshotPage;
 use reqwest::Method;
 
 use crate::api::{Api, Failure};
@@ -52,23 +53,23 @@ impl Api {
     // Bulk snapshots (MIRROR.md §Bootstrap): every detail page of one kind, keyset-paged.
     // `after` is the previous page's `next` (0 for the first page).
 
-    pub async fn snapshot_release_groups(&self, after: i64, limit: u32) -> Result<Page<ReleaseGroupPage>, Failure> {
+    pub async fn snapshot_release_groups(&self, after: i64, limit: u32) -> Result<SnapshotPage<ReleaseGroupPage>, Failure> {
         self.get(&format!("api/sync/snapshot/release-groups?after={after}&limit={limit}")).await
     }
 
-    pub async fn snapshot_releases(&self, after: i64, limit: u32) -> Result<Page<EditionPage>, Failure> {
+    pub async fn snapshot_releases(&self, after: i64, limit: u32) -> Result<SnapshotPage<EditionPage>, Failure> {
         self.get(&format!("api/sync/snapshot/releases?after={after}&limit={limit}")).await
     }
 
-    pub async fn snapshot_recordings(&self, after: i64, limit: u32) -> Result<Page<RecordingPage>, Failure> {
+    pub async fn snapshot_recordings(&self, after: i64, limit: u32) -> Result<SnapshotPage<RecordingPage>, Failure> {
         self.get(&format!("api/sync/snapshot/recordings?after={after}&limit={limit}")).await
     }
 
-    pub async fn snapshot_recording_copies(&self, after: i64, limit: u32) -> Result<Page<CopyList>, Failure> {
+    pub async fn snapshot_recording_copies(&self, after: i64, limit: u32) -> Result<SnapshotPage<CopyList>, Failure> {
         self.get(&format!("api/sync/snapshot/recording-copies?after={after}&limit={limit}")).await
     }
 
-    pub async fn snapshot_artists(&self, after: i64, limit: u32) -> Result<Page<ArtistProfile>, Failure> {
+    pub async fn snapshot_artists(&self, after: i64, limit: u32) -> Result<SnapshotPage<ArtistProfile>, Failure> {
         self.get(&format!("api/sync/snapshot/artists?after={after}&limit={limit}")).await
     }
 

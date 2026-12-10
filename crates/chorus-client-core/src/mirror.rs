@@ -521,14 +521,20 @@ impl MirrorTx {
             .bind(&id)
             .execute(&mut *self.tx)
             .await?;
-        for r in doc.refs() {
-            sqlx::query("INSERT INTO doc_ref (kind, id, ref_kind, ref_id) VALUES (?, ?, ?, ?)")
-                .bind(kind)
-                .bind(&id)
-                .bind(r.kind())
-                .bind(r.id())
-                .execute(&mut *self.tx)
-                .await?;
+        // Every reference in one statement (a first sync writes thousands of documents; one
+        // statement per reference was most of the mirror's share, session 012).
+        let refs: Vec<(&str, String)> = doc.refs().into_iter().map(|r| (r.kind(), r.id())).collect();
+        if !refs.is_empty() {
+            let refs = serde_json::to_string(&refs).map_err(|e| MirrorError::Corrupt(e.to_string()))?;
+            sqlx::query(
+                "INSERT INTO doc_ref (kind, id, ref_kind, ref_id)
+                 SELECT ?, ?, json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?)",
+            )
+            .bind(kind)
+            .bind(&id)
+            .bind(refs)
+            .execute(&mut *self.tx)
+            .await?;
         }
         Ok(())
     }

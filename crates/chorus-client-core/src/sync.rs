@@ -10,11 +10,13 @@
 //! documents and its new cursor are written in one mirror transaction.
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use chorus_wire::settings::UserSettingsDto;
 use chorus_wire::sync::{ChangeDto, SyncChange as Change};
-use futures_util::{StreamExt, TryStreamExt, stream};
+use futures_util::{StreamExt, TryStreamExt, future, stream};
 use thiserror::Error;
+use tokio::sync::watch;
 use tracing::{debug, info};
 
 use crate::api::{Admission, Api, Failure};
@@ -22,8 +24,10 @@ use crate::mirror::{Doc, DocKey, Mirror, MirrorError, MirrorTx};
 
 /// Changes per `/api/sync` page.
 const PAGE: u32 = 500;
-/// Detail pages per bulk snapshot page (the server's cap).
-pub const LIST_PAGE: u32 = 200;
+/// Detail pages per bulk snapshot page (the server's cap). A server page costs a fixed number
+/// of queries whatever its size, so bigger pages mean fewer round trips (session 012: 500 rows
+/// of edition pages are about 1 MB of JSON).
+pub const LIST_PAGE: u32 = 500;
 /// Refetches in flight at once.
 const IN_FLIGHT: usize = 8;
 /// `GET /api/likes` returns at most this many (the server's cap).
@@ -48,6 +52,66 @@ impl SyncError {
             Self::Api(f) => f.admission(),
             Self::Mirror(_) => Admission::Retry,
         }
+    }
+}
+
+/// The catalogue kinds a snapshot copies, **in the order it copies them**: albums and their
+/// editions first, so a UI that reloads after each kind ([`SnapshotProgress::finished`]) can
+/// browse the library while artists, recordings and copies are still arriving (the library
+/// tree groups albums by their credit until artist profiles land).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SnapshotKind {
+    Albums,
+    Editions,
+    Artists,
+    Recordings,
+    Copies,
+}
+
+impl SnapshotKind {
+    pub const ALL: [Self; 5] = [Self::Albums, Self::Editions, Self::Artists, Self::Recordings, Self::Copies];
+
+    const fn index(self) -> usize {
+        match self {
+            Self::Albums => 0,
+            Self::Editions => 1,
+            Self::Artists => 2,
+            Self::Recordings => 3,
+            Self::Copies => 4,
+        }
+    }
+}
+
+/// Documents of one kind copied so far, and how many the server said there are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Count {
+    pub done: u32,
+    /// From the walk's first page; `None` until it arrives (or from a server without totals).
+    pub total: Option<u32>,
+}
+
+/// How far a running snapshot has got ([`SyncEngine::progress`]; `None` outside a snapshot).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SnapshotProgress {
+    counts: [Count; 5],
+    /// Kinds fully copied, in [`SnapshotKind::ALL`] order: when this moves the mirror holds a
+    /// whole new kind, so a UI reloads what it shows.
+    pub finished: u8,
+}
+
+impl SnapshotProgress {
+    pub fn count(&self, kind: SnapshotKind) -> Count {
+        self.counts[kind.index()]
+    }
+
+    /// The kind being copied now (`None` once the catalogue is done).
+    pub fn current(&self) -> Option<SnapshotKind> {
+        SnapshotKind::ALL.get(usize::from(self.finished)).copied()
+    }
+
+    /// Set what a page says (tests and UIs that draw a made-up progress).
+    pub fn set(&mut self, kind: SnapshotKind, count: Count) {
+        self.counts[kind.index()] = count;
     }
 }
 
@@ -193,11 +257,18 @@ pub struct SyncEngine {
     api: Api,
     mirror: Mirror,
     list_page: u32,
+    progress: Arc<watch::Sender<Option<SnapshotProgress>>>,
 }
 
 impl SyncEngine {
     pub fn new(api: Api, mirror: Mirror) -> Self {
-        Self { api, mirror, list_page: LIST_PAGE }
+        Self { api, mirror, list_page: LIST_PAGE, progress: Arc::new(watch::channel(None).0) }
+    }
+
+    /// A running snapshot's progress, page by page (`None` outside a snapshot): what a UI shows
+    /// instead of an empty library during a first sync.
+    pub fn progress(&self) -> watch::Receiver<Option<SnapshotProgress>> {
+        self.progress.subscribe()
     }
 
     /// Smaller snapshot pages (tests that interleave server edits with a full copy; very slow
@@ -366,6 +437,14 @@ impl SyncEngine {
     /// next. Resumable: a resumed snapshot walks again in the same generation (idempotent
     /// upserts), and the sweep at the end only removes documents it didn't see.
     async fn snapshot(&self, start: Option<i64>) -> Result<i64, SyncError> {
+        self.progress.send_replace(Some(SnapshotProgress::default()));
+        let done = self.copy_everything(start).await;
+        self.progress.send_replace(None);
+        done
+    }
+
+    /// [`Self::snapshot`]'s work, while its progress is published.
+    async fn copy_everything(&self, start: Option<i64>) -> Result<i64, SyncError> {
         if let Some(from) = start {
             info!(from, "sync: snapshot starts");
             let mut tx = self.mirror.write().await?;
@@ -376,11 +455,35 @@ impl SyncEngine {
         }
         let n = self.list_page;
         let api = &self.api;
-        self.walk(|a| async move { Ok(api.snapshot_artists(a, n).await?.docs(Doc::Artist)) }).await?;
-        self.walk(|a| async move { Ok(api.snapshot_release_groups(a, n).await?.docs(Doc::Group)) }).await?;
-        self.walk(|a| async move { Ok(api.snapshot_releases(a, n).await?.docs(Doc::Edition)) }).await?;
-        self.walk(|a| async move { Ok(api.snapshot_recordings(a, n).await?.docs(Doc::Recording)) }).await?;
-        self.walk(|a| async move { Ok(api.snapshot_recording_copies(a, n).await?.docs(Doc::Copies)) }).await?;
+        for kind in SnapshotKind::ALL {
+            let started = std::time::Instant::now();
+            match kind {
+                SnapshotKind::Albums => {
+                    self.walk(kind, |a| async move { Ok(api.snapshot_release_groups(a, n).await?.docs(Doc::Group)) })
+                        .await?;
+                }
+                SnapshotKind::Editions => {
+                    self.walk(kind, |a| async move { Ok(api.snapshot_releases(a, n).await?.docs(Doc::Edition)) }).await?;
+                }
+                SnapshotKind::Artists => {
+                    self.walk(kind, |a| async move { Ok(api.snapshot_artists(a, n).await?.docs(Doc::Artist)) }).await?;
+                }
+                SnapshotKind::Recordings => {
+                    self.walk(kind, |a| async move { Ok(api.snapshot_recordings(a, n).await?.docs(Doc::Recording)) })
+                        .await?;
+                }
+                SnapshotKind::Copies => {
+                    self.walk(kind, |a| async move { Ok(api.snapshot_recording_copies(a, n).await?.docs(Doc::Copies)) })
+                        .await?;
+                }
+            }
+            self.progress.send_modify(|p| {
+                if let Some(p) = p {
+                    p.finished += 1;
+                }
+            });
+            info!(?kind, ms = started.elapsed().as_millis(), "sync: snapshot kind copied");
+        }
 
         // The user's own data is small: whole lists, and each playlist's page.
         let playlists = api.playlists().await?;
@@ -414,22 +517,50 @@ impl SyncEngine {
         Ok(from)
     }
 
-    /// Walk one bulk snapshot route to its end, a transaction per page.
-    async fn walk<F, Fut>(&self, page: F) -> Result<(), SyncError>
+    /// Walk one bulk snapshot route to its end, a transaction per page. The next page is
+    /// fetched while the current one is written, so the server's work and the mirror's overlap.
+    async fn walk<F, Fut>(&self, kind: SnapshotKind, page: F) -> Result<(), SyncError>
     where
         F: Fn(i64) -> Fut,
         Fut: Future<Output = Result<Paged, SyncError>>,
     {
-        let mut after = Some(0);
-        while let Some(a) = after {
-            let p = page(a).await?;
-            let mut tx = self.mirror.write().await?;
-            for d in &p.items {
-                tx.put(d).await?;
-            }
-            tx.commit().await?;
-            after = p.next;
+        let mut current = page(0).await?;
+        if let Some(total) = current.total {
+            self.progress.send_modify(|p| {
+                if let Some(p) = p {
+                    p.counts[kind.index()].total = Some(total);
+                }
+            });
         }
+        loop {
+            let (written, fetched) = match current.next {
+                Some(after) => {
+                    let (w, f) = future::join(self.write_page(kind, &current), page(after)).await;
+                    (w, Some(f))
+                }
+                None => (self.write_page(kind, &current).await, None),
+            };
+            written?;
+            match fetched {
+                Some(next) => current = next?,
+                None => return Ok(()),
+            }
+        }
+    }
+
+    /// One snapshot page into the mirror, in its own transaction; the progress counts it.
+    async fn write_page(&self, kind: SnapshotKind, page: &Paged) -> Result<(), SyncError> {
+        let mut tx = self.mirror.write().await?;
+        for d in &page.items {
+            tx.put(d).await?;
+        }
+        tx.commit().await?;
+        let n = u32::try_from(page.items.len()).unwrap_or(u32::MAX);
+        self.progress.send_modify(|p| {
+            if let Some(p) = p {
+                p.counts[kind.index()].done += n;
+            }
+        });
         Ok(())
     }
 }
@@ -439,16 +570,17 @@ impl SyncEngine {
 struct Paged {
     items: Vec<Doc>,
     next: Option<i64>,
+    total: Option<u32>,
 }
 
-/// `Page<T>` → documents.
+/// `SnapshotPage<T>` → documents.
 trait IntoDocs<T> {
     fn docs(self, f: fn(T) -> Doc) -> Paged;
 }
 
-impl<T> IntoDocs<T> for chorus_wire::library::Page<T> {
+impl<T> IntoDocs<T> for chorus_wire::sync::SnapshotPage<T> {
     fn docs(self, f: fn(T) -> Doc) -> Paged {
-        Paged { items: self.items.into_iter().map(f).collect(), next: self.next }
+        Paged { items: self.items.into_iter().map(f).collect(), next: self.next, total: self.total }
     }
 }
 
