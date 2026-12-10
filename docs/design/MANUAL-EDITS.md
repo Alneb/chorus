@@ -96,7 +96,7 @@ The owner decided in session 007 that per-user changes are journalled with this 
 - **Semantic undo.** `POST /api/me/journal/{id}/undo` sets the earlier value again through the same write path, with `Journal::Skip`, so sync changes are recorded and a like's sink jobs (Last.fm/ListenBrainz love/unlove) are queued. That's why the library journal's row replay isn't used here: it would skip the sinks. `Scrobbles::undo_mark` builds the like's full key (track text), as a like does.
 - **Refusals.** An undo is refused when the entry is already undone, or when the mark has changed since (its current value isn't the entry's "after"; mutation-checked). The undo is itself an entry (`undoes`), so undoing it redoes.
 - **Private.** `GET /api/me/journal` (scope `playlists`, like the marks) shows the caller's own entries only. The library journal (`/api/history`, curators) never lists `mark` events, and its undo route answers "not found" for them; someone else's entry is "not found" too. The mirror parity lists the journal as online-only.
-- **Not yet journalled.** Playlist edits (an entry removed by mistake is the next most useful undo); deleted playlists already have their own restore.
+- **Playlist edits** have their own per-playlist history (below).
 
 ## Splitting what the scanner joined (built, session 010)
 The owner's call (session 010): finish Phase A with this before discovery. Undoing a merge already
@@ -131,6 +131,35 @@ refused because later changes sit on top.
   `an_edition_splits_and_joins_again`, `an_album_splits_off_an_edition`): each split survives a
   rescan (and the identify rules, for recordings), shows in the journal and undoes.
 
+## A playlist's history and undo (built, session 010, `168f6b1`)
+The owner's call: a **history per playlist**; anyone who can edit it can undo an edit.
+
+- **What's recorded.** Every change a person makes to a playlist's entries is one `playlist` event:
+  `EntryEdit::{Added, Removed, Moved, Matched}` with what's needed to take it back:
+  - added or removed entries keep their full rows (ids and places included);
+  - a move keeps both sort keys;
+  - a hand match keeps the recording and resolution before and after.
+
+  The store's own write functions journal (`playlist_journal.rs`), so the native API, Subsonic's
+  `updatePlaylist` and offline replays all record. The system's own changes aren't recorded:
+  file sync, re-matching after scans, generated playlists.
+- **Routes.**
+  - `GET /api/playlists/{id}/history`, newest first, paged with `before`: anyone who can read the
+    playlist; others get 404.
+  - `POST /api/playlists/{id}/history/{edit}/undo`: owner and editors.
+- **Semantic undo.**
+  - Removed entries come back in their places with their ids.
+  - Added entries go.
+  - A move or a match is reversed.
+  - Refused when already undone, or when those entries changed since (the row isn't as the edit
+    left it).
+  - The undo is itself an edit, so undoing it redoes.
+- **Kept apart.** The library journal (`/api/history`) never lists these events, and its undo
+  answers "not found" for them.
+- **Not covered yet:** renames, folder moves and member changes of a playlist (a deleted playlist
+  has its own restore).
+- Test: `chorus-api/tests/playlists.rs::playlist_edits_show_in_its_history_and_undo`.
+
 ## Later slices
 - **Journalling per-user changes** (undo of a like or star), as decided by the owner in session 007.
 
@@ -139,3 +168,4 @@ _Updated in session-008 — 2026-12-10 (slice 1 as built)._
 _Updated in session-008 — 2026-12-10 (pin, artist merge)._
 _Updated in session-008 — 2026-12-10 (move a track, credit rules, settle fix)._
 _Updated in session-010 — 2026-12-10 (splitting what the scanner joined)._
+_Updated in session-010 — 2026-12-10 (a playlist's history and undo)._
