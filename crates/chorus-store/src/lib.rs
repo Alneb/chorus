@@ -59,6 +59,7 @@ pub use catalog::{
     AliasRow, AppearanceRow, ArtistProfileRow, CatalogKind, CopyChoice, CopyRow, CreditPartRow, EditionRow,
     EditionTrackRow, GroupRow, MediumRow, RecordingDetail, RelationRow, RoleRow,
 };
+pub use copy_pin::CopyPin;
 pub use copy_rule::CopyRuleRow;
 pub use identify::IdentifyReport;
 pub use jobs::{ClaimedJob, StoredJob};

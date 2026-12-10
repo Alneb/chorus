@@ -522,8 +522,11 @@ pub(crate) async fn served_copy(
         None => None,
         Some(u) => {
             sqlx::query_scalar!(
+                // The pin for this track's edition beats the every-edition pin.
                 r#"SELECT p.copy_id AS "c!: i64" FROM copy_preference p JOIN track t ON t.id = ?1
-               WHERE p.user_id = ?2 AND p.recording_id = t.recording_id"#,
+               WHERE p.user_id = ?2 AND p.recording_id = t.recording_id
+                 AND (p.release_id IS NULL OR p.release_id = t.release_id)
+               ORDER BY p.release_id IS NULL LIMIT 1"#,
                 raw,
                 u
             )

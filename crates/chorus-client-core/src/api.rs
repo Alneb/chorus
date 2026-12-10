@@ -372,16 +372,20 @@ impl Api {
         self.get("api/copy-pins").await
     }
 
-    /// Pin (`Some`) or unpin which copy of `recording` plays; answers its copy list.
+    /// Pin (`Some`) or unpin which copy of `recording` plays, on `edition` or (`None`) on every
+    /// edition; answers its copy list.
     pub async fn set_copy_pin(
         &self,
         recording: chorus_domain::id::RecordingUid,
+        edition: Option<chorus_domain::id::ReleaseUid>,
         copy: Option<chorus_domain::id::CopyUid>,
     ) -> Result<chorus_wire::catalog::CopyList, Failure> {
         let path = format!("api/copy-pins/{recording}");
-        match copy {
-            Some(copy) => self.send(Method::PUT, &path, Some(&chorus_wire::per_user::CopyPinIn { copy })).await,
-            None => self.send::<(), _>(Method::DELETE, &path, None).await,
+        if let Some(copy) = copy {
+            self.send(Method::PUT, &path, Some(&chorus_wire::per_user::CopyPinIn { copy, edition })).await
+        } else {
+            let path = edition.map_or(path.clone(), |e| format!("{path}?edition={e}"));
+            self.send::<(), _>(Method::DELETE, &path, None).await
         }
     }
 

@@ -2074,6 +2074,15 @@
             "schema": {
               "$ref": "#/components/schemas/RecordingUid"
             }
+          },
+          {
+            "name": "edition",
+            "in": "query",
+            "description": "The edition's pin; without it, the every-edition pin.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ReleaseUid"
+            }
           }
         ],
         "responses": {
@@ -10093,7 +10102,14 @@
           },
           "pinned": {
             "type": "boolean",
-            "description": "The caller pinned this copy (`PUT /api/copy-pins/{recording}`)."
+            "description": "The caller pinned this copy on every edition (`PUT /api/copy-pins/{recording}`)."
+          },
+          "pinned_on": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseUid"
+            },
+            "description": "The editions on which the caller pinned this copy (`PUT … {edition}`); there it beats\nan every-edition pin."
           },
           "plays_by_default": {
             "type": "boolean",
@@ -10208,6 +10224,17 @@
           "copy": {
             "$ref": "#/components/schemas/CopyUid"
           },
+          "edition": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReleaseUid",
+                "description": "The edition the pin holds on; `None`: every edition (an edition's own pin beats it)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "recording": {
             "$ref": "#/components/schemas/RecordingUid"
           }
@@ -10215,13 +10242,23 @@
       },
       "CopyPinIn": {
         "type": "object",
-        "description": "`PUT /api/copy-pins/{recording}`: the copy to play (one of the recording's).",
+        "description": "`PUT /api/copy-pins/{recording}`: the copy to play (one of the recording's, from any edition),\non one `edition` (which holds the recording) or, without it, on every edition.",
         "required": [
           "copy"
         ],
         "properties": {
           "copy": {
             "$ref": "#/components/schemas/CopyUid"
+          },
+          "edition": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReleaseUid"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },

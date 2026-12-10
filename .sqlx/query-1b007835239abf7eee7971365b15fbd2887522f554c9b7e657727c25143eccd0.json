@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT p.copy_id AS \"c!: i64\" FROM copy_preference p JOIN track t ON t.id = ?1\n               WHERE p.user_id = ?2 AND p.recording_id = t.recording_id",
+  "query": "SELECT p.copy_id AS \"c!: i64\" FROM copy_preference p JOIN track t ON t.id = ?1\n               WHERE p.user_id = ?2 AND p.recording_id = t.recording_id\n                 AND (p.release_id IS NULL OR p.release_id = t.release_id)\n               ORDER BY p.release_id IS NULL LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -22,5 +22,5 @@
       false
     ]
   },
-  "hash": "ec27124454e580e0f875e3af8f6c9fd80b527b43e7cbb5c9b3ff2b64ac47075e"
+  "hash": "1b007835239abf7eee7971365b15fbd2887522f554c9b7e657727c25143eccd0"
 }

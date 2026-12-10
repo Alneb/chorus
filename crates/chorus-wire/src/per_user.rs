@@ -154,14 +154,20 @@ pub struct MarkPage {
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct CopyPinDto {
     pub recording: chorus_domain::id::RecordingUid,
+    /// The edition the pin holds on; `None`: every edition (an edition's own pin beats it).
+    #[serde(default)]
+    pub edition: Option<chorus_domain::id::ReleaseUid>,
     pub copy: chorus_domain::id::CopyUid,
 }
 
-/// `PUT /api/copy-pins/{recording}`: the copy to play (one of the recording's).
+/// `PUT /api/copy-pins/{recording}`: the copy to play (one of the recording's, from any edition),
+/// on one `edition` (which holds the recording) or, without it, on every edition.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct CopyPinIn {
     pub copy: chorus_domain::id::CopyUid,
+    #[serde(default)]
+    pub edition: Option<chorus_domain::id::ReleaseUid>,
 }
 
 /// What a copy rule reaches (design/COPY-RULES.md); narrower wins: edition, album, artist, all.

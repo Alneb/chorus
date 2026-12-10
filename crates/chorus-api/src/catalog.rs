@@ -140,6 +140,7 @@ fn copy_dto(state: &ApiState, urls: &Urls, c: CopyRow) -> CopyDto {
         added_at: c.added_at,
         plays_by_default: c.choice.plays,
         pinned: c.choice.pinned,
+        pinned_on: c.choice.pinned_on,
         stream_url: c.streamable.then(|| urls.signed(state, COPY_STREAM, c.uid)).flatten(),
     }
 }

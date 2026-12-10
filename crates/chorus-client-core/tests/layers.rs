@@ -161,8 +161,8 @@ async fn every_operation_is_reached_by_a_client_method_or_exempt_with_a_reason()
     let _ = api.my_journal(None, Some(5)).await;
     let _ = api.undo_my_change(fake.cast()).await;
     let _ = api.copy_pins().await;
-    let _ = api.set_copy_pin(rec, Some(copy)).await;
-    let _ = api.set_copy_pin(rec, None).await;
+    let _ = api.set_copy_pin(rec, None, Some(copy)).await;
+    let _ = api.set_copy_pin(rec, None, None).await;
     let _ = api.admin_library_dirs().await;
     let _ = api.admin_add_library_dir(&de(json!({"path": "/nonexistent-chorus-dir"}))).await;
     let _ = api.admin_set_library_dir(fake.cast(), &de(json!({}))).await;

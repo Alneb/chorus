@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT copy_id AS \"c!: i64\" FROM copy_preference WHERE user_id = ? AND recording_id = ?",
+  "query": "SELECT copy_id AS \"c!: i64\" FROM copy_preference\n                       WHERE user_id = ? AND recording_id = ? AND release_id IS ?",
   "describe": {
     "columns": [
       {
@@ -16,11 +16,11 @@
       }
     ],
     "parameters": {
-      "Right": 2
+      "Right": 3
     },
     "nullable": [
       false
     ]
   },
-  "hash": "9a7893a4c18cbb2741d59eb0e94f1539137aedf501957b1a35cfe3aa764aafb0"
+  "hash": "0c5e0fbace5881539a8c10773a8d5dd0b8e8b708397af46cfc42aa6df4703537"
 }

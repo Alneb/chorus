@@ -353,7 +353,7 @@ async fn the_mirror_answers_like_the_server() {
     // Pin the only copy of a song, in a batch where nothing else touches it: only the
     // `copy_pin` change brings its copy list (now `pinned`) back.
     let only = api.recording_copies(rec_a).await.unwrap().copies[0].id;
-    assert!(api.set_copy_pin(rec_a, Some(only)).await.unwrap().copies[0].pinned);
+    assert!(api.set_copy_pin(rec_a, None, Some(only)).await.unwrap().copies[0].pinned);
     // A copy rule for everything: the rules list, and every copy list, come back.
     let rule = CopyRuleIn { target: RuleTargetDto::All, network: Network::Mobile, prefer: PreferDto::Smallest };
     api.set_copy_rule(&rule).await.unwrap();

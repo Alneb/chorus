@@ -13,9 +13,12 @@ When a user presses play, chorus picks one. This document is how the user steers
 - Rules can differ **per network**: Wi-Fi, mobile data, or always. The phone says which network it
   is on when it asks for a stream; a client that doesn't say gets the "always" rules.
 - A **song pin** (`copy_preference`, built: `/api/copy-pins`) names one exact copy and beats every rule.
+  It holds on every edition, or on **one edition** (built in session 009), where it beats the
+  every-edition pin: the album plays its FLAC while the compilation keeps its own remaster.
 
 ## Resolution, for a track, a user and a network
-1. The user's song pin for the track's recording, if that copy can play.
+1. The user's song pin for the track's recording on the track's edition, else on every edition, if
+   that copy can play (it may be a copy found on another edition of the same recording).
 2. Rules from narrow to wide: edition → album → artist (any artist credited on the recording) →
    everything. At each level a rule for this network beats an "always" rule.
 3. The first rule that matches at least one playable copy of the track decides, among the copies
@@ -53,5 +56,19 @@ network; a client on mobile resolves the same rules itself from `GET /api/copy-r
 - **API:** `GET /api/copy-rules`, `PUT /api/copy-rules` (`CopyRuleIn`: `target` tagged by `level`, `network`, `prefer` flattened: `codec`, `lossless`, `smallest`, `provenance`, `folder`, `stream`), `DELETE /api/copy-rules/{id}`. Scope `playlists`. The native stream takes `network=wifi|mobile`; Subsonic streams and plays use `any`.
 - **Sync and mirror:** change `copy_rules` (no subject row); the client mirrors the rules as one document and refetches every copy list it holds.
 - **Limits, for now:** copy lists' `plays_by_default` is computed for `any`; the copy heard in a play is computed for `any` (a play report doesn't carry the network yet). `folder` names a `library_root.path`; the library-folders refactor will revisit it.
+
+## Per-edition pins (session 009)
+The owner wanted pins per edition (session 008: "will be built"). Copy rules at the edition level
+choose by format or source, never one exact file, so they don't cover it.
+- **Schema:** `copy_preference.release_id` (NULL = every edition); one pin per (user, recording,
+  edition), by a unique index on `ifnull(release_id, 0)`. Release merges re-point it (a twin pin
+  on the survivor wins; the other is kept in the undo log).
+- **API:** `PUT /api/copy-pins/{recording} {copy, edition?}`; `DELETE …?edition=`; `GET` lists
+  `edition` (null = every edition). An edition must hold the recording (400 otherwise). Copy lists
+  gain `pinned_on`: the editions this copy is pinned on (`pinned` stays the every-edition pin).
+- **Client:** `Api::set_copy_pin(recording, edition, copy)`. Sync is unchanged: a `copy_pin`
+  change of the recording.
+
+_Updated in [session-009](../memory/sessions/session-009-2026-12-10.md) — 2026-12-10 (per-edition pins)._
 
 _Updated in [session-008](../memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (designed from the owner's answers)._

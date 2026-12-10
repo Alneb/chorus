@@ -2296,8 +2296,13 @@ export interface components {
             media: components["schemas"]["CopyMedia"];
             /** @description The library file (relative to the library), for local and cached copies. */
             path?: string | null;
-            /** @description The caller pinned this copy (`PUT /api/copy-pins/{recording}`). */
+            /** @description The caller pinned this copy on every edition (`PUT /api/copy-pins/{recording}`). */
             pinned?: boolean;
+            /**
+             * @description The editions on which the caller pinned this copy (`PUT … {edition}`); there it beats
+             *     an every-edition pin.
+             */
+            pinned_on?: components["schemas"]["ReleaseUid"][];
             /**
              * @description The copy the plain `stream_url` of this recording's tracks plays today, for the caller
              *     (their pin, else the default pick: lossless first).
@@ -2339,11 +2344,16 @@ export interface components {
         /** @description One copy pin: which copy of a recording plays for the caller (the format selector's pin). */
         CopyPinDto: {
             copy: components["schemas"]["CopyUid"];
+            edition?: components["schemas"]["ReleaseUid"] | null;
             recording: components["schemas"]["RecordingUid"];
         };
-        /** @description `PUT /api/copy-pins/{recording}`: the copy to play (one of the recording's). */
+        /**
+         * @description `PUT /api/copy-pins/{recording}`: the copy to play (one of the recording's, from any edition),
+         *     on one `edition` (which holds the recording) or, without it, on every edition.
+         */
         CopyPinIn: {
             copy: components["schemas"]["CopyUid"];
+            edition?: components["schemas"]["ReleaseUid"] | null;
         };
         /** @description One of the caller's copy rules. */
         CopyRuleDto: components["schemas"]["PreferDto"] & {
@@ -6304,7 +6314,10 @@ export interface operations {
     };
     clear_copy_pin: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The edition's pin; without it, the every-edition pin. */
+                edition?: components["schemas"]["ReleaseUid"];
+            };
             header?: never;
             path: {
                 recording: components["schemas"]["RecordingUid"];

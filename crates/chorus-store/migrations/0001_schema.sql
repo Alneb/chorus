@@ -1171,12 +1171,15 @@ CREATE TABLE exclusion (
 CREATE UNIQUE INDEX exclusion_one_per_target ON exclusion(user_id, scope, ifnull(recording_id, 0), ifnull(release_group_id, 0), ifnull(artist_id, 0));
 
 -- A song pin: this exact copy plays for this user (design/COPY-RULES.md; beats every rule).
+-- `release_id` NULL: on every edition; set: only when the song plays from that edition, where it
+-- beats the every-edition pin. One pin per (user, recording, edition).
 CREATE TABLE copy_preference (
     user_id       INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
     recording_id  INTEGER NOT NULL REFERENCES recording(id) ON DELETE CASCADE,
-    copy_id       INTEGER NOT NULL REFERENCES copy(id) ON DELETE CASCADE,
-    PRIMARY KEY (user_id, recording_id)
+    release_id    INTEGER REFERENCES release(id) ON DELETE CASCADE,
+    copy_id       INTEGER NOT NULL REFERENCES copy(id) ON DELETE CASCADE
 ) STRICT;
+CREATE UNIQUE INDEX copy_preference_one_per_edition ON copy_preference(user_id, recording_id, ifnull(release_id, 0));
 
 -- A user's rule for which copy plays (design/COPY-RULES.md): at one level (an edition, an album,
 -- an artist, or everything; narrower wins), on one network ('any' = whatever the client is on),

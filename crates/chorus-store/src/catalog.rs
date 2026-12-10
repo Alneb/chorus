@@ -163,13 +163,15 @@ pub struct RoleRow {
 }
 
 /// Whether a copy plays for the reader, and whether by their pin.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CopyChoice {
     /// What `/stream/{track}` plays for this recording's playable track today, for the reader
     /// (their pin, else the default pick).
     pub plays: bool,
-    /// The reader pinned this copy (`copy_preference`).
+    /// The reader pinned this copy on every edition (`copy_preference`).
     pub pinned: bool,
+    /// The editions on which the reader pinned this copy.
+    pub pinned_on: Vec<Uid<entity::Release>>,
 }
 
 /// One copy of a recording (the format selector's row).
@@ -714,9 +716,9 @@ impl Store {
         .fetch_all(self.reader())
         .await?;
         let default = self.default_copy(id, reader).await?;
-        let pin = match reader {
-            Some(u) => self.copy_pin(u, id).await?.map(Id::raw),
-            None => None,
+        let pins = match reader {
+            Some(u) => self.copy_pins_of(u, id).await?,
+            None => Vec::new(),
         };
         let mut out = Vec::with_capacity(rows.len());
         for r in rows {
@@ -747,7 +749,11 @@ impl Store {
                 provider: r.provider,
                 found_on,
                 added_at: r.added,
-                choice: CopyChoice { plays: default == Some(r.id), pinned: pin == Some(r.id) },
+                choice: CopyChoice {
+                    plays: default == Some(r.id),
+                    pinned: pins.iter().any(|(e, c)| e.is_none() && c.raw() == r.id),
+                    pinned_on: pins.iter().filter(|(_, c)| c.raw() == r.id).filter_map(|(e, _)| *e).collect(),
+                },
             });
         }
         Ok(out)

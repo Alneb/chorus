@@ -221,9 +221,13 @@ pub struct CopyDto {
     /// The copy the plain `stream_url` of this recording's tracks plays today, for the caller
     /// (their pin, else the default pick: lossless first).
     pub plays_by_default: bool,
-    /// The caller pinned this copy (`PUT /api/copy-pins/{recording}`).
+    /// The caller pinned this copy on every edition (`PUT /api/copy-pins/{recording}`).
     #[serde(default)]
     pub pinned: bool,
+    /// The editions on which the caller pinned this copy (`PUT … {edition}`); there it beats
+    /// an every-edition pin.
+    #[serde(default)]
+    pub pinned_on: Vec<chorus_domain::id::ReleaseUid>,
     /// Signed `/stream/copies/{id}` (same wishes as `/stream`); `None` without `stream`, or
     /// when this copy can't be streamed yet (segments, remote, missing).
     pub stream_url: Option<String>,

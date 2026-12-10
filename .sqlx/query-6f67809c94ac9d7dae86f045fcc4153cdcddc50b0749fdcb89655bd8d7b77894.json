@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT rl.uuid AS \"e?: String\", p.copy_id AS \"c!: i64\"\n               FROM copy_preference p LEFT JOIN release rl ON rl.id = p.release_id\n               WHERE p.user_id = ? AND p.recording_id = ? ORDER BY p.rowid",
+  "describe": {
+    "columns": [
+      {
+        "name": "e?: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "c!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy_preference",
+            "name": "copy_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true,
+      false
+    ]
+  },
+  "hash": "6f67809c94ac9d7dae86f045fcc4153cdcddc50b0749fdcb89655bd8d7b77894"
+}
