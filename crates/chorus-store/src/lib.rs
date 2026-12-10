@@ -19,10 +19,12 @@ mod auth;
 mod browse;
 mod catalog;
 mod copy_pin;
+mod copy_rule;
 mod identify;
 mod jobs;
 mod journal;
 mod library;
+mod library_dir;
 mod like;
 mod links;
 mod merge;
@@ -57,12 +59,14 @@ pub use catalog::{
     AliasRow, AppearanceRow, ArtistProfileRow, CatalogKind, CopyChoice, CopyRow, CreditPartRow, EditionRow,
     EditionTrackRow, GroupRow, MediumRow, RecordingDetail, RelationRow, RoleRow,
 };
+pub use copy_rule::CopyRuleRow;
 pub use identify::IdentifyReport;
 pub use jobs::{ClaimedJob, StoredJob};
 pub use journal::{EventFilter, EventRow, MbLookupCounts, OutboxCount, ReviewFilter, ReviewRow, ScanRow, SideFacts};
 pub use library::{
     AlbumFrom, EditionFacts, FileFingerprint, LibraryCounts, NewLocalFile, RawTagsJson, TagArtist, TagFacts,
 };
+pub use library_dir::{LibraryDirRow, Removed};
 pub use like::{LikeKey, LikeSet, Personal, StoredLike, UnlinkedLike};
 pub use links::{MbCached, RecordingFacts, Relinked, ReviewLink, UnlinkedGroup};
 pub use merge::{Actor, CreditRuleRow, Decision, Edit, Mark, MarkEvent, MergeKind, SettingEvent};
@@ -269,7 +273,7 @@ pub mod testutil {
 
     /// Index one file (its own scan) and return its recording and track.
     pub async fn add_file(store: &Store, f: &NewLocalFile) -> (RecordingId, TrackId) {
-        let scan = store.begin_scan().await.unwrap();
+        let scan = store.begin_scan(crate::testutil::DIR).await.unwrap();
         let mut tx = store.write().await.unwrap();
         let rec = tx.upsert_local_file(f, scan).await.unwrap();
         tx.commit().await.unwrap();
@@ -288,6 +292,27 @@ pub mod testutil {
     pub async fn store() -> (Store, tempfile::TempDir) {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(&dir.path().join("chorus.db"), &StoreOptions::default()).await.unwrap();
+        let seeded = store.seed_library_dir(&dir.path().to_string_lossy()).await.unwrap();
+        assert_eq!(seeded, DIR, "the test store's one library directory");
         (store, dir)
     }
+
+    /// A fresh store whose one library directory ([`DIR`]) is `lib/` in the temp dir: for
+    /// fixtures that keep the database beside the library, as a server does.
+    pub async fn store_with_lib() -> (Store, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("chorus.db"), &StoreOptions::default()).await.unwrap();
+        seed_lib(&store, &dir.path().join("lib")).await;
+        (store, dir)
+    }
+
+    /// Make `lib` (created) the store's first library directory, [`DIR`].
+    pub async fn seed_lib(store: &Store, lib: &std::path::Path) {
+        std::fs::create_dir_all(lib).unwrap();
+        let seeded = store.seed_library_dir(&lib.to_string_lossy()).await.unwrap();
+        assert_eq!(seeded, DIR, "the test store's first library directory");
+    }
+
+    /// The test store's one library directory (the temp dir [`store`] returns).
+    pub const DIR: chorus_domain::id::LibraryDirId = Id::from_raw(1);
 }

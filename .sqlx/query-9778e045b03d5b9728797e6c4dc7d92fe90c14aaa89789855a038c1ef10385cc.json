@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT d.path AS \"dir!: String\", f.path AS \"path!: String\"\n               FROM copy c JOIN file f ON f.id = c.file_id JOIN library_dir d ON d.id = f.dir_id JOIN track t ON t.id = c.track_id\n               WHERE t.release_id = ? ORDER BY f.id LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "name": "dir!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "library_dir",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "name": "path!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "file",
+            "name": "path"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "9778e045b03d5b9728797e6c4dc7d92fe90c14aaa89789855a038c1ef10385cc"
+}

@@ -56,8 +56,12 @@ pub async fn patch(
 
 const HISTORY: u32 = 50;
 
-const fn server_dto(s: ServerSettings) -> ServerSettingsDto {
-    ServerSettingsDto { outbox_interval_secs: s.outbox_interval_secs, playlist_sync_secs: s.playlist_sync_secs }
+fn server_dto(s: ServerSettings) -> ServerSettingsDto {
+    ServerSettingsDto {
+        outbox_interval_secs: s.outbox_interval_secs,
+        playlist_sync_secs: s.playlist_sync_secs,
+        playlist_dir: s.playlist_dir,
+    }
 }
 
 fn event_dto(e: SettingEvent) -> SettingEventDto {
@@ -80,7 +84,11 @@ async fn server_page(state: &ApiState) -> Result<ServerSettingsPage, ApiError> {
 /// Tell the background loops (outbox, playlist mirror) what is in force now.
 async fn apply_live(state: &ApiState) -> Result<(), ApiError> {
     let now = state.store.server_settings().await.map_err(store_err)?;
-    state.server_settings.send_if_modified(|s| std::mem::replace(s, now) != now);
+    state.server_settings.send_if_modified(|s| {
+        let changed = *s != now;
+        *s = now;
+        changed
+    });
     Ok(())
 }
 
@@ -99,14 +107,25 @@ pub async fn server_get(
 #[utoipa::path(patch, path = "/api/admin/settings", tag = "admin", operation_id = "set_admin_settings",
     request_body = ServerSettingsPatch,
     security(("device_key" = ["admin"]), ("session" = [])),
-    responses((status = 200, body = ServerSettingsPage), (status = 400, body = ErrorBody, description = "a value out of range"), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
+    responses((status = 200, body = ServerSettingsPage), (status = 400, body = ErrorBody, description = "a value out of range, or a playlist folder that does not exist"), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
 pub async fn server_patch(
     auth: Authed<AdminScope>,
     State(state): State<Arc<ApiState>>,
     Json(body): Json<ServerSettingsPatch>,
 ) -> Result<Json<ServerSettingsPage>, ApiError> {
     let actor = Actor::User(auth.principal.user().id);
-    let patch = Patch { outbox_interval_secs: body.outbox_interval_secs, playlist_sync_secs: body.playlist_sync_secs };
+    // A playlist folder must exist now (the store checks only that it is absolute).
+    let playlist_dir = body.playlist_dir.map(|d| d.map(|d| d.trim_end_matches('/').to_owned()));
+    if let Some(Some(d)) = &playlist_dir
+        && !std::path::Path::new(d).is_dir()
+    {
+        return Err(ApiError::Invalid(format!("`{d}` is not an existing directory")));
+    }
+    let patch = Patch {
+        outbox_interval_secs: body.outbox_interval_secs,
+        playlist_sync_secs: body.playlist_sync_secs,
+        playlist_dir,
+    };
     write(&state, async |tx| tx.set_server_settings(patch, &actor).await).await?;
     apply_live(&state).await?;
     Ok(Json(server_page(&state).await?))

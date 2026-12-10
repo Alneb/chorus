@@ -71,7 +71,7 @@ impl World {
 
     /// Rescan the two files as they are (what a periodic scan does).
     async fn rescan(&self) {
-        let scan = self.store.begin_scan().await.unwrap();
+        let scan = self.store.begin_scan(chorus_store::testutil::DIR).await.unwrap();
         let mut tx = self.store.write().await.unwrap();
         for (n, title) in [(1, "Archangel"), (2, "Near Dark")] {
             tx.upsert_local_file(&untrue(n, title), scan).await.unwrap();

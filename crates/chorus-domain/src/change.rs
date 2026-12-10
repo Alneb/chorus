@@ -132,6 +132,11 @@ pub enum Change {
         user: UserId,
         recording: RecordingId,
     },
+    /// The user's copy rules changed (`/api/copy-rules`): any copy list's `plays_by_default`
+    /// may have too.
+    CopyRules {
+        user: UserId,
+    },
 }
 
 impl Change {
@@ -152,7 +157,8 @@ impl Change {
             | Self::Device { user, .. }
             | Self::Request { user, .. }
             | Self::Settings { user }
-            | Self::CopyPin { user, .. } => Visibility::Private { user },
+            | Self::CopyPin { user, .. }
+            | Self::CopyRules { user } => Visibility::Private { user },
         }
     }
 
@@ -169,7 +175,8 @@ impl Change {
             | Self::Device { .. }
             // Settings and copy pins shape library reads (show hidden songs, a copy list).
             | Self::Settings { .. }
-            | Self::CopyPin { .. } => Scope::Library,
+            | Self::CopyPin { .. }
+            | Self::CopyRules { .. } => Scope::Library,
             Self::Playlist { .. }
             | Self::Like { .. }
             | Self::AlbumStar { .. }
@@ -201,6 +208,7 @@ impl Change {
             Self::Request { .. } => "request",
             Self::Settings { .. } => "settings",
             Self::CopyPin { .. } => "copy_pin",
+            Self::CopyRules { .. } => "copy_rules",
         }
     }
 }

@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO library_dir (uuid, path, label, created_at) VALUES (?, ?, ?, ?)\n               ON CONFLICT (path) DO NOTHING RETURNING id AS \"id!: i64\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "library_dir",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "81ec1201ecd8b0e2196e51526d1175f0ff675bdad4e678ff09a2e777442ccfeb"
+}

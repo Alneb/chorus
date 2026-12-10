@@ -1,7 +1,9 @@
 //! A user's own settings, `GET/PATCH /api/me/settings` (design/SETTINGS.md). Mirrored to
 //! every device of the user, so they all agree.
 
-use chorus_domain::settings::ServerSettingKey;
+use chorus_domain::settings::{ServerSettingKey, SettingValue};
+
+use crate::present;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -20,23 +22,30 @@ pub struct UserSettingsPatch {
 }
 
 /// The server's runtime settings (`/api/admin/settings`): admin-edited, journaled, applied live.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ServerSettingsDto {
     /// Seconds between outbox passes (1–3600); a new listen also starts a pass at once.
     pub outbox_interval_secs: u32,
     /// Seconds between playlist file syncs (0–86400; 0 = the mirror is off).
     pub playlist_sync_secs: u32,
+    /// The folder playlist files are written to (absolute, on the server); `null` is
+    /// `Playlists/` in the first library directory.
+    pub playlist_dir: Option<String>,
 }
 
-/// A change to some server settings: a field left out stays as it is.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// A change to some server settings: a field left out stays as it is; `playlist_dir: null`
+/// unsets the playlist folder.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ServerSettingsPatch {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outbox_interval_secs: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub playlist_sync_secs: Option<u32>,
+    /// Must be an existing directory on the server.
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    pub playlist_dir: Option<Option<String>>,
 }
 
 /// One change to the server settings.
@@ -56,12 +65,13 @@ pub struct SettingEventDto {
     pub undone: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SettingChangeDto {
     pub key: ServerSettingKey,
-    pub before: u32,
-    pub after: u32,
+    /// A number, a path or `null`, by key.
+    pub before: SettingValue,
+    pub after: SettingValue,
 }
 
 /// `GET /api/admin/settings`: the settings in force and their latest changes.
@@ -71,4 +81,35 @@ pub struct ServerSettingsPage {
     pub settings: ServerSettingsDto,
     /// Newest first, at most 50.
     pub history: Vec<SettingEventDto>,
+}
+
+/// A library directory (REFACTOR-library-dirs.md): a folder on the server chorus scans.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct LibraryDirDto {
+    pub id: chorus_domain::id::LibraryDirUid,
+    /// Absolute, on the server.
+    pub path: String,
+    pub label: String,
+    /// Scanned (a disabled directory keeps its files but isn't rescanned).
+    pub enabled: bool,
+    /// Its files that are present.
+    pub files: u64,
+}
+
+/// `POST /api/admin/library-dirs`: add a directory (it must exist on the server).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct NewLibraryDir {
+    pub path: String,
+    /// Defaults to the folder's name.
+    pub label: Option<String>,
+}
+
+/// `PATCH /api/admin/library-dirs/{id}`: change what is given.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct LibraryDirPatch {
+    pub label: Option<String>,
+    pub enabled: Option<bool>,
 }

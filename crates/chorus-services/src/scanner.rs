@@ -113,7 +113,9 @@ impl Scanner {
         if !root.is_dir() {
             return Err(ScanError::Root(root));
         }
-        let scan = self.store.begin_scan().await?;
+        // The directory this root is (added on first sight: `chorusd --root` seeds the first one).
+        let dir = self.store.seed_library_dir(&root.to_string_lossy()).await?;
+        let scan = self.store.begin_scan(dir).await?;
         let mut counts = ScanCounts::default();
 
         self.report(started_at, ScanStage::Walk, 0, None);
@@ -131,7 +133,7 @@ impl Scanner {
 
         self.report(started_at, ScanStage::Diff, 0, Some(counts.seen));
         info!(stage = "diff", "comparing with the index (size + mtime)");
-        let known = self.store.fingerprints().await?;
+        let known = self.store.fingerprints(dir).await?;
         let (unchanged, to_read) = diff(found, &known);
         info!(stage = "diff", unchanged = unchanged.len(), to_read = to_read.len(), "diff finished");
         for chunk in unchanged.chunks(BATCH * 8) {

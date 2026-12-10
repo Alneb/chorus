@@ -163,3 +163,60 @@ pub struct CopyPinDto {
 pub struct CopyPinIn {
     pub copy: chorus_domain::id::CopyUid,
 }
+
+/// What a copy rule reaches (design/COPY-RULES.md); narrower wins: edition, album, artist, all.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(tag = "level", rename_all = "snake_case")]
+pub enum RuleTargetDto {
+    /// One edition.
+    Edition { edition: chorus_domain::id::ReleaseUid },
+    /// Every edition of an album.
+    Album { album: chorus_domain::id::ReleaseGroupUid },
+    /// Everything an artist is credited on.
+    Artist { artist: chorus_domain::id::ArtistUid },
+    /// Everything: the user's general preference.
+    All,
+}
+
+/// What a copy rule prefers among a track's copies.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(tag = "prefer", rename_all = "snake_case")]
+pub enum PreferDto {
+    /// Copies in this codec.
+    Codec { codec: chorus_domain::audio::Codec },
+    /// Lossless copies.
+    Lossless,
+    /// The smallest copy (the lowest bitrate).
+    Smallest,
+    /// Copies that came this way (a rip, a download…).
+    Provenance { provenance: chorus_domain::asset::Provenance },
+    /// Copies under this top folder of the library (e.g. `Originals`).
+    Folder { folder: String },
+    /// A streamed or cached copy over an owned file (once discovery lands).
+    Stream,
+}
+
+/// `PUT /api/copy-rules`: set the rule for a target on a network (replacing the one there).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct CopyRuleIn {
+    pub target: RuleTargetDto,
+    /// `any` (default): whatever network the client is on; `wifi` / `mobile`: only there.
+    #[serde(default)]
+    pub network: chorus_domain::copy_rule::Network,
+    #[serde(flatten)]
+    pub prefer: PreferDto,
+}
+
+/// One of the caller's copy rules.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct CopyRuleDto {
+    pub id: chorus_domain::id::CopyRuleUid,
+    pub target: RuleTargetDto,
+    pub network: chorus_domain::copy_rule::Network,
+    #[serde(flatten)]
+    pub prefer: PreferDto,
+}

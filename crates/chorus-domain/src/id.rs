@@ -93,6 +93,8 @@ pub type RecordingId = Id<crate::entity::Recording>;
 pub type TrackId = Id<crate::entity::Track>;
 pub type CopyId = Id<crate::entity::Copy>;
 pub type UserId = Id<crate::entity::User>;
+/// A library directory's row id (`library_dir.id`).
+pub type LibraryDirId = Id<crate::entity::LibraryDir>;
 pub type DeviceId = Id<crate::entity::Device>;
 pub type PlaylistId = Id<crate::entity::Playlist>;
 pub type PlaylistFolderId = Id<crate::entity::PlaylistFolder>;
@@ -209,6 +211,8 @@ pub type EventUid = Uid<crate::entity::Event>;
 pub type ReviewUid = Uid<crate::entity::Review>;
 pub type UserUid = Uid<crate::entity::User>;
 pub type DeviceUid = Uid<crate::entity::Device>;
+pub type CopyRuleUid = Uid<crate::entity::CopyRule>;
+pub type LibraryDirUid = Uid<crate::entity::LibraryDir>;
 
 /// A MusicBrainz identifier for an entity of kind `T`.
 #[derive(Serialize, Deserialize)]

@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT p.copy_id AS \"c!: i64\" FROM copy_preference p JOIN track t ON t.id = ?1\n               WHERE p.user_id = ?2 AND p.recording_id = t.recording_id",
+  "describe": {
+    "columns": [
+      {
+        "name": "c!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy_preference",
+            "name": "copy_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ec27124454e580e0f875e3af8f6c9fd80b527b43e7cbb5c9b3ff2b64ac47075e"
+}

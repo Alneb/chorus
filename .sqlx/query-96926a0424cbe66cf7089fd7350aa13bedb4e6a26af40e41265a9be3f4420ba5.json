@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM copy_rule WHERE user_id = ? AND level = ? AND release_id IS ? AND release_group_id IS ?\n               AND artist_id IS ? AND network = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "96926a0424cbe66cf7089fd7350aa13bedb4e6a26af40e41265a9be3f4420ba5"
+}

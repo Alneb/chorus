@@ -31,6 +31,14 @@ pub mod settings;
 pub mod sinks;
 pub mod sync;
 
+/// A present field, `null` included (`Some(None)`); an absent one stays `None` by `default`.
+/// For patch fields where "absent" (leave it) and `null` (clear it) differ.
+pub(crate) fn present<'de, D: serde::Deserializer<'de>, T: serde::Deserialize<'de>>(
+    d: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(d).map(Some)
+}
+
 #[cfg(test)]
 mod tests {
     use crate::connect::{ClientMsg, Command, ConnectOut, EndpointId, Handoff, Remote};

@@ -1,26 +1,26 @@
 {
   "db_name": "SQLite",
-  "query": "INSERT INTO library_root (path, label, default_provenance) VALUES (?, ?, ?) RETURNING id",
+  "query": "INSERT INTO scan (dir_id, started_at, state) VALUES (?, ?, 'running') RETURNING id AS \"id!: i64\"",
   "describe": {
     "columns": [
       {
-        "name": "id",
+        "name": "id!: i64",
         "ordinal": 0,
         "type_info": "Integer",
         "origin": {
           "Table": {
-            "table": "library_root",
+            "table": "scan",
             "name": "id"
           }
         }
       }
     ],
     "parameters": {
-      "Right": 3
+      "Right": 2
     },
     "nullable": [
-      false
+      null
     ]
   },
-  "hash": "9e950b8a224304e8a4a3f5437b5781dc32f10f051c02abf4d140801f1bd04f7a"
+  "hash": "55f2915857c2c14a5f3f74624ab99b548eb3ef9eb0d69113285818adcce5388e"
 }

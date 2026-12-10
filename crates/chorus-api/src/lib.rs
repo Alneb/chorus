@@ -14,12 +14,14 @@ pub mod accounts;
 pub mod catalog;
 pub mod client_addr;
 mod copy_pins;
+mod copy_rules;
 pub mod curation;
 pub mod edits;
 pub mod extract;
 pub mod found;
 pub mod imports;
 pub mod library;
+mod library_dirs;
 pub mod likes;
 pub mod links;
 pub mod login;
@@ -185,6 +187,8 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(settings::get, settings::patch))
         .routes(routes!(copy_pins::list))
         .routes(routes!(copy_pins::set, copy_pins::clear))
+        .routes(routes!(copy_rules::list, copy_rules::set))
+        .routes(routes!(copy_rules::delete))
         .merge(accounts_routes())
         .routes(routes!(links::unlinked))
         .routes(routes!(links::suspicious))
@@ -221,6 +225,8 @@ fn accounts_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(accounts::set_disabled))
         .routes(routes!(accounts::all_devices))
         .routes(routes!(accounts::admin_revoke_device))
+        .routes(routes!(library_dirs::list, library_dirs::add))
+        .routes(routes!(library_dirs::set, library_dirs::remove))
         .routes(routes!(sinks::list))
         .routes(routes!(sinks::set_listenbrainz))
         .routes(routes!(sinks::lastfm_start))

@@ -31,7 +31,7 @@ use chorus_server::musicbrainz::{MusicBrainzArgs, Resolving};
 use chorus_server::playlists::Mirroring;
 use chorus_server::sink_cmd::SinkCmd;
 use chorus_server::sinks::{self, SinkArgs};
-use chorus_server::{import, read_secret, scan_and_relink};
+use chorus_server::{import, read_secret, scan_and_relink, scan_dirs_and_relink, seed_root};
 use chorus_services::transcode::Transcoder;
 use chorus_store::{Store, StoreOptions};
 use chorus_subsonic::SubsonicState;
@@ -77,6 +77,11 @@ enum Cmd {
     },
     /// Background jobs (admin): MusicBrainz lookups and deliveries to ListenBrainz/Last.fm.
     Jobs,
+    /// Library directories (admin): list, add, set, remove.
+    Dir {
+        #[command(subcommand)]
+        cmd: chorus_server::admin_cmd::DirCmd,
+    },
     /// Serve OpenSubsonic (`/rest`), the native API (`/api`) and logins (`/auth`). Writes to the
     /// library only under `Playlists/` (the playlist file mirror).
     Serve(Box<ServeArgs>),
@@ -271,9 +276,9 @@ async fn serve(
         tracing::info!(proxies = ?forwarded_for.proxies(), "X-Forwarded-For is read from these peers only");
     }
     let root = LibRoot::new(root).context("the library root must be an absolute path")?;
-    let mirror_root = root.as_path().to_owned();
+    seed_root(store, &root).await?;
     if scan {
-        scan_and_relink(store, root.clone()).await?;
+        scan_dirs_and_relink(store).await?;
     }
     let settings = seed_settings(store, outbox_interval_secs, playlist_sync_secs).await?;
     let warm_ms = store.warm().await?;
@@ -301,7 +306,7 @@ async fn serve(
     let api = Arc::new(ApiState {
         store: store.clone(),
         search,
-        scans: chorus_services::scans::Scans::new(store.clone(), root.clone()),
+        scans: chorus_services::scans::Scans::new(store.clone()),
         root,
         transcoder,
         // The same key file, loaded again: `ServerKey` is deliberately not `Clone`.
@@ -318,7 +323,7 @@ async fn serve(
         server_settings: settings.clone(),
     });
     let sealer = chorus_auth::seal::Sealer::for_sinks(&ServerKey::load_or_create(&key_file)?);
-    let background = Background::start(store, &scrobbles, sealer, &sink_config, &settings, mirror_root, musicbrainz)?;
+    let background = Background::start(store, &scrobbles, sealer, &sink_config, &settings, musicbrainz)?;
     let lb = Arc::new(chorus_lb::LbState { scrobbles });
     // The span records the method and *path* only: Subsonic puts credentials in the query
     // string (p=, t=, s=, apiKey=), so the URI must never reach a log, at any level.
@@ -350,12 +355,14 @@ async fn seed_settings(
     let seed = chorus_domain::settings::ServerSettings {
         outbox_interval_secs: u32::try_from(outbox_interval_secs).context("--outbox-interval-secs is too large")?,
         playlist_sync_secs: u32::try_from(playlist_sync_secs).context("--playlist-sync-secs is too large")?,
+        // No flag: set over the API or `chorusd settings set playlist_dir`.
+        playlist_dir: None,
     };
     if let Some(why) = seed.invalid() {
         anyhow::bail!("{why}");
     }
     let mut tx = store.write().await?;
-    let now = tx.seed_server_settings(seed).await?;
+    let now = tx.seed_server_settings(&seed).await?;
     tx.commit().await?;
     if now == seed {
         tracing::info!(?now, "server settings");
@@ -385,7 +392,6 @@ impl Background {
         sealer: chorus_auth::seal::Sealer,
         sink_config: &Arc<sinks::SinkConfig>,
         settings: &tokio::sync::watch::Sender<chorus_domain::settings::ServerSettings>,
-        mirror_root: std::path::PathBuf,
         musicbrainz: &MusicBrainzArgs,
     ) -> anyhow::Result<Self> {
         Ok(Self {
@@ -395,7 +401,7 @@ impl Background {
             forwarding: sinks::Forwarding::start(scrobbles, sealer, sink_config, settings.subscribe()),
             // The playlist file mirror (after the startup scan, so new library files are matched
             // first); paused while its period is 0.
-            mirroring: Mirroring::start(store.clone(), mirror_root, settings.subscribe()),
+            mirroring: Mirroring::start(store.clone(), settings.subscribe()),
             // The resolver's MusicBrainz step: only with --musicbrainz (it sends listen texts out).
             resolving: musicbrainz
                 .client()?
@@ -532,6 +538,7 @@ async fn main() -> anyhow::Result<()> {
         Cmd::Stats => print_stats(&store).await?,
         Cmd::Settings { cmd } => chorus_server::admin_cmd::settings(&store, cmd).await?,
         Cmd::Jobs => chorus_server::admin_cmd::jobs(&store).await?,
+        Cmd::Dir { cmd } => chorus_server::admin_cmd::dirs(&store, cmd).await?,
         Cmd::User { cmd } => user_cmd(&store, cmd).await?,
         Cmd::Device { cmd } => device_cmd(&store, &key_path(&cli.db, cli.server_key.as_deref()), cmd).await?,
         Cmd::Sink { cmd } => {

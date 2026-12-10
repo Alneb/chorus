@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT DISTINCT c.recording_id AS \"r!: i64\" FROM copy c JOIN file f ON f.id = c.file_id WHERE f.dir_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "r!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "recording_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a626a6d9a4be5b8a1766e627eec11e79f39fed2dc6d54961e80cdab392fb4681"
+}

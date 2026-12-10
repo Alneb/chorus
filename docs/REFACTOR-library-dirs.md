@@ -1,6 +1,6 @@
 # Refactor: several library directories (SETTINGS.md slice 3)
 
-The owner's order (session 007): library roots and server settings move into the DB, edited over `/api/admin`, journaled, applied live; "several roots". Slices 1–2 (per-user and server settings) are built. This is slice 3, **planned here, not built**. It changes the `file` key, so it goes in its own commits behind the full gate.
+The owner's order (session 007): library roots and server settings move into the DB, edited over `/api/admin`, journaled, applied live; "several roots". Slices 1–2 (per-user and server settings) are built. This is slice 3. **Built in sessions 008–009** (§As built below); it changed the `file` key.
 
 ## Defaults taken (owner asleep), each open to the owner
 1. **Every directory is visible to every user.** Navidrome 0.58 gives users access per library. We don't, until a second household member needs it. The schema leaves room for it (`library_dir` is a row, so a later `user_library_dir` join can restrict reads).
@@ -42,6 +42,11 @@ The owner's order (session 007): library roots and server settings move into the
 - `PATCH /{id}` changes the label, enabled or playlists flag.
 - `DELETE /{id}[?forget=true]` removes one.
 - Each change is a journaled `library_dir` event. Undo restores the row (for a forget, the files return with the next scan).
+- **chorusd** gets the same: `chorusd dir list|add|set|remove [--forget]` (owner, session 008: chorusd covers every admin action; `cli_parity.rs` fails until they exist).
+
+## Interactions added later in session 008
+- **Copy rules** (design/COPY-RULES.md) prefer a `folder` by `copy_rule.root_id → library_root`. With `library_root.dir_id`, a folder name is per directory; the API's `folder` then takes `dir/folder` when two directories share a top folder name, and a plain name while it is unique.
+- **The schema column `library_dir.kind`** (`path` only) goes in with step 1.
 
 ## Two traps found while starting (2026-12-10)
 - **The scan's "missing" sweep is global.** `mark_missing` marks every file whose `seen_scan` isn't this scan's (and `touch_files` updates by bare path). With per-directory scans, scanning directory B would mark all of A's files missing, and with them their copies. The fix: **the scan names its directory** (`scan.dir_id`, `begin_scan(dir)`). `upsert_file`, `touch_files`, `mark_missing` and the scanner's path lookups (`moved_track`, the existing copy at a path) all scope by `(SELECT dir_id FROM scan WHERE id = ?)`. `NewLocalFile` then needs no directory of its own: a file can only be written by a scan of its directory. A regression test must scan B and check A's files stay present.
@@ -54,4 +59,26 @@ The owner's order (session 007): library roots and server settings move into the
 3. Admin routes, journal and undo, live apply; client-core methods; OpenAPI, wire and web regeneration.
 4. Tests: two directories with the same relative path (both kept, both stream), a disabled directory hidden from scans, forget, and the seed. Then the full gate.
 
-_Written in [session-008](memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (with the two traps found while starting)._
+## As built (sessions 008–009)
+- **Schema:** `library_dir(id, uuid, path, label, kind, enabled, …)`, `file.dir_id` with `UNIQUE(dir_id, path)`, `scan.dir_id`, `library_root.dir_id`. Ids are `LibraryDirId`/`LibraryDirUid` (named after the entity, like every other id: the OpenAPI schema is `LibraryDirUid`, and the wire-parity test caught the first `DirUid` alias).
+- **Scans:** a scan names its directory; touch, mark-missing, fingerprints, moved-track and folder grouping are scoped to it. `scans::scan_dirs_and_relink` (API scans, `chorusd serve --scan`) walks every enabled directory in turn, then relinks listens once. A disabled directory is skipped; one that isn't readable now (an unmounted disk) is skipped with a warning and **keeps its files** (never marked missing). `chorusd scan <root>` still scans the one directory it names. **`--root` seeds the first directory once**, at start-up, while `library_dir` is empty (`chorus_server::seed_root`); the first version re-seeded it on every scan, which would have brought back a directory an admin removed. `Scans::new` no longer takes a root.
+- **Playback:** `PlayableFile.dir` + `abs()`; the transcode cache key is the absolute path.
+- **Admin:** `GET/POST /api/admin/library-dirs`, `PATCH/DELETE …/{id}[?forget=true]` (409 while files remain), `chorusd dir list|add|set|remove [--forget]`.
+- **The playlist folder** (`playlist_dir`, a server setting): server settings now hold typed values (`SettingValue::{Number, Path}`; `SettingChangeDto.before/after` is a number, a path or `null`). `PATCH /api/admin/settings {"playlist_dir": "/srv/playlists"}` (must exist; `null` unsets it), `chorusd settings set playlist_dir /srv/playlists|none`.
+- **The playlist mirror** resolves through `playlist_files::places::Places`, rebuilt from the DB at every pass (`Places::configured`), so a new folder or playlist folder applies at the next sync:
+  - stored files `Playlists/<owner>/…` live under `playlist_dir`, else `<first directory>/Playlists/` (the old layout, unchanged when unset);
+  - a song is written relative to the playlist file when the song's directory also holds the file, else absolute (`file://` in XSPF/JSPF). This generalises the owner's "relative when under the playlist folder": with the default playlist folder inside the first directory, songs there stay relative exactly as before; a dedicated playlist folder names every song absolute;
+  - read back, a location belongs to the deepest directory holding it (`Places::locate`), and `recording_at_path(dir, path)` is scoped to it (the same relative path in two directories is two files);
+  - an entry's stored location is relative to the first directory when under it, else absolute (`song_stored`/`song_file`);
+  - an imported source is stored relative to the first directory when under it, else absolute.
+  - changing `playlist_dir` writes the files to the new folder at the next sync; the old copies are left where they were (not deleted: they may be the user's now).
+- **Tests:** a scan of one directory leaves the others alone (store); every enabled directory scanned, a disabled one not, an unreachable one keeps its files (services); admin routes (`tests/library_dirs.rs`); `Places` round trips and the deepest-directory rule; locations across directories and with a dedicated playlist folder. Test fixtures now seed their library directory explicitly (`testutil::store_with_lib`, `seed_lib`): several opened a store without one and failed on the `scan.dir_id` foreign key.
+
+## Still open
+- Per-user folder access (`user_library_dir`), wanted later (owner).
+- A folder `kind` other than `path` (web/WebDAV), maybe later (owner).
+- The Subsonic `getMusicFolders` answer still lists one folder.
+
+_Updated in [session-009](memory/sessions/session-009-2026-12-10.md) — 2026-12-10 (as built: scans of every directory, the playlist folder, `Places`)._
+
+_Written in [session-008](memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (with the two traps found while starting; CLI and copy-rule interactions added)._

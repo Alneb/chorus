@@ -16,7 +16,7 @@ use chorus_auth::register_device;
 use chorus_domain::audio::Codec;
 use chorus_domain::device::DeviceKind;
 use chorus_domain::id::{Mbid, Uid};
-use chorus_store::testutil::{file, store};
+use chorus_store::testutil::{file, store_with_lib as store};
 use chorus_store::{Actor, Decision, HasUid, MergeKind, NewLocalFile, Store};
 use common::req;
 use serde_json::Value;
@@ -83,7 +83,7 @@ impl World {
 
     /// One full scan of exactly `files`: what isn't listed goes missing, then the library settles.
     async fn scan(&self, files: &[NewLocalFile]) {
-        let scan = self.store.begin_scan().await.unwrap();
+        let scan = self.store.begin_scan(chorus_store::testutil::DIR).await.unwrap();
         let mut tx = self.store.write().await.unwrap();
         for f in files {
             tx.upsert_local_file(f, scan).await.unwrap();

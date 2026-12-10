@@ -5,7 +5,7 @@
 use anyhow::Context;
 use chorus_domain::entity::Event;
 use chorus_domain::id::Uid;
-use chorus_domain::settings::{ServerSettingKey, ServerSettingsPatch};
+use chorus_domain::settings::{ServerSettingKey, ServerSettingsPatch, SettingValue};
 use chorus_store::{Actor, Resolved, Store};
 
 #[derive(Debug, clap::Subcommand)]
@@ -15,9 +15,10 @@ pub enum SettingsCmd {
     /// Change one setting (one journal entry, undoable). A running server picks it up at its
     /// next start; change it in the web UI to apply it live.
     Set {
-        /// outbox_interval_secs | playlist_sync_secs
+        /// outbox_interval_secs | playlist_sync_secs | playlist_dir
         key: String,
-        value: u32,
+        /// A number, or for playlist_dir an existing absolute folder (`none` unsets it).
+        value: String,
         /// The admin the change is recorded as.
         #[arg(long, default_value = "owner")]
         by: String,
@@ -34,6 +35,89 @@ pub enum SettingsCmd {
         #[arg(long, default_value = "owner")]
         by: String,
     },
+}
+
+#[derive(Debug, clap::Subcommand)]
+pub enum DirCmd {
+    /// Every library directory, with its file count.
+    List,
+    /// Add a directory (absolute, existing). `chorusd scan --root <it>` then reads it.
+    Add {
+        path: String,
+        #[arg(long)]
+        label: Option<String>,
+    },
+    /// Change a directory's label, or stop (`--disable`) or resume scanning it.
+    Set {
+        path: String,
+        #[arg(long)]
+        label: Option<String>,
+        #[arg(long, conflicts_with = "enable")]
+        disable: bool,
+        #[arg(long)]
+        enable: bool,
+    },
+    /// Remove a directory. One with files needs `--forget` (its files are forgotten; recordings
+    /// someone touched stay, hidden).
+    Remove {
+        path: String,
+        #[arg(long)]
+        forget: bool,
+    },
+}
+
+pub async fn dirs(store: &Store, cmd: DirCmd) -> anyhow::Result<()> {
+    let named = async |path: &str| -> anyhow::Result<chorus_domain::id::LibraryDirId> {
+        store
+            .library_dir_at(path.trim_end_matches('/'))
+            .await?
+            .with_context(|| format!("`{path}` is no library directory"))
+    };
+    match cmd {
+        DirCmd::List => {
+            for d in store.library_dirs().await? {
+                let off = if d.enabled { "" } else { "  (not scanned)" };
+                println!("{}  {:<40} {:<16} {} files{off}", d.uid, d.path, d.label, d.files);
+            }
+        }
+        DirCmd::Add { path, label } => {
+            let path = path.trim_end_matches('/').to_owned();
+            anyhow::ensure!(std::path::Path::new(&path).is_dir(), "`{path}` is not an existing directory");
+            let label = label.unwrap_or_else(|| path.rsplit('/').next().unwrap_or(&path).to_owned());
+            let mut tx = store.write().await?;
+            tx.add_library_dir(&path, &label).await?;
+            tx.commit().await?;
+            println!("added {path}; scan it with chorusd scan --root {path}");
+        }
+        DirCmd::Set { path, label, disable, enable } => {
+            let id = named(&path).await?;
+            let enabled = if disable {
+                Some(false)
+            } else if enable {
+                Some(true)
+            } else {
+                None
+            };
+            let mut tx = store.write().await?;
+            tx.set_library_dir(id, label.as_deref(), enabled).await?;
+            tx.commit().await?;
+            println!("changed {path}");
+        }
+        DirCmd::Remove { path, forget } => {
+            let id = named(&path).await?;
+            let mut tx = store.write().await?;
+            match tx.remove_library_dir(id, forget).await? {
+                chorus_store::Removed::Gone { files_forgotten } => {
+                    tx.commit().await?;
+                    println!("removed {path} ({files_forgotten} files forgotten)");
+                }
+                chorus_store::Removed::HasFiles(n) => {
+                    anyhow::bail!("{path} has {n} files; pass --forget to forget them")
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// An admin named on the command line, as the actor a change is recorded as.
@@ -58,16 +142,11 @@ pub async fn settings(store: &Store, cmd: SettingsCmd) -> anyhow::Result<()> {
                 let all: Vec<_> = ServerSettingKey::ALL.iter().map(|k| k.as_str()).collect();
                 format!("unknown setting `{key}`; use one of {}", all.join(", "))
             })?;
-            let mut want = store.server_settings().await?;
-            want.set(k, value);
-            if let Some(why) = want.invalid() {
-                anyhow::bail!("{why}");
+            let value = SettingValue::parse_for(k, &value)?;
+            if let SettingValue::Path(Some(d)) = &value {
+                anyhow::ensure!(std::path::Path::new(d).is_dir(), "`{d}` is not an existing directory");
             }
-            let mut patch = ServerSettingsPatch::default();
-            match k {
-                ServerSettingKey::OutboxIntervalSecs => patch.outbox_interval_secs = Some(value),
-                ServerSettingKey::PlaylistSyncSecs => patch.playlist_sync_secs = Some(value),
-            }
+            let patch = ServerSettingsPatch::one(k, value.clone())?;
             let actor = admin(store, &by).await?;
             let mut tx = store.write().await?;
             let (_, event) = tx.set_server_settings(patch, &actor).await?;

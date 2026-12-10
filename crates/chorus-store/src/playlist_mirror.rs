@@ -3,10 +3,10 @@
 //! edit made to a file outside chorus back onto the entries.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 
 use chorus_domain::change::Op;
-use chorus_domain::id::{Id, PlaylistEntryId, PlaylistId, RecordingId, UserId};
-use chorus_domain::path::LibPath;
+use chorus_domain::id::{Id, LibraryDirId, PlaylistEntryId, PlaylistId, RecordingId, UserId};
 use chorus_domain::playlist::{EntryHints, FileFormat, SortKey};
 
 use crate::playlist::NewEntry;
@@ -18,9 +18,9 @@ pub struct EntryFacts {
     pub uuid: String,
     pub mbid: Option<String>,
     pub isrc: Option<String>,
-    /// A file to play: a `Sync/` copy when there is one (devices play that tree), else any
-    /// present local copy.
-    pub path: Option<LibPath>,
+    /// A file to play, absolute on the server: a `Sync/` copy when there is one (devices play
+    /// that tree), else any present local copy.
+    pub file: Option<PathBuf>,
     /// What the library calls it (from that copy's track), for the file's display lines.
     pub title: Option<String>,
     pub artist: Option<String>,
@@ -115,7 +115,8 @@ impl Store {
                      -- The file a playlist file names: a `Sync/` one first, deliberately unlike the
                      -- streaming pick (`copy.pick_rank`): devices get the Sync tree, and the playlist
                      -- file must name a file that exists there.
-                     (SELECT f.path FROM track t JOIN copy c ON c.track_id = t.id JOIN file f ON f.id = c.file_id
+                     (SELECT d.path || '/' || f.path FROM track t JOIN copy c ON c.track_id = t.id JOIN file f ON f.id = c.file_id
+                       JOIN library_dir d ON d.id = f.dir_id
                        WHERE t.recording_id = ?1 AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL
                        ORDER BY (f.path LIKE 'Sync/%') DESC, c.bitrate_kbps DESC, c.id LIMIT 1) AS path
                    FROM recording WHERE id = ?1"#,
@@ -131,7 +132,7 @@ impl Store {
                     uuid: row.uuid,
                     mbid: row.mbid,
                     isrc: row.isrc,
-                    path: row.path.and_then(|p| LibPath::existing(p).ok()),
+                    file: row.path.map(PathBuf::from),
                     title: track.map(|t| t.title.clone()),
                     artist: track.map(|t| t.artist.clone()),
                     album: track.map(|t| t.album.clone()),
@@ -149,13 +150,16 @@ impl Store {
         Ok(id.map(Id::from_raw))
     }
 
-    /// The recording a library file holds, when it holds exactly one (a whole-file copy). A path
-    /// that names no file exactly is tried without (ASCII) case, when that finds one file only:
-    /// playlists made on a phone's FAT card often differ from the library in case.
-    pub async fn recording_at_path(&self, path: &str) -> Result<Option<RecordingId>> {
+    /// The recording a library file (`path` in directory `dir`) holds, when it holds exactly one
+    /// (a whole-file copy). A path that names no file exactly is tried without (ASCII) case, when
+    /// that finds one file only: playlists made on a phone's FAT card often differ from the
+    /// library in case.
+    pub async fn recording_at_path(&self, dir: LibraryDirId, path: &str) -> Result<Option<RecordingId>> {
+        let dir = dir.raw();
         let exact = sqlx::query!(
             r#"SELECT f.id AS "file!: i64", t.recording_id AS "r!: i64" FROM file f JOIN copy c ON c.file_id = f.id JOIN track t ON t.id = c.track_id
-               WHERE f.path = ? LIMIT 2"#,
+               WHERE f.dir_id = ? AND f.path = ? LIMIT 2"#,
+            dir,
             path
         )
         .fetch_all(self.reader())
@@ -163,7 +167,8 @@ impl Store {
         let rows: Vec<(i64, i64)> = if exact.is_empty() {
             sqlx::query!(
                 r#"SELECT f.id AS "file!: i64", t.recording_id AS "r!: i64" FROM file f JOIN copy c ON c.file_id = f.id JOIN track t ON t.id = c.track_id
-                   WHERE f.path = ? COLLATE NOCASE LIMIT 2"#,
+                   WHERE f.dir_id = ? AND f.path = ? COLLATE NOCASE LIMIT 2"#,
+                dir,
                 path
             )
             .fetch_all(self.reader())
@@ -406,11 +411,11 @@ mod tests {
 
     use super::*;
     use crate::playlist::Place;
-    use crate::testutil::{add_file, file, store};
+    use crate::testutil::{DIR, add_file, file, store};
 
     #[tokio::test]
     async fn an_outside_edit_reorders_removes_and_adds_and_a_no_op_changes_nothing() {
-        let (store, _dir) = store().await;
+        let (store, dir) = store().await;
         let mut recs = Vec::new();
         for (i, t) in ["A", "B", "C"].iter().enumerate() {
             recs.push(
@@ -455,11 +460,10 @@ mod tests {
             ]
         );
         let facts = store.entry_facts(&recs).await.unwrap();
-        assert_eq!(
-            facts[&recs[0]].path.as_ref().map(|p| p.as_path().to_string_lossy().into_owned()).as_deref(),
-            Some("Sync/0.opus")
-        );
-        assert_eq!(store.recording_at_path("Sync/1.opus").await.unwrap(), Some(recs[1]));
+        assert_eq!(facts[&recs[0]].file, Some(dir.path().join("Sync/0.opus")), "absolute, in its directory");
+        assert_eq!(store.recording_at_path(DIR, "Sync/1.opus").await.unwrap(), Some(recs[1]));
+        let elsewhere = store.seed_library_dir("/elsewhere").await.unwrap();
+        assert_eq!(store.recording_at_path(elsewhere, "Sync/1.opus").await.unwrap(), None, "scoped by directory");
         assert_eq!(store.recording_by_uuid(&facts[&recs[2]].uuid).await.unwrap(), Some(recs[2]));
     }
 

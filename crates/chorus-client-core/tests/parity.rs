@@ -18,11 +18,13 @@ use chorus_client_core::mirror::{DocKey, Mirror, unsigned};
 use chorus_client_core::reads::{ReadError, ReadResult, Reads};
 use chorus_client_core::sync::SyncEngine;
 use chorus_domain::audio::Codec;
+use chorus_domain::copy_rule::Network;
 use chorus_domain::id::{ArtistUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, Uid};
 use chorus_domain::queue::{QueueOp, QueueVersion};
 use chorus_domain::rating::{ExclusionScope, Stars};
 use chorus_store::testutil::{add_file, file};
 use chorus_store::{Actor, Decision, MergeKind};
+use chorus_wire::per_user::{CopyRuleIn, PreferDto, RuleTargetDto};
 use chorus_wire::settings::UserSettingsPatch;
 use chorus_wire::sync::SyncChange;
 use serde::Serialize;
@@ -44,6 +46,7 @@ const MIRRORED: &[&str] = &[
     "exclusions",
     "get",
     "my_settings",
+    "copy_rules",
 ];
 
 /// GET operations only the server answers, and why (MIRROR.md, open question 1: the default).
@@ -52,6 +55,7 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("admin_sinks", "admin is browser-only"),
     ("admin_users", "admin is browser-only"),
     ("admin_settings", "admin is browser-only"),
+    ("admin_library_dirs", "admin is browser-only"),
     ("jobs_status", "admin is browser-only"),
     ("scan_status", "curation: live server state"),
     ("methods", "login, before any mirror exists"),
@@ -114,6 +118,7 @@ fn entity(c: &SyncChange) -> &'static str {
         SyncChange::Request { .. } => "request",
         SyncChange::Settings => "settings",
         SyncChange::CopyPin { .. } => "copy_pin",
+        SyncChange::CopyRules => "copy_rules",
     }
 }
 const MUST_OCCUR: &[&str] = &[
@@ -129,6 +134,7 @@ const MUST_OCCUR: &[&str] = &[
     "queue",
     "settings",
     "copy_pin",
+    "copy_rules",
 ];
 /// Online-only data (`assets` rides on recordings in this fixture; it is mirrored like them).
 const NOT_MIRRORED: &[&str] = &["listen", "device", "request", "assets"];
@@ -223,6 +229,7 @@ async fn compare(api: &Api, mirror: &Mirror, extra: &Ids) -> Vec<String> {
     }
     same("queue", &Reads::queue(api).await, &Reads::queue(mirror).await, &mut d);
     same("my_settings", &Reads::my_settings(api).await, &Reads::my_settings(mirror).await, &mut d);
+    same("copy_rules", &Reads::copy_rules(api).await, &Reads::copy_rules(mirror).await, &mut d);
     d
 }
 
@@ -347,6 +354,9 @@ async fn the_mirror_answers_like_the_server() {
     // `copy_pin` change brings its copy list (now `pinned`) back.
     let only = api.recording_copies(rec_a).await.unwrap().copies[0].id;
     assert!(api.set_copy_pin(rec_a, Some(only)).await.unwrap().copies[0].pinned);
+    // A copy rule for everything: the rules list, and every copy list, come back.
+    let rule = CopyRuleIn { target: RuleTargetDto::All, network: Network::Mobile, prefer: PreferDto::Smallest };
+    api.set_copy_rule(&rule).await.unwrap();
 
     let r = engine.pass().await.unwrap();
     assert!(!r.snapshot && r.changes > 0, "{r:?}");

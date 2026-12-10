@@ -48,6 +48,8 @@ has_uid!(
     Review => "review_item", false;
     chorus_domain::entity::User => "user", false;
     chorus_domain::entity::Device => "device", false;
+    chorus_domain::entity::CopyRule => "copy_rule", false;
+    chorus_domain::entity::LibraryDir => "library_dir", false;
 );
 
 /// Where a public id leads. (Manual impls: derives would demand bounds the markers can't meet.)
@@ -190,7 +192,11 @@ pub(crate) const fn change_subject(change: &Change) -> Option<(&'static str, i64
         Change::Playlist { id, .. } => (Playlist::TABLE, id.raw()),
         Change::Rating { target: t, .. } | Change::Exclusion { target: t, .. } => target(t),
         Change::Device { id, .. } => (chorus_domain::entity::Device::TABLE, id.raw()),
-        Change::Listen { .. } | Change::Queue { .. } | Change::Request { .. } | Change::Settings { .. } => {
+        Change::Listen { .. }
+        | Change::Queue { .. }
+        | Change::Request { .. }
+        | Change::Settings { .. }
+        | Change::CopyRules { .. } => {
             return None;
         }
     })

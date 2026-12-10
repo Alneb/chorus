@@ -154,8 +154,8 @@ impl WriteTx {
     async fn identify_tagless(&mut self, report: &mut IdentifyReport) -> Result<()> {
         let guessed = sqlx::query!(
             r#"SELECT r.id AS "id!: i64", r.uuid AS "uuid!: String",
-                      min(rtrim(f.path, replace(f.path, '/', ''))) AS "dir!: String",
-                      COUNT(DISTINCT rtrim(f.path, replace(f.path, '/', ''))) AS "dirs!: i64"
+                      min(rtrim(f.path, replace(f.path, '/', ''))) AS "dir!: String", min(f.dir_id) AS "lib!: i64",
+                      COUNT(DISTINCT f.dir_id || ':' || rtrim(f.path, replace(f.path, '/', ''))) AS "dirs!: i64"
                FROM release r
                JOIN release_alias a ON a.release_id = r.id AND a.is_primary = 1 AND a.source = 'inferred'
                JOIN track t ON t.release_id = r.id JOIN copy c ON c.track_id = t.id JOIN file f ON f.id = c.file_id
@@ -172,11 +172,12 @@ impl WriteTx {
                    FROM file f JOIN copy c ON c.file_id = f.id JOIN track t ON t.id = c.track_id
                    JOIN release r ON r.id = t.release_id
                    JOIN release_alias a ON a.release_id = r.id AND a.is_primary = 1
-                   WHERE f.path > ?1 AND f.path < ?2 AND instr(substr(f.path, length(?1) + 1), '/') = 0
+                   WHERE f.dir_id = ?4 AND f.path > ?1 AND f.path < ?2 AND instr(substr(f.path, length(?1) + 1), '/') = 0
                      AND r.id <> ?3 AND a.source <> 'inferred'"#,
                 g.dir,
                 upper,
-                g.id
+                g.id,
+                g.lib
             )
             .fetch_all(self.conn())
             .await?;

@@ -160,6 +160,293 @@
         ]
       }
     },
+    "/api/admin/library-dirs": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Every library directory, with its file count.",
+        "operationId": "admin_library_dirs",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LibraryDirDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Add a directory; answers them all. The next scan reads it.",
+        "operationId": "admin_add_library_dir",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewLibraryDir"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LibraryDirDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "not an existing absolute directory, or one already",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/library-dirs/{id}": {
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Remove a directory; answers the rest.",
+        "operationId": "admin_remove_library_dir",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/LibraryDirUid"
+            }
+          },
+          {
+            "name": "forget",
+            "in": "query",
+            "description": "Remove a directory that still has files: they are forgotten (user-touched recordings\nstay, hidden). Default false.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LibraryDirDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "it has files; pass forget=true",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Change a directory's label, or whether it is scanned; answers them all.",
+        "operationId": "admin_set_library_dir",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/LibraryDirUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryDirPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LibraryDirDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/admin/playlist-files/sync": {
       "post": {
         "tags": [
@@ -456,7 +743,7 @@
             }
           },
           "400": {
-            "description": "a value out of range",
+            "description": "a value out of range, or a playlist folder that does not exist",
             "content": {
               "application/json": {
                 "schema": {
@@ -1799,6 +2086,174 @@
               }
             }
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/copy-rules": {
+      "get": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "The caller's copy rules, oldest first.",
+        "operationId": "copy_rules",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CopyRuleDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "Set the caller's rule for a target on a network (replacing the one there); answers it.",
+        "operationId": "set_copy_rule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CopyRuleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CopyRuleDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "a folder that isn't a top folder of the library",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such edition, album or artist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/copy-rules/{id}": {
+      "delete": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "Delete one of the caller's rules.",
+        "operationId": "delete_copy_rule",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CopyRuleUid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
           "403": {
             "content": {
               "application/json": {
@@ -8489,6 +8944,15 @@
               "format": "int32",
               "minimum": 0
             }
+          },
+          {
+            "name": "network",
+            "in": "query",
+            "description": "The network the client is on (`wifi`, `mobile`): which of the user's copy rules apply.\nLeft out: `any`, only the rules for every network.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Network"
+            }
           }
         ],
         "responses": {
@@ -8593,6 +9057,15 @@
               "type": "integer",
               "format": "int32",
               "minimum": 0
+            }
+          },
+          {
+            "name": "network",
+            "in": "query",
+            "description": "The network the client is on (`wifi`, `mobile`): which of the user's copy rules apply.\nLeft out: `any`, only the rules for every network.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Network"
             }
           }
         ],
@@ -8703,6 +9176,15 @@
               "type": "integer",
               "format": "int32",
               "minimum": 0
+            }
+          },
+          {
+            "name": "network",
+            "in": "query",
+            "description": "The network the client is on (`wifi`, `mobile`): which of the user's copy rules apply.\nLeft out: `any`, only the rules for every network.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Network"
             }
           }
         ],
@@ -9742,6 +10224,61 @@
             "$ref": "#/components/schemas/CopyUid"
           }
         }
+      },
+      "CopyRuleDto": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PreferDto"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "target",
+              "network"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/components/schemas/CopyRuleUid"
+              },
+              "network": {
+                "$ref": "#/components/schemas/Network"
+              },
+              "target": {
+                "$ref": "#/components/schemas/RuleTargetDto"
+              }
+            }
+          }
+        ],
+        "description": "One of the caller's copy rules."
+      },
+      "CopyRuleIn": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PreferDto"
+          },
+          {
+            "type": "object",
+            "required": [
+              "target"
+            ],
+            "properties": {
+              "network": {
+                "$ref": "#/components/schemas/Network",
+                "description": "`any` (default): whatever network the client is on; `wifi` / `mobile`: only there."
+              },
+              "target": {
+                "$ref": "#/components/schemas/RuleTargetDto"
+              }
+            }
+          }
+        ],
+        "description": "`PUT /api/copy-rules`: set the rule for a target on a network (replacing the one there)."
+      },
+      "CopyRuleUid": {
+        "type": "string",
+        "format": "uuid",
+        "description": "A CopyRule's public id (a uuid; a merged-away one answers 308 with the survivor)."
       },
       "CopyStatus": {
         "type": "string",
@@ -11452,6 +11989,62 @@
           }
         }
       },
+      "LibraryDirDto": {
+        "type": "object",
+        "description": "A library directory (REFACTOR-library-dirs.md): a folder on the server chorus scans.",
+        "required": [
+          "id",
+          "path",
+          "label",
+          "enabled",
+          "files"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Scanned (a disabled directory keeps its files but isn't rescanned)."
+          },
+          "files": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Its files that are present.",
+            "minimum": 0
+          },
+          "id": {
+            "$ref": "#/components/schemas/LibraryDirUid"
+          },
+          "label": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "description": "Absolute, on the server."
+          }
+        }
+      },
+      "LibraryDirPatch": {
+        "type": "object",
+        "description": "`PATCH /api/admin/library-dirs/{id}`: change what is given.",
+        "properties": {
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "LibraryDirUid": {
+        "type": "string",
+        "format": "uuid",
+        "description": "A LibraryDir's public id (a uuid; a merged-away one answers 308 with the survivor)."
+      },
       "LibraryEntity": {
         "type": "string",
         "enum": [
@@ -12316,6 +12909,14 @@
         ],
         "description": "What MusicBrainz said about a text (only when the server's MusicBrainz lookups are on)."
       },
+      "Network": {
+        "type": "string",
+        "enum": [
+          "any",
+          "wifi",
+          "mobile"
+        ]
+      },
       "NewDevice": {
         "type": "object",
         "description": "Register a device for oneself.",
@@ -12391,6 +12992,25 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "NewLibraryDir": {
+        "type": "object",
+        "description": "`POST /api/admin/library-dirs`: add a directory (it must exist on the server).",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Defaults to the folder's name."
+          },
+          "path": {
+            "type": "string"
           }
         }
       },
@@ -13839,6 +14459,113 @@
         "description": "A position inside a track.",
         "minimum": 0
       },
+      "PreferDto": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Copies in this codec.",
+            "required": [
+              "codec",
+              "prefer"
+            ],
+            "properties": {
+              "codec": {
+                "$ref": "#/components/schemas/Codec"
+              },
+              "prefer": {
+                "type": "string",
+                "enum": [
+                  "codec"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Lossless copies.",
+            "required": [
+              "prefer"
+            ],
+            "properties": {
+              "prefer": {
+                "type": "string",
+                "enum": [
+                  "lossless"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The smallest copy (the lowest bitrate).",
+            "required": [
+              "prefer"
+            ],
+            "properties": {
+              "prefer": {
+                "type": "string",
+                "enum": [
+                  "smallest"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Copies that came this way (a rip, a download…).",
+            "required": [
+              "provenance",
+              "prefer"
+            ],
+            "properties": {
+              "prefer": {
+                "type": "string",
+                "enum": [
+                  "provenance"
+                ]
+              },
+              "provenance": {
+                "$ref": "#/components/schemas/Provenance"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Copies under this top folder of the library (e.g. `Originals`).",
+            "required": [
+              "folder",
+              "prefer"
+            ],
+            "properties": {
+              "folder": {
+                "type": "string"
+              },
+              "prefer": {
+                "type": "string",
+                "enum": [
+                  "folder"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A streamed or cached copy over an owned file (once discovery lands).",
+            "required": [
+              "prefer"
+            ],
+            "properties": {
+              "prefer": {
+                "type": "string",
+                "enum": [
+                  "stream"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What a copy rule prefers among a track's copies."
+      },
       "PrimaryType": {
         "type": "string",
         "enum": [
@@ -14929,6 +15656,83 @@
           }
         }
       },
+      "RuleTargetDto": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "One edition.",
+            "required": [
+              "edition",
+              "level"
+            ],
+            "properties": {
+              "edition": {
+                "$ref": "#/components/schemas/ReleaseUid"
+              },
+              "level": {
+                "type": "string",
+                "enum": [
+                  "edition"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Every edition of an album.",
+            "required": [
+              "album",
+              "level"
+            ],
+            "properties": {
+              "album": {
+                "$ref": "#/components/schemas/ReleaseGroupUid"
+              },
+              "level": {
+                "type": "string",
+                "enum": [
+                  "album"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Everything an artist is credited on.",
+            "required": [
+              "artist",
+              "level"
+            ],
+            "properties": {
+              "artist": {
+                "$ref": "#/components/schemas/ArtistUid"
+              },
+              "level": {
+                "type": "string",
+                "enum": [
+                  "artist"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Everything: the user's general preference.",
+            "required": [
+              "level"
+            ],
+            "properties": {
+              "level": {
+                "type": "string",
+                "enum": [
+                  "all"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What a copy rule reaches (design/COPY-RULES.md); narrower wins: edition, album, artist, all."
+      },
       "ScanProgress": {
         "type": "object",
         "description": "Where a scan is.",
@@ -15134,7 +15938,8 @@
         "type": "string",
         "enum": [
           "outbox_interval_secs",
-          "playlist_sync_secs"
+          "playlist_sync_secs",
+          "playlist_dir"
         ]
       },
       "ServerSettingsDto": {
@@ -15150,6 +15955,13 @@
             "format": "int32",
             "description": "Seconds between outbox passes (1–3600); a new listen also starts a pass at once.",
             "minimum": 0
+          },
+          "playlist_dir": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The folder playlist files are written to (absolute, on the server); `null` is\n`Playlists/` in the first library directory."
           },
           "playlist_sync_secs": {
             "type": "integer",
@@ -15181,7 +15993,7 @@
       },
       "ServerSettingsPatch": {
         "type": "object",
-        "description": "A change to some server settings: a field left out stays as it is.",
+        "description": "A change to some server settings: a field left out stays as it is; `playlist_dir: null`\nunsets the playlist folder.",
         "properties": {
           "outbox_interval_secs": {
             "type": [
@@ -15190,6 +16002,13 @@
             ],
             "format": "int32",
             "minimum": 0
+          },
+          "playlist_dir": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Must be an existing directory on the server."
           },
           "playlist_sync_secs": {
             "type": [
@@ -15282,14 +16101,11 @@
         ],
         "properties": {
           "after": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
+            "$ref": "#/components/schemas/SettingValue"
           },
           "before": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
+            "$ref": "#/components/schemas/SettingValue",
+            "description": "A number, a path or `null`, by key."
           },
           "key": {
             "$ref": "#/components/schemas/ServerSettingKey"
@@ -15337,6 +16153,22 @@
             "type": "boolean"
           }
         }
+      },
+      "SettingValue": {
+        "oneOf": [
+          {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        ],
+        "description": "One server setting's value, as stored (`server_setting.value`, JSON) and journaled:\na number, or an optional path (`null` = unset)."
       },
       "SideDto": {
         "type": "object",
@@ -16025,6 +16857,21 @@
               },
               "recording": {
                 "$ref": "#/components/schemas/RecordingUid"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The user's copy rules changed: refetch them, and every copy list (`plays_by_default`).",
+            "required": [
+              "entity"
+            ],
+            "properties": {
+              "entity": {
+                "type": "string",
+                "enum": [
+                  "copy_rules"
+                ]
               }
             }
           }

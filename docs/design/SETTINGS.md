@@ -27,7 +27,7 @@ The owner's step 3 (session 007): **"Library roots and server settings move into
 - **Not journaled**: a user's own preference isn't library history. The owner's "journaled" is about server settings and roots (slices 2–3).
 
 ## Slice 2: server settings (built in session 008)
-- **Table** `server_setting(key PK, value JSON, updated_at, event_id)`, `key` CHECKed against `chorus_domain::settings::ServerSettingKey`. Typed as `ServerSettings { outbox_interval_secs, playlist_sync_secs }`, with ranges checked in the domain (`invalid()`): outbox 1–3600 s, playlist sync 0–86400 s, where 0 pauses the mirror.
+- **Table** `server_setting(key PK, value JSON, updated_at, event_id)`, `key` CHECKed against `chorus_domain::settings::ServerSettingKey`. Typed as `ServerSettings { outbox_interval_secs, playlist_sync_secs }`, with ranges checked in the domain (`invalid()`): outbox 1–3600 s, playlist sync 0–86400 s, where 0 pauses the mirror. Session 009 added `playlist_dir` (an absolute folder or unset), so values are typed `SettingValue::{Number(u32), Path(Option<String>)}` (serde untagged: a number, a string or `null` in JSON, in the table, the journal and `SettingChangeDto.before/after`); a value of the wrong kind for its key is refused (`BadSetting`). The API also checks that the folder exists.
 - **Seeding**: `chorusd serve`'s `--outbox-interval-secs` and `--playlist-sync-secs` write keys never stored, once. After that the database wins, and the start log says so when the flags differ. The design's "an explicit flag wins for that run" was dropped: clap can't tell an explicit flag from its default without extra plumbing, and a value that silently changes per run is what this step removes.
 - **Routes** (admin, `AdminScope`): `GET /api/admin/settings` returns the settings and the latest 50 changes. `PATCH` takes a partial body, answers the same page, and refuses out-of-range values with 400. `POST /api/admin/settings/history/{id}/undo` takes one change back. client-core has `admin_settings`, `set_admin_settings` and `undo_admin_setting`. The mirror parity lists the page as online-only (admin is browser-only).
 - **Journal**: each real change is one `setting` event, with the changed keys' before/after as payload. Its undo is generic row replay: `Step::Updated` for a key that had a row, `Step::Inserted` for a first write, so undoing it returns the default. `undo_event` (the library route) answers "not found" for setting events; `undo_setting` answers "not found" for anything else. Setting events stay out of `/api/history`.
@@ -35,9 +35,11 @@ The owner's step 3 (session 007): **"Library roots and server settings move into
 - **Not in it yet**: the transcode cache budget (`Transcoder` would need a resizable budget), a scan schedule, and the web admin page for these routes.
 - Bootstrap stays on the command line: `--db`, `--server-key`, `--listen`, the auth mode and its OIDC and proxy options. These are security decisions an admin must not be able to change from a browser session that they themselves govern.
 
-## Slice 3: several library directories (planned in [REFACTOR-library-dirs.md](../REFACTOR-library-dirs.md), not built)
+## Slice 3: several library directories (built in sessions 008–009: [REFACTOR-library-dirs.md](../REFACTOR-library-dirs.md) §As built)
 - `library_dir(id, path absolute, label, enabled)`; `file` gains `dir_id`, and the path stays relative to its directory (unique per directory). Today's `library_root` (top-level folders and their provenance) stays, scoped to a directory.
 - `--root` becomes the seed of the first directory. `GET/POST/PATCH /api/admin/library-dirs` add, rename, disable or remove one (removing only when it holds no files, or with `?forget=true`, journaled). `POST /api/admin/scans {dir}` scans one directory.
 - Streaming, the playlist file mirror (which writes under one directory, the first or a chosen one) and the scanner resolve `(dir, LibPath)` instead of `LibPath`. This is the largest change of the three, and its own REFACTOR doc when built.
 
 _Written in [session-008](../memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (slices 1 and 2 built, bugs slice 1 found)._
+
+_Updated in [session-009](../memory/sessions/session-009-2026-12-10.md) — 2026-12-10 (typed setting values, `playlist_dir`; slice 3 built)._

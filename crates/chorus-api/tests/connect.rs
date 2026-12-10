@@ -71,7 +71,8 @@ async fn serve() -> (tempfile::TempDir, SocketAddr, Store, [String; 3]) {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(dir.path().join("lib")).unwrap();
     let store = Store::open(&dir.path().join("db"), &StoreOptions::default()).await.unwrap();
-    let scan = store.begin_scan().await.unwrap();
+    chorus_store::testutil::seed_lib(&store, &dir.path().join("lib")).await;
+    let scan = store.begin_scan(chorus_store::testutil::DIR).await.unwrap();
     let mut tx = store.write().await.unwrap();
     tx.upsert_local_file(&track(1), scan).await.unwrap();
     tx.upsert_local_file(&track(2), scan).await.unwrap();
@@ -83,7 +84,7 @@ async fn serve() -> (tempfile::TempDir, SocketAddr, Store, [String; 3]) {
     let state = ApiState {
         search: chorus_services::search::Search::empty(store.clone()),
         scrobbles: chorus_services::scrobble::Scrobbles::new(store.clone()),
-        scans: chorus_services::scans::Scans::new(store.clone(), LibRoot::new(std::env::temp_dir()).unwrap()),
+        scans: chorus_services::scans::Scans::new(store.clone()),
         store: store.clone(),
         root: LibRoot::new(dir.path().join("lib")).unwrap(),
         transcoder: Transcoder::new("ffmpeg", dir.path().join("cache"), 1 << 20).unwrap(),

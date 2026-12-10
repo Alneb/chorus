@@ -11,7 +11,8 @@ use std::time::Duration;
 use anyhow::Context;
 use chorus_domain::settings::ServerSettings;
 use chorus_services::playlist_files::import::import_dir;
-use chorus_services::playlist_files::sync::sync_all;
+use chorus_services::playlist_files::places::Places;
+use chorus_services::playlist_files::sync::sync_configured;
 use chorus_store::Store;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
@@ -41,8 +42,8 @@ pub async fn run(store: &Store, root: &Path, cmd: PlaylistCmd) -> anyhow::Result
         PlaylistCmd::Import { user, dir } => {
             let owner = user_id(store, &user).await?;
             let dir = if dir.is_absolute() { dir } else { root.join(dir) };
-            anyhow::ensure!(dir.starts_with(root), "{} is not inside the library {}", dir.display(), root.display());
-            let r = import_dir(store, root, owner, &dir).await?;
+            let places = Places::configured(store).await?.context("no library directory yet")?;
+            let r = import_dir(store, &places, owner, &dir).await?;
             println!(
                 "{user}: {} files ({} same-name siblings set aside), {} playlists created, {} refreshed, {} unchanged, {} unreadable; {} entries, {} unmatched",
                 r.files, r.siblings_skipped, r.created, r.refreshed, r.unchanged, r.unreadable, r.entries, r.unresolved
@@ -63,7 +64,7 @@ pub async fn run(store: &Store, root: &Path, cmd: PlaylistCmd) -> anyhow::Result
             println!("restored: the next import brings {source} back");
         }
         PlaylistCmd::Sync => {
-            let r = sync_all(store, root).await?;
+            let r = sync_configured(store).await?;
             println!(
                 "{} files written, {} unchanged, {} removed; {} outside edits read ({} conflicts: additions only), +{} −{} entries",
                 r.written, r.unchanged, r.removed, r.edits_read, r.conflicts, r.entries_added, r.entries_removed
@@ -87,14 +88,14 @@ pub struct Mirroring {
 }
 
 impl Mirroring {
-    pub fn start(store: Store, root: PathBuf, mut settings: watch::Receiver<ServerSettings>) -> Self {
+    pub fn start(store: Store, mut settings: watch::Receiver<ServerSettings>) -> Self {
         let (stop, mut stopped) = watch::channel(false);
         let task = tokio::spawn(async move {
             info!(every_s = settings.borrow().playlist_sync_secs, "playlist file mirror started (0 = paused)");
             loop {
                 let every = settings.borrow_and_update().playlist_sync_secs;
                 if every > 0
-                    && let Err(e) = sync_all(&store, &root).await
+                    && let Err(e) = sync_configured(&store).await
                 {
                     warn!(error = %e, "playlist file sync failed; trying again next time");
                 }
@@ -103,7 +104,7 @@ impl Mirroring {
                 tokio::select! {
                     () = tokio::time::sleep(wait) => {}
                     Ok(()) = settings.changed() => {
-                        info!(every_s = settings.borrow().playlist_sync_secs, "playlist sync period changed");
+                        info!(every_s = settings.borrow().playlist_sync_secs, "server settings changed: playlist sync again");
                     }
                     _ = stopped.changed() => break,
                 }

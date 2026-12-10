@@ -156,7 +156,7 @@ mod tests {
 
     /// Two tracks of a real album shape, returning their ids.
     async fn two_tracks(store: &Store) -> (Id<User>, Uid<Track>, Uid<Track>) {
-        let scan = store.begin_scan().await.unwrap();
+        let scan = store.begin_scan(crate::testutil::DIR).await.unwrap();
         let mut tx = store.write().await.unwrap();
         let user = tx.create_user("owner", true).await.unwrap();
         tx.upsert_local_file(&file("Sync/YT/Burial/Untrue/01.opus", "Untitled", 1, Codec::Opus), scan).await.unwrap();

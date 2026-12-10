@@ -204,7 +204,7 @@ async fn prepare(args: &Args) -> Result<PathBuf> {
 async fn add_real_files(store: &Store, lib: &Path) -> Result<()> {
     let dir = lib.join("Perf/Tone/Real (2026)");
     std::fs::create_dir_all(&dir)?;
-    let scan = store.begin_scan().await?;
+    let scan = store.begin_scan(store.seed_library_dir("/perf-library").await?).await?;
     let mut tx = store.write().await?;
     for n in 1..=REAL_FILES {
         let rel = format!("Perf/Tone/Real (2026)/{n:02} Tone {n}.flac");

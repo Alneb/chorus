@@ -1,11 +1,22 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT f.path AS \"path!: String\", c.codec AS \"codec!: String\", f.size AS \"size!: i64\", f.mtime_ms AS \"mtime!: i64\", c.bitrate_kbps\n               FROM copy c JOIN file f ON f.id = c.file_id\n               WHERE c.id = ? AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL",
+  "query": "SELECT d.path AS \"dir!: String\", f.path AS \"path!: String\", c.codec AS \"codec!: String\", f.size AS \"size!: i64\", f.mtime_ms AS \"mtime!: i64\", c.bitrate_kbps\n               FROM copy c JOIN file f ON f.id = c.file_id JOIN library_dir d ON d.id = f.dir_id\n               WHERE c.id = ? AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL",
   "describe": {
     "columns": [
       {
-        "name": "path!: String",
+        "name": "dir!: String",
         "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "library_dir",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "name": "path!: String",
+        "ordinal": 1,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -16,7 +27,7 @@
       },
       {
         "name": "codec!: String",
-        "ordinal": 1,
+        "ordinal": 2,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -27,7 +38,7 @@
       },
       {
         "name": "size!: i64",
-        "ordinal": 2,
+        "ordinal": 3,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -38,7 +49,7 @@
       },
       {
         "name": "mtime!: i64",
-        "ordinal": 3,
+        "ordinal": 4,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -49,7 +60,7 @@
       },
       {
         "name": "bitrate_kbps",
-        "ordinal": 4,
+        "ordinal": 5,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -67,8 +78,9 @@
       false,
       false,
       false,
+      false,
       true
     ]
   },
-  "hash": "f6c31f53b8a4f02f3a8a56e6fc4483ff123f1ba7164f4f6f23998a2db711a622"
+  "hash": "8723cfef955fcfd1c432c6461b39a8b3867f4c0c63264ed9d6af931f99394b1f"
 }

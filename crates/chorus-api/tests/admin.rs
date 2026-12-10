@@ -17,7 +17,7 @@ use chorus_domain::device::DeviceKind;
 use chorus_domain::id::UserId;
 use chorus_domain::outbox::Sink;
 use chorus_domain::secret::Sealed;
-use chorus_store::testutil::store;
+use chorus_store::testutil::store_with_lib as store;
 use chorus_store::{SessionMethod, Store};
 use common::{json_of, req};
 use serde_json::{Value, json};

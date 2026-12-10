@@ -29,7 +29,7 @@ fn state(store: Store, dir: &std::path::Path) -> ApiState {
     ApiState {
         search: chorus_services::search::Search::empty(store.clone()),
         scrobbles: chorus_services::scrobble::Scrobbles::new(store.clone()),
-        scans: chorus_services::scans::Scans::new(store.clone(), LibRoot::new(std::env::temp_dir()).unwrap()),
+        scans: chorus_services::scans::Scans::new(store.clone()),
         store,
         root: LibRoot::new(dir.join("lib")).unwrap(),
         transcoder: Transcoder::new("ffmpeg", dir.join("cache"), 1 << 20).unwrap(),

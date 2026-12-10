@@ -107,6 +107,8 @@ wire_enum_schema!(
     crate::asset::CopyMedia,
     crate::asset::CopyStatus,
     crate::asset::Provenance,
+    crate::copy_rule::Network,
+    crate::copy_rule::RuleLevel,
     crate::catalog::ArtistKind,
     crate::catalog::ArtistRelationKind,
     crate::catalog::FactSource,

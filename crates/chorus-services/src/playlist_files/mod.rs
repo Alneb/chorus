@@ -8,6 +8,7 @@
 pub mod import;
 pub mod jspf;
 pub mod m3u8;
+pub mod places;
 pub mod sync;
 pub mod xspf;
 

@@ -178,7 +178,7 @@ pub struct ScanProgress {
 }
 
 /// What the identify stage of the last scan did (since the server started).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct IdentifySummary {
     pub recordings_merged: u64,

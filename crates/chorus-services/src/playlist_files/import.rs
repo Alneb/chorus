@@ -32,6 +32,7 @@ use chorus_domain::id::{PlaylistId, UserId};
 use chorus_domain::path::Tree;
 use chorus_store::{NewEntry, Place, Store, StoreError};
 
+use super::places::Places;
 use super::sync::{FileAt, SyncError, match_entry, read_edit, stored_hints};
 use super::{Doc, Format};
 use crate::scrobble::resolve::FindCache;
@@ -66,10 +67,10 @@ pub enum Imported {
     Deleted,
 }
 
-/// Import every playlist file under `dir` (absolute, inside `root`) as `owner`'s.
-pub async fn import_dir(store: &Store, root: &Path, owner: UserId, dir: &Path) -> Result<ImportReport, SyncError> {
+/// Import every playlist file under `dir` (absolute, inside a library directory) as `owner`'s.
+pub async fn import_dir(store: &Store, places: &Places, owner: UserId, dir: &Path) -> Result<ImportReport, SyncError> {
     let mut report = ImportReport::default();
-    let mirrors = root.join(Tree::Playlists.dir());
+    let mirrors = places.playlists();
     // (folder, lower-case stem) → the best file of that name.
     let mut best: BTreeMap<(PathBuf, String), (Format, PathBuf)> = BTreeMap::new();
     for e in walkdir::WalkDir::new(dir).sort_by_file_name() {
@@ -78,7 +79,7 @@ pub async fn import_dir(store: &Store, root: &Path, owner: UserId, dir: &Path) -
             SyncError::Io { path, source: e.into() }
         })?;
         let p = e.path();
-        if !e.file_type().is_file() || p.starts_with(&mirrors) || is_hidden(p) {
+        if !e.file_type().is_file() || p.starts_with(mirrors) || is_hidden(p) {
             continue;
         }
         let Some(format) = Format::of_path(p) else { continue };
@@ -99,7 +100,7 @@ pub async fn import_dir(store: &Store, root: &Path, owner: UserId, dir: &Path) -
     let mut cache = FindCache::default();
     for (format, path) in best.into_values() {
         let before = report;
-        match import_file(store, FileAt { format, file: &path, root }, owner, &mut cache, &mut report).await? {
+        match import_file(store, FileAt { format, file: &path, places }, owner, &mut cache, &mut report).await? {
             Imported::Created(_) => report.created += 1,
             Imported::Refreshed(_) => report.refreshed += 1,
             Imported::Unchanged(_) => report.unchanged += 1,
@@ -144,7 +145,7 @@ fn source_of(doc: &Doc) -> Option<&str> {
     (id.starts_with("https://") || id.starts_with("http://")).then_some(id)
 }
 
-/// Import one file (`at.file` absolute, inside `at.root`).
+/// Import one file (`at.file` absolute, inside a library directory).
 pub async fn import_file(
     store: &Store,
     at: FileAt<'_>,
@@ -152,15 +153,13 @@ pub async fn import_file(
     cache: &mut FindCache,
     report: &mut ImportReport,
 ) -> Result<Imported, SyncError> {
-    let rel = at
-        .file
-        .strip_prefix(at.root)
-        .map_err(|_| SyncError::Io {
-            path: at.file.to_owned(),
-            source: std::io::Error::other("a playlist to import must be inside the library"),
-        })?
-        .to_owned();
-    let rel_str = rel.to_string_lossy().into_owned();
+    // Its path inside its directory names its playlist folders; it is stored as places.rs says.
+    let (_, rel) = at.places.locate(at.file).ok_or_else(|| SyncError::Io {
+        path: at.file.to_owned(),
+        source: std::io::Error::other("a playlist to import must be inside a library directory"),
+    })?;
+    let rel = PathBuf::from(rel);
+    let rel_str = at.places.stored(at.file);
     let bytes = tokio::fs::read(at.file).await.map_err(|source| SyncError::Io { path: at.file.to_owned(), source })?;
     let hash = *blake3::hash(&bytes).as_bytes();
     let known = store.playlist_file_at(&rel_str).await?;
@@ -256,7 +255,7 @@ mod tests {
     use chorus_domain::audio::Codec;
     use chorus_domain::id::Mbid;
     use chorus_domain::playlist::PlaylistKind;
-    use chorus_store::testutil::{add_file, file, store};
+    use chorus_store::testutil::{DIR, add_file, file, store};
 
     const MBID_A: &str = "3a3b1d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d";
     const MBID_B: &str = "4a3b1d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d";
@@ -294,6 +293,7 @@ mod tests {
     async fn listenbrainz_exports_import_once_and_refresh() {
         let (store, dir) = store().await;
         let root = dir.path();
+        let places = Places::new(vec![(DIR, root.to_owned())], None).unwrap();
         let mut f = file("Sync/Burial/01.opus", "Archangel", 1, Codec::Opus);
         f.tags.recording_mbid = Some(Mbid::parse(MBID_A).unwrap());
         let (archangel, _) = add_file(&store, &f).await;
@@ -308,7 +308,7 @@ mod tests {
         std::fs::write(week.join("weekly-jams.m3u8"), "#EXTM3U\nhttps://www.youtube.com/watch?v=x\n").unwrap();
         std::fs::write(week.join("weekly-jams.lbtui.json"), "{}").unwrap();
 
-        let first = import_dir(&store, root, owner, &root.join("Sync")).await.unwrap();
+        let first = import_dir(&store, &places, owner, &root.join("Sync")).await.unwrap();
         assert_eq!((first.files, first.siblings_skipped, first.created), (2, 1, 1));
         assert_eq!((first.entries, first.unresolved), (2, 1));
         let lists = store.playlists(owner).await.unwrap();
@@ -324,13 +324,13 @@ mod tests {
         assert_eq!(entries[0].matched.recording(), Some(archangel), "matched by MBID");
         assert_eq!(entries[1].hints.title.as_deref(), Some("Not Here"), "an unmatched entry is kept");
 
-        let again = import_dir(&store, root, owner, &root.join("Sync")).await.unwrap();
+        let again = import_dir(&store, &places, owner, &root.join("Sync")).await.unwrap();
         assert_eq!((again.created, again.unchanged), (0, 1));
 
         // ListenBrainz rewrote the list: one entry gone, one new.
         std::fs::write(&lb, jspf(&[("Archangel", MBID_A), ("Brand New", "5a3b1d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d")]))
             .unwrap();
-        let refreshed = import_dir(&store, root, owner, &root.join("Sync")).await.unwrap();
+        let refreshed = import_dir(&store, &places, owner, &root.join("Sync")).await.unwrap();
         assert_eq!(refreshed.refreshed, 1);
         let now = store.playlist_entries(owner, p.id).await.unwrap();
         let titles: Vec<_> = now.iter().map(|e| e.hints.title.clone().unwrap()).collect();
@@ -343,27 +343,27 @@ mod tests {
         std::fs::rename(&lb, &moved).unwrap();
         // (its YouTube sibling goes with it: left alone, it would be a playlist of its own)
         std::fs::rename(week.join("weekly-jams.m3u8"), moved.with_extension("m3u8")).unwrap();
-        let after_move = import_dir(&store, root, owner, &root.join("Sync")).await.unwrap();
+        let after_move = import_dir(&store, &places, owner, &root.join("Sync")).await.unwrap();
         assert_eq!((after_move.created, after_move.refreshed), (0, 1));
         assert_eq!(store.playlists(owner).await.unwrap().len(), 1);
         assert_eq!(store.playlist_entries(owner, p.id).await.unwrap().len(), 2, "nothing doubled");
 
         // Its mirrors carry the origin, and are never imported back.
-        sync_all(&store, root).await.unwrap();
+        sync_all(&store, &places).await.unwrap();
         let mirror = std::fs::read_to_string(
             root.join("Playlists/owner/ListenBrainz_recommendations/2026/W26")
                 .join("Weekly Jams for owner, week of 2026-06-22 Mon.xspf"),
         )
         .unwrap();
         assert!(mirror.contains(LB_URL), "{mirror}");
-        let whole = import_dir(&store, root, owner, root).await.unwrap();
+        let whole = import_dir(&store, &places, owner, root).await.unwrap();
         assert_eq!(whole.created, 0, "{whole:?}");
 
         // Deleted in chorus: importing again doesn't bring it back, until it is restored.
         let mut tx = store.write().await.unwrap();
         tx.delete_playlist(owner, p.id).await.unwrap();
         tx.commit().await.unwrap();
-        let gone = import_dir(&store, root, owner, &root.join("Sync")).await.unwrap();
+        let gone = import_dir(&store, &places, owner, &root.join("Sync")).await.unwrap();
         assert_eq!((gone.created, gone.deleted), (0, 1), "{gone:?}");
         let deleted = store.deleted_imports(owner).await.unwrap();
         let sources: Vec<_> = deleted.iter().map(|d| d.source.as_str()).collect();
@@ -374,7 +374,7 @@ mod tests {
             assert!(tx.restore_deleted_import(owner, s).await.unwrap());
         }
         tx.commit().await.unwrap();
-        let back = import_dir(&store, root, owner, &root.join("Sync")).await.unwrap();
+        let back = import_dir(&store, &places, owner, &root.join("Sync")).await.unwrap();
         assert_eq!(back.created, 1, "{back:?}");
     }
 
@@ -383,6 +383,7 @@ mod tests {
     async fn m3u8_paths_match_library_files() {
         let (store, dir) = store().await;
         let root = dir.path();
+        let places = Places::new(vec![(DIR, root.to_owned())], None).unwrap();
         let (raver, _) =
             add_file(&store, &file("Sync/Spotify/Tracks/Burial/Raver.ogg", "Raver", 3, Codec::Vorbis)).await;
         let mut tx = store.write().await.unwrap();
@@ -395,7 +396,7 @@ mod tests {
             "#EXTM3U\n#EXTINF:240, 1. Burial - Raver\n../Tracks/Burial/RAVER.ogg\n#EXTINF:100, 2. Nobody - Nothing\n../Tracks/Nobody/Nothing.ogg\n",
         )
         .unwrap();
-        let r = import_dir(&store, root, owner, &root.join("Sync/Spotify")).await.unwrap();
+        let r = import_dir(&store, &places, owner, &root.join("Sync/Spotify")).await.unwrap();
         assert_eq!((r.created, r.entries, r.unresolved), (1, 2, 1));
         let p = &store.playlists(owner).await.unwrap()[0];
         assert_eq!((p.kind, p.name.as_str()), (PlaylistKind::Static, "Filtered top"));
@@ -412,14 +413,15 @@ mod tests {
     async fn same_named_playlists_get_their_own_files() {
         let (store, dir) = store().await;
         let root = dir.path();
+        let places = Places::new(vec![(DIR, root.to_owned())], None).unwrap();
         let mut tx = store.write().await.unwrap();
         let owner = tx.create_user("owner", true).await.unwrap();
         let a = tx.create_playlist(owner, None, "Mix").await.unwrap();
         let b = tx.create_playlist(owner, None, "mix").await.unwrap();
         tx.commit().await.unwrap();
-        let r = sync_all(&store, root).await.unwrap();
+        let r = sync_all(&store, &places).await.unwrap();
         assert_eq!(r.written, 4);
-        let again = sync_all(&store, root).await.unwrap();
+        let again = sync_all(&store, &places).await.unwrap();
         assert_eq!((again.written, again.unchanged), (0, 4), "no ping-pong between the two");
         let paths = |p| {
             let store = &store;

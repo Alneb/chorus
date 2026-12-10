@@ -10,10 +10,12 @@
 
 use std::collections::HashMap;
 
+use chorus_domain::asset::Provenance;
 use chorus_domain::audio::Codec;
+use chorus_domain::copy_rule::{Candidate, Held, Network, Prefer, Rule, RuleLevel, resolve};
 use chorus_domain::entity::{Artist, Recording, Release, Track};
 use chorus_domain::id::{Id, Uid, UserId};
-use chorus_domain::path::LibPath;
+use chorus_domain::path::{LibPath, LibRoot};
 
 use crate::{Result, Store, StoreError};
 
@@ -97,12 +99,26 @@ impl<T> Keyset<T> {
 /// The file chosen to play a track.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlayableFile {
+    /// The library directory it lies in; `path` is relative to it.
+    pub dir: LibRoot,
     pub path: LibPath,
     pub codec: Codec,
     pub size: u64,
     /// With path and size, identifies this exact version of the file (transcode cache key).
     pub mtime_ms: i64,
     pub bitrate_kbps: Option<u32>,
+}
+
+impl PlayableFile {
+    /// Where it is on disk: the only way a stored file becomes a real path.
+    pub fn abs(&self) -> std::path::PathBuf {
+        self.dir.join(&self.path)
+    }
+}
+
+/// A `library_dir.path` read back (absolute by the schema's CHECK).
+pub(crate) fn lib_dir(path: String) -> Result<LibRoot> {
+    LibRoot::new(&path).map_err(|_| StoreError::Corrupt { table: "library_dir", column: "path", value: path })
 }
 
 fn u32_of(v: i64) -> u32 {
@@ -459,49 +475,141 @@ impl Store {
         Ok(Keyset { items: self.track_rows(&ids).await?, next })
     }
 
-    /// The file to play for a track, for `user`: the copy [`served_copy`] picks (their pin first).
-    pub async fn best_file(&self, id: Id<Track>, user: Option<UserId>) -> Result<Option<PlayableFile>> {
-        let Some(copy) = served_copy(self.reader(), id, user).await? else { return Ok(None) };
+    /// The file to play for a track, for `user` on `network`: the copy [`served_copy`] picks.
+    pub async fn best_file(
+        &self,
+        id: Id<Track>,
+        user: Option<UserId>,
+        network: Network,
+    ) -> Result<Option<PlayableFile>> {
+        let mut conn = self.reader().acquire().await?;
+        let Some(copy) = served_copy(&mut conn, id, user, network).await? else { return Ok(None) };
         self.copy_file(Id::from_raw(copy)).await
     }
 
-    /// One file of a release (its folder is where cover art lives).
-    pub async fn release_folder_file(&self, id: Id<Release>) -> Result<Option<LibPath>> {
+    /// One file of a release, with its directory (its folder is where cover art lives).
+    pub async fn release_folder_file(&self, id: Id<Release>) -> Result<Option<(LibRoot, LibPath)>> {
         let raw = id.raw();
-        let p = sqlx::query_scalar!(
-            r#"SELECT f.path AS "path!: String" FROM copy c JOIN file f ON f.id = c.file_id JOIN track t ON t.id = c.track_id
+        let Some(r) = sqlx::query!(
+            r#"SELECT d.path AS "dir!: String", f.path AS "path!: String"
+               FROM copy c JOIN file f ON f.id = c.file_id JOIN library_dir d ON d.id = f.dir_id JOIN track t ON t.id = c.track_id
                WHERE t.release_id = ? ORDER BY f.id LIMIT 1"#,
             raw
         )
         .fetch_optional(self.reader())
-        .await?;
-        Ok(p.and_then(|p| LibPath::existing(p).ok()))
+        .await?
+        else {
+            return Ok(None);
+        };
+        let Ok(path) = LibPath::existing(r.path) else { return Ok(None) };
+        Ok(Some((lib_dir(r.dir)?, path)))
     }
 }
 
-/// The copy a track streams as for `user`: their pin for its recording (`copy_preference`,
-/// when that copy is a present local whole file), else the track's best such copy by
-/// `copy.pick_rank` (lossless first; deterministic on ties). Shared by the stream and by plays,
-/// so a play records the copy heard. `None` user (no one to ask): the default pick.
-pub(crate) async fn served_copy<'e>(
-    e: impl sqlx::SqliteExecutor<'e>,
+/// The copy a track streams as for `user` on `network` (design/COPY-RULES.md): their song pin
+/// (`copy_preference`) when that copy can play, else their copy rules (`copy_rule`, narrowest
+/// level first), else the best copy by `copy.pick_rank`. Only present local whole files play.
+/// The decision is [`chorus_domain::copy_rule::resolve`]; this gathers its inputs. Shared by the
+/// streams, plays (the copy heard) and copy lists. `None` user: the default pick.
+pub(crate) async fn served_copy(
+    conn: &mut sqlx::SqliteConnection,
     track: Id<Track>,
     user: Option<UserId>,
+    network: Network,
 ) -> Result<Option<i64>> {
     let (raw, u) = (track.raw(), user.map(Id::raw));
-    Ok(sqlx::query_scalar!(
-        r#"SELECT COALESCE(
-               (SELECT c.id FROM copy_preference p JOIN copy c ON c.id = p.copy_id JOIN track t ON t.id = ?1
-                 WHERE p.user_id = ?2 AND p.recording_id = t.recording_id
-                   AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL),
-               (SELECT c.id FROM copy c
-                 WHERE c.track_id = ?1 AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL
-                 ORDER BY c.pick_rank DESC, c.id LIMIT 1)) AS "id?: i64""#,
+    let pin = match u {
+        None => None,
+        Some(u) => {
+            sqlx::query_scalar!(
+                r#"SELECT p.copy_id AS "c!: i64" FROM copy_preference p JOIN track t ON t.id = ?1
+               WHERE p.user_id = ?2 AND p.recording_id = t.recording_id"#,
+                raw,
+                u
+            )
+            .fetch_optional(&mut *conn)
+            .await?
+        }
+    };
+    // The track's playable copies, and the pinned copy (it may be another track's copy of the
+    // same recording) when it can play.
+    let rows = sqlx::query!(
+        r#"SELECT c.id AS "id!: i64", c.codec AS "codec!: String", c.bitrate_kbps, c.provenance AS "provenance!: String",
+                  lr.path AS "root?: String", c.kind AS "kind!: String", c.pick_rank AS "rank!: i64"
+           FROM copy c JOIN file f ON f.id = c.file_id LEFT JOIN library_root lr ON lr.id = f.root_id
+           WHERE (c.track_id = ?1 OR c.id = ?2)
+             AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL"#,
         raw,
-        u
+        pin
     )
-    .fetch_one(e)
-    .await?)
+    .fetch_all(&mut *conn)
+    .await?;
+    let copies = rows
+        .into_iter()
+        .map(|r| {
+            Ok(Candidate {
+                id: r.id,
+                codec: Codec::parse(&r.codec).ok_or_else(|| corrupt("copy", "codec", &r.codec))?,
+                bitrate_kbps: r.bitrate_kbps.and_then(|k| u32::try_from(k).ok()),
+                provenance: Provenance::parse(&r.provenance)
+                    .ok_or_else(|| corrupt("copy", "provenance", &r.provenance))?,
+                root: r.root,
+                held: if matches!(r.kind.as_str(), "cached" | "remote") { Held::Streamed } else { Held::Owned },
+                rank: r.rank,
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let rules = match u {
+        None => Vec::new(),
+        Some(u) => copy_rules_for(conn, raw, u).await?,
+    };
+    Ok(resolve(&copies, pin, &rules, network))
+}
+
+fn corrupt(table: &'static str, column: &'static str, value: &str) -> StoreError {
+    StoreError::Corrupt { table, column, value: value.to_owned() }
+}
+
+/// `user`'s copy rules that reach `track`: its edition, its album, any artist credited on the
+/// track, its recording or its edition, and the user's rules for everything.
+async fn copy_rules_for(conn: &mut sqlx::SqliteConnection, track: i64, user: i64) -> Result<Vec<Rule>> {
+    let rows = sqlx::query!(
+        r#"SELECT q.level AS "level!: String", q.network AS "network!: String", q.prefer AS "prefer!: String",
+                  q.codec, q.provenance, lr.path AS "root?: String"
+           FROM copy_rule q LEFT JOIN library_root lr ON lr.id = q.root_id
+           JOIN track t ON t.id = ?1 JOIN release rl ON rl.id = t.release_id JOIN recording rc ON rc.id = t.recording_id
+           WHERE q.user_id = ?2
+             AND (q.level = 'all'
+               OR (q.level = 'edition' AND q.release_id = t.release_id)
+               OR (q.level = 'album' AND q.release_group_id = rl.release_group_id)
+               OR (q.level = 'artist' AND q.artist_id IN
+                     (SELECT artist_id FROM artist_credit_part WHERE credit_id IN (t.credit_id, rc.credit_id, rl.credit_id))))"#,
+        track,
+        user
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    rows.into_iter()
+        .map(|r| {
+            let bad = |column: &'static str| corrupt("copy_rule", column, "?");
+            let prefer = match r.prefer.as_str() {
+                "codec" => Prefer::Codec(r.codec.as_deref().and_then(Codec::parse).ok_or_else(|| bad("codec"))?),
+                "lossless" => Prefer::Lossless,
+                "smallest" => Prefer::Smallest,
+                "provenance" => Prefer::Provenance(
+                    r.provenance.as_deref().and_then(Provenance::parse).ok_or_else(|| bad("provenance"))?,
+                ),
+                "root" => Prefer::Root(r.root.ok_or_else(|| bad("root"))?),
+                "stream" => Prefer::Stream,
+                other => return Err(corrupt("copy_rule", "prefer", other)),
+            };
+            Ok(Rule {
+                level: RuleLevel::parse(&r.level).ok_or_else(|| bad("level"))?,
+                network: Network::parse(&r.network).ok_or_else(|| bad("network"))?,
+                prefer,
+            })
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -519,7 +627,7 @@ mod tests {
     #[tokio::test]
     async fn every_album_order_lists_every_album_once() {
         let (store, _dir) = store().await;
-        let scan = store.begin_scan().await.unwrap();
+        let scan = store.begin_scan(crate::testutil::DIR).await.unwrap();
         let mut tx = store.write().await.unwrap();
         for (artist, album) in [("zola", "Alpha"), ("Abba", "zeta"), ("Mika", "Mid")] {
             let mut f = file(&format!("Sync/{artist}/{album}/01.opus"), "Song", 1, 128);
@@ -548,7 +656,7 @@ mod tests {
     #[tokio::test]
     async fn keyset_pages_survive_deletes_between_pages() {
         let (store, _dir) = store().await;
-        let scan = store.begin_scan().await.unwrap();
+        let scan = store.begin_scan(crate::testutil::DIR).await.unwrap();
         let mut tx = store.write().await.unwrap();
         let mut files = Vec::new();
         for n in 1..=5 {
@@ -566,7 +674,7 @@ mod tests {
         let offset_first = store.tracks_page(2, 0).await.unwrap();
         assert_eq!(ids(&offset_first), all[..2]);
         // The first file disappears between pages (a rescan without it).
-        let scan = store.begin_scan().await.unwrap();
+        let scan = store.begin_scan(crate::testutil::DIR).await.unwrap();
         let mut tx = store.write().await.unwrap();
         for f in &files[1..] {
             tx.upsert_local_file(f, scan).await.unwrap();
@@ -605,7 +713,7 @@ mod tests {
     #[tokio::test]
     async fn accents_are_ignored_both_ways() {
         let (store, _dir) = store().await;
-        let scan = store.begin_scan().await.unwrap();
+        let scan = store.begin_scan(crate::testutil::DIR).await.unwrap();
         let mut tx = store.write().await.unwrap();
         let mut f = file("Sync/x.opus", "Lágrima", 1, 128);
         f.tags.artists = vec![TagArtist { name: "Ángel Stanich".into(), join: String::new(), mbid: None }];
@@ -656,7 +764,7 @@ mod tests {
     #[tokio::test]
     async fn browse_album_tracks_search_and_best_file() {
         let (store, _dir) = store().await;
-        let scan = store.begin_scan().await.unwrap();
+        let scan = store.begin_scan(crate::testutil::DIR).await.unwrap();
         let mut tx = store.write().await.unwrap();
         tx.upsert_local_file(&file("Sync/b.opus", "Black Sheep", 2, 128), scan).await.unwrap();
         tx.upsert_local_file(&file("Sync/a.opus", "Intro", 1, 128), scan).await.unwrap();
@@ -674,7 +782,7 @@ mod tests {
         assert_eq!(titles, ["Intro", "Black Sheep"]); // track order, not insertion order
         assert_eq!(tracks[1].path, "Sync/b-hq.opus"); // the better copy is the one listed
 
-        let best = store.best_file(tracks[1].id, None).await.unwrap().unwrap();
+        let best = store.best_file(tracks[1].id, None, Network::Any).await.unwrap().unwrap();
         assert_eq!(best.path.as_path(), std::path::Path::new("Sync/b-hq.opus"));
 
         let idx = index(&store).await;

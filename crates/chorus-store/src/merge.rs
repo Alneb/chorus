@@ -75,6 +75,7 @@ pub(crate) const RECORDING_REFS: &[Ref] = &[
 /// Everything that points at a release group.
 pub(crate) const GROUP_REFS: &[Ref] = &[
     r("entity_tag", "release_group_id"),
+    r("copy_rule", "release_group_id"),
     r("exclusion", "release_group_id"),
     r("external_id", "release_group_id"),
     r("rating", "release_group_id"),
@@ -85,7 +86,7 @@ pub(crate) const GROUP_REFS: &[Ref] = &[
 
 /// Everything that points at a release (a tagless file's guessed album joining its folder's).
 pub(crate) const RELEASE_REFS: &[Ref] = &[
-    r("copy_preference", "release_id"),
+    r("copy_rule", "release_id"),
     r("credit_role", "release_id"),
     r("external_id", "release_id"),
     r("medium", "release_id"),
@@ -105,6 +106,7 @@ pub(crate) const ARTIST_REFS: &[Ref] = &[
     r("artist_image", "artist_id"),
     r("artist_relation", "from_artist"),
     r("artist_relation", "to_artist"),
+    r("copy_rule", "artist_id"),
     r("credit_role", "artist_id"),
     r("entity_tag", "artist_id"),
     r("exclusion", "artist_id"),

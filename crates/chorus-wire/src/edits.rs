@@ -8,12 +8,9 @@ use chorus_domain::catalog::ArtistKind;
 use chorus_domain::id::{EventUid, ReleaseUid};
 use chorus_domain::release::{PrimaryType, ReleaseStatus};
 use chorus_domain::title::RecordingVersion;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 
-/// A present field, `null` included (`Some(None)`); an absent one stays `None` by `default`.
-fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
-    T::deserialize(d).map(Some)
-}
+use crate::present;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]

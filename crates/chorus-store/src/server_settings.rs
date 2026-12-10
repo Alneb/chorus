@@ -2,7 +2,8 @@
 //! from the command line on first start, then edited by admins. Each change is one journal
 //! event (`setting`) with its undo, so an admin can take it back.
 
-use chorus_domain::settings::{ServerSettingKey, ServerSettings, ServerSettingsPatch};
+use chorus_domain::settings::{ServerSettingKey, ServerSettings, ServerSettingsPatch, SettingValue};
+use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use super::{Actor, Decision, Evidence, Step, corrupt};
@@ -15,9 +16,8 @@ fn row_key(key: ServerSettingKey) -> Map<String, Value> {
 fn fill(out: &mut ServerSettings, key: &str, value: &str) -> Result<()> {
     let bad = || corrupt("server_setting", &format!("{key}={value}"));
     let key = ServerSettingKey::parse(key).ok_or_else(bad)?;
-    let v: Value = serde_json::from_str(value).map_err(|_| bad())?;
-    out.set(key, v.as_u64().and_then(|n| u32::try_from(n).ok()).ok_or_else(bad)?);
-    Ok(())
+    let v: SettingValue = serde_json::from_str(value).map_err(|_| bad())?;
+    out.set(key, v).map_err(|_| bad())
 }
 
 impl Store {
@@ -36,7 +36,7 @@ impl Store {
 impl WriteTx {
     /// First start: write `seed` (the command line's values) for every key not stored yet.
     /// Returns the settings in force.
-    pub async fn seed_server_settings(&mut self, seed: ServerSettings) -> Result<ServerSettings> {
+    pub async fn seed_server_settings(&mut self, seed: &ServerSettings) -> Result<ServerSettings> {
         let now = self.now().0;
         for (key, value) in seed.entries() {
             let (key, value) = (key.as_str(), json!(value).to_string());
@@ -72,16 +72,16 @@ impl WriteTx {
         for r in &rows {
             fill(&mut current, &r.key, &r.value)?;
         }
-        let mut next = current;
+        let mut next = current.clone();
         for (key, value) in patch.entries() {
             if let Some(v) = value {
-                next.set(key, v);
+                next.set(key, v).map_err(|e| StoreError::Refused(e.to_string()))?;
             }
         }
         if let Some(why) = next.invalid() {
             return Err(StoreError::Refused(why.into()));
         }
-        let changed: Vec<(ServerSettingKey, u32, u32)> = current
+        let changed: Vec<(ServerSettingKey, SettingValue, SettingValue)> = current
             .entries()
             .into_iter()
             .zip(next.entries())
@@ -147,7 +147,7 @@ pub struct SettingEvent {
     pub at: i64,
     pub actor: String,
     /// (key, before, after) for each setting it changed; an undo's are the values it restored.
-    pub changes: Vec<(ServerSettingKey, u32, u32)>,
+    pub changes: Vec<(ServerSettingKey, SettingValue, SettingValue)>,
     /// The change this one undid.
     pub undoes: Option<String>,
     pub undone: bool,
@@ -192,11 +192,11 @@ impl Store {
 }
 
 /// A `setting` event's payload, `{key: {before, after}}`, typed.
-fn changes_of(payload: &Value) -> Option<Vec<(ServerSettingKey, u32, u32)>> {
-    let num = |v: &Value| v.as_u64().and_then(|n| u32::try_from(n).ok());
+fn changes_of(payload: &Value) -> Option<Vec<(ServerSettingKey, SettingValue, SettingValue)>> {
+    let value = |v: &Value| SettingValue::deserialize(v).ok();
     payload
         .as_object()?
         .iter()
-        .map(|(k, v)| Some((ServerSettingKey::parse(k)?, num(&v["before"])?, num(&v["after"])?)))
+        .map(|(k, v)| Some((ServerSettingKey::parse(k)?, value(&v["before"])?, value(&v["after"])?)))
         .collect()
 }

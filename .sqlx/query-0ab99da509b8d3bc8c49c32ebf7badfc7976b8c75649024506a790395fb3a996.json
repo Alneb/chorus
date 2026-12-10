@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT recording_id AS \"r!: i64\", copy_id AS \"c!: i64\" FROM copy_preference\n               WHERE user_id = ? AND recording_id IS NOT NULL ORDER BY rowid",
+  "query": "SELECT recording_id AS \"r!: i64\", copy_id AS \"c!: i64\" FROM copy_preference\n               WHERE user_id = ? ORDER BY rowid",
   "describe": {
     "columns": [
       {
@@ -30,9 +30,9 @@
       "Right": 1
     },
     "nullable": [
-      true,
+      false,
       false
     ]
   },
-  "hash": "1e21f66710d4b85c25dff5531e134a3a39dba31c785d7ed37080d1a60d0be7c8"
+  "hash": "0ab99da509b8d3bc8c49c32ebf7badfc7976b8c75649024506a790395fb3a996"
 }

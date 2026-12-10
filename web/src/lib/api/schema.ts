@@ -59,6 +59,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/library-dirs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every library directory, with its file count. */
+        get: operations["admin_library_dirs"];
+        put?: never;
+        /** Add a directory; answers them all. The next scan reads it. */
+        post: operations["admin_add_library_dir"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/library-dirs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a directory; answers the rest. */
+        delete: operations["admin_remove_library_dir"];
+        options?: never;
+        head?: never;
+        /** Change a directory's label, or whether it is scanned; answers them all. */
+        patch: operations["admin_set_library_dir"];
+        trace?: never;
+    };
     "/api/admin/playlist-files/sync": {
         parameters: {
             query?: never;
@@ -460,6 +496,41 @@ export interface paths {
         post?: never;
         /** Take the caller's pin off a recording (the default pick plays again); answers its copy list. */
         delete: operations["clear_copy_pin"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/copy-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's copy rules, oldest first. */
+        get: operations["copy_rules"];
+        /** Set the caller's rule for a target on a network (replacing the one there); answers it. */
+        put: operations["set_copy_rule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/copy-rules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete one of the caller's rules. */
+        delete: operations["delete_copy_rule"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2274,6 +2345,23 @@ export interface components {
         CopyPinIn: {
             copy: components["schemas"]["CopyUid"];
         };
+        /** @description One of the caller's copy rules. */
+        CopyRuleDto: components["schemas"]["PreferDto"] & {
+            id: components["schemas"]["CopyRuleUid"];
+            network: components["schemas"]["Network"];
+            target: components["schemas"]["RuleTargetDto"];
+        };
+        /** @description `PUT /api/copy-rules`: set the rule for a target on a network (replacing the one there). */
+        CopyRuleIn: components["schemas"]["PreferDto"] & {
+            /** @description `any` (default): whatever network the client is on; `wifi` / `mobile`: only there. */
+            network?: components["schemas"]["Network"];
+            target: components["schemas"]["RuleTargetDto"];
+        };
+        /**
+         * Format: uuid
+         * @description A CopyRule's public id (a uuid; a merged-away one answers 308 with the survivor).
+         */
+        CopyRuleUid: Brand<string, "CopyRuleUid">;
         /** @enum {string} */
         CopyStatus: "present" | "missing" | "retired";
         /**
@@ -2802,6 +2890,30 @@ export interface components {
         LbToken: {
             token: string;
         };
+        /** @description A library directory (REFACTOR-library-dirs.md): a folder on the server chorus scans. */
+        LibraryDirDto: {
+            /** @description Scanned (a disabled directory keeps its files but isn't rescanned). */
+            enabled: boolean;
+            /**
+             * Format: int64
+             * @description Its files that are present.
+             */
+            files: number;
+            id: components["schemas"]["LibraryDirUid"];
+            label: string;
+            /** @description Absolute, on the server. */
+            path: string;
+        };
+        /** @description `PATCH /api/admin/library-dirs/{id}`: change what is given. */
+        LibraryDirPatch: {
+            enabled?: boolean | null;
+            label?: string | null;
+        };
+        /**
+         * Format: uuid
+         * @description A LibraryDir's public id (a uuid; a merged-away one answers 308 with the survivor).
+         */
+        LibraryDirUid: Brand<string, "LibraryDirUid">;
         /** @enum {string} */
         LibraryEntity: "artist" | "release_group" | "release" | "recording";
         /** @description A library entity of any mergeable kind, by its public id: `{"kind": "recording", "id": "…"}`. */
@@ -3028,6 +3140,8 @@ export interface components {
             /** @enum {string} */
             outcome: "no_match";
         };
+        /** @enum {string} */
+        Network: "any" | "wifi" | "mobile";
         /** @description Register a device for oneself. */
         NewDevice: {
             /** @description Decides the scopes and whether it gets a Subsonic app password. */
@@ -3049,6 +3163,12 @@ export interface components {
         NewFolder: {
             name: string;
             parent?: components["schemas"]["PlaylistFolderUid"] | null;
+        };
+        /** @description `POST /api/admin/library-dirs`: add a directory (it must exist on the server). */
+        NewLibraryDir: {
+            /** @description Defaults to the folder's name. */
+            label?: string | null;
+            path: string;
         };
         NewPlaylist: {
             folder?: components["schemas"]["PlaylistFolderUid"] | null;
@@ -3534,6 +3654,29 @@ export interface components {
          * @description A position inside a track.
          */
         Position: number;
+        /** @description What a copy rule prefers among a track's copies. */
+        PreferDto: {
+            codec: components["schemas"]["Codec"];
+            /** @enum {string} */
+            prefer: "codec";
+        } | {
+            /** @enum {string} */
+            prefer: "lossless";
+        } | {
+            /** @enum {string} */
+            prefer: "smallest";
+        } | {
+            /** @enum {string} */
+            prefer: "provenance";
+            provenance: components["schemas"]["Provenance"];
+        } | {
+            folder: string;
+            /** @enum {string} */
+            prefer: "folder";
+        } | {
+            /** @enum {string} */
+            prefer: "stream";
+        };
         /** @enum {string} */
         PrimaryType: "album" | "single" | "ep" | "broadcast" | "other";
         /** @enum {string} */
@@ -3847,6 +3990,23 @@ export interface components {
             role: components["schemas"]["CreditRole"];
             source: components["schemas"]["FactSource"];
         };
+        /** @description What a copy rule reaches (design/COPY-RULES.md); narrower wins: edition, album, artist, all. */
+        RuleTargetDto: {
+            edition: components["schemas"]["ReleaseUid"];
+            /** @enum {string} */
+            level: "edition";
+        } | {
+            album: components["schemas"]["ReleaseGroupUid"];
+            /** @enum {string} */
+            level: "album";
+        } | {
+            artist: components["schemas"]["ArtistUid"];
+            /** @enum {string} */
+            level: "artist";
+        } | {
+            /** @enum {string} */
+            level: "all";
+        };
         /** @description Where a scan is. */
         ScanProgress: {
             /**
@@ -3896,7 +4056,7 @@ export interface components {
         /** @enum {string} */
         SecondaryType: "compilation" | "soundtrack" | "spokenword" | "interview" | "audiobook" | "audio_drama" | "live" | "remix" | "dj_mix" | "mixtape" | "demo" | "field_recording";
         /** @enum {string} */
-        ServerSettingKey: "outbox_interval_secs" | "playlist_sync_secs";
+        ServerSettingKey: "outbox_interval_secs" | "playlist_sync_secs" | "playlist_dir";
         /** @description The server's runtime settings (`/api/admin/settings`): admin-edited, journaled, applied live. */
         ServerSettingsDto: {
             /**
@@ -3904,6 +4064,11 @@ export interface components {
              * @description Seconds between outbox passes (1–3600); a new listen also starts a pass at once.
              */
             outbox_interval_secs: number;
+            /**
+             * @description The folder playlist files are written to (absolute, on the server); `null` is
+             *     `Playlists/` in the first library directory.
+             */
+            playlist_dir?: string | null;
             /**
              * Format: int32
              * @description Seconds between playlist file syncs (0–86400; 0 = the mirror is off).
@@ -3916,10 +4081,15 @@ export interface components {
             history: components["schemas"]["SettingEventDto"][];
             settings: components["schemas"]["ServerSettingsDto"];
         };
-        /** @description A change to some server settings: a field left out stays as it is. */
+        /**
+         * @description A change to some server settings: a field left out stays as it is; `playlist_dir: null`
+         *     unsets the playlist folder.
+         */
         ServerSettingsPatch: {
             /** Format: int32 */
             outbox_interval_secs?: number | null;
+            /** @description Must be an existing directory on the server. */
+            playlist_dir?: string | null;
             /** Format: int32 */
             playlist_sync_secs?: number | null;
         };
@@ -3947,10 +4117,9 @@ export interface components {
             password: string;
         };
         SettingChangeDto: {
-            /** Format: int32 */
-            after: number;
-            /** Format: int32 */
-            before: number;
+            after: components["schemas"]["SettingValue"];
+            /** @description A number, a path or `null`, by key. */
+            before: components["schemas"]["SettingValue"];
             key: components["schemas"]["ServerSettingKey"];
         };
         /** @description One change to the server settings. */
@@ -3969,6 +4138,11 @@ export interface components {
             undoes?: string | null;
             undone: boolean;
         };
+        /**
+         * @description One server setting's value, as stored (`server_setting.value`, JSON) and journaled:
+         *     a number, or an optional path (`null` = unset).
+         */
+        SettingValue: number | (string | null);
         /** @description One side of a review item, as the library holds it today. */
         SideDto: {
             now?: components["schemas"]["SideFacts"] | null;
@@ -4163,6 +4337,9 @@ export interface components {
             /** @enum {string} */
             entity: "copy_pin";
             recording: components["schemas"]["RecordingUid"];
+        } | {
+            /** @enum {string} */
+            entity: "copy_rules";
         };
         SyncPage: {
             changes: components["schemas"]["ChangeDto"][];
@@ -4414,6 +4591,9 @@ export type SchemaCopyList = components['schemas']['CopyList'];
 export type SchemaCopyMedia = components['schemas']['CopyMedia'];
 export type SchemaCopyPinDto = components['schemas']['CopyPinDto'];
 export type SchemaCopyPinIn = components['schemas']['CopyPinIn'];
+export type SchemaCopyRuleDto = components['schemas']['CopyRuleDto'];
+export type SchemaCopyRuleIn = components['schemas']['CopyRuleIn'];
+export type SchemaCopyRuleUid = components['schemas']['CopyRuleUid'];
 export type SchemaCopyStatus = components['schemas']['CopyStatus'];
 export type SchemaCopyUid = components['schemas']['CopyUid'];
 export type SchemaCreditPartDto = components['schemas']['CreditPartDto'];
@@ -4480,6 +4660,9 @@ export type SchemaJobsStatus = components['schemas']['JobsStatus'];
 export type SchemaLastFmFinish = components['schemas']['LastFmFinish'];
 export type SchemaLastFmStarted = components['schemas']['LastFmStarted'];
 export type SchemaLbToken = components['schemas']['LbToken'];
+export type SchemaLibraryDirDto = components['schemas']['LibraryDirDto'];
+export type SchemaLibraryDirPatch = components['schemas']['LibraryDirPatch'];
+export type SchemaLibraryDirUid = components['schemas']['LibraryDirUid'];
 export type SchemaLibraryEntity = components['schemas']['LibraryEntity'];
 export type SchemaLibraryRef = components['schemas']['LibraryRef'];
 export type SchemaLibraryStats = components['schemas']['LibraryStats'];
@@ -4507,9 +4690,11 @@ export type SchemaMembers = components['schemas']['Members'];
 export type SchemaMergeRequest = components['schemas']['MergeRequest'];
 export type SchemaMoveEntry = components['schemas']['MoveEntry'];
 export type SchemaMusicBrainzDto = components['schemas']['MusicBrainzDto'];
+export type SchemaNetwork = components['schemas']['Network'];
 export type SchemaNewDevice = components['schemas']['NewDevice'];
 export type SchemaNewDeviceKey = components['schemas']['NewDeviceKey'];
 export type SchemaNewFolder = components['schemas']['NewFolder'];
+export type SchemaNewLibraryDir = components['schemas']['NewLibraryDir'];
 export type SchemaNewPlaylist = components['schemas']['NewPlaylist'];
 export type SchemaNewUser = components['schemas']['NewUser'];
 export type SchemaOp = components['schemas']['Op'];
@@ -4544,6 +4729,7 @@ export type SchemaPlaylistPatch = components['schemas']['PlaylistPatch'];
 export type SchemaPlaylistSyncReport = components['schemas']['PlaylistSyncReport'];
 export type SchemaPlaylistUid = components['schemas']['PlaylistUid'];
 export type SchemaPosition = components['schemas']['Position'];
+export type SchemaPreferDto = components['schemas']['PreferDto'];
 export type SchemaPrimaryType = components['schemas']['PrimaryType'];
 export type SchemaProvenance = components['schemas']['Provenance'];
 export type SchemaPush = components['schemas']['Push'];
@@ -4585,6 +4771,7 @@ export type SchemaReviewState = components['schemas']['ReviewState'];
 export type SchemaReviewUid = components['schemas']['ReviewUid'];
 export type SchemaRole = components['schemas']['Role'];
 export type SchemaRoleDto = components['schemas']['RoleDto'];
+export type SchemaRuleTargetDto = components['schemas']['RuleTargetDto'];
 export type SchemaScanProgress = components['schemas']['ScanProgress'];
 export type SchemaScanReportDto = components['schemas']['ScanReportDto'];
 export type SchemaScanStage = components['schemas']['ScanStage'];
@@ -4603,6 +4790,7 @@ export type SchemaSetMember = components['schemas']['SetMember'];
 export type SchemaSetPassword = components['schemas']['SetPassword'];
 export type SchemaSettingChangeDto = components['schemas']['SettingChangeDto'];
 export type SchemaSettingEventDto = components['schemas']['SettingEventDto'];
+export type SchemaSettingValue = components['schemas']['SettingValue'];
 export type SchemaSideDto = components['schemas']['SideDto'];
 export type SchemaSideFacts = components['schemas']['SideFacts'];
 export type SchemaSink = components['schemas']['Sink'];
@@ -4736,6 +4924,198 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_library_dirs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryDirDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_add_library_dir: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewLibraryDir"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryDirDto"][];
+                };
+            };
+            /** @description not an existing absolute directory, or one already */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_remove_library_dir: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Remove a directory that still has files: they are forgotten (user-touched recordings
+                 *     stay, hidden). Default false.
+                 */
+                forget?: boolean;
+            };
+            header?: never;
+            path: {
+                id: components["schemas"]["LibraryDirUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryDirDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description it has files; pass forget=true */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_set_library_dir: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["LibraryDirUid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryDirPatch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryDirDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4965,7 +5345,7 @@ export interface operations {
                     "application/json": components["schemas"]["ServerSettingsPage"];
                 };
             };
-            /** @description a value out of range */
+            /** @description a value out of range, or a playlist folder that does not exist */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -5940,6 +6320,125 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CopyList"];
                 };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    copy_rules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CopyRuleDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_copy_rule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CopyRuleIn"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CopyRuleDto"];
+                };
+            };
+            /** @description a folder that isn't a top folder of the library */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no such edition, album or artist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_copy_rule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["CopyRuleUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             403: {
                 headers: {
@@ -10208,6 +10707,11 @@ export interface operations {
                 max_kbps?: number;
                 /** @description Start this many seconds in (transcodes only). */
                 offset?: number;
+                /**
+                 * @description The network the client is on (`wifi`, `mobile`): which of the user's copy rules apply.
+                 *     Left out: `any`, only the rules for every network.
+                 */
+                network?: components["schemas"]["Network"];
             };
             header?: never;
             path: {
@@ -10257,6 +10761,11 @@ export interface operations {
                 max_kbps?: number;
                 /** @description Start this many seconds in (transcodes only). */
                 offset?: number;
+                /**
+                 * @description The network the client is on (`wifi`, `mobile`): which of the user's copy rules apply.
+                 *     Left out: `any`, only the rules for every network.
+                 */
+                network?: components["schemas"]["Network"];
             };
             header?: never;
             path: {
@@ -10315,6 +10824,11 @@ export interface operations {
                 max_kbps?: number;
                 /** @description Start this many seconds in (transcodes only). */
                 offset?: number;
+                /**
+                 * @description The network the client is on (`wifi`, `mobile`): which of the user's copy rules apply.
+                 *     Left out: `any`, only the rules for every network.
+                 */
+                network?: components["schemas"]["Network"];
             };
             header?: never;
             path: {

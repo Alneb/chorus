@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT r.id AS \"id!: i64\", r.uuid AS \"uuid!: String\",\n                      min(rtrim(f.path, replace(f.path, '/', ''))) AS \"dir!: String\",\n                      COUNT(DISTINCT rtrim(f.path, replace(f.path, '/', ''))) AS \"dirs!: i64\"\n               FROM release r\n               JOIN release_alias a ON a.release_id = r.id AND a.is_primary = 1 AND a.source = 'inferred'\n               JOIN track t ON t.release_id = r.id JOIN copy c ON c.track_id = t.id JOIN file f ON f.id = c.file_id\n               GROUP BY r.id ORDER BY r.id",
+  "query": "SELECT r.id AS \"id!: i64\", r.uuid AS \"uuid!: String\",\n                      min(rtrim(f.path, replace(f.path, '/', ''))) AS \"dir!: String\", min(f.dir_id) AS \"lib!: i64\",\n                      COUNT(DISTINCT f.dir_id || ':' || rtrim(f.path, replace(f.path, '/', ''))) AS \"dirs!: i64\"\n               FROM release r\n               JOIN release_alias a ON a.release_id = r.id AND a.is_primary = 1 AND a.source = 'inferred'\n               JOIN track t ON t.release_id = r.id JOIN copy c ON c.track_id = t.id JOIN file f ON f.id = c.file_id\n               GROUP BY r.id ORDER BY r.id",
   "describe": {
     "columns": [
       {
@@ -32,8 +32,14 @@
         "origin": "Expression"
       },
       {
-        "name": "dirs!: i64",
+        "name": "lib!: i64",
         "ordinal": 3,
+        "type_info": "Integer",
+        "origin": "Expression"
+      },
+      {
+        "name": "dirs!: i64",
+        "ordinal": 4,
         "type_info": "Integer",
         "origin": "Expression"
       }
@@ -45,8 +51,9 @@
       true,
       true,
       false,
+      false,
       false
     ]
   },
-  "hash": "a25f9f06a5fae76f5b7359b00ec5bdbb613e008b090d91ab015b9590f92bdc88"
+  "hash": "6f891fc2b30696c73666ee98e481472e00e8f04fa3f2d3bfa63929520c1a1b82"
 }

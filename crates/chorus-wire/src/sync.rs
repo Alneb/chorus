@@ -91,6 +91,8 @@ pub enum SyncChange {
     CopyPin {
         recording: RecordingUid,
     },
+    /// The user's copy rules changed: refetch them, and every copy list (`plays_by_default`).
+    CopyRules,
 }
 
 /// What a user can rate or exclude, by public id (`chorus_domain::rating::Target` on the wire).

@@ -59,6 +59,12 @@ pub enum Event {}
 /// A review item: a question chorus asks the curators (design/API-CURATION.md).
 #[derive(Debug)]
 pub enum Review {}
+/// A user's rule for which copy plays (`copy_rule`, design/COPY-RULES.md).
+#[derive(Debug)]
+pub enum CopyRule {}
+/// A library directory (`library_dir`, REFACTOR-library-dirs.md): a folder chorus scans.
+#[derive(Debug)]
+pub enum LibraryDir {}
 
 /// An entity marker's wire name. Ids are described to clients as named integer schemas
 /// (`TrackId`, `ArtistId`…, see the `openapi` module), so the generated TypeScript can brand them
@@ -88,5 +94,7 @@ entities!(
     Request,
     Job,
     Event,
-    Review
+    Review,
+    CopyRule,
+    LibraryDir
 );

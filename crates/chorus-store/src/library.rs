@@ -232,13 +232,15 @@ impl WriteTx {
         // The owner's credit rules read the tags' credits first (MANUAL-EDITS.md).
         let read = self.read_credits(f).await?;
         let f: &NewLocalFile = &read;
-        let release = self.resolve_release(&f.tags, path_str(&f.path)?).await?;
+        // A file belongs to the directory its scan walks (REFACTOR-library-dirs.md, trap 1).
+        let dir = self.scan_dir(scan).await?;
+        let release = self.resolve_release(&f.tags, dir, path_str(&f.path)?).await?;
         // The credit as printed on this track; a new recording takes it as its own.
         let artists = self.resolve_artists(&f.tags.artists).await?;
         let credit = self.credit_for(&f.tags.artists, &artists).await?;
         let recording = self.resolve_recording(&f.tags, credit, f.duration).await?;
         let rec = recording.raw();
-        let track = match self.moved_track(path_str(&f.path)?, rec).await? {
+        let track = match self.moved_track(dir, path_str(&f.path)?, rec).await? {
             Some(track) => track,
             None => self.place_track(f, release, recording, credit).await?,
         };
@@ -246,13 +248,14 @@ impl WriteTx {
         let path = path_str(&f.path)?;
         let previous = sqlx::query_scalar!(
             r#"SELECT c.recording_id AS "rec!: i64" FROM copy c JOIN file f ON f.id = c.file_id
-               WHERE f.path = ? AND c.segment_start_ms IS NULL"#,
+               WHERE f.dir_id = ? AND f.path = ? AND c.segment_start_ms IS NULL"#,
+            dir,
             path
         )
         .fetch_optional(self.conn())
         .await?;
-        let root = self.ensure_root(&f.path).await?;
-        let file = self.upsert_file(f, root.map(|r| r.0), scan).await?;
+        let root = self.ensure_root(dir, &f.path).await?;
+        let file = self.upsert_file(f, dir, root.map(|r| r.0), scan).await?;
         if let Some(raw) = &f.raw_tags {
             self.record_tags(file, raw).await?;
         }
@@ -269,13 +272,14 @@ impl WriteTx {
 
     /// The track this file's copy was moved to by hand (`Edit::MoveTrack`), while the file is
     /// still the same recording: the move is locked, so the tags don't put it back.
-    async fn moved_track(&mut self, path: &str, recording: i64) -> Result<Option<i64>> {
+    async fn moved_track(&mut self, dir: i64, path: &str, recording: i64) -> Result<Option<i64>> {
         Ok(sqlx::query_scalar!(
             r#"SELECT c.track_id AS "id!: i64" FROM copy c
                JOIN file f ON f.id = c.file_id
                JOIN track t ON t.id = c.track_id
                JOIN user_override o ON o.entity = 'track' AND o.id = c.track_id AND o.field = 'release'
-               WHERE f.path = ? AND c.segment_start_ms IS NULL AND t.recording_id = ?"#,
+               WHERE f.dir_id = ? AND f.path = ? AND c.segment_start_ms IS NULL AND t.recording_id = ?"#,
+            dir,
             path,
             recording
         )
@@ -328,10 +332,11 @@ impl WriteTx {
     }
 
     /// The library root a path lives under (created on first sight) and its default provenance.
-    async fn ensure_root(&mut self, path: &LibPath) -> Result<Option<(i64, Provenance)>> {
+    async fn ensure_root(&mut self, lib: i64, path: &LibPath) -> Result<Option<(i64, Provenance)>> {
         let Some(dir) = path.root_dir() else { return Ok(None) };
         let found = sqlx::query!(
-            r#"SELECT id AS "id!: i64", default_provenance AS "prov!: String" FROM library_root WHERE path = ?"#,
+            r#"SELECT id AS "id!: i64", default_provenance AS "prov!: String" FROM library_root WHERE dir_id = ? AND path = ?"#,
+            lib,
             dir
         )
         .fetch_optional(self.conn())
@@ -347,7 +352,8 @@ impl WriteTx {
         let prov = Provenance::default_for(Tree::parse_loose(dir));
         let p = prov.as_str();
         let id = sqlx::query_scalar!(
-            "INSERT INTO library_root (path, label, default_provenance) VALUES (?, ?, ?) RETURNING id",
+            r#"INSERT INTO library_root (dir_id, path, label, default_provenance) VALUES (?, ?, ?, ?) RETURNING id AS "id!: i64""#,
+            lib,
             dir,
             dir,
             p
@@ -358,19 +364,20 @@ impl WriteTx {
     }
 
     /// Insert or update the `file` row of a scanned audio file; marks it seen by this scan.
-    async fn upsert_file(&mut self, f: &NewLocalFile, root: Option<i64>, scan: ScanId) -> Result<i64> {
+    async fn upsert_file(&mut self, f: &NewLocalFile, dir: i64, root: Option<i64>, scan: ScanId) -> Result<i64> {
         let path = path_str(&f.path)?;
         let kind = FileKind::Audio.as_str();
         let size = u64_to_i64(f.size);
         let (now, seen) = (self.now().0, scan.raw());
         let id = sqlx::query_scalar!(
-            r#"INSERT INTO file (root_id, path, kind, size, mtime_ms, seen_scan, scanned_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?)
-               ON CONFLICT (path) DO UPDATE SET
+            r#"INSERT INTO file (dir_id, root_id, path, kind, size, mtime_ms, seen_scan, scanned_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT (dir_id, path) DO UPDATE SET
                   root_id = excluded.root_id, kind = excluded.kind, size = excluded.size,
                   mtime_ms = excluded.mtime_ms, seen_scan = excluded.seen_scan,
                   missing_since = NULL, scanned_at = excluded.scanned_at
                RETURNING id AS "id!: i64""#,
+            dir,
             root,
             path,
             kind,
@@ -541,7 +548,7 @@ impl WriteTx {
         Ok(Id::from_raw(id))
     }
 
-    async fn resolve_release(&mut self, t: &TagFacts, path: &str) -> Result<Id<Release>> {
+    async fn resolve_release(&mut self, t: &TagFacts, dir: i64, path: &str) -> Result<Id<Release>> {
         let mbid = t.release_mbid.map(|m| m.to_string());
         let key = release_key(t);
         let found = sqlx::query_scalar!(
@@ -556,7 +563,7 @@ impl WriteTx {
         }
         let artists = self.resolve_artists(&t.album_artists).await?;
         let credit = self.credit_for(&t.album_artists, &artists).await?;
-        if let Some(id) = self.release_in_folder(t, path, credit).await? {
+        if let Some(id) = self.release_in_folder(t, dir, path, credit).await? {
             return Ok(id);
         }
         let group = self.resolve_group(&t.edition, credit).await?;
@@ -605,7 +612,15 @@ impl WriteTx {
     /// the file's once a leading "[1985] " or "Album Artist - " is dropped (`album_core`): one
     /// album whose files disagree on that noise. The file's title is kept as an alias, and the
     /// clean form (the core itself) becomes the primary title whichever file came first.
-    async fn release_in_folder(&mut self, t: &TagFacts, path: &str, credit: i64) -> Result<Option<Id<Release>>> {
+    /// The folder is in `lib`, the file's directory: the same folder name in two directories is
+    /// two albums.
+    async fn release_in_folder(
+        &mut self,
+        t: &TagFacts,
+        lib: i64,
+        path: &str,
+        credit: i64,
+    ) -> Result<Option<Id<Release>>> {
         let Some(cut) = path.rfind('/') else { return Ok(None) };
         let dir = &path[..=cut];
         // Every path in `dir` sorts between "dir/" and "dir0" ('0' follows '/'), so the
@@ -617,11 +632,12 @@ impl WriteTx {
             r#"SELECT DISTINCT r.id AS "id!: i64", ra.text, ra.is_primary AS "primary!: bool", ra.source
                FROM file f JOIN copy c ON c.file_id = f.id JOIN track tr ON tr.id = c.track_id
                JOIN release r ON r.id = tr.release_id JOIN release_alias ra ON ra.release_id = r.id
-               WHERE f.path > ?1 AND f.path < ?2 AND instr(substr(f.path, length(?1) + 1), '/') = 0
+               WHERE f.dir_id = ?4 AND f.path > ?1 AND f.path < ?2 AND instr(substr(f.path, length(?1) + 1), '/') = 0
                  AND r.credit_id = ?3"#,
             dir,
             upper,
-            credit
+            credit,
+            lib
         )
         .fetch_all(self.conn())
         .await?;
@@ -1112,10 +1128,13 @@ enum AliasTable {
 }
 
 impl Store {
-    /// Every indexed file's size and mtime, keyed by its library path (the scanner's fast path).
-    /// At 100k files this is ~10 MB, read once per scan.
-    pub async fn fingerprints(&self) -> Result<HashMap<String, FileFingerprint>> {
-        let rows = sqlx::query!(r#"SELECT path, size, mtime_ms FROM file"#).fetch_all(self.reader()).await?;
+    /// Every indexed file of a directory: its size and mtime, keyed by its path in that
+    /// directory (the scanner's fast path). At 100k files this is ~10 MB, read once per scan.
+    pub async fn fingerprints(&self, dir: chorus_domain::id::LibraryDirId) -> Result<HashMap<String, FileFingerprint>> {
+        let d = dir.raw();
+        let rows = sqlx::query!(r#"SELECT path, size, mtime_ms FROM file WHERE dir_id = ?"#, d)
+            .fetch_all(self.reader())
+            .await?;
         Ok(rows
             .into_iter()
             .map(|r| {
@@ -1170,7 +1189,7 @@ mod tests {
     #[tokio::test]
     async fn files_crediting_no_artist_are_refused() {
         let (store, _dir) = store().await;
-        let scan = store.begin_scan().await.unwrap();
+        let scan = store.begin_scan(crate::testutil::DIR).await.unwrap();
         let mut tx = store.write().await.unwrap();
         let mut f = file("Sync/x/y/01.opus", "Song", 1, Codec::Opus);
         f.tags.album_artists.clear();
@@ -1189,7 +1208,7 @@ mod tests {
     #[tokio::test]
     async fn spellings_with_one_name_key_are_one_artist() {
         let (store, _dir) = store().await;
-        let scan = store.begin_scan().await.unwrap();
+        let scan = store.begin_scan(crate::testutil::DIR).await.unwrap();
         let mut tx = store.write().await.unwrap();
         for (i, name) in [
             "King Gizzard & The Lizard Wizard",
@@ -1244,7 +1263,7 @@ mod tests {
     #[tokio::test]
     async fn the_artist_list_ignores_articles_case_and_accents() {
         let (store, _dir) = store().await;
-        let scan = store.begin_scan().await.unwrap();
+        let scan = store.begin_scan(crate::testutil::DIR).await.unwrap();
         let mut tx = store.write().await.unwrap();
         for (i, name) in
             ["Cocteau Twins", "The Beatles", "Ólafur Arnalds", "aphex twin", "Nick Drake"].iter().enumerate()
@@ -1278,7 +1297,7 @@ mod tests {
     #[tokio::test]
     async fn two_copies_of_one_album_share_recordings() {
         let (store, _dir) = store().await;
-        let scan = store.begin_scan().await.unwrap();
+        let scan = store.begin_scan(crate::testutil::DIR).await.unwrap();
         let mut tx = store.write().await.unwrap();
         let a = tx
             .upsert_local_file(&file("Sync/YT/Burial/Untrue/02.opus", "Archangel", 2, Codec::Opus), scan)
@@ -1307,7 +1326,7 @@ mod tests {
     #[tokio::test]
     async fn one_folder_one_album_despite_a_prefix() {
         let (store, _dir) = store().await;
-        let scan = store.begin_scan().await.unwrap();
+        let scan = store.begin_scan(crate::testutil::DIR).await.unwrap();
         let mut tx = store.write().await.unwrap();
         let mut put = async |path: &str, album: &str, who: &str, n: u32| {
             let mut f = by(path, album, who);
@@ -1350,7 +1369,7 @@ mod tests {
     #[tokio::test]
     async fn rescanning_a_file_updates_in_place_and_logs_both_recordings() {
         let (store, _dir) = store().await;
-        let scan = store.begin_scan().await.unwrap();
+        let scan = store.begin_scan(crate::testutil::DIR).await.unwrap();
         let mut tx = store.write().await.unwrap();
         let first = tx.upsert_local_file(&file("Sync/x.opus", "Old title", 1, Codec::Opus), scan).await.unwrap();
         tx.commit().await.unwrap();
@@ -1380,7 +1399,7 @@ mod tests {
         let user = tx.create_user("owner", true).await.unwrap();
         tx.commit().await.unwrap();
         let first = file("Sync/a/01.opus", "One", 1, Codec::Opus);
-        let scan = store.begin_scan().await.unwrap();
+        let scan = store.begin_scan(crate::testutil::DIR).await.unwrap();
         let mut tx = store.write().await.unwrap();
         tx.upsert_local_file(&first, scan).await.unwrap();
         tx.commit().await.unwrap();
@@ -1404,7 +1423,7 @@ mod tests {
 
         // The second file disappears: its track is pruned, the release survives and is logged.
         let before = *store.subscribe().borrow();
-        let rescan = store.begin_scan().await.unwrap();
+        let rescan = store.begin_scan(crate::testutil::DIR).await.unwrap();
         let mut tx = store.write().await.unwrap();
         tx.upsert_local_file(&first, rescan).await.unwrap();
         tx.mark_missing(rescan).await.unwrap();
@@ -1414,7 +1433,7 @@ mod tests {
 
         // The last file goes: only the delete.
         let before = *store.subscribe().borrow();
-        let empty = store.begin_scan().await.unwrap();
+        let empty = store.begin_scan(crate::testutil::DIR).await.unwrap();
         let mut tx = store.write().await.unwrap();
         tx.mark_missing(empty).await.unwrap();
         tx.settle_library().await.unwrap();
@@ -1432,7 +1451,7 @@ mod tests {
         let scan_settle = |seen: bool| {
             let (store, f) = (&store, &f);
             async move {
-                let scan = store.begin_scan().await.unwrap();
+                let scan = store.begin_scan(crate::testutil::DIR).await.unwrap();
                 let mut tx = store.write().await.unwrap();
                 if seen {
                     tx.upsert_local_file(f, scan).await.unwrap();
@@ -1463,7 +1482,7 @@ mod tests {
     #[tokio::test]
     async fn artist_names_match_case_insensitively() {
         let (store, _dir) = store().await;
-        let scan = store.begin_scan().await.unwrap();
+        let scan = store.begin_scan(crate::testutil::DIR).await.unwrap();
         let mut tx = store.write().await.unwrap();
         tx.upsert_local_file(&file("Sync/a.opus", "A", 1, Codec::Opus), scan).await.unwrap();
         let mut other = file("Sync/b.opus", "B", 1, Codec::Opus);
@@ -1480,7 +1499,7 @@ mod tests {
         // Regression from the owner's library (first real scan, 2026-12-08): two files of one
         // album tagged with different release MBIDs crashed on a duplicate credit row.
         let (store, _dir) = store().await;
-        let scan = store.begin_scan().await.unwrap();
+        let scan = store.begin_scan(crate::testutil::DIR).await.unwrap();
         let mut tx = store.write().await.unwrap();
         let mut a = file("Sync/a.opus", "A", 1, Codec::Opus);
         a.tags.release_mbid = Some(Mbid::parse("f5093c06-23e3-404f-aeaa-40f72885ee3a").unwrap());
@@ -1497,7 +1516,7 @@ mod tests {
     #[tokio::test]
     async fn a_release_keeps_its_edition_media_and_printed_tracks() {
         let (store, _dir) = store().await;
-        let scan = store.begin_scan().await.unwrap();
+        let scan = store.begin_scan(crate::testutil::DIR).await.unwrap();
         let mut tx = store.write().await.unwrap();
         let edition = EditionFacts {
             date: PartialDate::parse("1973-05-25"),
@@ -1551,7 +1570,7 @@ mod tests {
     #[tokio::test]
     async fn the_default_edition_prefers_owned_lossless_unless_pinned() {
         let (store, _dir) = store().await;
-        let scan = store.begin_scan().await.unwrap();
+        let scan = store.begin_scan(crate::testutil::DIR).await.unwrap();
         let mut tx = store.write().await.unwrap();
         let group = Mbid::parse("6f0d7d8f-1111-4222-8333-944455566677").unwrap();
         let edition = |album: &str| {
@@ -1664,7 +1683,7 @@ mod tests {
     async fn the_schema_accepts_every_domain_enum_value() {
         // The CHECK constraints list wire names by hand; this keeps them in step with the enums.
         let (store, _dir) = store().await;
-        let scan = store.begin_scan().await.unwrap();
+        let scan = store.begin_scan(crate::testutil::DIR).await.unwrap();
         let mut tx = store.write().await.unwrap();
         for (i, codec) in Codec::ALL.iter().enumerate() {
             let f = file(&format!("Sync/{i}.x"), &format!("T{i}"), 1, *codec);

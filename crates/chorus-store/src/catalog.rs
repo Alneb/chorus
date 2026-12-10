@@ -19,6 +19,7 @@ use std::collections::HashMap;
 use chorus_domain::asset::{CopyKind, CopyMedia, CopyStatus, Provenance};
 use chorus_domain::audio::Codec;
 use chorus_domain::catalog::{ArtistKind, ArtistRelationKind, CreditRole, EditionRank, FactSource, HiddenRows};
+use chorus_domain::copy_rule::Network;
 use chorus_domain::credit::{AliasKind, AliasSource};
 use chorus_domain::entity::{self, Artist, Recording, Release, ReleaseGroup, Track};
 use chorus_domain::id::{Id, Uid, UserId};
@@ -756,7 +757,8 @@ impl Store {
     /// same two rules playlists and `/stream/{track}` use).
     async fn default_copy(&self, id: Id<Recording>, reader: Option<UserId>) -> Result<Option<i64>> {
         let Some(track) = self.playable_tracks(&[id]).await?.remove(&id) else { return Ok(None) };
-        served_copy(self.reader(), track.id, reader).await
+        let mut conn = self.reader().acquire().await?;
+        served_copy(&mut conn, track.id, reader, Network::Any).await
     }
 
     /// The file a chosen copy plays from: a present local whole-file copy, else `None`
@@ -764,8 +766,8 @@ impl Store {
     pub async fn copy_file(&self, id: Id<entity::Copy>) -> Result<Option<PlayableFile>> {
         let raw = id.raw();
         let Some(r) = sqlx::query!(
-            r#"SELECT f.path AS "path!: String", c.codec AS "codec!: String", f.size AS "size!: i64", f.mtime_ms AS "mtime!: i64", c.bitrate_kbps
-               FROM copy c JOIN file f ON f.id = c.file_id
+            r#"SELECT d.path AS "dir!: String", f.path AS "path!: String", c.codec AS "codec!: String", f.size AS "size!: i64", f.mtime_ms AS "mtime!: i64", c.bitrate_kbps
+               FROM copy c JOIN file f ON f.id = c.file_id JOIN library_dir d ON d.id = f.dir_id
                WHERE c.id = ? AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL"#,
             raw
         )
@@ -780,6 +782,7 @@ impl Store {
             value: r.path.clone(),
         })?;
         Ok(Some(PlayableFile {
+            dir: crate::browse::lib_dir(r.dir)?,
             path,
             codec: wire("copy", "codec", r.codec, Codec::parse)?,
             size: u64_of(r.size),
@@ -894,7 +897,7 @@ mod tests {
     /// The Burial case of `library.rs`: a 3-track Opus deluxe edition and a 1-track FLAC
     /// original in one group. The settled default and the domain's recomputed reason agree.
     async fn two_editions(store: &Store) -> Id<ReleaseGroup> {
-        let scan = store.begin_scan().await.unwrap();
+        let scan = store.begin_scan(crate::testutil::DIR).await.unwrap();
         let mut tx = store.write().await.unwrap();
         let group = Mbid::parse("6f0d7d8f-1111-4222-8333-944455566677").unwrap();
         for n in 1..=3 {
@@ -987,7 +990,7 @@ mod tests {
             .unwrap()
             .mbid
             .map(|m| Mbid::parse(&m).unwrap());
-        let scan = store.begin_scan().await.unwrap();
+        let scan = store.begin_scan(crate::testutil::DIR).await.unwrap();
         let mut tx = store.write().await.unwrap();
         let rec = tx.upsert_local_file(&f, scan).await.unwrap();
         tx.commit().await.unwrap();
@@ -1009,7 +1012,7 @@ mod tests {
         let (store, _dir) = store().await;
         two_editions(&store).await;
         // A second artist and a relation, by hand (nothing writes relations yet).
-        let scan = store.begin_scan().await.unwrap();
+        let scan = store.begin_scan(crate::testutil::DIR).await.unwrap();
         let mut tx = store.write().await.unwrap();
         let mut f = file("Sync/Kode9/x/1.opus", "Other", 1, Codec::Opus);
         f.tags.artists = vec![crate::TagArtist { name: "Kode9".into(), join: String::new(), mbid: None }];

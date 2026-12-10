@@ -218,7 +218,7 @@ pub async fn build(db: &Path, tracks: usize) -> Result<SynthCounts> {
         db.display()
     );
     let store = Store::open(db, &StoreOptions::default()).await.context("open the synthetic store")?;
-    let scan = store.begin_scan().await?;
+    let scan = store.begin_scan(store.seed_library_dir("/perf-library").await?).await?;
     let started = std::time::Instant::now();
     for (i, chunk) in planned.chunks(BATCH).enumerate() {
         let mut tx = store.write().await?;

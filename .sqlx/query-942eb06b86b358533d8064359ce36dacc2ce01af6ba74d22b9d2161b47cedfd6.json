@@ -1,0 +1,146 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT q.id AS \"id!: i64\", q.uuid AS \"uuid!: String\", q.level AS \"level!: String\",\n                      q.release_id, q.release_group_id, q.artist_id, q.network AS \"network!: String\",\n                      q.prefer AS \"prefer!: String\", q.codec, q.provenance, lr.path AS \"root?: String\"\n               FROM copy_rule q LEFT JOIN library_root lr ON lr.id = q.root_id\n               WHERE q.user_id = ? ORDER BY q.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy_rule",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "uuid!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy_rule",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "level!: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy_rule",
+            "name": "level"
+          }
+        }
+      },
+      {
+        "name": "release_id",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy_rule",
+            "name": "release_id"
+          }
+        }
+      },
+      {
+        "name": "release_group_id",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy_rule",
+            "name": "release_group_id"
+          }
+        }
+      },
+      {
+        "name": "artist_id",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy_rule",
+            "name": "artist_id"
+          }
+        }
+      },
+      {
+        "name": "network!: String",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy_rule",
+            "name": "network"
+          }
+        }
+      },
+      {
+        "name": "prefer!: String",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy_rule",
+            "name": "prefer"
+          }
+        }
+      },
+      {
+        "name": "codec",
+        "ordinal": 8,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy_rule",
+            "name": "codec"
+          }
+        }
+      },
+      {
+        "name": "provenance",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy_rule",
+            "name": "provenance"
+          }
+        }
+      },
+      {
+        "name": "root?: String",
+        "ordinal": 10,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "library_root",
+            "name": "path"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "942eb06b86b358533d8064359ce36dacc2ce01af6ba74d22b9d2161b47cedfd6"
+}

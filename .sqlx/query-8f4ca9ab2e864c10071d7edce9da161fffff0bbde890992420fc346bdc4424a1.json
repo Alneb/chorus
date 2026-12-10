@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT c.recording_id AS \"rec!: i64\" FROM copy c JOIN file f ON f.id = c.file_id\n               WHERE f.path = ? AND c.segment_start_ms IS NULL",
+  "query": "SELECT c.recording_id AS \"rec!: i64\" FROM copy c JOIN file f ON f.id = c.file_id\n               WHERE f.dir_id = ? AND f.path = ? AND c.segment_start_ms IS NULL",
   "describe": {
     "columns": [
       {
@@ -16,11 +16,11 @@
       }
     ],
     "parameters": {
-      "Right": 1
+      "Right": 2
     },
     "nullable": [
       false
     ]
   },
-  "hash": "ed54590ea1149e3c60df86a05ba3b4712622d05b016fcf26c46fa3a2d567ceec"
+  "hash": "8f4ca9ab2e864c10071d7edce9da161fffff0bbde890992420fc346bdc4424a1"
 }

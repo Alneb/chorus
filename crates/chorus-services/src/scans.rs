@@ -34,6 +34,44 @@ pub async fn scan_and_relink(scanner: Scanner, store: &Store) -> Result<(ScanRep
     Ok((report, linked))
 }
 
+/// Scan every enabled library directory in turn (REFACTOR-library-dirs.md), then relink listens
+/// once. A directory that isn't readable now (an unmounted disk) is skipped with a warning: its
+/// files are left as they are, never marked missing. Returns one report per directory scanned.
+/// (`--root` is seeded once at start-up, not here: a scan must not bring back a directory an
+/// admin removed.)
+///
+/// # Errors
+/// A store error, or a scan of a readable directory that failed.
+pub async fn scan_dirs_and_relink(
+    store: &Store,
+    progress: Option<&watch::Sender<Option<ScanProgress>>>,
+) -> Result<(Vec<ScanReport>, u32), ScanAndRelinkError> {
+    let mut reports = Vec::new();
+    for dir in store.library_dirs().await.map_err(ScanError::from)? {
+        if !dir.enabled {
+            info!(dir = %dir.path, "library directory disabled: not scanned");
+            continue;
+        }
+        let Ok(root) = LibRoot::new(&dir.path) else {
+            warn!(dir = %dir.path, "library directory is not absolute: skipped");
+            continue;
+        };
+        if !root.as_path().is_dir() {
+            warn!(dir = %dir.path, "library directory is not readable now: skipped, its files kept");
+            continue;
+        }
+        info!(dir = %dir.path, label = %dir.label, "scanning library directory");
+        let mut scanner = Scanner::new(store.clone(), root);
+        if let Some(p) = progress {
+            scanner = scanner.with_progress(p.clone());
+        }
+        reports.push(scanner.scan().await?);
+    }
+    let linked = resolve::link_unlinked_all(store, RELINK_PER_USER).await?;
+    info!(dirs = reports.len(), linked, "listens linked after the scans");
+    Ok((reports, linked))
+}
+
 /// A scan is already running.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[error("a scan is already running")]
@@ -48,7 +86,6 @@ pub struct Scans {
 #[derive(Debug)]
 struct Inner {
     store: Store,
-    root: LibRoot,
     /// `Some` while a scan runs; every stage and batch is published here.
     progress: watch::Sender<Option<ScanProgress>>,
     /// What the last finished scan's identify stage did (this process only: not stored).
@@ -56,12 +93,12 @@ struct Inner {
 }
 
 impl Scans {
-    pub fn new(store: Store, root: LibRoot) -> Self {
-        let inner = Inner { store, root, progress: watch::Sender::new(None), last_identify: Mutex::new(None) };
+    pub fn new(store: Store) -> Self {
+        let inner = Inner { store, progress: watch::Sender::new(None), last_identify: Mutex::new(None) };
         Self { inner: Arc::new(inner) }
     }
 
-    /// Start a scan of the library root in the background; refused while one runs.
+    /// Start a scan of every enabled library directory in the background; refused while one runs.
     ///
     /// # Errors
     /// [`AlreadyRunning`].
@@ -91,17 +128,15 @@ impl Scans {
 
     async fn run(&self) {
         let inner = &self.inner;
-        let scanner = Scanner::new(inner.store.clone(), inner.root.clone()).with_progress(inner.progress.clone());
-        match scan_and_relink(scanner, &inner.store).await {
-            Ok((report, linked)) => {
-                let id = report.identify;
-                let summary = IdentifySummary {
-                    recordings_merged: id.recordings_merged,
-                    releases_merged: id.releases_merged,
-                    groups_merged: id.groups_merged,
-                    reviews_opened: id.reviews_opened,
-                    listens_linked: u64::from(linked),
-                };
+        match scan_dirs_and_relink(&inner.store, Some(&inner.progress)).await {
+            Ok((reports, linked)) => {
+                let mut summary = IdentifySummary { listens_linked: u64::from(linked), ..IdentifySummary::default() };
+                for id in reports.iter().map(|r| &r.identify) {
+                    summary.recordings_merged += id.recordings_merged;
+                    summary.releases_merged += id.releases_merged;
+                    summary.groups_merged += id.groups_merged;
+                    summary.reviews_opened += id.reviews_opened;
+                }
                 *inner.last_identify.lock().unwrap_or_else(PoisonError::into_inner) = Some(summary);
             }
             Err(e) => warn!(error = %e, "the requested scan failed"),
@@ -129,4 +164,68 @@ fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use chorus_store::StoreOptions;
+
+    use super::*;
+
+    /// A short silent mono WAV (untagged: its facts come from the path).
+    fn wav(path: &Path) {
+        let (rate, data) = (8_000_u32, 1_600_u32);
+        let mut w = Vec::with_capacity(44 + data as usize);
+        w.extend_from_slice(b"RIFF");
+        w.extend_from_slice(&(36 + data).to_le_bytes());
+        w.extend_from_slice(b"WAVEfmt ");
+        w.extend_from_slice(&16_u32.to_le_bytes());
+        w.extend_from_slice(&1_u16.to_le_bytes()); // PCM
+        w.extend_from_slice(&1_u16.to_le_bytes()); // mono
+        w.extend_from_slice(&rate.to_le_bytes());
+        w.extend_from_slice(&(rate * 2).to_le_bytes());
+        w.extend_from_slice(&2_u16.to_le_bytes());
+        w.extend_from_slice(&16_u16.to_le_bytes());
+        w.extend_from_slice(b"data");
+        w.extend_from_slice(&data.to_le_bytes());
+        w.resize(44 + data as usize, 0);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, w).unwrap();
+    }
+
+    /// REFACTOR-library-dirs.md step 4: two directories holding the same relative path are two
+    /// files; a disabled directory isn't scanned; an unreachable one is skipped and keeps its files.
+    #[tokio::test]
+    async fn every_enabled_directory_is_scanned_and_an_unreachable_one_keeps_its_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = Store::open(&tmp.path().join("c.db"), &StoreOptions::default()).await.unwrap();
+        let (a, b, c) = (tmp.path().join("a"), tmp.path().join("b"), tmp.path().join("c"));
+        for d in [&a, &b, &c] {
+            wav(&d.join("Artist/Album/01 Song.wav"));
+        }
+        store.seed_library_dir(&a.to_string_lossy()).await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        tx.add_library_dir(&b.to_string_lossy(), "B").await.unwrap();
+        let c_id = tx.add_library_dir(&c.to_string_lossy(), "C").await.unwrap();
+        tx.set_library_dir(c_id, None, Some(false)).await.unwrap();
+        tx.commit().await.unwrap();
+
+        let (reports, _) = scan_dirs_and_relink(&store, None).await.unwrap();
+        assert_eq!(reports.len(), 2, "a and b; c is disabled");
+        let files = |dirs: Vec<chorus_store::LibraryDirRow>| {
+            let mut v: Vec<_> = dirs.into_iter().map(|d| (d.label, d.files)).collect();
+            v.sort();
+            v
+        };
+        let expect = |a: u64, b: u64| vec![("B".to_owned(), b), ("C".to_owned(), 0), ("a".to_owned(), a)];
+        assert_eq!(files(store.library_dirs().await.unwrap()), expect(1, 1), "one file each in a and b");
+
+        // b goes away (an unmounted disk): the next scan skips it and its file stays present.
+        std::fs::remove_dir_all(&b).unwrap();
+        let (reports, _) = scan_dirs_and_relink(&store, None).await.unwrap();
+        assert_eq!(reports.len(), 1);
+        assert_eq!(files(store.library_dirs().await.unwrap()), expect(1, 1), "b's file is kept");
+    }
 }

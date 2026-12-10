@@ -385,6 +385,56 @@ impl Api {
         }
     }
 
+    /// The library directories (admin).
+    pub async fn admin_library_dirs(&self) -> Result<Vec<chorus_wire::settings::LibraryDirDto>, Failure> {
+        self.get("api/admin/library-dirs").await
+    }
+
+    /// Add a library directory (admin); answers them all.
+    pub async fn admin_add_library_dir(
+        &self,
+        dir: &chorus_wire::settings::NewLibraryDir,
+    ) -> Result<Vec<chorus_wire::settings::LibraryDirDto>, Failure> {
+        self.send(Method::POST, "api/admin/library-dirs", Some(dir)).await
+    }
+
+    /// Change a library directory (admin); answers them all.
+    pub async fn admin_set_library_dir(
+        &self,
+        id: chorus_domain::id::LibraryDirUid,
+        patch: &chorus_wire::settings::LibraryDirPatch,
+    ) -> Result<Vec<chorus_wire::settings::LibraryDirDto>, Failure> {
+        self.send(Method::PATCH, &format!("api/admin/library-dirs/{id}"), Some(patch)).await
+    }
+
+    /// Remove a library directory (admin; `forget` drops its files); answers the rest.
+    pub async fn admin_remove_library_dir(
+        &self,
+        id: chorus_domain::id::LibraryDirUid,
+        forget: bool,
+    ) -> Result<Vec<chorus_wire::settings::LibraryDirDto>, Failure> {
+        let q = [("forget", forget.to_string())];
+        self.with_query::<(), _>(Method::DELETE, &format!("api/admin/library-dirs/{id}"), &q, None).await
+    }
+
+    /// The user's copy rules (which copy plays, by format, source or stream; COPY-RULES.md).
+    pub async fn copy_rules(&self) -> Result<Vec<chorus_wire::per_user::CopyRuleDto>, Failure> {
+        self.get("api/copy-rules").await
+    }
+
+    /// Set the rule for a target on a network (replacing the one there); answers it.
+    pub async fn set_copy_rule(
+        &self,
+        rule: &chorus_wire::per_user::CopyRuleIn,
+    ) -> Result<chorus_wire::per_user::CopyRuleDto, Failure> {
+        self.send(Method::PUT, "api/copy-rules", Some(rule)).await
+    }
+
+    /// Delete one of the user's copy rules.
+    pub async fn delete_copy_rule(&self, id: chorus_domain::id::CopyRuleUid) -> Result<(), Failure> {
+        self.send_empty::<()>(Method::DELETE, &format!("api/copy-rules/{id}"), None).await
+    }
+
     /// The user's own settings (shared by all their devices).
     pub async fn my_settings(&self) -> Result<UserSettingsDto, Failure> {
         self.get("api/me/settings").await

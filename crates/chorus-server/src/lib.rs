@@ -35,3 +35,20 @@ pub async fn scan_and_relink(store: &Store, root: LibRoot) -> anyhow::Result<()>
     chorus_services::scans::scan_and_relink(Scanner::new(store.clone(), root), store).await?;
     Ok(())
 }
+
+/// `chorusd serve --scan`: every enabled library directory, then the relink.
+pub async fn scan_dirs_and_relink(store: &Store) -> anyhow::Result<()> {
+    chorus_services::scans::scan_dirs_and_relink(store, None).await?;
+    Ok(())
+}
+
+/// `--root` seeds the first library directory, once: while there is none (REFACTOR-library-dirs.md).
+/// After that the directories are the admin's (`/api/admin/library-dirs`, `chorusd dir`).
+pub async fn seed_root(store: &Store, root: &LibRoot) -> anyhow::Result<()> {
+    if store.library_dirs().await?.is_empty() {
+        let path = root.as_path().to_string_lossy();
+        store.seed_library_dir(&path).await?;
+        tracing::info!(%path, "library directory seeded from --root");
+    }
+    Ok(())
+}

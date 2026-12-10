@@ -1,0 +1,98 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT c.id AS \"id!: i64\", c.codec AS \"codec!: String\", c.bitrate_kbps, c.provenance AS \"provenance!: String\",\n                  lr.path AS \"root?: String\", c.kind AS \"kind!: String\", c.pick_rank AS \"rank!: i64\"\n           FROM copy c JOIN file f ON f.id = c.file_id LEFT JOIN library_root lr ON lr.id = f.root_id\n           WHERE (c.track_id = ?1 OR c.id = ?2)\n             AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "codec!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "codec"
+          }
+        }
+      },
+      {
+        "name": "bitrate_kbps",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "bitrate_kbps"
+          }
+        }
+      },
+      {
+        "name": "provenance!: String",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "provenance"
+          }
+        }
+      },
+      {
+        "name": "root?: String",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "library_root",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "name": "kind!: String",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "name": "rank!: i64",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "pick_rank"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "256655af4e2fe1acb79c2d7505644f95f64648d1dfbdea59a58929d4dcde1a78"
+}

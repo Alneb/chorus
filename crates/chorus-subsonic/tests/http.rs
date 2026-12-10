@@ -35,7 +35,8 @@ async fn fixture_with_scrobbles() -> (axum::Router, tempfile::TempDir, String, S
     std::fs::write(lib.join("Sync/Caribou/Swim/01.opus"), vec![7_u8; 4096]).unwrap();
     std::fs::write(lib.join("Sync/Caribou/Swim/cover.png"), b"\x89PNG fake").unwrap();
     let store = Store::open(&dir.path().join("db"), &StoreOptions::default()).await.unwrap();
-    let scan = store.begin_scan().await.unwrap();
+    chorus_store::testutil::seed_lib(&store, &lib).await;
+    let scan = store.begin_scan(chorus_store::testutil::DIR).await.unwrap();
     let a = vec![TagArtist { name: "Caribou".into(), join: String::new(), mbid: None }];
     let f = NewLocalFile {
         path: LibPath::existing("Sync/Caribou/Swim/01.opus").unwrap(),
@@ -301,7 +302,7 @@ async fn a_merged_away_id_is_followed_to_the_survivor() {
             isrcs: Vec::new(),
         },
     };
-    let scan = store.begin_scan().await.unwrap();
+    let scan = store.begin_scan(chorus_store::testutil::DIR).await.unwrap();
     let mut tx = store.write().await.unwrap();
     tx.upsert_local_file(&deluxe, scan).await.unwrap();
     tx.commit().await.unwrap();

@@ -79,6 +79,7 @@ pub enum DocKey {
     Exclusions,
     Queue,
     Settings,
+    CopyRules,
 }
 
 impl DocKey {
@@ -97,6 +98,7 @@ impl DocKey {
             Self::Exclusions => "exclusions",
             Self::Queue => "queue",
             Self::Settings => "settings",
+            Self::CopyRules => "copy_rules",
         }
     }
 
@@ -114,7 +116,8 @@ impl DocKey {
             | Self::Ratings
             | Self::Exclusions
             | Self::Queue
-            | Self::Settings => String::new(),
+            | Self::Settings
+            | Self::CopyRules => String::new(),
         }
     }
 
@@ -134,6 +137,7 @@ impl DocKey {
             "exclusions" => Self::Exclusions,
             "queue" => Self::Queue,
             "settings" => Self::Settings,
+            "copy_rules" => Self::CopyRules,
             other => return Err(MirrorError::Corrupt(format!("document kind {other:?}"))),
         })
     }
@@ -149,7 +153,8 @@ impl DocKey {
             | Self::Ratings
             | Self::Exclusions
             | Self::Queue
-            | Self::Settings => false,
+            | Self::Settings
+            | Self::CopyRules => false,
         }
     }
 }
@@ -171,6 +176,7 @@ pub enum Doc {
     Exclusions(Vec<ExclusionDto>),
     Queue(QueueDto),
     Settings(UserSettingsDto),
+    CopyRules(Vec<chorus_wire::per_user::CopyRuleDto>),
 }
 
 fn credit_refs(credit: &[CreditPartDto], out: &mut Vec<DocKey>) {
@@ -194,6 +200,7 @@ impl Doc {
             Self::Exclusions(_) => DocKey::Exclusions,
             Self::Queue(_) => DocKey::Queue,
             Self::Settings(_) => DocKey::Settings,
+            Self::CopyRules(_) => DocKey::CopyRules,
         }
     }
 
@@ -251,7 +258,8 @@ impl Doc {
             | Self::Ratings(_)
             | Self::Exclusions(_)
             | Self::Queue(_)
-            | Self::Settings(_) => {}
+            | Self::Settings(_)
+            | Self::CopyRules(_) => {}
         }
         let own = self.key();
         out.retain(|k| *k != own);
@@ -283,6 +291,7 @@ impl Doc {
             Self::Exclusions(x) => serde_json::to_value(x),
             Self::Queue(x) => serde_json::to_value(x),
             Self::Settings(x) => serde_json::to_value(x),
+            Self::CopyRules(x) => serde_json::to_value(x),
         }
         .map_err(|e| MirrorError::Corrupt(format!("{}: {e}", self.key().kind())))?;
         Ok(unsigned(v).to_string())

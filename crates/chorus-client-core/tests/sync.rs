@@ -91,7 +91,7 @@ async fn the_mirror_follows_the_server() {
     assert_eq!((q.version, q.entries.len()), (QueueVersion(1), 1));
 
     // 5. The third file disappears from disk: its track leaves the album on the next scan.
-    let scan = server.store.begin_scan().await.unwrap();
+    let scan = server.store.begin_scan(chorus_store::testutil::DIR).await.unwrap();
     let mut tx = server.store.write().await.unwrap();
     for (n, title) in [(1, "Archangel"), (2, "Near Dark")] {
         tx.upsert_local_file(&file(&format!("Sync/Burial/Untrue/0{n}.opus"), title, n, Codec::Opus), scan)
@@ -180,7 +180,7 @@ async fn a_full_copy_misses_nothing_when_rows_are_deleted_mid_copy() {
         let (once, survivors) = (once.clone(), survivors.clone());
         Box::pin(async move {
             if path.starts_with("/api/sync/snapshot/recordings?") && !once.swap(true, Ordering::SeqCst) {
-                let scan = store.begin_scan().await.unwrap();
+                let scan = store.begin_scan(chorus_store::testutil::DIR).await.unwrap();
                 let mut tx = store.write().await.unwrap();
                 for f in &survivors {
                     tx.upsert_local_file(f, scan).await.unwrap();

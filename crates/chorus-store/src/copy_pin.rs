@@ -1,7 +1,7 @@
 //! A user's pin of which copy of a recording plays (`copy_preference`, the format selector's
 //! pin; API-PER-USER.md). It overrides the default pick (`copy.pick_rank`) in that user's
-//! streams, native and Subsonic, and in their copy list. Per recording; pins of a whole
-//! edition (the table's `release_id`) come later.
+//! streams, native and Subsonic, and in their copy list. Per recording; wider choices are copy
+//! rules (`copy_rule.rs`, design/COPY-RULES.md).
 
 use chorus_domain::change::Change;
 use chorus_domain::entity::{Copy, Recording};
@@ -28,7 +28,7 @@ impl Store {
         let u = user.raw();
         let rows = sqlx::query!(
             r#"SELECT recording_id AS "r!: i64", copy_id AS "c!: i64" FROM copy_preference
-               WHERE user_id = ? AND recording_id IS NOT NULL ORDER BY rowid"#,
+               WHERE user_id = ? ORDER BY rowid"#,
             u
         )
         .fetch_all(self.reader())

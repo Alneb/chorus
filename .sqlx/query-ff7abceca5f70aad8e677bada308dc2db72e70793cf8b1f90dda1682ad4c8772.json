@@ -1,0 +1,86 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT q.level AS \"level!: String\", q.network AS \"network!: String\", q.prefer AS \"prefer!: String\",\n                  q.codec, q.provenance, lr.path AS \"root?: String\"\n           FROM copy_rule q LEFT JOIN library_root lr ON lr.id = q.root_id\n           JOIN track t ON t.id = ?1 JOIN release rl ON rl.id = t.release_id JOIN recording rc ON rc.id = t.recording_id\n           WHERE q.user_id = ?2\n             AND (q.level = 'all'\n               OR (q.level = 'edition' AND q.release_id = t.release_id)\n               OR (q.level = 'album' AND q.release_group_id = rl.release_group_id)\n               OR (q.level = 'artist' AND q.artist_id IN\n                     (SELECT artist_id FROM artist_credit_part WHERE credit_id IN (t.credit_id, rc.credit_id, rl.credit_id))))",
+  "describe": {
+    "columns": [
+      {
+        "name": "level!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy_rule",
+            "name": "level"
+          }
+        }
+      },
+      {
+        "name": "network!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy_rule",
+            "name": "network"
+          }
+        }
+      },
+      {
+        "name": "prefer!: String",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy_rule",
+            "name": "prefer"
+          }
+        }
+      },
+      {
+        "name": "codec",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy_rule",
+            "name": "codec"
+          }
+        }
+      },
+      {
+        "name": "provenance",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy_rule",
+            "name": "provenance"
+          }
+        }
+      },
+      {
+        "name": "root?: String",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "library_root",
+            "name": "path"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "ff7abceca5f70aad8e677bada308dc2db72e70793cf8b1f90dda1682ad4c8772"
+}

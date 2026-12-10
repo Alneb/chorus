@@ -264,6 +264,20 @@ CREATE INDEX track_by_credit ON track(credit_id);
 
 -- ───────────────────────────── files and copies (REFACTOR-base-schema.md §3, §4) ─────────────
 
+-- A library directory (REFACTOR-library-dirs.md): an absolute folder on the server, scanned on
+-- its own. `kind` says what the location is; only `path` (a server path) exists, and web/WebDAV
+-- locations may come later without reshaping the table (owner, session 008). Every directory is
+-- visible to every user; per-user access will be one join table (`user_library_dir`).
+CREATE TABLE library_dir (
+    id          INTEGER PRIMARY KEY,
+    uuid        TEXT    NOT NULL UNIQUE CHECK (length(uuid) = 36),
+    kind        TEXT    NOT NULL DEFAULT 'path' CHECK (kind IN ('path')),
+    path        TEXT    NOT NULL UNIQUE CHECK (substr(path, 1, 1) = '/' AND length(path) > 1),
+    label       TEXT    NOT NULL,
+    enabled     INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+    created_at  INTEGER NOT NULL
+) STRICT;
+
 -- A top-level folder of the library (`ORIGINALS`, `Sync`, …), created by the scanner the first
 -- time it sees one. Matching is case-insensitive: `Originals` and `ORIGINALS` are one root
 -- (research/08: the case mismatch left 368 files without a tree). `default_provenance` is what a
@@ -271,10 +285,12 @@ CREATE INDEX track_by_credit ON track(credit_id);
 -- download from Spotify), filled later.
 CREATE TABLE library_root (
     id                  INTEGER PRIMARY KEY,
-    path                TEXT    NOT NULL UNIQUE COLLATE NOCASE CHECK (length(path) > 0 AND instr(path, '/') = 0),
+    dir_id              INTEGER NOT NULL REFERENCES library_dir(id) ON DELETE CASCADE,
+    path                TEXT    NOT NULL COLLATE NOCASE CHECK (length(path) > 0 AND instr(path, '/') = 0),
     label               TEXT    NOT NULL,
     default_provenance  TEXT    NOT NULL CHECK (default_provenance IN ('rip','rip_verified','transcode','download','purchase','stream_cache','capture','unknown')),
-    scan_rules          TEXT    NOT NULL DEFAULT '{}' CHECK (json_valid(scan_rules))
+    scan_rules          TEXT    NOT NULL DEFAULT '{}' CHECK (json_valid(scan_rules)),
+    UNIQUE (dir_id, path)
 ) STRICT;
 
 -- Every file chorus knows. `path` is a `LibPath` (relative to the library directory); `root_id`
@@ -283,8 +299,10 @@ CREATE TABLE library_root (
 -- and `content_hash` are filled by later steps.
 CREATE TABLE file (
     id             INTEGER PRIMARY KEY,
+    -- The library directory it lies in; `path` is relative to that directory.
+    dir_id         INTEGER NOT NULL REFERENCES library_dir(id),
     root_id        INTEGER REFERENCES library_root(id),
-    path           TEXT    NOT NULL UNIQUE CHECK (length(path) > 0 AND substr(path, 1, 1) <> '/'),
+    path           TEXT    NOT NULL CHECK (length(path) > 0 AND substr(path, 1, 1) <> '/'),
     kind           TEXT    NOT NULL CHECK (kind IN ('audio','video','playlist','lyrics','image')),
     size           INTEGER NOT NULL CHECK (size >= 0),
     mtime_ms       INTEGER NOT NULL,
@@ -293,7 +311,8 @@ CREATE TABLE file (
     -- The scan generation that last saw this file; files not seen by a finished scan are gone.
     seen_scan      INTEGER NOT NULL,
     missing_since  INTEGER,
-    scanned_at     INTEGER NOT NULL
+    scanned_at     INTEGER NOT NULL,
+    UNIQUE (dir_id, path)
 ) STRICT;
 CREATE INDEX file_by_seen ON file(seen_scan);
 CREATE INDEX file_by_audio_hash ON file(audio_hash) WHERE audio_hash IS NOT NULL;
@@ -396,6 +415,8 @@ CREATE INDEX change_by_user ON change(user_id, seq);
 -- Scanner runs: progress, counts, and the generation number used by `file.seen_scan`.
 CREATE TABLE scan (
     id           INTEGER PRIMARY KEY,
+    -- The directory this scan walks: it may only see, add or mark missing that directory's files.
+    dir_id       INTEGER NOT NULL REFERENCES library_dir(id) ON DELETE CASCADE,
     started_at   INTEGER NOT NULL,
     finished_at  INTEGER,
     state        TEXT    NOT NULL CHECK (state IN ('running','finished','failed')),
@@ -1111,7 +1132,7 @@ CREATE TABLE credit_rule (
 -- change that wrote the value; NULL for the first-start seed from the command line).
 -- `key` lists `chorus_domain::settings::ServerSettingKey`.
 CREATE TABLE server_setting (
-    key         TEXT    PRIMARY KEY CHECK (key IN ('outbox_interval_secs','playlist_sync_secs')),
+    key         TEXT    PRIMARY KEY CHECK (key IN ('outbox_interval_secs','playlist_sync_secs','playlist_dir')),
     value       TEXT    NOT NULL CHECK (json_valid(value)),
     updated_at  INTEGER NOT NULL,
     event_id    INTEGER REFERENCES event(id)
@@ -1149,15 +1170,39 @@ CREATE TABLE exclusion (
 ) STRICT;
 CREATE UNIQUE INDEX exclusion_one_per_target ON exclusion(user_id, scope, ifnull(recording_id, 0), ifnull(release_group_id, 0), ifnull(artist_id, 0));
 
--- A manual pick of which copy plays (per recording, or per release for a whole edition).
+-- A song pin: this exact copy plays for this user (design/COPY-RULES.md; beats every rule).
 CREATE TABLE copy_preference (
     user_id       INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
-    recording_id  INTEGER REFERENCES recording(id) ON DELETE CASCADE,
-    release_id    INTEGER REFERENCES release(id) ON DELETE CASCADE,
+    recording_id  INTEGER NOT NULL REFERENCES recording(id) ON DELETE CASCADE,
     copy_id       INTEGER NOT NULL REFERENCES copy(id) ON DELETE CASCADE,
-    CHECK ((recording_id IS NOT NULL) + (release_id IS NOT NULL) = 1)
+    PRIMARY KEY (user_id, recording_id)
 ) STRICT;
-CREATE UNIQUE INDEX copy_preference_one_per_target ON copy_preference(user_id, ifnull(recording_id, 0), ifnull(release_id, 0));
+
+-- A user's rule for which copy plays (design/COPY-RULES.md): at one level (an edition, an album,
+-- an artist, or everything; narrower wins), on one network ('any' = whatever the client is on),
+-- preferring a codec, lossless, the smallest, a provenance, a library top folder, or a stream.
+CREATE TABLE copy_rule (
+    id                INTEGER PRIMARY KEY,
+    uuid              TEXT    NOT NULL UNIQUE CHECK (length(uuid) = 36),
+    user_id           INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    level             TEXT    NOT NULL CHECK (level IN ('edition','album','artist','all')),
+    release_id        INTEGER REFERENCES release(id) ON DELETE CASCADE,
+    release_group_id  INTEGER REFERENCES release_group(id) ON DELETE CASCADE,
+    artist_id         INTEGER REFERENCES artist(id) ON DELETE CASCADE,
+    network           TEXT    NOT NULL CHECK (network IN ('any','wifi','mobile')),
+    prefer            TEXT    NOT NULL CHECK (prefer IN ('codec','lossless','smallest','provenance','root','stream')),
+    codec             TEXT    CHECK (codec IS NULL OR codec IN ('flac','alac','wav','aiff','wavpack','ape','mp3','aac','opus','vorbis','other')),
+    provenance        TEXT    CHECK (provenance IS NULL OR provenance IN ('rip','rip_verified','transcode','download','purchase','stream_cache','capture','unknown')),
+    root_id           INTEGER REFERENCES library_root(id) ON DELETE CASCADE,
+    created_at        INTEGER NOT NULL,
+    CHECK ((release_id IS NOT NULL) = (level = 'edition')
+       AND (release_group_id IS NOT NULL) = (level = 'album')
+       AND (artist_id IS NOT NULL) = (level = 'artist')),
+    CHECK ((codec IS NOT NULL) = (prefer = 'codec')
+       AND (provenance IS NOT NULL) = (prefer = 'provenance')
+       AND (root_id IS NOT NULL) = (prefer = 'root'))
+) STRICT;
+CREATE UNIQUE INDEX copy_rule_one_per_target ON copy_rule(user_id, level, ifnull(release_id, 0), ifnull(release_group_id, 0), ifnull(artist_id, 0), network);
 
 -- ───────────── playlists (§10; filled in A5) ─────────────
 

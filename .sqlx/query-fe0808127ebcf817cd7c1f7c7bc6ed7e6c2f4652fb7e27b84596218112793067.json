@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT DISTINCT r.id AS \"id!: i64\", ra.text, ra.is_primary AS \"primary!: bool\", ra.source\n               FROM file f JOIN copy c ON c.file_id = f.id JOIN track tr ON tr.id = c.track_id\n               JOIN release r ON r.id = tr.release_id JOIN release_alias ra ON ra.release_id = r.id\n               WHERE f.path > ?1 AND f.path < ?2 AND instr(substr(f.path, length(?1) + 1), '/') = 0\n                 AND r.credit_id = ?3",
+  "query": "SELECT DISTINCT r.id AS \"id!: i64\", ra.text, ra.is_primary AS \"primary!: bool\", ra.source\n               FROM file f JOIN copy c ON c.file_id = f.id JOIN track tr ON tr.id = c.track_id\n               JOIN release r ON r.id = tr.release_id JOIN release_alias ra ON ra.release_id = r.id\n               WHERE f.dir_id = ?4 AND f.path > ?1 AND f.path < ?2 AND instr(substr(f.path, length(?1) + 1), '/') = 0\n                 AND r.credit_id = ?3",
   "describe": {
     "columns": [
       {
@@ -49,7 +49,7 @@
       }
     ],
     "parameters": {
-      "Right": 3
+      "Right": 4
     },
     "nullable": [
       false,
@@ -58,5 +58,5 @@
       false
     ]
   },
-  "hash": "dcbad610ebdb87db0db6616c58d21a2e9b59d3e4c978bb9ed5a4f62a0a1860f8"
+  "hash": "fe0808127ebcf817cd7c1f7c7bc6ed7e6c2f4652fb7e27b84596218112793067"
 }

@@ -10,6 +10,7 @@
 //! are not synced: clients don't mirror them.
 
 use chorus_domain::change::{Change, Op};
+use chorus_domain::copy_rule::Network;
 use chorus_domain::entity::{Artist, Recording, Release};
 use chorus_domain::id::{DeviceId, Id, Isrc, ListenId, Mbid, RecordingId, TrackId, UserId};
 use chorus_domain::link::{Link, LinkMethod};
@@ -652,7 +653,7 @@ impl WriteTx {
             None => {
                 let (now, len) = (self.now().0, h.duration.map(ms));
                 let first = events.iter().map(|e| e.at.0).min().unwrap_or(now);
-                let copy = crate::browse::served_copy(self.conn(), h.track, Some(h.user)).await?;
+                let copy = crate::browse::served_copy(self.conn(), h.track, Some(h.user), Network::Any).await?;
                 sqlx::query!(
                     "INSERT INTO play (id, user_id, device_id, copy_id, recording_id, duration_ms, started_at, updated_at)
                      VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -1152,7 +1153,7 @@ mod tests {
 
     async fn world() -> World {
         let (store, dir) = store().await;
-        let scan = store.begin_scan().await.unwrap();
+        let scan = store.begin_scan(crate::testutil::DIR).await.unwrap();
         let mut tx = store.write().await.unwrap();
         let recording = tx.upsert_local_file(&file("Sync/a.opus", "Archangel", 1, Codec::Opus), scan).await.unwrap();
         let user = tx.create_user("owner", true).await.unwrap();
@@ -1271,7 +1272,8 @@ mod tests {
         // The play names the copy heard and its recording.
         let (copy, rec): (Option<i64>, Option<i64>) =
             sqlx::query_as("SELECT copy_id, recording_id FROM play").fetch_one(tx.conn()).await.unwrap();
-        let served = crate::browse::served_copy(tx.conn(), w.track, None).await.unwrap();
+        let served =
+            crate::browse::served_copy(tx.conn(), w.track, None, chorus_domain::copy_rule::Network::Any).await.unwrap();
         assert_eq!((copy, rec), (served, Some(w.recording.raw())));
         assert!(copy.is_some());
         // The same play id from another device, or for another song, is refused.

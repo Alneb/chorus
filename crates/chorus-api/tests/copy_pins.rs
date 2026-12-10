@@ -28,7 +28,10 @@ impl World {
         let (store, dir) = store().await;
         // One song, two copies of the same track (Opus and FLAC), and a second song.
         add_file(&store, &file("Sync/Burial/Untrue/01.opus", "Archangel", 1, Codec::Opus)).await;
-        add_file(&store, &file("Sync/Burial/Untrue/01.flac", "Archangel", 1, Codec::Flac)).await;
+        // A real FLAC's bitrate: with testutil's 160 kbps for both, "smallest" would tie.
+        let mut flac = file("Sync/Burial/Untrue/01.flac", "Archangel", 1, Codec::Flac);
+        flac.bitrate_kbps = Some(900);
+        add_file(&store, &flac).await;
         add_file(&store, &file("Sync/Burial/Untrue/02.opus", "Near Dark", 2, Codec::Opus)).await;
         let mut tx = store.write().await.unwrap();
         let admin = tx.create_user("owner", true).await.unwrap();
@@ -107,7 +110,7 @@ async fn a_pin_chooses_the_copy_for_its_user_only() {
     let chorus_store::Resolved::Live(track) = track else { panic!("{track:?}") };
     let heard = |u| {
         let s = w.store.clone();
-        async move { s.best_file(track, u).await.unwrap().unwrap().codec }
+        async move { s.best_file(track, u, chorus_domain::copy_rule::Network::Any).await.unwrap().unwrap().codec }
     };
     assert_eq!((heard(Some(friend_id)).await, heard(None).await), (Codec::Opus, Codec::Flac));
 
@@ -124,4 +127,96 @@ async fn a_pin_chooses_the_copy_for_its_user_only() {
     assert_eq!(w.copies(&w.friend, &rec).await, default);
     assert_eq!(heard(Some(friend_id)).await, Codec::Flac);
     assert_eq!(w.ok(&w.friend, "GET", "/api/copy-pins", None).await, json!([]));
+}
+
+/// Copy rules (`/api/copy-rules`, design/COPY-RULES.md): the narrowest rule that matches wins,
+/// a network rule applies on its network only, per user, synced, honoured by the stream.
+#[tokio::test]
+async fn copy_rules_pick_by_level_and_network() {
+    use chorus_domain::copy_rule::Network;
+    let w = World::new().await;
+    let groups = w.ok(&w.friend, "GET", "/api/library/release-groups", None).await;
+    let group = groups["items"][0]["id"].as_str().unwrap().to_owned();
+    let gp = w.ok(&w.friend, "GET", &format!("/api/library/release-groups/{group}"), None).await;
+    let edition = gp["default"]["rule_pick"].as_str().unwrap().to_owned();
+    let ep = w.ok(&w.friend, "GET", &format!("/api/library/releases/{edition}"), None).await;
+    let rec = ep["media"][0]["tracks"][0]["recording"].as_str().unwrap().to_owned();
+    let track_uid = ep["media"][0]["tracks"][0]["id"].as_str().unwrap().parse::<chorus_domain::id::TrackUid>().unwrap();
+    let chorus_store::Resolved::Live(track) = w.store.resolve_uid(track_uid).await.unwrap() else { panic!() };
+    let friend = w.store.user_by_name("friend").await.unwrap().unwrap().id;
+    let heard = |net| {
+        let s = w.store.clone();
+        async move { s.best_file(track, Some(friend), net).await.unwrap().unwrap().codec }
+    };
+    let plays = async |key: &str| w.copies(key, &rec).await.into_iter().find(|c| c.1).map(|c| c.0).unwrap();
+    let changes = async |key: &str| {
+        let page = w.ok(key, "GET", "/api/sync?since=0&limit=500", None).await;
+        page["changes"].as_array().unwrap().iter().filter(|c| c["entity"] == "copy_rules").count()
+    };
+
+    // Everything: Opus. The friend hears it; the owner still gets the FLAC.
+    let all = w
+        .ok(
+            &w.friend,
+            "PUT",
+            "/api/copy-rules",
+            Some(json!({"target": {"level": "all"}, "prefer": "codec", "codec": "opus"})),
+        )
+        .await;
+    assert_eq!((all["network"].as_str(), all["prefer"].as_str()), (Some("any"), Some("codec")), "{all}");
+    assert_eq!((plays(&w.friend).await, plays(&w.admin).await), ("opus".to_owned(), "flac".to_owned()));
+    assert_eq!(heard(Network::Any).await, Codec::Opus);
+
+    // The album, lossless: narrower than "all", so the FLAC.
+    w.ok(
+        &w.friend,
+        "PUT",
+        "/api/copy-rules",
+        Some(json!({"target": {"level": "album", "album": group}, "prefer": "lossless"})),
+    )
+    .await;
+    assert_eq!(heard(Network::Any).await, Codec::Flac);
+
+    // The edition, on mobile only: the smallest. Narrower still, but only on mobile data.
+    let body = json!({"target": {"level": "edition", "edition": edition}, "network": "mobile", "prefer": "smallest"});
+    w.ok(&w.friend, "PUT", "/api/copy-rules", Some(body)).await;
+    assert_eq!((heard(Network::Mobile).await, heard(Network::Wifi).await), (Codec::Opus, Codec::Flac));
+    assert_eq!(plays(&w.friend).await, "flac", "copy lists show the pick for any network");
+
+    // Setting the same target and network again replaces the rule.
+    let rules = w.ok(&w.friend, "GET", "/api/copy-rules", None).await;
+    assert_eq!(rules.as_array().unwrap().len(), 3, "{rules}");
+    let body = json!({"target": {"level": "edition", "edition": edition}, "network": "mobile", "prefer": "codec", "codec": "flac"});
+    w.ok(&w.friend, "PUT", "/api/copy-rules", Some(body)).await;
+    assert_eq!(w.ok(&w.friend, "GET", "/api/copy-rules", None).await.as_array().unwrap().len(), 3);
+    assert_eq!(heard(Network::Mobile).await, Codec::Flac);
+
+    // A folder that isn't a top folder of the library is refused.
+    let body = json!({"target": {"level": "all"}, "prefer": "folder", "folder": "Nowhere"});
+    assert_eq!(w.call(&w.friend, "PUT", "/api/copy-rules", Some(body)).await.0, StatusCode::BAD_REQUEST);
+
+    // Synced privately; someone else's rule is not found; deleting falls back to the next level.
+    assert_eq!((changes(&w.friend).await, changes(&w.admin).await), (4, 0));
+    let album_rule = w
+        .ok(&w.friend, "GET", "/api/copy-rules", None)
+        .await
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["target"]["level"] == "album")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (status, _) = w.call(&w.admin, "DELETE", &format!("/api/copy-rules/{album_rule}"), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = w.call(&w.friend, "DELETE", &format!("/api/copy-rules/{album_rule}"), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(heard(Network::Any).await, Codec::Opus, "back to the rule for everything");
+
+    // A song pin beats every rule.
+    let list = w.ok(&w.friend, "GET", &format!("/api/library/recordings/{rec}/copies"), None).await;
+    let flac = list["copies"][0]["id"].as_str().unwrap().to_owned();
+    w.ok(&w.friend, "PUT", &format!("/api/copy-pins/{rec}"), Some(json!({"copy": flac}))).await;
+    assert_eq!(heard(Network::Any).await, Codec::Flac);
 }

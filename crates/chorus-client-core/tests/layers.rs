@@ -163,6 +163,13 @@ async fn every_operation_is_reached_by_a_client_method_or_exempt_with_a_reason()
     let _ = api.copy_pins().await;
     let _ = api.set_copy_pin(rec, Some(copy)).await;
     let _ = api.set_copy_pin(rec, None).await;
+    let _ = api.admin_library_dirs().await;
+    let _ = api.admin_add_library_dir(&de(json!({"path": "/nonexistent-chorus-dir"}))).await;
+    let _ = api.admin_set_library_dir(fake.cast(), &de(json!({}))).await;
+    let _ = api.admin_remove_library_dir(fake.cast(), false).await;
+    let _ = api.copy_rules().await;
+    let rule = api.set_copy_rule(&de(json!({"target": {"level": "all"}, "prefer": "lossless"}))).await;
+    let _ = api.delete_copy_rule(rule.map_or(fake.cast(), |r| r.id)).await;
     let _ = api.my_settings().await;
     let _ = api.set_my_settings(&de(json!({}))).await;
     let _ = api.admin_settings().await;

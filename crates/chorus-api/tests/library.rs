@@ -68,7 +68,8 @@ async fn browse_then_play_and_cover_through_signed_urls() {
     std::fs::write(lib.join("Sync/Caribou/Swim/01.opus"), vec![3_u8; 2048]).unwrap();
     std::fs::write(lib.join("Sync/Caribou/Swim/cover.jpg"), b"\xff\xd8 jpeg").unwrap();
     let store = Store::open(&dir.path().join("db"), &StoreOptions::default()).await.unwrap();
-    let scan = store.begin_scan().await.unwrap();
+    chorus_store::testutil::seed_lib(&store, &lib).await;
+    let scan = store.begin_scan(chorus_store::testutil::DIR).await.unwrap();
     let f = odessa();
     let mut tx = store.write().await.unwrap();
     tx.upsert_local_file(&f, scan).await.unwrap();
@@ -82,7 +83,7 @@ async fn browse_then_play_and_cover_through_signed_urls() {
     let state = ApiState {
         search: chorus_services::search::Search::once(store.clone()).await.unwrap(),
         scrobbles: chorus_services::scrobble::Scrobbles::new(store.clone()),
-        scans: chorus_services::scans::Scans::new(store.clone(), LibRoot::new(std::env::temp_dir()).unwrap()),
+        scans: chorus_services::scans::Scans::new(store.clone()),
         store: store.clone(),
         root: LibRoot::new(lib).unwrap(),
         transcoder: Transcoder::new("ffmpeg", dir.path().join("cache"), 1 << 20).unwrap(),
@@ -172,7 +173,7 @@ async fn a_merged_album_answers_308_to_the_survivor(
     let mut other = f.clone();
     other.path = LibPath::existing("Sync/Caribou/Swim (Deluxe)/01.opus").unwrap();
     other.tags.album = "Swim (Deluxe)".into();
-    let scan = store.begin_scan().await.unwrap();
+    let scan = store.begin_scan(chorus_store::testutil::DIR).await.unwrap();
     let mut tx = store.write().await.unwrap();
     tx.upsert_local_file(&other, scan).await.unwrap();
     tx.commit().await.unwrap();

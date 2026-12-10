@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE file SET missing_since = ?1\n                 WHERE dir_id = (SELECT dir_id FROM scan WHERE id = ?2) AND seen_scan <> ?2 AND missing_since IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "e47d97423de129abf328a5918766bc0309c5a9d1d740278234096f151bfe2db4"
+}

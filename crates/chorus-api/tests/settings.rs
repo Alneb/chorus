@@ -133,7 +133,11 @@ async fn server_settings_are_admin_journaled_live_and_undoable() {
 
     assert_eq!(w.call(&w.friend, "GET", path, None).await.0, StatusCode::FORBIDDEN);
     let page = w.ok(&w.admin, "GET", path, None).await;
-    assert_eq!(page["settings"], json!({"outbox_interval_secs": 30, "playlist_sync_secs": 60}), "defaults");
+    assert_eq!(
+        page["settings"],
+        json!({"outbox_interval_secs": 30, "playlist_sync_secs": 60, "playlist_dir": null}),
+        "defaults"
+    );
     assert_eq!(page["history"], json!([]));
 
     for bad in [json!({"outbox_interval_secs": 0}), json!({"playlist_sync_secs": 100_000})] {
@@ -163,4 +167,25 @@ async fn server_settings_are_admin_journaled_live_and_undoable() {
     assert_eq!((h.len(), h[0]["undoes"].as_str(), h[1]["undone"].as_bool()), (2, Some(id.as_str()), Some(true)));
     assert_eq!(w.call(&w.admin, "POST", &undo, None).await.0, StatusCode::BAD_REQUEST, "undone already");
     assert_eq!(store.server_settings().await.unwrap(), chorus_domain::settings::ServerSettings::default());
+
+    // The playlist folder (REFACTOR-library-dirs.md): a path that must exist; null unsets it.
+    for bad in
+        [json!({"playlist_dir": "/no/such/folder"}), json!({"playlist_dir": "relative"}), json!({"playlist_dir": 5})]
+    {
+        let (status, _) = w.call(&w.admin, "PATCH", path, Some(bad.clone())).await;
+        assert!(matches!(status, StatusCode::BAD_REQUEST | StatusCode::UNPROCESSABLE_ENTITY), "{bad}: {status}");
+    }
+    let folder = tempfile::tempdir().unwrap();
+    let at = folder.path().to_string_lossy().into_owned();
+    let page = w.ok(&w.admin, "PATCH", path, Some(json!({"playlist_dir": format!("{at}/")}))).await;
+    assert_eq!(page["settings"]["playlist_dir"], json!(at), "kept without its trailing slash");
+    assert_eq!(page["history"][0]["changes"], json!([{"key": "playlist_dir", "before": null, "after": at}]));
+    assert_eq!(live.borrow().playlist_dir.as_deref(), Some(at.as_str()), "applied live");
+    let page = w.ok(&w.admin, "PATCH", path, Some(json!({"outbox_interval_secs": 7}))).await;
+    assert_eq!(page["settings"]["playlist_dir"], json!(at), "absent: left as it is");
+    let page = w.ok(&w.admin, "PATCH", path, Some(json!({"playlist_dir": null}))).await;
+    assert_eq!(page["settings"]["playlist_dir"], Value::Null, "null: unset");
+    let id = page["history"][0]["id"].as_str().unwrap().to_owned();
+    let page = w.ok(&w.admin, "POST", &format!("{path}/history/{id}/undo"), None).await;
+    assert_eq!(page["settings"]["playlist_dir"], json!(at), "the undo brings the folder back");
 }

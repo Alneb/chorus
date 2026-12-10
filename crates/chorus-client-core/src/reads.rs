@@ -84,6 +84,8 @@ pub trait Reads {
     fn queue(&self) -> impl Future<Output = ReadResult<QueueDto>> + Send;
     /// `GET /api/me/settings`.
     fn my_settings(&self) -> impl Future<Output = ReadResult<UserSettingsDto>> + Send;
+    /// `GET /api/copy-rules`.
+    fn copy_rules(&self) -> impl Future<Output = ReadResult<Vec<chorus_wire::per_user::CopyRuleDto>>> + Send;
 }
 
 impl Reads for Api {
@@ -129,6 +131,9 @@ impl Reads for Api {
     }
     async fn my_settings(&self) -> ReadResult<UserSettingsDto> {
         Ok(Api::my_settings(self).await?)
+    }
+    async fn copy_rules(&self) -> ReadResult<Vec<chorus_wire::per_user::CopyRuleDto>> {
+        Ok(Api::copy_rules(self).await?)
     }
 }
 
@@ -188,5 +193,8 @@ impl Reads for Mirror {
     }
     async fn my_settings(&self) -> ReadResult<UserSettingsDto> {
         self.doc(DocKey::Settings).await
+    }
+    async fn copy_rules(&self) -> ReadResult<Vec<chorus_wire::per_user::CopyRuleDto>> {
+        self.doc(DocKey::CopyRules).await
     }
 }

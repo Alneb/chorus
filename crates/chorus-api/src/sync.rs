@@ -157,6 +157,7 @@ fn sync_change(c: Change, uid: Option<Uuid>) -> Option<SyncChange> {
         Change::Request { id, op, .. } => S::Request { id, op },
         Change::Settings { .. } => S::Settings,
         Change::CopyPin { .. } => S::CopyPin { recording: Uid::from_uuid(uid?) },
+        Change::CopyRules { .. } => S::CopyRules,
     })
 }
 

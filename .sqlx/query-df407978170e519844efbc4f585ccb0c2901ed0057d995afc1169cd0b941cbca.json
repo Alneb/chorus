@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT f.id AS \"file!: i64\", t.recording_id AS \"r!: i64\" FROM file f JOIN copy c ON c.file_id = f.id JOIN track t ON t.id = c.track_id\n                   WHERE f.path = ? COLLATE NOCASE LIMIT 2",
+  "query": "SELECT f.id AS \"file!: i64\", t.recording_id AS \"r!: i64\" FROM file f JOIN copy c ON c.file_id = f.id JOIN track t ON t.id = c.track_id\n                   WHERE f.dir_id = ? AND f.path = ? COLLATE NOCASE LIMIT 2",
   "describe": {
     "columns": [
       {
@@ -27,12 +27,12 @@
       }
     ],
     "parameters": {
-      "Right": 1
+      "Right": 2
     },
     "nullable": [
       false,
       false
     ]
   },
-  "hash": "713a8af4ddad93d691228e8484293e59cdbe9a5d791b4e4a69848ba8ba618644"
+  "hash": "df407978170e519844efbc4f585ccb0c2901ed0057d995afc1169cd0b941cbca"
 }

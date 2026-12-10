@@ -558,8 +558,10 @@ async fn stream(
         max_kbps: p.get("maxBitRate").and_then(|v| v.parse().ok()),
         offset_secs: p.get("timeOffset").and_then(|v| v.parse().ok()),
         original_only: download,
+        // Subsonic apps don't say which network they are on: the rules for every network.
+        network: chorus_domain::copy_rule::Network::Any,
     };
-    match playback::plan(&app.store, &app.root, &app.transcoder, id, user, wish).await {
+    match playback::plan(&app.store, &app.transcoder, id, user, wish).await {
         Ok(planned) => Ok(playback::http::respond(planned, req).await),
         Err(PlaybackError::NotFound) => Err(SubsonicError::not_found("file")),
         Err(e) => {
@@ -609,7 +611,7 @@ async fn cover(app: &SubsonicState, p: &Params, req: Request) -> Result<Response
         }
         _ => return Err(SubsonicError::not_found("cover art")),
     };
-    match playback::cover_path(&app.store, &app.root, album).await.map_err(|e| internal(&e))? {
+    match playback::cover_path(&app.store, album).await.map_err(|e| internal(&e))? {
         Some(path) => Ok(playback::http::cover(path, req).await),
         None => Err(SubsonicError::not_found("cover art")),
     }

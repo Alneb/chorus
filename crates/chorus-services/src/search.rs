@@ -248,7 +248,8 @@ mod tests {
         let search = Search::once(store.clone()).await.unwrap();
         assert_eq!(search.tracks("anything", 10, 0).await.unwrap(), [], "empty library");
 
-        let scan = store.begin_scan().await.unwrap();
+        chorus_store::testutil::seed_lib(&store, dir.path()).await;
+        let scan = store.begin_scan(chorus_store::testutil::DIR).await.unwrap();
         let mut tx = store.write().await.unwrap();
         tx.upsert_local_file(&file("a/1.flac", "King"), scan).await.unwrap();
         tx.commit().await.unwrap();

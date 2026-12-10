@@ -18,9 +18,11 @@ use chorus_store::{Store, StoreOptions};
 use http_body_util::BodyExt;
 use tower::ServiceExt;
 
-/// A fresh store in `dir`.
+/// A fresh store in `dir`, its library directory `dir/lib` (the root [`state`] serves).
 pub async fn store(dir: &std::path::Path) -> Store {
-    Store::open(&dir.join("db"), &StoreOptions::default()).await.unwrap()
+    let store = Store::open(&dir.join("db"), &StoreOptions::default()).await.unwrap();
+    chorus_store::testutil::seed_lib(&store, &dir.join("lib")).await;
+    store
 }
 
 /// An `ApiState` over `store` with a temp library root, transcoder and server key.
@@ -29,7 +31,7 @@ pub fn state(store: Store, dir: &std::path::Path, deployment: Deployment, secure
     ApiState {
         search: chorus_services::search::Search::empty(store.clone()),
         scrobbles: chorus_services::scrobble::Scrobbles::new(store.clone()),
-        scans: chorus_services::scans::Scans::new(store.clone(), LibRoot::new(dir.join("lib")).unwrap()),
+        scans: chorus_services::scans::Scans::new(store.clone()),
         store,
         root: LibRoot::new(dir.join("lib")).unwrap(),
         transcoder: Transcoder::new("ffmpeg", dir.join("cache"), 1 << 20).unwrap(),

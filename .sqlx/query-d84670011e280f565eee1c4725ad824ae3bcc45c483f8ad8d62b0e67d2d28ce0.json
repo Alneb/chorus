@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT path, size, mtime_ms FROM file",
+  "query": "SELECT path, size, mtime_ms FROM file WHERE dir_id = ?",
   "describe": {
     "columns": [
       {
@@ -38,7 +38,7 @@
       }
     ],
     "parameters": {
-      "Right": 0
+      "Right": 1
     },
     "nullable": [
       false,
@@ -46,5 +46,5 @@
       false
     ]
   },
-  "hash": "edbb3b06e2af29af071ece40219e8e9e8f0c0f8c6370e1681fc59b291787388b"
+  "hash": "d84670011e280f565eee1c4725ad824ae3bcc45c483f8ad8d62b0e67d2d28ce0"
 }

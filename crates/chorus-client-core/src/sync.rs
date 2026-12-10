@@ -78,6 +78,9 @@ pub struct Plan {
     pub with_group: BTreeSet<DocKey>,
     /// Changes of data this client doesn't mirror (the cursor still moves past them).
     pub skipped: u32,
+    /// Every mirrored copy list must be refetched (the user's copy rules changed, so any
+    /// `plays_by_default` may have).
+    pub all_copies: bool,
 }
 
 /// Turn a page of changes into work (see [`Plan`]). The op doesn't matter: a refetch shows the
@@ -123,6 +126,10 @@ pub fn plan(changes: &[ChangeDto]) -> Plan {
             Change::CopyPin { recording } => {
                 p.docs.insert(DocKey::Copies(recording));
             }
+            Change::CopyRules => {
+                p.docs.insert(DocKey::CopyRules);
+                p.all_copies = true;
+            }
             // Online-only (MIRROR.md): devices come live from Connect; listens and requests
             // (curation) are read from the server when shown.
             Change::Device { .. } | Change::Listen { .. } | Change::Request { .. } => p.skipped += 1,
@@ -147,6 +154,7 @@ async fn fetch(api: &Api, key: DocKey) -> Result<Option<Doc>, Failure> {
         DocKey::Exclusions => api.exclusions(None).await.map(Doc::Exclusions),
         DocKey::Queue => api.queue().await.map(Doc::Queue),
         DocKey::Settings => api.my_settings().await.map(Doc::Settings),
+        DocKey::CopyRules => api.copy_rules().await.map(Doc::CopyRules),
     };
     match got {
         Ok(d) => Ok(Some(d)),
@@ -286,6 +294,10 @@ impl SyncEngine {
         for &e in &plan.shown {
             want.extend(self.mirror.referrers(e).await?);
         }
+        if plan.all_copies {
+            let held: Vec<chorus_wire::catalog::CopyList> = self.mirror.list("copies", 0, u32::MAX).await?;
+            want.extend(held.iter().map(|c| DocKey::Copies(c.recording)));
+        }
         let mut done: BTreeSet<DocKey> = BTreeSet::new();
         let mut batch = Batch::default();
         let mut round = 0;
@@ -373,8 +385,15 @@ impl SyncEngine {
         // The user's own data is small: whole lists, and each playlist's page.
         let playlists = api.playlists().await?;
         let ids: Vec<DocKey> = playlists.playlists.iter().map(|p| DocKey::Playlist(p.id)).collect();
-        let mut keys =
-            vec![DocKey::Likes, DocKey::Stars, DocKey::Ratings, DocKey::Exclusions, DocKey::Queue, DocKey::Settings];
+        let mut keys = vec![
+            DocKey::Likes,
+            DocKey::Stars,
+            DocKey::Ratings,
+            DocKey::Exclusions,
+            DocKey::Queue,
+            DocKey::Settings,
+            DocKey::CopyRules,
+        ];
         keys.extend(ids);
         let got = self.fetch_all(keys).await?;
         let mut tx = self.mirror.write().await?;

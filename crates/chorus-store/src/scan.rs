@@ -3,7 +3,7 @@
 //! durable part of that narration).
 
 use chorus_domain::change::Change;
-use chorus_domain::id::Id;
+use chorus_domain::id::{Id, LibraryDirId};
 
 use crate::{Result, Store, WriteTx, now};
 
@@ -37,13 +37,18 @@ fn i(v: u64) -> i64 {
 }
 
 impl Store {
-    /// Open a scan run.
-    pub async fn begin_scan(&self) -> Result<ScanId> {
+    /// Open a scan run of one library directory: it sees, adds and marks missing only that
+    /// directory's files.
+    pub async fn begin_scan(&self, dir: LibraryDirId) -> Result<ScanId> {
         let mut tx = self.write().await?;
-        let at = tx.now().0;
-        let id = sqlx::query_scalar!("INSERT INTO scan (started_at, state) VALUES (?, 'running') RETURNING id", at)
-            .fetch_one(tx.conn())
-            .await?;
+        let (at, d) = (tx.now().0, dir.raw());
+        let id = sqlx::query_scalar!(
+            r#"INSERT INTO scan (dir_id, started_at, state) VALUES (?, ?, 'running') RETURNING id AS "id!: i64""#,
+            d,
+            at
+        )
+        .fetch_one(tx.conn())
+        .await?;
         tx.commit().await?;
         Ok(ScanId(id))
     }
@@ -77,11 +82,25 @@ impl Store {
 }
 
 impl WriteTx {
+    /// The directory a scan walks.
+    pub(crate) async fn scan_dir(&mut self, scan: ScanId) -> Result<i64> {
+        let id = scan.0;
+        Ok(sqlx::query_scalar!(r#"SELECT dir_id AS "d!: i64" FROM scan WHERE id = ?"#, id)
+            .fetch_one(self.conn())
+            .await?)
+    }
+
     /// Mark unchanged files (the size+mtime fast path) as seen by this scan, without re-reading.
     pub async fn touch_files(&mut self, scan: ScanId, paths: &[String]) -> Result<()> {
         let id = scan.0;
         for p in paths {
-            sqlx::query!("UPDATE file SET seen_scan = ? WHERE path = ?", id, p).execute(self.conn()).await?;
+            sqlx::query!(
+                "UPDATE file SET seen_scan = ?1 WHERE dir_id = (SELECT dir_id FROM scan WHERE id = ?1) AND path = ?2",
+                id,
+                p
+            )
+            .execute(self.conn())
+            .await?;
         }
         Ok(())
     }
@@ -94,17 +113,21 @@ impl WriteTx {
         let id = scan.0;
         let recs = sqlx::query_scalar!(
             r#"SELECT DISTINCT c.recording_id AS "rec!: i64" FROM copy c JOIN file f ON f.id = c.file_id
-               WHERE f.seen_scan <> ? AND f.missing_since IS NULL"#,
+               WHERE f.dir_id = (SELECT dir_id FROM scan WHERE id = ?1) AND f.seen_scan <> ?1 AND f.missing_since IS NULL"#,
             id
         )
         .fetch_all(self.conn())
         .await?;
         let now = self.now().0;
-        let n =
-            sqlx::query!("UPDATE file SET missing_since = ? WHERE seen_scan <> ? AND missing_since IS NULL", now, id)
-                .execute(self.conn())
-                .await?
-                .rows_affected();
+        let n = sqlx::query!(
+            "UPDATE file SET missing_since = ?1
+                 WHERE dir_id = (SELECT dir_id FROM scan WHERE id = ?2) AND seen_scan <> ?2 AND missing_since IS NULL",
+            now,
+            id
+        )
+        .execute(self.conn())
+        .await?
+        .rows_affected();
         sqlx::query!(
             "UPDATE copy SET status = 'missing'
              WHERE status = 'present' AND file_id IN (SELECT id FROM file WHERE missing_since IS NOT NULL)"
@@ -159,14 +182,14 @@ mod tests {
     #[tokio::test]
     async fn files_not_seen_by_the_next_scan_are_missing_and_their_recordings_hidden() {
         let (store, _dir) = store().await;
-        let first = store.begin_scan().await.unwrap();
+        let first = store.begin_scan(crate::testutil::DIR).await.unwrap();
         let mut tx = store.write().await.unwrap();
         tx.upsert_local_file(&file("Sync/odessa.opus", "Odessa"), first).await.unwrap();
         tx.upsert_local_file(&file("Sync/sun.opus", "Sun"), first).await.unwrap();
         tx.commit().await.unwrap();
 
         // The second scan only sees one file (unchanged, so it is touched, not re-read).
-        let second = store.begin_scan().await.unwrap();
+        let second = store.begin_scan(crate::testutil::DIR).await.unwrap();
         let mut tx = store.write().await.unwrap();
         tx.touch_files(second, &["Sync/odessa.opus".into()]).await.unwrap();
         assert_eq!(tx.mark_missing(second).await.unwrap(), 1);
@@ -176,5 +199,34 @@ mod tests {
 
         let n = store.counts().await.unwrap();
         assert_eq!((n.artists, n.releases, n.recordings, n.files), (1, 1, 1, 1));
+    }
+
+    /// REFACTOR-library-dirs.md, trap 1: a scan sees, and marks missing, only its own
+    /// directory. The same relative path in two directories is two files (of one album here:
+    /// their tags agree, as two folders of one directory would).
+    #[tokio::test]
+    async fn a_scan_of_one_directory_leaves_the_others_alone() {
+        let (store, _dir) = store().await;
+        let other = store.seed_library_dir("/mnt/other-library").await.unwrap();
+        assert_ne!(other, crate::testutil::DIR);
+        for dir in [crate::testutil::DIR, other] {
+            let scan = store.begin_scan(dir).await.unwrap();
+            let mut tx = store.write().await.unwrap();
+            tx.upsert_local_file(&file("Sync/Swim/odessa.opus", "Odessa"), scan).await.unwrap();
+            tx.commit().await.unwrap();
+            store.finish_scan(scan, ScanCounts { seen: 1, ..ScanCounts::default() }, None).await.unwrap();
+        }
+        let n = store.counts().await.unwrap();
+        assert_eq!((n.files, n.releases, n.recordings), (2, 1, 1), "one file per directory, one album with two copies");
+        assert_eq!(store.fingerprints(other).await.unwrap().len(), 1);
+
+        // The other directory is scanned again and finds nothing: only its file goes missing.
+        let scan = store.begin_scan(other).await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        assert_eq!(tx.mark_missing(scan).await.unwrap(), 1);
+        tx.commit().await.unwrap();
+        let n = store.counts().await.unwrap();
+        assert_eq!(n.files, 1, "the first directory's file is still present");
+        assert_eq!(store.fingerprints(crate::testutil::DIR).await.unwrap().len(), 1);
     }
 }

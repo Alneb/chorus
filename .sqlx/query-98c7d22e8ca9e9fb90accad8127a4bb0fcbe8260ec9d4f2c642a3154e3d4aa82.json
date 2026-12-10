@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM copy WHERE file_id IN (SELECT id FROM file WHERE dir_id = ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "98c7d22e8ca9e9fb90accad8127a4bb0fcbe8260ec9d4f2c642a3154e3d4aa82"
+}

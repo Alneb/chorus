@@ -1,0 +1,81 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT d.id AS \"id!: i64\", d.uuid AS \"uuid!: String\", d.path, d.label, d.enabled AS \"enabled!: bool\",\n                      (SELECT COUNT(*) FROM file f WHERE f.dir_id = d.id AND f.missing_since IS NULL) AS \"files!: i64\"\n               FROM library_dir d ORDER BY d.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "library_dir",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "uuid!: String",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "library_dir",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "path",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "library_dir",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "name": "label",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "library_dir",
+            "name": "label"
+          }
+        }
+      },
+      {
+        "name": "enabled!: bool",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "library_dir",
+            "name": "enabled"
+          }
+        }
+      },
+      {
+        "name": "files!: i64",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "adbcabbbe20f4ed83409201984842ccbc3ab2586bddbfae9f215cd1d9f60427a"
+}

@@ -8,9 +8,10 @@
 
 use std::path::PathBuf;
 
+use chorus_domain::copy_rule::Network;
 use chorus_domain::entity::{self, Release, Track};
 use chorus_domain::id::{Id, UserId};
-use chorus_domain::path::{LibPath, LibRoot};
+use chorus_domain::path::LibPath;
 use chorus_store::{PlayableFile, Store, StoreError};
 use thiserror::Error;
 use tokio::sync::mpsc;
@@ -27,6 +28,8 @@ pub struct StreamWish<'a> {
     pub offset_secs: Option<u32>,
     /// Always the untouched original (Subsonic `download`).
     pub original_only: bool,
+    /// The network the client is on: which of the user's copy rules apply (COPY-RULES.md).
+    pub network: Network,
 }
 
 /// What to send.
@@ -52,45 +55,39 @@ pub enum PlaybackError {
 /// Plan the delivery of `track` (see the module docs): its best file.
 pub async fn plan(
     store: &Store,
-    root: &LibRoot,
     transcoder: &Transcoder,
     track: Id<Track>,
     user: Option<UserId>,
     wish: StreamWish<'_>,
 ) -> Result<Planned, PlaybackError> {
-    let file = store.best_file(track, user).await?.ok_or(PlaybackError::NotFound)?;
-    deliver(root, transcoder, &file, wish).await
+    let file = store.best_file(track, user, wish.network).await?.ok_or(PlaybackError::NotFound)?;
+    deliver(transcoder, &file, wish).await
 }
 
 /// Plan the delivery of one chosen copy (the format selector), with the same wishes and rules.
 pub async fn plan_copy(
     store: &Store,
-    root: &LibRoot,
     transcoder: &Transcoder,
     copy: Id<entity::Copy>,
     wish: StreamWish<'_>,
 ) -> Result<Planned, PlaybackError> {
     let file = store.copy_file(copy).await?.ok_or(PlaybackError::NotFound)?;
-    deliver(root, transcoder, &file, wish).await
+    deliver(transcoder, &file, wish).await
 }
 
 /// The original or a transcode of `file`, as the wishes ask.
-async fn deliver(
-    root: &LibRoot,
-    transcoder: &Transcoder,
-    file: &PlayableFile,
-    wish: StreamWish<'_>,
-) -> Result<Planned, PlaybackError> {
+async fn deliver(transcoder: &Transcoder, file: &PlayableFile, wish: StreamWish<'_>) -> Result<Planned, PlaybackError> {
     let delivery = if wish.original_only {
         Delivery::Original
     } else {
         decide(file.codec, file.bitrate_kbps, wish.format, wish.max_kbps)
     };
-    let abs = root.join(&file.path);
+    let abs = file.abs();
     match delivery {
         Delivery::Original => Ok(Planned::File { path: abs, content_type: None }),
         Delivery::Transcode(profile) => {
-            let path = file.path.as_path().to_string_lossy();
+            // The absolute path: the same relative path in two directories is two files.
+            let path = abs.to_string_lossy();
             let key = SourceKey { path: &path, size: file.size, mtime_ms: file.mtime_ms };
             let content_type = profile.format.content_type();
             Ok(match transcoder.open(&abs, key, profile, wish.offset_secs).await? {
@@ -103,8 +100,8 @@ async fn deliver(
 
 /// The album's cover image: the first of `cover|folder|front` × `jpg|jpeg|png|webp` in the folder
 /// of one of its files. Thumbnails (sizes, AVIF/WebP, embedded art) come with the art pipeline.
-pub async fn cover_path(store: &Store, root: &LibRoot, album: Id<Release>) -> Result<Option<PathBuf>, StoreError> {
-    let Some(file) = store.release_folder_file(album).await? else { return Ok(None) };
+pub async fn cover_path(store: &Store, album: Id<Release>) -> Result<Option<PathBuf>, StoreError> {
+    let Some((root, file)) = store.release_folder_file(album).await? else { return Ok(None) };
     let Some(folder) = file.as_path().parent() else { return Ok(None) };
     for stem in ["cover", "folder", "front"] {
         for ext in ["jpg", "jpeg", "png", "webp"] {

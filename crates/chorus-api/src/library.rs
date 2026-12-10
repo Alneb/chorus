@@ -315,6 +315,9 @@ pub struct Signed {
     max_kbps: Option<u32>,
     /// Start this many seconds in (transcodes only).
     offset: Option<u32>,
+    /// The network the client is on (`wifi`, `mobile`): which of the user's copy rules apply.
+    /// Left out: `any`, only the rules for every network.
+    network: Option<chorus_domain::copy_rule::Network>,
 }
 
 /// Check a signed URL against the store's *current* state of its signer: a revoked device, one
@@ -372,7 +375,7 @@ pub async fn stream(
         Ok(id) => id,
         Err(e) => return e.into_response(),
     };
-    let planned = playback::plan(&state.store, &state.root, &state.transcoder, track, Some(user), q.wish()).await;
+    let planned = playback::plan(&state.store, &state.transcoder, track, Some(user), q.wish()).await;
     respond(planned, "track", req).await
 }
 
@@ -396,7 +399,7 @@ pub async fn stream_copy(
         Ok(id) => id,
         Err(e) => return e.into_response(),
     };
-    let planned = playback::plan_copy(&state.store, &state.root, &state.transcoder, copy, q.wish()).await;
+    let planned = playback::plan_copy(&state.store, &state.transcoder, copy, q.wish()).await;
     respond(planned, "copy", req).await
 }
 
@@ -410,6 +413,7 @@ impl Signed {
             max_kbps: self.max_kbps,
             offset_secs: self.offset,
             original_only: false,
+            network: self.network.unwrap_or_default(),
         }
     }
 }
@@ -442,7 +446,7 @@ pub async fn cover(
         Ok(id) => id,
         Err(e) => return e.into_response(),
     };
-    match playback::cover_path(&state.store, &state.root, id).await {
+    match playback::cover_path(&state.store, id).await {
         Ok(Some(path)) => playback::http::cover(path, req).await,
         Ok(None) => ApiError::NotFound("cover").into_response(),
         Err(e) => store_err(&e).into_response(),

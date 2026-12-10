@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT f.id AS \"file!: i64\", t.recording_id AS \"r!: i64\" FROM file f JOIN copy c ON c.file_id = f.id JOIN track t ON t.id = c.track_id\n               WHERE f.path = ? LIMIT 2",
+  "query": "SELECT f.id AS \"file!: i64\", t.recording_id AS \"r!: i64\" FROM file f JOIN copy c ON c.file_id = f.id JOIN track t ON t.id = c.track_id\n               WHERE f.dir_id = ? AND f.path = ? LIMIT 2",
   "describe": {
     "columns": [
       {
@@ -27,12 +27,12 @@
       }
     ],
     "parameters": {
-      "Right": 1
+      "Right": 2
     },
     "nullable": [
       false,
       false
     ]
   },
-  "hash": "f82afc745eec612877dd6eebe35dc328cf6f608753bdcc46e18ade8cd00ee828"
+  "hash": "493f50e6a144b4fa1f0c4ec750640f65d2ce52db6fb0d6359c79b4429996a995"
 }

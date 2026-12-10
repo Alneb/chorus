@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id!: i64\", default_provenance AS \"prov!: String\" FROM library_root WHERE path = ?",
+  "query": "SELECT id AS \"id!: i64\", default_provenance AS \"prov!: String\" FROM library_root WHERE dir_id = ? AND path = ?",
   "describe": {
     "columns": [
       {
@@ -27,12 +27,12 @@
       }
     ],
     "parameters": {
-      "Right": 1
+      "Right": 2
     },
     "nullable": [
       false,
       false
     ]
   },
-  "hash": "4c5ea549af905dfc387c27cd1b50cd074ef52f9a7d75ce472a12ff1c3bee3e8b"
+  "hash": "a4679464e12745ad869fb2810d92347fb5a9fcfb288cb260089015db6c1ace5b"
 }

@@ -1,15 +1,15 @@
 {
   "db_name": "SQLite",
-  "query": "INSERT INTO scan (started_at, state) VALUES (?, 'running') RETURNING id",
+  "query": "SELECT id AS \"id!: i64\" FROM library_dir WHERE path = ?",
   "describe": {
     "columns": [
       {
-        "name": "id",
+        "name": "id!: i64",
         "ordinal": 0,
         "type_info": "Integer",
         "origin": {
           "Table": {
-            "table": "scan",
+            "table": "library_dir",
             "name": "id"
           }
         }
@@ -22,5 +22,5 @@
       false
     ]
   },
-  "hash": "8c9e841794ae69bfc98119ac1e1fd41ace90ed7b7d9d3faae547a0b62054275b"
+  "hash": "a298e99ca6494cbb07f3f64a7f9e618a1740fe9807feed2b30ce787f7fa6ff4f"
 }

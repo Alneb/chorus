@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE library_dir SET label = coalesce(?, label), enabled = coalesce(?, enabled) WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "2d1956d274671df0a0c7ed6918762ba59e360528b9a1cfff9ef441188b3afe29"
+}

@@ -37,6 +37,7 @@ pub mod asset;
 pub mod audio;
 pub mod catalog;
 pub mod change;
+pub mod copy_rule;
 pub mod credit;
 pub mod curation;
 pub mod device;
