@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 07:48:37 CET
+Last regenerated: 2026-12-10 07:48:48 CET
 
 ## Summary
 
-- Commits: 366
+- Commits: 367
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,8 @@ Last regenerated: 2026-12-10 07:48:37 CET
 ## Graph
 
 ```
-* b80ccf7 2026-12-10 alneb  (HEAD -> main) feat(store): lossless-first default copy pick (copy.pick_rank)
+* 22fec7b 2026-12-10 alneb  (HEAD -> main) docs: API-FINISH progress (copy pick); session log
+* b80ccf7 2026-12-10 alneb  feat(store): lossless-first default copy pick (copy.pick_rank)
 * 6035fd2 2026-12-10 alneb  docs: history
 * 8a92ff2 2026-12-10 alneb  docs: API-FINISH progress; session log
 * 49c9e6c 2026-12-10 alneb  feat(personal): ratings carry rated_at and are listed by it
@@ -401,6 +402,16 @@ Last regenerated: 2026-12-10 07:48:37 CET
 ```
 
 ## Commits with stats
+
+### 22fec7b — docs: API-FINISH progress (copy pick); session log
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md                                | 32 +++++++++++++++++++++++---
+ docs/design/API-FINISH.md                      |  3 ++-
+ docs/memory/sessions/session-008-2026-12-10.md |  1 +
+ 3 files changed, 32 insertions(+), 4 deletions(-)
 
 ### b80ccf7 — feat(store): lossless-first default copy pick (copy.pick_rank)
 
