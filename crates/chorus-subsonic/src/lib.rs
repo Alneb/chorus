@@ -291,6 +291,31 @@ fn need_device<'d>(device: Option<&'d DeviceRow>, why: &'static str) -> Result<&
     device.ok_or_else(|| SubsonicError::new(ErrorCode::NotAuthorized, why))
 }
 
+/// `getAlbumList2` for every list type but `starred`.
+async fn album_list2(svc: Services<'_>, p: &Params, f: Format, st: &Personal) -> Result<Response, SubsonicError> {
+    let order = match p.require("type")? {
+        "newest" | "recent" => AlbumOrder::Newest,
+        "alphabeticalByName" => AlbumOrder::AlphabeticalByName,
+        "alphabeticalByArtist" => AlbumOrder::AlphabeticalByArtist,
+        "random" => AlbumOrder::Random,
+        other => {
+            // frequent/highest/byYear/byGenre need play counts, ratings and genres (later).
+            return Err(SubsonicError::new(
+                ErrorCode::Generic,
+                format!(
+                    "album list type `{other}` is not supported yet; use newest, random, starred or alphabeticalByName"
+                ),
+            ));
+        }
+    };
+    let albums = svc
+        .library()
+        .albums(order, p.number("offset", 0, u32::MAX), p.number("size", 10, 500))
+        .await
+        .map_err(|e| internal(&e))?;
+    Ok(ok(f, Some("albumList2"), Some(serde_json::json!({ "album": to_value(&payload::albums(&albums, st))? }))))
+}
+
 async fn dispatch(
     app: &SubsonicState,
     method: Method,
@@ -367,29 +392,7 @@ async fn dispatch(
             ok(f, Some("song"), Some(to_value(&payload::child(&t, &st))?))
         }
         Method::GetAlbumList2 if p.require("type")? == "starred" => starred_albums(svc, p, f, &st).await?,
-        Method::GetAlbumList2 => {
-            let order = match p.require("type")? {
-                "newest" | "recent" => AlbumOrder::Newest,
-                "alphabeticalByName" => AlbumOrder::AlphabeticalByName,
-                "alphabeticalByArtist" => AlbumOrder::AlphabeticalByArtist,
-                "random" => AlbumOrder::Random,
-                other => {
-                    // frequent/highest/byYear/byGenre need play counts, ratings and genres (later).
-                    return Err(SubsonicError::new(
-                        ErrorCode::Generic,
-                        format!(
-                            "album list type `{other}` is not supported yet; use newest, random, starred or alphabeticalByName"
-                        ),
-                    ));
-                }
-            };
-            let albums = svc
-                .library()
-                .albums(order, p.number("offset", 0, u32::MAX), p.number("size", 10, 500))
-                .await
-                .map_err(|e| internal(&e))?;
-            ok(f, Some("albumList2"), Some(serde_json::json!({ "album": to_value(&payload::albums(&albums, &st))? })))
-        }
+        Method::GetAlbumList2 => album_list2(svc, p, f, &st).await?,
         Method::Search3 => search3(&app.search, p, f, &st).await?,
         Method::Star | Method::Unstar => {
             star(app, p, need_device(device, "star needs a device")?, method == Method::Star).await?;
