@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 01:36:38 CET
+Last regenerated: 2026-12-10 01:36:57 CET
 
 ## Summary
 
-- Commits: 329
+- Commits: 330
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,8 @@ Last regenerated: 2026-12-10 01:36:38 CET
 ## Graph
 
 ```
-* f9444b8 2026-12-10 alneb  (HEAD -> main) feat(curation): merge artists by hand (POST /api/merges kind artist), undoable
+* ea295ec 2026-12-10 alneb  (HEAD -> main) docs: artist merge as built (MANUAL-EDITS, API-CURATION); session log
+* f9444b8 2026-12-10 alneb  feat(curation): merge artists by hand (POST /api/merges kind artist), undoable
 * d818b9e 2026-12-10 alneb  docs: history
 * 4a19070 2026-12-10 alneb  feat(curation): pin an album's default edition (PATCH release-groups default_edition), undoable
 * deded26 2026-12-10 alneb  docs: manual edits slice 1 as built; index; session log
@@ -364,6 +365,17 @@ Last regenerated: 2026-12-10 01:36:38 CET
 ```
 
 ## Commits with stats
+
+### ea295ec — docs: artist merge as built (MANUAL-EDITS, API-CURATION); session log
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md                                | 40 ++++++++++++++++++++++++--
+ docs/design/API-CURATION.md                    |  5 ++--
+ docs/design/MANUAL-EDITS.md                    | 12 ++++++--
+ docs/memory/sessions/session-008-2026-12-10.md |  1 +
+ 4 files changed, 51 insertions(+), 7 deletions(-)
 
 ### f9444b8 — feat(curation): merge artists by hand (POST /api/merges kind artist), undoable
 
