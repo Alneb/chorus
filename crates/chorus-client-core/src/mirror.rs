@@ -378,6 +378,22 @@ impl Mirror {
             .collect()
     }
 
+    /// Offline search over mirrored albums, recordings and artists (titles, credited names,
+    /// aliases; accents and case ignored, every word a prefix), best first. Its ranking is its
+    /// own, not the server's (MIRROR.md, question 3): exempt from the parity test.
+    pub async fn search(&self, query: &str, limit: u32) -> Result<Vec<DocKey>> {
+        let Some(m) = fts_query(query) else { return Ok(Vec::new()) };
+        // bm25 weights: the title counts five times the names.
+        let rows = sqlx::query(
+            "SELECT kind, id FROM doc_search WHERE doc_search MATCH ? ORDER BY bm25(doc_search, 0, 0, 5, 1) LIMIT ?",
+        )
+        .bind(m)
+        .bind(i64::from(limit.clamp(1, 200)))
+        .fetch_all(&self.pool)
+        .await?;
+        rows.iter().map(|r| DocKey::parse(&r.try_get::<String, _>(0)?, &r.try_get::<String, _>(1)?)).collect()
+    }
+
     /// How many documents of one kind are mirrored.
     pub async fn count(&self, kind: &str) -> Result<u64> {
         let n: i64 =
@@ -585,6 +601,14 @@ impl MirrorTx {
         self.tx.commit().await?;
         Ok(())
     }
+}
+
+/// A user's words as an FTS5 query: each word quoted (so `-`, `:` or `"` mean nothing) and a
+/// prefix; all words must match. `None` when there is no word.
+fn fts_query(text: &str) -> Option<String> {
+    let words: Vec<String> =
+        text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(|w| format!("\"{w}\"*")).collect();
+    (!words.is_empty()).then(|| words.join(" "))
 }
 
 #[cfg(test)]

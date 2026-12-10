@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Debug;
 
 use chorus_client_core::api::{Api, MarkOn, StarOn};
-use chorus_client_core::mirror::{Mirror, unsigned};
+use chorus_client_core::mirror::{DocKey, Mirror, unsigned};
 use chorus_client_core::reads::{ReadError, ReadResult, Reads};
 use chorus_client_core::sync::SyncEngine;
 use chorus_domain::audio::Codec;
@@ -265,6 +265,7 @@ async fn the_mirror_answers_like_the_server() {
     let groups = api.release_groups(0, 50).await.unwrap().items;
     let burial = groups.iter().find(|g| g.title == "Untrue").unwrap();
     let artist = burial.credit[0].artist;
+    let rounds_artist = groups.iter().find(|g| g.title == "Rounds").unwrap().credit[0].artist;
     server.call("PUT", &format!("/api/likes/{rec_a}"), Some(json!({"feeling": "love"}))).await;
     api.set_star(StarOn::ReleaseGroup(burial.id), true).await.unwrap();
     api.set_star(StarOn::Artist(artist), true).await.unwrap();
@@ -288,6 +289,18 @@ async fn the_mirror_answers_like_the_server() {
     };
     let diffs = compare(&api, &mirror, &none).await;
     assert!(diffs.is_empty(), "after the snapshot:\n{}", diffs.join("\n"));
+
+    // Offline search (its own ranking, so no parity): titles, credited names, accents ignored,
+    // each word a prefix, every word required.
+    let found = |q: &'static str| {
+        let m = mirror.clone();
+        async move { m.search(q, 20).await.unwrap() }
+    };
+    assert_eq!(found("untrué").await.first(), Some(&DocKey::Group(burial.id)), "title first, accents ignored");
+    assert!(found("bur arch").await.contains(&DocKey::Recording(rec_a)), "prefixes, a credit and a title");
+    assert!(found("four tet").await.contains(&DocKey::Artist(rounds_artist)), "an artist by name");
+    assert!(found("untrue hands").await.is_empty(), "every word must match");
+    assert!(found("  -:\"  ").await.is_empty(), "no words, no query (and no FTS syntax error)");
 
     // 2. Mutate: a track joins an album, two recordings merge, a new artist appears, every mark
     // changes, playlists gain, lose and vanish, the queue moves.
