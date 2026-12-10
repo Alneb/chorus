@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 00:32:55 CET
+Last regenerated: 2026-12-11 00:33:20 CET
 
 ## Summary
 
-- Commits: 436
+- Commits: 438
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 00:32:55 CET
 ## Graph
 
 ```
-* a5679a5 2026-12-11 alneb  (HEAD -> main) docs(audit): owner-request audit; G-110–G-143 registered; answers written back (MIRROR, SCROBBLES, API-LIBRARY-MODEL, SCHEMA-AUDIT, TUI)
+* 734f004 2026-12-11 alneb  (HEAD -> main) docs(audit): ROADMAP carries the owner's order (debt first, shuffle + queue, offline, sort, recent/most played, smart playlists; B designed in parallel) and the vanilla parity list
+* 9f0d7f9 2026-12-11 alneb  docs: history
+* a5679a5 2026-12-11 alneb  docs(audit): owner-request audit; G-110–G-143 registered; answers written back (MIRROR, SCROBBLES, API-LIBRARY-MODEL, SCHEMA-AUDIT, TUI)
 * 2446dfb 2026-12-11 alneb  docs: history
 * f0536a3 2026-12-11 alneb  docs(art): owner decided embedded cover always wins, even over a larger sidecar
 * f48ee08 2026-12-11 alneb  docs: history
@@ -804,6 +806,22 @@ Last regenerated: 2026-12-11 00:32:55 CET
 ```
 
 ## Commits with stats
+
+### 734f004 — docs(audit): ROADMAP carries the owner's order (debt first, shuffle + queue, offline, sort, recent/most played, smart playlists; B designed in parallel) and the vanilla parity list
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/ROADMAP.md | 45 ++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 42 insertions(+), 3 deletions(-)
+
+### 9f0d7f9 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 47 ++++++++++++++++++++++++++++++++++++++++-------
+ 1 file changed, 40 insertions(+), 7 deletions(-)
 
 ### a5679a5 — docs(audit): owner-request audit; G-110–G-143 registered; answers written back (MIRROR, SCROBBLES, API-LIBRARY-MODEL, SCHEMA-AUDIT, TUI)
 
@@ -7340,6 +7358,6 @@ Last regenerated: 2026-12-11 00:32:55 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 91]
+## main...origin/main [adelante 93]
  M docs/HISTORY.md
 ```
