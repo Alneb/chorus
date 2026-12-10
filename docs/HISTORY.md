@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 01:14:02 CET
+Last regenerated: 2026-12-10 01:22:07 CET
 
 ## Summary
 
-- Commits: 326
+- Commits: 327
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,8 @@ Last regenerated: 2026-12-10 01:14:02 CET
 ## Graph
 
 ```
-* deded26 2026-12-10 alneb  (HEAD -> main) docs: manual edits slice 1 as built; index; session log
+* 4a19070 2026-12-10 alneb  (HEAD -> main) feat(curation): pin an album's default edition (PATCH release-groups default_edition), undoable
+* deded26 2026-12-10 alneb  docs: manual edits slice 1 as built; index; session log
 * e174400 2026-12-10 alneb  feat(curation): manual edits, slice 1 (renames, field overrides, hide lock, copy provenance), each an undoable journal event
 * 7f529bd 2026-12-10 alneb  docs: mirror outbox and client as built; CLIENT-CORE and ROADMAP point at MIRROR.md
 * 24e959d 2026-12-10 alneb  feat(client-core): Client facade (mirror-first reads, outbox-then-pull sync, freshness); the mirror records when it last synced
@@ -361,6 +362,22 @@ Last regenerated: 2026-12-10 01:14:02 CET
 ```
 
 ## Commits with stats
+
+### 4a19070 — feat(curation): pin an album's default edition (PATCH release-groups default_edition), undoable
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-api/src/edits.rs                 | 21 +++++-
+ crates/chorus-api/tests/edits.rs               | 93 ++++++++++++++++++++++++--
+ crates/chorus-store/src/edit.rs                | 35 +++++++++-
+ crates/chorus-wire/src/edits.rs                |  4 ++
+ docs/HISTORY.md                                | 27 ++++++--
+ docs/api/openapi.json                          | 13 +++-
+ docs/design/MANUAL-EDITS.md                    |  3 +
+ docs/memory/sessions/session-008-2026-12-10.md |  1 +
+ web/src/lib/api/schema.ts                      |  3 +-
+ 9 files changed, 179 insertions(+), 21 deletions(-)
 
 ### deded26 — docs: manual edits slice 1 as built; index; session log
 
