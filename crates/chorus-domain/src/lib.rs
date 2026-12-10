@@ -58,6 +58,7 @@ pub mod path;
 pub mod pipeline;
 pub mod playlist;
 pub mod provider;
+pub mod quality;
 pub mod queue;
 pub mod rating;
 pub mod release;

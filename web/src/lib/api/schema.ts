@@ -591,6 +591,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/devices/{id}/stream-quality": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One of one's devices' stream quality override (`null`: it follows one's own setting). */
+        get: operations["device_stream_quality"];
+        /**
+         * Set (or, with `null`, clear) a device's stream quality override: e.g. Opus on the phone's
+         *     Subsonic app, which doesn't say which network it is on (owner, session 009).
+         */
+        put: operations["set_device_stream_quality"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/events": {
         parameters: {
             query?: never;
@@ -2566,6 +2587,13 @@ export interface components {
             /** @description The approval page with the code filled in (for a QR code or a click). */
             verification_uri_complete: string;
         };
+        /**
+         * @description A device's own stream quality (`/api/devices/{id}/stream-quality`): `null` follows the
+         *     person's setting (`/api/me/settings`).
+         */
+        DeviceStreamQuality: {
+            quality?: components["schemas"]["StreamQuality"] | null;
+        };
         /** @description 400 from the token endpoint, in RFC 8628's shape. */
         DeviceTokenRefusal: {
             error: components["schemas"]["DeviceGrantError"];
@@ -4293,6 +4321,11 @@ export interface components {
             count: number;
             state: components["schemas"]["DeliveryState"];
         };
+        /** @description A preset for each network. */
+        StreamQuality: {
+            mobile: components["schemas"]["Quality"];
+            wifi: components["schemas"]["Quality"];
+        };
         /** @description A link that may be wrong. */
         SuspectDto: {
             /**
@@ -4593,10 +4626,17 @@ export interface components {
         UserSettingsDto: {
             /** @description Show hidden songs, albums and artists (those with no copy present) in library reads. */
             show_hidden: boolean;
+            /**
+             * @description How streams are delivered on Wi-Fi and on mobile data, unless a device overrides it or a
+             *     request names its own format or bitrate. Subsonic apps get the mobile preset; a native
+             *     request that doesn't say its network gets Wi-Fi's.
+             */
+            stream_quality?: components["schemas"]["StreamQuality"];
         };
         /** @description A change to some settings: a field left out stays as it is. */
         UserSettingsPatch: {
             show_hidden?: boolean | null;
+            stream_quality?: components["schemas"]["StreamQuality"] | null;
         };
         /**
          * Format: uuid
@@ -4682,6 +4722,7 @@ export type SchemaDeviceKind = components['schemas']['DeviceKind'];
 export type SchemaDeviceLoginMethods = components['schemas']['DeviceLoginMethods'];
 export type SchemaDeviceStart = components['schemas']['DeviceStart'];
 export type SchemaDeviceStarted = components['schemas']['DeviceStarted'];
+export type SchemaDeviceStreamQuality = components['schemas']['DeviceStreamQuality'];
 export type SchemaDeviceTokenRefusal = components['schemas']['DeviceTokenRefusal'];
 export type SchemaDeviceTokenRequest = components['schemas']['DeviceTokenRequest'];
 export type SchemaDeviceUid = components['schemas']['DeviceUid'];
@@ -4869,6 +4910,7 @@ export type SchemaStarKind = components['schemas']['StarKind'];
 export type SchemaStarOut = components['schemas']['StarOut'];
 export type SchemaStars = components['schemas']['Stars'];
 export type SchemaStateCount = components['schemas']['StateCount'];
+export type SchemaStreamQuality = components['schemas']['StreamQuality'];
 export type SchemaSuspectDto = components['schemas']['SuspectDto'];
 export type SchemaSyncChange = components['schemas']['SyncChange'];
 export type SchemaSyncPage = components['schemas']['SyncPage'];
@@ -6683,6 +6725,90 @@ export interface operations {
             };
             /** @description revoked, or a kind without an app password */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    device_stream_quality: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description the device */
+                id: components["schemas"]["DeviceUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceStreamQuality"];
+                };
+            };
+            /** @description a device key, or a cross-site request */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not one of your devices */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_device_stream_quality: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description the device */
+                id: components["schemas"]["DeviceUid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceStreamQuality"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceStreamQuality"];
+                };
+            };
+            /** @description a device key, or a cross-site request */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not one of your devices */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

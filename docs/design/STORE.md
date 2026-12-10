@@ -74,7 +74,7 @@ _Written in session 001 (2026-12-08), when the store and scanner first ran again
 | Marks | `liked`, `star`, `rating`, `exclusion` | love/hate per recording (or per text/MBID while unlinked), stars on release groups and artists, 1–5 ratings, shuffle/radio exclusions | no |
 | Which copy plays | `copy_preference`, `copy_rule` | song pins (every edition, or one), and rules per level and network | no |
 | Journal and curation | `event`, `redirect`, `retired_uid`, `review_item`, `match_label`, `user_override`, `credit_rule` | every identity change with evidence and undo, merged-away ids, deleted uuids, the review inbox, training labels, scalar locks, the owner's readings of printed credits | no |
-| Settings | `server_setting`, `user_setting` (and `device_setting`, uncommitted) | runtime server settings (journaled), per-user settings, per-device overrides | no |
+| Settings | `server_setting`, `user_setting` and `device_setting` | runtime server settings (journaled), per-user settings, per-device overrides | no |
 | Playlists | `playlist_folder`, `playlist`, `playlist_entry`, `playlist_member`, `playlist_file`, `playlist_import_tombstone` | folders; playlists (static, smart, external, generated); ordered entries pointing at recordings; members; the files that mirror them; deleted imports | no |
 | Tables only (filled by later milestones) | `artist_relation`, `recording_relation`, `credit_role`, `work`, `work_alias`, `recording_work`, `series`, `release_group_series`, `label`, `release_label`, `external_id`, `mb_redirect`, `release_image`, `artist_image`, `release_video`, `tag`, `entity_tag`, `genre`, `tag_genre`, `lyrics` | see §Tables only (`external_id` is already in use) | — |
 
@@ -147,7 +147,7 @@ Details and the rules: [SCROBBLES.md](SCROBBLES.md), [REFACTOR-scrobble-accounts
 ## Settings
 [SETTINGS.md](SETTINGS.md) has the design.
 - **`server_setting(key, value JSON, updated_at, event_id)`:** runtime settings edited by admins, journaled (one `setting` event per change, undoable), applied live through a `watch` channel. Keys today: `outbox_interval_secs`, `playlist_sync_secs`, `playlist_dir`. Seeded once from the command line; after that the database wins. Bootstrap (database path, server key, listen address, auth mode) stays on the command line on purpose.
-- **`user_setting(user_id, key, value JSON, updated_at)`:** a person's own settings; a missing row is the default. Keys: `show_hidden`, and `stream_quality` (uncommitted, below). Not journaled (a preference isn't library history); synced as `Change::Settings`.
+- **`user_setting(user_id, key, value JSON, updated_at)`:** a person's own settings; a missing row is the default. Keys: `show_hidden`, and `stream_quality` (below). Not journaled (a preference isn't library history); synced as `Change::Settings`.
 - **`device_setting(device_id, key, value JSON, updated_at)`** (in the working tree, not yet committed when this was written): a device's overrides of its user's settings. Today only `stream_quality`: the user's setting is a preset per network (Original, High, Normal, Low, with MP3 variants for players without Opus), and one device (a phone) can override it. *Which* copy plays stays the copy rules' business; this is only how the chosen copy is delivered.
 - **Keys are checked by the program, not the schema** (audit answer 1): `SettingKey` and `ServerSettingKey` in `chorus_domain::settings`, so a new setting needs no schema change. An unknown key read back is corruption.
 
@@ -249,7 +249,6 @@ Known gaps: a vinyl-style number such as "A1" isn't parsed (the scanner keeps le
   - the schema's "tables only" banner says nothing reads or writes those tables yet, but the journal, review, overrides, credit rules, settings, ratings, exclusions, copy pins and rules, playlists and `external_id` all sit under it and are in use;
   - the `release_group` and `release.tag_key` comments still describe A3 as future work; `artist.hidden`'s comment names `WriteTx::settle` (it is `settle_library`); the file header says user data comes "in later migrations";
   - several store modules still cite "migration 0002/0004/0005" (sections of `0001` now), and `scanner.rs`' stage 5 still says the sweep removes files (it marks them missing and hides);
-  - `chorus_domain::settings::SettingKey`'s doc comment (committed) says the schema's CHECK lists the key names; the CHECK is gone (audit answer 1), and the uncommitted stage-4 change fixes the comment.
 
 ## Build history
 How the store reached this shape, step by step. Kept because the "why" of several rules is in these steps.
@@ -262,7 +261,7 @@ How the store reached this shape, step by step. Kept because the "why" of severa
 - **A6 (sessions 006–008):** uuids on the wire and `retired_uid`; the curation API over the journal; manual edits (`user_override`), the default-edition pin, artist merges, moving a track, credit rules; the per-user journal of marks; copy pins and rules; per-user and server settings; users and devices named by uuid. Found on the way: `settle_library` deleted recordings and artists that user data still named (fixed: hidden instead).
 - **Sessions 008–009:** several library directories (the `file` key became `(dir_id, path)`, scans scoped to a directory, the playlist folder as a server setting, playlist files keyed by place).
 - **Session 009, the schema audit applied:** user names unique case-insensitively, without `@`, and `AUTOINCREMENT` user ids; listens got uuids and `lb_msid`; the CHECK lists that planned features extend (codecs, provenances, providers, file kinds, device kinds, event and review kinds, work and series kinds, namespaces, cover types, tag sources, exclusion scopes); `library_dir.role`; segments on streams and stream indexes on copies; unique keys for remote copies and artist relations; lyrics reshaped; setting keys checked in Rust; copy rules by provenance instead of folder; `playlist_file` by place; the `generated` playlist kind and the user-delete handover trigger; several scrobble accounts per person (`scrobble_account` replaced `scrobble_sink` and `sink_account`).
-- **Sessions 009–010, stage 4 (uncommitted when this was written):** `device_setting` and the `stream_quality` setting.
+- **Sessions 009–010, stage 4:** `device_setting` and the `stream_quality` setting.
 
 _Updated in session-001 — 2026-12-08._
 _Updated in session-004 — 2026-12-08 (migrations squashed)._

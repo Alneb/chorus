@@ -2509,6 +2509,126 @@
         ]
       }
     },
+    "/api/devices/{id}/stream-quality": {
+      "get": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "One of one's devices' stream quality override (`null`: it follows one's own setting).",
+        "operationId": "device_stream_quality",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "the device",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/DeviceUid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceStreamQuality"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "a device key, or a cross-site request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not one of your devices",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Set (or, with `null`, clear) a device's stream quality override: e.g. Opus on the phone's\nSubsonic app, which doesn't say which network it is on (owner, session 009).",
+        "operationId": "set_device_stream_quality",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "the device",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/DeviceUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceStreamQuality"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceStreamQuality"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "a device key, or a cross-site request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not one of your devices",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/events": {
       "get": {
         "tags": [
@@ -10941,6 +11061,22 @@
           }
         }
       },
+      "DeviceStreamQuality": {
+        "type": "object",
+        "description": "A device's own stream quality (`/api/devices/{id}/stream-quality`): `null` follows the\nperson's setting (`/api/me/settings`).",
+        "properties": {
+          "quality": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StreamQuality"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "DeviceTokenRefusal": {
         "type": "object",
         "description": "400 from the token endpoint, in RFC 8628's shape.",
@@ -16692,6 +16828,22 @@
           }
         }
       },
+      "StreamQuality": {
+        "type": "object",
+        "description": "A preset for each network.",
+        "required": [
+          "wifi",
+          "mobile"
+        ],
+        "properties": {
+          "mobile": {
+            "$ref": "#/components/schemas/Quality"
+          },
+          "wifi": {
+            "$ref": "#/components/schemas/Quality"
+          }
+        }
+      },
       "SuspectDto": {
         "type": "object",
         "description": "A link that may be wrong.",
@@ -17709,6 +17861,10 @@
           "show_hidden": {
             "type": "boolean",
             "description": "Show hidden songs, albums and artists (those with no copy present) in library reads."
+          },
+          "stream_quality": {
+            "$ref": "#/components/schemas/StreamQuality",
+            "description": "How streams are delivered on Wi-Fi and on mobile data, unless a device overrides it or a\nrequest names its own format or bitrate. Subsonic apps get the mobile preset; a native\nrequest that doesn't say its network gets Wi-Fi's."
           }
         }
       },
@@ -17720,6 +17876,17 @@
             "type": [
               "boolean",
               "null"
+            ]
+          },
+          "stream_quality": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StreamQuality",
+                "description": "Both networks' presets (the whole value)."
+              },
+              {
+                "type": "null"
+              }
             ]
           }
         }

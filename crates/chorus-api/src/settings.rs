@@ -23,7 +23,7 @@ use crate::store_call::{store_err, write};
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 const fn dto(s: UserSettings) -> UserSettingsDto {
-    UserSettingsDto { show_hidden: s.show_hidden }
+    UserSettingsDto { show_hidden: s.show_hidden, stream_quality: s.stream_quality }
 }
 
 /// The caller's settings, defaults filled in.
@@ -49,7 +49,7 @@ pub async fn patch(
     Json(body): Json<UserSettingsPatch>,
 ) -> Result<Json<UserSettingsDto>, ApiError> {
     let user = auth.principal.user().id;
-    let patch = SettingsPatch { show_hidden: body.show_hidden };
+    let patch = SettingsPatch { show_hidden: body.show_hidden, stream_quality: body.stream_quality };
     let s = write(&state, async |tx| tx.set_user_settings(user, patch).await).await?;
     Ok(Json(dto(s)))
 }

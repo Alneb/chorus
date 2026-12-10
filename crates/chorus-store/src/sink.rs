@@ -473,8 +473,11 @@ impl WriteTx {
 }
 
 /// Test helpers: an account with a dummy credential, for tests of the queue (other crates too).
+#[cfg(any(test, feature = "test-util"))]
+// Fixtures panic on failure by design: a broken fixture is a failed test.
+#[allow(clippy::expect_used, clippy::missing_panics_doc)]
 pub mod test_support {
-    use super::*;
+    use super::{NewAccount, ScrobbleAccountId, Sealed, Sink, Store, UserId, WriteTx};
 
     /// Give `user` an enabled account speaking `protocol` (dummy credential). Returns its id.
     pub async fn add_account(tx: &mut WriteTx, user: UserId, protocol: Sink) -> ScrobbleAccountId {

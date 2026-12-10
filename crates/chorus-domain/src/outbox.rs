@@ -46,12 +46,15 @@ crate::wire_enum! {
 
 impl Sink {
     /// The protocol's home server: where an account goes when no other address is named.
+    /// Built in already normalised (test `default_urls_are_normal`), so no `parse`.
     pub fn default_url(self) -> BaseUrl {
-        BaseUrl::parse(match self {
-            Self::ListenBrainz => "https://api.listenbrainz.org",
-            Self::LastFm => "https://ws.audioscrobbler.com/2.0",
-        })
-        .expect("a valid built-in address")
+        BaseUrl(
+            match self {
+                Self::ListenBrainz => "https://api.listenbrainz.org",
+                Self::LastFm => "https://ws.audioscrobbler.com/2.0",
+            }
+            .to_owned(),
+        )
     }
 
     /// Whether the service can do this kind of job at all. Last.fm has no API to delete a
@@ -314,6 +317,14 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+
+    #[test]
+    fn default_urls_are_normal() {
+        for sink in Sink::ALL {
+            let url = sink.default_url();
+            assert_eq!(BaseUrl::parse(url.as_str()).as_ref(), Ok(&url), "{sink:?}");
+        }
+    }
 
     fn refused(class: RetryClass) -> Outcome {
         Outcome::Refused { class, reason: "x".into() }

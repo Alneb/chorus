@@ -140,9 +140,14 @@ async fn browse_search_stream_and_cover() {
     let all = json(&app, &format!("/rest/search3?{auth}&query=")).await;
     assert_eq!(all["searchResult3"]["song"].as_array().unwrap().len(), 1);
 
-    let (status, bytes) = get(&app, &format!("/rest/stream?{auth}&id={song_id}"), Some("bytes=0-99")).await;
+    // The original serves byte ranges.
+    let (status, bytes) = get(&app, &format!("/rest/stream?{auth}&id={song_id}&format=raw"), Some("bytes=0-99")).await;
     assert_eq!(status, StatusCode::PARTIAL_CONTENT);
     assert_eq!(bytes.len(), 100);
+    // Saying nothing, a Subsonic app gets the mobile preset (Opus 128, owner, session 010): this
+    // 160 kbps Opus file is transcoded, so the range is not honoured.
+    let (status, _) = get(&app, &format!("/rest/stream?{auth}&id={song_id}"), Some("bytes=0-99")).await;
+    assert_eq!(status, StatusCode::OK);
 
     let (status, bytes) = get(&app, &format!("/rest/getCoverArt?{auth}&id={id}"), None).await;
     assert_eq!(status, StatusCode::OK);

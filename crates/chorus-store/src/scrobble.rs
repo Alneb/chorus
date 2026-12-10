@@ -1210,13 +1210,14 @@ mod tests {
             sqlx::query!("DELETE FROM listen_link").execute(tx.conn()).await.unwrap();
             assert!(tx.link_key(w.user, &key, &link).await.unwrap());
         }
-        let (u, now) = (w.user.raw(), 1_i64);
+        let (user, now) = (w.user.raw(), 1_i64);
         let mut accounts = Vec::new();
         for s in Sink::ALL {
             accounts.push(add_account(&mut tx, w.user, *s).await.raw());
         }
-        let a = accounts[1];
-        let l = sqlx::query_scalar!(r#"SELECT MIN(id) AS "id!: i64" FROM listen"#).fetch_one(tx.conn()).await.unwrap();
+        let account = accounts[1];
+        let first =
+            sqlx::query_scalar!(r#"SELECT MIN(id) AS "id!: i64" FROM listen"#).fetch_one(tx.conn()).await.unwrap();
         for (st, err) in DeliveryState::ALL.iter().zip(FailureClass::ALL.iter().cycle()) {
             let (st, err) = (st.as_str(), err.as_str());
             let next = (st == "pending").then_some(now);
@@ -1224,8 +1225,8 @@ mod tests {
             sqlx::query!("DELETE FROM outbox").execute(tx.conn()).await.unwrap();
             sqlx::query!(
                 "INSERT INTO outbox (listen_id, account_id, state, next_at, last_error, reason, updated_at) VALUES (?, ?, ?, ?, ?, ?, 0)",
-                l,
-                a,
+                first,
+                account,
                 st,
                 next,
                 err,
@@ -1240,11 +1241,11 @@ mod tests {
             sqlx::query!("UPDATE outbox SET last_error = ?", e).execute(tx.conn()).await.unwrap();
         }
         for r in EndReason::ALL {
-            let (id, rs) = (format!("{u:036}"), r.as_str());
+            let (id, rs) = (format!("{user:036}"), r.as_str());
             sqlx::query!(
                 "INSERT OR REPLACE INTO play (id, user_id, device_id, started_at, ended, updated_at) VALUES (?, ?, ?, 0, ?, 0)",
                 id,
-                u,
+                user,
                 1,
                 rs
             )

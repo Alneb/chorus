@@ -61,6 +61,7 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("methods", "login, before any mirror exists"),
     ("me", "the account, read at login"),
     ("my_devices", "devices come live from Chorus Connect"),
+    ("device_stream_quality", "a person's account setting, read live from a browser session"),
     ("account_device_password", "a secret, derived on demand"),
     ("events", "the event socket itself"),
     ("changes", "the change log itself"),
@@ -338,7 +339,7 @@ async fn the_mirror_answers_like_the_server() {
     api.add_entries(pl, vec![hands.media[0].tracks[0].recording], None).await.unwrap();
     api.delete_playlist(doomed).await.unwrap();
     // Show hidden rows: from here on the mirror must hold them too (a new snapshot, SETTINGS.md).
-    api.set_my_settings(&UserSettingsPatch { show_hidden: Some(true) }).await.unwrap();
+    api.set_my_settings(&UserSettingsPatch { show_hidden: Some(true), ..Default::default() }).await.unwrap();
     assert!(engine.pass().await.unwrap().snapshot, "a flip of \"show hidden\" re-snapshots");
     // Synced here, so what follows arrives alone: a retag makes a new recording for the
     // playlist's song and leaves the old one without a file. No change names the playlist; only
@@ -405,7 +406,7 @@ async fn the_mirror_answers_like_the_server() {
     assert!(mirror.recording(old_hands).await.unwrap().hidden, "mirrored, flagged hidden");
     let diffs = compare(&api, &mirror, &gone).await;
     assert!(diffs.is_empty(), "after hiding a song:\n{}", diffs.join("\n"));
-    api.set_my_settings(&UserSettingsPatch { show_hidden: Some(false) }).await.unwrap();
+    api.set_my_settings(&UserSettingsPatch { show_hidden: Some(false), ..Default::default() }).await.unwrap();
     assert!(engine.pass().await.unwrap().snapshot);
     assert!(matches!(mirror.recording(old_hands).await, Err(ReadError::NotFound)), "gone with the setting");
     let hidden_gone = Ids { recordings: BTreeSet::from([old_hands, rec_b]), ..Ids::default() };

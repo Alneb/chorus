@@ -40,6 +40,38 @@ The owner's step 3 (session 007): **"Library roots and server settings move into
 - `--root` becomes the seed of the first directory. `GET/POST/PATCH /api/admin/library-dirs` add, rename, disable or remove one (removing only when it holds no files, or with `?forget=true`, journaled). `POST /api/admin/scans {dir}` scans one directory.
 - Streaming, the playlist file mirror (which writes under one directory, the first or a chosen one) and the scanner resolve `(dir, LibPath)` instead of `LibPath`. This is the largest change of the three, and its own REFACTOR doc when built.
 
+## Slice 4: playback quality (built in session 010; schema audit question 6, answer a)
+
+**Which copy** plays stays the copy rules' business (COPY-RULES.md, per network). This slice is
+only **how** the chosen copy is delivered: the original bytes, or a transcode.
+
+- **Presets** (`chorus_domain::quality::Quality`): `original`, Opus `high` 192 / `normal` 128 /
+  `low` 64, and `mp3_high` 320 / `mp3_normal` 192 / `mp3_low` 128 for players without Opus.
+  A source already in the target format at or under the bitrate is sent as it is.
+- **One setting per person**, split by network: user setting `stream_quality`, JSON
+  `{"wifi": <preset>, "mobile": <preset>}` (`StreamQuality`). Default: `original` on Wi-Fi,
+  `normal` on mobile data. In `GET`/`PATCH /api/me/settings` (the patch replaces both presets).
+- **A device may override it**: table `device_setting(device_id, key, value JSON, updated_at)`,
+  key `stream_quality` (checked in Rust like `user_setting`'s keys); no row = the person's setting.
+  `GET`/`PUT /api/devices/{id}/stream-quality` with `{"quality": <StreamQuality> | null}`, the
+  device's owner's session only. A change emits the user's `settings` sync change.
+- **Precedence** (`playback::choose`, pure and unit-tested): `download`/`original_only` → the
+  original; a request that names a known `format` (`raw`, `opus`/`ogg`, `mp3`) or a positive
+  `max_kbps` → as it says; otherwise the device's override, else the person's preset for the
+  request's network. `maxBitRate=0` and unknown formats say nothing (many Subsonic apps always send
+  them), so the preset still applies.
+- **Network:** the native API's `network` parameter picks the preset (left out, as the web
+  player does: Wi-Fi's). Subsonic apps don't say theirs and get the **mobile** preset (owner,
+  session 010: the usual Subsonic client is a phone, so data-saving is the safe guess); a desktop
+  Subsonic app that should get originals gets them through its device override. The copy rules
+  still see `any` for them (`StreamWish::network` vs `preset_network`). A signed URL carries its device, so a Cast receiver or car playing a phone's URL uses
+  the phone's override; a browser session's URL has no device and uses the person's setting.
+
+Prior art: Navidrome's per-player max bit rate and transcoding (GPL-3, the per-device idea);
+Plexamp and Symfonium keep per-network quality on the client (the Wi-Fi/mobile split).
+
 _Written in session-008 — 2026-12-10 (slices 1 and 2 built, bugs slice 1 found)._
 
 _Updated in session-009 — 2026-12-10 (typed setting values, `playlist_dir`; slice 3 built)._
+
+_Updated in session-010 — 2026-12-10 (slice 4: playback quality)._

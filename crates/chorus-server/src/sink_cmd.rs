@@ -74,7 +74,7 @@ pub struct Backfill {
 
 impl Backfill {
     fn since(&self) -> Option<UnixMs> {
-        self.backfill_since.map(|d| UnixMs(d.and_hms_opt(0, 0, 0).expect("midnight").and_utc().timestamp_millis()))
+        self.backfill_since.map(|d| UnixMs(d.and_time(chrono::NaiveTime::MIN).and_utc().timestamp_millis()))
     }
 }
 

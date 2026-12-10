@@ -29,7 +29,7 @@ impl Api {
 
     /// Delete one of one's listens (and ask the services that have it to delete it too).
     pub async fn delete_listen(&self, id: ListenUid) -> Result<ListenDeleted, Failure> {
-        self.send::<(), _>(Method::DELETE, &format!("api/listens/{}", id), None).await
+        self.send::<(), _>(Method::DELETE, &format!("api/listens/{id}"), None).await
     }
 
     /// One's scrobbled texts linked to no recording, most listened first.

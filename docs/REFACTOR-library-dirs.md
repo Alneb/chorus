@@ -77,9 +77,11 @@ The owner's order (session 007): library roots and server settings move into the
 ## Still open
 - Per-user folder access (`user_library_dir`), wanted later (owner).
 - A folder `kind` other than `path` (web/WebDAV), maybe later (owner).
-- The Subsonic `getMusicFolders` answer still lists one folder.
+- The Subsonic `getMusicFolders` answer lists one virtual folder **by design** (SUBSONIC.md §One music folder).
 
 _Updated in session-009 — 2026-12-10 (as built: scans of every directory, the playlist folder, `Places`; then always-relative song paths, and moving the playlist folder moves the files)._
 
 _Written in session-008 — 2026-12-10 (with the two traps found while starting; CLI and copy-rule interactions added)._
 _Updated in session-009 — 2026-12-10 (song and file locations no longer depend on the first directory; tombstones in the portable form)._
+
+_Updated in session-010 — 2026-12-10 (one virtual music folder, by design)._

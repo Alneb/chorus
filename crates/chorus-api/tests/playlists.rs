@@ -309,7 +309,10 @@ async fn a_generated_playlist_is_read_only_and_saved_as_an_editable_copy() {
 
     let (status, copy) = w.call("POST", &format!("{url}/copy"), &w.keys.owner, Some(json!({}))).await;
     assert_eq!(status, StatusCode::CREATED, "{copy}");
-    assert_eq!((&copy["name"], &copy["kind"], &copy["access"]), (&json!("Release Radar"), &json!("static"), &json!("owner")));
+    assert_eq!(
+        (&copy["name"], &copy["kind"], &copy["access"]),
+        (&json!("Release Radar"), &json!("static"), &json!("owner"))
+    );
     let copied = format!("/api/playlists/{}", copy["id"].as_str().unwrap());
     assert_eq!(w.call("POST", &format!("{copied}/entries"), &w.keys.owner, add).await.0, StatusCode::OK);
     // Someone who can't see it gets a 404, as for one that doesn't exist.

@@ -73,6 +73,7 @@ macro_rules! wire_enum_schema {
 wire_enum_schema!(
     crate::queue::Repeat,
     crate::audio::Codec,
+    crate::quality::Quality,
     crate::device::DeviceKind,
     crate::scope::Scope,
     crate::login::AuthMode,

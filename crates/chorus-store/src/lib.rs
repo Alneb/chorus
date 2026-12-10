@@ -80,9 +80,9 @@ pub use scrobble::{
     Claimed, DeletedListen, ListenInsert, ListenRange, OutgoingListen, PlayHeader, PlayProgress, PlayRefusal,
     RecordingNames, StoredLink, StoredListen, TrackListenFacts, UnlinkedKey,
 };
-pub use sink::{
-    AccountRef, NewAccount, SinkAccount, SinkError, SinkNote, SinkSummary, test_support as sink_test_support,
-};
+#[cfg(any(test, feature = "test-util"))]
+pub use sink::test_support as sink_test_support;
+pub use sink::{AccountRef, NewAccount, SinkAccount, SinkError, SinkNote, SinkSummary};
 pub use sync::{ChangeEntry, SyncWindow};
 pub use uid::{HasUid, Resolved};
 pub use write::WriteTx;

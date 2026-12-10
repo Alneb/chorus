@@ -4,10 +4,12 @@
 use crate::catalog::HiddenRows;
 
 crate::wire_enum! {
-    /// A setting's key (`user_setting.key`; the schema's CHECK lists the same names).
+    /// A setting's key (`user_setting.key`; checked here, not by the schema: audit answer 1).
     pub enum SettingKey {
         /// Show hidden songs, albums and artists (no present copy) in library reads.
         ShowHidden = "show_hidden",
+        /// How streams are delivered on Wi-Fi and on mobile data (`StreamQuality`, JSON).
+        StreamQuality = "stream_quality",
     }
 }
 
@@ -15,6 +17,8 @@ crate::wire_enum! {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct UserSettings {
     pub show_hidden: bool,
+    /// Overridden per device (`device_setting`).
+    pub stream_quality: crate::quality::StreamQuality,
 }
 
 impl UserSettings {
@@ -28,6 +32,7 @@ impl UserSettings {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct SettingsPatch {
     pub show_hidden: Option<bool>,
+    pub stream_quality: Option<crate::quality::StreamQuality>,
 }
 
 crate::wire_enum! {

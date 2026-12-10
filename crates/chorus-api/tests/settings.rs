@@ -64,7 +64,8 @@ async fn settings_default_patch_sync_and_show_hidden() {
     let w = World::new().await;
     let me = |k: &str| (k.to_owned(), "/api/me/settings");
     let (friend, path) = me(&w.friend);
-    assert_eq!(w.ok(&friend, "GET", path, None).await, json!({"show_hidden": false}), "defaults");
+    let defaults = json!({"show_hidden": false, "stream_quality": {"wifi": "original", "mobile": "normal"}});
+    assert_eq!(w.ok(&friend, "GET", path, None).await, defaults, "defaults");
 
     // A curator hides one song: a friend not showing hidden rows gets a 404.
     let groups = w.ok(&friend, "GET", "/api/library/release-groups", None).await;
@@ -88,7 +89,7 @@ async fn settings_default_patch_sync_and_show_hidden() {
     // Showing hidden rows: one sync change for that user alone; the song reads, flagged.
     let before = (w.settings_changes(&friend).await, w.settings_changes(&w.admin).await);
     let s = w.ok(&friend, "PATCH", path, Some(json!({"show_hidden": true}))).await;
-    assert_eq!(s, json!({"show_hidden": true}));
+    assert_eq!(s["show_hidden"], true);
     assert_eq!(w.ok(&friend, "GET", path, None).await, s, "stored");
     assert_eq!((w.settings_changes(&friend).await, w.settings_changes(&w.admin).await), (before.0 + 1, before.1));
     let page = w.ok(&friend, "GET", &rec_uri, None).await;
@@ -114,6 +115,37 @@ async fn settings_default_patch_sync_and_show_hidden() {
 
     // A wrong type is refused.
     assert_eq!(w.call(&friend, "PATCH", path, Some(json!({"show_hidden": "yes"}))).await.0.as_u16() / 100, 4);
+}
+
+/// Stream quality (owner, session 009): one setting per person, a device of theirs may override
+/// it; only its owner's session can see or change the override.
+#[tokio::test]
+async fn stream_quality_per_person_and_per_device() {
+    let w = World::new().await;
+    let quality = |wifi: &str, mobile: &str| json!({"wifi": wifi, "mobile": mobile});
+    let s = w.ok(&w.admin, "PATCH", "/api/me/settings", Some(json!({"stream_quality": quality("high", "low")}))).await;
+    assert_eq!(s["stream_quality"], quality("high", "low"));
+    let other = w.ok(&w.friend, "GET", "/api/me/settings", None).await;
+    assert_eq!(other["stream_quality"], quality("original", "normal"), "per person");
+    let bad =
+        w.call(&w.admin, "PATCH", "/api/me/settings", Some(json!({"stream_quality": quality("flac", "low")}))).await;
+    assert_eq!(bad.0.as_u16() / 100, 4, "an unknown preset is refused");
+
+    let (status, made) =
+        w.call(&w.admin, "POST", "/api/devices", Some(json!({"name": "car", "kind": "subsonic_app"}))).await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    let id = made["device_id"].as_str().unwrap().to_owned();
+    let uri = format!("/api/devices/{id}/stream-quality");
+    assert_eq!(w.ok(&w.admin, "GET", &uri, None).await, json!({"quality": null}), "follows the person");
+    let before = w.settings_changes(&w.admin).await;
+    let opus = json!({"quality": quality("normal", "normal")});
+    assert_eq!(w.ok(&w.admin, "PUT", &uri, Some(opus.clone())).await, opus);
+    assert_eq!(w.ok(&w.admin, "GET", &uri, None).await, opus);
+    assert_eq!(w.settings_changes(&w.admin).await, before + 1, "the user's devices hear of it");
+    // Another person's session, or a device key, can't reach it.
+    assert_eq!(w.call(&w.friend, "GET", &uri, None).await.0, StatusCode::FORBIDDEN);
+    w.ok(&w.admin, "PUT", &uri, Some(json!({"quality": null}))).await;
+    assert_eq!(w.ok(&w.admin, "GET", &uri, None).await, json!({"quality": null}), "cleared");
 }
 
 /// Server settings: admin-only, range-checked, journaled, applied live, undoable once.

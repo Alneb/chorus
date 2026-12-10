@@ -386,8 +386,8 @@ async fn dispatch(
         | Method::DeletePlaylist => {
             playlists::answer(store, method, p, f, need_device(device, "playlists need a device")?, &st).await?
         }
-        Method::Stream => stream(app, p, req, false, device.map(|d| d.user.id)).await?,
-        Method::Download => stream(app, p, req, true, device.map(|d| d.user.id)).await?,
+        Method::Stream => stream(app, p, req, false, device.map(|d| (d.user.id, d.id))).await?,
+        Method::Download => stream(app, p, req, true, device.map(|d| (d.user.id, d.id))).await?,
         Method::GetCoverArt => cover(app, p, req).await?,
     })
 }
@@ -546,8 +546,9 @@ async fn stream(
     p: &Params,
     req: Request,
     download: bool,
-    user: Option<chorus_domain::id::UserId>,
+    who: Option<(chorus_domain::id::UserId, chorus_domain::id::DeviceId)>,
 ) -> Result<Response, SubsonicError> {
+    let user = who.map(|w| w.0);
     let Some(SubsonicId::Track(id)) = SubsonicId::find(&app.store, p.require("id")?).await.map_err(|e| internal(&e))?
     else {
         return Err(SubsonicError::not_found("song"));
@@ -558,8 +559,12 @@ async fn stream(
         max_kbps: p.get("maxBitRate").and_then(|v| v.parse().ok()),
         offset_secs: p.get("timeOffset").and_then(|v| v.parse().ok()),
         original_only: download,
-        // Subsonic apps don't say which network they are on: the rules for every network.
+        // Subsonic apps don't say which network they are on: the rules for every network, and
+        // the mobile preset of the stream quality unless the device overrides it (owner, session
+        // 010: a phone app is the usual Subsonic client, so data-saving is the safe guess).
         network: chorus_domain::copy_rule::Network::Any,
+        preset_network: chorus_domain::copy_rule::Network::Mobile,
+        device: who.map(|w| w.1),
     };
     match playback::plan(&app.store, &app.transcoder, id, user, wish).await {
         Ok(planned) => Ok(playback::http::respond(planned, req).await),

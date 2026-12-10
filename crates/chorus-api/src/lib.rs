@@ -216,6 +216,7 @@ fn accounts_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(accounts::logout_me))
         .routes(routes!(accounts::devices, accounts::create_device))
         .routes(routes!(accounts::device_password))
+        .routes(routes!(accounts::device_stream_quality, accounts::set_device_stream_quality))
         .routes(routes!(accounts::revoke_device))
         .routes(routes!(accounts::users, accounts::create_user))
         .routes(routes!(settings::server_get, settings::server_patch))

@@ -1,6 +1,6 @@
 # Refactor: several scrobble accounts per person
 
-**Status:** in progress (session 009, 2026-12-10). Stage 2 of applying the schema audit
+**Status:** built (session 009, `5dcac28`). Stage 2 of applying the schema audit
 ([design/SCHEMA-AUDIT.md](design/SCHEMA-AUDIT.md), question 2).
 
 ## Why
@@ -127,3 +127,5 @@ account id (`ScrobbleAccountId`); the API names accounts by `ScrobbleAccountUid`
 - An acknowledged listen is never sent again **to that account** (`sink_ack` per account).
 
 _Written in session-009 — 2026-12-10. Updated in session-009 — 2026-12-10 (as built)._
+
+_Updated in session-010 — 2026-12-10 (status: built)._

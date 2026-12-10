@@ -493,6 +493,17 @@ CREATE TABLE device (
     UNIQUE (user_id, name)
 ) STRICT;
 
+-- A device's own overrides of its user's settings (owner, session 009, audit answer 6): today only
+-- `stream_quality` (a phone that always wants Opus). Keys are checked in Rust, like
+-- `user_setting`'s; a missing row means the user's setting applies.
+CREATE TABLE device_setting (
+    device_id   INTEGER NOT NULL REFERENCES device(id) ON DELETE CASCADE,
+    key         TEXT    NOT NULL CHECK (length(key) > 0),
+    value       TEXT    NOT NULL CHECK (json_valid(value)),
+    updated_at  INTEGER NOT NULL,
+    PRIMARY KEY (device_id, key)
+) STRICT, WITHOUT ROWID;
+
 CREATE TABLE api_key (
     hash        BLOB    PRIMARY KEY CHECK (length(hash) = 32),
     device_id   INTEGER NOT NULL REFERENCES device(id) ON DELETE CASCADE,

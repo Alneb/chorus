@@ -27,8 +27,8 @@ use chorus_domain::time::UnixMs;
 use chorus_domain::user::UserName;
 use chorus_store::{DeviceRow, UserRow};
 use chorus_wire::accounts::{
-    AppPassword, ChangePassword, DeviceDto, DisabledDto, LoggedOut, NewDevice, NewUser, SetAdmin, SetDisabled,
-    SetPassword, UserDto,
+    AppPassword, ChangePassword, DeviceDto, DeviceStreamQuality, DisabledDto, LoggedOut, NewDevice, NewUser, SetAdmin,
+    SetDisabled, SetPassword, UserDto,
 };
 use chorus_wire::login::NewDeviceKey;
 use tracing::{info, warn};
@@ -248,6 +248,38 @@ pub async fn revoke_device(
     revoke(&state, d.id).await?;
     info!(user = %me.name, device = %id, "device revoked");
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// One of one's devices' stream quality override (`null`: it follows one's own setting).
+#[utoipa::path(get, operation_id = "device_stream_quality", path = "/api/devices/{id}/stream-quality", tag = "accounts",
+    params(("id" = DeviceUid, Path, description = "the device")), security(("session" = [])),
+    responses((status = 200, body = DeviceStreamQuality), (status = 403, body = ErrorBody, description = "a device key, or a cross-site request"),
+        (status = 404, body = ErrorBody, description = "not one of your devices")))]
+pub async fn device_stream_quality(
+    State(state): State<Arc<ApiState>>,
+    Person(me): Person,
+    Path(id): Path<DeviceUid>,
+) -> Result<Json<DeviceStreamQuality>, ApiError> {
+    let d = own_device(&state, me.id, id).await?;
+    let quality = state.store.device_stream_quality(d.id).await.map_err(store_err)?;
+    Ok(Json(DeviceStreamQuality { quality }))
+}
+
+/// Set (or, with `null`, clear) a device's stream quality override: e.g. Opus on the phone's
+/// Subsonic app, which doesn't say which network it is on (owner, session 009).
+#[utoipa::path(put, operation_id = "set_device_stream_quality", path = "/api/devices/{id}/stream-quality", tag = "accounts",
+    params(("id" = DeviceUid, Path, description = "the device")), request_body = DeviceStreamQuality, security(("session" = [])),
+    responses((status = 200, body = DeviceStreamQuality), (status = 403, body = ErrorBody, description = "a device key, or a cross-site request"),
+        (status = 404, body = ErrorBody, description = "not one of your devices")))]
+pub async fn set_device_stream_quality(
+    State(state): State<Arc<ApiState>>,
+    Person(me): Person,
+    Path(id): Path<DeviceUid>,
+    Json(body): Json<DeviceStreamQuality>,
+) -> Result<Json<DeviceStreamQuality>, ApiError> {
+    let d = own_device(&state, me.id, id).await?;
+    write(&state, async |tx| tx.set_device_stream_quality(d.id, body.quality).await).await?;
+    Ok(Json(body))
 }
 
 // ───────────────────────────── admin ─────────────────────────────

@@ -185,7 +185,7 @@ async fn prepare(args: &Args) -> Result<PathBuf> {
     let store = Store::open(&cached, &StoreOptions::default()).await?;
     add_real_files(&store, &lib).await?;
     let mut tx = store.write().await?;
-    let owner = tx.create_user(&chorus_domain::user::UserName::parse("perf").unwrap(), true).await?;
+    let owner = tx.create_user(&chorus_domain::user::UserName::parse("perf")?, true).await?;
     let kind = DeviceKind::ChorusApp;
     let device = tx.create_device(owner, "perf-runner", kind, kind.default_scopes(), true).await?;
     let (key, hash) = new_api_key()?;

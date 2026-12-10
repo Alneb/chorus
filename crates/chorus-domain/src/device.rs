@@ -26,11 +26,10 @@ impl DeviceKind {
     pub const fn default_scopes(self) -> &'static [Scope] {
         match self {
             Self::ChorusApp => presets::FIRST_PARTY,
-            Self::SubsonicApp => presets::SUBSONIC_APP,
+            // A Jellyfin client does what a Subsonic one does.
+            Self::SubsonicApp | Self::JellyfinApp => presets::SUBSONIC_APP,
             Self::Scrobbler => presets::SCROBBLER,
             Self::Capture => presets::CAPTURE,
-            // A Jellyfin client does what a Subsonic one does.
-            Self::JellyfinApp => presets::SUBSONIC_APP,
             // Peer servers get nothing by default: what one may sync is granted explicitly.
             Self::Server => &[],
         }

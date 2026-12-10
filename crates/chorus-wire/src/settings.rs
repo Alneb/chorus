@@ -11,6 +11,11 @@ use serde::{Deserialize, Serialize};
 pub struct UserSettingsDto {
     /// Show hidden songs, albums and artists (those with no copy present) in library reads.
     pub show_hidden: bool,
+    /// How streams are delivered on Wi-Fi and on mobile data, unless a device overrides it or a
+    /// request names its own format or bitrate. Subsonic apps get the mobile preset; a native
+    /// request that doesn't say its network gets Wi-Fi's.
+    #[serde(default)]
+    pub stream_quality: chorus_domain::quality::StreamQuality,
 }
 
 /// A change to some settings: a field left out stays as it is.
@@ -19,6 +24,9 @@ pub struct UserSettingsDto {
 pub struct UserSettingsPatch {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub show_hidden: Option<bool>,
+    /// Both networks' presets (the whole value).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stream_quality: Option<chorus_domain::quality::StreamQuality>,
 }
 
 /// The server's runtime settings (`/api/admin/settings`): admin-edited, journaled, applied live.

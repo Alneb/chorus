@@ -8,15 +8,17 @@
 
 use std::path::PathBuf;
 
+use chorus_domain::audio::Codec;
 use chorus_domain::copy_rule::Network;
 use chorus_domain::entity::{self, Release, Track};
-use chorus_domain::id::{Id, UserId};
+use chorus_domain::id::{DeviceId, Id, UserId};
 use chorus_domain::path::LibPath;
+use chorus_domain::quality::Quality;
 use chorus_store::{PlayableFile, Store, StoreError};
 use thiserror::Error;
 use tokio::sync::mpsc;
 
-use crate::transcode::{Delivery, SourceKey, TranscodeError, TranscodeStream, Transcoder, decide};
+use crate::transcode::{Delivery, SourceKey, TranscodeError, TranscodeStream, Transcoder, already, decide, requested};
 
 /// What the client asked for.
 #[derive(Debug, Clone, Copy, Default)]
@@ -30,6 +32,21 @@ pub struct StreamWish<'a> {
     pub original_only: bool,
     /// The network the client is on: which of the user's copy rules apply (COPY-RULES.md).
     pub network: Network,
+    /// Which preset of the listener's stream quality applies (`Any`: Wi-Fi's). Usually
+    /// `network`; Subsonic apps don't say theirs and get the mobile preset (owner, session 010).
+    pub preset_network: Network,
+    /// The device asking, whose stream quality override applies (a signed URL from a browser
+    /// session has none).
+    pub device: Option<DeviceId>,
+}
+
+impl StreamWish<'_> {
+    /// Whether the request names its own delivery (then the quality setting stays out). Many
+    /// Subsonic apps always send `maxBitRate=0` ("no limit") or a format chorus doesn't know:
+    /// neither says anything, so the listener's preset still applies.
+    fn says_how(&self) -> bool {
+        self.original_only || requested(self.format).is_some() || self.max_kbps.is_some_and(|k| k > 0)
+    }
 }
 
 /// What to send.
@@ -61,7 +78,7 @@ pub async fn plan(
     wish: StreamWish<'_>,
 ) -> Result<Planned, PlaybackError> {
     let file = store.best_file(track, user, wish.network).await?.ok_or(PlaybackError::NotFound)?;
-    deliver(transcoder, &file, wish).await
+    deliver(store, transcoder, &file, user, wish).await
 }
 
 /// Plan the delivery of one chosen copy (the format selector), with the same wishes and rules.
@@ -69,19 +86,27 @@ pub async fn plan_copy(
     store: &Store,
     transcoder: &Transcoder,
     copy: Id<entity::Copy>,
+    user: Option<UserId>,
     wish: StreamWish<'_>,
 ) -> Result<Planned, PlaybackError> {
     let file = store.copy_file(copy).await?.ok_or(PlaybackError::NotFound)?;
-    deliver(transcoder, &file, wish).await
+    deliver(store, transcoder, &file, user, wish).await
 }
 
-/// The original or a transcode of `file`, as the wishes ask.
-async fn deliver(transcoder: &Transcoder, file: &PlayableFile, wish: StreamWish<'_>) -> Result<Planned, PlaybackError> {
-    let delivery = if wish.original_only {
-        Delivery::Original
-    } else {
-        decide(file.codec, file.bitrate_kbps, wish.format, wish.max_kbps)
+/// The original or a transcode of `file`: as the request says, else as the listener's stream
+/// quality says for the network (the device's override, else the person's setting).
+async fn deliver(
+    store: &Store,
+    transcoder: &Transcoder,
+    file: &PlayableFile,
+    user: Option<UserId>,
+    wish: StreamWish<'_>,
+) -> Result<Planned, PlaybackError> {
+    let preset = match user {
+        Some(u) if !wish.says_how() => Some(store.stream_quality(u, wish.device).await?.on(wish.preset_network)),
+        _ => None,
     };
+    let delivery = choose(file.codec, file.bitrate_kbps, &wish, preset);
     let abs = file.abs();
     match delivery {
         Delivery::Original => Ok(Planned::File { path: abs, content_type: None }),
@@ -95,6 +120,22 @@ async fn deliver(transcoder: &Transcoder, file: &PlayableFile, wish: StreamWish<
                 TranscodeStream::Live(rx) => Planned::Live { rx, content_type },
             })
         }
+    }
+}
+
+/// What to send: the request's own wishes, else the listener's preset (`None`: no listener, or
+/// the request said how). Pure, so the precedence is tested without a store or ffmpeg.
+fn choose(codec: Codec, kbps: Option<u32>, wish: &StreamWish<'_>, preset: Option<Quality>) -> Delivery {
+    match preset {
+        _ if wish.original_only => Delivery::Original,
+        Some(q) if !wish.says_how() => match q.target() {
+            None => Delivery::Original,
+            // Already that format at an unknown bitrate: re-encoding would lose quality again for
+            // a saving nobody can measure.
+            Some((format, _)) if kbps.is_none() && already(format, codec) => Delivery::Original,
+            Some((format, max)) => decide(codec, kbps, Some(format.as_str()), Some(max)),
+        },
+        _ => decide(codec, kbps, wish.format, wish.max_kbps),
     }
 }
 
@@ -152,5 +193,56 @@ pub mod http {
                 ([(header::CONTENT_TYPE, HeaderValue::from_static(content_type))], body).into_response()
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chorus_domain::quality::StreamFormat;
+
+    use super::*;
+    use crate::transcode::Profile;
+
+    fn wish(format: Option<&str>, max_kbps: Option<u32>) -> StreamWish<'_> {
+        StreamWish {
+            format,
+            max_kbps,
+            offset_secs: None,
+            original_only: false,
+            network: Network::Any,
+            preset_network: Network::Any,
+            device: None,
+        }
+    }
+
+    fn opus(kbps: u32) -> Delivery {
+        Delivery::Transcode(Profile::new(StreamFormat::Opus, kbps))
+    }
+
+    /// Owner, session 009: the request's own wishes win; otherwise the listener's preset.
+    #[test]
+    fn the_preset_applies_unless_the_request_says_how() {
+        let flac = (Codec::Flac, Some(900));
+        let choose = |w: &StreamWish<'_>, q| choose(flac.0, flac.1, w, q);
+        assert_eq!(choose(&wish(None, None), Some(Quality::Normal)), opus(128));
+        assert_eq!(choose(&wish(None, None), Some(Quality::Original)), Delivery::Original);
+        assert_eq!(choose(&wish(None, None), None), Delivery::Original, "no listener: as asked (nothing)");
+        // Saying nothing, Subsonic style: the preset still applies.
+        assert_eq!(choose(&wish(None, Some(0)), Some(Quality::Low)), opus(64));
+        assert_eq!(choose(&wish(Some("mp4"), None), Some(Quality::Low)), opus(64));
+        // Saying how: the preset stays out.
+        assert_eq!(choose(&wish(Some("raw"), None), Some(Quality::Low)), Delivery::Original);
+        assert_eq!(choose(&wish(None, Some(192)), Some(Quality::Low)), opus(192));
+        let download = StreamWish { original_only: true, ..wish(None, None) };
+        assert_eq!(choose(&download, Some(Quality::Low)), Delivery::Original);
+    }
+
+    #[test]
+    fn a_small_enough_source_is_sent_as_it_is() {
+        // An Opus file at 96 kbps under the 128 preset: no transcode.
+        assert_eq!(choose(Codec::Opus, Some(96), &wish(None, None), Some(Quality::Normal)), Delivery::Original);
+        assert_eq!(choose(Codec::Opus, Some(160), &wish(None, None), Some(Quality::Normal)), opus(128));
+        assert_eq!(choose(Codec::Opus, None, &wish(None, None), Some(Quality::Normal)), Delivery::Original);
+        assert_eq!(choose(Codec::Flac, None, &wish(None, None), Some(Quality::Normal)), opus(128));
     }
 }

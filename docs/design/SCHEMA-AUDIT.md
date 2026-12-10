@@ -1,7 +1,8 @@
 # Schema audit: is the schema finished?
 
-**Status:** draft for the owner's review (session 009, 2026-12-10). Nothing in here is built. It is
-a list of findings, recommendations and questions.
+**Status:** answered by the owner and applied (sessions 009–010): answers 1–4, 6, 7 and 10 built, 5 designed,
+8 and 9 need nothing now; each question below says what was decided. Written as a list of findings,
+recommendations and questions (session 009, 2026-12-10).
 
 ## Why this exists
 The owner decided in session 008 that no client is built until the schema is "finished". Their
@@ -574,7 +575,7 @@ Two separate things:
    `stream_quality` with a JSON value `{"wifi": {...}, "mobile": {...}}` (one key, so one CHECK
    value), and, if wanted, a per-device override in a new table
    `device_setting(device_id FK CASCADE, key, value JSON, updated_at, PRIMARY KEY (device_id, key))`.
-   **Ask** (question 6).
+   **Answered a) and built** in session 010: SETTINGS.md §Slice 4.
 
 ### Anything else that would reshape an existing table
 - **Several users' libraries** (per-user folders): `user_library_dir(user_id, dir_id)` is new
@@ -828,3 +829,5 @@ open at almost no cost.
 
 _Written in session-009 — 2026-12-10 (draft by an audit agent, to be reviewed)._
 _Updated in session-009 — 2026-12-10 (scrobble accounts and playlist-file places applied; answer 5's design)._
+
+_Updated in session-010 — 2026-12-10 (answer 6 built)._

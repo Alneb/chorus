@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use chorus_domain::listen::ImportFormat;
 use chorus_wire::imports::ImportState;
+use chorus_wire::sinks::AccountTarget;
 use reqwest::StatusCode;
 
 fn status(e: &chorus_client_core::api::Failure) -> Option<StatusCode> {
@@ -25,9 +26,9 @@ async fn every_sink_and_import_call_round_trips() {
 
     let sinks = api.sinks().await.unwrap();
     assert_eq!((sinks.accounts, sinks.lastfm_available), (vec![], false));
-    let unwired = api.set_listenbrainz_token("t0ken", Default::default()).await.unwrap_err();
+    let unwired = api.set_listenbrainz_token("t0ken", AccountTarget::default()).await.unwrap_err();
     assert_eq!(status(&unwired), Some(StatusCode::CONFLICT), "{unwired}");
-    assert_eq!(status(&api.lastfm_start(Default::default()).await.unwrap_err()), Some(StatusCode::CONFLICT));
+    assert_eq!(status(&api.lastfm_start(AccountTarget::default()).await.unwrap_err()), Some(StatusCode::CONFLICT));
     assert!(api.lastfm_finish("never-started").await.unwrap_err().is_not_found());
     let nobody = chorus_domain::id::Uid::from_u128(0x7e57_5151);
     assert!(api.set_sink_enabled(nobody, true).await.unwrap_err().is_not_found());

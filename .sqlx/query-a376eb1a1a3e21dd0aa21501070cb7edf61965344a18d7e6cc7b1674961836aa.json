@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO device_setting (device_id, key, value, updated_at) VALUES (?, ?, ?, ?)\n                     ON CONFLICT (device_id, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at\n                     WHERE value <> excluded.value",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "a376eb1a1a3e21dd0aa21501070cb7edf61965344a18d7e6cc7b1674961836aa"
+}

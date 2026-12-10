@@ -5,7 +5,7 @@ _Built in session 001 (2026-12-08) after the owner chose "OpenSubsonic first". T
 ## What works
 | Method | Notes |
 |---|---|
-| `ping`, `getLicense`, `getMusicFolders` | one folder, "Music" |
+| `ping`, `getLicense`, `getMusicFolders` | one virtual folder, "Music", by design (below) |
 | `getOpenSubsonicExtensions` | no auth needed (spec). Advertises `apiKeyAuthentication` v1 |
 | `getArtists`, `getArtist` | ID3 model. Indexed by letter, ignoring articles (The/El/La/Los/Las/Le/Les/Il/Die); non-letters under `#` |
 | `getAlbum`, `getSong`, `getAlbumList2` | album lists: `newest`/`recent`, `alphabeticalByName`, `alphabeticalByArtist`, `random`, `starred`. Other types return a clear error (they need listens, ratings, genres: M2+) |
@@ -84,3 +84,14 @@ Point Symfonium or Feishin at `http://<host>:4533`, user `owner`, the device's a
 _Updated in session-001 — 2026-12-08._
 _Updated in session-004 — 2026-12-08 (scrobble)._
 _Updated in session-004 — 2026-12-08 (star/unstar, getStarred2, starred fields)._
+
+## One music folder, by design (session 010)
+`getMusicFolders` answers one folder even with several library directories. Chorus merges a
+song's copies across directories (one album can have its FLAC in one and its Opus in another),
+and the copy rules pick which copy plays, so a Subsonic folder filter has no clean meaning: it
+would split albums the library shows as one. Directories are also storage, not identity (the
+files will be reorganised on disk). `musicFolderId` is therefore ignored. Per-user folder access
+(a later `user_library_dir` table) is the case that would revisit this: then the folder list
+becomes "what this person may see", still one entry per person.
+
+_Updated in session-010 — 2026-12-10 (one virtual music folder, by design)._

@@ -26,39 +26,11 @@ use tokio::process::Command;
 use tokio::sync::mpsc;
 use tracing::{debug, info, warn};
 
-chorus_domain::wire_enum! {
-    /// Formats chorus transcodes to.
-    pub enum StreamFormat {
-        /// Opus in Ogg: the best quality per bit; the default.
-        Opus = "opus",
-        /// MP3, for clients that can't play Opus.
-        Mp3 = "mp3",
-    }
-}
+pub use chorus_domain::quality::StreamFormat;
 
-impl StreamFormat {
-    pub const fn content_type(self) -> &'static str {
-        match self {
-            Self::Opus => "audio/ogg",
-            Self::Mp3 => "audio/mpeg",
-        }
-    }
-    pub const fn extension(self) -> &'static str {
-        match self {
-            Self::Opus => "opus",
-            Self::Mp3 => "mp3",
-        }
-    }
-    const fn default_kbps(self) -> u32 {
-        match self {
-            Self::Opus => 128,
-            Self::Mp3 => 192,
-        }
-    }
-    /// Whether a source in `codec` is already in this format.
-    const fn matches(self, codec: Codec) -> bool {
-        matches!((self, codec), (Self::Opus, Codec::Opus) | (Self::Mp3, Codec::Mp3))
-    }
+/// Whether a source in `codec` is already in `format`.
+pub const fn already(format: StreamFormat, codec: Codec) -> bool {
+    matches!((format, codec), (StreamFormat::Opus, Codec::Opus) | (StreamFormat::Mp3, Codec::Mp3))
 }
 
 /// A transcode target.
@@ -97,17 +69,34 @@ pub fn decide(source: Codec, source_kbps: Option<u32>, format: Option<&str>, max
         (Some(m), Some(k)) => source.class() == AudioClass::Lossy && k <= m,
         (Some(_), None) => false,
     };
-    let requested = match format.map(str::to_ascii_lowercase).as_deref() {
-        Some("raw") => return Delivery::Original,
-        Some("opus" | "ogg") => Some(StreamFormat::Opus),
-        Some("mp3") => Some(StreamFormat::Mp3),
-        _ => None,
+    let requested = match requested(format) {
+        Some(Requested::Raw) => return Delivery::Original,
+        Some(Requested::To(f)) => Some(f),
+        None => None,
     };
     match requested {
-        Some(f) if f.matches(source) && within(max) => Delivery::Original,
+        Some(f) if already(f, source) && within(max) => Delivery::Original,
         Some(f) => Delivery::Transcode(Profile::new(f, max.unwrap_or_else(|| f.default_kbps()))),
         None if within(max) => Delivery::Original,
         None => Delivery::Transcode(Profile::new(StreamFormat::Opus, max.unwrap_or(128))),
+    }
+}
+
+/// A `format` a request may name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Requested {
+    /// `raw`: the original, whatever it is.
+    Raw,
+    To(StreamFormat),
+}
+
+/// The format a request names, if chorus knows it (case-insensitive; anything else is ignored).
+pub fn requested(format: Option<&str>) -> Option<Requested> {
+    match format.map(str::to_ascii_lowercase).as_deref() {
+        Some("raw") => Some(Requested::Raw),
+        Some("opus" | "ogg") => Some(Requested::To(StreamFormat::Opus)),
+        Some("mp3") => Some(Requested::To(StreamFormat::Mp3)),
+        _ => None,
     }
 }
 

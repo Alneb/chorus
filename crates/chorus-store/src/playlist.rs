@@ -1087,7 +1087,7 @@ mod tests {
         // Viewers only: the earliest viewer takes it.
         let look = w.store.playlist(w.friend, viewed).await.unwrap();
         assert_eq!((look.owner_name.as_str(), look.access), ("friend", Access::Owner));
-        assert!(w.store.playlist_members(w.friend, viewed).await.unwrap().is_empty());
+        assert_eq!(w.store.playlist_members(w.friend, viewed).await.unwrap().len(), 0);
         // The private one went with its owner.
         assert!(matches!(w.store.playlist(w.friend, private).await, Err(StoreError::NotFound(_))));
         assert!(w.store.playlist_access(w.stranger, private).await.unwrap().is_none());

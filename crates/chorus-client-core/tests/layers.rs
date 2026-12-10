@@ -45,6 +45,8 @@ const EXEMPT: &[(&str, &str)] = &[
     ("account_create_device", "a person's action: browser session only"),
     ("account_revoke_device", "a person's action: browser session only"),
     ("account_device_password", "a person's action: browser session only"),
+    ("device_stream_quality", "a person's action: browser session only"),
+    ("set_device_stream_quality", "a person's action: browser session only"),
     ("logout_everywhere", "a person's action: browser session only"),
     ("account_change_password", "a person's action: browser session only"),
     // The browser's half of pairing and of sign-in.
@@ -182,6 +184,7 @@ async fn every_operation_is_reached_by_a_client_method_or_exempt_with_a_reason()
     let _ = api.playlists().await;
     let _ = api.playlist(pl).await;
     let _ = api.patch_playlist(pl, &de(json!({}))).await;
+    let _ = api.copy_playlist(pl, &de(json!({}))).await;
     let added = api.add_entries(pl, vec![rec], None).await.unwrap();
     let entry = added.entries[0];
     let _ = api.move_entry(pl, entry, None).await;
@@ -210,8 +213,8 @@ async fn every_operation_is_reached_by_a_client_method_or_exempt_with_a_reason()
 
     // Scrobble services and imports.
     let _ = api.sinks().await;
-    let _ = api.set_listenbrainz_token("not a token", Default::default()).await;
-    let _ = api.lastfm_start(Default::default()).await;
+    let _ = api.set_listenbrainz_token("not a token", chorus_wire::sinks::AccountTarget::default()).await;
+    let _ = api.lastfm_start(chorus_wire::sinks::AccountTarget::default()).await;
     let _ = api.lastfm_finish("not a token").await;
     let _ = api.set_sink_enabled(fake.cast(), true).await;
     let _ = api.set_sink_enabled(fake.cast(), false).await;

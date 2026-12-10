@@ -127,9 +127,8 @@ pub async fn delete_listen(
     Path(id): Path<ListenUid>,
 ) -> Result<Json<ListenDeleted>, ApiError> {
     // Someone else's listen and an unknown uuid look the same: not found.
-    let listen = match state.store.resolve_uid(id).await.map_err(store_err)? {
-        chorus_store::Resolved::Live(listen) => listen,
-        _ => return Err(ApiError::NotFound("listen")),
+    let chorus_store::Resolved::Live(listen) = state.store.resolve_uid(id).await.map_err(store_err)? else {
+        return Err(ApiError::NotFound("listen"));
     };
     match state.scrobbles.delete_listen(auth.principal.user().id, listen).await {
         Ok(Some(d)) => {

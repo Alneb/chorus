@@ -300,7 +300,8 @@ pub async fn search(
     }))
 }
 
-/// The signature part of a signed URL, plus optional transcode wishes. Clients don't build
+/// The signature part of a signed URL, plus optional transcode wishes. Without `format` and
+/// `max_kbps`, the listener's stream quality decides (SETTINGS.md §Playback quality). Clients don't build
 /// these: they use `stream_url` / `cover_url` as given and may append the wishes.
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
@@ -322,12 +323,13 @@ pub struct Signed {
 
 /// Check a signed URL against the store's *current* state of its signer: a revoked device, one
 /// that lost the `stream` scope, or a user logged out everywhere is refused even before expiry.
-/// Check a signed URL; answers the user it was signed for (a device's owner).
+/// Check a signed URL; answers whom it was signed for: the user (a device's owner) and the
+/// device, if a device signed it.
 pub(crate) async fn check_signed(
     state: &ApiState,
     resource: &str,
     q: &Signed,
-) -> Result<chorus_domain::id::UserId, ApiError> {
+) -> Result<(chorus_domain::id::UserId, Option<chorus_domain::id::DeviceId>), ApiError> {
     let (signer, device, user) = match SignerTag::parse(&q.s).ok_or(ApiError::Unauthenticated)? {
         SignerTag::Device(id) => {
             let d = state.store.device(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::Unauthenticated)?;
@@ -350,10 +352,11 @@ pub(crate) async fn check_signed(
         return Err(ApiError::Unauthenticated);
     }
     // A Cast receiver or car playing a device's URL is that device in use.
+    let device_id = device.as_ref().map(|d| d.id);
     if let Some(d) = device {
         state.store.note_device_seen(&d).await;
     }
-    Ok(user)
+    Ok((user, device_id))
 }
 
 /// `GET /stream/{track}?s&exp&sig[&format&max_kbps&offset]`: no headers needed.
@@ -366,8 +369,8 @@ pub async fn stream(
     Query(q): Query<Signed>,
     req: Request,
 ) -> Response {
-    let user = match check_signed(&state, &format!("stream/{uid}"), &q).await {
-        Ok(u) => u,
+    let (user, device) = match check_signed(&state, &format!("stream/{uid}"), &q).await {
+        Ok(who) => who,
         Err(e) => return e.into_response(),
     };
     // Signed for this uuid: a merge since then plays the survivor.
@@ -375,7 +378,7 @@ pub async fn stream(
         Ok(id) => id,
         Err(e) => return e.into_response(),
     };
-    let planned = playback::plan(&state.store, &state.transcoder, track, Some(user), q.wish()).await;
+    let planned = playback::plan(&state.store, &state.transcoder, track, Some(user), q.wish(device)).await;
     respond(planned, "track", req).await
 }
 
@@ -392,14 +395,15 @@ pub async fn stream_copy(
     Query(q): Query<Signed>,
     req: Request,
 ) -> Response {
-    if let Err(e) = check_signed(&state, &format!("{COPY_STREAM}/{uid}"), &q).await.map(drop) {
-        return e.into_response();
-    }
+    let (user, device) = match check_signed(&state, &format!("{COPY_STREAM}/{uid}"), &q).await {
+        Ok(who) => who,
+        Err(e) => return e.into_response(),
+    };
     let copy = match live(&state, uid).await {
         Ok(id) => id,
         Err(e) => return e.into_response(),
     };
-    let planned = playback::plan_copy(&state.store, &state.transcoder, copy, q.wish()).await;
+    let planned = playback::plan_copy(&state.store, &state.transcoder, copy, Some(user), q.wish(device)).await;
     respond(planned, "copy", req).await
 }
 
@@ -407,13 +411,16 @@ pub async fn stream_copy(
 pub(crate) const COPY_STREAM: &str = "stream/copies";
 
 impl Signed {
-    fn wish(&self) -> StreamWish<'_> {
+    fn wish(&self, device: Option<chorus_domain::id::DeviceId>) -> StreamWish<'_> {
         StreamWish {
             format: self.format.as_deref(),
             max_kbps: self.max_kbps,
             offset_secs: self.offset,
             original_only: false,
             network: self.network.unwrap_or_default(),
+            // The web player doesn't say either, and keeps Wi-Fi's preset.
+            preset_network: self.network.unwrap_or_default(),
+            device,
         }
     }
 }

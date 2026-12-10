@@ -1,6 +1,6 @@
 # Refactor: the base schema (identity, copies, playlists)
 
-**Status:** design for the owner's review (session 005, 2026-12-09). Nothing is built yet.
+**Status:** built (A1–A6, sessions 005–008; §14 records each step as built). Written as the design for the owner's review (session 005, 2026-12-09).
 **Replaces:** migrations `0001`–`0006` of `chorus-store`, folded into one new `0001` (owner's decision: nothing is deployed, dev databases are rebuilt by a rescan).
 **Inputs:**
 - [design/IDENTITY.md](design/IDENTITY.md): the proposal (corrected in §11 below);
@@ -334,3 +334,5 @@ _Updated in session-005 — 2026-12-09 (§3.1 as built)._
 _Updated in session-006 — 2026-12-09 (A3 as built)._
 _Updated in session-006 — 2026-12-09 (A4 as built)._
 _Updated in session-006 — 2026-12-09 (A5 as built)._
+
+_Updated in session-010 — 2026-12-10 (status: built)._
