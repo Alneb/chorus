@@ -20,8 +20,8 @@ use chorus_domain::id::{DeviceId, TrackUid};
 use chorus_domain::listen::{EventSeq, PlayEvent, PlayId, check_listen_time};
 use chorus_domain::scope::ScrobbleScope;
 use chorus_domain::time::UnixMs;
+use chorus_services::model::ListenRange;
 use chorus_services::scrobble::ScrobbleError;
-use chorus_store::ListenRange;
 use chorus_wire::plays::{ListenDto, PlayEventsIn, PlayEventsOut, PlayOut};
 use serde::Deserialize;
 use tracing::warn;
@@ -94,8 +94,15 @@ pub async fn post_events(
         };
         let mut new_listens = Vec::with_capacity(r.new_listens.len());
         for id in r.new_listens {
-            new_listens
-                .push(state.store.uid_of(id).await.map_err(crate::store_call::store_err)?.ok_or(ApiError::Internal)?);
+            new_listens.push(
+                state
+                    .svc()
+                    .ids()
+                    .uid_of(id)
+                    .await
+                    .map_err(crate::service_call::service_err)?
+                    .ok_or(ApiError::Internal)?,
+            );
         }
         out.push(PlayOut {
             play: play.uuid().hyphenated().to_string(),
@@ -129,7 +136,7 @@ pub async fn listens(
 ) -> Result<Json<Vec<ListenDto>>, ApiError> {
     let range = q.before.map_or(ListenRange::Latest, |b| ListenRange::Before(UnixMs(b)));
     let limit = q.limit.unwrap_or(50).min(1_000);
-    let rows = state.store.recent_listens(auth.principal.user().id, range, limit).await.map_err(|e| {
+    let rows = state.svc().per_user().recent_listens(auth.principal.user().id, range, limit).await.map_err(|e| {
         warn!(error = %e, "reading listens failed");
         ApiError::Internal
     })?;

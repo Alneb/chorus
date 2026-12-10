@@ -37,7 +37,6 @@ mod service_call;
 pub mod settings;
 pub mod sinks;
 mod snapshot;
-mod store_call;
 pub mod sync;
 
 use std::marker::PhantomData;

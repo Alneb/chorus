@@ -25,7 +25,7 @@ use tracing::warn;
 use utoipa::IntoParams;
 
 use crate::found::{Found, uid_map};
-use crate::store_call::store_err;
+use crate::service_call::service_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 fn internal(e: &ScrobbleError) -> ApiError {
@@ -50,7 +50,7 @@ pub async fn list(
     Query(q): Query<LikesQuery>,
 ) -> Result<Json<Vec<LikeDto>>, ApiError> {
     let limit = q.limit.unwrap_or(500).min(10_000);
-    let rows = state.store.likes(auth.principal.user().id, limit).await.map_err(|e| {
+    let rows = state.svc().per_user().likes(auth.principal.user().id, limit).await.map_err(|e| {
         warn!(error = %e, "reading likes failed");
         ApiError::Internal
     })?;
@@ -127,12 +127,13 @@ pub async fn delete_listen(
     Path(id): Path<ListenUid>,
 ) -> Result<Json<ListenDeleted>, ApiError> {
     // Someone else's listen and an unknown uuid look the same: not found.
-    let chorus_store::Resolved::Live(listen) = state.store.resolve_uid(id).await.map_err(store_err)? else {
+    let chorus_services::model::Resolved::Live(listen) = state.svc().ids().resolve(id).await.map_err(service_err)?
+    else {
         return Err(ApiError::NotFound("listen"));
     };
     match state.scrobbles.delete_listen(auth.principal.user().id, listen).await {
         Ok(Some(d)) => {
-            let at = |v: Vec<chorus_store::AccountRef>| -> Vec<AccountAt> {
+            let at = |v: Vec<chorus_services::model::AccountRef>| -> Vec<AccountAt> {
                 v.into_iter().map(|a| AccountAt { id: a.uid, protocol: a.protocol, base_url: a.base_url }).collect()
             };
             Ok(Json(ListenDeleted { id, deleting_at: at(d.deleting_at), kept_at: at(d.kept_at) }))

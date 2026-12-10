@@ -14,7 +14,7 @@ use chorus_domain::id::{ArtistUid, CopyUid, Id, RecordingUid, ReleaseGroupUid, R
 use chorus_domain::release::PartialDate;
 use chorus_domain::scope::CurateScope;
 use chorus_domain::split::NamePart;
-use chorus_services::model::{Actor, Edit, HasUid, Resolved, Separate};
+use chorus_services::model::{Actor, Edit, HasUid, Separate};
 use chorus_wire::catalog::{ArtistProfile, CopyList, EditionPage, RecordingPage, ReleaseGroupPage};
 use chorus_wire::edits::{
     ArtistEdit, CopyEdit, CreditPartIn, CreditRule, CreditRuleOut, RecordingEdit, ReleaseEdit, ReleaseGroupEdit,
@@ -46,10 +46,7 @@ async fn release_row(state: &ApiState, uid: ReleaseUid) -> Result<Id<Release>, A
 
 /// Any entity named in a body by uuid (a merged-away uuid follows its survivor).
 async fn row<T: HasUid>(state: &ApiState, uid: Uid<T>, what: &'static str) -> Result<Id<T>, ApiError> {
-    match state.svc().ids().resolve(uid).await.map_err(service_err)? {
-        Resolved::Live(id) | Resolved::Moved { id, .. } => Ok(id),
-        Resolved::Unknown => Err(ApiError::NotFound(what)),
-    }
+    crate::found::named(state, uid, what).await
 }
 
 async fn rows<T: HasUid>(state: &ApiState, uids: Vec<Uid<T>>, what: &'static str) -> Result<Vec<Id<T>>, ApiError> {

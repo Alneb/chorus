@@ -11,12 +11,12 @@ use chorus_domain::copy_rule::{Prefer, RuleTarget};
 use chorus_domain::entity::CopyRule;
 use chorus_domain::id::{CopyRuleUid, Uid};
 use chorus_domain::scope::PlaylistsScope;
-use chorus_store::{CopyRuleRow, HasUid, Resolved};
+use chorus_services::model::{CopyRuleRow, HasUid};
 use chorus_wire::per_user::{CopyRuleDto, CopyRuleIn, PreferDto, RuleTargetDto};
 
 use crate::extract::Json;
-use crate::found::Found;
-use crate::store_call::{store_err, write};
+use crate::found::{Found, named};
+use crate::service_call::service_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 /// The caller's copy rules, oldest first.
@@ -27,7 +27,7 @@ pub async fn list(
     auth: Authed<PlaylistsScope>,
     State(state): State<Arc<ApiState>>,
 ) -> Result<Json<Vec<CopyRuleDto>>, ApiError> {
-    let rules = state.store.copy_rules(auth.principal.user().id).await.map_err(store_err)?;
+    let rules = state.svc().copies().copy_rules(auth.principal.user().id).await.map_err(service_err)?;
     let mut out = Vec::with_capacity(rules.len());
     for r in &rules {
         out.push(dto(&state, r).await?);
@@ -48,9 +48,9 @@ pub async fn set(
 ) -> Result<Json<CopyRuleDto>, ApiError> {
     let user = auth.principal.user().id;
     let target = match body.target {
-        RuleTargetDto::Edition { edition } => RuleTarget::Edition(live(&state, edition, "edition").await?),
-        RuleTargetDto::Album { album } => RuleTarget::Album(live(&state, album, "album").await?),
-        RuleTargetDto::Artist { artist } => RuleTarget::Artist(live(&state, artist, "artist").await?),
+        RuleTargetDto::Edition { edition } => RuleTarget::Edition(named(&state, edition, "edition").await?),
+        RuleTargetDto::Album { album } => RuleTarget::Album(named(&state, album, "album").await?),
+        RuleTargetDto::Artist { artist } => RuleTarget::Artist(named(&state, artist, "artist").await?),
         RuleTargetDto::All => RuleTarget::All,
     };
     let prefer = match body.prefer {
@@ -61,8 +61,8 @@ pub async fn set(
         PreferDto::Stream => Prefer::Stream,
     };
     let network = body.network;
-    let id = write(&state, async |tx| tx.set_copy_rule(user, target, network, &prefer).await).await?;
-    let rules = state.store.copy_rules(user).await.map_err(store_err)?;
+    let id = state.svc().copies().set_copy_rule(user, target, network, &prefer).await.map_err(service_err)?;
+    let rules = state.svc().copies().copy_rules(user).await.map_err(service_err)?;
     let rule = rules.iter().find(|r| r.id == id).ok_or(ApiError::NotFound("copy rule"))?;
     Ok(Json(dto(&state, rule).await?))
 }
@@ -79,28 +79,16 @@ pub async fn delete(
 ) -> Result<StatusCode, ApiError> {
     let user = auth.principal.user().id;
     // Someone else's rule answers 404 too: its existence is theirs.
-    if write(&state, async |tx| tx.delete_copy_rule(user, id).await).await? {
+    if state.svc().copies().delete_copy_rule(user, id).await.map_err(service_err)? {
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(ApiError::NotFound("copy rule"))
     }
 }
 
-/// A target named by uuid, followed through merges.
-async fn live<T: HasUid>(
-    state: &ApiState,
-    uid: Uid<T>,
-    what: &'static str,
-) -> Result<chorus_domain::id::Id<T>, ApiError> {
-    match state.store.resolve_uid(uid).await.map_err(store_err)? {
-        Resolved::Live(id) | Resolved::Moved { id, .. } => Ok(id),
-        Resolved::Unknown => Err(ApiError::NotFound(what)),
-    }
-}
-
 /// A rule's target's uuid (a target deleted since would have taken the rule with it).
 async fn uid<T: HasUid>(state: &ApiState, id: chorus_domain::id::Id<T>) -> Result<Uid<T>, ApiError> {
-    state.store.uid_of(id).await.map_err(store_err)?.ok_or(ApiError::NotFound("copy rule target"))
+    state.svc().ids().uid_of(id).await.map_err(service_err)?.ok_or(ApiError::NotFound("copy rule target"))
 }
 
 async fn dto(state: &ApiState, r: &CopyRuleRow) -> Result<CopyRuleDto, ApiError> {

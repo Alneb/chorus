@@ -24,14 +24,14 @@ use chorus_domain::outbox::{BaseUrl, DeliveryState, Sink};
 use chorus_domain::scope::{AdminScope, ScrobbleScope};
 use chorus_domain::secret::Secret;
 use chorus_domain::time::UnixMs;
-use chorus_store::{NewAccount, SinkSummary};
+use chorus_services::model::{NewAccount, SinkSummary};
 use chorus_wire::sinks::{
     AccountTarget, LastFmFinish, LastFmStarted, LbToken, Retried, SinkDto, SinkFailure, SinkList, StateCount,
 };
 use tracing::{info, warn};
 
 use crate::ports::LinkError;
-use crate::store_call::{store_err, write};
+use crate::service_call::service_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 fn counts(v: Vec<(DeliveryState, u64)>) -> Vec<StateCount> {
@@ -66,13 +66,13 @@ const NOT_FOUND: ApiError = ApiError::NotFound("scrobble account");
 
 /// The account `id` of `user`, as the list shows it; 404 if there is none (someone else's too).
 async fn one(state: &ApiState, user: UserId, id: ScrobbleAccountId) -> Result<SinkDto, ApiError> {
-    let all = state.store.user_sink_summaries(user).await.map_err(store_err)?;
+    let all = state.svc().sinks().user_sink_summaries(user).await.map_err(service_err)?;
     all.into_iter().find(|s| s.account.id == id).map(sink_dto).ok_or(NOT_FOUND)
 }
 
 /// The caller's account named `uid` in a path; 404 for an unknown or someone else's.
 async fn mine(state: &ApiState, user: UserId, uid: ScrobbleAccountUid) -> Result<ScrobbleAccountId, ApiError> {
-    let found = state.store.user_sink_account(user, uid).await.map_err(store_err)?;
+    let found = state.svc().sinks().user_sink_account(user, uid).await.map_err(service_err)?;
     found.map(|a| a.id).ok_or(NOT_FOUND)
 }
 
@@ -96,7 +96,7 @@ async fn save(
         ApiError::Internal
     })?;
     let new = NewAccount { user, protocol, base_url, account_name, sealed: &sealed, backfill_since };
-    let (id, _) = write(state, async |tx| tx.put_sink_account(&new).await).await?;
+    let (id, _) = state.svc().sinks().put_sink_account(&new).await.map_err(service_err)?;
     // Forwarding picks the new generation up on its next pass.
     info!(user = user.raw(), %protocol, %base_url, backfill = backfill_since.is_some(), "scrobble account connected");
     one(state, user, id).await
@@ -107,7 +107,7 @@ async fn save(
     security(("device_key" = ["scrobble"]), ("session" = [])),
     responses((status = 200, body = SinkList), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
 pub async fn list(State(state): State<Arc<ApiState>>, auth: Authed<ScrobbleScope>) -> Result<Json<SinkList>, ApiError> {
-    let rows = state.store.user_sink_summaries(auth.principal.user().id).await.map_err(store_err)?;
+    let rows = state.svc().sinks().user_sink_summaries(auth.principal.user().id).await.map_err(service_err)?;
     Ok(Json(SinkList {
         accounts: rows.into_iter().map(sink_dto).collect(),
         lastfm_available: state.ports.links.lastfm_available(),
@@ -195,7 +195,7 @@ pub async fn enable(
 ) -> Result<Json<SinkDto>, ApiError> {
     let me = auth.principal.user().id;
     let id = mine(&state, me, account).await?;
-    write(&state, async |tx| tx.enable_sink_account(id).await).await?;
+    state.svc().sinks().enable_sink_account(id).await.map_err(service_err)?;
     Ok(Json(one(&state, me, id).await?))
 }
 
@@ -211,7 +211,7 @@ pub async fn disable(
 ) -> Result<Json<SinkDto>, ApiError> {
     let me = auth.principal.user().id;
     let id = mine(&state, me, account).await?;
-    write(&state, async |tx| tx.disable_sink_account(id).await).await?;
+    state.svc().sinks().disable_sink_account(id).await.map_err(service_err)?;
     Ok(Json(one(&state, me, id).await?))
 }
 
@@ -227,7 +227,7 @@ pub async fn remove(
 ) -> Result<StatusCode, ApiError> {
     let me = auth.principal.user().id;
     let id = mine(&state, me, account).await?;
-    write(&state, async |tx| tx.remove_sink_account(id).await).await?;
+    state.svc().sinks().remove_sink_account(id).await.map_err(service_err)?;
     info!(user = me.raw(), account = %account, "scrobble account removed");
     Ok(StatusCode::NO_CONTENT)
 }
@@ -244,7 +244,7 @@ pub async fn retry(
 ) -> Result<Json<Retried>, ApiError> {
     let me = auth.principal.user().id;
     let id = mine(&state, me, account).await?;
-    let due = write(&state, async |tx| tx.retry_sink_now(id).await).await?;
+    let due = state.svc().sinks().retry_sink_now(id).await.map_err(service_err)?;
     Ok(Json(Retried { due }))
 }
 
@@ -253,6 +253,6 @@ pub async fn retry(
     security(("device_key" = ["admin"]), ("session" = [])),
     responses((status = 200, body = Vec<SinkDto>), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
 pub async fn all(State(state): State<Arc<ApiState>>, _: Authed<AdminScope>) -> Result<Json<Vec<SinkDto>>, ApiError> {
-    let rows = state.store.sink_summaries().await.map_err(store_err)?;
+    let rows = state.svc().sinks().sink_summaries().await.map_err(service_err)?;
     Ok(Json(rows.into_iter().map(sink_dto).collect()))
 }

@@ -8,7 +8,8 @@ license.workspace = true
 
 [dependencies]
 chorus-domain = { workspace = true, features = ["openapi"] }
-chorus-store.workspace = true
+# No chorus-store: every read and write goes through chorus-services (docs/REFACTOR-services.md;
+# tests/layers.rs). It stays a dev-dependency below, for test fixtures.
 chorus-auth.workspace = true
 chorus-services = { workspace = true, features = ["http"] }
 # The wire types (DTOs), with their OpenAPI schemas.

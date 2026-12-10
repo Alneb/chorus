@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use crate::extract::Json;
 use crate::extract::{Path, Query};
-use crate::store_call::store_err;
+use crate::service_call::service_err;
 use axum::body::Body;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, header};
@@ -24,9 +24,7 @@ use chorus_domain::id::UserId;
 use chorus_domain::listen::ImportFormat;
 use chorus_domain::scope::{AdminScope, ScrobbleScope};
 use chorus_domain::time::UnixMs;
-use chorus_services::playlist_files::import::import_dir;
-use chorus_services::playlist_files::places::Places;
-use chorus_services::playlist_files::sync::{SyncError, sync_configured};
+use chorus_services::playlist_files::sync::SyncError;
 use chorus_wire::imports::{
     ImportId, ImportState, ImportStatus, ImportUpload, PlaylistDirImport, PlaylistDirReport, PlaylistSyncReport,
 };
@@ -268,8 +266,9 @@ pub async fn playlist_dir(
         None => auth.principal.user().id,
     };
     let dir = library_dir(state.root.as_path(), &body.dir)?;
-    let places = Places::configured(&state.store).await.map_err(store_err)?.ok_or(ApiError::NotFound("library"))?;
-    let r = import_dir(&state.store, &places, owner, &dir).await.map_err(sync_err)?;
+    let places =
+        state.svc().playlists().configured_places().await.map_err(service_err)?.ok_or(ApiError::NotFound("library"))?;
+    let r = state.svc().playlists().import_dir(&places, owner, &dir).await.map_err(sync_err)?;
     Ok(Json(PlaylistDirReport {
         files: r.files,
         siblings_skipped: r.siblings_skipped,
@@ -293,7 +292,7 @@ pub async fn sync_playlist_files(
     State(state): State<Arc<ApiState>>,
     _: Authed<AdminScope>,
 ) -> Result<Json<PlaylistSyncReport>, ApiError> {
-    let r = sync_configured(&state.store).await.map_err(sync_err)?;
+    let r = state.svc().playlists().sync_files().await.map_err(sync_err)?;
     Ok(Json(PlaylistSyncReport {
         written: r.written,
         unchanged: r.unchanged,
