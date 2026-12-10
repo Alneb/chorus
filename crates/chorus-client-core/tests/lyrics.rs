@@ -31,7 +31,7 @@ async fn lyrics_load_online_then_from_the_cache_offline() {
     assert_eq!(current_line(&lyrics, offset, Position(3_500)), Some(1));
 
     // The other song has none: an empty list, not an error.
-    assert!(online.load(rows[1].recording_uid).await.unwrap().versions.is_empty());
+    assert_eq!(online.load(rows[1].recording_uid).await.unwrap().versions, Vec::new());
 
     // The server gone: the cached answer; a song never fetched is the caller's error to retry.
     let gone = Api::new("http://127.0.0.1:9", server.key.clone()).unwrap();
