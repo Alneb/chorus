@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 02:56:29 CET
+Last regenerated: 2026-12-10 03:01:41 CET
 
 ## Summary
 
-- Commits: 344
+- Commits: 346
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-10 02:56:29 CET
 ## Graph
 
 ```
-* 4c662d5 2026-12-10 alneb  (HEAD -> main) docs: session log
+* d01888b 2026-12-10 alneb  (HEAD -> main) docs: SETTINGS (slice 1 built, the bugs it found); INDEX
+* 0965c62 2026-12-10 alneb  docs: history
+* 4c662d5 2026-12-10 alneb  docs: session log
 * 974f7b5 2026-12-10 alneb  fix(store,mirror): settle never deletes a recording a user touched; a moved default edition is synced; artist profiles follow their albums
 * 4f25d24 2026-12-10 alneb  docs: history
 * dc769fe 2026-12-10 alneb  docs: session log (settings slice; open 500 on hiding a retag-orphaned recording)
@@ -379,6 +381,23 @@ Last regenerated: 2026-12-10 02:56:29 CET
 ```
 
 ## Commits with stats
+
+### d01888b — docs: SETTINGS (slice 1 built, the bugs it found); INDEX
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/INDEX.md           | 1 +
+ docs/design/SETTINGS.md | 8 ++++++--
+ 2 files changed, 7 insertions(+), 2 deletions(-)
+
+### 0965c62 — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 16 +++++++++++++---
+ 1 file changed, 13 insertions(+), 3 deletions(-)
 
 ### 4c662d5 — docs: session log
 
