@@ -11342,6 +11342,11 @@ export interface operations {
                  *     Left out: `any`, only the rules for every network.
                  */
                 network?: components["schemas"]["Network"];
+                /**
+                 * @description Covers only: a thumbnail whose longest side is at least this many pixels (rounded up to
+                 *     64, 128, 256, 512 or 1024; larger, or left out: the original).
+                 */
+                size?: number;
             };
             header?: never;
             path: {
@@ -11396,6 +11401,11 @@ export interface operations {
                  *     Left out: `any`, only the rules for every network.
                  */
                 network?: components["schemas"]["Network"];
+                /**
+                 * @description Covers only: a thumbnail whose longest side is at least this many pixels (rounded up to
+                 *     64, 128, 256, 512 or 1024; larger, or left out: the original).
+                 */
+                size?: number;
             };
             header?: never;
             path: {
@@ -11459,6 +11469,11 @@ export interface operations {
                  *     Left out: `any`, only the rules for every network.
                  */
                 network?: components["schemas"]["Network"];
+                /**
+                 * @description Covers only: a thumbnail whose longest side is at least this many pixels (rounded up to
+                 *     64, 128, 256, 512 or 1024; larger, or left out: the original).
+                 */
+                size?: number;
             };
             header?: never;
             path: {

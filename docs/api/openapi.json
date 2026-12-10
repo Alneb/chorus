@@ -9558,6 +9558,17 @@
             "schema": {
               "$ref": "#/components/schemas/Network"
             }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Covers only: a thumbnail whose longest side is at least this many pixels (rounded up to\n64, 128, 256, 512 or 1024; larger, or left out: the original).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
           }
         ],
         "responses": {
@@ -9671,6 +9682,17 @@
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/Network"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Covers only: a thumbnail whose longest side is at least this many pixels (rounded up to\n64, 128, 256, 512 or 1024; larger, or left out: the original).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
             }
           }
         ],
@@ -9790,6 +9812,17 @@
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/Network"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Covers only: a thumbnail whose longest side is at least this many pixels (rounded up to\n64, 128, 256, 512 or 1024; larger, or left out: the original).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
             }
           }
         ],
