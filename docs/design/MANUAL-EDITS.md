@@ -48,12 +48,20 @@ undone alone. The answer is the entity's page, as `GET` returns it.
 ## Default-edition pin (built, session 008)
 `PATCH /api/library/release-groups/{id}` takes `{"default_edition": <edition uuid> | null}`. This is `Edit::PinDefaultEdition`. The pin is its own lock (`release_group.default_pinned`, which `settle_library` already respects), so no `user_override` row is written. The edition must belong to the album (another album's edition gives 400; a merged-away uuid follows its survivor). `null` unpins it and the rule picks again. Undo restores both columns and re-settles. Tests: `the_default_edition_pins_and_unpins` (pin, kept through a rescan, foreign edition refused, undo, unpin).
 
+## Artist merge (built, session 008)
+`POST /api/merges` with `{"kind": "artist"}` on both sides. It is the generic merge (`merge.rs`) with `ARTIST_REFS`; the foreign-key test checks that list against the schema like the others. Three things are artist-specific:
+
+- **Credits.** `artist_credit.key` spells its parts with artist row ids (`library.rs::credit_key_of`), so after the parts move each credit naming the survivor is re-keyed (`Step::Updated`). A credit whose new key another credit already has (two "Burial"s told apart by MBID, now one) is *folded*: its users (`CREDIT_REFS`: recording, release, release group, track) move with the new `Move::Strict` (a row that can't move is an error, never deleted), then its parts and its row are deleted and logged, parts first so an undo restores the credit before them.
+- **Relations.** A relation between the two artists would point from the survivor to itself, which the schema's `CHECK (from_artist <> to_artist)` refuses. `UPDATE OR IGNORE` leaves that row behind and the usual twin cleanup deletes it, logged.
+- **MBIDs.** The merged-away artist's MBID is kept as an `external_id` (`mb`, source `user`) of the survivor, and `resolve_artist` looks there after `artist.mbid` misses. Without it, a rescan of a file tagged with the old MBID recreated the old artist, silently undoing the merge (a mutation check shows it). Its names stay too: they are copied as non-primary aliases, so the name-key lookup finds the survivor.
+
+Sync: the old artist is a delete; the survivor and every release and recording crediting it are upserts. An undo does the same for both. The undo is exact (the store test compares every row of the artist, credit, relation and catalogue tables).
+
 ## Later slices
-- **Artist merge** (`MergeKind::Artist` and its reference list).
 - **Move a track** to another release or medium.
 - **Split or join a credit.**
-- **The default-edition pin** (`release_group.default_pinned`): it exists in the store and needs its route.
 - **Journalling per-user changes** (undo of a like or star), as decided by the owner in session 007.
 
 _Written in [session-008](../memory/sessions/session-008-2026-12-10.md) — 2026-12-10._
 _Updated in [session-008](../memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (slice 1 as built)._
+_Updated in [session-008](../memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (pin, artist merge)._

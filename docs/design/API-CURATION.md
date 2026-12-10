@@ -86,8 +86,8 @@ device carried `curate` whatever the user, so a non-admin could merge. Now:
 ### Manual merges
 `POST /api/merges` takes two typed references (`{"recording": uuid}` etc.), resolves each to its
 live row (so a merged-away uuid merges its survivor), refuses different kinds and "already one",
-and records the caller as actor with `Evidence::User`, confidence 1. Artists: the store has no
-artist merge, so `{"artist": …}` is a 400 naming this doc.
+and records the caller as actor with `Evidence::User`, confidence 1. Artists merge too (session
+008; see [MANUAL-EDITS.md](MANUAL-EDITS.md#artist-merge-built-session-008) for credits and MBIDs).
 
 ### Scans
 `chorusd scan` and the `--scan` start-up already ran `Scanner::scan()` then relinked unlinked
@@ -151,3 +151,4 @@ lists every account.
 
 _Written in [session-007](../memory/sessions/session-007-2026-12-09.md) — 2026-12-09._
 _Updated in [session-008](../memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (manual edits slice 1)._
+_Updated in [session-008](../memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (artist merge)._

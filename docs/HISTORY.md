@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 01:22:07 CET
+Last regenerated: 2026-12-10 01:36:38 CET
 
 ## Summary
 
-- Commits: 327
+- Commits: 329
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-10 01:22:07 CET
 ## Graph
 
 ```
-* 4a19070 2026-12-10 alneb  (HEAD -> main) feat(curation): pin an album's default edition (PATCH release-groups default_edition), undoable
+* f9444b8 2026-12-10 alneb  (HEAD -> main) feat(curation): merge artists by hand (POST /api/merges kind artist), undoable
+* d818b9e 2026-12-10 alneb  docs: history
+* 4a19070 2026-12-10 alneb  feat(curation): pin an album's default edition (PATCH release-groups default_edition), undoable
 * deded26 2026-12-10 alneb  docs: manual edits slice 1 as built; index; session log
 * e174400 2026-12-10 alneb  feat(curation): manual edits, slice 1 (renames, field overrides, hide lock, copy provenance), each an undoable journal event
 * 7f529bd 2026-12-10 alneb  docs: mirror outbox and client as built; CLIENT-CORE and ROADMAP point at MIRROR.md
@@ -362,6 +364,38 @@ Last regenerated: 2026-12-10 01:22:07 CET
 ```
 
 ## Commits with stats
+
+### f9444b8 — feat(curation): merge artists by hand (POST /api/merges kind artist), undoable
+
+- Author: alneb
+- Date: 2026-12-10
+
+ ...4818daebc667b93276644121d3fb905b8ba47e25ff.json |  33 +++
+ ...381a7cd63c4c5abd536406b0ae5a29638757eef434.json |  50 ++++
+ ...fa19f6e1b444b9752ba5ffa9029812792f348b709b.json |  26 ++
+ ...0c6a48c477a2090d095a65c8d91b358769eff024de.json |  12 +
+ ...8efc280d9e7e5f4550f60d57a199d3c58b3e6e24ab.json |  26 ++
+ ...59b8125d776db59d787c5be3a90d4a82567f693d35.json |  38 +++
+ ...6caca2f5b45f66abb921a826e7c0b53d04eebd4eee.json |  26 ++
+ ...d9d08cac4ab69378ec98d7cd26232286993473d0a2.json |  26 ++
+ crates/chorus-api/src/curation.rs                  |   9 +-
+ crates/chorus-api/tests/curation.rs                |   2 +-
+ crates/chorus-api/tests/edits.rs                   |  44 +++-
+ crates/chorus-store/src/journal.rs                 |   1 +
+ crates/chorus-store/src/library.rs                 |  20 +-
+ crates/chorus-store/src/merge.rs                   | 291 ++++++++++++++++++++-
+ crates/chorus-store/src/review.rs                  |   5 +
+ docs/api/openapi.json                              |   4 +-
+ web/src/lib/api/schema.ts                          |   4 +-
+ 17 files changed, 596 insertions(+), 21 deletions(-)
+
+### d818b9e — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 23 ++++++++++++++++++++---
+ 1 file changed, 20 insertions(+), 3 deletions(-)
 
 ### 4a19070 — feat(curation): pin an album's default edition (PATCH release-groups default_edition), undoable
 
