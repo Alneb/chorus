@@ -76,12 +76,17 @@ impl SyncReport {
 
 /// One whole-library sync at a time in this process: the mirror task's timer and an admin's
 /// "sync now" (`POST /api/admin/playlist-files/sync`) would otherwise race on the same files.
-static SYNCING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+pub(super) static SYNCING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// Sync every playlist (after a scan, and at startup). A call made while another runs waits for
 /// it, then syncs again (the edits made meanwhile are seen).
 pub async fn sync_all(store: &Store, places: &Places) -> Result<SyncReport, SyncError> {
     let _one_at_a_time = SYNCING.lock().await;
+    sync_all_held(store, places).await
+}
+
+/// [`sync_all`] for a caller already holding [`SYNCING`].
+pub(super) async fn sync_all_held(store: &Store, places: &Places) -> Result<SyncReport, SyncError> {
     let mut report = SyncReport::default();
     let mut cache = FindCache::default();
     for p in store.all_playlist_ids().await? {
@@ -177,7 +182,7 @@ pub async fn sync_playlist(
                         hints.recording_mbid = hints.recording_mbid.or_else(|| f.mbid.clone());
                         hints.isrc = hints.isrc.or_else(|| f.isrc.clone());
                         if let Some(song) = &f.file {
-                            hints.location = Some(location_of(*format, places, &abs, song));
+                            hints.location = Some(location_of(*format, &abs, song));
                         }
                     }
                     DocEntry { hints, entry_uuid: Some(e.uid.to_string()), recording_uuid: f.map(|f| f.uuid.clone()) }
@@ -272,22 +277,29 @@ async fn remove_if_ours(places: &Places, row: &PlaylistFileRow) -> Result<(), Sy
 /// when the song's library directory also holds the file (so the tree can move, and a phone
 /// with the same layout plays it), else absolute (places.rs). XSPF locations are URIs, so they
 /// are percent-encoded (an absolute one as `file://`); M3U8 lines are plain paths.
-fn location_of(format: Format, places: &Places, file: &Path, song: &Path) -> String {
-    let Some((dir, rel)) = places.shared_dir_rel(song, file) else {
-        let p = song.to_string_lossy();
-        return match format {
-            Format::Xspf | Format::Jspf => format!("file://{}", encode_uri_path(&p)),
-            Format::M3u8 => p.into_owned(),
-        };
-    };
-    let depth = file.parent().and_then(|f| f.strip_prefix(dir).ok()).map_or(0, |d| d.components().count());
-    let mut s = "../".repeat(depth);
+fn location_of(format: Format, file: &Path, song: &Path) -> String {
+    let rel = file.parent().map_or_else(|| song.to_owned(), |from| relative_to(from, song));
     let p = rel.to_string_lossy();
     match format {
-        Format::Xspf | Format::Jspf => s.push_str(&encode_uri_path(&p)),
-        Format::M3u8 => s.push_str(&p),
+        Format::Xspf | Format::Jspf => encode_uri_path(&p),
+        Format::M3u8 => p.into_owned(),
     }
-    s
+}
+
+/// `to` as seen from the directory `from`, both absolute and clean (`../` where they part).
+/// Always relative (the owner, session 009): a playlist folder and the music can then move
+/// together. Purely lexical; a dozen lines, so no crate (`pathdiff` does the same).
+pub(super) fn relative_to(from: &Path, to: &Path) -> PathBuf {
+    let (a, b): (Vec<_>, Vec<_>) = (from.components().collect(), to.components().collect());
+    let shared = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let mut out = PathBuf::new();
+    for _ in shared..a.len() {
+        out.push("..");
+    }
+    for c in &b[shared..] {
+        out.push(c);
+    }
+    out
 }
 
 fn encode_uri_path(p: &str) -> String {
@@ -490,7 +502,7 @@ fn written_location(format: Format, places: &Places, file: &Path, stored: &str) 
     if stored.contains("://") {
         return stored.to_owned();
     }
-    location_of(format, places, file, &places.song_file(stored))
+    location_of(format, file, &places.song_file(stored))
 }
 
 /// Match one entry of a file: our recording uuid, then the library file it names, then the
@@ -591,9 +603,9 @@ mod tests {
         let lib = |rel: &str| Some((Id::from_raw(1), rel.to_owned()));
         let file = Path::new("/lib/Playlists/owner/Moods/Late.m3u8");
         let song = Path::new("/lib/Sync/Burial/Untrue/02 Archangel #1.opus");
-        let m3u = location_of(Format::M3u8, &places, file, song);
+        let m3u = location_of(Format::M3u8, file, song);
         assert_eq!(m3u, "../../../Sync/Burial/Untrue/02 Archangel #1.opus");
-        let xspf = location_of(Format::Xspf, &places, file, song);
+        let xspf = location_of(Format::Xspf, file, song);
         assert_eq!(xspf, "../../../Sync/Burial/Untrue/02%20Archangel%20%231.opus");
         for (loc, f) in [(m3u, Format::M3u8), (xspf, Format::Xspf)] {
             assert_eq!(library_path_of(&loc, f, file, &places), lib("Sync/Burial/Untrue/02 Archangel #1.opus"));
@@ -604,22 +616,27 @@ mod tests {
         assert_eq!(library_path_of("file:///lib/Sync/a%C3%A9.opus", Format::M3u8, file, &places), lib("Sync/aé.opus"));
     }
 
-    /// A song in another directory than the playlist file is named absolute, and read back
-    /// into that directory; a playlist folder outside every directory names every song absolute.
+    /// A song in another directory than the playlist file is still named relative (the owner,
+    /// session 009), and read back into that directory, as is an absolute location another
+    /// player wrote; so is a song seen from a playlist folder outside every directory.
     #[test]
-    fn songs_in_another_directory_are_named_absolute() {
+    fn songs_in_another_directory_are_named_relative() {
         let places = lib_places(None);
         let file = Path::new("/lib/Playlists/owner/Late.m3u8");
         let song = Path::new("/more/Burial/1 a.opus");
-        assert_eq!(location_of(Format::M3u8, &places, file, song), "/more/Burial/1 a.opus");
-        assert_eq!(location_of(Format::Xspf, &places, file, song), "file:///more/Burial/1%20a.opus");
-        assert_eq!(
-            library_path_of("file:///more/Burial/1%20a.opus", Format::Xspf, file, &places),
-            Some((Id::from_raw(2), "Burial/1 a.opus".into()))
-        );
-        let own = lib_places(Some("/srv/playlists"));
+        assert_eq!(location_of(Format::M3u8, file, song), "../../../more/Burial/1 a.opus");
+        assert_eq!(location_of(Format::Xspf, file, song), "../../../more/Burial/1%20a.opus");
+        for (loc, f) in
+            [("../../../more/Burial/1%20a.opus", Format::Xspf), ("file:///more/Burial/1%20a.opus", Format::Xspf)]
+        {
+            assert_eq!(
+                library_path_of(loc, f, file, &places),
+                Some((Id::from_raw(2), "Burial/1 a.opus".into())),
+                "{loc}"
+            );
+        }
         let file = Path::new("/srv/playlists/owner/Late.m3u8");
-        assert_eq!(location_of(Format::M3u8, &own, file, Path::new("/lib/A/1.flac")), "/lib/A/1.flac");
+        assert_eq!(location_of(Format::M3u8, file, Path::new("/lib/A/1.flac")), "../../../lib/A/1.flac");
         // Stored song locations don't depend on the playlist file.
         assert_eq!(places.song_stored(Path::new("/lib/A/1.flac")), "A/1.flac");
         assert_eq!(places.song_stored(song), "/more/Burial/1 a.opus");
@@ -686,7 +703,7 @@ mod tests {
     /// absolute and read back into its directory; with a playlist folder set, the files go
     /// there and name every song absolute.
     #[tokio::test]
-    async fn songs_in_two_directories_and_a_playlist_folder() {
+    async fn songs_in_two_directories_and_a_playlist_folder_are_named_relative() {
         let (store, dir) = store().await;
         let other = tempfile::tempdir().unwrap();
         let second = store.seed_library_dir(&other.path().to_string_lossy()).await.unwrap();
@@ -706,9 +723,12 @@ mod tests {
         sync_playlist(&store, &places, p, &mut cache).await.unwrap();
         let m3u_path = dir.path().join("Playlists/owner/Both.m3u8");
         let m3u = std::fs::read_to_string(&m3u_path).unwrap();
-        let far = other.path().join("Sync/1.opus").to_string_lossy().into_owned();
-        assert!(m3u.lines().any(|l| l == "../../Sync/1.opus"), "the first directory's song, relative: {m3u}");
-        assert!(m3u.lines().any(|l| l == far), "the other directory's song, absolute: {m3u}");
+        let far_abs = other.path().join("Sync/1.opus");
+        let far = relative_to(m3u_path.parent().unwrap(), &far_abs).to_string_lossy().into_owned();
+        assert!(far.starts_with("../../../"), "{far}");
+        assert!(m3u.lines().any(|l| l == "../../Sync/1.opus"), "the first directory's song: {m3u}");
+        assert!(m3u.lines().any(|l| l == far), "the other directory's song, relative too: {m3u}");
+        let far_abs = far_abs.to_string_lossy().into_owned();
 
         // Read back: each location finds its own directory's song.
         let at = FileAt { format: Format::M3u8, file: &m3u_path, places: &places };
@@ -718,11 +738,16 @@ mod tests {
         };
         assert_eq!(match_entry(&store, &e(&far), at, &mut cache).await.unwrap(), EntryMatch::Resolved(there));
         assert_eq!(
+            match_entry(&store, &e(&far_abs), at, &mut cache).await.unwrap(),
+            EntryMatch::Resolved(there),
+            "an absolute location (another player's) is read too"
+        );
+        assert_eq!(
             match_entry(&store, &e("../../Sync/1.opus"), at, &mut cache).await.unwrap(),
             EntryMatch::Resolved(here)
         );
 
-        // A playlist folder of its own: the files go there, every song absolute.
+        // A playlist folder of its own: the files go there, every song still relative.
         let own = tempfile::tempdir().unwrap();
         let mut tx = store.write().await.unwrap();
         let patch = chorus_domain::settings::ServerSettingsPatch {
@@ -733,9 +758,12 @@ mod tests {
         tx.commit().await.unwrap();
         let places = Places::configured(&store).await.unwrap().unwrap();
         sync_playlist(&store, &places, p, &mut cache).await.unwrap();
-        let moved = std::fs::read_to_string(own.path().join("owner/Both.m3u8")).unwrap();
-        let near = dir.path().join("Sync/1.opus").to_string_lossy().into_owned();
-        assert!(moved.lines().any(|l| l == near) && moved.lines().any(|l| l == far), "{moved}");
+        let moved_path = own.path().join("owner/Both.m3u8");
+        let moved = std::fs::read_to_string(&moved_path).unwrap();
+        for song in [dir.path().join("Sync/1.opus"), other.path().join("Sync/1.opus")] {
+            let rel = relative_to(moved_path.parent().unwrap(), &song).to_string_lossy().into_owned();
+            assert!(rel.starts_with("../") && moved.lines().any(|l| l == rel), "{rel} in {moved}");
+        }
     }
 
     /// A5's exit test: DB → files → an edit outside chorus → a sync keeps every entry and the
@@ -847,7 +875,8 @@ mod location_tests {
             written_location(Format::M3u8, &places, to, "Sync/Spotify/Tracks/X/Gone.ogg"),
             "../../Sync/Spotify/Tracks/X/Gone.ogg"
         );
-        assert_eq!(written_location(Format::Xspf, &places, to, "/elsewhere/b c.ogg"), "file:///elsewhere/b%20c.ogg");
+        // Outside the library too: relative, always (the owner, session 009).
+        assert_eq!(written_location(Format::Xspf, &places, to, "/elsewhere/b c.ogg"), "../../../elsewhere/b%20c.ogg");
         assert_eq!(written_location(Format::M3u8, &places, to, "https://y.t/x"), "https://y.t/x");
     }
 }

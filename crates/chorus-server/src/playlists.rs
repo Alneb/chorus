@@ -12,6 +12,7 @@ use anyhow::Context;
 use chorus_domain::settings::ServerSettings;
 use chorus_services::playlist_files::import::import_dir;
 use chorus_services::playlist_files::places::Places;
+use chorus_services::playlist_files::relocate::relocate;
 use chorus_services::playlist_files::sync::sync_configured;
 use chorus_store::Store;
 use tokio::sync::watch;
@@ -78,6 +79,24 @@ async fn user_id(store: &Store, name: &str) -> anyhow::Result<chorus_domain::id:
     Ok(store.user_by_name(name).await?.with_context(|| format!("no user `{name}`"))?.id)
 }
 
+/// Move the playlist files when the playlist folder changed since `placed`; answers where they
+/// are now. A failed move is logged; the next pass writes whatever didn't move.
+async fn follow_folder(store: &Store, placed: Option<Places>) -> Option<Places> {
+    let now = match Places::configured(store).await {
+        Ok(now) => now,
+        Err(e) => {
+            warn!(error = %e, "can't read the library directories; playlist files stay where they are");
+            return placed;
+        }
+    };
+    if let (Some(from), Some(to)) = (&placed, &now)
+        && let Err(e) = relocate(store, from, to).await
+    {
+        warn!(error = %e, "moving the playlist files failed; the next sync writes the rest");
+    }
+    now
+}
+
 /// The mirror task: a sync at once, then every `playlist_sync_secs` of the settings, until
 /// stopped; 0 pauses it until an admin sets a period (design/SETTINGS.md). A failed pass (a
 /// read-only library, a full disk) is logged and tried again next time; serving goes on.
@@ -92,8 +111,11 @@ impl Mirroring {
         let (stop, mut stopped) = watch::channel(false);
         let task = tokio::spawn(async move {
             info!(every_s = settings.borrow().playlist_sync_secs, "playlist file mirror started (0 = paused)");
+            // Where the files are now: a new playlist folder moves them, even while paused.
+            let mut placed = Places::configured(&store).await.ok().flatten();
             loop {
                 let every = settings.borrow_and_update().playlist_sync_secs;
+                placed = follow_folder(&store, placed).await;
                 if every > 0
                     && let Err(e) = sync_configured(&store).await
                 {

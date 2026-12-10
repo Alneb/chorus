@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 10:38:06 CET
+Last regenerated: 2026-12-10 10:57:23 CET
 
 ## Summary
 
-- Commits: 381
+- Commits: 383
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-10 10:38:06 CET
 ## Graph
 
 ```
-* 5d48157 2026-12-10 alneb  (HEAD -> main) feat: copy rules; several library directories; the playlist folder setting
+* e74cf38 2026-12-10 alneb  (HEAD -> main) feat(personal): per-edition copy pins (copy_preference.release_id; PUT/DELETE /api/copy-pins/{recording} take an edition; copy lists say pinned_on)
+* 1fb3210 2026-12-10 alneb  docs: history, session 009 log
+* 5d48157 2026-12-10 alneb  feat: copy rules; several library directories; the playlist folder setting
 * 9e40a6e 2026-12-10 alneb  docs: history
 * 278bb11 2026-12-10 alneb  test: CLI <-> API and API <-> wire parity, mechanized; chorusd settings, jobs, user admin|curate (A6 closed)
 * 29b39db 2026-12-10 alneb  docs: history
@@ -416,6 +418,47 @@ Last regenerated: 2026-12-10 10:38:06 CET
 ```
 
 ## Commits with stats
+
+### e74cf38 — feat(personal): per-edition copy pins (copy_preference.release_id; PUT/DELETE /api/copy-pins/{recording} take an edition; copy lists say pinned_on)
+
+- Author: alneb
+- Date: 2026-12-10
+
+ ...73a8d5dd0b8e8b708397af46cfc42aa6df4703537.json} |   6 +-
+ ...65b15fbd2887522f554c9b7e657727c25143eccd0.json} |   4 +-
+ ...a4fe207d10c3d93918593ba52d0a8ce81ea1fdb7f.json} |   6 +-
+ ...c383e24165ffbbefbdef68bc787d4770cb6391c0d.json} |  18 +++-
+ ...a7c71ca6d3305109cc9127b00d9eeaac3d7be88fa.json} |   6 +-
+ ...45fcc4153cdcddc50b0749fdcb89655bd8d7b77894.json |  38 +++++++
+ ...a17b27931ea9f71291be0eeeaff24e0c19592a77b2.json |  21 ++++
+ crates/chorus-api/src/catalog.rs                   |   1 +
+ crates/chorus-api/src/copy_pins.rs                 |  70 ++++++++++---
+ crates/chorus-api/tests/copy_pins.rs               |  84 ++++++++++++++-
+ crates/chorus-client-core/src/api.rs               |  12 ++-
+ crates/chorus-client-core/tests/layers.rs          |   4 +-
+ crates/chorus-client-core/tests/parity.rs          |   2 +-
+ crates/chorus-store/migrations/0001_schema.sql     |   7 +-
+ crates/chorus-store/src/browse.rs                  |   5 +-
+ crates/chorus-store/src/catalog.rs                 |  18 ++--
+ crates/chorus-store/src/copy_pin.rs                | 116 +++++++++++++++------
+ crates/chorus-store/src/lib.rs                     |   1 +
+ crates/chorus-store/src/merge.rs                   |   1 +
+ crates/chorus-wire/src/catalog.rs                  |   6 +-
+ crates/chorus-wire/src/per_user.rs                 |   8 +-
+ docs/api/openapi.json                              |  41 +++++++-
+ docs/design/COPY-RULES.md                          |  19 +++-
+ docs/memory/decisions_owner.md                     |   4 +
+ web/src/lib/api/schema.ts                          |  19 +++-
+ 25 files changed, 426 insertions(+), 91 deletions(-)
+
+### 1fb3210 — docs: history, session 009 log
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md                                | 168 +++++++++++++++++++++----
+ docs/memory/sessions/session-009-2026-12-10.md |   1 +
+ 2 files changed, 148 insertions(+), 21 deletions(-)
 
 ### 5d48157 — feat: copy rules; several library directories; the playlist folder setting
 
@@ -6092,5 +6135,16 @@ Last regenerated: 2026-12-10 10:38:06 CET
 
 ```
 ## main
+ M crates/chorus-server/src/admin_cmd.rs
+ M crates/chorus-server/src/playlists.rs
+ M crates/chorus-services/src/playlist_files/mod.rs
+ M crates/chorus-services/src/playlist_files/places.rs
+ M crates/chorus-services/src/playlist_files/sync.rs
  M docs/HISTORY.md
+ M docs/REFACTOR-library-dirs.md
+ M docs/design/SETTINGS.md
+ M docs/memory/sessions/session-009-2026-12-10.md
+ M docs/memory/sessions/session-009-ab5188ae-606a-487c-a2f1-cac56abd5d30.json
+ M docs/memory/sessions/session-009-ab5188ae-606a-487c-a2f1-cac56abd5d30.md
+?? crates/chorus-services/src/playlist_files/relocate.rs
 ```

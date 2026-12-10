@@ -6,9 +6,11 @@
 //!   (the layout before several directories, unchanged).
 //! * An imported source elsewhere is stored absolute; a relative one (written before several
 //!   directories) is under the first directory.
-//! * A song a playlist file names is written relative to the file when the song's library
-//!   directory also holds the file (players and phones with the same tree follow it), and
-//!   absolute otherwise. Read back, a location belongs to the deepest directory holding it.
+//! * A song a playlist file names is always written relative to the file, with `../` where
+//!   needed (the owner, session 009), even from a playlist folder outside the music. Read back,
+//!   relative and absolute locations both work; a location belongs to the deepest directory
+//!   holding it.
+//! * Changing the playlist folder moves chorus' own files there ([`super::relocate`]).
 
 use std::path::{Path, PathBuf};
 
@@ -97,15 +99,6 @@ impl Places {
         self.dirs.iter().find_map(|(id, d)| {
             let rel = abs.strip_prefix(d).ok()?;
             (!rel.as_os_str().is_empty()).then(|| (*id, rel.to_string_lossy().into_owned()))
-        })
-    }
-
-    /// The path inside its library directory that `abs` has, when that directory also holds
-    /// `beside` (a playlist file): the song can then be named relative to the playlist.
-    pub fn shared_dir_rel<'a>(&self, abs: &'a Path, beside: &Path) -> Option<(&Path, &'a Path)> {
-        self.dirs.iter().find_map(|(_, d)| {
-            let rel = abs.strip_prefix(d).ok()?;
-            beside.starts_with(d).then_some((d.as_path(), rel))
         })
     }
 

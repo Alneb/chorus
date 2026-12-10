@@ -6,6 +6,8 @@ use anyhow::Context;
 use chorus_domain::entity::Event;
 use chorus_domain::id::Uid;
 use chorus_domain::settings::{ServerSettingKey, ServerSettingsPatch, SettingValue};
+use chorus_services::playlist_files::places::Places;
+use chorus_services::playlist_files::relocate::relocate;
 use chorus_store::{Actor, Resolved, Store};
 
 #[derive(Debug, clap::Subcommand)]
@@ -148,9 +150,11 @@ pub async fn settings(store: &Store, cmd: SettingsCmd) -> anyhow::Result<()> {
             }
             let patch = ServerSettingsPatch::one(k, value.clone())?;
             let actor = admin(store, &by).await?;
+            let placed = Places::configured(store).await?;
             let mut tx = store.write().await?;
             let (_, event) = tx.set_server_settings(patch, &actor).await?;
             tx.commit().await?;
+            follow_folder(store, placed).await?;
             match event {
                 Some(_) => println!("{key} = {value} (a running server applies it at its next start)"),
                 None => println!("{key} is already {value}; nothing changed"),
@@ -168,12 +172,32 @@ pub async fn settings(store: &Store, cmd: SettingsCmd) -> anyhow::Result<()> {
             let uid: Uid<Event> = Uid::parse(&id).with_context(|| format!("`{id}` is not a change id"))?;
             let Resolved::Live(event) = store.resolve_uid(uid).await? else { anyhow::bail!("no change {id}") };
             let actor = admin(store, &by).await?;
+            let placed = Places::configured(store).await?;
             let mut tx = store.write().await?;
             tx.undo_setting(event.raw(), &actor).await?;
             tx.commit().await?;
+            follow_folder(store, placed).await?;
             println!("undone; the settings now:");
             show(store).await?;
         }
+    }
+    Ok(())
+}
+
+/// After a settings change: when the playlist folder moved, move the playlist files with it
+/// (the owner, session 009; `playlist_files::relocate`).
+async fn follow_folder(store: &Store, placed: Option<Places>) -> anyhow::Result<()> {
+    if let (Some(from), Some(to)) = (placed, Places::configured(store).await?)
+        && from.playlists() != to.playlists()
+    {
+        let r = relocate(store, &from, &to).await?;
+        println!(
+            "playlist files moved from {} to {}: {} moved, {} rewritten",
+            from.playlists().display(),
+            to.playlists().display(),
+            r.moved,
+            r.after.written
+        );
     }
     Ok(())
 }

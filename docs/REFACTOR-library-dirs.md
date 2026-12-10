@@ -9,7 +9,7 @@ The owner's order (session 007): library roots and server settings move into the
 4. **A directory is an absolute path on the server.** No URLs and no remote mounts handled by chorus.
 
 ## The owner's answers (session 008), replacing defaults 2 and 4
-- **Default 2 → the playlist folder is a server setting** (`playlist_dir`), any absolute path, not necessarily one of the music folders; unset means the first music folder. Paths inside playlist files are then relative when the song is under the playlist folder, absolute otherwise (the second trap below).
+- **Default 2 → the playlist folder is a server setting** (`playlist_dir`), any absolute path, not necessarily one of the music folders; unset means the first music folder. Paths inside playlist files are always relative to the file (session 009), and moving the folder moves the files.
 - **Default 3 stands** (removing a folder with files needs "forget").
 - **Default 4 → a folder has a `kind`:** only `path` (a server path) is built; public web/WebDAV locations may come later. The column is there from the start so adding a kind never reshapes the table.
 - **Default 1 stands for now;** per-user folder access is wanted later as one new table (`user_library_dir`).
@@ -50,7 +50,7 @@ The owner's order (session 007): library roots and server settings move into the
 
 ## Two traps found while starting (2026-12-10)
 - **The scan's "missing" sweep is global.** `mark_missing` marks every file whose `seen_scan` isn't this scan's (and `touch_files` updates by bare path). With per-directory scans, scanning directory B would mark all of A's files missing, and with them their copies. The fix: **the scan names its directory** (`scan.dir_id`, `begin_scan(dir)`). `upsert_file`, `touch_files`, `mark_missing` and the scanner's path lookups (`moved_track`, the existing copy at a path) all scope by `(SELECT dir_id FROM scan WHERE id = ?)`. `NewLocalFile` then needs no directory of its own: a file can only be written by a scan of its directory. A regression test must scan B and check A's files stay present.
-- **Playlist files name songs relative to themselves** (`../Artist/Album/01.flac`; matching in `playlist_mirror.rs` compares against `file.path`). A playlist in directory A can't name a song in directory B relatively. Default: entries outside the playlist directory are written as absolute paths (most players read them: Navidrome, foobar2000, mpv), and read back by stripping a known directory prefix. Relative entries keep matching within the playlist directory. The playlist mirror tests then need a two-directory case.
+- **Playlist files name songs relative to themselves** (`../Artist/Album/01.flac`; matching in `playlist_mirror.rs` compares against `file.path`). A playlist in directory A can't name a song in directory B relatively. (Superseded in session 009: always relative, see As built.) Default: entries outside the playlist directory are written as absolute paths (most players read them: Navidrome, foobar2000, mpv), and read back by stripping a known directory prefix. Relative entries keep matching within the playlist directory. The playlist mirror tests then need a two-directory case.
 - 27 store queries read or match `file.path`. The readers that build a real path (`catalog.rs` copies and streams, `browse.rs` stream and cover, the playlist mirror) gain `dir_id`. The rest (identify's folder grouping, `Sync/%` ordering) stay path-only, but identify must group by `(dir_id, folder)`: the same folder name in two directories is two albums.
 
 ## Steps (each a commit, tests at the end of the slice)
@@ -67,11 +67,11 @@ The owner's order (session 007): library roots and server settings move into the
 - **The playlist folder** (`playlist_dir`, a server setting): server settings now hold typed values (`SettingValue::{Number, Path}`; `SettingChangeDto.before/after` is a number, a path or `null`). `PATCH /api/admin/settings {"playlist_dir": "/srv/playlists"}` (must exist; `null` unsets it), `chorusd settings set playlist_dir /srv/playlists|none`.
 - **The playlist mirror** resolves through `playlist_files::places::Places`, rebuilt from the DB at every pass (`Places::configured`), so a new folder or playlist folder applies at the next sync:
   - stored files `Playlists/<owner>/…` live under `playlist_dir`, else `<first directory>/Playlists/` (the old layout, unchanged when unset);
-  - a song is written relative to the playlist file when the song's directory also holds the file, else absolute (`file://` in XSPF/JSPF). This generalises the owner's "relative when under the playlist folder": with the default playlist folder inside the first directory, songs there stay relative exactly as before; a dedicated playlist folder names every song absolute;
+  - ~~a song is written relative to the playlist file when the song's directory also holds the file, else absolute~~ (the first version). **Since session 009 every song is written relative to the playlist file**, with `../` where needed, even from a playlist folder outside the music (the owner: "the paths i dont care, i think relative they work better"; `sync::relative_to`, lexical). Absolute locations other players wrote are still read;
   - read back, a location belongs to the deepest directory holding it (`Places::locate`), and `recording_at_path(dir, path)` is scoped to it (the same relative path in two directories is two files);
   - an entry's stored location is relative to the first directory when under it, else absolute (`song_stored`/`song_file`);
   - an imported source is stored relative to the first directory when under it, else absolute.
-  - changing `playlist_dir` writes the files to the new folder at the next sync; the old copies are left where they were (not deleted: they may be the user's now).
+  - ~~changing `playlist_dir` leaves the old copies where they were~~ (the first version). **Changing `playlist_dir` moves the playlists** (the owner, session 009: "if i move the playlist folder the playlists should move"): `playlist_files::relocate` syncs at the old folder (outside edits are read first), moves each file chorus wrote (`Playlists/…` rows; a rename, or copy + delete across disks; a file already at the new path is replaced), removes the folders it emptied, then syncs at the new folder so the relative song paths fit the new place. The owner's own files in the old folder stay. It runs in the mirror task when the setting changes live (API PATCH or undo, even while the mirror is paused) and in `chorusd settings set|undo`.
 - **Tests:** a scan of one directory leaves the others alone (store); every enabled directory scanned, a disabled one not, an unreachable one keeps its files (services); admin routes (`tests/library_dirs.rs`); `Places` round trips and the deepest-directory rule; locations across directories and with a dedicated playlist folder. Test fixtures now seed their library directory explicitly (`testutil::store_with_lib`, `seed_lib`): several opened a store without one and failed on the `scan.dir_id` foreign key.
 
 ## Still open
@@ -79,6 +79,6 @@ The owner's order (session 007): library roots and server settings move into the
 - A folder `kind` other than `path` (web/WebDAV), maybe later (owner).
 - The Subsonic `getMusicFolders` answer still lists one folder.
 
-_Updated in [session-009](memory/sessions/session-009-2026-12-10.md) — 2026-12-10 (as built: scans of every directory, the playlist folder, `Places`)._
+_Updated in [session-009](memory/sessions/session-009-2026-12-10.md) — 2026-12-10 (as built: scans of every directory, the playlist folder, `Places`; then always-relative song paths, and moving the playlist folder moves the files)._
 
 _Written in [session-008](memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (with the two traps found while starting; CLI and copy-rule interactions added)._
