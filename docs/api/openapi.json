@@ -9006,7 +9006,7 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "Default 100, capped at 200.",
+            "description": "Default 100, capped at 500.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -9020,7 +9020,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page_ArtistProfile"
+                  "$ref": "#/components/schemas/SnapshotPage_ArtistProfile"
                 }
               }
             }
@@ -9086,7 +9086,7 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "Default 100, capped at 200.",
+            "description": "Default 100, capped at 500.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -9100,7 +9100,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page_CopyList"
+                  "$ref": "#/components/schemas/SnapshotPage_CopyList"
                 }
               }
             }
@@ -9166,7 +9166,7 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "Default 100, capped at 200.",
+            "description": "Default 100, capped at 500.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -9180,7 +9180,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page_RecordingPage"
+                  "$ref": "#/components/schemas/SnapshotPage_RecordingPage"
                 }
               }
             }
@@ -9246,7 +9246,7 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "Default 100, capped at 200.",
+            "description": "Default 100, capped at 500.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -9260,7 +9260,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page_ReleaseGroupPage"
+                  "$ref": "#/components/schemas/SnapshotPage_ReleaseGroupPage"
                 }
               }
             }
@@ -9326,7 +9326,7 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "Default 100, capped at 200.",
+            "description": "Default 100, capped at 500.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -9340,7 +9340,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page_EditionPage"
+                  "$ref": "#/components/schemas/SnapshotPage_EditionPage"
                 }
               }
             }
@@ -14169,312 +14169,6 @@
           }
         }
       },
-      "Page_ArtistProfile": {
-        "type": "object",
-        "required": [
-          "items",
-          "offset",
-          "limit"
-        ],
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "description": "`GET /api/library/artists/{id}/profile`.",
-              "required": [
-                "id",
-                "name",
-                "aliases",
-                "relations",
-                "groups"
-              ],
-              "properties": {
-                "aliases": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/AliasDto"
-                  },
-                  "description": "The primary first."
-                },
-                "disambiguation": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "description": "Tells two artists of one name apart."
-                },
-                "groups": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ReleaseGroupDto"
-                  },
-                  "description": "Albums whose editions credit the artist, oldest first."
-                },
-                "hidden": {
-                  "type": "boolean",
-                  "description": "Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md)."
-                },
-                "id": {
-                  "$ref": "#/components/schemas/ArtistUid"
-                },
-                "kind": {
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/ArtistKind"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "mbid": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "name": {
-                  "type": "string"
-                },
-                "relations": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/RelationDto"
-                  }
-                },
-                "sort_name": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                }
-              }
-            }
-          },
-          "limit": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "next": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "description": "Keyset paging only (`after` was given): the `after` of the next page; absent on the last\npage. An opaque cursor, not an id. Items are then in storage order, and rows deleted\nmeanwhile can't make a page skip any."
-          },
-          "offset": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          }
-        }
-      },
-      "Page_CopyList": {
-        "type": "object",
-        "required": [
-          "items",
-          "offset",
-          "limit"
-        ],
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "description": "`GET /api/library/recordings/{id}/copies`, best first (present, lossless, higher bitrate).",
-              "required": [
-                "recording",
-                "copies"
-              ],
-              "properties": {
-                "copies": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/CopyDto"
-                  }
-                },
-                "recording": {
-                  "$ref": "#/components/schemas/RecordingUid"
-                }
-              }
-            }
-          },
-          "limit": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "next": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "description": "Keyset paging only (`after` was given): the `after` of the next page; absent on the last\npage. An opaque cursor, not an id. Items are then in storage order, and rows deleted\nmeanwhile can't make a page skip any."
-          },
-          "offset": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          }
-        }
-      },
-      "Page_EditionPage": {
-        "type": "object",
-        "required": [
-          "items",
-          "offset",
-          "limit"
-        ],
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "description": "`GET /api/library/releases/{id}`.",
-              "required": [
-                "edition",
-                "media"
-              ],
-              "properties": {
-                "edition": {
-                  "$ref": "#/components/schemas/EditionDto"
-                },
-                "media": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/MediumDto"
-                  }
-                }
-              }
-            }
-          },
-          "limit": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "next": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "description": "Keyset paging only (`after` was given): the `after` of the next page; absent on the last\npage. An opaque cursor, not an id. Items are then in storage order, and rows deleted\nmeanwhile can't make a page skip any."
-          },
-          "offset": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          }
-        }
-      },
-      "Page_RecordingPage": {
-        "type": "object",
-        "required": [
-          "items",
-          "offset",
-          "limit"
-        ],
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "description": "`GET /api/library/recordings/{id}`.",
-              "required": [
-                "id",
-                "title",
-                "credit",
-                "appearances",
-                "roles"
-              ],
-              "properties": {
-                "appearances": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/AppearanceDto"
-                  },
-                  "description": "Oldest edition first."
-                },
-                "credit": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/CreditPartDto"
-                  }
-                },
-                "duration_ms": {
-                  "type": [
-                    "integer",
-                    "null"
-                  ],
-                  "format": "int64",
-                  "minimum": 0
-                },
-                "hidden": {
-                  "type": "boolean",
-                  "description": "Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md)."
-                },
-                "id": {
-                  "$ref": "#/components/schemas/RecordingUid"
-                },
-                "isrc": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "mbid": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "roles": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/RoleDto"
-                  }
-                },
-                "title": {
-                  "type": "string"
-                },
-                "version": {
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/RecordingVersion"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "limit": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "next": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "description": "Keyset paging only (`after` was given): the `after` of the next page; absent on the last\npage. An opaque cursor, not an id. Items are then in storage order, and rows deleted\nmeanwhile can't make a page skip any."
-          },
-          "offset": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          }
-        }
-      },
       "Page_ReleaseGroupDto": {
         "type": "object",
         "required": [
@@ -14560,61 +14254,6 @@
                 "title": {
                   "type": "string",
                   "description": "The default edition's title."
-                }
-              }
-            }
-          },
-          "limit": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "next": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "description": "Keyset paging only (`after` was given): the `after` of the next page; absent on the last\npage. An opaque cursor, not an id. Items are then in storage order, and rows deleted\nmeanwhile can't make a page skip any."
-          },
-          "offset": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          }
-        }
-      },
-      "Page_ReleaseGroupPage": {
-        "type": "object",
-        "required": [
-          "items",
-          "offset",
-          "limit"
-        ],
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "description": "`GET /api/library/release-groups/{id}`.",
-              "required": [
-                "group",
-                "editions",
-                "default"
-              ],
-              "properties": {
-                "default": {
-                  "$ref": "#/components/schemas/DefaultEditionDto"
-                },
-                "editions": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/EditionDto"
-                  },
-                  "description": "Oldest first."
-                },
-                "group": {
-                  "$ref": "#/components/schemas/ReleaseGroupDto"
                 }
               }
             }
@@ -17445,6 +17084,357 @@
           "reason": {
             "type": "string",
             "description": "`unreadable`, `no_artist`, `no_title`, `no_time`, `bad_time`, `now_playing`, `podcast`,\n`audiobook`, `no_track_metadata`, `too_short_to_count`, `too_large`."
+          }
+        }
+      },
+      "SnapshotPage_ArtistProfile": {
+        "type": "object",
+        "description": "One page of a bulk snapshot (`GET /api/sync/snapshot/{kind}`, MIRROR.md §Bootstrap): the\ndetail route's answers, in keyset order.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "`GET /api/library/artists/{id}/profile`.",
+              "required": [
+                "id",
+                "name",
+                "aliases",
+                "relations",
+                "groups"
+              ],
+              "properties": {
+                "aliases": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AliasDto"
+                  },
+                  "description": "The primary first."
+                },
+                "disambiguation": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tells two artists of one name apart."
+                },
+                "groups": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReleaseGroupDto"
+                  },
+                  "description": "Albums whose editions credit the artist, oldest first."
+                },
+                "hidden": {
+                  "type": "boolean",
+                  "description": "Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md)."
+                },
+                "id": {
+                  "$ref": "#/components/schemas/ArtistUid"
+                },
+                "kind": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ArtistKind"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "mbid": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                },
+                "relations": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RelationDto"
+                  }
+                },
+                "sort_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "next": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The `after` of the next page; absent on the last page. An opaque cursor, not an id."
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "On the first page (`after` = 0) only: how many of this kind the caller sees, for a\nprogress display (\"albums 120/823\"). Rows added or removed during the walk make it a\nclose estimate, not a promise.",
+            "minimum": 0
+          }
+        }
+      },
+      "SnapshotPage_CopyList": {
+        "type": "object",
+        "description": "One page of a bulk snapshot (`GET /api/sync/snapshot/{kind}`, MIRROR.md §Bootstrap): the\ndetail route's answers, in keyset order.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "`GET /api/library/recordings/{id}/copies`, best first (present, lossless, higher bitrate).",
+              "required": [
+                "recording",
+                "copies"
+              ],
+              "properties": {
+                "copies": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CopyDto"
+                  }
+                },
+                "recording": {
+                  "$ref": "#/components/schemas/RecordingUid"
+                }
+              }
+            }
+          },
+          "next": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The `after` of the next page; absent on the last page. An opaque cursor, not an id."
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "On the first page (`after` = 0) only: how many of this kind the caller sees, for a\nprogress display (\"albums 120/823\"). Rows added or removed during the walk make it a\nclose estimate, not a promise.",
+            "minimum": 0
+          }
+        }
+      },
+      "SnapshotPage_EditionPage": {
+        "type": "object",
+        "description": "One page of a bulk snapshot (`GET /api/sync/snapshot/{kind}`, MIRROR.md §Bootstrap): the\ndetail route's answers, in keyset order.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "`GET /api/library/releases/{id}`.",
+              "required": [
+                "edition",
+                "media"
+              ],
+              "properties": {
+                "edition": {
+                  "$ref": "#/components/schemas/EditionDto"
+                },
+                "media": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MediumDto"
+                  }
+                }
+              }
+            }
+          },
+          "next": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The `after` of the next page; absent on the last page. An opaque cursor, not an id."
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "On the first page (`after` = 0) only: how many of this kind the caller sees, for a\nprogress display (\"albums 120/823\"). Rows added or removed during the walk make it a\nclose estimate, not a promise.",
+            "minimum": 0
+          }
+        }
+      },
+      "SnapshotPage_RecordingPage": {
+        "type": "object",
+        "description": "One page of a bulk snapshot (`GET /api/sync/snapshot/{kind}`, MIRROR.md §Bootstrap): the\ndetail route's answers, in keyset order.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "`GET /api/library/recordings/{id}`.",
+              "required": [
+                "id",
+                "title",
+                "credit",
+                "appearances",
+                "roles"
+              ],
+              "properties": {
+                "appearances": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AppearanceDto"
+                  },
+                  "description": "Oldest edition first."
+                },
+                "credit": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CreditPartDto"
+                  }
+                },
+                "duration_ms": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "hidden": {
+                  "type": "boolean",
+                  "description": "Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md)."
+                },
+                "id": {
+                  "$ref": "#/components/schemas/RecordingUid"
+                },
+                "isrc": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "mbid": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "roles": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RoleDto"
+                  }
+                },
+                "title": {
+                  "type": "string"
+                },
+                "version": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/RecordingVersion"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "next": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The `after` of the next page; absent on the last page. An opaque cursor, not an id."
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "On the first page (`after` = 0) only: how many of this kind the caller sees, for a\nprogress display (\"albums 120/823\"). Rows added or removed during the walk make it a\nclose estimate, not a promise.",
+            "minimum": 0
+          }
+        }
+      },
+      "SnapshotPage_ReleaseGroupPage": {
+        "type": "object",
+        "description": "One page of a bulk snapshot (`GET /api/sync/snapshot/{kind}`, MIRROR.md §Bootstrap): the\ndetail route's answers, in keyset order.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "`GET /api/library/release-groups/{id}`.",
+              "required": [
+                "group",
+                "editions",
+                "default"
+              ],
+              "properties": {
+                "default": {
+                  "$ref": "#/components/schemas/DefaultEditionDto"
+                },
+                "editions": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EditionDto"
+                  },
+                  "description": "Oldest first."
+                },
+                "group": {
+                  "$ref": "#/components/schemas/ReleaseGroupDto"
+                }
+              }
+            }
+          },
+          "next": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The `after` of the next page; absent on the last page. An opaque cursor, not an id."
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "On the first page (`after` = 0) only: how many of this kind the caller sees, for a\nprogress display (\"albums 120/823\"). Rows added or removed during the walk make it a\nclose estimate, not a promise.",
+            "minimum": 0
           }
         }
       },

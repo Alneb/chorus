@@ -503,32 +503,54 @@ impl MirrorTx {
 
     /// Store a document and its references (replacing both).
     pub async fn put(&mut self, doc: &Doc) -> Result<()> {
-        let key = doc.key();
-        let (kind, id) = (key.kind(), key.id());
+        self.put_many(std::slice::from_ref(doc)).await
+    }
+
+    /// [`Self::put`] for many documents in three statements, whatever their number (a first sync
+    /// writes thousands; three statements per document were most of its client time, session
+    /// 012). A document given twice is stored as its last occurrence.
+    pub async fn put_many(&mut self, docs: &[Doc]) -> Result<()> {
+        let json = |v: &serde_json::Value| serde_json::to_string(v).map_err(|e| MirrorError::Corrupt(e.to_string()));
+        let mut last = std::collections::HashMap::new();
+        for (i, d) in docs.iter().enumerate() {
+            last.insert(d.key(), i);
+        }
+        let (mut rows, mut keys, mut refs) = (Vec::new(), Vec::new(), Vec::new());
+        for (i, doc) in docs.iter().enumerate() {
+            let key = doc.key();
+            if last.get(&key) != Some(&i) {
+                continue;
+            }
+            let (kind, id) = (key.kind(), key.id());
+            rows.push(serde_json::json!([kind, id, doc.body()?, doc.sort()]));
+            refs.extend(doc.refs().into_iter().map(|r| serde_json::json!([kind, id, r.kind(), r.id()])));
+            keys.push(serde_json::json!([kind, id]));
+        }
+        if rows.is_empty() {
+            return Ok(());
+        }
+        // `WHERE true`: SQLite's parser needs it between a SELECT and an upsert's ON CONFLICT.
         sqlx::query(
-            "INSERT INTO doc (kind, id, body, sort, snap) VALUES (?, ?, ?, ?, ?)
+            "INSERT INTO doc (kind, id, body, sort, snap)
+             SELECT value ->> 0, value ->> 1, value ->> 2, value ->> 3, ? FROM json_each(?) WHERE true
              ON CONFLICT (kind, id) DO UPDATE SET body = excluded.body, sort = excluded.sort, snap = excluded.snap",
         )
-        .bind(kind)
-        .bind(&id)
-        .bind(doc.body()?)
-        .bind(doc.sort())
         .bind(self.snap)
+        .bind(json(&rows.into())?)
         .execute(&mut *self.tx)
         .await?;
-        sqlx::query("DELETE FROM doc_ref WHERE kind = ? AND id = ?")
-            .bind(kind)
-            .bind(&id)
+        sqlx::query("DELETE FROM doc_ref WHERE (kind, id) IN (SELECT value ->> 0, value ->> 1 FROM json_each(?))")
+            .bind(json(&keys.into())?)
             .execute(&mut *self.tx)
             .await?;
-        for r in doc.refs() {
-            sqlx::query("INSERT INTO doc_ref (kind, id, ref_kind, ref_id) VALUES (?, ?, ?, ?)")
-                .bind(kind)
-                .bind(&id)
-                .bind(r.kind())
-                .bind(r.id())
-                .execute(&mut *self.tx)
-                .await?;
+        if !refs.is_empty() {
+            sqlx::query(
+                "INSERT INTO doc_ref (kind, id, ref_kind, ref_id)
+                 SELECT value ->> 0, value ->> 1, value ->> 2, value ->> 3 FROM json_each(?)",
+            )
+            .bind(json(&refs.into())?)
+            .execute(&mut *self.tx)
+            .await?;
         }
         Ok(())
     }
@@ -676,6 +698,19 @@ mod tests {
         tx.commit().await.unwrap();
         assert_eq!(m.referrers(DocKey::Artist(n(2))).await.unwrap(), Vec::<DocKey>::new());
         assert_eq!(m.referrers(DocKey::Recording(n(7))).await.unwrap(), Vec::<DocKey>::new());
+
+        // A batch: one statement per table; a document given twice is stored as its last one.
+        let mut tx = m.write().await.unwrap();
+        tx.put_many(&[artist(1, "Burial", &[2]), artist(2, "Four Tet", &[1]), artist(1, "Burial", &[])]).await.unwrap();
+        tx.put_many(&[]).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(m.referrers(DocKey::Artist(n(1))).await.unwrap(), vec![DocKey::Artist(n(2))]);
+        assert_eq!(
+            m.referrers(DocKey::Artist(n(2))).await.unwrap(),
+            Vec::<DocKey>::new(),
+            "the last copy of artist 1 wins"
+        );
+        assert_eq!(m.count("artist").await.unwrap(), 2);
 
         // A second snapshot that sees only artist 1 sweeps artist 2.
         let mut tx = m.write().await.unwrap();

@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT t.id AS \"track!: i64\", p.copy_id AS \"c!: i64\"\n               FROM json_each(?1) j JOIN track t ON t.id = j.value\n               JOIN copy_preference p ON p.user_id = ?2 AND p.recording_id = t.recording_id\n                                     AND (p.release_id IS NULL OR p.release_id = t.release_id)\n               ORDER BY t.id, p.release_id IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "name": "track!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "c!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy_preference",
+            "name": "copy_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "197541caacac0291032a7db126bdd6fb7f527ded3551a006f221990241a8e271"
+}

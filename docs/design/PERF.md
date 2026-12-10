@@ -373,6 +373,46 @@ Import 100k: **327 s**, peak PSS 93 MiB. Outbox: 10k in **30.8 s (325/s)**, 10 r
 - **Unlinked page, 74 ms under 8 clients** (40 ms alone): still one aggregate over all of a user's listens per request, O(listens). A real history links most texts, so this synthetic case (98 % unlinked) is the worst. Next step if it matters: a per-key summary table kept by the writer (count, first, last, newest id), which makes the page O(page).
 - **`submit-listens` p99 125 ms** (p50 9.7 ms): 8 clients share the one writer with an outbox that wakes on every new listen and settles 503s during the outage, and each submit also runs the text step (the same `LIKE` scan) before its transaction. The tail is queueing; the same normalised-title index would remove most of the per-submit read.
 
+## First sync (session 012, 2026-12-10)
+
+The owner: "in the TUI test it takes a while before the library is visible". The causes and the fixes are in MIRROR.md §"First sync speed and progressive display". The numbers below were taken on the owner's laptop over loopback, with the owner's own library (453 artists, 812 albums, 823 editions, 2,706 recordings, 2,729 tracks): a copy of the demo's index, served by `chorusd` on another port. The TUI ran in a pseudo-terminal with a fresh mirror. Every walk was timed after a warm-up walk.
+
+### Server: one walk of every snapshot route (debug `chorusd`)
+
+| route | before: 200-row page | before: whole walk | after: 200-row page | after: 500-row page | after: whole walk (500) |
+|---|---:|---:|---:|---:|---:|
+| `release-groups` (812) | 0.29 s | 1.18 s | 0.055 s | 0.083 s | 0.13 s |
+| `releases` (823) | 0.28–0.31 s | 1.19 s | 0.07 s | 0.117 s | 0.18 s |
+| `artists` (453) | 0.25 s | 0.59 s | 0.05 s | 0.061 s | 0.06 s |
+| `recordings` (2,706) | 0.16 s | 2.12 s | 0.02 s | 0.027 s | 0.15 s |
+| `recording-copies` (2,706) | 0.36–0.45 s | 5.64 s | 0.03–0.046 s | 0.07 s | 0.38 s |
+| **all five** | | **10.7 s** (41 pages) | | | **0.90 s** (17 pages) |
+
+- **Statements per page**, before: 4 to 11 per item (1,203 for 200 albums, 2,203 for 200 copy lists); after: 8 to 12 per page at any size (`crates/chorus-api/tests/snapshot_queries.rs` pins it).
+- **Same answers:** the whole snapshot from the old server and from the new one (200- and 500-row pages), with the URLs' signatures cut, hash the same (SHA-256 `aba8b05a…`).
+- The target set for this work, "a 200-row page well under 50 ms in debug", is met for recordings and copy lists and nearly met for albums, editions and artists (50–90 ms). Those pages carry the most JSON per item, and in a debug build serialising it costs about as much as the queries do now.
+
+### Server: release `chorusd`
+
+A 200-row page takes 11–24 ms (copy lists 11–16 ms, recordings 5–6 ms), a 500-row page 11–47 ms; all five walks at 500 rows take 0.35–0.41 s. No "before" release build was measured: the old code's per-item queries scale the same way, and /home was too full (10 GB free) for a second release build.
+
+### Client: the whole first sync in the TUI
+
+Timed from the TUI's log: "session starting", the first "library read from the mirror" that holds albums, "snapshot starts" → "snapshot done". The TUI is the debug `chorus` in every row.
+
+| | before (debug server) | batched server (debug) | + `put_many` (debug server) | + `put_many` (release server) |
+|---|---:|---:|---:|---:|
+| "snapshot starts" → "snapshot done" | 17.2 s | 3.1 s | **2.45 s** | **1.71 s** |
+| session start → the first albums on screen | 17.2 s + the library read (nothing until the end) | 0.45 s | **0.50 s** | **0.32 s** |
+| a second start: the library read from the kept mirror | (no snapshot) | 0.16 s | **0.12 s** | **0.13 s** |
+
+Per kind (client wall time, server walk included), batched server only → with `put_many`, both debug: albums 0.41 → 0.36 s, editions 0.50 → 0.48 s, artists 0.25 → 0.20 s, recordings 1.08 → 0.56 s, copy lists 0.84 → 0.66 s. With the server's share at 0.9 s, about 2 s had been the mirror's writes at three statements per document; `put_many` writes a page in three statements.
+
+- The target "the whole first sync in about 2 s in debug", is reached with a release server (1.7 s) and missed by about 0.5 s with everything in debug (2.45 s). What remains is the debug client: decoding about 6 MB of JSON and building every document's body and search rows at opt-level 0. The library is on screen after 0.3–0.5 s either way, which was the owner's complaint.
+- **Noise:** these runs shared the laptop with three agents' builds (load average 5–18, swap 12 of 14 GB used). One second start took 2.7 s (a 10.8 s stall before the session even began, in code that doesn't touch the server); a rerun took 0.13 s. Read single numbers within ±30 %.
+- **How to rerun:** the walks are plain `GET /api/sync/snapshot/{kind}?after=&limit=` timed per page after a warm-up walk; the first sync is `chorus --audio none --no-connect` in a pseudo-terminal with fresh `XDG_*` dirs, then the same again for the second start, with the timings read from `tui.log`.
+
+
 ## RSS vs PSS (why the memory budget is measured as PSS)
 
 The 767 MiB baseline was not chorusd's own memory:
@@ -399,3 +439,4 @@ _Updated in session-003 — 2026-12-08._
 _Updated in session-004 — 2026-12-08 (M1 wrap-up rerun)._
 _Updated in session-004 — 2026-12-09 (scrobbles at 100k: harness mode, proposed budgets, outbox/unlinked/import fixes, before/after)._
 _Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
+_Updated in session-012 — 2026-12-10 (first sync: snapshot pages before/after, whole first sync, time to first visible library)._

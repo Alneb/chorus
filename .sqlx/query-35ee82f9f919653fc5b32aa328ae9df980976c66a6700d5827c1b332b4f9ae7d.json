@@ -1,11 +1,22 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT text AS \"text!: String\", kind AS \"kind!: String\", source AS \"source!: String\", is_primary AS \"primary!: bool\"\n               FROM artist_alias WHERE artist_id = ? ORDER BY is_primary DESC, sort_key, text",
+  "query": "SELECT artist_id AS \"artist!: i64\", text AS \"text!: String\", kind AS \"kind!: String\",\n                      source AS \"source!: String\", is_primary AS \"primary!: bool\"\n               FROM artist_alias WHERE artist_id IN (SELECT value FROM json_each(?1))\n               ORDER BY artist_id, is_primary DESC, sort_key, text",
   "describe": {
     "columns": [
       {
-        "name": "text!: String",
+        "name": "artist!: i64",
         "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "artist_alias",
+            "name": "artist_id"
+          }
+        }
+      },
+      {
+        "name": "text!: String",
+        "ordinal": 1,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -16,7 +27,7 @@
       },
       {
         "name": "kind!: String",
-        "ordinal": 1,
+        "ordinal": 2,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -27,7 +38,7 @@
       },
       {
         "name": "source!: String",
-        "ordinal": 2,
+        "ordinal": 3,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -38,7 +49,7 @@
       },
       {
         "name": "primary!: bool",
-        "ordinal": 3,
+        "ordinal": 4,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -55,8 +66,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "ac77a7fd47cf4ec553a78dd9d4f7614620647f1650b7fde34e1943615f66c1e1"
+  "hash": "35ee82f9f919653fc5b32aa328ae9df980976c66a6700d5827c1b332b4f9ae7d"
 }
