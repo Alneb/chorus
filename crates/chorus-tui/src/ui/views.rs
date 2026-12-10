@@ -711,7 +711,7 @@ mod tests {
         assert_eq!(texts(&lyrics_rows(&l, 0, 500_000, Some(100_000), 2)), ["e", "f"], "past the end: the end");
         assert_eq!(texts(&lyrics_rows(&l, 0, 50_000, None, 2)), ["a", "b"]);
         assert_eq!(texts(&lyrics_rows(&l, 0, 50_000, Some(100_000), 10)).len(), 6);
-        assert!(lyrics_rows(&Lyrics::Instrumental, 0, 0, None, 5).is_empty());
+        assert_eq!(lyrics_rows(&Lyrics::Instrumental, 0, 0, None, 5), Vec::new());
         assert!(!lyrics_rows(&l, 0, 0, None, 5).iter().any(|r| matches!(r, LyricsRow::Sung(_))));
     }
 }

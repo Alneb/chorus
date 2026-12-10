@@ -360,7 +360,7 @@ mod tests {
         let mut tx = store.write().await.unwrap();
         tx.replace_embedded_lyrics(scan, &f.path, &[]).await.unwrap();
         tx.commit().await.unwrap();
-        assert!(store.lyrics_of(rec).await.unwrap().is_empty());
+        assert_eq!(store.lyrics_of(rec).await.unwrap(), Vec::new());
     }
 
     #[tokio::test]
@@ -390,7 +390,7 @@ mod tests {
         assert_eq!(tx.drop_unseen_sidecars(second).await.unwrap(), 2);
         assert_eq!(tx.mark_missing(second).await.unwrap(), 0);
         tx.commit().await.unwrap();
-        assert!(store.lyrics_of(rec).await.unwrap().is_empty());
+        assert_eq!(store.lyrics_of(rec).await.unwrap(), Vec::new());
     }
 
     #[tokio::test]
@@ -407,7 +407,7 @@ mod tests {
         let mut tx = store.write().await.unwrap();
         tx.mark_missing(second).await.unwrap();
         tx.commit().await.unwrap();
-        assert!(store.lyrics_of(rec).await.unwrap().is_empty());
+        assert_eq!(store.lyrics_of(rec).await.unwrap(), Vec::new());
     }
 
     #[tokio::test]
