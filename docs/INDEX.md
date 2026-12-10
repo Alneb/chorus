@@ -18,6 +18,7 @@
 - [design/MIRROR.md](design/MIRROR.md) — the client mirror redesigned: DTO documents + rows, the reference index, bulk snapshot routes, the plan per `Change`, one `Reads` trait for online/offline, the generalised write outbox, the parity test
 - [design/MANUAL-EDITS.md](design/MANUAL-EDITS.md) — manual library edits: per-field locks (`user_override`), renames as `user` aliases, one undoable journal event per field; slice 1 built (renames, release/album/recording/artist fields, hide lock, copy provenance)
 - [design/SETTINGS.md](design/SETTINGS.md) — settings in the DB: per-user settings (`/api/me/settings`, mirrored; `show_hidden` honoured by catalogue reads) built; server settings and several library directories designed
+- [REFACTOR-library-dirs.md](REFACTOR-library-dirs.md) — several library directories (settings slice 3): plan, defaults taken, steps; not built
 - [design/API.md](design/API.md) — the native API: library routes, signed stream/cover URLs, the shared playback module, performance (cold first request fixed)
 - [design/SYNC.md](design/SYNC.md) — sync: change notifications, `GET /api/sync` cursors and resets, the `/api/events` WebSocket push (privacy, coalescing, 4401 on revocation), measurements
 - [design/CONNECT.md](design/CONNECT.md) — Chorus Connect: the versioned per-user queue (REST, 409 on stale), the live hub (presence, takeover, transfer, remote control) on the events socket, the owner's Spotify-style choices
@@ -90,4 +91,4 @@ _Updated in [session-006](memory/sessions/session-006-2026-12-09.md) — 2026-12
 _Updated in [session-006](memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (research/11)._
 _Updated in [session-006](memory/sessions/session-006-2026-12-09.md) — 2026-12-09 (REFACTOR-public-ids)._
 _Updated in [session-007](memory/sessions/session-007-2026-12-09.md) — 2026-12-09 (API-FINISH.md)._
-_Updated in [session-008](memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (SETTINGS.md)._
+_Updated in [session-008](memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (SETTINGS.md, REFACTOR-library-dirs)._

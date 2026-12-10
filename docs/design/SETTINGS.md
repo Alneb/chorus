@@ -35,7 +35,7 @@ The owner's step 3 (session 007): **"Library roots and server settings move into
 - **Not in it yet**: the transcode cache budget (`Transcoder` would need a resizable budget), a scan schedule, and the web admin page for these routes.
 - Bootstrap stays on the command line: `--db`, `--server-key`, `--listen`, the auth mode and its OIDC and proxy options. These are security decisions an admin must not be able to change from a browser session that they themselves govern.
 
-## Slice 3: several library directories (designed, not built)
+## Slice 3: several library directories (planned in [REFACTOR-library-dirs.md](../REFACTOR-library-dirs.md), not built)
 - `library_dir(id, path absolute, label, enabled)`; `file` gains `dir_id`, and the path stays relative to its directory (unique per directory). Today's `library_root` (top-level folders and their provenance) stays, scoped to a directory.
 - `--root` becomes the seed of the first directory. `GET/POST/PATCH /api/admin/library-dirs` add, rename, disable or remove one (removing only when it holds no files, or with `?forget=true`, journaled). `POST /api/admin/scans {dir}` scans one directory.
 - Streaming, the playlist file mirror (which writes under one directory, the first or a chosen one) and the scanner resolve `(dir, LibPath)` instead of `LibPath`. This is the largest change of the three, and its own REFACTOR doc when built.
