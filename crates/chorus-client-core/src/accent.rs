@@ -130,7 +130,8 @@ pub fn pick(pixels: &[Rgb]) -> Option<Rgb> {
         let bin = ((h / 360.0 * BINS_F) as usize).min(BINS - 1);
         score[bin] += chroma;
         let s = &mut sum[bin];
-        *s = (s.0 + f64::from(p.0) * chroma, s.1 + f64::from(p.1) * chroma, s.2 + f64::from(p.2) * chroma, s.3 + chroma);
+        *s =
+            (s.0 + f64::from(p.0) * chroma, s.1 + f64::from(p.1) * chroma, s.2 + f64::from(p.2) * chroma, s.3 + chroma);
     }
     // Lossless for any real image size.
     #[allow(clippy::cast_precision_loss)]
