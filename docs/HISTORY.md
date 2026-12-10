@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 08:11:31 CET
+Last regenerated: 2026-12-10 08:11:33 CET
 
 ## Summary
 
-- Commits: 369
+- Commits: 370
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,8 @@ Last regenerated: 2026-12-10 08:11:31 CET
 ## Graph
 
 ```
-* 68ea826 2026-12-10 alneb  (HEAD -> main) feat(personal): copy pins, a user's choice of which copy plays (GET /api/copy-pins, PUT/DELETE /api/copy-pins/{recording})
+* ff19708 2026-12-10 alneb  (HEAD -> main) docs: API-FINISH (copy pins); session log
+* 68ea826 2026-12-10 alneb  feat(personal): copy pins, a user's choice of which copy plays (GET /api/copy-pins, PUT/DELETE /api/copy-pins/{recording})
 * cf00651 2026-12-10 alneb  docs: history
 * 22fec7b 2026-12-10 alneb  docs: API-FINISH progress (copy pick); session log
 * b80ccf7 2026-12-10 alneb  feat(store): lossless-first default copy pick (copy.pick_rank)
@@ -404,6 +405,18 @@ Last regenerated: 2026-12-10 08:11:31 CET
 ```
 
 ## Commits with stats
+
+### ff19708 — docs: API-FINISH (copy pins); session log
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md                                    |   54 +-
+ docs/design/API-FINISH.md                          |    3 +-
+ docs/memory/sessions/session-008-2026-12-10.md     |    1 +
+ ...n-008-30f006eb-0722-4a6a-8fce-59d919488d9e.json |  512 ++++
+ ...ion-008-30f006eb-0722-4a6a-8fce-59d919488d9e.md | 2989 +++++++++++++++++++-
+ 5 files changed, 3554 insertions(+), 5 deletions(-)
 
 ### 68ea826 — feat(personal): copy pins, a user's choice of which copy plays (GET /api/copy-pins, PUT/DELETE /api/copy-pins/{recording})
 
@@ -5760,6 +5773,4 @@ Last regenerated: 2026-12-10 08:11:31 CET
 ```
 ## main
  M docs/HISTORY.md
- M docs/memory/sessions/session-008-30f006eb-0722-4a6a-8fce-59d919488d9e.json
- M docs/memory/sessions/session-008-30f006eb-0722-4a6a-8fce-59d919488d9e.md
 ```
