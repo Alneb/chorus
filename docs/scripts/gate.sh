@@ -3,6 +3,7 @@
 #
 #   bash docs/scripts/gate.sh          # everything available
 #   bash docs/scripts/gate.sh rust     # only the Rust stages
+#   bash docs/scripts/gate.sh docs     # only the docs checks (the gap registry)
 #
 # Each stage is named and logged; the script stops at the first failing stage and says which.
 # Stages for the web UI (strict TS, eslint, svelte-check) and Android (gradlew check) switch on
@@ -14,6 +15,12 @@ cd "$root"
 only="${1:-all}"
 
 stage() { printf '\n== gate: %s\n' "$1"; }
+
+if [[ "$only" == all || "$only" == docs ]]; then
+  stage "docs: every gap marker in the design docs has a registry id (docs/GAPS.md)"
+  python3 "$here/gaps.py" --self-test
+  python3 "$here/gaps.py" --check
+fi
 
 if [[ "$only" == all || "$only" == rust ]]; then
   stage "rustfmt (formatting is not a matter of taste here)"

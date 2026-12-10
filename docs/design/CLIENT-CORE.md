@@ -149,7 +149,7 @@ A tokio task owning, and alone owning:
 - **Entry ids.** `QueueDto` has no id counter, so a client's ids are provisional. Each intent remembers the ids it created. When a re-derivation or the server's answer mints others, later intents naming them (`jump`, `remove`, `move`) are rewritten, and the actor remaps the playing and preloaded entries through the same map, so playback continues without a restart. Test: `a_stale_edit_is_replayed_on_the_servers_queue_and_playback_follows_the_ids` (one `started` event across a 409 and an id remap).
 - **An intent that no longer fits** (it removes an entry someone else already removed) is dropped with a notice; the others still apply.
 - **Following the queue.** After any re-derivation, if the queue's current entry is no longer the one playing (a remote tapped a row, or removed what played), the actor plays the new current; if nothing is current, it stops.
-- **Not yet:** pending intents live in memory (a crash loses unsent offline edits; persisting them in the mirror is a small follow-up). Position goes to the server through Connect `state` reports, never as a queue edit.
+- **Not yet:** pending intents live in memory (a crash loses unsent offline edits; persisting them in the mirror is a small follow-up). Position goes to the server through Connect `state` reports, never as a queue edit. [G-009]
 
 ## AudioBackend
 
@@ -219,7 +219,7 @@ Non-blocking by contract: real work happens on the backend's own threads. `Sourc
 - `output`: `Silent` plays in real time; `Wav` writes exactly the track, every frame, then silence; `plays_on_the_device` (ignored in the gate, no sound card there) passed by hand on this machine on 2026-12-09: 1 s at 30 %, `Ended` at 1,000 ms, no underruns.
 - `tests/audio.rs`, against a real chorusd: two library tracks as real Opus files, played from their **signed stream URLs** over HTTP, preloaded, rendered gaplessly into a WAV and checked sample by sample. Plus a streamed track started at 2 s, which seeks with Range and plays the last second in real time.
 
-**Not yet:** ReplayGain; a real multichannel downmix; the resampler's filter doesn't run across a gapless seam when the device rate differs from the files' (each track is resampled on its own; inaudible for music); device changes (a headset unplugged) are logged by cpal's error callback but don't reopen the stream; HTTP reads have no retry (a dropped connection fails the track: `Failed`, and the player moves on).
+**Not yet:** ReplayGain; a real multichannel downmix; the resampler's filter doesn't run across a gapless seam when the device rate differs from the files' (each track is resampled on its own; inaudible for music); device changes (a headset unplugged) are logged by cpal's error callback but don't reopen the stream; HTTP reads have no retry (a dropped connection fails the track: `Failed`, and the player moves on). [G-010, G-011]
 
 ## The play-event outbox (`outbox`)
 
@@ -229,7 +229,7 @@ Non-blocking by contract: real work happens on the backend's own threads. `Sourc
 - On `Retry` it backs off (1 s doubling to 5 min) and is woken early by a new event or by the network coming back; on `HoldForCredentials` it stops and reports "log in again".
 - Needs a device key with `scrobble` (every `chorus_app` key has it).
 
-## Offline manager (designed, not built in M3)
+## Offline manager (designed, not built in M3) [G-012]
 - **Pins** (album, playlist, liked) download the original file, or a transcode per network profile (`wifi: original`, `metered: opus 96`), into `<data dir>/chorus/<server>/files/` — never anywhere else (tuna's "never move files" rule extends to "never write outside our cache").
 - **Smart cache:** recently played and the next N queued tracks, within a byte budget, evicted least-recently-played; pins never evicted.
 - A bounded worker pool (tuna's yt-dlp lesson), resumable with Range requests, checked by size (and a hash once the server exposes one).
@@ -291,3 +291,4 @@ _Updated in session-005 — 2026-12-09 (owner answered the M3 open questions)._
 _Updated in session-005 — 2026-12-09 (chorus-wire)._
 _Updated in session-008 — 2026-12-10 (mirror superseded by MIRROR.md)._
 _Updated in session-010 — 2026-12-10 (session, library, playing, format moved in from the TUI)._
+_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._

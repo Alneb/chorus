@@ -59,7 +59,7 @@ Every public store method was checked against the routes and the `chorusd` comma
 | ListenBrainz/Last.fm accounts and the outbox | **no** | yes | no |
 | Users, devices, passwords, logout everywhere | login, pairing, `/api/me` only | yes | no |
 | Scans and library counts | **no** | yes | no |
-| Playlists: CRUD, folders, entries, members, imports, deleted imports, fixing unmatched entries | **no** | import/sync/deleted/restore only | **no** (`getPlaylists` etc. not yet) |
+| Playlists: CRUD, folders, entries, members, imports, deleted imports, fixing unmatched entries | **no** | import/sync/deleted/restore only | **no** (`getPlaylists` etc.: built since, API-PER-USER.md) |
 | Review inbox (`decide_review`) | **no** | **no** | no |
 | Merges and undo (`merge`, `undo_event`), the journal | **no** | **no** | no |
 | Background jobs (MusicBrainz lookups) | **no** | no | no |
@@ -184,3 +184,4 @@ _Updated in session-007 — 2026-12-09 (playlist routes)._
 _Updated in session-007 — 2026-12-09 (folder delete: keep or delete contents)._
 _Updated in session-007 — 2026-12-09 (cross-cutting checks built; admin browser-only; playlist folder import is admin)._
 _Updated in session-009 — 2026-12-10 (generated playlists read-only, save a copy, the hand-over on user delete)._
+_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._

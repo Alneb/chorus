@@ -207,7 +207,7 @@ _Updated in session-006 — 2026-12-09 (new)._
 
 ## What chorus took (session 006, after the owner's answers)
 - **Spotify:** nothing. The owner is leaving Spotify; the word in their request meant **Jellyfin**. A Spotify-CSV → YouTube Music matcher is planned for phase B instead (ROADMAP B).
-- **Phone copy (`Sync/Playlists/`):** not built. The owner plans for chorus clients to download their own tracks to each device. Device playlists belong to that offline sync (decisions_owner.md).
+- **Phone copy (`Sync/Playlists/`):** not built. The owner plans for chorus clients to download their own tracks to each device. Device playlists belong to that offline sync (decisions_owner.md). [G-073]
 - **Built:**
   - An entry with no file has no `#EXTINF`/`#EXTALB`. Its text moves into `#EXTCHORUS` (`title=`, `artist=`, `album=`, `ms=`, percent-escaped). This is the Rhythmbox fix.
   - Stored locations no longer depend on the file they came from: library-relative inside the library, absolute outside it, URLs as written. They are re-based for every file written. This fixes the stale locations.
@@ -215,3 +215,4 @@ _Updated in session-006 — 2026-12-09 (new)._
 - **Players to check by hand first** (the owner's): VLC, mpv, foobar2000, Strawberry, Rhythmbox, Tauon, and Jellyfin while it is still running.
 
 _Updated in session-006 — 2026-12-09 (what chorus took)._
+_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._

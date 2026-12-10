@@ -10,14 +10,14 @@
 |---|---|---|
 | One recording, many copies, with provenance and quality | built | `copy`, `Provenance::infer`, `copy.pick_rank` |
 | Same-song evidence: MBID, ISRC, position, text + duration | built | `chorus_domain::identity::judge_recordings`, `identify.rs` |
-| Same-song evidence: audio fingerprints | tables only (M4/M5) | `copy.fingerprint`, `file.audio_hash` |
+| Same-song evidence: audio fingerprints | tables only (M4/M5) | `copy.fingerprint`, `file.audio_hash` [G-017] |
 | Versions (live, edit, remix…) as separate recordings; remasters merged | built (parsing and the column); grouping under a work: design only | `chorus_domain::title`, `recording.version` |
 | Format selector: default order, per-song pins, rules per network | built | `copy_preference`, `copy_rule`, COPY-RULES.md |
 | How a stream is delivered, per person and per device | in progress (uncommitted) | `stream_quality`, `device_setting` |
 | Editions grouped into albums, a default edition | built | `release_group`, `judge_groups`, `settle_groups` |
 | One artist, many names; credits split safely | built | `artist_alias` + `NameKey`, `split`, credit rules |
 | Artist merges | built by hand; automatic only by MBID and name key | `POST /api/merges`, `merge.rs` |
-| Artist relations and families | tables only; families design only | `artist_relation`, read into artist profiles |
+| Artist relations and families | tables only; families design only | `artist_relation`, read into artist profiles [G-018] |
 | Every merge an event with evidence and undo; redirects; review inbox | built | `event`, `redirect`, `review_item`, `match_label` |
 | A learned confidence scorer | hooks built, model design only (M5) | `features`, `scorer` columns |
 
@@ -36,23 +36,23 @@ The MusicBrainz-shaped layers, all in `0001_schema.sql`:
 What was missing when this proposal was written, and how it was solved:
 - *Deciding that two copies are the same thing when their tags differ:* identity no longer comes from tags. Tag keys are evidence; the identify stage judges candidate pairs (§2).
 - *Merge/split with history:* the journal (§6).
-- *Artist relations:* a typed table (§5), not filled yet.
+- *Artist relations:* a typed table (§5), not filled yet. [G-018]
 - *A per-play format choice:* copy pins and rules (§3).
 
 ## 2. Copies of one song
 - **Built:** one **recording** holds every copy of it: the ripped FLAC, its Opus transcode, a YouTube- or Spotify-sourced Opus, and (schema only) a CD track or a stream-only remote.
-- **Provenance**, as built (`copy.provenance`): `rip`, `rip_verified`, `transcode` (with `provenance_of` pointing at the source copy, so a transcode of a lossy copy can be flagged), `download`, `purchase`, `stream_cache`, `stream`, `upload`, `capture`, `unknown`. The proposal's `Download{provider}`/`Purchase{store}` payloads were not built: the provider of a local file is inferred from its path, not stored; remote copies carry `provider` + `provider_ref`. Provenance comes from the path's shape (`Provenance::infer`: a source folder first, then the top folder's default).
+- **Provenance**, as built (`copy.provenance`): `rip`, `rip_verified`, `transcode` (with `provenance_of` pointing at the source copy, so a transcode of a lossy copy can be flagged), `download`, `purchase`, `stream_cache`, `stream`, `upload`, `capture`, `unknown`. The proposal's `Download{provider}`/`Purchase{store}` payloads were dropped: the provider of a local file is inferred from its path, not stored; remote copies carry `provider` + `provider_ref`. Provenance comes from the path's shape (`Provenance::infer`: a source folder first, then the top folder's default).
 - **Quality** (built): lossless or lossy (a generated column from the codec), codec, bitrate, sample rate, bit depth, channels. A measured "true quality" (spectral cutoff detection catches a "FLAC" that is really an upsampled MP3) has its column (`copy.quality`) and is design only.
 - **Same-song evidence**, strongest first:
   1. **same MBID or a shared ISRC: built.** ISRC is **positive-only, and a recording can have many** (§13 correction): all of them are `external_id` rows; `recording.isrc` is only a lookup cache of the first one. Two different ISRCs prove nothing: they merge only within 2 s when a title says remaster, otherwise review.
-  2. **same audio fingerprint** (AcoustID/Chromaprint; also proves a transcode is of *this* master): **tables only.** `copy.fingerprint` and `file.audio_hash` exist; the `Fingerprinter` adapter (`fpcalc`, later rusty-chromaprint) comes with M4/M5. AcoustID lookups need a **user key from 2027-01-01** (§13): a config field, for M4.
+  2. **same audio fingerprint** (AcoustID/Chromaprint; also proves a transcode is of *this* master): **tables only.** `copy.fingerprint` and `file.audio_hash` exist; the `Fingerprinter` adapter (`fpcalc`, later rusty-chromaprint) comes with M4/M5. AcoustID lookups need a **user key from 2027-01-01** (§13): a config field, for M4. [G-017]
   3. **same release + disc/number:** built as part of the tag key (the track position is in the recording's key, so "Untitled" tracks on one album don't merge).
   4. **normalised artists + title core + version, duration within 2 s:** built (`judge_recordings`); within 5 s, or a length unknown, goes to review.
 
   Each merge stores its evidence and confidence; low confidence goes to review (§6).
 - **Different versions stay different** (built): a live take, a radio edit, a remix and a re-recording are different *recordings*, with `recording.version` (`original`, `live`, `edit`, `remix`, `demo`, `re_recording`, `acoustic`, `instrumental`, `a_cappella`, `karaoke`, `dj_mix`, `other`) parsed from title decorations (`Title::parse`).
 - **A remaster is the same recording** (§13 correction: this section first listed it among the different ones). `remaster` is not a version; a " - 2011 Remaster" suffix is dropped from the core title, and the printed title stays on the track.
-- **Versions linked to each other:** the proposal's `VersionOf` became `recording_relation` (`edit_of`, `remix_of`, `instrumental_of`, `a_cappella_of`, `karaoke_of`, `samples`, `dj_mix_of`, `mashup_of`) and works (`work`, `recording_work`): **tables only**, filled from MusicBrainz in M4. The "same song" view that groups recordings of one work under one entry, collapsed by default, is **design only**.
+- **Versions linked to each other:** the proposal's `VersionOf` became `recording_relation` (`edit_of`, `remix_of`, `instrumental_of`, `a_cappella_of`, `karaoke_of`, `samples`, `dj_mix_of`, `mashup_of`) and works (`work`, `recording_work`): **tables only**, filled from MusicBrainz in M4. The "same song" view that groups recordings of one work under one entry, collapsed by default, is **design only**. [G-019]
 
 ## 3. Choosing which copy plays (the format selector)
 - **Built: the default order** is one generated column, `copy.pick_rank`: lossless first, then bit depth, sample rate, bitrate. Every "which copy plays" query orders by it.
@@ -67,7 +67,7 @@ What was missing when this proposal was written, and how it was solved:
 - **Built:** **release_group** = the album; **release** = an edition (the original, a remaster, a deluxe edition, a vinyl, a Japanese edition with a bonus track). Every release belongs to a group.
 - **Built: one album with its editions.** The native API shows release groups with every edition (`/api/library/release-groups`), and a **default edition** chosen as: visible, then owned lossless, then most present copies, then most tracks, then the oldest. The API names the reason, and the owner can pin another edition (`default_pinned`).
 - **Built: grouping without MBIDs** (`judge_groups`): a shared release-group MBID merges and two different ones never do; otherwise the same album artists and the same title core (edition decorations such as "(Deluxe Edition)" or "[Remastered 2011]" stripped by shape, not by a fixed list), then shared recordings or an edition word merges; a lone "(Live)" or two plain equal titles go to review. Fingerprint overlap is not used yet (§2).
-- **Not built:** deciding edition facts per folder by majority vote (the first file still decides; no real case needed it yet). One folder, one album is built for the release itself (`release_in_folder`).
+- **Not built:** deciding edition facts per folder by majority vote (the first file still decides; no real case needed it yet). One folder, one album is built for the release itself (`release_in_folder`). [G-020]
 - **Design only:** "this deluxe has 4 tracks you don't have" as a want-list item (M5/M8).
 
 ## 5. Artists: one entity, many names, and a graph
@@ -81,7 +81,7 @@ What was missing when this proposal was written, and how it was solved:
 
   A same-name collision (two bands called "Nirvana") is told apart by `artist.disambiguation` and never merged on the name alone: the column exists; nothing fills it before MusicBrainz (M4), so today two such bands share one artist unless their files carry MBIDs.
 - **Built: credits split safely** (`chorus_domain::split`): multi-value tags first, then strong separators; weak ones (`&`, `,`, `and`) never split alone, so "Earth, Wind & Fire" stays whole. The owner corrects a printed credit once with a **credit rule** ("Burial & Four Tet" is two artists; "Bob / Alice" is one band), applied on every scan.
-- **Relations, as a typed graph: tables only.** `artist_relation` with kinds `member_of` (attributes: instruments, original…), `subgroup_of`, `renamed_to`, `founder_of`, `supporting_musician_of`, `tribute_to`, `collaboration`, `is_person` (a stage name → the person), `spin_off` (user-asserted only); unique per (from, to, kind); partial dates as MusicBrainz writes them. Artist profiles already read and show them (`catalog.rs`); nothing writes them yet.
+- **Relations, as a typed graph: tables only.** `artist_relation` with kinds `member_of` (attributes: instruments, original…), `subgroup_of`, `renamed_to`, `founder_of`, `supporting_musician_of`, `tribute_to`, `collaboration`, `is_person` (a stage name → the person), `spin_off` (user-asserted only); unique per (from, to, kind); partial dates as MusicBrainz writes them. Artist profiles already read and show them (`catalog.rs`); nothing writes them yet. [G-018]
 
   | Relation | Example |
   |---|---|
@@ -99,7 +99,7 @@ What was missing when this proposal was written, and how it was solved:
 - **Built: every merge and split is an event** (`event`) with typed evidence, confidence, the scorer that produced it (`rules-v1` today), the actor (user, scan, auto, provider) and an exact undo (row replay; a test checks every row comes back byte for byte). It is the same journal that will record the tagger's file writes (M5): one undo mechanism for everything.
 - **Built: automatic when sure, review below.** The identify stage merges on MBID, a shared ISRC, or text + duration within 2 s; doubtful pairs open a `review_item` in the quiet inbox (`/api/reviews`; accept or reject, one by one or in a batch). An undone automatic merge and a rejected review are never merged automatically again. Every decision becomes a `match_label`, training data for the learned scorer.
 - **Built: the owner corrects once.** A correction is a `user` fact (a `user` alias, a `user_override` lock on a field, a credit rule, a pinned default edition, a moved track) that later scans and providers never override.
-- **Built: merged identities are stable.** Redirects keep a merged-away id and uuid resolving (a 308 in the API), and a rescan of a merged-away file finds the survivor (its tag key in `recording_key`, its MBID in `external_id`). A merge survives a rescan. A moved or retagged file is found again through its MBID, ISRCs or tag key while those still match; a file that is moved *and* retagged in one go needs the audio hash (`file.audio_hash`, not filled yet), so that case is still design only.
+- **Built: merged identities are stable.** Redirects keep a merged-away id and uuid resolving (a 308 in the API), and a rescan of a merged-away file finds the survivor (its tag key in `recording_key`, its MBID in `external_id`). A merge survives a rescan. A moved or retagged file is found again through its MBID, ISRCs or tag key while those still match; a file that is moved *and* retagged in one go needs the audio hash (`file.audio_hash`, not filled yet), so that case is still design only. [G-017]
 - **Built: nothing is lost to a cascade.** A merge moves every row that references the merged entity (listens' links, likes, ratings, stars, playlist entries, plays, copies, ids, names); a test fails when a new referencing table isn't listed.
 - **Done: the prior-art survey** ([research/09](../research/09-identity-prior-art.md)): MusicBrainz's model, Discogs master/release, AcoustID, ISRC (measured), beets, Picard's clustering, Lidarr's release-group handling, Navidrome's and Jellyfin's album grouping (and their bugs), Roon (inspiration only: proprietary), and the owner's earlier code.
 - **Design only (M5):** the learned confidence scorer (the hooks are built: `features` and `scorer` on events and review items, `match_label`), and automatic tag writes back into the files, switched on only at a threshold with zero wrong merges on a hand-labelled holdout set.
@@ -120,3 +120,4 @@ What was missing when this proposal was written, and how it was solved:
 
 _Updated in session-005 — 2026-12-09 (proposal, from the owner's request)._
 _Updated in session-010 — 2026-12-10 (A7: marked what is built, tables only or design only; REFACTOR-base-schema.md §13's corrections applied; private host name removed)._
+_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
