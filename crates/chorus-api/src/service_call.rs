@@ -4,7 +4,7 @@
 //! Two policies, kept exactly as the routes had them before the services refactor (plus
 //! [`sync_err`] for the playlist-file operations, which fail with their own error type):
 //! * [`service_err`] for routes whose service may refuse: NotFound → 404, Forbidden → 403,
-//!   Refused → 400; anything unexpected is logged and a 500.
+//!   Refused → 400, Conflict → 409; anything unexpected is logged and a 500.
 //! * [`internal`] for reads that can only fail unexpectedly: logged with the route's context and
 //!   a 500 whatever the failure.
 
@@ -20,6 +20,7 @@ pub(crate) fn service_err(e: ServiceError) -> ApiError {
         ServiceError::NotFound(what) => ApiError::NotFound(what),
         ServiceError::Forbidden(why) => ApiError::NotAllowed(why),
         ServiceError::Refused(why) => ApiError::Invalid(why),
+        ServiceError::Conflict(why) => ApiError::Conflict(why),
         e @ ServiceError::Store(_) => {
             warn!(error = %e, "store error");
             ApiError::Internal

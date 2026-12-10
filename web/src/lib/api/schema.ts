@@ -172,7 +172,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Change some server settings (a field left out stays): one journal entry, applied at once. */
+        /**
+         * Change some server settings (a field left out stays): one journal entry, applied at once.
+         *     A change away from a value a start flag holds (`locked`) is refused whole with 409.
+         */
         patch: operations["set_admin_settings"];
         trace?: never;
     };
@@ -3209,6 +3212,13 @@ export interface components {
          * @description A Listen's public id (a uuid; a merged-away one answers 308 with the survivor).
          */
         ListenUid: Brand<string, "ListenUid">;
+        /** @description A setting held by a `chorusd serve` flag. */
+        LockedSettingDto: {
+            by: components["schemas"]["SettingLock"];
+            /** @description The flag as typed on the command line (`--read-only-library`), for display. */
+            flag: string;
+            key: components["schemas"]["ServerSettingKey"];
+        };
         /** @description What a "log out everywhere" ended. */
         LoggedOut: {
             /**
@@ -4285,9 +4295,14 @@ export interface components {
             /**
              * @description Read-only library mode: chorus writes nothing under a library directory (the playlist
              *     file mirror pauses; scans and playlist imports still read). `chorusd serve
-             *     --read-only-library` turns it on at every start.
+             *     --read-only-library` turns it on and locks it (see `locked`).
              */
             library_read_only: boolean;
+            /**
+             * @description Settings a start flag holds: a change away from their value answers 409 until the
+             *     server restarts without the flag. Show them disabled, naming the flag.
+             */
+            locked?: components["schemas"]["LockedSettingDto"][];
             /**
              * Format: int32
              * @description Seconds between outbox passes (1–3600); a new listen also starts a pass at once.
@@ -4320,10 +4335,7 @@ export interface components {
          *     unsets the playlist folder.
          */
         ServerSettingsPatch: {
-            /**
-             * @description Turning it off lasts until the next start with `--read-only-library`, which turns it on
-             *     again.
-             */
+            /** @description Refused (409) while `--read-only-library` locks it on. */
             library_read_only?: boolean | null;
             /** Format: int32 */
             outbox_interval_secs?: number | null;
@@ -4378,6 +4390,8 @@ export interface components {
             undoes?: string | null;
             undone: boolean;
         };
+        /** @enum {string} */
+        SettingLock: "read_only_library_flag";
         /**
          * @description One server setting's value, as stored (`server_setting.value`, JSON) and journaled:
          *     a flag, a number, or an optional path (`null` = unset).
@@ -4950,6 +4964,7 @@ export type SchemaLinkOut = components['schemas']['LinkOut'];
 export type SchemaListenDeleted = components['schemas']['ListenDeleted'];
 export type SchemaListenDto = components['schemas']['ListenDto'];
 export type SchemaListenUid = components['schemas']['ListenUid'];
+export type SchemaLockedSettingDto = components['schemas']['LockedSettingDto'];
 export type SchemaLoggedOut = components['schemas']['LoggedOut'];
 export type SchemaLoginMethod = components['schemas']['LoginMethod'];
 export type SchemaMarkDto = components['schemas']['MarkDto'];
@@ -5069,6 +5084,7 @@ export type SchemaSetMember = components['schemas']['SetMember'];
 export type SchemaSetPassword = components['schemas']['SetPassword'];
 export type SchemaSettingChangeDto = components['schemas']['SettingChangeDto'];
 export type SchemaSettingEventDto = components['schemas']['SettingEventDto'];
+export type SchemaSettingLock = components['schemas']['SettingLock'];
 export type SchemaSettingValue = components['schemas']['SettingValue'];
 export type SchemaSideDto = components['schemas']['SideDto'];
 export type SchemaSideFacts = components['schemas']['SideFacts'];
@@ -5652,6 +5668,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description a setting locked by a start flag (`--read-only-library`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     undo_admin_setting: {
@@ -5691,6 +5716,15 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description it would move a setting locked by a start flag */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
