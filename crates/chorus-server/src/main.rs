@@ -398,7 +398,7 @@ async fn seed_settings(
     playlist_sync_secs: u64,
     read_only_library: bool,
 ) -> anyhow::Result<tokio::sync::watch::Sender<chorus_domain::settings::ServerSettings>> {
-    use chorus_domain::settings::{ServerSettingKey, ServerSettings, SettingValue};
+    use chorus_domain::settings::{ServerSettingKey, ServerSettings, SettingLock, SettingValue};
     let seed = ServerSettings {
         outbox_interval_secs: u32::try_from(outbox_interval_secs).context("--outbox-interval-secs is too large")?,
         playlist_sync_secs: u32::try_from(playlist_sync_secs).context("--playlist-sync-secs is too large")?,
@@ -412,11 +412,21 @@ async fn seed_settings(
     let mut tx = store.write().await?;
     let mut now = tx.seed_server_settings(&seed).await?;
     // Unlike the seeds, the read-only flag is forced at every start: a safety switch that a
-    // stored "writable" could silently override would be no switch.
-    if read_only_library && !now.library_writes.is_read_only() {
-        let flag = SettingValue::Flag(true);
-        now = tx.set_server_setting(ServerSettingKey::LibraryReadOnly, flag, &chorus_store::Actor::Auto).await?.0;
-        tracing::info!("--read-only-library: library_read_only set");
+    // stored "writable" could silently override would be no switch. It also locks the setting
+    // until a start without the flag (owner, session 012): the API, `chorusd settings set` and
+    // undo refuse to turn it off. A start without the flag lifts every lock.
+    let mut locks = Vec::new();
+    if read_only_library {
+        if !now.library_writes.is_read_only() {
+            let flag = SettingValue::Flag(true);
+            now = tx.set_server_setting(ServerSettingKey::LibraryReadOnly, flag, &chorus_store::Actor::Auto).await?.0;
+            tracing::info!("--read-only-library: library_read_only set");
+        }
+        locks.push(SettingLock::ReadOnlyLibraryFlag);
+    }
+    tx.set_server_setting_locks(&locks).await?;
+    if !locks.is_empty() {
+        tracing::info!(?locks, "settings locked by the command line until a start without these flags");
     }
     tx.commit().await?;
     if now == seed {

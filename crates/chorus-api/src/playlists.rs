@@ -23,7 +23,7 @@ use chorus_services::model::{EntryEdit, EntryRow, HasUid, Place, PlaylistEditRow
 use chorus_wire::playlists::{
     AddEntries, CopyPlaylist, DeletedImportDto, EntriesAdded, EntryDto, FolderDto, FolderPatch, MatchEntry, MemberDto,
     Members, MoveEntry, NewFolder, NewPlaylist, PlaylistDetail, PlaylistDto, PlaylistEditDto, PlaylistEditOp,
-    PlaylistHistory, PlaylistList, PlaylistPatch, RemoveEntries, RestoreImport, Restored, SetMember,
+    PlaylistHistory, PlaylistList, PlaylistPatch, RemoveEntries, RestoreImport, Restored, SetMember, TransferPlaylist,
 };
 use serde::Deserialize;
 use utoipa::IntoParams;
@@ -394,13 +394,7 @@ pub async fn set_member(
     Json(body): Json<SetMember>,
 ) -> Result<Json<Members>, ApiError> {
     let user = me(&auth);
-    // Only the owner learns whether a user name exists: the access check comes first.
-    let access = state.svc().playlists().playlist_access(user, id).await.map_err(service_err)?;
-    match access {
-        None => return Err(ApiError::NotFound("playlist")),
-        Some(a) if !a.manages() => return Err(ApiError::NotAllowed("only the owner manages members")),
-        Some(_) => {}
-    }
+    require_owner(&state, user, id, "only the owner manages members").await?;
     let member = state
         .svc()
         .accounts()
@@ -411,6 +405,44 @@ pub async fn set_member(
     let changed =
         state.svc().playlists().set_playlist_member(user, id, member.id, body.role).await.map_err(service_err)?;
     Ok(Json(Members { changed, members: members(&state, user, id).await? }))
+}
+
+/// Hand the playlist to another user (owner only; owner decision, session 012). The new owner
+/// must be an enabled user; the caller stays on as an editor, the new owner stops being a
+/// member, and the playlist leaves the caller's folder. Every member's next sync sees it. A
+/// playlist chorus generates can't be handed over (400; save a copy). The answer is the playlist
+/// as the caller now sees it.
+#[utoipa::path(put, path = "/api/playlists/{id}/owner", tag = "playlists", operation_id = "transfer_playlist",
+    params(("id" = PlaylistUid, Path)), request_body = TransferPlaylist, security(("device_key" = ["playlists"]), ("session" = [])),
+    responses((status = 200, body = PlaylistDto), (status = 400, body = ErrorBody, description = "to themselves, a disabled account, or a generated playlist"),
+        (status = 403, body = ErrorBody), (status = 404, body = ErrorBody, description = "no such playlist, or (for its owner) no such user")))]
+pub async fn transfer(
+    auth: Authed<PlaylistsScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<Playlist>,
+    Json(body): Json<TransferPlaylist>,
+) -> Result<Json<PlaylistDto>, ApiError> {
+    let user = me(&auth);
+    require_owner(&state, user, id, "only the owner hands a playlist over").await?;
+    let to = state
+        .svc()
+        .accounts()
+        .user_by_name(&body.user)
+        .await
+        .map_err(service_err)?
+        .ok_or(ApiError::NotFound("user"))?;
+    state.svc().playlists().transfer_playlist(user, id, to.id).await.map_err(service_err)?;
+    Ok(Json(playlist_dto(&state, user, id).await?))
+}
+
+/// Only the owner learns whether a user name exists: this access check comes before any user
+/// lookup, so a stranger gets the playlist's 404 and a member a 403.
+async fn require_owner(state: &ApiState, user: UserId, id: Id<Playlist>, why: &'static str) -> Result<(), ApiError> {
+    match state.svc().playlists().playlist_access(user, id).await.map_err(service_err)? {
+        None => Err(ApiError::NotFound("playlist")),
+        Some(a) if !a.manages() => Err(ApiError::NotAllowed(why)),
+        Some(_) => Ok(()),
+    }
 }
 
 /// The caller's folders are listed with `GET /api/playlists`; this makes a new one.

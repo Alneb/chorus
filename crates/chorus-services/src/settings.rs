@@ -2,7 +2,7 @@
 //! server's (journaled, undoable) and the library directories.
 
 use chorus_domain::id::{LibraryDirId, UserId};
-use chorus_domain::settings::{ServerSettings, ServerSettingsPatch, SettingsPatch, UserSettings};
+use chorus_domain::settings::{ServerSettings, ServerSettingsPatch, SettingLock, SettingsPatch, UserSettings};
 use chorus_store::{Actor, LibraryDirRow, Removed, SettingEvent};
 
 use crate::services::{area, pass, pass_write};
@@ -18,6 +18,8 @@ impl Settings<'_> {
         /// A user's settings, defaults filled in.
         fn user_settings(user: UserId) -> UserSettings;
         fn server_settings() -> ServerSettings;
+        /// The settings the last start's flags hold (a change away from them is a `Conflict`).
+        fn server_setting_locks() -> Vec<SettingLock>;
         /// The latest server-setting changes, newest first.
         fn setting_events(limit: u32) -> Vec<SettingEvent>;
         fn library_dirs() -> Vec<LibraryDirRow>;

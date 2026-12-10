@@ -720,7 +720,7 @@
         "tags": [
           "admin"
         ],
-        "summary": "Change some server settings (a field left out stays): one journal entry, applied at once.",
+        "summary": "Change some server settings (a field left out stays): one journal entry, applied at once.\nA change away from a value a start flag holds (`locked`) is refused whole with 409.",
         "operationId": "set_admin_settings",
         "requestBody": {
           "content": {
@@ -762,6 +762,16 @@
             }
           },
           "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "a setting locked by a start flag (`--read-only-library`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -830,6 +840,16 @@
             }
           },
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "it would move a setting locked by a start flag",
             "content": {
               "application/json": {
                 "schema": {
@@ -7323,6 +7343,85 @@
         ]
       }
     },
+    "/api/playlists/{id}/owner": {
+      "put": {
+        "tags": [
+          "playlists"
+        ],
+        "summary": "Hand the playlist to another user (owner only; owner decision, session 012). The new owner\nmust be an enabled user; the caller stays on as an editor, the new owner stops being a\nmember, and the playlist leaves the caller's folder. Every member's next sync sees it. A\nplaylist chorus generates can't be handed over (400; save a copy). The answer is the playlist\nas the caller now sees it.",
+        "operationId": "transfer_playlist",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PlaylistUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferPlaylist"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaylistDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "to themselves, a disabled account, or a generated playlist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such playlist, or (for its owner) no such user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/plays": {
       "post": {
         "tags": [
@@ -13220,6 +13319,27 @@
         "format": "uuid",
         "description": "A Listen's public id (a uuid; a merged-away one answers 308 with the survivor)."
       },
+      "LockedSettingDto": {
+        "type": "object",
+        "description": "A setting held by a `chorusd serve` flag.",
+        "required": [
+          "key",
+          "by",
+          "flag"
+        ],
+        "properties": {
+          "by": {
+            "$ref": "#/components/schemas/SettingLock"
+          },
+          "flag": {
+            "type": "string",
+            "description": "The flag as typed on the command line (`--read-only-library`), for display."
+          },
+          "key": {
+            "$ref": "#/components/schemas/ServerSettingKey"
+          }
+        }
+      },
       "LoggedOut": {
         "type": "object",
         "description": "What a \"log out everywhere\" ended.",
@@ -16855,7 +16975,14 @@
         "properties": {
           "library_read_only": {
             "type": "boolean",
-            "description": "Read-only library mode: chorus writes nothing under a library directory (the playlist\nfile mirror pauses; scans and playlist imports still read). `chorusd serve\n--read-only-library` turns it on at every start."
+            "description": "Read-only library mode: chorus writes nothing under a library directory (the playlist\nfile mirror pauses; scans and playlist imports still read). `chorusd serve\n--read-only-library` turns it on and locks it (see `locked`)."
+          },
+          "locked": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LockedSettingDto"
+            },
+            "description": "Settings a start flag holds: a change away from their value answers 409 until the\nserver restarts without the flag. Show them disabled, naming the flag."
           },
           "outbox_interval_secs": {
             "type": "integer",
@@ -16911,7 +17038,7 @@
               "boolean",
               "null"
             ],
-            "description": "Turning it off lasts until the next start with `--read-only-library`, which turns it on\nagain."
+            "description": "Refused (409) while `--read-only-library` locks it on."
           },
           "outbox_interval_secs": {
             "type": [
@@ -17077,6 +17204,12 @@
             "type": "boolean"
           }
         }
+      },
+      "SettingLock": {
+        "type": "string",
+        "enum": [
+          "read_only_library_flag"
+        ]
       },
       "SettingValue": {
         "oneOf": [
@@ -18315,6 +18448,18 @@
         "type": "string",
         "format": "uuid",
         "description": "A Track's public id (a uuid; a merged-away one answers 308 with the survivor)."
+      },
+      "TransferPlaylist": {
+        "type": "object",
+        "description": "Hand a playlist to another user, by name. Owner only; the old owner stays on as an editor.",
+        "required": [
+          "user"
+        ],
+        "properties": {
+          "user": {
+            "type": "string"
+          }
+        }
       },
       "UnixMs": {
         "type": "integer",

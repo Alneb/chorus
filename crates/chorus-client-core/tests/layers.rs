@@ -262,6 +262,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.playlist_history(pl, None, Some(5)).await);
     seen.note(&api.undo_playlist_edit(pl, fake.cast()).await);
     seen.note(&api.set_member(pl, "nobody", None).await);
+    seen.note(&api.transfer_playlist(pl, "nobody").await);
     let folder = api.create_folder("Folder", None).await.unwrap().id;
     seen.note(&api.patch_folder(folder, &de(json!({}))).await);
     seen.note(&api.delete_folder(folder, de(json!("keep"))).await);
@@ -411,6 +412,7 @@ const NO_2XX_IN_SWEEP: &[(&str, &str)] = &[
     ("split_recording", "needs a recording with two tracks"),
     ("put_credit_rule", "the sweep's rule has no parts (refused)"),
     ("set_member", "needs a second user"),
+    ("transfer_playlist", "needs a second user"),
     ("undo_playlist_edit", "the sweep undoes a made-up edit"),
     // Scrobble accounts need a real ListenBrainz or Last.fm handshake (tests/admin.rs mocks none).
     ("sink_set_listenbrainz", "needs ListenBrainz to accept the token"),

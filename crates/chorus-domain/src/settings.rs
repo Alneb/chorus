@@ -76,6 +76,50 @@ impl LibraryWrites {
     }
 }
 
+crate::wire_enum! {
+    /// What holds a server setting at one value while it lasts: a `chorusd serve` flag. A locked
+    /// setting refuses every change away from that value (the admin API answers 409; `chorusd
+    /// settings set` and undo refuse too); only a start without the flag lifts the lock (owner,
+    /// session 012: "only a restart without the flag turns it off"). Stored in
+    /// `server_setting_lock`, rewritten at every start.
+    pub enum SettingLock {
+        /// `--read-only-library`: `library_read_only` stays on.
+        ReadOnlyLibraryFlag = "read_only_library_flag",
+    }
+}
+
+impl SettingLock {
+    /// The setting it holds.
+    pub const fn key(self) -> ServerSettingKey {
+        match self {
+            Self::ReadOnlyLibraryFlag => ServerSettingKey::LibraryReadOnly,
+        }
+    }
+
+    /// The command-line flag that holds it, as an admin types it.
+    pub const fn flag(self) -> &'static str {
+        match self {
+            Self::ReadOnlyLibraryFlag => "--read-only-library",
+        }
+    }
+
+    /// Whether `settings` keep the value this lock holds.
+    pub const fn holds(self, settings: &ServerSettings) -> bool {
+        match self {
+            Self::ReadOnlyLibraryFlag => settings.library_writes.is_read_only(),
+        }
+    }
+
+    /// Why a change is refused, naming the setting and the flag.
+    pub fn refusal(self) -> String {
+        format!(
+            "{} is locked by the server flag {}: restart chorusd without the flag to change it",
+            self.key(),
+            self.flag()
+        )
+    }
+}
+
 /// One server setting's value, as stored (`server_setting.value`, JSON) and journaled:
 /// a flag, a number, or an optional path (`null` = unset).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -289,6 +333,18 @@ impl ServerSettingsPatch {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_read_only_flag_lock_holds_read_only_and_names_the_flag() {
+        let lock = SettingLock::ReadOnlyLibraryFlag;
+        assert_eq!(lock.key(), ServerSettingKey::LibraryReadOnly);
+        let mut s = ServerSettings::default();
+        assert!(!lock.holds(&s), "writable breaks the lock");
+        s.library_writes = LibraryWrites::ReadOnly;
+        assert!(lock.holds(&s));
+        assert!(lock.refusal().contains("--read-only-library") && lock.refusal().contains("library_read_only"));
+        assert_eq!(SettingLock::parse("read_only_library_flag"), Some(lock));
+    }
 
     #[test]
     fn a_flag_round_trips_through_json_and_the_command_line() {

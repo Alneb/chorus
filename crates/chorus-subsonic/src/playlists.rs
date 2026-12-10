@@ -25,7 +25,7 @@ fn refused(e: ServiceError) -> SubsonicError {
     match e {
         ServiceError::NotFound(what) => SubsonicError::not_found(what),
         ServiceError::Forbidden(why) => SubsonicError::new(ErrorCode::NotAuthorized, why),
-        ServiceError::Refused(why) => SubsonicError::new(ErrorCode::Generic, why),
+        ServiceError::Refused(why) | ServiceError::Conflict(why) => SubsonicError::new(ErrorCode::Generic, why),
         e @ ServiceError::Store(_) => internal(&e),
     }
 }

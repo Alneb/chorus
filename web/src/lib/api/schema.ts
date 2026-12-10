@@ -172,7 +172,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Change some server settings (a field left out stays): one journal entry, applied at once. */
+        /**
+         * Change some server settings (a field left out stays): one journal entry, applied at once.
+         *     A change away from a value a start flag holds (`locked`) is refused whole with 409.
+         */
         patch: operations["set_admin_settings"];
         trace?: never;
     };
@@ -1640,6 +1643,29 @@ export interface paths {
         get?: never;
         /** Invite a user, change their role, or take them off (owner only). */
         put: operations["set_member"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/playlists/{id}/owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Hand the playlist to another user (owner only; owner decision, session 012). The new owner
+         *     must be an enabled user; the caller stays on as an editor, the new owner stops being a
+         *     member, and the playlist leaves the caller's folder. Every member's next sync sees it. A
+         *     playlist chorus generates can't be handed over (400; save a copy). The answer is the playlist
+         *     as the caller now sees it.
+         */
+        put: operations["transfer_playlist"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3209,6 +3235,13 @@ export interface components {
          * @description A Listen's public id (a uuid; a merged-away one answers 308 with the survivor).
          */
         ListenUid: Brand<string, "ListenUid">;
+        /** @description A setting held by a `chorusd serve` flag. */
+        LockedSettingDto: {
+            by: components["schemas"]["SettingLock"];
+            /** @description The flag as typed on the command line (`--read-only-library`), for display. */
+            flag: string;
+            key: components["schemas"]["ServerSettingKey"];
+        };
         /** @description What a "log out everywhere" ended. */
         LoggedOut: {
             /**
@@ -4285,9 +4318,14 @@ export interface components {
             /**
              * @description Read-only library mode: chorus writes nothing under a library directory (the playlist
              *     file mirror pauses; scans and playlist imports still read). `chorusd serve
-             *     --read-only-library` turns it on at every start.
+             *     --read-only-library` turns it on and locks it (see `locked`).
              */
             library_read_only: boolean;
+            /**
+             * @description Settings a start flag holds: a change away from their value answers 409 until the
+             *     server restarts without the flag. Show them disabled, naming the flag.
+             */
+            locked?: components["schemas"]["LockedSettingDto"][];
             /**
              * Format: int32
              * @description Seconds between outbox passes (1–3600); a new listen also starts a pass at once.
@@ -4320,10 +4358,7 @@ export interface components {
          *     unsets the playlist folder.
          */
         ServerSettingsPatch: {
-            /**
-             * @description Turning it off lasts until the next start with `--read-only-library`, which turns it on
-             *     again.
-             */
+            /** @description Refused (409) while `--read-only-library` locks it on. */
             library_read_only?: boolean | null;
             /** Format: int32 */
             outbox_interval_secs?: number | null;
@@ -4378,6 +4413,8 @@ export interface components {
             undoes?: string | null;
             undone: boolean;
         };
+        /** @enum {string} */
+        SettingLock: "read_only_library_flag";
         /**
          * @description One server setting's value, as stored (`server_setting.value`, JSON) and journaled:
          *     a flag, a number, or an optional path (`null` = unset).
@@ -4749,6 +4786,10 @@ export interface components {
          * @description A Track's public id (a uuid; a merged-away one answers 308 with the survivor).
          */
         TrackUid: Brand<string, "TrackUid">;
+        /** @description Hand a playlist to another user, by name. Owner only; the old owner stays on as an editor. */
+        TransferPlaylist: {
+            user: string;
+        };
         /**
          * Format: int64
          * @description A wall-clock instant: milliseconds since the Unix epoch, UTC.
@@ -4950,6 +4991,7 @@ export type SchemaLinkOut = components['schemas']['LinkOut'];
 export type SchemaListenDeleted = components['schemas']['ListenDeleted'];
 export type SchemaListenDto = components['schemas']['ListenDto'];
 export type SchemaListenUid = components['schemas']['ListenUid'];
+export type SchemaLockedSettingDto = components['schemas']['LockedSettingDto'];
 export type SchemaLoggedOut = components['schemas']['LoggedOut'];
 export type SchemaLoginMethod = components['schemas']['LoginMethod'];
 export type SchemaMarkDto = components['schemas']['MarkDto'];
@@ -5069,6 +5111,7 @@ export type SchemaSetMember = components['schemas']['SetMember'];
 export type SchemaSetPassword = components['schemas']['SetPassword'];
 export type SchemaSettingChangeDto = components['schemas']['SettingChangeDto'];
 export type SchemaSettingEventDto = components['schemas']['SettingEventDto'];
+export type SchemaSettingLock = components['schemas']['SettingLock'];
 export type SchemaSettingValue = components['schemas']['SettingValue'];
 export type SchemaSideDto = components['schemas']['SideDto'];
 export type SchemaSideFacts = components['schemas']['SideFacts'];
@@ -5097,6 +5140,7 @@ export type SchemaTokenRequest = components['schemas']['TokenRequest'];
 export type SchemaTrackDto = components['schemas']['TrackDto'];
 export type SchemaTrackMove = components['schemas']['TrackMove'];
 export type SchemaTrackUid = components['schemas']['TrackUid'];
+export type SchemaTransferPlaylist = components['schemas']['TransferPlaylist'];
 export type SchemaUnixMs = components['schemas']['UnixMs'];
 export type SchemaUnlinkedDto = components['schemas']['UnlinkedDto'];
 export type SchemaUnlinkedPage = components['schemas']['UnlinkedPage'];
@@ -5652,6 +5696,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description a setting locked by a start flag (`--read-only-library`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     undo_admin_setting: {
@@ -5691,6 +5744,15 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description it would move a setting locked by a start flag */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9914,6 +9976,57 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    transfer_playlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["PlaylistUid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferPlaylist"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaylistDto"];
+                };
+            };
+            /** @description to themselves, a disabled account, or a generated playlist */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no such playlist, or (for its owner) no such user */
             404: {
                 headers: {
                     [name: string]: unknown;

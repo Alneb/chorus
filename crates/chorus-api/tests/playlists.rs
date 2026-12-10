@@ -398,3 +398,37 @@ async fn playlist_edits_show_in_its_history_and_undo() {
     let (_, journal) = w.call("GET", "/api/history?kind=playlist", &w.keys.owner, None).await;
     assert_eq!(journal["items"].as_array().map_or(0, Vec::len), 0, "{journal}");
 }
+
+/// Owner decision, session 012: the owner hands a playlist over and stays on as an editor;
+/// nobody else may, and only the owner learns whether a user name exists.
+#[tokio::test]
+async fn the_owner_hands_a_playlist_over_and_stays_an_editor() {
+    let w = World::new().await;
+    let url = w.night().await;
+    w.share(&url, "viewer").await;
+    let owner_url = format!("{url}/owner");
+    let to = |name: &str| Some(json!({"user": name}));
+
+    let (status, _) = w.call("PUT", &owner_url, &w.keys.stranger, to("nobody")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "a stranger learns nothing");
+    let (status, _) = w.call("PUT", &owner_url, &w.keys.friend, to("friend")).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "a member can't take it");
+    let (status, _) = w.call("PUT", &owner_url, &w.keys.owner, to("nobody")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "no such user");
+    let (status, _) = w.call("PUT", &owner_url, &w.keys.owner, to("owner")).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "to themselves");
+
+    let (status, mine) = w.call("PUT", &owner_url, &w.keys.owner, to("friend")).await;
+    assert_eq!(
+        (status, &mine["owner"], &mine["access"]),
+        (StatusCode::OK, &json!("friend"), &json!("editor")),
+        "{mine}"
+    );
+    let (_, detail) = w.call("GET", &url, &w.keys.friend, None).await;
+    assert_eq!(detail["playlist"]["access"], json!("owner"), "{detail}");
+    assert_eq!(detail["members"], json!([{"user": "owner", "role": "editor"}]));
+    // The old owner edits entries but no longer manages it.
+    let add = Some(json!({"recordings": [w.recs[0]]}));
+    assert_eq!(w.call("POST", &format!("{url}/entries"), &w.keys.owner, add).await.0, StatusCode::OK);
+    assert_eq!(w.call("DELETE", &url, &w.keys.owner, None).await.0, StatusCode::FORBIDDEN);
+}
