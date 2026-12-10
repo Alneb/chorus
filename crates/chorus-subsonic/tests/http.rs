@@ -300,7 +300,10 @@ async fn a_song_rated_5_is_loved_and_1_hated() {
     assert_eq!(json(&app, &rate(&tr, 5)).await["status"], "ok");
     assert_eq!(feelings().await, vec![Feeling::Love], "5 loves");
     assert_eq!(json(&app, &format!("/rest/getSong?{auth}&id={tr}")).await["song"]["userRating"], 5, "rating kept");
-    assert!(json(&app, &format!("/rest/getSong?{auth}&id={tr}")).await["song"]["starred"].is_string(), "a love is a star");
+    assert!(
+        json(&app, &format!("/rest/getSong?{auth}&id={tr}")).await["song"]["starred"].is_string(),
+        "a love is a star"
+    );
     for kept in [3, 0] {
         assert_eq!(json(&app, &rate(&tr, kept)).await["status"], "ok");
         assert_eq!(feelings().await, vec![Feeling::Love], "{kept} leaves the love alone");
