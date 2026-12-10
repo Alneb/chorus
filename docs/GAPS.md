@@ -54,19 +54,19 @@ would belong to.
 
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: base schema + close-out | 9 | 2 | 19 | 30 |
+| A: base schema + close-out | 11 | 3 | 16 | 30 |
 | B: discovery (M8 stream tier) | 0 | 0 | 1 | 1 |
 | C: TUI (rest of M3) | 0 | 1 | 19 | 20 |
 | D: web (M6) | 0 | 1 | 12 | 13 |
 | E: clean and complete (M4 + M5) | 0 | 0 | 13 | 13 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 15 | 15 |
-| **all** | 9 | 4 | 79 | 92 |
+| **all** | 11 | 5 | 76 | 92 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 4 | 2 | 17 | 23 |
 | M2 | 3 | 1 | 14 | 18 |
-| M3 | 0 | 1 | 19 | 20 |
+| M3 | 2 | 2 | 16 | 20 |
 | M4 | 0 | 0 | 6 | 6 |
 | M5 | 0 | 0 | 6 | 6 |
 | M6 | 0 | 0 | 6 | 6 |
@@ -158,9 +158,9 @@ would belong to.
 | G-073 | missing | M11 | F | Device playlists with the phone's offline sync | [research/12](research/12-playlist-players.md) |
 | G-074 | partial | M1 | A | Read-only library mode: one switch, nothing written under the library, playlist import still reads (built session 012; the admin page and a 409 for a refused sync wait for the services merge) | [ROADMAP](ROADMAP.md), [SETTINGS](design/SETTINGS.md) |
 | G-075 | partial | M1 | A | The services refactor: adapters never touch the store, a test forbids it (in progress on a branch) | [ROADMAP](ROADMAP.md) |
-| G-076 | missing | M3 | A | Test: the TUI depends only on client-core, domain and wire | [ROADMAP](ROADMAP.md) |
-| G-077 | missing | M3 | A | Test: every 2xx answer of the API decodes in client-core | [ROADMAP](ROADMAP.md) |
-| G-078 | missing | M3 | A | The offline plan (what works offline, what doesn't), enforced by a test | [ROADMAP](ROADMAP.md) |
+| G-076 | done | M3 | A | Test: the TUI depends only on client-core, domain and wire (client-core `tests/tui_deps.rs`, session 012) | [ROADMAP](ROADMAP.md) |
+| G-077 | partial | M3 | A | Test: every 2xx answer of the API decodes in client-core (`tests/layers.rs::every_2xx_answer_decodes_in_client_core`, session 012; 28 operations still get no 2xx from the fixture: `NO_2XX_IN_SWEEP`) | [ROADMAP](ROADMAP.md) |
+| G-078 | done | M3 | A | The offline plan (what works offline, what doesn't), enforced by a test (CLIENT-CORE.md §The offline plan, session 012) | [ROADMAP](ROADMAP.md), [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-079 | partial | M3 | C | The TUI redesign: cover column, accent from the cover, borderless, player bar, popups, touch (in progress on a branch) | [ROADMAP](ROADMAP.md) |
 | G-080 | missing | M2 | A | Q3: forwarding imported listens is opt-in per import | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
 | G-081 | missing | M2 | A | Q18: matching thresholds tuned on the owner's real history, borderline cases reviewed in a UI | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |

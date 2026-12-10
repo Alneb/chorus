@@ -14,7 +14,8 @@ mod support;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chorus_client_core::api::{MarkOn, StarOn};
+use chorus_client_core::api::{Failure, MarkOn, QueueEditError, StarOn};
+use chorus_client_core::login::LoginError;
 use chorus_client_core::login::Server as LoginServer;
 use chorus_domain::device::DeviceKind;
 use chorus_domain::id::Uid;
@@ -93,151 +94,218 @@ fn operation(spec: &Value, method: &str, path: &str) -> Option<String> {
     best.map(|(_, id)| id)
 }
 
-#[tokio::test]
+/// What the sweep's calls failed with, as far as decoding goes: a 2xx answer whose body the
+/// client could not read is a [`Decoded::Failed`]; any other outcome (a value, a 404) is fine here.
+#[derive(Debug, Default)]
+struct Seen {
+    calls: usize,
+    undecodable: Vec<String>,
+}
+
+impl Seen {
+    fn note<T, E: DecodeFailure>(&mut self, r: &Result<T, E>) {
+        self.calls += 1;
+        if let Err(e) = r
+            && let Some(why) = e.decode_failure()
+        {
+            self.undecodable.push(why);
+        }
+    }
+}
+
+/// The client error types, asked one question: did a body fail to decode? Each impl matches
+/// its type's own decode variant, so a new error type has to say how it reports one.
+trait DecodeFailure {
+    fn decode_failure(&self) -> Option<String>;
+}
+
+impl DecodeFailure for Failure {
+    fn decode_failure(&self) -> Option<String> {
+        match self {
+            Self::Decode(why) => Some(why.clone()),
+            Self::BadUrl(_) | Self::Unreachable(_) | Self::Status { .. } => None,
+        }
+    }
+}
+
+impl DecodeFailure for QueueEditError {
+    fn decode_failure(&self) -> Option<String> {
+        match self {
+            Self::Failed(f) => f.decode_failure(),
+            Self::Conflict(_) => None,
+        }
+    }
+}
+
+impl DecodeFailure for LoginError {
+    fn decode_failure(&self) -> Option<String> {
+        match self {
+            // reqwest's `.json()` reports an unreadable body as a decode error.
+            Self::Http(e) if e.is_decode() => Some(e.to_string()),
+            Self::BadUrl(_)
+            | Self::Http(_)
+            | Self::Refused { .. }
+            | Self::Denied
+            | Self::Expired
+            | Self::Grant(_)
+            | Self::Unsupported(_) => None,
+        }
+    }
+}
+
+/// Call every client-core method once against `server` (answers mostly don't matter: a 403 or
+/// 404 still reached the route); what each call failed with is kept, to find decode failures.
 #[allow(clippy::too_many_lines)] // one call per client method, in one place on purpose
-async fn every_operation_is_reached_by_a_client_method_or_exempt_with_a_reason() {
-    let server = support::start().await;
+async fn call_every_method(server: &support::Server) -> Seen {
     let api = server.api();
+    let mut seen = Seen::default();
     let (track, rec) = server.tracks[0];
     let fake: Uid<()> = Uid::from_u128(0x7e57_1001);
 
     // Library reads, old and new, and the snapshots.
     let groups = api.release_groups(0, 10).await.unwrap();
     let group = groups.items[0].id;
-    let _ = api.release_groups_after(0, 10).await;
+    seen.note(&api.release_groups_after(0, 10).await);
     let page = api.release_group(group).await.unwrap();
     let release = page.default.rule_pick;
-    let _ = api.release(release).await;
-    let _ = api.recording(rec).await;
+    seen.note(&api.release(release).await);
+    seen.note(&api.recording(rec).await);
     let copies = api.recording_copies(rec).await.unwrap();
     let copy = copies.copies[0].id;
     let artist = api.snapshot_artists(0, 10).await.unwrap().items[0].id;
-    let _ = api.artist_profile(artist).await;
-    let _ = api.snapshot_release_groups(0, 10).await;
-    let _ = api.snapshot_releases(0, 10).await;
-    let _ = api.snapshot_recordings(0, 10).await;
-    let _ = api.snapshot_recording_copies(0, 10).await;
-    let _ = api.artists_after(0, 10).await;
-    let _ = api.artist(artist).await;
-    let _ = api.albums_after(0, 10).await;
-    let _ = api.album(release).await;
-    let _ = api.tracks_after(0, 10).await;
-    let _ = api.track(track).await;
-    let _ = api.library_stats().await;
-    let _ = api.search("archangel", Some(5)).await;
-    let _ = api.sync(0, 10).await;
+    seen.note(&api.artist_profile(artist).await);
+    seen.note(&api.snapshot_release_groups(0, 10).await);
+    seen.note(&api.snapshot_releases(0, 10).await);
+    seen.note(&api.snapshot_recordings(0, 10).await);
+    seen.note(&api.snapshot_recording_copies(0, 10).await);
+    seen.note(&api.artists_after(0, 10).await);
+    seen.note(&api.artist(artist).await);
+    seen.note(&api.albums_after(0, 10).await);
+    seen.note(&api.album(release).await);
+    seen.note(&api.tracks_after(0, 10).await);
+    seen.note(&api.track(track).await);
+    seen.note(&api.library_stats().await);
+    seen.note(&api.search("archangel", Some(5)).await);
+    seen.note(&api.sync(0, 10).await);
 
     // Curation.
-    let _ = api.edit_artist(artist, &de(json!({}))).await;
-    let _ = api.edit_release(release, &de(json!({}))).await;
-    let _ = api.edit_release_group(group, &de(json!({}))).await;
-    let _ = api.edit_recording(rec, &de(json!({}))).await;
-    let _ = api.edit_copy(copy, &de(json!({}))).await;
-    let _ = api.move_track(track, &de(json!({"release": release}))).await;
-    let _ = api.split_recording(rec, &de(json!({"tracks": [track]}))).await;
-    let _ = api.split_release(release, &de(json!({"tracks": [track]}))).await;
-    let _ = api.split_release_group(group, &de(json!({"editions": [release]}))).await;
-    let _ = api.credit_rules().await;
-    let _ = api.put_credit_rule(&de(json!({"text": "A & B", "parts": []}))).await;
-    let _ = api.reviews(None, None, 10, 0).await;
-    let _ = api.review(fake.cast()).await;
-    let _ = api.decide_review(fake.cast(), de(json!("reject"))).await;
-    let _ = api.decide_reviews(Vec::new()).await;
-    let _ = api.history(None, None, None, 10).await;
-    let _ = api.entity_history(de(json!("recording")), &rec.to_string(), 10).await;
-    let _ = api.undo_event(fake.cast()).await;
-    let _ = api.merge(LibraryRef::Recording(rec), LibraryRef::Recording(rec)).await;
-    let _ = api.start_scan().await;
-    let _ = api.scan_status().await;
+    seen.note(&api.edit_artist(artist, &de(json!({}))).await);
+    seen.note(&api.edit_release(release, &de(json!({}))).await);
+    seen.note(&api.edit_release_group(group, &de(json!({}))).await);
+    seen.note(&api.edit_recording(rec, &de(json!({}))).await);
+    seen.note(&api.edit_copy(copy, &de(json!({}))).await);
+    seen.note(&api.move_track(track, &de(json!({"release": release}))).await);
+    seen.note(&api.split_recording(rec, &de(json!({"tracks": [track]}))).await);
+    seen.note(&api.split_release(release, &de(json!({"tracks": [track]}))).await);
+    seen.note(&api.split_release_group(group, &de(json!({"editions": [release]}))).await);
+    seen.note(&api.credit_rules().await);
+    seen.note(&api.put_credit_rule(&de(json!({"text": "A & B", "parts": []}))).await);
+    seen.note(&api.reviews(None, None, 10, 0).await);
+    seen.note(&api.review(fake.cast()).await);
+    seen.note(&api.decide_review(fake.cast(), de(json!("reject"))).await);
+    seen.note(&api.decide_reviews(Vec::new()).await);
+    seen.note(&api.history(None, None, None, 10).await);
+    seen.note(&api.entity_history(de(json!("recording")), &rec.to_string(), 10).await);
+    seen.note(&api.undo_event(fake.cast()).await);
+    seen.note(&api.merge(LibraryRef::Recording(rec), LibraryRef::Recording(rec)).await);
+    seen.note(&api.start_scan().await);
+    seen.note(&api.scan_status().await);
 
     // Personal marks and settings.
-    let _ = api.set_like(rec, Some(de(json!("love")))).await;
-    let _ = api.set_like(rec, None).await;
-    let _ = api.likes(10).await;
-    let _ = api.set_star(StarOn::ReleaseGroup(group), true).await;
-    let _ = api.set_star(StarOn::ReleaseGroup(group), false).await;
-    let _ = api.stars().await;
-    let _ = api.set_rating(MarkOn::Recording(rec), Some(de(json!(4)))).await;
-    let _ = api.set_rating(MarkOn::Recording(rec), None).await;
-    let _ = api.ratings().await;
-    let _ = api.set_exclusion(MarkOn::Recording(rec), de(json!("shuffle_radio")), true).await;
-    let _ = api.set_exclusion(MarkOn::Recording(rec), de(json!("shuffle_radio")), false).await;
-    let _ = api.exclusions(None).await;
-    let _ = api.my_journal(None, Some(5)).await;
-    let _ = api.undo_my_change(fake.cast()).await;
-    let _ = api.copy_pins().await;
-    let _ = api.set_copy_pin(rec, None, Some(copy)).await;
-    let _ = api.set_copy_pin(rec, None, None).await;
-    let _ = api.admin_library_dirs().await;
-    let _ = api.admin_add_library_dir(&de(json!({"path": "/nonexistent-chorus-dir"}))).await;
-    let _ = api.admin_set_library_dir(fake.cast(), &de(json!({}))).await;
-    let _ = api.admin_remove_library_dir(fake.cast(), false).await;
-    let _ = api.copy_rules().await;
+    seen.note(&api.set_like(rec, Some(de(json!("love")))).await);
+    seen.note(&api.set_like(rec, None).await);
+    seen.note(&api.likes(10).await);
+    seen.note(&api.set_star(StarOn::ReleaseGroup(group), true).await);
+    seen.note(&api.set_star(StarOn::ReleaseGroup(group), false).await);
+    seen.note(&api.stars().await);
+    seen.note(&api.set_rating(MarkOn::Recording(rec), Some(de(json!(4)))).await);
+    seen.note(&api.set_rating(MarkOn::Recording(rec), None).await);
+    seen.note(&api.ratings().await);
+    seen.note(&api.set_exclusion(MarkOn::Recording(rec), de(json!("shuffle_radio")), true).await);
+    seen.note(&api.set_exclusion(MarkOn::Recording(rec), de(json!("shuffle_radio")), false).await);
+    seen.note(&api.exclusions(None).await);
+    seen.note(&api.my_journal(None, Some(5)).await);
+    seen.note(&api.undo_my_change(fake.cast()).await);
+    seen.note(&api.copy_pins().await);
+    seen.note(&api.set_copy_pin(rec, None, Some(copy)).await);
+    seen.note(&api.set_copy_pin(rec, None, None).await);
+    seen.note(&api.admin_library_dirs().await);
+    seen.note(&api.admin_add_library_dir(&de(json!({"path": "/nonexistent-chorus-dir"}))).await);
+    seen.note(&api.admin_set_library_dir(fake.cast(), &de(json!({}))).await);
+    seen.note(&api.admin_remove_library_dir(fake.cast(), false).await);
+    seen.note(&api.copy_rules().await);
     let rule = api.set_copy_rule(&de(json!({"target": {"level": "all"}, "prefer": "lossless"}))).await;
-    let _ = api.delete_copy_rule(rule.map_or(fake.cast(), |r| r.id)).await;
-    let _ = api.my_settings().await;
-    let _ = api.set_my_settings(&de(json!({}))).await;
-    let _ = api.admin_settings().await;
-    let _ = api.set_admin_settings(&de(json!({}))).await;
-    let _ = api.undo_admin_setting(&fake.to_string()).await;
+    seen.note(&rule);
+    seen.note(&api.delete_copy_rule(rule.map_or(fake.cast(), |r| r.id)).await);
+    seen.note(&api.my_settings().await);
+    seen.note(&api.set_my_settings(&de(json!({}))).await);
+    seen.note(&api.admin_settings().await);
+    seen.note(&api.set_admin_settings(&de(json!({}))).await);
+    seen.note(&api.undo_admin_setting(&fake.to_string()).await);
 
     // Playlists.
     let made = api.create_playlist("Layers", None).await.unwrap();
     let pl = made.id;
-    let _ = api.playlists().await;
-    let _ = api.playlist(pl).await;
-    let _ = api.patch_playlist(pl, &de(json!({}))).await;
-    let _ = api.copy_playlist(pl, &de(json!({}))).await;
+    seen.note(&api.playlists().await);
+    seen.note(&api.playlist(pl).await);
+    seen.note(&api.patch_playlist(pl, &de(json!({}))).await);
+    seen.note(&api.copy_playlist(pl, &de(json!({}))).await);
     let added = api.add_entries(pl, vec![rec], None).await.unwrap();
     let entry = added.entries[0];
-    let _ = api.move_entry(pl, entry, None).await;
-    let _ = api.match_entry(pl, entry, rec).await;
-    let _ = api.remove_entries(pl, vec![entry]).await;
-    let _ = api.playlist_history(pl, None, Some(5)).await;
-    let _ = api.undo_playlist_edit(pl, fake.cast()).await;
-    let _ = api.set_member(pl, "nobody", None).await;
+    seen.note(&api.move_entry(pl, entry, None).await);
+    seen.note(&api.match_entry(pl, entry, rec).await);
+    seen.note(&api.remove_entries(pl, vec![entry]).await);
+    seen.note(&api.playlist_history(pl, None, Some(5)).await);
+    seen.note(&api.undo_playlist_edit(pl, fake.cast()).await);
+    seen.note(&api.set_member(pl, "nobody", None).await);
     let folder = api.create_folder("Folder", None).await.unwrap().id;
-    let _ = api.patch_folder(folder, &de(json!({}))).await;
-    let _ = api.delete_folder(folder, de(json!("keep"))).await;
-    let _ = api.deleted_imports().await;
-    let _ = api.restore_import("nowhere.m3u8").await;
-    let _ = api.delete_playlist(pl).await;
+    seen.note(&api.patch_folder(folder, &de(json!({}))).await);
+    seen.note(&api.delete_folder(folder, de(json!("keep"))).await);
+    seen.note(&api.deleted_imports().await);
+    seen.note(&api.restore_import("nowhere.m3u8").await);
+    seen.note(&api.delete_playlist(pl).await);
 
     // Queue, plays, listens and their links.
-    let _ = api.queue().await;
-    let _ = api.edit_queue(de(json!(0)), &QueueOp::Append { tracks: vec![track] }).await;
-    let _ = api.post_plays(&[]).await;
-    let _ = api.listens(None, Some(5)).await;
-    let _ = api.delete_listen(fake.cast()).await;
-    let _ = api.unlinked(Some(5), None).await;
-    let _ = api.suspicious(None, Some(5)).await;
+    seen.note(&api.queue().await);
+    seen.note(&api.edit_queue(de(json!(0)), &QueueOp::Append { tracks: vec![track] }).await);
+    seen.note(&api.post_plays(&[]).await);
+    seen.note(&api.listens(None, Some(5)).await);
+    seen.note(&api.delete_listen(fake.cast()).await);
+    seen.note(&api.unlinked(Some(5), None).await);
+    seen.note(&api.suspicious(None, Some(5)).await);
     let key = "0".repeat(32);
-    let _ = api.link_text(&key, rec).await;
-    let _ = api.unlink_text(&key, Some(true)).await;
-    let _ = api.resolve_listens().await;
+    seen.note(&api.link_text(&key, rec).await);
+    seen.note(&api.unlink_text(&key, Some(true)).await);
+    seen.note(&api.resolve_listens().await);
 
     // Scrobble services and imports.
-    let _ = api.sinks().await;
-    let _ = api.set_listenbrainz_token("not a token", chorus_wire::sinks::AccountTarget::default()).await;
-    let _ = api.lastfm_start(chorus_wire::sinks::AccountTarget::default()).await;
-    let _ = api.lastfm_finish("not a token").await;
-    let _ = api.set_sink_enabled(fake.cast(), true).await;
-    let _ = api.set_sink_enabled(fake.cast(), false).await;
-    let _ = api.retry_sink(fake.cast()).await;
-    let _ = api.remove_sink(fake.cast()).await;
-    let _ = api.start_import(de(json!("listenbrainz")), vec![("x.json".into(), b"[]".to_vec())]).await;
-    let _ = api.imports().await;
-    let _ = api.import(de(json!(1))).await;
+    seen.note(&api.sinks().await);
+    seen.note(&api.set_listenbrainz_token("not a token", chorus_wire::sinks::AccountTarget::default()).await);
+    seen.note(&api.lastfm_start(chorus_wire::sinks::AccountTarget::default()).await);
+    seen.note(&api.lastfm_finish("not a token").await);
+    seen.note(&api.set_sink_enabled(fake.cast(), true).await);
+    seen.note(&api.set_sink_enabled(fake.cast(), false).await);
+    seen.note(&api.retry_sink(fake.cast()).await);
+    seen.note(&api.remove_sink(fake.cast()).await);
+    seen.note(&api.start_import(de(json!("listenbrainz")), vec![("x.json".into(), b"[]".to_vec())]).await);
+    seen.note(&api.imports().await);
+    seen.note(&api.import(de(json!(1))).await);
 
     // Logins (no key yet).
     let login = LoginServer::new(&server.url).unwrap();
-    let _ = login.methods().await;
-    let _ = login.whoami(&server.key).await;
-    let _ = login.pair_start("layers", DeviceKind::ChorusApp).await;
-    let _ = login.pair_poll("no-such-code").await;
-    let _ = login.idp_exchange("not.a.token", "layers", DeviceKind::ChorusApp).await;
-    let _ = login.password_token("owner", "not the password", "layers", DeviceKind::ChorusApp).await;
+    seen.note(&login.methods().await);
+    seen.note(&login.whoami(&server.key).await);
+    seen.note(&login.pair_start("layers", DeviceKind::ChorusApp).await);
+    seen.note(&login.pair_poll("no-such-code").await);
+    seen.note(&login.idp_exchange("not.a.token", "layers", DeviceKind::ChorusApp).await);
+    seen.note(&login.password_token("owner", "not the password", "layers", DeviceKind::ChorusApp).await);
+    seen
+}
 
+#[tokio::test]
+async fn every_operation_is_reached_by_a_client_method_or_exempt_with_a_reason() {
+    let server = support::start().await;
+    call_every_method(&server).await;
     // Map what the server saw to operations.
     let spec = serde_json::to_value(chorus_api::openapi_spec()).unwrap();
     let hits = server.hits.lock().unwrap().clone();
@@ -271,4 +339,139 @@ async fn every_operation_is_reached_by_a_client_method_or_exempt_with_a_reason()
     let stale: Vec<_> = exempt.keys().filter(|op| reached.contains(**op) || !all.contains_key(**op)).copied().collect();
     assert!(stale.is_empty(), "exemptions for operations the client reaches, or that are gone: {stale:?}");
     assert!(exempt.values().all(|why| !why.is_empty()));
+}
+
+/// The sweep's edits carry nothing (`{}` answers 400), so the edit routes and their undos get
+/// one real change each here: their 2xx bodies are then decoded too. Each must succeed.
+async fn call_with_real_changes(server: &support::Server, seen: &mut Seen) {
+    let api = server.api();
+    let (_, rec) = server.tracks[0];
+    let group = api.release_groups(0, 10).await.unwrap().items[0].id;
+    let release = api.release_group(group).await.unwrap().default.rule_pick;
+    let artist = api.snapshot_artists(0, 10).await.unwrap().items[0].id;
+    let copy = api.recording_copies(rec).await.unwrap().copies[0].id;
+    let mut ok = |what: &str, failed: Option<String>| {
+        assert!(failed.is_none(), "{what}: {failed:?}");
+        seen.calls += 1;
+    };
+    ok(
+        "edit_artist",
+        api.edit_artist(artist, &de(json!({"name": "Burial (edited)"}))).await.err().map(|e| e.to_string()),
+    );
+    ok(
+        "edit_release",
+        api.edit_release(release, &de(json!({"title": "Untrue (edited)"}))).await.err().map(|e| e.to_string()),
+    );
+    ok(
+        "edit_release_group",
+        api.edit_release_group(group, &de(json!({"primary_type": "ep"}))).await.err().map(|e| e.to_string()),
+    );
+    ok(
+        "edit_recording",
+        api.edit_recording(rec, &de(json!({"title": "Archangel (edited)"}))).await.err().map(|e| e.to_string()),
+    );
+    ok("edit_copy", api.edit_copy(copy, &de(json!({"provenance": "purchase"}))).await.err().map(|e| e.to_string()));
+    let last = api.history(None, None, None, 1).await.unwrap().items[0].id;
+    ok("undo_event", api.undo_event(last).await.err().map(|e| e.to_string()));
+    api.set_like(rec, Some(de(json!("love")))).await.unwrap();
+    let mine = api.my_journal(None, Some(1)).await.unwrap().items[0].id;
+    ok("undo_my_change", api.undo_my_change(mine).await.err().map(|e| e.to_string()));
+    ok("set_copy_pin", api.set_copy_pin(rec, None, Some(copy)).await.err().map(|e| e.to_string()));
+    ok("clear_copy_pin", api.set_copy_pin(rec, None, None).await.err().map(|e| e.to_string()));
+}
+
+/// Operations with a JSON success body that the sweep reaches but never gets a 2xx from (fake
+/// ids, refused tokens), and why. Their decoding is tested where the feature is, if anywhere.
+/// Each is a gap in the check, not a decision: shrink it as fixtures grow. A stale entry (the sweep now gets a 2xx, or the operation is gone)
+/// fails, as in [`EXEMPT`].
+const NO_2XX_IN_SWEEP: &[(&str, &str)] = &[
+    // Admin routes refuse every device key (tests/admin.rs: no_device_key_reaches_an_admin_route).
+    ("admin_settings", "admin refuses device keys"),
+    ("set_admin_settings", "admin refuses device keys"),
+    ("undo_admin_setting", "admin refuses device keys"),
+    ("admin_library_dirs", "admin refuses device keys"),
+    ("admin_add_library_dir", "admin refuses device keys"),
+    ("admin_set_library_dir", "admin refuses device keys"),
+    ("admin_remove_library_dir", "admin refuses device keys"),
+    // Logins that complete need a browser approval, a password or an identity provider.
+    ("device_token", "a completed pairing needs a browser approval"),
+    ("token", "a password login needs the account password (session.rs logs in another way)"),
+    ("oidc_device_exchange", "needs an identity provider"),
+    // The fixture holds none of what these act on.
+    ("get_review", "the fixture's inbox is empty"),
+    ("decide_review", "the fixture's inbox is empty"),
+    ("delete_listen", "the sweep's play makes no listen (too short)"),
+    ("link", "needs an unlinked listen text"),
+    ("unlink", "needs a linked listen text"),
+    ("merge_entities", "needs two recordings that may merge"),
+    ("split_recording", "needs a recording with two tracks"),
+    ("put_credit_rule", "the sweep's rule has no parts (refused)"),
+    ("set_member", "needs a second user"),
+    ("undo_playlist_edit", "the sweep undoes a made-up edit"),
+    // Scrobble accounts need a real ListenBrainz or Last.fm handshake (tests/admin.rs mocks none).
+    ("sink_set_listenbrainz", "needs ListenBrainz to accept the token"),
+    ("sink_lastfm_start", "needs the installation's Last.fm key"),
+    ("sink_lastfm_finish", "needs a Last.fm handshake"),
+    ("sink_enable", "needs a scrobble account"),
+    ("sink_disable", "needs a scrobble account"),
+    ("sink_retry", "needs a scrobble account"),
+];
+
+/// API ↔ client decoding (ROADMAP §Phase A close-out, G-077): every 2xx body the server sends
+/// to a client-core method decodes. Driven by the OpenAPI document, not a list: each operation
+/// that declares a JSON success body is either answered 2xx somewhere in the sweep (and then
+/// no call may have failed to decode), exempt from the client (layer parity's [`EXEMPT`]), or
+/// in [`NO_2XX_IN_SWEEP`] with a reason.
+#[tokio::test]
+async fn every_2xx_answer_decodes_in_client_core() {
+    let server = support::start().await;
+    // The real changes first, on the fresh fixture (the sweep's splits and merges reshape it).
+    let mut changes = Seen::default();
+    call_with_real_changes(&server, &mut changes).await;
+    let mut seen = call_every_method(&server).await;
+    seen.calls += changes.calls;
+    assert!(seen.calls > 100, "the sweep ran ({} calls)", seen.calls);
+    assert!(seen.undecodable.is_empty(), "2xx answers client-core could not decode: {:#?}", seen.undecodable);
+
+    let spec = serde_json::to_value(chorus_api::openapi_spec()).unwrap();
+    // Each operation's answers in the sweep, by status.
+    let mut statuses: BTreeMap<String, BTreeSet<u16>> = BTreeMap::new();
+    for (method, path, status) in server.answers.lock().unwrap().iter() {
+        if let Some(op) = operation(&spec, method, path) {
+            statuses.entry(op).or_default().insert(*status);
+        }
+    }
+    let answered_2xx: BTreeSet<&str> =
+        statuses.iter().filter(|(_, s)| s.iter().any(|s| (200..300).contains(s))).map(|(op, _)| op.as_str()).collect();
+    // Every operation whose document declares a JSON body on a 2xx answer.
+    let mut with_body = BTreeSet::new();
+    for item in spec["paths"].as_object().unwrap().values() {
+        for op in item.as_object().unwrap().values() {
+            let Some(id) = op.get("operationId").and_then(Value::as_str) else { continue };
+            let json_2xx = op["responses"].as_object().into_iter().flatten().any(|(code, r)| {
+                code.starts_with('2') && r["content"].as_object().is_some_and(|c| c.keys().any(|k| k.contains("json")))
+            });
+            if json_2xx {
+                with_body.insert(id.to_owned());
+            }
+        }
+    }
+    assert!(with_body.len() > 50, "the document's operations were read ({})", with_body.len());
+    let exempt: BTreeSet<&str> = EXEMPT.iter().map(|(op, _)| *op).collect();
+    let no_2xx: BTreeMap<&str, &str> = NO_2XX_IN_SWEEP.iter().copied().collect();
+    let untested: Vec<_> = with_body
+        .iter()
+        .filter(|op| {
+            !answered_2xx.contains(op.as_str()) && !exempt.contains(op.as_str()) && !no_2xx.contains_key(op.as_str())
+        })
+        .map(|op| (op, statuses.get(op)))
+        .collect();
+    assert!(
+        untested.is_empty(),
+        "operations whose 2xx body the sweep never decoded (with the statuses it got): {untested:?}"
+    );
+    let stale: Vec<_> =
+        no_2xx.keys().filter(|op| answered_2xx.contains(**op) || !with_body.contains(**op)).copied().collect();
+    assert!(stale.is_empty(), "NO_2XX_IN_SWEEP entries that are answered 2xx now, or gone: {stale:?}");
+    assert!(no_2xx.values().all(|why| !why.is_empty()));
 }
