@@ -8,16 +8,20 @@
 //!    unchanged 100k library cost a directory walk and one indexed UPDATE per file.
 //! 3. **read**: read tags and audio properties of new/changed files with lofty, in parallel on
 //!    the blocking pool, and write them in batched transactions (one commit per batch, so the
-//!    change log gets one row per touched entity per batch, not per file).
+//!    change log gets one row per touched entity per batch, not per file). Embedded lyrics are
+//!    read here too, from the same native tag read.
+//! 3b. **lyrics**: sidecar `.lrc` files that are new or changed, or whose song was re-read, are
+//!    read and attached to the songs they name (docs/design/LYRICS.md §5).
 //! 4. **identify**: recordings that are one are merged, editions of one album grouped, doubtful
 //!    pairs become review items (chorus-store's `identify`, rules in `chorus_domain::identity`).
-//! 5. **sweep**: only when the walk completed, remove files the scan did not see, then entities
-//!    left without files. A walk that failed part-way never deletes anything.
+//! 5. **sweep**: only when the walk completed, remove files the scan did not see (sidecars are
+//!    deleted, audio files marked missing), then entities left without files. A walk that failed
+//!    part-way never deletes anything.
 //!
 //! The scanner only *reads* the library. It never writes tags or moves files (that is the
 //! organiser's job, behind the review typestate in chorus-domain's `pipeline`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Instant, UNIX_EPOCH};
@@ -26,13 +30,14 @@ use chorus_domain::audio::Codec;
 use chorus_domain::curation::ScanStage;
 use chorus_domain::id::{Isrc, Mbid};
 use chorus_domain::key::NameKey;
+use chorus_domain::lyrics::{self as lyrics, Language, LyricsKind, LyricsSource, SidecarMatch, Version};
 use chorus_domain::path::{LibPath, LibRoot};
 use chorus_domain::release::{self, PartialDate};
 use chorus_domain::split;
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_store::{
-    AlbumFrom, EditionFacts, FileFingerprint, IdentifyReport, NewLocalFile, ScanCounts, ScanId, Store, StoreError,
-    TagArtist, TagFacts,
+    AlbumFrom, EditionFacts, FileFingerprint, IdentifyReport, NewLocalFile, ScanCounts, ScanId, SidecarVersion, Store,
+    StoreError, TagArtist, TagFacts,
 };
 use chorus_wire::curation::ScanProgress;
 use lofty::config::{ParseOptions, ParsingMode};
@@ -74,6 +79,20 @@ struct Found {
     rel: LibPath,
     key: String,
     fp: FileFingerprint,
+}
+
+/// What the walk lists: audio files and sidecar `.lrc` files, apart.
+#[derive(Debug, Default)]
+struct Walked {
+    audio: Vec<Found>,
+    sidecars: Vec<Found>,
+    errors: Vec<String>,
+}
+
+/// One audio file read: what the index keeps, and its embedded lyrics.
+struct ReadFile {
+    file: NewLocalFile,
+    lyrics: Vec<Version>,
 }
 
 /// Scans one library root into the store.
@@ -121,20 +140,22 @@ impl Scanner {
         self.report(started_at, ScanStage::Walk, 0, None);
         info!(stage = "walk", root = %root.display(), "listing audio files");
         let r = Arc::clone(&self.root);
-        let (found, walk_errors) = tokio::task::spawn_blocking(move || walk(&r))
+        let Walked { audio: found, sidecars, errors: walk_errors } = tokio::task::spawn_blocking(move || walk(&r))
             .await
-            .unwrap_or_else(|e| (Vec::new(), vec![format!("walk task failed: {e}")]));
+            .unwrap_or_else(|e| Walked { errors: vec![format!("walk task failed: {e}")], ..Walked::default() });
         for e in &walk_errors {
             warn!(stage = "walk", error = %e, "skipped an entry");
         }
         counts.seen = found.len() as u64;
         counts.errors += walk_errors.len() as u64;
-        info!(stage = "walk", files = counts.seen, errors = walk_errors.len(), "walk finished");
+        info!(stage = "walk", files = counts.seen, sidecars = sidecars.len(), errors = walk_errors.len(), "walk finished");
+        let songs = SongIndex::new(&found);
 
         self.report(started_at, ScanStage::Diff, 0, Some(counts.seen));
         info!(stage = "diff", "comparing with the index (size + mtime)");
         let known = self.store.fingerprints(dir).await?;
         let (unchanged, to_read) = diff(found, &known);
+        let mut reread: HashSet<String> = HashSet::new();
         info!(stage = "diff", unchanged = unchanged.len(), to_read = to_read.len(), "diff finished");
         for chunk in unchanged.chunks(BATCH * 8) {
             let mut tx = self.store.write().await?;
@@ -153,11 +174,14 @@ impl Scanner {
             let mut tx = self.store.write().await?;
             for item in read {
                 match item {
-                    Ok(file) => {
-                        if !known.contains_key(&path_key(&file.path)) {
+                    Ok(ReadFile { file, lyrics }) => {
+                        let key = path_key(&file.path);
+                        if !known.contains_key(&key) {
                             counts.new += 1;
                         }
                         tx.upsert_local_file(&file, scan).await?;
+                        tx.replace_embedded_lyrics(scan, &file.path, &lyrics).await?;
+                        reread.insert(key);
                         counts.read += 1;
                     }
                     Err(e) => {
@@ -180,6 +204,7 @@ impl Scanner {
             );
         }
 
+        self.read_sidecars(scan, sidecars, &known, &songs, &reread, &mut counts).await?;
         let identify = self.identify_and_sweep(started_at, scan, &mut counts, walk_errors.is_empty()).await?;
         self.store.finish_scan(scan, counts, None).await?;
         let millis = started.elapsed().as_millis();
@@ -223,6 +248,8 @@ impl Scanner {
             self.report(started_at, ScanStage::Sweep, 0, None);
             info!(stage = "sweep", "marking files the scan did not see as missing");
             let mut tx = self.store.write().await?;
+            let sidecars_gone = tx.drop_unseen_sidecars(scan).await?;
+            info!(stage = "sweep", sidecars = sidecars_gone, "deleted the lyrics sidecars the walk did not see");
             counts.gone = tx.mark_missing(scan).await?;
             let pruned = tx.settle_library().await?;
             tx.commit().await?;
@@ -233,8 +260,78 @@ impl Scanner {
         Ok(found)
     }
 
+    /// Stage 3b: sidecars that are new or changed, or whose song was re-read (a retag may have
+    /// moved it to another recording), are read and attached; the rest are only marked seen.
+    async fn read_sidecars(
+        &self,
+        scan: ScanId,
+        sidecars: Vec<Found>,
+        known: &HashMap<String, FileFingerprint>,
+        songs: &SongIndex,
+        reread: &HashSet<String>,
+        counts: &mut ScanCounts,
+    ) -> Result<(), ScanError> {
+        let bare: HashSet<(PathBuf, String)> = sidecars.iter().filter_map(|f| bare_key(&f.rel)).collect();
+        let (mut todo, mut unchanged) = (Vec::new(), Vec::new());
+        for f in sidecars {
+            let matched = songs.matches(&f.rel, &bare);
+            if known.get(&f.key) != Some(&f.fp) || matched.iter().any(|(song, ..)| reread.contains(&path_key(song))) {
+                todo.push((f, matched));
+            } else {
+                unchanged.push(f.key);
+            }
+        }
+        info!(stage = "lyrics", to_read = todo.len(), unchanged = unchanged.len(), "reading lyrics sidecars");
+        for chunk in unchanged.chunks(BATCH * 8) {
+            let mut tx = self.store.write().await?;
+            tx.touch_files(scan, chunk).await?;
+            tx.commit().await?;
+        }
+        let (mut attached, mut orphans, mut empty) = (0u64, 0u64, 0u64);
+        while !todo.is_empty() {
+            let batch: Vec<_> = todo.drain(..todo.len().min(BATCH)).collect();
+            let root = Arc::clone(&self.root);
+            let read = tokio::task::spawn_blocking(move || {
+                batch.into_iter().map(|(f, m)| (read_text(&root.join(&f.rel)), f, m)).collect::<Vec<_>>()
+            })
+            .await
+            .unwrap_or_else(|e| {
+                warn!(stage = "lyrics", error = %e, "sidecar reader task failed");
+                Vec::new()
+            });
+            let mut tx = self.store.write().await?;
+            for (text, f, matched) in read {
+                let text = match text {
+                    Ok(t) => t,
+                    Err(e) => {
+                        warn!(stage = "lyrics", error = %e, "could not read a sidecar");
+                        counts.errors += 1;
+                        continue;
+                    }
+                };
+                let named = !matched.is_empty();
+                let attach: Vec<SidecarVersion> = matched
+                    .into_iter()
+                    .filter_map(|(audio, kind, language)| {
+                        Version::from_text(&text, kind, language).map(|version| SidecarVersion { audio, version })
+                    })
+                    .collect();
+                if !named {
+                    warn!(stage = "lyrics", sidecar = %f.key, "a sidecar that names no song in its folder");
+                    orphans += 1;
+                } else if attach.is_empty() {
+                    empty += 1;
+                }
+                attached += tx.upsert_sidecar(scan, &f.rel, f.fp, &attach).await?;
+            }
+            tx.commit().await?;
+        }
+        info!(stage = "lyrics", attached, orphans, empty, "lyrics sidecars read");
+        Ok(())
+    }
+
     /// Read a batch in parallel on the blocking pool, keeping the batch's order.
-    async fn read_batch(&self, batch: &[Found]) -> Vec<Result<NewLocalFile, String>> {
+    async fn read_batch(&self, batch: &[Found]) -> Vec<Result<ReadFile, String>> {
         let per_worker = batch.len().div_ceil(self.workers).max(1);
         let mut set = JoinSet::new();
         for (n, part) in batch.chunks(per_worker).enumerate() {
@@ -293,11 +390,11 @@ fn mtime_ms(meta: &std::fs::Metadata) -> UnixMs {
     UnixMs(ms)
 }
 
-/// Stage 1: list audio files with their fingerprints. Returns the files and the entries that
+/// Stage 1: list audio files and lyrics sidecars with their fingerprints, and the entries that
 /// could not be read (each one a log line).
-fn walk(root: &LibRoot) -> (Vec<Found>, Vec<String>) {
-    let mut found = Vec::new();
-    let mut errors = Vec::new();
+fn walk(root: &LibRoot) -> Walked {
+    let mut out = Walked::default();
+    let Walked { audio: found, sidecars, errors } = &mut out;
     // Hidden entries (".tuna-incoming/", ".stfolder/") are other programs' work in progress:
     // the first real scan met four half-downloaded `.temp.opus` files there. See `is_hidden` for
     // why a leading dot alone is not enough. The root itself is exempt (depth 0).
@@ -313,7 +410,8 @@ fn walk(root: &LibRoot) -> (Vec<Found>, Vec<String>) {
                 continue;
             }
         };
-        if !entry.file_type().is_file() || !is_audio(entry.path()) {
+        let sidecar = is_sidecar(entry.path());
+        if !entry.file_type().is_file() || !(sidecar || is_audio(entry.path())) {
             continue;
         }
         let rel = match root.relativise(entry.path()) {
@@ -330,13 +428,88 @@ fn walk(root: &LibRoot) -> (Vec<Found>, Vec<String>) {
         match entry.metadata() {
             Ok(m) => {
                 let key = path_key(&rel);
-                found.push(Found { rel, key, fp: FileFingerprint { size: m.len(), mtime: mtime_ms(&m) } });
+                let f = Found { rel, key, fp: FileFingerprint { size: m.len(), mtime: mtime_ms(&m) } };
+                if sidecar { sidecars.push(f) } else { found.push(f) }
             }
             Err(e) => errors.push(format!("{}: {e}", entry.path().display())),
         }
     }
     found.sort_by(|a, b| a.key.cmp(&b.key));
-    (found, errors)
+    sidecars.sort_by(|a, b| a.key.cmp(&b.key));
+    out
+}
+
+fn is_sidecar(path: &Path) -> bool {
+    path.extension().is_some_and(|e| e.eq_ignore_ascii_case("lrc"))
+}
+
+/// A sidecar's folder and stem.
+fn folder_and_stem(rel: &LibPath) -> Option<(PathBuf, &str)> {
+    let p = rel.as_path();
+    Some((p.parent().map(Path::to_path_buf).unwrap_or_default(), p.file_stem()?.to_str()?))
+}
+
+/// (folder, lower-cased stem) of a sidecar, to ask "does `song.lrc` exist beside `song.es.lrc`".
+fn bare_key(rel: &LibPath) -> Option<(PathBuf, String)> {
+    folder_and_stem(rel).map(|(d, s)| (d, s.to_lowercase()))
+}
+
+/// The walk's audio files by folder, for matching sidecars to songs.
+struct SongIndex(HashMap<PathBuf, Vec<(String, LibPath)>>);
+
+impl SongIndex {
+    fn new(audio: &[Found]) -> Self {
+        let mut by_dir: HashMap<PathBuf, Vec<(String, LibPath)>> = HashMap::new();
+        for f in audio {
+            if let Some((dir, stem)) = folder_and_stem(&f.rel) {
+                by_dir.entry(dir).or_default().push((stem.to_owned(), f.rel.clone()));
+            }
+        }
+        Self(by_dir)
+    }
+
+    /// The songs a sidecar belongs to, each with the version's kind and language. Several
+    /// songs can share one (`song.flac` and `song.opus` side by side): it attaches to each.
+    fn matches(&self, sidecar: &LibPath, bare: &HashSet<(PathBuf, String)>) -> Vec<(LibPath, LyricsKind, Option<Language>)> {
+        let Some((dir, stem)) = folder_and_stem(sidecar) else { return Vec::new() };
+        let Some(songs) = self.0.get(&dir) else { return Vec::new() };
+        songs
+            .iter()
+            .filter_map(|(song_stem, song)| {
+                let m = lyrics::sidecar_match(stem, song_stem)?;
+                let kind = lyrics::sidecar_kind(&m, bare.contains(&(dir.clone(), song_stem.to_lowercase())));
+                let language = match m {
+                    SidecarMatch::Bare => None,
+                    SidecarMatch::Language(l) => Some(l),
+                };
+                Some((song.clone(), kind, language))
+            })
+            .collect()
+    }
+}
+
+/// A sidecar's text. Not UTF-8 (an old Windows editor's Latin-1): decoded lossily, with a log
+/// line, rather than dropped.
+fn read_text(abs: &Path) -> Result<String, String> {
+    let bytes = std::fs::read(abs).map_err(|e| format!("{}: {e}", abs.display()))?;
+    Ok(String::from_utf8(bytes).unwrap_or_else(|e| {
+        warn!(stage = "lyrics", file = %abs.display(), "not UTF-8; invalid bytes replaced");
+        String::from_utf8_lossy(e.as_bytes()).into_owned()
+    }))
+}
+
+/// A file's embedded lyrics as versions, best first: the original unless the tag names a
+/// language (then still the original: a tag holds the song's own words).
+fn embedded_versions(found: Vec<crate::rawtags::EmbeddedLyrics>) -> Vec<Version> {
+    let mut out: Vec<Version> = found
+        .into_iter()
+        .filter_map(|e| {
+            let language = e.language.as_deref().and_then(Language::parse);
+            Version::from_text(&e.text, LyricsKind::Original, language)
+        })
+        .collect();
+    out.sort_by_key(|v| v.precedence(LyricsSource::Embedded));
+    out
 }
 
 /// Stage 2: split into (unchanged keys, files to read).
@@ -353,8 +526,8 @@ fn diff(found: Vec<Found>, known: &HashMap<String, FileFingerprint>) -> (Vec<Str
     (unchanged, to_read)
 }
 
-/// Stage 3, one file: tags + properties → [`NewLocalFile`].
-fn read_file(root: &LibRoot, f: &Found) -> Result<NewLocalFile, String> {
+/// Stage 3, one file: tags + properties → [`NewLocalFile`], and its embedded lyrics.
+fn read_file(root: &LibRoot, f: &Found) -> Result<ReadFile, String> {
     let abs = root.join(&f.rel);
     let opts = ParseOptions::new().read_cover_art(false).parsing_mode(ParsingMode::Relaxed);
     let tagged: TaggedFile =
@@ -362,7 +535,12 @@ fn read_file(root: &LibRoot, f: &Found) -> Result<NewLocalFile, String> {
     let props = tagged.properties();
     let tag = tagged.primary_tag().or_else(|| tagged.first_tag());
     let duration = u64::try_from(props.duration().as_millis()).ok().filter(|d| *d > 0).map(DurationMs);
-    Ok(NewLocalFile {
+    // A file whose raw tags can't be read is still indexed from the generic view.
+    let raw = crate::rawtags::read_raw(&abs, tagged.file_type())
+        .inspect_err(|e| warn!(stage = "read", error = %e, "raw tags unreadable"))
+        .ok();
+    let (raw_tags, embedded) = raw.map_or((None, Vec::new()), |r| (Some(r.tags), r.lyrics));
+    let file = NewLocalFile {
         codec: codec_of(tagged.file_type()),
         size: f.fp.size,
         mtime: f.fp.mtime,
@@ -372,12 +550,10 @@ fn read_file(root: &LibRoot, f: &Found) -> Result<NewLocalFile, String> {
         channels: props.channels().filter(|c| *c > 0),
         has_lrc: abs.with_extension("lrc").is_file(),
         tags: facts_from_tag(tag, &f.rel),
-        // A file whose raw tags can't be read is still indexed from the generic view.
-        raw_tags: crate::rawtags::read_raw(&abs, tagged.file_type())
-            .inspect_err(|e| warn!(stage = "read", error = %e, "raw tags unreadable"))
-            .ok(),
+        raw_tags,
         path: f.rel.clone(),
-    })
+    };
+    Ok(ReadFile { file, lyrics: embedded_versions(embedded) })
 }
 
 /// lofty's container type → chorus's codec. MP4 can hold ALAC as well as AAC; calling it AAC is
@@ -526,6 +702,9 @@ pub(crate) fn facts_from_tag(tag: Option<&Tag>, rel: &LibPath) -> TagFacts {
 }
 
 #[cfg(test)]
+mod lyrics_tests;
+
+#[cfg(test)]
 mod tests {
     use lofty::tag::TagType;
 
@@ -560,9 +739,9 @@ mod tests {
         std::fs::write(dir.path().join("Metallica/...And Justice For All/8.ogg"), b"x").unwrap();
         std::fs::create_dir_all(dir.path().join(".38 Special")).unwrap();
         std::fs::write(dir.path().join(".38 Special/a.mp3"), b"x").unwrap();
-        let (found, errors) = walk(&root);
+        let Walked { audio, errors, .. } = walk(&root);
         assert_eq!(errors, Vec::<String>::new());
-        let keys: Vec<_> = found.iter().map(|f| f.key.as_str()).collect();
+        let keys: Vec<_> = audio.iter().map(|f| f.key.as_str()).collect();
         assert_eq!(keys, [".38 Special/a.mp3", "Metallica/...And Justice For All/8.ogg", "YT/b.opus"]);
     }
 

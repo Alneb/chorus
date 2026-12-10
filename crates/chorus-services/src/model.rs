@@ -29,3 +29,5 @@ pub use chorus_store::{CopyPin, CopyRuleRow, Mark, MarkEvent, Personal};
 pub use chorus_store::{AccountRef, ListenRange, MbCached, NewAccount, Relinked, SinkSummary, StoredLike, StoredListen};
 // queue and sync
 pub use chorus_store::{ChangeEntry, QueueRefusal, StoredQueue};
+// lyrics
+pub use chorus_store::StoredLyrics;
