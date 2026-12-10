@@ -190,6 +190,8 @@ mod tests {
     /// Answers by title; records what it was asked.
     struct Fake(Mutex<Vec<SongFacts>>);
 
+    // A fake answers at once; the trait's methods are async for the real client.
+    #[allow(clippy::unused_async_trait_impl)]
     impl LyricsLookup for Fake {
         fn source(&self) -> LyricsSource {
             LyricsSource::Lrclib

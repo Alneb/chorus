@@ -42,12 +42,12 @@ impl Lyrics<'_> {
 pub fn order(stored: Vec<StoredLyrics>) -> Vec<ShownLyrics> {
     let mut shown: Vec<ShownLyrics> = stored
         .into_iter()
-        .filter_map(|s| match lyrics::parse(&s.body).lyrics {
-            Some(l) => Some(ShownLyrics { stored: s, lyrics: l }),
-            None => {
+        .filter_map(|s| {
+            let Some(l) = lyrics::parse(&s.body).lyrics else {
                 warn!(version = %s.uuid, "stored lyrics hold no lyric line; left out");
-                None
-            }
+                return None;
+            };
+            Some(ShownLyrics { stored: s, lyrics: l })
         })
         .collect();
     shown.sort_by(|a, b| {

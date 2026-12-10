@@ -10,8 +10,8 @@
 //!    the blocking pool, and write them in batched transactions (one commit per batch, so the
 //!    change log gets one row per touched entity per batch, not per file). Embedded lyrics are
 //!    read here too, from the same native tag read.
-//! 3b. **lyrics**: sidecar `.lrc` files that are new or changed, or whose song was re-read, are
-//!    read and attached to the songs they name (docs/design/LYRICS.md §5).
+//!    **3b, lyrics**: sidecar `.lrc` files that are new or changed, or whose song was re-read,
+//!    are read and attached to the songs they name (docs/design/LYRICS.md §5).
 //! 4. **identify**: recordings that are one are merged, editions of one album grouped, doubtful
 //!    pairs become review items (chorus-store's `identify`, rules in `chorus_domain::identity`).
 //! 5. **sweep**: only when the walk completed, remove files the scan did not see (sidecars are

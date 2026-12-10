@@ -206,19 +206,26 @@ pub fn read_raw(abs: &Path, ft: FileType) -> Result<RawRead, String> {
     Ok(RawRead { tags: RawTagsJson { json, hash }, lyrics })
 }
 
-/// The language a lyrics key names, by shape: `Some(None)` for a lyrics key without one
-/// (`LYRICS`, `UNSYNCEDLYRICS`, `USLT`, `©lyr`), `Some(Some(suffix))` for `LYRICS-es` /
-/// `LYRICS:es` / `LYRICS_es`, `None` for any other key. ID3 `TXXX` passes its description.
+/// A tag key that holds lyrics, by shape.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum LyricsKey {
+    /// `LYRICS`, `UNSYNCEDLYRICS`, `USLT`, `©lyr`: no language in the key.
+    Bare,
+    /// `LYRICS-es` / `LYRICS:es` / `LYRICS_es`: the suffix.
+    Language(String),
+}
+
+/// Whether a key holds lyrics (`None` for any other key). ID3 `TXXX` passes its description.
 /// Vorbis `SYLT` is not here on purpose: the owner's files hold path junk under that name.
-fn lyrics_key(key: &str) -> Option<Option<String>> {
+fn lyrics_key(key: &str) -> Option<LyricsKey> {
     let k = key.to_uppercase();
     let bare = k.replace([' ', '_'], "");
     if matches!(bare.as_str(), "LYRICS" | "UNSYNCEDLYRICS" | "USLT" | "©LYR") {
-        return Some(None);
+        return Some(LyricsKey::Bare);
     }
     let rest = k.strip_prefix("LYRICS")?;
     let lang = rest.strip_prefix(['-', ':', '_'])?;
-    (!lang.is_empty()).then(|| Some(lang.to_owned()))
+    (!lang.is_empty()).then(|| LyricsKey::Language(lang.to_owned()))
 }
 
 /// The lyrics texts of every tag read, in tag order, then the `SYLT` ones.
@@ -226,8 +233,11 @@ fn lyrics_of(raw: &mut RawTags) -> Vec<EmbeddedLyrics> {
     let mut out = Vec::new();
     for item in raw.tags.iter().flat_map(|t| &t.items) {
         let named = if item.key == "TXXX" { item.desc.as_deref() } else { Some(item.key.as_str()) };
-        let Some(key_lang) = named.and_then(lyrics_key) else { continue };
-        let language = key_lang.or_else(|| item.lang.clone());
+        let language = match named.and_then(lyrics_key) {
+            None => continue,
+            Some(LyricsKey::Language(l)) => Some(l),
+            Some(LyricsKey::Bare) => item.lang.clone(),
+        };
         for v in item.values.iter().filter(|v| !v.trim().is_empty()) {
             out.push(EmbeddedLyrics { text: v.clone(), language: language.clone() });
         }
@@ -408,10 +418,10 @@ mod tests {
     #[test]
     fn lyrics_keys_by_shape() {
         for k in ["LYRICS", "lyrics", "UNSYNCEDLYRICS", "UNSYNCED LYRICS", "Unsynced_Lyrics", "USLT", "©lyr"] {
-            assert_eq!(lyrics_key(k), Some(None), "{k}");
+            assert_eq!(lyrics_key(k), Some(LyricsKey::Bare), "{k}");
         }
-        assert_eq!(lyrics_key("LYRICS-es"), Some(Some("ES".into())));
-        assert_eq!(lyrics_key("lyrics:ja-Latn"), Some(Some("JA-LATN".into())));
+        assert_eq!(lyrics_key("LYRICS-es"), Some(LyricsKey::Language("ES".into())));
+        assert_eq!(lyrics_key("lyrics:ja-Latn"), Some(LyricsKey::Language("JA-LATN".into())));
         for k in ["SYLT", "LYRICIST", "LYRICS-", "TITLE", "COMMENT"] {
             assert_eq!(lyrics_key(k), None, "{k}");
         }
