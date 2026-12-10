@@ -188,7 +188,9 @@ The accent is client-core's `accent::pick` on the shown cover (24 hue bins weigh
 One bar at the bottom of every view, two rows: left, the state glyph and title, then credit · album; centre, the **progress bar with elapsed and total either side**, and under it ⏮ ▶/⏸ ⏭; right, `vol N%` and under it `− +` and the repeat state. Now playing no longer repeats the progress (a render test counts it). No shuffle indicator (owner: shuffle waits for its own design). With nothing queued: `■ nothing queued`, an empty bar, `--:--`.
 
 ### Unbuilt features [G-064]
-Discover, the review inbox and editing are one dim, borderless line each; no outlined boxes.
+Discover, the review inbox and editing are one dim, borderless line each; no outlined boxes. The owner's order for the bigger TUI features (session 010): Settings → Exploring (both built) → the review inbox and the journal [G-132]; editing is mostly for the web UI but still needed here eventually [G-133].
+
+**Paused visualiser and Up next (owner, 2026-12-11):** when playback is paused the visualiser keeps its last frame, frozen and dimmed [G-064]; Up next keeps showing 3 tracks.
 
 **Lyrics and the visualiser keep their space** (owner, session 012: "the lyrics disappeared, i would like a blank space while they are not built"; "also leave the space for the visualizer"). Now playing is laid out by `views::now_layout` from the screen's height alone, never from what plays, so nothing moves when they land:
 ```
@@ -284,7 +286,7 @@ No code was copied from any of these.
 5. ~~**Config format.**~~ **Answered: TOML in `~/.config/chorus/` (`tui.toml`, `keys.toml`).** Was: TOML in `~/.config/chorus/` (`tui.toml`, `keys.toml`; recommended, like jellyfin-tui/rmpc use their own formats) — any preference?
 
 6. ~~**(new, session 010) The art panel.**~~ **Answered by the owner (session 010): a left column with the cover in every view** (built in session 012, §Redesign). Was: tuna showed the cover on every screen; the slice shows it on Now playing only, and the footer says what plays everywhere else. Recommended: keep it on Now playing, and add a small cover of the selected album beside the Library once ratatui-image lands; or (b) tuna's panel on every screen (familiar; costs ~38 % of the width for lists).
-7. **(new, session 010) Enter on a track.** As built it replaces the queue with the track's album and starts there (tuna's Library and Spotify do this). Alternative: replace the queue with that one track. Recommended: keep the album.
+7. ~~**(new, session 010) Enter on a track.**~~ **Answered (owner, 2026-12-11): the track's album becomes the context, playing from that track** (the two-layer queue: what you queued yourself still plays first) [G-113]. Was: As built it replaces the queue with the track's album and starts there (tuna's Library and Spotify do this). Alternative: replace the queue with that one track. Recommended: keep the album.
 8. ~~**(new, session 010) Volume.**~~ **Built (session 012): saved in `tui.toml` and restored at start.** Was: It is the player's software gain (percent², 50 % ≈ −12 dB), not the system mixer, and not kept across restarts yet. Recommended: save it in `tui.toml` and start there; or follow the system volume (as mpv-based tuna did).
 
 ## Next (after the answers)
@@ -301,3 +303,5 @@ _Updated in session-012 — 2026-12-10 (cover column hides below 90 columns; `c`
 _Updated in session-012 — 2026-12-10 (the server side of "this device's quality": a device key may now set its own)._
 _Updated in session-012 — 2026-12-10 (cover art: Konsole sixel detection with reasons, timings, work limits, MPRIS art; lyrics and visualiser space on Now playing)._
 _Updated in session-012 — 2026-12-10 (the coverless albums: fixed on the server, COVER-ART.md)._
+
+_Updated in session-012 — 2026-12-11 (owner-request audit: the review inbox and editing views registered, G-132 and G-133; Enter on a track answered; the paused visualiser)._

@@ -54,29 +54,29 @@ would belong to.
 
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: base schema + close-out | 15 | 3 | 12 | 30 |
-| B: discovery (M8 stream tier) | 0 | 0 | 1 | 1 |
-| C: TUI (rest of M3) | 0 | 2 | 18 | 20 |
-| D: web (M6) | 0 | 1 | 13 | 14 |
-| E: clean and complete (M4 + M5) | 0 | 0 | 13 | 13 |
-| F: later milestones (M7, M9–M14) | 0 | 0 | 16 | 16 |
-| **all** | 15 | 6 | 73 | 94 |
+| A: base schema + close-out | 15 | 5 | 19 | 39 |
+| B: discovery (M8 stream tier) | 0 | 0 | 2 | 2 |
+| C: TUI (rest of M3) | 2 | 2 | 28 | 32 |
+| D: web (M6) | 0 | 1 | 17 | 18 |
+| E: clean and complete (M4 + M5) | 0 | 0 | 15 | 15 |
+| F: later milestones (M7, M9–M14) | 0 | 0 | 22 | 22 |
+| **all** | 17 | 8 | 103 | 128 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 5 | 1 | 17 | 23 |
-| M2 | 6 | 2 | 10 | 18 |
-| M3 | 2 | 3 | 15 | 20 |
+| M1 | 5 | 3 | 18 | 26 |
+| M2 | 6 | 2 | 14 | 22 |
+| M3 | 4 | 3 | 23 | 30 |
 | M4 | 0 | 0 | 7 | 7 |
-| M5 | 0 | 0 | 6 | 6 |
-| M6 | 0 | 0 | 7 | 7 |
-| M8 | 1 | 0 | 1 | 2 |
+| M5 | 0 | 0 | 8 | 8 |
+| M6 | 0 | 0 | 13 | 13 |
+| M8 | 1 | 0 | 2 | 3 |
 | M9 | 0 | 0 | 2 | 2 |
 | M10 | 0 | 0 | 1 | 1 |
 | M11 | 0 | 0 | 1 | 1 |
 | M12 | 0 | 0 | 2 | 2 |
-| M14 | 1 | 0 | 2 | 3 |
-| none (cross-cutting) | 0 | 0 | 2 | 2 |
+| M14 | 1 | 0 | 3 | 4 |
+| none (cross-cutting) | 0 | 0 | 9 | 9 |
 
 <!-- gaps:status:end -->
 
@@ -177,6 +177,40 @@ would belong to.
 | G-091 | partial | M3 | C | TUI keys and touch: mouse taps and wheel everywhere built (session 012); multi-select and the lyrics keys still missing | [TUI](design/TUI.md) |
 | G-101 | missing | M6 | D | Cover thumbnails as AVIF/WebP with content-addressed `immutable` URLs (JPEG thumbnails at five edges built in session 012) | [COVER-ART](design/COVER-ART.md) |
 | G-102 | missing | M4 | F | Artist images, release-group art and the Cover Art Archive as cover sources | [COVER-ART](design/COVER-ART.md) |
+| G-110 | missing | — | A | Debt measured: a generated `docs/DEBT.md` and a gate ratchet (no number may rise) over code quality (clippy allows, TODOs, ignored or failing tests, long functions and files, fmt drift, layering exemptions), test coverage (cargo-llvm-cov, routes without a 2xx test, operations missing from parity) and dependency health (cargo-deny, cargo-machete, npm audit) (owner, 2026-12-11: step 0, before new features) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-111 | missing | — | A | Debt paid down after it is measured (G-110), before shuffle and the queue (owner, 2026-12-11: "pay it before continuing") | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-112 | missing | — | A | Feature propagation: a checked capability matrix (service → native API → Subsonic where it applies → client-core → TUI → web), so a feature missing from any layer is a failing check or a registered gap (owner, 2026-12-11: "features in the code propagate to all clients, API etc, and gaps as well") | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-113 | missing | M3 | C | The two-layer queue (Spotify): the context (album, playlist…) plus the user's own queue on top; Play next = front of the user queue, Add to queue = its end; it plays before the rest of the context, survives a new context, is never shuffled (owner, 2026-12-11) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-114 | missing | M3 | C | Vanilla parity: crossfade (PLAN §7: the engine does it; not built) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-115 | missing | M3 | C | Vanilla parity: a sleep timer | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-116 | missing | M6 | C | Vanilla parity: recently played and most played lists (owner's order: step 4) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-117 | missing | M6 | C | Vanilla parity: smart playlists (rules over the library and listens, Navidrome `.nsp`-style; owner's order: step 5) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-118 | missing | M3 | C | Vanilla parity: sort options on every list in every client (owner's order: step 3) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-119 | missing | M6 | D | Vanilla parity: browse by composer (the credit roles exist in the schema) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-120 | missing | M6 | D | Vanilla parity: browse by year and decade | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-121 | missing | M3 | C | Vanilla parity: playback speed | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-122 | missing | M1 | F | Vanilla parity: Subsonic jukebox mode (`jukeboxControl`, the server plays) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-123 | missing | — | F | Internet radio stations: owner to decide scope (the owner said "no radio stations" in session 005 and "music only, forever" in session 008) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-124 | missing | — | F | Podcasts: owner to decide scope (session 008: "music only, forever", no podcasts or audiobooks) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-125 | missing | M3 | C | Vanilla parity: an equaliser (PLAN §7: the engine does EQ; not built) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-126 | done | M3 | C | Mirror the recent listens offline: decided as not needed (the owner answered "also recent listens" on 2026-12-09, then confirmed the default, online-only, on 2026-12-11) | [MIRROR](design/MIRROR.md) |
+| G-127 | done | M3 | C | First sync "lists first, details on Wi-Fi": decided as not needed (2026-12-09 answer superseded; the owner confirmed the full catalogue everywhere on 2026-12-11) | [MIRROR](design/MIRROR.md) |
+| G-128 | missing | — | A | Build times and sizes (owner, 2026-12-10: "we need to do something about build times and build sizes"): one test binary per crate, a `target/` per worktree, automatic pruning, at most two builds at once, and a more general fix (owner: "there must be something more general"); after the lyrics and first-sync branches merge | [AUDIT](AUDIT-owner-requests.md) |
+| G-129 | partial | M1 | A | Playlist ownership transfer: playlists imported at scan time belong to the admin, who can hand them to another user (owner, session 012; in progress on a branch) | [AUDIT](AUDIT-owner-requests.md) |
+| G-130 | partial | M1 | A | `--read-only-library` locks read-only mode: the settings page shows it locked and refuses changes until a restart without the flag (owner, session 012; in progress on a branch) | [AUDIT](AUDIT-owner-requests.md) |
+| G-131 | missing | M6 | D | The web import page shows the "deleted before" count next to "already there" (owner, session 012) | [AUDIT](AUDIT-owner-requests.md) |
+| G-132 | missing | M3 | C | TUI: the review inbox and the journal (moved from A6 to phase C; the owner's TUI order Settings → Exploring → review) | [TUI](design/TUI.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-133 | missing | M3 | C | TUI: editing (library and playlist edits; low priority, the web UI first, "still will need to be done eventually") | [TUI](design/TUI.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-134 | missing | M5 | E | The tagger, "at least as good as Picard" (owner, session 005): multi-source consensus (MusicBrainz, Discogs, Deezer, Bandcamp, iTunes, AcoustID), automatic when confident with a review queue, undo and history of every write, one library-wide consistency policy; embedded cover + `cover.jpg`, ReplayGain 2 tags, synced lyrics in files and `.lrc`, rename and move by a template; songs with no usable tags identified from the audio (AcoustID first; survey Panako/Olaf, SongRec) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-135 | missing | M5 | E | The library reorganisation: a job recreating the folder structure on disk (owner, session 009: paths are data, not identity), and the old-copy cleanup suggestion tucked away in settings | [IDENTITY](design/IDENTITY.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-136 | missing | — | F | CI with the clients: Windows and macOS jobs, an ARM image (native runner), client binaries published in GitHub releases (owner, session 009: all "later, with the clients") | [AUDIT](AUDIT-owner-requests.md) |
+| G-137 | missing | M2 | A | Spotify import listen rule: rows of tracks not in the library count from 30 s (Q10), library tracks get the listen rule once linked; today every row of 15 s or more counts and `played` is never read | [SCROBBLES](design/SCROBBLES.md) |
+| G-138 | missing | M2 | A | Maloja's `"Main • Feature"` artist strings split at import (decided, owner delegated); the importer still keeps the raw names | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |
+| G-139 | missing | M2 | F | Strong (MBID/ISRC) listen links shared between users (Q6/Q19); `listen_link` is per user (one user today, so low priority) | [SCROBBLES](design/SCROBBLES.md) |
+| G-140 | missing | M6 | D | The web player registers one device per browser on its first play (Q5) | [SCROBBLES](design/SCROBBLES.md) |
+| G-141 | missing | M14 | F | Video playback for the Blu-ray concerts (chapters as songs, video in clients with a screen; owner: lowest priority, the very end) | [ROADMAP](ROADMAP.md) |
+| G-142 | missing | M8 | B | Phase B designed properly before it is built (owner, 2026-12-11): the B0 survey (`research/13-discovery.md`, not written yet) and a discovery design doc; then run in parallel with the order above | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-143 | missing | M2 | A | A star rating wins over love/hate (owner, 2026-12-11, reversing the earlier "independent" default): 5★ = love, 1★ = hate, 2–4★ clears love/hate; in chorus-services, Subsonic `setRating` and the native API | [SCROBBLES](design/SCROBBLES.md), [AUDIT](AUDIT-owner-requests.md) |
 
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._
 
@@ -185,3 +219,5 @@ _Updated in session-012 — 2026-12-10 (statuses after batches 2–4: read-only 
 _Updated in session-012 — 2026-12-10 (G-053, G-074 done; G-049's import count on the wire)._
 
 _Updated in session-012 — 2026-12-10 (G-101, G-102: cover art follow-ups)._
+
+_Updated in session-012 — 2026-12-11 (owner-request audit: G-110–G-142, today's decisions, the vanilla features and what the audit found forgotten)._

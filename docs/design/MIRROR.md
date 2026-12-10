@@ -99,12 +99,12 @@ Fetches are de-duplicated per page with at most 8 in flight. The writes and the 
 - `/api/library/albums`, `/api/library/tracks` and `/api/library/artists?after` in their old shapes, from the server, once nothing reads them. Subsonic keeps its own album view.
 
 ## Open questions for the owner
-1. **What is online-only?** Default: listens (history and link management), the curation inbox and history, sinks, imports and devices are online-only; everything a player shows is mirrored. Alternative: also mirror your recent listens (say 90 days) for offline stats.
-2. **Bootstrap size on the phone:** at the 100k-track perf target, every document is about 100–200 MB of JSON in SQLite (estimate; measured once built). Default: mirror everything everywhere (your decision: the full catalogue). Alternative: on metered networks the phone takes rows first and fills documents on Wi-Fi.
-3. **Offline search:** default SQLite FTS5 over the rows (titles, artists, aliases), with its own ranking and exempt from parity. Alternative: no offline search.
+1. ~~**What is online-only?**~~ **Answered: the default, as built (owner, confirmed 2026-12-11).** An earlier answer (2026-12-09, "also recent listens") never reached this file; the owner has now confirmed the default instead, so recent listens stay online-only [G-126, closed]. Was: Default: listens (history and link management), the curation inbox and history, sinks, imports and devices are online-only; everything a player shows is mirrored. Alternative: also mirror your recent listens (say 90 days) for offline stats.
+2. ~~**Bootstrap size on the phone:**~~ **Answered: the default, as built (owner, confirmed 2026-12-11): the full catalogue everywhere.** An earlier answer (2026-12-09, "lists first, details on Wi-Fi") is superseded [G-127, closed]; session 012's batched, progressive first sync (below) is what makes the full copy fast. Was: at the 100k-track perf target, every document is about 100–200 MB of JSON in SQLite (estimate; measured once built). Default: mirror everything everywhere (your decision: the full catalogue). Alternative: on metered networks the phone takes rows first and fills documents on Wi-Fi.
+3. ~~**Offline search:**~~ **Answered: the default (owner, confirmed 2026-12-11): local full-text**, exempt from parity; what is still missing offline is G-027. Was: default SQLite FTS5 over the rows (titles, artists, aliases), with its own ranking and exempt from parity. Alternative: no offline search.
 
 ## As built (session 008)
-The owner was asleep, so the three open questions above took their **defaults** (online-only as listed; the full catalogue everywhere; offline search later, exempt from parity). Built in `987e4df`:
+The owner was asleep, so the three open questions above took their **defaults** (the owner had answered differently the evening before, in a session whose answers never reached this file; the owner-request audit of 2026-12-11 found it, and the owner then confirmed these defaults) (online-only as listed; the full catalogue everywhere; offline search later, exempt from parity). Built in `987e4df`:
 
 - **Server:** `GET /api/sync/snapshot/{release-groups,releases,recordings,recording-copies,artists}?after&limit` (default 100, cap 200), `Page<detail DTO>`. Each item is built by the detail route's own function (`catalog::release_group_page`, `edition_page`, `recording_page`, `copy_list`, `artist_profile_page`), so the two can't drift; an entity gone between the id walk and its build is skipped. The ids come from `Store::catalog_ids_after(CatalogKind, …)`. Playlists have no snapshot route: a user has few, and the client fetches each.
 - **Server:** `/api/library/release-groups` breaks title ties by uuid instead of the internal id, so the mirror (which never sees internal ids) orders the same way.
@@ -137,3 +137,5 @@ _Updated in session-008 — 2026-12-10 (as built)._
 _Updated in session-008 — 2026-12-10 (outbox and client)._
 _Updated in session-008 — 2026-12-10 (offline search)._
 _Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
+
+_Updated in session-012 — 2026-12-11 (owner-request audit: the three questions answered; the owner confirmed the defaults)._
