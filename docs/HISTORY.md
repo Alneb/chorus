@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 00:39:45 CET
+Last regenerated: 2026-12-11 00:41:30 CET
 
 ## Summary
 
-- Commits: 458
+- Commits: 460
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 00:39:45 CET
 ## Graph
 
 ```
-* e9e3918 2026-12-11 alneb  (HEAD -> main) docs(shuffle): SHUFFLE.md draft as written when the agent was stopped (registry/ROADMAP/INDEX left)
+* 18b592d 2026-12-11 alneb  (HEAD -> main) docs(gaps): register the shuffle design's G-150–G-156
+* deb52ce 2026-12-11 alneb  docs: history
+* e9e3918 2026-12-11 alneb  docs(shuffle): SHUFFLE.md draft as written when the agent was stopped (registry/ROADMAP/INDEX left)
 * 6a06b9c 2026-12-11 alneb  docs: history
 * 266cd26 2026-12-11 alneb  docs(shuffle): prior-art survey for the shuffle algorithms (research/14)
 *   89400ef 2026-12-11 alneb  merge: fast first sync (batched snapshot pages, pipelined 500-row pages, put_many, progressive TUI library) (session 012)
@@ -817,6 +819,22 @@ Last regenerated: 2026-12-11 00:39:45 CET
 ```
 
 ## Commits with stats
+
+### 18b592d — docs(gaps): register the shuffle design's G-150–G-156
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/GAPS.md | 19 +++++++++++++------
+ 1 file changed, 13 insertions(+), 6 deletions(-)
+
+### deb52ce — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 27 ++++++++++++++++++++++-----
+ 1 file changed, 22 insertions(+), 5 deletions(-)
 
 ### e9e3918 — docs(shuffle): SHUFFLE.md draft as written when the agent was stopped (registry/ROADMAP/INDEX left)
 
@@ -7614,6 +7632,6 @@ Last regenerated: 2026-12-11 00:39:45 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 113]
+## main...origin/main [adelante 115]
  M docs/HISTORY.md
 ```
