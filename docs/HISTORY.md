@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 08:11:33 CET
+Last regenerated: 2026-12-10 08:11:49 CET
 
 ## Summary
 
-- Commits: 370
+- Commits: 372
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-10 08:11:33 CET
 ## Graph
 
 ```
-* ff19708 2026-12-10 alneb  (HEAD -> main) docs: API-FINISH (copy pins); session log
+* 4ee8aa3 2026-12-10 alneb  (HEAD -> main) docs: session log (next steps)
+* cc89743 2026-12-10 alneb  docs: history
+* ff19708 2026-12-10 alneb  docs: API-FINISH (copy pins); session log
 * 68ea826 2026-12-10 alneb  feat(personal): copy pins, a user's choice of which copy plays (GET /api/copy-pins, PUT/DELETE /api/copy-pins/{recording})
 * cf00651 2026-12-10 alneb  docs: history
 * 22fec7b 2026-12-10 alneb  docs: API-FINISH progress (copy pick); session log
@@ -405,6 +407,22 @@ Last regenerated: 2026-12-10 08:11:33 CET
 ```
 
 ## Commits with stats
+
+### 4ee8aa3 — docs: session log (next steps)
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/memory/sessions/session-008-2026-12-10.md | 1 +
+ 1 file changed, 1 insertion(+)
+
+### cc89743 — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 21 ++++++++++++++++-----
+ 1 file changed, 16 insertions(+), 5 deletions(-)
 
 ### ff19708 — docs: API-FINISH (copy pins); session log
 
