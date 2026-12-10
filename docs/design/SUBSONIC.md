@@ -12,7 +12,7 @@ _Built in session 001 (2026-12-08) after the owner chose "OpenSubsonic first". T
 | `search3` | FTS5 (see STORE.md §Search): every word must match as a prefix, accents ignored. **An empty query returns everything**, paged, which is how Symfonium syncs |
 | `stream` | the original (`ServeFile`: Range → 206, conditional requests), or an ffmpeg transcode when `maxBitRate`/`format` ask for it (see Transcoding). `timeOffset` supported (extension `transcodeOffset`) |
 | `download` | always the original file |
-| `getCoverArt` | the album folder's `cover|folder|front.{jpg,jpeg,png,webp}`; `Cache-Control: public, max-age=86400`. `size` is ignored (thumbnails come with the art pipeline) |
+| `getCoverArt` | the embedded front cover of the album's tracks, else another embedded picture, else the folder's `cover|folder|front.{jpg,jpeg,png,webp}`, served from the server's art cache; `size` gives a JPEG thumbnail rounded up to 64/128/256/512/1024 px (never upscaled); `Cache-Control: public, max-age=86400`. See design/COVER-ART.md |
 | `scrobble` | `submission=true` (default): a listen of each `id`, at `time` (ms) or one track length before now, linked to the track at once; `submission=false`: "now playing" only. Repeats are deduplicated. See [SCROBBLES.md](SCROBBLES.md) |
 | `star`, `unstar` | `id` (songs) = love / clear the love (a hate set elsewhere is kept), `albumId`, `artistId` = stars; repeatable; every id checked first. Needs the `playlists` scope. Loves reach ListenBrainz and Last.fm through the outbox. See [SCROBBLES.md §Likes and deletes](SCROBBLES.md#likes-and-deletes) |
 | `getStarred2`, `getStarred` | starred artists, albums, songs (same payload, `starred2` / `starred`) |
@@ -95,3 +95,4 @@ files will be reorganised on disk). `musicFolderId` is therefore ignored. Per-us
 becomes "what this person may see", still one entry per person.
 
 _Updated in session-010 — 2026-12-10 (one virtual music folder, by design)._
+_Updated in session-012 — 2026-12-10 (getCoverArt: embedded art first, the art cache, `size` thumbnails)._

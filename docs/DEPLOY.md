@@ -118,4 +118,8 @@ second. Turn them off with `--musicbrainz false` (`CHORUS_MUSICBRAINZ=false`). S
 cached under `/data/transcode-cache` (`--transcode-cache`, budget `--transcode-cache-mib`,
 default 2048).
 
+
+
 _Updated in session-012 — 2026-12-10 (read-only library mode, playlist import at scan time; MusicBrainz lookups on by default)._
+
+_Updated in session-012 — 2026-12-10 (the art cache)._
