@@ -125,7 +125,12 @@ impl Scrobbles {
         let like = match (&key, feeling) {
             (Some(key), Some(wish)) => {
                 let set = tx.set_like(user, key, Some(wish)).await?;
-                Some(LikeResult { recording: Some(recording), before: set.before, after: Some(wish), changed: set.changed })
+                Some(LikeResult {
+                    recording: Some(recording),
+                    before: set.before,
+                    after: Some(wish),
+                    changed: set.changed,
+                })
             }
             _ => None,
         };
