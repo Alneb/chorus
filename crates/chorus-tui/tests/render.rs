@@ -20,9 +20,12 @@ use chorus_domain::path::LibRoot;
 use chorus_services::transcode::Transcoder;
 use chorus_store::testutil::{add_file, artist, file};
 use chorus_tui::action::Action;
-use chorus_tui::app::App;
+use chorus_tui::app::{App, Setup, View};
+use chorus_tui::config::Files;
+use chorus_tui::hit::Target;
+use ratatui_image::picker::Picker;
 use chorus_tui::services::{Inputs, Services};
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 
@@ -57,7 +60,8 @@ async fn server() -> Server {
     tx.commit().await.unwrap();
     let device = chorus_auth::register_device(&store, user, "test TUI", DeviceKind::ChorusApp).await.unwrap();
     let state = ApiState {
-        search: chorus_services::search::Search::empty(store.clone()),
+        // A real index: online, search is the server's ranked search (client-core's choice).
+        search: chorus_services::search::Search::once(store.clone()).await.unwrap(),
         scrobbles: chorus_services::scrobble::Scrobbles::new(store.clone()),
         scans: chorus_services::scans::Scans::new(store.clone()),
         store: store.clone(),
@@ -104,7 +108,7 @@ fn key(app: &mut App, code: KeyCode) {
 
 /// The screen as text, one line per row (trailing spaces trimmed).
 fn screen(app: &mut App) -> String {
-    let mut term = Terminal::new(TestBackend::new(100, 24)).unwrap();
+    let mut term = Terminal::new(TestBackend::new(110, 30)).unwrap();
     term.draw(|f| chorus_tui::ui::draw(f, app)).unwrap();
     let buf = term.backend().buffer();
     let mut out = String::new();
@@ -122,7 +126,7 @@ fn show(name: &str, text: &str) -> String {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn every_view_renders_against_a_real_server() {
+async fn every_view_renders_and_taps_work_against_a_real_server() {
     let srv = server().await;
     let data = tempfile::tempdir().unwrap();
     let account = Account {
@@ -136,23 +140,34 @@ async fn every_view_renders_against_a_real_server() {
     };
     let opts = Options { audio: Audio::None, connect: false, data_dir: data.path().to_owned() };
     let (session, streams) = session::start(&account, &opts).await.unwrap();
-    let (services, mut inputs) = Services::new(session, streams);
-    let mut app = App::new(services.clone(), inputs.streams.snapshots.borrow().clone());
+    let (services, mut inputs) = Services::new(session, streams, Files::default());
+    let setup = Setup { picker: Some(Picker::halfblocks()), ..Setup::default() };
+    let mut app = App::new(services.clone(), inputs.streams.snapshots.borrow().clone(), setup);
     pump(&mut app, &mut inputs, "the first sync and catalogue", |a| a.library.albums.len() == 2).await;
+    browse_and_play(&mut app, &mut inputs).await;
+    taps(&mut app, &mut inputs).await;
+    explore(&mut app, &mut inputs).await;
+    the_other_views(&mut app, &mut inputs, &srv.url).await;
+    services.session.shutdown().await;
+}
 
+/// Library tree, play an album, transport keys, now playing and queue.
+async fn browse_and_play(app: &mut App, inputs: &mut Inputs) {
     // Library: artists by name, closed; Enter opens, Enter again on a track plays its album.
     app.run(Action::ShowLibrary);
-    let lib = show("library", &screen(&mut app));
+    let lib = show("library", &screen(app));
     assert!(lib.contains("▸ Burial") && lib.contains("▸ Four Tet"), "{lib}");
-    key(&mut app, KeyCode::Enter); // open Burial
-    key(&mut app, KeyCode::Char('j')); // its album
-    key(&mut app, KeyCode::Enter); // open Untrue
-    key(&mut app, KeyCode::Char('j'));
-    key(&mut app, KeyCode::Char('j')); // Near Dark
-    let lib = show("library, opened", &screen(&mut app));
+    assert!(lib.contains("artist · 1 album"), "the cover column describes the selection: {lib}");
+    assert!(lib.contains("Enter open · play") && lib.contains("? keys"), "contextual hints: {lib}");
+    key(app, KeyCode::Enter); // open Burial
+    key(app, KeyCode::Char('j')); // its album
+    key(app, KeyCode::Enter); // open Untrue
+    key(app, KeyCode::Char('j'));
+    key(app, KeyCode::Char('j')); // Near Dark
+    let lib = show("library, opened", &screen(app));
     assert!(lib.contains("▾ Untrue") && lib.contains("Near Dark"), "{lib}");
-    key(&mut app, KeyCode::Enter);
-    pump(&mut app, &mut inputs, "Near Dark playing", |a| {
+    key(app, KeyCode::Enter);
+    pump(app, inputs, "Near Dark playing", |a| {
         a.snapshot.transport == Transport::Playing
             && a.current_track().and_then(|t| a.track(t)).is_some_and(|t| t.title == "Near Dark")
     })
@@ -160,44 +175,144 @@ async fn every_view_renders_against_a_real_server() {
     assert_eq!(app.snapshot.queue.entries().len(), 2, "the whole album is queued, starting at the track");
 
     // Transport: pause, volume (rendered from the snapshot, never from local guesses).
-    key(&mut app, KeyCode::Char(' '));
-    key(&mut app, KeyCode::Char('-'));
-    pump(&mut app, &mut inputs, "paused at 95 %", |a| {
+    key(app, KeyCode::Char(' '));
+    key(app, KeyCode::Char('-'));
+    pump(app, inputs, "paused at 95 %", |a| {
         a.snapshot.transport == Transport::Paused && a.snapshot.volume.percent() == 95
     })
     .await;
+    assert_eq!(app.config.volume, Some(95), "the volume is kept for the next start");
 
     app.run(Action::ShowNow);
-    let now = show("now playing", &screen(&mut app));
-    assert!(now.contains("Near Dark") && now.contains("Synced lyrics") && now.contains("cover art · later"), "{now}");
-    assert!(now.contains("vol 95%"), "{now}");
+    let now = show("now playing", &screen(app));
+    assert!(now.contains("Near Dark") && now.contains("Synced lyrics · later"), "{now}");
+    assert!(now.contains("vol 95%") && now.contains("repeat off") && now.contains("now playing"), "{now}");
+    assert_eq!(now.matches("0:00").count(), 1, "the progress shows once (the player bar): {now}");
+    assert!(!now.contains('┌') && !now.contains('╭'), "no boxes for unbuilt features: {now}");
 
     app.run(Action::ShowQueue);
-    let queue = show("queue", &screen(&mut app));
-    assert!(queue.contains("Queue — 2 tracks") && queue.contains("▶   2  Near Dark"), "{queue}");
+    let queue = show("queue", &screen(app));
+    assert!(queue.contains("2 tracks · repeat off") && queue.contains("▶   2  Near Dark"), "{queue}");
+    assert!(queue.contains("r shuffle: later"), "{queue}");
+}
 
-    // Search (the mirror's full-text index): typing runs it, Enter leaves the box.
+/// Everything by tapping: tabs, rows, wheel, player-bar buttons, seek, popups.
+async fn taps(app: &mut App, inputs: &mut Inputs) {
+    // ---- touch: everything by tapping (the hit map of the frame just drawn) ----
+    let _ = screen(app);
+    // Tap the Library tab.
+    tap(app, Target::Tab(View::Library));
+    assert_eq!(app.view, View::Library);
+    let _ = screen(app);
+    // Tap a row: it is selected; tap it again: it opens (Four Tet, closed).
+    let four_tet = app.tree.rows.len() - 1;
+    tap(app, Target::Row(four_tet));
+    assert_eq!(app.tree.list.selected(), Some(four_tet));
+    let _ = screen(app);
+    let rows = app.tree.rows.len();
+    tap(app, Target::Row(four_tet));
+    assert!(app.tree.rows.len() > rows, "the second tap opened the artist");
+    // The wheel moves the selection.
+    let _ = screen(app);
+    let at = app.tree.list.selected();
+    let (x, y) = centre(app.hits.find(Target::Row(0)).unwrap());
+    app.on_mouse(mouse(MouseEventKind::ScrollUp, x, y));
+    assert_ne!(app.tree.list.selected(), at);
+    // Repeat by tapping it; volume by tapping +.
+    tap(app, Target::Button(Action::Repeat));
+    tap(app, Target::Button(Action::VolumeUp));
+    pump(app, inputs, "repeat all, volume 100", |a| {
+        a.snapshot.queue.repeat() == chorus_domain::queue::Repeat::All && a.snapshot.volume.percent() == 100
+    })
+    .await;
+    // Seek: tap three quarters along the progress bar (tap = press + release).
+    let _ = screen(app);
+    let bar = app.hits.find(Target::Seek).expect("the progress bar is a target while something plays");
+    let x = bar.x + bar.width * 3 / 4;
+    app.on_mouse(mouse(MouseEventKind::Down(MouseButton::Left), x, bar.y));
+    app.on_mouse(mouse(MouseEventKind::Up(MouseButton::Left), x, bar.y));
+    pump(app, inputs, "the seek", |a| a.position_ms() > 0).await;
+    // A popup: dims the screen; a tap outside closes it.
+    app.run(Action::Devices);
+    let devices = show("devices (Connect off)", &screen(app));
+    assert!(devices.contains("Play on") && devices.contains('╭'), "{devices}");
+    app.on_mouse(mouse(MouseEventKind::Down(MouseButton::Left), 0, 0));
+    assert!(app.overlay.is_none(), "a tap outside closed the popup");
+}
+
+/// The cover column opens the selected artist's page; Enter walks into an album; Esc back.
+async fn explore(app: &mut App, inputs: &mut Inputs) {
+    // The cover column opens the page of what it shows: select Four Tet (one tap), tap the cover.
+    let _ = screen(app);
+    let four_tet = app.tree.rows.iter().rposition(|r| matches!(r, chorus_tui::tree::Row::Artist(_))).unwrap();
+    tap(app, Target::Row(four_tet));
+    assert_eq!(app.tree.list.selected(), Some(four_tet));
+    let _ = screen(app);
+    tap(app, Target::Cover);
+    pump(app, inputs, "the artist page", |a| a.view == View::Page).await;
+    let page = show("artist page", &screen(app));
+    assert!(page.contains("Albums") && page.contains("Rounds"), "{page}");
+    key(app, KeyCode::Enter); // the album
+    pump(app, inputs, "the album page", |a| a.pages.len() == 2).await;
+    let album = show("album page", &screen(app));
+    assert!(album.contains("Tracks") && album.contains("Hands") && album.contains("She Moves She"), "{album}");
+    pump(app, inputs, "the copies line", |a| a.copies.values().any(|c| !c.is_empty())).await;
+    let album = show("album page, copies", &screen(app));
+    assert!(album.contains("copies: OPUS"), "{album}");
+    key(app, KeyCode::Esc);
+    key(app, KeyCode::Esc);
+    assert_eq!(app.view, View::Library, "Esc walks back through the pages");
+}
+
+/// Search, the unbuilt views, playlists, settings, help, quit.
+async fn the_other_views(app: &mut App, inputs: &mut Inputs, url: &str) {
+
+    // Search: online, the server ranks (client-core's choice).
     app.run(Action::Search);
     for c in "four".chars() {
-        key(&mut app, KeyCode::Char(c));
+        key(app, KeyCode::Char(c));
     }
-    pump(&mut app, &mut inputs, "search hits", |a| !a.search.busy && !a.search.hits.is_empty()).await;
-    let search = show("search", &screen(&mut app));
-    assert!(search.contains("artist  Four Tet"), "{search}");
+    pump(app, inputs, "search hits", |a| !a.search.busy && !a.search.hits.is_empty()).await;
+    let search = show("search", &screen(app));
+    assert!(search.contains("artist   Four Tet") && search.contains("ranked by the server"), "{search}");
 
     app.run(Action::ShowDiscover);
-    assert!(show("discover", &screen(&mut app)).contains("later (phase B, M8)"));
+    let discover = show("discover", &screen(app));
+    assert!(discover.contains("Discover · later") && !discover.contains('╭'), "{discover}");
     app.run(Action::ShowPlaylists);
-    assert!(show("playlists", &screen(&mut app)).contains("No playlists yet."));
+    assert!(show("playlists", &screen(app)).contains("No playlists on the server yet."));
     app.run(Action::Settings);
-    let settings = show("settings", &screen(&mut app));
-    assert!(settings.contains(&srv.url) && settings.contains("Audio       none"), "{settings}");
+    pump(app, inputs, "the settings", |a| a.settings.user.is_some()).await;
+    let settings = show("settings", &screen(app));
+    assert!(settings.contains(url) && settings.contains("Quality on mobile data  Normal"), "{settings}");
+    // Change the mobile preset (row 2) by tapping it twice.
+    let _ = screen(app);
+    tap(app, Target::Row(1));
+    tap(app, Target::Row(1));
+    pump(app, inputs, "the new mobile preset", |a| {
+        a.settings.user.is_some_and(|u| u.stream_quality.mobile != chorus_domain::quality::Quality::Normal)
+    })
+    .await;
     app.run(Action::Help);
-    let help = show("help", &screen(&mut app));
-    assert!(help.contains("play / pause") && help.contains("gg Home"), "{help}");
-    key(&mut app, KeyCode::Esc);
+    let help = show("help", &screen(app));
+    assert!(help.contains("play / pause") && help.contains("gg Home") && help.contains("Keys"), "{help}");
+    key(app, KeyCode::Esc);
     assert!(app.overlay.is_none());
-    key(&mut app, KeyCode::Char('q'));
+    key(app, KeyCode::Char('q'));
     assert!(app.quit);
-    services.session.shutdown().await;
+}
+
+fn mouse(kind: MouseEventKind, column: u16, row: u16) -> MouseEvent {
+    MouseEvent { kind, column, row, modifiers: KeyModifiers::NONE }
+}
+
+fn centre(r: ratatui::layout::Rect) -> (u16, u16) {
+    (r.x + r.width / 2, r.y + r.height / 2)
+}
+
+/// Tap the middle of where `target` was drawn in the last frame.
+fn tap(app: &mut App, target: Target) {
+    let (x, y) = centre(app.hits.find(target).unwrap_or_else(|| panic!("{target:?} wasn't drawn")));
+    app.on_mouse(mouse(MouseEventKind::Down(MouseButton::Left), x, y));
+    app.on_mouse(mouse(MouseEventKind::Up(MouseButton::Left), x, y));
 }

@@ -1,9 +1,10 @@
 //! Every action the TUI can do, with its name, description and default keys, in **one table**
-//! ([`BINDINGS`]). Key dispatch, the help overlay and the footer hints all read it, so they can't
+//! ([`DEFAULTS`]). The [`Keymap`] starts from it and applies `keys.toml` ([`Keymap::with_overrides`]);
+//! key dispatch, the help overlay and the footer hints all read the keymap, so they can't
 //! disagree (TUI.md §Keys, spotify-player's command table). Defaults are tuna's keys.
 //!
 //! Dispatch is an exhaustive `match` on [`Action`] in `app.rs`: an action without a handler
-//! doesn't compile. `keys.toml` rebinding (TUI.md) will edit this table at start; not built yet.
+//! doesn't compile.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
@@ -15,157 +16,94 @@ pub enum Scope {
     List,
     Library,
     Queue,
+    Settings,
 }
 
 impl Scope {
+    pub const ALL: [Self; 5] = [Self::Global, Self::List, Self::Library, Self::Queue, Self::Settings];
+
     pub const fn title(self) -> &'static str {
         match self {
             Self::Global => "Everywhere",
             Self::List => "Lists",
             Self::Library => "Library",
             Self::Queue => "Queue",
+            Self::Settings => "Settings",
         }
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Action {
-    ShowNow,
-    ShowQueue,
-    ShowLibrary,
-    ShowPlaylists,
-    ShowDiscover,
-    NextView,
-    PrevView,
-    Home,
-    Search,
-    Help,
-    Palette,
-    Settings,
-    Devices,
-    Quit,
-    TogglePlay,
-    SeekBack,
-    SeekForward,
-    Next,
-    Previous,
-    VolumeUp,
-    VolumeDown,
-    Love,
-    Hate,
-    EnqueueMode,
-    Up,
-    Down,
-    Top,
-    Bottom,
-    PageUp,
-    PageDown,
-    Activate,
-    Enqueue,
-    PlayNext,
-    NextArtist,
-    PrevArtist,
-    Collapse,
-    MoveDown,
-    MoveUp,
-    Remove,
-    ClearQueue,
-    Shuffle,
+macro_rules! actions {
+    ($( $variant:ident = $name:literal, $desc:literal; )+) => {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub enum Action { $( $variant ),+ }
+
+        impl Action {
+            pub const ALL: &'static [Self] = &[$( Self::$variant ),+];
+
+            /// The name `keys.toml` uses.
+            pub const fn name(self) -> &'static str {
+                match self { $( Self::$variant => $name ),+ }
+            }
+
+            pub const fn description(self) -> &'static str {
+                match self { $( Self::$variant => $desc ),+ }
+            }
+
+            pub fn by_name(name: &str) -> Option<Self> {
+                Self::ALL.iter().copied().find(|a| a.name() == name)
+            }
+        }
+    };
 }
 
-impl Action {
-    /// The name `keys.toml` and the palette will use.
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::ShowNow => "view-now",
-            Self::ShowQueue => "view-queue",
-            Self::ShowLibrary => "view-library",
-            Self::ShowPlaylists => "view-playlists",
-            Self::ShowDiscover => "view-discover",
-            Self::NextView => "next-view",
-            Self::PrevView => "previous-view",
-            Self::Home => "home",
-            Self::Search => "search",
-            Self::Help => "help",
-            Self::Palette => "palette",
-            Self::Settings => "settings",
-            Self::Devices => "devices",
-            Self::Quit => "quit",
-            Self::TogglePlay => "play-pause",
-            Self::SeekBack => "seek-back",
-            Self::SeekForward => "seek-forward",
-            Self::Next => "next",
-            Self::Previous => "previous",
-            Self::VolumeUp => "volume-up",
-            Self::VolumeDown => "volume-down",
-            Self::Love => "love",
-            Self::Hate => "hate",
-            Self::EnqueueMode => "enqueue-mode",
-            Self::Up => "up",
-            Self::Down => "down",
-            Self::Top => "top",
-            Self::Bottom => "bottom",
-            Self::PageUp => "page-up",
-            Self::PageDown => "page-down",
-            Self::Activate => "activate",
-            Self::Enqueue => "enqueue",
-            Self::PlayNext => "play-next",
-            Self::NextArtist => "next-artist",
-            Self::PrevArtist => "previous-artist",
-            Self::Collapse => "collapse",
-            Self::MoveDown => "move-down",
-            Self::MoveUp => "move-up",
-            Self::Remove => "remove",
-            Self::ClearQueue => "clear-queue",
-            Self::Shuffle => "shuffle",
-        }
-    }
-
-    pub const fn description(self) -> &'static str {
-        match self {
-            Self::ShowNow => "Now playing (home)",
-            Self::ShowQueue => "Queue",
-            Self::ShowLibrary => "Library",
-            Self::ShowPlaylists => "Playlists",
-            Self::ShowDiscover => "Discover (later)",
-            Self::NextView => "next view",
-            Self::PrevView => "previous view",
-            Self::Home => "close / back to Now playing",
-            Self::Search => "search the library",
-            Self::Help => "this help",
-            Self::Palette => "command palette (later)",
-            Self::Settings => "settings and connection",
-            Self::Devices => "devices (Connect)",
-            Self::Quit => "quit",
-            Self::TogglePlay => "play / pause",
-            Self::SeekBack => "seek −5 s",
-            Self::SeekForward => "seek +5 s",
-            Self::Next => "next track",
-            Self::Previous => "previous (restart after 3 s)",
-            Self::VolumeUp => "volume +5",
-            Self::VolumeDown => "volume −5",
-            Self::Love => "love the selected / playing track",
-            Self::Hate => "hate the selected / playing track",
-            Self::EnqueueMode => "enqueue mode (Enter enqueues)",
-            Self::Up => "move up",
-            Self::Down => "move down",
-            Self::Top => "top",
-            Self::Bottom => "bottom",
-            Self::PageUp => "page up",
-            Self::PageDown => "page down",
-            Self::Activate => "play · expand (again: play all)",
-            Self::Enqueue => "enqueue",
-            Self::PlayNext => "play next (after current)",
-            Self::NextArtist => "next artist",
-            Self::PrevArtist => "previous artist",
-            Self::Collapse => "collapse",
-            Self::MoveDown => "move the entry down",
-            Self::MoveUp => "move the entry up",
-            Self::Remove => "remove the entry",
-            Self::ClearQueue => "clear the queue",
-            Self::Shuffle => "shuffle (later)",
-        }
-    }
+actions! {
+    ShowNow = "view-now", "Now playing (home)";
+    ShowQueue = "view-queue", "Queue";
+    ShowLibrary = "view-library", "Library";
+    ShowPlaylists = "view-playlists", "Playlists";
+    ShowDiscover = "view-discover", "Discover (later)";
+    NextView = "next-view", "next view";
+    PrevView = "previous-view", "previous view";
+    Home = "home", "close · back · home";
+    Search = "search", "search";
+    Help = "help", "keys";
+    Palette = "palette", "command palette (later)";
+    Settings = "settings", "settings";
+    Devices = "devices", "devices (Connect)";
+    ToggleMouse = "toggle-mouse", "mouse: app ↔ terminal (select text)";
+    Quit = "quit", "quit";
+    TogglePlay = "play-pause", "play / pause";
+    SeekBack = "seek-back", "seek −5 s";
+    SeekForward = "seek-forward", "seek +5 s";
+    Next = "next", "next track";
+    Previous = "previous", "previous (restart after 3 s)";
+    VolumeUp = "volume-up", "volume +5";
+    VolumeDown = "volume-down", "volume −5";
+    Repeat = "repeat", "repeat: off → all → one";
+    Love = "love", "love the selected / playing track";
+    Hate = "hate", "hate the selected / playing track";
+    EnqueueMode = "enqueue-mode", "enqueue mode (Enter enqueues)";
+    Up = "up", "up";
+    Down = "down", "down";
+    Top = "top", "top";
+    Bottom = "bottom", "bottom";
+    PageUp = "page-up", "page up";
+    PageDown = "page-down", "page down";
+    Activate = "activate", "play · open";
+    OpenPage = "open-page", "artist / album page";
+    Enqueue = "enqueue", "enqueue";
+    PlayNext = "play-next", "play next";
+    NextArtist = "next-artist", "next artist";
+    PrevArtist = "previous-artist", "previous artist";
+    Collapse = "collapse", "close · back";
+    MoveDown = "move-down", "move the entry down";
+    MoveUp = "move-up", "move the entry up";
+    Remove = "remove", "remove";
+    ClearQueue = "clear-queue", "clear the queue";
+    Shuffle = "shuffle", "shuffle: later";
+    SettingNext = "setting-next", "next value";
+    SettingPrev = "setting-previous", "previous value";
 }
 
 /// One key press, normalised (see [`Key::from_event`]).
@@ -196,6 +134,54 @@ impl Key {
             mods.remove(KeyModifiers::SHIFT);
         }
         Self { code: e.code, mods }
+    }
+
+    /// `keys.toml`'s spelling: `ctrl-s`, `shift-del`, `space`, `enter`, `f7`, `J`.
+    pub fn parse(spec: &str) -> Result<Self, String> {
+        let mut mods = KeyModifiers::NONE;
+        let mut rest = spec;
+        loop {
+            let lower = rest.to_ascii_lowercase();
+            let (m, len) = if lower.starts_with("ctrl-") {
+                (KeyModifiers::CONTROL, 5)
+            } else if lower.starts_with("alt-") {
+                (KeyModifiers::ALT, 4)
+            } else if lower.starts_with("shift-") && rest.len() > 6 {
+                (KeyModifiers::SHIFT, 6)
+            } else {
+                break;
+            };
+            mods |= m;
+            rest = &rest[len..];
+        }
+        let mut chars = rest.chars();
+        let code = match (chars.next(), chars.next()) {
+            (Some(c), None) => KeyCode::Char(c),
+            _ => match rest.to_ascii_lowercase().as_str() {
+                "space" => KeyCode::Char(' '),
+                "enter" | "return" => KeyCode::Enter,
+                "esc" | "escape" => KeyCode::Esc,
+                "tab" => KeyCode::Tab,
+                "backtab" => KeyCode::BackTab,
+                "backspace" => KeyCode::Backspace,
+                "del" | "delete" => KeyCode::Delete,
+                "up" => KeyCode::Up,
+                "down" => KeyCode::Down,
+                "left" => KeyCode::Left,
+                "right" => KeyCode::Right,
+                "home" => KeyCode::Home,
+                "end" => KeyCode::End,
+                "pageup" | "pgup" => KeyCode::PageUp,
+                "pagedown" | "pgdn" => KeyCode::PageDown,
+                f if f.starts_with('f') && f[1..].parse::<u8>().is_ok_and(|n| (1..=12).contains(&n)) => {
+                    KeyCode::F(f[1..].parse().unwrap_or(1))
+                }
+                _ => return Err(format!("unknown key `{spec}`")),
+            },
+        };
+        let key = Self { code, mods };
+        // The same normalisation as a pressed key: `shift-J` is `J`.
+        Ok(Self::from_event(&KeyEvent::new(key.code, key.mods)))
     }
 
     pub fn label(self) -> String {
@@ -231,17 +217,16 @@ impl Key {
     }
 }
 
-/// A key sequence (one key, or two such as `gg`) bound to an action in a scope.
+/// A default: keys sequences (one key, or two such as `gg`) bound to an action in a scope.
 #[derive(Debug, Clone, Copy)]
-pub struct Binding {
+pub struct DefaultBinding {
     pub scope: Scope,
     pub action: Action,
-    /// Alternative sequences; each is one or more keys.
     pub keys: &'static [&'static [Key]],
 }
 
-const fn b(scope: Scope, action: Action, keys: &'static [&'static [Key]]) -> Binding {
-    Binding { scope, action, keys }
+const fn b(scope: Scope, action: Action, keys: &'static [&'static [Key]]) -> DefaultBinding {
+    DefaultBinding { scope, action, keys }
 }
 
 const fn c(ch: char) -> Key {
@@ -253,10 +238,11 @@ const fn k(code: KeyCode) -> Key {
 }
 
 use Action as A;
-use Scope::{Global as G, Library as L, List as Li, Queue as Q};
+use Scope::{Global as G, Library as L, List as Li, Queue as Q, Settings as S};
 
-/// The defaults: tuna's keys (research/07 §1), plus `f`/`F` love/hate and `d` devices.
-pub const BINDINGS: &[Binding] = &[
+/// The defaults: tuna's keys (research/07 §1), plus `f`/`F` love/hate, `d` devices, `o` pages,
+/// `R` repeat.
+pub const DEFAULTS: &[DefaultBinding] = &[
     b(G, A::ShowNow, &[&[c('1')]]),
     b(G, A::ShowQueue, &[&[c('2')]]),
     b(G, A::ShowLibrary, &[&[c('3')]]),
@@ -270,6 +256,7 @@ pub const BINDINGS: &[Binding] = &[
     b(G, A::Palette, &[&[c(':')]]),
     b(G, A::Settings, &[&[k(KeyCode::F(7))]]),
     b(G, A::Devices, &[&[c('d')]]),
+    b(G, A::ToggleMouse, &[&[k(KeyCode::F(9))]]),
     b(G, A::Quit, &[&[c('q')]]),
     b(G, A::TogglePlay, &[&[c(' ')], &[c('p')]]),
     b(G, A::SeekBack, &[&[k(KeyCode::Left)], &[c('h')]]),
@@ -278,6 +265,7 @@ pub const BINDINGS: &[Binding] = &[
     b(G, A::Previous, &[&[c('N')], &[c(',')]]),
     b(G, A::VolumeUp, &[&[c('+')], &[c('=')]]),
     b(G, A::VolumeDown, &[&[c('-')]]),
+    b(G, A::Repeat, &[&[c('R')]]),
     b(G, A::Love, &[&[c('f')]]),
     b(G, A::Hate, &[&[c('F')]]),
     b(G, A::EnqueueMode, &[&[c('i')]]),
@@ -288,27 +276,27 @@ pub const BINDINGS: &[Binding] = &[
     b(Li, A::PageUp, &[&[k(KeyCode::PageUp)]]),
     b(Li, A::PageDown, &[&[k(KeyCode::PageDown)]]),
     b(Li, A::Activate, &[&[k(KeyCode::Enter)]]),
+    b(Li, A::OpenPage, &[&[c('o')]]),
     b(Li, A::Enqueue, &[&[c('e')]]),
     b(Li, A::PlayNext, &[&[c('a')], &[c('A')]]),
+    b(Li, A::Collapse, &[&[k(KeyCode::Backspace)]]),
     b(L, A::NextArtist, &[&[c('J')]]),
     b(L, A::PrevArtist, &[&[c('K')]]),
-    b(L, A::Collapse, &[&[k(KeyCode::Backspace)]]),
     b(Q, A::MoveDown, &[&[c('J')]]),
     b(Q, A::MoveUp, &[&[c('K')]]),
     b(Q, A::Remove, &[&[c('x')], &[k(KeyCode::Delete)]]),
     b(Q, A::ClearQueue, &[&[Key::shift(KeyCode::Delete)]]),
     b(Q, A::Shuffle, &[&[c('r')]]),
+    b(S, A::SettingNext, &[&[k(KeyCode::Right)], &[c('l')], &[k(KeyCode::Enter)]]),
+    b(S, A::SettingPrev, &[&[k(KeyCode::Left)], &[c('h')]]),
 ];
 
-/// The keys of `action` in `scope`, as the help and the hints print them ("n ." , "gg").
-pub fn keys_label(scope: Scope, action: Action) -> String {
-    BINDINGS
-        .iter()
-        .filter(|b| b.scope == scope && b.action == action)
-        .flat_map(|b| b.keys.iter())
-        .map(|seq| seq.iter().map(|k| k.label()).collect::<String>())
-        .collect::<Vec<_>>()
-        .join(" ")
+/// One binding in effect.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Binding {
+    pub scope: Scope,
+    pub action: Action,
+    pub keys: Vec<Key>,
 }
 
 /// What a key did.
@@ -320,26 +308,92 @@ pub enum Resolved {
     Unbound,
 }
 
-/// Turns keys into actions for the scopes in effect, remembering a pending sequence prefix.
-#[derive(Debug, Default)]
+/// The bindings in effect (defaults plus `keys.toml`), and a pending sequence prefix.
+#[derive(Debug, Clone)]
 pub struct Keymap {
+    bindings: Vec<Binding>,
     pending: Vec<Key>,
 }
 
+impl Default for Keymap {
+    fn default() -> Self {
+        let bindings = DEFAULTS
+            .iter()
+            .flat_map(|d| d.keys.iter().map(|seq| Binding { scope: d.scope, action: d.action, keys: seq.to_vec() }))
+            .collect();
+        Self { bindings, pending: Vec::new() }
+    }
+}
+
 impl Keymap {
+    /// The defaults with `keys.toml`'s entries applied, in file order (TUI.md §Keys):
+    /// `"ctrl-s" = "seek-forward"` adds a key (taking it from whatever had it in that scope),
+    /// `"x" = "none"` unbinds a key everywhere, `"g g"` is a sequence. Bad entries are skipped
+    /// and reported.
+    pub fn with_overrides<'a>(overrides: impl IntoIterator<Item = (&'a str, &'a str)>) -> (Self, Vec<String>) {
+        let mut map = Self::default();
+        let mut problems = Vec::new();
+        for (spec, action) in overrides {
+            let keys: Result<Vec<Key>, String> = spec.split_whitespace().map(Key::parse).collect();
+            let keys = match keys {
+                Ok(k) if !k.is_empty() => k,
+                Ok(_) => {
+                    problems.push(format!("keys.toml: an empty key for `{action}`"));
+                    continue;
+                }
+                Err(e) => {
+                    problems.push(format!("keys.toml: {e}"));
+                    continue;
+                }
+            };
+            if action == "none" {
+                map.bindings.retain(|b| b.keys != keys);
+                continue;
+            }
+            let Some(action) = Action::by_name(action) else {
+                problems.push(format!("keys.toml: unknown action `{action}` (the help page lists them)"));
+                continue;
+            };
+            let scope = DEFAULTS.iter().find(|d| d.action == action).map_or(Scope::Global, |d| d.scope);
+            map.bindings.retain(|b| !(b.scope == scope && b.keys == keys));
+            map.bindings.push(Binding { scope, action, keys });
+        }
+        (map, problems)
+    }
+
+    pub fn bindings(&self) -> &[Binding] {
+        &self.bindings
+    }
+
+    /// The keys of `action` in `scope`, as the help and the hints print them ("n ." , "gg").
+    pub fn label(&self, scope: Scope, action: Action) -> String {
+        self.bindings
+            .iter()
+            .filter(|b| b.scope == scope && b.action == action)
+            .map(|b| b.keys.iter().map(|k| k.label()).collect::<String>())
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    /// The first key of `action` in `scope`, for a short hint.
+    pub fn first(&self, scope: Scope, action: Action) -> Option<String> {
+        self.bindings
+            .iter()
+            .find(|b| b.scope == scope && b.action == action)
+            .map(|b| b.keys.iter().map(|k| k.label()).collect())
+    }
+
     /// `scopes`: most specific first.
     pub fn press(&mut self, key: Key, scopes: &[Scope]) -> Resolved {
         self.pending.push(key);
         let mut prefix = false;
         for scope in scopes {
-            for b in BINDINGS.iter().filter(|b| b.scope == *scope) {
-                for seq in b.keys {
-                    if *seq == self.pending.as_slice() {
-                        self.pending.clear();
-                        return Resolved::Run(b.action);
-                    }
-                    prefix |= seq.starts_with(&self.pending);
+            for b in self.bindings.iter().filter(|b| b.scope == *scope) {
+                if b.keys == self.pending {
+                    self.pending.clear();
+                    return Resolved::Run(b.action);
                 }
+                prefix |= b.keys.starts_with(&self.pending);
             }
         }
         if prefix {
@@ -369,26 +423,56 @@ mod tests {
         assert_eq!(m.press(c('j'), &lib), Resolved::Run(A::Down));
         assert_eq!(m.press(c('z'), &lib), Resolved::Unbound);
         assert_eq!(m.press(c('J'), &[Scope::Global]), Resolved::Unbound);
+        let settings = [Scope::Settings, Scope::List, Scope::Global];
+        assert_eq!(m.press(k(KeyCode::Enter), &settings), Resolved::Run(A::SettingNext));
+        assert_eq!(m.press(k(KeyCode::Right), &lib), Resolved::Run(A::SeekForward));
     }
 
     #[test]
-    fn no_sequence_is_bound_twice_in_a_scope() {
+    fn no_sequence_is_bound_twice_in_a_scope_and_every_action_has_a_key() {
+        let m = Keymap::default();
         let mut seen = std::collections::HashSet::new();
-        for b in BINDINGS {
-            for seq in b.keys {
-                assert!(seen.insert((b.scope, *seq)), "{:?} bound twice in {:?}", seq, b.scope);
-            }
+        for b in m.bindings() {
+            assert!(seen.insert((b.scope, b.keys.clone())), "{:?} bound twice in {:?}", b.keys, b.scope);
         }
-        let labels: Vec<_> = BINDINGS.iter().map(|b| keys_label(b.scope, b.action)).collect();
-        assert!(labels.iter().all(|l| !l.is_empty()));
-        assert_eq!(keys_label(Scope::List, A::Top), "gg Home");
+        for a in Action::ALL {
+            assert!(m.bindings().iter().any(|b| b.action == *a), "{a:?} has no key");
+            assert_eq!(Action::by_name(a.name()), Some(*a));
+        }
+        assert_eq!(m.label(Scope::List, A::Top), "gg Home");
     }
 
     #[test]
-    fn shift_is_carried_by_the_character() {
+    fn keys_toml_adds_replaces_and_unbinds() {
+        let (mut m, problems) = Keymap::with_overrides([
+            ("ctrl-s", "seek-forward"),
+            ("n", "previous"),
+            ("q", "none"),
+            ("g g", "bottom"),
+            ("hyper-x", "quit"),
+            ("z", "dance"),
+        ]);
+        assert_eq!(problems.len(), 2, "{problems:?}");
+        let g = [Scope::Global];
+        assert_eq!(m.press(Key { code: KeyCode::Char('s'), mods: KeyModifiers::CONTROL }, &g), Resolved::Run(A::SeekForward));
+        assert_eq!(m.press(c('n'), &g), Resolved::Run(A::Previous), "n now means previous");
+        assert_eq!(m.press(c('q'), &g), Resolved::Unbound);
+        let l = [Scope::List, Scope::Global];
+        assert_eq!(m.press(c('g'), &l), Resolved::Pending);
+        assert_eq!(m.press(c('g'), &l), Resolved::Run(A::Bottom));
+        assert_eq!(m.label(Scope::Global, A::Next), ".", "n moved away from next");
+    }
+
+    #[test]
+    fn key_specs_parse_like_pressed_keys() {
+        assert_eq!(Key::parse("J").unwrap(), c('J'));
+        assert_eq!(Key::parse("shift-J").unwrap(), c('J'));
+        assert_eq!(Key::parse("shift-del").unwrap(), Key::shift(KeyCode::Delete));
+        assert_eq!(Key::parse("space").unwrap(), c(' '));
+        assert_eq!(Key::parse("F7").unwrap(), k(KeyCode::F(7)));
+        assert_eq!(Key::parse("-").unwrap(), c('-'));
+        assert!(Key::parse("f13").is_err());
         let e = KeyEvent::new(KeyCode::Char('J'), KeyModifiers::SHIFT);
         assert_eq!(Key::from_event(&e), c('J'));
-        let e = KeyEvent::new(KeyCode::Delete, KeyModifiers::SHIFT);
-        assert_eq!(Key::from_event(&e), Key::shift(KeyCode::Delete));
     }
 }

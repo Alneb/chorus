@@ -966,8 +966,10 @@ dependencies = [
  "image",
  "ratatui",
  "ratatui-image",
+ "serde",
  "tempfile",
  "tokio",
+ "tracing",
  "tracing-subscriber",
 ]
 

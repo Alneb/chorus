@@ -1,88 +1,105 @@
-//! Overlays: the help (rendered from the binding table, so it can't disagree with the keys) and
-//! the Connect device picker.
+//! Popups (TUI.md §Popups): centred, padded, rounded border, a title, content in groups, the
+//! screen behind dimmed. A tap outside closes one; its rows are tap targets like any list.
 
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::style::{Modifier, Style};
+use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, BorderType, Clear, List, ListItem, Paragraph};
+use ratatui::widgets::{Block, BorderType, Clear, ListItem, Padding, Paragraph};
 
-use super::{ACCENT, DIM, SELECTED, TEXT};
-use crate::action::{BINDINGS, Scope, keys_label};
+use super::{Theme, dim, list, text};
+use crate::action::Scope;
 use crate::app::App;
+use crate::hit::Target;
 
-fn frame(f: &mut Frame, area: Rect, title: &str) -> Rect {
+/// Dim everything drawn so far, clear a centred `width`×`height` box, frame it; answers the
+/// inside. Records the tap targets: outside (closes), the box (swallows).
+fn popup(f: &mut Frame, app: &mut App, theme: Theme, width: u16, height: u16, title: &str) -> Rect {
+    let screen = f.area();
+    // The dimmed background: every cell keeps its text, in grey.
+    f.buffer_mut().set_style(screen, Style::new().fg(Color::DarkGray).add_modifier(Modifier::DIM));
+    let w = width.min(screen.width.saturating_sub(4));
+    let h = height.min(screen.height.saturating_sub(2));
+    let area = Rect { x: screen.x + (screen.width - w) / 2, y: screen.y + (screen.height - h) / 2, width: w, height: h };
+    app.hits.push(screen, Target::OutsidePopup);
+    app.hits.push(area, Target::Popup);
     f.render_widget(Clear, area);
     let block = Block::bordered()
         .border_type(BorderType::Rounded)
-        .border_style(Style::new().fg(ACCENT))
-        .title(Span::styled(format!(" {title} "), Style::new().fg(ACCENT).add_modifier(Modifier::BOLD)));
+        .border_style(theme.accent())
+        .padding(Padding::new(2, 2, 1, 1))
+        .title(Span::styled(format!(" {title} "), theme.strong()));
     let inner = block.inner(area);
     f.render_widget(block, area);
     inner
 }
 
-/// Every binding, by scope, in two columns (tuna's help page).
-pub fn help(f: &mut Frame, area: Rect) {
-    let inner = frame(f, area, "Help · Esc closes");
+/// Every binding, grouped by where it applies, in two columns (tuna's help page).
+pub fn help(f: &mut Frame, app: &mut App, theme: Theme) {
+    let screen = f.area();
+    let inner = popup(f, app, theme, screen.width * 9 / 10, screen.height * 9 / 10, "Keys · Esc closes");
     let section = |scope: Scope| {
-        let mut lines =
-            vec![Line::from(Span::styled(scope.title(), Style::new().fg(ACCENT).add_modifier(Modifier::BOLD)))];
+        let mut lines = vec![Line::from(Span::styled(scope.title(), theme.strong()))];
         let mut seen = Vec::new();
-        for b in BINDINGS.iter().filter(|b| b.scope == scope) {
+        for b in app.keymap.bindings().iter().filter(|b| b.scope == scope) {
             if seen.contains(&b.action) {
                 continue;
             }
             seen.push(b.action);
             lines.push(Line::from(vec![
-                Span::styled(format!(" {:<12}", keys_label(scope, b.action)), Style::new().fg(ACCENT)),
-                Span::styled(b.action.description(), Style::new().fg(TEXT)),
+                Span::styled(format!("  {:<14}", app.keymap.label(scope, b.action)), theme.accent()),
+                Span::styled(b.action.description(), text()),
             ]));
         }
         lines.push(Line::default());
         lines
     };
     let left = section(Scope::Global);
-    let right: Vec<Line> = [Scope::List, Scope::Library, Scope::Queue].into_iter().flat_map(section).collect();
-    let [l, r] = Layout::horizontal([Constraint::Percentage(50), Constraint::Percentage(50)]).areas(inner);
+    let right: Vec<Line> = [Scope::List, Scope::Library, Scope::Queue, Scope::Settings].into_iter().flat_map(section).collect();
+    let [l, _, r] = Layout::horizontal([Constraint::Percentage(48), Constraint::Percentage(4), Constraint::Percentage(48)]).areas(inner);
     f.render_widget(Paragraph::new(left), l);
     f.render_widget(Paragraph::new(right), r);
 }
 
-/// Every announced device; Enter moves playback there.
-pub fn devices(f: &mut Frame, app: &mut App, area: Rect) {
-    let [_, mid, _] =
-        Layout::vertical([Constraint::Percentage(20), Constraint::Percentage(60), Constraint::Percentage(20)])
-            .areas(area);
-    let [_, mid, _] =
-        Layout::horizontal([Constraint::Percentage(20), Constraint::Percentage(60), Constraint::Percentage(20)])
-            .areas(mid);
-    let inner = frame(f, mid, "Devices · Enter plays there");
+/// Every announced device; Enter (or a second tap) moves playback there.
+pub fn devices(f: &mut Frame, app: &mut App, theme: Theme) {
+    let n = u16::try_from(app.connect.devices.len()).unwrap_or(10);
+    let inner = popup(f, app, theme, 60, n.max(2) + 6, "Play on");
     let view = &app.connect;
     if !view.connected {
-        f.render_widget(
-            Paragraph::new("Not connected to the server's Connect socket (offline?).").style(Style::new().fg(DIM)),
-            inner,
-        );
-        return;
+        let lines = vec![
+            Line::from(Span::styled("Not connected to the server.", text())),
+            Line::from(Span::styled("Devices show here once it can be reached again.", dim())),
+        ];
+        return f.render_widget(Paragraph::new(lines), inner);
     }
+    let alone = view.devices.len() <= 1;
     let items: Vec<ListItem> = view
         .devices
         .iter()
         .map(|d| {
-            let mut spans = vec![Span::styled(d.name.clone(), Style::new().fg(TEXT))];
+            let mut spans = vec![Span::styled(format!(" {}", d.name), text())];
             if view.endpoint == Some(d.id) {
-                spans.push(Span::styled("  (this one)", Style::new().fg(DIM)));
+                spans.push(Span::styled("   this device", dim()));
             }
             if view.player.active == Some(d.id) {
-                let state = if view.player.playing { "  ▶ playing" } else { "  ⏸ active" };
-                spans.push(Span::styled(state, Style::new().fg(ACCENT)));
+                let state = if view.player.playing { "   ▶ playing" } else { "   ⏸ paused here" };
+                spans.push(Span::styled(state, theme.accent()));
             }
             if !d.can_play {
-                spans.push(Span::styled("  remote only", Style::new().fg(DIM)));
+                spans.push(Span::styled("   remote only", dim()));
             }
             ListItem::new(Line::from(spans))
         })
         .collect();
-    f.render_stateful_widget(List::new(items).highlight_style(SELECTED), inner, &mut app.device_list);
+    let rows = u16::try_from(items.len()).unwrap_or(1).max(1);
+    let [rows_area, _, note] = Layout::vertical([Constraint::Length(rows), Constraint::Length(1), Constraint::Min(0)]).areas(inner);
+    list(f, &mut app.hits, theme, rows_area, items, &mut app.device_list);
+    // The owner's demo showed only the TUI itself: say why, so it doesn't look broken.
+    let hint = if alone {
+        "Only this device is online. Open chorus on another device (the phone, the web) and it appears here."
+    } else {
+        "Enter or tap: play there."
+    };
+    f.render_widget(Paragraph::new(hint).style(dim()).wrap(ratatui::widgets::Wrap { trim: true }), note);
 }

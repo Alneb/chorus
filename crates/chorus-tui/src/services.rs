@@ -1,22 +1,38 @@
 //! The screens' only way to client-core: each call runs in a task and answers with an [`Event`],
-//! so the event loop never waits. All the logic (sync, restore, the library, search, likes) is
-//! client-core's ([`Session`], [`Library`]); this is the async glue a terminal UI needs.
+//! so the event loop never waits. All the logic (sync, restore, the library, search and its
+//! online/offline choice, covers, pages, settings) is client-core's; this is the async glue a
+//! terminal UI needs, plus encoding covers for the terminal.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
+use chorus_client_core::account_settings::{self, Net};
+use chorus_client_core::explore;
 use chorus_client_core::library::{self, Library};
 use chorus_client_core::player::Command;
+use chorus_client_core::search::{self, Mode};
 use chorus_client_core::session::{Session, Streams};
 use chorus_client_core::writes::Op;
+use chorus_domain::id::{ArtistUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid};
+use chorus_domain::quality::{Quality, StreamQuality};
 use chorus_wire::connect::EndpointId;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
-use crate::event::Event;
+use crate::art::{self, Request};
+use crate::config::{Config, Files};
+use crate::event::{Encoded, Event};
+use crate::page::{Kind, Page};
+
+/// A search waits this long for the next keystroke before asking (the server, mostly).
+const SEARCH_DEBOUNCE: Duration = Duration::from_millis(120);
 
 #[derive(Debug, Clone)]
 pub struct Services {
     pub session: Session,
     events: UnboundedSender<Event>,
+    latest_search: Arc<AtomicU64>,
+    files: Files,
 }
 
 /// What the event loop listens to besides the terminal.
@@ -27,9 +43,15 @@ pub struct Inputs {
 }
 
 impl Services {
-    pub fn new(session: Session, streams: Streams) -> (Self, Inputs) {
+    pub fn new(session: Session, streams: Streams, files: Files) -> (Self, Inputs) {
         let (events, rx) = unbounded_channel();
-        (Self { session, events }, Inputs { events: rx, streams })
+        let s = Self { session, events, latest_search: Arc::default(), files };
+        (s, Inputs { events: rx, streams })
+    }
+
+    fn spawn(&self, work: impl Future<Output = Event> + Send + 'static) {
+        let events = self.events.clone();
+        tokio::spawn(async move { drop(events.send(work.await)) });
     }
 
     pub fn player(&self, cmd: Command) {
@@ -38,32 +60,35 @@ impl Services {
 
     /// Read the library from the mirror.
     pub fn load_library(&self) {
-        let (client, events) = (self.session.client.clone(), self.events.clone());
-        tokio::spawn(async move {
-            let loaded = Library::load(client.reads()).await.map(Arc::new).map_err(|e| e.to_string());
-            let _ = events.send(Event::Library(loaded));
+        let client = self.session.client.clone();
+        self.spawn(async move {
+            Event::Library(Library::load(client.reads()).await.map(Arc::new).map_err(|e| e.to_string()))
         });
     }
 
-    /// Search the mirror; the answer comes back tagged `seq`.
-    pub fn search(&self, seq: u64, query: String, library: Arc<Library>) {
-        let (client, events) = (self.session.client.clone(), self.events.clone());
+    /// Search (client-core picks the server or the mirror); the answer comes back tagged `seq`.
+    pub fn search(&self, seq: u64, query: String, library: Arc<Library>, mode: Mode) {
+        self.latest_search.store(seq, Ordering::SeqCst);
+        let (client, latest, events) = (self.session.client.clone(), self.latest_search.clone(), self.events.clone());
         tokio::spawn(async move {
-            let hits = library.search(client.reads(), &query).await.map_err(|e| e.to_string());
-            let _ = events.send(Event::Search { seq, hits });
+            tokio::time::sleep(SEARCH_DEBOUNCE).await;
+            if latest.load(Ordering::SeqCst) != seq {
+                return; // a newer keystroke replaced it
+            }
+            let answer = search::search(&client, &library, &query, mode).await.map_err(|e| e.to_string());
+            let _ = events.send(Event::Search { seq, answer });
         });
     }
 
     /// A safe write (a like): shown through the mirror at once, sent when possible; the likes
     /// come back re-read.
     pub fn write(&self, op: Op) {
-        let (client, events) = (self.session.client.clone(), self.events.clone());
-        tokio::spawn(async move {
+        let client = self.session.client.clone();
+        self.spawn(async move {
             if let Err(e) = client.write(op).await {
-                return drop(events.send(Event::Notice(format!("couldn't save: {e}"))));
+                return Event::Notice(format!("couldn't save: {e}"));
             }
-            let ev = library::likes(client.reads()).await.map_or_else(|e| Event::Notice(e.to_string()), Event::Likes);
-            let _ = events.send(ev);
+            library::likes(client.reads()).await.map_or_else(|e| Event::Notice(e.to_string()), Event::Likes)
         });
     }
 
@@ -73,5 +98,101 @@ impl Services {
             return drop(self.events.send(Event::Notice("Connect is off (--no-connect)".into())));
         };
         tokio::spawn(async move { c.transfer(to, true).await });
+    }
+
+    /// Cover work: load (disk, else server) or encode for the terminal (CPU: a blocking task).
+    pub fn art(&self, request: Request, picker: Option<ratatui_image::picker::Picker>) {
+        match request {
+            Request::Load(edition) => {
+                let covers = self.session.covers.clone();
+                self.spawn(async move {
+                    let result = covers.load(edition).await.map(|c| c.map(Arc::new)).map_err(|e| e.to_string());
+                    Event::Cover { edition, result }
+                });
+            }
+            Request::Encode { edition, size, cover } => {
+                let Some(picker) = picker else { return };
+                self.spawn(async move {
+                    let result = tokio::task::spawn_blocking(move || art::encode(&picker, &cover.image, size))
+                        .await
+                        .map_err(|e| e.to_string())
+                        .and_then(|r| r.map(Encoded));
+                    Event::Encoded { edition, size, result }
+                });
+            }
+        }
+    }
+
+    pub fn artist_page(&self, id: ArtistUid) {
+        let client = self.session.client.clone();
+        self.spawn(async move {
+            let page = explore::artist_page(client.reads(), id).await;
+            Event::Page { page: page.map(|p| Page::new(Kind::Artist(p))).map_err(|e| e.to_string()), replace: false }
+        });
+    }
+
+    /// An album page; `replace` the page on top (showing another edition of the same album).
+    pub fn album_page(&self, id: ReleaseGroupUid, edition: Option<ReleaseUid>, replace: bool) {
+        let client = self.session.client.clone();
+        self.spawn(async move {
+            let page = explore::album_page(client.reads(), id, edition).await;
+            Event::Page { page: page.map(|p| Page::new(Kind::Album(p))).map_err(|e| e.to_string()), replace }
+        });
+    }
+
+    pub fn playlist_page(&self, id: PlaylistUid) {
+        let client = self.session.client.clone();
+        self.spawn(async move {
+            let page = explore::playlist_page(client.reads(), id).await;
+            Event::Page { page: page.map(|p| Page::new(Kind::Playlist(p))).map_err(|e| e.to_string()), replace: false }
+        });
+    }
+
+    pub fn copies(&self, recording: RecordingUid) {
+        let client = self.session.client.clone();
+        self.spawn(async move {
+            let rows = explore::copies(client.reads(), recording).await.unwrap_or_default();
+            Event::Copies { recording, rows }
+        });
+    }
+
+    pub fn load_settings(&self) {
+        let client = self.session.client.clone();
+        self.spawn(async move { Event::Settings(account_settings::current(&client).await.map_err(|e| e.to_string())) });
+        let client = self.session.client.clone();
+        self.spawn(async move {
+            let lines = client.api().sinks().await.map(|l| l.accounts.iter().map(account_settings::account_line).collect());
+            Event::Accounts(lines.map_err(|e| e.to_string()))
+        });
+    }
+
+    /// Online-only writes; a sync pass then brings the change into the mirror.
+    pub fn set_quality(&self, now: StreamQuality, net: Net, value: Quality) {
+        let session = self.session.clone();
+        self.spawn(async move {
+            let r = account_settings::set_quality(&session.client, now, net, value).await;
+            session.sync_now();
+            Event::Settings(r.map_err(|e| format!("not saved (needs the server): {e}")))
+        });
+    }
+
+    pub fn set_show_hidden(&self, on: bool) {
+        let session = self.session.clone();
+        self.spawn(async move {
+            let r = account_settings::set_show_hidden(&session.client, on).await;
+            session.sync_now();
+            Event::Settings(r.map_err(|e| format!("not saved (needs the server): {e}")))
+        });
+    }
+
+    /// Write `tui.toml` (a blocking task; a failure becomes a notice).
+    pub fn save_config(&self, config: Config) {
+        let files = self.files.clone();
+        let events = self.events.clone();
+        tokio::task::spawn_blocking(move || {
+            if let Err(e) = files.save(&config) {
+                let _ = events.send(Event::Notice(format!("couldn't save the settings: {e}")));
+            }
+        });
     }
 }
