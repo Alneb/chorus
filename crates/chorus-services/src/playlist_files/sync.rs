@@ -499,7 +499,13 @@ pub async fn match_entry(
     {
         return Ok(EntryMatch::Resolved(r));
     }
-    let h = &e.hints;
+    match_hints(store, &e.hints, cache).await
+}
+
+/// Match by what an entry says of its song (MBID → a unique ISRC → text), without its file
+/// location: [`match_entry`]'s last steps, and the re-match sweep's whole work (a stored
+/// entry's location is relative to a playlist file the sweep doesn't have).
+pub async fn match_hints(store: &Store, h: &EntryHints, cache: &mut FindCache) -> Result<EntryMatch, SyncError> {
     let text = match (&h.artist, &h.title) {
         (Some(a), Some(t)) => ListenText::new(a, t, h.album.as_deref()).ok(),
         _ => None,
@@ -526,6 +532,34 @@ pub async fn match_entry(
         }
     }
     Ok(EntryMatch::Unresolved)
+}
+
+/// The re-match sweep (API-FINISH.md): every playlist entry not matched to a recording is
+/// matched again by its hints (a scan or a merge may have brought its song). Returns how many
+/// entries changed. Run by `chorusd`'s housekeeping; idempotent.
+pub async fn rematch_unmatched(store: &Store) -> Result<u32, SyncError> {
+    const PAGE: u32 = 500;
+    let (mut after, mut changed, mut cache) = (None, 0, FindCache::default());
+    loop {
+        let page = store.unmatched_entries(after, PAGE).await?;
+        let Some(last) = page.last().map(|(id, _)| *id) else { break };
+        let mut found = Vec::new();
+        for (id, hints) in &page {
+            let m = match_hints(store, hints, &mut cache).await?;
+            if m != EntryMatch::Unresolved {
+                found.push((*id, m));
+            }
+        }
+        if !found.is_empty() {
+            let mut tx = store.write().await?;
+            for (id, m) in found {
+                changed += u32::from(tx.set_entry_match(id, m).await?);
+            }
+            tx.commit().await?;
+        }
+        after = Some(last);
+    }
+    Ok(changed)
 }
 
 #[cfg(test)]
@@ -586,6 +620,31 @@ mod tests {
 
     async fn order(store: &Store, owner: UserId, p: PlaylistId) -> Vec<Option<RecordingId>> {
         store.playlist_entries(owner, p).await.unwrap().iter().map(|e| e.matched.recording()).collect()
+    }
+
+    /// The re-match sweep: an entry for a song the library lacks stays unmatched, and matches
+    /// once a scan brings the song; a second pass changes nothing.
+    #[tokio::test]
+    async fn the_sweep_matches_entries_whose_song_arrived() {
+        let (store, _dir) = store().await;
+        let mut tx = store.write().await.unwrap();
+        let owner = tx.create_user("owner", true).await.unwrap();
+        let p = tx.create_playlist(owner, None, "Wishes").await.unwrap();
+        let wish = NewEntry {
+            matched: EntryMatch::Unresolved,
+            hints: EntryHints {
+                title: Some("Near Dark".into()),
+                artist: Some("Burial".into()),
+                ..EntryHints::default()
+            },
+        };
+        tx.add_playlist_entries(owner, p, Place::End, &[wish]).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(rematch_unmatched(&store).await.unwrap(), 0, "nothing to match yet");
+        let rec = add_file(&store, &file("Sync/Burial/Untrue/02.opus", "Near Dark", 2, Codec::Opus)).await.0;
+        assert_eq!(rematch_unmatched(&store).await.unwrap(), 1);
+        assert_eq!(order(&store, owner, p).await, [Some(rec)]);
+        assert_eq!(rematch_unmatched(&store).await.unwrap(), 0, "idempotent");
     }
 
     /// A5's exit test: DB → files → an edit outside chorus → a sync keeps every entry and the

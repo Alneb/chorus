@@ -4,6 +4,7 @@
 //! MusicBrainz sweep ([`musicbrainz`], off by default) and playlist files ([`playlists`]). The binary (`main.rs`) parses the command line and starts things.
 
 pub mod api_ports;
+pub mod housekeeping;
 pub mod import;
 pub mod listens_cmd;
 pub mod musicbrainz;

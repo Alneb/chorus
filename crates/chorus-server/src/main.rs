@@ -309,17 +309,7 @@ async fn serve(
         server_settings: settings.clone(),
     });
     let sealer = chorus_auth::seal::Sealer::for_sinks(&ServerKey::load_or_create(&key_file)?);
-    let background = Background {
-        // Forwarding to each user's ListenBrainz/Last.fm accounts, stopped with the server.
-        forwarding: sinks::Forwarding::start(&scrobbles, sealer, &sink_config, settings.subscribe()),
-        // The playlist file mirror (after the startup scan, so new library files are matched
-        // first); paused while its period is 0.
-        mirroring: Some(Mirroring::start(store.clone(), mirror_root, settings.subscribe())),
-        // The resolver's MusicBrainz step: only with --musicbrainz (it sends listen texts out).
-        resolving: musicbrainz
-            .client()?
-            .map(|c| Resolving::start(&scrobbles, c, secs(musicbrainz.musicbrainz_sweep_secs))),
-    };
+    let background = Background::start(store, &scrobbles, sealer, &sink_config, &settings, mirror_root, musicbrainz)?;
     let lb = Arc::new(chorus_lb::LbState { scrobbles });
     // The span records the method and *path* only: Subsonic puts credentials in the query
     // string (p=, t=, s=, apiKey=), so the URI must never reach a log, at any level.
@@ -373,17 +363,41 @@ fn secs(n: u64) -> Duration {
 
 /// What runs beside the server, stopped with it.
 struct Background {
+    housekeeping: chorus_server::housekeeping::Housekeeping,
     forwarding: sinks::Forwarding,
-    mirroring: Option<Mirroring>,
+    mirroring: Mirroring,
     resolving: Option<Resolving>,
 }
 
 impl Background {
+    fn start(
+        store: &Store,
+        scrobbles: &chorus_services::scrobble::Scrobbles,
+        sealer: chorus_auth::seal::Sealer,
+        sink_config: &Arc<sinks::SinkConfig>,
+        settings: &tokio::sync::watch::Sender<chorus_domain::settings::ServerSettings>,
+        mirror_root: std::path::PathBuf,
+        musicbrainz: &MusicBrainzArgs,
+    ) -> anyhow::Result<Self> {
+        Ok(Self {
+            // Expired sessions and the playlist-entry re-match, hourly.
+            housekeeping: chorus_server::housekeeping::Housekeeping::start(store.clone()),
+            // Forwarding to each user's ListenBrainz/Last.fm accounts, stopped with the server.
+            forwarding: sinks::Forwarding::start(scrobbles, sealer, sink_config, settings.subscribe()),
+            // The playlist file mirror (after the startup scan, so new library files are matched
+            // first); paused while its period is 0.
+            mirroring: Mirroring::start(store.clone(), mirror_root, settings.subscribe()),
+            // The resolver's MusicBrainz step: only with --musicbrainz (it sends listen texts out).
+            resolving: musicbrainz
+                .client()?
+                .map(|c| Resolving::start(scrobbles, c, secs(musicbrainz.musicbrainz_sweep_secs))),
+        })
+    }
+
     async fn stop(self) {
+        self.housekeeping.stop().await;
         self.forwarding.stop().await;
-        if let Some(m) = self.mirroring {
-            m.stop().await;
-        }
+        self.mirroring.stop().await;
         if let Some(r) = self.resolving {
             r.stop().await;
         }
