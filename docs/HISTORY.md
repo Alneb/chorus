@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 05:51:31 CET
+Last regenerated: 2026-12-10 06:17:54 CET
 
 ## Summary
 
-- Commits: 354
+- Commits: 356
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-10 05:51:31 CET
 ## Graph
 
 ```
-* ba8a09b 2026-12-10 alneb  (HEAD -> main) docs: MIRROR offline search; session log
+* 555a1b8 2026-12-10 alneb  (HEAD -> main) docs: REFACTOR-library-dirs (settings slice 3 plan, defaults); INDEX; session log
+* fff6c66 2026-12-10 alneb  docs: history
+* ba8a09b 2026-12-10 alneb  docs: MIRROR offline search; session log
 * 357e244 2026-12-10 alneb  feat(mirror): offline search (Mirror::search), SQLite FTS5 over mirrored albums, recordings and artists
 * d308892 2026-12-10 alneb  docs: history
 * 05c7d02 2026-12-10 alneb  docs: SETTINGS slice 2 built; session log
@@ -389,6 +391,27 @@ Last regenerated: 2026-12-10 05:51:31 CET
 ```
 
 ## Commits with stats
+
+### 555a1b8 — docs: REFACTOR-library-dirs (settings slice 3 plan, defaults); INDEX; session log
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/INDEX.md                                      |   3 +-
+ docs/REFACTOR-library-dirs.md                      |  46 ++
+ docs/design/SETTINGS.md                            |   2 +-
+ docs/memory/sessions/session-008-2026-12-10.md     |   1 +
+ ...n-008-30f006eb-0722-4a6a-8fce-59d919488d9e.json | 141 ++++
+ ...ion-008-30f006eb-0722-4a6a-8fce-59d919488d9e.md | 720 ++++++++++++++++++++-
+ 6 files changed, 910 insertions(+), 3 deletions(-)
+
+### fff6c66 — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 21 ++++++++++++++++-----
+ 1 file changed, 16 insertions(+), 5 deletions(-)
 
 ### ba8a09b — docs: MIRROR offline search; session log
 
