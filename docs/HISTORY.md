@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 00:10:58 CET
+Last regenerated: 2026-12-11 00:12:24 CET
 
 ## Summary
 
-- Commits: 432
+- Commits: 434
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,9 +13,11 @@ Last regenerated: 2026-12-11 00:10:58 CET
 ## Graph
 
 ```
-*   24041c4 2026-12-11 alneb  (HEAD -> main) merge: embedded cover art + server art cache, ?size= thumbnails (session 012)
+* f0536a3 2026-12-11 alneb  (HEAD -> main) docs(art): owner decided embedded cover always wins, even over a larger sidecar
+* f48ee08 2026-12-11 alneb  docs: history
+*   24041c4 2026-12-11 alneb  merge: embedded cover art + server art cache, ?size= thumbnails (session 012)
 |\  
-| * 1706a36 2026-12-11 alneb  (worktree-agent-aac41721505025160) style: rustfmt the files main brought in unformatted (settings, chorus-lb, scrobble likes, tests)
+| * 1706a36 2026-12-11 alneb  style: rustfmt the files main brought in unformatted (settings, chorus-lb, scrobble likes, tests)
 | *   f5c8972 2026-12-10 alneb  merge: main into the cover-art branch (GAPS status table regenerated, both doc trailers kept)
 | |\  
 | |/  
@@ -71,7 +73,7 @@ Last regenerated: 2026-12-11 00:10:58 CET
 |\ \ \  
 | |_|/  
 |/| |   
-| * | d5ddcb1 2026-12-10 alneb  (worktree-agent-aa0262641b436d462) docs: history
+| * | d5ddcb1 2026-12-10 alneb  docs: history
 | * | 06becf3 2026-12-10 alneb  docs(tui): cover art - what was wrong (Konsole blacklist, opt-level 0, unbounded work, MPRIS), timings before/after, detection rules; Now playing keeps lyrics and visualiser space; credits
 | * | 1f3b3ae 2026-12-10 alneb  fix(tui): sixel on Konsole with the reason shown, bounded cover work, MPRIS gets the playing cover; lyrics and visualiser space kept on Now playing
 | * | d5f85fe 2026-12-10 alneb  build: opt-level 3 for the image/sixel crates in dev builds (cover decode+encode 1.6 s -> ~0.1 s per 1000 px cover in the debug chorus)
@@ -794,6 +796,22 @@ Last regenerated: 2026-12-11 00:10:58 CET
 ```
 
 ## Commits with stats
+
+### f0536a3 — docs(art): owner decided embedded cover always wins, even over a larger sidecar
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/design/COVER-ART.md | 13 +++++++------
+ 1 file changed, 7 insertions(+), 6 deletions(-)
+
+### f48ee08 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 171 +++++++++++++++++++++++++++++++++++++++++++++++++++-----
+ 1 file changed, 156 insertions(+), 15 deletions(-)
 
 ### 24041c4 — merge: embedded cover art + server art cache, ?size= thumbnails (session 012)
 
@@ -7289,6 +7307,6 @@ Last regenerated: 2026-12-11 00:10:58 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 87]
+## main...origin/main [adelante 89]
  M docs/HISTORY.md
 ```
