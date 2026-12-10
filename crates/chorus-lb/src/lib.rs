@@ -11,8 +11,8 @@
 //! carries the `scrobble` scope. It is the ListenBrainz "user token", and the Last.fm password
 //! and session key. Each app gets its own key, so it can be seen and revoked on its own.
 //!
-//! The adapter parses and validates the wire formats and calls `chorus_services::scrobble`;
-//! it never writes to the store itself.
+//! The adapter parses and validates the wire formats and calls `chorus_services::scrobble`, or
+//! the services handle (`LbState::svc`) for reads; it never touches the store itself.
 
 pub mod audioscrobbler;
 pub mod listenbrainz;
@@ -22,14 +22,23 @@ use std::sync::Arc;
 use axum::Router;
 use chorus_domain::scope::Scope;
 use chorus_domain::time::UnixMs;
+use chorus_services::Services;
 use chorus_services::scrobble::Scrobbles;
-use chorus_store::DeviceRow;
+use chorus_services::model::DeviceRow;
 use tracing::warn;
 
 /// What the adapter needs.
 #[derive(Debug)]
 pub struct LbState {
     pub scrobbles: Scrobbles,
+}
+
+impl LbState {
+    /// The services, for the reads `Scrobbles` doesn't cover (keys, listens, likes): the
+    /// adapter never touches the store (docs/REFACTOR-services.md; `tests/layers.rs`).
+    pub(crate) const fn svc(&self) -> Services<'_> {
+        self.scrobbles.services()
+    }
 }
 
 /// Both APIs' routes.
@@ -50,7 +59,7 @@ pub(crate) enum KeyRefusal {
 
 /// The device behind a key, if it may scrobble.
 pub(crate) async fn scrobbler(state: &LbState, key: &str) -> Result<DeviceRow, KeyRefusal> {
-    match chorus_auth::device_for_api_key(state.scrobbles.store(), key).await {
+    match state.svc().accounts().device_for_api_key(key).await {
         Ok(Some(d)) if d.allows(Scope::Scrobble) => Ok(d),
         Ok(Some(_)) => Err(KeyRefusal::NoScope),
         Ok(None) => Err(KeyRefusal::Unknown),

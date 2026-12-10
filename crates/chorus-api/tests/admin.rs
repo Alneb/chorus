@@ -250,6 +250,22 @@ async fn admins_sync_the_playlist_files() {
     assert_eq!((again["written"].as_u64(), again["unchanged"].as_u64()), (Some(0), Some(2)));
 }
 
+/// Read-only library mode refuses a forced sync with a 409 that says why (the admin's to
+/// change, not a server failure), and writes nothing.
+#[tokio::test]
+async fn a_sync_in_read_only_mode_is_a_conflict_that_names_the_setting() {
+    let w = World::new().await;
+    let made = w.web("POST", "/api/playlists", &w.guest, Some(json!({"name": "Mix"}))).await;
+    assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
+    let (status, page) =
+        w.web("PATCH", "/api/admin/settings", &w.admin, Some(json!({"library_read_only": true}))).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let (status, body) = w.web("POST", "/api/admin/playlist-files/sync", &w.admin, None).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert!(body.to_string().contains("library_read_only"), "the answer names the setting: {body}");
+    assert!(!w.root.join("Playlists").exists(), "nothing written");
+}
+
 #[tokio::test]
 async fn an_admin_imports_a_library_folder_of_playlists_for_a_user() {
     let w = World::new().await;

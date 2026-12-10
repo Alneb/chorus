@@ -27,10 +27,9 @@ use crossterm::event::{Event as TermEvent, KeyCode, KeyEvent, KeyEventKind, Mous
 use ratatui::layout::Rect;
 use ratatui::style::Color;
 use ratatui::widgets::ListState;
-use ratatui_image::picker::Picker;
 
 use crate::action::{Action, Key, Keymap, Resolved, Scope};
-use crate::art::{Art, Request};
+use crate::art::{Art, Detection, Request};
 use crate::config::{Art as ArtChoice, Config, Theme};
 use crate::event::Event;
 use crate::hit::{HitMap, Target};
@@ -161,7 +160,8 @@ pub enum Subject {
 pub struct Setup {
     pub config: Config,
     pub keymap: Keymap,
-    pub picker: Option<Picker>,
+    /// The cover protocol and why (`art::detect`).
+    pub art: Detection,
     #[cfg(feature = "media-keys")]
     pub media: Option<MediaKeys>,
     /// Problems to show once (a bad `keys.toml` line…).
@@ -253,7 +253,7 @@ impl App {
             notice: None,
             pending_volume: setup.config.volume,
             config: setup.config,
-            art: Art::new(setup.picker),
+            art: Art::new(setup.art),
             hits: HitMap::default(),
             cover_column: CoverColumn::Auto,
             cover_shown: false,
@@ -418,6 +418,7 @@ impl App {
             || self.loaded.is_none()
             || matches!(self.sync.status, SyncStatus::Running)
             || self.notice().is_some()
+            || self.art.waiting()
     }
 
     // ---- mouse and touch (TUI.md §Touch and mouse) ----
@@ -712,7 +713,14 @@ impl App {
     pub fn set_mouse(&mut self, on: bool) {
         self.config.mouse = on;
         self.scrub = None;
-        self.say(if on { "mouse: taps and the wheel (F9: let the terminal select text)" } else { "mouse: the terminal's (select and copy text; F9 back)" }.into());
+        self.say(
+            if on {
+                "mouse: taps and the wheel (F9: let the terminal select text)"
+            } else {
+                "mouse: the terminal's (select and copy text; F9 back)"
+            }
+            .into(),
+        );
         self.services.save_config(self.config.clone());
     }
 
@@ -767,7 +775,14 @@ impl App {
                 self.services.set_show_hidden(on);
             }
             SettingRow::Art => {
-                let all = [ArtChoice::Auto, ArtChoice::Sixel, ArtChoice::Kitty, ArtChoice::Iterm2, ArtChoice::Halfblocks, ArtChoice::Off];
+                let all = [
+                    ArtChoice::Auto,
+                    ArtChoice::Sixel,
+                    ArtChoice::Kitty,
+                    ArtChoice::Iterm2,
+                    ArtChoice::Halfblocks,
+                    ArtChoice::Off,
+                ];
                 let i = all.iter().position(|a| *a == self.config.art).unwrap_or(0);
                 let n = all.len();
                 self.config.art = all[if forward { (i + 1) % n } else { (i + n - 1) % n }];
@@ -943,7 +958,9 @@ impl App {
                 let Some(page) = self.page() else { return };
                 match (&page.kind, page.selected()) {
                     (_, Some(page::Row::Album(g))) => self.services.album_page(g, None, false),
-                    (page::Kind::Album(a), Some(page::Row::Edition(e))) => self.services.album_page(a.id, Some(e), true),
+                    (page::Kind::Album(a), Some(page::Row::Edition(e))) => {
+                        self.services.album_page(a.id, Some(e), true);
+                    }
                     _ => self.play_selection(),
                 }
             }
@@ -1034,16 +1051,24 @@ impl App {
         }
     }
 
-    /// Tell the desktop what plays (MPRIS); client-core publishes only what changed.
-    fn publish_media(&self) {
+    /// The edition whose cover is the playing track's.
+    pub fn playing_edition(&self) -> Option<ReleaseUid> {
+        self.current_track().and_then(|t| self.library.cover_of(Hit::Track(t)))
+    }
+
+    /// Tell the desktop what plays (MPRIS); client-core publishes only what changed. The playing
+    /// cover is loaded whatever the cover column shows (session 012: MPRIS had art only when
+    /// the column happened to show the playing album); its arrival (`Event::Cover`) publishes
+    /// again with the art.
+    fn publish_media(&mut self) {
+        let playing = self.playing_edition();
+        if let Some(r) = playing.and_then(|e| self.art.want(e)) {
+            self.art_request(r);
+        }
         #[cfg(feature = "media-keys")]
         if let Some(m) = &self.media {
-            let art = self
-                .current_track()
-                .and_then(|t| self.library.cover_of(Hit::Track(t)))
-                .map(|e| self.services.session.covers.cached_path(e))
-                .filter(|p| p.exists());
-            m.update(NowPlaying::from_snapshot(&self.snapshot, &self.library, Position(self.position_ms()), art.as_deref()));
+            let art = playing.and_then(|e| self.art.cover(e)).map(|c| c.path.as_path());
+            m.update(NowPlaying::from_snapshot(&self.snapshot, &self.library, Position(self.position_ms()), art));
         }
     }
 }

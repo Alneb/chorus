@@ -66,9 +66,8 @@ async fn search_pages_covers_and_settings() {
 
     // Settings: read from the mirror, written through the server.
     let now = account_settings::current(&session.client).await.unwrap();
-    let after = account_settings::set_quality(&session.client, now.stream_quality, Net::Mobile, Quality::Low)
-        .await
-        .unwrap();
+    let after =
+        account_settings::set_quality(&session.client, now.stream_quality, Net::Mobile, Quality::Low).await.unwrap();
     assert_eq!((after.stream_quality.wifi, after.stream_quality.mobile), (now.stream_quality.wifi, Quality::Low));
     assert!(account_settings::set_show_hidden(&session.client, true).await.unwrap().show_hidden);
     session.shutdown().await;

@@ -150,6 +150,7 @@ fn wire_report(name: &str, r: &FileReport) -> ImportFileReport {
         listens: r.parsed.listens,
         stored: r.inserted,
         already_there: r.duplicates,
+        deleted_before: r.deleted_before,
         refused: r.refused,
         undecided: r.undecided,
         not_listens: r.not_listens,

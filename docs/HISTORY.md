@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 21:36:51 CET
+Last regenerated: 2026-12-10 22:04:08 CET
 
 ## Summary
 
-- Commits: 403
+- Commits: 424
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,10 +13,43 @@ Last regenerated: 2026-12-10 21:36:51 CET
 ## Graph
 
 ```
-* 3c4f594 2026-12-10 alneb  (HEAD -> main) refactor(subsonic): getAlbumList2 in its own function (dispatch over clippy's 100-line limit after the merge)
-*   34ac2bc 2026-12-10 alneb  merge: services refactor (adapters reach the store only through chorus-services) + device keys set their own stream quality (session 012)
+*   bf704dc 2026-12-10 alneb  (HEAD -> main) merge: adapter follow-ups (read-only settings, 409, setRating feelings, deleted_before, chorus-lb behind services) (session 012)
 |\  
-| * d43ee62 2026-12-10 alneb  (services-refactor) docs: history
+| *   5d552cd 2026-12-10 alneb  Merge branch 'main' into worktree-agent-ad3605bc848e49473
+| |\  
+| |/  
+|/|   
+* | d4b4e0e 2026-12-10 alneb  (worktree-agent-ae1414fa16541c593, worktree-agent-aac41721505025160) docs: history
+* | c2d64b0 2026-12-10 alneb  docs: history, session 012 continuation
+* | 3f18d08 2026-12-10 alneb  style(tui): last clippy semicolon and rustfmt after the art merge
+* | 96a7806 2026-12-10 alneb  style(tui): clippy semicolons after the art merge
+* |   2385a79 2026-12-10 alneb  merge: TUI cover art fixes (Konsole sixel, fast decode/encode, MPRIS art), lyrics + visualiser space (session 012)
+|\ \  
+| * | d5ddcb1 2026-12-10 alneb  (worktree-agent-aa0262641b436d462) docs: history
+| * | 06becf3 2026-12-10 alneb  docs(tui): cover art - what was wrong (Konsole blacklist, opt-level 0, unbounded work, MPRIS), timings before/after, detection rules; Now playing keeps lyrics and visualiser space; credits
+| * | 1f3b3ae 2026-12-10 alneb  fix(tui): sixel on Konsole with the reason shown, bounded cover work, MPRIS gets the playing cover; lyrics and visualiser space kept on Now playing
+| * | d5f85fe 2026-12-10 alneb  build: opt-level 3 for the image/sixel crates in dev builds (cover decode+encode 1.6 s -> ~0.1 s per 1000 px cover in the debug chorus)
+| * | 181530a 2026-12-10 alneb  fix(client-core): covers decoded at most 1024 px, cached with their real extension, load timings logged; MPRIS art as an encoded file:// URL
+| * | febd513 2026-12-10 alneb  style: rustfmt chorus-tui and chorus-client-core (main wasn't fmt-clean after session 012; the gate checks it)
+| | * 3f9c75c 2026-12-10 alneb  docs: the follow-ups as built (settings API flags, 409, setRating feeling, deleted_before, chorus-lb behind services)
+| | * 84898ce 2026-12-10 alneb  test(client-core): the stream-quality exemptions state the real reason
+| | * 090e427 2026-12-10 alneb  refactor(lb): chorus-lb reaches the store only through chorus-services
+| | * 7b7b112 2026-12-10 alneb  feat(wire): the listen import report carries deleted_before (tombstoned listens)
+| | * 13c17d4 2026-12-10 alneb  feat(subsonic): setRating of a song applies Stars::feeling (5 loves, 1 hates)
+| | * 9354e48 2026-12-10 alneb  fix(api): a playlist-file sync refused by read-only mode is a 409 naming the setting
+| | * 7aeae6a 2026-12-10 alneb  feat(api): the admin settings carry library_read_only and playlist_import_at_scan
+| |/  
+|/|   
+| | * 4dcddf5 2026-12-10 alneb  (worktree-agent-ae19dc76045fd97d7) docs(lyrics): design: the owner's library measured, prior art, data model, parse rules, scan, precedence, API, LRCLIB, clients; gaps G-093–G-097
+| |/  
+|/|   
+* | 9ce3031 2026-12-10 alneb  docs: history
+* | 3c4f594 2026-12-10 alneb  refactor(subsonic): getAlbumList2 in its own function (dispatch over clippy's 100-line limit after the merge)
+* |   34ac2bc 2026-12-10 alneb  merge: services refactor (adapters reach the store only through chorus-services) + device keys set their own stream quality (session 012)
+|\ \  
+| |/  
+|/|   
+| * d43ee62 2026-12-10 alneb  docs: history
 | * d3367a4 2026-12-10 alneb  feat(api): a device key may read and set its own device's stream quality (owner, session 012)
 | *   9332478 2026-12-10 alneb  Merge branch 'main' into services-refactor
 | |\  
@@ -29,7 +62,7 @@ Last regenerated: 2026-12-10 21:36:51 CET
 | * | d621d3e 2026-12-10 alneb  refactor(api): library, catalogue and snapshot reads go through the library and catalog services
 | * | 52d094c 2026-12-10 alneb  refactor(api): accounts, login and pairing go through the accounts service (users, devices, sessions, chorus-auth's store checks)
 | * | 1309a8a 2026-12-10 alneb  refactor(services): one Services handle with an area per module, ServiceError, the model re-exports; chorus-api reads the store only through ApiState::svc() and maps service errors in one place
-* | | c733879 2026-12-10 alneb  (worktree-agent-aa0262641b436d462) docs: history
+* | | c733879 2026-12-10 alneb  docs: history
 * | |   431e3c3 2026-12-10 alneb  merge: gap registry, read-only library mode + scan-time import, new checks, scrobble answers (session 012)
 |\ \ \  
 | |_|/  
@@ -718,6 +751,208 @@ Last regenerated: 2026-12-10 21:36:51 CET
 ```
 
 ## Commits with stats
+
+### bf704dc — merge: adapter follow-ups (read-only settings, 409, setRating feelings, deleted_before, chorus-lb behind services) (session 012)
+
+- Author: alneb
+- Date: 2026-12-10
+
+### 5d552cd — Merge branch 'main' into worktree-agent-ad3605bc848e49473
+
+- Author: alneb
+- Date: 2026-12-10
+
+### 3f9c75c — docs: the follow-ups as built (settings API flags, 409, setRating feeling, deleted_before, chorus-lb behind services)
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/GAPS.md              | 16 +++++++++-------
+ docs/REFACTOR-services.md | 19 ++++++++++++++++---
+ docs/design/SCROBBLES.md  |  5 +++--
+ docs/design/SETTINGS.md   | 21 ++++++++++++++-------
+ 4 files changed, 42 insertions(+), 19 deletions(-)
+
+### 84898ce — test(client-core): the stream-quality exemptions state the real reason
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-client-core/tests/layers.rs | 8 ++++++--
+ 1 file changed, 6 insertions(+), 2 deletions(-)
+
+### 090e427 — refactor(lb): chorus-lb reaches the store only through chorus-services
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-api/tests/layers.rs          |  6 +++---
+ crates/chorus-lb/Cargo.toml                |  6 ++++--
+ crates/chorus-lb/src/audioscrobbler.rs     |  2 +-
+ crates/chorus-lb/src/lib.rs                | 17 +++++++++++++----
+ crates/chorus-lb/src/listenbrainz.rs       |  8 ++++----
+ crates/chorus-lb/tests/layers.rs           |  5 +++++
+ crates/chorus-services/src/model.rs        |  2 +-
+ crates/chorus-services/src/per_user.rs     |  6 +++++-
+ crates/chorus-services/src/scrobble/mod.rs |  6 ++++++
+ 9 files changed, 42 insertions(+), 16 deletions(-)
+
+### 7b7b112 — feat(wire): the listen import report carries deleted_before (tombstoned listens)
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-server/src/api_ports.rs |  1 +
+ crates/chorus-server/tests/import.rs  | 31 ++++++++++++++++++++++++++++++-
+ crates/chorus-wire/src/imports.rs     |  4 ++++
+ docs/api/openapi.json                 |  6 ++++++
+ web/src/lib/api/schema.ts             |  6 ++++++
+ 5 files changed, 47 insertions(+), 1 deletion(-)
+
+### 13c17d4 — feat(subsonic): setRating of a song applies Stars::feeling (5 loves, 1 hates)
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-services/src/scrobble/likes.rs | 43 ++++++++++++++++++++++++++++
+ crates/chorus-subsonic/src/lib.rs            | 23 +++++++++++----
+ crates/chorus-subsonic/tests/http.rs         | 34 ++++++++++++++++++++++
+ 3 files changed, 95 insertions(+), 5 deletions(-)
+
+### 9354e48 — fix(api): a playlist-file sync refused by read-only mode is a 409 naming the setting
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-api/src/imports.rs      | 14 +-------------
+ crates/chorus-api/src/service_call.rs | 23 ++++++++++++++++++++++-
+ crates/chorus-api/tests/admin.rs      | 16 ++++++++++++++++
+ 3 files changed, 39 insertions(+), 14 deletions(-)
+
+### d4b4e0e — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 17 +++++++++++++----
+ 1 file changed, 13 insertions(+), 4 deletions(-)
+
+### c2d64b0 — docs: history, session 012 continuation
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 241 ++++++++++++++++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 226 insertions(+), 15 deletions(-)
+
+### 3f18d08 — style(tui): last clippy semicolon and rustfmt after the art merge
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-tui/src/ui/views.rs | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+### 7aeae6a — feat(api): the admin settings carry library_read_only and playlist_import_at_scan
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-api/src/settings.rs          |  6 +++++-
+ crates/chorus-api/tests/settings.rs        | 29 ++++++++++++++++++++++++++-
+ crates/chorus-domain/src/settings.rs       | 32 ++++++++++++++++++++----------
+ crates/chorus-store/src/server_settings.rs |  4 ++--
+ crates/chorus-wire/src/settings.rs         | 15 +++++++++++++-
+ docs/api/openapi.json                      | 27 +++++++++++++++++++++++--
+ web/src/lib/api/schema.ts                  | 19 +++++++++++++++++-
+ 7 files changed, 113 insertions(+), 19 deletions(-)
+
+### 96a7806 — style(tui): clippy semicolons after the art merge
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-tui/src/app.rs      | 2 +-
+ crates/chorus-tui/src/ui/views.rs | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+### 2385a79 — merge: TUI cover art fixes (Konsole sixel, fast decode/encode, MPRIS art), lyrics + visualiser space (session 012)
+
+- Author: alneb
+- Date: 2026-12-10
+
+### d5ddcb1 — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 144 +++++++++++++++++++++++++++++++++++++++++++-------------
+ 1 file changed, 112 insertions(+), 32 deletions(-)
+
+### 06becf3 — docs(tui): cover art - what was wrong (Konsole blacklist, opt-level 0, unbounded work, MPRIS), timings before/after, detection rules; Now playing keeps lyrics and visualiser space; credits
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/CREDITS.md    |  2 ++
+ docs/design/TUI.md | 50 ++++++++++++++++++++++++++++++++++++++++++++------
+ 2 files changed, 46 insertions(+), 6 deletions(-)
+
+### 1f3b3ae — fix(tui): sixel on Konsole with the reason shown, bounded cover work, MPRIS gets the playing cover; lyrics and visualiser space kept on Now playing
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-tui/src/app.rs      |  55 +++-
+ crates/chorus-tui/src/art.rs      | 563 +++++++++++++++++++++++++++++++++-----
+ crates/chorus-tui/src/config.rs   |   4 +-
+ crates/chorus-tui/src/main.rs     |  10 +-
+ crates/chorus-tui/src/services.rs |   7 +-
+ crates/chorus-tui/src/ui/mod.rs   |  87 ++++--
+ crates/chorus-tui/src/ui/views.rs | 178 +++++++++---
+ crates/chorus-tui/tests/render.rs |   8 +-
+ 8 files changed, 770 insertions(+), 142 deletions(-)
+
+### d5f85fe — build: opt-level 3 for the image/sixel crates in dev builds (cover decode+encode 1.6 s -> ~0.1 s per 1000 px cover in the debug chorus)
+
+- Author: alneb
+- Date: 2026-12-10
+
+ Cargo.toml | 25 +++++++++++++++++++++++++
+ 1 file changed, 25 insertions(+)
+
+### 181530a — fix(client-core): covers decoded at most 1024 px, cached with their real extension, load timings logged; MPRIS art as an encoded file:// URL
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-client-core/src/cover.rs      | 170 ++++++++++++++++++++++++----
+ crates/chorus-client-core/src/media_keys.rs |  50 ++++++--
+ 2 files changed, 189 insertions(+), 31 deletions(-)
+
+### febd513 — style: rustfmt chorus-tui and chorus-client-core (main wasn't fmt-clean after session 012; the gate checks it)
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-client-core/src/accent.rs    |  3 ++-
+ crates/chorus-client-core/src/explore.rs   | 12 ++++--------
+ crates/chorus-client-core/src/lib.rs       | 12 ++++++------
+ crates/chorus-client-core/src/search.rs    |  5 +----
+ crates/chorus-client-core/tests/explore.rs |  5 ++---
+ crates/chorus-tui/src/action.rs            |  5 ++++-
+ crates/chorus-tui/src/event.rs             | 26 +++++++++++++++++++++-----
+ crates/chorus-tui/src/page.rs              | 24 ++++++++++++++++++++----
+ crates/chorus-tui/src/ui/overlay.rs        | 13 +++++++++----
+ 9 files changed, 69 insertions(+), 36 deletions(-)
+
+### 9ce3031 — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 210 ++++++++++++++++++++++++++++++++++++++++++++++++--------
+ 1 file changed, 182 insertions(+), 28 deletions(-)
 
 ### 3c4f594 — refactor(subsonic): getAlbumList2 in its own function (dispatch over clippy's 100-line limit after the merge)
 
@@ -6913,6 +7148,6 @@ Last regenerated: 2026-12-10 21:36:51 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 58]
+## main...origin/main [adelante 79]
  M docs/HISTORY.md
 ```

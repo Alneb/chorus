@@ -148,15 +148,38 @@ The owner tried the session-010 slice on the real library and found it not slick
 
 ### Cover art (owner, session 010: left column, every view)
 - **What it shows:** the selected row's cover (a track's or album's: the album's shown edition; an artist's first album with a cover until artist images exist; in Playlists the playlist's first matched track, on a playlist page the selected entry), else the playing track's. Under it: title, a dim second line, and "now playing" in the accent when it shows what plays. Tapping the column opens the page of what it shows.
-- **Where covers come from:** client-core's `cover`: `GET /api/library/releases/{id}` answers a freshly signed `cover_url` (the mirror stores URLs without signatures), the bytes are fetched without the key, cached atomically under the data dir as `<edition>.img`, a missing cover is remembered as `<edition>.none` for a while, the cache is pruned to a byte budget; offline, cached covers still load.
-- **Drawing:** ratatui-image 12 (`Picker`): `art = "auto"` asks the terminal (sixel on foot and Konsole, kitty/iTerm2 where answered) and falls back to half-blocks; `tui.toml` can force `sixel`, `kitty`, `iterm2`, `halfblocks` or `off`. Detection runs before raw mode, before anything else reads stdin. Images are square-cropped and scaled to the box.
+- **Where covers come from:** client-core's `cover`: `GET /api/library/releases/{id}` answers a freshly signed `cover_url` (the mirror stores URLs without signatures), the bytes are fetched without the key, cached atomically under the data dir as `<edition>.jpg|png|webp` (the extension sniffed from the bytes; the first cache's `<edition>.img` files are renamed on first read), a missing cover is remembered as `<edition>.none` for an hour, the cache is pruned to a byte budget; offline, cached covers still load. The decoded image is shrunk once to at most 1024 px a side (`cover::MAX_EDGE`) before anything keeps it.
+- **Drawing:** ratatui-image 12 (`Picker`) plus our own reading of its answer (`art::detect`, below); `tui.toml` can force `sixel`, `kitty`, `iterm2`, `halfblocks` or `off`. Detection runs before raw mode, before anything else reads stdin. Images are square-cropped and scaled to the box; the box's height comes from the real cell size (a square cover is `width × cell width / cell height` rows), not a fixed 1:2.
+- **Detection** (`art::decide`, pure and tested; `art::detect` gathers the inputs and logs them):
+  1. `off` / `halfblocks` / `sixel` / `kitty` / `iterm2` in `tui.toml` win (`Reason::Configured`).
+  2. `auto`: ratatui-image's query (DA1 for sixel, the kitty query, `CSI 16 t` for the cell size, 2 s timeout). If it picked a graphics protocol, that's it (`Answered`).
+  3. If it settled on half-blocks: on **Konsole** (`KONSOLE_VERSION` set) use sixel (`KonsoleSixel`, see "What was wrong"); else if `TERM`/`TERM_PROGRAM` names a sixel terminal that draws ours correctly (first `-` part: `foot`, `mlterm`) use sixel (`TermHint`); in both cases only when the cell size is known, from the query's answer or else the window's pixel size (`TIOCGWINSZ` through crossterm), otherwise half-blocks (`NoCellSize`).
+  4. Otherwise half-blocks, with the reason: `NoAnswer(<ratatui-image's error>)` or `NoGraphics`.
+  The choice, the cell size, the query time, the env hints and the reason go to the log (`info`, "cover art protocol"); **Settings → Cover art** shows "sixel · 9×19 px cells · Konsole: sixel (…)"; and an `auto` that ends on half-blocks is said once at start: `cover art: half-blocks — <reason>; set art = "sixel" in tui.toml if the terminal has sixel`. Never a silent fallback.
+- **Work limits:** at most 3 loads and 2 encodes run at once (`art::MAX_LOADS`, `MAX_ENCODES`), and only for what a frame shows or what plays. A frame over the limit asks for nothing; every finished load or encode is an event, every event redraws, and that frame asks for what shows *then*: scrolling past twenty albums no longer queues twenty downloads ahead of the one the selection stops on.
+- **What was wrong (owner, session 012: "art in the tui is so pixel, it should be the real image and it doesn't load always, it takes a long time to load, and it does not appear in mpris"):**
+  1. *Pixelated:* the owner runs Konsole (26.08). ratatui-image 12 **blacklists sixel and kitty whenever `KONSOLE_VERSION` is set** (its compatibility matrix marks Konsole's sixel broken; the 13.0 notes name the two bugs: Konsole erases one extra cell to the right of a sixel image, and erases other images to its right). It doesn't even send DA1, answers half-blocks, and `detect` took that silently. Both bugs need something to the right of the image: the cover column is the only image on screen and has a 3-cell gap to its right, so sixel is safe here. foot answers DA1 with sixel and was never affected. Kitty graphics on Konsole stay off: Konsole has no unicode placeholders, which ratatui-image's kitty needs.
+  2. *Slow:* the demo runs the debug `chorus`, where the image crates ran at opt-level 0. Measured on the owner's covers (1000×1011 JPEG; a 3243×3262 one), per cover, before → after:
+
+     | step | 1000 px before | 1000 px after | 3000 px before | 3000 px after |
+     |---|---|---|---|---|
+     | decode | 816 ms | 28–48 ms | 4 388 ms | 86–109 ms |
+     | shrink to ≤ 1024 px | — | 0 | — | 91 ms |
+     | accent sample (48 px) | 110 ms | 8 ms | 1 103 ms | 8 ms |
+     | sixel encode, 38×18 cells | 655 ms | 45 ms | 2 879 ms | 45 ms |
+     | **total** | **1.6 s** | **~0.1 s** | **8.4 s** | **~0.25 s** |
+
+     Fixes: `[profile.dev.package.*]` `opt-level = 3` for `image`, `zune-jpeg`, `zune-core`, `png`, `fdeflate`, `image-webp`, `icy_sixel`, `quantette` (the sixel quantiser: alone it was most of the encode), `palette` and `ratatui-image` (client-only leaf crates, the server's builds don't change); the decoded cover shrunk once to 1024 px (every resize and every encode at a new size used to start from the 3000 px original); the work limits above (scrolling used to start a download, decode and encode for every row passed, all competing with the one wanted). The owner's library: 745 of 837 album folders have `cover.jpg`, mostly 1000–1200 px, ~550 KB.
+  3. *Doesn't always load:* (a) the slow path above looked like nothing loading; (b) **92 of the owner's 837 album folders have no cover file**: the server serves only `cover|folder|front.jpg|jpeg|png|webp` beside the music, not embedded art, so those show the ♪ placeholder (a server gap, not fixed here); (c) a failed encode marked the cover missing for the whole run, and a "no cover" answer was never asked again in the run (now: a failed encode is remembered per size only; "no cover" expires after an hour like client-core's `.none`); (d) a failed load (offline, a server error) was retried only on the next key press, since nothing redrew after the 30 s (now the loop ticks while the shown cover waits on a retry).
+  4. *Not in MPRIS:* the playing cover was loaded only when the cover column happened to show the playing album, and the art published only when its file already existed. Now every snapshot asks for the playing edition's cover (`App::publish_media` → `Art::want`, even with `art = "off"`), and its arrival republishes the metadata with the art. `mpris:artUrl` is a percent-encoded `file://` URL of the cached file with its real extension (`media_keys::art_url`).
+  To see it: `CHORUS_LOG=info,chorus_client_core::cover=debug,chorus_tui=debug chorus`, then `~/.local/state/chorus/tui.log` has "cover art protocol" (the reason), "cover loaded" (source, bytes, fetch_ms, decode_ms) and "cover encoded" (encode_ms) lines.
 - **Rendering guards** (`art.rs`), each against a bug seen in other players:
   1. *Flicker / CPU:* an image is encoded once per (cover, cell size), off the event loop, and drawn with the stateless `Image` widget. An unchanged frame produces the same cells, ratatui's diff sends nothing, so sixel data isn't re-sent every frame.
   2. *Leftover pixels:* the whole cover box is painted every frame (blank cells first, then the image). When a smaller image or none replaces a bigger one, the old cells are rewritten as text, which erases the old pixels.
   3. *Selection changes and scrolling:* while the wanted cover loads, the previous image stays only if it was encoded for the same size, so fast scrolling doesn't flash empty and a resize never shows an image of the old size.
   4. *Popups:* an open popup hides the image (placeholder): text drawn over sixel pixels and then removed would leave a hole, and an image can't be dimmed. Closing the popup redraws it.
   5. *View switches:* the column sits at the same place in every view, so a switch never moves it; the encoded image is reused.
-  Failures (offline, no cover) retry after 30 s, never every frame. A bounded number of decoded (24) and encoded (8) images is kept.
+  Failures (offline) retry after 30 s, "no cover" after an hour, never every frame. A bounded number of decoded (24, each ≤ 1024 px) and encoded (8) images is kept.
 
 ### Colour
 The accent is client-core's `accent::pick` on the shown cover (24 hue bins weighted by chroma; greys don't vote; an almost colourless cover keeps tuna's default), then `accent::readable` caps the saturation and moves the lightness until the WCAG contrast against the terminal background (`theme = "dark" | "light"` in `tui.toml`) reaches the floor. Pure functions with tests; `accent_from_cover = false` turns it off.
@@ -165,7 +188,20 @@ The accent is client-core's `accent::pick` on the shown cover (24 hue bins weigh
 One bar at the bottom of every view, two rows: left, the state glyph and title, then credit · album; centre, the **progress bar with elapsed and total either side**, and under it ⏮ ▶/⏸ ⏭; right, `vol N%` and under it `− +` and the repeat state. Now playing no longer repeats the progress (a render test counts it). No shuffle indicator (owner: shuffle waits for its own design). With nothing queued: `■ nothing queued`, an empty bar, `--:--`.
 
 ### Unbuilt features [G-064]
-Lyrics, the visualiser, Discover, the review inbox and editing are one dim, borderless line each ("Synced lyrics · later (they come with the server's lyrics)"); no outlined boxes.
+Discover, the review inbox and editing are one dim, borderless line each; no outlined boxes.
+
+**Lyrics and the visualiser keep their space** (owner, session 012: "the lyrics disappeared, i would like a blank space while they are not built"; "also leave the space for the visualizer"). Now playing is laid out by `views::now_layout` from the screen's height alone, never from what plays, so nothing moves when they land:
+```
+  Near Dark                       title, credit, album · year   (3 rows)
+                                                                (blank)
+  Up next   2 of 12               title + 3 tracks              (4 rows)
+                                                                (blank)
+                lyrics · soon     lyrics: all the rest, ≥ 3 rows
+                                                                (blank)
+                                  visualiser: 8 rows
+              visualiser · soon   (its bottom row)
+```
+The split is tuna's track view (lyrics `Min(3)` above a blank row and an 8-row spectrum). On a short screen the visualiser shrinks first (and disappears below 2 rows), the lyrics keep 3. Both areas are blank but for one small dim note; `draw_lyrics(f, area)` and `draw_visualiser(f, area)` are the stubs the lyrics and visualiser work fill in (they get the whole area; `app`/`theme` arguments get added then). A unit test pins the heights at 30, 16 and 13 rows. "Up next" is now a fixed title + 3 rows (the Queue view has the rest).
 
 ### Key hints (3–5 per view, then `? keys`)
 Rendered from the action table, so a rebinding in `keys.toml` shows; key in the accent, label dim; a notice replaces them for 5 s.
@@ -211,7 +247,7 @@ Read and written through client-core's `account_settings`: **quality on Wi-Fi** 
 `~/.config/chorus/tui.toml` (`art`, `accent_from_cover`, `theme`, `mouse`, `volume`; unknown keys are refused with the file and line) and `keys.toml` (`"key" = "action"`, `none` unbinds); read and written by client-core's `prefs` (atomic writes). The **volume is kept**: every confirmed change is written back and restored at start (open question 8).
 
 ### MPRIS / media keys
-Client-core's `media_keys` (souvlaki over zbus, feature `media-keys`, on by default): one thread owns the controls; the TUI sends what plays; metadata on track change, playback on a play/pause flip or a ≥ 1 s position jump, volume on change (tuna's lesson: publishing every frame backed up D-Bus). Media-key requests become ordinary player commands. Without a session bus it logs and runs without.
+Client-core's `media_keys` (souvlaki over zbus, feature `media-keys`, on by default): one thread owns the controls; the TUI sends what plays, with the playing cover as a `file://` URL (loaded for MPRIS whatever the cover column shows; §Cover art "What was wrong" 4); metadata on track change, playback on a play/pause flip or a ≥ 1 s position jump, volume on change (tuna's lesson: publishing every frame backed up D-Bus). Media-key requests become ordinary player commands. Without a session bus it logs and runs without.
 
 ### Playlists on the owner's library (finding)
 The Playlists view shows whatever the server's mirror holds, with entries, and plays them. On the real library it was empty because the demo ran `--playlist-sync-secs 0`, which turns the server's `.m3u8` import off; the TUI doesn't work around that (a server read-only mode that still imports is being built separately). The empty view says so: "Playlist files in the library appear here once the server's playlist sync has imported them."
@@ -237,7 +273,8 @@ No code was copied from any of these.
 - Shuffle (its own design pass), the palette (`:`), multi-select.
 - Artist images (the column uses an album cover until the server has them); the accent computed once on the server (DESIGN-UI §6) instead of per client.
 - Per-device quality from the TUI needs a server change (below).
-- Real-terminal check on Konsole and foot (sixel) by the owner: the render tests use half-blocks on `TestBackend`, which can't show pixel leftovers.
+- Real-terminal check on Konsole and foot (sixel) by the owner: the render tests use half-blocks on `TestBackend`, which can't show pixel leftovers. Konsole now gets sixel by our own rule (§Cover art); if its sixel bugs show anyway, `art = "halfblocks"` is the way back.
+- Covers embedded in the audio files (92 of the owner's 837 album folders have no cover file) need the server to serve them.
 
 ## Open questions for the owner
 1. ~~**Day one.**~~ **Answered (2026-12-09): all four before switching:** library + queue + transport + MPRIS, cover art + accent, synced lyrics (pulls M4 lyrics forward), visualiser. Was: Which tuna features must the first usable chorus TUI have before you switch? Recommended order: (1) library + queue + transport + MPRIS, (2) cover art + accent, (3) synced lyrics (needs the server's lyrics, M4), (4) visualiser. Is anything else a blocker (mouse, multi-select, enqueue mode)?
@@ -262,3 +299,4 @@ _Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" item
 _Updated in session-012 — 2026-12-10 (TUI redesign: cover column, player bar, hints, popups, touch, explore, settings, MPRIS)._
 _Updated in session-012 — 2026-12-10 (cover column hides below 90 columns; `c` toggles it)._
 _Updated in session-012 — 2026-12-10 (the server side of "this device's quality": a device key may now set its own)._
+_Updated in session-012 — 2026-12-10 (cover art: Konsole sixel detection with reasons, timings, work limits, MPRIS art; lyrics and visualiser space on Now playing)._
