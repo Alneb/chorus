@@ -11,7 +11,7 @@ use axum::extract::State;
 use chorus_domain::entity::Event;
 use chorus_domain::scope::{AdminScope, LibraryScope};
 use chorus_domain::settings::{ServerSettings, ServerSettingsPatch as Patch, SettingsPatch, UserSettings};
-use chorus_store::{Actor, SettingEvent};
+use chorus_services::model::{Actor, SettingEvent};
 use chorus_wire::settings::{
     ServerSettingsDto, ServerSettingsPage, ServerSettingsPatch, SettingChangeDto, SettingEventDto, UserSettingsDto,
     UserSettingsPatch,
@@ -19,7 +19,7 @@ use chorus_wire::settings::{
 
 use crate::found::Found;
 
-use crate::store_call::{store_err, write};
+use crate::service_call::service_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 const fn dto(s: UserSettings) -> UserSettingsDto {
@@ -34,7 +34,7 @@ pub async fn get(
     auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
 ) -> Result<Json<UserSettingsDto>, ApiError> {
-    let s = state.store.user_settings(auth.principal.user().id).await.map_err(store_err)?;
+    let s = state.svc().settings().user_settings(auth.principal.user().id).await.map_err(service_err)?;
     Ok(Json(dto(s)))
 }
 
@@ -50,7 +50,7 @@ pub async fn patch(
 ) -> Result<Json<UserSettingsDto>, ApiError> {
     let user = auth.principal.user().id;
     let patch = SettingsPatch { show_hidden: body.show_hidden, stream_quality: body.stream_quality };
-    let s = write(&state, async |tx| tx.set_user_settings(user, patch).await).await?;
+    let s = state.svc().settings().set_user_settings(user, patch).await.map_err(service_err)?;
     Ok(Json(dto(s)))
 }
 
@@ -76,14 +76,14 @@ fn event_dto(e: SettingEvent) -> SettingEventDto {
 }
 
 async fn server_page(state: &ApiState) -> Result<ServerSettingsPage, ApiError> {
-    let settings = state.store.server_settings().await.map_err(store_err)?;
-    let history = state.store.setting_events(HISTORY).await.map_err(store_err)?;
+    let settings = state.svc().settings().server_settings().await.map_err(service_err)?;
+    let history = state.svc().settings().setting_events(HISTORY).await.map_err(service_err)?;
     Ok(ServerSettingsPage { settings: server_dto(settings), history: history.into_iter().map(event_dto).collect() })
 }
 
 /// Tell the background loops (outbox, playlist mirror) what is in force now.
 async fn apply_live(state: &ApiState) -> Result<(), ApiError> {
-    let now = state.store.server_settings().await.map_err(store_err)?;
+    let now = state.svc().settings().server_settings().await.map_err(service_err)?;
     state.server_settings.send_if_modified(|s| {
         let changed = *s != now;
         *s = now;
@@ -126,7 +126,7 @@ pub async fn server_patch(
         playlist_sync_secs: body.playlist_sync_secs,
         playlist_dir,
     };
-    write(&state, async |tx| tx.set_server_settings(patch, &actor).await).await?;
+    state.svc().settings().set_server_settings(patch, &actor).await.map_err(service_err)?;
     apply_live(&state).await?;
     Ok(Json(server_page(&state).await?))
 }
@@ -142,7 +142,7 @@ pub async fn server_undo(
     Found { id, .. }: Found<Event>,
 ) -> Result<Json<ServerSettingsPage>, ApiError> {
     let actor = Actor::User(auth.principal.user().id);
-    write(&state, async |tx| tx.undo_setting(id.raw(), &actor).await).await?;
+    state.svc().settings().undo_setting(id.raw(), &actor).await.map_err(service_err)?;
     apply_live(&state).await?;
     Ok(Json(server_page(&state).await?))
 }
