@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 07:48:48 CET
+Last regenerated: 2026-12-10 08:11:31 CET
 
 ## Summary
 
-- Commits: 367
+- Commits: 369
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-10 07:48:48 CET
 ## Graph
 
 ```
-* 22fec7b 2026-12-10 alneb  (HEAD -> main) docs: API-FINISH progress (copy pick); session log
+* 68ea826 2026-12-10 alneb  (HEAD -> main) feat(personal): copy pins, a user's choice of which copy plays (GET /api/copy-pins, PUT/DELETE /api/copy-pins/{recording})
+* cf00651 2026-12-10 alneb  docs: history
+* 22fec7b 2026-12-10 alneb  docs: API-FINISH progress (copy pick); session log
 * b80ccf7 2026-12-10 alneb  feat(store): lossless-first default copy pick (copy.pick_rank)
 * 6035fd2 2026-12-10 alneb  docs: history
 * 8a92ff2 2026-12-10 alneb  docs: API-FINISH progress; session log
@@ -402,6 +404,50 @@ Last regenerated: 2026-12-10 07:48:48 CET
 ```
 
 ## Commits with stats
+
+### 68ea826 — feat(personal): copy pins, a user's choice of which copy plays (GET /api/copy-pins, PUT/DELETE /api/copy-pins/{recording})
+
+- Author: alneb
+- Date: 2026-12-10
+
+ ...531e134a3a39dba31c785d7ed37080d1a60d0be7c8.json |  38 ++++
+ ...db8bcf5555671abfd86a5e869f98b564f467c84250.json |  21 ++
+ ...b0e94f1539137aedf501957b1a35cfe3aa764aafb0.json |  26 +++
+ ...a26b80745e6310c561e12f162af909740ef0a28248.json |  12 ++
+ ...43e0b355d85d6532b1e76c07ea5987dc5328e57499.json |  26 ---
+ ...74486cb2e6b4c0caf85d77d241df230c529f04b6fb.json |  12 ++
+ crates/chorus-api/src/catalog.rs                   |  12 +-
+ crates/chorus-api/src/copy_pins.rs                 |  79 +++++++
+ crates/chorus-api/src/lib.rs                       |   3 +
+ crates/chorus-api/src/library.rs                   |  29 ++-
+ crates/chorus-api/src/sync.rs                      |   1 +
+ crates/chorus-api/tests/copy_pins.rs               | 127 +++++++++++
+ crates/chorus-client-core/src/api.rs               |  18 ++
+ crates/chorus-client-core/src/sync.rs              |   3 +
+ crates/chorus-client-core/tests/parity.rs          |   7 +
+ crates/chorus-domain/src/change.rs                 |  15 +-
+ crates/chorus-services/src/playback.rs             |   5 +-
+ crates/chorus-store/src/browse.rs                  |  39 ++--
+ crates/chorus-store/src/catalog.rs                 |  45 ++--
+ crates/chorus-store/src/copy_pin.rs                |  96 +++++++++
+ crates/chorus-store/src/lib.rs                     |   5 +-
+ crates/chorus-store/src/scrobble.rs                |   4 +-
+ crates/chorus-store/src/uid.rs                     |   7 +-
+ crates/chorus-subsonic/src/lib.rs                  |  15 +-
+ crates/chorus-wire/src/catalog.rs                  |   6 +-
+ crates/chorus-wire/src/per_user.rs                 |  15 ++
+ crates/chorus-wire/src/sync.rs                     |   4 +
+ docs/api/openapi.json                              | 238 ++++++++++++++++++++-
+ web/src/lib/api/schema.ts                          | 179 +++++++++++++++-
+ 29 files changed, 1000 insertions(+), 87 deletions(-)
+
+### cf00651 — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 17 ++++++++++++++---
+ 1 file changed, 14 insertions(+), 3 deletions(-)
 
 ### 22fec7b — docs: API-FINISH progress (copy pick); session log
 
@@ -5714,4 +5760,6 @@ Last regenerated: 2026-12-10 07:48:48 CET
 ```
 ## main
  M docs/HISTORY.md
+ M docs/memory/sessions/session-008-30f006eb-0722-4a6a-8fce-59d919488d9e.json
+ M docs/memory/sessions/session-008-30f006eb-0722-4a6a-8fce-59d919488d9e.md
 ```
