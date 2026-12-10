@@ -3,6 +3,7 @@
 //! ([`import`]), link management (`chorusd listens`, [`listens_cmd`]) the resolver's
 //! MusicBrainz sweep ([`musicbrainz`], off by default) and playlist files ([`playlists`]). The binary (`main.rs`) parses the command line and starts things.
 
+pub mod admin_cmd;
 pub mod api_ports;
 pub mod housekeeping;
 pub mod import;

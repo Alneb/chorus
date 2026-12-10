@@ -38,7 +38,7 @@ _Written in [session-007](../memory/sessions/session-007-2026-12-09.md) — 2026
 - **Done:** `rated_at` in the ratings list (ordered by it).
 - **Done:** the lossless-first default copy pick: one generated column `copy.pick_rank` (lossless, bit depth, sample rate, bitrate; a missing tag counts 0), ordered by in every "which copy plays" query. The playlist file mirror keeps naming the `Sync/` file on purpose (devices hold that tree).
 - **Done:** the copy preference pin, per recording (`/api/copy-pins`), honoured by both streams, play recording and the copy lists; synced. Edition-wide pins (the table's `release_id`) later.
-- **Still open:** user and device uuids in the API, the `disabled` flag.
+- **Done:** user and device uuids in the API (and the CLI); the `disabled` flag; the layer parity check (below). **A6 is closed.**
 
 ## The layer parity check, mechanized (owner, session 008; before A6 closes)
 The owner: before closing A6, check that the CLI, the API, the wire, the client and the mirror are at parity, and make that check a test ("a very important check that we need to mecanize"). Today only one edge is mechanized: API ↔ mirror (`chorus-client-core/tests/parity.rs`: every GET is mirrored or online-only with a reason, mirrored answers compared). The plan:
@@ -50,6 +50,17 @@ The owner: before closing A6, check that the CLI, the API, the wire, the client 
 - **API ↔ CLI (`chorusd`):** `chorusd` is the operator's tool and works on the store directly, not over HTTP. The check maps each CLI subcommand (walked from clap's `Command` tree) to the operation ids it matches, and each admin operation to its subcommand or a reason ("browser-only"). A new admin route or a new subcommand without its counterpart fails.
 - **The web client:** `npm run gen:api` already regenerates its types from the same document; svelte-check keeps them used correctly. Screens are out of scope until the web UI (M6).
 
-The table is the deliverable: one row per operation, columns API · wire · client-core · mirror · CLI, each a ✓ or a stated reason, generated into this document by the test in bless mode.
+**As built (session 008).** Four tests, each mutation-checked (a removed call, a wrong path, a stale exemption, an unlisted command, a skipped source crate all fail):
 
-_Updated in [session-008](../memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (progress)._
+| Edge | Test | How |
+|---|---|---|
+| API ↔ client-core | `chorus-client-core/tests/layers.rs` | calls every client method once against a real server that records each request; maps requests to operations by the document's path templates; `EXEMPT` lists the rest with reasons (browser-only admin and account actions, browser sign-in, signed media URLs, the event socket) |
+| API ↔ mirror | `chorus-client-core/tests/parity.rs` | unchanged: every GET is mirrored (answers compared) or online-only with a reason |
+| API ↔ wire | `chorus-api/tests/wire_parity.rs` | every schema in the document is declared in `chorus-wire` or `chorus-domain` |
+| CLI ↔ API | `chorus-server/src/cli_parity.rs` | walks clap's command tree: each leaf command maps to its operations (or says why none); every admin operation (and the scans) has a command or a reason |
+
+The tables live in those tests (`EXEMPT`, `MIRRORED`/`ONLINE_ONLY`, `COMMANDS`/`NO_COMMAND`); reading them is reading the parity table. The web client is covered by `npm run gen:api` + svelte-check on the same document.
+
+**What the checks found, and what was added:** client methods for search, the listen routes (listens, delete, unlinked, suspicious, link, unlink, resolve) and `password_token`; `chorusd settings show|set|history|undo`, `chorusd jobs`, `chorusd user admin|curate|disable|enable|list`; devices named by uuid in the CLI. **Deliberate exceptions:** playlist members are added by typed user name (owner); listens keep numeric ids (per-user rows, never shared); `chorusd settings set` applies at the next server start (the API applies live).
+
+_Updated in [session-008](../memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (layer parity as built; A6 closed)._

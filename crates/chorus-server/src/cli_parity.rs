@@ -1,0 +1,103 @@
+//! Layer parity, CLI ↔ API (docs/design/API-FINISH.md §The layer parity check; owner, session
+//! 008: chorusd covers every admin and operator action, and the check is a test). Every leaf
+//! command of `chorusd` (walked from clap's tree) is listed here with the API operations it does,
+//! or with why it has none; every admin operation (OpenAPI tag `admin`, plus the scans) is done
+//! by some command or exempt with a reason. A new command or admin route without its
+//! counterpart fails, and so does a listed command or operation that no longer exists.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use clap::CommandFactory;
+
+use crate::Cli;
+
+/// Each leaf command: the operations it does, or (none) why it is CLI-only.
+const COMMANDS: &[(&str, &[&str], &str)] = &[
+    ("scan", &["start_scan"], ""),
+    ("stats", &["library_stats"], ""),
+    ("serve", &[], "runs the server itself"),
+    ("settings show", &["admin_settings"], ""),
+    ("settings set", &["set_admin_settings"], ""),
+    ("settings history", &["admin_settings"], ""),
+    ("settings undo", &["undo_admin_setting"], ""),
+    ("jobs", &["jobs_status"], ""),
+    ("user add", &["admin_create_user"], ""),
+    ("user passwd", &["admin_set_password"], ""),
+    ("user logout", &["admin_logout_user"], ""),
+    ("user disable", &["admin_set_disabled"], ""),
+    ("user enable", &["admin_set_disabled"], ""),
+    ("user list", &["admin_users"], ""),
+    ("user admin", &["admin_set_admin"], ""),
+    ("user curate", &["set_curator"], ""),
+    ("device add", &["account_create_device"], ""),
+    ("device list", &["admin_devices"], ""),
+    ("device password", &["account_device_password"], ""),
+    ("device revoke", &["admin_revoke_device"], ""),
+    ("sink list", &["admin_sinks"], ""),
+    ("sink lb set", &["sink_set_listenbrainz"], ""),
+    ("sink lastfm link", &["sink_lastfm_start", "sink_lastfm_finish"], ""),
+    ("sink disable", &["sink_disable"], ""),
+    ("sink enable", &["sink_enable"], ""),
+    ("sink remove", &["sink_remove"], ""),
+    ("sink retry", &["sink_retry"], ""),
+    ("listens unlinked", &["unlinked"], ""),
+    ("listens suspicious", &["suspicious"], ""),
+    ("listens link", &["link"], ""),
+    ("listens unlink", &["unlink"], ""),
+    ("listens resolve", &["resolve"], ""),
+    ("playlist import", &["admin_import_playlist_dir"], ""),
+    ("playlist sync", &["admin_sync_playlist_files"], ""),
+    ("playlist deleted", &["deleted_imports"], ""),
+    ("playlist restore", &["restore_import"], ""),
+    ("import", &["import_start"], ""),
+];
+
+/// Admin operations with no command, and why.
+const NO_COMMAND: &[(&str, &str)] = &[("scan_status", "`chorusd scan` reports its own progress as it runs")];
+
+/// Leaf command paths ("user add"), without clap's generated `help`.
+fn leaves(cmd: &clap::Command, prefix: &str, out: &mut BTreeSet<String>) {
+    let subs: Vec<_> = cmd.get_subcommands().filter(|c| c.get_name() != "help").collect();
+    if subs.is_empty() {
+        out.insert(prefix.trim().to_owned());
+    }
+    for c in subs {
+        leaves(c, &format!("{prefix} {}", c.get_name()), out);
+    }
+}
+
+#[test]
+fn every_command_maps_to_operations_and_every_admin_operation_has_a_command() {
+    let mut cli = BTreeSet::new();
+    leaves(&Cli::command(), "", &mut cli);
+    let listed: BTreeSet<String> = COMMANDS.iter().map(|(c, _, _)| (*c).to_owned()).collect();
+    let unlisted: Vec<_> = cli.difference(&listed).collect();
+    assert!(unlisted.is_empty(), "chorusd commands missing from COMMANDS (map them to operations): {unlisted:?}");
+    let gone: Vec<_> = listed.difference(&cli).collect();
+    assert!(gone.is_empty(), "COMMANDS lists commands chorusd no longer has: {gone:?}");
+    for (c, ops, why) in COMMANDS {
+        assert!(ops.is_empty() != why.is_empty(), "`{c}`: give its operations, or (none) a reason");
+    }
+
+    let spec = serde_json::to_value(chorus_api::openapi_spec()).unwrap();
+    let mut ops: BTreeMap<String, String> = BTreeMap::new();
+    for item in spec["paths"].as_object().unwrap().values() {
+        for op in item.as_object().unwrap().values() {
+            let (Some(id), tag) = (op["operationId"].as_str(), op["tags"][0].as_str().unwrap_or("")) else { continue };
+            ops.insert(id.to_owned(), tag.to_owned());
+        }
+    }
+    let named: BTreeSet<&str> = COMMANDS.iter().flat_map(|(_, o, _)| o.iter().copied()).collect();
+    let unknown: Vec<_> = named.iter().filter(|o| !ops.contains_key(**o)).collect();
+    assert!(unknown.is_empty(), "COMMANDS names operations the API doesn't have: {unknown:?}");
+    let exempt: BTreeMap<&str, &str> = NO_COMMAND.iter().copied().collect();
+    let admin =
+        ops.iter().filter(|(id, tag)| *tag == "admin" || id.as_str() == "start_scan" || id.as_str() == "scan_status");
+    let missing: Vec<_> = admin
+        .filter(|(id, _)| !named.contains(id.as_str()) && !exempt.contains_key(id.as_str()))
+        .map(|(id, _)| id)
+        .collect();
+    assert!(missing.is_empty(), "admin operations with no chorusd command and no reason: {missing:?}");
+    let stale: Vec<_> = exempt.keys().filter(|o| named.contains(*o) || !ops.contains_key(**o)).collect();
+    assert!(stale.is_empty(), "NO_COMMAND lists operations a command does, or that are gone: {stale:?}");
+}

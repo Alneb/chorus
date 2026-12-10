@@ -57,6 +57,9 @@ struct Cli {
     cmd: Cmd,
 }
 
+#[cfg(test)]
+mod cli_parity;
+
 #[derive(Debug, Subcommand)]
 enum Cmd {
     /// Scan a library root into the index. Never writes to the library.
@@ -67,6 +70,13 @@ enum Cmd {
     },
     /// Print library totals.
     Stats,
+    /// The server settings (admin): show, change, history, undo.
+    Settings {
+        #[command(subcommand)]
+        cmd: chorus_server::admin_cmd::SettingsCmd,
+    },
+    /// Background jobs (admin): MusicBrainz lookups and deliveries to ListenBrainz/Last.fm.
+    Jobs,
     /// Serve OpenSubsonic (`/rest`), the native API (`/api`) and logins (`/auth`). Writes to the
     /// library only under `Playlists/` (the playlist file mirror).
     Serve(Box<ServeArgs>),
@@ -467,6 +477,19 @@ enum UserCmd {
     Enable { name: String },
     /// List users.
     List,
+    /// Make a user an admin, or (`--off`) no longer one. Never the last enabled admin.
+    Admin {
+        name: String,
+        #[arg(long)]
+        off: bool,
+    },
+    /// Grant a user the `curate` scope (review inbox, merges, edits), or (`--off`) take it back.
+    /// Admins curate regardless.
+    Curate {
+        name: String,
+        #[arg(long)]
+        off: bool,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -507,6 +530,8 @@ async fn main() -> anyhow::Result<()> {
             print_stats(&store).await?;
         }
         Cmd::Stats => print_stats(&store).await?,
+        Cmd::Settings { cmd } => chorus_server::admin_cmd::settings(&store, cmd).await?,
+        Cmd::Jobs => chorus_server::admin_cmd::jobs(&store).await?,
         Cmd::User { cmd } => user_cmd(&store, cmd).await?,
         Cmd::Device { cmd } => device_cmd(&store, &key_path(&cli.db, cli.server_key.as_deref()), cmd).await?,
         Cmd::Sink { cmd } => {
@@ -577,6 +602,20 @@ async fn user_cmd(store: &Store, cmd: UserCmd) -> anyhow::Result<()> {
         }
         UserCmd::Disable { name } => set_disabled(store, &name, true).await?,
         UserCmd::Enable { name } => set_disabled(store, &name, false).await?,
+        UserCmd::Admin { name, off } => {
+            let user = store.user_by_name(&name).await?.with_context(|| format!("no user `{name}`"))?;
+            let mut tx = store.write().await?;
+            tx.change_admin(user.id, !off).await?;
+            tx.commit().await?;
+            println!("{name} is {}", if off { "no longer an admin" } else { "an admin" });
+        }
+        UserCmd::Curate { name, off } => {
+            let user = store.user_by_name(&name).await?.with_context(|| format!("no user `{name}`"))?;
+            let mut tx = store.write().await?;
+            tx.set_curator(user.id, !off).await?;
+            tx.commit().await?;
+            println!("{name} {} curate", if off { "may no longer" } else { "may" });
+        }
         UserCmd::List => {
             for u in store.users().await? {
                 let role = if u.user.is_admin { "admin" } else { "user" };
