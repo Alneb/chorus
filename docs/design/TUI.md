@@ -67,7 +67,7 @@ _M3, session 004 (night of 2026-12-09). Crate: `crates/chorus-tui` (binary `chor
 
 **For real:** `chorus login https://music.example.org` once, then `chorus` (`--server` when several logins are stored; `--audio device|silent|none`; `--no-connect`). With `--server` naming a server without a stored login, `chorus` pairs first. Logs go to `~/.local/state/chorus/tui.log` (`CHORUS_LOG=debug` for more).
 
-**Layout as built.** As designed above: tab bar on top; the screen; a two-line footer (what plays, tuna's `━━◉┈┈` progress bar, volume, "playing on <device>"; then the view's key hints, replaced for 5 s by a notice). tuna's persistent art panel became the left 38 % of **Now playing** only: with art still a placeholder, a panel on every screen would be an empty box everywhere, and the footer already says what plays (open question 6).
+**Layout as built.** As designed above: tab bar on top; the screen; a two-line footer (what plays, tuna's `━━◉┈┈` progress bar, volume, "playing on <device>"; then the view's key hints, replaced for 5 s by a notice). tuna's persistent art panel became the left 38 % of **Now playing** only: with art still a placeholder, a panel on every screen would be an empty box everywhere, and the footer already says what plays (open question 6). **Superseded in session 012** (§Redesign): the owner chose a cover column in every view.
 
 **The split (owner's rule, session 010): the TUI crate holds only UI** (rendering, keys, view state, calls into client-core). Everything a web or desktop client would also need lives in client-core, with its tests there (CLIENT-CORE.md §Session, library, playing):
 
@@ -100,7 +100,7 @@ _M3, session 004 (night of 2026-12-09). Crate: `crates/chorus-tui` (binary `chor
 - *Audio.* `--audio device` (default) opens the cpal device and falls back to the silent engine, said in Settings and the log, when there is none; `silent` decodes in real time without sound; `none` is client-core's `FakeBackend` (no decoding: tests, a remote-only TUI).
 - *Terminal hygiene.* `ratatui::init()` enters raw mode and the alternate screen and installs a panic hook that restores the terminal before the panic message; SIGTERM and SIGHUP quit cleanly; quitting ends the current play ("stopped"), bounded to 2 s.
 
-**Keys built** (tuna's defaults, research/07 §1): `1`–`5`, `Tab`/`Shift+Tab`, `Esc` (close, else home), `j k ↑ ↓`, `gg`/`Home`, `G`/`End`, `PgUp`/`PgDn`, `J`/`K` (artists in the Library, reorder in the Queue), `Enter` (open a closed node; on an open node or a track, replace the queue and play; a track starts its album there; in enqueue mode it appends), `e` enqueue, `a`/`A` play next, `i` enqueue mode, `Space`/`p`, `← → h l` seek ±5 s, `n .`/`N ,`, `+ =`/`-`, Queue `x`/`Del` and `Shift+Del`, `f`/`F` love/hate (again: clear), `d` devices (Enter transfers), `/` search, `?`/`F6` help, `F7` settings, `q`. New: `⌫` closes a Library node. **Stubs that say so:** `r` shuffle (waits for the server's shuffle model), `:` palette. **Not yet:** `Shift+↑↓` multi-select, `F9` mouse, the lyrics keys.
+**Keys built** (tuna's defaults, research/07 §1): `1`–`5`, `Tab`/`Shift+Tab`, `Esc` (close, else home), `j k ↑ ↓`, `gg`/`Home`, `G`/`End`, `PgUp`/`PgDn`, `J`/`K` (artists in the Library, reorder in the Queue), `Enter` (open a closed node; on an open node or a track, replace the queue and play; a track starts its album there; in enqueue mode it appends), `e` enqueue, `a`/`A` play next, `i` enqueue mode, `Space`/`p`, `← → h l` seek ±5 s, `n .`/`N ,`, `+ =`/`-`, Queue `x`/`Del` and `Shift+Del`, `f`/`F` love/hate (again: clear), `d` devices (Enter transfers), `/` search, `?`/`F6` help, `F7` settings, `q`. New: `⌫` closes a Library node. **Stubs that say so:** `r` shuffle (waits for the server's shuffle model), `:` palette. **Not yet:** `Shift+↑↓` multi-select, `F9` mouse, the lyrics keys. (Session 012: `F9` mouse, `o` page and the explore pages are built, §Redesign.)
 
 **Tests.** The moved logic is tested in client-core (`tests/session.rs`: a whole session against a real chorusd, sync generation, library, search, album_from, like toggle, the command port; unit tests for `playing`, `format`, `credentials::choose`, `login::choose_method`/`canonical`, `mirror_path`). `cargo test -p chorus-tui`: unit tests (the keymap's scopes and `gg`, no key sequence bound twice in a scope) and `tests/render.rs`, which starts a real chorusd in process (the real router over a real store; two artists, two albums), syncs a fresh mirror through `session::start`, drives the `App` with key events (open an artist and an album, play a track, pause, volume down), waits on the actor's snapshots, and renders every screen and overlay on ratatui's `TestBackend` with assertions on the text (`-- --nocapture` prints them).
 
@@ -123,6 +123,122 @@ Considered, not used yet: **tui-input** (MIT, research/07 §6) for the search bo
 3. No lookup from a track id to its document: `Library::load` reads every edition to title queue entries. Fine today; at the 100k-track perf target an index (track uid → edition) would be cheaper than holding every edition.
 4. The in-process test server (`tests/support`) can't be shared across crates, so the TUI's `tests/render.rs` builds its own; a small `chorus-testkit` dev crate would remove the copy.
 
+## Redesign (session 012): covers, one player bar, touch
+
+The owner tried the session-010 slice on the real library and found it not slick enough. This pass is UI only (the owner's rule: the TUI holds rendering, keys, view state and calls into client-core); everything a web or desktop client would also need went into client-core first, with its tests (commit "feat(client-core): covers …"): `cover`, `accent`, `search`, `explore`, `account_settings`, `prefs`, `media_keys`.
+
+### Layout
+```
+  1 Now   2 Queue   3 Library   4 Playlists   5 Discover   Rounds              synced
+                                      Rounds
+                                      Four Tet · 2007
+                                      Tracks
+   ╭──────────────╮                        1  Hands   3:20
+   │ cover column │                        2  She Moves She   3:20
+   ╰──────────────╯
+  Rounds
+  Four Tet · 2007                     copies: OPUS 160 kbps (plays)
+  ⏸ Near Dark          2:31 ━━━━━━━━━━━━◉┈┈┈┈┈┈ 3:20                        vol 100%
+    Burial · Untrue                 ⏮     ▶     ⏭                  −  +    repeat all
+  Enter play from here   e enqueue   a play next   Esc back   ? keys
+```
+(The box marks where the image goes; nothing draws a border there.) Top to bottom: the tab bar (the view's title after the tabs when it isn't a tab), the **cover column** on the left (about a third of the width, in every view) beside the view, a blank line, the **player bar** (two rows), a blank line, the **key hints**. Two cells of margin left and right and blank lines between blocks: the owner asked for "a bit more space".
+
+**Narrow terminals (owner, session 012):** the cover column hides by itself below **90 columns** (`ui::COVER_AUTO_WIDTH`), so lists keep their room. `c` (`toggle-cover`) flips what the last frame showed: on a narrow terminal it shows the column (down to 50 columns, below which the screen would get under 20 cells), on a wide one it hides it. The choice lasts for the run, not saved in `tui.toml`. Modelled as `app::CoverColumn { Auto, Shown, Hidden }`; `tests/render.rs` checks all four transitions at 80 and 110 columns.
+
+### Cover art (owner, session 010: left column, every view)
+- **What it shows:** the selected row's cover (a track's or album's: the album's shown edition; an artist's first album with a cover until artist images exist; in Playlists the playlist's first matched track, on a playlist page the selected entry), else the playing track's. Under it: title, a dim second line, and "now playing" in the accent when it shows what plays. Tapping the column opens the page of what it shows.
+- **Where covers come from:** client-core's `cover`: `GET /api/library/releases/{id}` answers a freshly signed `cover_url` (the mirror stores URLs without signatures), the bytes are fetched without the key, cached atomically under the data dir as `<edition>.img`, a missing cover is remembered as `<edition>.none` for a while, the cache is pruned to a byte budget; offline, cached covers still load.
+- **Drawing:** ratatui-image 12 (`Picker`): `art = "auto"` asks the terminal (sixel on foot and Konsole, kitty/iTerm2 where answered) and falls back to half-blocks; `tui.toml` can force `sixel`, `kitty`, `iterm2`, `halfblocks` or `off`. Detection runs before raw mode, before anything else reads stdin. Images are square-cropped and scaled to the box.
+- **Rendering guards** (`art.rs`), each against a bug seen in other players:
+  1. *Flicker / CPU:* an image is encoded once per (cover, cell size), off the event loop, and drawn with the stateless `Image` widget. An unchanged frame produces the same cells, ratatui's diff sends nothing, so sixel data isn't re-sent every frame.
+  2. *Leftover pixels:* the whole cover box is painted every frame (blank cells first, then the image). When a smaller image or none replaces a bigger one, the old cells are rewritten as text, which erases the old pixels.
+  3. *Selection changes and scrolling:* while the wanted cover loads, the previous image stays only if it was encoded for the same size, so fast scrolling doesn't flash empty and a resize never shows an image of the old size.
+  4. *Popups:* an open popup hides the image (placeholder): text drawn over sixel pixels and then removed would leave a hole, and an image can't be dimmed. Closing the popup redraws it.
+  5. *View switches:* the column sits at the same place in every view, so a switch never moves it; the encoded image is reused.
+  Failures (offline, no cover) retry after 30 s, never every frame. A bounded number of decoded (24) and encoded (8) images is kept.
+
+### Colour
+The accent is client-core's `accent::pick` on the shown cover (24 hue bins weighted by chroma; greys don't vote; an almost colourless cover keeps tuna's default), then `accent::readable` caps the saturation and moves the lightness until the WCAG contrast against the terminal background (`theme = "dark" | "light"` in `tui.toml`) reaches the floor. Pure functions with tests; `accent_from_cover = false` turns it off.
+
+### Player bar
+One bar at the bottom of every view, two rows: left, the state glyph and title, then credit · album; centre, the **progress bar with elapsed and total either side**, and under it ⏮ ▶/⏸ ⏭; right, `vol N%` and under it `− +` and the repeat state. Now playing no longer repeats the progress (a render test counts it). No shuffle indicator (owner: shuffle waits for its own design). With nothing queued: `■ nothing queued`, an empty bar, `--:--`.
+
+### Unbuilt features
+Lyrics, the visualiser, Discover, the review inbox and editing are one dim, borderless line each ("Synced lyrics · later (they come with the server's lyrics)"); no outlined boxes.
+
+### Key hints (3–5 per view, then `? keys`)
+Rendered from the action table, so a rebinding in `keys.toml` shows; key in the accent, label dim; a notice replaces them for 5 s.
+
+| View | Hints |
+|---|---|
+| Now playing | `Space` play/pause · `n` next · `d` devices · `/` search |
+| Queue | `Enter` play · `x` remove · `J` move · `r` shuffle: later (dim) |
+| Library | `Enter` open · play · `o` page · `e` enqueue · `/` search |
+| Playlists | `Enter` open · `e` enqueue · `a` play next |
+| Discover | `3` library · `/` search |
+| Search (typing) | type to search · `Esc` results |
+| Search (results) | `Enter` play · open · `o` page · `e` enqueue · `/` type |
+| Settings | `→` change · `←` back · `Esc` home |
+| Artist page | `Enter` open album · `e` enqueue · `Esc` back |
+| Album / playlist page | `Enter` play from here · `e` enqueue · `a` play next · `Esc` back |
+| Devices popup | `Enter` play there · `Esc` close |
+| Help popup | `Esc` close |
+
+Why these: the first hint is what Enter does there (the one thing people guess wrong), then the one or two view-specific verbs, then the way out. Volume, seek and the view numbers are dropped: the player bar and the tab bar show them, and they are on `?`.
+
+### Popups
+Help and the device picker share one helper: the screen behind is dimmed (every cell kept, in dim grey), a centred box is cleared, a rounded border in the accent, a title, two cells of horizontal padding and one row vertical, content in groups (help: Everywhere | Lists, Library, Queue, Settings, two columns). A tap outside closes; a tap on a row selects, a second tap acts. **Devices:** with one device the picker says "Only this device is online. Open chorus on another device (the phone, the web) and it appears here." (the owner's demo showed only the TUI and looked broken); when Connect is down, "Not connected to the server".
+
+### Touch and mouse
+Touch arrives as mouse events (a tap is a click, a swipe is the wheel). Mouse capture is on by default (`mouse = false` in `tui.toml`, `F9` toggles while running, so terminal text selection stays reachable).
+- **One hit map per frame** (`hit.rs`): the renderer records each target with its rectangle *while drawing*; the input handler only looks a point up (topmost first: a popup is recorded after the screen under it). Geometry is never recomputed in the input handler, so a target can't be hit where it wasn't drawn.
+- **Targets:** tabs; list rows in every view and popup (tap selects, tap the selected row again = Enter: open or play); the cover column (opens the page); the player bar's title (goes to Now playing); ⏮ ▶ ⏭, `−` `+`, the repeat state; the progress bar (press = seek point, drag scrubs, release seeks; a tap is press + release); the volume readout (wheel changes the volume); outside a popup (closes it); inside a popup on nothing (swallowed).
+- **Sizes:** every target is at least one full row high; ⏮ ▶ ⏭ are 5 cells wide with a blank cell between them, `−` and `+` 3 cells each (the glyph padded by a space on both sides), the repeat state and the volume readout as wide as their text.
+- **Wheel:** scrolls the list under it by 3 rows; over the volume it changes the volume.
+- **Tests:** `tests/render.rs` taps the targets of the frame just drawn on `TestBackend` (tab, row select then open, wheel, repeat, volume, a seek at ¾ of the bar, a tap outside a popup, the cover column, settings rows) against a real chorusd.
+
+### Exploring (owner order: settings, then exploring)
+`o` (or a tap on the cover column) opens a page for the selection; pages stack and `Esc` walks back. **Artist page:** the discography grouped by kind (Albums, EPs, Singles, Compilations, Live, Other; client-core's `explore::Kind`), with year and edition count, and up to three related artists. **Album page:** its editions when there are several (label "2011 · Deluxe · CD · GB"), the shown edition's tracks by disc, and the selected track's **copies** (codec, quality, which one plays by default). **Playlist page:** every entry, matched or not ("N not in the library"); Enter plays from the selected entry (unmatched entries are skipped). Headings are drawn but never selected.
+
+### Search
+Client-core's `search::search`: online, the server's ranked search (`/api/search`, relevance and importance, typo tolerance), bounded by 3 s; offline (or when the server can't answer), the mirror's FTS. The screen says which answered ("ranked by the server" / "offline: matches from this device's copy"). Hits the mirror doesn't hold yet are dropped (nothing to show them with).
+
+### Settings
+Read and written through client-core's `account_settings`: **quality on Wi-Fi** and **on mobile data** (presets cycle with `←`/`→`/Enter or two taps; an online-only `PATCH /api/me/settings`, then a sync brings it into the mirror), **show hidden songs** (the library honours hidden rows unless on), scrobble accounts read-only. **This device's quality** can't be read or changed by a device key (`/api/devices/{id}/stream-quality` takes a browser session), so the row says "set in the web UI" and Enter explains. TUI-only rows: cover art protocol, accent from the cover, terminal background, mouse; plus server, login, audio, sync, Connect, mirror path.
+
+### Files
+`~/.config/chorus/tui.toml` (`art`, `accent_from_cover`, `theme`, `mouse`, `volume`; unknown keys are refused with the file and line) and `keys.toml` (`"key" = "action"`, `none` unbinds); read and written by client-core's `prefs` (atomic writes). The **volume is kept**: every confirmed change is written back and restored at start (open question 8).
+
+### MPRIS / media keys
+Client-core's `media_keys` (souvlaki over zbus, feature `media-keys`, on by default): one thread owns the controls; the TUI sends what plays; metadata on track change, playback on a play/pause flip or a ≥ 1 s position jump, volume on change (tuna's lesson: publishing every frame backed up D-Bus). Media-key requests become ordinary player commands. Without a session bus it logs and runs without.
+
+### Playlists on the owner's library (finding)
+The Playlists view shows whatever the server's mirror holds, with entries, and plays them. On the real library it was empty because the demo ran `--playlist-sync-secs 0`, which turns the server's `.m3u8` import off; the TUI doesn't work around that (a server read-only mode that still imports is being built separately). The empty view says so: "Playlist files in the library appear here once the server's playlist sync has imported them."
+
+### Shuffle: not built
+Owner, session 010: shuffle gets its own design pass. `r` shows "shuffle: later" (dim); no indicator in the player bar.
+
+### Prior art for this pass
+| From | Taken | Avoided |
+|---|---|---|
+| **tuna** (the owner's; ratatui-image 4, `StatefulImage`, `Picker::from_query_stdio`, a local `dominant_color`) | the art panel on every screen, querying the terminal before raw mode, half-blocks fallback, the accent from the cover | re-encoding through `StatefulImage` on every resize/frame; the single most vivid pixel as the accent (one red pixel in a grey cover won) |
+| **ratatui-image** (MIT, dependency) | protocol detection (`Picker`), sixel/kitty/iTerm2/half-block encoders, the stateless `Image` widget for pre-encoded protocols | the libchafa feature (pkg-config link); `StatefulImage` (re-encodes when the area changes) |
+| **rmpc** (BSD-3-Clause; design only) | an album-art pane beside lists in any layout; clearing the image area when the art changes or a popup opens; a cover cache on disk | its own escape-code writer |
+| **spotify-player** (MIT; design only) | cover in the playback panel, popups centred over the view, mouse clicks on the progress bar to seek | per-frame cover redraw |
+| **ncspot** (BSD-2-Clause; design only) | a status bar with the progress bar in the middle, shuffle/repeat glyphs on the right (repeat taken, shuffle left out by the owner's call), mouse support for lists and the bar | — |
+| **termusic** (GPL-3.0; design only) | ueberzug/sixel/kitty choice as a config key with an automatic default | — |
+| **Spotify / Material popups** | dimmed backdrop, tap outside to close | — |
+
+No code was copied from any of these.
+
+### What's left
+- Synced lyrics (needs the server's lyrics, M4) and the visualiser (an FFT tap on the cpal output): the remaining two of the owner's four "switch from tuna" features.
+- Shuffle (its own design pass), the palette (`:`), multi-select.
+- Artist images (the column uses an album cover until the server has them); the accent computed once on the server (DESIGN-UI §6) instead of per client.
+- Per-device quality from the TUI needs a server change (below).
+- Real-terminal check on Konsole and foot (sixel) by the owner: the render tests use half-blocks on `TestBackend`, which can't show pixel leftovers.
+
 ## Open questions for the owner
 1. ~~**Day one.**~~ **Answered (2026-12-09): all four before switching:** library + queue + transport + MPRIS, cover art + accent, synced lyrics (pulls M4 lyrics forward), visualiser. Was: Which tuna features must the first usable chorus TUI have before you switch? Recommended order: (1) library + queue + transport + MPRIS, (2) cover art + accent, (3) synced lyrics (needs the server's lyrics, M4), (4) visualiser. Is anything else a blocker (mouse, multi-select, enqueue mode)?
 2. ~~**Keys.**~~ **Answered: tuna's keys as defaults, plus `f`/`F` love/hate and `d` devices.** Was: Keep tuna's bindings exactly as defaults (recommended: your muscle memory), with the new ones `f`/`F` love/hate and `d` devices, or switch to an ncspot/rmpc-style vim scheme? And is `d` for devices fine now that download moved to the server?
@@ -130,15 +246,17 @@ Considered, not used yet: **tui-input** (MIT, research/07 §6) for the search bo
 4. ~~**Where does playback happen by default?**~~ **Answered: load the queue paused at the saved position.** Was: The TUI announces itself as a Connect player. When you open it while the phone is playing, it shows "Playing on phone" with remote controls (decided, CONNECT.md). When nothing plays anywhere: load the queue paused at the saved position (recommended) or start empty?
 5. ~~**Config format.**~~ **Answered: TOML in `~/.config/chorus/` (`tui.toml`, `keys.toml`).** Was: TOML in `~/.config/chorus/` (`tui.toml`, `keys.toml`; recommended, like jellyfin-tui/rmpc use their own formats) — any preference?
 
-6. **(new, session 010) The art panel.** tuna showed the cover on every screen; the slice shows it on Now playing only, and the footer says what plays everywhere else. Recommended: keep it on Now playing, and add a small cover of the selected album beside the Library once ratatui-image lands; or (b) tuna's panel on every screen (familiar; costs ~38 % of the width for lists).
+6. ~~**(new, session 010) The art panel.**~~ **Answered by the owner (session 010): a left column with the cover in every view** (built in session 012, §Redesign). Was: tuna showed the cover on every screen; the slice shows it on Now playing only, and the footer says what plays everywhere else. Recommended: keep it on Now playing, and add a small cover of the selected album beside the Library once ratatui-image lands; or (b) tuna's panel on every screen (familiar; costs ~38 % of the width for lists).
 7. **(new, session 010) Enter on a track.** As built it replaces the queue with the track's album and starts there (tuna's Library and Spotify do this). Alternative: replace the queue with that one track. Recommended: keep the album.
-8. **(new, session 010) Volume.** It is the player's software gain (percent², 50 % ≈ −12 dB), not the system mixer, and not kept across restarts yet. Recommended: save it in `tui.toml` and start there; or follow the system volume (as mpv-based tuna did).
+8. ~~**(new, session 010) Volume.**~~ **Built (session 012): saved in `tui.toml` and restored at start.** Was: It is the player's software gain (percent², 50 % ≈ −12 dB), not the system mixer, and not kept across restarts yet. Recommended: save it in `tui.toml` and start there; or follow the system volume (as mpv-based tuna did).
 
 ## Next (after the answers)
 1. ~~The skeleton app: tabs, footer, Now playing + Queue + Library over the mirror and the player.~~ Done (session 010, §As built).
-2. MPRIS (souvlaki); the server's ranked search when online. (Mirror search and the Devices picker with transfer are built in a first form.)
-3. Art, lyrics, visualiser; keymap file, help, palette.
+2. ~~MPRIS (souvlaki); the server's ranked search when online.~~ Done (session 012).
+3. ~~Art~~, ~~keymap file, help~~ (session 012); lyrics, visualiser, palette.
 
 _Updated in session-004 — 2026-12-09 (M3 design)._
 _Updated in session-005 — 2026-12-09 (owner answered the M3 open questions)._
 _Updated in session-010 — 2026-12-10 (first usable slice: as built, prior art taken, tui-demo.sh)._
+_Updated in session-012 — 2026-12-10 (TUI redesign: cover column, player bar, hints, popups, touch, explore, settings, MPRIS)._
+_Updated in session-012 — 2026-12-10 (cover column hides below 90 columns; `c` toggles it)._

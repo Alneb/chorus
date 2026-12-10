@@ -14,12 +14,18 @@ anyhow.workspace = true
 clap.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "sync", "time", "signal"] }
 tracing-subscriber.workspace = true
+tracing.workspace = true
+serde.workspace = true
 # Screens (MIT). `ratatui::init` installs the panic hook that restores the terminal.
 ratatui = "0.30"
 # The same crossterm ratatui drives, with `event-stream`: keys arrive as a Stream in the
 # tokio::select! loop, so the loop never blocks on the terminal (TUI.md §How it runs).
 crossterm = { version = "0.29", features = ["event-stream"] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
+# Cover art in the terminal (MIT): sixel, kitty, iTerm2, half-blocks; detection and encoding.
+# No default features: they link libchafa through pkg-config.
+ratatui-image = { version = "12", default-features = false, features = ["crossterm"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 # Where the mirror, the log and the credentials live (XDG on Linux).
 dirs = "6"
 
@@ -31,6 +37,11 @@ chorus-auth = { workspace = true, features = ["test-util"] }
 chorus-services.workspace = true
 chorus-store = { workspace = true, features = ["test-util"] }
 axum.workspace = true
+
+[features]
+default = ["media-keys"]
+# MPRIS / media keys (client-core's `media_keys`).
+media-keys = ["chorus-client-core/media-keys"]
 
 [lints]
 workspace = true

@@ -1,73 +1,161 @@
-//! Drawing: the frame (tab bar, screen, two-line footer; TUI.md §Layout), shared pieces, and the
-//! screens in [`views`] and overlays in [`overlay`]. Everything reads [`App`]; nothing here
-//! changes state except list scroll offsets.
+//! Drawing (TUI.md §Layout as built, session 012): the tab bar, the cover column and the screen,
+//! the player bar, the key hints; popups in [`overlay`], the screens in [`views`]. Everything
+//! reads [`App`]; drawing changes only list scroll offsets, the per-frame hit map
+//! ([`crate::hit`]) and the cover requests it starts.
 
 mod overlay;
 mod views;
 
+use chorus_client_core::format::clock;
+use chorus_client_core::library::Hit;
 use chorus_client_core::player::Transport;
+use chorus_client_core::session::SyncStatus;
+use chorus_domain::queue::Repeat;
 use ratatui::Frame;
-use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::layout::{Constraint, Layout, Rect, Size};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::Paragraph;
+use ratatui::widgets::{Clear, List, ListItem, ListState, Paragraph};
+use ratatui_image::Image;
 
-use crate::action::{Action, Scope, keys_label};
-use crate::app::{App, Overlay, View};
-use chorus_client_core::format::clock;
-use chorus_client_core::session::SyncStatus;
+use crate::action::{Action, Scope};
+use crate::app::{App, CoverColumn, Overlay, Subject, View};
+use crate::art::Show;
+use crate::hit::Target;
 
-/// tuna's default accent; the album's colour from the server replaces it later (TUI.md §Colour).
-pub const ACCENT: Color = Color::Rgb(150, 180, 200);
+/// Plain text: the terminal's own foreground, so light and dark themes both read.
+const TEXT: Color = Color::Reset;
 const DIM: Color = Color::DarkGray;
-const TEXT: Color = Color::Gray;
-/// A filled row under the selection (tuna).
-const SELECTED: Style = Style::new().bg(ACCENT).fg(Color::Black);
+/// Below this width the cover column hides by itself (owner, session 012: ~90 columns).
+pub const COVER_AUTO_WIDTH: u16 = 90;
+/// Below this even `c` can't show it: the cover (22) and gaps (7) leave the screen 20 columns.
+const COVER_MIN_WIDTH: u16 = 50;
+
+/// The colours of one frame (the accent follows the shown cover).
+#[derive(Debug, Clone, Copy)]
+pub struct Theme {
+    pub accent: Color,
+}
+
+impl Theme {
+    fn accent(self) -> Style {
+        Style::new().fg(self.accent)
+    }
+
+    fn strong(self) -> Style {
+        Style::new().fg(self.accent).add_modifier(Modifier::BOLD)
+    }
+
+    /// The filled selection bar (tuna).
+    fn selected(self) -> Style {
+        Style::new().bg(self.accent).fg(Color::Black)
+    }
+}
+
+fn dim() -> Style {
+    Style::new().fg(DIM)
+}
+
+fn text() -> Style {
+    Style::new().fg(TEXT)
+}
+
+fn bold() -> Style {
+    Style::new().fg(TEXT).add_modifier(Modifier::BOLD)
+}
 
 pub fn draw(f: &mut Frame, app: &mut App) {
-    let [tabs, body, footer] =
-        Layout::vertical([Constraint::Length(1), Constraint::Min(1), Constraint::Length(2)]).areas(f.area());
-    draw_tabs(f, app, tabs);
-    match app.view {
-        View::Now => views::now(f, app, body),
-        View::Queue => views::queue(f, app, body),
-        View::Library => views::library(f, app, body),
-        View::Playlists => views::playlists(f, app, body),
-        View::Discover => views::discover(f, body),
-        View::Search => views::search(f, app, body),
-        View::Settings => views::settings(f, app, body),
-    }
-    draw_footer(f, app, footer);
+    app.hits.clear();
+    let theme = Theme { accent: app.accent() };
+    let area = f.area();
+    // Breathing room between the bands, dropped first on a short terminal.
+    let roomy = area.height >= 16;
+    let gap = u16::from(roomy);
+    let [tabs, _, body, _, bar, _, hints] = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Length(gap),
+        Constraint::Min(3),
+        Constraint::Length(gap),
+        Constraint::Length(2),
+        Constraint::Length(gap),
+        Constraint::Length(1),
+    ])
+    .areas(area);
+    draw_tabs(f, app, theme, tabs);
+    app.cover_shown = match app.cover_column {
+        CoverColumn::Auto => body.width >= COVER_AUTO_WIDTH,
+        CoverColumn::Shown => body.width >= COVER_MIN_WIDTH,
+        CoverColumn::Hidden => false,
+    };
+    let content = if app.cover_shown {
+        let cover_w = (body.width * 3 / 10).clamp(22, 42);
+        let [_, cover, _, content, _] = Layout::horizontal([
+            Constraint::Length(2),
+            Constraint::Length(cover_w),
+            Constraint::Length(3),
+            Constraint::Min(20),
+            Constraint::Length(2),
+        ])
+        .areas(body);
+        draw_cover(f, app, theme, cover);
+        content
+    } else {
+        pad(body, 1, 0)
+    };
+    views::draw(f, app, theme, content);
+    draw_player(f, app, theme, pad(bar, 2, 0));
+    draw_hints(f, app, theme, pad(hints, 2, 0));
     match app.overlay {
-        Some(Overlay::Help) => overlay::help(f, body),
-        Some(Overlay::Devices) => overlay::devices(f, app, body),
+        Some(Overlay::Help) => overlay::help(f, app, theme),
+        Some(Overlay::Devices) => overlay::devices(f, app, theme),
         None => {}
     }
 }
 
+/// `area` shrunk by `x` columns and `y` rows on each side.
+fn pad(area: Rect, x: u16, y: u16) -> Rect {
+    Rect {
+        x: area.x + x.min(area.width / 2),
+        y: area.y + y.min(area.height / 2),
+        width: area.width.saturating_sub(2 * x),
+        height: area.height.saturating_sub(2 * y),
+    }
+}
+
 /// ` 1 Now  2 Queue  3 Library  4 Playlists  5 Discover ` and, on the right, the sync state.
-fn draw_tabs(f: &mut Frame, app: &App, area: Rect) {
-    let mut spans = vec![Span::raw(" ")];
+fn draw_tabs(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
+    let mut x = area.x + 1;
+    let mut tab = |f: &mut Frame, app: &mut App, label: String, on: bool, target: Option<View>| {
+        let w = u16::try_from(label.chars().count()).unwrap_or(0).min(area.right().saturating_sub(x));
+        let r = Rect { x, y: area.y, width: w, height: 1 };
+        let style = if on { theme.selected().add_modifier(Modifier::BOLD) } else { text() };
+        f.render_widget(Paragraph::new(Span::styled(label, style)), r);
+        if let Some(v) = target {
+            app.hits.push(r, Target::Tab(v));
+        }
+        x = (x + w + 1).min(area.right());
+    };
     for (n, v) in View::TABS.iter().enumerate() {
-        let style = if app.view == *v {
-            Style::new().bg(ACCENT).fg(Color::Black).add_modifier(Modifier::BOLD)
-        } else {
-            Style::new().fg(TEXT)
-        };
-        spans.push(Span::styled(format!(" {} {} ", n + 1, v.title()), style));
-        spans.push(Span::raw(" "));
+        tab(f, app, format!(" {} {} ", n + 1, v.title()), app.view == *v, Some(*v));
     }
-    if !View::TABS.contains(&app.view) {
-        spans.push(Span::styled(format!(" {} ", app.view.title()), Style::new().bg(ACCENT).fg(Color::Black)));
+    let extra = match app.view {
+        View::Search | View::Settings => Some(app.view.title().to_owned()),
+        View::Page => app.page().map(crate::page::Page::title),
+        _ => None,
+    };
+    if let Some(t) = extra {
+        tab(f, app, format!(" {} ", truncate(&t, 24)), true, None);
     }
-    f.render_widget(Paragraph::new(Line::from(spans)), area);
     let mut right = Vec::new();
     if app.enqueue_mode {
-        right.push(Span::styled(" ENQUEUE ", Style::new().fg(Color::Black).bg(ACCENT)));
-        right.push(Span::raw(" "));
+        right.push(Span::styled(" ENQUEUE ", theme.selected()));
+        right.push(Span::raw("  "));
     }
-    right.push(Span::styled(format!("{} ", sync_label(app)), Style::new().fg(DIM)));
-    f.render_widget(Paragraph::new(Line::from(right)).right_aligned(), area);
+    right.push(Span::styled(format!("{}  ", sync_label(app)), dim()));
+    let w = u16::try_from(right.iter().map(Span::width).sum::<usize>()).unwrap_or(0);
+    if area.right().saturating_sub(w) >= x {
+        f.render_widget(Paragraph::new(Line::from(right)).right_aligned(), area);
+    }
 }
 
 fn sync_label(app: &App) -> String {
@@ -83,39 +171,166 @@ fn sync_label(app: &App) -> String {
     }
 }
 
-/// Line 1: what plays (or "Playing on <device>"). Line 2: the view's key hints, or a notice.
-fn draw_footer(f: &mut Frame, app: &App, area: Rect) {
-    let [top, bottom] = Layout::vertical([Constraint::Length(1), Constraint::Length(1)]).areas(area);
-    f.render_widget(Paragraph::new(now_playing_line(app, top.width)), top);
-    let line = match app.notice() {
-        Some(n) => Line::from(Span::styled(format!(" {n}"), Style::new().fg(ACCENT))),
-        None => hints_line(app),
+/// The left column: the shown cover (the selection's, else what plays) and its caption. Every
+/// cell of the box is painted each frame (art.rs, guard 2).
+fn draw_cover(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
+    let subject = app.cover_subject();
+    let caption_h = 3;
+    let side = area.width;
+    let box_h = (side / 2).min(area.height.saturating_sub(caption_h + 1)).max(1);
+    let cover_box = Rect { height: box_h, ..area };
+    f.render_widget(Clear, cover_box);
+    let edition = subject.and_then(|(s, _)| app.cover_edition(s));
+    // Guard 4: no image under a popup.
+    let (show, request) = if app.overlay.is_some() {
+        (Show::Placeholder, None)
+    } else {
+        app.art.frame(edition, Size::new(side, box_h))
     };
-    f.render_widget(Paragraph::new(line), bottom);
+    if let Some(r) = request {
+        app.art_request(r);
+    }
+    match show {
+        Show::Image(p) => {
+            let fit = p.size();
+            let at = Rect {
+                x: cover_box.x + side.saturating_sub(fit.width) / 2,
+                y: cover_box.y + box_h.saturating_sub(fit.height) / 2,
+                width: fit.width.min(side),
+                height: fit.height.min(box_h),
+            };
+            f.render_widget(Image::new(&p), at);
+        }
+        Show::Placeholder => {
+            let mid = Rect { y: cover_box.y + box_h / 2, height: 1, ..cover_box };
+            let mark = if subject.is_some() { "♪" } else { "" };
+            f.render_widget(Paragraph::new(mark).style(dim()).centered(), mid);
+        }
+    }
+    let caption = Rect { y: cover_box.bottom() + 1, height: caption_h.min(area.bottom().saturating_sub(cover_box.bottom() + 1)), ..area };
+    if let Some((s, playing)) = subject {
+        let (title, sub) = describe(app, s);
+        let mut lines = vec![
+            Line::from(Span::styled(truncate(&title, usize::from(side)), bold())),
+            Line::from(Span::styled(truncate(&sub, usize::from(side)), dim())),
+        ];
+        if playing {
+            lines.push(Line::from(Span::styled("now playing", theme.accent())));
+        }
+        f.render_widget(Paragraph::new(lines), caption);
+    }
+    app.hits.push(Rect { height: cover_box.height + 1 + caption.height, ..area }, Target::Cover);
 }
 
-fn now_playing_line(app: &App, width: u16) -> Line<'static> {
-    let Some(track) = app.current_track() else {
-        let idle = if app.snapshot.queue.entries().is_empty() { " nothing queued" } else { " stopped" };
-        return Line::from(Span::styled(idle, Style::new().fg(DIM)));
+/// The caption of what the cover column shows.
+fn describe(app: &App, subject: Subject) -> (String, String) {
+    let lib = &app.library;
+    let year = |y: Option<i32>| y.map(|y| format!(" · {y}")).unwrap_or_default();
+    match subject {
+        Subject::Hit(Hit::Artist(a)) => {
+            let Some(a) = lib.artist(a) else { return (String::new(), String::new()) };
+            let n = a.albums.len();
+            (a.name.clone(), format!("artist · {n} album{}", if n == 1 { "" } else { "s" }))
+        }
+        Subject::Hit(Hit::Album(g)) | Subject::Edition(g, _) => lib
+            .album(g)
+            .map(|a| (a.title.clone(), format!("{}{}", a.credit, year(a.year))))
+            .unwrap_or_default(),
+        Subject::Hit(Hit::Track(t)) => {
+            lib.track(t).map(|t| (t.title.clone(), format!("{} · {}", t.credit, t.album_title))).unwrap_or_default()
+        }
+    }
+}
+
+/// The player bar, the same on every screen: what plays on the left, the progress bar centred
+/// with the times either side, volume and repeat on the right; the second row holds the
+/// buttons (all tappable).
+fn draw_player(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
+    let [top, bottom] = Layout::vertical([Constraint::Length(1), Constraint::Length(1)]).areas(area);
+    let side = area.width * 3 / 10;
+    let [l1, c1, r1] = Layout::horizontal([Constraint::Length(side), Constraint::Min(10), Constraint::Length(side)]).areas(top);
+    let [l2, c2, r2] =
+        Layout::horizontal([Constraint::Length(side), Constraint::Min(10), Constraint::Length(side)]).areas(bottom);
+    let track = app.current_track().and_then(|t| app.track(t)).cloned();
+    let transport = app.snapshot.transport;
+    // Left: title, then credit · album (and where it plays, when not here).
+    let (title, sub) = match &track {
+        Some(t) => (t.title.clone(), format!("{} · {}", t.credit, t.album_title)),
+        None if app.snapshot.queue.entries().is_empty() => ("nothing queued".to_owned(), String::new()),
+        None => ("stopped".to_owned(), String::new()),
     };
-    let (title, credit) =
-        app.track(track).map_or_else(|| ("…".to_owned(), String::new()), |t| (t.title.clone(), t.credit.clone()));
-    let mut spans = vec![
-        Span::styled(format!(" {} ", state_icon(app.snapshot.transport)), Style::new().fg(ACCENT)),
-        Span::styled(title, Style::new().fg(Color::White).add_modifier(Modifier::BOLD)),
-        Span::styled(format!(" · {credit}  "), Style::new().fg(TEXT)),
-    ];
-    let used: usize = spans.iter().map(Span::width).sum();
-    let tail = format!(
-        "  vol {}%{}",
-        app.volume(),
-        other_player(app).map(|d| format!("  · playing on {d}")).unwrap_or_default()
+    let sub = match other_player(app) {
+        Some(d) => format!("{sub} · on {d}"),
+        None => sub,
+    };
+    let w = usize::from(l1.width.saturating_sub(3));
+    f.render_widget(
+        Paragraph::new(Line::from(vec![
+            Span::styled(format!("{} ", state_icon(transport)), theme.accent()),
+            Span::styled(truncate(&title, w), if track.is_some() { bold() } else { dim() }),
+        ])),
+        l1,
     );
-    let bar = usize::from(width).saturating_sub(used + tail.chars().count() + 12).min(40);
-    spans.extend(progress(app.position_ms(), app.track(track).and_then(|t| t.duration_ms), bar));
-    spans.push(Span::styled(tail, Style::new().fg(DIM)));
-    Line::from(spans)
+    f.render_widget(Paragraph::new(Span::styled(truncate(&sub, usize::from(l2.width.saturating_sub(2))), dim())).style(dim()), Rect { x: l2.x + 2, width: l2.width.saturating_sub(2), ..l2 });
+    app.hits.push(Rect { height: 2, ..l1 }, Target::NowPlaying);
+
+    // Centre: 1:23 ━━━━◉┈┈┈┈ 4:56, the bar a tap/drag target of its own.
+    let total = track.as_ref().and_then(|t| t.duration_ms);
+    let pos = match (app.scrub, total) {
+        // While scrubbing, show where the finger is.
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_precision_loss)]
+        (Some(s), Some(t)) => (s.at * t as f64) as u64,
+        _ => app.position_ms(),
+    };
+    let (left, right) = (clock(pos), total.map_or_else(|| "--:--".to_owned(), clock));
+    let bar_w = c1.width.saturating_sub(u16::try_from(left.len() + right.len()).unwrap_or(10) + 2).min(60);
+    let full = u16::try_from(left.len() + right.len()).unwrap_or(10) + 2 + bar_w;
+    let x0 = c1.x + c1.width.saturating_sub(full) / 2;
+    let bar = Rect { x: x0 + u16::try_from(left.len()).unwrap_or(4) + 1, y: c1.y, width: bar_w, height: 1 };
+    f.render_widget(Paragraph::new(Span::styled(left, theme.accent())), Rect { x: x0, width: bar.x - x0, ..c1 });
+    f.render_widget(Paragraph::new(Line::from(progress(theme, pos, total, usize::from(bar_w)))), bar);
+    f.render_widget(Paragraph::new(Span::styled(right, text())), Rect { x: bar.right() + 1, width: c1.right().saturating_sub(bar.right() + 1), ..c1 });
+    if track.is_some() {
+        app.hits.push(bar, Target::Seek);
+    }
+    // Buttons under the bar: each 5 cells wide, a full row high.
+    let play = if transport == Transport::Playing { "⏸" } else { "▶" };
+    let buttons = [("⏮", Action::Previous), (play, Action::TogglePlay), ("⏭", Action::Next)];
+    let bw = 5;
+    let bx = c2.x + c2.width.saturating_sub(bw * 3 + 2) / 2;
+    for (i, (glyph, action)) in buttons.into_iter().enumerate() {
+        let r = Rect { x: bx + u16::try_from(i).unwrap_or(0) * (bw + 1), width: bw, ..c2 };
+        let style = if action == Action::TogglePlay { theme.strong() } else { text() };
+        f.render_widget(Paragraph::new(Span::styled(glyph, style)).centered(), r);
+        app.hits.push(r, Target::Button(action));
+    }
+
+    // Right: volume (wheel-able) above, − + and repeat below.
+    let vol = format!("vol {}%", app.volume());
+    let vw = u16::try_from(vol.len()).unwrap_or(8);
+    let vr = Rect { x: r1.right().saturating_sub(vw), width: vw.min(r1.width), ..r1 };
+    f.render_widget(Paragraph::new(Span::styled(vol, dim())), vr);
+    app.hits.push(Rect { x: vr.x.saturating_sub(1), width: vr.width + 1, ..vr }, Target::Volume);
+    let repeat = match app.snapshot.queue.repeat() {
+        Repeat::Off => "repeat off",
+        Repeat::All => "repeat all",
+        Repeat::One => "repeat one",
+    };
+    let items = [(" − ", Action::VolumeDown), (" + ", Action::VolumeUp)];
+    let rw = u16::try_from(repeat.len()).unwrap_or(10);
+    let rr = Rect { x: r2.right().saturating_sub(rw), width: rw.min(r2.width), ..r2 };
+    let repeat_style = if app.snapshot.queue.repeat() == Repeat::Off { dim() } else { theme.accent() };
+    f.render_widget(Paragraph::new(Span::styled(repeat, repeat_style)), rr);
+    app.hits.push(rr, Target::Button(Action::Repeat));
+    let mut x = rr.x.saturating_sub(3 * 2 + 3);
+    for (label, action) in items {
+        let r = Rect { x, width: 3, ..r2 };
+        if r.x >= r2.x {
+            f.render_widget(Paragraph::new(Span::styled(label, text())), r);
+            app.hits.push(r, Target::Button(action));
+        }
+        x += 3;
+    }
 }
 
 /// The device that plays when it isn't this one (Connect).
@@ -133,60 +348,106 @@ pub const fn state_icon(t: Transport) -> &'static str {
     }
 }
 
-/// tuna's bar: `1:23 ━━━━◉┈┈┈┈ 4:56`, `width` cells of bar.
-pub fn progress(pos: u64, duration: Option<u64>, width: usize) -> Vec<Span<'static>> {
+/// tuna's bar: `━━━━◉┈┈┈┈`, `width` cells.
+fn progress(theme: Theme, pos: u64, duration: Option<u64>, width: usize) -> Vec<Span<'static>> {
     let total = duration.unwrap_or(0);
+    let width = width.max(1);
     let done = if total == 0 {
         0
     } else {
-        usize::try_from(u128::from(pos.min(total)) * width as u128 / u128::from(total)).unwrap_or(width)
+        usize::try_from(u128::from(pos.min(total)) * (width - 1) as u128 / u128::from(total)).unwrap_or(width - 1)
     };
-    let accent = Style::new().fg(ACCENT).add_modifier(Modifier::BOLD);
     vec![
-        Span::styled(format!("{} ", clock(pos)), accent),
-        Span::styled("━".repeat(done), accent),
-        Span::styled("◉", Style::new().fg(Color::White).add_modifier(Modifier::BOLD)),
-        Span::styled("┈".repeat(width.saturating_sub(done)), Style::new().fg(DIM)),
-        Span::styled(format!(" {}", duration.map_or_else(|| "--:--".to_owned(), clock)), Style::new().fg(TEXT)),
+        Span::styled("━".repeat(done), theme.strong()),
+        Span::styled("◉", bold()),
+        Span::styled("┈".repeat(width.saturating_sub(done + 1)), dim()),
     ]
 }
 
-/// The actions hinted in each view's footer; their keys come from the binding table.
-fn hints(app: &App) -> &'static [(Scope, Action)] {
+/// A hint: key and label, or a dim "later" note.
+struct Hint {
+    key: String,
+    label: &'static str,
+    later: bool,
+}
+
+/// The view's 3–5 most useful keys, then `? keys` (TUI.md §Key hints lists the choice).
+fn hints(app: &App) -> Vec<Hint> {
     use Action as A;
-    use Scope::{Global as G, Library as L, List as Li, Queue as Q};
-    match (app.overlay, app.view) {
-        (Some(Overlay::Devices), _) => &[(Li, A::Activate), (G, A::Home)],
-        (Some(Overlay::Help), _) => &[(G, A::Home)],
-        (None, View::Library) => {
-            &[(Li, A::Activate), (Li, A::Enqueue), (Li, A::PlayNext), (L, A::NextArtist), (G, A::Search), (G, A::Help)]
+    use Scope::{Global as G, List as Li, Queue as Q, Settings as S};
+    let pick: &[(Scope, Action, &'static str)] = match (app.overlay, app.view) {
+        (Some(Overlay::Devices), _) => &[(Li, A::Activate, "play there"), (G, A::Home, "close")],
+        (Some(Overlay::Help), _) => &[(G, A::Home, "close")],
+        (None, View::Now) => &[(G, A::TogglePlay, "play/pause"), (G, A::Next, "next"), (G, A::Devices, "devices"), (G, A::Search, "search")],
+        (None, View::Queue) => &[(Li, A::Activate, "play"), (Q, A::Remove, "remove"), (Q, A::MoveDown, "move"), (Q, A::Shuffle, "")],
+        (None, View::Library) => &[(Li, A::Activate, "open · play"), (Li, A::OpenPage, "page"), (Li, A::Enqueue, "enqueue"), (G, A::Search, "search")],
+        (None, View::Playlists) => &[(Li, A::Activate, "open"), (Li, A::Enqueue, "enqueue"), (Li, A::PlayNext, "play next")],
+        (None, View::Discover) => &[(G, A::ShowLibrary, "library"), (G, A::Search, "search")],
+        (None, View::Search) if app.search.typing => &[(G, A::Home, "results")],
+        (None, View::Search) => &[(Li, A::Activate, "play · open"), (Li, A::OpenPage, "page"), (Li, A::Enqueue, "enqueue"), (G, A::Search, "type")],
+        (None, View::Settings) => &[(S, A::SettingNext, "change"), (S, A::SettingPrev, "back"), (G, A::Home, "home")],
+        (None, View::Page) => match app.page().map(|p| &p.kind) {
+            Some(crate::page::Kind::Artist(_)) => &[(Li, A::Activate, "open album"), (Li, A::Enqueue, "enqueue"), (G, A::Home, "back")],
+            _ => &[(Li, A::Activate, "play from here"), (Li, A::Enqueue, "enqueue"), (Li, A::PlayNext, "play next"), (G, A::Home, "back")],
+        },
+    };
+    let mut out: Vec<Hint> = pick
+        .iter()
+        .filter_map(|(scope, action, label)| {
+            let key = app.keymap.first(*scope, *action)?;
+            // The owner's call (session 010): shuffle waits for its own design pass.
+            let (label, later) = if *action == A::Shuffle { ("shuffle: later", true) } else { (*label, false) };
+            Some(Hint { key, label, later })
+        })
+        .collect();
+    if app.overlay.is_none() && app.view == View::Search && app.search.typing {
+        out.insert(0, Hint { key: "type".into(), label: "to search", later: false });
+    }
+    if app.overlay != Some(Overlay::Help) {
+        out.extend(app.keymap.first(G, A::Help).map(|key| Hint { key, label: "keys", later: false }));
+    }
+    out
+}
+
+fn draw_hints(f: &mut Frame, app: &App, theme: Theme, area: Rect) {
+    let line = if let Some(n) = app.notice() {
+        Line::from(Span::styled(n.to_owned(), theme.accent()))
+    } else {
+        let mut spans = Vec::new();
+        for (i, h) in hints(app).into_iter().enumerate() {
+            if i > 0 {
+                spans.push(Span::styled("   ", dim()));
+            }
+            let key_style = if h.later { dim() } else { theme.strong() };
+            spans.push(Span::styled(h.key, key_style));
+            spans.push(Span::styled(format!(" {}", h.label), dim()));
         }
-        (None, View::Queue) => &[(Li, A::Activate), (Q, A::Remove), (Q, A::MoveDown), (Q, A::ClearQueue), (G, A::Help)],
-        (None, View::Search) => &[(G, A::Search), (Li, A::Activate), (Li, A::Enqueue), (G, A::Home)],
-        (None, View::Playlists) => &[(Li, A::Activate), (Li, A::Enqueue), (G, A::Help)],
-        (None, View::Now | View::Discover | View::Settings) => &[
-            (G, A::TogglePlay),
-            (G, A::SeekForward),
-            (G, A::Next),
-            (G, A::VolumeUp),
-            (G, A::Devices),
-            (G, A::Help),
-            (G, A::Quit),
-        ],
-    }
+        Line::from(spans)
+    };
+    f.render_widget(Paragraph::new(line), area);
 }
 
-fn hints_line(app: &App) -> Line<'static> {
-    let mut spans = vec![Span::raw(" ")];
-    for (scope, action) in hints(app) {
-        spans.push(Span::styled(keys_label(*scope, *action), Style::new().fg(ACCENT)));
-        spans.push(Span::styled(format!(" {}   ", action.description()), Style::new().fg(DIM)));
+/// `text` cut to `max` characters with an ellipsis.
+pub fn truncate(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        return text.to_owned();
     }
-    Line::from(spans)
+    let mut out: String = text.chars().take(max.saturating_sub(1)).collect();
+    out.push('…');
+    out
 }
 
-/// A centred `— Title —` heading (tuna's view titles).
-pub fn heading(f: &mut Frame, area: Rect, text: &str) {
-    let style = Style::new().fg(ACCENT).add_modifier(Modifier::BOLD);
-    f.render_widget(Paragraph::new(Span::styled(format!("— {text} —"), style)).centered(), area);
+/// A list with the selection bar, recording a hit target per visible row (the offset is the
+/// one ratatui settled on while drawing, so a tap selects the row under the finger).
+fn list(f: &mut Frame, app_hits: &mut crate::hit::HitMap, theme: Theme, area: Rect, items: Vec<ListItem<'static>>, state: &mut ListState) {
+    let n = items.len();
+    f.render_stateful_widget(List::new(items).highlight_style(theme.selected()), area, state);
+    let first = state.offset();
+    for row in 0..area.height {
+        let i = first + usize::from(row);
+        if i >= n {
+            break;
+        }
+        app_hits.push(Rect { y: area.y + row, height: 1, ..area }, Target::Row(i));
+    }
 }

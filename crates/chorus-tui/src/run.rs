@@ -1,11 +1,13 @@
-//! The event loop: one `select!` over the terminal's key stream, the service tasks' events,
-//! client-core's streams (player snapshots, Connect, sync, refused commands), a redraw tick
-//! (only while something animates) and SIGTERM/SIGHUP. Each turn applies one input to memory
-//! and draws once; nothing awaited here can stall on the network or the disk (TUI.md §How it runs).
+//! The event loop: one `select!` over the terminal's events (keys, mouse, resize), the service
+//! tasks' events, client-core's streams (player snapshots, Connect, sync, refused commands), a
+//! redraw tick (only while something animates) and SIGTERM/SIGHUP. Each turn applies one input
+//! to memory and draws once; nothing awaited here can stall on the network or the disk (TUI.md
+//! §How it runs).
 
 use std::time::Duration;
 
-use crossterm::event::EventStream;
+use crossterm::event::{DisableMouseCapture, EnableMouseCapture, EventStream};
+use crossterm::execute;
 use futures_util::StreamExt;
 use ratatui::DefaultTerminal;
 use tokio::signal::unix::{SignalKind, signal};
@@ -18,16 +20,26 @@ use crate::ui;
 const TICK: Duration = Duration::from_millis(250);
 
 pub async fn run(terminal: &mut DefaultTerminal, app: &mut App, inputs: &mut Inputs) -> anyhow::Result<()> {
-    let mut keys = EventStream::new();
+    let mut events = EventStream::new();
     let mut tick = tokio::time::interval(TICK);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut term = signal(SignalKind::terminate())?;
     let mut hangup = signal(SignalKind::hangup())?;
+    let mut mouse = None;
     let s = &mut inputs.streams;
     while !app.quit {
+        // Mouse capture follows the setting (F9 hands the mouse back to the terminal).
+        if mouse != Some(app.config.mouse) {
+            mouse = Some(app.config.mouse);
+            if app.config.mouse {
+                execute!(std::io::stdout(), EnableMouseCapture)?;
+            } else {
+                execute!(std::io::stdout(), DisableMouseCapture)?;
+            }
+        }
         terminal.draw(|f| ui::draw(f, app))?;
         tokio::select! {
-            ev = keys.next() => match ev {
+            ev = events.next() => match ev {
                 Some(Ok(ev)) => app.on_terminal(&ev),
                 Some(Err(e)) => return Err(e.into()),
                 None => app.quit = true,
@@ -41,6 +53,9 @@ pub async fn run(terminal: &mut DefaultTerminal, app: &mut App, inputs: &mut Inp
             _ = term.recv() => app.quit = true,
             _ = hangup.recv() => app.quit = true,
         }
+    }
+    if mouse == Some(true) {
+        execute!(std::io::stdout(), DisableMouseCapture)?;
     }
     Ok(())
 }

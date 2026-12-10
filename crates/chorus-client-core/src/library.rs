@@ -10,7 +10,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use chorus_domain::id::{ArtistUid, PlaylistUid, RecordingUid, ReleaseGroupUid, TrackUid};
+use chorus_domain::id::{ArtistUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid};
 use chorus_domain::like::Feeling;
 use chorus_wire::catalog::{ArtistProfile, EditionPage, ReleaseGroupPage};
 use serde::de::DeserializeOwned;
@@ -39,6 +39,10 @@ pub struct Album {
     pub title: String,
     pub credit: String,
     pub year: Option<i32>,
+    /// The edition shown (the default, else the first): its tracks, its cover.
+    pub edition: Option<ReleaseUid>,
+    /// Whether the server gives this album cover URLs (none without the `stream` scope).
+    pub has_cover: bool,
     /// The default edition's tracks, in disc and track order.
     pub tracks: Vec<TrackUid>,
 }
@@ -75,6 +79,8 @@ pub struct Library {
     /// A recording's track on its album's default edition (else the first seen): what a search
     /// hit or a like plays.
     pub by_recording: HashMap<RecordingUid, TrackUid>,
+    /// Every edition's album (the server's search answers editions).
+    pub by_edition: HashMap<ReleaseUid, ReleaseGroupUid>,
     pub likes: HashMap<RecordingUid, Feeling>,
     pub playlists: Vec<Playlist>,
 }
@@ -99,6 +105,7 @@ impl Library {
         for g in groups {
             for e in &g.editions {
                 album_of_edition.insert(e.id, g);
+                c.by_edition.insert(e.id, g.group.id);
             }
         }
         // Every edition's tracks, so any track id has a title.
@@ -140,6 +147,9 @@ impl Library {
                     title: g.group.title.clone(),
                     credit: credit(&g.group.credit),
                     year: g.group.first_year,
+                    edition: shown,
+                    // The group's URL is its default edition's (null until a scan settles one).
+                    has_cover: g.group.cover_url.is_some() || g.editions.iter().any(|e| e.cover_url.is_some()),
                     tracks,
                 },
             );
@@ -185,6 +195,17 @@ impl Library {
             Some(i) => (album.tracks.clone(), i),
             None => (vec![track], 0),
         })
+    }
+
+    /// The edition whose cover stands for `hit`: an album's shown edition, a track's album's,
+    /// an artist's newest album with a cover (until artists have images of their own).
+    pub fn cover_of(&self, hit: Hit) -> Option<ReleaseUid> {
+        let of = |g: &ReleaseGroupUid| self.albums.get(g).filter(|a| a.has_cover).and_then(|a| a.edition);
+        match hit {
+            Hit::Album(g) => of(&g),
+            Hit::Track(t) => of(&self.tracks.get(&t)?.album),
+            Hit::Artist(a) => self.artist(a)?.albums.iter().find_map(of),
+        }
     }
 
     /// What a hit plays from its start.

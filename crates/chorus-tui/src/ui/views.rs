@@ -1,126 +1,145 @@
-//! The screens. Lists keep tuna's look: a centred `— Title —`, a dim hint line, rows with the
-//! selection as a filled accent bar.
+//! The screens, right of the cover column. Each starts with a left-aligned title and a dim line
+//! under it, then a blank row; lists show the selection as tuna's filled accent bar. Unbuilt
+//! features are one dim line, never a box (owner, session 010).
 
-use chorus_domain::id::TrackUid;
-use chorus_domain::like::Feeling;
-use ratatui::Frame;
-use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::style::{Color, Modifier, Style};
-use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, BorderType, List, ListItem, Paragraph, Wrap};
+use std::fmt::Write as _;
 
-use super::{ACCENT, DIM, SELECTED, TEXT, heading, progress, state_icon};
-use crate::app::App;
-use crate::tree::Row;
+use chorus_client_core::account_settings::quality_label;
 use chorus_client_core::format::clock;
 use chorus_client_core::library::Hit;
+use chorus_client_core::search::Source;
+use chorus_domain::id::TrackUid;
+use chorus_domain::like::Feeling;
+use chorus_domain::queue::Repeat;
+use ratatui::Frame;
+use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::style::{Color, Style};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{ListItem, Paragraph, Wrap};
 
-/// Now playing: tuna's art panel (cover, then the status block) on the left; lyrics and the
-/// visualiser on the right, both placeholders in this slice.
-pub fn now(f: &mut Frame, app: &App, area: Rect) {
-    let [art, right] = Layout::horizontal([Constraint::Percentage(38), Constraint::Min(20)]).areas(area);
-    art_panel(f, app, art);
-    let [title, lyrics, vis, next] =
-        Layout::vertical([Constraint::Length(2), Constraint::Min(3), Constraint::Length(5), Constraint::Length(5)])
-            .areas(right);
-    heading(f, title, "Now playing");
-    later(f, lyrics, "Synced lyrics", "later: they arrive with the server's lyrics (M4, pulled forward).");
-    later(f, vis, "Visualiser", "later: an FFT over the audio engine's samples (TUI.md).");
-    let mut lines = vec![Line::from(Span::styled("Up next", Style::new().fg(ACCENT)))];
-    for t in app.snapshot.up_next(3) {
-        lines.push(track_line(app, t, ""));
+use super::{Theme, bold, dim, list, text, truncate};
+use crate::app::{App, SettingRow, View};
+use crate::config::{Art, Theme as ThemeChoice};
+use crate::page::{Kind, Row as PageRow};
+use crate::tree::Row;
+
+pub fn draw(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
+    match app.view {
+        View::Now => now(f, app, theme, area),
+        View::Queue => queue(f, app, theme, area),
+        View::Library => library(f, app, theme, area),
+        View::Playlists => playlists(f, app, theme, area),
+        View::Discover => discover(f, theme, area),
+        View::Search => search(f, app, theme, area),
+        View::Settings => settings(f, app, theme, area),
+        View::Page => page(f, app, theme, area),
     }
-    f.render_widget(Paragraph::new(lines), next);
 }
 
-fn art_panel(f: &mut Frame, app: &App, area: Rect) {
-    let status_h = 7;
-    let side_h = area.height.saturating_sub(status_h + 1).min(area.width / 2).max(3);
-    let side_w = (side_h * 2).min(area.width.saturating_sub(2));
-    let cover =
-        Rect { x: area.x + area.width.saturating_sub(side_w) / 2, y: area.y + 1, width: side_w, height: side_h };
-    let block = Block::bordered().border_type(BorderType::Rounded).border_style(Style::new().fg(DIM));
-    let inner = block.inner(cover);
-    f.render_widget(block, cover);
-    let mid = Rect { y: inner.y + inner.height / 2, height: inner.height.min(2), ..inner };
-    f.render_widget(
-        Paragraph::new(vec![Line::from("♪"), Line::from("cover art · later")]).centered().style(Style::new().fg(DIM)),
-        mid,
-    );
-    let status =
-        Rect { y: cover.y + cover.height, height: status_h.min(area.height.saturating_sub(side_h + 1)), ..area };
-    f.render_widget(Paragraph::new(status_lines(app, area.width)).centered(), status);
+/// Title, a dim line, a blank row; answers the rest.
+fn header(f: &mut Frame, theme: Theme, area: Rect, title: &str, sub: &str) -> Rect {
+    let [t, s, _, rest] =
+        Layout::vertical([Constraint::Length(1), Constraint::Length(1), Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    f.render_widget(Paragraph::new(Span::styled(title.to_owned(), theme.strong())), t);
+    f.render_widget(Paragraph::new(Span::styled(sub.to_owned(), dim())), s);
+    rest
 }
 
-/// tuna's status block: progress, state · position, title, artist, album, volume.
-fn status_lines(app: &App, width: u16) -> Vec<Line<'static>> {
+/// One dim line for what isn't built (no box).
+fn later(f: &mut Frame, area: Rect, what: &str) {
+    f.render_widget(Paragraph::new(Span::styled(what.to_owned(), dim())), area);
+}
+
+fn empty(f: &mut Frame, area: Rect, why: &str) {
+    f.render_widget(Paragraph::new(why.to_owned()).style(dim()).wrap(Wrap { trim: true }), area);
+}
+
+/// Now playing: what plays, large; up next; the unbuilt panels as one dim line each. The
+/// transport and progress are the player bar's (not repeated here).
+fn now(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
     let Some(id) = app.current_track() else {
-        return vec![Line::from(Span::styled("idle", Style::new().fg(DIM)))];
+        let rest = header(f, theme, area, "Now playing", "");
+        return empty(f, rest, "Nothing playing. Pick something in the Library (3), your Playlists (4) or Search (/).");
     };
-    let t = app.track(id);
-    let q = &app.snapshot.queue;
+    let t = app.track(id).cloned();
+    let year = t.as_ref().and_then(|t| app.library.album(t.album)).and_then(|a| a.year);
+    let [head, _, next, _, l1, l2] = Layout::vertical([
+        Constraint::Length(3),
+        Constraint::Length(1),
+        Constraint::Min(2),
+        Constraint::Length(1),
+        Constraint::Length(1),
+        Constraint::Length(1),
+    ])
+    .areas(area);
+    let mut lines = vec![Line::from(Span::styled(t.as_ref().map_or_else(|| "…".to_owned(), |t| t.title.clone()), theme.strong()))];
+    if let Some(t) = &t {
+        lines.push(Line::from(Span::styled(t.credit.clone(), bold())));
+        let album = year.map_or_else(|| t.album_title.clone(), |y| format!("{} · {y}", t.album_title));
+        let mut l = vec![Span::styled(album, dim())];
+        l.extend(heart(app, id));
+        lines.push(Line::from(l));
+    }
+    f.render_widget(Paragraph::new(lines), head);
     let at = app.snapshot.current_index().map_or(0, |i| i + 1);
-    let state =
-        format!("{} {:?}  ·  {at}/{}", state_icon(app.snapshot.transport), app.snapshot.transport, q.entries().len());
-    vec![
-        Line::from(progress(app.position_ms(), t.and_then(|t| t.duration_ms), usize::from(width.saturating_sub(14)))),
-        Line::from(Span::styled(state, Style::new().fg(ACCENT))),
-        Line::from(Span::styled(
-            t.map_or_else(|| "…".to_owned(), |t| t.title.clone()),
-            Style::new().fg(Color::White).add_modifier(Modifier::BOLD),
-        )),
-        Line::from(Span::styled(t.map(|t| t.credit.clone()).unwrap_or_default(), Style::new().fg(TEXT))),
-        Line::from(Span::styled(album_line(app, id), Style::new().fg(DIM))),
-        Line::from(Span::styled(format!("Vol {}%", app.volume()), Style::new().fg(DIM))),
-    ]
-}
-
-fn album_line(app: &App, track: TrackUid) -> String {
-    let Some(t) = app.track(track) else { return String::new() };
-    match app.library.album(t.album).and_then(|a| a.year) {
-        Some(y) => format!("{}  ({y})", t.album_title),
-        None => t.album_title.clone(),
+    let mut up = vec![Line::from(Span::styled(
+        format!("Up next   {at} of {}", app.snapshot.queue.entries().len()),
+        dim(),
+    ))];
+    let room = usize::from(next.height.saturating_sub(1));
+    for t in app.snapshot.up_next(room) {
+        up.push(track_line(app, t, "  "));
     }
+    if up.len() == 1 {
+        up.push(Line::from(Span::styled("  the end of the queue", dim())));
+    }
+    f.render_widget(Paragraph::new(up), next);
+    later(f, l1, "Synced lyrics · later (they come with the server's lyrics)");
+    later(f, l2, "Visualiser · later");
 }
 
-pub fn queue(f: &mut Frame, app: &mut App, area: Rect) {
-    let [title, list] = Layout::vertical([Constraint::Length(2), Constraint::Min(1)]).areas(area);
+fn queue(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
     let q = app.snapshot.queue.clone();
-    let mut head = format!("Queue — {} tracks · repeat {}", q.entries().len(), q.repeat().as_str());
+    let repeat = match q.repeat() {
+        Repeat::Off => "repeat off",
+        Repeat::All => "repeat all",
+        Repeat::One => "repeat one",
+    };
+    let mut sub = format!("{} tracks · {repeat}", q.entries().len());
     if app.snapshot.pending_edits > 0 {
-        head.push_str(" · syncing…");
+        sub.push_str(" · syncing…");
     }
-    heading(f, title, &head);
+    let rest = header(f, theme, area, "Queue", &sub);
     let items: Vec<ListItem> = q
         .entries()
         .iter()
         .enumerate()
         .map(|(n, e)| {
             let playing = q.current() == Some(e.id);
-            let mark = if playing { "▶" } else { " " };
-            let mut line = track_line(app, e.track, &format!("{mark} {:>3}  ", n + 1));
+            let mark = if playing { " ▶ " } else { "   " };
+            let mut line = track_line(app, e.track, &format!("{mark}{:>3}  ", n + 1));
             if playing {
-                line = line.style(Style::new().fg(ACCENT).add_modifier(Modifier::BOLD));
+                line = line.style(theme.strong());
             }
             ListItem::new(line)
         })
         .collect();
     if items.is_empty() {
-        return empty(f, list, "The queue is empty: pick something in the Library (3) or Search (/).");
+        return empty(f, rest, "The queue is empty: pick something in the Library (3) or Search (/).");
     }
-    f.render_stateful_widget(List::new(items).highlight_style(SELECTED), list, &mut app.queue_list);
+    list(f, &mut app.hits, theme, rest, items, &mut app.queue_list);
 }
 
 /// `Title · Artist · Album` with a heart when liked (one line, `prefix` first).
 fn track_line(app: &App, id: TrackUid, prefix: &str) -> Line<'static> {
-    let mut spans = vec![Span::styled(prefix.to_owned(), Style::new().fg(DIM))];
+    let mut spans = vec![Span::styled(prefix.to_owned(), dim())];
     match app.track(id) {
         Some(t) => {
-            spans.push(Span::styled(t.title.clone(), Style::new().fg(TEXT)));
-            spans.push(Span::styled(format!(" · {} · {}", t.credit, t.album_title), Style::new().fg(DIM)));
+            spans.push(Span::styled(t.title.clone(), text()));
+            spans.push(Span::styled(format!("   {} · {}", t.credit, t.album_title), dim()));
             spans.extend(heart(app, id));
         }
-        None => spans.push(Span::styled("(not in the mirror yet)", Style::new().fg(DIM))),
+        None => spans.push(Span::styled("(not in the mirror yet)", dim())),
     }
     Line::from(spans)
 }
@@ -128,15 +147,12 @@ fn track_line(app: &App, id: TrackUid, prefix: &str) -> Line<'static> {
 fn heart(app: &App, id: TrackUid) -> Option<Span<'static>> {
     match app.library.feeling(id)? {
         Feeling::Love => Some(Span::styled("  ♥", Style::new().fg(Color::Red))),
-        Feeling::Hate => Some(Span::styled("  ✗", Style::new().fg(DIM))),
+        Feeling::Hate => Some(Span::styled("  ✗", dim())),
     }
 }
 
-pub fn library(f: &mut Frame, app: &mut App, area: Rect) {
-    let [title, hint, list] =
-        Layout::vertical([Constraint::Length(1), Constraint::Length(2), Constraint::Min(1)]).areas(area);
-    heading(f, title, "Library");
-    let count = match app.loaded {
+fn library(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
+    let sub = match app.loaded {
         None => "reading the library…".to_owned(),
         Some(_) => format!(
             "{} artists · {} albums · {} tracks",
@@ -145,35 +161,32 @@ pub fn library(f: &mut Frame, app: &mut App, area: Rect) {
             app.library.tracks.len()
         ),
     };
-    dim_centered(f, hint, &format!("Enter: open · again: play all · {count}"));
-    let items: Vec<ListItem> = app.tree.rows.iter().map(|r| ListItem::new(library_row(app, *r))).collect();
+    let rest = header(f, theme, area, "Library", &sub);
+    let items: Vec<ListItem> = app.tree.rows.iter().map(|r| ListItem::new(library_row(app, theme, *r))).collect();
     if items.is_empty() && app.loaded.is_some() {
-        return empty(f, list, "Nothing in the mirror yet: the first sync is still copying, or the library is empty.");
+        return empty(f, rest, "Nothing in the mirror yet: the first sync is still copying, or the library is empty.");
     }
-    f.render_stateful_widget(List::new(items).highlight_style(SELECTED), list, &mut app.tree.list);
+    list(f, &mut app.hits, theme, rest, items, &mut app.tree.list);
 }
 
-fn library_row(app: &App, row: Row) -> Line<'static> {
+fn library_row(app: &App, theme: Theme, row: Row) -> Line<'static> {
     let open = if app.tree.is_open(row) { "▾" } else { "▸" };
     match row {
         Row::Artist(a) => {
             let name = app.library.artist(a).map(|a| a.name.clone()).unwrap_or_default();
-            Line::from(Span::styled(format!("{open} {name}"), Style::new().fg(ACCENT).add_modifier(Modifier::BOLD)))
+            Line::from(Span::styled(format!(" {open} {name}"), theme.strong()))
         }
         Row::Album { album, .. } => {
             let Some(a) = app.library.album(album) else { return Line::default() };
-            let year = a.year.map(|y| format!("  ({y})")).unwrap_or_default();
-            Line::from(vec![
-                Span::styled(format!("   {open} {}", a.title), Style::new().fg(TEXT)),
-                Span::styled(year, Style::new().fg(DIM)),
-            ])
+            let year = a.year.map(|y| format!("   {y}")).unwrap_or_default();
+            Line::from(vec![Span::styled(format!("     {open} {}", a.title), text()), Span::styled(year, dim())])
         }
         Row::Track { track, .. } => {
             let Some(t) = app.track(track) else { return Line::default() };
             let mut spans = vec![
-                Span::styled(format!("       {:>3} ", t.number.clone().unwrap_or_default()), Style::new().fg(DIM)),
-                Span::styled(t.title.clone(), Style::new().fg(TEXT)),
-                Span::styled(format!("  {}", t.duration_ms.map(clock).unwrap_or_default()), Style::new().fg(DIM)),
+                Span::styled(format!("         {:>3}  ", t.number.clone().unwrap_or_default()), dim()),
+                Span::styled(t.title.clone(), text()),
+                Span::styled(format!("   {}", t.duration_ms.map(clock).unwrap_or_default()), dim()),
             ];
             spans.extend(heart(app, track));
             Line::from(spans)
@@ -181,143 +194,295 @@ fn library_row(app: &App, row: Row) -> Line<'static> {
     }
 }
 
-pub fn playlists(f: &mut Frame, app: &mut App, area: Rect) {
-    let [title, hint, list] =
-        Layout::vertical([Constraint::Length(1), Constraint::Length(2), Constraint::Min(1)]).areas(area);
-    heading(f, title, "Playlists");
-    dim_centered(f, hint, "Enter: play · e: enqueue · generated playlists come later (M8)");
+fn playlists(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
+    let n = app.library.playlists.len();
+    let rest = header(f, theme, area, "Playlists", &format!("{n} playlist{} · generated mixes come later", if n == 1 { "" } else { "s" }));
     let items: Vec<ListItem> = app
         .library
         .playlists
         .iter()
         .map(|p| {
             ListItem::new(Line::from(vec![
-                Span::styled(p.name.clone(), Style::new().fg(TEXT)),
-                Span::styled(format!("  · {} tracks · {}", p.entries, p.owner), Style::new().fg(DIM)),
+                Span::styled(format!(" {}", p.name), text()),
+                Span::styled(format!("   {} tracks · {}", p.entries, p.owner), dim()),
             ]))
         })
         .collect();
     if items.is_empty() {
-        return empty(f, list, "No playlists yet.");
+        return empty(
+            f,
+            rest,
+            "No playlists on the server yet. Playlist files in the library appear here once the server's playlist sync has imported them.",
+        );
     }
-    f.render_stateful_widget(List::new(items).highlight_style(SELECTED), list, &mut app.playlist_list);
+    list(f, &mut app.hits, theme, rest, items, &mut app.playlist_list);
 }
 
-pub fn discover(f: &mut Frame, area: Rect) {
-    let [title, body] = Layout::vertical([Constraint::Length(2), Constraint::Min(1)]).areas(area);
-    heading(f, title, "Discover");
-    later(
-        f,
-        body,
-        "Discover",
-        "later (phase B, M8): stream-tier mixes and ListenBrainz \"created for you\" playlists, served by chorus. \
-         Until then tuna stays installed for its YouTube explorer and downloads.",
-    );
+fn discover(f: &mut Frame, theme: Theme, area: Rect) {
+    let rest = header(f, theme, area, "Discover", "");
+    later(f, rest, "Discover · later (phase B: mixes, ListenBrainz playlists, streaming search)");
 }
 
-pub fn search(f: &mut Frame, app: &mut App, area: Rect) {
-    let [title, input, list] =
-        Layout::vertical([Constraint::Length(1), Constraint::Length(2), Constraint::Min(1)]).areas(area);
-    heading(f, title, "Search");
+fn search(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
+    let sub = match (app.search.busy, app.search.source) {
+        (true, _) => "searching…",
+        (false, Some(Source::Server)) => "ranked by the server",
+        (false, Some(Source::Mirror)) => "offline: matches from this device's copy",
+        (false, None) => "artists, albums and songs",
+    };
+    let rest = header(f, theme, area, "Search", sub);
+    let [input, _, results] = Layout::vertical([Constraint::Length(1), Constraint::Length(1), Constraint::Min(0)]).areas(rest);
     let cursor = if app.search.typing { "▏" } else { "" };
-    let busy = if app.search.busy { "  …" } else { "" };
     f.render_widget(
         Paragraph::new(Line::from(vec![
-            Span::styled(" / ", Style::new().fg(ACCENT)),
-            Span::styled(format!("{}{cursor}", app.search.input), Style::new().fg(Color::White)),
-            Span::styled(busy, Style::new().fg(DIM)),
+            Span::styled(" / ", theme.strong()),
+            Span::styled(format!("{}{cursor}", app.search.input), bold()),
         ])),
         input,
     );
-    let items: Vec<ListItem> = app.search.hits.iter().map(|h| ListItem::new(hit_line(app, h))).collect();
+    let items: Vec<ListItem> = app.search.hits.iter().map(|h| ListItem::new(hit_line(app, theme, h))).collect();
     if items.is_empty() {
-        let why = if app.search.input.trim().is_empty() {
-            "Type to search artists, albums and songs (works offline)."
-        } else {
-            "No matches."
-        };
-        return empty(f, list, why);
+        let why = if app.search.input.trim().is_empty() { "Type to search." } else if app.search.busy { "" } else { "No matches." };
+        return empty(f, results, why);
     }
-    f.render_stateful_widget(List::new(items).highlight_style(SELECTED), list, &mut app.search.list);
+    list(f, &mut app.hits, theme, results, items, &mut app.search.list);
 }
 
-fn hit_line(app: &App, hit: &Hit) -> Line<'static> {
+fn hit_line(app: &App, theme: Theme, hit: &Hit) -> Line<'static> {
     match hit {
         Hit::Artist(a) => {
             let name = app.library.artist(*a).map(|a| a.name.clone()).unwrap_or_default();
-            Line::from(vec![
-                Span::styled("artist  ", Style::new().fg(DIM)),
-                Span::styled(name, Style::new().fg(ACCENT)),
-            ])
+            Line::from(vec![Span::styled(" artist   ", dim()), Span::styled(name, theme.strong())])
         }
         Hit::Album(g) => {
             let Some(a) = app.library.album(*g) else { return Line::default() };
             Line::from(vec![
-                Span::styled("album   ", Style::new().fg(DIM)),
-                Span::styled(a.title.clone(), Style::new().fg(TEXT)),
-                Span::styled(format!(" · {}", a.credit), Style::new().fg(DIM)),
+                Span::styled(" album    ", dim()),
+                Span::styled(a.title.clone(), text()),
+                Span::styled(format!("   {}", a.credit), dim()),
             ])
         }
-        Hit::Track(t) => track_line(app, *t, "song    "),
+        Hit::Track(t) => track_line(app, *t, " song     "),
     }
 }
 
-pub fn settings(f: &mut Frame, app: &App, area: Rect) {
-    let [title, body] = Layout::vertical([Constraint::Length(2), Constraint::Min(1)]).areas(area);
-    heading(f, title, "Settings");
-    let i = &app.services().session;
+fn settings(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
+    let rest = header(f, theme, area, "Settings", "← → or Enter change the selected one");
+    let rows = u16::try_from(SettingRow::ALL.len()).unwrap_or(8);
+    let [rows_area, _, info] = Layout::vertical([Constraint::Length(rows), Constraint::Length(1), Constraint::Min(0)]).areas(rest);
+    let user = app.settings.user;
+    let row = |label: &str, value: String| {
+        ListItem::new(Line::from(vec![Span::styled(format!(" {label:<24}"), dim()), Span::styled(value, text())]))
+    };
+    let on = |b: bool| if b { "on".to_owned() } else { "off".to_owned() };
+    let items: Vec<ListItem> = SettingRow::ALL
+        .iter()
+        .map(|r| match r {
+            SettingRow::Quality(net) => row(
+                &format!("Quality on {}", net.title()),
+                user.map_or_else(|| "…".to_owned(), |u| quality_label(net.of(u.stream_quality))),
+            ),
+            // The full why is the notice Enter shows (`DEVICE_OVERRIDE_NOTE`).
+            SettingRow::DeviceQuality => row("This device's quality", "set in the web UI · Enter: why".to_owned()),
+            SettingRow::ShowHidden => row("Show hidden songs", user.map_or_else(|| "…".to_owned(), |u| on(u.show_hidden))),
+            SettingRow::Art => row(
+                "Cover art",
+                format!(
+                    "{} (now: {})",
+                    match app.config.art {
+                        Art::Auto => "auto",
+                        Art::Sixel => "sixel",
+                        Art::Kitty => "kitty",
+                        Art::Iterm2 => "iTerm2",
+                        Art::Halfblocks => "half-blocks",
+                        Art::Off => "off",
+                    },
+                    app.art.protocol()
+                ),
+            ),
+            SettingRow::Accent => row("Accent from the cover", on(app.config.accent_from_cover)),
+            SettingRow::Theme => row(
+                "Terminal background",
+                match app.config.theme {
+                    ThemeChoice::Dark => "dark".to_owned(),
+                    ThemeChoice::Light => "light".to_owned(),
+                },
+            ),
+            SettingRow::Mouse => row("Mouse and touch", on(app.config.mouse)),
+        })
+        .collect();
+    list(f, &mut app.hits, theme, rows_area, items, &mut app.settings.list);
+
+    let s = &app.services().session;
     let fresh = match app.sync.status {
         chorus_client_core::session::SyncStatus::Done { freshness: Some(fr) } => format!(
-            "synced {} · {} writes to send · {} refused",
-            fr.synced_at.map_or_else(|| "never".to_owned(), |t| format!("at {} (unix ms)", t.0)),
-            fr.pending_writes,
-            fr.refused_writes
+            "{} writes to send · {} refused",
+            fr.pending_writes, fr.refused_writes
         ),
-        other => format!("{other:?}"),
+        other => format!("{other:?}").to_lowercase(),
     };
-    let row = |k: &str, v: String| {
-        Line::from(vec![
-            Span::styled(format!(" {k:<12}"), Style::new().fg(ACCENT)),
-            Span::styled(v, Style::new().fg(TEXT)),
-        ])
+    let info_row = |k: &str, v: String| {
+        Line::from(vec![Span::styled(format!(" {k:<22}"), dim()), Span::styled(v, dim())])
     };
     let connect = if app.connect.connected { "connected" } else { "not connected" };
-    let lines = vec![
-        row("Server", i.server.clone()),
-        row("User", i.user.clone()),
-        row("Device", i.device.clone()),
-        row("Audio", i.audio.clone()),
-        row("Mirror", i.mirror_path.display().to_string()),
-        row("Sync", fresh),
-        row("Connect", format!("{connect} · {} devices", app.connect.devices.len())),
-        Line::default(),
-        Line::from(Span::styled(
-            " Theme, art protocol, visualiser and keys.toml come later (TUI.md: ~/.config/chorus/tui.toml).",
-            Style::new().fg(DIM),
-        )),
+    let mut lines = vec![
+        info_row("Server", s.server.clone()),
+        info_row("Signed in as", format!("{} · device \"{}\"", s.user, s.device)),
+        info_row("Audio", s.audio.clone()),
+        info_row("Sync", fresh),
+        info_row("Connect", format!("{connect} · {} devices", app.connect.devices.len())),
+        info_row("Mirror", s.mirror_path.display().to_string()),
     ];
-    f.render_widget(Paragraph::new(lines), body);
+    match &app.settings.accounts {
+        None => lines.push(info_row("Scrobbling", "…".to_owned())),
+        Some(Ok(a)) if a.is_empty() => lines.push(info_row("Scrobbling", "no accounts (add one in the web UI)".to_owned())),
+        Some(Ok(a)) => lines.extend(a.iter().enumerate().map(|(i, l)| info_row(if i == 0 { "Scrobbling" } else { "" }, l.clone()))),
+        Some(Err(e)) => lines.push(info_row("Scrobbling", format!("not available offline ({})", truncate(e, 40)))),
+    }
+    f.render_widget(Paragraph::new(lines), info);
 }
 
-/// A bordered box saying what will be here and when.
-pub fn later(f: &mut Frame, area: Rect, title: &str, what: &str) {
-    let block = Block::bordered()
-        .border_type(BorderType::Rounded)
-        .border_style(Style::new().fg(DIM))
-        .title(Span::styled(format!(" {title} "), Style::new().fg(ACCENT)));
-    f.render_widget(
-        Paragraph::new(what.to_owned()).style(Style::new().fg(DIM)).wrap(Wrap { trim: true }).block(block),
-        area,
-    );
+fn page(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
+    let Some(p) = app.page() else { return };
+    let title = p.title();
+    let (sub, footer) = page_lines(app, p);
+    // The album page's selected track: its copies are asked for once, shown in the footer.
+    let wanted = match (&p.kind, p.selected()) {
+        (Kind::Album(a), Some(PageRow::Track(i))) => a.tracks.get(i).map(|t| t.recording),
+        _ => None,
+    };
+    let items: Vec<ListItem> = p.rows.iter().map(|r| ListItem::new(page_row(app, p, theme, *r))).collect();
+    if let Some(r) = wanted {
+        app.want_copies(r);
+    }
+    let rest = header(f, theme, area, &title, &sub);
+    let [body, _, foot] = Layout::vertical([
+        Constraint::Min(1),
+        Constraint::Length(u16::from(footer.is_some())),
+        Constraint::Length(u16::from(footer.is_some())),
+    ])
+    .areas(rest);
+    if let Some(line) = footer {
+        f.render_widget(Paragraph::new(Span::styled(line, dim())), foot);
+    }
+    let Some(page) = app.pages.last_mut() else { return };
+    let mut state = std::mem::take(&mut page.list);
+    list(f, &mut app.hits, theme, body, items, &mut state);
+    if let Some(page) = app.pages.last_mut() {
+        page.list = state;
+    }
 }
 
-fn empty(f: &mut Frame, area: Rect, text: &str) {
-    f.render_widget(
-        Paragraph::new(text.to_owned()).style(Style::new().fg(DIM)).centered().wrap(Wrap { trim: true }),
-        area,
-    );
+/// A page's dim line under the title, and its footer (related artists; a track's copies).
+fn page_lines(app: &App, p: &crate::page::Page) -> (String, Option<String>) {
+    match &p.kind {
+        Kind::Artist(a) => {
+            let n: usize = a.sections.iter().map(|s| s.albums.len()).sum();
+            let mut sub = format!("artist · {n} release{}", if n == 1 { "" } else { "s" });
+            if let Some(d) = &a.disambiguation {
+                sub = format!("{sub} · {d}");
+            }
+            let related: Vec<&str> = a.related.iter().map(|r| r.1.as_str()).take(3).collect();
+            (sub, (!related.is_empty()).then(|| format!("related: {}", related.join(" · "))))
+        }
+        Kind::Album(a) => {
+            let year = a.year.map(|y| format!(" · {y}")).unwrap_or_default();
+            // The edition's label only tells editions apart; with one it repeats the year.
+            let ed = a
+                .editions
+                .iter()
+                .filter(|_| a.editions.len() > 1)
+                .find(|e| Some(e.id) == a.shown)
+                .map(|e| format!(" · {}", e.label))
+                .unwrap_or_default();
+            let copies = match p.selected() {
+                Some(PageRow::Track(i)) => a.tracks.get(i).map(|t| copies_line(app.copies.get(&t.recording))),
+                _ => None,
+            };
+            (format!("{}{year}{ed}", a.credit), copies)
+        }
+        Kind::Playlist(pl) => {
+            let mut sub = format!("playlist · {} · {} entries", pl.owner, pl.entries.len());
+            if pl.unresolved > 0 {
+                let _ = write!(sub, " · {} not in the library", pl.unresolved);
+            }
+            (sub, None)
+        }
+    }
 }
 
-fn dim_centered(f: &mut Frame, area: Rect, text: &str) {
-    f.render_widget(Paragraph::new(text.to_owned()).style(Style::new().fg(DIM)).centered(), area);
+/// "copies: FLAC 16/44 (plays) · Opus 128 kbps".
+fn copies_line(rows: Option<&Vec<chorus_client_core::explore::CopyRow>>) -> String {
+    let rows = rows.map(Vec::as_slice).unwrap_or_default();
+    if rows.is_empty() {
+        return "copies: …".to_owned();
+    }
+    let parts: Vec<String> = rows
+        .iter()
+        .map(|c| {
+            let mut s = c.label.clone();
+            if c.plays_by_default {
+                s.push_str(" (plays)");
+            }
+            if let Some(st) = &c.status {
+                let _ = write!(s, " ({st})");
+            }
+            s
+        })
+        .collect();
+    format!("copies: {}", parts.join(" · "))
+}
+
+fn page_row(app: &App, p: &crate::page::Page, theme: Theme, row: PageRow) -> Line<'static> {
+    match (row, &p.kind) {
+        (PageRow::Heading(i), _) => Line::from(Span::styled(p.headings.get(i).cloned().unwrap_or_default(), dim())),
+        (PageRow::Album(g), Kind::Artist(a)) => {
+            let Some(al) = a.sections.iter().flat_map(|s| &s.albums).find(|al| al.id == g) else { return Line::default() };
+            let mut spans = vec![Span::styled(format!("   {}", al.title), text())];
+            spans.push(Span::styled(al.year.map(|y| format!("   {y}")).unwrap_or_default(), dim()));
+            if al.editions > 1 {
+                spans.push(Span::styled(format!(" · {} editions", al.editions), dim()));
+            }
+            if al.hidden {
+                spans.push(Span::styled(" · hidden", dim()));
+            }
+            Line::from(spans)
+        }
+        (PageRow::Edition(e), Kind::Album(a)) => {
+            let Some(ed) = a.editions.iter().find(|x| x.id == e) else { return Line::default() };
+            let mark = if a.shown == Some(e) { "● " } else { "○ " };
+            let mut spans = vec![Span::styled(format!("   {mark}"), theme.accent()), Span::styled(ed.label.clone(), text())];
+            if ed.is_default {
+                spans.push(Span::styled("  default", dim()));
+            }
+            Line::from(spans)
+        }
+        (PageRow::Track(i), Kind::Album(a)) => {
+            let Some(t) = a.tracks.get(i) else { return Line::default() };
+            let mut spans = vec![
+                Span::styled(format!("   {:>3}  ", t.number), dim()),
+                Span::styled(t.title.clone(), text()),
+                Span::styled(format!("   {}", t.duration), dim()),
+            ];
+            if t.credit != a.credit {
+                spans.push(Span::styled(format!(" · {}", t.credit), dim()));
+            }
+            spans.extend(heart(app, t.id));
+            Line::from(spans)
+        }
+        (PageRow::Entry(i), Kind::Playlist(pl)) => {
+            let Some(e) = pl.entries.get(i) else { return Line::default() };
+            let style = if e.track.is_some() { text() } else { dim() };
+            let mut spans = vec![
+                Span::styled(format!(" {:>3}  ", i + 1), dim()),
+                Span::styled(e.title.clone(), style),
+                Span::styled(format!("   {} {}", e.credit, e.duration), dim()),
+            ];
+            if e.track.is_none() {
+                spans.push(Span::styled("  not in the library", dim()));
+            }
+            Line::from(spans)
+        }
+        _ => Line::default(),
+    }
 }
