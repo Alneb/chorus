@@ -72,9 +72,10 @@ device carried `curate` whatever the user, so a non-admin could merge. Now:
 - **Entity history** finds every internal id the uuid ever named (live, redirected, retired) and
   lists the merges into or out of them plus the splits that undid those. A merged-away uuid keeps
   its own history: this route deliberately does not redirect.
-- **Undo always needs `curate`.** API-SURFACE says a user may undo their own per-user events,
-  but the journal holds no per-user events: per-user changes (likes, playlists, listens) are not
-  journalled. Recorded as a gap below.
+- **Undo of library events needs `curate`.** A person's own marks (likes, stars, ratings,
+  exclusions) have had their own journal and undo since session 008 (`/api/me/journal`,
+  [MANUAL-EDITS.md](MANUAL-EDITS.md)), and a playlist's entry edits their own history since
+  session 010.
 - Store changes (approved by the lead): an already-undone event and an event with nothing to undo
   (a split) are now `Refused` (400) rather than `Corrupt` (500); an unknown id is `NotFound`; and
   undoing a merge whose survivor was merged away since is refused with the later event's uuid
@@ -121,21 +122,23 @@ lists every account.
 - **beets** (MIT) `import` asks the user only when unsure: the quiet inbox idea (already in
   IDENTITY.md).
 
-## Not built (needs X)
-- **Artist merges:** no store logic; the manual-edits step builds it.
-- **Other manual edits** from API-SURFACE: renames, field overrides, hiding a recording and a
-  copy's provenance are **built (session 008, [MANUAL-EDITS.md](MANUAL-EDITS.md))**; splitting
-  credits and moving a track or a copy are not yet.
-- **Undoing per-user events:** per-user changes are not journalled; needs a journal for them.
-- **Several roots:** one root only; `POST /api/admin/scans` gains `{root}` when roots exist.
-- **Persisting the identify summary:** in memory only.
-- **A general jobs table / cancel a scan:** not built.
+## Built since this was written
+- **Artist merges, moving a track, credit rules (splitting or joining a credit), the default
+  edition** and the rest of API-SURFACE's manual edits: session 008,
+  [MANUAL-EDITS.md](MANUAL-EDITS.md). Splitting what the scanner joined: session 010.
+- **Undoing per-user events:** the per-user journal (session 008).
+- **Several library directories:** session 009
+  ([REFACTOR-library-dirs.md](../REFACTOR-library-dirs.md)); a scan names its directory.
+
+## Not built
+- **Persisting the identify summary:** in memory only [G-003].
+- **A general jobs table / cancel a scan** [G-004].
 
 ## Questions for the owner
-1. `PUT /api/admin/users/{name}/curate` names the user by name. Keep names, or switch to user
-   uuids when the accounts routes add them? (Default: switch then.)
-2. Should a user be able to undo their own per-user changes (API-SURFACE's rule)? That needs
-   per-user events in the journal first. (Default: later, with the manual edits.)
+1. ~~`PUT /api/admin/users/{name}/curate` names the user by name.~~ **Answered: switched to user
+   uuids** with the accounts routes (session 008).
+2. ~~Should a user be able to undo their own per-user changes?~~ **Built** with the manual edits
+   (session 008): the per-user journal.
 3. The identify summary of the last scan: worth a column on `scan` so it survives a restart?
    (Default: no, until a screen wants it.)
 
@@ -152,3 +155,4 @@ lists every account.
 _Written in session-007 — 2026-12-09._
 _Updated in session-008 — 2026-12-10 (manual edits slice 1)._
 _Updated in session-008 — 2026-12-10 (artist merge)._
+_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._

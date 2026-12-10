@@ -69,7 +69,7 @@ impl World {
             origin: ListenOrigin::External { client: self.pano },
             recording: None,
         };
-        self.scrobbles.submit(&[l]).await.unwrap()[0].id()
+        self.scrobbles.submit(&[l]).await.unwrap()[0].id().unwrap()
     }
 
     fn sink(&self, sink: Sink, config: SinkConfig) -> AccountSink {

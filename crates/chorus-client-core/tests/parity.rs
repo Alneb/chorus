@@ -17,6 +17,7 @@ use chorus_client_core::api::{Api, MarkOn, StarOn};
 use chorus_client_core::mirror::{DocKey, Mirror, unsigned};
 use chorus_client_core::reads::{ReadError, ReadResult, Reads};
 use chorus_client_core::sync::SyncEngine;
+use chorus_client_core::writes::{Op, StarTarget};
 use chorus_domain::audio::Codec;
 use chorus_domain::copy_rule::Network;
 use chorus_domain::id::{ArtistUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, Uid};
@@ -24,7 +25,7 @@ use chorus_domain::queue::{QueueOp, QueueVersion};
 use chorus_domain::rating::{ExclusionScope, Stars};
 use chorus_store::testutil::{add_file, file};
 use chorus_store::{Actor, Decision, MergeKind};
-use chorus_wire::per_user::{CopyRuleIn, PreferDto, RuleTargetDto};
+use chorus_wire::per_user::{CopyRuleIn, PreferDto, RuleTargetDto, TargetRef};
 use chorus_wire::settings::UserSettingsPatch;
 use chorus_wire::sync::SyncChange;
 use serde::Serialize;
@@ -413,4 +414,76 @@ async fn the_mirror_answers_like_the_server() {
     let hidden_gone = Ids { recordings: BTreeSet::from([old_hands, rec_b]), ..Ids::default() };
     let diffs = compare(&api, &mirror, &hidden_gone).await;
     assert!(diffs.is_empty(), "after hiding hidden rows again:\n{}", diffs.join("\n"));
+}
+
+/// The operations a queued write sends (PUT to set, DELETE to clear, whichever the op holds).
+/// Exhaustive: a new `Op` variant is a compile error here until the offline plan places it.
+const fn queued_operations(op: &Op) -> &'static [&'static str] {
+    match op {
+        Op::Like { .. } => &["put", "delete"],
+        Op::Star { .. } => &["star", "unstar"],
+        Op::Rate { .. } => &["rate", "unrate"],
+        Op::Exclude { .. } => &["exclude", "include"],
+        Op::AddEntries { .. } => &["add_entries"],
+        Op::RemoveEntries { .. } => &["remove_entries"],
+    }
+}
+
+/// Queued outside `writes::Op`: the play-event outbox and the queue's replayed intents.
+const QUEUED_ELSEWHERE: &[&str] = &["post_events", "edit"];
+
+/// The offline plan (CLIENT-CORE.md §The offline plan, G-078) against the code: the doc's table
+/// lists every operation once, its `mirror` rows are [`MIRRORED`], every [`ONLINE_ONLY`] read is
+/// `online`, and its `queued` rows are what `writes::Op` and the outboxes send.
+#[test]
+fn the_offline_plan_in_client_core_md_matches_the_code() {
+    let doc =
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/design/CLIENT-CORE.md")).unwrap();
+    let section = doc.split("## The offline plan").nth(1).expect("CLIENT-CORE.md has §The offline plan");
+    let section = section.split("\n## ").next().unwrap();
+    let mut plan: BTreeMap<String, String> = BTreeMap::new();
+    for line in section.lines().filter(|l| l.starts_with("| `")) {
+        let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+        let (op, class) = (cells[1].trim_matches('`').to_owned(), cells[3].to_owned());
+        assert!(["mirror", "queued", "online"].contains(&class.as_str()), "{op}: unknown class {class:?}");
+        assert!(plan.insert(op.clone(), class).is_none(), "{op} is listed twice");
+    }
+    let class_of =
+        |want: &str| -> BTreeSet<&str> { plan.iter().filter(|(_, c)| *c == want).map(|(op, _)| op.as_str()).collect() };
+
+    let spec = serde_json::to_value(chorus_api::openapi_spec()).unwrap();
+    let all: BTreeSet<String> = spec["paths"]
+        .as_object()
+        .unwrap()
+        .values()
+        .flat_map(|item| item.as_object().unwrap().values())
+        .filter_map(|op| op.get("operationId").and_then(serde_json::Value::as_str).map(str::to_owned))
+        .collect();
+    let listed: BTreeSet<String> = plan.keys().cloned().collect();
+    assert!(all.len() > 100, "the document's operations were read ({})", all.len());
+    assert_eq!(
+        all.difference(&listed).collect::<Vec<_>>(),
+        Vec::<&String>::new(),
+        "operations missing from the offline plan"
+    );
+    assert_eq!(listed.difference(&all).collect::<Vec<_>>(), Vec::<&String>::new(), "plan rows for no operation");
+
+    assert_eq!(class_of("mirror"), MIRRORED.iter().copied().collect(), "mirror rows ≠ the parity test's MIRRORED");
+    let not_online: Vec<_> = ONLINE_ONLY.iter().map(|(op, _)| *op).filter(|op| plan[*op] != "online").collect();
+    assert!(not_online.is_empty(), "online-only reads the plan doesn't call online: {not_online:?}");
+
+    let (rec, group, artist): (RecordingUid, ReleaseGroupUid, ArtistUid) =
+        (Uid::from_u128(1), Uid::from_u128(2), Uid::from_u128(3));
+    let playlist: PlaylistUid = Uid::from_u128(4);
+    let ops = [
+        Op::Like { recording: rec, feeling: None },
+        Op::Star { target: StarTarget::Artist(artist), on: true },
+        Op::Rate { target: TargetRef::ReleaseGroup(group), stars: None },
+        Op::Exclude { target: TargetRef::Recording(rec), scope: ExclusionScope::ShuffleRadio, on: true },
+        Op::add_entries(playlist, vec![rec]),
+        Op::RemoveEntries { playlist, entries: Vec::new() },
+    ];
+    let mut queued: BTreeSet<&str> = ops.iter().flat_map(queued_operations).copied().collect();
+    queued.extend(QUEUED_ELSEWHERE);
+    assert_eq!(class_of("queued"), queued, "queued rows ≠ what the write and play outboxes send");
 }

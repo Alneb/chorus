@@ -29,9 +29,13 @@ pub struct Server {
     /// Every request the server received, as (method, path without the query), in order: what
     /// the layer parity test maps to OpenAPI operations.
     pub hits: Hits,
+    /// Every answer, as (method, path without the query, status), in order: what the decode
+    /// sweep (layers.rs) maps to operations to know which 2xx bodies the client decoded.
+    pub answers: Answers,
 }
 
 pub type Hits = Arc<std::sync::Mutex<Vec<(String, String)>>>;
+pub type Answers = Arc<std::sync::Mutex<Vec<(String, String, u16)>>>;
 
 /// Runs after the server answered a request (path and query given), before the client sees the
 /// answer: a test's way to change the server between two pages of a walk.
@@ -86,17 +90,24 @@ pub async fn start_hooked(hook: Option<Hook>) -> Server {
         }));
     }
     let hits: Hits = Arc::default();
-    let seen = hits.clone();
+    let answers: Answers = Arc::default();
+    let (seen, answered) = (hits.clone(), answers.clone());
     app = app.layer(axum::middleware::from_fn(move |req: axum::extract::Request, next: axum::middleware::Next| {
-        seen.lock().unwrap().push((req.method().to_string(), req.uri().path().to_owned()));
-        next.run(req)
+        let (method, path) = (req.method().to_string(), req.uri().path().to_owned());
+        seen.lock().unwrap().push((method.clone(), path.clone()));
+        let answered = answered.clone();
+        async move {
+            let resp = next.run(req).await;
+            answered.lock().unwrap().push((method, path, resp.status().as_u16()));
+            resp
+        }
     }));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move {
         axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await.unwrap();
     });
-    Server { url, key: device.api_key.expose().clone(), store, user, tracks, dir, hits }
+    Server { url, key: device.api_key.expose().clone(), store, user, tracks, dir, hits, answers }
 }
 
 impl Server {

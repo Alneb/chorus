@@ -3,8 +3,9 @@
 [PLAN.md](PLAN.md) says *what* chorus is and lists the milestones. This file says **in which order we build it from here, what each phase ends with, and how we know it's done**. It folds in every decision of session 005 (memory/decisions_owner.md): the reordered milestones, the base schema scope, the organiser AI, and the build limits.
 
 **Rules that apply to every phase:**
-- Every step ends with a green gate (`bash docs/scripts/gate.sh`) and a commit, then `update-history.sh` and the session log.
-- **Builds: 4 jobs (`~/.cargo/config.toml`), `nice -n 19`, output to a log file.** Never raise `-j` while the owner is working: 16 jobs got cargo OOM-killed on 13 GB.
+- Every step ends with its crates' tests and clippy green and a commit, then `update-history.sh` and the session log. **The full gate (`bash docs/scripts/gate.sh`) runs at the end of a phase** (owner: it takes too long per step).
+- **Builds go through the local `capped.sh` wrapper** (a systemd scope: memory, swap and CPU capped, nice 19), one crate at a time with `-p`, output to a log file. 16 jobs got cargo OOM-killed on 13 GB, and 4 uncapped jobs froze the desktop.
+- **What is missing is measured:** every "not built / later / still open" item of the design docs has an id in [GAPS.md](GAPS.md), with a generated status table; the gate fails on an untracked one.
 - Prior art first: each phase that builds something new starts with a short survey in `docs/research/`.
 - Test against the real library (research/08 numbers), and add regression tests from real strings.
 - Nothing is deployed, pushed or written to the owner's files without an explicit yes.
@@ -44,34 +45,35 @@ The order of [REFACTOR-base-schema.md §14](REFACTOR-base-schema.md), each step 
 ## Phase A close-out and forgotten items (session 010 audit of the owner's decisions)
 Checked against decisions_owner.md; each item was decided by the owner and isn't built yet.
 
-- **This session's requests:**
+Ids are [GAPS.md](GAPS.md)'s; its table has each one's status.
+
+- **Session 010's requests:**
   - splitting what the scanner joined: **done** (`fdc9783`);
-  - undo of playlist edits: **built, committing**;
-  - a real **read-only library mode** (no writes under the library; playlist import still reads);
-  - the **services refactor** (adapters never touch the store; a test forbids it);
-  - tests that the **TUI uses only client-core**, and that **every 2xx answer decodes** in client-core;
-  - a **written offline plan** (what works offline, what doesn't), enforced by a test;
-  - **shuffle: its own design pass first** (owner: "pay attention to how we do the shuffle"): how it's modelled in the shared queue, how exclusions, ratings and smart orders play in, prior art. A later task.
+  - undo of playlist edits: **done** (`168f6b1`);
+  - a real **read-only library mode** (no writes under the library; playlist import still reads) [G-074], with the playlist files imported server-side at scan time [G-089];
+  - the **services refactor** (adapters never touch the store; a test forbids it) [G-075];
+  - tests that the **TUI uses only client-core** [G-076], and that **every 2xx answer decodes** in client-core [G-077];
+  - a **written offline plan** (what works offline, what doesn't), enforced by a test [G-078];
+  - **shuffle: its own design pass first** (owner: "pay attention to how we do the shuffle"): how it's modelled in the shared queue, how exclusions, ratings and smart orders play in, prior art. A later task [G-015].
+  - the 100k-track perf run (A7; owner: "not too important now") [G-029] and the budgets [G-088].
 - **Scrobbles (M2), answered but not built:**
-  - Q17: MusicBrainz lookups on by default;
-  - Q21: a bad installation Last.fm key pauses Last.fm server-wide;
-  - Q12: love by MSID;
-  - Q15: listen tombstones;
-  - Q16: Subsonic rating 5 → love, 1 → hate;
-  - Q27: normalised-title index;
-  - Q28: upgrading text links to MBIDs;
-  - Q3: opt-in forwarding per import;
-  - Q18: thresholds tuned on the real history;
-  - Q20: the "listened but not owned" want list;
-  - the resolver misses of research/11 ("feat." credits, the Ghost case).
-- **Docs:**
-  - MIRROR.md and API-FINISH.md still say the flat `/api/library/{albums,artists,tracks}` routes retire, but session 008 kept them;
-  - the rules above are stale (builds now go through `capped.sh`; tests and the full gate at milestones only);
-  - B0's file name clashes with research/11.
-- **Later, with phase D:** an alert model for the apps (a paused Last.fm, an account needing credentials).
+  - Q17: MusicBrainz lookups on by default [G-054];
+  - Q21: a bad installation Last.fm key pauses Last.fm server-wide [G-055];
+  - Q12: love by MSID: **done** [G-051];
+  - Q15: listen tombstones [G-049];
+  - Q16: Subsonic rating 5 → love, 1 → hate [G-053];
+  - Q27: normalised-title index [G-083];
+  - Q28: upgrading text links to MBIDs [G-084];
+  - Q3: opt-in forwarding per import [G-080];
+  - Q18: thresholds tuned on the real history [G-081];
+  - Q20: the "listened but not owned" want list [G-082];
+  - the resolver misses of research/11 ("feat." credits, the Ghost case) [G-085].
+- **Docs:** fixed in session 012: MIRROR.md and API-FINISH.md now say the flat `/api/library/{albums,artists,tracks}` routes stay (session 008); the rules above follow `capped.sh` and the phase-end gate; B0's survey is `research/13-discovery.md` (research/11 is taken).
+- **Server settings file** (owner, sessions 005 and 007): a bootstrap `chorusd.toml` with flags overriding it [G-013]. The Last.fm installation key, created by the owner [G-087].
+- **Later, with phase D:** an alert model for the apps (a paused Last.fm, an account needing credentials) [G-033]; the scrobble UI [G-086].
 
 ## Phase B: discovery on the server (M8's stream tier, pulled forward; about 4–6 sessions)
-- **B0: survey** (`docs/research/11-discovery.md`):
+- **B0: survey** (`docs/research/13-discovery.md`):
   - how YouTube Music, Bandcamp and SoundCloud can be searched and streamed (yt-dlp, ytmusicapi-style APIs, the providers' own APIs), and how stable each route is;
   - prior art: Harmony, Feishin's and Navidrome's plugin designs, Spotube, and the earlier ytm corpus work.
 - **Spotify CSV → playlist (owner, session 006):** read Spotify playlist exports (CSV), match each row to the library (ISRC, then text), then to YouTube Music for the rest, and create a chorus playlist whose unmatched entries can be streamed or acquired. Survey existing CSV→YTM tools in B0.
@@ -197,3 +199,4 @@ _Updated in session-008 — 2026-12-10 (mirror redesigned)._
 _Updated in session-008 — 2026-12-10 (A6 closed; schema-first order)._
 _Updated in session-010 — 2026-12-10 (A6 and the schema phase done; A7 started; TUI started early)._
 _Updated in session-010 — 2026-12-10 (close-out list from the decisions audit)._
+_Updated in session-012 — 2026-12-10 (gap ids from GAPS.md; build rules; B0 file name)._

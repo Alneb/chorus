@@ -57,6 +57,21 @@ pub struct ImportReport {
     pub unresolved: u32,
 }
 
+impl ImportReport {
+    /// Sum two imports (several library directories after one scan).
+    pub const fn add(&mut self, o: &Self) {
+        self.files += o.files;
+        self.siblings_skipped += o.siblings_skipped;
+        self.created += o.created;
+        self.refreshed += o.refreshed;
+        self.unchanged += o.unchanged;
+        self.unreadable += o.unreadable;
+        self.deleted += o.deleted;
+        self.entries += o.entries;
+        self.unresolved += o.unresolved;
+    }
+}
+
 /// What became of one file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Imported {
@@ -352,7 +367,7 @@ mod tests {
         assert_eq!(store.playlist_entries(owner, p.id).await.unwrap().len(), 2, "nothing doubled");
 
         // Its mirrors carry the origin, and are never imported back.
-        sync_all(&store, &places).await.unwrap();
+        sync_all(&store, &places, &crate::library_writes::LibraryWrite::for_tests()).await.unwrap();
         let mirror = std::fs::read_to_string(
             root.join("Playlists/owner/ListenBrainz_recommendations/2026/W26")
                 .join("Weekly Jams for owner, week of 2026-06-22 Mon.xspf"),
@@ -428,9 +443,9 @@ mod tests {
         let a = tx.create_playlist(owner, None, "Mix").await.unwrap();
         let b = tx.create_playlist(owner, None, "mix").await.unwrap();
         tx.commit().await.unwrap();
-        let r = sync_all(&store, &places).await.unwrap();
+        let r = sync_all(&store, &places, &crate::library_writes::LibraryWrite::for_tests()).await.unwrap();
         assert_eq!(r.written, 4);
-        let again = sync_all(&store, &places).await.unwrap();
+        let again = sync_all(&store, &places, &crate::library_writes::LibraryWrite::for_tests()).await.unwrap();
         assert_eq!((again.written, again.unchanged), (0, 4), "no ping-pong between the two");
         let paths = |p| {
             let store = &store;

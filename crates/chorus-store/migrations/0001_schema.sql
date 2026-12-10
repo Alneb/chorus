@@ -667,6 +667,20 @@ CREATE TRIGGER listen_retire AFTER DELETE ON listen BEGIN
     INSERT OR REPLACE INTO retired_uid (entity, id, uuid) VALUES ('listen', OLD.id, OLD.uuid);
 END;
 
+-- A deleted listen's mark (SCROBBLES.md Q15, owner: "keep tombstones, key + time; resubmits
+-- ignored"): a listen submitted again by a client or an import (the same user, the same text key
+-- or artist + title, within `SAME_LISTEN_WINDOW_MS`) is ignored instead of stored again. The rule
+-- is `chorus_domain::listen::buried`. Kept forever: a few dozen bytes per deleted listen.
+CREATE TABLE listen_tombstone (
+    user_id      INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    listened_at  INTEGER NOT NULL,
+    -- `MessyKey` of (artist, title, release), and of (artist, title) alone (`title_key`).
+    messy_key    TEXT    NOT NULL CHECK (length(messy_key) = 32),
+    title_key    TEXT    NOT NULL CHECK (length(title_key) = 32),
+    deleted_at   INTEGER NOT NULL,
+    PRIMARY KEY (user_id, listened_at, messy_key)
+) STRICT, WITHOUT ROWID;
+
 -- MessyKey → recording, per user (a manual link is that user's choice). Every listen with the key
 -- follows the link, so relinking one key relinks them all (Alistral's MSID idea).
 CREATE TABLE listen_link (

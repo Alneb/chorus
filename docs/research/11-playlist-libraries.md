@@ -47,7 +47,8 @@ All 54 playlist files read, and none came back empty.
 - **Two fixes found by the real files:**
   - One Spotify line named `…A la Sombra de la Sierra.ogg`, but the file is `…A la sombra de la sierra.ogg`: the list was made on a case-insensitive card. `recording_at_path` now retries without (ASCII) case when the exact path names nothing, and only takes a single file.
   - Spotify exporters number their lines (`#EXTINF:241, 40. La Raíz - …`), so the artist read as `40. La Raíz`. A leading `N. ` is stripped.
-- **The 927 unmatched LB entries:** these are recommendations, mostly of songs not in the library. 45 share a title with a library recording. Most are covers (Ghost's "Enter Sandman", Turisas' "Rasputin" vs Boney M.) and are rightly apart. About 4 are real misses, and they belong to the scrobble resolver's text matching, not to the import: three credits with `feat.` (`ALI feat. AKLO`, `Avantasia feat. Hansi Kürsch & Jørn Lande`, `Ladilla Rusa feat. Joan Colomo & Los Ganglios`) against the library's main artist, and Ghost's "Hunter’s Moon". Follow-up: compare the resolver's text step on the primary artist of a split credit.
+- **The 927 unmatched LB entries:** these are recommendations, mostly of songs not in the library. 45 share a title with a library recording. Most are covers (Ghost's "Enter Sandman", Turisas' "Rasputin" vs Boney M.) and are rightly apart. About 4 are real misses, and they belong to the scrobble resolver's text matching, not to the import: three credits with `feat.` (`ALI feat. AKLO`, `Avantasia feat. Hansi Kürsch & Jørn Lande`, `Ladilla Rusa feat. Joan Colomo & Los Ganglios`) against the library's main artist, and Ghost's "Hunter’s Moon". Follow-up: compare the resolver's text step on the primary artist of a split credit. [G-085]
 
 _Updated in session-006 — 2026-12-09._
 _Updated in session-006 — 2026-12-09 (the import measured)._
+_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._

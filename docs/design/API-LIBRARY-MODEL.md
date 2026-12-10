@@ -32,9 +32,9 @@ Client side: `chorus_client_core::catalog` (one typed `Api` method per route; te
 `/api/library/albums`, `/tracks`, `/artists` are the flat, Subsonic-shaped view the mirror and the
 TUI consume today; reshaping them would break every client at once. The new routes are added
 beside them under new paths. A release in the old routes is an edition; `AlbumDto.id` is a
-`ReleaseUid` and is directly usable with `/api/library/releases/{id}`. Proposal for later (see
-Questions): once the clients move to the group view, the album list could become a list of
-release groups.
+`ReleaseUid` and is directly usable with `/api/library/releases/{id}`. The owner kept these flat
+routes as they are (session 008): a classic album/artist/track UI may be built on them, and they
+stay at parity like every other route.
 
 ### Credits travel as parts
 Every credit (group, edition, track, recording) is a list of `CreditPartDto { artist, name,
@@ -65,7 +65,7 @@ Every existing read filters `hidden = 0` and a hidden row looks deleted (the syn
 the same way). The new reads do the same — a hidden release group, edition, recording or artist is
 a `404`, a hidden track is left out of its medium, and the copy list of a visible recording shows
 only present copies — but each store read takes a `HiddenRows` (`Exclude`/`Include`) so the
-per-user "show hidden songs" setting (owner decision, not built; the per-user area owns it) only
+per-user "show hidden songs" setting (built since: `show_hidden`, [SETTINGS.md](SETTINGS.md)) only
 has to choose the value. The API module passes one constant, `catalog::HIDDEN`. The group page
 ranks hidden editions too (the rule does) but lists only the ones the caller may see.
 
@@ -98,10 +98,9 @@ missing copy is `404` and its `stream_url` is `null`. `stream_url` is also `null
 schema's CHECK lists (a store test writes every enum value), so they light up when MusicBrainz
 import or manual edits start writing.
 
-### `user_override` is not applied yet (owner, session 007)
-The schema says overrides are "applied on every read", but no read applies them and nothing
-writes them. The manual-edits step (A6, right after this merge) is the first writer and will add
-them to these reads (the store module's docs say so too).
+### `user_override`: applied since the manual edits (session 008)
+When this was written no read applied overrides and nothing wrote them. The manual-edits step is
+their first writer and applies them to these reads ([MANUAL-EDITS.md](MANUAL-EDITS.md)).
 
 ## Code map
 
@@ -135,10 +134,12 @@ them to these reads (the store module's docs say so too).
 3. **308 body:** API-SURFACE.md says "308 plus the new uuid in the body"; `Found` sends the
    survivor's URL in `Location` (body is the error JSON). Enough, or add the uuid to the body?
 
-## Not built
+## Built since this was written
+- Per-entity history and library stats: [API-CURATION.md](API-CURATION.md).
+- Applying `user_override`: [MANUAL-EDITS.md](MANUAL-EDITS.md).
 
-- Per-entity history and library stats (curation area).
-- Streaming segments, remote and disc copies (`/stream/copies/{id}` answers 404 for them).
-- Applying `user_override` (manual-edits step).
+## Not built
+- Streaming segments, remote and disc copies (`/stream/copies/{id}` answers 404 for them) [G-007].
 
 _Written in session-007 — 2026-12-09._
+_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._

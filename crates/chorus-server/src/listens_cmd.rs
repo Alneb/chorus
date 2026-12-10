@@ -181,7 +181,7 @@ pub async fn run(store: &Store, mb: &MusicBrainzArgs, cmd: ListensCmd) -> anyhow
                         println!("stopped early: {why} (run again later)");
                     }
                 }
-                None => println!("MusicBrainz lookups are off (--musicbrainz turns them on)"),
+                None => println!("MusicBrainz lookups are off (--musicbrainz false); drop it to turn them on"),
             }
         }
     }

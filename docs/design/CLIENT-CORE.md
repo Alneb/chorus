@@ -150,7 +150,7 @@ A tokio task owning, and alone owning:
 - **Entry ids.** `QueueDto` has no id counter, so a client's ids are provisional. Each intent remembers the ids it created. When a re-derivation or the server's answer mints others, later intents naming them (`jump`, `remove`, `move`) are rewritten, and the actor remaps the playing and preloaded entries through the same map, so playback continues without a restart. Test: `a_stale_edit_is_replayed_on_the_servers_queue_and_playback_follows_the_ids` (one `started` event across a 409 and an id remap).
 - **An intent that no longer fits** (it removes an entry someone else already removed) is dropped with a notice; the others still apply.
 - **Following the queue.** After any re-derivation, if the queue's current entry is no longer the one playing (a remote tapped a row, or removed what played), the actor plays the new current; if nothing is current, it stops.
-- **Not yet:** pending intents live in memory (a crash loses unsent offline edits; persisting them in the mirror is a small follow-up). Position goes to the server through Connect `state` reports, never as a queue edit.
+- **Not yet:** pending intents live in memory (a crash loses unsent offline edits; persisting them in the mirror is a small follow-up). Position goes to the server through Connect `state` reports, never as a queue edit. [G-009]
 
 ## AudioBackend
 
@@ -220,7 +220,7 @@ Non-blocking by contract: real work happens on the backend's own threads. `Sourc
 - `output`: `Silent` plays in real time; `Wav` writes exactly the track, every frame, then silence; `plays_on_the_device` (ignored in the gate, no sound card there) passed by hand on this machine on 2026-12-09: 1 s at 30 %, `Ended` at 1,000 ms, no underruns.
 - `tests/audio.rs`, against a real chorusd: two library tracks as real Opus files, played from their **signed stream URLs** over HTTP, preloaded, rendered gaplessly into a WAV and checked sample by sample. Plus a streamed track started at 2 s, which seeks with Range and plays the last second in real time.
 
-**Not yet:** ReplayGain; a real multichannel downmix; the resampler's filter doesn't run across a gapless seam when the device rate differs from the files' (each track is resampled on its own; inaudible for music); device changes (a headset unplugged) are logged by cpal's error callback but don't reopen the stream; HTTP reads have no retry (a dropped connection fails the track: `Failed`, and the player moves on).
+**Not yet:** ReplayGain; a real multichannel downmix; the resampler's filter doesn't run across a gapless seam when the device rate differs from the files' (each track is resampled on its own; inaudible for music); device changes (a headset unplugged) are logged by cpal's error callback but don't reopen the stream; HTTP reads have no retry (a dropped connection fails the track: `Failed`, and the player moves on). [G-010, G-011]
 
 ## The play-event outbox (`outbox`)
 
@@ -230,7 +230,184 @@ Non-blocking by contract: real work happens on the backend's own threads. `Sourc
 - On `Retry` it backs off (1 s doubling to 5 min) and is woken early by a new event or by the network coming back; on `HoldForCredentials` it stops and reports "log in again".
 - Needs a device key with `scrobble` (every `chorus_app` key has it).
 
-## Offline manager (designed, not built in M3)
+## The offline plan (session 012) [G-078]
+
+What a client can do with no server, per API operation and the client-core call behind it. The
+classes:
+- **mirror**: a read the local mirror answers (`Reads` on a synced `Mirror`); the same answer as
+  the server's, proven by `tests/parity.rs` for every id the fixture holds.
+- **queued**: a write that works offline. It is applied to the mirror at once and sent later, in
+  order: the safe writes of `writes::Op` (owner, session 007: only writes that are idempotent on
+  the server), the play-event outbox, and the queue's intents (replayed on the server's queue,
+  §Queue sync).
+- **online**: needs the server. Offline the call fails with `Failure::Unreachable` (admission
+  `Retry`); a UI shows it as unavailable rather than queueing it. This covers renames, deletes,
+  member changes (a late replay could undo someone else's edit), curation, admin, logins and
+  scrobble services, and the media URLs (audio offline is the offline manager's: pinned files).
+
+Enforced by `tests/parity.rs::the_offline_plan_in_client_core_md_matches_the_code`: every
+operation of the OpenAPI document is in this table exactly once; the `mirror` rows are exactly the
+parity test's `MIRRORED`; every `ONLINE_ONLY` read is `online`; the `queued` rows are exactly the
+operations `writes::Op`'s variants send (an exhaustive `match`, so a new variant fails to compile
+until it is placed) plus the play outbox and the queue edit. A new route fails until it is added
+here.
+
+Prior art: offline-capable players (Symfonium; Finamp, MPL-2.0) browse and play downloaded
+music offline and mark what needs the server as unavailable. We take that split for reads and add
+a queue for the safe writes (MIRROR.md §Writes); renames, deletes and member changes are never
+queued, by the owner's rule above. Nothing was copied; only the behaviour was looked at.
+
+| Operation | Route | Offline | client-core |
+|---|---|---|---|
+| `account_change_password` | `PUT /api/me/password` | online | — (browser only, or a person's own account action) |
+| `account_create_device` | `POST /api/devices` | online | — (browser only, or a person's own account action) |
+| `account_device_password` | `GET /api/devices/{id}/password` | online | — (browser only, or a person's own account action) |
+| `account_revoke_device` | `DELETE /api/devices/{id}` | online | — (browser only, or a person's own account action) |
+| `add_entries` | `POST /api/playlists/{id}/entries` | queued | Op::AddEntries (`add_entries` sends it) |
+| `admin_add_library_dir` | `POST /api/admin/library-dirs` | online | `admin_add_library_dir` |
+| `admin_create_user` | `POST /api/admin/users` | online | — (browser only, or a person's own account action) |
+| `admin_devices` | `GET /api/admin/devices` | online | — (browser only, or a person's own account action) |
+| `admin_import_playlist_dir` | `POST /api/admin/playlists/imports` | online | — (browser only, or a person's own account action) |
+| `admin_library_dirs` | `GET /api/admin/library-dirs` | online | `admin_library_dirs` |
+| `admin_logout_user` | `POST /api/admin/users/{user}/logout` | online | — (browser only, or a person's own account action) |
+| `admin_remove_library_dir` | `DELETE /api/admin/library-dirs/{id}` | online | `admin_remove_library_dir` |
+| `admin_revoke_device` | `DELETE /api/admin/devices/{id}` | online | — (browser only, or a person's own account action) |
+| `admin_set_admin` | `PUT /api/admin/users/{user}/admin` | online | — (browser only, or a person's own account action) |
+| `admin_set_disabled` | `PUT /api/admin/users/{user}/disabled` | online | — (browser only, or a person's own account action) |
+| `admin_set_library_dir` | `PATCH /api/admin/library-dirs/{id}` | online | `admin_set_library_dir` |
+| `admin_set_password` | `PUT /api/admin/users/{user}/password` | online | — (browser only, or a person's own account action) |
+| `admin_settings` | `GET /api/admin/settings` | online | `admin_settings` |
+| `admin_sinks` | `GET /api/admin/sinks` | online | — (browser only, or a person's own account action) |
+| `admin_sync_playlist_files` | `POST /api/admin/playlist-files/sync` | online | — (browser only, or a person's own account action) |
+| `admin_users` | `GET /api/admin/users` | online | — (browser only, or a person's own account action) |
+| `album` | `GET /api/library/albums/{id}` | online | `album` |
+| `albums` | `GET /api/library/albums` | online | `albums_after` |
+| `artist` | `GET /api/library/artists/{id}` | online | `artist` |
+| `artists` | `GET /api/library/artists` | online | `artists_after` |
+| `changes` | `GET /api/sync` | online | `sync` |
+| `clear_copy_pin` | `DELETE /api/copy-pins/{recording}` | online | `set_copy_pin` |
+| `copy_pins` | `GET /api/copy-pins` | online | `copy_pins` |
+| `copy_playlist` | `POST /api/playlists/{id}/copy` | online | `copy_playlist` |
+| `copy_rules` | `GET /api/copy-rules` | mirror | `copy_rules` online; `Reads` answers from the mirror offline |
+| `cover` | `GET /cover/{id}` | online | a signed URL the player or UI fetches |
+| `create_folder` | `POST /api/playlist-folders` | online | `create_folder` |
+| `create_playlist` | `POST /api/playlists` | online | `create_playlist` |
+| `decide_review` | `POST /api/reviews/{id}` | online | `decide_review` |
+| `decide_reviews` | `POST /api/reviews/batch` | online | `decide_reviews` |
+| `delete` | `DELETE /api/likes/{recording}` | queued | Op::Like (`set_like` sends it) |
+| `delete_copy_rule` | `DELETE /api/copy-rules/{id}` | online | `delete_copy_rule` |
+| `deleted_imports` | `GET /api/playlists/deleted-imports` | online | `deleted_imports` |
+| `delete_folder` | `DELETE /api/playlist-folders/{id}` | online | `delete_folder` |
+| `delete_listen` | `DELETE /api/listens/{id}` | online | `delete_listen` |
+| `delete_playlist` | `DELETE /api/playlists/{id}` | online | `delete_playlist` |
+| `device_approve` | `POST /api/auth/device/approve` | online | — (browser only, or a person's own account action) |
+| `device_deny` | `POST /api/auth/device/deny` | online | — (browser only, or a person's own account action) |
+| `device_pending` | `POST /api/auth/device/pending` | online | — (browser only, or a person's own account action) |
+| `device_start` | `POST /api/auth/device/start` | online | `pair_start` |
+| `device_stream_quality` | `GET /api/devices/{id}/stream-quality` | online | — (browser only, or a person's own account action) |
+| `device_token` | `POST /api/auth/device/token` | online | `pair_poll` |
+| `edit` | `POST /api/queue` | queued | queue intents (`queue_sync`) (`edit_queue` sends it) |
+| `edit_artist` | `PATCH /api/library/artists/{id}` | online | `edit_artist` |
+| `edit_copy` | `PATCH /api/library/copies/{id}` | online | `edit_copy` |
+| `edit_recording` | `PATCH /api/library/recordings/{id}` | online | `edit_recording` |
+| `edit_release` | `PATCH /api/library/releases/{id}` | online | `edit_release` |
+| `edit_release_group` | `PATCH /api/library/release-groups/{id}` | online | `edit_release_group` |
+| `entity_history` | `GET /api/library/{kind}/{id}/history` | online | `entity_history` |
+| `events` | `GET /api/events` | online | `events` |
+| `exclude` | `PUT /api/exclusions/{kind}/{id}` | queued | Op::Exclude (`set_exclusion` sends it) |
+| `exclusions` | `GET /api/exclusions` | mirror | `exclusions` online; `Reads` answers from the mirror offline |
+| `get` | `GET /api/queue` | mirror | `queue` online; `Reads` answers from the mirror offline |
+| `get_artist_profile` | `GET /api/library/artists/{id}/profile` | mirror | `artist_profile` online; `Reads` answers from the mirror offline |
+| `get_playlist` | `GET /api/playlists/{id}` | mirror | `playlist` online; `Reads` answers from the mirror offline |
+| `get_recording` | `GET /api/library/recordings/{id}` | mirror | `recording` online; `Reads` answers from the mirror offline |
+| `get_release` | `GET /api/library/releases/{id}` | mirror | `release` online; `Reads` answers from the mirror offline |
+| `get_release_group` | `GET /api/library/release-groups/{id}` | mirror | `release_group` online; `Reads` answers from the mirror offline |
+| `get_review` | `GET /api/reviews/{id}` | online | `review` |
+| `import_get` | `GET /api/imports/{id}` | online | `import` |
+| `import_list` | `GET /api/imports` | online | `imports` |
+| `import_start` | `POST /api/imports` | online | `start_import` |
+| `include` | `DELETE /api/exclusions/{kind}/{id}` | queued | Op::Exclude (`set_exclusion` sends it) |
+| `jobs_status` | `GET /api/admin/jobs` | online | — (browser only, or a person's own account action) |
+| `library_stats` | `GET /api/library/stats` | online | `library_stats` |
+| `link` | `PUT /api/listens/links/{key}` | online | `link_text` |
+| `list` | `GET /api/likes` | mirror | `likes` online; `Reads` answers from the mirror offline |
+| `list_credit_rules` | `GET /api/library/credit-rules` | online | `credit_rules` |
+| `listens` | `GET /api/listens` | online | `listens` |
+| `list_history` | `GET /api/history` | online | `history` |
+| `list_playlists` | `GET /api/playlists` | mirror | `playlists` online; `Reads` answers from the mirror offline |
+| `list_recording_copies` | `GET /api/library/recordings/{id}/copies` | mirror | `recording_copies` online; `Reads` answers from the mirror offline |
+| `list_release_groups` | `GET /api/library/release-groups` | mirror | `release_groups, release_groups_after` online; `Reads` answers from the mirror offline |
+| `list_reviews` | `GET /api/reviews` | online | `reviews` |
+| `logout` | `POST /auth/logout` | online | — (browser only, or a person's own account action) |
+| `logout_everywhere` | `POST /api/me/logout` | online | — (browser only, or a person's own account action) |
+| `match_entry` | `POST /api/playlists/{id}/entries/match` | online | `match_entry` |
+| `me` | `GET /api/me` | online | `whoami` |
+| `merge_entities` | `POST /api/merges` | online | `merge` |
+| `methods` | `GET /api/auth/methods` | online | `methods` |
+| `move_entry` | `POST /api/playlists/{id}/entries/move` | online | `move_entry` |
+| `move_track` | `POST /api/library/tracks/{id}/move` | online | `move_track` |
+| `my_devices` | `GET /api/devices` | online | — (browser only, or a person's own account action) |
+| `my_journal` | `GET /api/me/journal` | online | `my_journal` |
+| `my_settings` | `GET /api/me/settings` | mirror | `my_settings` online; `Reads` answers from the mirror offline |
+| `oidc_callback` | `GET /auth/oidc/callback` | online | — (browser only, or a person's own account action) |
+| `oidc_device_exchange` | `POST /api/auth/oidc/device-exchange` | online | `idp_exchange` |
+| `oidc_login` | `GET /auth/oidc/login` | online | — (browser only, or a person's own account action) |
+| `password_login` | `POST /auth/login` | online | — (browser only, or a person's own account action) |
+| `patch_folder` | `PATCH /api/playlist-folders/{id}` | online | `patch_folder` |
+| `patch_playlist` | `PATCH /api/playlists/{id}` | online | `patch_playlist` |
+| `playlist_history` | `GET /api/playlists/{id}/history` | online | `playlist_history` |
+| `post_events` | `POST /api/plays` | queued | the play-event outbox (`post_plays` sends it) |
+| `put` | `PUT /api/likes/{recording}` | queued | Op::Like (`set_like` sends it) |
+| `put_credit_rule` | `PUT /api/library/credit-rules` | online | `put_credit_rule` |
+| `rate` | `PUT /api/ratings/{kind}/{id}` | queued | Op::Rate (`set_rating` sends it) |
+| `ratings` | `GET /api/ratings` | mirror | `ratings` online; `Reads` answers from the mirror offline |
+| `remove_entries` | `POST /api/playlists/{id}/entries/remove` | queued | Op::RemoveEntries (`remove_entries` sends it) |
+| `resolve` | `POST /api/listens/resolve` | online | `resolve_listens` |
+| `restore_import` | `POST /api/playlists/deleted-imports/restore` | online | `restore_import` |
+| `scan_status` | `GET /api/admin/scans` | online | `scan_status` |
+| `search` | `GET /api/search` | online | `search` |
+| `set_admin_settings` | `PATCH /api/admin/settings` | online | `set_admin_settings` |
+| `set_copy_pin` | `PUT /api/copy-pins/{recording}` | online | `set_copy_pin` |
+| `set_copy_rule` | `PUT /api/copy-rules` | online | `set_copy_rule` |
+| `set_curator` | `PUT /api/admin/users/{user}/curate` | online | — (browser only, or a person's own account action) |
+| `set_device_stream_quality` | `PUT /api/devices/{id}/stream-quality` | online | — (browser only, or a person's own account action) |
+| `set_member` | `PUT /api/playlists/{id}/members` | online | `set_member` |
+| `set_my_settings` | `PATCH /api/me/settings` | online | `set_my_settings` |
+| `sink_disable` | `POST /api/sinks/{account}/disable` | online | `set_sink_enabled` |
+| `sink_enable` | `POST /api/sinks/{account}/enable` | online | `set_sink_enabled` |
+| `sink_lastfm_finish` | `POST /api/sinks/lastfm/finish` | online | `lastfm_finish` |
+| `sink_lastfm_start` | `POST /api/sinks/lastfm/start` | online | `lastfm_start` |
+| `sink_list` | `GET /api/sinks` | online | `sinks` |
+| `sink_remove` | `DELETE /api/sinks/{account}` | online | `remove_sink` |
+| `sink_retry` | `POST /api/sinks/{account}/retry` | online | `retry_sink` |
+| `sink_set_listenbrainz` | `PUT /api/sinks/listenbrainz/token` | online | `set_listenbrainz_token` |
+| `snapshot_artists` | `GET /api/sync/snapshot/artists` | online | `snapshot_artists` |
+| `snapshot_recording_copies` | `GET /api/sync/snapshot/recording-copies` | online | `snapshot_recording_copies` |
+| `snapshot_recordings` | `GET /api/sync/snapshot/recordings` | online | `snapshot_recordings` |
+| `snapshot_release_groups` | `GET /api/sync/snapshot/release-groups` | online | `snapshot_release_groups` |
+| `snapshot_releases` | `GET /api/sync/snapshot/releases` | online | `snapshot_releases` |
+| `split_recording` | `POST /api/library/recordings/{id}/split` | online | `split_recording` |
+| `split_release` | `POST /api/library/releases/{id}/split` | online | `split_release` |
+| `split_release_group` | `POST /api/library/release-groups/{id}/split` | online | `split_release_group` |
+| `star` | `PUT /api/stars/{kind}/{id}` | queued | Op::Star (`set_star` sends it) |
+| `stars` | `GET /api/stars` | mirror | `stars` online; `Reads` answers from the mirror offline |
+| `start_scan` | `POST /api/admin/scans` | online | `start_scan` |
+| `stream` | `GET /stream/{id}` | online | a signed URL the player or UI fetches |
+| `stream_copy` | `GET /stream/copies/{id}` | online | a signed URL the player or UI fetches |
+| `suspicious` | `GET /api/listens/suspicious` | online | `suspicious` |
+| `token` | `POST /api/auth/token` | online | `password_token` |
+| `track` | `GET /api/library/tracks/{id}` | online | `track` |
+| `tracks` | `GET /api/library/tracks` | online | `tracks_after` |
+| `undo_admin_setting` | `POST /api/admin/settings/history/{id}/undo` | online | `undo_admin_setting` |
+| `undo_event` | `POST /api/history/{id}/undo` | online | `undo_event` |
+| `undo_my_change` | `POST /api/me/journal/{id}/undo` | online | `undo_my_change` |
+| `undo_playlist_edit` | `POST /api/playlists/{id}/history/{edit}/undo` | online | `undo_playlist_edit` |
+| `unlink` | `DELETE /api/listens/links/{key}` | online | `unlink_text` |
+| `unlinked` | `GET /api/listens/unlinked` | online | `unlinked` |
+| `unrate` | `DELETE /api/ratings/{kind}/{id}` | queued | Op::Rate (`set_rating` sends it) |
+| `unstar` | `DELETE /api/stars/{kind}/{id}` | queued | Op::Star (`set_star` sends it) |
+
+## Offline manager (designed, not built in M3) [G-012]
 - **Pins** (album, playlist, liked) download the original file, or a transcode per network profile (`wifi: original`, `metered: opus 96`), into `<data dir>/chorus/<server>/files/` — never anywhere else (tuna's "never move files" rule extends to "never write outside our cache").
 - **Smart cache:** recently played and the next N queued tracks, within a byte budget, evicted least-recently-played; pins never evicted.
 - A bounded worker pool (tuna's yt-dlp lesson), resumable with Range requests, checked by size (and a hash once the server exposes one).
@@ -305,3 +482,6 @@ _Updated in session-005 — 2026-12-09 (chorus-wire)._
 _Updated in session-008 — 2026-12-10 (mirror superseded by MIRROR.md)._
 _Updated in session-010 — 2026-12-10 (session, library, playing, format moved in from the TUI)._
 _Updated in session-012 — 2026-12-10 (cover, accent, search, explore, account_settings, prefs, media_keys)._
+_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
+
+_Updated in session-012 — 2026-12-10 (the offline plan, per operation, enforced by a test)._

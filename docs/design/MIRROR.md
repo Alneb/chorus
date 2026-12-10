@@ -6,9 +6,9 @@ The mirror is the copy of a user's server data that every first-party client kee
 - **The full catalogue on every client, the phone included.** Browsing never depends on pins. Pins choose only which *audio* is stored.
 - **The mirror stores what the API returns (DTOs), guarded by a parity test.** It has its own schema; there is no shared read crate with the server. A test built from the router calls every mirrored read route on the server and on a synced mirror and requires identical answers. Every `Change` variant must be handled.
 - **It covers every read a client shows:** the library model, playlists and their entries, stars, ratings, exclusions, likes, settings and the queue.
-- **Safe writes queue offline:** likes, stars, ratings, and adding or removing playlist entries. Renames, member changes and deletes stay online-only. Offline playlist *editing* beyond entries comes later.
+- **Safe writes queue offline:** likes, stars, ratings, and adding or removing playlist entries. Renames, member changes and deletes stay online-only. Offline playlist *editing* beyond entries comes later. [G-025]
 - **The desktop web UI talks to client-core over Tauri IPC**, so client-core's read interface is the "client backend": it answers from the mirror, and behaves differently from the server where that is the point (offline state, queued writes, local files).
-- **`/api/library/albums` and `/api/library/tracks` retire** once client-core no longer reads them: this redesign is that moment.
+- ~~**`/api/library/albums` and `/api/library/tracks` retire** once client-core no longer reads them~~ **Kept** (owner, session 008): the flat `/api/library/{albums,artists,tracks}` routes stay, at parity like every other route, so a classic album/artist/track UI may be built on them.
 
 ## Prior art (what we take, what we avoid)
 | Project | What it does | Taken | Avoided |
@@ -127,12 +127,13 @@ The owner was asleep, so the three open questions above took their **defaults** 
 - **`client::Client`:** `reads()` (the mirror), `api()` (online-only), `write(op)` (queue + try to flush), `sync()` (flush first, then pull; stops before the pull on a credentials problem), `freshness()` (`synced_at` from migration `0005`, `incomplete`, pending and refused writes).
 - Tests: `tests/writes.rs` (offline queueing, a sync from another device in between, flush, replay, refusal, id reuse) and `tests/client.rs`.
 
-**Still open:**
-- Re-signing mirrored URLs for the desktop web UI over IPC.
-- ~~Offline search~~ **built** (session 008, default of question 3): `Mirror::search(query, limit)` → `Vec<DocKey>`, best first. Migration `0006_search.sql` adds an FTS5 table `doc_search(kind, id, title, names)` (tokenizer `unicode61 remove_diacritics 2`), filled by triggers on `doc` from each album's, recording's and artist's title and its credited names or aliases (the view `doc_search_text`). Every write path keeps it right without Rust code, and existing mirrors are backfilled. A query's words are each quoted (no FTS syntax leaks through) and taken as prefixes, all required; bm25 ranks with the title weighted 5×. Exempt from parity: the server's search ranks differently (`chorus-services` `search`). Checked in the parity story (accents, prefixes, artists, all-words, punctuation-only input); the insert trigger is mutation-checked. Not yet: playlists and the user's lists, and typo tolerance (the server has it).
-- Retiring `/api/library/{albums,artists,tracks}` (lists and pages, old shapes). **Deferred:** the owner's condition is "once the TUI and web UI use the new model routes", and neither reads the library yet. The perf harness (`chorus-perf`) and about a dozen `chorus-api` tests still use them. `GET /api/library/tracks/{id}` stays: it is the player's signed stream URL, and `TrackDto` lives on inside playlist entries.
+**Still open:** [G-026, G-027]
+- Re-signing mirrored URLs for the desktop web UI over IPC. [G-026]
+- ~~Offline search~~ **built** (session 008, default of question 3): `Mirror::search(query, limit)` → `Vec<DocKey>`, best first. Migration `0006_search.sql` adds an FTS5 table `doc_search(kind, id, title, names)` (tokenizer `unicode61 remove_diacritics 2`), filled by triggers on `doc` from each album's, recording's and artist's title and its credited names or aliases (the view `doc_search_text`). Every write path keeps it right without Rust code, and existing mirrors are backfilled. A query's words are each quoted (no FTS syntax leaks through) and taken as prefixes, all required; bm25 ranks with the title weighted 5×. Exempt from parity: the server's search ranks differently (`chorus-services` `search`). Checked in the parity story (accents, prefixes, artists, all-words, punctuation-only input); the insert trigger is mutation-checked. Not yet: playlists and the user's lists, and typo tolerance (the server has it). [G-027]
+- ~~Retiring `/api/library/{albums,artists,tracks}`~~ **Not retiring** (owner, session 008: keep the flat routes, at parity like every other route). `GET /api/library/tracks/{id}` is also the player's signed stream URL, and `TrackDto` lives on inside playlist entries.
 
 _Written in session-007 — 2026-12-09._
 _Updated in session-008 — 2026-12-10 (as built)._
 _Updated in session-008 — 2026-12-10 (outbox and client)._
 _Updated in session-008 — 2026-12-10 (offline search)._
+_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._

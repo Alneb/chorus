@@ -6,6 +6,7 @@
 //! client. Built from milestone M1 onwards.
 
 pub mod connect;
+pub mod library_writes;
 pub mod playback;
 pub mod playlist_files;
 pub mod rawtags;

@@ -23,8 +23,8 @@ bash docs/scripts/perf.sh --tracks 5000   # a quick shakedown
 **Why not criterion** (which the plan named): criterion benchmarks functions inside one
 process. These budgets are about a whole process (cold start, peak RSS) and about HTTP as
 clients see it (p99 under concurrent load, the first audio byte). The runner therefore drives
-the **real release `chorusd` binary** over real HTTP. criterion can still come later for
-micro-benchmarks of hot functions, if a regression needs one.
+the **real release `chorusd` binary** over real HTTP. criterion stays an option for
+micro-benchmarks of hot functions, if a regression ever needs one.
 
 **Stages** (each logged with its name):
 
@@ -284,7 +284,7 @@ runs on each build:
 - **Unwinding and symbols are kept,** so a panicking request task stays isolated and crash
   backtraces still name their functions.
 
-Levers not yet tried, in order of expected value:
+Levers not yet tried, in order of expected value: [G-028]
 1. **Query shape:** see search, below.
 2. **PGO**, using this harness as the training load.
 3. **`target-cpu`:** `x86-64-v3` only if homeserver's CPU supports it.
@@ -398,3 +398,4 @@ _Updated in session-002 — 2026-12-08._
 _Updated in session-003 — 2026-12-08._
 _Updated in session-004 — 2026-12-08 (M1 wrap-up rerun)._
 _Updated in session-004 — 2026-12-09 (scrobbles at 100k: harness mode, proposed budgets, outbox/unlinked/import fixes, before/after)._
+_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._

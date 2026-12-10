@@ -16,6 +16,7 @@ use chorus_store::Store;
 
 use super::places::Places;
 use super::sync::{SYNCING, SyncError, SyncReport, sync_all_held};
+use crate::library_writes::LibraryWrite;
 
 /// What a move did.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -34,14 +35,19 @@ pub struct RelocateReport {
 ///
 /// # Errors
 /// A store or file error; files already moved stay moved (the sync after writes the rest).
-pub async fn relocate(store: &Store, from: &Places, to: &Places) -> Result<RelocateReport, SyncError> {
+pub async fn relocate(
+    store: &Store,
+    from: &Places,
+    to: &Places,
+    w: &LibraryWrite,
+) -> Result<RelocateReport, SyncError> {
     let mut report = RelocateReport::default();
     if from.playlists() == to.playlists() {
         return Ok(report);
     }
     let _one_at_a_time = SYNCING.lock().await;
     tracing::info!(from = %from.playlists().display(), to = %to.playlists().display(), "playlist folder changed: moving the playlist files");
-    report.before = sync_all_held(store, from).await?;
+    report.before = sync_all_held(store, from, w).await?;
     let mut emptied = Vec::new();
     for playlist in store.all_playlist_ids().await? {
         for row in store.playlist_files(playlist).await? {
@@ -50,7 +56,7 @@ pub async fn relocate(store: &Store, from: &Places, to: &Places) -> Result<Reloc
             }
             let rel = row.location.path();
             let (src, dst) = (from.playlists().join(rel), to.playlists().join(rel));
-            if move_file(&src, &dst).await? {
+            if move_file(w, &src, &dst).await? {
                 report.moved += 1;
                 emptied.extend(src.parent().map(Path::to_owned));
             } else {
@@ -58,14 +64,14 @@ pub async fn relocate(store: &Store, from: &Places, to: &Places) -> Result<Reloc
             }
         }
     }
-    prune(&emptied, from.playlists()).await;
-    report.after = sync_all_held(store, to).await?;
+    prune(w, &emptied, from.playlists()).await;
+    report.after = sync_all_held(store, to, w).await?;
     tracing::info!(moved = report.moved, absent = report.absent, "playlist files moved");
     Ok(report)
 }
 
 /// Move one file; `false` when there was none at `src`.
-async fn move_file(src: &Path, dst: &Path) -> Result<bool, SyncError> {
+async fn move_file(_: &LibraryWrite, src: &Path, dst: &Path) -> Result<bool, SyncError> {
     let io = |path: &Path| {
         let path = path.to_owned();
         move |source| SyncError::Io { path, source }
@@ -89,7 +95,7 @@ async fn move_file(src: &Path, dst: &Path) -> Result<bool, SyncError> {
 }
 
 /// Remove each of `dirs` and its parents up to (not including) `top` while they are empty.
-async fn prune(dirs: &[PathBuf], top: &Path) {
+async fn prune(_: &LibraryWrite, dirs: &[PathBuf], top: &Path) {
     let mut dirs: Vec<&Path> = dirs.iter().map(PathBuf::as_path).collect();
     // Deepest first, so a parent is tried after its children.
     dirs.sort_by_key(|d| std::cmp::Reverse(d.components().count()));
@@ -129,7 +135,7 @@ mod tests {
         tx.add_playlist_entries(owner, p, Place::End, &[new]).await.unwrap();
         tx.commit().await.unwrap();
         let old = Places::load(&store, None).await.unwrap().unwrap();
-        crate::playlist_files::sync::sync_all(&store, &old).await.unwrap();
+        crate::playlist_files::sync::sync_all(&store, &old, &LibraryWrite::for_tests()).await.unwrap();
         let old_m3u = dir.path().join("Playlists/owner/Night.m3u8");
         assert!(old_m3u.is_file());
         std::fs::write(dir.path().join("Playlists/mine.m3u8"), "#EXTM3U\n").unwrap();
@@ -140,7 +146,7 @@ mod tests {
 
         let target = tempfile::tempdir().unwrap();
         let to = Places::load(&store, target.path().join("lists").to_str()).await.unwrap().unwrap();
-        let r = relocate(&store, &old, &to).await.unwrap();
+        let r = relocate(&store, &old, &to, &LibraryWrite::for_tests()).await.unwrap();
         assert_eq!((r.moved, r.before.edits_read), (2, 1), "{r:?}");
 
         let new_m3u = target.path().join("lists/owner/Night.m3u8");
@@ -156,6 +162,6 @@ mod tests {
         assert!(dir.path().join("Playlists/mine.m3u8").is_file(), "the owner's own file stays");
 
         // The same folder again: nothing moves.
-        assert_eq!(relocate(&store, &to, &to).await.unwrap().moved, 0);
+        assert_eq!(relocate(&store, &to, &to, &LibraryWrite::for_tests()).await.unwrap().moved, 0);
     }
 }

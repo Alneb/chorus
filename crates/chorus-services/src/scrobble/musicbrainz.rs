@@ -4,8 +4,8 @@
 //! that recording (by its MBID, one of its ISRCs, or MusicBrainz's own spelling of artist and
 //! title).
 //!
-//! **Off by default.** It sends listen texts to musicbrainz.org, which the owner hasn't approved
-//! (open question 17); `chorusd serve --musicbrainz` turns it on. It never runs on the request
+//! **On by default** (owner, open question 17); it sends listen texts to musicbrainz.org, and
+//! `chorusd serve --musicbrainz false` turns it off. It never runs on the request
 //! path: a background [`sweep`] works through unlinked texts at MusicBrainz's pace (one request a
 //! second), and the API's "resolve" only wakes it.
 //!

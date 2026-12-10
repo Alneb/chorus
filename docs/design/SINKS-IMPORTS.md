@@ -99,7 +99,7 @@ Every client reads its answers through one function, so no configured host (a wr
 ### Spotify: which rows count, and why
 - Spotify's own page (["Understanding my data"](https://support.spotify.com/us/article/understanding-my-data/)) describes the fields in prose only and says the timestamp is "when the stream ended in UTC"; the field names come from public tooling (Koito) and the ReadMe shipped in the download.
 - **Skipped:** podcasts (`episode_name` / `spotify_episode_uri`), audiobooks (`audiobook_title` / `audiobook_uri`), rows without track metadata (both names null: videos, removed tracks), and rows played **under 15 s**.
-- **Why 15 s:** the listen rule (≥ 50 % or ≥ 4 min, track > 30 s) needs the track's length, which Spotify doesn't export. A track must be over 30 s to count, so it needs over 15 s played; anything shorter can never be a listen. `Options { keep_short_plays: true }` keeps those rows (for skip statistics later).
+- **Why 15 s:** the listen rule (≥ 50 % or ≥ 4 min, track > 30 s) needs the track's length, which Spotify doesn't export. A track must be over 30 s to count, so it needs over 15 s played; anything shorter can never be a listen. `Options { keep_short_plays: true }` keeps those rows (for skip statistics later). [G-056]
 - **Everything else is passed on with its raw facts** (`played`, `reason_start`, `reason_end`, `skipped`, `shuffle`, `offline`, `incognito`) and `ListenTime::Ended`. The **core** decides: once the row is linked to a recording with a known length, it applies `counts_as_listen(played, duration)`; `played ≥ 4 min` counts in any case. Unlike Koito, a song ended with "next" after 3 of its 4 minutes is a listen.
 - **Privacy:** `ip_addr`, `ip_addr_decrypted`, `user_agent_decrypted` and `username` are removed from `original` before it leaves the parser.
 
@@ -142,3 +142,4 @@ _Updated in session-005 — 2026-12-09 (question 2 answered)._
 _Updated in session-005 — 2026-12-09 (owner answers, batch 3)._
 _Updated in session-005 — 2026-12-09 (owner answers, batch 4)._
 _Updated in session-009 — 2026-12-10 (the port is per protocol, submit per account)._
+_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._

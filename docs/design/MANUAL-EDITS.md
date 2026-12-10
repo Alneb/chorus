@@ -116,7 +116,8 @@ refused because later changes sit on top.
   already skip, so a shared ISRC or MBID never merges them back.
 - **Data that knows the file follows it** (owner: "plays follow the file, everything"): plays of a
   moved copy, playlist entries pinned to it, copy pins. Likes, ratings, stars and unpinned playlist
-  entries name only the song, so they stay on the original.
+  entries name only the song, so they stay on the original. The owner's chosen option also has
+  the split screen list them so any can be moved by hand: that list is not built yet [G-024].
 - **The new recording** is named and credited as its first track prints it, keeps the original's
   version, and gets no MBID, ISRC or tag key: those stay evidence of the original.
 - **The scanner:** `library.rs::split_copy` keeps a split file on its new recording while its tags
@@ -126,7 +127,7 @@ refused because later changes sit on top.
   like, a rating, a playlist entry, a star): deleting it would cascade those away. Merge instead.
 - **Not covered:** copies on the *same* track (same album, title and position: the same song in
   two formats); splitting an artist into two same-name artists waits for MusicBrainz ids (M4),
-  since before them a new file can't be told apart (owner: "not sure"; default later).
+  since before them a new file can't be told apart (owner: "not sure"; default later). [G-021, G-022]
 - Tests: `chorus-api/tests/edits.rs` (`a_recording_that_is_two_songs_splits`,
   `an_edition_splits_and_joins_again`, `an_album_splits_off_an_edition`): each split survives a
   rescan (and the identify rules, for recordings), shows in the journal and undoes.
@@ -157,11 +158,8 @@ The owner's call: a **history per playlist**; anyone who can edit it can undo an
 - **Kept apart.** The library journal (`/api/history`) never lists these events, and its undo
   answers "not found" for them.
 - **Not covered yet:** renames, folder moves and member changes of a playlist (a deleted playlist
-  has its own restore).
+  has its own restore). [G-023]
 - Test: `chorus-api/tests/playlists.rs::playlist_edits_show_in_its_history_and_undo`.
-
-## Later slices
-- **Journalling per-user changes** (undo of a like or star), as decided by the owner in session 007.
 
 _Written in session-008 — 2026-12-10._
 _Updated in session-008 — 2026-12-10 (slice 1 as built)._
@@ -169,3 +167,4 @@ _Updated in session-008 — 2026-12-10 (pin, artist merge)._
 _Updated in session-008 — 2026-12-10 (move a track, credit rules, settle fix)._
 _Updated in session-010 — 2026-12-10 (splitting what the scanner joined)._
 _Updated in session-010 — 2026-12-10 (a playlist's history and undo)._
+_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._

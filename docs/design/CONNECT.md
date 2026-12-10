@@ -116,15 +116,19 @@ The sync messages `hello` and `changed` share the socket (SYNC.md).
   instead of growing server memory. Most messages are snapshots, so the next one repairs the gap.
 - **Rooms are per user.** Another user's room is never touched (tested).
 
-## Gaps and next steps
+## Known limits, accepted
 - A position saved before the user's first queue edit has no row to land in (`UPDATE` matches nothing). There is
   nothing to resume in that case anyway, and the test documents it.
 - Hub state is per process. One chorusd is the deployment model, so that's fine.
+
+## Gaps and next steps
 - Track details aren't embedded in the queue DTO; clients resolve ids through the library routes or their mirror.
-  Embedding them is cheap to add if the web UI wants it.
+  Embedding them is cheap to add if the web UI wants it. [G-014]
 - Shuffle isn't modelled yet. The plan is a `shuffle` flag plus a stored permutation, so un-shuffling restores the
-  order.
-- Volume is relayed but not part of `PlayerView`.
+  order. The owner (session 010) wants its own careful design pass first: how it sits in the shared queue, how
+  exclusions, ratings and smart orders play in, and the prior art. [G-015]
+- Volume is relayed but not part of `PlayerView`. [G-016]
 
 _Updated in session-001 and session-002 — 2026-12-08._
 _Updated in session-004 — 2026-12-08 (migrations squashed)._
+_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._

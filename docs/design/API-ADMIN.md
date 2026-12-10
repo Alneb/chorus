@@ -44,8 +44,8 @@ Creating a device, reading an app password, changing one's password and "log out
 ### Own rows only; another user's row is a 404
 `/api/devices/{id}` and `/api/sinks/{account}` (the account's uuid) look the row up among the caller's own. Someone else's device id answers exactly like a missing one (404), so ids can't be probed.
 
-### Admin routes name users by name
-Users have no public uuid (`user` has only an integer id), and names are unique and never renamed, so the admin routes take `{name}`. Devices are named by their numeric id, which `NewDeviceKey` (the pairing answer) already exposes; devices have no uuid either. If users or devices get uuids later, the routes switch to them (a breaking change to fix before release; see the questions).
+### Admin routes name users and devices by uuid
+Since session 008 ([REFACTOR-public-ids.md](../REFACTOR-public-ids.md), question 2 below), admin routes take a user's `UserUid` and device routes a `DeviceUid`, never a name or an integer id, so a rename can't break a reference. When this was first written they took names and numeric ids.
 
 ### Passwords
 - `PUT /api/me/password` needs the current password when the user has one (checked through the same login path as signing in, so it is rate-limited the same way: a wrong one is 401, too many tries 429). A user without a password (OIDC, proxy) may set a first one without it. Only in auth modes with password logins; otherwise 404.
@@ -94,17 +94,22 @@ The ListenBrainz/Last.fm clients and the listen-import pipeline live in chorus-s
 
 ## Questions for the owner
 1. ~~**Granting `curate`.**~~ **Answered by the curation step (session 007): a per-user `curator` flag an admin sets (`PUT /api/admin/users/{name}/curate`); `curate` needs the scope and the flag (or admin).** Original question: Scopes are per device, not per user: every first-party device already gets `curate` (`presets::FIRST_PARTY`), so there is no per-user grant to expose. Options: (a, default) leave as is; (b) add a per-user `can_curate` flag the admin toggles, which first-party devices then respect; (c) let `POST /api/devices` take a scope list so a person can mint a device without `curate`.
-2. ~~**Users and devices by name/integer id.**~~ **Answered (session 007): uuids for both, to build.** Original question: Keep names and integer ids (default; they are what the CLI shows), or give users and devices public uuids before release?
+2. ~~**Users and devices by name/integer id.**~~ **Answered (session 007): uuids for both; built in session 008.** Original question: Keep names and integer ids (default; they are what the CLI shows), or give users and devices public uuids before release?
 3. ~~**Playlist folder import scope.**~~ **Answered (session 007): admin only**, moved to `/api/admin/playlists/imports` with an optional `owner`.
-4. **Import status durability.** In memory (default) or an `import_job` table so progress survives a restart?
+4. **Import status durability.** In memory (default) or an `import_job` table so progress survives a restart? [G-002]
 5. ~~**Admin disabling a user.**~~ **Answered (session 007): a `disabled` flag now (login refused, sessions and devices revoked, data kept); deleting later.** Original question: The store has no "disabled" flag; today an admin can log a user out and revoke their devices. Add a disable flag?
 
 6. ~~**Admin from the TUI/desktop.**~~ **Answered (session 007): browser only.** No device key carries `admin` (enforced in `Principal::allows`), and chorus-client-core's admin methods were removed. Original question: Should an admin be able to mint a device with the `admin` scope (e.g. `POST /api/devices` with `admin: true`, session-only)? Default: no, admin work happens in a browser session; client-core's admin methods wait for that decision.
 
+## Built since this was written
+- Disabling a user (question 5): the `disabled` flag, session 008 (`PUT /api/admin/users/{user}/disabled`).
+- A per-user curate grant (question 1): the `curator` flag (`PUT /api/admin/users/{user}/curate`).
+
 ## Not built
-- Disabling a user (decided, question 5; to build). Deleting a user (needs a decision on what happens to their listens, playlists and sink accounts).
-- A per-user curate grant (question 1).
+- Deleting a user [G-001]. Partly decided (schema audit question 3, session 009): their shared playlists go to the oldest other editor and their private ones are deleted; what happens to their listens and scrobble accounts is still to design.
+- Import progress that survives a restart (question 4) [G-002].
 
 _Written in session-007 — 2026-12-09._
 _Updated in session-007 — 2026-12-09 (playlist folder import is admin-only; admin is browser-only, so chorus-client-core has no admin methods)._
 _Updated in session-009 — 2026-12-10 (sink routes by account uuid; url and backfill_since)._
+_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._

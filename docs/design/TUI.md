@@ -2,7 +2,7 @@
 
 _M3, session 004 (night of 2026-12-09). Crate: `crates/chorus-tui` (binary `chorus`). All logic is in client-core ([CLIENT-CORE.md](CLIENT-CORE.md)); this crate draws and maps keys. Prior art: [research/07](../research/07-m3-clients.md) (tuna's UX table, ncspot, rmpc, spotify-player, jellyfin-tui)._
 
-**Status:** first usable slice built (session 010, 2026-12-10): the frame, Library / Queue / Now playing / Search / Playlists / Settings, help and device overlays, transport through the player actor, offline browsing from the mirror. Placeholders that say "later": Discover, synced lyrics, cover art, visualiser, palette. Try it: `bash docs/scripts/tui-demo.sh` (§As built). Not yet: MPRIS, `keys.toml`, multi-select, mouse, the accent from the server.
+**Status:** first usable slice built (session 010, 2026-12-10): the frame, Library / Queue / Now playing / Search / Playlists / Settings, help and device overlays, transport through the player actor, offline browsing from the mirror. Placeholders that say "later": Discover, synced lyrics, cover art, visualiser, palette. Try it: `bash docs/scripts/tui-demo.sh` (§As built). Not yet: MPRIS, `keys.toml`, multi-select, mouse, the accent from the server. [G-064]
 
 ## Goals
 1. **tuna's look and muscle memory** (PLAN §7.2): numbered views, the same keys, art, the visualiser, synced lyrics.
@@ -43,7 +43,7 @@ _M3, session 004 (night of 2026-12-09). Crate: `crates/chorus-tui` (binary `chor
 | `← → h l` | seek −/+5 s | |
 | `n .` / `N ,` | next / previous | |
 | `+ =` / `-` | volume | |
-| Queue: `Shift+J/K`, `x`/`Del`, `Shift+Del`, `r` | reorder, remove, clear, shuffle | `Move`, `Remove`, `Clear`; shuffle waits for the server's model (CONNECT.md gap) |
+| Queue: `Shift+J/K`, `x`/`Del`, `Shift+Del`, `r` | reorder, remove, clear, shuffle | `Move`, `Remove`, `Clear`; shuffle waits for the server's model (CONNECT.md gap) [G-015] |
 | Now playing: `↑↓` + `Enter`, `v`, `y` | scrub lyrics + jump, select, copy | |
 | `f` / `F` | **new:** love / hate the playing (or selected) track | open question 2 |
 | `d` | **new:** devices (Connect picker) | tuna's `d` was "download"; open question 2 |
@@ -94,13 +94,13 @@ _M3, session 004 (night of 2026-12-09). Crate: `crates/chorus-tui` (binary `chor
 - *The loop never waits.* Player commands go into client-core's ordered command port (an unbounded channel drained by one task; the loop never awaits the actor). Mirror reads (library, search), likes and Connect transfers run in tasks and come back as `Event`s. The loop only applies one input to memory and draws.
 - *The TUI owns no queue.* The Queue screen, the footer and Now playing render the actor's `Snapshot`; even the volume shown is the snapshot's (a pressed-but-unconfirmed value is held only so `+ + +` adds up).
 - *Offline browsing.* The catalogue is read from the mirror at start (before any network) and again after a sync pass that changed something: every album (`group` documents), every edition (so a queue entry from any edition, or from another device, has a title), every artist profile, likes and playlists. Artist → albums newest first → the default edition's tracks. Albums whose artists have no mirrored profile go under their first credited name, so nothing mirrored is unreachable.
-- *Search* is the mirror's FTS (`Mirror::search`: accents folded, word prefixes), offline-capable; one task per keystroke, tagged with a sequence number so a late answer never replaces a newer one. Hits are grouped artists, albums, songs (tuna's order); Enter on an artist opens it in the Library. The server's ranked search (typo tolerance) is the online upgrade, not wired yet.
+- *Search* is the mirror's FTS (`Mirror::search`: accents folded, word prefixes), offline-capable; one task per keystroke, tagged with a sequence number so a late answer never replaces a newer one. Hits are grouped artists, albums, songs (tuna's order); Enter on an artist opens it in the Library. The server's ranked search (typo tolerance) is the online upgrade, not wired yet. [G-090]
 - *Sync.* `Client::sync` (flush the safe-write outbox, then pull) at start, when Connect says something changed, and every 5 minutes. Connect's `wake_sync` points at this loop instead of client-core's `follow_sync`, because the screens must know when to reload. A pass that refetched the queue hands it to the player (`Adopt`). The tab bar shows `first sync…`, `syncing…`, `synced`, `N to send`, `offline`, or `log in again`.
 - *Restart* (owner's answer to question 4): the mirrored queue is adopted at once and, only while nothing plays here, its current entry is loaded **paused** at the saved position (`StartAt { play: false }`, which sends no play event).
 - *Audio.* `--audio device` (default) opens the cpal device and falls back to the silent engine, said in Settings and the log, when there is none; `silent` decodes in real time without sound; `none` is client-core's `FakeBackend` (no decoding: tests, a remote-only TUI).
 - *Terminal hygiene.* `ratatui::init()` enters raw mode and the alternate screen and installs a panic hook that restores the terminal before the panic message; SIGTERM and SIGHUP quit cleanly; quitting ends the current play ("stopped"), bounded to 2 s.
 
-**Keys built** (tuna's defaults, research/07 §1): `1`–`5`, `Tab`/`Shift+Tab`, `Esc` (close, else home), `j k ↑ ↓`, `gg`/`Home`, `G`/`End`, `PgUp`/`PgDn`, `J`/`K` (artists in the Library, reorder in the Queue), `Enter` (open a closed node; on an open node or a track, replace the queue and play; a track starts its album there; in enqueue mode it appends), `e` enqueue, `a`/`A` play next, `i` enqueue mode, `Space`/`p`, `← → h l` seek ±5 s, `n .`/`N ,`, `+ =`/`-`, Queue `x`/`Del` and `Shift+Del`, `f`/`F` love/hate (again: clear), `d` devices (Enter transfers), `/` search, `?`/`F6` help, `F7` settings, `q`. New: `⌫` closes a Library node. **Stubs that say so:** `r` shuffle (waits for the server's shuffle model), `:` palette. **Not yet:** `Shift+↑↓` multi-select, `F9` mouse, the lyrics keys. (Session 012: `F9` mouse, `o` page and the explore pages are built, §Redesign.)
+**Keys built** (tuna's defaults, research/07 §1): `1`–`5`, `Tab`/`Shift+Tab`, `Esc` (close, else home), `j k ↑ ↓`, `gg`/`Home`, `G`/`End`, `PgUp`/`PgDn`, `J`/`K` (artists in the Library, reorder in the Queue), `Enter` (open a closed node; on an open node or a track, replace the queue and play; a track starts its album there; in enqueue mode it appends), `e` enqueue, `a`/`A` play next, `i` enqueue mode, `Space`/`p`, `← → h l` seek ±5 s, `n .`/`N ,`, `+ =`/`-`, Queue `x`/`Del` and `Shift+Del`, `f`/`F` love/hate (again: clear), `d` devices (Enter transfers), `/` search, `?`/`F6` help, `F7` settings, `q`. New: `⌫` closes a Library node. **Stubs that say so:** `r` shuffle (waits for the server's shuffle model), `:` palette. **Not yet:** `Shift+↑↓` multi-select, `F9` mouse, the lyrics keys. [G-091] (Session 012: `F9` mouse, `o` page and the explore pages are built, §Redesign.)
 
 **Tests.** The moved logic is tested in client-core (`tests/session.rs`: a whole session against a real chorusd, sync generation, library, search, album_from, like toggle, the command port; unit tests for `playing`, `format`, `credentials::choose`, `login::choose_method`/`canonical`, `mirror_path`). `cargo test -p chorus-tui`: unit tests (the keymap's scopes and `gg`, no key sequence bound twice in a scope) and `tests/render.rs`, which starts a real chorusd in process (the real router over a real store; two artists, two albums), syncs a fresh mirror through `session::start`, drives the `App` with key events (open an artist and an album, play a track, pause, volume down), waits on the actor's snapshots, and renders every screen and overlay on ratatui's `TestBackend` with assertions on the text (`-- --nocapture` prints them).
 
@@ -118,10 +118,10 @@ _M3, session 004 (night of 2026-12-09). Crate: `crates/chorus-tui` (binary `chor
 Considered, not used yet: **tui-input** (MIT, research/07 §6) for the search box, which needs only append and backspace today; it comes with the palette (cursor movement, history). **ratatui-image** waits for cover art, **souvlaki** for MPRIS. No code was copied from any of these.
 
 ### Gaps still open in client-core
-1. ~~Mirror location helper~~, ~~a sync loop that tells the UI when the mirror changed~~: built (`session::mirror_path`, `SyncView::generation`). `connect::follow_sync` is now unused by the TUI (the session's loop also flushes writes); keep it or fold it into `session`.
-2. `Mirror::list` takes the kind as a string (`"group"`, `"edition"`, `"artist"`); a `DocKind` enum (what `DocKey::kind` returns) would make a typo a compile error.
-3. No lookup from a track id to its document: `Library::load` reads every edition to title queue entries. Fine today; at the 100k-track perf target an index (track uid → edition) would be cheaper than holding every edition.
-4. The in-process test server (`tests/support`) can't be shared across crates, so the TUI's `tests/render.rs` builds its own; a small `chorus-testkit` dev crate would remove the copy.
+1. ~~Mirror location helper~~, ~~a sync loop that tells the UI when the mirror changed~~: built (`session::mirror_path`, `SyncView::generation`). `connect::follow_sync` is now unused by the TUI (the session's loop also flushes writes); keep it or fold it into `session`. [G-065]
+2. `Mirror::list` takes the kind as a string (`"group"`, `"edition"`, `"artist"`); a `DocKind` enum (what `DocKey::kind` returns) would make a typo a compile error. [G-066]
+3. No lookup from a track id to its document: `Library::load` reads every edition to title queue entries. Fine today; at the 100k-track perf target an index (track uid → edition) would be cheaper than holding every edition. [G-067]
+4. The in-process test server (`tests/support`) can't be shared across crates, so the TUI's `tests/render.rs` builds its own; a small `chorus-testkit` dev crate would remove the copy. [G-068]
 
 ## Redesign (session 012): covers, one player bar, touch
 
@@ -164,7 +164,7 @@ The accent is client-core's `accent::pick` on the shown cover (24 hue bins weigh
 ### Player bar
 One bar at the bottom of every view, two rows: left, the state glyph and title, then credit · album; centre, the **progress bar with elapsed and total either side**, and under it ⏮ ▶/⏸ ⏭; right, `vol N%` and under it `− +` and the repeat state. Now playing no longer repeats the progress (a render test counts it). No shuffle indicator (owner: shuffle waits for its own design). With nothing queued: `■ nothing queued`, an empty bar, `--:--`.
 
-### Unbuilt features
+### Unbuilt features [G-064]
 Lyrics, the visualiser, Discover, the review inbox and editing are one dim, borderless line each ("Synced lyrics · later (they come with the server's lyrics)"); no outlined boxes.
 
 ### Key hints (3–5 per view, then `? keys`)
@@ -216,7 +216,7 @@ Client-core's `media_keys` (souvlaki over zbus, feature `media-keys`, on by defa
 ### Playlists on the owner's library (finding)
 The Playlists view shows whatever the server's mirror holds, with entries, and plays them. On the real library it was empty because the demo ran `--playlist-sync-secs 0`, which turns the server's `.m3u8` import off; the TUI doesn't work around that (a server read-only mode that still imports is being built separately). The empty view says so: "Playlist files in the library appear here once the server's playlist sync has imported them."
 
-### Shuffle: not built
+### Shuffle: not built [G-015]
 Owner, session 010: shuffle gets its own design pass. `r` shows "shuffle: later" (dim); no indicator in the player bar.
 
 ### Prior art for this pass
@@ -258,5 +258,6 @@ No code was copied from any of these.
 _Updated in session-004 — 2026-12-09 (M3 design)._
 _Updated in session-005 — 2026-12-09 (owner answered the M3 open questions)._
 _Updated in session-010 — 2026-12-10 (first usable slice: as built, prior art taken, tui-demo.sh)._
+_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
 _Updated in session-012 — 2026-12-10 (TUI redesign: cover column, player bar, hints, popups, touch, explore, settings, MPRIS)._
 _Updated in session-012 — 2026-12-10 (cover column hides below 90 columns; `c` toggles it)._

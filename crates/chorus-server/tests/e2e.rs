@@ -56,7 +56,10 @@ impl Env {
                 c.env_remove(k);
             }
         }
+        // MusicBrainz lookups are on by default: never musicbrainz.org from a test (the linking
+        // test turns them on against its mock with `--musicbrainz`).
         c.env("RUST_LOG", "info")
+            .env("CHORUS_MUSICBRAINZ", "false")
             .arg("--db")
             .arg(self.db())
             .args(["--lb-url", &self.lb.base])

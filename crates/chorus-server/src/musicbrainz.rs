@@ -2,8 +2,9 @@
 //! to the core's `RecordingLookup` seam, and the background sweep `chorusd serve` runs
 //! (docs/design/SCROBBLES.md §Matching).
 //!
-//! **Off by default** (`--musicbrainz` turns it on): it sends listen texts to musicbrainz.org,
-//! which the owner hasn't approved yet (SCROBBLES.md open question 17).
+//! **On by default** (owner, SCROBBLES.md open question 17): it sends the texts of listens the
+//! library can't link to musicbrainz.org. `--musicbrainz false` (`CHORUS_MUSICBRAINZ=false`) turns
+//! it off.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -24,8 +25,18 @@ use tracing::{debug, info, warn};
 #[derive(Debug, Clone, clap::Args)]
 pub struct MusicBrainzArgs {
     /// Look up listen texts the library can't link at MusicBrainz (sends their artist and title to
-    /// the MusicBrainz server; one request a second). Off unless given.
-    #[arg(long, global = true, env = "CHORUS_MUSICBRAINZ")]
+    /// the MusicBrainz server; one request a second). On by default; `--musicbrainz false` turns
+    /// it off (a bare `--musicbrainz` still means on).
+    #[arg(
+        long,
+        global = true,
+        env = "CHORUS_MUSICBRAINZ",
+        default_value_t = true,
+        num_args = 0..=1,
+        default_missing_value = "true",
+        action = clap::ArgAction::Set,
+        value_parser = clap::builder::BoolishValueParser::new()
+    )]
     pub musicbrainz: bool,
     /// MusicBrainz web service root (no `/ws/2`).
     #[arg(long, global = true, env = "CHORUS_MUSICBRAINZ_URL", default_value = musicbrainz::DEFAULT_BASE_URL)]
@@ -44,7 +55,7 @@ pub struct MusicBrainzArgs {
 }
 
 impl MusicBrainzArgs {
-    /// The client, if `--musicbrainz` is on.
+    /// The client, unless `--musicbrainz false`.
     pub fn client(&self) -> anyhow::Result<Option<MbLookup>> {
         if !self.musicbrainz {
             return Ok(None);
@@ -131,4 +142,34 @@ async fn run(store: Store, lookup: Arc<MbLookup>, wake: Arc<Notify>, every: Dura
         }
     }
     info!("MusicBrainz sweep stopped");
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::Parser;
+
+    use super::MusicBrainzArgs;
+
+    #[derive(Debug, Parser)]
+    struct Cli {
+        #[command(flatten)]
+        mb: MusicBrainzArgs,
+    }
+
+    fn on(args: &[&str]) -> bool {
+        Cli::try_parse_from(std::iter::once("chorusd").chain(args.iter().copied())).unwrap().mb.musicbrainz
+    }
+
+    /// Owner, SCROBBLES.md question 17: on by default, with an off switch.
+    #[test]
+    fn lookups_are_on_unless_turned_off() {
+        // A CHORUS_MUSICBRAINZ in the environment would win over the default: skip then.
+        if std::env::var_os("CHORUS_MUSICBRAINZ").is_some() {
+            return;
+        }
+        assert!(on(&[]));
+        assert!(on(&["--musicbrainz"]), "a bare flag still means on");
+        assert!(!on(&["--musicbrainz", "false"]));
+        assert!(!on(&["--musicbrainz=off"]));
+    }
 }

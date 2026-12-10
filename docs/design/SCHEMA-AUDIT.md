@@ -8,7 +8,7 @@ recommendations and questions (session 009, 2026-12-10).
 The owner decided in session 008 that no client is built until the schema is "finished". Their
 definition: **every existing table's keys and shape are final.** Whatever a planned milestone
 (M0–M14 in [PLAN.md §10](../PLAN.md), in the order of [ROADMAP.md](../ROADMAP.md)) would change in
-an existing table is done now. Brand-new tables may come later as additive migrations, but they are
+an existing table is done now. Brand-new tables may be added later as additive migrations, but they are
 designed on paper now. The owner also asked to look at features that are in no milestone (social,
 DJ sets and live recordings, several servers), so that adding them later doesn't reshape anything.
 
@@ -88,7 +88,7 @@ across servers, folder paths) should be named indexes. The schema already does t
 | `api_key`, `oidc_identity`, `session` | Ready | |
 | `play_queue`, `play_event` | Ready | |
 | `play` | Ready | a nullable `context` (album, playlist, radio…) is cheap; worth adding with the clients |
-| `listen` | Change now | a public `uuid` (the API names listens by row id today); `import_source` list; `lb_msid` (decided, to build) |
+| `listen` | Change now | a public `uuid` (the API names listens by row id today); `import_source` list; `lb_msid` (decided; built) |
 | `listen_link` | Change now | `method` gains `acoustid`, `provider` |
 | `scrobble_sink`, `outbox`, `sink_ack`, `sink_account`, `sink_job` | Ask | one account per service per user is baked into the keys; the service list is in five CHECKs |
 | `liked`, `star` | Ready | the "stars keep names" answer is covered by "hidden, never deleted" |
@@ -137,9 +137,9 @@ wants several accounts per service.
 Built, and the tables they made (`user`, the library, `device`, `api_key`, `session`, `change`,
 `play_queue`) are in use. What the rest of M1 and OpenSubsonic still need:
 - **OpenSubsonic bookmarks** (`createBookmark`, `getBookmarks`: resume a long track). Useful for
-  2-hour DJ mixes and concert videos. **New table later:**
+  2-hour DJ mixes and concert videos. **New table later:** [G-030]
   `bookmark(user_id FK CASCADE, recording_id FK SET NULL, copy_id FK SET NULL, position_ms, comment, created_at, updated_at, PRIMARY KEY (user_id, recording_id))`.
-- **OpenSubsonic shares** (`createShare`): see §Social. New table later.
+- **OpenSubsonic shares** (`createShare`): see §Social. New table later. [G-031]
 - **Several music folders in `getMusicFolders`:** `library_dir` already has what it needs.
 - **User roles** (Subsonic's `downloadRole`, `shareRole`, `streamRole`…): today `is_admin` and
   `curator` are booleans. More booleans are `NOT NULL DEFAULT 0` columns: cheap. **Ready.**
@@ -153,12 +153,12 @@ Built, and the tables they made (`user`, the library, `device`, `api_key`, `sess
   highest id after a delete, and user ids are written into text: `event.actor = 'user:<id>'`,
   journal payloads, `sink_job.subject`. Once users can be deleted (owner: "designed later"), a new
   user could inherit an old user's journal. **Change now:** `user.id INTEGER PRIMARY KEY
-  AUTOINCREMENT` (the `change` table already does this for the same reason).
+  AUTOINCREMENT` (the `change` table already does this for the same reason). [G-001]
 - **Session methods** (`oidc`, `local`): passkeys would extend the list. The owner said credentials
   stay as they are. **Ready.**
 
 ### M2 scrobbles (core done)
-Decisions marked "to build" in SCROBBLES.md, and what they need:
+Decisions marked "to build" in SCROBBLES.md, and what they need: [G-049, G-051]
 - **Q12, love on ListenBrainz by MSID:** "store LB's MSID per listen". **`listen.lb_msid TEXT
   CHECK (lb_msid IS NULL OR length(lb_msid) = 36)`.** Cheap later, but decided, so add it now.
 - **Q15, tombstones for deleted listens:** **new table**
@@ -207,7 +207,7 @@ Decisions marked "to build" in SCROBBLES.md, and what they need:
   server, §Several servers). A browser is a `chorus_app` device (owner: one device per browser).
 
 ### Phase B discovery (M8's stream tier)
-- **Remote copies** (`copy.kind = 'remote'`, `provider`, `provider_ref`) exist. Three gaps:
+- **Remote copies** (`copy.kind = 'remote'`, `provider`, `provider_ref`) exist. Three gaps (all changed in `0001`, session 009): [G-032]
   1. **`provider` is free text** and nothing stops the same stream from becoming two copies.
      **Change now:** `CHECK (provider IS NULL OR provider IN ('ytmusic','youtube','bandcamp','soundcloud','mixcloud','chorus','cd'))`
      (the same names as `external_id.namespace` where they overlap), and
@@ -254,7 +254,7 @@ Decisions marked "to build" in SCROBBLES.md, and what they need:
 - **Stats** read `listen`, `listen_link` and `play`. The indexes for per-user time ranges exist.
   PERF.md suggests a per-key summary table for the unlinked page: new, additive. **Ready.**
 - **In-app alerts** (owner: "alerts in the chorus apps": a paused Last.fm, a capture not found, a
-  new release, a review waiting). **New table later:**
+  new release, a review waiting). **New table later:** [G-033]
   `notification(id, uuid, user_id FK CASCADE NULL = every admin, kind CHECK (…), subject_uid NULL, body JSON, created_at, read_at NULL, dismissed_at NULL)`.
 - **Settings page:** user and server settings (question 1).
 - **UI presets** (Focus, Library, Compact, Curator) and themes are per-user settings (question 1).
@@ -270,7 +270,7 @@ Decisions marked "to build" in SCROBBLES.md, and what they need:
   - `uuid` (a client picks a version, the user may prefer one);
   - a uniqueness rule so a refetch replaces instead of duplicating:
     `UNIQUE INDEX ON lyrics(recording_id, source, kind, ifnull(language, ''), ifnull(file_id, 0))`.
-  - A per-copy timing offset (a remaster with a longer lead-in) is a new table later:
+  - A per-copy timing offset (a remaster with a longer lead-in) is a new table later: [G-034]
     `lyrics_offset(lyrics_id, copy_id, offset_ms)`.
 - **External ids.** `namespace` lacks ids M4 and the hypothetical features use. **Change now:**
   add `iswc` (works), `isni`, `discogs_artist`, `discogs_label`, `itunes`, `tidal`, `qobuz`,
@@ -332,7 +332,7 @@ Decisions marked "to build" in SCROBBLES.md, and what they need:
 - **Provenance.** **Change now:** add `upload` (a file sent from a client or the web UI; Subsonic
   has an `uploadRole`) next to `stream` (phase B). The list lives in three CHECKs
   (`library_root.default_provenance`, `copy.provenance`, `copy_rule.provenance`): change all three.
-- **New tables later**, sketched:
+- **New tables later**, sketched: [G-004, G-035]
   - `job(id, uuid, kind CHECK (…), state CHECK ('queued','running','done','failed','cancelled'), priority, payload JSON, progress JSON, error, created_at, started_at, finished_at, user_id NULL)`:
     PLAN §3.6's durable job queue ("there is no general job table" today, API-CURATION.md).
   - `request(id, uuid, user_id FK CASCADE, origin CHECK ('like','capture','want','radar','manual'), recording_id NULL FK SET NULL, release_group_id NULL, hints JSON, state CHECK (…), created_at, done_at)`:
@@ -356,7 +356,7 @@ index on `at`. **Add** `CREATE INDEX event_by_actor ON event(actor, id)` (cheap 
   (PLAN §5: every item carries its Why) fits in `playlist_entry.hints`.
 
 ### M9 radio and recommendations
-- **New tables later** (REFACTOR-base-schema §11 already says so):
+- **New tables later** (REFACTOR-base-schema §11 already says so): [G-036]
   `recording_analysis(recording_id PK, copy_id, bpm, key, energy, …, analysed_at)`,
   `embedding(recording_id, model, vector BLOB, PRIMARY KEY (recording_id, model))` (sqlite-vec).
 - **Exclusions.** `exclusion.scope IN ('shuffle_radio')`. Recommendations from outside (M8/M9)
@@ -368,7 +368,7 @@ index on `at`. **Add** `CREATE INDEX event_by_actor ON event(actor, id)` (cheap 
 ### M10 release radar
 - Followed artists = starred artists plus top listened (PLAN E6): `star` and stats. **Ready.**
 - Upcoming releases not in the library should not become `release` rows (they would appear in
-  lists). **New table later:**
+  lists). **New table later:** [G-037]
   `radar_release(id, uuid, artist_id FK CASCADE, mbid NULL, title, release_date, kind, source, seen_at, dismissed_by JSON)`.
 
 ### M11 Android, M12 desktop
@@ -469,7 +469,7 @@ express), `[unknown]` for "ID" tracks, the tour as a series, and setlist.fm's ev
 separate entity. What we avoid: a separate "tracklist" structure next to tracks (the release's
 tracks *are* the tracklist), and storing other sites' data wholesale.
 
-Is `copy.segment_start_ms`/`segment_end_ms` enough? Mostly yes, with four gaps:
+Is `copy.segment_start_ms`/`segment_end_ms` enough? Mostly yes, with four gaps (changed in `0001`, session 009): [G-038]
 1. **The whole mix as one playable thing.** A mix file can have a whole-file copy (segment NULL)
    and segment copies at once (the unique index allows it). The whole-file copy needs a recording
    of its own, and `recording.version` has no value for it. **Change now:** add `dj_mix` (it
@@ -488,7 +488,7 @@ Is `copy.segment_start_ms`/`segment_end_ms` enough? Mostly yes, with four gaps:
 - **Where the tracklist came from** (1001tracklists, Mixcloud, a CUE file, the user): nullable
   `copy.segment_source`, or a value in `event.evidence` when the segments are written. Cheap later.
 - **Concerts and setlists:** a concert is not a release (you may have attended it with no
-  recording, or own three tapes of it). **New tables later:**
+  recording, or own three tapes of it). **New tables later:** [G-039]
   `concert(id, uuid, mbid, date (partial), venue, city, country, tour_series_id NULL FK series)`,
   `concert_artist(concert_id, artist_id, role)`, `release_concert(release_id, concert_id)`,
   `setlist_entry(concert_id, set_number, position, work_id NULL, recording_id NULL, text, notes JSON)`,
@@ -521,11 +521,11 @@ Two cases:
   comments). With the Mastodon model they are `user` rows with a `domain` column (nullable: cheap
   later) and no password. That works only if `user.name` uniqueness can become
   `(name, domain)`: a named index (M1 above), not an inline `UNIQUE`. Also, a local name must not
-  contain `@` (M1 above).
+  contain `@` (M1 above). [G-040]
 - **Ownership:** a library row belongs to its server; user data belongs to its user's home
   server; a remote song is a remote copy. Nothing in the existing tables assumes otherwise once
   the M1 and M2 changes are in.
-- **Later, additive:** `peer(id, uuid, base_url, name, public_key, state, created_at)`, nullable
+- **Later, additive:** `peer(id, uuid, base_url, name, public_key, state, created_at)`, nullable [G-040]
   `fid` columns on `user`, `playlist`, `listen`; `outbox`-style delivery of activities.
 
 ### The folder reorganisation job
@@ -581,7 +581,7 @@ Two separate things:
 - **Several users' libraries** (per-user folders): `user_library_dir(user_id, dir_id)` is new
   (owner: later). One consequence to note: `hidden` is global (a recording is visible if any copy
   is present), so per-user folder access makes visibility a per-user join at read time. No shape
-  change; a performance note for then.
+  change; a performance note for then. [G-041]
 - **Lyrics and translations:** covered in M4.
 - **Artwork variants:** `release_image.position` (cheap), more kinds (change now, M4).
 - **Rating scales:** `rating.stars BETWEEN 1 AND 5`. Half stars or 0–100 is a CHECK change.
@@ -598,7 +598,7 @@ Two separate things:
 - **Gapless data** (encoder delay and padding) per copy: nullable columns, cheap later.
 - **Journal growth.** `event` gains a row per like, star and rating (`mark`), and per setting;
   `file_tags` keeps every tag version; `change` grows until compaction (SYNC.md plans it). None
-  needs a shape change. A retention rule for old `mark` events can come later.
+  needs a shape change. A retention rule for old `mark` events can come later. [G-042]
 - **Uploads from clients:** provenance `upload` (M5 above) and a `staging` folder role.
 
 ---
@@ -630,7 +630,7 @@ Checked every table with a `user_id` or `owner_id`. All cascade (`device` and it
 `sink_job`, `liked`, `star`, `rating`, `exclusion`, `copy_preference`, `copy_rule`,
 `user_setting`, `playlist_folder`, `playlist`, `playlist_member`, `playlist_import_tombstone`,
 user rows of `entity_tag`, `change`). `playlist_entry.added_by` is `SET NULL`: right.
-Two gaps:
+Two gaps (both settled in session 009: `AUTOINCREMENT`, and question 3): [G-044]
 - `event.actor = 'user:<id>'` is text, not a foreign key, so it dangles after a delete, and with id
   reuse it points at the wrong user (fix: `AUTOINCREMENT` on `user`).
 - `playlist.owner_id` cascades: the question is whether it should (question 3).
@@ -644,7 +644,7 @@ proposed additions are in the sections above.
 | codec | `copy.codec`, the generated `copy.lossless` and `copy.pick_rank`, `copy_rule.codec` | Blu-ray concerts, DSD, other formats |
 | provenance | `library_root.default_provenance`, `copy.provenance`, `copy_rule.provenance` | streams (B), uploads (M5) |
 | copy provider | none today (free text) | B: needs a list |
-| `library_dir.kind` (+ a new `role`) | | the stream cache (B), staging (M5), WebDAV (later) |
+| `library_dir.kind` (+ a new `role`) | | the stream cache (B), staging (M5), WebDAV (later) [G-045] |
 | `file.kind` | | CUE (segments), logs (M13) |
 | scrobble sink | `scrobble_sink`, `outbox`, `sink_ack`, `sink_account`, `sink_job` | more services, several accounts |
 | `listen.import_source` | | YouTube Music Takeout, Jellyfin, another chorus |
@@ -802,7 +802,7 @@ Either way the playlist table needs a new kind now.
 **8. Concerts as things of their own.**
 You own live albums and concert Blu-rays. A concert could be a thing in chorus: its date and
 venue, the tour, the setlist (from setlist.fm), "concerts I attended", even with no recording.
-- **a) Later, as new tables; prepare only the external id list now (recommended).** Linking a
+- **a) Later, as new tables; prepare only the external id list now (recommended).** Linking a [G-039]
   concert's setlist.fm id would then need one small table copy when it comes.
 - b) Prepare it now: an empty concert table and its link columns, so nothing changes later.
 - c) Not wanted: live albums stay albums.
@@ -831,3 +831,4 @@ _Written in session-009 — 2026-12-10 (draft by an audit agent, to be reviewed)
 _Updated in session-009 — 2026-12-10 (scrobble accounts and playlist-file places applied; answer 5's design)._
 
 _Updated in session-010 — 2026-12-10 (answer 6 built)._
+_Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._

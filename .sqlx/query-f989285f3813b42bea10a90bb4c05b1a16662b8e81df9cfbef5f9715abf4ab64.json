@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT listened_at, artist, title FROM listen WHERE id = ? AND user_id = ?",
+  "query": "SELECT listened_at, messy_key, artist, title FROM listen WHERE id = ? AND user_id = ?",
   "describe": {
     "columns": [
       {
@@ -15,8 +15,19 @@
         }
       },
       {
-        "name": "artist",
+        "name": "messy_key",
         "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listen",
+            "name": "messy_key"
+          }
+        }
+      },
+      {
+        "name": "artist",
+        "ordinal": 2,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -27,7 +38,7 @@
       },
       {
         "name": "title",
-        "ordinal": 2,
+        "ordinal": 3,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -43,8 +54,9 @@
     "nullable": [
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "76ee6194b09bf05d4b77eee3f946a1ed3466904c412bb8ab092d1475757f6613"
+  "hash": "f989285f3813b42bea10a90bb4c05b1a16662b8e81df9cfbef5f9715abf4ab64"
 }
