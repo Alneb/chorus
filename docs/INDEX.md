@@ -16,6 +16,7 @@
 - [design/API-SURFACE.md](design/API-SURFACE.md) — the plan for A6: every capability reachable over `/api`, the scope of each route (`curate` for library-wide changes, per-user data always the principal's own), the review inbox, journal and undo, manual edits, and how tests enforce it
 - [design/API-FINISH.md](design/API-FINISH.md) — the A6 close-out audit: how "nothing left to expose" was checked, the gaps found, and the split (accounts, library, wire, mirror)
 - [design/MIRROR.md](design/MIRROR.md) — the client mirror redesigned: DTO documents + rows, the reference index, bulk snapshot routes, the plan per `Change`, one `Reads` trait for online/offline, the generalised write outbox, the parity test
+- [design/MANUAL-EDITS.md](design/MANUAL-EDITS.md) — manual library edits: per-field locks (`user_override`), renames as `user` aliases, one undoable journal event per field; slice 1 built (renames, release/album/recording/artist fields, hide lock, copy provenance)
 - [design/API.md](design/API.md) — the native API: library routes, signed stream/cover URLs, the shared playback module, performance (cold first request fixed)
 - [design/SYNC.md](design/SYNC.md) — sync: change notifications, `GET /api/sync` cursors and resets, the `/api/events` WebSocket push (privacy, coalescing, 4401 on revocation), measurements
 - [design/CONNECT.md](design/CONNECT.md) — Chorus Connect: the versioned per-user queue (REST, 409 on stale), the live hub (presence, takeover, transfer, remote control) on the events socket, the owner's Spotify-style choices

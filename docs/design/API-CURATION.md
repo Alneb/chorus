@@ -123,8 +123,9 @@ lists every account.
 
 ## Not built (needs X)
 - **Artist merges:** no store logic; the manual-edits step builds it.
-- **Other manual edits** from API-SURFACE (rename, override fields, split credits, hide a
-  recording, move a copy): no store logic yet; next step.
+- **Other manual edits** from API-SURFACE: renames, field overrides, hiding a recording and a
+  copy's provenance are **built (session 008, [MANUAL-EDITS.md](MANUAL-EDITS.md))**; splitting
+  credits and moving a track or a copy are not yet.
 - **Undoing per-user events:** per-user changes are not journalled; needs a journal for them.
 - **Several roots:** one root only; `POST /api/admin/scans` gains `{root}` when roots exist.
 - **Persisting the identify summary:** in memory only.
@@ -149,3 +150,4 @@ lists every account.
 - Client-core: the new methods' query strings.
 
 _Written in [session-007](../memory/sessions/session-007-2026-12-09.md) — 2026-12-09._
+_Updated in [session-008](../memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (manual edits slice 1)._

@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 00:57:45 CET
+Last regenerated: 2026-12-10 01:13:44 CET
 
 ## Summary
 
-- Commits: 323
+- Commits: 325
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-10 00:57:45 CET
 ## Graph
 
 ```
-* 24e959d 2026-12-10 alneb  (HEAD -> main) feat(client-core): Client facade (mirror-first reads, outbox-then-pull sync, freshness); the mirror records when it last synced
+* e174400 2026-12-10 alneb  (HEAD -> main) feat(curation): manual edits, slice 1 (renames, field overrides, hide lock, copy provenance), each an undoable journal event
+* 7f529bd 2026-12-10 alneb  docs: mirror outbox and client as built; CLIENT-CORE and ROADMAP point at MIRROR.md
+* 24e959d 2026-12-10 alneb  feat(client-core): Client facade (mirror-first reads, outbox-then-pull sync, freshness); the mirror records when it last synced
 * ebb9134 2026-12-10 alneb  feat(mirror): the write outbox (safe offline writes, optimistic, rebased after each sync); client-chosen playlist entry ids
 * 099843e 2026-12-10 alneb  docs: mirror as built; session 008 log
 * 987e4df 2026-12-10 alneb  feat(mirror): documents + reference index, bulk snapshot routes, Reads trait, API/mirror parity test
@@ -358,6 +360,54 @@ Last regenerated: 2026-12-10 00:57:45 CET
 ```
 
 ## Commits with stats
+
+### e174400 — feat(curation): manual edits, slice 1 (renames, field overrides, hide lock, copy provenance), each an undoable journal event
+
+- Author: alneb
+- Date: 2026-12-10
+
+ ...f5f1411b1ac98c395defedd2d7461405a8b46e564b.json |  26 ++
+ ...0371af08c91250a7c38f0246c9652abac40c2a798e.json |  12 +
+ ...3104b2eecf9707ecabc9e13f822dabab1471fefdcc.json |  12 +
+ ...96fcad72bcfb80335b6bd9a261b5c96f0213607ad.json} |   4 +-
+ ...eda27515d3bda17218c6ec4ac4c9e4e4694736690a.json |  26 ++
+ ...afed95b1a2eeb783452f6504d839f582fb643cdb9e.json |  12 +
+ ...00af60e3d4baf912be04700a6cc3a90c0845d907f4.json |  38 ++
+ crates/chorus-api/src/catalog.rs                   |  11 +-
+ crates/chorus-api/src/edits.rs                     | 168 +++++++
+ crates/chorus-api/src/lib.rs                       |  11 +-
+ crates/chorus-api/tests/edits.rs                   | 190 ++++++++
+ crates/chorus-client-core/src/catalog.rs           |  31 +-
+ crates/chorus-store/migrations/0001_schema.sql     |   2 +-
+ crates/chorus-store/src/edit.rs                    | 463 +++++++++++++++++++
+ crates/chorus-store/src/journal.rs                 |   4 +-
+ crates/chorus-store/src/lib.rs                     |   2 +-
+ crates/chorus-store/src/library.rs                 |   2 +
+ crates/chorus-store/src/merge.rs                   |  29 ++
+ crates/chorus-wire/src/edits.rs                    |  90 ++++
+ crates/chorus-wire/src/lib.rs                      |   1 +
+ docs/api/openapi.json                              | 514 +++++++++++++++++++++
+ docs/design/MANUAL-EDITS.md                        |  46 ++
+ web/src/lib/api/schema.ts                          | 313 ++++++++++++-
+ 23 files changed, 1992 insertions(+), 15 deletions(-)
+
+### 7f529bd — docs: mirror outbox and client as built; CLIENT-CORE and ROADMAP point at MIRROR.md
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md                                    |    55 +-
+ docs/ROADMAP.md                                    |     3 +-
+ docs/design/CLIENT-CORE.md                         |     6 +-
+ docs/design/MIRROR.md                              |    15 +-
+ ...n-007-733306c7-e229-463a-b173-cea850436748.json |   874 +
+ ...ion-007-733306c7-e229-463a-b173-cea850436748.md |  3090 +++-
+ docs/memory/sessions/session-008-2026-12-10.md     |     4 +
+ ...ssion-30f006eb-0722-4a6a-8fce-59d919488d9e.json |    48 +
+ ...session-30f006eb-0722-4a6a-8fce-59d919488d9e.md |    38 +
+ ...ssion-df502319-0189-47a2-a668-0004a6794b13.json |  2073 +++
+ ...session-df502319-0189-47a2-a668-0004a6794b13.md | 15907 +++++++++++++++++++
+ 11 files changed, 22105 insertions(+), 8 deletions(-)
 
 ### 24e959d — feat(client-core): Client facade (mirror-first reads, outbox-then-pull sync, freshness); the mirror records when it last synced
 
@@ -5072,10 +5122,8 @@ Last regenerated: 2026-12-10 00:57:45 CET
 ```
 ## main
  M docs/HISTORY.md
- M docs/memory/sessions/session-007-733306c7-e229-463a-b173-cea850436748.json
- M docs/memory/sessions/session-007-733306c7-e229-463a-b173-cea850436748.md
-?? docs/memory/sessions/session-30f006eb-0722-4a6a-8fce-59d919488d9e.json
-?? docs/memory/sessions/session-30f006eb-0722-4a6a-8fce-59d919488d9e.md
-?? docs/memory/sessions/session-df502319-0189-47a2-a668-0004a6794b13.json
-?? docs/memory/sessions/session-df502319-0189-47a2-a668-0004a6794b13.md
+ D docs/memory/sessions/session-30f006eb-0722-4a6a-8fce-59d919488d9e.json
+ D docs/memory/sessions/session-30f006eb-0722-4a6a-8fce-59d919488d9e.md
+?? docs/memory/sessions/session-008-30f006eb-0722-4a6a-8fce-59d919488d9e.json
+?? docs/memory/sessions/session-008-30f006eb-0722-4a6a-8fce-59d919488d9e.md
 ```

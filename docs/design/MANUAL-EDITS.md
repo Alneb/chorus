@@ -36,6 +36,15 @@ the record of what is built. Scope `curate`. Every edit is a journal event that 
 A `PATCH` with several fields makes one event per field, in one transaction, so each can be
 undone alone. The answer is the entity's page, as `GET` returns it.
 
+## As built (slice 1, `e174400`)
+- **Store:** `chorus_store::Edit` (14 variants) and `WriteTx::edit(&Edit, &Actor) -> event id` (`crates/chorus-store/src/edit.rs`, a child module of `merge` so it shares the undo log). New undo step `Step::Updated { table, key, before }`. Undoing an edit re-settles the library and records the sync changes.
+- **The lock in practice:** `settle_library` no longer shows a recording with a `hidden` lock. Without that one guard, the edit's own settle un-hid the song at once: checked by mutation.
+- **Journal:** an edit's payload is `{entity, id, field, value}` (plus `copy` for a copy). The journal's base query reads `id` when there is no `from`, and names artists too. A copy's edit is journalled on its recording, since the journal's entities don't include copies.
+- **Schema (pre-deploy edit of 0001):** `user_override.entity` accepts `copy`.
+- **API:** five `PATCH` routes (`edits.rs`). Bodies in `chorus_wire::edits` tell "absent" (leave it) from `null` (clear it): `Option<Option<T>>` with a `present` deserializer. A just-hidden recording is still answered once (`recording_page_as` with `Include`).
+- **Client core:** `Api::edit_{artist,release,release_group,recording,copy}`.
+- **Tests:** `crates/chorus-api/tests/edits.rs` covers each edit; rescans keep them; undo; refusals (bad date, lower-case country, blank barcode, empty body, unknown id, non-curator); the change log.
+
 ## Later slices
 - **Artist merge** (`MergeKind::Artist` and its reference list).
 - **Move a track** to another release or medium.
@@ -44,3 +53,4 @@ undone alone. The answer is the entity's page, as `GET` returns it.
 - **Journalling per-user changes** (undo of a like or star), as decided by the owner in session 007.
 
 _Written in [session-008](../memory/sessions/session-008-2026-12-10.md) — 2026-12-10._
+_Updated in [session-008](../memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (slice 1 as built)._
