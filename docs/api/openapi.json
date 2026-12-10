@@ -6388,6 +6388,74 @@
         ]
       }
     },
+    "/api/playlists/{id}/copy": {
+      "post": {
+        "tags": [
+          "playlists"
+        ],
+        "summary": "\"Save a copy\": a new static playlist of the caller's with the entries of one they can see.\nThe way to edit a chorus-made playlist, whose entries are read-only (403 on entry changes).",
+        "operationId": "copy_playlist",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PlaylistUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CopyPlaylist"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaylistDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/playlists/{id}/entries": {
       "post": {
         "tags": [
@@ -10334,6 +10402,30 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "CopyPlaylist": {
+        "type": "object",
+        "description": "\"Save a copy\" of a playlist the caller can see (typically a chorus-made one, which is\nread-only): a new static playlist of the caller's with the same entries.",
+        "properties": {
+          "folder": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlaylistFolderUid",
+                "description": "One of the caller's folders (absent or `null`: at the top)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Absent: the original's name."
           }
         }
       },

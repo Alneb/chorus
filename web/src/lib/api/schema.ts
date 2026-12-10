@@ -1415,6 +1415,26 @@ export interface paths {
         patch: operations["patch_playlist"];
         trace?: never;
     };
+    "/api/playlists/{id}/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "Save a copy": a new static playlist of the caller's with the entries of one they can see.
+         *     The way to edit a chorus-made playlist, whose entries are read-only (403 on entry changes).
+         */
+        post: operations["copy_playlist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/playlists/{id}/entries": {
         parameters: {
             query?: never;
@@ -2374,6 +2394,15 @@ export interface components {
         CopyPinIn: {
             copy: components["schemas"]["CopyUid"];
             edition?: components["schemas"]["ReleaseUid"] | null;
+        };
+        /**
+         * @description "Save a copy" of a playlist the caller can see (typically a chorus-made one, which is
+         *     read-only): a new static playlist of the caller's with the same entries.
+         */
+        CopyPlaylist: {
+            folder?: components["schemas"]["PlaylistFolderUid"] | null;
+            /** @description Absent: the original's name. */
+            name?: string | null;
         };
         /** @description One of the caller's copy rules. */
         CopyRuleDto: components["schemas"]["PreferDto"] & {
@@ -4627,6 +4656,7 @@ export type SchemaCopyList = components['schemas']['CopyList'];
 export type SchemaCopyMedia = components['schemas']['CopyMedia'];
 export type SchemaCopyPinDto = components['schemas']['CopyPinDto'];
 export type SchemaCopyPinIn = components['schemas']['CopyPinIn'];
+export type SchemaCopyPlaylist = components['schemas']['CopyPlaylist'];
 export type SchemaCopyRuleDto = components['schemas']['CopyRuleDto'];
 export type SchemaCopyRuleIn = components['schemas']['CopyRuleIn'];
 export type SchemaCopyRuleUid = components['schemas']['CopyRuleUid'];
@@ -9084,6 +9114,47 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    copy_playlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["PlaylistUid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CopyPlaylist"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaylistDto"];
+                };
+            };
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

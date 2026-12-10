@@ -126,6 +126,19 @@ pub struct NewPlaylist {
     pub folder: Option<PlaylistFolderUid>,
 }
 
+/// "Save a copy" of a playlist the caller can see (typically a chorus-made one, which is
+/// read-only): a new static playlist of the caller's with the same entries.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct CopyPlaylist {
+    /// Absent: the original's name.
+    #[serde(default)]
+    pub name: Option<String>,
+    /// One of the caller's folders (absent or `null`: at the top).
+    #[serde(default)]
+    pub folder: Option<PlaylistFolderUid>,
+}
+
 /// Rename and/or move (owner only). An absent field is left as it is.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]

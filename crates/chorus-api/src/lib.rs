@@ -166,6 +166,7 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(likes::delete_listen))
         .routes(routes!(playlists::list, playlists::create))
         .routes(routes!(playlists::get, playlists::patch, playlists::delete))
+        .routes(routes!(playlists::copy))
         .routes(routes!(playlists::add_entries))
         .routes(routes!(playlists::move_entry))
         .routes(routes!(playlists::remove_entries))

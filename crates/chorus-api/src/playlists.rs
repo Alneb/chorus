@@ -21,9 +21,9 @@ use chorus_domain::playlist::{EntryMatch, FolderContents};
 use chorus_domain::scope::PlaylistsScope;
 use chorus_store::{EntryFacts, EntryRow, HasUid, NewEntry, Place, PlaylistRow};
 use chorus_wire::playlists::{
-    AddEntries, DeletedImportDto, EntriesAdded, EntryDto, FolderDto, FolderPatch, MatchEntry, MemberDto, Members,
-    MoveEntry, NewFolder, NewPlaylist, PlaylistDetail, PlaylistDto, PlaylistList, PlaylistPatch, RemoveEntries,
-    RestoreImport, Restored, SetMember,
+    AddEntries, CopyPlaylist, DeletedImportDto, EntriesAdded, EntryDto, FolderDto, FolderPatch, MatchEntry, MemberDto,
+    Members, MoveEntry, NewFolder, NewPlaylist, PlaylistDetail, PlaylistDto, PlaylistList, PlaylistPatch,
+    RemoveEntries, RestoreImport, Restored, SetMember,
 };
 use serde::Deserialize;
 use utoipa::IntoParams;
@@ -218,6 +218,23 @@ pub async fn delete(
     let user = me(&auth);
     write(&state, async |tx| tx.delete_playlist(user, id).await).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// "Save a copy": a new static playlist of the caller's with the entries of one they can see.
+/// The way to edit a chorus-made playlist, whose entries are read-only (403 on entry changes).
+#[utoipa::path(post, operation_id = "copy_playlist", path = "/api/playlists/{id}/copy", tag = "playlists",
+    params(("id" = PlaylistUid, Path)), request_body = CopyPlaylist, security(("device_key" = ["playlists"]), ("session" = [])),
+    responses((status = 201, body = PlaylistDto), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn copy(
+    auth: Authed<PlaylistsScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<Playlist>,
+    Json(body): Json<CopyPlaylist>,
+) -> Result<(StatusCode, Json<PlaylistDto>), ApiError> {
+    let user = me(&auth);
+    let folder = opt_row(&state, body.folder).await?;
+    let copy = write(&state, async |tx| tx.copy_playlist(user, id, folder, body.name.as_deref()).await).await?;
+    Ok((StatusCode::CREATED, Json(playlist_dto(&state, user, copy).await?)))
 }
 
 /// Add library recordings (owner and editors).

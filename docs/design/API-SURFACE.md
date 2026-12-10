@@ -160,6 +160,9 @@ Scope `playlists`. Ids in paths and bodies are uuids: playlists, folders and ent
 
 **Subsonic:** `getPlaylists`, `getPlaylist`, `createPlaylist` (also replaces entries when given `playlistId`), `updatePlaylist` (name, `songIdToAdd`, `songIndexToRemove`), `deletePlaylist`. Entries that aren't matched are left out of Subsonic answers, since Subsonic songs need a file.
 
+- **Chorus-made playlists** (`kind = generated`: Release Radar, Captured, daily mixes; owner, session 009, audit answer 7): their entries are read-only for everyone, owner included: add, move, remove and match answer 403. The owner can still rename, file, share and delete one. `POST /api/playlists/{id}/copy` (`CopyPlaylist { name?, folder? }`) is "save a copy": any playlist the caller can see becomes a new static one of theirs, with the same entries in order, unmatched ones included (201 `PlaylistDto`; 404 if they can't see it). client-core: `Api::copy_playlist`. The store has `create_generated_playlist` and `refresh_generated_playlist` for the generators.
+- **Deleting a user** (audit answer 3): the schema trigger `user_hands_over_playlists` hands each shared playlist to the member who joined first (`playlist_member.added_at`), editors before viewers. It takes the playlist out of the old owner's folders and bumps its revision. Private playlists go with the user.
+
 ## How A6 checks the rule
 Built in session 007. Both sweeps read the OpenAPI document, so a route is covered the moment it is described, and `every route declares security` is itself asserted.
 - **Scope test** (`crates/chorus-api/tests/scopes.rs`): every guarded operation is called with no credential (→ 401) and with a device key holding every scope but the route's (→ 403). Admin routes are also called with an admin's key holding every scope (→ 403, admin is browser-only) and with a plain user's session (→ 403); curate routes with a plain user's session (→ 403); session-only routes with a device key (→ 403). The refusal must come before the route reads its ids or body. A second test checks every refusal is the JSON `ErrorBody`.
@@ -180,3 +183,4 @@ _Updated in session-006 — 2026-12-09 (coverage audit)._
 _Updated in session-007 — 2026-12-09 (playlist routes)._
 _Updated in session-007 — 2026-12-09 (folder delete: keep or delete contents)._
 _Updated in session-007 — 2026-12-09 (cross-cutting checks built; admin browser-only; playlist folder import is admin)._
+_Updated in session-009 — 2026-12-10 (generated playlists read-only, save a copy, the hand-over on user delete)._

@@ -287,3 +287,32 @@ async fn a_deleted_playlist_is_gone_for_its_members_too() {
     let (_, restored) = w.call("POST", "/api/playlists/deleted-imports/restore", &w.keys.owner, body).await;
     assert_eq!(restored, json!({"restored": false}));
 }
+
+/// Audit answer 7 (owner, session 009): a chorus-made playlist's entries are read-only over the
+/// API (403); "save a copy" gives the caller an editable static one.
+#[tokio::test]
+async fn a_generated_playlist_is_read_only_and_saved_as_an_editable_copy() {
+    let w = World::new().await;
+    let mut tx = w.store.write().await.unwrap();
+    let radar = tx
+        .create_generated_playlist(w.owner, chorus_domain::playlist::Generator::ReleaseRadar, "Release Radar")
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let uid = w.store.uid_of(radar).await.unwrap().unwrap();
+    let url = format!("/api/playlists/{uid}");
+    let add = Some(json!({"recordings": [w.recs[0]]}));
+    let (status, body) = w.call("POST", &format!("{url}/entries"), &w.keys.owner, add.clone()).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    let (_, detail) = w.call("GET", &url, &w.keys.owner, None).await;
+    assert_eq!(detail["playlist"]["kind"], json!("generated"));
+
+    let (status, copy) = w.call("POST", &format!("{url}/copy"), &w.keys.owner, Some(json!({}))).await;
+    assert_eq!(status, StatusCode::CREATED, "{copy}");
+    assert_eq!((&copy["name"], &copy["kind"], &copy["access"]), (&json!("Release Radar"), &json!("static"), &json!("owner")));
+    let copied = format!("/api/playlists/{}", copy["id"].as_str().unwrap());
+    assert_eq!(w.call("POST", &format!("{copied}/entries"), &w.keys.owner, add).await.0, StatusCode::OK);
+    // Someone who can't see it gets a 404, as for one that doesn't exist.
+    let (status, _) = w.call("POST", &format!("{url}/copy"), &w.keys.stranger, Some(json!({"name": "x"}))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

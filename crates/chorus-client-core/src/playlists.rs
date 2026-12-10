@@ -5,9 +5,9 @@
 use chorus_domain::id::{PlaylistEntryUid, PlaylistFolderUid, PlaylistUid, RecordingUid};
 use chorus_domain::playlist::{FolderContents, Role};
 use chorus_wire::playlists::{
-    AddEntries, DeletedImportDto, EntriesAdded, FolderDto, FolderPatch, MatchEntry, Members, MoveEntry, NewFolder,
-    NewPlaylist, PlaylistDetail, PlaylistDto, PlaylistList, PlaylistPatch, RemoveEntries, RestoreImport, Restored,
-    SetMember,
+    AddEntries, CopyPlaylist, DeletedImportDto, EntriesAdded, FolderDto, FolderPatch, MatchEntry, Members, MoveEntry,
+    NewFolder, NewPlaylist, PlaylistDetail, PlaylistDto, PlaylistList, PlaylistPatch, RemoveEntries, RestoreImport,
+    Restored, SetMember,
 };
 use reqwest::Method;
 
@@ -27,6 +27,12 @@ impl Api {
     pub async fn create_playlist(&self, name: &str, folder: Option<PlaylistFolderUid>) -> Result<PlaylistDto, Failure> {
         let body = NewPlaylist { name: name.to_owned(), folder };
         self.send(Method::POST, "api/playlists", Some(&body)).await
+    }
+
+    /// "Save a copy" of a playlist the user can see (the way to edit a chorus-made one): a new
+    /// static playlist of theirs; `name` defaults to the original's.
+    pub async fn copy_playlist(&self, id: PlaylistUid, copy: &CopyPlaylist) -> Result<PlaylistDto, Failure> {
+        self.send(Method::POST, &format!("api/playlists/{id}/copy"), Some(copy)).await
     }
 
     /// Rename and/or move (owner only); a field left `None` is unchanged.
