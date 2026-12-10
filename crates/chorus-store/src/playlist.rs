@@ -17,7 +17,7 @@ use chorus_domain::id::{
     Id, PlaylistEntryId, PlaylistEntryUid, PlaylistFolderId, PlaylistId, RecordingId, Uid, UserId,
 };
 use chorus_domain::playlist::{
-    Access, EntryHints, EntryMatch, FolderContents, PlaylistKind, Resolution, Role, SortKey,
+    Access, EntryHints, EntryMatch, FolderContents, Generator, PlaylistKind, Resolution, Role, SortKey,
 };
 use chorus_domain::time::UnixMs;
 
@@ -351,6 +351,18 @@ impl WriteTx {
         }
     }
 
+    /// [`Self::require`] for changing entries: owner or editor, and not a playlist chorus
+    /// refreshes (`generated`: read-only; "save a copy" makes an editable one).
+    async fn require_entry_edit(&mut self, user: UserId, playlist: PlaylistId) -> Result<Access> {
+        let access = self.require(user, playlist, Access::edits_entries).await?;
+        let p = playlist.raw();
+        let kind = sqlx::query_scalar!("SELECT kind FROM playlist WHERE id = ?", p).fetch_one(self.conn()).await?;
+        if PlaylistKind::parse(&kind) == Some(PlaylistKind::Generated) {
+            return Err(StoreError::Forbidden("chorus refreshes this playlist; save a copy to edit it"));
+        }
+        Ok(access)
+    }
+
     /// Bump the revision and tell the owner and every member.
     pub(crate) async fn touched(&mut self, playlist: PlaylistId, op: Op) -> Result<()> {
         let (p, now) = (playlist.raw(), self.now().0);
@@ -428,6 +440,88 @@ impl WriteTx {
             return Err(StoreError::Refused("an external playlist needs its source URI".into()));
         }
         self.insert_playlist(owner, folder, name, Some(source_uri)).await
+    }
+
+    /// A new, empty playlist chorus makes and refreshes (`kind = 'generated'`): read-only to
+    /// people, filled by [`Self::refresh_generated_playlist`].
+    pub async fn create_generated_playlist(
+        &mut self,
+        owner: UserId,
+        generator: Generator,
+        name: &str,
+    ) -> Result<PlaylistId> {
+        let id = self.insert_playlist(owner, None, name, None).await?;
+        let (p, kind, g) = (id.raw(), PlaylistKind::Generated.as_str(), generator.as_str());
+        sqlx::query!("UPDATE playlist SET kind = ?, generator = ? WHERE id = ?", kind, g, p)
+            .execute(self.conn())
+            .await?;
+        Ok(id)
+    }
+
+    /// Replace a generated playlist's entries with a fresh run of its generator. Not a user's
+    /// edit: no access check; refused for any other kind.
+    pub async fn refresh_generated_playlist(&mut self, playlist: PlaylistId, entries: &[NewEntry]) -> Result<()> {
+        let p = playlist.raw();
+        let (kind, owner) = sqlx::query!(r#"SELECT kind, owner_id AS "owner!: i64" FROM playlist WHERE id = ?"#, p)
+            .fetch_optional(self.conn())
+            .await?
+            .map(|r| (r.kind, r.owner))
+            .ok_or(StoreError::NotFound("playlist"))?;
+        if PlaylistKind::parse(&kind) != Some(PlaylistKind::Generated) {
+            return Err(StoreError::Refused(format!(
+                "only a generated playlist is refreshed by chorus, not a {kind} one"
+            )));
+        }
+        sqlx::query!("DELETE FROM playlist_entry WHERE playlist_id = ?", p).execute(self.conn()).await?;
+        let keys = SortKey::run_between(None, None, entries.len()).ok_or_else(|| corrupt("sort_key", "no keys"))?;
+        for (key, e) in keys.iter().zip(entries) {
+            self.insert_entry(playlist, key, e, &crate::library::public_id(), Id::from_raw(owner)).await?;
+        }
+        self.touched(playlist, Op::Upsert).await
+    }
+
+    /// "Save a copy": a new static playlist of `user`'s with the entries of one they can see
+    /// (any kind, typically a generated one), in order, unmatched entries included. `name`
+    /// defaults to the original's.
+    pub async fn copy_playlist(
+        &mut self,
+        user: UserId,
+        playlist: PlaylistId,
+        folder: Option<PlaylistFolderId>,
+        name: Option<&str>,
+    ) -> Result<PlaylistId> {
+        self.require(user, playlist, |_| true).await?;
+        let p = playlist.raw();
+        let original = sqlx::query_scalar!("SELECT name FROM playlist WHERE id = ?", p).fetch_one(self.conn()).await?;
+        let copy = self.insert_playlist(user, folder, name.unwrap_or(&original), None).await?;
+        let (c, u, now) = (copy.raw(), user.raw(), self.now().0);
+        let rows = sqlx::query!(
+            r#"SELECT sort_key, recording_id, pinned_copy_id, hints, resolution FROM playlist_entry
+               WHERE playlist_id = ? ORDER BY sort_key"#,
+            p
+        )
+        .fetch_all(self.conn())
+        .await?;
+        for r in rows {
+            let uuid = crate::library::public_id();
+            sqlx::query!(
+                "INSERT INTO playlist_entry (uuid, playlist_id, sort_key, recording_id, pinned_copy_id, hints, resolution, added_at, added_by)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                uuid,
+                c,
+                r.sort_key,
+                r.recording_id,
+                r.pinned_copy_id,
+                r.hints,
+                r.resolution,
+                now,
+                u
+            )
+            .execute(self.conn())
+            .await?;
+        }
+        self.touched(copy, Op::Upsert).await?;
+        Ok(copy)
     }
 
     /// The folder at this chain of names under `owner`'s top level, created where missing.
@@ -684,15 +778,16 @@ impl WriteTx {
         if member == user {
             return Err(StoreError::Refused("the owner is not a member of their own playlist".into()));
         }
-        let (p, m) = (playlist.raw(), member.raw());
+        let (p, m, now) = (playlist.raw(), member.raw(), self.now().0);
         let changed = if let Some(role) = role {
             let r = role.as_str();
             sqlx::query!(
-                "INSERT INTO playlist_member (playlist_id, user_id, role) VALUES (?, ?, ?)
+                "INSERT INTO playlist_member (playlist_id, user_id, role, added_at) VALUES (?, ?, ?, ?)
                  ON CONFLICT (playlist_id, user_id) DO UPDATE SET role = excluded.role WHERE role <> excluded.role",
                 p,
                 m,
-                r
+                r,
+                now
             )
             .execute(self.conn())
             .await?
@@ -776,7 +871,7 @@ impl WriteTx {
         entries: &[NewEntry],
         uuids: &[PlaylistEntryUid],
     ) -> Result<Vec<PlaylistEntryId>> {
-        self.require(user, playlist, Access::edits_entries).await?;
+        self.require_entry_edit(user, playlist).await?;
         if !uuids.is_empty() && uuids.len() != entries.len() {
             return Err(StoreError::Refused("give one entry id per recording, or none".into()));
         }
@@ -799,7 +894,6 @@ impl WriteTx {
         let (lower, upper) = self.neighbours(playlist, place, None).await?;
         let keys = SortKey::run_between(lower.as_ref(), upper.as_ref(), fresh)
             .ok_or_else(|| corrupt("sort_key", "neighbours out of order"))?;
-        let (p, u, now) = (playlist.raw(), user.raw(), self.now().0);
         let mut keys = keys.iter();
         for (n, e) in entries.iter().enumerate() {
             if ids[n].is_some() {
@@ -807,29 +901,41 @@ impl WriteTx {
             }
             let key = keys.next().ok_or_else(|| corrupt("sort_key", "too few keys"))?;
             let uuid = uuids.get(n).map_or_else(crate::library::public_id, ToString::to_string);
-            let k = key.as_str();
-            let (rec, res) = (e.matched.recording().map(Id::raw), e.matched.resolution().as_str());
-            let hints = serde_json::to_string(&e.hints).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
-            let id = sqlx::query_scalar!(
-                r#"INSERT INTO playlist_entry (uuid, playlist_id, sort_key, recording_id, hints, resolution, added_at, added_by)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS "id!: i64""#,
-                uuid,
-                p,
-                k,
-                rec,
-                hints,
-                res,
-                now,
-                u
-            )
-            .fetch_one(self.conn())
-            .await?;
-            ids[n] = Some(Id::from_raw(id));
+            ids[n] = Some(self.insert_entry(playlist, key, e, &uuid, user).await?);
         }
         if fresh > 0 {
             self.touched(playlist, Op::Upsert).await?;
         }
         ids.into_iter().map(|i| i.ok_or_else(|| corrupt("id", "an entry was not written"))).collect()
+    }
+
+    /// Write one entry at `key`.
+    async fn insert_entry(
+        &mut self,
+        playlist: PlaylistId,
+        key: &SortKey,
+        e: &NewEntry,
+        uuid: &str,
+        by: UserId,
+    ) -> Result<PlaylistEntryId> {
+        let (p, u, now, k) = (playlist.raw(), by.raw(), self.now().0, key.as_str());
+        let (rec, res) = (e.matched.recording().map(Id::raw), e.matched.resolution().as_str());
+        let hints = serde_json::to_string(&e.hints).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
+        let id = sqlx::query_scalar!(
+            r#"INSERT INTO playlist_entry (uuid, playlist_id, sort_key, recording_id, hints, resolution, added_at, added_by)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id AS "id!: i64""#,
+            uuid,
+            p,
+            k,
+            rec,
+            hints,
+            res,
+            now,
+            u
+        )
+        .fetch_one(self.conn())
+        .await?;
+        Ok(Id::from_raw(id))
     }
 
     /// Move one entry to `place` (owner and editors). One row is written.
@@ -840,7 +946,7 @@ impl WriteTx {
         entry: PlaylistEntryId,
         place: Place,
     ) -> Result<()> {
-        self.require(user, playlist, Access::edits_entries).await?;
+        self.require_entry_edit(user, playlist).await?;
         if place == Place::Before(entry) {
             return Ok(());
         }
@@ -861,7 +967,7 @@ impl WriteTx {
         playlist: PlaylistId,
         entries: &[PlaylistEntryId],
     ) -> Result<u64> {
-        self.require(user, playlist, Access::edits_entries).await?;
+        self.require_entry_edit(user, playlist).await?;
         let p = playlist.raw();
         let mut gone = 0;
         for e in entries {
@@ -886,7 +992,7 @@ impl WriteTx {
         entry: PlaylistEntryId,
         recording: RecordingId,
     ) -> Result<bool> {
-        self.require(user, playlist, Access::edits_entries).await?;
+        self.require_entry_edit(user, playlist).await?;
         self.key_of(playlist, entry).await?;
         self.set_entry_match(entry, EntryMatch::Resolved(recording)).await
     }
@@ -948,6 +1054,87 @@ mod tests {
         let stranger = tx.create_user(&chorus_domain::user::UserName::parse("stranger").unwrap(), false).await.unwrap();
         tx.commit().await.unwrap();
         World { store, owner, friend, stranger, recs, _dir: dir }
+    }
+
+    /// Audit answer 3 (owner, session 009): deleting a user hands each shared playlist to the
+    /// member who joined first, editors before viewers; private ones go with the user. The
+    /// trigger runs for any way of deleting a user (none exists in code yet: raw SQL here).
+    #[tokio::test]
+    async fn deleting_a_user_hands_shared_playlists_to_the_first_editor() {
+        let w = world().await;
+        let mut tx = w.store.write().await.unwrap();
+        let private = tx.create_playlist(w.owner, None, "Mine").await.unwrap();
+        let shared = tx.create_playlist(w.owner, None, "Ours").await.unwrap();
+        let viewed = tx.create_playlist(w.owner, None, "Look").await.unwrap();
+        tx.set_playlist_member(w.owner, shared, w.friend, Some(Role::Viewer)).await.unwrap();
+        tx.set_playlist_member(w.owner, viewed, w.friend, Some(Role::Viewer)).await.unwrap();
+        tx.commit().await.unwrap();
+        let mut tx = w.store.write().await.unwrap();
+        tx.set_playlist_member(w.owner, shared, w.stranger, Some(Role::Editor)).await.unwrap();
+        tx.commit().await.unwrap();
+        let before = w.store.playlist(w.owner, shared).await.unwrap().revision;
+
+        let mut tx = w.store.write().await.unwrap();
+        sqlx::query("DELETE FROM user WHERE id = ?").bind(w.owner.raw()).execute(tx.conn()).await.unwrap();
+        tx.commit().await.unwrap();
+
+        // The later editor wins over the earlier viewer, and stops being a member.
+        let ours = w.store.playlist(w.stranger, shared).await.unwrap();
+        assert_eq!((ours.owner_name.as_str(), ours.access), ("stranger", Access::Owner));
+        assert!(ours.revision > before, "the files are rewritten under the new owner");
+        let members = w.store.playlist_members(w.stranger, shared).await.unwrap();
+        assert_eq!(members.iter().map(|m| (m.name.as_str(), m.role)).collect::<Vec<_>>(), [("friend", Role::Viewer)]);
+        // Viewers only: the earliest viewer takes it.
+        let look = w.store.playlist(w.friend, viewed).await.unwrap();
+        assert_eq!((look.owner_name.as_str(), look.access), ("friend", Access::Owner));
+        assert!(w.store.playlist_members(w.friend, viewed).await.unwrap().is_empty());
+        // The private one went with its owner.
+        assert!(matches!(w.store.playlist(w.friend, private).await, Err(StoreError::NotFound(_))));
+        assert!(w.store.playlist_access(w.stranger, private).await.unwrap().is_none());
+    }
+
+    /// Audit answer 7 (owner, session 009): chorus-made playlists are read-only; "save a copy"
+    /// makes a static one the person can edit.
+    #[tokio::test]
+    async fn generated_playlists_are_read_only_and_a_copy_is_editable() {
+        let w = world().await;
+        let mut tx = w.store.write().await.unwrap();
+        let radar = tx.create_generated_playlist(w.owner, Generator::ReleaseRadar, "Release Radar").await.unwrap();
+        tx.refresh_generated_playlist(radar, &[entry(w.recs[2]), entry(w.recs[0])]).await.unwrap();
+        tx.set_playlist_member(w.owner, radar, w.friend, Some(Role::Editor)).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(order(&w, radar).await, [Some(w.recs[2]), Some(w.recs[0])]);
+
+        let mut tx = w.store.write().await.unwrap();
+        for who in [w.owner, w.friend] {
+            let refused = tx.add_playlist_entries(who, radar, Place::End, &[entry(w.recs[1])]).await;
+            assert!(matches!(refused, Err(StoreError::Forbidden(_))), "{refused:?}");
+        }
+        let first = w.store.playlist_entries(w.owner, radar).await.unwrap()[0].id;
+        assert!(matches!(tx.remove_playlist_entries(w.owner, radar, &[first]).await, Err(StoreError::Forbidden(_))));
+        // Renaming and sharing stay the owner's.
+        tx.rename_playlist(w.owner, radar, "Radar").await.unwrap();
+        // A refresh replaces the entries.
+        tx.refresh_generated_playlist(radar, &[entry(w.recs[3])]).await.unwrap();
+        let static_one = tx.create_playlist(w.owner, None, "Mine").await.unwrap();
+        assert!(matches!(tx.refresh_generated_playlist(static_one, &[]).await, Err(StoreError::Refused(_))));
+        tx.commit().await.unwrap();
+        assert_eq!(order(&w, radar).await, [Some(w.recs[3])]);
+
+        // The friend saves a copy: theirs, static, same entries, editable.
+        let mut tx = w.store.write().await.unwrap();
+        let copy = tx.copy_playlist(w.friend, radar, None, None).await.unwrap();
+        tx.add_playlist_entries(w.friend, copy, Place::End, &[entry(w.recs[1])]).await.unwrap();
+        // Someone who can't see it can't copy it.
+        let hidden = tx.copy_playlist(w.stranger, radar, None, Some("x")).await;
+        assert!(matches!(hidden, Err(StoreError::NotFound(_))), "{hidden:?}");
+        tx.commit().await.unwrap();
+        let row = w.store.playlist(w.friend, copy).await.unwrap();
+        assert_eq!((row.name.as_str(), row.kind, row.access), ("Radar", PlaylistKind::Static, Access::Owner));
+        let recs: Vec<_> =
+            w.store.playlist_entries(w.friend, copy).await.unwrap().iter().map(|e| e.matched.recording()).collect();
+        assert_eq!(recs, [Some(w.recs[3]), Some(w.recs[1])]);
+        assert_eq!(order(&w, radar).await, [Some(w.recs[3])], "the original is untouched");
     }
 
     fn entry(r: RecordingId) -> NewEntry {

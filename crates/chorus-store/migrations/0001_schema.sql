@@ -1391,10 +1391,31 @@ CREATE TABLE playlist_member (
     playlist_id  INTEGER NOT NULL REFERENCES playlist(id) ON DELETE CASCADE,
     user_id      INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
     role         TEXT    NOT NULL CHECK (role IN ('editor','viewer')),
+    -- When they joined: deleting the owner hands the playlist to the earliest editor.
+    added_at     INTEGER NOT NULL,
     PRIMARY KEY (playlist_id, user_id)
 ) STRICT, WITHOUT ROWID;
 -- "Playlists shared with me".
 CREATE INDEX playlist_member_by_user ON playlist_member(user_id);
+
+-- Deleting a user hands each shared playlist they own to the member who joined first, editors
+-- before viewers (owner, session 009, audit answer 3); the new owner stops being a member, the
+-- playlist leaves the old owner's folders, and its revision moves (its files are renamed under
+-- the new owner). Private playlists go with the user (owner_id CASCADE). In the schema, so no
+-- way of deleting a user can skip it.
+CREATE TRIGGER user_hands_over_playlists BEFORE DELETE ON user BEGIN
+    UPDATE playlist SET
+        owner_id = (SELECT m.user_id FROM playlist_member m
+                    WHERE m.playlist_id = playlist.id AND m.user_id <> OLD.id
+                    ORDER BY m.role = 'editor' DESC, m.added_at, m.user_id LIMIT 1),
+        folder_id = NULL,
+        revision = revision + 1,
+        updated_at = CAST(unixepoch('subsec') * 1000 AS INTEGER)
+    WHERE owner_id = OLD.id
+      AND EXISTS (SELECT 1 FROM playlist_member m WHERE m.playlist_id = playlist.id AND m.user_id <> OLD.id);
+    DELETE FROM playlist_member
+    WHERE EXISTS (SELECT 1 FROM playlist p WHERE p.id = playlist_member.playlist_id AND p.owner_id = playlist_member.user_id);
+END;
 
 -- ───────────── genres and lyrics (§11) ─────────────
 
