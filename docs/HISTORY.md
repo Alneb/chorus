@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 15:58:38 CET
+Last regenerated: 2026-12-10 15:58:50 CET
 
 ## Summary
 
-- Commits: 369
+- Commits: 371
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-10 15:58:38 CET
 ## Graph
 
 ```
-* 168f6b1 2026-12-10 alneb  (HEAD -> main) feat(playlists): per-playlist history of entry edits with undo (and redo)
+* d4cadc2 2026-12-10 alneb  (HEAD -> main) docs(manual-edits): a playlist's history and undo
+* aafd63f 2026-12-10 alneb  docs: history
+* 168f6b1 2026-12-10 alneb  feat(playlists): per-playlist history of entry edits with undo (and redo)
 * 4b43b1b 2026-12-10 alneb  (worktree-agent-a93724159d89f2889) docs: history
 * fdc9783 2026-12-10 alneb  feat(curation): split what the scanner joined — a recording, an edition or an album (undoable, kept apart)
 *   50f3f28 2026-12-10 alneb  Merge branch 'worktree-agent-a4a66ddbae0ad62a6'
@@ -674,6 +676,22 @@ Last regenerated: 2026-12-10 15:58:38 CET
 ```
 
 ## Commits with stats
+
+### d4cadc2 — docs(manual-edits): a playlist's history and undo
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/design/MANUAL-EDITS.md | 32 +++++++++++++++++++++++++++++++-
+ 1 file changed, 31 insertions(+), 1 deletion(-)
+
+### aafd63f — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 46 ++++++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 42 insertions(+), 4 deletions(-)
 
 ### 168f6b1 — feat(playlists): per-playlist history of entry edits with undo (and redo)
 
@@ -6444,6 +6462,6 @@ Last regenerated: 2026-12-10 15:58:38 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 24]
+## main...origin/main [adelante 26]
  M docs/HISTORY.md
 ```
