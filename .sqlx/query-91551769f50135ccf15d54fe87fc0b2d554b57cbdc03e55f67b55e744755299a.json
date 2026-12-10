@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT stars, recording_id, release_group_id, artist_id FROM rating WHERE user_id = ? ORDER BY rowid",
+  "query": "SELECT stars, recording_id, release_group_id, artist_id, rated_at FROM rating WHERE user_id = ?\n             ORDER BY rated_at, rowid",
   "describe": {
     "columns": [
       {
@@ -46,6 +46,17 @@
             "name": "artist_id"
           }
         }
+      },
+      {
+        "name": "rated_at",
+        "ordinal": 4,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "rating",
+            "name": "rated_at"
+          }
+        }
       }
     ],
     "parameters": {
@@ -55,8 +66,9 @@
       false,
       true,
       true,
-      true
+      true,
+      false
     ]
   },
-  "hash": "e9fbacc10eba195b8ed8c0afc3dde04830f7684ed87fceccd5187cdbb947cb91"
+  "hash": "91551769f50135ccf15d54fe87fc0b2d554b57cbdc03e55f67b55e744755299a"
 }

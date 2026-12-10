@@ -6167,7 +6167,7 @@
         "tags": [
           "personal"
         ],
-        "summary": "The caller's ratings, oldest first.",
+        "summary": "The caller's ratings, oldest first (by when each was last set).",
         "operationId": "ratings",
         "responses": {
           "200": {
@@ -13802,9 +13802,14 @@
         "description": "One rating.",
         "required": [
           "target",
-          "stars"
+          "stars",
+          "rated_at"
         ],
         "properties": {
+          "rated_at": {
+            "$ref": "#/components/schemas/UnixMs",
+            "description": "When it was last set (Unix ms); the list is ordered by it, oldest first."
+          },
           "stars": {
             "$ref": "#/components/schemas/Stars"
           },

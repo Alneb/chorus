@@ -170,7 +170,7 @@ pub async fn unstar(
     set_star(&state, me(&auth), &uri, path, false).await.map(Json)
 }
 
-/// The caller's ratings, oldest first.
+/// The caller's ratings, oldest first (by when each was last set).
 #[utoipa::path(get, path = "/api/ratings", tag = "personal",
     security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = [RatingDto]), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
@@ -179,9 +179,13 @@ pub async fn ratings(
     State(state): State<Arc<ApiState>>,
 ) -> Result<Json<Vec<RatingDto>>, ApiError> {
     let rows = state.store.ratings(me(&auth)).await.map_err(store_err)?;
-    let targets: Vec<Target> = rows.iter().map(|(t, _)| *t).collect();
+    let targets: Vec<Target> = rows.iter().map(|(t, ..)| *t).collect();
     let names = refs(&state, &targets).await?;
-    Ok(Json(rows.into_iter().filter_map(|(t, stars)| Some(RatingDto { target: *names.get(&t)?, stars })).collect()))
+    Ok(Json(
+        rows.into_iter()
+            .filter_map(|(t, stars, rated_at)| Some(RatingDto { target: *names.get(&t)?, stars, rated_at }))
+            .collect(),
+    ))
 }
 
 async fn set_rating(

@@ -165,7 +165,8 @@ async fn apply(tx: &mut MirrorTx, op: &Op, at: UnixMs) -> Result<(), MirrorError
             let Some(mut ratings) = tx.get::<Vec<RatingDto>>(DocKey::Ratings).await? else { return Ok(()) };
             ratings.retain(|r| r.target != *target);
             if let Some(s) = stars {
-                ratings.push(RatingDto { target: *target, stars: *s });
+                // Last set now, so last in the list, as the server orders it.
+                ratings.push(RatingDto { target: *target, stars: *s, rated_at: at });
             }
             tx.put(&Doc::Ratings(ratings)).await
         }

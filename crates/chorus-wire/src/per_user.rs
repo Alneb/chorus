@@ -44,6 +44,8 @@ pub struct StarOut {
 pub struct RatingDto {
     pub target: TargetRef,
     pub stars: Stars,
+    /// When it was last set (Unix ms); the list is ordered by it, oldest first.
+    pub rated_at: UnixMs,
 }
 
 /// A rating to set (1 to 5; clearing one is `DELETE`).

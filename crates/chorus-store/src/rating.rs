@@ -7,6 +7,7 @@
 use chorus_domain::change::{Change, Op};
 use chorus_domain::id::{Id, ReleaseId, TrackId, UserId};
 use chorus_domain::rating::{ExclusionScope, Stars, Target};
+use chorus_domain::time::UnixMs;
 
 use crate::merge::{Journal, Mark};
 use crate::{Result, Store, StoreError, WriteTx};
@@ -184,10 +185,11 @@ impl Store {
     }
 
     /// Every rating of a user.
-    pub async fn ratings(&self, user: UserId) -> Result<Vec<(Target, Stars)>> {
+    pub async fn ratings(&self, user: UserId) -> Result<Vec<(Target, Stars, UnixMs)>> {
         let u = user.raw();
         let rows = sqlx::query!(
-            "SELECT stars, recording_id, release_group_id, artist_id FROM rating WHERE user_id = ? ORDER BY rowid",
+            "SELECT stars, recording_id, release_group_id, artist_id, rated_at FROM rating WHERE user_id = ?
+             ORDER BY rated_at, rowid",
             u
         )
         .fetch_all(self.reader())
@@ -199,7 +201,11 @@ impl Store {
                     column: "stars",
                     value: row.stars.to_string(),
                 })?;
-                Ok((target_of("rating", row.recording_id, row.release_group_id, row.artist_id)?, stars))
+                Ok((
+                    target_of("rating", row.recording_id, row.release_group_id, row.artist_id)?,
+                    stars,
+                    UnixMs(row.rated_at),
+                ))
             })
             .collect()
     }
@@ -249,7 +255,8 @@ mod tests {
         assert!(tx.set_rating(user, t, five).await.unwrap());
         assert_eq!(tx.pending_changes(), 1, "two upserts of one rating log once per transaction");
         tx.commit().await.unwrap();
-        assert_eq!(store.ratings(user).await.unwrap(), vec![(t, five.unwrap())]);
+        let rated: Vec<_> = store.ratings(user).await.unwrap().into_iter().map(|(t, s, _)| (t, s)).collect();
+        assert_eq!(rated, vec![(t, five.unwrap())]);
         let mut tx = store.write().await.unwrap();
         assert!(tx.set_rating(user, t, None).await.unwrap());
         assert!(!tx.set_rating(user, t, None).await.unwrap());
@@ -282,7 +289,7 @@ mod tests {
         tx.commit().await.unwrap();
         let r = identify(&store).await;
         assert_eq!((r.recordings_merged, r.groups_merged), (1, 1));
-        let mut ratings = store.ratings(user).await.unwrap();
+        let mut ratings: Vec<_> = store.ratings(user).await.unwrap().into_iter().map(|(t, s, _)| (t, s)).collect();
         ratings.sort_by_key(|(_, s)| *s);
         assert_eq!(
             ratings,

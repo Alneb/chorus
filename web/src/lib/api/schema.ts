@@ -1418,7 +1418,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The caller's ratings, oldest first. */
+        /** The caller's ratings, oldest first (by when each was last set). */
         get: operations["ratings"];
         put?: never;
         post?: never;
@@ -3527,6 +3527,8 @@ export interface components {
         QueueVersion: number;
         /** @description One rating. */
         RatingDto: {
+            /** @description When it was last set (Unix ms); the list is ordered by it, oldest first. */
+            rated_at: components["schemas"]["UnixMs"];
             stars: components["schemas"]["Stars"];
             target: components["schemas"]["TargetRef"];
         };

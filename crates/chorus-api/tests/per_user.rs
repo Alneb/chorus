@@ -121,9 +121,12 @@ async fn ratings_are_set_listed_cleared_and_private() {
     assert_eq!(changed["target"], json!({"kind": "release_group", "id": w.group}), "a release rates its group");
     let listed = w.ok("GET", "/api/ratings", &w.alice, None).await;
     assert_eq!(listed.as_array().unwrap().len(), 3, "{listed}");
-    assert!(
-        listed.as_array().unwrap().contains(&json!({"target": {"kind": "release_group", "id": w.group}, "stars": 2}))
-    );
+    let items = listed.as_array().unwrap();
+    let group = items.iter().find(|r| r["target"] == json!({"kind": "release_group", "id": w.group})).unwrap();
+    assert_eq!(group["stars"], 2);
+    // Each says when it was last set; the list is ordered by it.
+    let at: Vec<i64> = items.iter().map(|r| r["rated_at"].as_i64().unwrap()).collect();
+    assert!(at.iter().all(|t| *t > 0) && at.is_sorted(), "{at:?}");
 
     let (status, _) =
         w.call("PUT", &format!("/api/ratings/recording/{}", w.rec), &w.alice, Some(json!({"stars": 0}))).await;
