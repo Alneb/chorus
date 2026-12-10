@@ -24,13 +24,13 @@ use crate::extract::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
+use chorus_auth::AuthError;
 use chorus_auth::device_flow::DeviceTokens;
-use chorus_auth::oidc::{OidcError, OidcPolicy, resolve_user};
+use chorus_auth::oidc::{OidcError, OidcPolicy};
 use chorus_auth::pairing::{PairingError, Pairings, PendingInfo, Poll, Timing, device_name_ok};
-use chorus_auth::{AuthError, register_device};
 use chorus_domain::device::DeviceKind;
 use chorus_domain::id::UserId;
-use chorus_store::UserRow;
+use chorus_services::model::UserRow;
 use chorus_wire::login::NewDeviceKey;
 use chorus_wire::pairing::{
     DeviceExchange, DeviceGrantError, DeviceLoginMethods, DeviceStart, DeviceStarted, DeviceTokenRefusal,
@@ -336,7 +336,7 @@ pub(crate) async fn device_token(State(state): State<Arc<ApiState>>, Json(body):
 async fn issue(state: &ApiState, user: &UserRow, device_name: &str, kind: DeviceKind, via: &str) -> Response {
     let mut name = device_name.to_owned();
     for n in 2..=10 {
-        match register_device(&state.store, user.id, &name, kind).await {
+        match state.svc().accounts().register_device(user.id, &name, kind).await {
             Ok(new) => {
                 info!(user = %user.name, device = %new.device.name, %kind, via, "device registered");
                 return Json(new_device_key(&state.key, &new)).into_response();
@@ -373,7 +373,7 @@ pub(crate) async fn oidc_device_exchange(
             return refuse(StatusCode::UNAUTHORIZED, e.to_string());
         }
     };
-    match resolve_user(&state.store, &idp.policy, &identity).await {
+    match state.svc().accounts().resolve_oidc_user(&idp.policy, &identity).await {
         Ok(user) => issue(&state, &user, &name, body.kind, "idp-device-flow").await,
         Err(OidcError::Auth(e)) => internal(&e),
         Err(e) => refuse(StatusCode::FORBIDDEN, e.to_string()),

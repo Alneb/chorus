@@ -19,13 +19,13 @@ use axum::extract::{FromRequestParts, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
 use chorus_auth::password::{LoginRefusal, hash_password};
-use chorus_auth::{AuthError, app_password, register_device};
+use chorus_auth::{AuthError, app_password};
 use chorus_domain::id::{DeviceId, DeviceUid, UserId, UserUid};
 use chorus_domain::scope::AdminScope;
 use chorus_domain::secret::Secret;
 use chorus_domain::time::UnixMs;
 use chorus_domain::user::UserName;
-use chorus_store::{DeviceRow, UserRow};
+use chorus_services::model::{DeviceRow, UserRow};
 use chorus_wire::accounts::{
     AppPassword, ChangePassword, DeviceDto, DeviceStreamQuality, DisabledDto, LoggedOut, NewDevice, NewUser, SetAdmin,
     SetDisabled, SetPassword, UserDto,
@@ -35,7 +35,7 @@ use tracing::{info, warn};
 
 use crate::client_addr::ClientAddr;
 use crate::login::new_device_key;
-use crate::store_call::{store_err, write};
+use crate::service_call::service_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody, Peer, Principal, principal};
 
 /// A person at chorus's own pages: a browser session or the trusted proxy's user. A device key
@@ -77,26 +77,26 @@ fn device_dto(d: DeviceRow) -> DeviceDto {
 
 /// `id` if it is one of `user`'s devices; a 404 otherwise (whether or not it exists).
 async fn own_device(state: &ApiState, user: UserId, id: DeviceUid) -> Result<DeviceRow, ApiError> {
-    match state.store.device_by_uid(id).await.map_err(store_err)? {
+    match state.svc().accounts().device_by_uid(id).await.map_err(service_err)? {
         Some(d) if d.user.id == user => Ok(d),
         _ => Err(ApiError::NotFound("device")),
     }
 }
 
 async fn any_device(state: &ApiState, id: DeviceUid) -> Result<DeviceRow, ApiError> {
-    state.store.device_by_uid(id).await.map_err(store_err)?.ok_or(ApiError::NotFound("device"))
+    state.svc().accounts().device_by_uid(id).await.map_err(service_err)?.ok_or(ApiError::NotFound("device"))
 }
 
 /// Revoke a device and wake the event sockets, so one open with its key closes at once.
 async fn revoke(state: &ApiState, id: DeviceId) -> Result<(), ApiError> {
-    write(state, async |tx| tx.revoke_device(id).await).await?;
+    state.svc().accounts().revoke_device(id).await.map_err(service_err)?;
     state.logouts.send_modify(|n| *n += 1);
     Ok(())
 }
 
 /// End every session of `user` and the URLs signed for them; devices keep working.
 async fn logout_everywhere(state: &ApiState, user: UserId) -> Result<LoggedOut, ApiError> {
-    let ended = write(state, async |tx| tx.logout_user(user).await).await?;
+    let ended = state.svc().accounts().logout_user(user).await.map_err(service_err)?;
     state.logouts.send_modify(|n| *n += 1);
     Ok(LoggedOut { sessions: ended.ok_or(ApiError::NotFound("user"))? })
 }
@@ -120,14 +120,14 @@ async fn hash(password: String) -> Result<String, ApiError> {
 
 async fn set_password(state: &ApiState, user: UserId, password: String) -> Result<(), ApiError> {
     let phc = hash(password).await?;
-    let found = write(state, async |tx| tx.set_password_hash(user, Some(&phc)).await).await?;
+    let found = state.svc().accounts().set_password_hash(user, Some(&phc)).await.map_err(service_err)?;
     if found { Ok(()) } else { Err(ApiError::NotFound("user")) }
 }
 
 /// The user named `name` (admin routes).
 /// The user an admin route names by uuid; a 404 if there is none.
 pub(crate) async fn named(state: &ApiState, user: UserUid) -> Result<UserRow, ApiError> {
-    state.store.user_by_uid(user).await.map_err(store_err)?.ok_or(ApiError::NotFound("user"))
+    state.svc().accounts().user_by_uid(user).await.map_err(service_err)?.ok_or(ApiError::NotFound("user"))
 }
 
 // ───────────────────────────── one's own account ─────────────────────────────
@@ -150,10 +150,11 @@ pub async fn change_password(
     let Some(logins) = state.deployment.passwords() else {
         return Err(ApiError::NotFound("password login in this auth mode"));
     };
-    let has_one = state.store.password_by_name(&me.name).await.map_err(store_err)?.is_some_and(|p| p.hash.is_some());
+    let has_one =
+        state.svc().accounts().password_by_name(&me.name).await.map_err(service_err)?.is_some_and(|p| p.hash.is_some());
     if has_one {
         let current = body.current.as_deref().ok_or(ApiError::WrongCredentials)?;
-        match logins.login(&state.store, &me.name, current, client.0).await {
+        match state.svc().accounts().password_login(logins, &me.name, current, client.0).await {
             Ok(Ok(_)) => {}
             Ok(Err(LoginRefusal::WrongCredentials)) => return Err(ApiError::WrongCredentials),
             Ok(Err(LoginRefusal::Disabled)) => return Err(ApiError::Unauthenticated),
@@ -183,7 +184,7 @@ pub async fn logout_me(State(state): State<Arc<ApiState>>, Person(me): Person) -
     responses((status = 200, body = Vec<DeviceDto>),
         (status = 403, body = ErrorBody, description = "a device key, or a cross-site request")))]
 pub async fn devices(State(state): State<Arc<ApiState>>, Person(me): Person) -> Result<Json<Vec<DeviceDto>>, ApiError> {
-    let rows = state.store.devices_of(me.id).await.map_err(store_err)?;
+    let rows = state.svc().accounts().devices_of(me.id).await.map_err(service_err)?;
     Ok(Json(rows.into_iter().map(device_dto).collect()))
 }
 
@@ -199,7 +200,7 @@ pub async fn create_device(
     Person(me): Person,
     Json(body): Json<NewDevice>,
 ) -> Result<(StatusCode, Json<NewDeviceKey>), ApiError> {
-    let new = match register_device(&state.store, me.id, &body.name, body.kind).await {
+    let new = match state.svc().accounts().register_device(me.id, &body.name, body.kind).await {
         Ok(n) => n,
         Err(e @ AuthError::DeviceName(_)) => return Err(ApiError::Invalid(e.to_string())),
         Err(e @ AuthError::DeviceNameTaken(_)) => return Err(ApiError::Conflict(e.to_string())),
@@ -261,7 +262,7 @@ pub async fn device_stream_quality(
     Path(id): Path<DeviceUid>,
 ) -> Result<Json<DeviceStreamQuality>, ApiError> {
     let d = own_device(&state, me.id, id).await?;
-    let quality = state.store.device_stream_quality(d.id).await.map_err(store_err)?;
+    let quality = state.svc().accounts().device_stream_quality(d.id).await.map_err(service_err)?;
     Ok(Json(DeviceStreamQuality { quality }))
 }
 
@@ -278,7 +279,7 @@ pub async fn set_device_stream_quality(
     Json(body): Json<DeviceStreamQuality>,
 ) -> Result<Json<DeviceStreamQuality>, ApiError> {
     let d = own_device(&state, me.id, id).await?;
-    write(&state, async |tx| tx.set_device_stream_quality(d.id, body.quality).await).await?;
+    state.svc().accounts().set_device_stream_quality(d.id, body.quality).await.map_err(service_err)?;
     Ok(Json(body))
 }
 
@@ -289,7 +290,7 @@ pub async fn set_device_stream_quality(
     security(("device_key" = ["admin"]), ("session" = [])),
     responses((status = 200, body = Vec<UserDto>), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
 pub async fn users(State(state): State<Arc<ApiState>>, _: Authed<AdminScope>) -> Result<Json<Vec<UserDto>>, ApiError> {
-    let rows = state.store.users().await.map_err(store_err)?;
+    let rows = state.svc().accounts().users().await.map_err(service_err)?;
     Ok(Json(
         rows.into_iter()
             .map(|s| UserDto {
@@ -322,18 +323,13 @@ pub async fn create_user(
         Some(p) => Some(hash(p).await?),
         None => None,
     };
-    let mut tx = state.store.write().await.map_err(store_err)?;
-    let id = match tx.create_user(&name, body.admin).await {
+    let id = match state.svc().accounts().create_user(&name, body.admin, phc.as_deref()).await {
         Ok(id) => id,
         Err(e) if e.is_unique_violation() => return Err(ApiError::Conflict(format!("a user named `{name}` exists"))),
-        Err(e) => return Err(store_err(e)),
+        Err(e) => return Err(service_err(e)),
     };
-    if let Some(phc) = &phc {
-        tx.set_password_hash(id, Some(phc)).await.map_err(store_err)?;
-    }
-    tx.commit().await.map_err(store_err)?;
     info!(admin = %auth.principal.user().name, user = %name, is_admin = body.admin, "user created");
-    let uid = state.store.user_by_id(id).await.map_err(store_err)?.ok_or(ApiError::Internal)?.uid;
+    let uid = state.svc().accounts().user_by_id(id).await.map_err(service_err)?.ok_or(ApiError::Internal)?.uid;
     let dto = UserDto {
         id: uid,
         disabled: false,
@@ -393,7 +389,7 @@ pub async fn set_admin(
     Json(body): Json<SetAdmin>,
 ) -> Result<StatusCode, ApiError> {
     let user = named(&state, uid).await?;
-    let found = write(&state, async |tx| tx.change_admin(user.id, body.admin).await).await?;
+    let found = state.svc().accounts().change_admin(user.id, body.admin).await.map_err(service_err)?;
     if !found {
         return Err(ApiError::NotFound("user"));
     }
@@ -419,8 +415,12 @@ pub async fn set_disabled(
     if body.disabled && user.id == auth.principal.user().id {
         return Err(ApiError::Invalid("you can't disable yourself".into()));
     }
-    let done = write(&state, async |tx| tx.set_disabled(user.id, body.disabled).await)
-        .await?
+    let done = state
+        .svc()
+        .accounts()
+        .set_disabled(user.id, body.disabled)
+        .await
+        .map_err(service_err)?
         .ok_or(ApiError::NotFound("user"))?;
     // Open event sockets of the user's sessions and devices close at once.
     state.logouts.send_modify(|n| *n += 1);
@@ -437,7 +437,7 @@ pub async fn all_devices(
     State(state): State<Arc<ApiState>>,
     _: Authed<AdminScope>,
 ) -> Result<Json<Vec<DeviceDto>>, ApiError> {
-    let rows = state.store.devices().await.map_err(store_err)?;
+    let rows = state.svc().accounts().devices().await.map_err(service_err)?;
     Ok(Json(rows.into_iter().map(device_dto).collect()))
 }
 
