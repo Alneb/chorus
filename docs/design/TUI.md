@@ -69,20 +69,29 @@ _M3, session 004 (night of 2026-12-09). Crate: `crates/chorus-tui` (binary `chor
 
 **Layout as built.** As designed above: tab bar on top; the screen; a two-line footer (what plays, tuna's `━━◉┈┈` progress bar, volume, "playing on <device>"; then the view's key hints, replaced for 5 s by a notice). tuna's persistent art panel became the left 38 % of **Now playing** only: with art still a placeholder, a panel on every screen would be an empty box everywhere, and the footer already says what plays (open question 6).
 
-**Modules** (`crates/chorus-tui/src`):
+**The split (owner's rule, session 010): the TUI crate holds only UI** (rendering, keys, view state, calls into client-core). Everything a web or desktop client would also need lives in client-core, with its tests there (CLIENT-CORE.md §Session, library, playing):
 
-| Module | Does |
+| client-core module | Does |
 |---|---|
-| `main.rs` | the CLI (`chorus`, `chorus login`), the runtime, logging, picking the stored login |
-| `session.rs` | wires client-core for one login: `Mirror` + `Client`, the play-event `Outbox` flusher, the player actor (`ServerSource`, queue edits sent to the server), the audio output, Connect, and the sync loop. The screens use it only through `Services` (calls that return at once) and `Inputs` (receivers) |
-| `run.rs` | the event loop: one `tokio::select!` over crossterm's `EventStream`, the tasks' `Event`s, the player's `watch` snapshots, Connect's view, a 4 Hz redraw tick only while something moves (progress, spinner, notice), SIGTERM/SIGHUP |
-| `app.rs` | state, and what actions and events do; one exhaustive `match` on `Action` |
+| `session` | wires one login: `Mirror` + `Client`, the play-event `Outbox` flusher, the player actor (`ServerSource`, queue edits sent to the server), the audio output (`Audio`), Connect, the **sync loop** (`SyncView { status, generation }`) and the **restore**; `Session::player` is an ordered command port, refusals arrive on `Streams::problems`; `mirror_path` |
+| `library` | the mirror as a browsable library in memory (artists → albums → tracks, likes, playlists), `search` (mirror FTS → grouped `Hit`s), `album_from`, `hit_tracks`, `toggle_feeling` |
+| `playing` | what a UI reads off a `Snapshot`: `position_now`, `current_index`, `up_next`; `move_one` (the queue edit for `J`/`K`) |
+| `format` | `credit`, `clock`, `sort_key` |
+| `credentials::choose`, `login::log_in` | which stored login to open; the whole device login (method choice, code prompt, wait, store) behind a `show(&Prompt)` callback |
+
+| TUI module (`crates/chorus-tui/src`) | Does |
+|---|---|
+| `main.rs` | the CLI (`chorus`, `chorus login`), the runtime, logging |
+| `login.rs` | prints client-core's login prompt on the terminal |
+| `services.rs` | the async glue: each client-core call (library load, search, a like, a transfer) runs in a task and answers with an `Event` |
+| `run.rs` | the event loop: one `tokio::select!` over crossterm's `EventStream`, the tasks' `Event`s, client-core's streams (snapshots, Connect, sync, problems), a 4 Hz redraw tick only while something moves (progress, spinner, notice), SIGTERM/SIGHUP |
+| `app.rs` | view state, and what actions and events do; one exhaustive `match` on `Action` |
 | `action.rs` | the action table: each action's name, description and default keys by scope (Global, List, Library, Queue); a key-sequence matcher (`gg`). Help and footer hints render from it |
-| `catalog.rs`, `tree.rs`, `search.rs` | the library in memory (read from the mirror), the artist → album → track tree, search hits |
+| `tree.rs` | the Library screen's open/closed nodes and selection |
 | `ui/` | the frame, the screens, the overlays |
 
 **How the rules are kept.**
-- *The loop never waits.* Player commands go into an unbounded channel drained by one task (in order; the loop never awaits the actor). Mirror reads (catalogue, search), likes and Connect transfers run in tasks and come back as `Event`s. The loop only applies one input to memory and draws.
+- *The loop never waits.* Player commands go into client-core's ordered command port (an unbounded channel drained by one task; the loop never awaits the actor). Mirror reads (library, search), likes and Connect transfers run in tasks and come back as `Event`s. The loop only applies one input to memory and draws.
 - *The TUI owns no queue.* The Queue screen, the footer and Now playing render the actor's `Snapshot`; even the volume shown is the snapshot's (a pressed-but-unconfirmed value is held only so `+ + +` adds up).
 - *Offline browsing.* The catalogue is read from the mirror at start (before any network) and again after a sync pass that changed something: every album (`group` documents), every edition (so a queue entry from any edition, or from another device, has a title), every artist profile, likes and playlists. Artist → albums newest first → the default edition's tracks. Albums whose artists have no mirrored profile go under their first credited name, so nothing mirrored is unreachable.
 - *Search* is the mirror's FTS (`Mirror::search`: accents folded, word prefixes), offline-capable; one task per keystroke, tagged with a sequence number so a late answer never replaces a newer one. Hits are grouped artists, albums, songs (tuna's order); Enter on an artist opens it in the Library. The server's ranked search (typo tolerance) is the online upgrade, not wired yet.
@@ -93,7 +102,7 @@ _M3, session 004 (night of 2026-12-09). Crate: `crates/chorus-tui` (binary `chor
 
 **Keys built** (tuna's defaults, research/07 §1): `1`–`5`, `Tab`/`Shift+Tab`, `Esc` (close, else home), `j k ↑ ↓`, `gg`/`Home`, `G`/`End`, `PgUp`/`PgDn`, `J`/`K` (artists in the Library, reorder in the Queue), `Enter` (open a closed node; on an open node or a track, replace the queue and play; a track starts its album there; in enqueue mode it appends), `e` enqueue, `a`/`A` play next, `i` enqueue mode, `Space`/`p`, `← → h l` seek ±5 s, `n .`/`N ,`, `+ =`/`-`, Queue `x`/`Del` and `Shift+Del`, `f`/`F` love/hate (again: clear), `d` devices (Enter transfers), `/` search, `?`/`F6` help, `F7` settings, `q`. New: `⌫` closes a Library node. **Stubs that say so:** `r` shuffle (waits for the server's shuffle model), `:` palette. **Not yet:** `Shift+↑↓` multi-select, `F9` mouse, the lyrics keys.
 
-**Tests.** `cargo test -p chorus-tui`: unit tests (the keymap's scopes and `gg`, no key sequence bound twice in a scope, mirror paths, clock text) and `tests/render.rs`, which starts a real chorusd in process (the real router over a real store; two artists, two albums), syncs a fresh mirror through `session::start`, drives the `App` with key events (open an artist and an album, play a track, pause, volume down), waits on the actor's snapshots, and renders every screen and overlay on ratatui's `TestBackend` with assertions on the text (`-- --nocapture` prints them).
+**Tests.** The moved logic is tested in client-core (`tests/session.rs`: a whole session against a real chorusd, sync generation, library, search, album_from, like toggle, the command port; unit tests for `playing`, `format`, `credentials::choose`, `login::choose_method`/`canonical`, `mirror_path`). `cargo test -p chorus-tui`: unit tests (the keymap's scopes and `gg`, no key sequence bound twice in a scope) and `tests/render.rs`, which starts a real chorusd in process (the real router over a real store; two artists, two albums), syncs a fresh mirror through `session::start`, drives the `App` with key events (open an artist and an album, play a track, pause, volume down), waits on the actor's snapshots, and renders every screen and overlay on ratatui's `TestBackend` with assertions on the text (`-- --nocapture` prints them).
 
 ### Prior art: what we took
 | From | Taken | Not taken |
@@ -108,12 +117,11 @@ _M3, session 004 (night of 2026-12-09). Crate: `crates/chorus-tui` (binary `chor
 
 Considered, not used yet: **tui-input** (MIT, research/07 §6) for the search box, which needs only append and backspace today; it comes with the palette (cursor movement, history). **ratatui-image** waits for cover art, **souvlaki** for MPRIS. No code was copied from any of these.
 
-### Gaps found in client-core (not changed in this slice)
-1. No helper for the mirror's location: the TUI computes `<data>/chorus/<host-port>/<user>/mirror.db` itself (`session::mirror_path`). Every client needs the same rule; it belongs in client-core.
+### Gaps still open in client-core
+1. ~~Mirror location helper~~, ~~a sync loop that tells the UI when the mirror changed~~: built (`session::mirror_path`, `SyncView::generation`). `connect::follow_sync` is now unused by the TUI (the session's loop also flushes writes); keep it or fold it into `session`.
 2. `Mirror::list` takes the kind as a string (`"group"`, `"edition"`, `"artist"`); a `DocKind` enum (what `DocKey::kind` returns) would make a typo a compile error.
-3. `connect::follow_sync` gives no signal when a pass changed the mirror and doesn't flush writes, so the TUI runs its own loop around `Client::sync`. A `watch` of pass reports from client-core would let every client share one loop.
-4. No lookup from a track id to its document: the TUI loads every edition to title queue entries. Fine today; at the 100k-track perf target an index (track uid → edition) would be cheaper than holding every edition.
-5. The in-process test server (`tests/support`) can't be shared across crates, so `tests/render.rs` builds its own; a small `chorus-testkit` dev crate would remove the copy.
+3. No lookup from a track id to its document: `Library::load` reads every edition to title queue entries. Fine today; at the 100k-track perf target an index (track uid → edition) would be cheaper than holding every edition.
+4. The in-process test server (`tests/support`) can't be shared across crates, so the TUI's `tests/render.rs` builds its own; a small `chorus-testkit` dev crate would remove the copy.
 
 ## Open questions for the owner
 1. ~~**Day one.**~~ **Answered (2026-12-09): all four before switching:** library + queue + transport + MPRIS, cover art + accent, synced lyrics (pulls M4 lyrics forward), visualiser. Was: Which tuna features must the first usable chorus TUI have before you switch? Recommended order: (1) library + queue + transport + MPRIS, (2) cover art + accent, (3) synced lyrics (needs the server's lyrics, M4), (4) visualiser. Is anything else a blocker (mouse, multi-select, enqueue mode)?
