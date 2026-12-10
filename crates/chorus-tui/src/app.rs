@@ -959,7 +959,7 @@ impl App {
                 match (&page.kind, page.selected()) {
                     (_, Some(page::Row::Album(g))) => self.services.album_page(g, None, false),
                     (page::Kind::Album(a), Some(page::Row::Edition(e))) => {
-                        self.services.album_page(a.id, Some(e), true)
+                        self.services.album_page(a.id, Some(e), true);
                     }
                     _ => self.play_selection(),
                 }

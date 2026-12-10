@@ -403,7 +403,7 @@ fn settings(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
     match &app.settings.accounts {
         None => lines.push(info_row("Scrobbling", "…".to_owned())),
         Some(Ok(a)) if a.is_empty() => {
-            lines.push(info_row("Scrobbling", "no accounts (add one in the web UI)".to_owned()))
+            lines.push(info_row("Scrobbling", "no accounts (add one in the web UI)".to_owned()));
         }
         Some(Ok(a)) => {
             lines.extend(a.iter().enumerate().map(|(i, l)| info_row(if i == 0 { "Scrobbling" } else { "" }, l.clone())))
