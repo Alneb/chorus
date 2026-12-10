@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 15:46:54 CET
+Last regenerated: 2026-12-10 15:58:38 CET
 
 ## Summary
 
-- Commits: 367
+- Commits: 369
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-10 15:46:54 CET
 ## Graph
 
 ```
-* fdc9783 2026-12-10 alneb  (HEAD -> main) feat(curation): split what the scanner joined — a recording, an edition or an album (undoable, kept apart)
+* 168f6b1 2026-12-10 alneb  (HEAD -> main) feat(playlists): per-playlist history of entry edits with undo (and redo)
+* 4b43b1b 2026-12-10 alneb  (worktree-agent-a93724159d89f2889) docs: history
+* fdc9783 2026-12-10 alneb  feat(curation): split what the scanner joined — a recording, an edition or an album (undoable, kept apart)
 *   50f3f28 2026-12-10 alneb  Merge branch 'worktree-agent-a4a66ddbae0ad62a6'
 |\  
 | * 1ed0df0 2026-12-10 alneb  (worktree-agent-a4a66ddbae0ad62a6) docs: TUI first slice as built (layout, client-core split, prior art taken, open questions 6-8), client-core session/library/playing, tui-demo.sh in the index, credits
@@ -672,6 +674,42 @@ Last regenerated: 2026-12-10 15:46:54 CET
 ```
 
 ## Commits with stats
+
+### 168f6b1 — feat(playlists): per-playlist history of entry edits with undo (and redo)
+
+- Author: alneb
+- Date: 2026-12-10
+
+ ...fc2d2fc1bde8f2f324c24505b2be69e2f4414c0e2d.json |  38 +++
+ ...7932630d7b1b3aca9f003fbdf0f34e06987ccf1dba.json |  12 +
+ ...4aa44f7cfe95938ab3e4978750a1e11ccb0a20c738.json |  21 ++
+ ...0507020973a9a6744dbeb68358edd7866fffdf1b31.json |  98 ++++++++
+ ...380b425386eb59c7f68e795aecb4fc6ad8ae6893c0.json |  38 +++
+ ...221b0391a23c398d0b066663c753d7a6346ced023d.json |  12 +
+ crates/chorus-api/src/lib.rs                       |   2 +
+ crates/chorus-api/src/playlists.rs                 |  85 ++++++-
+ crates/chorus-api/tests/playlists.rs               |  79 ++++++
+ crates/chorus-client-core/src/playlists.rs         |  29 ++-
+ crates/chorus-client-core/tests/layers.rs          |   2 +
+ crates/chorus-client-core/tests/parity.rs          |   1 +
+ crates/chorus-store/src/journal.rs                 |   2 +-
+ crates/chorus-store/src/lib.rs                     |   5 +-
+ crates/chorus-store/src/merge.rs                   |   9 +-
+ crates/chorus-store/src/playlist.rs                |  36 ++-
+ crates/chorus-store/src/playlist_journal.rs        | 267 +++++++++++++++++++++
+ crates/chorus-wire/src/playlists.rs                |  39 ++-
+ docs/ROADMAP.md                                    |  30 +++
+ docs/api/openapi.json                              | 245 +++++++++++++++++++
+ web/src/lib/api/schema.ts                          | 158 ++++++++++++
+ 21 files changed, 1193 insertions(+), 15 deletions(-)
+
+### 4b43b1b — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 176 +++++++++++++++++++++++++++++++++++++++++++++++++-------
+ 1 file changed, 155 insertions(+), 21 deletions(-)
 
 ### fdc9783 — feat(curation): split what the scanner joined — a recording, an edition or an album (undoable, kept apart)
 
@@ -6406,6 +6444,6 @@ Last regenerated: 2026-12-10 15:46:54 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 22]
+## main...origin/main [adelante 24]
  M docs/HISTORY.md
 ```
