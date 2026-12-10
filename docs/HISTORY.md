@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 02:29:08 CET
+Last regenerated: 2026-12-10 02:43:00 CET
 
 ## Summary
 
-- Commits: 338
+- Commits: 341
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,10 @@ Last regenerated: 2026-12-10 02:29:08 CET
 ## Graph
 
 ```
-* a2de4c4 2026-12-10 alneb  (HEAD -> main) docs: per-user journal (MANUAL-EDITS); session log
+* dc769fe 2026-12-10 alneb  (HEAD -> main) docs: session log (settings slice; open 500 on hiding a retag-orphaned recording)
+* 0190ef8 2026-12-10 alneb  feat(settings): per-user settings (GET/PATCH /api/me/settings), mirrored; "show hidden" honoured by the catalogue reads
+* 67990b7 2026-12-10 alneb  docs: history
+* a2de4c4 2026-12-10 alneb  docs: per-user journal (MANUAL-EDITS); session log
 * f653b0c 2026-12-10 alneb  feat(personal): a private journal of a user's own mark changes, each undoable (GET /api/me/journal, POST /api/me/journal/{id}/undo)
 * 7866183 2026-12-10 alneb  docs: history
 * 50b9e97 2026-12-10 alneb  docs: move a track, credit rules, settle fix (MANUAL-EDITS); session log
@@ -373,6 +376,62 @@ Last regenerated: 2026-12-10 02:29:08 CET
 ```
 
 ## Commits with stats
+
+### dc769fe — docs: session log (settings slice; open 500 on hiding a retag-orphaned recording)
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/memory/sessions/session-008-2026-12-10.md | 3 +++
+ 1 file changed, 3 insertions(+)
+
+### 0190ef8 — feat(settings): per-user settings (GET/PATCH /api/me/settings), mirrored; "show hidden" honoured by the catalogue reads
+
+- Author: alneb
+- Date: 2026-12-10
+
+ ...9f393b8b98dd745fd7c393f79ecf0f829a320c199.json} |   6 +-
+ ...1814efb44c256de41c5f4c0bc1f0155a3ae7aa0f4.json} |   6 +-
+ ...82f2f56dd6c877d89eafe436561357cb220f87f307.json |  26 +++
+ ...cb9f8a12f479627de5997506c544c4d671f1356aa.json} |   6 +-
+ ...0e0a76c377a46c11b955697db33380238299330ba9.json |  38 +++++
+ ...2f8aed8375ba859d765bafee202cea43592342b9b4.json |  12 ++
+ crates/chorus-api/src/catalog.rs                   |  92 ++++++-----
+ crates/chorus-api/src/edits.rs                     |  22 +--
+ crates/chorus-api/src/lib.rs                       |   4 +-
+ crates/chorus-api/src/settings.rs                  |  45 ++++++
+ crates/chorus-api/src/snapshot.rs                  |  48 +++---
+ crates/chorus-api/src/sync.rs                      |  10 +-
+ crates/chorus-api/tests/settings.rs                | 117 ++++++++++++++
+ crates/chorus-client-core/src/api.rs               |  11 ++
+ crates/chorus-client-core/src/mirror.rs            |  23 ++-
+ crates/chorus-client-core/src/reads.rs             |   9 ++
+ crates/chorus-client-core/src/sync.rs              |  29 +++-
+ crates/chorus-client-core/tests/parity.rs          |  17 +-
+ crates/chorus-domain/src/change.rs                 |  12 +-
+ crates/chorus-domain/src/lib.rs                    |   1 +
+ crates/chorus-domain/src/settings.rs               |  31 ++++
+ crates/chorus-store/migrations/0001_schema.sql     |  10 ++
+ crates/chorus-store/src/catalog.rs                 |  30 ++--
+ crates/chorus-store/src/lib.rs                     |   1 +
+ crates/chorus-store/src/settings.rs                |  70 ++++++++
+ crates/chorus-store/src/uid.rs                     |   8 +-
+ crates/chorus-wire/src/catalog.rs                  |  12 ++
+ crates/chorus-wire/src/lib.rs                      |   1 +
+ crates/chorus-wire/src/settings.rs                 |  19 +++
+ crates/chorus-wire/src/sync.rs                     |   2 +
+ docs/api/openapi.json                              | 180 +++++++++++++++++++++
+ docs/design/SETTINGS.md                            |  36 +++++
+ web/src/lib/api/schema.ts                          | 127 +++++++++++++++
+ 33 files changed, 960 insertions(+), 101 deletions(-)
+
+### 67990b7 — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 21 ++++++++++++++++-----
+ 1 file changed, 16 insertions(+), 5 deletions(-)
 
 ### a2de4c4 — docs: per-user journal (MANUAL-EDITS); session log
 
