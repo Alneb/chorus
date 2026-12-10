@@ -10,6 +10,7 @@ use chorus_client_core::library::Library;
 use chorus_client_core::search::Answer;
 use chorus_domain::id::{RecordingUid, ReleaseUid};
 use chorus_domain::like::Feeling;
+use chorus_domain::lyrics::Lyrics;
 use chorus_wire::settings::UserSettingsDto;
 use ratatui::layout::Size;
 use ratatui_image::protocol::Protocol;
@@ -55,6 +56,11 @@ pub enum Event {
     Copies {
         recording: RecordingUid,
         rows: Vec<CopyRow>,
+    },
+    /// A recording's lyrics: the version to follow and its offset (`None`: it has none).
+    Lyrics {
+        recording: RecordingUid,
+        result: Result<Option<(Lyrics, i64)>, String>,
     },
     /// The user's settings (read, or as the server answered a change).
     Settings(Result<UserSettingsDto, String>),
