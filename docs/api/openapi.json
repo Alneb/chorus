@@ -12554,6 +12554,12 @@
             "description": "Listens already stored (an earlier import, or the same play scrobbled live).",
             "minimum": 0
           },
+          "deleted_before": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Listens the user had deleted: they stay deleted (a tombstone), so they are not stored\nagain. Absent from older servers' reports.",
+            "minimum": 0
+          },
           "ignored": {
             "type": "boolean",
             "description": "Not read: not an export of this format (a Spotify video history, say)."
@@ -16842,9 +16848,15 @@
         "description": "The server's runtime settings (`/api/admin/settings`): admin-edited, journaled, applied live.",
         "required": [
           "outbox_interval_secs",
-          "playlist_sync_secs"
+          "playlist_sync_secs",
+          "library_read_only",
+          "playlist_import_at_scan"
         ],
         "properties": {
+          "library_read_only": {
+            "type": "boolean",
+            "description": "Read-only library mode: chorus writes nothing under a library directory (the playlist\nfile mirror pauses; scans and playlist imports still read). `chorusd serve\n--read-only-library` turns it on at every start."
+          },
           "outbox_interval_secs": {
             "type": "integer",
             "format": "int32",
@@ -16857,6 +16869,10 @@
               "null"
             ],
             "description": "The folder playlist files are written to (absolute, on the server); `null` is\n`Playlists/` in the first library directory."
+          },
+          "playlist_import_at_scan": {
+            "type": "boolean",
+            "description": "Import the playlist files found in the library directories after each scan, as the\noldest enabled admin's playlists (on by default)."
           },
           "playlist_sync_secs": {
             "type": "integer",
@@ -16890,6 +16906,13 @@
         "type": "object",
         "description": "A change to some server settings: a field left out stays as it is; `playlist_dir: null`\nunsets the playlist folder.",
         "properties": {
+          "library_read_only": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Turning it off lasts until the next start with `--read-only-library`, which turns it on\nagain."
+          },
           "outbox_interval_secs": {
             "type": [
               "integer",
@@ -16904,6 +16927,12 @@
               "null"
             ],
             "description": "Must be an existing directory on the server."
+          },
+          "playlist_import_at_scan": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "playlist_sync_secs": {
             "type": [
@@ -17000,7 +17029,7 @@
           },
           "before": {
             "$ref": "#/components/schemas/SettingValue",
-            "description": "A number, a path or `null`, by key."
+            "description": "A flag, a number, a path or `null`, by key."
           },
           "key": {
             "$ref": "#/components/schemas/ServerSettingKey"

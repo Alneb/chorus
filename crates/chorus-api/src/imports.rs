@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use crate::extract::Json;
 use crate::extract::{Path, Query};
-use crate::service_call::service_err;
+use crate::service_call::{service_err, sync_err};
 use axum::body::Body;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, header};
@@ -24,7 +24,6 @@ use chorus_domain::id::UserId;
 use chorus_domain::listen::ImportFormat;
 use chorus_domain::scope::{AdminScope, ScrobbleScope};
 use chorus_domain::time::UnixMs;
-use chorus_services::playlist_files::sync::SyncError;
 use chorus_wire::imports::{
     ImportId, ImportState, ImportStatus, ImportUpload, PlaylistDirImport, PlaylistDirReport, PlaylistSyncReport,
 };
@@ -234,17 +233,6 @@ fn library_dir(root: &FsPath, dir: &str) -> Result<PathBuf, ApiError> {
     }
     // Not canonical: the importer matches it against the library directories as stored.
     Ok(full)
-}
-
-fn sync_err(e: SyncError) -> ApiError {
-    match e {
-        // A read-only or full library: the admin's to fix, not a server bug.
-        SyncError::Io { path, source } => ApiError::Conflict(format!("{}: {source}", path.display())),
-        e => {
-            warn!(error = %e, "playlist files failed");
-            ApiError::Internal
-        }
-    }
 }
 
 /// Import the playlist files (JSPF, XSPF, M3U8) under a folder of the library as one user's

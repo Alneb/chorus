@@ -54,18 +54,18 @@ would belong to.
 
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: base schema + close-out | 13 | 5 | 12 | 30 |
+| A: base schema + close-out | 15 | 3 | 12 | 30 |
 | B: discovery (M8 stream tier) | 0 | 0 | 1 | 1 |
 | C: TUI (rest of M3) | 0 | 2 | 18 | 20 |
 | D: web (M6) | 0 | 1 | 13 | 14 |
 | E: clean and complete (M4 + M5) | 0 | 0 | 13 | 13 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 16 | 16 |
-| **all** | 13 | 8 | 73 | 94 |
+| **all** | 15 | 6 | 73 | 94 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 4 | 2 | 17 | 23 |
-| M2 | 5 | 3 | 10 | 18 |
+| M1 | 5 | 1 | 17 | 23 |
+| M2 | 6 | 2 | 10 | 18 |
 | M3 | 2 | 3 | 15 | 20 |
 | M4 | 0 | 0 | 7 | 7 |
 | M5 | 0 | 0 | 6 | 6 |
@@ -131,11 +131,11 @@ would belong to.
 | G-046 | done | M2 | A | LB loves for likes linked after the fact (session 004) | [SCROBBLES](design/SCROBBLES.md) |
 | G-047 | missing | M2 | F | Audioscrobbler 1.2, Last.fm's browser auth as ingress, LB `listen-count` (no client of the owner's needs them) | [SCROBBLES](design/SCROBBLES.md) |
 | G-048 | missing | M2 | F | A listen deleted while its delivery is in flight may reach LB (a "delete at LB by time" tool) | [SCROBBLES](design/SCROBBLES.md) |
-| G-049 | done | M2 | A | Q15: tombstones for deleted listens, so resubmits are ignored (session 012; the API import report's count is pending) | [SCROBBLES](design/SCROBBLES.md), [SCHEMA-AUDIT](design/SCHEMA-AUDIT.md), [ROADMAP](ROADMAP.md) |
+| G-049 | done | M2 | A | Q15: tombstones for deleted listens, so resubmits are ignored (session 012; the API import report carries the count as `deleted_before`) | [SCROBBLES](design/SCROBBLES.md), [SCHEMA-AUDIT](design/SCHEMA-AUDIT.md), [ROADMAP](ROADMAP.md) |
 | G-050 | partial | M2 | D | Q11: `/api/sinks` built; the settings page waits for the web | [SCROBBLES](design/SCROBBLES.md) |
 | G-051 | done | M2 | A | Q12: love on ListenBrainz by MSID | [SCROBBLES](design/SCROBBLES.md), [SCHEMA-AUDIT](design/SCHEMA-AUDIT.md), [ROADMAP](ROADMAP.md) |
 | G-052 | done | M2 | A | Q13: stars survive rescans (superseded by "hidden, never deleted") | [SCROBBLES](design/SCROBBLES.md) |
-| G-053 | partial | M2 | A | Q16: a Subsonic rating of 5 loves, 1 hates (the 1–5 rating kept; the rule `Stars::feeling` built session 012, the `setRating` wiring waits for the services merge) | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
+| G-053 | done | M2 | A | Q16: a Subsonic rating of 5 loves, 1 hates (the 1–5 rating kept; `Stars::feeling` and the `setRating` wiring through `Scrobbles::rate_track`, session 012) | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
 | G-054 | done | M2 | A | Q17: MusicBrainz lookups on by default, with an off switch (`--musicbrainz false`, session 012) | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
 | G-055 | missing | M2 | A | Q21: a Last.fm installation-key error pauses Last.fm server-wide and alerts the admin | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
 | G-056 | missing | M6 | D | Skip statistics from short plays | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |
@@ -156,7 +156,7 @@ would belong to.
 | G-071 | missing | M12 | F | Full MPRIS (TrackList, Playlists) for the desktop | [research/07](research/07-m3-clients.md) |
 | G-072 | missing | M5 | E | Remaster vs original: not measured | [research/09](research/09-identity-prior-art.md) |
 | G-073 | missing | M11 | F | Device playlists with the phone's offline sync | [research/12](research/12-playlist-players.md) |
-| G-074 | partial | M1 | A | Read-only library mode: one switch, nothing written under the library, playlist import still reads (built session 012; the admin page and a 409 for a refused sync wait for the services merge) | [ROADMAP](ROADMAP.md), [SETTINGS](design/SETTINGS.md) |
+| G-074 | done | M1 | A | Read-only library mode: one switch, nothing written under the library, playlist import still reads (built session 012; on the admin settings API, a refused sync is a 409) | [ROADMAP](ROADMAP.md), [SETTINGS](design/SETTINGS.md) |
 | G-075 | partial | M1 | A | The services refactor: adapters never touch the store, a test forbids it (in progress on a branch) | [ROADMAP](ROADMAP.md) |
 | G-076 | done | M3 | A | Test: the TUI depends only on client-core, domain and wire (client-core `tests/tui_deps.rs`, session 012) | [ROADMAP](ROADMAP.md) |
 | G-077 | partial | M3 | A | Test: every 2xx answer of the API decodes in client-core (`tests/layers.rs::every_2xx_answer_decodes_in_client_core`, session 012; 28 operations still get no 2xx from the fixture: `NO_2XX_IN_SWEEP`) | [ROADMAP](ROADMAP.md) |
@@ -181,5 +181,7 @@ would belong to.
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._
 
 _Updated in session-012 — 2026-12-10 (statuses after batches 2–4: read-only mode, the three checks, scrobble answers)._
+
+_Updated in session-012 — 2026-12-10 (G-053, G-074 done; G-049's import count on the wire)._
 
 _Updated in session-012 — 2026-12-10 (G-101, G-102: cover art follow-ups)._

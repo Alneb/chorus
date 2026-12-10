@@ -107,7 +107,9 @@ the transcode and art caches and the import spool sit beside the database.
   at every start (one journal entry the first time). Unlike the seeding flags it is forced, not a
   first-start seed: a safety switch that a stored "writable" could silently override would be no
   switch. Without the flag the stored value stands, so turning the mode off is an explicit act
-  (`chorusd settings set library_read_only false --by <admin>`).
+  (`chorusd settings set library_read_only false --by <admin>`, or the admin settings page).
+  An admin who turns it off while the server runs with the flag gets a writable library until
+  the next start, when the flag turns it on again (open question 2 below).
 - **The one gate**: `chorus_services::library_writes::permit(store)` reads the setting and hands
   out a `LibraryWrite` token, or `None` in read-only mode. Every library writer takes
   `&LibraryWrite` (`sync_all`, `sync_playlist`, `relocate`, and below them `write_atomic`,
@@ -130,12 +132,16 @@ the transcode and art caches and the import spool sit beside the database.
   per name, chorus' own mirror folder skipped, unchanged files left alone, deleted imports stay
   deleted. It only reads, so it runs in read-only mode too. A failure is logged and never fails
   the scan. `chorusd scan` (one `--root`, no settings) does not import.
-- **The admin API**: the two new keys show in the settings history (`SettingChangeDto`), but
-  `GET/PATCH /api/admin/settings` don't carry them yet: the API's patch type is built in the
-  route handler, which the services refactor is rewriting, so `ServerSettingsPatch::one` refuses
-  them with `BadSetting::NotInPatch` and they are set with `WriteTx::set_server_setting`
-  (`chorusd settings set`). Wiring them into the admin page is pending (G-074 stays partial
-  until then), as is mapping `SyncError::ReadOnlyLibrary` to a 409 instead of the generic 500.
+- **The admin API** (wired after the services refactor merged, session 012): `GET/PATCH
+  /api/admin/settings` carry `library_read_only` and `playlist_import_at_scan` like the other
+  keys (`ServerSettingsDto`, `ServerSettingsPatch`; the domain's patch has a field per key, and
+  `BadSetting::NotInPatch` is gone). A change is one journal entry, undoable, and applied live:
+  the mirror task watches the settings, so turning read-only on stops the next pass and turning
+  it off resumes at once. A forced sync in read-only mode (`POST
+  /api/admin/playlist-files/sync`) answers **409 Conflict** naming the setting, from the one
+  error mapping (`chorus-api` `service_call::sync_err`), instead of the generic 500.
+  Tests: `chorus-api/tests/settings.rs` (the flags through PATCH, journal, live, undo) and
+  `chorus-api/tests/admin.rs::a_sync_in_read_only_mode_is_a_conflict_that_names_the_setting`.
 - **Test**: `chorus-server/tests/read_only.rs::
   a_read_only_library_is_byte_identical_after_scan_import_and_edits`: a library of WAVs and an
   `.m3u8`, read-only on; a scan (which imports the playlist), a playlist edit, a mirror pass, a
@@ -157,4 +163,5 @@ _Updated in session-010 — 2026-12-10 (slice 4: playback quality)._
 
 _Updated in session-012 — 2026-12-10 (slice 5: read-only library mode, playlist import at scan time)._
 _Updated in session-012 — 2026-12-10 (a device key may read and set its own device's stream quality)._
+_Updated in session-012 — 2026-12-10 (the two read-only flags in the admin settings API; a read-only sync is a 409)._
 _Updated in session-012 — 2026-12-10 (the art cache beside the transcode cache)._
