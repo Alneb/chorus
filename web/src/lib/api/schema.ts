@@ -3436,97 +3436,6 @@ export interface components {
             /** Format: int32 */
             offset: number;
         };
-        Page_ArtistProfile: {
-            items: {
-                /** @description The primary first. */
-                aliases: components["schemas"]["AliasDto"][];
-                /** @description Tells two artists of one name apart. */
-                disambiguation?: string | null;
-                /** @description Albums whose editions credit the artist, oldest first. */
-                groups: components["schemas"]["ReleaseGroupDto"][];
-                /** @description Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md). */
-                hidden?: boolean;
-                id: components["schemas"]["ArtistUid"];
-                kind?: components["schemas"]["ArtistKind"] | null;
-                mbid?: string | null;
-                name: string;
-                relations: components["schemas"]["RelationDto"][];
-                sort_name?: string | null;
-            }[];
-            /** Format: int32 */
-            limit: number;
-            /**
-             * Format: int64
-             * @description Keyset paging only (`after` was given): the `after` of the next page; absent on the last
-             *     page. An opaque cursor, not an id. Items are then in storage order, and rows deleted
-             *     meanwhile can't make a page skip any.
-             */
-            next?: number | null;
-            /** Format: int32 */
-            offset: number;
-        };
-        Page_CopyList: {
-            items: {
-                copies: components["schemas"]["CopyDto"][];
-                recording: components["schemas"]["RecordingUid"];
-            }[];
-            /** Format: int32 */
-            limit: number;
-            /**
-             * Format: int64
-             * @description Keyset paging only (`after` was given): the `after` of the next page; absent on the last
-             *     page. An opaque cursor, not an id. Items are then in storage order, and rows deleted
-             *     meanwhile can't make a page skip any.
-             */
-            next?: number | null;
-            /** Format: int32 */
-            offset: number;
-        };
-        Page_EditionPage: {
-            items: {
-                edition: components["schemas"]["EditionDto"];
-                media: components["schemas"]["MediumDto"][];
-            }[];
-            /** Format: int32 */
-            limit: number;
-            /**
-             * Format: int64
-             * @description Keyset paging only (`after` was given): the `after` of the next page; absent on the last
-             *     page. An opaque cursor, not an id. Items are then in storage order, and rows deleted
-             *     meanwhile can't make a page skip any.
-             */
-            next?: number | null;
-            /** Format: int32 */
-            offset: number;
-        };
-        Page_RecordingPage: {
-            items: {
-                /** @description Oldest edition first. */
-                appearances: components["schemas"]["AppearanceDto"][];
-                credit: components["schemas"]["CreditPartDto"][];
-                /** Format: int64 */
-                duration_ms?: number | null;
-                /** @description Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md). */
-                hidden?: boolean;
-                id: components["schemas"]["RecordingUid"];
-                isrc?: string | null;
-                mbid?: string | null;
-                roles: components["schemas"]["RoleDto"][];
-                title: string;
-                version?: components["schemas"]["RecordingVersion"] | null;
-            }[];
-            /** Format: int32 */
-            limit: number;
-            /**
-             * Format: int64
-             * @description Keyset paging only (`after` was given): the `after` of the next page; absent on the last
-             *     page. An opaque cursor, not an id. Items are then in storage order, and rows deleted
-             *     meanwhile can't make a page skip any.
-             */
-            next?: number | null;
-            /** Format: int32 */
-            offset: number;
-        };
         Page_ReleaseGroupDto: {
             items: {
                 /** @description Signed cover of the default edition; `None` without the `stream` scope. */
@@ -3550,25 +3459,6 @@ export interface components {
                 secondary_types: components["schemas"]["SecondaryType"][];
                 /** @description The default edition's title. */
                 title: string;
-            }[];
-            /** Format: int32 */
-            limit: number;
-            /**
-             * Format: int64
-             * @description Keyset paging only (`after` was given): the `after` of the next page; absent on the last
-             *     page. An opaque cursor, not an id. Items are then in storage order, and rows deleted
-             *     meanwhile can't make a page skip any.
-             */
-            next?: number | null;
-            /** Format: int32 */
-            offset: number;
-        };
-        Page_ReleaseGroupPage: {
-            items: {
-                default: components["schemas"]["DefaultEditionDto"];
-                /** @description Oldest first. */
-                editions: components["schemas"]["EditionDto"][];
-                group: components["schemas"]["ReleaseGroupDto"];
             }[];
             /** Format: int32 */
             limit: number;
@@ -4430,6 +4320,141 @@ export interface components {
             reason: string;
         };
         /**
+         * @description One page of a bulk snapshot (`GET /api/sync/snapshot/{kind}`, MIRROR.md §Bootstrap): the
+         *     detail route's answers, in keyset order.
+         */
+        SnapshotPage_ArtistProfile: {
+            items: {
+                /** @description The primary first. */
+                aliases: components["schemas"]["AliasDto"][];
+                /** @description Tells two artists of one name apart. */
+                disambiguation?: string | null;
+                /** @description Albums whose editions credit the artist, oldest first. */
+                groups: components["schemas"]["ReleaseGroupDto"][];
+                /** @description Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md). */
+                hidden?: boolean;
+                id: components["schemas"]["ArtistUid"];
+                kind?: components["schemas"]["ArtistKind"] | null;
+                mbid?: string | null;
+                name: string;
+                relations: components["schemas"]["RelationDto"][];
+                sort_name?: string | null;
+            }[];
+            /**
+             * Format: int64
+             * @description The `after` of the next page; absent on the last page. An opaque cursor, not an id.
+             */
+            next?: number | null;
+            /**
+             * Format: int32
+             * @description On the first page (`after` = 0) only: how many of this kind the caller sees, for a
+             *     progress display ("albums 120/823"). Rows added or removed during the walk make it a
+             *     close estimate, not a promise.
+             */
+            total?: number | null;
+        };
+        /**
+         * @description One page of a bulk snapshot (`GET /api/sync/snapshot/{kind}`, MIRROR.md §Bootstrap): the
+         *     detail route's answers, in keyset order.
+         */
+        SnapshotPage_CopyList: {
+            items: {
+                copies: components["schemas"]["CopyDto"][];
+                recording: components["schemas"]["RecordingUid"];
+            }[];
+            /**
+             * Format: int64
+             * @description The `after` of the next page; absent on the last page. An opaque cursor, not an id.
+             */
+            next?: number | null;
+            /**
+             * Format: int32
+             * @description On the first page (`after` = 0) only: how many of this kind the caller sees, for a
+             *     progress display ("albums 120/823"). Rows added or removed during the walk make it a
+             *     close estimate, not a promise.
+             */
+            total?: number | null;
+        };
+        /**
+         * @description One page of a bulk snapshot (`GET /api/sync/snapshot/{kind}`, MIRROR.md §Bootstrap): the
+         *     detail route's answers, in keyset order.
+         */
+        SnapshotPage_EditionPage: {
+            items: {
+                edition: components["schemas"]["EditionDto"];
+                media: components["schemas"]["MediumDto"][];
+            }[];
+            /**
+             * Format: int64
+             * @description The `after` of the next page; absent on the last page. An opaque cursor, not an id.
+             */
+            next?: number | null;
+            /**
+             * Format: int32
+             * @description On the first page (`after` = 0) only: how many of this kind the caller sees, for a
+             *     progress display ("albums 120/823"). Rows added or removed during the walk make it a
+             *     close estimate, not a promise.
+             */
+            total?: number | null;
+        };
+        /**
+         * @description One page of a bulk snapshot (`GET /api/sync/snapshot/{kind}`, MIRROR.md §Bootstrap): the
+         *     detail route's answers, in keyset order.
+         */
+        SnapshotPage_RecordingPage: {
+            items: {
+                /** @description Oldest edition first. */
+                appearances: components["schemas"]["AppearanceDto"][];
+                credit: components["schemas"]["CreditPartDto"][];
+                /** Format: int64 */
+                duration_ms?: number | null;
+                /** @description Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md). */
+                hidden?: boolean;
+                id: components["schemas"]["RecordingUid"];
+                isrc?: string | null;
+                mbid?: string | null;
+                roles: components["schemas"]["RoleDto"][];
+                title: string;
+                version?: components["schemas"]["RecordingVersion"] | null;
+            }[];
+            /**
+             * Format: int64
+             * @description The `after` of the next page; absent on the last page. An opaque cursor, not an id.
+             */
+            next?: number | null;
+            /**
+             * Format: int32
+             * @description On the first page (`after` = 0) only: how many of this kind the caller sees, for a
+             *     progress display ("albums 120/823"). Rows added or removed during the walk make it a
+             *     close estimate, not a promise.
+             */
+            total?: number | null;
+        };
+        /**
+         * @description One page of a bulk snapshot (`GET /api/sync/snapshot/{kind}`, MIRROR.md §Bootstrap): the
+         *     detail route's answers, in keyset order.
+         */
+        SnapshotPage_ReleaseGroupPage: {
+            items: {
+                default: components["schemas"]["DefaultEditionDto"];
+                /** @description Oldest first. */
+                editions: components["schemas"]["EditionDto"][];
+                group: components["schemas"]["ReleaseGroupDto"];
+            }[];
+            /**
+             * Format: int64
+             * @description The `after` of the next page; absent on the last page. An opaque cursor, not an id.
+             */
+            next?: number | null;
+            /**
+             * Format: int32
+             * @description On the first page (`after` = 0) only: how many of this kind the caller sees, for a
+             *     progress display ("albums 120/823"). Rows added or removed during the walk make it a
+             *     close estimate, not a promise.
+             */
+            total?: number | null;
+        };
+        /**
          * @description `POST /api/library/release-groups/{id}/split`: these editions become their own album. At least
          *     one edition stays. Undoable while nothing new uses the new album.
          */
@@ -4954,12 +4979,7 @@ export type SchemaOriginKind = components['schemas']['OriginKind'];
 export type SchemaOutboxCountDto = components['schemas']['OutboxCountDto'];
 export type SchemaPageAlbumDto = components['schemas']['Page_AlbumDto'];
 export type SchemaPageArtistDto = components['schemas']['Page_ArtistDto'];
-export type SchemaPageArtistProfile = components['schemas']['Page_ArtistProfile'];
-export type SchemaPageCopyList = components['schemas']['Page_CopyList'];
-export type SchemaPageEditionPage = components['schemas']['Page_EditionPage'];
-export type SchemaPageRecordingPage = components['schemas']['Page_RecordingPage'];
 export type SchemaPageReleaseGroupDto = components['schemas']['Page_ReleaseGroupDto'];
-export type SchemaPageReleaseGroupPage = components['schemas']['Page_ReleaseGroupPage'];
 export type SchemaPageTrackDto = components['schemas']['Page_TrackDto'];
 export type SchemaPasswordLogin = components['schemas']['PasswordLogin'];
 export type SchemaPendingPairing = components['schemas']['PendingPairing'];
@@ -5054,6 +5074,11 @@ export type SchemaSinkDto = components['schemas']['SinkDto'];
 export type SchemaSinkFailure = components['schemas']['SinkFailure'];
 export type SchemaSinkList = components['schemas']['SinkList'];
 export type SchemaSkipCount = components['schemas']['SkipCount'];
+export type SchemaSnapshotPageArtistProfile = components['schemas']['SnapshotPage_ArtistProfile'];
+export type SchemaSnapshotPageCopyList = components['schemas']['SnapshotPage_CopyList'];
+export type SchemaSnapshotPageEditionPage = components['schemas']['SnapshotPage_EditionPage'];
+export type SchemaSnapshotPageRecordingPage = components['schemas']['SnapshotPage_RecordingPage'];
+export type SchemaSnapshotPageReleaseGroupPage = components['schemas']['SnapshotPage_ReleaseGroupPage'];
 export type SchemaSplitEditions = components['schemas']['SplitEditions'];
 export type SchemaSplitTracks = components['schemas']['SplitTracks'];
 export type SchemaStarDto = components['schemas']['StarDto'];
@@ -10940,7 +10965,7 @@ export interface operations {
             query?: {
                 /** @description The previous page's `next` (`0`, or absent, for the first page). An opaque cursor. */
                 after?: number;
-                /** @description Default 100, capped at 200. */
+                /** @description Default 100, capped at 500. */
                 limit?: number;
             };
             header?: never;
@@ -10954,7 +10979,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page_ArtistProfile"];
+                    "application/json": components["schemas"]["SnapshotPage_ArtistProfile"];
                 };
             };
             400: {
@@ -10988,7 +11013,7 @@ export interface operations {
             query?: {
                 /** @description The previous page's `next` (`0`, or absent, for the first page). An opaque cursor. */
                 after?: number;
-                /** @description Default 100, capped at 200. */
+                /** @description Default 100, capped at 500. */
                 limit?: number;
             };
             header?: never;
@@ -11002,7 +11027,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page_CopyList"];
+                    "application/json": components["schemas"]["SnapshotPage_CopyList"];
                 };
             };
             400: {
@@ -11036,7 +11061,7 @@ export interface operations {
             query?: {
                 /** @description The previous page's `next` (`0`, or absent, for the first page). An opaque cursor. */
                 after?: number;
-                /** @description Default 100, capped at 200. */
+                /** @description Default 100, capped at 500. */
                 limit?: number;
             };
             header?: never;
@@ -11050,7 +11075,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page_RecordingPage"];
+                    "application/json": components["schemas"]["SnapshotPage_RecordingPage"];
                 };
             };
             400: {
@@ -11084,7 +11109,7 @@ export interface operations {
             query?: {
                 /** @description The previous page's `next` (`0`, or absent, for the first page). An opaque cursor. */
                 after?: number;
-                /** @description Default 100, capped at 200. */
+                /** @description Default 100, capped at 500. */
                 limit?: number;
             };
             header?: never;
@@ -11098,7 +11123,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page_ReleaseGroupPage"];
+                    "application/json": components["schemas"]["SnapshotPage_ReleaseGroupPage"];
                 };
             };
             400: {
@@ -11132,7 +11157,7 @@ export interface operations {
             query?: {
                 /** @description The previous page's `next` (`0`, or absent, for the first page). An opaque cursor. */
                 after?: number;
-                /** @description Default 100, capped at 200. */
+                /** @description Default 100, capped at 500. */
                 limit?: number;
             };
             header?: never;
@@ -11146,7 +11171,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page_EditionPage"];
+                    "application/json": components["schemas"]["SnapshotPage_EditionPage"];
                 };
             };
             400: {
