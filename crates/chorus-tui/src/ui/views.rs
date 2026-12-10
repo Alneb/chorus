@@ -406,7 +406,8 @@ fn settings(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
             lines.push(info_row("Scrobbling", "no accounts (add one in the web UI)".to_owned()));
         }
         Some(Ok(a)) => {
-            lines.extend(a.iter().enumerate().map(|(i, l)| info_row(if i == 0 { "Scrobbling" } else { "" }, l.clone())))
+            lines
+                .extend(a.iter().enumerate().map(|(i, l)| info_row(if i == 0 { "Scrobbling" } else { "" }, l.clone())));
         }
         Some(Err(e)) => lines.push(info_row("Scrobbling", format!("not available offline ({})", truncate(e, 40)))),
     }
