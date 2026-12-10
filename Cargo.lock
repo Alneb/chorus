@@ -892,6 +892,7 @@ version = "0.0.1"
 dependencies = [
  "axum",
  "blake3",
+ "chorus-auth",
  "chorus-domain",
  "chorus-search",
  "chorus-store",

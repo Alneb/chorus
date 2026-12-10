@@ -33,10 +33,10 @@ pub mod playlists;
 pub mod plays;
 pub mod ports;
 pub mod queue;
+mod service_call;
 pub mod settings;
 pub mod sinks;
 mod snapshot;
-mod store_call;
 pub mod sync;
 
 use std::marker::PhantomData;
@@ -50,11 +50,12 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use chorus_auth::oidc::Oidc;
-use chorus_auth::{SESSION_MAX_AGE_MS, SESSION_TTL_MS, ServerKey, device_for_api_key, hash_api_key};
+use chorus_auth::{SESSION_MAX_AGE_MS, SESSION_TTL_MS, ServerKey, hash_api_key};
 use chorus_domain::path::LibRoot;
 use chorus_domain::scope::{RequiredScope, Scope, presets};
+use chorus_services::model::{DeviceRow, UserRow};
 use chorus_services::transcode::Transcoder;
-use chorus_store::{DeviceRow, Store, UserRow};
+use chorus_services::{Services, Store};
 pub use chorus_wire::error::ErrorBody;
 use chorus_wire::login::{Me, Via};
 use tracing::warn;
@@ -120,6 +121,12 @@ impl ApiState {
     /// The identity provider, in the OIDC modes.
     pub const fn oidc(&self) -> Option<&Oidc> {
         self.deployment.oidc()
+    }
+
+    /// The use cases. Every read and write goes through here: this is the only place in the
+    /// adapter that touches the store field (`tests/layers.rs` checks; docs/REFACTOR-services.md).
+    pub const fn svc(&self) -> Services<'_> {
+        Services::new(&self.store)
     }
 }
 
@@ -436,14 +443,15 @@ pub(crate) async fn principal(
     if let Some(bearer) =
         headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer "))
     {
-        let device = device_for_api_key(&state.store, bearer).await.map_err(|e| internal(&e))?;
+        let device = state.svc().accounts().device_for_api_key(bearer).await.map_err(|e| internal(&e))?;
         return Ok(Principal::Device(device.ok_or(ApiError::Unauthenticated)?));
     }
     let Some(token) = cookie(headers, state.cookie_name()) else { return proxy_principal(state, headers, peer).await };
     let hash = hash_api_key(token);
     let now = now_ms();
     let session = state
-        .store
+        .svc()
+        .accounts()
         .session(&hash, now, now - SESSION_MAX_AGE_MS)
         .await
         .map_err(|e| internal(&e))?
@@ -454,9 +462,7 @@ pub(crate) async fn principal(
     }
     // Slide the expiry at most once a minute, so reads don't all become writes.
     if now - session.last_used_ms > 60_000 {
-        let mut tx = state.store.write().await.map_err(|e| internal(&e))?;
-        tx.touch_session(&hash, now + SESSION_TTL_MS).await.map_err(|e| internal(&e))?;
-        tx.commit().await.map_err(|e| internal(&e))?;
+        state.svc().accounts().touch_session(&hash, now + SESSION_TTL_MS).await.map_err(|e| internal(&e))?;
     }
     Ok(Principal::Session(session.user))
 }
@@ -466,7 +472,7 @@ pub(crate) async fn principal(
 async fn proxy_principal(state: &ApiState, headers: &HeaderMap, peer: Option<IpAddr>) -> Result<Principal, ApiError> {
     let Some(trust) = state.deployment.proxy() else { return Err(ApiError::Unauthenticated) };
     let Some(id) = trust.identity(peer, headers) else { return Err(ApiError::Unauthenticated) };
-    let user = state.store.user_by_name(&id.user).await.map_err(|e| {
+    let user = state.svc().accounts().user_by_name(&id.user).await.map_err(|e| {
         warn!(error = %e, "proxy user lookup failed");
         ApiError::Internal
     })?;

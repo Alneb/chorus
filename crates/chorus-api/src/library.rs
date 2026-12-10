@@ -21,14 +21,15 @@ use chorus_domain::entity::{Artist, Release, Track};
 use chorus_domain::id::{ArtistUid, CopyUid, ReleaseUid, TrackUid, Uid};
 use chorus_domain::scope::{LibraryScope, Scope};
 use chorus_domain::time::UnixMs;
+use chorus_services::model::{AlbumOrder, AlbumRow, ArtistRow, TrackRow};
 use chorus_services::playback::{self, PlaybackError, StreamWish};
-use chorus_store::{AlbumOrder, AlbumRow, ArtistRow, TrackRow};
 use chorus_wire::library::{AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, SearchResult, TrackDto};
 use serde::Deserialize;
 use tracing::warn;
 use utoipa::{IntoParams, ToSchema};
 
 use crate::found::{Found, live};
+use crate::service_call::internal;
 use crate::{ApiError, ApiState, Authed, ErrorBody, Principal, now_ms};
 
 /// Signed URLs live this long. Long enough for a queue of albums, short enough that a leaked URL
@@ -153,9 +154,9 @@ pub(crate) fn track_dto(state: &ApiState, urls: &Urls, t: &TrackRow) -> TrackDto
     }
 }
 
-pub(crate) fn store_err(e: &chorus_store::StoreError) -> ApiError {
-    warn!(error = %e, "store error in the library API");
-    ApiError::Internal
+/// Any failure of a library read, logged, as a 500.
+pub(crate) fn store_err(e: &dyn std::fmt::Display) -> ApiError {
+    internal("store error in the library API")(e)
 }
 
 /// List artists, by name.
@@ -169,10 +170,10 @@ pub async fn artists(
 ) -> Result<Json<Page<ArtistDto>>, ApiError> {
     let (rows, next) = match p.keyset()? {
         Some(after) => {
-            let k = state.store.artists_after(after, p.limit()).await.map_err(|e| store_err(&e))?;
+            let k = state.svc().library().artists_after(after, p.limit()).await.map_err(|e| store_err(&e))?;
             (k.items, k.next)
         }
-        None => (state.store.artists_page(p.limit(), p.offset).await.map_err(|e| store_err(&e))?, None),
+        None => (state.svc().library().artists_page(p.limit(), p.offset).await.map_err(|e| store_err(&e))?, None),
     };
     Ok(Json(p.page(rows.iter().map(artist_dto).collect(), next)))
 }
@@ -186,8 +187,8 @@ pub async fn artist(
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<Artist>,
 ) -> Result<Json<ArtistPage>, ApiError> {
-    let a = state.store.artist(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::NotFound("artist"))?;
-    let albums = state.store.albums_by_artist(id).await.map_err(|e| store_err(&e))?;
+    let a = state.svc().library().artist(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::NotFound("artist"))?;
+    let albums = state.svc().library().albums_by_artist(id).await.map_err(|e| store_err(&e))?;
     let urls = Urls::for_principal(&auth.principal);
     Ok(Json(ArtistPage {
         artist: artist_dto(&a),
@@ -205,11 +206,11 @@ pub async fn albums(
     Query(p): Query<Paging>,
 ) -> Result<Json<Page<AlbumDto>>, ApiError> {
     let (rows, next) = if let Some(after) = p.keyset()? {
-        let k = state.store.albums_after(after, p.limit()).await.map_err(|e| store_err(&e))?;
+        let k = state.svc().library().albums_after(after, p.limit()).await.map_err(|e| store_err(&e))?;
         (k.items, k.next)
     } else {
         let order = p.order.map_or(AlbumOrder::Newest, AlbumOrder::from);
-        (state.store.albums(order, p.offset, p.limit()).await.map_err(|e| store_err(&e))?, None)
+        (state.svc().library().albums(order, p.offset, p.limit()).await.map_err(|e| store_err(&e))?, None)
     };
     let urls = Urls::for_principal(&auth.principal);
     Ok(Json(p.page(rows.iter().map(|r| album_dto(&state, &urls, r)).collect(), next)))
@@ -224,8 +225,8 @@ pub async fn album(
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<Release>,
 ) -> Result<Json<AlbumPage>, ApiError> {
-    let a = state.store.album(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::NotFound("album"))?;
-    let tracks = state.store.album_tracks(id).await.map_err(|e| store_err(&e))?;
+    let a = state.svc().library().album(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::NotFound("album"))?;
+    let tracks = state.svc().library().album_tracks(id).await.map_err(|e| store_err(&e))?;
     let urls = Urls::for_principal(&auth.principal);
     Ok(Json(AlbumPage {
         album: album_dto(&state, &urls, &a),
@@ -247,10 +248,10 @@ pub async fn tracks(
     }
     let (rows, next) = match p.keyset()? {
         Some(after) => {
-            let k = state.store.tracks_after(after, p.limit()).await.map_err(|e| store_err(&e))?;
+            let k = state.svc().library().tracks_after(after, p.limit()).await.map_err(|e| store_err(&e))?;
             (k.items, k.next)
         }
-        None => (state.store.tracks_page(p.limit(), p.offset).await.map_err(|e| store_err(&e))?, None),
+        None => (state.svc().library().tracks_page(p.limit(), p.offset).await.map_err(|e| store_err(&e))?, None),
     };
     let urls = Urls::for_principal(&auth.principal);
     Ok(Json(p.page(rows.iter().map(|t| track_dto(&state, &urls, t)).collect(), next)))
@@ -265,7 +266,7 @@ pub async fn track(
     State(state): State<Arc<ApiState>>,
     Found { id, .. }: Found<Track>,
 ) -> Result<Json<TrackDto>, ApiError> {
-    let t = state.store.track(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::NotFound("track"))?;
+    let t = state.svc().library().track(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::NotFound("track"))?;
     Ok(Json(track_dto(&state, &Urls::for_principal(&auth.principal), &t)))
 }
 
@@ -332,7 +333,8 @@ pub(crate) async fn check_signed(
 ) -> Result<(chorus_domain::id::UserId, Option<chorus_domain::id::DeviceId>), ApiError> {
     let (signer, device, user) = match SignerTag::parse(&q.s).ok_or(ApiError::Unauthenticated)? {
         SignerTag::Device(id) => {
-            let d = state.store.device(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::Unauthenticated)?;
+            let d =
+                state.svc().accounts().device(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::Unauthenticated)?;
             if !d.allows(Scope::Stream) || d.user.disabled {
                 return Err(ApiError::Unauthenticated);
             }
@@ -341,7 +343,13 @@ pub(crate) async fn check_signed(
         }
         SignerTag::User(id) => {
             // The user's current generation: "log out everywhere" (or deleting the user) kills it.
-            let u = state.store.user_by_id(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::Unauthenticated)?;
+            let u = state
+                .svc()
+                .accounts()
+                .user_by_id(id)
+                .await
+                .map_err(|e| store_err(&e))?
+                .ok_or(ApiError::Unauthenticated)?;
             if u.disabled {
                 return Err(ApiError::Unauthenticated);
             }
@@ -354,7 +362,7 @@ pub(crate) async fn check_signed(
     // A Cast receiver or car playing a device's URL is that device in use.
     let device_id = device.as_ref().map(|d| d.id);
     if let Some(d) = device {
-        state.store.note_device_seen(&d).await;
+        state.svc().accounts().note_device_seen(&d).await;
     }
     Ok((user, device_id))
 }
@@ -378,7 +386,7 @@ pub async fn stream(
         Ok(id) => id,
         Err(e) => return e.into_response(),
     };
-    let planned = playback::plan(&state.store, &state.transcoder, track, Some(user), q.wish(device)).await;
+    let planned = state.svc().library().plan_stream(&state.transcoder, track, Some(user), q.wish(device)).await;
     respond(planned, "track", req).await
 }
 
@@ -403,7 +411,7 @@ pub async fn stream_copy(
         Ok(id) => id,
         Err(e) => return e.into_response(),
     };
-    let planned = playback::plan_copy(&state.store, &state.transcoder, copy, Some(user), q.wish(device)).await;
+    let planned = state.svc().library().plan_copy(&state.transcoder, copy, Some(user), q.wish(device)).await;
     respond(planned, "copy", req).await
 }
 
@@ -453,7 +461,7 @@ pub async fn cover(
         Ok(id) => id,
         Err(e) => return e.into_response(),
     };
-    match playback::cover_path(&state.store, id).await {
+    match state.svc().library().cover_path(id).await {
         Ok(Some(path)) => playback::http::cover(path, req).await,
         Ok(None) => ApiError::NotFound("cover").into_response(),
         Err(e) => store_err(&e).into_response(),

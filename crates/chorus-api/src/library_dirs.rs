@@ -6,14 +6,14 @@ use std::sync::Arc;
 use axum::extract::{Query, State};
 use chorus_domain::entity::LibraryDir;
 use chorus_domain::scope::AdminScope;
-use chorus_store::{LibraryDirRow, Removed};
+use chorus_services::model::{LibraryDirRow, Removed};
 use chorus_wire::settings::{LibraryDirDto, LibraryDirPatch, NewLibraryDir};
 use serde::Deserialize;
 use utoipa::IntoParams;
 
 use crate::extract::Json;
 use crate::found::Found;
-use crate::store_call::{store_err, write};
+use crate::service_call::service_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 fn dto(r: LibraryDirRow) -> LibraryDirDto {
@@ -21,7 +21,7 @@ fn dto(r: LibraryDirRow) -> LibraryDirDto {
 }
 
 async fn all(state: &ApiState) -> Result<Vec<LibraryDirDto>, ApiError> {
-    Ok(state.store.library_dirs().await.map_err(store_err)?.into_iter().map(dto).collect())
+    Ok(state.svc().settings().library_dirs().await.map_err(service_err)?.into_iter().map(dto).collect())
 }
 
 /// Every library directory, with its file count.
@@ -51,7 +51,7 @@ pub async fn add(
         return Err(ApiError::Invalid(format!("`{}` is not an existing absolute directory", body.path)));
     }
     let label = body.label.unwrap_or_else(|| path.rsplit('/').next().unwrap_or(&path).to_owned());
-    write(&state, async |tx| tx.add_library_dir(&path, &label).await).await?;
+    state.svc().settings().add_library_dir(&path, &label).await.map_err(service_err)?;
     Ok(Json(all(&state).await?))
 }
 
@@ -67,7 +67,7 @@ pub async fn set(
     Json(body): Json<LibraryDirPatch>,
 ) -> Result<Json<Vec<LibraryDirDto>>, ApiError> {
     let label = body.label;
-    write(&state, async |tx| tx.set_library_dir(id, label.as_deref(), body.enabled).await).await?;
+    state.svc().settings().set_library_dir(id, label.as_deref(), body.enabled).await.map_err(service_err)?;
     Ok(Json(all(&state).await?))
 }
 
@@ -92,7 +92,7 @@ pub async fn remove(
     Found { id, .. }: Found<LibraryDir>,
     Query(q): Query<Forget>,
 ) -> Result<Json<Vec<LibraryDirDto>>, ApiError> {
-    match write(&state, async |tx| tx.remove_library_dir(id, q.forget).await).await? {
+    match state.svc().settings().remove_library_dir(id, q.forget).await.map_err(service_err)? {
         Removed::Gone { .. } => Ok(Json(all(&state).await?)),
         Removed::HasFiles(n) => Err(ApiError::Conflict(format!("it has {n} files; pass forget=true to forget them"))),
     }

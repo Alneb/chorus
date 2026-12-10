@@ -1,4 +1,4 @@
-//! Subsonic payload shapes (ID3 browsing model), built from chorus-store's read models.
+//! Subsonic payload shapes (ID3 browsing model), built from the services' read models (`chorus_services::model`).
 //! Field names follow the Subsonic/OpenSubsonic schema exactly (camelCase); durations are seconds.
 //!
 //! Every builder takes the calling user's [`Personal`] set: `starred` (the date it was starred) is
@@ -6,7 +6,7 @@
 
 use chorus_domain::audio::Codec;
 use chorus_domain::time::UnixMs;
-use chorus_store::{AlbumRow, ArtistRow, Personal, PlaylistRow, TrackRow};
+use chorus_services::model::{AlbumRow, ArtistRow, Personal, PlaylistRow, TrackRow};
 use serde::Serialize;
 
 use crate::ids;

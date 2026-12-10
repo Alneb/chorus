@@ -46,6 +46,7 @@
 - [REFACTOR-base-schema.md](REFACTOR-base-schema.md) — the base schema redesign (identity, copies with segments, journal/redirects, playlists, credits/works, raw tag history): the design, §13's corrections to IDENTITY.md, §14's steps with A2–A5 "as built" notes
 - [REFACTOR-public-ids.md](REFACTOR-public-ids.md) — A6 step 1: uuids on the wire (API and Subsonic), 308 for merged ids, `retired_uid` so deletes still name their uuid
 - [REFACTOR-scrobble-accounts.md](REFACTOR-scrobble-accounts.md) — several scrobble accounts per person, each a protocol at an address (listenbrainz.org, Koito, Libre.fm…), optional backfill: design, decisions while building, tests
+- [REFACTOR-services.md](REFACTOR-services.md) — adapters go through services (session 012): one `Services` handle with an area per module, `ServiceError` and one mapping per adapter, the baseline and final store-use counts, duplicated logic merged, and the enforcing test (`tests/layers.rs` + chorus-store out of the adapters' dependencies)
 - [CREDITS.md](CREDITS.md) — code copied with notices, planned sources by milestone, specs reimplemented
 - [HISTORY.md](HISTORY.md) — generated from the git log by `scripts/update-history.sh`
 
@@ -95,3 +96,4 @@ _Updated in sessions 001–009 — 2026-12-08 to 2026-12-10 (session 009: public
 _Updated in session-010 — 2026-12-10 (A7: the four API design docs and three scripts added; STORE, IDENTITY, ARCHITECTURE, SCHEMA-AUDIT and REFACTOR-base-schema entries updated to their state)._
 _Updated in session-010 — 2026-12-10 (TUI first slice, tui-demo.sh)._
 _Updated in session-012 — 2026-12-10 (GAPS.md)._
+_Updated in session-012 — 2026-12-10 (REFACTOR-services added)._

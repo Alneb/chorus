@@ -2514,7 +2514,7 @@
         "tags": [
           "accounts"
         ],
-        "summary": "One of one's devices' stream quality override (`null`: it follows one's own setting).",
+        "summary": "One of one's devices' stream quality override (`null`: it follows one's own setting). A\ndevice key reads its own device's only.",
         "operationId": "device_stream_quality",
         "parameters": [
           {
@@ -2538,7 +2538,7 @@
             }
           },
           "403": {
-            "description": "a device key, or a cross-site request",
+            "description": "a device key without `stream`, or a cross-site request",
             "content": {
               "application/json": {
                 "schema": {
@@ -2548,7 +2548,7 @@
             }
           },
           "404": {
-            "description": "not one of your devices",
+            "description": "not one of your devices (for a device key: not this device)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2560,6 +2560,11 @@
         },
         "security": [
           {
+            "device_key": [
+              "stream"
+            ]
+          },
+          {
             "session": []
           }
         ]
@@ -2568,7 +2573,7 @@
         "tags": [
           "accounts"
         ],
-        "summary": "Set (or, with `null`, clear) a device's stream quality override: e.g. Opus on the phone's\nSubsonic app, which doesn't say which network it is on (owner, session 009).",
+        "summary": "Set (or, with `null`, clear) a device's stream quality override: e.g. Opus on the phone's\nSubsonic app, which doesn't say which network it is on (owner, session 009). A device key\nsets its own device's only (owner, session 012).",
         "operationId": "set_device_stream_quality",
         "parameters": [
           {
@@ -2602,7 +2607,7 @@
             }
           },
           "403": {
-            "description": "a device key, or a cross-site request",
+            "description": "a device key without `stream`, or a cross-site request",
             "content": {
               "application/json": {
                 "schema": {
@@ -2612,7 +2617,7 @@
             }
           },
           "404": {
-            "description": "not one of your devices",
+            "description": "not one of your devices (for a device key: not this device)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2623,6 +2628,11 @@
           }
         },
         "security": [
+          {
+            "device_key": [
+              "stream"
+            ]
+          },
           {
             "session": []
           }

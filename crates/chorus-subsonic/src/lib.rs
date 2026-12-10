@@ -32,9 +32,10 @@ use axum::response::Response;
 use axum::routing::any;
 use chorus_domain::path::LibRoot;
 use chorus_domain::rating::{Stars, Target};
+use chorus_services::model::{AlbumOrder, DeviceRow, Personal};
 use chorus_services::playback::{self, PlaybackError, StreamWish};
 use chorus_services::transcode::Transcoder;
-use chorus_store::{AlbumOrder, DeviceRow, Personal, Store};
+use chorus_services::{Services, Store};
 use tracing::warn;
 
 use crate::ids::SubsonicId;
@@ -54,6 +55,14 @@ pub struct SubsonicState {
     pub transcoder: Transcoder,
     /// Listens and "now playing" (chorus-services `scrobble`).
     pub scrobbles: chorus_services::scrobble::Scrobbles,
+}
+
+impl SubsonicState {
+    /// The use cases. Every read and write goes through here: this is the only place in the
+    /// adapter that touches the store field (`tests/layers.rs` checks; docs/REFACTOR-services.md).
+    pub const fn svc(&self) -> Services<'_> {
+        Services::new(&self.store)
+    }
 }
 
 /// The `/rest` router.
@@ -272,7 +281,7 @@ async fn authorise(app: &SubsonicState, access: Access, p: &Params) -> Result<Op
     }
 }
 
-fn internal(e: &chorus_store::StoreError) -> SubsonicError {
+fn internal(e: &dyn std::fmt::Display) -> SubsonicError {
     warn!(error = %e, "store error while answering a Subsonic request");
     SubsonicError::new(ErrorCode::Generic, "internal error; see the server log")
 }
@@ -290,10 +299,10 @@ async fn dispatch(
     req: Request,
     device: Option<&DeviceRow>,
 ) -> Result<Response, SubsonicError> {
-    let store = &app.store;
+    let svc = app.svc();
     // Per-user `starred` dates for whatever is listed (empty for public methods).
     let st = match device {
-        Some(d) if method.lists_media() => store.personal(d.user.id).await.map_err(|e| internal(&e))?,
+        Some(d) if method.lists_media() => svc.per_user().personal(d.user.id).await.map_err(|e| internal(&e))?,
         _ => Personal::default(),
     };
     Ok(match method {
@@ -310,41 +319,54 @@ async fn dispatch(
             ok(f, Some("musicFolders"), Some(serde_json::json!({ "musicFolder": [{ "id": 1, "name": "Music" }] })))
         }
         Method::GetArtists => {
-            let artists = store.artists().await.map_err(|e| internal(&e))?;
+            let artists = svc.library().artists().await.map_err(|e| internal(&e))?;
             ok(f, Some("artists"), Some(to_value(&payload::artist_index(&artists, &st))?))
         }
         Method::GetArtist => {
             let Some(SubsonicId::Artist(id)) =
-                SubsonicId::find(store, p.require("id")?).await.map_err(|e| internal(&e))?
+                SubsonicId::find(svc, p.require("id")?).await.map_err(|e| internal(&e))?
             else {
                 return Err(SubsonicError::not_found("artist"));
             };
-            let artist =
-                store.artist(id).await.map_err(|e| internal(&e))?.ok_or_else(|| SubsonicError::not_found("artist"))?;
-            let albums = store.albums_by_artist(id).await.map_err(|e| internal(&e))?;
+            let artist = svc
+                .library()
+                .artist(id)
+                .await
+                .map_err(|e| internal(&e))?
+                .ok_or_else(|| SubsonicError::not_found("artist"))?;
+            let albums = svc.library().albums_by_artist(id).await.map_err(|e| internal(&e))?;
             ok(f, Some("artist"), Some(to_value(&payload::artist_with_albums(&artist, &albums, &st))?))
         }
         Method::GetAlbum => {
             let Some(SubsonicId::Album(id)) =
-                SubsonicId::find(store, p.require("id")?).await.map_err(|e| internal(&e))?
+                SubsonicId::find(svc, p.require("id")?).await.map_err(|e| internal(&e))?
             else {
                 return Err(SubsonicError::not_found("album"));
             };
-            let album =
-                store.album(id).await.map_err(|e| internal(&e))?.ok_or_else(|| SubsonicError::not_found("album"))?;
-            let tracks = store.album_tracks(id).await.map_err(|e| internal(&e))?;
+            let album = svc
+                .library()
+                .album(id)
+                .await
+                .map_err(|e| internal(&e))?
+                .ok_or_else(|| SubsonicError::not_found("album"))?;
+            let tracks = svc.library().album_tracks(id).await.map_err(|e| internal(&e))?;
             ok(f, Some("album"), Some(to_value(&payload::album_with_songs(&album, &tracks, &st))?))
         }
         Method::GetSong => {
             let Some(SubsonicId::Track(id)) =
-                SubsonicId::find(store, p.require("id")?).await.map_err(|e| internal(&e))?
+                SubsonicId::find(svc, p.require("id")?).await.map_err(|e| internal(&e))?
             else {
                 return Err(SubsonicError::not_found("song"));
             };
-            let t = store.track(id).await.map_err(|e| internal(&e))?.ok_or_else(|| SubsonicError::not_found("song"))?;
+            let t = svc
+                .library()
+                .track(id)
+                .await
+                .map_err(|e| internal(&e))?
+                .ok_or_else(|| SubsonicError::not_found("song"))?;
             ok(f, Some("song"), Some(to_value(&payload::child(&t, &st))?))
         }
-        Method::GetAlbumList2 if p.require("type")? == "starred" => starred_albums(store, p, f, &st).await?,
+        Method::GetAlbumList2 if p.require("type")? == "starred" => starred_albums(svc, p, f, &st).await?,
         Method::GetAlbumList2 => {
             let order = match p.require("type")? {
                 "newest" | "recent" => AlbumOrder::Newest,
@@ -361,7 +383,8 @@ async fn dispatch(
                     ));
                 }
             };
-            let albums = store
+            let albums = svc
+                .library()
                 .albums(order, p.number("offset", 0, u32::MAX), p.number("size", 10, 500))
                 .await
                 .map_err(|e| internal(&e))?;
@@ -373,18 +396,18 @@ async fn dispatch(
             ok(f, None, None)
         }
         Method::SetRating => {
-            set_rating(store, p, need_device(device, "setRating needs a device")?).await?;
+            set_rating(svc, p, need_device(device, "setRating needs a device")?).await?;
             ok(f, None, None)
         }
         Method::GetStarred | Method::GetStarred2 => {
-            starred(store, f, &st, if method == Method::GetStarred2 { "starred2" } else { "starred" }).await?
+            starred(svc, f, &st, if method == Method::GetStarred2 { "starred2" } else { "starred" }).await?
         }
         Method::GetPlaylists
         | Method::GetPlaylist
         | Method::CreatePlaylist
         | Method::UpdatePlaylist
         | Method::DeletePlaylist => {
-            playlists::answer(store, method, p, f, need_device(device, "playlists need a device")?, &st).await?
+            playlists::answer(svc, method, p, f, need_device(device, "playlists need a device")?, &st).await?
         }
         Method::Stream => stream(app, p, req, false, device.map(|d| (d.user.id, d.id))).await?,
         Method::Download => stream(app, p, req, true, device.map(|d| (d.user.id, d.id))).await?,
@@ -415,7 +438,7 @@ async fn scrobble(app: &SubsonicState, p: &Params, device: &DeviceRow) -> Result
         SubsonicError::new(ErrorCode::Generic, "scrobble failed; see the server log")
     };
     for (i, raw) in ids.iter().enumerate() {
-        let Some(SubsonicId::Track(track)) = SubsonicId::find(&app.store, raw).await.map_err(|e| internal(&e))? else {
+        let Some(SubsonicId::Track(track)) = SubsonicId::find(app.svc(), raw).await.map_err(|e| internal(&e))? else {
             return Err(SubsonicError::not_found("song"));
         };
         let user = device.user.id;
@@ -445,24 +468,24 @@ async fn scrobble(app: &SubsonicState, p: &Params, device: &DeviceRow) -> Result
 }
 
 /// `getAlbumList2?type=starred`: the user's starred albums, paged.
-async fn starred_albums(store: &Store, p: &Params, f: Format, st: &Personal) -> Result<Response, SubsonicError> {
+async fn starred_albums(svc: Services<'_>, p: &Params, f: Format, st: &Personal) -> Result<Response, SubsonicError> {
     let mut ids: Vec<i64> = st.albums.keys().map(|a| a.raw()).collect();
     ids.sort_unstable();
-    let rows = store.album_rows(&ids).await.map_err(|e| internal(&e))?;
+    let rows = svc.library().album_rows(&ids).await.map_err(|e| internal(&e))?;
     let (offset, size) = (p.number("offset", 0, u32::MAX), p.number("size", 10, 500));
     let page: Vec<_> = rows.into_iter().skip(offset as usize).take(size as usize).collect();
     Ok(ok(f, Some("albumList2"), Some(serde_json::json!({ "album": to_value(&payload::albums(&page, st))? }))))
 }
 
 /// `getStarred2` / `getStarred` (`key`): everything the user starred, in the ID3 shapes.
-async fn starred(store: &Store, f: Format, st: &Personal, key: &str) -> Result<Response, SubsonicError> {
+async fn starred(svc: Services<'_>, f: Format, st: &Personal, key: &str) -> Result<Response, SubsonicError> {
     let sorted = |mut v: Vec<i64>| {
         v.sort_unstable();
         v
     };
-    let artists = store.artist_rows(&sorted(st.artists.keys().map(|a| a.raw()).collect())).await;
-    let albums = store.album_rows(&sorted(st.albums.keys().map(|a| a.raw()).collect())).await;
-    let songs = store.track_rows(&sorted(st.tracks.keys().map(|t| t.raw()).collect())).await;
+    let artists = svc.library().artist_rows(&sorted(st.artists.keys().map(|a| a.raw()).collect())).await;
+    let albums = svc.library().album_rows(&sorted(st.albums.keys().map(|a| a.raw()).collect())).await;
+    let songs = svc.library().track_rows(&sorted(st.tracks.keys().map(|t| t.raw()).collect())).await;
     let (artists, albums, songs) =
         (artists.map_err(|e| internal(&e))?, albums.map_err(|e| internal(&e))?, songs.map_err(|e| internal(&e))?);
     Ok(ok(f, Some(key), Some(to_value(&payload::starred_lists(&artists, &albums, &songs, st))?)))
@@ -475,14 +498,14 @@ async fn starred(store: &Store, f: Format, st: &Personal, key: &str) -> Result<R
 async fn star(app: &SubsonicState, p: &Params, device: &DeviceRow, on: bool) -> Result<(), SubsonicError> {
     let mut targets = Vec::new();
     for raw in ["id", "albumId", "artistId"].iter().flat_map(|k| p.all(k)) {
-        let id = SubsonicId::find(&app.store, raw)
+        let id = SubsonicId::find(app.svc(), raw)
             .await
             .map_err(|e| internal(&e))?
             .ok_or_else(|| SubsonicError::not_found("song, album or artist"))?;
         let exists = match id {
-            SubsonicId::Track(t) => app.store.track(t).await.map(|r| r.is_some()),
-            SubsonicId::Album(a) => app.store.album(a).await.map(|r| r.is_some()),
-            SubsonicId::Artist(a) => app.store.artist(a).await.map(|r| r.is_some()),
+            SubsonicId::Track(t) => app.svc().library().track(t).await.map(|r| r.is_some()),
+            SubsonicId::Album(a) => app.svc().library().album(a).await.map(|r| r.is_some()),
+            SubsonicId::Artist(a) => app.svc().library().artist(a).await.map(|r| r.is_some()),
             SubsonicId::Playlist(_) => Ok(false),
         }
         .map_err(|e| internal(&e))?;
@@ -514,8 +537,8 @@ async fn star(app: &SubsonicState, p: &Params, device: &DeviceRow, on: bool) -> 
 /// `setRating`: `id` (a song, album or artist) and `rating` (0 removes, 1–5 sets). A song's
 /// rating is on its recording and an album's on its release group, so every edition shows it.
 /// Kept in chorus only: neither ListenBrainz nor Last.fm has ratings.
-async fn set_rating(store: &Store, p: &Params, device: &DeviceRow) -> Result<(), SubsonicError> {
-    let id = SubsonicId::find(store, p.require("id")?)
+async fn set_rating(svc: Services<'_>, p: &Params, device: &DeviceRow) -> Result<(), SubsonicError> {
+    let id = SubsonicId::find(svc, p.require("id")?)
         .await
         .map_err(|e| internal(&e))?
         .ok_or_else(|| SubsonicError::not_found("song, album or artist"))?;
@@ -526,16 +549,14 @@ async fn set_rating(store: &Store, p: &Params, device: &DeviceRow) -> Result<(),
         .and_then(|n| Stars::from_subsonic(n).ok())
         .ok_or_else(|| SubsonicError::new(ErrorCode::Generic, format!("rating must be 0 to 5, not `{raw}`")))?;
     let target = match id {
-        SubsonicId::Track(t) => store.track_target(t).await,
-        SubsonicId::Album(a) => store.release_target(a).await,
-        SubsonicId::Artist(a) => store.artist(a).await.map(|r| r.map(|_| Target::Artist(a))),
+        SubsonicId::Track(t) => svc.per_user().track_target(t).await,
+        SubsonicId::Album(a) => svc.per_user().release_target(a).await,
+        SubsonicId::Artist(a) => svc.library().artist(a).await.map(|r| r.map(|_| Target::Artist(a))),
         SubsonicId::Playlist(_) => Ok(None),
     }
     .map_err(|e| internal(&e))?
     .ok_or_else(|| SubsonicError::not_found("song, album or artist"))?;
-    let mut tx = store.write().await.map_err(|e| internal(&e))?;
-    tx.set_rating(device.user.id, target, stars).await.map_err(|e| internal(&e))?;
-    tx.commit().await.map_err(|e| internal(&e))?;
+    svc.per_user().set_rating(device.user.id, target, stars).await.map_err(|e| internal(&e))?;
     Ok(())
 }
 
@@ -549,7 +570,7 @@ async fn stream(
     who: Option<(chorus_domain::id::UserId, chorus_domain::id::DeviceId)>,
 ) -> Result<Response, SubsonicError> {
     let user = who.map(|w| w.0);
-    let Some(SubsonicId::Track(id)) = SubsonicId::find(&app.store, p.require("id")?).await.map_err(|e| internal(&e))?
+    let Some(SubsonicId::Track(id)) = SubsonicId::find(app.svc(), p.require("id")?).await.map_err(|e| internal(&e))?
     else {
         return Err(SubsonicError::not_found("song"));
     };
@@ -566,7 +587,7 @@ async fn stream(
         preset_network: chorus_domain::copy_rule::Network::Mobile,
         device: who.map(|w| w.1),
     };
-    match playback::plan(&app.store, &app.transcoder, id, user, wish).await {
+    match app.svc().library().plan_stream(&app.transcoder, id, user, wish).await {
         Ok(planned) => Ok(playback::http::respond(planned, req).await),
         Err(PlaybackError::NotFound) => Err(SubsonicError::not_found("file")),
         Err(e) => {
@@ -604,10 +625,11 @@ async fn search3(
 /// Cover art: the album's folder image (`cover.*`, `folder.*`, `front.*`). Thumbnails (sizes,
 /// AVIF/WebP, embedded art) come with the art pipeline; `size` is ignored for now.
 async fn cover(app: &SubsonicState, p: &Params, req: Request) -> Result<Response, SubsonicError> {
-    let album = match SubsonicId::find(&app.store, p.require("id")?).await.map_err(|e| internal(&e))? {
+    let album = match SubsonicId::find(app.svc(), p.require("id")?).await.map_err(|e| internal(&e))? {
         Some(SubsonicId::Album(id)) => id,
         Some(SubsonicId::Track(t)) => {
-            app.store
+            app.svc()
+                .library()
                 .track(t)
                 .await
                 .map_err(|e| internal(&e))?
@@ -616,7 +638,7 @@ async fn cover(app: &SubsonicState, p: &Params, req: Request) -> Result<Response
         }
         _ => return Err(SubsonicError::not_found("cover art")),
     };
-    match playback::cover_path(&app.store, album).await.map_err(|e| internal(&e))? {
+    match app.svc().library().cover_path(album).await.map_err(|e| internal(&e))? {
         Some(path) => Ok(playback::http::cover(path, req).await),
         None => Err(SubsonicError::not_found("cover art")),
     }

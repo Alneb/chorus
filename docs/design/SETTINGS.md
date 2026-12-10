@@ -53,8 +53,11 @@ only **how** the chosen copy is delivered: the original bytes, or a transcode.
   `normal` on mobile data. In `GET`/`PATCH /api/me/settings` (the patch replaces both presets).
 - **A device may override it**: table `device_setting(device_id, key, value JSON, updated_at)`,
   key `stream_quality` (checked in Rust like `user_setting`'s keys); no row = the person's setting.
-  `GET`/`PUT /api/devices/{id}/stream-quality` with `{"quality": <StreamQuality> | null}`, the
-  device's owner's session only. A change emits the user's `settings` sync change.
+  `GET`/`PUT /api/devices/{id}/stream-quality` with `{"quality": <StreamQuality> | null}`: the
+  device's owner's session (any of their devices), or **the device's own key** holding `stream`
+  (that device only; another device's id, even the same person's, is a 404 like a missing one; a
+  key without `stream` is a 403). So a client such as the TUI sets its own quality without a
+  browser (owner, session 012). A change emits the user's `settings` sync change.
 - **Precedence** (`playback::choose`, pure and unit-tested): `download`/`original_only` → the
   original; a request that names a known `format` (`raw`, `opus`/`ogg`, `mp3`) or a positive
   `max_kbps` → as it says; otherwise the device's override, else the person's preset for the
@@ -153,3 +156,4 @@ _Updated in session-009 — 2026-12-10 (typed setting values, `playlist_dir`; sl
 _Updated in session-010 — 2026-12-10 (slice 4: playback quality)._
 
 _Updated in session-012 — 2026-12-10 (slice 5: read-only library mode, playlist import at scan time)._
+_Updated in session-012 — 2026-12-10 (a device key may read and set its own device's stream quality)._

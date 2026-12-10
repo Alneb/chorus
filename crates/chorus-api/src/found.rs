@@ -5,12 +5,12 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use crate::service_call::{internal, service_err};
 use axum::extract::{FromRequestParts, Path};
 use axum::http::Uri;
 use axum::http::request::Parts;
 use chorus_domain::id::{Id, Uid};
-use chorus_store::{HasUid, Resolved};
-use tracing::warn;
+use chorus_services::model::{HasUid, Resolved};
 
 use crate::{ApiError, ApiState};
 
@@ -56,10 +56,7 @@ pub async fn follow<T: HasUid>(state: &ApiState, uri: &Uri, raw: &str) -> Result
 
 /// Where `uid` leads (store errors logged, answered 500).
 pub async fn resolve<T: HasUid>(state: &ApiState, uid: Uid<T>) -> Result<Resolved<T>, ApiError> {
-    state.store.resolve_uid(uid).await.map_err(|e| {
-        warn!(error = %e, "resolving a public id");
-        ApiError::Internal
-    })
+    state.svc().ids().resolve(uid).await.map_err(|e| internal("resolving a public id")(&e))
 }
 
 /// The row `uid` leads to, following a merge silently (bodies and signed URLs, where a redirect
@@ -68,12 +65,14 @@ pub async fn live<T: HasUid>(state: &ApiState, uid: Uid<T>) -> Result<Id<T>, Api
     resolve(state, uid).await?.id().ok_or(ApiError::NotFound(T::NAME))
 }
 
+/// The row a uuid in a body names, following a merge silently; unknown is a 404 naming `what`.
+pub async fn named<T: HasUid>(state: &ApiState, uid: Uid<T>, what: &'static str) -> Result<Id<T>, ApiError> {
+    state.svc().ids().live(uid).await.map_err(service_err)?.ok_or(ApiError::NotFound(what))
+}
+
 /// The public ids of these rows, for building wire rows from store rows (one query).
 pub async fn uid_map<T: HasUid>(state: &ApiState, ids: &[Id<T>]) -> Result<HashMap<Id<T>, Uid<T>>, ApiError> {
-    state.store.uids_of(ids).await.map_err(|e| {
-        warn!(error = %e, "reading public ids");
-        ApiError::Internal
-    })
+    state.svc().ids().uids_of(ids).await.map_err(|e| internal("reading public ids")(&e))
 }
 
 /// One row's public id (a row the caller just read; gone meanwhile is a 404).
