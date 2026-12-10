@@ -10,8 +10,8 @@ use chorus_client_core::session::{self, Account, Audio, Options};
 use chorus_tui::action::Keymap;
 use chorus_tui::app::{App, Setup};
 use chorus_tui::config::{Config, Files};
-use chorus_tui::{art, login};
 use chorus_tui::services::Services;
+use chorus_tui::{art, login};
 use clap::{Parser, Subcommand};
 
 #[derive(Debug, Parser)]
@@ -75,8 +75,10 @@ async fn tui(server: Option<String>, audio: Audio, connect: bool) -> anyhow::Res
     });
     let (keymap, bad) = Keymap::with_overrides(keys.iter().map(|(k, a)| (k.as_str(), a.as_str())));
     problems.extend(bad);
-    // Before raw mode and before anything reads stdin: ratatui-image asks the terminal.
-    let picker = art::detect(config.art);
+    // Before raw mode and before anything reads stdin: ratatui-image asks the terminal. A
+    // half-blocks fallback on `auto` is said once, with the reason (never silently).
+    let art = art::detect(config.art);
+    problems.extend(art.fallback_notice());
     let (session, streams) = session::start(&account, &Options { audio, connect, data_dir }).await?;
     #[cfg(feature = "media-keys")]
     let media = {
@@ -90,7 +92,7 @@ async fn tui(server: Option<String>, audio: Audio, connect: bool) -> anyhow::Res
     let setup = Setup {
         config,
         keymap,
-        picker,
+        art,
         #[cfg(feature = "media-keys")]
         media,
         problems,

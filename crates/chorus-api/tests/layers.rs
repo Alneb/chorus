@@ -11,15 +11,15 @@
 //!   line, `Services::new(&self.store)`;
 //! * a write transaction: `tx.` or `.write()`.
 //!
-//! This file is shared: chorus-subsonic's tests/layers.rs includes it, so either crate's tests
-//! check both adapters.
+//! This file is shared: chorus-subsonic's and chorus-lb's tests/layers.rs include it, so any
+//! adapter crate's tests check all three.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 /// The adapters this rule holds for (paths relative to `crates/`).
-const ADAPTERS: &[&str] = &["chorus-api", "chorus-subsonic"];
+const ADAPTERS: &[&str] = &["chorus-api", "chorus-subsonic", "chorus-lb"];
 
 /// The one line allowed to touch the store: the services accessor.
 const ACCESSOR: &str = "Services::new(&self.store)";

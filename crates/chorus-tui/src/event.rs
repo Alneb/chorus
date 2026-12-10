@@ -32,14 +32,30 @@ pub enum Event {
     /// The likes after a love/hate.
     Likes(HashMap<RecordingUid, Feeling>),
     /// Answers to search number `seq` (older answers are dropped).
-    Search { seq: u64, answer: Result<Answer, String> },
+    Search {
+        seq: u64,
+        answer: Result<Answer, String>,
+    },
     /// One line for the status bar.
     Notice(String),
-    Cover { edition: ReleaseUid, result: Result<Option<Arc<Cover>>, String> },
-    Encoded { edition: ReleaseUid, size: Size, result: Result<Encoded, String> },
+    Cover {
+        edition: ReleaseUid,
+        result: Result<Option<Arc<Cover>>, String>,
+    },
+    Encoded {
+        edition: ReleaseUid,
+        size: Size,
+        result: Result<Encoded, String>,
+    },
     /// A page to show; `replace`: instead of the one on top (another edition of an album).
-    Page { page: Result<Page, String>, replace: bool },
-    Copies { recording: RecordingUid, rows: Vec<CopyRow> },
+    Page {
+        page: Result<Page, String>,
+        replace: bool,
+    },
+    Copies {
+        recording: RecordingUid,
+        rows: Vec<CopyRow>,
+    },
     /// The user's settings (read, or as the server answered a change).
     Settings(Result<UserSettingsDto, String>),
     /// The scrobble accounts, one line each.

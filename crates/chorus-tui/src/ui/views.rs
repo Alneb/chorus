@@ -39,7 +39,8 @@ pub fn draw(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
 /// Title, a dim line, a blank row; answers the rest.
 fn header(f: &mut Frame, theme: Theme, area: Rect, title: &str, sub: &str) -> Rect {
     let [t, s, _, rest] =
-        Layout::vertical([Constraint::Length(1), Constraint::Length(1), Constraint::Length(1), Constraint::Min(0)]).areas(area);
+        Layout::vertical([Constraint::Length(1), Constraint::Length(1), Constraint::Length(1), Constraint::Min(0)])
+            .areas(area);
     f.render_widget(Paragraph::new(Span::styled(title.to_owned(), theme.strong())), t);
     f.render_widget(Paragraph::new(Span::styled(sub.to_owned(), dim())), s);
     rest
@@ -63,16 +64,9 @@ fn now(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
     };
     let t = app.track(id).cloned();
     let year = t.as_ref().and_then(|t| app.library.album(t.album)).and_then(|a| a.year);
-    let [head, _, next, _, l1, l2] = Layout::vertical([
-        Constraint::Length(3),
-        Constraint::Length(1),
-        Constraint::Min(2),
-        Constraint::Length(1),
-        Constraint::Length(1),
-        Constraint::Length(1),
-    ])
-    .areas(area);
-    let mut lines = vec![Line::from(Span::styled(t.as_ref().map_or_else(|| "…".to_owned(), |t| t.title.clone()), theme.strong()))];
+    let NowLayout { head, next, lyrics, visualiser } = now_layout(area);
+    let mut lines =
+        vec![Line::from(Span::styled(t.as_ref().map_or_else(|| "…".to_owned(), |t| t.title.clone()), theme.strong()))];
     if let Some(t) = &t {
         lines.push(Line::from(Span::styled(t.credit.clone(), bold())));
         let album = year.map_or_else(|| t.album_title.clone(), |y| format!("{} · {y}", t.album_title));
@@ -82,10 +76,8 @@ fn now(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
     }
     f.render_widget(Paragraph::new(lines), head);
     let at = app.snapshot.current_index().map_or(0, |i| i + 1);
-    let mut up = vec![Line::from(Span::styled(
-        format!("Up next   {at} of {}", app.snapshot.queue.entries().len()),
-        dim(),
-    ))];
+    let mut up =
+        vec![Line::from(Span::styled(format!("Up next   {at} of {}", app.snapshot.queue.entries().len()), dim()))];
     let room = usize::from(next.height.saturating_sub(1));
     for t in app.snapshot.up_next(room) {
         up.push(track_line(app, t, "  "));
@@ -94,8 +86,68 @@ fn now(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
         up.push(Line::from(Span::styled("  the end of the queue", dim())));
     }
     f.render_widget(Paragraph::new(up), next);
-    later(f, l1, "Synced lyrics · later (they come with the server's lyrics)");
-    later(f, l2, "Visualiser · later");
+    draw_lyrics(f, lyrics);
+    draw_visualiser(f, visualiser);
+}
+
+/// Rows of "Up next" under its title on Now playing.
+const UP_NEXT_ROWS: u16 = 3;
+/// The visualiser's height when there is room (tuna's spectrum with lyrics beside it).
+const VISUALISER_ROWS: u16 = 8;
+/// The fewest lyrics rows: the line before, the sung one, the line after.
+const LYRICS_MIN_ROWS: u16 = 3;
+
+/// Now playing's areas. Their heights depend only on the screen's height, never on what plays
+/// or whether lyrics exist, so nothing jumps when lyrics or the visualiser land (owner, session
+/// 012: "a blank space while they are not built", "also leave the space for the visualizer").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct NowLayout {
+    head: Rect,
+    next: Rect,
+    lyrics: Rect,
+    visualiser: Rect,
+}
+
+/// Title block (3), blank, Up next (title + [`UP_NEXT_ROWS`]), blank, then the lyrics take the
+/// rest above a blank and the visualiser at the bottom (tuna's track view: lyrics `Min(3)`, a
+/// gap, the spectrum `Length(8)`). On a short screen the visualiser shrinks first (to nothing
+/// below 2 rows), the lyrics keep [`LYRICS_MIN_ROWS`].
+fn now_layout(area: Rect) -> NowLayout {
+    let fixed = 3 + 1 + (1 + UP_NEXT_ROWS) + 1;
+    let rest = area.height.saturating_sub(fixed);
+    let vis = rest.saturating_sub(LYRICS_MIN_ROWS + 1).min(VISUALISER_ROWS);
+    let vis = if vis < 2 { 0 } else { vis };
+    let [head, _, next, _, lyrics, _, visualiser] = Layout::vertical([
+        Constraint::Length(3),
+        Constraint::Length(1),
+        Constraint::Length(1 + UP_NEXT_ROWS),
+        Constraint::Length(1),
+        Constraint::Min(0),
+        Constraint::Length(u16::from(vis > 0)),
+        Constraint::Length(vis),
+    ])
+    .areas(area);
+    NowLayout { head, next, lyrics, visualiser }
+}
+
+/// The synced-lyrics area: blank, with one small dim note in its middle until lyrics exist
+/// [G-064]. The lyrics work fills this in (it gets the whole area; `app`/`theme` arguments get
+/// added then).
+fn draw_lyrics(f: &mut Frame, area: Rect) {
+    soon(f, Rect { y: area.y + area.height / 2, height: area.height.min(1), ..area }, "lyrics · soon");
+}
+
+/// The visualiser area: blank, with a small dim note on its bottom row until it is built
+/// [G-064]. Same contract as [`draw_lyrics`].
+fn draw_visualiser(f: &mut Frame, area: Rect) {
+    soon(f, Rect { y: area.bottom().saturating_sub(1), height: area.height.min(1), ..area }, "visualiser · soon");
+}
+
+/// A centred dim note in one row (nothing on an empty area).
+fn soon(f: &mut Frame, row: Rect, what: &str) {
+    if row.height > 0 {
+        f.render_widget(Paragraph::new(Span::styled(what.to_owned(), dim())).centered(), row);
+    }
 }
 
 fn queue(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
@@ -196,7 +248,13 @@ fn library_row(app: &App, theme: Theme, row: Row) -> Line<'static> {
 
 fn playlists(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
     let n = app.library.playlists.len();
-    let rest = header(f, theme, area, "Playlists", &format!("{n} playlist{} · generated mixes come later", if n == 1 { "" } else { "s" }));
+    let rest = header(
+        f,
+        theme,
+        area,
+        "Playlists",
+        &format!("{n} playlist{} · generated mixes come later", if n == 1 { "" } else { "s" }),
+    );
     let items: Vec<ListItem> = app
         .library
         .playlists
@@ -231,7 +289,8 @@ fn search(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
         (false, None) => "artists, albums and songs",
     };
     let rest = header(f, theme, area, "Search", sub);
-    let [input, _, results] = Layout::vertical([Constraint::Length(1), Constraint::Length(1), Constraint::Min(0)]).areas(rest);
+    let [input, _, results] =
+        Layout::vertical([Constraint::Length(1), Constraint::Length(1), Constraint::Min(0)]).areas(rest);
     let cursor = if app.search.typing { "▏" } else { "" };
     f.render_widget(
         Paragraph::new(Line::from(vec![
@@ -242,7 +301,13 @@ fn search(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
     );
     let items: Vec<ListItem> = app.search.hits.iter().map(|h| ListItem::new(hit_line(app, theme, h))).collect();
     if items.is_empty() {
-        let why = if app.search.input.trim().is_empty() { "Type to search." } else if app.search.busy { "" } else { "No matches." };
+        let why = if app.search.input.trim().is_empty() {
+            "Type to search."
+        } else if app.search.busy {
+            ""
+        } else {
+            "No matches."
+        };
         return empty(f, results, why);
     }
     list(f, &mut app.hits, theme, results, items, &mut app.search.list);
@@ -269,7 +334,8 @@ fn hit_line(app: &App, theme: Theme, hit: &Hit) -> Line<'static> {
 fn settings(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
     let rest = header(f, theme, area, "Settings", "← → or Enter change the selected one");
     let rows = u16::try_from(SettingRow::ALL.len()).unwrap_or(8);
-    let [rows_area, _, info] = Layout::vertical([Constraint::Length(rows), Constraint::Length(1), Constraint::Min(0)]).areas(rest);
+    let [rows_area, _, info] =
+        Layout::vertical([Constraint::Length(rows), Constraint::Length(1), Constraint::Min(0)]).areas(rest);
     let user = app.settings.user;
     let row = |label: &str, value: String| {
         ListItem::new(Line::from(vec![Span::styled(format!(" {label:<24}"), dim()), Span::styled(value, text())]))
@@ -284,7 +350,9 @@ fn settings(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
             ),
             // The full why is the notice Enter shows (`DEVICE_OVERRIDE_NOTE`).
             SettingRow::DeviceQuality => row("This device's quality", "set in the web UI · Enter: why".to_owned()),
-            SettingRow::ShowHidden => row("Show hidden songs", user.map_or_else(|| "…".to_owned(), |u| on(u.show_hidden))),
+            SettingRow::ShowHidden => {
+                row("Show hidden songs", user.map_or_else(|| "…".to_owned(), |u| on(u.show_hidden)))
+            }
             SettingRow::Art => row(
                 "Cover art",
                 format!(
@@ -315,15 +383,13 @@ fn settings(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
 
     let s = &app.services().session;
     let fresh = match app.sync.status {
-        chorus_client_core::session::SyncStatus::Done { freshness: Some(fr) } => format!(
-            "{} writes to send · {} refused",
-            fr.pending_writes, fr.refused_writes
-        ),
+        chorus_client_core::session::SyncStatus::Done { freshness: Some(fr) } => {
+            format!("{} writes to send · {} refused", fr.pending_writes, fr.refused_writes)
+        }
         other => format!("{other:?}").to_lowercase(),
     };
-    let info_row = |k: &str, v: String| {
-        Line::from(vec![Span::styled(format!(" {k:<22}"), dim()), Span::styled(v, dim())])
-    };
+    let info_row =
+        |k: &str, v: String| Line::from(vec![Span::styled(format!(" {k:<22}"), dim()), Span::styled(v, dim())]);
     let connect = if app.connect.connected { "connected" } else { "not connected" };
     let mut lines = vec![
         info_row("Server", s.server.clone()),
@@ -332,14 +398,32 @@ fn settings(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
         info_row("Sync", fresh),
         info_row("Connect", format!("{connect} · {} devices", app.connect.devices.len())),
         info_row("Mirror", s.mirror_path.display().to_string()),
+        info_row("Cover art", art_line(app)),
     ];
     match &app.settings.accounts {
         None => lines.push(info_row("Scrobbling", "…".to_owned())),
-        Some(Ok(a)) if a.is_empty() => lines.push(info_row("Scrobbling", "no accounts (add one in the web UI)".to_owned())),
-        Some(Ok(a)) => lines.extend(a.iter().enumerate().map(|(i, l)| info_row(if i == 0 { "Scrobbling" } else { "" }, l.clone()))),
+        Some(Ok(a)) if a.is_empty() => {
+            lines.push(info_row("Scrobbling", "no accounts (add one in the web UI)".to_owned()));
+        }
+        Some(Ok(a)) => {
+            lines
+                .extend(a.iter().enumerate().map(|(i, l)| info_row(if i == 0 { "Scrobbling" } else { "" }, l.clone())));
+        }
         Some(Err(e)) => lines.push(info_row("Scrobbling", format!("not available offline ({})", truncate(e, 40)))),
     }
     f.render_widget(Paragraph::new(lines), info);
+}
+
+/// "sixel · 9×19 px cells · Konsole: sixel (…)": what draws covers and why (`art::Reason`).
+fn art_line(app: &App) -> String {
+    let mut line = app.art.protocol().to_owned();
+    if let Some((w, h)) = app.art.cell().filter(|_| app.art.enabled()) {
+        let _ = write!(line, " · {w}×{h} px cells");
+    }
+    if let Some(r) = app.art.reason() {
+        let _ = write!(line, " · {r}");
+    }
+    line
 }
 
 fn page(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
@@ -437,7 +521,9 @@ fn page_row(app: &App, p: &crate::page::Page, theme: Theme, row: PageRow) -> Lin
     match (row, &p.kind) {
         (PageRow::Heading(i), _) => Line::from(Span::styled(p.headings.get(i).cloned().unwrap_or_default(), dim())),
         (PageRow::Album(g), Kind::Artist(a)) => {
-            let Some(al) = a.sections.iter().flat_map(|s| &s.albums).find(|al| al.id == g) else { return Line::default() };
+            let Some(al) = a.sections.iter().flat_map(|s| &s.albums).find(|al| al.id == g) else {
+                return Line::default();
+            };
             let mut spans = vec![Span::styled(format!("   {}", al.title), text())];
             spans.push(Span::styled(al.year.map(|y| format!("   {y}")).unwrap_or_default(), dim()));
             if al.editions > 1 {
@@ -451,7 +537,8 @@ fn page_row(app: &App, p: &crate::page::Page, theme: Theme, row: PageRow) -> Lin
         (PageRow::Edition(e), Kind::Album(a)) => {
             let Some(ed) = a.editions.iter().find(|x| x.id == e) else { return Line::default() };
             let mark = if a.shown == Some(e) { "● " } else { "○ " };
-            let mut spans = vec![Span::styled(format!("   {mark}"), theme.accent()), Span::styled(ed.label.clone(), text())];
+            let mut spans =
+                vec![Span::styled(format!("   {mark}"), theme.accent()), Span::styled(ed.label.clone(), text())];
             if ed.is_default {
                 spans.push(Span::styled("  default", dim()));
             }
@@ -484,5 +571,31 @@ fn page_row(app: &App, p: &crate::page::Page, theme: Theme, row: PageRow) -> Lin
             Line::from(spans)
         }
         _ => Line::default(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(height: u16) -> NowLayout {
+        now_layout(Rect::new(0, 0, 60, height))
+    }
+
+    /// The lyrics and visualiser areas are reserved by height alone: a tall screen gets tuna's
+    /// 8-row visualiser under the lyrics, a short one shrinks the visualiser first, and the
+    /// lyrics never drop under three rows while the screen has room for them.
+    #[test]
+    fn now_playing_reserves_lyrics_and_visualiser() {
+        let tall = at(30);
+        assert_eq!((tall.head.height, tall.next.height), (3, 1 + UP_NEXT_ROWS));
+        assert_eq!(tall.visualiser.height, VISUALISER_ROWS);
+        assert_eq!(tall.visualiser.bottom(), 30, "the visualiser sits at the bottom");
+        assert_eq!(tall.lyrics.height, 30 - 9 - 1 - VISUALISER_ROWS);
+        assert!(tall.lyrics.bottom() < tall.visualiser.y, "a blank row between them");
+        let short = at(16);
+        assert_eq!((short.lyrics.height, short.visualiser.height), (LYRICS_MIN_ROWS, 3));
+        let tiny = at(13);
+        assert_eq!((tiny.lyrics.height, tiny.visualiser.height), (4, 0), "no 1-row visualiser");
     }
 }

@@ -54,7 +54,12 @@ pub struct NowPlaying {
 impl NowPlaying {
     /// From a player snapshot: `position` is the snapshot's extrapolated position, `art` the
     /// cached cover file of the playing album, if any.
-    pub fn from_snapshot(snap: &Snapshot, library: &Library, position: Position, art: Option<&std::path::Path>) -> Self {
+    pub fn from_snapshot(
+        snap: &Snapshot,
+        library: &Library,
+        position: Position,
+        art: Option<&std::path::Path>,
+    ) -> Self {
         let track = snap.queue.current_track().and_then(|t| library.track(t));
         let state = match snap.transport {
             Transport::Playing | Transport::Loading => State::Playing,
@@ -66,12 +71,20 @@ impl NowPlaying {
             artist: track.map(|t| t.credit.clone()).unwrap_or_default(),
             album: track.map(|t| t.album_title.clone()).unwrap_or_default(),
             duration: track.and_then(|t| t.duration_ms).map(Duration::from_millis),
-            art: art.map(|p| format!("file://{}", p.display())),
+            art: art.and_then(art_url),
             state: if track.is_none() { State::Stopped } else { state },
             position: Duration::from_millis(position.0),
             volume: f64::from(snap.volume.percent()) / 100.0,
         }
     }
+}
+
+/// `mpris:artUrl` for a cached cover: a percent-encoded `file://` URL of an absolute path (a
+/// space or a non-ASCII letter in the data dir must not break the URI), `None` for a relative
+/// path, which no desktop could open. Local files with a real image extension are what mpv-mpris
+/// and other local players publish; KDE's and GNOME's widgets load those directly.
+pub fn art_url(path: &std::path::Path) -> Option<String> {
+    reqwest::Url::from_file_path(path).ok().map(String::from)
 }
 
 /// Which parts changed since the last publish.
@@ -93,7 +106,8 @@ impl Publisher {
         let changes = match &self.last {
             None => Changes { metadata: true, playback: true, volume: true },
             Some((prev, then)) => {
-                let expected = if prev.state == State::Playing { prev.position + at.saturating_sub(*then) } else { prev.position };
+                let expected =
+                    if prev.state == State::Playing { prev.position + at.saturating_sub(*then) } else { prev.position };
                 let drift = now.position.abs_diff(expected);
                 Changes {
                     metadata: (&now.title, &now.artist, &now.album, now.duration, &now.art)
@@ -151,11 +165,7 @@ pub struct MediaKeys {
 impl MediaKeys {
     /// Register as `dbus_name` (MPRIS: `org.mpris.MediaPlayer2.<dbus_name>`); requests go to
     /// `send`. Fails without a session bus.
-    pub fn start(
-        dbus_name: &str,
-        display_name: &str,
-        send: impl Fn(Command) + Send + 'static,
-    ) -> Result<Self, String> {
+    pub fn start(dbus_name: &str, display_name: &str, send: impl Fn(Command) + Send + 'static) -> Result<Self, String> {
         let (tx, rx) = mpsc::channel::<NowPlaying>();
         let (ready_tx, ready_rx) = mpsc::channel::<Result<(), String>>();
         let (dbus_name, display_name) = (dbus_name.to_owned(), display_name.to_owned());
@@ -270,6 +280,25 @@ mod tests {
     }
 
     #[test]
+    fn art_urls_are_encoded_file_urls() {
+        let p = std::path::Path::new("/home/a b/.local/share/chorus/covers/x é.jpg");
+        assert_eq!(art_url(p).as_deref(), Some("file:///home/a%20b/.local/share/chorus/covers/x%20%C3%A9.jpg"));
+        assert_eq!(art_url(std::path::Path::new("covers/x.jpg")), None, "relative paths can't be opened");
+    }
+
+    /// A changed cover alone (it finished loading after the track started) republishes the
+    /// metadata: that is how MPRIS gets art the TUI fetched late.
+    #[test]
+    fn late_art_republishes_the_metadata() {
+        let mut p = Publisher::default();
+        let s = Duration::from_secs;
+        p.diff(&np(State::Playing, 10), s(0));
+        let mut with_art = np(State::Playing, 11);
+        with_art.art = Some("file:///c/x.jpg".into());
+        assert_eq!(p.diff(&with_art, s(1)), Changes { metadata: true, ..Changes::default() });
+    }
+
+    #[test]
     fn desktop_requests_become_commands() {
         let at = Duration::from_secs(10);
         let len = Some(Duration::from_secs(12));
@@ -287,7 +316,10 @@ mod tests {
             command_for(&MediaControlEvent::SetPosition(MediaPosition(Duration::from_secs(3))), at, len),
             Some(Command::Seek(Position(3_000)))
         );
-        assert_eq!(command_for(&MediaControlEvent::SetVolume(0.42), at, len), Some(Command::SetVolume(Volume::new(42))));
+        assert_eq!(
+            command_for(&MediaControlEvent::SetVolume(0.42), at, len),
+            Some(Command::SetVolume(Volume::new(42)))
+        );
         assert_eq!(command_for(&MediaControlEvent::Raise, at, len), None);
         assert_eq!(command_for(&MediaControlEvent::SetShuffle(true), at, len), None);
     }

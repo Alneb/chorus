@@ -101,6 +101,8 @@ impl Services {
     }
 
     /// Cover work: load (disk, else server) or encode for the terminal (CPU: a blocking task).
+    /// How many run at once is `art::Art`'s call (`MAX_LOADS`, `MAX_ENCODES`); both log timings
+    /// at debug (`CHORUS_LOG=info,chorus_client_core::cover=debug,chorus_tui=debug`).
     pub fn art(&self, request: Request, picker: Option<ratatui_image::picker::Picker>) {
         match request {
             Request::Load(edition) => {
@@ -113,10 +115,12 @@ impl Services {
             Request::Encode { edition, size, cover } => {
                 let Some(picker) = picker else { return };
                 self.spawn(async move {
+                    let started = std::time::Instant::now();
                     let result = tokio::task::spawn_blocking(move || art::encode(&picker, &cover.image, size))
                         .await
                         .map_err(|e| e.to_string())
                         .and_then(|r| r.map(Encoded));
+                    tracing::debug!(%edition, ?size, encode_ms = started.elapsed().as_millis(), ok = result.is_ok(), "cover encoded");
                     Event::Encoded { edition, size, result }
                 });
             }
@@ -161,7 +165,8 @@ impl Services {
         self.spawn(async move { Event::Settings(account_settings::current(&client).await.map_err(|e| e.to_string())) });
         let client = self.session.client.clone();
         self.spawn(async move {
-            let lines = client.api().sinks().await.map(|l| l.accounts.iter().map(account_settings::account_line).collect());
+            let lines =
+                client.api().sinks().await.map(|l| l.accounts.iter().map(account_settings::account_line).collect());
             Event::Accounts(lines.map_err(|e| e.to_string()))
         });
     }

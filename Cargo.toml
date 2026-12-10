@@ -26,6 +26,31 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = false
 
+# The cover pipeline (JPEG/PNG/WebP decode, resize, sixel quantisation) at opt-level 0 took
+# 1.6 s per 1000 px cover and 8 s per 3000 px one in the debug `chorus` the demo runs; optimised
+# it is ~0.1 s (TUI.md §Cover art, "Timings"). Only these crates, all leaves only the clients
+# use, so the server's dev builds don't change.
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+[profile.dev.package.zune-core]
+opt-level = 3
+[profile.dev.package.png]
+opt-level = 3
+[profile.dev.package.fdeflate]
+opt-level = 3
+[profile.dev.package.image-webp]
+opt-level = 3
+[profile.dev.package.icy_sixel]
+opt-level = 3
+[profile.dev.package.quantette]
+opt-level = 3
+[profile.dev.package.palette]
+opt-level = 3
+[profile.dev.package.ratatui-image]
+opt-level = 3
+
 [profile.release]
 lto = "fat"
 codegen-units = 1

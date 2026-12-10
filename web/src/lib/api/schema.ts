@@ -2986,6 +2986,12 @@ export interface components {
              * @description Listens already stored (an earlier import, or the same play scrobbled live).
              */
             already_there: number;
+            /**
+             * Format: int64
+             * @description Listens the user had deleted: they stay deleted (a tombstone), so they are not stored
+             *     again. Absent from older servers' reports.
+             */
+            deleted_before?: number;
             /** @description Not read: not an export of this format (a Spotify video history, say). */
             ignored: boolean;
             /**
@@ -4277,6 +4283,12 @@ export interface components {
         /** @description The server's runtime settings (`/api/admin/settings`): admin-edited, journaled, applied live. */
         ServerSettingsDto: {
             /**
+             * @description Read-only library mode: chorus writes nothing under a library directory (the playlist
+             *     file mirror pauses; scans and playlist imports still read). `chorusd serve
+             *     --read-only-library` turns it on at every start.
+             */
+            library_read_only: boolean;
+            /**
              * Format: int32
              * @description Seconds between outbox passes (1–3600); a new listen also starts a pass at once.
              */
@@ -4286,6 +4298,11 @@ export interface components {
              *     `Playlists/` in the first library directory.
              */
             playlist_dir?: string | null;
+            /**
+             * @description Import the playlist files found in the library directories after each scan, as the
+             *     oldest enabled admin's playlists (on by default).
+             */
+            playlist_import_at_scan: boolean;
             /**
              * Format: int32
              * @description Seconds between playlist file syncs (0–86400; 0 = the mirror is off).
@@ -4303,10 +4320,16 @@ export interface components {
          *     unsets the playlist folder.
          */
         ServerSettingsPatch: {
+            /**
+             * @description Turning it off lasts until the next start with `--read-only-library`, which turns it on
+             *     again.
+             */
+            library_read_only?: boolean | null;
             /** Format: int32 */
             outbox_interval_secs?: number | null;
             /** @description Must be an existing directory on the server. */
             playlist_dir?: string | null;
+            playlist_import_at_scan?: boolean | null;
             /** Format: int32 */
             playlist_sync_secs?: number | null;
         };
@@ -4335,7 +4358,7 @@ export interface components {
         };
         SettingChangeDto: {
             after: components["schemas"]["SettingValue"];
-            /** @description A number, a path or `null`, by key. */
+            /** @description A flag, a number, a path or `null`, by key. */
             before: components["schemas"]["SettingValue"];
             key: components["schemas"]["ServerSettingKey"];
         };

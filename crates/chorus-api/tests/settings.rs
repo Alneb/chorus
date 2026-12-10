@@ -204,7 +204,13 @@ async fn server_settings_are_admin_journaled_live_and_undoable() {
     let page = w.ok(&w.admin, "GET", path, None).await;
     assert_eq!(
         page["settings"],
-        json!({"outbox_interval_secs": 30, "playlist_sync_secs": 60, "playlist_dir": null}),
+        json!({
+            "outbox_interval_secs": 30,
+            "playlist_sync_secs": 60,
+            "playlist_dir": null,
+            "library_read_only": false,
+            "playlist_import_at_scan": true
+        }),
         "defaults"
     );
     assert_eq!(page["history"], json!([]));
@@ -257,4 +263,25 @@ async fn server_settings_are_admin_journaled_live_and_undoable() {
     let id = page["history"][0]["id"].as_str().unwrap().to_owned();
     let page = w.ok(&w.admin, "POST", &format!("{path}/history/{id}/undo"), None).await;
     assert_eq!(page["settings"]["playlist_dir"], json!(at), "the undo brings the folder back");
+
+    // The two flags (design/SETTINGS.md §Read-only library): set from the admin page like the
+    // rest, one journal entry, applied live (the playlist mirror watches `library_writes`).
+    let (status, _) = w.call(&w.admin, "PATCH", path, Some(json!({"library_read_only": "yes"}))).await;
+    assert!(matches!(status, StatusCode::BAD_REQUEST | StatusCode::UNPROCESSABLE_ENTITY), "{status}");
+    let both = json!({"library_read_only": true, "playlist_import_at_scan": false});
+    let page = w.ok(&w.admin, "PATCH", path, Some(both)).await;
+    let s = &page["settings"];
+    assert_eq!((s["library_read_only"].as_bool(), s["playlist_import_at_scan"].as_bool()), (Some(true), Some(false)));
+    assert_eq!(
+        page["history"][0]["changes"],
+        json!([
+            {"key": "library_read_only", "before": false, "after": true},
+            {"key": "playlist_import_at_scan", "before": true, "after": false}
+        ])
+    );
+    assert!(live.borrow().library_writes.is_read_only() && !live.borrow().playlist_import_at_scan, "applied live");
+    let id = page["history"][0]["id"].as_str().unwrap().to_owned();
+    let page = w.ok(&w.admin, "POST", &format!("{path}/history/{id}/undo"), None).await;
+    assert_eq!(page["settings"]["library_read_only"], false, "the undo makes the library writable again");
+    assert!(!live.borrow().library_writes.is_read_only());
 }
