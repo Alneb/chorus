@@ -18,8 +18,12 @@ The owner's step 3 (session 007): **"Library roots and server settings move into
 - **Typed in Rust**: `chorus_domain::settings::UserSettings { show_hidden: bool }` with `Default`. The store reads all rows into it (an unknown key is corruption, since the CHECK refuses one) and writes one key at a time from a typed patch. There are no stringly-typed values outside the store.
 - **Routes**: `GET /api/me/settings` → `UserSettingsDto`; `PATCH /api/me/settings` with `UserSettingsPatch` (every field optional) → the new settings. Scope `library`: they shape library reads. Per user, so every device agrees.
 - **Sync**: a change records `Change::Settings { user }`; like the other per-user changes, only that user's feed carries it. The mirror keeps the settings document (`DocKey::Settings`), and the parity test covers the route.
-- **`show_hidden`** is honoured by the native catalogue reads: release groups (list and page), editions, recordings, copies, artist profiles, and the bulk snapshot routes. When it is on, hidden rows read as rows (each says `hidden: true` where the DTO has the flag), not 404. The legacy `/api/library/albums|artists|tracks` (to be retired) and Subsonic keep leaving hidden rows out.
+- **`show_hidden`** is honoured by the native catalogue reads: release groups (list and page), editions, recordings, copies, artist profiles, and the bulk snapshot routes. When it is on, hidden rows read as rows, not 404: the release group, edition, recording and artist DTOs each carry `hidden` (`serde(default)`, so older mirrored documents still read). The legacy `/api/library/albums|artists|tracks` (to be retired) and Subsonic keep leaving hidden rows out.
 - **The mirror after a flip**: when a sync page brings a settings document whose `show_hidden` differs from the mirrored one, the engine takes a fresh snapshot after the page, because hidden rows have to appear or disappear everywhere. The parity test flips it and compares.
+- **Bugs it found** (fixed in session 008, found by the parity test's step 5):
+  - `settle_library` deleted an empty recording that a playlist entry still named (a 500 from `playlist_entry`'s CHECK; without it the entry would have lost its song silently). It also deleted ones that plays, ratings, exclusions, copy preferences or curator overrides named. Those recordings now stay, hidden.
+  - `settle_groups` moved default editions without a sync change.
+  - The mirror didn't refetch artist profiles that embed a refetched album's summary.
 - **Not journaled**: a user's own preference isn't library history. The owner's "journaled" is about server settings and roots (slices 2–3).
 
 ## Slice 2: server settings (designed, not built)
@@ -33,4 +37,4 @@ The owner's step 3 (session 007): **"Library roots and server settings move into
 - `--root` becomes the seed of the first directory. `GET/POST/PATCH /api/admin/library-dirs` add, rename, disable or remove one (removing only when it holds no files, or with `?forget=true`, journaled). `POST /api/admin/scans {dir}` scans one directory.
 - Streaming, the playlist file mirror (which writes under one directory, the first or a chosen one) and the scanner resolve `(dir, LibPath)` instead of `LibPath`. This is the largest change of the three, and its own REFACTOR doc when built.
 
-_Written in [session-008](../memory/sessions/session-008-2026-12-10.md) — 2026-12-10._
+_Written in [session-008](../memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (slice 1 built, bugs it found)._
