@@ -3526,6 +3526,84 @@
         ]
       }
     },
+    "/api/library/tracks/{id}/move": {
+      "post": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "Move a track (with its copies) to a disc of an edition, or reorder it within its own.",
+        "operationId": "move_track",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TrackUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackMove"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "the edition the track is on now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditionPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/library/{kind}/{id}/history": {
       "get": {
         "tags": [
@@ -15025,6 +15103,33 @@
               "null"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "TrackMove": {
+        "type": "object",
+        "description": "`POST /api/library/tracks/{id}/move`: put a track (and its copies) on a disc of an edition.\nIts own edition too, to reorder it. Locked against rescans; undoable.",
+        "required": [
+          "release"
+        ],
+        "properties": {
+          "disc": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The disc, from 1.",
+            "minimum": 0
+          },
+          "position": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The place on the disc; at the end when absent.",
+            "minimum": 0
+          },
+          "release": {
+            "$ref": "#/components/schemas/ReleaseUid"
           }
         }
       },

@@ -234,6 +234,60 @@ impl WriteTx {
         let artists = self.resolve_artists(&f.tags.artists).await?;
         let credit = self.credit_for(&f.tags.artists, &artists).await?;
         let recording = self.resolve_recording(&f.tags, credit, f.duration).await?;
+        let rec = recording.raw();
+        let track = match self.moved_track(path_str(&f.path)?, rec).await? {
+            Some(track) => track,
+            None => self.place_track(f, release, recording, credit).await?,
+        };
+
+        let path = path_str(&f.path)?;
+        let previous = sqlx::query_scalar!(
+            r#"SELECT c.recording_id AS "rec!: i64" FROM copy c JOIN file f ON f.id = c.file_id
+               WHERE f.path = ? AND c.segment_start_ms IS NULL"#,
+            path
+        )
+        .fetch_optional(self.conn())
+        .await?;
+        let root = self.ensure_root(&f.path).await?;
+        let file = self.upsert_file(f, root.map(|r| r.0), scan).await?;
+        if let Some(raw) = &f.raw_tags {
+            self.record_tags(file, raw).await?;
+        }
+        // By the path's shape, not the root's default: `Originals/Bandcamp` is a purchase.
+        let provenance = Provenance::infer(&f.path, f.codec);
+        self.upsert_whole_file_copy(f, file, rec, track, provenance).await?;
+
+        self.record(Change::Assets { recording });
+        if let Some(prev) = previous.filter(|p| *p != rec) {
+            self.record(Change::Assets { recording: Id::from_raw(prev) });
+        }
+        Ok(recording)
+    }
+
+    /// The track this file's copy was moved to by hand (`Edit::MoveTrack`), while the file is
+    /// still the same recording: the move is locked, so the tags don't put it back.
+    async fn moved_track(&mut self, path: &str, recording: i64) -> Result<Option<i64>> {
+        Ok(sqlx::query_scalar!(
+            r#"SELECT c.track_id AS "id!: i64" FROM copy c
+               JOIN file f ON f.id = c.file_id
+               JOIN track t ON t.id = c.track_id
+               JOIN user_override o ON o.entity = 'track' AND o.id = c.track_id AND o.field = 'release'
+               WHERE f.path = ? AND c.segment_start_ms IS NULL AND t.recording_id = ?"#,
+            path,
+            recording
+        )
+        .fetch_optional(self.conn())
+        .await?)
+    }
+
+    /// The file's track where its tags place it: on its disc of `release`, created if new.
+    async fn place_track(
+        &mut self,
+        f: &NewLocalFile,
+        release: Id<Release>,
+        recording: Id<Recording>,
+        credit: i64,
+    ) -> Result<i64> {
         let medium = self.ensure_medium(release, &f.tags).await?;
         let position = f.tags.track.map(i64::from);
         let number = f.tags.track.map(|n| n.to_string());
@@ -261,36 +315,13 @@ impl WriteTx {
             // The release's track list changed: clients showing it must refetch it (SYNC.md).
             self.record(Change::Release { id: release, op: Op::Upsert });
         }
-        let track = sqlx::query_scalar!(
+        Ok(sqlx::query_scalar!(
             r#"SELECT id AS "id!: i64" FROM track WHERE release_id = ? AND recording_id = ?"#,
             rel,
             rec
         )
         .fetch_one(self.conn())
-        .await?;
-
-        let path = path_str(&f.path)?;
-        let previous = sqlx::query_scalar!(
-            r#"SELECT c.recording_id AS "rec!: i64" FROM copy c JOIN file f ON f.id = c.file_id
-               WHERE f.path = ? AND c.segment_start_ms IS NULL"#,
-            path
-        )
-        .fetch_optional(self.conn())
-        .await?;
-        let root = self.ensure_root(&f.path).await?;
-        let file = self.upsert_file(f, root.map(|r| r.0), scan).await?;
-        if let Some(raw) = &f.raw_tags {
-            self.record_tags(file, raw).await?;
-        }
-        // By the path's shape, not the root's default: `Originals/Bandcamp` is a purchase.
-        let provenance = Provenance::infer(&f.path, f.codec);
-        self.upsert_whole_file_copy(f, file, rec, track, provenance).await?;
-
-        self.record(Change::Assets { recording });
-        if let Some(prev) = previous.filter(|p| *p != rec) {
-            self.record(Change::Assets { recording: Id::from_raw(prev) });
-        }
-        Ok(recording)
+        .await?)
     }
 
     /// The library root a path lives under (created on first sight) and its default provenance.

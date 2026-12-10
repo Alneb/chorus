@@ -7,13 +7,13 @@ use std::sync::Arc;
 
 use axum::extract::State;
 use chorus_domain::catalog::HiddenRows;
-use chorus_domain::entity::{Artist, Copy, Recording, Release, ReleaseGroup};
-use chorus_domain::id::{ArtistUid, CopyUid, Id, RecordingUid, ReleaseGroupUid, ReleaseUid};
+use chorus_domain::entity::{Artist, Copy, Recording, Release, ReleaseGroup, Track};
+use chorus_domain::id::{ArtistUid, CopyUid, Id, RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid};
 use chorus_domain::release::PartialDate;
 use chorus_domain::scope::CurateScope;
 use chorus_store::{Actor, Edit, Resolved};
 use chorus_wire::catalog::{ArtistProfile, CopyList, EditionPage, RecordingPage, ReleaseGroupPage};
-use chorus_wire::edits::{ArtistEdit, CopyEdit, RecordingEdit, ReleaseEdit, ReleaseGroupEdit};
+use chorus_wire::edits::{ArtistEdit, CopyEdit, RecordingEdit, ReleaseEdit, ReleaseGroupEdit, TrackMove};
 
 use crate::catalog::{artist_profile_page, copy_list, edition_page, recording_page_as, release_group_page};
 use crate::extract::Json;
@@ -180,4 +180,24 @@ pub async fn edit_copy(
     apply(&state, &auth, edits).await?;
     let rec = state.store.copy_recording(id).await.map_err(crate::store_call::store_err)?;
     Ok(Json(copy_list(&state, &Urls::for_principal(&auth.principal), Id::<Recording>::from_raw(rec)).await?))
+}
+
+/// Move a track (with its copies) to a disc of an edition, or reorder it within its own.
+#[utoipa::path(post, path = "/api/library/tracks/{id}/move", tag = "curation", operation_id = "move_track",
+    params(("id" = TrackUid, Path)), request_body = TrackMove,
+    security(("device_key" = ["curate"]), ("session" = [])),
+    responses((status = 200, body = EditionPage, description = "the edition the track is on now"), (status = 400, body = ErrorBody), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn move_track(
+    auth: Authed<CurateScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<Track>,
+    Json(body): Json<TrackMove>,
+) -> Result<Json<EditionPage>, ApiError> {
+    if body.disc == 0 {
+        return Err(ApiError::BadRequest("discs count from 1"));
+    }
+    let release = release_row(&state, body.release).await?;
+    let edit = Edit::MoveTrack { track: id, release, disc: body.disc, position: body.position };
+    apply(&state, &auth, vec![edit]).await?;
+    Ok(Json(edition_page(&state, &Urls::for_principal(&auth.principal), release).await?))
 }

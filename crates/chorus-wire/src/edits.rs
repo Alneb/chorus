@@ -78,6 +78,24 @@ pub struct CopyEdit {
     pub provenance: Option<Provenance>,
 }
 
+/// `POST /api/library/tracks/{id}/move`: put a track (and its copies) on a disc of an edition.
+/// Its own edition too, to reorder it. Locked against rescans; undoable.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct TrackMove {
+    pub release: ReleaseUid,
+    /// The disc, from 1.
+    #[serde(default = "first_disc")]
+    pub disc: u32,
+    /// The place on the disc; at the end when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<u32>,
+}
+
+const fn first_disc() -> u32 {
+    1
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

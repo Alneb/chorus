@@ -811,6 +811,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/library/tracks/{id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Move a track (with its copies) to a disc of an edition, or reorder it within its own. */
+        post: operations["move_track"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library/{kind}/{id}/history": {
         parameters: {
             query?: never;
@@ -3927,6 +3944,23 @@ export interface components {
             year?: number | null;
         };
         /**
+         * @description `POST /api/library/tracks/{id}/move`: put a track (and its copies) on a disc of an edition.
+         *     Its own edition too, to reorder it. Locked against rescans; undoable.
+         */
+        TrackMove: {
+            /**
+             * Format: int32
+             * @description The disc, from 1.
+             */
+            disc?: number;
+            /**
+             * Format: int32
+             * @description The place on the disc; at the end when absent.
+             */
+            position?: number | null;
+            release: components["schemas"]["ReleaseUid"];
+        };
+        /**
          * Format: uuid
          * @description A Track's public id (a uuid; a merged-away one answers 308 with the survivor).
          */
@@ -4215,6 +4249,7 @@ export type SchemaTargetUid = components['schemas']['TargetUid'];
 export type SchemaTextDto = components['schemas']['TextDto'];
 export type SchemaTokenRequest = components['schemas']['TokenRequest'];
 export type SchemaTrackDto = components['schemas']['TrackDto'];
+export type SchemaTrackMove = components['schemas']['TrackMove'];
 export type SchemaTrackUid = components['schemas']['TrackUid'];
 export type SchemaUnixMs = components['schemas']['UnixMs'];
 export type SchemaUnlinkedDto = components['schemas']['UnlinkedDto'];
@@ -6576,6 +6611,56 @@ export interface operations {
             };
             /** @description merged: `Location` names the survivor */
             308: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    move_track: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["TrackUid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrackMove"];
+            };
+        };
+        responses: {
+            /** @description the edition the track is on now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditionPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

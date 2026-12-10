@@ -2,9 +2,9 @@
 //! `/artists/{id}/profile`) as typed [`Api`] calls. Bodies are chorus-wire's catalog types;
 //! design: docs/design/API-LIBRARY-MODEL.md.
 
-use chorus_domain::id::{ArtistUid, CopyUid, RecordingUid, ReleaseGroupUid, ReleaseUid};
+use chorus_domain::id::{ArtistUid, CopyUid, RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid};
 use chorus_wire::catalog::{ArtistProfile, CopyList, EditionPage, RecordingPage, ReleaseGroupDto, ReleaseGroupPage};
-use chorus_wire::edits::{ArtistEdit, CopyEdit, RecordingEdit, ReleaseEdit, ReleaseGroupEdit};
+use chorus_wire::edits::{ArtistEdit, CopyEdit, RecordingEdit, ReleaseEdit, ReleaseGroupEdit, TrackMove};
 use chorus_wire::library::Page;
 use reqwest::Method;
 
@@ -94,5 +94,9 @@ impl Api {
 
     pub async fn edit_copy(&self, id: CopyUid, edit: &CopyEdit) -> Result<CopyList, Failure> {
         self.send(Method::PATCH, &format!("api/library/copies/{id}"), Some(edit)).await
+    }
+
+    pub async fn move_track(&self, id: TrackUid, to: &TrackMove) -> Result<EditionPage, Failure> {
+        self.send(Method::POST, &format!("api/library/tracks/{id}/move"), Some(to)).await
     }
 }

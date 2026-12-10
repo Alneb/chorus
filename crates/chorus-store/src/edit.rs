@@ -9,7 +9,7 @@ use chorus_domain::asset::Provenance;
 use chorus_domain::catalog::ArtistKind;
 use chorus_domain::change::{Change, Op};
 use chorus_domain::credit::{AliasKind, AliasSource};
-use chorus_domain::entity::{Artist, Copy, Recording, Release, ReleaseGroup};
+use chorus_domain::entity::{Artist, Copy, Recording, Release, ReleaseGroup, Track};
 use chorus_domain::id::Id;
 use chorus_domain::identity::Evidence;
 use chorus_domain::key::{KeyKind, NameKey, sort_key};
@@ -49,6 +49,21 @@ pub enum Edit {
     /// `true` locks the recording hidden; `false` lifts the lock (the scan's rule then decides).
     HideRecording(Id<Recording>, bool),
     CopyProvenance(Id<Copy>, Provenance),
+    /// Move a track (with its copies) to a disc of another edition, or within its own; at the
+    /// end of the disc when `position` is `None`. Locked: a rescan keeps it there.
+    MoveTrack {
+        track: Id<Track>,
+        release: Id<Release>,
+        disc: u32,
+        position: Option<u32>,
+    },
+}
+
+/// Where a track is before a move.
+struct TrackAt {
+    release: i64,
+    medium: i64,
+    recording: i64,
 }
 
 /// Where a scalar edit lands: the row, the columns and their new values, and the override row.
@@ -95,6 +110,7 @@ impl Edit {
             Self::ArtistDisambiguation(..) => ("artist", "disambiguation"),
             Self::HideRecording(..) => ("recording", "hidden"),
             Self::CopyProvenance(..) => ("copy", "provenance"),
+            Self::MoveTrack { .. } => ("track", "release"),
         }
     }
 
@@ -105,7 +121,10 @@ impl Edit {
             Some(Place { table, id, entity, field, columns, lock })
         };
         Ok(match self {
-            Self::RenameArtist(..) | Self::RenameRelease(..) | Self::RenameRecording(..) => None,
+            // Renames add aliases; a move needs the database to find its disc ([`WriteTx::move_track`]).
+            Self::RenameArtist(..) | Self::RenameRelease(..) | Self::RenameRecording(..) | Self::MoveTrack { .. } => {
+                None
+            }
             Self::ReleaseDate(id, d) => {
                 let parts = [
                     ("date_year", d.map_or(Value::Null, |d| json!(d.year()))),
@@ -184,7 +203,12 @@ impl Edit {
             Self::RenameRecording(id, _) | Self::RecordingVersion(id, _) | Self::HideRecording(id, _) => id.raw(),
             Self::GroupPrimaryType(id, _) | Self::PinDefaultEdition(id, _) => id.raw(),
             Self::CopyProvenance(id, _) => id.raw(),
+            Self::MoveTrack { track, .. } => track.raw(),
         }
+    }
+
+    const fn is_rename(&self) -> bool {
+        matches!(self, Self::RenameArtist(..) | Self::RenameRelease(..) | Self::RenameRecording(..))
     }
 }
 
@@ -211,31 +235,44 @@ impl WriteTx {
         };
         let (entity, field) = edit.label();
         let mut steps = Vec::new();
-        let (journal_entity, journal_id) = match edit {
-            Edit::CopyProvenance(id, _) => ("recording", self.copy_recording(id.raw()).await?),
+        let moving = match edit {
+            Edit::MoveTrack { track, release, .. } => Some(self.check_move(*track, *release).await?),
+            _ => None,
+        };
+        let (journal_entity, journal_id) = match (edit, &moving) {
+            (Edit::CopyProvenance(id, _), _) => ("recording", self.copy_recording(id.raw()).await?),
+            (_, Some(at)) => ("recording", at.recording),
             _ => (entity, edit.subject()),
         };
         if let Edit::PinDefaultEdition(group, Some(release)) = edit {
             self.require_edition_of(*group, *release).await?;
         }
-        let kind = if edit.place()?.is_none() { "rename" } else { "set_override" };
+        let kind = if edit.is_rename() { "rename" } else { "set_override" };
         let value = match edit {
             Edit::RenameArtist(_, t) | Edit::RenameRelease(_, t) | Edit::RenameRecording(_, t) => json!(t.trim()),
             Edit::PinDefaultEdition(_, pick) => pick.map_or(Value::Null, |r| json!(r.raw())),
+            Edit::MoveTrack { release, .. } => json!(release.raw()),
             _ => edit.place()?.and_then(|p| p.lock).unwrap_or(Value::Null),
         };
         let mut payload = json!({"entity": journal_entity, "id": journal_id, "field": field, "value": value});
         if let Edit::CopyProvenance(id, _) = edit {
             payload["copy"] = json!(id.raw());
         }
+        if let (Edit::MoveTrack { track, release, .. }, Some(at)) = (edit, &moving) {
+            payload["track"] = json!(track.raw());
+            payload["releases"] = json!([at.release, release.raw()]);
+        }
         let event = self.write_event(&crate::library::public_id(), kind, actor, &payload, &why, None).await?;
-        match edit.place()? {
-            Some(place) => self.set_field(&place, event, &mut steps).await?,
-            None => self.rename(edit, &mut steps).await?,
+        match (edit, &moving, edit.place()?) {
+            (Edit::MoveTrack { track, release, disc, position }, Some(at), _) => {
+                self.move_track(*track, at, *release, *disc, *position, event, &mut steps).await?;
+            }
+            (_, _, Some(place)) => self.set_field(&place, event, &mut steps).await?,
+            _ => self.rename(edit, &mut steps).await?,
         }
         let undo = serde_json::to_string(&steps).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
         sqlx::query!("UPDATE event SET undo = ? WHERE id = ?", undo, event).execute(self.conn()).await?;
-        if matches!(edit, Edit::HideRecording(..) | Edit::PinDefaultEdition(..)) {
+        if matches!(edit, Edit::HideRecording(..) | Edit::PinDefaultEdition(..) | Edit::MoveTrack { .. }) {
             self.settle_library().await?;
         }
         match edit {
@@ -249,6 +286,7 @@ impl WriteTx {
                 }
             }
         }
+        self.record_releases(&payload);
         if let Edit::GroupPrimaryType(id, _) | Edit::PinDefaultEdition(id, _) = edit {
             // Clients see an album through its editions' changes.
             for r in self.group_releases(id.raw()).await? {
@@ -256,6 +294,109 @@ impl WriteTx {
             }
         }
         Ok(event)
+    }
+
+    /// Where the track is now; refused when the edition already has its recording.
+    async fn check_move(&mut self, track: Id<Track>, release: Id<Release>) -> Result<TrackAt> {
+        let t = track.raw();
+        let at = sqlx::query!(
+            r#"SELECT release_id AS "release!: i64", medium_id AS "medium!: i64", recording_id AS "recording!: i64"
+               FROM track WHERE id = ?"#,
+            t
+        )
+        .fetch_optional(self.conn())
+        .await?
+        .ok_or(StoreError::NotFound("track"))?;
+        let r = release.raw();
+        let has = sqlx::query!(
+            r#"SELECT (SELECT COUNT(*) FROM release WHERE id = ?1) AS "exists!: i64",
+                      (SELECT COUNT(*) FROM track WHERE release_id = ?1 AND recording_id = ?2 AND id <> ?3) AS "twin!: i64""#,
+            r,
+            at.recording,
+            t
+        )
+        .fetch_one(self.conn())
+        .await?;
+        if has.exists == 0 {
+            return Err(StoreError::NotFound("release"));
+        }
+        if has.twin > 0 {
+            return Err(StoreError::Refused("that edition already has this song: merge the two tracks instead".into()));
+        }
+        Ok(TrackAt { release: at.release, medium: at.medium, recording: at.recording })
+    }
+
+    /// The move: the disc (created if the edition lacks it), the track's place, its lock; an
+    /// old disc left empty goes. Each step is logged.
+    #[allow(clippy::too_many_arguments)]
+    async fn move_track(
+        &mut self,
+        track: Id<Track>,
+        at: &TrackAt,
+        release: Id<Release>,
+        disc: u32,
+        position: Option<u32>,
+        event: i64,
+        steps: &mut Vec<Step>,
+    ) -> Result<()> {
+        let (t, r, d) = (track.raw(), release.raw(), i64::from(disc));
+        let found =
+            sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM medium WHERE release_id = ? AND position = ?"#, r, d)
+                .fetch_optional(self.conn())
+                .await?;
+        let medium = if let Some(m) = found {
+            m
+        } else {
+            let m = sqlx::query_scalar!(
+                r#"INSERT INTO medium (release_id, position) VALUES (?, ?) RETURNING id AS "id!: i64""#,
+                r,
+                d
+            )
+            .fetch_one(self.conn())
+            .await?;
+            steps.push(Step::Inserted { table: "medium".into(), keys: vec![obj(&[("id", json!(m))])] });
+            m
+        };
+        let pos =
+            match position {
+                Some(p) => i64::from(p),
+                None => sqlx::query_scalar!(
+                    r#"SELECT COALESCE(MAX(position), 0) + 1 AS "p!: i64" FROM track WHERE medium_id = ? AND id <> ?"#,
+                    medium,
+                    t
+                )
+                .fetch_one(self.conn())
+                .await?,
+            };
+        let place = Place {
+            table: "track",
+            id: t,
+            entity: "track",
+            field: "release",
+            columns: vec![
+                ("release_id", json!(r)),
+                ("medium_id", json!(medium)),
+                ("position", json!(pos)),
+                ("number", json!(pos.to_string())),
+            ],
+            lock: Some(json!(r)),
+        };
+        self.set_field(&place, event, steps).await?;
+        if at.medium != medium {
+            let sql = "DELETE FROM medium WHERE id = ? AND NOT EXISTS (SELECT 1 FROM track WHERE medium_id = medium.id) RETURNING ";
+            let shape = self.shape("medium").await?;
+            for row in self.fetch_objects(&format!("{sql}{}", shape.row_json()), &[json!(at.medium)]).await? {
+                steps.push(Step::Deleted { table: "medium".into(), row });
+            }
+        }
+        Ok(())
+    }
+
+    /// Both editions of a track move (also on its undo).
+    fn record_releases(&mut self, payload: &Value) {
+        for r in payload["releases"].as_array().into_iter().flatten().filter_map(Value::as_i64) {
+            self.record(Change::Release { id: Id::from_raw(r), op: Op::Upsert });
+        }
     }
 
     /// A pin must name one of the album's own editions.
@@ -445,6 +586,7 @@ impl WriteTx {
         if let Some(c) = change_of(entity, id) {
             self.record(c);
         }
+        self.record_releases(payload);
         if payload.get("copy").is_some() {
             self.record(Change::Assets { recording: Id::from_raw(id) });
         }

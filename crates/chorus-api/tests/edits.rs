@@ -311,3 +311,78 @@ async fn artists_merge_by_hand_and_split_again() {
     w.undo(&event).await;
     w.ok("GET", &format!("/api/library/artists/{misspelt}/profile"), None).await;
 }
+
+/// A track filed under the wrong album moved by hand: it lands at the end of the disc, a
+/// rescan keeps it there, a new disc is made and cleaned up, and undo puts everything back.
+#[tokio::test]
+async fn a_track_moves_to_another_edition_and_back() {
+    let w = World::new().await;
+    let mut kindred = file("Sync/Burial/Kindred/01.opus", "Kindred", 1, Codec::Opus);
+    kindred.tags.album = "Kindred".into();
+    w.add(kindred).await;
+    let groups = w.ok("GET", "/api/library/release-groups", None).await;
+    let edition_of = async |title: &str| {
+        let g = groups["items"].as_array().unwrap().iter().find(|g| g["title"] == title).unwrap();
+        let gp = w.ok("GET", &format!("/api/library/release-groups/{}", g["id"].as_str().unwrap()), None).await;
+        gp["default"]["rule_pick"].as_str().unwrap().to_owned()
+    };
+    let (untrue, kindred) = (edition_of("Untrue").await, edition_of("Kindred").await);
+    let titles = async |edition: &str| -> Vec<(u64, String)> {
+        let ep = w.ok("GET", &format!("/api/library/releases/{edition}"), None).await;
+        ep["media"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|m| {
+                let disc = m["position"].as_u64().unwrap();
+                m["tracks"].as_array().unwrap().iter().map(move |t| (disc, t["title"].as_str().unwrap().to_owned()))
+            })
+            .collect()
+    };
+    let ep = w.ok("GET", &format!("/api/library/releases/{untrue}"), None).await;
+    let near_dark = ep["media"][0]["tracks"].as_array().unwrap().iter().find(|t| t["title"] == "Near Dark").unwrap();
+    let track = near_dark["id"].as_str().unwrap().to_owned();
+    let mv = format!("/api/library/tracks/{track}/move");
+
+    let page = w.ok("POST", &mv, Some(json!({"release": kindred}))).await;
+    let moved =
+        page["media"][0]["tracks"].as_array().unwrap().iter().find(|t| t["title"] == "Near Dark").unwrap().clone();
+    assert_eq!((moved["position"].as_u64(), moved["id"].as_str()), (Some(2), Some(track.as_str())), "{page}");
+    assert_eq!(titles(&untrue).await, [(1, "Archangel".to_owned())]);
+    w.rescan().await;
+    assert_eq!(
+        titles(&kindred).await,
+        [(1, "Kindred".to_owned()), (1, "Near Dark".to_owned())],
+        "a rescan keeps the move"
+    );
+    assert_eq!(titles(&untrue).await, [(1, "Archangel".to_owned())]);
+
+    // To a disc the edition doesn't have yet: made, then gone again with the undo.
+    w.ok("POST", &mv, Some(json!({"release": kindred, "disc": 2, "position": 1}))).await;
+    assert_eq!(titles(&kindred).await, [(1, "Kindred".to_owned()), (2, "Near Dark".to_owned())]);
+    let second = w.last_event("set_override").await;
+    w.undo(&second).await;
+    assert_eq!(
+        titles(&kindred).await,
+        [(1, "Kindred".to_owned()), (1, "Near Dark".to_owned())],
+        "back on disc 1, disc 2 gone"
+    );
+
+    for (bad, want) in [
+        (json!({"release": kindred, "disc": 0}), StatusCode::BAD_REQUEST),
+        (json!({"release": uuid::Uuid::now_v7()}), StatusCode::NOT_FOUND),
+    ] {
+        let (status, v) = w.call("POST", &mv, Some(bad.clone())).await;
+        assert_eq!(status, want, "{bad}: {v}");
+    }
+    let (status, _) = w.call_as(&w.friend, "POST", &mv, Some(json!({"release": untrue}))).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let first = w.ok("GET", "/api/history?kind=set_override&limit=5", None).await;
+    let first = first["items"].as_array().unwrap().iter().find(|e| e["undoable"] == true).unwrap().clone();
+    w.undo(&first).await;
+    assert_eq!(titles(&untrue).await, [(1, "Archangel".to_owned()), (1, "Near Dark".to_owned())], "undo: home again");
+    w.rescan().await;
+    assert_eq!(titles(&untrue).await, [(1, "Archangel".to_owned()), (1, "Near Dark".to_owned())], "and the tags agree");
+    assert_eq!(titles(&kindred).await, [(1, "Kindred".to_owned())]);
+}
