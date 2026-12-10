@@ -35,7 +35,7 @@
 - [design/SINKS-IMPORTS.md](design/SINKS-IMPORTS.md) — outgoing scrobble sinks (ListenBrainz, Last.fm: batching, signatures, rate limits, error classes) and the streaming history importers (ListenBrainz, Last.fm, Maloja, Spotify) in `chorus-providers`; prior art, failure modes, open questions
 - [design/SEARCH.md](design/SEARCH.md) — search: the in-memory index (`chorus-search`), the ranking criteria and model, freshness; why not FTS5
 - [design/CLIENT-CORE.md](design/CLIENT-CORE.md) — client-core (M3): modules, the hand-written API client and its error admission table, the shared `chorus-wire` DTO crate (what moved, what stayed and why), the SQLite mirror, the sync engine (exhaustive change planner, one transaction per page), the player actor (single owner of queue and playback; play-event rules; LoadIds), the AudioBackend trait and the cpal design, the play-event outbox, offline and Connect designs, open questions
-- [design/TUI.md](design/TUI.md) — the chorus TUI (M3): screens, tuna's keys as defaults, one action table for keymap/help/palette, the event loop, open questions
+- [design/TUI.md](design/TUI.md) — the chorus TUI (M3), first slice built (session 010): screens, tuna's keys as defaults, one action table for keymap/help/palette, the event loop, open questions
 - [design/IDENTITY.md](design/IDENTITY.md) — identity, mostly implemented: one recording with many copies (format selector), album editions grouped, artist aliases and the artist-relation graph, safe merges; each part marked built, tables only or design only, with REFACTOR-base-schema §13's corrections applied
 - research/08 (not published: measurements on a private library) — the identity problem measured on a real library: ISRC on 71 %, MBID on 9 %, format pairs, missed merges, editions, multi-artist strings
 - [research/09-identity-prior-art.md](research/09-identity-prior-art.md) — prior art for the base schema: MusicBrainz/Discogs/AcoustID/ISRC (measured), beets/Picard/Lidarr/Navidrome/Roon, playlist formats, the owner's coldstore code, crates
@@ -85,9 +85,11 @@ decision itself is always restated in the public document.
 - `scripts/gate.sh` — the quality gate (fmt, clippy pedantic `-D warnings`, tests, sqlx offline data check; web/Android stages switch on when present). CI runs the same stages (`.github/workflows/ci.yml`); the container image: `Dockerfile`, `.github/workflows/image.yml`
 - `scripts/oidc-e2e.sh` — a real OIDC login (Dex in podman) against a real chorusd, scripted with curl; run after touching OIDC code
 - `scripts/oidc-device-e2e.sh` — the real `chorus login` TUI through Dex's device flow and through native pairing; run after touching device-login code
+- `scripts/tui-demo.sh` — try the TUI in one command: builds `chorusd` and `chorus`, generates a small Opus library, starts a throwaway server, opens the TUI (`--smoke`: headless check). See design/TUI.md §As built
 - `scripts/sqlx-prepare.sh` — regenerate `.sqlx/` after changing a query or migration (`--check` verifies)
 - `scripts/update-history.sh` — regenerate HISTORY.md after every commit
 - `scripts/perf.sh` — release build + the performance budgets at 100k tracks (see design/PERF.md)
 
 _Updated in sessions 001–009 — 2026-12-08 to 2026-12-10 (session 009: public repository layout; REFACTOR-scrobble-accounts)._
 _Updated in session-010 — 2026-12-10 (A7: the four API design docs and three scripts added; STORE, IDENTITY, ARCHITECTURE, SCHEMA-AUDIT and REFACTOR-base-schema entries updated to their state)._
+_Updated in session-010 — 2026-12-10 (TUI first slice, tui-demo.sh)._

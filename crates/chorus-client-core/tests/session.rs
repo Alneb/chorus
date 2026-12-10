@@ -1,0 +1,85 @@
+//! A whole `session` against a real chorusd: the first sync fills a fresh mirror (the generation
+//! moves), the `Library` built from it browses, searches and plays, a like toggles, and a
+//! command through the ordered port plays on the (fake) output.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod support;
+
+use std::time::Duration;
+
+use chorus_client_core::credentials::Stored;
+use chorus_client_core::library::{self, Hit, Library};
+use chorus_client_core::player::{Command, Transport};
+use chorus_client_core::session::{self, Account, Audio, Options};
+use chorus_client_core::writes::Op;
+use chorus_domain::like::Feeling;
+use chorus_domain::queue::QueueOp;
+use tokio::sync::watch;
+
+async fn until<T: Clone + std::fmt::Debug>(rx: &watch::Receiver<T>, what: &str, f: impl Fn(&T) -> bool) -> T {
+    let mut rx = rx.clone();
+    let got = match tokio::time::timeout(Duration::from_secs(10), rx.wait_for(|v| f(v))).await {
+        Ok(Ok(v)) => Some(v.clone()),
+        _ => None,
+    };
+    got.unwrap_or_else(|| panic!("timed out waiting for {what}: {:?}", *rx.borrow()))
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_session_syncs_browses_searches_and_plays() {
+    let server = support::start().await;
+    let data = tempfile::tempdir().unwrap();
+    let account = Account {
+        server: server.url.clone(),
+        stored: Stored {
+            user: "owner".into(),
+            device_name: "laptop TUI".into(),
+            device_id: chorus_domain::id::Uid::from_u128(7),
+            api_key: server.key.clone(),
+        },
+    };
+    let opts = Options { audio: Audio::None, connect: false, data_dir: data.path().to_owned() };
+    let (session, streams) = session::start(&account, &opts).await.unwrap();
+    assert!(session.mirror_path.starts_with(data.path()) && session.mirror_path.exists());
+    until(&streams.sync, "the first sync", |v| v.generation >= 1).await;
+
+    let lib = Library::load(session.client.reads()).await.unwrap();
+    assert_eq!(lib.artists.len(), 1);
+    assert_eq!(lib.artists[0].name, "Burial");
+    let album = lib.album(lib.artists[0].albums[0]).unwrap();
+    assert_eq!((album.title.as_str(), album.credit.as_str(), album.year), ("Untrue", "Burial", Some(2007)));
+    let (first, second) = (server.tracks[0].0, server.tracks[1].0);
+    assert_eq!(album.tracks, vec![first, second]);
+    assert_eq!(lib.track(second).unwrap().title, "Near Dark");
+    assert_eq!(lib.album_from(second), Some((vec![first, second], 1)));
+    assert_eq!(lib.hit_tracks(Hit::Artist(lib.artists[0].id)), vec![first, second]);
+
+    // Search: the mirror's FTS, grouped (artist, album, songs) and limited to what lib holds.
+    assert_eq!(lib.search(session.client.reads(), "near").await.unwrap(), vec![Hit::Track(second)]);
+    let hits = lib.search(session.client.reads(), "burial").await.unwrap();
+    assert_eq!(hits[0], Hit::Artist(lib.artists[0].id), "{hits:?}");
+    assert!(hits.contains(&Hit::Album(album.id)), "{hits:?}");
+
+    // Love toggles: set, then (once the mirror shows it) clear.
+    let love = lib.toggle_feeling(second, Feeling::Love).unwrap();
+    assert_eq!(love, Op::Like { recording: server.tracks[1].1, feeling: Some(Feeling::Love) });
+    session.client.write(love).await.unwrap();
+    let mut lib = lib;
+    lib.likes = library::likes(session.client.reads()).await.unwrap();
+    assert_eq!(lib.feeling(second), Some(Feeling::Love));
+    assert_eq!(
+        lib.toggle_feeling(second, Feeling::Love),
+        Some(Op::Like { recording: server.tracks[1].1, feeling: None })
+    );
+
+    // The ordered command port: replace and play from the second track.
+    let (tracks, start) = lib.album_from(second).unwrap();
+    session.player(Command::Edit(QueueOp::Replace { tracks, start }));
+    let s = until(&streams.snapshots, "playing the second track", |s| {
+        s.transport == Transport::Playing && s.queue.current_track() == Some(second)
+    })
+    .await;
+    assert_eq!(s.current_index(), Some(1));
+    assert_eq!(s.up_next(3), Vec::new());
+    session.shutdown().await;
+}

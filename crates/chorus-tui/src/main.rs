@@ -1,19 +1,31 @@
-//! The chorus terminal client (`chorus`). Screens only; all logic lives in chorus-client-core.
-//! The screens come with M3 (replacing tuna). In place now: `chorus login <server-url>`.
+//! `chorus`: the terminal client. `chorus` opens the TUI on the stored login (`--server` picks one
+//! when there are several); `chorus login <server>` pairs this machine first.
 
-use std::time::Duration;
+use std::path::PathBuf;
 
-use anyhow::Context;
-use chorus_client_core::credentials;
-use chorus_client_core::login::{DeviceAuthorization, Idp, Server, wait_for};
-use chorus_domain::device::DeviceKind;
-use clap::{Parser, Subcommand, ValueEnum};
+use anyhow::{Context, bail};
+use chorus_client_core::credentials::{self, Choice};
+use chorus_client_core::login::{Method, Server};
+use chorus_client_core::session::{self, Account, Audio, Options};
+use chorus_tui::app::App;
+use chorus_tui::login;
+use chorus_tui::services::Services;
+use clap::{Parser, Subcommand};
 
 #[derive(Debug, Parser)]
 #[command(name = "chorus", version, about = "chorus: one self-hosted music system (terminal client)")]
 struct Cli {
     #[command(subcommand)]
-    cmd: Cmd,
+    cmd: Option<Cmd>,
+    /// The server to open (as given to `chorus login`); needed only with several logins.
+    #[arg(long, env = "CHORUS_SERVER", global = true)]
+    server: Option<String>,
+    /// Where sound goes: device, silent (decode without sound) or none (no decoding).
+    #[arg(long, default_value = "device")]
+    audio: Audio,
+    /// Don't announce this TUI on Chorus Connect (no device picker, no remote control).
+    #[arg(long)]
+    no_connect: bool,
 }
 
 #[derive(Debug, Subcommand)]
@@ -22,8 +34,8 @@ enum Cmd {
     Login {
         /// The server, e.g. https://music.example.org
         server: String,
-        /// How to log in (default: the IdP device flow when the server offers it, else pairing).
-        #[arg(long, value_enum)]
+        /// pair or idp (default: the IdP device flow when the server offers it, else pairing).
+        #[arg(long)]
         method: Option<Method>,
         /// The device name the server shows ("chorus TUI on <hostname>" by default).
         #[arg(long)]
@@ -31,68 +43,62 @@ enum Cmd {
     },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
-enum Method {
-    /// A code you approve at <server>/pair while signed in there.
-    Pair,
-    /// A code you enter at the identity provider (Authelia…).
-    Idp,
-}
-
-#[tokio::main(flavor = "current_thread")]
-async fn main() -> anyhow::Result<()> {
-    match Cli::parse().cmd {
-        Cmd::Login { server, method, name } => login(&server, method, name).await,
+fn main() -> anyhow::Result<()> {
+    let cli = Cli::parse();
+    let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
+    match cli.cmd {
+        Some(Cmd::Login { server, method, name }) => rt.block_on(login::login(&server, method, name)).map(drop),
+        None => {
+            let log = init_logging()?;
+            let result = rt.block_on(tui(cli.server, cli.audio, !cli.no_connect));
+            // Background tasks (sync, Connect) end with the runtime; don't wait for slow sockets.
+            rt.shutdown_timeout(std::time::Duration::from_secs(1));
+            result.with_context(|| format!("see the log: {}", log.display()))
+        }
     }
 }
 
-fn default_name() -> String {
-    let host = std::fs::read_to_string("/etc/hostname").map(|h| h.trim().to_owned()).unwrap_or_default();
-    if host.is_empty() { "chorus TUI".to_owned() } else { format!("chorus TUI on {host}") }
+async fn tui(server: Option<String>, audio: Audio, connect: bool) -> anyhow::Result<()> {
+    let account = account(server).await?;
+    let data_dir = dirs::data_dir().context("no data directory (set XDG_DATA_HOME or HOME)")?;
+    let (session, streams) = session::start(&account, &Options { audio, connect, data_dir }).await?;
+    let (services, mut inputs) = Services::new(session, streams);
+    let snapshot = inputs.streams.snapshots.borrow_and_update().clone();
+    let mut app = App::new(services.clone(), snapshot);
+    // `init` puts the terminal in raw mode on the alternate screen and installs a panic hook that
+    // restores it first, so a panic never leaves the shell unusable.
+    let mut terminal = ratatui::init();
+    let ran = chorus_tui::run::run(&mut terminal, &mut app, &mut inputs).await;
+    ratatui::restore();
+    services.session.shutdown().await;
+    ran
 }
 
-fn show(code: &DeviceAuthorization, page: &str, complete: Option<&str>) {
-    println!("\n  Open {page}");
-    println!("  and enter the code   {}", code.user_code);
-    if let Some(c) = complete {
-        println!("  (or open {c})");
-    }
-    println!("\n  Waiting for approval (the code expires in {} min)…", code.expires_in / 60);
-}
-
-async fn login(url: &str, method: Option<Method>, name: Option<String>) -> anyhow::Result<()> {
-    let server = Server::new(url)?;
-    let name = name.unwrap_or_else(default_name);
-    let methods = server.methods().await.with_context(|| format!("asking {url} which logins it offers"))?;
-    let method = match (method, &methods.idp_device) {
-        (Some(Method::Idp), None) => anyhow::bail!("{url} has no IdP device flow; use --method pair"),
-        (Some(m), _) => m,
-        (None, Some(_)) => Method::Idp,
-        (None, None) => Method::Pair,
-    };
-    let kind = DeviceKind::ChorusApp;
-    let issued = match (method, &methods.idp_device) {
-        (Method::Idp, Some(info)) => {
-            let id_token =
-                Idp::login(info, |code| show(code, &code.verification_uri, code.verification_uri_complete.as_deref()))
-                    .await?;
-            server.idp_exchange(&id_token, &name, kind).await?
-        }
-        (Method::Idp, None) | (Method::Pair, _) => {
-            let code = server.pair_start(&name, kind).await?;
-            let complete = code.verification_uri_complete.as_deref().map(|c| server.resolve(c));
-            show(&code, &server.resolve(&code.verification_uri), complete.as_deref());
-            wait_for(secs(code.interval), secs(code.expires_in), || server.pair_poll(&code.device_code)).await?
-        }
-    };
-    let user = server.whoami(&issued.api_key).await.context("checking the new key on /api/me")?;
+/// The stored login to use (client-core's `credentials::choose`); with `--server` naming a
+/// server that has none, log in first.
+async fn account(server: Option<String>) -> anyhow::Result<Account> {
     let path = credentials::default_path()?;
-    let device = issued.device_name.clone();
-    credentials::save(&path, server.url().as_str(), credentials::Stored::new(issued, user.clone()))?;
-    println!("\n  Logged in as {user} (device \"{device}\"). Key stored in {}", path.display());
-    Ok(())
+    let wanted = server.as_deref().map(Server::canonical).transpose()?;
+    let key = match credentials::choose(&credentials::load(&path)?, wanted) {
+        Choice::Use(url) => url,
+        Choice::LogIn(url) => {
+            println!("No login for {url} yet: pairing this machine first.");
+            login::login(&url, None, None).await?
+        }
+        Choice::NoLogins => bail!("not logged in to any server: run `chorus login <server-url>` first"),
+        Choice::Several(all) => bail!("several servers are logged in ({}); pick one with --server", all.join(", ")),
+    };
+    let stored = credentials::load(&path)?.remove(&key).with_context(|| format!("no stored key for {key}"))?;
+    Ok(Account { server: key, stored })
 }
 
-const fn secs(s: u64) -> Duration {
-    Duration::from_secs(s)
+/// Logs go to `~/.local/state/chorus/tui.log`, never to the screen (TUI.md §How it runs).
+fn init_logging() -> anyhow::Result<PathBuf> {
+    let dir = dirs::state_dir().or_else(dirs::data_local_dir).context("no state directory")?.join("chorus");
+    std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
+    let path = dir.join("tui.log");
+    let file = std::fs::OpenOptions::new().create(true).append(true).open(&path)?;
+    let filter = tracing_subscriber::EnvFilter::try_from_env("CHORUS_LOG").unwrap_or_else(|_| "info".into());
+    tracing_subscriber::fmt().with_writer(std::sync::Mutex::new(file)).with_ansi(false).with_env_filter(filter).init();
+    Ok(path)
 }

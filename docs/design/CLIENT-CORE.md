@@ -246,6 +246,18 @@ One `/api/events` socket per running client (`tokio-tungstenite`, rustls like re
 - **`hello`/`changed`** wake `follow_sync`, which runs a sync pass and hands a refetched queue to the player.
 - **Test** `two_clients_hand_playback_over`: two devices of one user over real sockets to an in-process chorusd. A plays; B is a remote whose edit A follows; B's `next` skips A; B transfers to itself (A stops, B plays the same entry); A takes over with "play here" (B stops). The play events of both are checked. Run 15 times in a row without a flake.
 
+## Session, library, playing (session 010) — built
+
+Built with the TUI's first slice, under the owner's rule that **a client crate holds only UI**: whatever a web or desktop client would otherwise duplicate lives here (TUI.md §As built).
+- **`session`**: `start(&Account, &Options) -> (Session, Streams)` wires one login: `Mirror` (at `mirror_path(data, server, user)` = `<data>/chorus/<host-port>/<user>/mirror.db`), `Client`, the outbox flusher, the player actor on the chosen `Audio` (`Device`, falling back to `Silent` with the reason in `Session::audio`; `Silent`; `None` = `FakeBackend`), Connect (optional), and the sync loop. `Session` is cheap to clone: `player(cmd)` queues commands on an ordered port drained by one task (refused edits come back on `Streams::problems`), `connect()`, `sync_now()`, `shutdown()` (bounded to 2 s). `Streams` holds the snapshot, Connect and sync `watch`es.
+  - *Sync loop:* `Client::sync` (flush, then pull) at start, on Connect's `wake_sync`, and every 5 min. `SyncView { status, generation }`; `generation` counts passes that changed the mirror (a counter, since a `watch` may skip states). A pass that refetched the queue `Adopt`s it.
+  - *Restore* (owner's answer 5): the mirrored queue is adopted before the first pass; once, and only while the player is idle or stopped, `StartAt { play: false }` at the saved position.
+- **`library`**: `Library::load(&Mirror)` reads every `group`, `edition` and `artist` document, likes and playlists into memory: artists by sort name with albums newest first, each album's default-edition tracks, every edition's tracks indexed (so any queue entry has a title), `by_recording` (the default edition wins). Albums whose artists have no mirrored profile go under their first credited name. `search` (mirror FTS → `Hit::{Artist, Album, Track}`, grouped in that order, unknown keys skipped), `album_from(track)`, `hit_tracks`, `toggle_feeling` (the `Op::Like` a love/hate key means).
+- **`playing`**: `Snapshot::position_now(clock)`, `current_index`, `up_next(n)`; `move_one(queue, index, down)` → the `Move` edit and the new index.
+- **`format`**: `credit` (as printed, with join phrases), `clock` (`m:ss`/`h:mm:ss`), `sort_key`.
+- **`credentials::choose`** (which stored login to open: `Use`, `LogIn`, `NoLogins`, `Several`) and **`login::log_in`** (method choice, the code shown through a `show(&Prompt)` callback, wait, `/api/me` check, store), with `choose_method`, `Server::canonical`, `default_device_name`.
+- **Tests:** `tests/session.rs` (a whole session against a real chorusd: first sync bumps the generation, the library's shape, search, `album_from`, a like set then toggled off, playing through the port); unit tests in `playing`, `format`, `credentials`, `login`, `session`.
+
 ## Threads and runtimes
 - client-core is async (tokio). The TUI runs one multi-thread runtime; the actor, sync and outbox are tasks. Android (UniFFI) gets a runtime owned by client-core and a blocking facade.
 - The audio callback thread belongs to cpal; the decode thread is a plain `std::thread`. Neither touches tokio or SQLite.
@@ -278,3 +290,4 @@ _Updated in session-004 — 2026-12-09 (the audio engine built)._
 _Updated in session-005 — 2026-12-09 (owner answered the M3 open questions)._
 _Updated in session-005 — 2026-12-09 (chorus-wire)._
 _Updated in session-008 — 2026-12-10 (mirror superseded by MIRROR.md)._
+_Updated in session-010 — 2026-12-10 (session, library, playing, format moved in from the TUI)._
