@@ -50,7 +50,10 @@ pub struct Query<'a> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Found {
     /// The texts it has: LRC (`syncedLyrics`) and/or plain (`plainLyrics`), at least one.
-    Lyrics { synced: Option<String>, plain: Option<String> },
+    Lyrics {
+        synced: Option<String>,
+        plain: Option<String>,
+    },
     /// LRCLIB marks the track instrumental.
     Instrumental,
     NotFound,

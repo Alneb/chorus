@@ -167,7 +167,13 @@ enum LyricsRow<'a> {
 /// up one row per line and never jumps; before the first stamp the first line waits on the
 /// middle row, not yet lit. Plain: a window that slides from the top to the bottom over the
 /// song's length (no duration: the top).
-fn lyrics_rows(lyrics: &Lyrics, offset_ms: i64, position_ms: u64, duration_ms: Option<u64>, height: u16) -> Vec<LyricsRow<'_>> {
+fn lyrics_rows(
+    lyrics: &Lyrics,
+    offset_ms: i64,
+    position_ms: u64,
+    duration_ms: Option<u64>,
+    height: u16,
+) -> Vec<LyricsRow<'_>> {
     let h = usize::from(height);
     match lyrics {
         Lyrics::Instrumental => Vec::new(),

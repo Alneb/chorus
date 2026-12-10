@@ -95,7 +95,10 @@ async fn sidecars_and_tags_are_read_updated_and_removed_with_their_files() {
     assert_eq!(lines.sync(), chorus_domain::lyrics::LyricsSync::Line, "the length header is no line");
     assert_eq!(
         sources(near),
-        [(LyricsSource::File, LyricsKind::Original, None), (LyricsSource::File, LyricsKind::Translation, Some("es".into()))]
+        [
+            (LyricsSource::File, LyricsKind::Original, None),
+            (LyricsSource::File, LyricsKind::Translation, Some("es".into()))
+        ]
     );
     assert_eq!(sources(ghost), [(LyricsSource::Embedded, LyricsKind::Original, Some("eng".into()))]);
     assert_eq!(parse(&endorphin[0].body).lyrics, Some(chorus_domain::lyrics::Lyrics::Instrumental));

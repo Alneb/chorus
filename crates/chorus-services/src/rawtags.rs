@@ -433,9 +433,9 @@ mod tests {
 
     #[test]
     fn sylt_in_milliseconds_becomes_lrc() {
+        use lofty::TextEncoding;
         use lofty::config::WriteOptions;
         use lofty::id3::v2::FrameFlags;
-        use lofty::TextEncoding;
         let frame = SynchronizedTextFrame::new(
             TextEncoding::UTF8,
             *b"eng",

@@ -73,7 +73,11 @@ impl From<&Lyrics> for LyricsContent {
                     .map(|l| LyricsLineDto {
                         at_ms: l.at().0,
                         text: l.text().to_owned(),
-                        words: l.words().iter().map(|w| LyricsWordDto { at_ms: w.at().0, text: w.text().to_owned() }).collect(),
+                        words: l
+                            .words()
+                            .iter()
+                            .map(|w| LyricsWordDto { at_ms: w.at().0, text: w.text().to_owned() })
+                            .collect(),
                     })
                     .collect(),
             },
@@ -111,10 +115,7 @@ mod tests {
     #[test]
     fn content_is_a_tagged_union() {
         let synced = LyricsContent::Synced { lines: vec![LyricsLineDto { at_ms: 1, text: "a".into(), words: vec![] }] };
-        assert_eq!(
-            serde_json::to_string(&synced).unwrap(),
-            r#"{"type":"synced","lines":[{"at_ms":1,"text":"a"}]}"#
-        );
+        assert_eq!(serde_json::to_string(&synced).unwrap(), r#"{"type":"synced","lines":[{"at_ms":1,"text":"a"}]}"#);
         assert_eq!(serde_json::to_string(&LyricsContent::Instrumental).unwrap(), r#"{"type":"instrumental"}"#);
     }
 

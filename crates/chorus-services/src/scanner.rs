@@ -148,7 +148,13 @@ impl Scanner {
         }
         counts.seen = found.len() as u64;
         counts.errors += walk_errors.len() as u64;
-        info!(stage = "walk", files = counts.seen, sidecars = sidecars.len(), errors = walk_errors.len(), "walk finished");
+        info!(
+            stage = "walk",
+            files = counts.seen,
+            sidecars = sidecars.len(),
+            errors = walk_errors.len(),
+            "walk finished"
+        );
         let songs = SongIndex::new(&found);
 
         self.report(started_at, ScanStage::Diff, 0, Some(counts.seen));
@@ -470,7 +476,11 @@ impl SongIndex {
 
     /// The songs a sidecar belongs to, each with the version's kind and language. Several
     /// songs can share one (`song.flac` and `song.opus` side by side): it attaches to each.
-    fn matches(&self, sidecar: &LibPath, bare: &HashSet<(PathBuf, String)>) -> Vec<(LibPath, LyricsKind, Option<Language>)> {
+    fn matches(
+        &self,
+        sidecar: &LibPath,
+        bare: &HashSet<(PathBuf, String)>,
+    ) -> Vec<(LibPath, LyricsKind, Option<Language>)> {
         let Some((dir, stem)) = folder_and_stem(sidecar) else { return Vec::new() };
         let Some(songs) = self.0.get(&dir) else { return Vec::new() };
         songs

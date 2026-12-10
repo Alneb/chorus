@@ -22,10 +22,7 @@ async fn get_sends_the_four_facts_and_names_the_project() {
     })
     .await;
     let c = Lrclib::new(&m.base, Duration::ZERO).unwrap();
-    assert_eq!(
-        c.get(&Q).await.unwrap(),
-        Found::Lyrics { synced: Some("[00:01.00]a".into()), plain: Some("a".into()) }
-    );
+    assert_eq!(c.get(&Q).await.unwrap(), Found::Lyrics { synced: Some("[00:01.00]a".into()), plain: Some("a".into()) });
     assert_eq!(c.get(&Query { title: "Interlude", ..Q }).await.unwrap(), Found::Instrumental);
     assert_eq!(c.get(&Query { title: "Unknown", ..Q }).await.unwrap(), Found::NotFound);
     let seen = &m.seen()[0];
@@ -40,7 +37,8 @@ async fn get_sends_the_four_facts_and_names_the_project() {
 /// itself instead of asking again.
 #[tokio::test]
 async fn a_429_pauses_the_client_until_retry_after() {
-    let m = Mock::start(|_| (StatusCode::TOO_MANY_REQUESTS, vec![("retry-after", "120".to_owned())], String::new())).await;
+    let m =
+        Mock::start(|_| (StatusCode::TOO_MANY_REQUESTS, vec![("retry-after", "120".to_owned())], String::new())).await;
     let c = Lrclib::new(&m.base, Duration::ZERO).unwrap();
     let e = c.get(&Q).await.unwrap_err();
     assert!(matches!(e.class, RetryClass::RateLimited { .. }), "{e:?}");

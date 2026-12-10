@@ -125,9 +125,10 @@ impl WriteTx {
     /// if the directory is added again.
     pub async fn remove_library_dir(&mut self, dir: LibraryDirId, forget: bool) -> Result<Removed> {
         let d = dir.raw();
-        let files = sqlx::query_scalar!(r#"SELECT COUNT(*) AS "n!: i64" FROM file WHERE dir_id = ? AND kind = 'audio'"#, d)
-            .fetch_one(self.conn())
-            .await?;
+        let files =
+            sqlx::query_scalar!(r#"SELECT COUNT(*) AS "n!: i64" FROM file WHERE dir_id = ? AND kind = 'audio'"#, d)
+                .fetch_one(self.conn())
+                .await?;
         let files = u64::try_from(files).unwrap_or(0);
         if files > 0 && !forget {
             return Ok(Removed::HasFiles(files));

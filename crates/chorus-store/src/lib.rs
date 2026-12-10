@@ -26,8 +26,8 @@ mod journal;
 mod library;
 mod library_dir;
 mod like;
-mod lyrics;
 mod links;
+mod lyrics;
 mod merge;
 mod playlist;
 mod playlist_mirror;
@@ -69,9 +69,9 @@ pub use library::{
     AlbumFrom, EditionFacts, FileFingerprint, LibraryCounts, NewLocalFile, RawTagsJson, TagArtist, TagFacts,
 };
 pub use library_dir::{LibraryDirRow, Removed};
-pub use lyrics::{SidecarVersion, StoredLyrics};
 pub use like::{LikeKey, LikeSet, Personal, StoredLike, UnlinkedLike};
 pub use links::{MbCached, RecordingFacts, Relinked, ReviewLink, UnlinkedGroup};
+pub use lyrics::{SidecarVersion, StoredLyrics};
 pub use merge::{
     Actor, CreditRuleRow, Decision, Edit, EntryEdit, Mark, MarkEvent, MergeKind, PlaylistEditRow, Separate,
     SettingEvent,
