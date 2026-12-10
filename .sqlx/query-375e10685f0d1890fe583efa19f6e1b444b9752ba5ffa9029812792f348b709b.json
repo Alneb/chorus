@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR IGNORE INTO external_id (namespace, value, source, artist_id) VALUES ('mb', ?, 'user', ?)\n               RETURNING id AS \"id!: i64\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "external_id",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "375e10685f0d1890fe583efa19f6e1b444b9752ba5ffa9029812792f348b709b"
+}

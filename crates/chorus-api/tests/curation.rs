@@ -265,7 +265,7 @@ async fn merges_by_hand_undo_in_order() {
 
     let artist = json!({"kind": "artist", "id": recs[0]});
     let (status, _) = w.call("POST", "/api/merges", &w.admin, Some(json!({"from": artist, "into": artist}))).await;
-    assert!(matches!(status, StatusCode::BAD_REQUEST | StatusCode::NOT_FOUND), "artists: not built");
+    assert_eq!(status, StatusCode::NOT_FOUND, "a recording's uuid names no artist");
     let mixed = json!({"from": {"kind": "recording", "id": recs[0]}, "into": {"kind": "release", "id": recs[1]}});
     let (status, _) = w.call("POST", "/api/merges", &w.admin, Some(mixed)).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "different kinds");

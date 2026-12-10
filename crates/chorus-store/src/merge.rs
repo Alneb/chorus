@@ -41,6 +41,9 @@ pub(crate) enum Move {
     Repoint,
     /// Names: copied to the survivor as non-primary aliases, so the old title stays searchable.
     Alias,
+    /// Re-pointed, and a row that can't move is an error, never deleted (a recording using a
+    /// folded credit must never be lost to a constraint).
+    Strict,
 }
 
 const fn r(table: &'static str, column: &'static str) -> Ref {
@@ -94,6 +97,34 @@ pub(crate) const RELEASE_REFS: &[Ref] = &[
     r("track", "release_id"),
 ];
 
+/// Everything that points at an artist. Its credits then name the survivor and are re-keyed,
+/// and two credits that became the same are folded into one ([`CREDIT_REFS`]).
+pub(crate) const ARTIST_REFS: &[Ref] = &[
+    Ref { table: "artist_alias", column: "artist_id", how: Move::Alias },
+    r("artist_credit_part", "artist_id"),
+    r("artist_image", "artist_id"),
+    r("artist_relation", "from_artist"),
+    r("artist_relation", "to_artist"),
+    r("credit_role", "artist_id"),
+    r("entity_tag", "artist_id"),
+    r("exclusion", "artist_id"),
+    r("external_id", "artist_id"),
+    r("rating", "artist_id"),
+    r("star", "artist_id"),
+];
+
+const fn strict(table: &'static str, column: &'static str) -> Ref {
+    Ref { table, column, how: Move::Strict }
+}
+
+/// Everything that points at a credit, except its parts (folded credits' parts are deleted).
+pub(crate) const CREDIT_REFS: &[Ref] = &[
+    strict("recording", "credit_id"),
+    strict("release", "credit_id"),
+    strict("release_group", "credit_id"),
+    strict("track", "credit_id"),
+];
+
 /// Columns a merge moves that don't point at the merged entity: a release merge moves tracks
 /// onto the survivor's disc, and a release into the survivor's group.
 const OTHER_MOVES: &[Ref] = &[r("track", "medium_id"), r("release", "release_group_id")];
@@ -108,6 +139,7 @@ chorus_domain::wire_enum! {
         ReleaseGroup = "release_group",
         Release = "release",
         Track = "track",
+        Artist = "artist",
     }
 }
 
@@ -118,6 +150,7 @@ impl MergeKind {
             Self::ReleaseGroup => "release_group",
             Self::Release => "release",
             Self::Track => "track",
+            Self::Artist => "artist",
         }
     }
 
@@ -127,6 +160,7 @@ impl MergeKind {
             Self::ReleaseGroup => GROUP_REFS,
             Self::Release => RELEASE_REFS,
             Self::Track => TRACK_REFS,
+            Self::Artist => ARTIST_REFS,
         }
     }
 }
@@ -263,7 +297,11 @@ fn hex_decode(s: &str) -> Option<Vec<u8>> {
 
 /// The table names a merge may touch, so names read back from an undo log are never trusted as SQL.
 /// Every list of columns a merge may write.
-const ALL_REFS: [&[Ref]; 5] = [RECORDING_REFS, GROUP_REFS, RELEASE_REFS, TRACK_REFS, OTHER_MOVES];
+const ALL_REFS: [&[Ref]; 7] =
+    [RECORDING_REFS, GROUP_REFS, RELEASE_REFS, TRACK_REFS, ARTIST_REFS, CREDIT_REFS, OTHER_MOVES];
+
+/// Tables a merge deletes rows of without moving them (a folded credit).
+const OTHER_TABLES: &[&str] = &["artist_credit"];
 
 fn known_table(name: &str) -> Option<&'static str> {
     ALL_REFS
@@ -271,6 +309,7 @@ fn known_table(name: &str) -> Option<&'static str> {
         .flat_map(|refs| refs.iter().map(|r| r.table))
         .chain(MergeKind::ALL.iter().map(|k| k.table()))
         .chain(edit::TABLES.iter().copied())
+        .chain(OTHER_TABLES.iter().copied())
         .find(|t| *t == name)
 }
 
@@ -415,6 +454,10 @@ impl WriteTx {
             for rf in kind.refs() {
                 self.move_refs(rf, from, into, steps).await?;
             }
+            if kind == MergeKind::Artist {
+                self.rekey_credits(into, steps).await?;
+                self.keep_artist_mbid(from, into, steps).await?;
+            }
             let entity = self.shape(kind.table()).await?;
             let sql = format!("SELECT {} FROM \"{}\" WHERE id = ?", entity.row_json(), entity.table);
             let row =
@@ -473,6 +516,10 @@ impl WriteTx {
                     self.record(Change::Release { id: Id::from_raw(into), op: Op::Upsert });
                 }
                 MergeKind::Track => {}
+                MergeKind::Artist => {
+                    self.record(Change::Artist { id: Id::from_raw(from), op: Op::Delete });
+                    self.record_credited(into).await?;
+                }
             }
             Ok(())
         })
@@ -613,8 +660,9 @@ impl WriteTx {
                 steps.push(Step::Inserted { table: rf.table.into(), keys });
             }
         } else {
+            let or_ignore = if rf.how == Move::Strict { "" } else { "OR IGNORE " };
             let sql = format!(
-                "UPDATE OR IGNORE \"{t}\" SET \"{col}\" = ? WHERE \"{col}\" = ? RETURNING {key}",
+                "UPDATE {or_ignore}\"{t}\" SET \"{col}\" = ? WHERE \"{col}\" = ? RETURNING {key}",
                 t = rf.table,
                 key = shape.key_json()
             );
@@ -622,6 +670,9 @@ impl WriteTx {
             if !keys.is_empty() {
                 steps.push(Step::Moved { table: rf.table.into(), column: col.into(), from, keys });
             }
+        }
+        if rf.how == Move::Strict {
+            return Ok(());
         }
         // What is left could not move: its twin already points at the survivor.
         let sql =
@@ -679,6 +730,7 @@ impl WriteTx {
         if row.kind == "merge" {
             self.label_pair(&payload, &row.evidence, row.features.as_deref()).await?;
             self.record_unmerge(&payload);
+            self.record_artist_unmerge(&payload).await?;
         }
         if edit::is_edit(&row.kind) {
             self.after_edit_undo(&payload).await?;
@@ -728,6 +780,117 @@ impl WriteTx {
         Ok(())
     }
 
+    /// After an artist's credits changed: the artist and everything it is credited on.
+    async fn record_credited(&mut self, artist: i64) -> Result<()> {
+        self.record(Change::Artist { id: Id::from_raw(artist), op: Op::Upsert });
+        let rows = sqlx::query!(
+            r#"SELECT 'release' AS "kind!: String", r.id AS "id!: i64" FROM release r
+                 JOIN artist_credit_part p ON p.credit_id = r.credit_id WHERE p.artist_id = ?1
+               UNION SELECT 'release', t.release_id FROM track t
+                 JOIN artist_credit_part p ON p.credit_id = t.credit_id WHERE p.artist_id = ?1
+               UNION SELECT 'release', r.id FROM release r JOIN release_group g ON g.id = r.release_group_id
+                 JOIN artist_credit_part p ON p.credit_id = g.credit_id WHERE p.artist_id = ?1
+               UNION SELECT 'recording', c.id FROM recording c
+                 JOIN artist_credit_part p ON p.credit_id = c.credit_id WHERE p.artist_id = ?1"#,
+            artist
+        )
+        .fetch_all(self.conn())
+        .await?;
+        for r in rows {
+            match r.kind.as_str() {
+                "release" => self.record(Change::Release { id: Id::from_raw(r.id), op: Op::Upsert }),
+                _ => self.record(Change::Recording { id: Id::from_raw(r.id), op: Op::Upsert }),
+            }
+        }
+        Ok(())
+    }
+
+    /// The merged-away artist's MBID stays the survivor's, as an `external_id`: a rescan of a
+    /// file tagged with it then finds the survivor instead of recreating the old artist.
+    async fn keep_artist_mbid(&mut self, from: i64, into: i64, steps: &mut Vec<Step>) -> Result<()> {
+        let Some(mbid) =
+            sqlx::query_scalar!("SELECT mbid FROM artist WHERE id = ?", from).fetch_one(self.conn()).await?
+        else {
+            return Ok(());
+        };
+        let ids = sqlx::query_scalar!(
+            r#"INSERT OR IGNORE INTO external_id (namespace, value, source, artist_id) VALUES ('mb', ?, 'user', ?)
+               RETURNING id AS "id!: i64""#,
+            mbid,
+            into
+        )
+        .fetch_all(self.conn())
+        .await?;
+        let keys: Vec<Map<String, Value>> =
+            ids.into_iter().map(|id| [("id".to_owned(), Value::from(id))].into_iter().collect()).collect();
+        if !keys.is_empty() {
+            steps.push(Step::Inserted { table: "external_id".into(), keys });
+        }
+        Ok(())
+    }
+
+    /// After an artist merge: each credit naming the survivor gets the key its parts now spell;
+    /// a credit whose new key another credit already has is folded into that one (its users
+    /// move, its parts and row are deleted). Every change is in the undo log.
+    async fn rekey_credits(&mut self, artist: i64, steps: &mut Vec<Step>) -> Result<()> {
+        let credits = sqlx::query!(
+            r#"SELECT DISTINCT c.id AS "id!: i64", c.key FROM artist_credit c
+               JOIN artist_credit_part p ON p.credit_id = c.id WHERE p.artist_id = ? ORDER BY c.id"#,
+            artist
+        )
+        .fetch_all(self.conn())
+        .await?;
+        for c in credits {
+            let parts = sqlx::query!(
+                r#"SELECT artist_id AS "a!: i64", credited_as, join_phrase FROM artist_credit_part
+                   WHERE credit_id = ? ORDER BY position"#,
+                c.id
+            )
+            .fetch_all(self.conn())
+            .await?;
+            let parts: Vec<(i64, &str, &str)> =
+                parts.iter().map(|p| (p.a, p.credited_as.as_str(), p.join_phrase.as_str())).collect();
+            let key = crate::library::credit_key_of(&parts);
+            if key == c.key {
+                continue;
+            }
+            let twin = sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM artist_credit WHERE key = ?"#, key)
+                .fetch_optional(self.conn())
+                .await?;
+            if let Some(twin) = twin {
+                self.fold_credit(c.id, twin, steps).await?;
+            } else {
+                steps.push(Step::Updated {
+                    table: "artist_credit".into(),
+                    key: [("id".to_owned(), Value::from(c.id))].into_iter().collect(),
+                    before: [("key".to_owned(), Value::from(c.key.clone()))].into_iter().collect(),
+                });
+                sqlx::query!("UPDATE artist_credit SET key = ? WHERE id = ?", key, c.id).execute(self.conn()).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Fold credit `from` into its twin: its users move, then its parts and row are deleted.
+    async fn fold_credit(&mut self, from: i64, into: i64, steps: &mut Vec<Step>) -> Result<()> {
+        for rf in CREDIT_REFS {
+            self.move_refs(rf, from, into, steps).await?;
+        }
+        // Parts first, so an undo puts the credit back before its parts.
+        for (table, sql) in [
+            ("artist_credit_part", "DELETE FROM artist_credit_part WHERE credit_id = ? RETURNING "),
+            ("artist_credit", "DELETE FROM artist_credit WHERE id = ? RETURNING "),
+        ] {
+            let t = known_table(table).ok_or_else(|| corrupt("event", &table))?;
+            let shape = self.shape(t).await?;
+            let sql = format!("{sql}{}", shape.row_json());
+            for row in self.fetch_objects(&sql, &[Value::from(from)]).await? {
+                steps.push(Step::Deleted { table: table.into(), row });
+            }
+        }
+        Ok(())
+    }
+
     fn record_unmerge(&mut self, payload: &Value) {
         let (from, into) = (payload["from"].as_i64().unwrap_or_default(), payload["into"].as_i64().unwrap_or_default());
         if payload["entity"] == "recording" {
@@ -741,6 +904,16 @@ impl WriteTx {
                 self.record(Change::Release { id: Id::from_raw(id), op: Op::Upsert });
             }
         }
+    }
+
+    /// After an undone artist merge: both artists and what they are credited on.
+    async fn record_artist_unmerge(&mut self, payload: &Value) -> Result<()> {
+        if payload["entity"] == "artist" {
+            for key in ["from", "into"] {
+                self.record_credited(payload[key].as_i64().unwrap_or_default()).await?;
+            }
+        }
+        Ok(())
     }
 
     async fn reverse(&mut self, step: &Step) -> Result<()> {
@@ -833,19 +1006,23 @@ fn bind_value<'q>(q: Query<'q>, v: &Value, blob: bool) -> Query<'q> {
 #[cfg(test)]
 pub(crate) mod tests {
     use chorus_domain::audio::Codec;
-    use chorus_domain::id::Isrc;
+    use chorus_domain::entity::Artist;
+    use chorus_domain::id::{Isrc, Mbid};
 
     use super::*;
     use crate::Store;
-    use crate::testutil::{add_file, file, store};
+    use crate::TagArtist;
+    use crate::testutil::{add_file, artist, file, store};
 
     /// Every foreign key to a mergeable entity is in its list: a new table that points at a
     /// recording must say how it follows a merge.
     #[tokio::test]
     async fn the_reference_lists_cover_every_foreign_key() {
         let (store, _dir) = store().await;
-        for kind in MergeKind::ALL {
-            let target = kind.table();
+        // A folded credit's parts are deleted with it, not moved.
+        let credit = ("artist_credit", CREDIT_REFS, Some("artist_credit_part"));
+        let kinds = MergeKind::ALL.iter().map(|k| (k.table(), k.refs(), None));
+        for (target, refs, skip) in kinds.chain([credit]) {
             let mut schema: Vec<(String, String)> = sqlx::query_as(
                 "SELECT m.name, p.\"from\" FROM sqlite_master m, pragma_foreign_key_list(m.name) p
                  WHERE m.type = 'table' AND p.\"table\" = ? ORDER BY 1, 2",
@@ -855,9 +1032,9 @@ pub(crate) mod tests {
             .await
             .unwrap();
             // release_group.default_release_id points at a release, not a group: not ours.
-            schema.retain(|(t, _)| t != target);
+            schema.retain(|(t, _)| t != target && Some(t.as_str()) != skip);
             let mut listed: Vec<(String, String)> =
-                kind.refs().iter().map(|r| (r.table.to_owned(), r.column.to_owned())).collect();
+                refs.iter().map(|r| (r.table.to_owned(), r.column.to_owned())).collect();
             listed.sort();
             assert_eq!(listed, schema, "{target}: merge.rs must list exactly the schema's references");
         }
@@ -878,6 +1055,11 @@ pub(crate) mod tests {
             "release_alias",
             "release_group",
             "medium",
+            "artist",
+            "artist_alias",
+            "artist_credit",
+            "artist_credit_part",
+            "artist_relation",
         ] {
             let shape = tx.shape(t).await.unwrap();
             let sql = format!("SELECT {} FROM \"{t}\"", shape.row_json());
@@ -948,6 +1130,99 @@ pub(crate) mod tests {
         assert_eq!(labels, 1, "the undone pair is a negative example");
         let mut tx = store.write().await.unwrap();
         assert!(tx.undo_event(event, &Actor::Scan).await.is_err(), "undone once only");
+    }
+
+    /// Two artists of one name told apart by MBID, then merged by hand: credits that became the
+    /// same fold into one, others are re-keyed, a relation between the two goes, a rescan of
+    /// the merged-away MBID finds the survivor, and undo restores every row.
+    #[tokio::test]
+    #[allow(clippy::too_many_lines)]
+    async fn an_artist_merge_folds_credits_and_undo_restores_them() {
+        let (store, _dir) = store().await;
+        let (x, y) = (
+            Mbid::parse("aaaaaaaa-1111-4222-8333-944455566601").unwrap(),
+            Mbid::parse("aaaaaaaa-1111-4222-8333-944455566602").unwrap(),
+        );
+        let burial = |m| TagArtist { name: "Burial".into(), join: String::new(), mbid: Some(m) };
+        let mut untrue = file("Sync/Burial/Untrue/1.opus", "Archangel", 1, Codec::Opus);
+        (untrue.tags.artists, untrue.tags.album_artists) = (vec![burial(x)], vec![burial(x)]);
+        let mut halo = file("Sync/Burial/Street Halo/1.opus", "Street Halo", 1, Codec::Opus);
+        halo.tags.album = "Street Halo".into();
+        (halo.tags.artists, halo.tags.album_artists) = (vec![burial(y)], vec![burial(y)]);
+        let mut collab = file("Sync/Burial/Moth/1.opus", "Moth", 1, Codec::Opus);
+        collab.tags.album = "Moth".into();
+        let duo = vec![TagArtist { join: " & ".into(), ..burial(y) }, artist("Four Tet")];
+        (collab.tags.artists, collab.tags.album_artists) = (duo.clone(), duo);
+        for f in [&untrue, &halo, &collab] {
+            add_file(&store, f).await;
+        }
+        let id_of = async |m: &Mbid<Artist>| -> i64 {
+            sqlx::query_scalar("SELECT id FROM artist WHERE mbid = ?")
+                .bind(m.to_string())
+                .fetch_one(store.reader())
+                .await
+                .unwrap()
+        };
+        let (bx, by) = (id_of(&x).await, id_of(&y).await);
+        let four_tet: i64 = sqlx::query_scalar("SELECT artist_id FROM artist_alias WHERE text = 'Four Tet'")
+            .fetch_one(store.reader())
+            .await
+            .unwrap();
+        for (a, b) in [(by, bx), (by, four_tet)] {
+            sqlx::query("INSERT INTO artist_relation (from_artist, to_artist, kind, source) VALUES (?, ?, 'collaboration', 'user')")
+                .bind(a)
+                .bind(b)
+                .execute(&store.writer)
+                .await
+                .unwrap();
+        }
+        let before = dump(&store).await;
+        let credits = async || -> i64 {
+            sqlx::query_scalar("SELECT COUNT(*) FROM artist_credit").fetch_one(store.reader()).await.unwrap()
+        };
+        assert_eq!(credits().await, 3, "Burial (x), Burial (y), Burial (y) & Four Tet");
+
+        let mut tx = store.write().await.unwrap();
+        let why = Decision { actor: Actor::Scan, evidence: vec![], confidence: None, scorer: None, features: None };
+        let event = tx.merge(MergeKind::Artist, by, bx, &why).await.unwrap();
+        tx.commit().await.unwrap();
+        let r = store.reader();
+        let release_credits: Vec<i64> =
+            sqlx::query_scalar("SELECT DISTINCT credit_id FROM release WHERE id IN (SELECT release_id FROM release_alias WHERE text IN ('Untrue', 'Street Halo'))")
+                .fetch_all(r)
+                .await
+                .unwrap();
+        assert_eq!(release_credits.len(), 1, "the two Burial credits are one now");
+        assert_eq!(credits().await, 2, "one credit folded");
+        let key: String = sqlx::query_scalar(
+            "SELECT c.key FROM artist_credit c JOIN artist_credit_part p ON p.credit_id = c.id AND p.position = 1",
+        )
+        .fetch_one(r)
+        .await
+        .unwrap();
+        assert_eq!(
+            key,
+            crate::library::credit_key_of(&[(bx, "Burial", " & "), (four_tet, "Four Tet", "")]),
+            "re-keyed"
+        );
+        let relations: Vec<(i64, i64)> =
+            sqlx::query_as("SELECT from_artist, to_artist FROM artist_relation").fetch_all(r).await.unwrap();
+        assert_eq!(relations, [(bx, four_tet)], "the relation between the two went; the other follows");
+
+        // A rescan of Street Halo, still tagged with y, finds the survivor.
+        let mut again = halo.clone();
+        again.size = 2000;
+        add_file(&store, &again).await;
+        let artists: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM artist").fetch_one(r).await.unwrap();
+        assert_eq!(artists, 2, "Burial and Four Tet, no Burial recreated");
+
+        let mut tx = store.write().await.unwrap();
+        tx.undo_event(event, &Actor::Scan).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(dump(&store).await, before, "undo restores every row exactly");
+        let kept: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM external_id WHERE namespace = 'mb'").fetch_one(r).await.unwrap();
+        assert_eq!(kept, 0, "the kept MBID goes with the undo");
     }
 
     /// Two recordings on one release: their tracks merge too, and the copies follow.

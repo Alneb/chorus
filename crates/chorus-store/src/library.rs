@@ -201,7 +201,12 @@ pub(crate) fn public_id() -> String {
 fn credit_key(parts: &[TagArtist], artists: &[Id<Artist>]) -> String {
     let parts: Vec<(i64, &str, &str)> =
         parts.iter().zip(artists).map(|(p, a)| (a.raw(), p.name.as_str(), p.join.as_str())).collect();
-    serde_json::to_string(&parts).unwrap_or_default()
+    credit_key_of(&parts)
+}
+
+/// `artist_credit.key`: the parts (artist row, name as credited, join phrase) in order.
+pub(crate) fn credit_key_of(parts: &[(i64, &str, &str)]) -> String {
+    serde_json::to_string(parts).unwrap_or_default()
 }
 
 fn u64_to_i64(v: u64) -> i64 {
@@ -446,6 +451,19 @@ impl WriteTx {
             && let Some(id) = sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM artist WHERE mbid = ?"#, m)
                 .fetch_optional(self.conn())
                 .await?
+        {
+            self.add_artist_alias(id, &a.name).await?;
+            return Ok(Id::from_raw(id));
+        }
+        // An MBID kept by a merge (`merge.rs::keep_artist_mbid`): the artist it went into.
+        if let Some(m) = &mbid
+            && let Some(id) = sqlx::query_scalar!(
+                r#"SELECT artist_id AS "id!: i64" FROM external_id
+                   WHERE namespace = 'mb' AND value = ? AND artist_id IS NOT NULL ORDER BY id LIMIT 1"#,
+                m
+            )
+            .fetch_optional(self.conn())
+            .await?
         {
             self.add_artist_alias(id, &a.name).await?;
             return Ok(Id::from_raw(id));

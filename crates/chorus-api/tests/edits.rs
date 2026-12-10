@@ -14,7 +14,7 @@ use chorus_auth::register_device;
 use chorus_domain::audio::Codec;
 use chorus_domain::device::DeviceKind;
 use chorus_domain::id::Mbid;
-use chorus_store::testutil::{add_file, file, store};
+use chorus_store::testutil::{add_file, artist, file, store};
 use chorus_store::{NewLocalFile, Store};
 use common::req;
 use serde_json::{Value, json};
@@ -268,4 +268,46 @@ async fn the_default_edition_pins_and_unpins() {
     let gp =
         w.ok("PATCH", &format!("/api/library/release-groups/{untrue}"), Some(json!({"default_edition": null}))).await;
     assert_eq!(gp["default"]["edition"].as_str(), Some(pick.as_str()), "unpinned: the rule picks again");
+}
+
+/// A misspelt artist merged into the right one by hand: its songs follow, its old id leads to
+/// the survivor, the journal names both, a rescan keeps them one, and undo splits them again.
+#[tokio::test]
+async fn artists_merge_by_hand_and_split_again() {
+    let w = World::new().await;
+    let mut typo = file("Sync/Bvrial/Kindred/01.opus", "Kindred", 1, Codec::Opus);
+    typo.tags.album = "Kindred".into();
+    (typo.tags.artists, typo.tags.album_artists) = (vec![artist("Bvrial")], vec![artist("Bvrial")]);
+    w.add(typo).await;
+    let artists = w.ok("GET", "/api/library/artists?limit=10", None).await;
+    let id_of = |name: &str| {
+        let a = artists["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["name"] == name)
+            .unwrap_or_else(|| panic!("{name}: {artists}"));
+        a["id"].as_str().unwrap().to_owned()
+    };
+    let (burial, misspelt) = (id_of("Burial"), id_of("Bvrial"));
+
+    let body = json!({"from": {"kind": "artist", "id": misspelt}, "into": {"kind": "artist", "id": burial}});
+    let (status, event) = w.call("POST", "/api/merges", Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{event}");
+    assert_eq!(
+        (event["from"]["id"].as_str(), event["into"]["id"].as_str()),
+        (Some(misspelt.as_str()), Some(burial.as_str())),
+        "{event}"
+    );
+    let (status, _) = w.call("GET", &format!("/api/library/artists/{misspelt}/profile"), None).await;
+    assert_eq!(status, StatusCode::PERMANENT_REDIRECT, "the old id leads to the survivor");
+    let prof = w.ok("GET", &format!("/api/library/artists/{burial}/profile"), None).await;
+    let names: Vec<&str> = prof["aliases"].as_array().unwrap().iter().filter_map(|a| a["text"].as_str()).collect();
+    assert!(names.contains(&"Bvrial"), "the misspelling stays a name of the survivor: {names:?}");
+    w.rescan().await;
+    let artists = w.ok("GET", "/api/library/artists?limit=10", None).await;
+    assert_eq!(artists["items"].as_array().unwrap().len(), 1, "a rescan finds the survivor by the old name: {artists}");
+
+    w.undo(&event).await;
+    w.ok("GET", &format!("/api/library/artists/{misspelt}/profile"), None).await;
 }

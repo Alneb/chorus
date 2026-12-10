@@ -76,10 +76,7 @@ async fn merge_target(state: &ApiState, r: LibraryRef) -> Result<(MergeKind, i64
         LibraryRef::Recording(u) => (MergeKind::Recording, row::<Recording>(state, u).await?),
         LibraryRef::Release(u) => (MergeKind::Release, row::<Release>(state, u).await?),
         LibraryRef::ReleaseGroup(u) => (MergeKind::ReleaseGroup, row::<ReleaseGroup>(state, u).await?),
-        LibraryRef::Artist(u) => {
-            live::<Artist>(state, u).await?;
-            return Err(ApiError::Invalid("merging artists is not built yet (design/API-CURATION.md)".into()));
-        }
+        LibraryRef::Artist(u) => (MergeKind::Artist, row::<Artist>(state, u).await?),
     })
 }
 
@@ -359,12 +356,12 @@ pub async fn undo(
     Ok(Json(event_by_id(&state, split).await?))
 }
 
-/// Merge two recordings, release groups or releases by hand (`from` goes into `into`; `from`'s
+/// Merge two recordings, release groups, releases or artists by hand (`from` goes into `into`; `from`'s
 /// uuid keeps resolving to `into`). An undoable event like any other.
 #[utoipa::path(post, path = "/api/merges", tag = "curation", operation_id = "merge_entities",
     request_body = MergeRequest, security(("device_key" = ["curate"]), ("session" = [])),
     responses((status = 201, body = EventDto),
-        (status = 400, body = ErrorBody, description = "different kinds, already one, or artists (not built yet)"),
+        (status = 400, body = ErrorBody, description = "different kinds, or already one"),
         (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn merge(
     auth: Authed<CurateScope>,

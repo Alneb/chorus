@@ -4453,7 +4453,7 @@
         "tags": [
           "curation"
         ],
-        "summary": "Merge two recordings, release groups or releases by hand (`from` goes into `into`; `from`'s\nuuid keeps resolving to `into`). An undoable event like any other.",
+        "summary": "Merge two recordings, release groups, releases or artists by hand (`from` goes into `into`; `from`'s\nuuid keeps resolving to `into`). An undoable event like any other.",
         "operationId": "merge_entities",
         "requestBody": {
           "content": {
@@ -4476,7 +4476,7 @@
             }
           },
           "400": {
-            "description": "different kinds, already one, or artists (not built yet)",
+            "description": "different kinds, or already one",
             "content": {
               "application/json": {
                 "schema": {

@@ -1036,7 +1036,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Merge two recordings, release groups or releases by hand (`from` goes into `into`; `from`'s
+         * Merge two recordings, release groups, releases or artists by hand (`from` goes into `into`; `from`'s
          *     uuid keeps resolving to `into`). An undoable event like any other.
          */
         post: operations["merge_entities"];
@@ -7184,7 +7184,7 @@ export interface operations {
                     "application/json": components["schemas"]["EventDto"];
                 };
             };
-            /** @description different kinds, already one, or artists (not built yet) */
+            /** @description different kinds, or already one */
             400: {
                 headers: {
                     [name: string]: unknown;

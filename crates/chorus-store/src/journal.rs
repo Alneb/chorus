@@ -352,6 +352,7 @@ SELECT ev.id, ev.uuid, ev.at, ev.actor, ev.kind, ev.ent, ev.evidence, ev.confide
                 (SELECT old_uuid FROM redirect WHERE entity = ev.ent AND old_id = ev.f),
                 (SELECT uuid FROM retired_uid WHERE entity = ev.ent AND id = ev.f)) AS from_uuid,
        COALESCE((SELECT uuid FROM recording WHERE ev.ent = 'recording' AND id = ev.t),
+                (SELECT uuid FROM artist WHERE ev.ent = 'artist' AND id = ev.t),
                 (SELECT uuid FROM release WHERE ev.ent = 'release' AND id = ev.t),
                 (SELECT uuid FROM release_group WHERE ev.ent = 'release_group' AND id = ev.t),
                 (SELECT old_uuid FROM redirect WHERE entity = ev.ent AND old_id = ev.t),

@@ -1,0 +1,33 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT 'release' AS \"kind!: String\", r.id AS \"id!: i64\" FROM release r\n                 JOIN artist_credit_part p ON p.credit_id = r.credit_id WHERE p.artist_id = ?1\n               UNION SELECT 'release', t.release_id FROM track t\n                 JOIN artist_credit_part p ON p.credit_id = t.credit_id WHERE p.artist_id = ?1\n               UNION SELECT 'release', r.id FROM release r JOIN release_group g ON g.id = r.release_group_id\n                 JOIN artist_credit_part p ON p.credit_id = g.credit_id WHERE p.artist_id = ?1\n               UNION SELECT 'recording', c.id FROM recording c\n                 JOIN artist_credit_part p ON p.credit_id = c.credit_id WHERE p.artist_id = ?1",
+  "describe": {
+    "columns": [
+      {
+        "name": "kind!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "id!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "0600b8d91a2033cdb38b784818daebc667b93276644121d3fb905b8ba47e25ff"
+}

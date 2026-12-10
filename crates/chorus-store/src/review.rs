@@ -198,6 +198,11 @@ impl WriteTx {
                     .fetch_optional(self.conn())
                     .await?
             }
+            MergeKind::Artist => {
+                sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM artist WHERE uuid = ?"#, uuid)
+                    .fetch_optional(self.conn())
+                    .await?
+            }
             MergeKind::Track => None,
         };
         if own.is_some() {
