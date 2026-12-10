@@ -96,7 +96,7 @@ Ids are [GAPS.md](GAPS.md)'s; its table has each one's status.
 
 ## Phase C: the TUI, the first client with discovery (rest of M3; about 5–7 sessions)
 - **C1:** the offline manager in client-core (pins decide only which *audio* is stored; the catalogue is always full).
-- **C2:** synced lyrics on the server, pulled forward from M4: LRCLIB first; the schema allows several versions per song (original, translation, romanised).
+- **C2 ✅ (session 012):** synced lyrics on the server, pulled forward from M4 ([design/LYRICS.md](design/LYRICS.md)): `.lrc` sidecars and embedded tags read by the scan, LRCLIB for the rest (on by default, `--lrclib false`), `GET /api/library/recordings/{id}/lyrics`, OpenSubsonic `getLyricsBySongId` + `getLyrics`, client-core's cache and "current line"; several versions per song (original, translation, romanised). Musixmatch/Genius and the rest: G-093–G-097.
 - **Started early (session 010):** a first slice (app frame, login, library from the mirror, playback and queue, placeholders for Discover, lyrics and art, `docs/scripts/tui-demo.sh`) is built in parallel with A7, so the owner can try it before phase B.
 - **C3: TUI screens at tuna parity** (the owner switches only when all four exist):
   - library + queue + transport + MPRIS;
@@ -200,3 +200,4 @@ _Updated in session-008 — 2026-12-10 (A6 closed; schema-first order)._
 _Updated in session-010 — 2026-12-10 (A6 and the schema phase done; A7 started; TUI started early)._
 _Updated in session-010 — 2026-12-10 (close-out list from the decisions audit)._
 _Updated in session-012 — 2026-12-10 (gap ids from GAPS.md; build rules; B0 file name)._
+_Updated in session-012 — 2026-12-10 (C2 synced lyrics built)._

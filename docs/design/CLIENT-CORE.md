@@ -19,6 +19,7 @@ Every chorus client (TUI, Tauri desktop, Android through UniFFI) is **screens on
 | `outbox` | durable play events, flushed to `POST /api/plays` | **built (M3)** |
 | `connect` | Chorus Connect on `/api/events` (announce, report, obey, transfer) | designed (§Connect) |
 | `cover`, `accent`, `search`, `explore`, `account_settings`, `prefs`, `media_keys` | covers on disk, the accent, online/offline search choice, explore pages, the user's settings, preference files, MPRIS | **built (session 012)**, see §Covers, accent… |
+| `lyrics` | a recording's lyrics (online, cached per recording on disk), the best version, the sung line | **built (session 012)**, [LYRICS.md](LYRICS.md) §9 |
 | `offline` | pins + smart cache within a byte budget | designed (§Offline) |
 
 **Dependencies:** chorus-domain (types and rules, no IO), chorus-wire (the API's bodies and socket messages, §Wire types), reqwest (rustls), sqlx (SQLite, the same version and C library as the server: two different SQLite bindings in one workspace collide on `links = "sqlite3"`), tokio, uuid (v4 play ids). The audio stack (symphonia, cpal, rtrb, rubato) sits behind the **`cpal` feature** so the Android build (ExoPlayer renders) never compiles it. client-core never depends on server crates; tests do (dev-dependencies) to run a real chorusd in process.
@@ -336,6 +337,7 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `list_history` | `GET /api/history` | online | `history` |
 | `list_playlists` | `GET /api/playlists` | mirror | `playlists` online; `Reads` answers from the mirror offline |
 | `list_recording_copies` | `GET /api/library/recordings/{id}/copies` | mirror | `recording_copies` online; `Reads` answers from the mirror offline |
+| `list_recording_lyrics` | `GET /api/library/recordings/{id}/lyrics` | online | `recording_lyrics`; `lyrics::LyricsStore` keeps each answer on disk, so a song heard online shows its words offline (LYRICS.md §9) |
 | `list_release_groups` | `GET /api/library/release-groups` | mirror | `release_groups, release_groups_after` online; `Reads` answers from the mirror offline |
 | `list_reviews` | `GET /api/reviews` | online | `reviews` |
 | `logout` | `POST /auth/logout` | online | — (browser only, or a person's own account action) |
@@ -440,6 +442,7 @@ Built with the TUI's first slice, under the owner's rule that **a client crate h
 
 Added for the TUI redesign (TUI.md §Redesign), here because the web and desktop clients need the same:
 - **`cover`**: an edition's cover through a freshly signed URL (`GET /api/library/releases/{id}` → `cover_url`; the body fetched without the key), cached atomically as `<dir>/<edition>.img`, "no cover" remembered as `<edition>.none` for a while, `prune` to a byte budget oldest first; offline, cached covers load and uncached ones are a retryable error. `Library::cover_of(hit)` picks the edition: an album its shown (default) edition, a track its album's, an artist the first of its albums that has a cover.
+- **`lyrics`**: `Api::recording_lyrics`; `LyricsStore::load` asks the server and writes the answer to `<mirror dir>/lyrics/<recording>.json` (atomically, the covers' helper), and answers from that file when the server is unreachable (any other failure is returned); `best` picks the version to follow (the server's order: original, synced, the owner's files first); `current_line(&Lyrics, offset_ms, position)` is the last stamp reached, 200 ms early (`LEAD_MS`). Tests: `tests/lyrics.rs` (online, then offline from the cache) and the unit tests on the lead and on plain/instrumental.
 - **`accent`**: pure `pick` (24 hue bins weighted by chroma, greys don't vote, an almost colourless cover has none) and `readable` (cap saturation, move lightness until the WCAG contrast against `Background::{Dark, Light}` reaches the floor). Until the server stores an accent per album (DESIGN-UI §6).
 - **`search`**: `search(client, library, query, Mode)`: `Auto` asks the server's ranked `/api/search` (3 s bound) and falls back to the mirror's FTS; `Offline` skips the wait. `Answer { hits, source }` says who answered; server ids the mirror doesn't hold are dropped.
 - **`explore`**: `artist_page` (discography grouped by `Kind`: Albums, EPs, Singles, Live, Compilations, Soundtracks, Remixes, Other; edition counts; related artists), `album_page` (editions with `edition_label`, the shown edition's tracks by disc), `copies` (a recording's files: the format selector, which one plays by default), `playlist_page` (every entry, matched or not; `play_from`). All read the mirror.
@@ -485,3 +488,4 @@ _Updated in session-012 — 2026-12-10 (cover, accent, search, explore, account_
 _Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
 
 _Updated in session-012 — 2026-12-10 (the offline plan, per operation, enforced by a test)._
+_Updated in session-012 — 2026-12-10 (lyrics: the module, its offline row)._
