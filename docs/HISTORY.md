@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 07:34:45 CET
+Last regenerated: 2026-12-10 07:34:54 CET
 
 ## Summary
 
-- Commits: 363
+- Commits: 364
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,8 @@ Last regenerated: 2026-12-10 07:34:45 CET
 ## Graph
 
 ```
-* 49c9e6c 2026-12-10 alneb  (HEAD -> main) feat(personal): ratings carry rated_at and are listed by it
+* 8a92ff2 2026-12-10 alneb  (HEAD -> main) docs: API-FINISH progress; session log
+* 49c9e6c 2026-12-10 alneb  feat(personal): ratings carry rated_at and are listed by it
 * 834732d 2026-12-10 alneb  docs: history
 * ad8df7c 2026-12-10 alneb  docs: API-FINISH progress; session log
 * df26b42 2026-12-10 alneb  feat(server): hourly housekeeping (expired sessions purged, unmatched playlist entries re-matched)
@@ -398,6 +399,16 @@ Last regenerated: 2026-12-10 07:34:45 CET
 ```
 
 ## Commits with stats
+
+### 8a92ff2 — docs: API-FINISH progress; session log
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md                                | 31 +++++++++++++++++++++++---
+ docs/design/API-FINISH.md                      |  3 ++-
+ docs/memory/sessions/session-008-2026-12-10.md |  1 +
+ 3 files changed, 31 insertions(+), 4 deletions(-)
 
 ### 49c9e6c — feat(personal): ratings carry rated_at and are listed by it
 
