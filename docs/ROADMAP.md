@@ -9,14 +9,14 @@
 - Test against the real library (research/08 numbers), and add regression tests from real strings.
 - Nothing is deployed, pushed or written to the owner's files without an explicit yes.
 
-## Where we are (2026-12-09, end of session 007)
+## Where we are (2026-12-10, session 010)
 | Milestone | State |
 |---|---|
 | **M0** foundations | Done. |
-| **M1** server core | Done except its wrap-up: the 100k-track perf harness on the new schema (A7). Native pairing and the IdP device flow are merged. |
+| **M1** server core | Done except its wrap-up: the 100k-track perf harness on the final schema (A7, next). Native pairing and the IdP device flow are merged. |
 | **M2** scrobbles | Core done. Left: the settings page (M6/D), the Last.fm API account, SCROBBLES.md questions 21, 27 and 28, the perf budgets. |
-| **Phase A** base schema | A1–A5 done. **A6 (API) closed in session 008** (uuids for users and devices, disabling users, the mechanized layer parity check). **Next, by the owner: the schema finished before any client** (album pins, several library folders, then a schema audit). Before session 008: 108 routes, router-wide scope and ownership sweeps; the close-out list is [design/API-FINISH.md](design/API-FINISH.md). Manual edits (part of A6 in the plan) were moved by the owner to after the mirror redesign. A7 (docs + perf) not started. |
-| **M3** client-core + TUI | client-core: API client (~60 methods), player, audio engine, Connect, queue sync, plays outbox. **Mirror redesigned (session 008, MIRROR.md):** DTO documents + reference index, bulk snapshot routes, `Reads` for server and mirror, the API/mirror parity test, the safe-write outbox, the `Client` facade. The TUI only logs in (98 lines): it is rebuilt from scratch in phase C (tuna's style). |
+| **Phase A** base schema | **A1–A6 done, and the schema is finished** (the owner's rule: every existing table has its final keys and shape before any client). A6 (API) closed in session 008, and the manual edits split out of it were built in the same session (artist merge, move a track, credit rules, the default edition, the per-user journal; [design/MANUAL-EDITS.md](design/MANUAL-EDITS.md)). The schema phase (sessions 009–010): album pins per edition, several library folders, settings in the DB, then the [schema audit](design/SCHEMA-AUDIT.md), with answers 1–4, 6, 7 and 10 built, 5 designed and 8–9 needing nothing now. **Left: A7**, whose docs half is written (STORE, IDENTITY, ARCHITECTURE, INDEX); the 100k-track perf run is next. |
+| **M3** client-core + TUI | client-core: API client (~60 methods), player, audio engine, Connect, queue sync, plays outbox. **Mirror redesigned (session 008, MIRROR.md):** DTO documents + reference index, bulk snapshot routes, `Reads` for server and mirror, the API/mirror parity test, the safe-write outbox, the `Client` facade. The TUI only logged in (98 lines). **Session 010: the TUI rebuild started early, in parallel with A7 (the owner's call),** so the owner can try it before phase B; phase B only fills its Discover view. |
 | **Phase B** discovery (M8 stream tier) | Not started. |
 | **M6 / phase D** web | Login and pairing screens only; generated types are current. |
 | M4, M5, M7, M9–M14 | Not started. |
@@ -26,18 +26,18 @@
 - **The deploy is on hold** until after phase C (the owner's call).
 - **Done:** the survey of local AI models for the N100, [research/10](research/10-organiser-models.md): yes, it can run them.
 
-## Phase A: the base schema (next; about 4–6 sessions)
+## Phase A: the base schema (A1–A6 done; A7 left)
 The order of [REFACTOR-base-schema.md §14](REFACTOR-base-schema.md), each step with its own tests:
 
 | Step | What | Done when |
 |---|---|---|
-| A1 | **Names and credits** in chorus-domain/services: `name_key` (NFKC, case fold, `&`→and, keep marks, drop "the" for artists), sort keys with the romanised name, the credit splitter (multi-value tags → strong separators → weak separators only for known artists), **every value** of multi-value tags read (`text()` reads only the first today) | Regression tests from research/09 C5's real strings pass: `Black Country, New Road` stays one artist; "A; B" splits; King Gizzard variants share one key |
-| A2 | **The new `0001`** (store layer only): every table of §3–§12, including the per-user tables, playlists, genres, lyrics, `event`/`redirect`/`review_item`/`match_label`, scrobbles re-pointed. Old migrations 0001–0006 are folded in. Store tests rewritten, `.sqlx` regenerated | `cargo test -p chorus-store` green; the schema doc matches the SQL |
-| A3 | **The scanner on the new model:** library roots + provenance, `file` + `file_tags` history (every version ever seen), copies with segments (CUE parsing), grouping into release groups by evidence (never by a unique tag key), ISRC/MBID evidence, the journal + redirects, review items for doubtful merges | The real-library scan meets research/08's goals: the 12 ISRC-split pairs merge, the 12 edition groups are grouped, `release_group` has rows, all 368 Originals files have a provenance, King Gizzard is one artist |
-| A4 | **Scrobbles, likes, stars, ratings and exclusions** on the new targets (`play` → copy + recording; merges move rows, never cascade-delete) | The M2 e2e tests are green; an LB/Last.fm import gives the same counts as before |
-| A5 | **Playlists:** store, API, `Playlists/<user>/<folders>/` as M3U8 + XSPF (atomic writes, hash-based detection of outside edits, two-way), import of the existing ones where they are; entries point at recordings, unmatched entries are kept | A round trip DB → files → edit outside → rescan keeps every entry and the order. **Done (session 006):** see REFACTOR-base-schema.md §14 "A5 as built"; the playlist routes moved to A6 |
-| A6 | **API:** the `chorus-wire` crate (DTOs shared with client-core, `openapi.json` byte-identical first, then blessed with the new shapes), uuids in the API, redirects served for merged ids, hidden songs never sent to Subsonic apps, the client mirror on uuids; **the curation API** (session 006): the review inbox (list with evidence, accept/reject, batch), the journal (history per entity and global, undo of any event), manual edits as `user_override` rows that the scanner never overwrites (merge, split, rename, correct a field, move a track to another release, pick the default edition), each one an undoable event; a TUI view of the inbox before the web UI (phase D); **every capability reachable over `/api` with the right scope**, planned route by route in [design/API-SURFACE.md](design/API-SURFACE.md) | The OpenAPI test and the TS client are regenerated; client-core tests pass against the new server |
-| A7 | **Docs:** STORE.md, IDENTITY.md (marked implemented, the corrections of §13), ARCHITECTURE.md, INDEX.md; **M1 wrap-up:** the perf harness at 100k tracks on the new schema | Perf numbers recorded in PERF.md; budgets proposed for the owner |
+| A1 ✅ | **Names and credits** in chorus-domain/services: `name_key` (NFKC, case fold, `&`→and, keep marks, drop "the" for artists), sort keys with the romanised name, the credit splitter (multi-value tags → strong separators → weak separators only for known artists), **every value** of multi-value tags read (`text()` reads only the first today) | Regression tests from research/09 C5's real strings pass: `Black Country, New Road` stays one artist; "A; B" splits; King Gizzard variants share one key |
+| A2 ✅ | **The new `0001`** (store layer only): every table of §3–§12, including the per-user tables, playlists, genres, lyrics, `event`/`redirect`/`review_item`/`match_label`, scrobbles re-pointed. Old migrations 0001–0006 are folded in. Store tests rewritten, `.sqlx` regenerated | `cargo test -p chorus-store` green; the schema doc matches the SQL |
+| A3 ✅ | **The scanner on the new model:** library roots + provenance, `file` + `file_tags` history (every version ever seen), copies with segments (CUE parsing), grouping into release groups by evidence (never by a unique tag key), ISRC/MBID evidence, the journal + redirects, review items for doubtful merges | The real-library scan meets research/08's goals: the 12 ISRC-split pairs merge, the 12 edition groups are grouped, `release_group` has rows, all 368 Originals files have a provenance, King Gizzard is one artist |
+| A4 ✅ | **Scrobbles, likes, stars, ratings and exclusions** on the new targets (`play` → copy + recording; merges move rows, never cascade-delete) | The M2 e2e tests are green; an LB/Last.fm import gives the same counts as before |
+| A5 ✅ | **Playlists:** store, API, `Playlists/<user>/<folders>/` as M3U8 + XSPF (atomic writes, hash-based detection of outside edits, two-way), import of the existing ones where they are; entries point at recordings, unmatched entries are kept | A round trip DB → files → edit outside → rescan keeps every entry and the order. **Done (session 006):** see REFACTOR-base-schema.md §14 "A5 as built"; the playlist routes moved to A6 |
+| A6 ✅ | **API:** the `chorus-wire` crate (DTOs shared with client-core, `openapi.json` byte-identical first, then blessed with the new shapes), uuids in the API, redirects served for merged ids, hidden songs never sent to Subsonic apps, the client mirror on uuids; **the curation API** (session 006): the review inbox (list with evidence, accept/reject, batch), the journal (history per entity and global, undo of any event), manual edits as `user_override` rows that the scanner never overwrites (merge, split, rename, correct a field, move a track to another release, pick the default edition), each one an undoable event; a TUI view of the inbox before the web UI (phase D); **every capability reachable over `/api` with the right scope**, planned route by route in [design/API-SURFACE.md](design/API-SURFACE.md) | The OpenAPI test and the TS client are regenerated; client-core tests pass against the new server. **Done (session 008, manual edits included).** The TUI inbox view moves to phase C |
+| A7 | **Docs:** STORE.md, IDENTITY.md (marked implemented, the corrections of §13), ARCHITECTURE.md, INDEX.md; **M1 wrap-up:** the perf harness at 100k tracks on the new schema | Perf numbers recorded in PERF.md; budgets proposed for the owner. **Docs half written (session 010)**; perf run next |
 
 **No deploy yet:** the owner chose to deploy **after phase C** (the TUI), so phases A–C run against local dev databases. Until then, schema changes may still be folded into `0001`.
 
@@ -66,6 +66,7 @@ The order of [REFACTOR-base-schema.md §14](REFACTOR-base-schema.md), each step 
 ## Phase C: the TUI, the first client with discovery (rest of M3; about 5–7 sessions)
 - **C1:** the offline manager in client-core (pins decide only which *audio* is stored; the catalogue is always full).
 - **C2:** synced lyrics on the server, pulled forward from M4: LRCLIB first; the schema allows several versions per song (original, translation, romanised).
+- **Started early (session 010):** a first slice (app frame, login, library from the mirror, playback and queue, placeholders for Discover, lyrics and art, `docs/scripts/tui-demo.sh`) is built in parallel with A7, so the owner can try it before phase B.
 - **C3: TUI screens at tuna parity** (the owner switches only when all four exist):
   - library + queue + transport + MPRIS;
   - cover art + accent colour;
@@ -165,3 +166,4 @@ _Updated in session-007 — 2026-12-09 (status per milestone; the owner's close-
 _Updated in session-008 — 2026-12-10 (mirror redesigned)._
 
 _Updated in session-008 — 2026-12-10 (A6 closed; schema-first order)._
+_Updated in session-010 — 2026-12-10 (A6 and the schema phase done; A7 started; TUI started early)._
