@@ -25,7 +25,7 @@ first user: it turns the files on disk into the library index.
 | `scan` | every scan run with its counts | n/a |
 | `play`, `play_event` | raw playback (`0002_scrobbles.sql`, M2; [SCROBBLES.md](SCROBBLES.md)) | no |
 | `listen`, `listen_link` | counted listens with their submitted text; MessyKey → recording links | no |
-| `scrobble_sink`, `outbox`, `sink_ack` | forwarding to ListenBrainz/Last.fm, with the services' acknowledgements | no |
+| `scrobble_account`, `outbox`, `sink_ack`, `sink_job` | forwarding to each person's scrobble accounts (a protocol at an address), with the services' acknowledgements | no |
 | `listen_link_block` | texts a person unlinked and keeps unlinked: automatic linking skips them (`0005_link_management.sql`) | no |
 | `mb_lookup` | MusicBrainz's verdict per text key (matched recording as JSON, or a miss with its next check); global, not per user | no |
 
@@ -209,3 +209,4 @@ _Updated in session-006 — 2026-12-09 (A3: merges, journal and undo, ISRC evide
 _Updated in session-006 — 2026-12-09 (A4: stars on groups, plays on copies, ratings and exclusions)._
 _Updated in session-006 — 2026-12-09 (tagless files: inherit + review; release merges)._
 _Updated in session-006 — 2026-12-09 (A5 playlists)._
+_Updated in session-009 — 2026-12-10 (scrobble_account replaces scrobble_sink and sink_account)._

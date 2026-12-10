@@ -441,7 +441,8 @@ async fn likes_and_deletes_reach_the_services_once() {
         .unwrap();
     assert_eq!(answer.status(), 200);
     let body: serde_json::Value = answer.json().await.unwrap();
-    assert_eq!((body["deleting_at"].clone(), body["kept_at"].clone()), (json!(["listenbrainz"]), json!(["lastfm"])));
+    let protocols = |k: &str| body[k].as_array().unwrap().iter().map(|a| a["protocol"].clone()).collect::<Vec<_>>();
+    assert_eq!((protocols("deleting_at"), protocols("kept_at")), (vec![json!("listenbrainz")], vec![json!("lastfm")]));
     let deletes = || env.lb.seen().into_iter().filter(|s| s.path == "/1/delete-listen").collect::<Vec<_>>();
     until("delete-listen at LB", 20, || deletes().len() == 1).await;
     let d = deletes()[0].json();

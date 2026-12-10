@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO scrobble_account (uuid, user_id, protocol, base_url, account_name, sealed, created_at, updated_at)\n               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)\n               ON CONFLICT (user_id, protocol, base_url) DO UPDATE SET account_name = excluded.account_name,\n                   sealed = excluded.sealed, enabled = 1, generation = generation + 1, state = 'active', last_error = NULL,\n                   last_error_text = NULL, last_error_at = NULL, updated_at = excluded.updated_at\n               RETURNING id AS \"id!: i64\", generation AS \"g!: i64\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "g!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "generation"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "34fc4973e39f9a803729d1c403cea341f633d0476582a866b9cab7fc437278c8"
+}

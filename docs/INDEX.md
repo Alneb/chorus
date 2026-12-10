@@ -40,6 +40,7 @@
 - [research/12-playlist-players.md](research/12-playlist-players.md): what Spotify, Jellyfin, VLC, foobar2000, Strawberry, Rhythmbox, Android players do with M3U8/XSPF; the fixes chorus took and a hand test plan.
 - [REFACTOR-base-schema.md](REFACTOR-base-schema.md) — the base schema redesign (identity, copies with segments, journal/redirects, playlists, credits/works, raw tag history): design for review
 - [REFACTOR-public-ids.md](REFACTOR-public-ids.md) — A6 step 1: uuids on the wire (API and Subsonic), 308 for merged ids, `retired_uid` so deletes still name their uuid
+- [REFACTOR-scrobble-accounts.md](REFACTOR-scrobble-accounts.md) — several scrobble accounts per person, each a protocol at an address (listenbrainz.org, Koito, Libre.fm…), optional backfill: design, decisions while building, tests
 - [CREDITS.md](CREDITS.md) — code copied with notices, planned sources by milestone, specs reimplemented
 - [HISTORY.md](HISTORY.md) — generated from the git log by `scripts/update-history.sh`
 
@@ -81,4 +82,4 @@ decision itself is always restated in the public document.
 - `scripts/update-history.sh` — regenerate HISTORY.md after every commit
 - `scripts/perf.sh` — release build + the performance budgets at 100k tracks (see design/PERF.md)
 
-_Updated in sessions 001–009 — 2026-12-08 to 2026-12-10 (session 009: public repository layout)._
+_Updated in sessions 001–009 — 2026-12-08 to 2026-12-10 (session 009: public repository layout; REFACTOR-scrobble-accounts)._

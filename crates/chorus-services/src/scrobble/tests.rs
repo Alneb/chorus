@@ -39,8 +39,8 @@ async fn world() -> World {
     let phone = tx.create_device(user, "phone", k, k.default_scopes(), false).await.unwrap();
     let k = DeviceKind::Scrobbler;
     let pano = tx.create_device(user, "pano", k, k.default_scopes(), false).await.unwrap();
-    tx.set_sink(user, Sink::ListenBrainz, true).await.unwrap();
-    tx.set_sink(user, Sink::LastFm, true).await.unwrap();
+    chorus_store::sink_test_support::add_account(&mut tx, user, Sink::ListenBrainz).await;
+    chorus_store::sink_test_support::add_account(&mut tx, user, Sink::LastFm).await;
     tx.commit().await.unwrap();
     World { s: Scrobbles::new(store), user, phone, pano, track, recording, _dir: dir }
 }
@@ -171,7 +171,11 @@ impl ScrobbleSink for FakeSink {
         self.which
     }
 
-    async fn submit(&self, _user: UserId, listens: &[chorus_store::OutgoingListen]) -> Vec<Outcome> {
+    async fn submit(
+        &self,
+        _account: chorus_domain::id::ScrobbleAccountId,
+        listens: &[chorus_store::OutgoingListen],
+    ) -> Vec<Outcome> {
         self.calls.lock().unwrap().push(listens.len());
         let next = {
             let mut s = self.script.lock().unwrap();
@@ -185,7 +189,7 @@ impl ScrobbleSink for FakeSink {
         Ok(())
     }
 
-    async fn run_job(&self, _user: UserId, job: &Job) -> Outcome {
+    async fn run_job(&self, _account: chorus_domain::id::ScrobbleAccountId, job: &Job) -> Outcome {
         self.jobs.lock().unwrap().push(job.clone());
         let next = {
             let mut s = self.script.lock().unwrap();
@@ -223,7 +227,9 @@ async fn the_outbox_survives_an_outage_and_sends_each_listen_once() {
     assert_eq!(r.held, 120);
     assert_eq!(deliver_due(w.s.store(), &lb, UnixMs(i64::MAX / 2)).await.unwrap().claimed, 0);
     let mut tx = w.s.store().write().await.unwrap();
-    tx.release_held(w.user, Sink::ListenBrainz).await.unwrap();
+    tx.release_held(chorus_store::sink_test_support::account_of(w.s.store(), w.user, Sink::ListenBrainz).await)
+        .await
+        .unwrap();
     tx.commit().await.unwrap();
     let r = deliver_due(w.s.store(), &lb, UnixMs(i64::MAX / 2)).await.unwrap();
     assert_eq!(r.sent, 120);
@@ -334,7 +340,7 @@ async fn a_deleted_listen_is_deleted_at_listenbrainz_only_if_it_had_it() {
     let claimed = tx.claim_due(Sink::ListenBrainz, at, 1, 1_000).await.unwrap();
     tx.settle(
         claimed[0].listen.id,
-        Sink::ListenBrainz,
+        claimed[0].account,
         &claimed[0].delivery.clone().after(Outcome::Accepted, at),
         None,
     )
@@ -342,9 +348,10 @@ async fn a_deleted_listen_is_deleted_at_listenbrainz_only_if_it_had_it() {
     .unwrap();
     tx.commit().await.unwrap();
     let done = w.s.delete_listen(w.user, ids[0].id()).await.unwrap().unwrap();
+    let protocols = |v: &[chorus_store::AccountRef]| v.iter().map(|a| a.protocol).collect::<Vec<_>>();
     assert_eq!(
-        (done.deleting_at.as_slice(), done.kept_at.as_slice()),
-        ([Sink::ListenBrainz].as_slice(), [Sink::LastFm].as_slice())
+        (protocols(&done.deleting_at), protocols(&done.kept_at)),
+        (vec![Sink::ListenBrainz], vec![Sink::LastFm])
     );
     let done = w.s.delete_listen(w.user, ids[1].id()).await.unwrap().unwrap();
     assert_eq!(done.deleting_at.len(), 0, "never sent to ListenBrainz: nothing to delete there");

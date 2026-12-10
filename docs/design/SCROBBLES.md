@@ -80,11 +80,11 @@ One delivery per (listen, sink). `Delivery::after(outcome, now)` is the only tra
 A property test checks that once sent, a delivery stays sent whatever happens.
 
 
-**The worker** (`chorus_services::scrobble::outbox::deliver_due`): one pass claims every due delivery of a sink (pushing `next_at` out by a 5-minute lease, so a crash mid-send retries after the lease), groups them per user, submits batches of `Sink::max_batch()` (ListenBrainz 1,000, Last.fm 50), and stores each outcome in one transaction. A sink that answers for fewer listens than it was sent gets the missing ones treated as transient.
+**The worker** (`chorus_services::scrobble::outbox::deliver_due`): one pass claims every due delivery of a sink (pushing `next_at` out by a 5-minute lease, so a crash mid-send retries after the lease), groups them per account, submits batches of `Sink::max_batch()` (ListenBrainz 1,000, Last.fm 50), and stores each outcome in one transaction. A sink that answers for fewer listens than it was sent gets the missing ones treated as transient.
 **Never twice:** `settle` refuses to change a `sent` row, the acknowledgement is written in the same transaction (`sink_ack`), and `claim_due` skips any listen with an acknowledgement. The one remaining window is a crash after the service accepted and before our commit: the listen goes again after the lease. ListenBrainz and Last.fm both treat an identical (user, time, track) as the same scrobble, so that resend is harmless.
-**Which listens:** those stored while the user has the sink enabled (`scrobble_sink`), from origins `played` and `external`. Enabling a sink later does not replay history.
-**The seam:** `ScrobbleSink { sink(), submit(user, listens) -> Vec<Outcome>, now_playing(user, text) }`, implemented in `chorus-server` by `AccountSink` over the per-account HTTP clients of `chorus-providers` (next section); service tests use a scripted fake.
-**Which users:** only those whose switch (`scrobble_sink.enabled`) is on: `claim_due` leaves a switched-off user's deliveries pending, untouched, until it is on again.
+**Which listens:** those stored while the account is enabled (`scrobble_account.enabled`), from origins `played` and `external`, queued once per enabled account (a person may have several of one protocol: listenbrainz.org and a Koito server; [REFACTOR-scrobble-accounts.md](../REFACTOR-scrobble-accounts.md)). Enabling an account later does not replay history; connecting one may (`backfill_since`, which leaves out listens imported from that same service at its home address).
+**The seam:** `ScrobbleSink { sink(), submit(account, listens) -> Vec<Outcome>, now_playing(user, text), run_job(account, job) }`, one per protocol, implemented in `chorus-server` by `AccountSink` over the per-account HTTP clients of `chorus-providers` (next section); service tests use a scripted fake.
+**Which accounts:** only enabled ones: `claim_due` leaves a switched-off account's deliveries pending, untouched, until it is on again.
 
 ## Matching: the MusicBrainz step
 
@@ -199,13 +199,12 @@ _Added in session 004 (M2 wiring)._ The outbox above says *what* to deliver; thi
 
 **Why sealed in the database** (default; open question 7): the credential must be *usable* by the server, so it can't be hashed; sealing it under a key derived from `server.key` keeps the "DB leak alone reveals nothing" property the app passwords have, while a backup stays one database plus one key file. The AEAD is RustCrypto's `chacha20poly1305` (XChaCha20-Poly1305: random 192-bit nonces never collide in practice); writing our own crypto was never an option.
 
-### Model (migration `0003_sink_accounts.sql`, chorus-store `sink.rs`)
-- `scrobble_sink(user, sink, enabled)` (0002) stays the **switch**: on = listens are queued and claimed.
-- `sink_account(user, sink)` (cascades with the switch): `account_name` (the name at the service, for display), `sealed` (the credential), `generation` (bumped on every new credential), `state` (`active` | `needs_auth`), `last_error` class + text + time, `last_ok_at`.
-- **Sealing** (chorus-auth `seal.rs`): key = HMAC-SHA256(server key, "seal" ‖ "sink-credentials-v1") (the same length-prefixed derivation as app passwords, with its own label); stored as `0x01 ‖ nonce(24) ‖ ciphertext+tag`; the AAD names the purpose, user and sink, so a sealed value copied to another row does not open. A wrong `server.key` gives "can't be opened", handled as revoked (below).
+### Model (`scrobble_account` in `0001_schema.sql`, chorus-store `sink.rs`; [REFACTOR-scrobble-accounts.md](../REFACTOR-scrobble-accounts.md))
+- One row per account: `uuid`, `user_id`, `protocol` (`listenbrainz` | `lastfm`), `base_url` (the server; unique per user and protocol), `enabled` (the **switch**: on = listens are queued and claimed), `account_name` (the name at the service, for display), `sealed` (the credential), `generation` (bumped on every new credential), `state` (`active` | `needs_auth`), `last_error` class + text + time, `last_ok_at`.
+- **Sealing** (chorus-auth `seal.rs`): key = HMAC-SHA256(server key, "seal" ‖ "sink-credentials-v1") (the same length-prefixed derivation as app passwords, with its own label); stored as `0x01 ‖ nonce(24) ‖ ciphertext+tag`; the AAD names the purpose, user, protocol and address, so a sealed value copied to another account does not open. A wrong `server.key` gives "can't be opened", handled as revoked (below).
 
 ### The adapter (`chorus-server` `sinks.rs`)
-`AccountSink` implements the core's per-service `ScrobbleSink`. Per user it loads the account, opens the credential and keeps one provider client per (user, generation): the LB client remembers its rate-limit window, and a credential changed from the CLI takes effect on the next pass without a restart.
+`AccountSink` implements the core's per-protocol `ScrobbleSink`. Per account it loads the row, opens the credential and keeps one provider client per (account, generation), built at the account's own address (a Last.fm-protocol client gets `<base_url>/`, since a redirect from `/2.0` would turn its POST into a GET; a non-Last.fm server's approval page is `<origin>/api/auth/`): the LB client remembers its rate-limit window, and a credential changed from the CLI takes effect on the next pass without a restart.
 - **Auth** (LB 401/403, lfm 4/9/…, a credential that can't be opened): the account is marked `needs_auth` *for the generation that failed only*; the deliveries become `held`. Every later delivery for that account is held **without a request**, and now playing is not sent: a revoked token never spins.
 - Other failures are recorded on the account (`last_error`) for the UI; the outbox retries them (transient, rate limit) or fails the listen (permanent).
 - Setting a new credential or `chorusd sink enable` makes the account active and **releases** the held deliveries.
@@ -219,13 +218,13 @@ _Added in session 004 (M2 wiring)._ The outbox above says *what* to deliver; thi
 ### Commands
 | Command | Does |
 |---|---|
-| `chorusd sink lb set <user> [--token-stdin]` | Checks the token with `validate-token` at `--lb-url`, then seals and stores it with LB's user name; switch on; held deliveries released |
-| `chorusd sink lastfm link <user> [--poll-secs 5] [--timeout-secs 900]` | Last.fm web auth: `auth.getToken`, prints the approval URL, polls `auth.getSession` (lfm 14 = not yet), stores the session key sealed. Needs `--lastfm-api-key` + `--lastfm-secret-file` |
-| `chorusd sink list` | Every account: switch, state, deliveries sent/pending/held/failed, last error |
-| `chorusd sink disable / enable / remove / retry <user> <lb\|listenbrainz\|lastfm>` | Switch off (queued listens wait); on again (+ clears needs_auth, releases held); forget the account (credential deleted, queued listens wait); make every waiting delivery due now |
+| `chorusd sink lb set <user> [--url U] [--backfill-since YYYY-MM-DD] [--token-stdin]` | Checks the token with `validate-token` at `--url` (default `--lb-url`), then seals and stores it with the server's user name; switch on; held deliveries released; past listens queued from the date |
+| `chorusd sink lastfm link <user> [--url U] [--backfill-since YYYY-MM-DD] [--poll-secs 5] [--timeout-secs 900]` | Last.fm-protocol web auth (Last.fm, or Libre.fm with `--url`): `auth.getToken`, prints the approval URL, polls `auth.getSession` (lfm 14 = not yet), stores the session key sealed. Needs `--lastfm-api-key` + `--lastfm-secret-file` |
+| `chorusd sink list` | Every account: protocol, address, switch, state, deliveries sent/pending/held/failed, last error |
+| `chorusd sink disable / enable / remove / retry <user> <lb\|listenbrainz\|lastfm> [--url U]` | Switch off (queued listens wait); on again (+ clears needs_auth, releases held); forget the account (credential and queue deleted); make every waiting delivery due now |
 | `chorusd import <listenbrainz\|lastfm\|maloja\|spotify> <user> <path>…` | A history file (a Spotify download folder is read whole) through the parsers of SINKS-IMPORTS.md into `Imported` listens; per-file report; never forwarded; idempotent |
 
-Service URLs are flags (`--lb-url`, `--lastfm-url`, `--lastfm-auth-url`, also as `CHORUS_*` env) so tests point at mocks. No `/api/sinks` endpoints or settings page yet (M6).
+The default service URLs are flags (`--lb-url`, `--lastfm-url`, `--lastfm-auth-url`, also as `CHORUS_*` env); each account then carries its own address. The same operations are `/api/sinks` (design/API-ADMIN.md), accounts named by uuid.
 
 ### Imports
 - The parser runs on a blocking thread and feeds a bounded channel (2,000 rows); listens are stored in transactions of 500 through `Scrobbles::submit`, which resolves and dedups them.
@@ -422,3 +421,4 @@ _Updated in session-005 — 2026-12-09 (owner answers: 3, 12–17, 21)._
 _Updated in session-005 — 2026-12-09 (owner answers, batch 3)._
 _Updated in session-005 — 2026-12-09 (owner answers, batch 4)._
 _Updated in session-005 — 2026-12-09 (owner answers, batch 5: every open question answered)._
+_Updated in session-009 — 2026-12-10 (several scrobble accounts per person: accounts as a protocol at an address)._

@@ -1672,8 +1672,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Finish linking: once the person approved the token at Last.fm, the session is saved. Before
-         *     that, 409 (call again after approving).
+         * Finish linking: once the person approved the token, the session is saved. Before that, 409
+         *     (call again after approving).
          */
         post: operations["sink_lastfm_finish"];
         delete?: never;
@@ -1692,8 +1692,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Start linking the caller's Last.fm account: open `url`, approve chorus there (chorus never
-         *     sees the Last.fm password), then call `finish` with `token`.
+         * Start linking a Last.fm-protocol account (Last.fm, or the server at `url`): open the page it
+         *     answers, approve chorus there (chorus never sees the password), then call `finish` with
+         *     `token`.
          */
         post: operations["sink_lastfm_start"];
         delete?: never;
@@ -1711,8 +1712,9 @@ export interface paths {
         };
         get?: never;
         /**
-         * Connect (or replace) the caller's ListenBrainz account with a user token. The token is
-         *     checked with ListenBrainz first and never shown again.
+         * Connect a ListenBrainz-protocol account (listenbrainz.org, or any server at `url`) with a
+         *     user token, or replace the token of the one already at that address. The token is checked
+         *     with the server first and never shown again.
          */
         put: operations["sink_set_listenbrainz"];
         post?: never;
@@ -1722,7 +1724,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/sinks/{sink}": {
+    "/api/sinks/{account}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1732,17 +1734,14 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /**
-         * Forget the account (its credential is deleted) and stop forwarding. Queued listens wait for a
-         *     new account.
-         */
+        /** Forget the account: its credential and its queue are deleted. */
         delete: operations["sink_remove"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/sinks/{sink}/disable": {
+    "/api/sinks/{account}/disable": {
         parameters: {
             query?: never;
             header?: never;
@@ -1751,7 +1750,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Stop forwarding to this service: queued listens wait, nothing is lost. */
+        /** Stop forwarding to this account: queued listens wait, nothing is lost. */
         post: operations["sink_disable"];
         delete?: never;
         options?: never;
@@ -1759,7 +1758,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/sinks/{sink}/enable": {
+    "/api/sinks/{account}/enable": {
         parameters: {
             query?: never;
             header?: never;
@@ -1779,7 +1778,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/sinks/{sink}/retry": {
+    "/api/sinks/{account}/retry": {
         parameters: {
             query?: never;
             header?: never;
@@ -2064,8 +2063,22 @@ export interface components {
     schemas: {
         /** @enum {string} */
         Access: "viewer" | "editor" | "owner";
+        /** @description Which account, in short (where a deleted listen is deleted, or kept). */
+        AccountAt: {
+            base_url: components["schemas"]["BaseUrl"];
+            id: components["schemas"]["ScrobbleAccountUid"];
+            protocol: components["schemas"]["Sink"];
+        };
         /** @enum {string} */
         AccountState: "active" | "needs_auth";
+        /**
+         * @description Where a new account lives and what it starts with. Connecting the same protocol at the same
+         *     address again replaces that account's credential.
+         */
+        AccountTarget: {
+            backfill_since?: components["schemas"]["UnixMs"] | null;
+            url?: components["schemas"]["BaseUrl"] | null;
+        };
         /** @enum {string} */
         ActorKind: "scan" | "auto" | "user" | "provider";
         /** @description Add library recordings (a merged-away uuid is followed to its survivor). */
@@ -2187,6 +2200,13 @@ export interface components {
         };
         /** @enum {string} */
         AuthMode: "local" | "oidc" | "oidc-gated" | "proxy-header";
+        /**
+         * @description Where an account's service answers: an `http(s)://` API root without a trailing slash
+         *     (`scrobble_account.base_url`). Accounts are a protocol at an address
+         *     (REFACTOR-scrobble-accounts.md), so this is what tells listenbrainz.org from a Koito server.
+         * @example https://api.listenbrainz.org
+         */
+        BaseUrl: string;
         /** @description `POST /api/reviews/batch`'s answer, in the request's order. */
         BatchDecided: {
             decided: components["schemas"]["Decided"][];
@@ -2889,10 +2909,10 @@ export interface components {
             url: string;
         };
         /**
-         * @description A ListenBrainz user token (listenbrainz.org/settings). Checked with the service before it is
-         *     saved.
+         * @description A ListenBrainz-protocol user token (listenbrainz.org/settings, or the server's own page).
+         *     Checked with the server before it is saved.
          */
-        LbToken: {
+        LbToken: components["schemas"]["AccountTarget"] & {
             token: string;
         };
         /** @description A library directory (REFACTOR-library-dirs.md): a folder on the server chorus scans. */
@@ -2997,11 +3017,11 @@ export interface components {
         };
         /** @description What deleting a listen did. */
         ListenDeleted: {
-            /** @description Services asked to delete it too (in the background, retried like any delivery). */
-            deleting_at: components["schemas"]["Sink"][];
+            /** @description Accounts asked to delete it too (in the background, retried like any delivery). */
+            deleting_at: components["schemas"]["AccountAt"][];
             id: components["schemas"]["ListenUid"];
-            /** @description Services that had it and can't delete it (Last.fm): the listen stays there. */
-            kept_at: components["schemas"]["Sink"][];
+            /** @description Accounts that had it and can't delete it (Last.fm's protocol): the listen stays there. */
+            kept_at: components["schemas"]["AccountAt"][];
         };
         /** @description One listen as clients see it. */
         ListenDto: {
@@ -3195,6 +3215,9 @@ export interface components {
         OriginKind: "played" | "external" | "imported";
         /** @description Deliveries to one account's service, per queue and state. */
         OutboxCountDto: {
+            /** @description Which of the user's accounts (several may speak one protocol). */
+            account: components["schemas"]["ScrobbleAccountUid"];
+            base_url: components["schemas"]["BaseUrl"];
             /** Format: int64 */
             count: number;
             /** @description `true`: listens; `false`: other jobs (likes, deletions). */
@@ -4049,6 +4072,11 @@ export interface components {
         };
         /** @enum {string} */
         Scope: "library" | "stream" | "playlists" | "scrobble" | "capture" | "curate" | "admin";
+        /**
+         * Format: uuid
+         * @description A ScrobbleAccount's public id (a uuid; a merged-away one answers 308 with the survivor).
+         */
+        ScrobbleAccountUid: Brand<string, "ScrobbleAccountUid">;
         SearchResult: {
             albums: components["schemas"]["AlbumDto"][];
             artists: components["schemas"]["ArtistDto"][];
@@ -4169,19 +4197,23 @@ export interface components {
         };
         /** @enum {string} */
         Sink: "listenbrainz" | "lastfm";
-        /** @description One account at a service and its deliveries. */
+        /** @description One scrobble account and its deliveries. */
         SinkDto: {
             /** @description The account's name at the service. */
             account_name: string;
+            /** @description The server's API address (listenbrainz.org's, a self-hosted one, Libre.fm…). */
+            base_url: components["schemas"]["BaseUrl"];
             /** @description The user's switch: off holds new forwarding (queued listens wait). */
             enabled: boolean;
+            id: components["schemas"]["ScrobbleAccountUid"];
             /** @description Likes and deletes to mirror, per state. */
             jobs: components["schemas"]["StateCount"][];
             last_error?: components["schemas"]["SinkFailure"] | null;
             last_ok_at?: components["schemas"]["UnixMs"] | null;
             /** @description Listens to forward, per state. */
             listens: components["schemas"]["StateCount"][];
-            sink: components["schemas"]["Sink"];
+            /** @description The protocol the server speaks. */
+            protocol: components["schemas"]["Sink"];
             /** @description `needs_auth`: the service refused the credential; set a new one or re-enable after fixing it. */
             state: components["schemas"]["AccountState"];
             /** @description The owner's user name (the caller's, on `/api/sinks`). */
@@ -4557,7 +4589,9 @@ export interface components {
     pathItems: never;
 }
 export type SchemaAccess = components['schemas']['Access'];
+export type SchemaAccountAt = components['schemas']['AccountAt'];
 export type SchemaAccountState = components['schemas']['AccountState'];
+export type SchemaAccountTarget = components['schemas']['AccountTarget'];
 export type SchemaActorKind = components['schemas']['ActorKind'];
 export type SchemaAddEntries = components['schemas']['AddEntries'];
 export type SchemaAlbumDto = components['schemas']['AlbumDto'];
@@ -4576,6 +4610,7 @@ export type SchemaArtistRelationKind = components['schemas']['ArtistRelationKind
 export type SchemaArtistUid = components['schemas']['ArtistUid'];
 export type SchemaAuthMethods = components['schemas']['AuthMethods'];
 export type SchemaAuthMode = components['schemas']['AuthMode'];
+export type SchemaBaseUrl = components['schemas']['BaseUrl'];
 export type SchemaBatchDecided = components['schemas']['BatchDecided'];
 export type SchemaBatchDecision = components['schemas']['BatchDecision'];
 export type SchemaChangeDto = components['schemas']['ChangeDto'];
@@ -4777,6 +4812,7 @@ export type SchemaScanReportDto = components['schemas']['ScanReportDto'];
 export type SchemaScanStage = components['schemas']['ScanStage'];
 export type SchemaScanStatus = components['schemas']['ScanStatus'];
 export type SchemaScope = components['schemas']['Scope'];
+export type SchemaScrobbleAccountUid = components['schemas']['ScrobbleAccountUid'];
 export type SchemaSearchResult = components['schemas']['SearchResult'];
 export type SchemaSecondaryType = components['schemas']['SecondaryType'];
 export type SchemaServerSettingKey = components['schemas']['ServerSettingKey'];
@@ -9791,7 +9827,7 @@ export interface operations {
                     "application/json": components["schemas"]["SinkDto"];
                 };
             };
-            /** @description Last.fm refused the token */
+            /** @description the server refused the token */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -9834,7 +9870,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Last.fm could not be asked */
+            /** @description the server could not be asked */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -9852,7 +9888,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountTarget"];
+            };
+        };
         responses: {
             200: {
                 headers: {
@@ -9887,7 +9927,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Last.fm could not be asked */
+            /** @description the server could not be asked */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -9919,7 +9959,7 @@ export interface operations {
                     "application/json": components["schemas"]["SinkDto"];
                 };
             };
-            /** @description ListenBrainz says the token is not valid */
+            /** @description the server says the token is not valid */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -9944,7 +9984,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description ListenBrainz could not be asked */
+            /** @description the server could not be asked */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -9960,7 +10000,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                sink: components["schemas"]["Sink"];
+                account: components["schemas"]["ScrobbleAccountUid"];
             };
             cookie?: never;
         };
@@ -9988,7 +10028,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description no account at this service */
+            /** @description no such account of yours */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -10004,7 +10044,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                sink: components["schemas"]["Sink"];
+                account: components["schemas"]["ScrobbleAccountUid"];
             };
             cookie?: never;
         };
@@ -10034,7 +10074,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description no account at this service */
+            /** @description no such account of yours */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -10050,7 +10090,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                sink: components["schemas"]["Sink"];
+                account: components["schemas"]["ScrobbleAccountUid"];
             };
             cookie?: never;
         };
@@ -10080,7 +10120,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description no account at this service */
+            /** @description no such account of yours */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -10096,7 +10136,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                sink: components["schemas"]["Sink"];
+                account: components["schemas"]["ScrobbleAccountUid"];
             };
             cookie?: never;
         };
@@ -10126,7 +10166,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description no account at this service */
+            /** @description no such account of yours */
             404: {
                 headers: {
                     [name: string]: unknown;

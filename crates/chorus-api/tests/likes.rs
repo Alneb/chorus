@@ -26,8 +26,8 @@ async fn likes_are_set_listed_and_cleared_and_listens_deleted() {
     let rec = store.uid_of(rec).await.unwrap().unwrap().to_string();
     let mut tx = store.write().await.unwrap();
     let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
-    tx.set_sink(user, Sink::ListenBrainz, true).await.unwrap();
-    tx.set_sink(user, Sink::LastFm, true).await.unwrap();
+    chorus_store::sink_test_support::add_account(&mut tx, user, Sink::ListenBrainz).await;
+    chorus_store::sink_test_support::add_account(&mut tx, user, Sink::LastFm).await;
     tx.commit().await.unwrap();
     let phone = register_device(&store, user, "phone", DeviceKind::ChorusApp).await.unwrap();
     let pano = register_device(&store, user, "pano", DeviceKind::Scrobbler).await.unwrap();
@@ -76,14 +76,18 @@ async fn likes_are_set_listed_and_cleared_and_listens_deleted() {
     for sink in [Sink::ListenBrainz, Sink::LastFm] {
         let claimed = tx.claim_due(sink, now, 10, 1_000).await.unwrap();
         let sent = claimed[0].delivery.clone().after(chorus_domain::outbox::Outcome::Accepted, now);
-        tx.settle(id, sink, &sent, None).await.unwrap();
+        tx.settle(id, claimed[0].account, &sent, None).await.unwrap();
     }
     tx.commit().await.unwrap();
     let uid = store.uid_of(id).await.unwrap().unwrap();
     let del = format!("/api/listens/{uid}");
     let (s, b) = common::call(&app, req("DELETE", &del, pano, None)).await;
     assert_eq!(s, StatusCode::OK, "{b}");
-    assert_eq!(json_of(&b), json!({ "id": uid, "deleting_at": ["listenbrainz"], "kept_at": ["lastfm"] }));
+    let b = json_of(&b);
+    assert_eq!(b["id"], json!(uid));
+    let protocols = |k: &str| b[k].as_array().unwrap().iter().map(|a| a["protocol"].clone()).collect::<Vec<_>>();
+    assert_eq!((protocols("deleting_at"), protocols("kept_at")), (vec![json!("listenbrainz")], vec![json!("lastfm")]));
+    assert_eq!(b["kept_at"][0]["base_url"], "https://ws.audioscrobbler.com/2.0");
     let (s, _) = common::call(&app, req("DELETE", &del, pano, None)).await;
     assert_eq!(s, StatusCode::NOT_FOUND);
 }

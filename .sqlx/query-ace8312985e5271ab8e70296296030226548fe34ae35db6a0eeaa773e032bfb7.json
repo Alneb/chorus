@@ -1,0 +1,206 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT id AS \"id!: i64\", uuid, user_id, protocol, base_url, enabled, account_name, sealed, generation,\n                      state, last_error, last_error_text, last_error_at, last_ok_at, created_at, updated_at\n               FROM scrobble_account WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "uuid",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "user_id",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "name": "protocol",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "protocol"
+          }
+        }
+      },
+      {
+        "name": "base_url",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "base_url"
+          }
+        }
+      },
+      {
+        "name": "enabled",
+        "ordinal": 5,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "enabled"
+          }
+        }
+      },
+      {
+        "name": "account_name",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "account_name"
+          }
+        }
+      },
+      {
+        "name": "sealed",
+        "ordinal": 7,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "sealed"
+          }
+        }
+      },
+      {
+        "name": "generation",
+        "ordinal": 8,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "generation"
+          }
+        }
+      },
+      {
+        "name": "state",
+        "ordinal": 9,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "name": "last_error",
+        "ordinal": 10,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "last_error"
+          }
+        }
+      },
+      {
+        "name": "last_error_text",
+        "ordinal": 11,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "last_error_text"
+          }
+        }
+      },
+      {
+        "name": "last_error_at",
+        "ordinal": 12,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "last_error_at"
+          }
+        }
+      },
+      {
+        "name": "last_ok_at",
+        "ordinal": 13,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "last_ok_at"
+          }
+        }
+      },
+      {
+        "name": "created_at",
+        "ordinal": 14,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "name": "updated_at",
+        "ordinal": 15,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "scrobble_account",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "ace8312985e5271ab8e70296296030226548fe34ae35db6a0eeaa773e032bfb7"
+}

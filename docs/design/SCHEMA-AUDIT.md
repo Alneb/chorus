@@ -226,6 +226,25 @@ Decisions marked "to build" in SCROBBLES.md, and what they need:
 - **Which streamed songs show in the library?** Today a recording is visible when any copy is
   present, and a remote copy counts as present. Every stream anyone plays would then appear in
   everyone's album and artist lists. **Ask** (question 5).
+
+  **Owner's answer (session 009): a streamed song shows in a person's library lists only when
+  they liked it, starred its album, or put it in a playlist they can see; owned songs always
+  show.** No table changes shape, so nothing is applied now; this is the phase-B design:
+  - `hidden` stays what it is: the server-wide "no present copy" flag. A recording whose only
+    present copies are remote (`copy.file_id IS NULL`, provenance `stream`) is *not* hidden: it
+    is reachable from history, search, playlists and its links for everyone.
+  - The library lists (albums, artists, songs, Subsonic `getAlbumList2`, the sync feed's library
+    scope) gain one per-user predicate: the recording has a present local copy, **or** a row in
+    `liked` for that user, **or** a `star` on its release or release group by that user, **or** an
+    entry in a playlist the user owns or is a member of. Albums and artists show when at least one
+    of their recordings passes.
+  - Cost: three `EXISTS` joins on already-indexed per-user tables, evaluated only for recordings
+    without a local copy. If A7's harness shows it slow at 100k tracks, the fallback is a derived
+    `user_library_recording(user_id, recording_id)` table kept by triggers on the three sources,
+    which is additive.
+  - The sync feed: a streamed song entering a user's lists (they like it) is a library-scope
+    upsert for that user only, so the feed's library scope becomes per user for remote-only
+    recordings. Noted for the phase-B sync work; no shape change.
 - **Like-to-own requests (B5, M5):** new table, see M5.
 - **The Spotify CSV import** makes a playlist with unresolved entries: `playlist_entry.hints` and
   `resolution` already cover it. **Ready.**
@@ -531,6 +550,16 @@ today:
 tombstones use the same `(dir uuid, path)` pair. Today's `Places::song_stored` strips "the first
 directory" (`crates/chorus-services/src/playlist_files/places.rs`), which is order-dependent.
 
+**Applied (session 009):** `playlist_file(id, place, dir_id, path, …)` with the two CHECKs, the
+unique `(place, ifnull(dir_id, 0), path)` index and a `NOCASE` index for chorus' own files; the
+domain `FileLocation` enum (`PlaylistDir(path) | LibraryDir(dir, path) | Absolute(path)`) is
+the only way code names one. Import tombstones use the portable text `chorus-dir:<directory
+uuid>/<path>` (or the absolute path), because the deleted-imports list reaches the API.
+Song locations in entry hints are `chorus-dir:<directory uuid>/<path>` or absolute (the hints
+reach the API, so the public uuid, not the row id). The oldest directory now matters only as the
+default playlist folder when `playlist_dir` is unset. Test
+`locations_survive_the_first_directory_going`.
+
 ### Playback quality preferences (user settings vs device profiles)
 The owner: "always the Opus, always the FLAC, or transcode, depending on mobile data vs Wi-Fi";
 pins override; the client knows the network and sends `format`, `max_kbps`. Prior art:
@@ -798,3 +827,4 @@ open at almost no cost.
   once each enum gains the values.
 
 _Written in session-009 — 2026-12-10 (draft by an audit agent, to be reviewed)._
+_Updated in session-009 — 2026-12-10 (scrobble accounts and playlist-file places applied; answer 5's design)._

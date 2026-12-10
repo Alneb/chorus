@@ -16,7 +16,6 @@ use chorus_auth::{SESSION_TTL_MS, new_session_token, register_device};
 use chorus_domain::device::DeviceKind;
 use chorus_domain::id::UserId;
 use chorus_domain::outbox::Sink;
-use chorus_domain::secret::Sealed;
 use chorus_store::testutil::store_with_lib as store;
 use chorus_store::{SessionMethod, Store};
 use common::{json_of, req};
@@ -50,7 +49,7 @@ impl World {
         let mut tx = store.write().await.unwrap();
         let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
         let guest = tx.create_user(&chorus_domain::user::UserName::parse("guest").unwrap(), false).await.unwrap();
-        tx.put_sink_account(guest, Sink::ListenBrainz, "g-lb", &Sealed::from_bytes(vec![1; 40])).await.unwrap();
+        chorus_store::sink_test_support::add_account(&mut tx, guest, Sink::ListenBrainz).await;
         tx.commit().await.unwrap();
         let key = async |user, name| {
             register_device(&store, user, name, DeviceKind::ChorusApp).await.unwrap().api_key.expose().to_owned()
@@ -232,8 +231,10 @@ async fn admins_see_and_revoke_every_device_and_read_every_outbox() {
 
     let (status, sinks) = w.web("GET", "/api/admin/sinks", &w.admin, None).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!((sinks[0]["user"].as_str(), sinks[0]["account_name"].as_str()), (Some("guest"), Some("g-lb")));
-    assert!(sinks[0].get("sealed").is_none());
+    let guest = sinks.as_array().unwrap().iter().find(|s| s["user"] == "guest").expect("the guest's account");
+    assert_eq!(guest["account_name"], "me");
+    assert_eq!(guest["base_url"], "https://api.listenbrainz.org");
+    assert!(sinks.as_array().unwrap().iter().all(|s| s.get("sealed").is_none()));
 }
 
 #[tokio::test]

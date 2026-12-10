@@ -673,64 +673,29 @@ CREATE INDEX listen_link_by_recording ON listen_link(recording_id);
 
 -- ───────────────────────────── the outbox ─────────────────────────────
 
--- Which services a user forwards listens to. Credentials live with the sink clients
--- (chorus-providers); this only says "on" or "off". Listens are queued for enabled sinks when
--- they are stored; turning a sink on later does not replay history.
-CREATE TABLE scrobble_sink (
-    user_id     INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
-    sink        TEXT    NOT NULL CHECK (sink IN ('listenbrainz','lastfm')),
-    enabled     INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
-    created_at  INTEGER NOT NULL,
-    PRIMARY KEY (user_id, sink)
-) STRICT, WITHOUT ROWID;
-
--- One delivery per (listen, sink): `chorus_domain::outbox::Delivery`. `next_at` exists only
--- while pending, `reason` only when failed. A worker claims due rows by pushing `next_at` out by
--- a lease, so a crash mid-send retries after the lease instead of never.
-CREATE TABLE outbox (
-    listen_id   INTEGER NOT NULL REFERENCES listen(id) ON DELETE CASCADE,
-    sink        TEXT    NOT NULL CHECK (sink IN ('listenbrainz','lastfm')),
-    state       TEXT    NOT NULL CHECK (state IN ('pending','sent','failed','held')),
-    attempts    INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
-    next_at     INTEGER,
-    last_error  TEXT    CHECK (last_error IS NULL OR last_error IN ('transient','permanent','auth','rate_limited')),
-    reason      TEXT,
-    updated_at  INTEGER NOT NULL,
-    CHECK ((state = 'pending') = (next_at IS NOT NULL)),
-    CHECK ((state = 'failed') = (reason IS NOT NULL)),
-    PRIMARY KEY (listen_id, sink)
-) STRICT, WITHOUT ROWID;
-CREATE INDEX outbox_due ON outbox(sink, next_at) WHERE state = 'pending';
-
--- The services' acknowledgements. Written in the same transaction that marks a delivery sent,
--- and checked again when claiming: a listen with an acknowledgement is never submitted again.
-CREATE TABLE sink_ack (
-    listen_id   INTEGER NOT NULL REFERENCES listen(id) ON DELETE CASCADE,
-    sink        TEXT    NOT NULL CHECK (sink IN ('listenbrainz','lastfm')),
-    acked_at    INTEGER NOT NULL,
-    -- What the service said about it, if anything (Last.fm's corrected text, say).
-    note        TEXT,
-    PRIMARY KEY (listen_id, sink)
-) STRICT, WITHOUT ROWID;
-
--- ═════════════════════ sink accounts (was 0003) ═════════════════════
-
--- M2: the user's accounts at the services listens are forwarded to (ListenBrainz, Last.fm).
--- docs/design/SCROBBLES.md §"Sink accounts" explains the model; conventions as in 0001.
+-- Where a user forwards listens (docs/REFACTOR-scrobble-accounts.md): any number of accounts,
+-- each a protocol at an address. `listenbrainz` covers listenbrainz.org, Koito, Maloja and a
+-- self-hosted LB; `lastfm` covers last.fm and Libre.fm (owner, session 009). Named services are
+-- UI presets that fill in `base_url`. One account per (user, protocol, server).
 --
--- `scrobble_sink` (0002) stays the user's on/off switch: listens are queued only while it is on.
--- This table holds what the forwarding needs: whose account it is and the credential, which is
--- **sealed** (XChaCha20-Poly1305 under a key derived from server.key, chorus-auth `Sealer`), so a
--- copy of the database alone reveals no token. The store never sees a plaintext credential.
-
-CREATE TABLE sink_account (
-    user_id          INTEGER NOT NULL,
-    sink             TEXT    NOT NULL CHECK (sink IN ('listenbrainz','lastfm')),
+-- `enabled` is the user's switch: listens are queued and claimed only while it is on. The
+-- credential is **sealed** (XChaCha20-Poly1305 under a key derived from server.key, chorus-auth
+-- `Sealer`), its AAD bound to (user, protocol, base_url), so a copy of the database alone reveals
+-- no token and a sealed value copied onto another row does not open.
+CREATE TABLE scrobble_account (
+    -- AUTOINCREMENT: a reused id would hand a removed account's late answers to a new one.
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    uuid             TEXT    NOT NULL UNIQUE CHECK (length(uuid) = 36),
+    user_id          INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    protocol         TEXT    NOT NULL CHECK (protocol IN ('listenbrainz','lastfm')),
+    -- The API root, without a trailing slash (`https://api.listenbrainz.org`, `https://koito.example`).
+    base_url         TEXT    NOT NULL CHECK ((base_url LIKE 'https://_%' OR base_url LIKE 'http://_%')
+                                             AND substr(base_url, -1) <> '/'),
+    enabled          INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
     -- The account's name at the service (LB `user_name` from validate-token, Last.fm session
-    -- name), for display only.
+    -- name), for display and for reading LB's listens back.
     account_name     TEXT    NOT NULL CHECK (length(trim(account_name)) > 0),
-    -- version byte ‖ 24-byte nonce ‖ ciphertext+tag; the AAD binds it to (user, sink), so a
-    -- sealed value copied onto another row does not open.
+    -- version byte ‖ 24-byte nonce ‖ ciphertext+tag.
     sealed           BLOB    NOT NULL CHECK (length(sealed) > 25),
     -- Bumped whenever the credential is replaced. Marking an account broken names the generation
     -- that failed, so a credential set meanwhile is never disabled by a late answer for the old one
@@ -748,10 +713,40 @@ CREATE TABLE sink_account (
     updated_at       INTEGER NOT NULL,
     CHECK ((last_error IS NULL) = (last_error_at IS NULL)),
     CHECK (state <> 'needs_auth' OR coalesce(last_error, '') = 'auth'),
-    PRIMARY KEY (user_id, sink),
-    -- Removing the switch removes the account.
-    FOREIGN KEY (user_id, sink) REFERENCES scrobble_sink(user_id, sink) ON DELETE CASCADE
+    UNIQUE (user_id, protocol, base_url)
+) STRICT;
+
+-- One delivery per (listen, account): `chorus_domain::outbox::Delivery`. `next_at` exists only
+-- while pending, `reason` only when failed. A worker claims due rows by pushing `next_at` out by
+-- a lease, so a crash mid-send retries after the lease instead of never.
+CREATE TABLE outbox (
+    listen_id   INTEGER NOT NULL REFERENCES listen(id) ON DELETE CASCADE,
+    -- Removing an account drops its queue; disabling it keeps the queue waiting.
+    account_id  INTEGER NOT NULL REFERENCES scrobble_account(id) ON DELETE CASCADE,
+    state       TEXT    NOT NULL CHECK (state IN ('pending','sent','failed','held')),
+    attempts    INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    next_at     INTEGER,
+    last_error  TEXT    CHECK (last_error IS NULL OR last_error IN ('transient','permanent','auth','rate_limited')),
+    reason      TEXT,
+    updated_at  INTEGER NOT NULL,
+    CHECK ((state = 'pending') = (next_at IS NOT NULL)),
+    CHECK ((state = 'failed') = (reason IS NOT NULL)),
+    PRIMARY KEY (listen_id, account_id)
 ) STRICT, WITHOUT ROWID;
+CREATE INDEX outbox_due ON outbox(next_at, account_id) WHERE state = 'pending';
+CREATE INDEX outbox_by_account ON outbox(account_id, state);
+
+-- The services' acknowledgements. Written in the same transaction that marks a delivery sent,
+-- and checked again when claiming: a listen with an acknowledgement is never submitted again.
+CREATE TABLE sink_ack (
+    listen_id   INTEGER NOT NULL REFERENCES listen(id) ON DELETE CASCADE,
+    account_id  INTEGER NOT NULL REFERENCES scrobble_account(id) ON DELETE CASCADE,
+    acked_at    INTEGER NOT NULL,
+    -- What the service said about it, if anything (Last.fm's corrected text, say).
+    note        TEXT,
+    PRIMARY KEY (listen_id, account_id)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX sink_ack_by_account ON sink_ack(account_id);
 
 -- ═════════════════════ likes (was 0004) ═════════════════════
 
@@ -811,7 +806,7 @@ CREATE INDEX star_by_artist ON star(artist_id) WHERE artist_id IS NOT NULL;
 -- Outbox jobs other than listens (`chorus_domain::outbox::Job`), on the same state machine as
 -- `outbox` (`Delivery`; same states, CHECKs and lease). A separate table because a job must not
 -- depend on a listen row: a delete job outlives the listen it deletes, and `outbox` is keyed by
--- (listen, sink) with a cascading foreign key.
+-- (listen, account) with a cascading foreign key. One job per account: each retries on its own.
 --
 -- `subject` names what the job is about ("recording:12", "text:<key>", "mbid:<uuid>",
 -- "listen:40"). While a job is pending or held, a newer wish for the same subject replaces its
@@ -820,8 +815,9 @@ CREATE INDEX star_by_artist ON star(artist_id) WHERE artist_id IS NOT NULL;
 -- A `sent` job is final and never sent again.
 CREATE TABLE sink_job (
     id          INTEGER PRIMARY KEY,
-    user_id     INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
-    sink        TEXT    NOT NULL CHECK (sink IN ('listenbrainz','lastfm')),
+    account_id  INTEGER NOT NULL REFERENCES scrobble_account(id) ON DELETE CASCADE,
+    -- The account's protocol, copied so the CHECK below can see it (accounts never change protocol).
+    protocol    TEXT    NOT NULL CHECK (protocol IN ('listenbrainz','lastfm')),
     kind        TEXT    NOT NULL CHECK (kind IN ('feedback','delete_listen')),
     subject     TEXT    NOT NULL CHECK (length(subject) > 0),
     body        TEXT    NOT NULL CHECK (json_valid(body) AND json_extract(body, '$.kind') = kind),
@@ -834,12 +830,12 @@ CREATE TABLE sink_job (
     created_at  INTEGER NOT NULL,
     updated_at  INTEGER NOT NULL,
     -- Last.fm can't delete a scrobble: such a job can't exist.
-    CHECK (NOT (sink = 'lastfm' AND kind = 'delete_listen')),
+    CHECK (NOT (protocol = 'lastfm' AND kind = 'delete_listen')),
     CHECK ((state = 'pending') = (next_at IS NOT NULL)),
     CHECK ((state = 'failed') = (reason IS NOT NULL))
 ) STRICT;
-CREATE INDEX sink_job_due ON sink_job(sink, next_at) WHERE state = 'pending';
-CREATE INDEX sink_job_open ON sink_job(user_id, sink, subject) WHERE state IN ('pending','held');
+CREATE INDEX sink_job_due ON sink_job(protocol, next_at) WHERE state = 'pending';
+CREATE INDEX sink_job_open ON sink_job(account_id, subject) WHERE state IN ('pending','held');
 
 -- ═════════════════════ link management (was 0005) ═════════════════════
 
@@ -1337,15 +1333,27 @@ CREATE INDEX playlist_by_owner ON playlist(owner_id, folder_id);
 -- was found (a ListenBrainz .jspf in Sync/). `hash` is blake3 of the bytes last written or read,
 -- so a scan tells an outside edit (different hash) from our own write. `revision` is the
 -- playlist's revision those bytes hold.
+-- Where the file is: relative to the playlist folder (chorus' own files), to a named library
+-- folder (an imported source in the music), or absolute. Never "relative to the first folder":
+-- that changed meaning when folders were added or removed (SCHEMA-AUDIT.md §Places).
 CREATE TABLE playlist_file (
-    path         TEXT    PRIMARY KEY CHECK (length(path) > 0),
+    id           INTEGER PRIMARY KEY,
+    place        TEXT    NOT NULL CHECK (place IN ('playlist_dir','library_dir','absolute')),
+    dir_id       INTEGER REFERENCES library_dir(id) ON DELETE CASCADE,
+    path         TEXT    NOT NULL CHECK (length(path) > 0),
     playlist_id  INTEGER NOT NULL REFERENCES playlist(id) ON DELETE CASCADE,
     format       TEXT    NOT NULL CHECK (format IN ('m3u8','xspf','jspf')),
     hash         BLOB    NOT NULL CHECK (length(hash) = 32),
     revision     INTEGER NOT NULL CHECK (revision >= 0),
-    synced_at    INTEGER NOT NULL
-) STRICT, WITHOUT ROWID;
+    synced_at    INTEGER NOT NULL,
+    CHECK ((place = 'library_dir') = (dir_id IS NOT NULL)),
+    CHECK ((place = 'absolute') = (substr(path, 1, 1) = '/'))
+) STRICT;
+CREATE UNIQUE INDEX playlist_file_at ON playlist_file(place, ifnull(dir_id, 0), path);
+-- Two playlists whose names differ only in case would collide on a case-folding phone.
+CREATE INDEX playlist_file_nocase ON playlist_file(place, path COLLATE NOCASE);
 CREATE INDEX playlist_file_by_playlist ON playlist_file(playlist_id);
+CREATE INDEX playlist_file_by_dir ON playlist_file(dir_id) WHERE dir_id IS NOT NULL;
 
 -- An entry points at the song, never a file; one that can't be matched is kept and shown.
 CREATE TABLE playlist_entry (

@@ -20,13 +20,13 @@ The routes that make every `chorusd` account, device, sink and import command re
 | GET | `/api/admin/devices` | `admin` | `device list` (everyone's) |
 | DELETE | `/api/admin/devices/{id}` | `admin` | `device revoke` (anyone's) |
 | GET | `/api/sinks` | `scrobble` | `sink list` (own) |
-| PUT | `/api/sinks/listenbrainz/token` | `scrobble` | `sink lb set` |
-| POST | `/api/sinks/lastfm/start` | `scrobble` | `sink lastfm link` (first half) |
+| PUT | `/api/sinks/listenbrainz/token` `{token, url?, backfill_since?}` | `scrobble` | `sink lb set` |
+| POST | `/api/sinks/lastfm/start` `{url?, backfill_since?}` | `scrobble` | `sink lastfm link` (first half) |
 | POST | `/api/sinks/lastfm/finish` | `scrobble` | `sink lastfm link` (second half) |
-| POST | `/api/sinks/{sink}/enable` | `scrobble` | `sink enable` |
-| POST | `/api/sinks/{sink}/disable` | `scrobble` | `sink disable` |
-| DELETE | `/api/sinks/{sink}` | `scrobble` | `sink remove` |
-| POST | `/api/sinks/{sink}/retry` | `scrobble` | `sink retry` |
+| POST | `/api/sinks/{account}/enable` | `scrobble` | `sink enable` |
+| POST | `/api/sinks/{account}/disable` | `scrobble` | `sink disable` |
+| DELETE | `/api/sinks/{account}` | `scrobble` | `sink remove` |
+| POST | `/api/sinks/{account}/retry` | `scrobble` | `sink retry` |
 | GET | `/api/admin/sinks` | `admin` | `sink list` (everyone's, with outbox counts) |
 | POST | `/api/imports?format=…` | `scrobble` | `import <format> <files>` |
 | GET | `/api/imports` | `scrobble` | — (one's imports since the start) |
@@ -42,7 +42,7 @@ The routes that make every `chorusd` account, device, sink and import command re
 Creating a device, reading an app password, changing one's password and "log out everywhere" refuse a device key (403) and refuse a request the browser marks `Sec-Fetch-Site: cross-site` (403). A stolen API key must not be able to mint more keys, read the Subsonic app passwords, or lock its owner out by changing the password. This is the `Person` extractor in `accounts.rs`; `GET /api/devices` uses it too, since a device listing is only useful next to those actions.
 
 ### Own rows only; another user's row is a 404
-`/api/devices/{id}` and `/api/sinks/{sink}` look the row up among the caller's own. Someone else's device id answers exactly like a missing one (404), so ids can't be probed.
+`/api/devices/{id}` and `/api/sinks/{account}` (the account's uuid) look the row up among the caller's own. Someone else's device id answers exactly like a missing one (404), so ids can't be probed.
 
 ### Admin routes name users by name
 Users have no public uuid (`user` has only an integer id), and names are unique and never renamed, so the admin routes take `{name}`. Devices are named by their numeric id, which `NewDeviceKey` (the pairing answer) already exposes; devices have no uuid either. If users or devices get uuids later, the routes switch to them (a breaking change to fix before release; see the questions).
@@ -107,3 +107,4 @@ The ListenBrainz/Last.fm clients and the listen-import pipeline live in chorus-s
 
 _Written in session-007 — 2026-12-09._
 _Updated in session-007 — 2026-12-09 (playlist folder import is admin-only; admin is browser-only, so chorus-client-core has no admin methods)._
+_Updated in session-009 — 2026-12-10 (sink routes by account uuid; url and backfill_since)._

@@ -2,7 +2,6 @@
 
 use chorus_domain::id::{ListenUid, RecordingUid};
 use chorus_domain::like::Feeling;
-use chorus_domain::outbox::Sink;
 use chorus_domain::time::UnixMs;
 use serde::{Deserialize, Serialize};
 
@@ -44,8 +43,8 @@ pub struct LikeOut {
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ListenDeleted {
     pub id: ListenUid,
-    /// Services asked to delete it too (in the background, retried like any delivery).
-    pub deleting_at: Vec<Sink>,
-    /// Services that had it and can't delete it (Last.fm): the listen stays there.
-    pub kept_at: Vec<Sink>,
+    /// Accounts asked to delete it too (in the background, retried like any delivery).
+    pub deleting_at: Vec<crate::sinks::AccountAt>,
+    /// Accounts that had it and can't delete it (Last.fm's protocol): the listen stays there.
+    pub kept_at: Vec<crate::sinks::AccountAt>,
 }

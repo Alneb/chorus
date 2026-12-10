@@ -1,14 +1,16 @@
-//! One's ListenBrainz and Last.fm accounts (`/api/sinks`, scope `scrobble`) and the admin's view
-//! of every account and its outbox (`/api/admin/sinks`); the same store calls as `chorusd sink …`
-//! (design/API-ADMIN.md §Sinks).
+//! One's scrobble accounts (`/api/sinks`, scope `scrobble`) and the admin's view of every
+//! account and its outbox (`/api/admin/sinks`); the same store calls as `chorusd sink …`
+//! (design/API-ADMIN.md §Sinks, docs/REFACTOR-scrobble-accounts.md).
 //!
-//! * A credential is checked with the service before it is saved ([`crate::ports::SinkLinks`]),
-//!   sealed under the server key bound to (user, sink), and **never** sent back: answers carry
-//!   the account's name at the service and its health only.
+//! * An account is a protocol at an address, any number per person; routes name one by its
+//!   uuid. Connecting the same protocol at the same address again replaces its credential.
+//! * A credential is checked with the server before it is saved ([`crate::ports::SinkLinks`]),
+//!   sealed under the server key bound to (user, protocol, address), and **never** sent back:
+//!   answers carry the account's name at the service and its health only.
 //! * Last.fm's web-auth is two calls: `start` gives the approval page and a request token,
 //!   `finish` trades the approved token for a session. A token is only accepted from the user who
-//!   started it (kept in memory for its 60 minutes), so nobody can link their Last.fm account to
-//!   someone else's chorus user or the other way round.
+//!   started it (kept in memory for its 60 minutes, with the address and backfill asked for), so
+//!   nobody can link their Last.fm account to someone else's chorus user or the other way round.
 
 use std::sync::Arc;
 
@@ -17,12 +19,15 @@ use crate::extract::Path;
 use axum::extract::State;
 use axum::http::StatusCode;
 use chorus_auth::seal::Sealer;
-use chorus_domain::id::UserId;
-use chorus_domain::outbox::{DeliveryState, Sink};
+use chorus_domain::id::{ScrobbleAccountId, ScrobbleAccountUid, UserId};
+use chorus_domain::outbox::{BaseUrl, DeliveryState, Sink};
 use chorus_domain::scope::{AdminScope, ScrobbleScope};
 use chorus_domain::secret::Secret;
-use chorus_store::SinkSummary;
-use chorus_wire::sinks::{LastFmFinish, LastFmStarted, LbToken, Retried, SinkDto, SinkFailure, SinkList, StateCount};
+use chorus_domain::time::UnixMs;
+use chorus_store::{NewAccount, SinkSummary};
+use chorus_wire::sinks::{
+    AccountTarget, LastFmFinish, LastFmStarted, LbToken, Retried, SinkDto, SinkFailure, SinkList, StateCount,
+};
 use tracing::{info, warn};
 
 use crate::ports::LinkError;
@@ -35,7 +40,9 @@ fn counts(v: Vec<(DeliveryState, u64)>) -> Vec<StateCount> {
 
 fn sink_dto(s: SinkSummary) -> SinkDto {
     SinkDto {
-        sink: s.sink,
+        id: s.account.uid,
+        protocol: s.account.protocol,
+        base_url: s.account.base_url,
         user: s.user_name,
         account_name: s.account_name,
         enabled: s.enabled,
@@ -55,28 +62,44 @@ fn link_err(e: LinkError) -> ApiError {
     }
 }
 
-/// `user`'s account at `sink`, as the list shows it; 404 if there is none.
-async fn one(state: &ApiState, user: UserId, sink: Sink) -> Result<SinkDto, ApiError> {
+const NOT_FOUND: ApiError = ApiError::NotFound("scrobble account");
+
+/// The account `id` of `user`, as the list shows it; 404 if there is none (someone else's too).
+async fn one(state: &ApiState, user: UserId, id: ScrobbleAccountId) -> Result<SinkDto, ApiError> {
     let all = state.store.user_sink_summaries(user).await.map_err(store_err)?;
-    all.into_iter().find(|s| s.sink == sink).map(sink_dto).ok_or(ApiError::NotFound("account at this service"))
+    all.into_iter().find(|s| s.account.id == id).map(sink_dto).ok_or(NOT_FOUND)
+}
+
+/// The caller's account named `uid` in a path; 404 for an unknown or someone else's.
+async fn mine(state: &ApiState, user: UserId, uid: ScrobbleAccountUid) -> Result<ScrobbleAccountId, ApiError> {
+    let found = state.store.user_sink_account(user, uid).await.map_err(store_err)?;
+    found.map(|a| a.id).ok_or(NOT_FOUND)
+}
+
+/// The address the caller asked for, or the protocol's configured default.
+fn target_url(state: &ApiState, protocol: Sink, target: &AccountTarget) -> BaseUrl {
+    target.url.clone().unwrap_or_else(|| state.ports.links.default_url(protocol))
 }
 
 /// Seal and store a checked credential: the switch goes on and held deliveries are due again.
 async fn save(
     state: &ApiState,
     user: UserId,
-    sink: Sink,
-    account: &str,
+    protocol: Sink,
+    base_url: &BaseUrl,
+    account_name: &str,
     secret: &Secret<String>,
+    backfill_since: Option<UnixMs>,
 ) -> Result<SinkDto, ApiError> {
-    let sealed = Sealer::for_sinks(&state.key).seal_sink(user, sink, secret).map_err(|e| {
+    let sealed = Sealer::for_sinks(&state.key).seal_sink(user, protocol, base_url, secret).map_err(|e| {
         warn!(error = %e, "could not seal a sink credential");
         ApiError::Internal
     })?;
-    write(state, async |tx| tx.put_sink_account(user, sink, account, &sealed).await).await?;
+    let new = NewAccount { user, protocol, base_url, account_name, sealed: &sealed, backfill_since };
+    let (id, _) = write(state, async |tx| tx.put_sink_account(&new).await).await?;
     // Forwarding picks the new generation up on its next pass.
-    info!(user = user.raw(), %sink, "sink account connected");
-    one(state, user, sink).await
+    info!(user = user.raw(), %protocol, %base_url, backfill = backfill_since.is_some(), "scrobble account connected");
+    one(state, user, id).await
 }
 
 /// The caller's accounts and their deliveries.
@@ -91,13 +114,14 @@ pub async fn list(State(state): State<Arc<ApiState>>, auth: Authed<ScrobbleScope
     }))
 }
 
-/// Connect (or replace) the caller's ListenBrainz account with a user token. The token is
-/// checked with ListenBrainz first and never shown again.
+/// Connect a ListenBrainz-protocol account (listenbrainz.org, or any server at `url`) with a
+/// user token, or replace the token of the one already at that address. The token is checked
+/// with the server first and never shown again.
 #[utoipa::path(put, operation_id = "sink_set_listenbrainz", path = "/api/sinks/listenbrainz/token", tag = "sinks", request_body = LbToken,
     security(("device_key" = ["scrobble"]), ("session" = [])),
-    responses((status = 200, body = SinkDto), (status = 400, body = ErrorBody, description = "ListenBrainz says the token is not valid"),
+    responses((status = 200, body = SinkDto), (status = 400, body = ErrorBody, description = "the server says the token is not valid"),
         (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
-        (status = 502, body = ErrorBody, description = "ListenBrainz could not be asked")))]
+        (status = 502, body = ErrorBody, description = "the server could not be asked")))]
 pub async fn set_listenbrainz(
     State(state): State<Arc<ApiState>>,
     auth: Authed<ScrobbleScope>,
@@ -107,119 +131,120 @@ pub async fn set_listenbrainz(
     if token.expose().is_empty() {
         return Err(ApiError::BadRequest("empty token"));
     }
-    let account = state.ports.links.check_lb_token(&token).await.map_err(link_err)?;
-    Ok(Json(save(&state, auth.principal.user().id, Sink::ListenBrainz, &account, &token).await?))
+    let url = target_url(&state, Sink::ListenBrainz, &body.target);
+    let name = state.ports.links.check_lb_token(&url, &token).await.map_err(link_err)?;
+    let me = auth.principal.user().id;
+    Ok(Json(save(&state, me, Sink::ListenBrainz, &url, &name, &token, body.target.backfill_since).await?))
 }
 
-/// Start linking the caller's Last.fm account: open `url`, approve chorus there (chorus never
-/// sees the Last.fm password), then call `finish` with `token`.
+/// Start linking a Last.fm-protocol account (Last.fm, or the server at `url`): open the page it
+/// answers, approve chorus there (chorus never sees the password), then call `finish` with
+/// `token`.
 #[utoipa::path(post, operation_id = "sink_lastfm_start", path = "/api/sinks/lastfm/start", tag = "sinks",
-    security(("device_key" = ["scrobble"]), ("session" = [])),
+    request_body = AccountTarget, security(("device_key" = ["scrobble"]), ("session" = [])),
     responses((status = 200, body = LastFmStarted), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
         (status = 409, body = ErrorBody, description = "this server has no Last.fm API account"),
-        (status = 502, body = ErrorBody, description = "Last.fm could not be asked")))]
+        (status = 502, body = ErrorBody, description = "the server could not be asked")))]
 pub async fn lastfm_start(
     State(state): State<Arc<ApiState>>,
     auth: Authed<ScrobbleScope>,
+    Json(target): Json<AccountTarget>,
 ) -> Result<Json<LastFmStarted>, ApiError> {
-    let (token, url) = state.ports.links.lastfm_start().await.map_err(link_err)?;
-    state.ports.lastfm_started(auth.principal.user().id, &token);
-    Ok(Json(LastFmStarted { url, token }))
+    let url = target_url(&state, Sink::LastFm, &target);
+    let (token, page) = state.ports.links.lastfm_start(&url).await.map_err(link_err)?;
+    state.ports.lastfm_started(auth.principal.user().id, &token, url, target.backfill_since);
+    Ok(Json(LastFmStarted { url: page, token }))
 }
 
-/// Finish linking: once the person approved the token at Last.fm, the session is saved. Before
-/// that, 409 (call again after approving).
+/// Finish linking: once the person approved the token, the session is saved. Before that, 409
+/// (call again after approving).
 #[utoipa::path(post, operation_id = "sink_lastfm_finish", path = "/api/sinks/lastfm/finish", tag = "sinks", request_body = LastFmFinish,
     security(("device_key" = ["scrobble"]), ("session" = [])),
-    responses((status = 200, body = SinkDto), (status = 400, body = ErrorBody, description = "Last.fm refused the token"),
+    responses((status = 200, body = SinkDto), (status = 400, body = ErrorBody, description = "the server refused the token"),
         (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
         (status = 404, body = ErrorBody, description = "no web-auth started by you with this token (or it expired)"),
         (status = 409, body = ErrorBody, description = "not approved yet"),
-        (status = 502, body = ErrorBody, description = "Last.fm could not be asked")))]
+        (status = 502, body = ErrorBody, description = "the server could not be asked")))]
 pub async fn lastfm_finish(
     State(state): State<Arc<ApiState>>,
     auth: Authed<ScrobbleScope>,
     Json(body): Json<LastFmFinish>,
 ) -> Result<Json<SinkDto>, ApiError> {
     let me = auth.principal.user().id;
-    if !state.ports.lastfm_is_pending(me, &body.token) {
+    let Some(pending) = state.ports.lastfm_pending(me, &body.token) else {
         return Err(ApiError::NotFound("Last.fm web-auth"));
-    }
-    let Some(session) = state.ports.links.lastfm_session(&body.token).await.map_err(link_err)? else {
-        return Err(ApiError::Conflict("not approved at Last.fm yet; approve, then call again".into()));
+    };
+    let url = &pending.base_url;
+    let Some(session) = state.ports.links.lastfm_session(url, &body.token).await.map_err(link_err)? else {
+        return Err(ApiError::Conflict("not approved yet; approve, then call again".into()));
     };
     state.ports.lastfm_done(&body.token);
-    Ok(Json(save(&state, me, Sink::LastFm, &session.name, &session.key).await?))
+    Ok(Json(save(&state, me, Sink::LastFm, url, &session.name, &session.key, pending.backfill_since).await?))
 }
 
 /// Forward again; also clears "needs new credentials" (after fixing it at the service) and
 /// releases held deliveries.
-#[utoipa::path(post, operation_id = "sink_enable", path = "/api/sinks/{sink}/enable", tag = "sinks",
-    params(("sink" = Sink, Path)), security(("device_key" = ["scrobble"]), ("session" = [])),
+#[utoipa::path(post, operation_id = "sink_enable", path = "/api/sinks/{account}/enable", tag = "sinks",
+    params(("account" = ScrobbleAccountUid, Path)), security(("device_key" = ["scrobble"]), ("session" = [])),
     responses((status = 200, body = SinkDto), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
-        (status = 404, body = ErrorBody, description = "no account at this service")))]
+        (status = 404, body = ErrorBody, description = "no such account of yours")))]
 pub async fn enable(
     State(state): State<Arc<ApiState>>,
     auth: Authed<ScrobbleScope>,
-    Path(sink): Path<Sink>,
+    Path(account): Path<ScrobbleAccountUid>,
 ) -> Result<Json<SinkDto>, ApiError> {
     let me = auth.principal.user().id;
-    let found = write(&state, async |tx| tx.enable_sink_account(me, sink).await).await?;
-    if !found {
-        return Err(ApiError::NotFound("account at this service"));
-    }
-    Ok(Json(one(&state, me, sink).await?))
+    let id = mine(&state, me, account).await?;
+    write(&state, async |tx| tx.enable_sink_account(id).await).await?;
+    Ok(Json(one(&state, me, id).await?))
 }
 
-/// Stop forwarding to this service: queued listens wait, nothing is lost.
-#[utoipa::path(post, operation_id = "sink_disable", path = "/api/sinks/{sink}/disable", tag = "sinks",
-    params(("sink" = Sink, Path)), security(("device_key" = ["scrobble"]), ("session" = [])),
+/// Stop forwarding to this account: queued listens wait, nothing is lost.
+#[utoipa::path(post, operation_id = "sink_disable", path = "/api/sinks/{account}/disable", tag = "sinks",
+    params(("account" = ScrobbleAccountUid, Path)), security(("device_key" = ["scrobble"]), ("session" = [])),
     responses((status = 200, body = SinkDto), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
-        (status = 404, body = ErrorBody, description = "no account at this service")))]
+        (status = 404, body = ErrorBody, description = "no such account of yours")))]
 pub async fn disable(
     State(state): State<Arc<ApiState>>,
     auth: Authed<ScrobbleScope>,
-    Path(sink): Path<Sink>,
+    Path(account): Path<ScrobbleAccountUid>,
 ) -> Result<Json<SinkDto>, ApiError> {
     let me = auth.principal.user().id;
-    // `set_sink` would create the switch row: only for an account that exists.
-    one(&state, me, sink).await?;
-    write(&state, async |tx| tx.set_sink(me, sink, false).await).await?;
-    Ok(Json(one(&state, me, sink).await?))
+    let id = mine(&state, me, account).await?;
+    write(&state, async |tx| tx.disable_sink_account(id).await).await?;
+    Ok(Json(one(&state, me, id).await?))
 }
 
-/// Forget the account (its credential is deleted) and stop forwarding. Queued listens wait for a
-/// new account.
-#[utoipa::path(delete, operation_id = "sink_remove", path = "/api/sinks/{sink}", tag = "sinks",
-    params(("sink" = Sink, Path)), security(("device_key" = ["scrobble"]), ("session" = [])),
+/// Forget the account: its credential and its queue are deleted.
+#[utoipa::path(delete, operation_id = "sink_remove", path = "/api/sinks/{account}", tag = "sinks",
+    params(("account" = ScrobbleAccountUid, Path)), security(("device_key" = ["scrobble"]), ("session" = [])),
     responses((status = 204), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
-        (status = 404, body = ErrorBody, description = "no account at this service")))]
+        (status = 404, body = ErrorBody, description = "no such account of yours")))]
 pub async fn remove(
     State(state): State<Arc<ApiState>>,
     auth: Authed<ScrobbleScope>,
-    Path(sink): Path<Sink>,
+    Path(account): Path<ScrobbleAccountUid>,
 ) -> Result<StatusCode, ApiError> {
     let me = auth.principal.user().id;
-    // Only a row with an account: the switch alone (no account) isn't "an account".
-    one(&state, me, sink).await?;
-    write(&state, async |tx| tx.remove_sink_account(me, sink).await).await?;
-    info!(user = me.raw(), %sink, "sink account removed");
+    let id = mine(&state, me, account).await?;
+    write(&state, async |tx| tx.remove_sink_account(id).await).await?;
+    info!(user = me.raw(), account = %account, "scrobble account removed");
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// Try every waiting delivery now instead of at its next retry time.
-#[utoipa::path(post, operation_id = "sink_retry", path = "/api/sinks/{sink}/retry", tag = "sinks",
-    params(("sink" = Sink, Path)), security(("device_key" = ["scrobble"]), ("session" = [])),
+#[utoipa::path(post, operation_id = "sink_retry", path = "/api/sinks/{account}/retry", tag = "sinks",
+    params(("account" = ScrobbleAccountUid, Path)), security(("device_key" = ["scrobble"]), ("session" = [])),
     responses((status = 200, body = Retried), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
-        (status = 404, body = ErrorBody, description = "no account at this service")))]
+        (status = 404, body = ErrorBody, description = "no such account of yours")))]
 pub async fn retry(
     State(state): State<Arc<ApiState>>,
     auth: Authed<ScrobbleScope>,
-    Path(sink): Path<Sink>,
+    Path(account): Path<ScrobbleAccountUid>,
 ) -> Result<Json<Retried>, ApiError> {
     let me = auth.principal.user().id;
-    one(&state, me, sink).await?;
-    let due = write(&state, async |tx| tx.retry_sink_now(me, sink).await).await?;
+    let id = mine(&state, me, account).await?;
+    let due = write(&state, async |tx| tx.retry_sink_now(id).await).await?;
     Ok(Json(Retried { due }))
 }
 

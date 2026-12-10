@@ -200,7 +200,7 @@ async fn every_operation_is_reached_by_a_client_method_or_exempt_with_a_reason()
     let _ = api.edit_queue(de(json!(0)), &QueueOp::Append { tracks: vec![track] }).await;
     let _ = api.post_plays(&[]).await;
     let _ = api.listens(None, Some(5)).await;
-    let _ = api.delete_listen(de(json!(1))).await;
+    let _ = api.delete_listen(fake.cast()).await;
     let _ = api.unlinked(Some(5), None).await;
     let _ = api.suspicious(None, Some(5)).await;
     let key = "0".repeat(32);
@@ -210,13 +210,13 @@ async fn every_operation_is_reached_by_a_client_method_or_exempt_with_a_reason()
 
     // Scrobble services and imports.
     let _ = api.sinks().await;
-    let _ = api.set_listenbrainz_token("not a token").await;
-    let _ = api.lastfm_start().await;
+    let _ = api.set_listenbrainz_token("not a token", Default::default()).await;
+    let _ = api.lastfm_start(Default::default()).await;
     let _ = api.lastfm_finish("not a token").await;
-    let _ = api.set_sink_enabled(de(json!("listenbrainz")), true).await;
-    let _ = api.set_sink_enabled(de(json!("listenbrainz")), false).await;
-    let _ = api.retry_sink(de(json!("listenbrainz"))).await;
-    let _ = api.remove_sink(de(json!("listenbrainz"))).await;
+    let _ = api.set_sink_enabled(fake.cast(), true).await;
+    let _ = api.set_sink_enabled(fake.cast(), false).await;
+    let _ = api.retry_sink(fake.cast()).await;
+    let _ = api.remove_sink(fake.cast()).await;
     let _ = api.start_import(de(json!("listenbrainz")), vec![("x.json".into(), b"[]".to_vec())]).await;
     let _ = api.imports().await;
     let _ = api.import(de(json!(1))).await;

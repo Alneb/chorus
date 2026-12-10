@@ -12,7 +12,6 @@
 
 use std::path::{Path, PathBuf};
 
-use chorus_domain::path::Tree;
 use chorus_store::Store;
 
 use super::places::Places;
@@ -46,10 +45,11 @@ pub async fn relocate(store: &Store, from: &Places, to: &Places) -> Result<Reloc
     let mut emptied = Vec::new();
     for playlist in store.all_playlist_ids().await? {
         for row in store.playlist_files(playlist).await? {
-            if !row.path.starts_with(Tree::Playlists.dir()) {
+            if !row.location.is_mirror() {
                 continue; // an imported source stays where its owner keeps it
             }
-            let (src, dst) = (from.file(&row.path), to.file(&row.path));
+            let rel = row.location.path();
+            let (src, dst) = (from.playlists().join(rel), to.playlists().join(rel));
             if move_file(&src, &dst).await? {
                 report.moved += 1;
                 emptied.extend(src.parent().map(Path::to_owned));
@@ -110,7 +110,7 @@ async fn prune(dirs: &[PathBuf], top: &Path) {
 mod tests {
     use chorus_domain::audio::Codec;
     use chorus_domain::playlist::{EntryHints, EntryMatch};
-    use chorus_store::testutil::{DIR, add_file, file, store};
+    use chorus_store::testutil::{add_file, file, store};
     use chorus_store::{NewEntry, Place};
 
     use super::*;
@@ -128,7 +128,7 @@ mod tests {
         let new = NewEntry { matched: EntryMatch::Resolved(song), hints: EntryHints::default() };
         tx.add_playlist_entries(owner, p, Place::End, &[new]).await.unwrap();
         tx.commit().await.unwrap();
-        let old = Places::new(vec![(DIR, dir.path().to_owned())], None).unwrap();
+        let old = Places::load(&store, None).await.unwrap().unwrap();
         crate::playlist_files::sync::sync_all(&store, &old).await.unwrap();
         let old_m3u = dir.path().join("Playlists/owner/Night.m3u8");
         assert!(old_m3u.is_file());
@@ -139,7 +139,7 @@ mod tests {
         std::fs::write(&old_m3u, format!("{text}../../Sync/2.opus\n")).unwrap();
 
         let target = tempfile::tempdir().unwrap();
-        let to = Places::new(vec![(DIR, dir.path().to_owned())], Some(target.path().join("lists"))).unwrap();
+        let to = Places::load(&store, target.path().join("lists").to_str()).await.unwrap().unwrap();
         let r = relocate(&store, &old, &to).await.unwrap();
         assert_eq!((r.moved, r.before.edits_read), (2, 1), "{r:?}");
 

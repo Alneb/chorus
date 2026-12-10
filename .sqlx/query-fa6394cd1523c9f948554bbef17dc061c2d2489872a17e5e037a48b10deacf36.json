@@ -1,0 +1,98 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT place, dir_id, path, playlist_id, format, hash, revision FROM playlist_file\n               WHERE place = ? AND dir_id IS ? AND path = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "place",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "playlist_file",
+            "name": "place"
+          }
+        }
+      },
+      {
+        "name": "dir_id",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "playlist_file",
+            "name": "dir_id"
+          }
+        }
+      },
+      {
+        "name": "path",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "playlist_file",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "name": "playlist_id",
+        "ordinal": 3,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "playlist_file",
+            "name": "playlist_id"
+          }
+        }
+      },
+      {
+        "name": "format",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "playlist_file",
+            "name": "format"
+          }
+        }
+      },
+      {
+        "name": "hash",
+        "ordinal": 5,
+        "type_info": "Blob",
+        "origin": {
+          "Table": {
+            "table": "playlist_file",
+            "name": "hash"
+          }
+        }
+      },
+      {
+        "name": "revision",
+        "ordinal": 6,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "playlist_file",
+            "name": "revision"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "fa6394cd1523c9f948554bbef17dc061c2d2489872a17e5e037a48b10deacf36"
+}

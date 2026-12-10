@@ -9,6 +9,7 @@ use std::sync::Arc;
 use chorus_api::ports::{BoxFuture, LastFmSession, LinkError, ListenImports, Ports, SinkLinks};
 use chorus_domain::id::UserId;
 use chorus_domain::listen::ImportFormat;
+use chorus_domain::outbox::{BaseUrl, Sink};
 use chorus_domain::secret::Secret;
 use chorus_providers::http::ProviderError;
 use chorus_providers::import::SkipReason;
@@ -18,7 +19,7 @@ use chorus_services::scrobble::Scrobbles;
 use chorus_wire::imports::{ImportFileReport, SkipCount};
 
 use crate::import::{FileReport, import_file};
-use crate::sinks::SinkConfig;
+use crate::sinks::{SinkConfig, lastfm_endpoint};
 
 /// The API's ports for `chorusd serve`: `/api/sinks` checks credentials with the same clients
 /// that forward, and `/api/imports` runs `chorusd import`'s pipeline, spooling uploads in `spool`.
@@ -40,11 +41,12 @@ fn provider_err(service: &str, e: &ProviderError) -> LinkError {
 }
 
 impl Links {
-    fn lastfm(&self) -> Result<LastFm, LinkError> {
+    fn lastfm(&self, url: &BaseUrl) -> Result<LastFm, LinkError> {
         let app = self.0.lastfm.as_ref().ok_or(LinkError::NotConfigured(
             "this server has no Last.fm API account (--lastfm-api-key, --lastfm-secret-file)",
         ))?;
-        LastFm::new(&app.url, &app.auth_url, app.account(), None).map_err(|e| provider_err("Last.fm", &e))
+        LastFm::new(&lastfm_endpoint(url), &app.auth_url_for(url), app.account(), None)
+            .map_err(|e| provider_err("Last.fm", &e))
     }
 }
 
@@ -53,9 +55,21 @@ impl SinkLinks for Links {
         self.0.lastfm.is_some()
     }
 
-    fn check_lb_token<'a>(&'a self, token: &'a Secret<String>) -> BoxFuture<'a, Result<String, LinkError>> {
+    fn default_url(&self, protocol: Sink) -> BaseUrl {
+        let configured = match protocol {
+            Sink::ListenBrainz => Some(self.0.lb_url.as_str()),
+            Sink::LastFm => self.0.lastfm.as_ref().map(|a| a.url.as_str()),
+        };
+        configured.and_then(|u| BaseUrl::parse(u).ok()).unwrap_or_else(|| protocol.default_url())
+    }
+
+    fn check_lb_token<'a>(
+        &'a self,
+        url: &'a BaseUrl,
+        token: &'a Secret<String>,
+    ) -> BoxFuture<'a, Result<String, LinkError>> {
         Box::pin(async move {
-            let lb = ListenBrainz::new(&self.0.lb_url, Secret::new(token.expose().clone()))
+            let lb = ListenBrainz::new(url.as_str(), Secret::new(token.expose().clone()))
                 .map_err(|e| provider_err("ListenBrainz", &e))?;
             match lb.validate_token().await.map_err(|e| provider_err("ListenBrainz", &e))? {
                 TokenStatus::Valid { user_name } => Ok(user_name),
@@ -64,18 +78,22 @@ impl SinkLinks for Links {
         })
     }
 
-    fn lastfm_start(&self) -> BoxFuture<'_, Result<(String, String), LinkError>> {
+    fn lastfm_start<'a>(&'a self, url: &'a BaseUrl) -> BoxFuture<'a, Result<(String, String), LinkError>> {
         Box::pin(async move {
-            let lfm = self.lastfm()?;
+            let lfm = self.lastfm(url)?;
             let token = lfm.get_token().await.map_err(|e| provider_err("Last.fm", &e))?;
             let url = lfm.auth_url(&token);
             Ok((token.expose().clone(), url))
         })
     }
 
-    fn lastfm_session<'a>(&'a self, token: &'a str) -> BoxFuture<'a, Result<Option<LastFmSession>, LinkError>> {
+    fn lastfm_session<'a>(
+        &'a self,
+        url: &'a BaseUrl,
+        token: &'a str,
+    ) -> BoxFuture<'a, Result<Option<LastFmSession>, LinkError>> {
         Box::pin(async move {
-            let lfm = self.lastfm()?;
+            let lfm = self.lastfm(url)?;
             let session =
                 lfm.poll_session(&Secret::new(token.to_owned())).await.map_err(|e| provider_err("Last.fm", &e))?;
             Ok(session.map(|s| LastFmSession { name: s.name, key: s.key }))

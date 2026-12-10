@@ -30,6 +30,7 @@ use std::path::{Path, PathBuf};
 
 use chorus_domain::id::{PlaylistId, UserId};
 use chorus_domain::path::Tree;
+use chorus_domain::playlist::FileLocation;
 use chorus_store::{NewEntry, Place, Store, StoreError};
 
 use super::places::Places;
@@ -159,10 +160,11 @@ pub async fn import_file(
         source: std::io::Error::other("a playlist to import must be inside a library directory"),
     })?;
     let rel = PathBuf::from(rel);
-    let rel_str = at.places.stored(at.file);
+    let location = at.places.stored(at.file);
+    let rel_str = location.to_string();
     let bytes = tokio::fs::read(at.file).await.map_err(|source| SyncError::Io { path: at.file.to_owned(), source })?;
     let hash = *blake3::hash(&bytes).as_bytes();
-    let known = store.playlist_file_at(&rel_str).await?;
+    let known = store.playlist_file_at(&location).await?;
     if let Some(row) = &known
         && row.hash == hash
     {
@@ -173,7 +175,8 @@ pub async fn import_file(
         return Ok(Imported::Unreadable);
     };
     let source = source_of(&doc);
-    if known.is_none() && store.import_deleted(owner, &[rel_str.as_str(), source.unwrap_or_default()]).await? {
+    let tombstone = at.places.portable(at.file);
+    if known.is_none() && store.import_deleted(owner, &[tombstone.as_str(), source.unwrap_or_default()]).await? {
         return Ok(Imported::Deleted);
     }
 
@@ -193,7 +196,7 @@ pub async fn import_file(
         tx.commit().await?;
         tracing::info!(path = %rel_str, conflict, added = r.added, removed = r.removed, "imported playlist refreshed from its file");
         count_entries(store, playlist, report).await?;
-        record(store, &rel_str, playlist, at.format, &hash).await?;
+        record(store, &location, playlist, at.format, &hash).await?;
         return Ok(Imported::Refreshed(playlist));
     }
 
@@ -220,7 +223,7 @@ pub async fn import_file(
     tx.add_playlist_entries(owner, playlist, Place::End, &entries).await?;
     tx.commit().await?;
     count_entries(store, playlist, report).await?;
-    record(store, &rel_str, playlist, at.format, &hash).await?;
+    record(store, &location, playlist, at.format, &hash).await?;
     Ok(Imported::Created(playlist))
 }
 
@@ -236,7 +239,7 @@ async fn count_entries(store: &Store, playlist: PlaylistId, report: &mut ImportR
 /// Note the source file at the playlist's current revision.
 async fn record(
     store: &Store,
-    rel: &str,
+    rel: &FileLocation,
     playlist: PlaylistId,
     format: Format,
     hash: &[u8; 32],
@@ -255,7 +258,7 @@ mod tests {
     use chorus_domain::audio::Codec;
     use chorus_domain::id::Mbid;
     use chorus_domain::playlist::PlaylistKind;
-    use chorus_store::testutil::{DIR, add_file, file, store};
+    use chorus_store::testutil::{add_file, file, store};
 
     const MBID_A: &str = "3a3b1d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d";
     const MBID_B: &str = "4a3b1d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d";
@@ -293,7 +296,7 @@ mod tests {
     async fn listenbrainz_exports_import_once_and_refresh() {
         let (store, dir) = store().await;
         let root = dir.path();
-        let places = Places::new(vec![(DIR, root.to_owned())], None).unwrap();
+        let places = Places::load(&store, None).await.unwrap().unwrap();
         let mut f = file("Sync/Burial/01.opus", "Archangel", 1, Codec::Opus);
         f.tags.recording_mbid = Some(Mbid::parse(MBID_A).unwrap());
         let (archangel, _) = add_file(&store, &f).await;
@@ -367,8 +370,10 @@ mod tests {
         assert_eq!((gone.created, gone.deleted), (0, 1), "{gone:?}");
         let deleted = store.deleted_imports(owner).await.unwrap();
         let sources: Vec<_> = deleted.iter().map(|d| d.source.as_str()).collect();
-        assert!(sources.contains(&LB_URL) && sources.contains(&"Sync/Elsewhere/weekly-jams.jspf"), "{sources:?}");
-        assert!(sources.iter().all(|s| !s.starts_with("Playlists/")), "mirrors are not sources");
+        let elsewhere = places.portable(&root.join("Sync/Elsewhere/weekly-jams.jspf"));
+        assert!(elsewhere.starts_with("chorus-dir:"), "public ids only: {elsewhere}");
+        assert!(sources.contains(&LB_URL) && sources.contains(&elsewhere.as_str()), "{sources:?}");
+        assert!(sources.iter().all(|s| !s.contains("/Playlists/")), "mirrors are not sources: {sources:?}");
         let mut tx = store.write().await.unwrap();
         for s in &sources {
             assert!(tx.restore_deleted_import(owner, s).await.unwrap());
@@ -383,7 +388,7 @@ mod tests {
     async fn m3u8_paths_match_library_files() {
         let (store, dir) = store().await;
         let root = dir.path();
-        let places = Places::new(vec![(DIR, root.to_owned())], None).unwrap();
+        let places = Places::load(&store, None).await.unwrap().unwrap();
         let (raver, _) =
             add_file(&store, &file("Sync/Spotify/Tracks/Burial/Raver.ogg", "Raver", 3, Codec::Vorbis)).await;
         let mut tx = store.write().await.unwrap();
@@ -403,7 +408,11 @@ mod tests {
         let entries = store.playlist_entries(owner, p.id).await.unwrap();
         assert_eq!(entries[0].matched.recording(), Some(raver), "the path matches without case (a FAT-made list)");
         assert_eq!(entries[1].hints.artist.as_deref(), Some("Nobody"), "the line's number is not the artist's");
-        assert_eq!(entries[1].hints.location.as_deref(), Some("Sync/Spotify/Tracks/Nobody/Nothing.ogg"));
+        let dir_uid = store.library_dirs().await.unwrap()[0].uid;
+        assert_eq!(
+            entries[1].hints.location,
+            Some(format!("chorus-dir:{dir_uid}/Sync/Spotify/Tracks/Nobody/Nothing.ogg"))
+        );
         let folders: Vec<_> = store.playlist_folders(owner).await.unwrap().into_iter().map(|f| f.name).collect();
         assert_eq!(folders, ["Spotify"]);
     }
@@ -413,7 +422,7 @@ mod tests {
     async fn same_named_playlists_get_their_own_files() {
         let (store, dir) = store().await;
         let root = dir.path();
-        let places = Places::new(vec![(DIR, root.to_owned())], None).unwrap();
+        let places = Places::load(&store, None).await.unwrap().unwrap();
         let mut tx = store.write().await.unwrap();
         let owner = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
         let a = tx.create_playlist(owner, None, "Mix").await.unwrap();
@@ -425,11 +434,19 @@ mod tests {
         assert_eq!((again.written, again.unchanged), (0, 4), "no ping-pong between the two");
         let paths = |p| {
             let store = &store;
-            async move { store.playlist_files(p).await.unwrap().into_iter().map(|f| f.path).collect::<Vec<_>>() }
+            async move {
+                store
+                    .playlist_files(p)
+                    .await
+                    .unwrap()
+                    .into_iter()
+                    .map(|f| f.location.path().to_owned())
+                    .collect::<Vec<_>>()
+            }
         };
         let (pa, pb) = (paths(a).await, paths(b).await);
-        assert_eq!(pa, ["Playlists/owner/Mix.m3u8", "Playlists/owner/Mix.xspf"]);
-        assert!(pb.iter().all(|x| x.starts_with("Playlists/owner/mix (") && !pa.contains(x)), "{pb:?}");
+        assert_eq!(pa, ["owner/Mix.m3u8", "owner/Mix.xspf"]);
+        assert!(pb.iter().all(|x| x.starts_with("owner/mix (") && !pa.contains(x)), "{pb:?}");
         assert_eq!(std::fs::read_dir(root.join("Playlists/owner")).unwrap().count(), 4);
     }
 }

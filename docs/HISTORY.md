@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 13:19:11 CET
+Last regenerated: 2026-12-10 13:26:08 CET
 
 ## Summary
 
-- Commits: 346
+- Commits: 347
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,8 @@ Last regenerated: 2026-12-10 13:19:11 CET
 ## Graph
 
 ```
-* 6b37dfe 2026-12-10 alneb  (HEAD -> main) feat(schema): apply the schema audit's lists, keys and indexes
+* 1fba7be 2026-12-10 alneb  (HEAD -> main) feat(api): listens are named by uuid; Connect names devices by uuid
+* 6b37dfe 2026-12-10 alneb  feat(schema): apply the schema audit's lists, keys and indexes
 * d65233a 2026-12-10 alneb  (origin/main) docs: history
 * fda2633 2026-12-10 alneb  ci: Atlas's cache design (sccache per crate, cached apt packages, registry layer cache), gate.sh in CI with annotations, thin LTO on main, x86-64-v3 image, Dependabot
 * 55bc30a 2026-12-10 alneb  docs: history
@@ -647,6 +648,35 @@ Last regenerated: 2026-12-10 13:19:11 CET
 ```
 
 ## Commits with stats
+
+### 1fba7be — feat(api): listens are named by uuid; Connect names devices by uuid
+
+- Author: alneb
+- Date: 2026-12-10
+
+ ...f6772a2a70422b7457299dd31b758dc3a1fa26116.json} |   52 +-
+ crates/chorus-api/src/likes.rs                     |   14 +-
+ crates/chorus-api/src/plays.rs                     |    9 +-
+ crates/chorus-api/src/sync.rs                      |    4 +-
+ crates/chorus-api/tests/likes.rs                   |    5 +-
+ crates/chorus-api/tests/openapi.rs                 |    9 +-
+ crates/chorus-api/tests/ownership.rs               |    4 +-
+ crates/chorus-client-core/src/listens.rs           |    6 +-
+ crates/chorus-client-core/src/sync.rs              |    4 +-
+ crates/chorus-domain/src/id.rs                     |    1 +
+ crates/chorus-server/tests/e2e.rs                  |    7 +-
+ crates/chorus-services/src/connect.rs              |   12 +-
+ crates/chorus-store/migrations/0001_schema.sql     |    4 +
+ crates/chorus-store/src/scrobble.rs                |    7 +-
+ crates/chorus-store/src/uid.rs                     |   12 +-
+ crates/chorus-wire/src/connect.rs                  |    4 +-
+ crates/chorus-wire/src/likes.rs                    |    4 +-
+ crates/chorus-wire/src/plays.rs                    |    6 +-
+ crates/chorus-wire/src/sync.rs                     |    4 +-
+ docs/HISTORY.md                                    | 1642 ++++++++++++--------
+ docs/api/openapi.json                              |  111 +-
+ web/src/lib/api/schema.ts                          |   62 +-
+ 22 files changed, 1202 insertions(+), 781 deletions(-)
 
 ### 6b37dfe — feat(schema): apply the schema audit's lists, keys and indexes
 
@@ -5937,6 +5967,6 @@ Last regenerated: 2026-12-10 13:19:11 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 1]
+## main...origin/main [adelante 2]
  M docs/HISTORY.md
 ```

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR IGNORE INTO outbox (listen_id, account_id, state, attempts, next_at, updated_at)\n               SELECT ?1, id, 'pending', 0, ?3, ?3 FROM scrobble_account WHERE user_id = ?2 AND enabled = 1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "bbb463acc50e226aec52d59d6308843cdbf597e4b7204a33a01845e487ebb292"
+}

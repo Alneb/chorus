@@ -12,10 +12,11 @@
 use std::time::Duration;
 
 use chorus_domain::curation::{ActorKind, EventKind, LibraryEntity, ReviewKind, ReviewState, Verdict};
-use chorus_domain::id::{ArtistUid, EventUid, RecordingUid, ReleaseGroupUid, ReleaseUid, ReviewUid, TrackUid};
+use chorus_domain::id::{
+    ArtistUid, EventUid, RecordingUid, ReleaseGroupUid, ReleaseUid, ReviewUid, ScrobbleAccountUid, TrackUid,
+};
 use chorus_domain::like::Feeling;
 use chorus_domain::listen::ImportFormat;
-use chorus_domain::outbox::Sink;
 use chorus_domain::queue::{QueueOp, QueueVersion};
 use chorus_domain::rating::{ExclusionScope, Stars};
 use chorus_domain::secret::Secret;
@@ -32,7 +33,7 @@ use chorus_wire::per_user::{
 use chorus_wire::plays::{PlayEventIn, PlayEventsIn, PlayEventsOut};
 use chorus_wire::queue::{Edit, QueueConflict, QueueDto};
 use chorus_wire::settings::{ServerSettingsPage, ServerSettingsPatch, UserSettingsDto, UserSettingsPatch};
-use chorus_wire::sinks::{LastFmFinish, LastFmStarted, LbToken, Retried, SinkDto, SinkList};
+use chorus_wire::sinks::{AccountTarget, LastFmFinish, LastFmStarted, LbToken, Retried, SinkDto, SinkList};
 use chorus_wire::sync::SyncPage;
 use reqwest::{Method, StatusCode, Url};
 use serde::Serialize;
@@ -548,7 +549,7 @@ impl Api {
     // Administration (scope `admin`) is browser-only (owner, session 007): the server refuses
     // `admin` to every device key, so this client has no admin methods.
 
-    // ── sinks (scope `scrobble`): the user's ListenBrainz and Last.fm accounts ──
+    // ── sinks (scope `scrobble`): the user's scrobble accounts, named by uuid ──
     // Devices, one's password and "log out everywhere" are session-only routes: a device key
     // (this client) is refused there by design, so they have no method here.
 
@@ -557,15 +558,17 @@ impl Api {
         self.get("api/sinks").await
     }
 
-    /// Connect (or replace) the ListenBrainz account; the token is checked by the server first.
-    pub async fn set_listenbrainz_token(&self, token: &str) -> Result<SinkDto, Failure> {
-        let body = LbToken { token: token.to_owned() };
+    /// Connect a ListenBrainz-protocol account at `target` (or replace the token of the one
+    /// already there); the token is checked by the server first.
+    pub async fn set_listenbrainz_token(&self, token: &str, target: AccountTarget) -> Result<SinkDto, Failure> {
+        let body = LbToken { token: token.to_owned(), target };
         self.send(Method::PUT, "api/sinks/listenbrainz/token", Some(&body)).await
     }
 
-    /// Start linking Last.fm: open `url`, approve, then [`Self::lastfm_finish`].
-    pub async fn lastfm_start(&self) -> Result<LastFmStarted, Failure> {
-        self.send::<(), _>(Method::POST, "api/sinks/lastfm/start", None).await
+    /// Start linking a Last.fm-protocol account at `target`: open `url`, approve, then
+    /// [`Self::lastfm_finish`].
+    pub async fn lastfm_start(&self, target: AccountTarget) -> Result<LastFmStarted, Failure> {
+        self.send(Method::POST, "api/sinks/lastfm/start", Some(&target)).await
     }
 
     /// Finish linking Last.fm; a 409 means "not approved yet" (ask again later).
@@ -574,20 +577,21 @@ impl Api {
         self.send(Method::POST, "api/sinks/lastfm/finish", Some(&body)).await
     }
 
-    /// Switch forwarding to `sink` on or off.
-    pub async fn set_sink_enabled(&self, sink: Sink, on: bool) -> Result<SinkDto, Failure> {
+    /// Switch forwarding to `account` on or off.
+    pub async fn set_sink_enabled(&self, account: ScrobbleAccountUid, on: bool) -> Result<SinkDto, Failure> {
         let action = if on { "enable" } else { "disable" };
-        self.json_at::<(), _>(Method::POST, &["api", "sinks", sink.as_str(), action], None).await
+        let id = account.to_string();
+        self.json_at::<(), _>(Method::POST, &["api", "sinks", &id, action], None).await
     }
 
-    /// Forget the account at `sink` (queued listens wait for a new one).
-    pub async fn remove_sink(&self, sink: Sink) -> Result<(), Failure> {
-        self.no_content::<()>(Method::DELETE, &["api", "sinks", sink.as_str()], None).await
+    /// Forget `account`, with its queue.
+    pub async fn remove_sink(&self, account: ScrobbleAccountUid) -> Result<(), Failure> {
+        self.no_content::<()>(Method::DELETE, &["api", "sinks", &account.to_string()], None).await
     }
 
-    /// Send every waiting delivery to `sink` now.
-    pub async fn retry_sink(&self, sink: Sink) -> Result<Retried, Failure> {
-        self.json_at::<(), _>(Method::POST, &["api", "sinks", sink.as_str(), "retry"], None).await
+    /// Send every waiting delivery to `account` now.
+    pub async fn retry_sink(&self, account: ScrobbleAccountUid) -> Result<Retried, Failure> {
+        self.json_at::<(), _>(Method::POST, &["api", "sinks", &account.to_string(), "retry"], None).await
     }
 
     // ── imports ──

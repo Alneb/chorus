@@ -467,7 +467,15 @@ pub async fn jobs(_auth: Authed<AdminScope>, State(state): State<Arc<ApiState>>)
         musicbrainz: MbLookups { matched: mb.matched, waiting: mb.waiting, due: mb.due },
         outbox: outbox
             .into_iter()
-            .map(|o| OutboxCountDto { user: o.user, sink: o.sink, listens: o.listens, state: o.state, count: o.count })
+            .map(|o| OutboxCountDto {
+                user: o.user,
+                sink: o.sink,
+                account: o.account,
+                base_url: o.base_url,
+                listens: o.listens,
+                state: o.state,
+                count: o.count,
+            })
             .collect(),
         scan: state.scans.progress(),
     }))

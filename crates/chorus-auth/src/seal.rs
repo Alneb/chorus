@@ -19,7 +19,7 @@
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use chorus_domain::id::UserId;
-use chorus_domain::outbox::Sink;
+use chorus_domain::outbox::{BaseUrl, Sink};
 use chorus_domain::secret::{Sealed, Secret};
 use thiserror::Error;
 use zeroize::Zeroize;
@@ -54,10 +54,14 @@ impl std::fmt::Debug for Sealer {
 }
 
 /// The additional data of a sink credential: purpose, user, sink.
-fn sink_context(user: UserId, sink: Sink) -> Vec<u8> {
+/// The AAD: the account's natural key (user, protocol, server; REFACTOR-scrobble-accounts.md),
+/// so a sealed value copied onto another account does not open. It exists before the row does.
+fn sink_context(user: UserId, sink: Sink, base_url: &BaseUrl) -> Vec<u8> {
     let mut aad = b"chorus sink credential\0".to_vec();
     aad.extend_from_slice(&user.raw().to_le_bytes());
     aad.extend_from_slice(sink.as_str().as_bytes());
+    aad.push(0);
+    aad.extend_from_slice(base_url.as_str().as_bytes());
     aad
 }
 
@@ -72,9 +76,15 @@ impl Sealer {
     }
 
     /// Seal `user`'s credential for `sink`.
-    pub fn seal_sink(&self, user: UserId, sink: Sink, secret: &Secret<String>) -> Result<Sealed, SealError> {
+    pub fn seal_sink(
+        &self,
+        user: UserId,
+        sink: Sink,
+        base_url: &BaseUrl,
+        secret: &Secret<String>,
+    ) -> Result<Sealed, SealError> {
         let nonce: [u8; NONCE] = random().map_err(|e| SealError::Random(e.to_string()))?;
-        let aad = sink_context(user, sink);
+        let aad = sink_context(user, sink, base_url);
         let ct = self
             .cipher
             .encrypt(&XNonce::from(nonce), Payload { msg: secret.expose().as_bytes(), aad: &aad })
@@ -87,14 +97,20 @@ impl Sealer {
     }
 
     /// Open `user`'s credential for `sink`.
-    pub fn open_sink(&self, user: UserId, sink: Sink, sealed: &Sealed) -> Result<Secret<String>, SealError> {
+    pub fn open_sink(
+        &self,
+        user: UserId,
+        sink: Sink,
+        base_url: &BaseUrl,
+        sealed: &Sealed,
+    ) -> Result<Secret<String>, SealError> {
         let b = sealed.as_bytes();
         if b.len() < 1 + NONCE + TAG || b[0] != VERSION {
             return Err(SealError::Open);
         }
         let mut nonce = [0_u8; NONCE];
         nonce.copy_from_slice(&b[1..=NONCE]);
-        let aad = sink_context(user, sink);
+        let aad = sink_context(user, sink, base_url);
         let plain = self
             .cipher
             .decrypt(&XNonce::from(nonce), Payload { msg: &b[1 + NONCE..], aad: &aad })
@@ -112,6 +128,10 @@ mod tests {
 
     use super::*;
 
+    fn url() -> BaseUrl {
+        BaseUrl::parse("https://api.listenbrainz.org").unwrap()
+    }
+
     fn s(v: &str) -> Secret<String> {
         Secret::new(v.to_owned())
     }
@@ -120,24 +140,29 @@ mod tests {
     fn sealed_values_open_only_where_they_were_sealed() {
         let sealer = Sealer::for_sinks(&ServerKey::fixed(7));
         let (u1, u2) = (Id::from_raw(1), Id::from_raw(2));
-        let a = sealer.seal_sink(u1, Sink::ListenBrainz, &s("lb-token-123")).unwrap();
-        assert_eq!(sealer.open_sink(u1, Sink::ListenBrainz, &a).unwrap().expose(), "lb-token-123");
+        let a = sealer.seal_sink(u1, Sink::ListenBrainz, &url(), &s("lb-token-123")).unwrap();
+        assert_eq!(sealer.open_sink(u1, Sink::ListenBrainz, &url(), &a).unwrap().expose(), "lb-token-123");
+        let koito = BaseUrl::parse("https://koito.example").unwrap();
+        assert!(matches!(sealer.open_sink(u1, Sink::ListenBrainz, &koito, &a), Err(SealError::Open)), "another server");
         // No plaintext in the stored bytes, and a fresh nonce each time.
         assert!(!a.as_bytes().windows(12).any(|w| w == b"lb-token-123"));
-        let b = sealer.seal_sink(u1, Sink::ListenBrainz, &s("lb-token-123")).unwrap();
+        let b = sealer.seal_sink(u1, Sink::ListenBrainz, &url(), &s("lb-token-123")).unwrap();
         assert_ne!(a, b);
         assert_eq!(a.as_bytes().len(), 1 + NONCE + "lb-token-123".len() + TAG);
         // Another row, another sink, another server key, damaged bytes: refused.
-        assert!(matches!(sealer.open_sink(u2, Sink::ListenBrainz, &a), Err(SealError::Open)));
-        assert!(matches!(sealer.open_sink(u1, Sink::LastFm, &a), Err(SealError::Open)));
+        assert!(matches!(sealer.open_sink(u2, Sink::ListenBrainz, &url(), &a), Err(SealError::Open)));
+        assert!(matches!(sealer.open_sink(u1, Sink::LastFm, &url(), &a), Err(SealError::Open)));
         let other = Sealer::for_sinks(&ServerKey::fixed(8));
-        assert!(matches!(other.open_sink(u1, Sink::ListenBrainz, &a), Err(SealError::Open)));
+        assert!(matches!(other.open_sink(u1, Sink::ListenBrainz, &url(), &a), Err(SealError::Open)));
         let mut bytes = a.as_bytes().to_vec();
         let last = bytes.len() - 1;
         bytes[last] ^= 1;
-        assert!(matches!(sealer.open_sink(u1, Sink::ListenBrainz, &Sealed::from_bytes(bytes)), Err(SealError::Open)));
         assert!(matches!(
-            sealer.open_sink(u1, Sink::ListenBrainz, &Sealed::from_bytes(vec![1; 10])),
+            sealer.open_sink(u1, Sink::ListenBrainz, &url(), &Sealed::from_bytes(bytes)),
+            Err(SealError::Open)
+        ));
+        assert!(matches!(
+            sealer.open_sink(u1, Sink::ListenBrainz, &url(), &Sealed::from_bytes(vec![1; 10])),
             Err(SealError::Open)
         ));
         assert_eq!(format!("{sealer:?}"), "Sealer(***)");

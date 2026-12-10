@@ -17,7 +17,9 @@ use std::time::{Duration, Instant};
 
 use chorus_domain::id::UserId;
 use chorus_domain::listen::ImportFormat;
+use chorus_domain::outbox::{BaseUrl, Sink};
 use chorus_domain::secret::Secret;
+use chorus_domain::time::UnixMs;
 use chorus_wire::imports::{ImportFileReport, ImportId, ImportStatus};
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -40,16 +42,27 @@ pub struct LastFmSession {
     pub key: Secret<String>,
 }
 
-/// Checking and linking sink credentials (chorus-server's ListenBrainz and Last.fm clients).
+/// Checking and linking sink credentials (chorus-server's ListenBrainz and Last.fm clients), at
+/// any server that speaks the protocol.
 pub trait SinkLinks: Send + Sync + Debug {
     /// Whether Last.fm can be linked at all on this server.
     fn lastfm_available(&self) -> bool;
-    /// Check a ListenBrainz token with the service; the account name it belongs to.
-    fn check_lb_token<'a>(&'a self, token: &'a Secret<String>) -> BoxFuture<'a, Result<String, LinkError>>;
-    /// Start Last.fm's web-auth: (request token, the page the person approves it on).
-    fn lastfm_start(&self) -> BoxFuture<'_, Result<(String, String), LinkError>>;
+    /// Where an account goes when the caller names no server.
+    fn default_url(&self, protocol: Sink) -> BaseUrl;
+    /// Check a ListenBrainz token with the server at `url`; the account name it belongs to.
+    fn check_lb_token<'a>(
+        &'a self,
+        url: &'a BaseUrl,
+        token: &'a Secret<String>,
+    ) -> BoxFuture<'a, Result<String, LinkError>>;
+    /// Start Last.fm's web-auth at `url`: (request token, the page the person approves it on).
+    fn lastfm_start<'a>(&'a self, url: &'a BaseUrl) -> BoxFuture<'a, Result<(String, String), LinkError>>;
     /// The session once the person approved the token; `None` while they haven't yet.
-    fn lastfm_session<'a>(&'a self, token: &'a str) -> BoxFuture<'a, Result<Option<LastFmSession>, LinkError>>;
+    fn lastfm_session<'a>(
+        &'a self,
+        url: &'a BaseUrl,
+        token: &'a str,
+    ) -> BoxFuture<'a, Result<Option<LastFmSession>, LinkError>>;
 }
 
 /// The listen-history import pipeline (chorus-server `import`).
@@ -77,15 +90,23 @@ impl SinkLinks for Unwired {
         false
     }
 
-    fn check_lb_token<'a>(&'a self, _: &'a Secret<String>) -> BoxFuture<'a, Result<String, LinkError>> {
+    fn default_url(&self, protocol: Sink) -> BaseUrl {
+        protocol.default_url()
+    }
+
+    fn check_lb_token<'a>(&'a self, _: &'a BaseUrl, _: &'a Secret<String>) -> BoxFuture<'a, Result<String, LinkError>> {
         Box::pin(async { Err(LinkError::NotConfigured(UNWIRED)) })
     }
 
-    fn lastfm_start(&self) -> BoxFuture<'_, Result<(String, String), LinkError>> {
+    fn lastfm_start<'a>(&'a self, _: &'a BaseUrl) -> BoxFuture<'a, Result<(String, String), LinkError>> {
         Box::pin(async { Err(LinkError::NotConfigured(UNWIRED)) })
     }
 
-    fn lastfm_session<'a>(&'a self, _: &'a str) -> BoxFuture<'a, Result<Option<LastFmSession>, LinkError>> {
+    fn lastfm_session<'a>(
+        &'a self,
+        _: &'a BaseUrl,
+        _: &'a str,
+    ) -> BoxFuture<'a, Result<Option<LastFmSession>, LinkError>> {
         Box::pin(async { Err(LinkError::NotConfigured(UNWIRED)) })
     }
 }
@@ -114,6 +135,15 @@ pub(crate) struct ImportJob {
     pub status: ImportStatus,
 }
 
+/// A Last.fm web-auth in progress: who started it, for which server, and what it starts with.
+#[derive(Debug, Clone)]
+pub(crate) struct PendingLastFm {
+    pub user: UserId,
+    pub base_url: BaseUrl,
+    pub backfill_since: Option<UnixMs>,
+    at: Instant,
+}
+
 /// The ports and the in-memory state of their flows.
 #[derive(Debug)]
 pub struct Ports {
@@ -122,8 +152,8 @@ pub struct Ports {
     /// Where uploaded export files wait while they are imported (`chorusd` puts it next to the
     /// database; not `/tmp`, which may be RAM).
     pub spool: PathBuf,
-    /// Last.fm web-auths started: request token → (who started it, when).
-    lastfm_pending: Mutex<HashMap<String, (UserId, Instant)>>,
+    /// Last.fm web-auths started, by request token.
+    lastfm_pending: Mutex<HashMap<String, PendingLastFm>>,
     jobs: Mutex<Jobs>,
 }
 
@@ -176,16 +206,16 @@ impl Ports {
         Self::new(Arc::new(Unwired), Arc::new(Unwired))
     }
 
-    /// Remember that `user` started a Last.fm web-auth with `token`.
-    pub(crate) fn lastfm_started(&self, user: UserId, token: &str) {
+    /// Remember that `user` started a Last.fm web-auth with `token` for an account at `base_url`.
+    pub(crate) fn lastfm_started(&self, user: UserId, token: &str, base_url: BaseUrl, backfill_since: Option<UnixMs>) {
         let mut pending = lock(&self.lastfm_pending);
-        pending.retain(|_, (_, at)| at.elapsed() < LASTFM_TOKEN_LIFE);
-        pending.insert(token.to_owned(), (user, Instant::now()));
+        pending.retain(|_, p| p.at.elapsed() < LASTFM_TOKEN_LIFE);
+        pending.insert(token.to_owned(), PendingLastFm { user, base_url, backfill_since, at: Instant::now() });
     }
 
-    /// Whether `user` started a web-auth with `token` that hasn't expired.
-    pub(crate) fn lastfm_is_pending(&self, user: UserId, token: &str) -> bool {
-        lock(&self.lastfm_pending).get(token).is_some_and(|(u, at)| *u == user && at.elapsed() < LASTFM_TOKEN_LIFE)
+    /// The web-auth `user` started with `token`, unless it expired (someone else's is `None`).
+    pub(crate) fn lastfm_pending(&self, user: UserId, token: &str) -> Option<PendingLastFm> {
+        lock(&self.lastfm_pending).get(token).filter(|p| p.user == user && p.at.elapsed() < LASTFM_TOKEN_LIFE).cloned()
     }
 
     pub(crate) fn lastfm_done(&self, token: &str) {

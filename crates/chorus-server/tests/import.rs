@@ -29,8 +29,8 @@ async fn every_format_imports_once_and_nothing_is_forwarded() {
     let mut tx = store.write().await.unwrap();
     let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
     // Forwarding is on: imports must still never reach the outbox.
-    tx.set_sink(user, Sink::ListenBrainz, true).await.unwrap();
-    tx.set_sink(user, Sink::LastFm, true).await.unwrap();
+    chorus_store::sink_test_support::add_account(&mut tx, user, Sink::ListenBrainz).await;
+    chorus_store::sink_test_support::add_account(&mut tx, user, Sink::LastFm).await;
     tx.commit().await.unwrap();
     let s = Scrobbles::new(store.clone());
 

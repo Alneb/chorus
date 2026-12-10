@@ -80,7 +80,9 @@ pub use scrobble::{
     Claimed, DeletedListen, ListenInsert, ListenRange, OutgoingListen, PlayHeader, PlayProgress, PlayRefusal,
     RecordingNames, StoredLink, StoredListen, TrackListenFacts, UnlinkedKey,
 };
-pub use sink::{SinkAccount, SinkError, SinkNote, SinkSummary};
+pub use sink::{
+    AccountRef, NewAccount, SinkAccount, SinkError, SinkNote, SinkSummary, test_support as sink_test_support,
+};
 pub use sync::{ChangeEntry, SyncWindow};
 pub use uid::{HasUid, Resolved};
 pub use write::WriteTx;

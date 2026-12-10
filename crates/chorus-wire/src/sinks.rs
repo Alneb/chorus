@@ -1,8 +1,10 @@
-//! One's ListenBrainz and Last.fm accounts (`/api/sinks`) and the admin's view of every
-//! account's outbox (`/api/admin/sinks`; design/API-ADMIN.md). A credential goes in (a
-//! ListenBrainz token, a Last.fm approval) and never comes back out.
+//! One's scrobble accounts (`/api/sinks`) and the admin's view of every account's outbox
+//! (`/api/admin/sinks`; design/API-ADMIN.md). An account is a protocol at an address, any number
+//! per person (docs/REFACTOR-scrobble-accounts.md). A credential goes in (a ListenBrainz token, a
+//! Last.fm approval) and never comes back out.
 
-use chorus_domain::outbox::{AccountState, DeliveryState, FailureClass, Sink};
+use chorus_domain::id::ScrobbleAccountUid;
+use chorus_domain::outbox::{AccountState, BaseUrl, DeliveryState, FailureClass, Sink};
 use chorus_domain::time::UnixMs;
 use serde::{Deserialize, Serialize};
 
@@ -23,11 +25,15 @@ pub struct StateCount {
     pub count: u64,
 }
 
-/// One account at a service and its deliveries.
+/// One scrobble account and its deliveries.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SinkDto {
-    pub sink: Sink,
+    pub id: ScrobbleAccountUid,
+    /// The protocol the server speaks.
+    pub protocol: Sink,
+    /// The server's API address (listenbrainz.org's, a self-hosted one, Libre.fm…).
+    pub base_url: BaseUrl,
     /// The owner's user name (the caller's, on `/api/sinks`).
     pub user: String,
     /// The account's name at the service.
@@ -44,6 +50,15 @@ pub struct SinkDto {
     pub jobs: Vec<StateCount>,
 }
 
+/// Which account, in short (where a deleted listen is deleted, or kept).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct AccountAt {
+    pub id: ScrobbleAccountUid,
+    pub protocol: Sink,
+    pub base_url: BaseUrl,
+}
+
 /// The caller's accounts, and what this server can connect.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -53,12 +68,27 @@ pub struct SinkList {
     pub lastfm_available: bool,
 }
 
-/// A ListenBrainz user token (listenbrainz.org/settings). Checked with the service before it is
-/// saved.
+/// Where a new account lives and what it starts with. Connecting the same protocol at the same
+/// address again replaces that account's credential.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct AccountTarget {
+    /// The server's API address; absent: the protocol's usual one (listenbrainz.org, Last.fm).
+    #[serde(default)]
+    pub url: Option<BaseUrl>,
+    /// Also send the caller's listens from this time on; absent: only new ones.
+    #[serde(default)]
+    pub backfill_since: Option<UnixMs>,
+}
+
+/// A ListenBrainz-protocol user token (listenbrainz.org/settings, or the server's own page).
+/// Checked with the server before it is saved.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct LbToken {
     pub token: String,
+    #[serde(flatten)]
+    pub target: AccountTarget,
 }
 
 /// Last.fm's web-auth, started: open `url`, approve chorus, then finish with `token`.

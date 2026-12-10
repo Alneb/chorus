@@ -25,7 +25,9 @@ use crate::retry::RetryClass;
 use crate::time::UnixMs;
 
 crate::wire_enum! {
-    /// A service listens are forwarded to.
+    /// The protocol an account speaks (`scrobble_account.protocol`): ListenBrainz's API
+    /// (listenbrainz.org, Koito, Maloja…) or Last.fm's (last.fm, Libre.fm). Decides the batch
+    /// limit, which jobs are possible and which client is built.
     pub enum Sink {
         ListenBrainz = "listenbrainz",
         LastFm = "lastfm",
@@ -43,6 +45,15 @@ crate::wire_enum! {
 }
 
 impl Sink {
+    /// The protocol's home server: where an account goes when no other address is named.
+    pub fn default_url(self) -> BaseUrl {
+        BaseUrl::parse(match self {
+            Self::ListenBrainz => "https://api.listenbrainz.org",
+            Self::LastFm => "https://ws.audioscrobbler.com/2.0",
+        })
+        .expect("a valid built-in address")
+    }
+
     /// Whether the service can do this kind of job at all. Last.fm has no API to delete a
     /// scrobble, so a deleted listen stays there (the API response says so).
     pub const fn supports(self, kind: JobKind) -> bool {
@@ -59,6 +70,62 @@ impl Sink {
             Self::ListenBrainz => 1_000,
             Self::LastFm => 50,
         }
+    }
+}
+
+/// Where an account's service answers: an `http(s)://` API root without a trailing slash
+/// (`scrobble_account.base_url`). Accounts are a protocol at an address
+/// (REFACTOR-scrobble-accounts.md), so this is what tells listenbrainz.org from a Koito server.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema), schema(value_type = String, example = "https://api.listenbrainz.org"))]
+pub struct BaseUrl(String);
+
+/// Why an address was refused.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("`{0}` is not an http:// or https:// address")]
+pub struct BadBaseUrl(pub String);
+
+impl BaseUrl {
+    /// Trimmed, trailing slashes dropped; the scheme must be http or https and a host must follow.
+    pub fn parse(raw: &str) -> Result<Self, BadBaseUrl> {
+        let url = raw.trim().trim_end_matches('/');
+        let rest = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://"));
+        match rest {
+            Some(host) if !host.is_empty() && !host.starts_with('/') && !url.contains(char::is_whitespace) => {
+                Ok(Self(url.to_owned()))
+            }
+            _ => Err(BadBaseUrl(raw.to_owned())),
+        }
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// `scheme://host[:port]`, without any path (Libre.fm's web-auth page lives at its root).
+    pub fn origin(&self) -> &str {
+        let after_scheme = self.0.find("://").map_or(0, |i| i + 3);
+        self.0[after_scheme..].find('/').map_or(self.0.as_str(), |i| &self.0[..after_scheme + i])
+    }
+}
+
+impl TryFrom<String> for BaseUrl {
+    type Error = BadBaseUrl;
+    fn try_from(s: String) -> Result<Self, BadBaseUrl> {
+        Self::parse(&s)
+    }
+}
+
+impl From<BaseUrl> for String {
+    fn from(u: BaseUrl) -> Self {
+        u.0
+    }
+}
+
+impl std::fmt::Display for BaseUrl {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.pad(&self.0)
     }
 }
 
@@ -339,6 +406,16 @@ mod tests {
                     sent = Some(d.clone());
                 }
             }
+        }
+    }
+
+    #[test]
+    fn base_urls_are_normalised_and_checked() {
+        assert_eq!(BaseUrl::parse(" https://koito.example/ ").unwrap().as_str(), "https://koito.example");
+        assert_eq!(BaseUrl::parse("http://10.0.0.2:4110/apis/listenbrainz").unwrap().origin(), "http://10.0.0.2:4110");
+        assert_eq!(BaseUrl::parse("https://libre.fm").unwrap().origin(), "https://libre.fm");
+        for bad in ["ftp://x", "https://", "https:///x", "koito.example", "https://a b"] {
+            assert!(BaseUrl::parse(bad).is_err(), "{bad}");
         }
     }
 }

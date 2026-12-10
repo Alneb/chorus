@@ -16,7 +16,6 @@ use chorus_domain::entity::{Playlist, PlaylistEntry};
 use chorus_domain::id::{
     Id, PlaylistEntryId, PlaylistEntryUid, PlaylistFolderId, PlaylistId, RecordingId, Uid, UserId,
 };
-use chorus_domain::path::Tree;
 use chorus_domain::playlist::{
     Access, EntryHints, EntryMatch, FolderContents, PlaylistKind, Resolution, Role, SortKey,
 };
@@ -637,20 +636,25 @@ impl WriteTx {
     }
 
     /// Delete a playlist (owner only). An imported one leaves a tombstone per source (its
-    /// files outside `Playlists/`, and its `source_uri`), so importing again skips it.
+    /// files outside the playlist folder, in the portable form `chorus-dir:<dir uuid>/<path>` or
+    /// absolute, and its `source_uri`), so importing again skips it. The portable form names the
+    /// directory by its public uuid: tombstones are listed over the API.
     pub async fn delete_playlist(&mut self, user: UserId, playlist: PlaylistId) -> Result<()> {
         self.require(user, playlist, Access::manages).await?;
         self.tell_everyone(playlist, Op::Delete).await?;
-        let (p, now, mirrors) = (playlist.raw(), self.now().0, format!("{}/%", Tree::Playlists.dir()));
+        let (p, now) = (playlist.raw(), self.now().0);
+        // The same text as the services' `Places::portable` (the import test holds them together).
         sqlx::query!(
             "INSERT OR REPLACE INTO playlist_import_tombstone (owner_id, source, name, deleted_at)
              SELECT p.owner_id, s.source, p.name, ? FROM playlist p JOIN (
-               SELECT playlist_id, path AS source FROM playlist_file WHERE playlist_id = ? AND path NOT LIKE ?
+               SELECT f.playlist_id, CASE f.place WHEN 'library_dir' THEN 'chorus-dir:' || d.uuid || '/' || f.path
+                                                  ELSE f.path END AS source
+               FROM playlist_file f LEFT JOIN library_dir d ON d.id = f.dir_id
+               WHERE f.playlist_id = ? AND f.place <> 'playlist_dir'
                UNION SELECT id, source_uri FROM playlist WHERE id = ? AND source_uri IS NOT NULL
              ) s ON s.playlist_id = p.id",
             now,
             p,
-            mirrors,
             p
         )
         .execute(self.conn())

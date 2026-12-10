@@ -26,11 +26,16 @@ struct Fixture {
     _dir: tempfile::TempDir,
 }
 
+/// The fixture user's ListenBrainz account.
+async fn lb_account(f: &Fixture) -> chorus_domain::id::ScrobbleAccountId {
+    chorus_store::sink_test_support::account_of(f.scrobbles.store(), f.user, Sink::ListenBrainz).await
+}
+
 async fn fixture() -> Fixture {
     let (store, dir) = store().await;
     let mut tx = store.write().await.unwrap();
     let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
-    tx.set_sink(user, Sink::ListenBrainz, true).await.unwrap();
+    chorus_store::sink_test_support::add_account(&mut tx, user, Sink::ListenBrainz).await;
     tx.commit().await.unwrap();
     let pano = register_device(&store, user, "Pano", DeviceKind::Scrobbler).await.unwrap();
     let atlas = register_device(&store, user, "Atlas", DeviceKind::Capture).await.unwrap();
@@ -114,7 +119,7 @@ async fn single_listens_are_stored_once_and_queued_for_the_sinks() {
     assert_eq!(l.at.0, TS * 1000);
     assert_eq!(l.text.client.as_deref(), Some("Web Scrobbler 3.9"));
     assert_eq!(l.text.duration.map(|d| d.0), Some(238_000));
-    assert!(f.scrobbles.store().delivery(l.id, Sink::ListenBrainz).await.unwrap().is_some());
+    assert!(f.scrobbles.store().delivery(l.id, lb_account(&f).await).await.unwrap().is_some());
 }
 
 #[tokio::test]
@@ -278,7 +283,7 @@ async fn feedback_by_msid_and_mbid_is_a_like_and_reads_back() {
     let likes = f.scrobbles.store().likes(f.user, 10).await.unwrap();
     assert_eq!((likes.len(), likes[0].title.as_deref()), (1, Some("Archangel")));
     // Queued for ListenBrainz (the user's only enabled sink).
-    assert_eq!(f.scrobbles.store().jobs(f.user, Sink::ListenBrainz).await.unwrap().len(), 1);
+    assert_eq!(f.scrobbles.store().jobs(lb_account(&f).await).await.unwrap().len(), 1);
     // By MBID (not in the library): kept too; a hate as a string score (clients differ).
     let hate = json!({ "recording_mbid": "9f24c0f7-a644-4074-8fbd-a1dba03de129", "score": "-1" });
     assert_eq!(send(&f.app, submit("/1/feedback/recording-feedback", Some(&f.key), &hate)).await.0, StatusCode::OK);
@@ -323,7 +328,7 @@ async fn delete_listen_removes_it_by_time_and_msid() {
     assert_eq!(f.scrobbles.store().recent_listens(f.user, ListenRange::Latest, 10).await.unwrap().len(), 0);
     // Again: ok (nothing to do), like ListenBrainz. It was never sent to LB, so no job.
     assert_eq!(send(&f.app, submit("/1/delete-listen", Some(&f.key), &del)).await.0, StatusCode::OK);
-    assert_eq!(f.scrobbles.store().jobs(f.user, Sink::ListenBrainz).await.unwrap().len(), 0);
+    assert_eq!(f.scrobbles.store().jobs(lb_account(&f).await).await.unwrap().len(), 0);
     let bad = json!({ "listened_at": TS });
     assert_eq!(send(&f.app, submit("/1/delete-listen", Some(&f.key), &bad)).await.0, StatusCode::BAD_REQUEST);
 }

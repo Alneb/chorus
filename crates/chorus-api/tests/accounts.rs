@@ -21,6 +21,7 @@ use chorus_auth::{SESSION_TTL_MS, new_session_token, register_device};
 use chorus_domain::device::DeviceKind;
 use chorus_domain::id::UserId;
 use chorus_domain::listen::ImportFormat;
+use chorus_domain::outbox::{BaseUrl, Sink};
 use chorus_domain::secret::Secret;
 use chorus_store::testutil::store;
 use chorus_store::{SessionMethod, Store};
@@ -40,7 +41,15 @@ impl SinkLinks for FakeLinks {
         true
     }
 
-    fn check_lb_token<'a>(&'a self, token: &'a Secret<String>) -> BoxFuture<'a, Result<String, LinkError>> {
+    fn default_url(&self, protocol: Sink) -> BaseUrl {
+        protocol.default_url()
+    }
+
+    fn check_lb_token<'a>(
+        &'a self,
+        _: &'a BaseUrl,
+        token: &'a Secret<String>,
+    ) -> BoxFuture<'a, Result<String, LinkError>> {
         Box::pin(async move {
             match token.expose().as_str() {
                 "good" => Ok("lb-name".to_owned()),
@@ -50,11 +59,15 @@ impl SinkLinks for FakeLinks {
         })
     }
 
-    fn lastfm_start(&self) -> BoxFuture<'_, Result<(String, String), LinkError>> {
+    fn lastfm_start<'a>(&'a self, _: &'a BaseUrl) -> BoxFuture<'a, Result<(String, String), LinkError>> {
         Box::pin(async { Ok(("tok1".to_owned(), "https://last.fm/api/auth?token=tok1".to_owned())) })
     }
 
-    fn lastfm_session<'a>(&'a self, token: &'a str) -> BoxFuture<'a, Result<Option<LastFmSession>, LinkError>> {
+    fn lastfm_session<'a>(
+        &'a self,
+        _: &'a BaseUrl,
+        token: &'a str,
+    ) -> BoxFuture<'a, Result<Option<LastFmSession>, LinkError>> {
         Box::pin(async move {
             assert_eq!(token, "tok1");
             Ok(self
@@ -269,12 +282,21 @@ async fn sink_accounts_are_ones_own_and_never_echo_credentials() {
     let (status, lb) = w.call("PUT", uri, &w.alice, put("good")).await;
     assert_eq!(status, StatusCode::OK, "{lb}");
     assert_eq!(
-        (lb["account_name"].as_str(), lb["enabled"].as_bool(), lb["state"].as_str()),
-        (Some("lb-name"), Some(true), Some("active"))
+        (lb["account_name"].as_str(), lb["enabled"].as_bool(), lb["state"].as_str(), lb["base_url"].as_str()),
+        (Some("lb-name"), Some(true), Some("active"), Some("https://api.listenbrainz.org"))
     );
+    // The same address again replaces the token; another server is another account.
+    let (_, again) = w.call("PUT", uri, &w.alice, put("good")).await;
+    assert_eq!(again["id"], lb["id"]);
+    let koito = Some(json!({"token": "good", "url": "https://koito.example/apis/listenbrainz/", "backfill_since": 0}));
+    let (status, k) = w.call("PUT", uri, &w.alice, koito).await;
+    assert_eq!((status, k["base_url"].as_str()), (StatusCode::OK, Some("https://koito.example/apis/listenbrainz")));
+    assert_ne!(k["id"], lb["id"]);
+    let bad_url = Some(json!({"token": "good", "url": "ftp://nope"}));
+    assert_eq!(w.call("PUT", uri, &w.alice, bad_url).await.0, StatusCode::UNPROCESSABLE_ENTITY);
 
     // Last.fm: start, not approved yet, someone else's token, approved.
-    let (status, started) = w.call("POST", "/api/sinks/lastfm/start", &w.alice, None).await;
+    let (status, started) = w.call("POST", "/api/sinks/lastfm/start", &w.alice, Some(json!({}))).await;
     assert_eq!(status, StatusCode::OK);
     let finish = Some(json!({"token": started["token"]}));
     assert_eq!(w.call("POST", "/api/sinks/lastfm/finish", &w.alice, finish.clone()).await.0, StatusCode::CONFLICT);
@@ -282,31 +304,35 @@ async fn sink_accounts_are_ones_own_and_never_echo_credentials() {
     w.links.approved.store(true, Ordering::SeqCst);
     let (status, lfm) = w.call("POST", "/api/sinks/lastfm/finish", &w.alice, finish.clone()).await;
     assert_eq!((status, lfm["account_name"].as_str()), (StatusCode::OK, Some("lfm-name")));
+    assert_eq!(lfm["base_url"], "https://ws.audioscrobbler.com/2.0");
     assert_eq!(w.call("POST", "/api/sinks/lastfm/finish", &w.alice, finish).await.0, StatusCode::NOT_FOUND, "used up");
 
     let (_, list) = w.call("GET", "/api/sinks", &w.alice, None).await;
     let text = list.to_string();
-    assert_eq!(list["accounts"].as_array().unwrap().len(), 2);
+    assert_eq!(list["accounts"].as_array().unwrap().len(), 3);
     assert!(!text.contains("good") && !text.contains("sk-secret"), "no credential in {text}");
 
-    // Switches, retry and removal; bob has none of it.
-    let (status, off) = w.call("POST", "/api/sinks/lastfm/disable", &w.alice, None).await;
+    // Switches, retry and removal, by account; bob has none of it.
+    let at = |id: &serde_json::Value, action: &str| format!("/api/sinks/{}{action}", id.as_str().unwrap());
+    let (status, off) = w.call("POST", &at(&lfm["id"], "/disable"), &w.alice, None).await;
     assert_eq!((status, off["enabled"].as_bool()), (StatusCode::OK, Some(false)));
-    let (status, on) = w.call("POST", "/api/sinks/lastfm/enable", &w.alice, None).await;
+    let (status, on) = w.call("POST", &at(&lfm["id"], "/enable"), &w.alice, None).await;
     assert_eq!((status, on["enabled"].as_bool()), (StatusCode::OK, Some(true)));
-    let (status, retried) = w.call("POST", "/api/sinks/listenbrainz/retry", &w.alice, None).await;
+    let (status, retried) = w.call("POST", &at(&lb["id"], "/retry"), &w.alice, None).await;
     assert_eq!((status, retried["due"].as_u64()), (StatusCode::OK, Some(0)));
     for (method, uri) in [
-        ("POST", "/api/sinks/lastfm/disable"),
-        ("POST", "/api/sinks/lastfm/enable"),
-        ("POST", "/api/sinks/lastfm/retry"),
-        ("DELETE", "/api/sinks/lastfm"),
+        ("POST", at(&lfm["id"], "/disable")),
+        ("POST", at(&lfm["id"], "/enable")),
+        ("POST", at(&lfm["id"], "/retry")),
+        ("DELETE", at(&lfm["id"], "")),
     ] {
-        assert_eq!(w.call(method, uri, &w.bob, None).await.0, StatusCode::NOT_FOUND, "bob: {method} {uri}");
+        assert_eq!(w.call(method, &uri, &w.bob, None).await.0, StatusCode::NOT_FOUND, "bob: {method} {uri}");
     }
     assert_eq!(w.call("GET", "/api/sinks", &w.bob, None).await.1["accounts"], json!([]));
-    assert_eq!(w.call("DELETE", "/api/sinks/listenbrainz", &w.alice, None).await.0, StatusCode::NO_CONTENT);
-    assert_eq!(w.call("DELETE", "/api/sinks/listenbrainz", &w.alice, None).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(w.call("DELETE", &at(&lb["id"], ""), &w.alice, None).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(w.call("DELETE", &at(&lb["id"], ""), &w.alice, None).await.0, StatusCode::NOT_FOUND);
+    let (_, list) = w.call("GET", "/api/sinks", &w.alice, None).await;
+    assert_eq!(list["accounts"].as_array().unwrap().len(), 2, "the Koito account is still there");
     assert_eq!(w.call("POST", "/api/sinks/nowhere/enable", &w.alice, None).await.0, StatusCode::BAD_REQUEST);
     // A non-admin can't read everyone's outbox.
     assert_eq!(w.call("GET", "/api/admin/sinks", &w.alice, None).await.0, StatusCode::FORBIDDEN);

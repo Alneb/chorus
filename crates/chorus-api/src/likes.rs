@@ -19,6 +19,7 @@ use chorus_domain::scope::{PlaylistsScope, ScrobbleScope};
 use chorus_services::scrobble::ScrobbleError;
 use chorus_services::scrobble::likes::LikeResult;
 use chorus_wire::likes::{LikeDto, LikeIn, LikeOut, ListenDeleted};
+use chorus_wire::sinks::AccountAt;
 use serde::Deserialize;
 use tracing::warn;
 use utoipa::IntoParams;
@@ -131,7 +132,12 @@ pub async fn delete_listen(
         _ => return Err(ApiError::NotFound("listen")),
     };
     match state.scrobbles.delete_listen(auth.principal.user().id, listen).await {
-        Ok(Some(d)) => Ok(Json(ListenDeleted { id, deleting_at: d.deleting_at, kept_at: d.kept_at })),
+        Ok(Some(d)) => {
+            let at = |v: Vec<chorus_store::AccountRef>| -> Vec<AccountAt> {
+                v.into_iter().map(|a| AccountAt { id: a.uid, protocol: a.protocol, base_url: a.base_url }).collect()
+            };
+            Ok(Json(ListenDeleted { id, deleting_at: at(d.deleting_at), kept_at: at(d.kept_at) }))
+        }
         Ok(None) => Err(ApiError::NotFound("listen")),
         Err(e) => Err(internal(&e)),
     }

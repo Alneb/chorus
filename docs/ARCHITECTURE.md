@@ -93,8 +93,8 @@ listens (dedup inside the write transaction), links and the outbox. `chorus-serv
 `Scrobbles` (one per server, shared by every adapter: it also keeps "now playing"), the resolver and the
 outbox pass over the `ScrobbleSink` trait. Adapters: `chorus-lb` (`/1/`, `/2.0/`), `chorus-subsonic`
 (`scrobble`), `chorus-api` (`/api/plays`, `/api/listens`). The HTTP clients live in `chorus-providers`
-(one per account); `chorus-server::sinks::AccountSink` joins them to the core's per-service `ScrobbleSink`,
-with each user's credential sealed under the server key (`sink_account`, chorus-auth `seal`), and
+(one per account); `chorus-server::sinks::AccountSink` joins them to the core's per-protocol `ScrobbleSink`,
+with each account's credential sealed under the server key (`scrobble_account`, chorus-auth `seal`), and
 `chorusd serve` runs the outbox and now-playing tasks. `chorusd sink …` and `chorusd import …` manage
 accounts and histories. Likes (`like.rs`, `liked` table) and listen deletes travel the same outbox as
 typed jobs (`outbox::Job`, table `sink_job`).
@@ -125,3 +125,4 @@ _Updated in session-004 — 2026-12-08 (scrobbles)._
 _Updated in session-004 — 2026-12-08 (scrobble forwarding wired)._
 _Updated in session-004 — 2026-12-08 (likes and deletes)._
 _Updated in session-005 — 2026-12-09 (chorus-wire)._
+_Updated in session-009 — 2026-12-10 (scrobble accounts)._

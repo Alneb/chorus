@@ -203,7 +203,7 @@ async fn copy_rules_pick_by_level_and_network() {
 
     // Rules never name a folder (owner, session 009): the old `folder` preference is refused.
     let body = json!({"target": {"level": "all"}, "prefer": "folder", "folder": "Originals"});
-    assert_eq!(w.call(&w.friend, "PUT", "/api/copy-rules", Some(body)).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(w.call(&w.friend, "PUT", "/api/copy-rules", Some(body)).await.0, StatusCode::UNPROCESSABLE_ENTITY);
 
     // Synced privately; someone else's rule is not found; deleting falls back to the next level.
     assert_eq!((changes(&w.friend).await, changes(&w.admin).await), (4, 0));
