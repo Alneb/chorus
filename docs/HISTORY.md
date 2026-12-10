@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 09:28:45 CET
+Last regenerated: 2026-12-10 09:41:15 CET
 
 ## Summary
 
-- Commits: 377
+- Commits: 379
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-10 09:28:45 CET
 ## Graph
 
 ```
-* b115284 2026-12-10 alneb  (HEAD -> main) test(client-core): API <-> client layer parity, mechanized; the client methods it found missing
+* 278bb11 2026-12-10 alneb  (HEAD -> main) test: CLI <-> API and API <-> wire parity, mechanized; chorusd settings, jobs, user admin|curate (A6 closed)
+* 29b39db 2026-12-10 alneb  docs: history
+* b115284 2026-12-10 alneb  test(client-core): API <-> client layer parity, mechanized; the client methods it found missing
 * 4d6d925 2026-12-10 alneb  feat(accounts): disable a user (PUT /api/admin/users/{user}/disabled, chorusd user disable|enable|list)
 * c64f33f 2026-12-10 alneb  docs: history
 * f0244e9 2026-12-10 alneb  feat(accounts): users and devices are named by public uuids in the API (UserUid, DeviceUid)
@@ -412,6 +414,29 @@ Last regenerated: 2026-12-10 09:28:45 CET
 ```
 
 ## Commits with stats
+
+### 278bb11 — test: CLI <-> API and API <-> wire parity, mechanized; chorusd settings, jobs, user admin|curate (A6 closed)
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-api/tests/wire_parity.rs         |  43 ++++++++++
+ crates/chorus-server/src/admin_cmd.rs          | 114 +++++++++++++++++++++++++
+ crates/chorus-server/src/cli_parity.rs         | 103 ++++++++++++++++++++++
+ crates/chorus-server/src/lib.rs                |   1 +
+ crates/chorus-server/src/main.rs               |  39 +++++++++
+ docs/ROADMAP.md                                |   4 +-
+ docs/design/API-FINISH.md                      |  17 +++-
+ docs/memory/sessions/session-008-2026-12-10.md |   8 ++
+ 8 files changed, 325 insertions(+), 4 deletions(-)
+
+### 29b39db — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 73 ++++++++++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 70 insertions(+), 3 deletions(-)
 
 ### b115284 — test(client-core): API <-> client layer parity, mechanized; the client methods it found missing
 
@@ -5923,7 +5948,23 @@ Last regenerated: 2026-12-10 09:28:45 CET
 
 ```
 ## main
+ M crates/chorus-api/src/library.rs
+ M crates/chorus-api/tests/copy_pins.rs
+ M crates/chorus-domain/src/lib.rs
+ M crates/chorus-domain/src/openapi.rs
+ M crates/chorus-services/src/playback.rs
+ M crates/chorus-store/migrations/0001_schema.sql
+ M crates/chorus-store/src/browse.rs
+ M crates/chorus-store/src/catalog.rs
+ M crates/chorus-store/src/copy_pin.rs
+ M crates/chorus-store/src/merge.rs
+ M crates/chorus-store/src/scrobble.rs
+ M crates/chorus-subsonic/src/lib.rs
  M docs/HISTORY.md
+ M docs/INDEX.md
+ M docs/memory/decisions_owner.md
  M docs/memory/sessions/session-008-30f006eb-0722-4a6a-8fce-59d919488d9e.json
  M docs/memory/sessions/session-008-30f006eb-0722-4a6a-8fce-59d919488d9e.md
+?? crates/chorus-domain/src/copy_rule.rs
+?? docs/design/COPY-RULES.md
 ```
