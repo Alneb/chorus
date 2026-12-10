@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 07:34:54 CET
+Last regenerated: 2026-12-10 07:48:37 CET
 
 ## Summary
 
-- Commits: 364
+- Commits: 366
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-10 07:34:54 CET
 ## Graph
 
 ```
-* 8a92ff2 2026-12-10 alneb  (HEAD -> main) docs: API-FINISH progress; session log
+* b80ccf7 2026-12-10 alneb  (HEAD -> main) feat(store): lossless-first default copy pick (copy.pick_rank)
+* 6035fd2 2026-12-10 alneb  docs: history
+* 8a92ff2 2026-12-10 alneb  docs: API-FINISH progress; session log
 * 49c9e6c 2026-12-10 alneb  feat(personal): ratings carry rated_at and are listed by it
 * 834732d 2026-12-10 alneb  docs: history
 * ad8df7c 2026-12-10 alneb  docs: API-FINISH progress; session log
@@ -399,6 +401,30 @@ Last regenerated: 2026-12-10 07:34:54 CET
 ```
 
 ## Commits with stats
+
+### b80ccf7 — feat(store): lossless-first default copy pick (copy.pick_rank)
+
+- Author: alneb
+- Date: 2026-12-10
+
+ ...3a72154ab4aa9a622f7032557c2b617100e8c3ec742fd795.json} |  4 ++--
+ ...f286666df46e5db68a94f900c7d9b9af04eb16936d874151.json} |  4 ++--
+ ...2c3ba243e0b355d85d6532b1e76c07ea5987dc5328e57499.json} |  4 ++--
+ ...3238ae3edc02af72675b6549ef4f8fed4015465cc5f23d4c.json} |  4 ++--
+ ...d829af777ac40620db4c0205bc2874d75b73cae267af1525.json} |  4 ++--
+ crates/chorus-store/migrations/0001_schema.sql            |  9 +++++++++
+ crates/chorus-store/src/browse.rs                         | 15 ++++++++-------
+ crates/chorus-store/src/catalog.rs                        | 10 +++++++---
+ crates/chorus-store/src/playlist_mirror.rs                |  3 +++
+ 9 files changed, 37 insertions(+), 20 deletions(-)
+
+### 6035fd2 — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 17 ++++++++++++++---
+ 1 file changed, 14 insertions(+), 3 deletions(-)
 
 ### 8a92ff2 — docs: API-FINISH progress; session log
 

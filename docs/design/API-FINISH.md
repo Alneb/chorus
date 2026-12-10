@@ -36,6 +36,7 @@ _Written in [session-007](../memory/sessions/session-007-2026-12-09.md) — 2026
 ## Progress (session 008)
 - **Done:** expired sessions purged and unmatched playlist entries re-matched, hourly, by `chorusd`'s housekeeping (`chorus_server::housekeeping`, `chorus_services::playlist_files::sync::rematch_unmatched`). Also per-user settings with `show_hidden` (design/SETTINGS.md).
 - **Done:** `rated_at` in the ratings list (ordered by it).
-- **Still open:** user and device uuids in the API, the `disabled` flag, the lossless-first copy pick, the copy preference pin.
+- **Done:** the lossless-first default copy pick: one generated column `copy.pick_rank` (lossless, bit depth, sample rate, bitrate; a missing tag counts 0), ordered by in every "which copy plays" query. The playlist file mirror keeps naming the `Sync/` file on purpose (devices hold that tree).
+- **Still open:** user and device uuids in the API, the `disabled` flag, the copy preference pin.
 
 _Updated in [session-008](../memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (progress)._
