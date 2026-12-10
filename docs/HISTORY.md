@@ -1,51 +1,66 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 20:35:40 CET
+Last regenerated: 2026-12-10 21:45:00 CET
 
 ## Summary
 
-- Commits: 388
-- Branch: main
+- Commits: 394
+- Branch: worktree-agent-aa0262641b436d462
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
 
 ## Graph
 
 ```
-*   431e3c3 2026-12-10 alneb  (HEAD -> main) merge: gap registry, read-only library mode + scan-time import, new checks, scrobble answers (session 012)
+* 4dcddf5 2026-12-10 alneb  (worktree-agent-ae19dc76045fd97d7) docs(lyrics): design: the owner's library measured, prior art, data model, parse rules, scan, precedence, API, LRCLIB, clients; gaps G-093–G-097
+* 9ce3031 2026-12-10 alneb  (worktree-agent-ad3605bc848e49473, main) docs: history
+* 3c4f594 2026-12-10 alneb  refactor(subsonic): getAlbumList2 in its own function (dispatch over clippy's 100-line limit after the merge)
+*   34ac2bc 2026-12-10 alneb  merge: services refactor (adapters reach the store only through chorus-services) + device keys set their own stream quality (session 012)
 |\  
-| * 2a0ea8d 2026-12-10 alneb  (worktree-agent-a024336f2b563830b) docs: history
-| * 43ab495 2026-12-10 alneb  feat(scrobbles): listen tombstones (Q15), MusicBrainz lookups on by default (Q17), text links upgraded by a later MBID/ISRC (Q28), the 5-love/1-hate rating rule (Q16, adapter wiring pending)
-| * f85db05 2026-12-10 alneb  test(client-core): the TUI depends only on client-core/domain/wire; every 2xx body decodes (OpenAPI-driven sweep); the offline plan in CLIENT-CORE.md enforced against the parity table
-| * 7daeadf 2026-12-10 alneb  feat(library): read-only library mode (one setting + --read-only-library, enforced by a LibraryWrite token every library writer takes) and playlist import at scan time; byte-identical tree test
-| * d06a731 2026-12-10 alneb  docs: gap registry (GAPS.md, 91 ids) with a shape-based gate check and generated status table; stale not-built items corrected
-| | *   9332478 2026-12-10 alneb  (services-refactor) Merge branch 'main' into services-refactor
-| | |\  
+| * d43ee62 2026-12-10 alneb  docs: history
+| * d3367a4 2026-12-10 alneb  feat(api): a device key may read and set its own device's stream quality (owner, session 012)
+| *   9332478 2026-12-10 alneb  Merge branch 'main' into services-refactor
+| |\  
+| * | 573bfd1 2026-12-10 alneb  test(layers): adapters reach the store only through chorus-services; docs: REFACTOR-services as built, ARCHITECTURE, INDEX
+| * | fb049bf 2026-12-10 alneb  refactor(subsonic): browse, ids, stars and ratings, playlists, stream and cover go through SubsonicState::svc()
+| * | db08042 2026-12-10 alneb  refactor(api): playlists, imports, per-user marks, likes, plays, links, copy pins and rules, sinks, queue and sync go through their services
+| * | e75b6a0 2026-12-10 alneb  refactor(services): playlists (file mirror and imports), per_user, copies, sinks, sync and queue areas; library's Subsonic reads; model re-exports for them
+| * | cdfca1b 2026-12-10 alneb  refactor(api): curation and manual edits go through their services; batch decisions and multi-field edits stay one transaction each
+| * | 2b0fd84 2026-12-10 alneb  refactor(api): settings and library directories go through the settings service
+| * | d621d3e 2026-12-10 alneb  refactor(api): library, catalogue and snapshot reads go through the library and catalog services
+| * | 52d094c 2026-12-10 alneb  refactor(api): accounts, login and pairing go through the accounts service (users, devices, sessions, chorus-auth's store checks)
+| * | 1309a8a 2026-12-10 alneb  refactor(services): one Services handle with an area per module, ServiceError, the model re-exports; chorus-api reads the store only through ApiState::svc() and maps service errors in one place
+| | | * 06becf3 2026-12-10 alneb  (HEAD -> worktree-agent-aa0262641b436d462) docs(tui): cover art - what was wrong (Konsole blacklist, opt-level 0, unbounded work, MPRIS), timings before/after, detection rules; Now playing keeps lyrics and visualiser space; credits
+| | | * 1f3b3ae 2026-12-10 alneb  fix(tui): sixel on Konsole with the reason shown, bounded cover work, MPRIS gets the playing cover; lyrics and visualiser space kept on Now playing
+| | | * d5f85fe 2026-12-10 alneb  build: opt-level 3 for the image/sixel crates in dev builds (cover decode+encode 1.6 s -> ~0.1 s per 1000 px cover in the debug chorus)
+| | | * 181530a 2026-12-10 alneb  fix(client-core): covers decoded at most 1024 px, cached with their real extension, load timings logged; MPRIS art as an encoded file:// URL
+| | | * febd513 2026-12-10 alneb  style: rustfmt chorus-tui and chorus-client-core (main wasn't fmt-clean after session 012; the gate checks it)
 | |_|/  
 |/| |   
-* | | df85199 2026-12-10 alneb  docs: history
-* | | 6e65e68 2026-12-10 alneb  feat(tui): cover column hides itself below 90 columns; c shows or hides it (owner, session 012)
-* | | ac3b79a 2026-12-10 alneb  docs: history
-* | |   319253c 2026-12-10 alneb  merge: TUI redesign (session 012): cover column, player bar, hints, popups, touch, explore, settings, MPRIS
+* | | c733879 2026-12-10 alneb  docs: history
+* | |   431e3c3 2026-12-10 alneb  merge: gap registry, read-only library mode + scan-time import, new checks, scrobble answers (session 012)
 |\ \ \  
-| |/ /  
+| |_|/  
 |/| |   
-| * | 35bfa9a 2026-12-10 alneb  docs: history
-| * | 5d8a84e 2026-12-10 alneb  docs(tui): the session-012 redesign (cover column, player bar, hints per view, popups, touch, explore, settings, MPRIS), open questions 6 and 8 settled; client-core's new modules; credits
-| * | 9945bd1 2026-12-10 alneb  test(client-core): search test builds its Library in one initializer (clippy pedantic)
-| * | ba9b0fe 2026-12-10 alneb  feat(tui): cover column in every view, one player bar, contextual hints, rounded popups, touch and mouse, explore pages, settings, MPRIS
-| * | 22a6be2 2026-12-10 alneb  feat(client-core): covers (disk cache, signed fetch), accent from a cover, search online/offline choice, explore pages, account settings, prefs files, MPRIS media keys
-|/ /  
-| * 573bfd1 2026-12-10 alneb  test(layers): adapters reach the store only through chorus-services; docs: REFACTOR-services as built, ARCHITECTURE, INDEX
-| * fb049bf 2026-12-10 alneb  refactor(subsonic): browse, ids, stars and ratings, playlists, stream and cover go through SubsonicState::svc()
-| * db08042 2026-12-10 alneb  refactor(api): playlists, imports, per-user marks, likes, plays, links, copy pins and rules, sinks, queue and sync go through their services
-| * e75b6a0 2026-12-10 alneb  refactor(services): playlists (file mirror and imports), per_user, copies, sinks, sync and queue areas; library's Subsonic reads; model re-exports for them
-| * cdfca1b 2026-12-10 alneb  refactor(api): curation and manual edits go through their services; batch decisions and multi-field edits stay one transaction each
-| * 2b0fd84 2026-12-10 alneb  refactor(api): settings and library directories go through the settings service
-| * d621d3e 2026-12-10 alneb  refactor(api): library, catalogue and snapshot reads go through the library and catalog services
-| * 52d094c 2026-12-10 alneb  refactor(api): accounts, login and pairing go through the accounts service (users, devices, sessions, chorus-auth's store checks)
-| * 1309a8a 2026-12-10 alneb  refactor(services): one Services handle with an area per module, ServiceError, the model re-exports; chorus-api reads the store only through ApiState::svc() and maps service errors in one place
+| * | 2a0ea8d 2026-12-10 alneb  docs: history
+| * | 43ab495 2026-12-10 alneb  feat(scrobbles): listen tombstones (Q15), MusicBrainz lookups on by default (Q17), text links upgraded by a later MBID/ISRC (Q28), the 5-love/1-hate rating rule (Q16, adapter wiring pending)
+| * | f85db05 2026-12-10 alneb  test(client-core): the TUI depends only on client-core/domain/wire; every 2xx body decodes (OpenAPI-driven sweep); the offline plan in CLIENT-CORE.md enforced against the parity table
+| * | 7daeadf 2026-12-10 alneb  feat(library): read-only library mode (one setting + --read-only-library, enforced by a LibraryWrite token every library writer takes) and playlist import at scan time; byte-identical tree test
+| * | d06a731 2026-12-10 alneb  docs: gap registry (GAPS.md, 91 ids) with a shape-based gate check and generated status table; stale not-built items corrected
+| |/  
+* | df85199 2026-12-10 alneb  docs: history
+* | 6e65e68 2026-12-10 alneb  feat(tui): cover column hides itself below 90 columns; c shows or hides it (owner, session 012)
+* | ac3b79a 2026-12-10 alneb  docs: history
+* |   319253c 2026-12-10 alneb  merge: TUI redesign (session 012): cover column, player bar, hints, popups, touch, explore, settings, MPRIS
+|\ \  
+| |/  
+|/|   
+| * 35bfa9a 2026-12-10 alneb  docs: history
+| * 5d8a84e 2026-12-10 alneb  docs(tui): the session-012 redesign (cover column, player bar, hints per view, popups, touch, explore, settings, MPRIS), open questions 6 and 8 settled; client-core's new modules; credits
+| * 9945bd1 2026-12-10 alneb  test(client-core): search test builds its Library in one initializer (clippy pedantic)
+| * ba9b0fe 2026-12-10 alneb  feat(tui): cover column in every view, one player bar, contextual hints, rounded popups, touch and mouse, explore pages, settings, MPRIS
+| * 22a6be2 2026-12-10 alneb  feat(client-core): covers (disk cache, signed fetch), accent from a cover, search online/offline choice, explore pages, account settings, prefs files, MPRIS media keys
 |/  
 * 2fbf0a8 2026-12-10 alneb  docs(roadmap): shuffle gets its own design pass
 * 57134cc 2026-12-10 alneb  docs: history
@@ -712,6 +727,71 @@ Last regenerated: 2026-12-10 20:35:40 CET
 ```
 
 ## Commits with stats
+
+### 06becf3 — docs(tui): cover art - what was wrong (Konsole blacklist, opt-level 0, unbounded work, MPRIS), timings before/after, detection rules; Now playing keeps lyrics and visualiser space; credits
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/CREDITS.md    |  2 ++
+ docs/design/TUI.md | 50 ++++++++++++++++++++++++++++++++++++++++++++------
+ 2 files changed, 46 insertions(+), 6 deletions(-)
+
+### 1f3b3ae — fix(tui): sixel on Konsole with the reason shown, bounded cover work, MPRIS gets the playing cover; lyrics and visualiser space kept on Now playing
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-tui/src/app.rs      |  55 +++-
+ crates/chorus-tui/src/art.rs      | 563 +++++++++++++++++++++++++++++++++-----
+ crates/chorus-tui/src/config.rs   |   4 +-
+ crates/chorus-tui/src/main.rs     |  10 +-
+ crates/chorus-tui/src/services.rs |   7 +-
+ crates/chorus-tui/src/ui/mod.rs   |  87 ++++--
+ crates/chorus-tui/src/ui/views.rs | 178 +++++++++---
+ crates/chorus-tui/tests/render.rs |   8 +-
+ 8 files changed, 770 insertions(+), 142 deletions(-)
+
+### d5f85fe — build: opt-level 3 for the image/sixel crates in dev builds (cover decode+encode 1.6 s -> ~0.1 s per 1000 px cover in the debug chorus)
+
+- Author: alneb
+- Date: 2026-12-10
+
+ Cargo.toml | 25 +++++++++++++++++++++++++
+ 1 file changed, 25 insertions(+)
+
+### 181530a — fix(client-core): covers decoded at most 1024 px, cached with their real extension, load timings logged; MPRIS art as an encoded file:// URL
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-client-core/src/cover.rs      | 170 ++++++++++++++++++++++++----
+ crates/chorus-client-core/src/media_keys.rs |  50 ++++++--
+ 2 files changed, 189 insertions(+), 31 deletions(-)
+
+### febd513 — style: rustfmt chorus-tui and chorus-client-core (main wasn't fmt-clean after session 012; the gate checks it)
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-client-core/src/accent.rs    |  3 ++-
+ crates/chorus-client-core/src/explore.rs   | 12 ++++--------
+ crates/chorus-client-core/src/lib.rs       | 12 ++++++------
+ crates/chorus-client-core/src/search.rs    |  5 +----
+ crates/chorus-client-core/tests/explore.rs |  5 ++---
+ crates/chorus-tui/src/action.rs            |  5 ++++-
+ crates/chorus-tui/src/event.rs             | 26 +++++++++++++++++++++-----
+ crates/chorus-tui/src/page.rs              | 24 ++++++++++++++++++++----
+ crates/chorus-tui/src/ui/overlay.rs        | 13 +++++++++----
+ 9 files changed, 69 insertions(+), 36 deletions(-)
+
+### c733879 — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 168 ++++++++++++++++++++++++++++++++++++++++++++++++--------
+ 1 file changed, 145 insertions(+), 23 deletions(-)
 
 ### 431e3c3 — merge: gap registry, read-only library mode + scan-time import, new checks, scrobble answers (session 012)
 
@@ -6736,6 +6816,6 @@ Last regenerated: 2026-12-10 20:35:40 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 43]
+## worktree-agent-aa0262641b436d462
  M docs/HISTORY.md
 ```
