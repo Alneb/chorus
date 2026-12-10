@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 14:16:53 CET
+Last regenerated: 2026-12-10 14:19:21 CET
 
 ## Summary
 
-- Commits: 350
+- Commits: 352
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-10 14:16:53 CET
 ## Graph
 
 ```
-* f2049c0 2026-12-10 alneb  (HEAD -> main) feat(playlists): deleting a user hands shared playlists to the first editor; generated playlists are read-only, with copy_playlist (store)
+* 7623ada 2026-12-10 alneb  (HEAD -> main) feat(api): POST /api/playlists/{id}/copy (save a copy); generated playlists answer 403 on entry changes; client-core copy_playlist
+* da379cc 2026-12-10 alneb  docs: history
+* f2049c0 2026-12-10 alneb  feat(playlists): deleting a user hands shared playlists to the first editor; generated playlists are read-only, with copy_playlist (store)
 * bcfa51d 2026-12-10 alneb  docs: history
 * 5dcac28 2026-12-10 alneb  feat(scrobble,playlists): several scrobble accounts per person; playlist files keyed by place
 * 1fba7be 2026-12-10 alneb  feat(api): listens are named by uuid; Connect names devices by uuid
@@ -651,6 +653,29 @@ Last regenerated: 2026-12-10 14:16:53 CET
 ```
 
 ## Commits with stats
+
+### 7623ada — feat(api): POST /api/playlists/{id}/copy (save a copy); generated playlists answer 403 on entry changes; client-core copy_playlist
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-api/src/lib.rs               |  1 +
+ crates/chorus-api/src/playlists.rs         | 23 +++++++-
+ crates/chorus-api/tests/playlists.rs       | 29 ++++++++++
+ crates/chorus-client-core/src/playlists.rs | 12 +++-
+ crates/chorus-wire/src/playlists.rs        | 13 +++++
+ docs/api/openapi.json                      | 92 ++++++++++++++++++++++++++++++
+ docs/design/API-SURFACE.md                 |  4 ++
+ web/src/lib/api/schema.ts                  | 71 +++++++++++++++++++++++
+ 8 files changed, 239 insertions(+), 6 deletions(-)
+
+### da379cc — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 37 +++++++++++++++++++++++++++++++++----
+ 1 file changed, 33 insertions(+), 4 deletions(-)
 
 ### f2049c0 — feat(playlists): deleting a user hands shared playlists to the first editor; generated playlists are read-only, with copy_playlist (store)
 
@@ -6119,6 +6144,6 @@ Last regenerated: 2026-12-10 14:16:53 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 5]
+## main...origin/main [adelante 7]
  M docs/HISTORY.md
 ```
