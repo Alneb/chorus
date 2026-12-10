@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 02:14:28 CET
+Last regenerated: 2026-12-10 02:14:50 CET
 
 ## Summary
 
-- Commits: 334
+- Commits: 335
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,8 @@ Last regenerated: 2026-12-10 02:14:28 CET
 ## Graph
 
 ```
-* 1f5e609 2026-12-10 alneb  (HEAD -> main) fix(store): settle keeps an uncredited artist a user starred, rated or excluded (hidden), instead of deleting it with the marks
+* 50b9e97 2026-12-10 alneb  (HEAD -> main) docs: move a track, credit rules, settle fix (MANUAL-EDITS); session log
+* 1f5e609 2026-12-10 alneb  fix(store): settle keeps an uncredited artist a user starred, rated or excluded (hidden), instead of deleting it with the marks
 * 4796668 2026-12-10 alneb  feat(curation): credit rules, splitting or joining printed credits (PUT/GET /api/library/credit-rules), undoable
 * 841797e 2026-12-10 alneb  feat(curation): move a track to another edition or disc (POST /api/library/tracks/{id}/move), locked and undoable
 * 42aa833 2026-12-10 alneb  docs: history
@@ -369,6 +370,16 @@ Last regenerated: 2026-12-10 02:14:28 CET
 ```
 
 ## Commits with stats
+
+### 50b9e97 — docs: move a track, credit rules, settle fix (MANUAL-EDITS); session log
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md                                | 82 +++++++++++++++++++++++++-
+ docs/design/MANUAL-EDITS.md                    | 34 ++++++++++-
+ docs/memory/sessions/session-008-2026-12-10.md |  3 +
+ 3 files changed, 114 insertions(+), 5 deletions(-)
 
 ### 1f5e609 — fix(store): settle keeps an uncredited artist a user starred, rated or excluded (hidden), instead of deleting it with the marks
 
