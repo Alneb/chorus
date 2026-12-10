@@ -32,3 +32,9 @@ The owner's order (session 007): **finish the API → check nothing is left unex
 - **Then the mirror redesign:** [design/MIRROR.md](MIRROR.md) (to write).
 
 _Written in [session-007](../memory/sessions/session-007-2026-12-09.md) — 2026-12-09._
+
+## Progress (session 008)
+- **Done:** expired sessions purged and unmatched playlist entries re-matched, hourly, by `chorusd`'s housekeeping (`chorus_server::housekeeping`, `chorus_services::playlist_files::sync::rematch_unmatched`). Also per-user settings with `show_hidden` (design/SETTINGS.md).
+- **Still open:** user and device uuids in the API, the `disabled` flag, the lossless-first copy pick, the copy preference pin, and `rated_at` in the ratings list.
+
+_Updated in [session-008](../memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (progress)._

@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 06:47:51 CET
+Last regenerated: 2026-12-10 07:22:42 CET
 
 ## Summary
 
-- Commits: 358
+- Commits: 360
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-10 06:47:51 CET
 ## Graph
 
 ```
-* 68bf9f1 2026-12-10 alneb  (HEAD -> main) docs: REFACTOR-library-dirs, the two traps (global missing sweep, relative playlist paths); session log
+* df26b42 2026-12-10 alneb  (HEAD -> main) feat(server): hourly housekeeping (expired sessions purged, unmatched playlist entries re-matched)
+* 0672ec0 2026-12-10 alneb  docs: history
+* 68bf9f1 2026-12-10 alneb  docs: REFACTOR-library-dirs, the two traps (global missing sweep, relative playlist paths); session log
 * 04523cf 2026-12-10 alneb  docs: history
 * 555a1b8 2026-12-10 alneb  docs: REFACTOR-library-dirs (settings slice 3 plan, defaults); INDEX; session log
 * fff6c66 2026-12-10 alneb  docs: history
@@ -393,6 +395,25 @@ Last regenerated: 2026-12-10 06:47:51 CET
 ```
 
 ## Commits with stats
+
+### df26b42 — feat(server): hourly housekeeping (expired sessions purged, unmatched playlist entries re-matched)
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-server/src/housekeeping.rs          | 67 +++++++++++++++++++++++
+ crates/chorus-server/src/lib.rs                   |  1 +
+ crates/chorus-server/src/main.rs                  | 44 ++++++++++-----
+ crates/chorus-services/src/playlist_files/sync.rs | 61 ++++++++++++++++++++-
+ 4 files changed, 157 insertions(+), 16 deletions(-)
+
+### 0672ec0 — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 27 ++++++++++++++++++++++++---
+ 1 file changed, 24 insertions(+), 3 deletions(-)
 
 ### 68bf9f1 — docs: REFACTOR-library-dirs, the two traps (global missing sweep, relative playlist paths); session log
 
@@ -5607,4 +5628,6 @@ Last regenerated: 2026-12-10 06:47:51 CET
 ```
 ## main
  M docs/HISTORY.md
+ M docs/memory/sessions/session-008-30f006eb-0722-4a6a-8fce-59d919488d9e.json
+ M docs/memory/sessions/session-008-30f006eb-0722-4a6a-8fce-59d919488d9e.md
 ```
