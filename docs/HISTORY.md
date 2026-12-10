@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 14:19:21 CET
+Last regenerated: 2026-12-10 15:20:37 CET
 
 ## Summary
 
-- Commits: 352
+- Commits: 354
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,14 +13,21 @@ Last regenerated: 2026-12-10 14:19:21 CET
 ## Graph
 
 ```
-* 7623ada 2026-12-10 alneb  (HEAD -> main) feat(api): POST /api/playlists/{id}/copy (save a copy); generated playlists answer 403 on entry changes; client-core copy_playlist
+* 1de7196 2026-12-10 alneb  (HEAD -> main) docs(roadmap): A1–A6 and the schema phase done; A7 started; TUI started early
+| * 8ca1ae6 2026-12-10 alneb  (worktree-agent-aa94c3f916347b84b) docs(index): every doc listed (the four API design docs, the plan history files), three scripts added, entries updated to their state (A7)
+| * 36c5042 2026-12-10 alneb  docs(architecture): crate map, diagram and data flows as built (A7); the hexagonal rule as built; perf section corrected
+| * 54103a9 2026-12-10 alneb  docs(identity): IDENTITY.md marked built / tables only / design only per section (A7); REFACTOR-base-schema §13 corrections applied; private host name removed
+| * 8b061fa 2026-12-10 alneb  docs(store): STORE.md rewritten as built (A7): table groups, keys, journal and undo, hidden rows, library directories, settings, scrobble accounts, playlists, the one-file rule; private paths removed
+|/  
+* bac9ba4 2026-12-10 alneb  docs: history
+* 7623ada 2026-12-10 alneb  feat(api): POST /api/playlists/{id}/copy (save a copy); generated playlists answer 403 on entry changes; client-core copy_playlist
 * da379cc 2026-12-10 alneb  docs: history
 * f2049c0 2026-12-10 alneb  feat(playlists): deleting a user hands shared playlists to the first editor; generated playlists are read-only, with copy_playlist (store)
 * bcfa51d 2026-12-10 alneb  docs: history
 * 5dcac28 2026-12-10 alneb  feat(scrobble,playlists): several scrobble accounts per person; playlist files keyed by place
 * 1fba7be 2026-12-10 alneb  feat(api): listens are named by uuid; Connect names devices by uuid
 * 6b37dfe 2026-12-10 alneb  feat(schema): apply the schema audit's lists, keys and indexes
-* d65233a 2026-12-10 alneb  (origin/main) docs: history
+* d65233a 2026-12-10 alneb  (origin/main, worktree-agent-a4a66ddbae0ad62a6) docs: history
 * fda2633 2026-12-10 alneb  ci: Atlas's cache design (sccache per crate, cached apt packages, registry layer cache), gate.sh in CI with annotations, thin LTO on main, x86-64-v3 image, Dependabot
 * 55bc30a 2026-12-10 alneb  docs: history
 * 87ce4fc 2026-12-10 alneb  chore: public repository: README, deploy guide, contributing and security notes, CI and container image, private notes split out
@@ -653,6 +660,22 @@ Last regenerated: 2026-12-10 14:19:21 CET
 ```
 
 ## Commits with stats
+
+### 1de7196 — docs(roadmap): A1–A6 and the schema phase done; A7 started; TUI started early
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/ROADMAP.md | 26 ++++++++++++++------------
+ 1 file changed, 14 insertions(+), 12 deletions(-)
+
+### bac9ba4 — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 33 +++++++++++++++++++++++++++++----
+ 1 file changed, 29 insertions(+), 4 deletions(-)
 
 ### 7623ada — feat(api): POST /api/playlists/{id}/copy (save a copy); generated playlists answer 403 on entry changes; client-core copy_playlist
 
@@ -6144,6 +6167,49 @@ Last regenerated: 2026-12-10 14:19:21 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 7]
+## main...origin/main [adelante 9]
+ M crates/chorus-api/src/accounts.rs
+ M crates/chorus-api/src/lib.rs
+ M crates/chorus-api/src/library.rs
+ M crates/chorus-api/src/likes.rs
+ M crates/chorus-api/src/settings.rs
+ M crates/chorus-api/tests/ownership.rs
+ M crates/chorus-api/tests/playlists.rs
+ M crates/chorus-api/tests/settings.rs
+ M crates/chorus-client-core/src/listens.rs
+ M crates/chorus-client-core/tests/admin.rs
+ M crates/chorus-client-core/tests/layers.rs
+ M crates/chorus-client-core/tests/parity.rs
+ M crates/chorus-domain/src/device.rs
+ M crates/chorus-domain/src/lib.rs
+ M crates/chorus-domain/src/openapi.rs
+ M crates/chorus-domain/src/outbox.rs
+ M crates/chorus-domain/src/settings.rs
+ M crates/chorus-perf/src/main.rs
+ M crates/chorus-server/src/sink_cmd.rs
+ M crates/chorus-services/src/playback.rs
+ M crates/chorus-services/src/transcode.rs
+ M crates/chorus-store/migrations/0001_schema.sql
+ M crates/chorus-store/src/lib.rs
+ M crates/chorus-store/src/playlist.rs
+ M crates/chorus-store/src/scrobble.rs
+ M crates/chorus-store/src/settings.rs
+ M crates/chorus-store/src/sink.rs
+ M crates/chorus-subsonic/Cargo.toml
+ M crates/chorus-subsonic/src/lib.rs
+ M crates/chorus-subsonic/tests/http.rs
+ M crates/chorus-wire/src/accounts.rs
+ M crates/chorus-wire/src/settings.rs
  M docs/HISTORY.md
+ M docs/REFACTOR-library-dirs.md
+ M docs/api/openapi.json
+ M docs/design/SCHEMA-AUDIT.md
+ M docs/design/SETTINGS.md
+ M docs/design/SUBSONIC.md
+ M web/src/lib/api/schema.ts
+?? .sqlx/query-19b5de137048f58fabc6fc274143c8c3f9874e52156524369d6f1b9a4acf09c5.json
+?? .sqlx/query-5ca13fac87743f3e6096c46774929999959e916c797547248e539ae9d392a7d2.json
+?? .sqlx/query-a376eb1a1a3e21dd0aa21501070cb7edf61965344a18d7e6cc7b1674961836aa.json
+?? .sqlx/query-d5d45aafa2ed5fc52ed7c5dc9880f51a27fb052412895bd6565e0f822fcf3440.json
+?? crates/chorus-domain/src/quality.rs
 ```
