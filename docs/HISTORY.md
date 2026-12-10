@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 09:01:28 CET
+Last regenerated: 2026-12-10 09:28:45 CET
 
 ## Summary
 
-- Commits: 374
+- Commits: 377
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,10 @@ Last regenerated: 2026-12-10 09:01:28 CET
 ## Graph
 
 ```
-* f0244e9 2026-12-10 alneb  (HEAD -> main) feat(accounts): users and devices are named by public uuids in the API (UserUid, DeviceUid)
+* b115284 2026-12-10 alneb  (HEAD -> main) test(client-core): API <-> client layer parity, mechanized; the client methods it found missing
+* 4d6d925 2026-12-10 alneb  feat(accounts): disable a user (PUT /api/admin/users/{user}/disabled, chorusd user disable|enable|list)
+* c64f33f 2026-12-10 alneb  docs: history
+* f0244e9 2026-12-10 alneb  feat(accounts): users and devices are named by public uuids in the API (UserUid, DeviceUid)
 * 4a2731a 2026-12-10 alneb  docs: history
 * 4ee8aa3 2026-12-10 alneb  docs: session log (next steps)
 * cc89743 2026-12-10 alneb  docs: history
@@ -409,6 +412,68 @@ Last regenerated: 2026-12-10 09:01:28 CET
 ```
 
 ## Commits with stats
+
+### b115284 — test(client-core): API <-> client layer parity, mechanized; the client methods it found missing
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-client-core/src/api.rs           |  16 ++
+ crates/chorus-client-core/src/lib.rs           |   1 +
+ crates/chorus-client-core/src/listens.rs       |  66 +++++++
+ crates/chorus-client-core/src/login.rs         |  24 ++-
+ crates/chorus-client-core/tests/layers.rs      | 259 +++++++++++++++++++++++++
+ crates/chorus-client-core/tests/support/mod.rs |  13 +-
+ 6 files changed, 377 insertions(+), 2 deletions(-)
+
+### 4d6d925 — feat(accounts): disable a user (PUT /api/admin/users/{user}/disabled, chorusd user disable|enable|list)
+
+- Author: alneb
+- Date: 2026-12-10
+
+ ...6ba65b44177a1061f603eeaf40372120b391b85c3.json} |  13 +-
+ ...7b3b5d96f8934bc99acdf77e45a0d85c020a989ef.json} |  29 ++--
+ ...1c8acd991f81b97ec1a33aa495271bb95ec74d9342.json |  12 ++
+ ...1c5a6b528dd07c79dd52cec3d10759b0486dad876.json} |  13 +-
+ ...ce59cd4ec70fd2f350ba39710e1b296fa7f79bd09.json} |   4 +-
+ ...14aef3cf7c434bbbf1f1c6cbea4f7a7bb7cef3df4.json} |  15 +-
+ ...1bad2bd496b856f76dc6eba766bebdf7cd8bf7497.json} |  29 ++--
+ ...7e43d50364f0cab6b5931710f3a4f1c69d3e2ef01.json} |  13 +-
+ ...1754c63d66672a23aa7e2ce2bf0830367093dcfa10.json |  26 ++++
+ ...747af78d7d3dbd1e97c6307356dbd88f6547add71.json} |  29 ++--
+ ...667682ef221caf84c564efb4b966aeb48d1504da0.json} |  19 ++-
+ ...fa9d4f8314ead477cb72fc66753e910295203f40c.json} |  13 +-
+ ...6e038cb5eae4190ea12c8519d180cf09d513d2681.json} |  29 ++--
+ ...47dbba45a38d55dea40617e4e2124b8d9d7768cf8.json} |  29 ++--
+ ...93fdb38051febf216694bf53d79979a65402b1393.json} |  17 ++-
+ ...c4ef8119e5438e7e12c88ce6a40d7c8d39755b4302.json |  26 ++++
+ crates/chorus-api/src/accounts.rs                  |  34 ++++-
+ crates/chorus-api/src/lib.rs                       |   9 ++
+ crates/chorus-api/src/library.rs                   |   5 +-
+ crates/chorus-api/src/login.rs                     |   4 +
+ crates/chorus-api/src/sync.rs                      |   1 +
+ crates/chorus-api/tests/admin.rs                   |  59 ++++++++
+ crates/chorus-api/tests/modes.rs                   |  11 +-
+ crates/chorus-auth/src/oidc.rs                     |   5 +
+ crates/chorus-auth/src/pairing.rs                  |   1 +
+ crates/chorus-auth/src/password.rs                 |   4 +
+ crates/chorus-server/src/main.rs                   |  67 +++++++--
+ crates/chorus-store/migrations/0001_schema.sql     |   6 +-
+ crates/chorus-store/src/auth.rs                    | 160 +++++++++++++++++----
+ crates/chorus-store/src/lib.rs                     |   2 +-
+ crates/chorus-wire/src/accounts.rs                 |  20 +++
+ docs/api/openapi.json                              | 129 +++++++++++++++++
+ docs/memory/decisions_owner.md                     |   7 +
+ web/src/lib/api/schema.ts                          |  97 +++++++++++++
+ 34 files changed, 804 insertions(+), 133 deletions(-)
+
+### c64f33f — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 74 ++++++++++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 71 insertions(+), 3 deletions(-)
 
 ### f0244e9 — feat(accounts): users and devices are named by public uuids in the API (UserUid, DeviceUid)
 
@@ -5859,4 +5924,6 @@ Last regenerated: 2026-12-10 09:01:28 CET
 ```
 ## main
  M docs/HISTORY.md
+ M docs/memory/sessions/session-008-30f006eb-0722-4a6a-8fce-59d919488d9e.json
+ M docs/memory/sessions/session-008-30f006eb-0722-4a6a-8fce-59d919488d9e.md
 ```
