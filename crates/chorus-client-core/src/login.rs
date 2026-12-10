@@ -13,7 +13,7 @@ use std::future::Future;
 use std::time::Duration;
 
 use chorus_domain::device::DeviceKind;
-use chorus_wire::login::{Me, NewDeviceKey};
+use chorus_wire::login::{Me, NewDeviceKey, TokenRequest};
 use chorus_wire::pairing::{DeviceExchange, DeviceLoginMethods, DeviceStart, DeviceTokenRequest, IdpDeviceInfo};
 use openidconnect::core::{
     CoreAuthDisplay, CoreClaimName, CoreClaimType, CoreClient, CoreClientAuthMethod, CoreDeviceAuthorizationResponse,
@@ -229,6 +229,28 @@ impl Server {
     pub async fn pair_poll(&self, device_code: &str) -> Result<Poll<NewDeviceKey>, LoginError> {
         let body = DeviceTokenRequest { device_code: device_code.to_owned() };
         poll_response(self.http.post(self.at("api/auth/device/token")?).json(&body).send().await?).await
+    }
+
+    /// A device key for a user name and password (`POST /api/auth/token`; auth mode `local`
+    /// only): the TUI's login when the server has no IdP.
+    pub async fn password_token(
+        &self,
+        username: &str,
+        password: &str,
+        device_name: &str,
+        kind: DeviceKind,
+    ) -> Result<NewDeviceKey, LoginError> {
+        let body = TokenRequest {
+            username: username.to_owned(),
+            password: password.to_owned(),
+            device_name: device_name.to_owned(),
+            kind,
+        };
+        let resp = self.http.post(self.at("api/auth/token")?).json(&body).send().await?;
+        if !resp.status().is_success() {
+            return Err(refused(resp).await);
+        }
+        Ok(resp.json().await?)
     }
 
     pub async fn idp_exchange(

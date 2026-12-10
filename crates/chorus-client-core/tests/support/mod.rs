@@ -26,7 +26,12 @@ pub struct Server {
     /// (track, recording) of the two tracks, in album order.
     pub tracks: Vec<(TrackUid, RecordingUid)>,
     pub dir: tempfile::TempDir,
+    /// Every request the server received, as (method, path without the query), in order: what
+    /// the layer parity test maps to OpenAPI operations.
+    pub hits: Hits,
 }
+
+pub type Hits = Arc<std::sync::Mutex<Vec<(String, String)>>>;
 
 /// Runs after the server answered a request (path and query given), before the client sees the
 /// answer: a test's way to change the server between two pages of a walk.
@@ -80,12 +85,18 @@ pub async fn start_hooked(hook: Option<Hook>) -> Server {
             }
         }));
     }
+    let hits: Hits = Arc::default();
+    let seen = hits.clone();
+    app = app.layer(axum::middleware::from_fn(move |req: axum::extract::Request, next: axum::middleware::Next| {
+        seen.lock().unwrap().push((req.method().to_string(), req.uri().path().to_owned()));
+        next.run(req)
+    }));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move {
         axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await.unwrap();
     });
-    Server { url, key: device.api_key.expose().clone(), store, user, tracks, dir }
+    Server { url, key: device.api_key.expose().clone(), store, user, tracks, dir, hits }
 }
 
 impl Server {

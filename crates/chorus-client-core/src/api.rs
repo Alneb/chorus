@@ -219,6 +219,22 @@ impl Api {
         self.send::<(), T>(Method::GET, path, None).await
     }
 
+    /// A request with query parameters, each percent-encoded (search words may hold anything).
+    pub(crate) async fn with_query<B: Serialize + ?Sized, T: DeserializeOwned>(
+        &self,
+        method: Method,
+        path: &str,
+        query: &[(&str, String)],
+        body: Option<&B>,
+    ) -> Result<T, Failure> {
+        let mut url = self.at(path)?;
+        if !query.is_empty() {
+            url.query_pairs_mut().extend_pairs(query.iter().map(|(k, v)| (*k, v.as_str())));
+        }
+        let bytes = self.call(method, url, body).await?;
+        decode(path, &bytes)
+    }
+
     /// `GET /api/sync?since&limit`.
     pub async fn sync(&self, since: i64, limit: u32) -> Result<SyncPage, Failure> {
         self.get(&format!("api/sync?since={since}&limit={limit}")).await
