@@ -145,6 +145,13 @@ struct ServeArgs {
     /// Transcode cache budget in MiB (least recently used entries are evicted).
     #[arg(long, env = "CHORUS_TRANSCODE_CACHE_MIB", default_value_t = 2048)]
     transcode_cache_mib: u64,
+    /// Where cover art copies and thumbnails are cached (default: `art-cache/` next to the
+    /// database; never inside the library).
+    #[arg(long, env = "CHORUS_ART_CACHE")]
+    art_cache: Option<PathBuf>,
+    /// Art cache budget in MiB (least recently used entries are evicted).
+    #[arg(long, env = "CHORUS_ART_CACHE_MIB", default_value_t = 512)]
+    art_cache_mib: u64,
     /// The ffmpeg binary.
     #[arg(long, env = "CHORUS_FFMPEG", default_value = "ffmpeg")]
     ffmpeg: PathBuf,
@@ -252,6 +259,8 @@ async fn serve(
         scan,
         transcode_cache,
         transcode_cache_mib,
+        art_cache,
+        art_cache_mib,
         ffmpeg,
         oidc,
         insecure_cookies,
@@ -287,8 +296,10 @@ async fn serve(
     // Settings before the scan: the scan's playlist import and read-only mode read them.
     let settings = seed_settings(store, outbox_interval_secs, playlist_sync_secs, read_only_library).await?;
     let cache = transcode_cache.unwrap_or_else(|| beside_db(db, "transcode-cache"));
+    let art_dir = art_cache.unwrap_or_else(|| beside_db(db, "art-cache"));
     if settings.borrow().library_writes.is_read_only() {
-        let ours = [db.to_owned(), key_path(db, server_key), cache.clone(), beside_db(db, "import-spool")];
+        let ours =
+            [db.to_owned(), key_path(db, server_key), cache.clone(), art_dir.clone(), beside_db(db, "import-spool")];
         chorus_server::outside_library(store, &ours).await?;
     }
     if scan {
@@ -300,6 +311,8 @@ async fn serve(
     let auth = Authenticator { store: store.clone(), key: ServerKey::load_or_create(&key_file)? };
     let transcoder = Transcoder::new(ffmpeg, &cache, transcode_cache_mib * 1024 * 1024)
         .with_context(|| format!("preparing the transcode cache {}", cache.display()))?;
+    let art = chorus_services::art::ArtCache::new(&art_dir, art_cache_mib * 1024 * 1024)
+        .with_context(|| format!("preparing the art cache {}", art_dir.display()))?;
     // Builds its first index in the background: serving does not wait for it.
     let search = chorus_services::search::Search::start(store.clone());
     // One scrobble service for every ingress: "now playing" is shared between them.
@@ -310,6 +323,7 @@ async fn serve(
         root: root.clone(),
         auth,
         transcoder: transcoder.clone(),
+        art: art.clone(),
         scrobbles: scrobbles.clone(),
     });
     let public_url = oidc.public_url.clone();
@@ -321,6 +335,7 @@ async fn serve(
         scans: chorus_services::scans::Scans::new(store.clone()),
         root,
         transcoder,
+        art,
         // The same key file, loaded again: `ServerKey` is deliberately not `Clone`.
         key: ServerKey::load_or_create(&key_file)?,
         deployment,

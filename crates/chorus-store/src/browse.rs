@@ -116,6 +116,22 @@ impl PlayableFile {
     }
 }
 
+/// A release's file as a cover art source ([`Store::release_art_files`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArtFile {
+    pub dir: LibRoot,
+    pub path: LibPath,
+    /// The `pictures` array of the file's latest raw tags (`[{"kind","mime","hash","size"}]`,
+    /// JSON); `None` when its tags were never read.
+    pub pictures: Option<String>,
+}
+
+impl ArtFile {
+    pub fn abs(&self) -> std::path::PathBuf {
+        self.dir.join(&self.path)
+    }
+}
+
 /// A `library_dir.path` read back (absolute by the schema's CHECK).
 pub(crate) fn lib_dir(path: String) -> Result<LibRoot> {
     LibRoot::new(&path).map_err(|_| StoreError::Corrupt { table: "library_dir", column: "path", value: path })
@@ -485,6 +501,34 @@ impl Store {
         let mut conn = self.reader().acquire().await?;
         let Some(copy) = served_copy(&mut conn, id, user, network).await? else { return Ok(None) };
         self.copy_file(Id::from_raw(copy)).await
+    }
+
+    /// A release's present local audio files in track order, each with the pictures its latest
+    /// raw tags list. Embedded cover art is chosen from these (design/COVER-ART.md); a file that
+    /// backs several tracks (a CUE image) appears once per track.
+    pub async fn release_art_files(&self, id: Id<Release>) -> Result<Vec<ArtFile>> {
+        let raw = id.raw();
+        let rows = sqlx::query!(
+            r#"SELECT d.path AS "dir!: String", f.path AS "path!: String",
+                      (SELECT json_extract(ft.tags, '$.pictures') FROM file_tags ft WHERE ft.file_id = f.id
+                       ORDER BY ft.seen_at DESC LIMIT 1) AS "pictures: String"
+               FROM track t
+               JOIN medium m ON m.id = t.medium_id
+               JOIN copy c ON c.track_id = t.id AND c.kind = 'local' AND c.status = 'present'
+               JOIN file f ON f.id = c.file_id
+               JOIN library_dir d ON d.id = f.dir_id
+               WHERE t.release_id = ?
+               ORDER BY m.position, t.position, c.pick_rank DESC, f.id"#,
+            raw
+        )
+        .fetch_all(self.reader())
+        .await?;
+        let mut out = Vec::with_capacity(rows.len());
+        for r in rows {
+            let Ok(path) = LibPath::existing(r.path) else { continue };
+            out.push(ArtFile { dir: lib_dir(r.dir)?, path, pictures: r.pictures });
+        }
+        Ok(out)
     }
 
     /// One file of a release, with its directory (its folder is where cover art lives).

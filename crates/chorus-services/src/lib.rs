@@ -6,10 +6,12 @@
 //! client. Built from milestone M1 onwards.
 
 pub mod accounts;
+pub mod art;
 pub mod catalog;
 pub mod connect;
 pub mod copies;
 pub mod curation;
+mod disk_cache;
 pub mod edits;
 pub mod error;
 pub mod ids;
