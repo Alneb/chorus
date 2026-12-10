@@ -12,7 +12,7 @@ use std::collections::HashMap;
 
 use chorus_domain::audio::Codec;
 use chorus_domain::entity::{Artist, Recording, Release, Track};
-use chorus_domain::id::{Id, Uid};
+use chorus_domain::id::{Id, Uid, UserId};
 use chorus_domain::path::LibPath;
 
 use crate::{Result, Store, StoreError};
@@ -459,9 +459,9 @@ impl Store {
         Ok(Keyset { items: self.track_rows(&ids).await?, next })
     }
 
-    /// The file to play for a track: the copy [`served_copy`] picks.
-    pub async fn best_file(&self, id: Id<Track>) -> Result<Option<PlayableFile>> {
-        let Some(copy) = served_copy(self.reader(), id).await? else { return Ok(None) };
+    /// The file to play for a track, for `user`: the copy [`served_copy`] picks (their pin first).
+    pub async fn best_file(&self, id: Id<Track>, user: Option<UserId>) -> Result<Option<PlayableFile>> {
+        let Some(copy) = served_copy(self.reader(), id, user).await? else { return Ok(None) };
         self.copy_file(Id::from_raw(copy)).await
     }
 
@@ -479,17 +479,28 @@ impl Store {
     }
 }
 
-/// The copy a track streams as: a present local whole-file copy, best `copy.pick_rank` first
-/// (lossless first; deterministic on ties). Shared by the stream and by plays, so a play records the copy heard.
-pub(crate) async fn served_copy<'e>(e: impl sqlx::SqliteExecutor<'e>, track: Id<Track>) -> Result<Option<i64>> {
-    let raw = track.raw();
+/// The copy a track streams as for `user`: their pin for its recording (`copy_preference`,
+/// when that copy is a present local whole file), else the track's best such copy by
+/// `copy.pick_rank` (lossless first; deterministic on ties). Shared by the stream and by plays,
+/// so a play records the copy heard. `None` user (no one to ask): the default pick.
+pub(crate) async fn served_copy<'e>(
+    e: impl sqlx::SqliteExecutor<'e>,
+    track: Id<Track>,
+    user: Option<UserId>,
+) -> Result<Option<i64>> {
+    let (raw, u) = (track.raw(), user.map(Id::raw));
     Ok(sqlx::query_scalar!(
-        r#"SELECT c.id AS "id!: i64" FROM copy c
-           WHERE c.track_id = ? AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL
-           ORDER BY c.pick_rank DESC, c.id LIMIT 1"#,
-        raw
+        r#"SELECT COALESCE(
+               (SELECT c.id FROM copy_preference p JOIN copy c ON c.id = p.copy_id JOIN track t ON t.id = ?1
+                 WHERE p.user_id = ?2 AND p.recording_id = t.recording_id
+                   AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL),
+               (SELECT c.id FROM copy c
+                 WHERE c.track_id = ?1 AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL
+                 ORDER BY c.pick_rank DESC, c.id LIMIT 1)) AS "id?: i64""#,
+        raw,
+        u
     )
-    .fetch_optional(e)
+    .fetch_one(e)
     .await?)
 }
 
@@ -663,7 +674,7 @@ mod tests {
         assert_eq!(titles, ["Intro", "Black Sheep"]); // track order, not insertion order
         assert_eq!(tracks[1].path, "Sync/b-hq.opus"); // the better copy is the one listed
 
-        let best = store.best_file(tracks[1].id).await.unwrap().unwrap();
+        let best = store.best_file(tracks[1].id, None).await.unwrap().unwrap();
         assert_eq!(best.path.as_path(), std::path::Path::new("Sync/b-hq.opus"));
 
         let idx = index(&store).await;

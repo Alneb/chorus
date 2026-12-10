@@ -386,8 +386,8 @@ async fn dispatch(
         | Method::DeletePlaylist => {
             playlists::answer(store, method, p, f, need_device(device, "playlists need a device")?, &st).await?
         }
-        Method::Stream => stream(app, p, req, false).await?,
-        Method::Download => stream(app, p, req, true).await?,
+        Method::Stream => stream(app, p, req, false, device.map(|d| d.user.id)).await?,
+        Method::Download => stream(app, p, req, true, device.map(|d| d.user.id)).await?,
         Method::GetCoverArt => cover(app, p, req).await?,
     })
 }
@@ -540,7 +540,14 @@ async fn set_rating(store: &Store, p: &Params, device: &DeviceRow) -> Result<(),
 }
 
 /// `stream` (original or transcode, per [`decide`]) and `download` (always the original).
-async fn stream(app: &SubsonicState, p: &Params, req: Request, download: bool) -> Result<Response, SubsonicError> {
+/// `user`'s copy pin, if any, chooses the copy (the native stream's rule).
+async fn stream(
+    app: &SubsonicState,
+    p: &Params,
+    req: Request,
+    download: bool,
+    user: Option<chorus_domain::id::UserId>,
+) -> Result<Response, SubsonicError> {
     let Some(SubsonicId::Track(id)) = SubsonicId::find(&app.store, p.require("id")?).await.map_err(|e| internal(&e))?
     else {
         return Err(SubsonicError::not_found("song"));
@@ -552,7 +559,7 @@ async fn stream(app: &SubsonicState, p: &Params, req: Request, download: bool) -
         offset_secs: p.get("timeOffset").and_then(|v| v.parse().ok()),
         original_only: download,
     };
-    match playback::plan(&app.store, &app.root, &app.transcoder, id, wish).await {
+    match playback::plan(&app.store, &app.root, &app.transcoder, id, user, wish).await {
         Ok(planned) => Ok(playback::http::respond(planned, req).await),
         Err(PlaybackError::NotFound) => Err(SubsonicError::not_found("file")),
         Err(e) => {

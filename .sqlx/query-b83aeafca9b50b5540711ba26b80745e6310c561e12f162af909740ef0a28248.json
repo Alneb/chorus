@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM copy_preference WHERE user_id = ? AND recording_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "b83aeafca9b50b5540711ba26b80745e6310c561e12f162af909740ef0a28248"
+}

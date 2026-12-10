@@ -18,6 +18,7 @@
 mod auth;
 mod browse;
 mod catalog;
+mod copy_pin;
 mod identify;
 mod jobs;
 mod journal;
@@ -53,8 +54,8 @@ pub use auth::{
 };
 pub use browse::{AlbumOrder, AlbumRow, ArtistRow, Keyset, PlayableFile, TrackRow};
 pub use catalog::{
-    AliasRow, AppearanceRow, ArtistProfileRow, CatalogKind, CopyRow, CreditPartRow, EditionRow, EditionTrackRow,
-    GroupRow, MediumRow, RecordingDetail, RelationRow, RoleRow,
+    AliasRow, AppearanceRow, ArtistProfileRow, CatalogKind, CopyChoice, CopyRow, CreditPartRow, EditionRow,
+    EditionTrackRow, GroupRow, MediumRow, RecordingDetail, RelationRow, RoleRow,
 };
 pub use identify::IdentifyReport;
 pub use jobs::{ClaimedJob, StoredJob};

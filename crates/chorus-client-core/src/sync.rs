@@ -120,6 +120,9 @@ pub fn plan(changes: &[ChangeDto]) -> Plan {
             Change::Settings => {
                 p.docs.insert(DocKey::Settings);
             }
+            Change::CopyPin { recording } => {
+                p.docs.insert(DocKey::Copies(recording));
+            }
             // Online-only (MIRROR.md): devices come live from Connect; listens and requests
             // (curation) are read from the server when shown.
             Change::Device { .. } | Change::Listen { .. } | Change::Request { .. } => p.skipped += 1,

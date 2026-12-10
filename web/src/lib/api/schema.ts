@@ -409,6 +409,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/copy-pins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's copy pins, oldest first. */
+        get: operations["copy_pins"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/copy-pins/{recording}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Pin which copy of a recording plays for the caller; answers the recording's copy list. */
+        put: operations["set_copy_pin"];
+        post?: never;
+        /** Take the caller's pin off a recording (the default pick plays again); answers its copy list. */
+        delete: operations["clear_copy_pin"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/devices": {
         parameters: {
             query?: never;
@@ -2169,7 +2204,12 @@ export interface components {
             media: components["schemas"]["CopyMedia"];
             /** @description The library file (relative to the library), for local and cached copies. */
             path?: string | null;
-            /** @description The copy the plain `stream_url` of this recording's tracks plays today. */
+            /** @description The caller pinned this copy (`PUT /api/copy-pins/{recording}`). */
+            pinned?: boolean;
+            /**
+             * @description The copy the plain `stream_url` of this recording's tracks plays today, for the caller
+             *     (their pin, else the default pick: lossless first).
+             */
             plays_by_default: boolean;
             provenance: components["schemas"]["Provenance"];
             provider?: string | null;
@@ -2204,6 +2244,15 @@ export interface components {
         };
         /** @enum {string} */
         CopyMedia: "audio" | "video";
+        /** @description One copy pin: which copy of a recording plays for the caller (the format selector's pin). */
+        CopyPinDto: {
+            copy: components["schemas"]["CopyUid"];
+            recording: components["schemas"]["RecordingUid"];
+        };
+        /** @description `PUT /api/copy-pins/{recording}`: the copy to play (one of the recording's). */
+        CopyPinIn: {
+            copy: components["schemas"]["CopyUid"];
+        };
         /** @enum {string} */
         CopyStatus: "present" | "missing" | "retired";
         /**
@@ -4069,6 +4118,10 @@ export interface components {
         } | {
             /** @enum {string} */
             entity: "settings";
+        } | {
+            /** @enum {string} */
+            entity: "copy_pin";
+            recording: components["schemas"]["RecordingUid"];
         };
         SyncPage: {
             changes: components["schemas"]["ChangeDto"][];
@@ -4310,6 +4363,8 @@ export type SchemaCopyEdit = components['schemas']['CopyEdit'];
 export type SchemaCopyKind = components['schemas']['CopyKind'];
 export type SchemaCopyList = components['schemas']['CopyList'];
 export type SchemaCopyMedia = components['schemas']['CopyMedia'];
+export type SchemaCopyPinDto = components['schemas']['CopyPinDto'];
+export type SchemaCopyPinIn = components['schemas']['CopyPinIn'];
 export type SchemaCopyStatus = components['schemas']['CopyStatus'];
 export type SchemaCopyUid = components['schemas']['CopyUid'];
 export type SchemaCreditPartDto = components['schemas']['CreditPartDto'];
@@ -5661,6 +5716,128 @@ export interface operations {
             };
             /** @description too many failed attempts; see `Retry-After` */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    copy_pins: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CopyPinDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_copy_pin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recording: components["schemas"]["RecordingUid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CopyPinIn"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CopyList"];
+                };
+            };
+            /** @description not one of the recording's copies */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    clear_copy_pin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recording: components["schemas"]["RecordingUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CopyList"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

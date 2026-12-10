@@ -319,19 +319,25 @@ pub struct Signed {
 
 /// Check a signed URL against the store's *current* state of its signer: a revoked device, one
 /// that lost the `stream` scope, or a user logged out everywhere is refused even before expiry.
-pub(crate) async fn check_signed(state: &ApiState, resource: &str, q: &Signed) -> Result<(), ApiError> {
-    let (signer, device) = match SignerTag::parse(&q.s).ok_or(ApiError::Unauthenticated)? {
+/// Check a signed URL; answers the user it was signed for (a device's owner).
+pub(crate) async fn check_signed(
+    state: &ApiState,
+    resource: &str,
+    q: &Signed,
+) -> Result<chorus_domain::id::UserId, ApiError> {
+    let (signer, device, user) = match SignerTag::parse(&q.s).ok_or(ApiError::Unauthenticated)? {
         SignerTag::Device(id) => {
             let d = state.store.device(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::Unauthenticated)?;
             if !d.allows(Scope::Stream) {
                 return Err(ApiError::Unauthenticated);
             }
-            (Signer::device(&d), Some(d))
+            let user = d.user.id;
+            (Signer::device(&d), Some(d), user)
         }
         SignerTag::User(id) => {
             // The user's current generation: "log out everywhere" (or deleting the user) kills it.
             let u = state.store.user_by_id(id).await.map_err(|e| store_err(&e))?.ok_or(ApiError::Unauthenticated)?;
-            (Signer::user(&u), None)
+            (Signer::user(&u), None, u.id)
         }
     };
     if !verify_signature(&state.key, resource, &signer, UnixMs(q.exp), &q.sig, UnixMs(now_ms())) {
@@ -341,7 +347,7 @@ pub(crate) async fn check_signed(state: &ApiState, resource: &str, q: &Signed) -
     if let Some(d) = device {
         state.store.note_device_seen(&d).await;
     }
-    Ok(())
+    Ok(user)
 }
 
 /// `GET /stream/{track}?s&exp&sig[&format&max_kbps&offset]`: no headers needed.
@@ -354,15 +360,16 @@ pub async fn stream(
     Query(q): Query<Signed>,
     req: Request,
 ) -> Response {
-    if let Err(e) = check_signed(&state, &format!("stream/{uid}"), &q).await {
-        return e.into_response();
-    }
+    let user = match check_signed(&state, &format!("stream/{uid}"), &q).await {
+        Ok(u) => u,
+        Err(e) => return e.into_response(),
+    };
     // Signed for this uuid: a merge since then plays the survivor.
     let track = match live(&state, uid).await {
         Ok(id) => id,
         Err(e) => return e.into_response(),
     };
-    let planned = playback::plan(&state.store, &state.root, &state.transcoder, track, q.wish()).await;
+    let planned = playback::plan(&state.store, &state.root, &state.transcoder, track, Some(user), q.wish()).await;
     respond(planned, "track", req).await
 }
 
@@ -379,7 +386,7 @@ pub async fn stream_copy(
     Query(q): Query<Signed>,
     req: Request,
 ) -> Response {
-    if let Err(e) = check_signed(&state, &format!("{COPY_STREAM}/{uid}"), &q).await {
+    if let Err(e) = check_signed(&state, &format!("{COPY_STREAM}/{uid}"), &q).await.map(drop) {
         return e.into_response();
     }
     let copy = match live(&state, uid).await {
@@ -425,7 +432,7 @@ pub async fn cover(
     Query(q): Query<Signed>,
     req: Request,
 ) -> Response {
-    if let Err(e) = check_signed(&state, &format!("cover/{uid}"), &q).await {
+    if let Err(e) = check_signed(&state, &format!("cover/{uid}"), &q).await.map(drop) {
         return e.into_response();
     }
     let id = match live::<Release>(&state, uid).await {

@@ -33,13 +33,16 @@ use crate::{ApiError, ApiState, Authed, ErrorBody, Principal};
 pub(crate) struct View {
     pub urls: Urls,
     pub hidden: HiddenRows,
+    /// Whose copy pins choose what plays (`CopyDto.plays_by_default`, `pinned`).
+    pub user: chorus_domain::id::UserId,
 }
 
 impl View {
     /// The caller's view: URLs for their scopes, hidden rows per their settings.
     pub(crate) async fn of(state: &ApiState, principal: &Principal) -> Result<Self, ApiError> {
-        let settings = state.store.user_settings(principal.user().id).await.map_err(|e| store_err(&e))?;
-        Ok(Self { urls: Urls::for_principal(principal), hidden: settings.hidden_rows() })
+        let user = principal.user().id;
+        let settings = state.store.user_settings(user).await.map_err(|e| store_err(&e))?;
+        Ok(Self { urls: Urls::for_principal(principal), hidden: settings.hidden_rows(), user })
     }
 }
 
@@ -135,7 +138,8 @@ fn copy_dto(state: &ApiState, urls: &Urls, c: CopyRow) -> CopyDto {
         found_on_track: c.found_on.map(|f| f.0),
         found_on_edition: c.found_on.map(|f| f.1),
         added_at: c.added_at,
-        plays_by_default: c.plays_by_default,
+        plays_by_default: c.choice.plays,
+        pinned: c.choice.pinned,
         stream_url: c.streamable.then(|| urls.signed(state, COPY_STREAM, c.uid)).flatten(),
     }
 }
@@ -305,7 +309,7 @@ pub(crate) async fn copy_list(state: &ApiState, view: &View, id: Id<Recording>) 
     // A hidden recording reads as absent here too (unless shown), not as one with no copies.
     let shown = state.store.recording_detail(id, view.hidden).await.map_err(|e| store_err(&e))?;
     let shown = shown.ok_or(ApiError::NotFound("recording"))?;
-    let copies = state.store.recording_copies(id, view.hidden).await.map_err(|e| store_err(&e))?;
+    let copies = state.store.recording_copies(id, view.hidden, Some(view.user)).await.map_err(|e| store_err(&e))?;
     Ok(CopyList { recording: shown.uid, copies: copies.into_iter().map(|c| copy_dto(state, &view.urls, c)).collect() })
 }
 

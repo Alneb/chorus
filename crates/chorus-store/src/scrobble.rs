@@ -652,7 +652,7 @@ impl WriteTx {
             None => {
                 let (now, len) = (self.now().0, h.duration.map(ms));
                 let first = events.iter().map(|e| e.at.0).min().unwrap_or(now);
-                let copy = crate::browse::served_copy(self.conn(), h.track).await?;
+                let copy = crate::browse::served_copy(self.conn(), h.track, Some(h.user)).await?;
                 sqlx::query!(
                     "INSERT INTO play (id, user_id, device_id, copy_id, recording_id, duration_ms, started_at, updated_at)
                      VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -1271,7 +1271,7 @@ mod tests {
         // The play names the copy heard and its recording.
         let (copy, rec): (Option<i64>, Option<i64>) =
             sqlx::query_as("SELECT copy_id, recording_id FROM play").fetch_one(tx.conn()).await.unwrap();
-        let served = crate::browse::served_copy(tx.conn(), w.track).await.unwrap();
+        let served = crate::browse::served_copy(tx.conn(), w.track, None).await.unwrap();
         assert_eq!((copy, rec), (served, Some(w.recording.raw())));
         assert!(copy.is_some());
         // The same play id from another device, or for another song, is refused.

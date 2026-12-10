@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO copy_preference (user_id, recording_id, copy_id) VALUES (?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "f0fe235dc180cd77fbfd8274486cb2e6b4c0caf85d77d241df230c529f04b6fb"
+}

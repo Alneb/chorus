@@ -67,6 +67,7 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("snapshot_artists", "the mirror's bootstrap itself"),
     ("list_history", "curation journal: online-only"),
     ("my_journal", "a private journal: online, like the library journal"),
+    ("copy_pins", "their effect is mirrored: each copy list says `pinned`"),
     ("list_credit_rules", "curation: the owner edits rules online; the mirror holds their effect"),
     ("entity_history", "curation journal: online-only"),
     ("list_reviews", "curation inbox: online-only"),
@@ -112,6 +113,7 @@ fn entity(c: &SyncChange) -> &'static str {
         SyncChange::Device { .. } => "device",
         SyncChange::Request { .. } => "request",
         SyncChange::Settings => "settings",
+        SyncChange::CopyPin { .. } => "copy_pin",
     }
 }
 const MUST_OCCUR: &[&str] = &[
@@ -126,6 +128,7 @@ const MUST_OCCUR: &[&str] = &[
     "exclusion",
     "queue",
     "settings",
+    "copy_pin",
 ];
 /// Online-only data (`assets` rides on recordings in this fixture; it is mirrored like them).
 const NOT_MIRRORED: &[&str] = &["listen", "device", "request", "assets"];
@@ -340,6 +343,10 @@ async fn the_mirror_answers_like_the_server() {
     retag.mtime = chorus_domain::time::UnixMs(9);
     add_file(&server.store, &retag).await;
     api.edit_queue(QueueVersion(1), &QueueOp::Append { tracks: vec![server.tracks[1].0] }).await.unwrap();
+    // Pin the only copy of a song, in a batch where nothing else touches it: only the
+    // `copy_pin` change brings its copy list (now `pinned`) back.
+    let only = api.recording_copies(rec_a).await.unwrap().copies[0].id;
+    assert!(api.set_copy_pin(rec_a, Some(only)).await.unwrap().copies[0].pinned);
 
     let r = engine.pass().await.unwrap();
     assert!(!r.snapshot && r.changes > 0, "{r:?}");

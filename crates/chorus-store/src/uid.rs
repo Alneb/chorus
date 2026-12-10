@@ -180,9 +180,10 @@ pub(crate) const fn change_subject(change: &Change) -> Option<(&'static str, i64
     Some(match *change {
         Change::Artist { id, .. } | Change::ArtistStar { artist: id, .. } => (Artist::TABLE, id.raw()),
         Change::Release { id, .. } => (Release::TABLE, id.raw()),
-        Change::Recording { id, .. } | Change::Assets { recording: id } | Change::Like { recording: id, .. } => {
-            (Recording::TABLE, id.raw())
-        }
+        Change::Recording { id, .. }
+        | Change::Assets { recording: id }
+        | Change::Like { recording: id, .. }
+        | Change::CopyPin { recording: id, .. } => (Recording::TABLE, id.raw()),
         Change::AlbumStar { group, .. } => (ReleaseGroup::TABLE, group.raw()),
         Change::Playlist { id, .. } => (Playlist::TABLE, id.raw()),
         Change::Rating { target: t, .. } | Change::Exclusion { target: t, .. } => target(t),

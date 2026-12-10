@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT copy_id AS \"c!: i64\" FROM copy_preference WHERE user_id = ? AND recording_id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "c!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy_preference",
+            "name": "copy_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "9a7893a4c18cbb2741d59eb0e94f1539137aedf501957b1a35cfe3aa764aafb0"
+}

@@ -21,7 +21,7 @@ use chorus_domain::audio::Codec;
 use chorus_domain::catalog::{ArtistKind, ArtistRelationKind, CreditRole, EditionRank, FactSource, HiddenRows};
 use chorus_domain::credit::{AliasKind, AliasSource};
 use chorus_domain::entity::{self, Artist, Recording, Release, ReleaseGroup, Track};
-use chorus_domain::id::{Id, Uid};
+use chorus_domain::id::{Id, Uid, UserId};
 use chorus_domain::path::LibPath;
 use chorus_domain::release::{MediumFormat, PartialDate, PrimaryType, ReleaseStatus, SecondaryType};
 use chorus_domain::title::RecordingVersion;
@@ -161,6 +161,16 @@ pub struct RoleRow {
     pub source: FactSource,
 }
 
+/// Whether a copy plays for the reader, and whether by their pin.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CopyChoice {
+    /// What `/stream/{track}` plays for this recording's playable track today, for the reader
+    /// (their pin, else the default pick).
+    pub plays: bool,
+    /// The reader pinned this copy (`copy_preference`).
+    pub pinned: bool,
+}
+
 /// One copy of a recording (the format selector's row).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CopyRow {
@@ -185,8 +195,8 @@ pub struct CopyRow {
     /// The track (and its release) whose tags named this copy.
     pub found_on: Option<(Uid<Track>, Uid<Release>)>,
     pub added_at: i64,
-    /// What `/stream/{track}` plays for this recording's playable track today.
-    pub plays_by_default: bool,
+    /// Whether it plays, and why, for the reader.
+    pub choice: CopyChoice,
     /// `/stream/copies/{id}` can play it (a present local whole file).
     pub streamable: bool,
 }
@@ -678,7 +688,12 @@ impl Store {
 
     /// A recording's copies, best first (present, lossless, higher bitrate); with `Exclude`
     /// only present ones.
-    pub async fn recording_copies(&self, id: Id<Recording>, hidden: HiddenRows) -> Result<Vec<CopyRow>> {
+    pub async fn recording_copies(
+        &self,
+        id: Id<Recording>,
+        hidden: HiddenRows,
+        reader: Option<UserId>,
+    ) -> Result<Vec<CopyRow>> {
         let (raw, all) = (id.raw(), hidden.include());
         let rows = sqlx::query!(
             r#"SELECT c.id AS "id!: i64", c.uuid AS "uid!: String", c.kind AS "kind!: String", c.media AS "media!: String",
@@ -697,7 +712,11 @@ impl Store {
         )
         .fetch_all(self.reader())
         .await?;
-        let default = self.default_copy(id).await?;
+        let default = self.default_copy(id, reader).await?;
+        let pin = match reader {
+            Some(u) => self.copy_pin(u, id).await?.map(Id::raw),
+            None => None,
+        };
         let mut out = Vec::with_capacity(rows.len());
         for r in rows {
             let kind = wire("copy", "kind", r.kind, CopyKind::parse)?;
@@ -727,7 +746,7 @@ impl Store {
                 provider: r.provider,
                 found_on,
                 added_at: r.added,
-                plays_by_default: default == Some(r.id),
+                choice: CopyChoice { plays: default == Some(r.id), pinned: pin == Some(r.id) },
             });
         }
         Ok(out)
@@ -735,9 +754,9 @@ impl Store {
 
     /// The copy the plain stream plays for a recording: its playable track's served copy (the
     /// same two rules playlists and `/stream/{track}` use).
-    async fn default_copy(&self, id: Id<Recording>) -> Result<Option<i64>> {
+    async fn default_copy(&self, id: Id<Recording>, reader: Option<UserId>) -> Result<Option<i64>> {
         let Some(track) = self.playable_tracks(&[id]).await?.remove(&id) else { return Ok(None) };
-        served_copy(self.reader(), track.id).await
+        served_copy(self.reader(), track.id, reader).await
     }
 
     /// The file a chosen copy plays from: a present local whole-file copy, else `None`
@@ -940,8 +959,8 @@ mod tests {
         assert_eq!(store.recording_detail(rec, HiddenRows::Exclude).await.unwrap(), None);
         let shown = store.recording_detail(rec, HiddenRows::Include).await.unwrap().unwrap();
         assert!(shown.hidden);
-        assert_eq!(store.recording_copies(rec, HiddenRows::Exclude).await.unwrap(), Vec::new());
-        let copies = store.recording_copies(rec, HiddenRows::Include).await.unwrap();
+        assert_eq!(store.recording_copies(rec, HiddenRows::Exclude, None).await.unwrap(), Vec::new());
+        let copies = store.recording_copies(rec, HiddenRows::Include, None).await.unwrap();
         assert_eq!((copies.len(), copies[0].status, copies[0].streamable), (1, CopyStatus::Missing, false));
         let deluxe: Id<Release> =
             Id::from_raw(one_id(&store, "SELECT release_id FROM release_alias WHERE text = 'Untrue (Deluxe)'").await);
@@ -976,10 +995,10 @@ mod tests {
         assert_eq!(detail.title, "Song 1");
         assert_eq!(detail.appearances.len(), 1, "the original's Song 1 is another recording until A3 merges them");
         assert_eq!(detail.roles, Vec::new(), "nothing writes credit_role yet");
-        let copies = store.recording_copies(rec, HiddenRows::Exclude).await.unwrap();
+        let copies = store.recording_copies(rec, HiddenRows::Exclude, None).await.unwrap();
         assert_eq!(copies.iter().map(|c| c.codec).collect::<Vec<_>>(), [Codec::Flac, Codec::Opus]);
-        assert_eq!(copies.iter().filter(|c| c.plays_by_default).count(), 1);
-        assert!(copies[0].plays_by_default, "the lossless copy is the default pick, bitrate tag or not");
+        assert_eq!(copies.iter().filter(|c| c.choice.plays).count(), 1);
+        assert!(copies[0].choice.plays, "the lossless copy is the default pick, bitrate tag or not");
         assert!(copies.iter().all(|c| c.streamable && c.found_on.is_some()));
         let flac = store.copy_file(copies[0].id).await.unwrap().unwrap();
         assert_eq!(flac.codec, Codec::Flac);

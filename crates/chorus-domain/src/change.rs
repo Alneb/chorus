@@ -126,6 +126,12 @@ pub enum Change {
     Settings {
         user: UserId,
     },
+    /// The user pinned which copy of a recording plays, or took the pin off: their copy list of
+    /// it changed (`pinned`, `plays_by_default`).
+    CopyPin {
+        user: UserId,
+        recording: RecordingId,
+    },
 }
 
 impl Change {
@@ -145,7 +151,8 @@ impl Change {
             | Self::Queue { user, .. }
             | Self::Device { user, .. }
             | Self::Request { user, .. }
-            | Self::Settings { user } => Visibility::Private { user },
+            | Self::Settings { user }
+            | Self::CopyPin { user, .. } => Visibility::Private { user },
         }
     }
 
@@ -160,8 +167,9 @@ impl Change {
             | Self::Recording { .. }
             | Self::Assets { .. }
             | Self::Device { .. }
-            // Settings shape library reads (show hidden songs).
-            | Self::Settings { .. } => Scope::Library,
+            // Settings and copy pins shape library reads (show hidden songs, a copy list).
+            | Self::Settings { .. }
+            | Self::CopyPin { .. } => Scope::Library,
             Self::Playlist { .. }
             | Self::Like { .. }
             | Self::AlbumStar { .. }
@@ -192,6 +200,7 @@ impl Change {
             Self::Device { .. } => "device",
             Self::Request { .. } => "request",
             Self::Settings { .. } => "settings",
+            Self::CopyPin { .. } => "copy_pin",
         }
     }
 }

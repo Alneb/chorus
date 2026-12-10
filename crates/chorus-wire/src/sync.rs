@@ -87,6 +87,10 @@ pub enum SyncChange {
     },
     /// The user's settings changed (`GET /api/me/settings`).
     Settings,
+    /// The user pinned a copy of this recording, or took the pin off: its copy list changed.
+    CopyPin {
+        recording: RecordingUid,
+    },
 }
 
 /// What a user can rate or exclude, by public id (`chorus_domain::rating::Target` on the wire).

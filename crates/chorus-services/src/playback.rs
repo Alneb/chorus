@@ -9,7 +9,7 @@
 use std::path::PathBuf;
 
 use chorus_domain::entity::{self, Release, Track};
-use chorus_domain::id::Id;
+use chorus_domain::id::{Id, UserId};
 use chorus_domain::path::{LibPath, LibRoot};
 use chorus_store::{PlayableFile, Store, StoreError};
 use thiserror::Error;
@@ -55,9 +55,10 @@ pub async fn plan(
     root: &LibRoot,
     transcoder: &Transcoder,
     track: Id<Track>,
+    user: Option<UserId>,
     wish: StreamWish<'_>,
 ) -> Result<Planned, PlaybackError> {
-    let file = store.best_file(track).await?.ok_or(PlaybackError::NotFound)?;
+    let file = store.best_file(track, user).await?.ok_or(PlaybackError::NotFound)?;
     deliver(root, transcoder, &file, wish).await
 }
 

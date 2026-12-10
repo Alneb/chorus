@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT recording_id AS \"r!: i64\", copy_id AS \"c!: i64\" FROM copy_preference\n               WHERE user_id = ? AND recording_id IS NOT NULL ORDER BY rowid",
+  "describe": {
+    "columns": [
+      {
+        "name": "r!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy_preference",
+            "name": "recording_id"
+          }
+        }
+      },
+      {
+        "name": "c!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy_preference",
+            "name": "copy_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      false
+    ]
+  },
+  "hash": "1e21f66710d4b85c25dff5531e134a3a39dba31c785d7ed37080d1a60d0be7c8"
+}

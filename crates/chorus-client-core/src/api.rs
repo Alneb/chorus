@@ -351,6 +351,24 @@ impl Api {
         self.send::<(), _>(Method::POST, &format!("api/admin/settings/history/{id}/undo"), None).await
     }
 
+    /// The user's copy pins (which copy of a recording plays for them).
+    pub async fn copy_pins(&self) -> Result<Vec<chorus_wire::per_user::CopyPinDto>, Failure> {
+        self.get("api/copy-pins").await
+    }
+
+    /// Pin (`Some`) or unpin which copy of `recording` plays; answers its copy list.
+    pub async fn set_copy_pin(
+        &self,
+        recording: chorus_domain::id::RecordingUid,
+        copy: Option<chorus_domain::id::CopyUid>,
+    ) -> Result<chorus_wire::catalog::CopyList, Failure> {
+        let path = format!("api/copy-pins/{recording}");
+        match copy {
+            Some(copy) => self.send(Method::PUT, &path, Some(&chorus_wire::per_user::CopyPinIn { copy })).await,
+            None => self.send::<(), _>(Method::DELETE, &path, None).await,
+        }
+    }
+
     /// The user's own settings (shared by all their devices).
     pub async fn my_settings(&self) -> Result<UserSettingsDto, Failure> {
         self.get("api/me/settings").await

@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT COALESCE(\n               (SELECT c.id FROM copy_preference p JOIN copy c ON c.id = p.copy_id JOIN track t ON t.id = ?1\n                 WHERE p.user_id = ?2 AND p.recording_id = t.recording_id\n                   AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL),\n               (SELECT c.id FROM copy c\n                 WHERE c.track_id = ?1 AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL\n                 ORDER BY c.pick_rank DESC, c.id LIMIT 1)) AS \"id?: i64\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "id?: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "757987da6c4189c52f39cddb8bcf5555671abfd86a5e869f98b564f467c84250"
+}

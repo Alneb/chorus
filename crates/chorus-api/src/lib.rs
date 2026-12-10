@@ -13,6 +13,7 @@
 pub mod accounts;
 pub mod catalog;
 pub mod client_addr;
+mod copy_pins;
 pub mod curation;
 pub mod edits;
 pub mod extract;
@@ -182,6 +183,8 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(per_user::journal))
         .routes(routes!(per_user::undo_journal))
         .routes(routes!(settings::get, settings::patch))
+        .routes(routes!(copy_pins::list))
+        .routes(routes!(copy_pins::set, copy_pins::clear))
         .merge(accounts_routes())
         .routes(routes!(links::unlinked))
         .routes(routes!(links::suspicious))

@@ -1558,6 +1558,191 @@
         ]
       }
     },
+    "/api/copy-pins": {
+      "get": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "The caller's copy pins, oldest first.",
+        "operationId": "copy_pins",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CopyPinDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/copy-pins/{recording}": {
+      "put": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "Pin which copy of a recording plays for the caller; answers the recording's copy list.",
+        "operationId": "set_copy_pin",
+        "parameters": [
+          {
+            "name": "recording",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RecordingUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CopyPinIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CopyList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "not one of the recording's copies",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "Take the caller's pin off a recording (the default pick plays again); answers its copy list.",
+        "operationId": "clear_copy_pin",
+        "parameters": [
+          {
+            "name": "recording",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RecordingUid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CopyList"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/devices": {
       "get": {
         "tags": [
@@ -9339,9 +9524,13 @@
             ],
             "description": "The library file (relative to the library), for local and cached copies."
           },
+          "pinned": {
+            "type": "boolean",
+            "description": "The caller pinned this copy (`PUT /api/copy-pins/{recording}`)."
+          },
           "plays_by_default": {
             "type": "boolean",
-            "description": "The copy the plain `stream_url` of this recording's tracks plays today."
+            "description": "The copy the plain `stream_url` of this recording's tracks plays today, for the caller\n(their pin, else the default pick: lossless first)."
           },
           "provenance": {
             "$ref": "#/components/schemas/Provenance"
@@ -9440,6 +9629,34 @@
           "audio",
           "video"
         ]
+      },
+      "CopyPinDto": {
+        "type": "object",
+        "description": "One copy pin: which copy of a recording plays for the caller (the format selector's pin).",
+        "required": [
+          "recording",
+          "copy"
+        ],
+        "properties": {
+          "copy": {
+            "$ref": "#/components/schemas/CopyUid"
+          },
+          "recording": {
+            "$ref": "#/components/schemas/RecordingUid"
+          }
+        }
+      },
+      "CopyPinIn": {
+        "type": "object",
+        "description": "`PUT /api/copy-pins/{recording}`: the copy to play (one of the recording's).",
+        "required": [
+          "copy"
+        ],
+        "properties": {
+          "copy": {
+            "$ref": "#/components/schemas/CopyUid"
+          }
+        }
       },
       "CopyStatus": {
         "type": "string",
@@ -15649,6 +15866,25 @@
                 "enum": [
                   "settings"
                 ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The user pinned a copy of this recording, or took the pin off: its copy list changed.",
+            "required": [
+              "recording",
+              "entity"
+            ],
+            "properties": {
+              "entity": {
+                "type": "string",
+                "enum": [
+                  "copy_pin"
+                ]
+              },
+              "recording": {
+                "$ref": "#/components/schemas/RecordingUid"
               }
             }
           }

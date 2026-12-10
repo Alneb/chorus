@@ -148,3 +148,18 @@ pub struct MarkPage {
     /// Pass as `before` for the next page.
     pub next: Option<EventUid>,
 }
+
+/// One copy pin: which copy of a recording plays for the caller (the format selector's pin).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct CopyPinDto {
+    pub recording: chorus_domain::id::RecordingUid,
+    pub copy: chorus_domain::id::CopyUid,
+}
+
+/// `PUT /api/copy-pins/{recording}`: the copy to play (one of the recording's).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct CopyPinIn {
+    pub copy: chorus_domain::id::CopyUid,
+}
