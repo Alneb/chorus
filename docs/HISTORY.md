@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 00:33:20 CET
+Last regenerated: 2026-12-11 00:39:25 CET
 
 ## Summary
 
-- Commits: 438
+- Commits: 456
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,24 +13,48 @@ Last regenerated: 2026-12-11 00:33:20 CET
 ## Graph
 
 ```
-* 734f004 2026-12-11 alneb  (HEAD -> main) docs(audit): ROADMAP carries the owner's order (debt first, shuffle + queue, offline, sort, recent/most played, smart playlists; B designed in parallel) and the vanilla parity list
-* 9f0d7f9 2026-12-11 alneb  docs: history
-* a5679a5 2026-12-11 alneb  docs(audit): owner-request audit; G-110–G-143 registered; answers written back (MIRROR, SCROBBLES, API-LIBRARY-MODEL, SCHEMA-AUDIT, TUI)
-* 2446dfb 2026-12-11 alneb  docs: history
-* f0536a3 2026-12-11 alneb  docs(art): owner decided embedded cover always wins, even over a larger sidecar
-* f48ee08 2026-12-11 alneb  docs: history
-*   24041c4 2026-12-11 alneb  merge: embedded cover art + server art cache, ?size= thumbnails (session 012)
+* 266cd26 2026-12-11 alneb  (HEAD -> main) docs(shuffle): prior-art survey for the shuffle algorithms (research/14)
+*   89400ef 2026-12-11 alneb  merge: fast first sync (batched snapshot pages, pipelined 500-row pages, put_many, progressive TUI library) (session 012)
 |\  
-| * 1706a36 2026-12-11 alneb  style: rustfmt the files main brought in unformatted (settings, chorus-lb, scrobble likes, tests)
-| *   f5c8972 2026-12-10 alneb  merge: main into the cover-art branch (GAPS status table regenerated, both doc trailers kept)
-| |\  
+| * 58a4cfe 2026-12-11 alneb  (worktree-agent-ae1414fa16541c593) docs(perf): first sync before/after (snapshot pages, whole sync, first albums on screen, second start)
+| * 4da0bf2 2026-12-11 alneb  docs: first sync speed and progressive display (MIRROR), credits, tui-demo --work keeps the mirror
+| * 573926a 2026-12-11 alneb  perf(client-core): put_many writes a snapshot page in three statements
+| * cf16fa8 2026-12-11 alneb  wip(tui): syncing line in the Library header, progressive reload, render test
+| * 42bd723 2026-12-11 alneb  style: rustfmt the snapshot batching
+| * fec92e4 2026-12-10 alneb  wip(client-core): SyncView::synced (generation moves mid-snapshot now); progress test
+| * 6b955a8 2026-12-10 alneb  wip(client-core): pipelined 500-row snapshot pages, one-statement refs, SnapshotProgress per page
+| * 5567615 2026-12-10 alneb  wip(api): openapi and web types for SnapshotPage
+| * 7204079 2026-12-10 alneb  wip(api): snapshot pages built in one batch per page, SnapshotPage with a total, cap 500, statement-count test
+| * 4fddaab 2026-12-10 alneb  wip(store): batched detail reads for the snapshot pages (fixed statements per page)
+* |   b5ca204 2026-12-11 alneb  merge: owner answers (read-only flag locks the setting, playlist ownership transfer, deleted-before display text; G-093 → G-129–G-131) (session 012)
+|\ \  
+| * | 5b455a8 2026-12-11 alneb  (worktree-agent-a4c04f643d31fa086) docs(scrobbles): how a client shows an import's "deleted before" count; the web import page is G-093
+| * | 7fb2055 2026-12-11 alneb  feat(playlists): the owner hands a playlist over (PUT /api/playlists/{id}/owner); scanned playlists stay the oldest admin's
+| * | d5c935a 2026-12-10 alneb  wip: playlist ownership transfer (store, services, API, client-core); gates pending
+| * | 20d9e01 2026-12-10 alneb  wip: --read-only-library locks the mode (server_setting_lock, 409, settings.locked); gates pending
+* | | d1dbff2 2026-12-11 alneb  docs: history
+* | | 734f004 2026-12-11 alneb  docs(audit): ROADMAP carries the owner's order (debt first, shuffle + queue, offline, sort, recent/most played, smart playlists; B designed in parallel) and the vanilla parity list
+* | | 9f0d7f9 2026-12-11 alneb  docs: history
+* | | a5679a5 2026-12-11 alneb  docs(audit): owner-request audit; G-110–G-143 registered; answers written back (MIRROR, SCROBBLES, API-LIBRARY-MODEL, SCHEMA-AUDIT, TUI)
+* | | 2446dfb 2026-12-11 alneb  docs: history
+* | | f0536a3 2026-12-11 alneb  docs(art): owner decided embedded cover always wins, even over a larger sidecar
+* | | f48ee08 2026-12-11 alneb  docs: history
+* | |   24041c4 2026-12-11 alneb  merge: embedded cover art + server art cache, ?size= thumbnails (session 012)
+|\ \ \  
+| |/ /  
+|/| |   
+| * | 1706a36 2026-12-11 alneb  style: rustfmt the files main brought in unformatted (settings, chorus-lb, scrobble likes, tests)
+| * |   f5c8972 2026-12-10 alneb  merge: main into the cover-art branch (GAPS status table regenerated, both doc trailers kept)
+| |\ \  
+| |/ /  
+|/| |   
+| * | 8e7cdd2 2026-12-10 alneb  refactor(server): forwarded_for and open_caches helpers keep serve() under clippy's line limit
+| * | e9f36b2 2026-12-10 alneb  chore(api): openapi + TS client for the cover size parameter
+| * | a5362b8 2026-12-10 alneb  docs(art): COVER-ART.md (precedence, cache, thumbnails, prior art, real-library numbers); API, SUBSONIC, DEPLOY, SETTINGS, ARCHITECTURE, TUI, CREDITS, GAPS G-101/G-102
+| * | 68afb33 2026-12-10 alneb  feat(art): serve cover art embedded in audio files, from a server-side art cache
 | |/  
-|/|   
-| * 8e7cdd2 2026-12-10 alneb  refactor(server): forwarded_for and open_caches helpers keep serve() under clippy's line limit
-| * e9f36b2 2026-12-10 alneb  chore(api): openapi + TS client for the cover size parameter
-| * a5362b8 2026-12-10 alneb  docs(art): COVER-ART.md (precedence, cache, thumbnails, prior art, real-library numbers); API, SUBSONIC, DEPLOY, SETTINGS, ARCHITECTURE, TUI, CREDITS, GAPS G-101/G-102
-| * 68afb33 2026-12-10 alneb  feat(art): serve cover art embedded in audio files, from a server-side art cache
-| | * 6079960 2026-12-11 alneb  (worktree-agent-ae19dc76045fd97d7) test: assert_eq on empty lyrics (clippy assert_is_empty)
+| | * 5627aef 2026-12-11 alneb  (worktree-agent-ae19dc76045fd97d7) test(api,subsonic): HTTP tests for the lyrics route, getLyricsBySongId and getLyrics
+| | * 6079960 2026-12-11 alneb  test: assert_eq on empty lyrics (clippy assert_is_empty)
 | | * 09e7c7b 2026-12-11 alneb  feat(api): lyrics in the OpenAPI snapshot and the web client types
 | | * 7a9c14b 2026-12-11 alneb  fix(services): clippy pedantic on the lyrics scan (LyricsKey enum, let-else, scanner stage doc)
 | | * fa0aa9b 2026-12-10 alneb  test(services): the scan's lyrics fixture uses the test store with a library dir
@@ -45,23 +69,6 @@ Last regenerated: 2026-12-11 00:33:20 CET
 | | * 9a3a35f 2026-12-10 alneb  wip(store): lyrics storage (embedded, sidecar, fetched versions; lyrics_lookup), audio-only file counts
 | | *   6c66295 2026-12-10 alneb  Merge branch 'main' into worktree-agent-ae19dc76045fd97d7 (cover-art and adapter follow-ups, before the TUI lyrics view)
 | | |\  
-| |_|/  
-|/| |   
-| | * 011589f 2026-12-10 alneb  feat(domain): lyrics parser and model: LRC (stamps in every shape, headers incl. bracketed values, offset, enhanced word timing, BOM/CRLF), plain, instrumental verdict; Version, precedence, sidecar name matching
-| | * 4dcddf5 2026-12-10 alneb  docs(lyrics): design: the owner's library measured, prior art, data model, parse rules, scan, precedence, API, LRCLIB, clients; gaps G-093–G-097
-| | | * 4da0bf2 2026-12-11 alneb  (worktree-agent-ae1414fa16541c593) docs: first sync speed and progressive display (MIRROR), credits, tui-demo --work keeps the mirror
-| | | * 573926a 2026-12-11 alneb  perf(client-core): put_many writes a snapshot page in three statements
-| | | * cf16fa8 2026-12-11 alneb  wip(tui): syncing line in the Library header, progressive reload, render test
-| | | * 42bd723 2026-12-11 alneb  style: rustfmt the snapshot batching
-| | | * fec92e4 2026-12-10 alneb  wip(client-core): SyncView::synced (generation moves mid-snapshot now); progress test
-| | | * 6b955a8 2026-12-10 alneb  wip(client-core): pipelined 500-row snapshot pages, one-statement refs, SnapshotProgress per page
-| | | * 5567615 2026-12-10 alneb  wip(api): openapi and web types for SnapshotPage
-| | | * 7204079 2026-12-10 alneb  wip(api): snapshot pages built in one batch per page, SnapshotPage with a total, cap 500, statement-count test
-| | | * 4fddaab 2026-12-10 alneb  wip(store): batched detail reads for the snapshot pages (fixed statements per page)
-| | |/  
-| |/|   
-| | | * d5c935a 2026-12-10 alneb  (worktree-agent-a4c04f643d31fa086) wip: playlist ownership transfer (store, services, API, client-core); gates pending
-| | | * 20d9e01 2026-12-10 alneb  wip: --read-only-library locks the mode (server_setting_lock, 409, settings.locked); gates pending
 | |_|/  
 |/| |   
 * | | 300c991 2026-12-10 alneb  docs: history
@@ -79,21 +86,23 @@ Last regenerated: 2026-12-11 00:33:20 CET
 * | | 96a7806 2026-12-10 alneb  style(tui): clippy semicolons after the art merge
 * | |   2385a79 2026-12-10 alneb  merge: TUI cover art fixes (Konsole sixel, fast decode/encode, MPRIS art), lyrics + visualiser space (session 012)
 |\ \ \  
-| |_|/  
+| * | | d5ddcb1 2026-12-10 alneb  docs: history
+| * | | 06becf3 2026-12-10 alneb  docs(tui): cover art - what was wrong (Konsole blacklist, opt-level 0, unbounded work, MPRIS), timings before/after, detection rules; Now playing keeps lyrics and visualiser space; credits
+| * | | 1f3b3ae 2026-12-10 alneb  fix(tui): sixel on Konsole with the reason shown, bounded cover work, MPRIS gets the playing cover; lyrics and visualiser space kept on Now playing
+| * | | d5f85fe 2026-12-10 alneb  build: opt-level 3 for the image/sixel crates in dev builds (cover decode+encode 1.6 s -> ~0.1 s per 1000 px cover in the debug chorus)
+| * | | 181530a 2026-12-10 alneb  fix(client-core): covers decoded at most 1024 px, cached with their real extension, load timings logged; MPRIS art as an encoded file:// URL
+| * | | febd513 2026-12-10 alneb  style: rustfmt chorus-tui and chorus-client-core (main wasn't fmt-clean after session 012; the gate checks it)
+| | * | 3f9c75c 2026-12-10 alneb  docs: the follow-ups as built (settings API flags, 409, setRating feeling, deleted_before, chorus-lb behind services)
+| | * | 84898ce 2026-12-10 alneb  test(client-core): the stream-quality exemptions state the real reason
+| | * | 090e427 2026-12-10 alneb  refactor(lb): chorus-lb reaches the store only through chorus-services
+| | * | 7b7b112 2026-12-10 alneb  feat(wire): the listen import report carries deleted_before (tombstoned listens)
+| | * | 13c17d4 2026-12-10 alneb  feat(subsonic): setRating of a song applies Stars::feeling (5 loves, 1 hates)
+| | * | 9354e48 2026-12-10 alneb  fix(api): a playlist-file sync refused by read-only mode is a 409 naming the setting
+| | * | 7aeae6a 2026-12-10 alneb  feat(api): the admin settings carry library_read_only and playlist_import_at_scan
+| |/ /  
 |/| |   
-| * | d5ddcb1 2026-12-10 alneb  docs: history
-| * | 06becf3 2026-12-10 alneb  docs(tui): cover art - what was wrong (Konsole blacklist, opt-level 0, unbounded work, MPRIS), timings before/after, detection rules; Now playing keeps lyrics and visualiser space; credits
-| * | 1f3b3ae 2026-12-10 alneb  fix(tui): sixel on Konsole with the reason shown, bounded cover work, MPRIS gets the playing cover; lyrics and visualiser space kept on Now playing
-| * | d5f85fe 2026-12-10 alneb  build: opt-level 3 for the image/sixel crates in dev builds (cover decode+encode 1.6 s -> ~0.1 s per 1000 px cover in the debug chorus)
-| * | 181530a 2026-12-10 alneb  fix(client-core): covers decoded at most 1024 px, cached with their real extension, load timings logged; MPRIS art as an encoded file:// URL
-| * | febd513 2026-12-10 alneb  style: rustfmt chorus-tui and chorus-client-core (main wasn't fmt-clean after session 012; the gate checks it)
-| | * 3f9c75c 2026-12-10 alneb  docs: the follow-ups as built (settings API flags, 409, setRating feeling, deleted_before, chorus-lb behind services)
-| | * 84898ce 2026-12-10 alneb  test(client-core): the stream-quality exemptions state the real reason
-| | * 090e427 2026-12-10 alneb  refactor(lb): chorus-lb reaches the store only through chorus-services
-| | * 7b7b112 2026-12-10 alneb  feat(wire): the listen import report carries deleted_before (tombstoned listens)
-| | * 13c17d4 2026-12-10 alneb  feat(subsonic): setRating of a song applies Stars::feeling (5 loves, 1 hates)
-| | * 9354e48 2026-12-10 alneb  fix(api): a playlist-file sync refused by read-only mode is a 409 naming the setting
-| | * 7aeae6a 2026-12-10 alneb  feat(api): the admin settings carry library_read_only and playlist_import_at_scan
+| | * 011589f 2026-12-10 alneb  feat(domain): lyrics parser and model: LRC (stamps in every shape, headers incl. bracketed values, offset, enhanced word timing, BOM/CRLF), plain, instrumental verdict; Version, precedence, sidecar name matching
+| | * 4dcddf5 2026-12-10 alneb  docs(lyrics): design: the owner's library measured, prior art, data model, parse rules, scan, precedence, API, LRCLIB, clients; gaps G-093–G-097
 | |/  
 |/|   
 * | 9ce3031 2026-12-10 alneb  docs: history
@@ -807,6 +816,67 @@ Last regenerated: 2026-12-11 00:33:20 CET
 
 ## Commits with stats
 
+### 266cd26 — docs(shuffle): prior-art survey for the shuffle algorithms (research/14)
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/research/14-shuffle.md | 211 ++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 211 insertions(+)
+
+### 89400ef — merge: fast first sync (batched snapshot pages, pipelined 500-row pages, put_many, progressive TUI library) (session 012)
+
+- Author: alneb
+- Date: 2026-12-11
+
+### b5ca204 — merge: owner answers (read-only flag locks the setting, playlist ownership transfer, deleted-before display text; G-093 → G-129–G-131) (session 012)
+
+- Author: alneb
+- Date: 2026-12-11
+
+### 58a4cfe — docs(perf): first sync before/after (snapshot pages, whole sync, first albums on screen, second start)
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/design/MIRROR.md |  2 +-
+ docs/design/PERF.md   | 41 +++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 42 insertions(+), 1 deletion(-)
+
+### 5b455a8 — docs(scrobbles): how a client shows an import's "deleted before" count; the web import page is G-093
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/design/SCROBBLES.md | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+### 7fb2055 — feat(playlists): the owner hands a playlist over (PUT /api/playlists/{id}/owner); scanned playlists stay the oldest admin's
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-api/src/playlists.rs   |  3 +-
+ crates/chorus-api/src/settings.rs    |  9 ++--
+ crates/chorus-api/tests/ownership.rs |  1 +
+ crates/chorus-api/tests/playlists.rs |  6 ++-
+ crates/chorus-store/src/playlist.rs  | 17 ++++---
+ docs/CREDITS.md                      |  2 +
+ docs/GAPS.md                         |  8 ++--
+ docs/api/openapi.json                | 91 ++++++++++++++++++++++++++++++++++++
+ docs/design/API-SURFACE.md           | 17 +++++++
+ docs/design/SETTINGS.md              |  6 ++-
+ web/src/lib/api/schema.ts            | 79 +++++++++++++++++++++++++++++++
+ 11 files changed, 221 insertions(+), 18 deletions(-)
+
+### d1dbff2 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 26 ++++++++++++++++++++++----
+ 1 file changed, 22 insertions(+), 4 deletions(-)
+
 ### 734f004 — docs(audit): ROADMAP carries the owner's order (debt first, shuffle + queue, offline, sort, recent/most played, smart playlists; B designed in parallel) and the vanilla parity list
 
 - Author: alneb
@@ -839,6 +909,25 @@ Last regenerated: 2026-12-11 00:33:20 CET
  docs/design/SINKS-IMPORTS.md     |   4 +-
  docs/design/TUI.md               |   8 +-
  10 files changed, 354 insertions(+), 35 deletions(-)
+
+### 4da0bf2 — docs: first sync speed and progressive display (MIRROR), credits, tui-demo --work keeps the mirror
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/CREDITS.md          |  2 ++
+ docs/design/MIRROR.md    | 20 ++++++++++++++++++++
+ docs/scripts/tui-demo.sh |  4 +++-
+ 3 files changed, 25 insertions(+), 1 deletion(-)
+
+### 573926a — perf(client-core): put_many writes a snapshot page in three statements
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-client-core/src/mirror.rs | 65 ++++++++++++++++++++++++---------
+ crates/chorus-client-core/src/sync.rs   |  8 +---
+ 2 files changed, 49 insertions(+), 24 deletions(-)
 
 ### 2446dfb — docs: history
 
@@ -884,10 +973,86 @@ Last regenerated: 2026-12-11 00:33:20 CET
  crates/chorus-subsonic/tests/http.rs         | 5 ++++-
  8 files changed, 20 insertions(+), 8 deletions(-)
 
+### cf16fa8 — wip(tui): syncing line in the Library header, progressive reload, render test
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-tui/src/services.rs | 13 +++++++++-
+ crates/chorus-tui/src/ui/views.rs | 50 ++++++++++++++++++++++++++++++++++++---
+ crates/chorus-tui/tests/render.rs | 24 +++++++++++++++++--
+ 3 files changed, 81 insertions(+), 6 deletions(-)
+
+### 42bd723 — style: rustfmt the snapshot batching
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-api/src/catalog.rs         | 40 ++++++++++++++++++++++++--------
+ crates/chorus-api/src/snapshot.rs        | 18 ++++++++------
+ crates/chorus-client-core/src/catalog.rs |  6 ++++-
+ crates/chorus-client-core/src/sync.rs    | 10 +++++---
+ crates/chorus-store/src/browse.rs        |  6 ++---
+ crates/chorus-store/src/catalog.rs       |  6 ++++-
+ 6 files changed, 61 insertions(+), 25 deletions(-)
+
 ### f5c8972 — merge: main into the cover-art branch (GAPS status table regenerated, both doc trailers kept)
 
 - Author: alneb
 - Date: 2026-12-10
+
+### fec92e4 — wip(client-core): SyncView::synced (generation moves mid-snapshot now); progress test
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-client-core/src/session.rs   | 8 ++++++++
+ crates/chorus-client-core/tests/explore.rs | 4 ++--
+ crates/chorus-client-core/tests/session.rs | 4 ++--
+ 3 files changed, 12 insertions(+), 4 deletions(-)
+
+### 6b955a8 — wip(client-core): pipelined 500-row snapshot pages, one-statement refs, SnapshotProgress per page
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-client-core/src/catalog.rs |  11 +-
+ crates/chorus-client-core/src/client.rs  |   7 +-
+ crates/chorus-client-core/src/mirror.rs  |  22 ++--
+ crates/chorus-client-core/src/session.rs |  52 ++++++++-
+ crates/chorus-client-core/src/sync.rs    | 176 +++++++++++++++++++++++++++----
+ crates/chorus-client-core/tests/sync.rs  |  36 ++++++-
+ 6 files changed, 262 insertions(+), 42 deletions(-)
+
+### 5567615 — wip(api): openapi and web types for SnapshotPage
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/api/openapi.json     | 1682 ++++++++++++++++++++++-----------------------
+ web/src/lib/api/schema.ts |  275 ++++----
+ 2 files changed, 986 insertions(+), 971 deletions(-)
+
+### d5c935a — wip: playlist ownership transfer (store, services, API, client-core); gates pending
+
+- Author: alneb
+- Date: 2026-12-10
+
+ ...d2aa1e52dd9186fffe9a7aa8867166da2efe6aa805.json | 12 +++
+ ...cc1b9453964c1eb2ccf46a452d996fc890669e3741.json | 12 +++
+ ...86bf6ac5ce089e355eb957aefe46a3630dc8f4d14c.json | 21 +++++
+ crates/chorus-api/src/lib.rs                       |  1 +
+ crates/chorus-api/src/playlists.rs                 | 47 +++++++++--
+ crates/chorus-api/tests/playlists.rs               | 30 +++++++
+ crates/chorus-client-core/src/playlists.rs         |  9 ++-
+ crates/chorus-client-core/tests/layers.rs          |  2 +
+ crates/chorus-client-core/tests/playlists.rs       |  2 +
+ crates/chorus-services/src/playlists.rs            |  2 +
+ crates/chorus-services/src/scans.rs                | 20 +++++
+ crates/chorus-store/src/playlist.rs                | 94 ++++++++++++++++++++++
+ crates/chorus-wire/src/playlists.rs                |  7 ++
+ docs/design/CLIENT-CORE.md                         |  2 +
+ 14 files changed, 253 insertions(+), 8 deletions(-)
 
 ### 8e7cdd2 — refactor(server): forwarded_for and open_caches helpers keep serve() under clippy's line limit
 
@@ -896,6 +1061,79 @@ Last regenerated: 2026-12-11 00:33:20 CET
 
  crates/chorus-server/src/main.rs | 46 ++++++++++++++++++++++++++++------------
  1 file changed, 32 insertions(+), 14 deletions(-)
+
+### 7204079 — wip(api): snapshot pages built in one batch per page, SnapshotPage with a total, cap 500, statement-count test
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-api/src/catalog.rs            | 191 +++++++++++++++++++++-------
+ crates/chorus-api/src/snapshot.rs           |  78 +++++++-----
+ crates/chorus-api/tests/snapshot_queries.rs |  99 ++++++++++++++
+ crates/chorus-services/src/catalog.rs       |  30 +++--
+ crates/chorus-wire/src/sync.rs              |  16 +++
+ 5 files changed, 321 insertions(+), 93 deletions(-)
+
+### 4fddaab — wip(store): batched detail reads for the snapshot pages (fixed statements per page)
+
+- Author: alneb
+- Date: 2026-12-10
+
+ ...b126bdd6fb7f527ded3551a006f221990241a8e271.json |  38 ++
+ ...365b15fbd2887522f554c9b7e657727c25143eccd0.json |  26 --
+ ...388d498e75f40be06c5dff5e3faeadb15e2a83de6a.json |  26 --
+ ...fd0147236d55f3badd99acb6a2a3dec00ee41cbf0c.json |  21 +
+ ...328ae9df980976c66a6700d5827c1b332b4f9ae7d.json} |  24 +-
+ ...2abd97005563e174961121a7925f26d8805755698.json} |  29 +-
+ ...b8361f839fe07879699547f96212b173fe1bb92ac.json} |  26 +-
+ ...9a9bce27d4f1c86ffa7ce029a745325bcaa0bdd652.json |  21 +
+ ...28759f7c5d2a75e8a76c1c06d1d7849ce67d47bb14.json |  38 ++
+ ...eb4353e4f4f9b947a980b7518251fbc078271a747.json} |  42 +-
+ ...c09945300f9ae71f50be933faed679cea44f35b7aa.json |  21 +
+ ...45fcc4153cdcddc50b0749fdcb89655bd8d7b77894.json |  38 --
+ ...c6adf7d53007e9537f186060299e2840373d242251.json |  38 ++
+ ...386471ac3fa492d43f8973dbc417ce8e41dce4bb4.json} |  60 ++-
+ ...e826632dc9243ffbfa5d9164baffb54d26e540646.json} |  32 +-
+ ...4a83a07c5350fa2b40e39d22ca45f61d1dc79499e.json} |   4 +-
+ ...e492369b46620150fb838e72f72f5532c4535cb69.json} |  30 +-
+ ...3221f7be593ba7c8c082c18b0450aa1f3e5325835.json} |  26 +-
+ ...3c66b259e17bbe5e40de1372f2bd97839bf79ba92.json} |  30 +-
+ ...9102196efabb45a6015aadd2057f804d341d71173.json} |  32 +-
+ ...3fe373a0b05704d0b7e696e7312986eddd94802aca.json |  50 +++
+ ...85b2594e9a330fa1b35664e7e11892bc22a0757965.json |  21 +
+ crates/chorus-store/src/browse.rs                  | 172 ++++----
+ crates/chorus-store/src/catalog.rs                 | 486 ++++++++++++++-------
+ crates/chorus-store/src/copy_pin.rs                |  30 +-
+ 25 files changed, 918 insertions(+), 443 deletions(-)
+
+### 20d9e01 — wip: --read-only-library locks the mode (server_setting_lock, 409, settings.locked); gates pending
+
+- Author: alneb
+- Date: 2026-12-10
+
+ ...9c234e23250880e429453cf76c0e4a5073bccb4ca6.json | 26 ++++++++
+ ...4248bd3729b23fcaed4f3cd51362eb3c1f5164a5e3.json | 26 ++++++++
+ ...2796a6407b3cdd8c86b81af6913c322780aa8d8205.json | 12 ++++
+ ...349dd86d35cdcb7bb71d18abd42922a5cd4119990c.json | 12 ++++
+ crates/chorus-api/src/service_call.rs              |  3 +-
+ crates/chorus-api/src/settings.rs                  | 19 ++++--
+ crates/chorus-api/tests/settings.rs                | 70 ++++++++++++++++++++-
+ crates/chorus-domain/src/openapi.rs                |  1 +
+ crates/chorus-domain/src/settings.rs               | 56 +++++++++++++++++
+ crates/chorus-server/src/admin_cmd.rs              |  9 ++-
+ crates/chorus-server/src/main.rs                   | 22 +++++--
+ crates/chorus-services/src/error.rs                |  5 ++
+ crates/chorus-services/src/settings.rs             |  4 +-
+ crates/chorus-store/migrations/0001_schema.sql     |  9 +++
+ crates/chorus-store/src/lib.rs                     |  4 ++
+ crates/chorus-store/src/merge.rs                   |  6 +-
+ crates/chorus-store/src/server_settings.rs         | 71 +++++++++++++++++++---
+ crates/chorus-subsonic/src/playlists.rs            |  2 +-
+ crates/chorus-wire/src/settings.rs                 | 25 +++++++-
+ docs/api/openapi.json                              | 60 +++++++++++++++++-
+ docs/design/SETTINGS.md                            | 42 +++++++++++--
+ web/src/lib/api/schema.ts                          | 46 ++++++++++++--
+ 22 files changed, 487 insertions(+), 43 deletions(-)
 
 ### e9f36b2 — chore(api): openapi + TS client for the cover size parameter
 
@@ -7358,6 +7596,7 @@ Last regenerated: 2026-12-11 00:33:20 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 93]
+## main...origin/main [adelante 111]
  M docs/HISTORY.md
+?? docs/design/SHUFFLE.md
 ```
