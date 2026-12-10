@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 00:39:25 CET
+Last regenerated: 2026-12-11 00:39:45 CET
 
 ## Summary
 
-- Commits: 456
+- Commits: 458
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 00:39:25 CET
 ## Graph
 
 ```
-* 266cd26 2026-12-11 alneb  (HEAD -> main) docs(shuffle): prior-art survey for the shuffle algorithms (research/14)
+* e9e3918 2026-12-11 alneb  (HEAD -> main) docs(shuffle): SHUFFLE.md draft as written when the agent was stopped (registry/ROADMAP/INDEX left)
+* 6a06b9c 2026-12-11 alneb  docs: history
+* 266cd26 2026-12-11 alneb  docs(shuffle): prior-art survey for the shuffle algorithms (research/14)
 *   89400ef 2026-12-11 alneb  merge: fast first sync (batched snapshot pages, pipelined 500-row pages, put_many, progressive TUI library) (session 012)
 |\  
 | * 58a4cfe 2026-12-11 alneb  (worktree-agent-ae1414fa16541c593) docs(perf): first sync before/after (snapshot pages, whole sync, first albums on screen, second start)
@@ -815,6 +817,22 @@ Last regenerated: 2026-12-11 00:39:25 CET
 ```
 
 ## Commits with stats
+
+### e9e3918 — docs(shuffle): SHUFFLE.md draft as written when the agent was stopped (registry/ROADMAP/INDEX left)
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/design/SHUFFLE.md | 728 +++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 728 insertions(+)
+
+### 6a06b9c — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 339 +++++++++++++++++++++++++++++++++++++++++++++++---------
+ 1 file changed, 289 insertions(+), 50 deletions(-)
 
 ### 266cd26 — docs(shuffle): prior-art survey for the shuffle algorithms (research/14)
 
@@ -7596,7 +7614,6 @@ Last regenerated: 2026-12-11 00:39:25 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 111]
+## main...origin/main [adelante 113]
  M docs/HISTORY.md
-?? docs/design/SHUFFLE.md
 ```
