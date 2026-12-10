@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 05:51:30 CET
+Last regenerated: 2026-12-10 05:51:31 CET
 
 ## Summary
 
-- Commits: 353
+- Commits: 354
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,8 @@ Last regenerated: 2026-12-10 05:51:30 CET
 ## Graph
 
 ```
-* 357e244 2026-12-10 alneb  (HEAD -> main) feat(mirror): offline search (Mirror::search), SQLite FTS5 over mirrored albums, recordings and artists
+* ba8a09b 2026-12-10 alneb  (HEAD -> main) docs: MIRROR offline search; session log
+* 357e244 2026-12-10 alneb  feat(mirror): offline search (Mirror::search), SQLite FTS5 over mirrored albums, recordings and artists
 * d308892 2026-12-10 alneb  docs: history
 * 05c7d02 2026-12-10 alneb  docs: SETTINGS slice 2 built; session log
 * 909de98 2026-12-10 alneb  feat(settings): server settings in the DB (GET/PATCH /api/admin/settings, undo), journaled, applied live
@@ -388,6 +389,18 @@ Last regenerated: 2026-12-10 05:51:30 CET
 ```
 
 ## Commits with stats
+
+### ba8a09b — docs: MIRROR offline search; session log
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md                                    |   28 +-
+ docs/design/MIRROR.md                              |    3 +-
+ docs/memory/sessions/session-008-2026-12-10.md     |    1 +
+ ...n-008-30f006eb-0722-4a6a-8fce-59d919488d9e.json |  250 +++
+ ...ion-008-30f006eb-0722-4a6a-8fce-59d919488d9e.md | 1711 +++++++++++++++++++-
+ 5 files changed, 1988 insertions(+), 5 deletions(-)
 
 ### 357e244 — feat(mirror): offline search (Mirror::search), SQLite FTS5 over mirrored albums, recordings and artists
 
@@ -5550,6 +5563,4 @@ Last regenerated: 2026-12-10 05:51:30 CET
 ```
 ## main
  M docs/HISTORY.md
- M docs/memory/sessions/session-008-30f006eb-0722-4a6a-8fce-59d919488d9e.json
- M docs/memory/sessions/session-008-30f006eb-0722-4a6a-8fce-59d919488d9e.md
 ```
