@@ -1,6 +1,6 @@
 //! `chorusd import`'s core: every format's fixture (chorus-providers' synthetic test data, no
 //! real history) imported twice gives the same listens, and nothing is ever queued for the
-//! services.
+//! services. The API's import report counts the listens deleted before.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::path::PathBuf;
@@ -8,6 +8,8 @@ use std::path::PathBuf;
 use chorus_domain::audio::Codec;
 use chorus_domain::listen::ImportFormat;
 use chorus_domain::outbox::Sink;
+use chorus_api::ports::ListenImports;
+use chorus_server::api_ports::Imports;
 use chorus_server::import::{files_for, import_file};
 use chorus_services::scrobble::Scrobbles;
 use chorus_store::ListenRange;
@@ -67,6 +69,33 @@ async fn every_format_imports_once_and_nothing_is_forwarded() {
     for sink in Sink::ALL {
         assert_eq!(store.outbox_counts(*sink).await.unwrap(), Vec::new(), "imports are never forwarded");
     }
+}
+
+/// The API's import report (what `/api/imports/{id}` shows per file) counts the listens the user
+/// had deleted: they stay deleted (SCROBBLES.md Q15, the tombstone) and are said so, not
+/// lumped in with "already there".
+#[tokio::test]
+async fn the_api_report_counts_listens_deleted_before() {
+    let (store, _dir) = store().await;
+    let mut tx = store.write().await.unwrap();
+    let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+    tx.commit().await.unwrap();
+    let s = Scrobbles::new(store.clone());
+    let imports = Imports(s.clone());
+    let path = fixture("listenbrainz/listens/2023/11.jsonl");
+    let format = ImportFormat::ListenBrainz;
+
+    let first = imports.import_file(user, format, "11.jsonl", &path).await.unwrap();
+    assert!(first.stored > 1, "{first:?}");
+    assert_eq!(first.deleted_before, 0);
+    let stored = store.recent_listens(user, ListenRange::Latest, 1_000).await.unwrap();
+    assert!(s.delete_listen(user, stored[0].id).await.unwrap().is_some());
+
+    let again = imports.import_file(user, format, "11.jsonl", &path).await.unwrap();
+    assert_eq!((again.stored, again.deleted_before), (0, 1), "{again:?}");
+    assert_eq!(again.already_there, first.stored + first.already_there - 1, "{again:?}");
+    let wire = serde_json::to_value(&again).unwrap();
+    assert_eq!(wire["deleted_before"], 1, "on the wire: {wire}");
 }
 
 #[test]

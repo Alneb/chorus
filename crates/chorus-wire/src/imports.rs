@@ -47,6 +47,10 @@ pub struct ImportFileReport {
     pub stored: u64,
     /// Listens already stored (an earlier import, or the same play scrobbled live).
     pub already_there: u64,
+    /// Listens the user had deleted: they stay deleted (a tombstone), so they are not stored
+    /// again. Absent from older servers' reports.
+    #[serde(default)]
+    pub deleted_before: u64,
     /// Rows whose text chorus refuses (a field over 1,000 characters…).
     pub refused: u64,
     /// Spotify: under 4 minutes of a track chorus doesn't know; import again once it does.

@@ -40,6 +40,13 @@ pub struct ServerSettingsDto {
     /// The folder playlist files are written to (absolute, on the server); `null` is
     /// `Playlists/` in the first library directory.
     pub playlist_dir: Option<String>,
+    /// Read-only library mode: chorus writes nothing under a library directory (the playlist
+    /// file mirror pauses; scans and playlist imports still read). `chorusd serve
+    /// --read-only-library` turns it on at every start.
+    pub library_read_only: bool,
+    /// Import the playlist files found in the library directories after each scan, as the
+    /// oldest enabled admin's playlists (on by default).
+    pub playlist_import_at_scan: bool,
 }
 
 /// A change to some server settings: a field left out stays as it is; `playlist_dir: null`
@@ -54,6 +61,12 @@ pub struct ServerSettingsPatch {
     /// Must be an existing directory on the server.
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub playlist_dir: Option<Option<String>>,
+    /// Turning it off lasts until the next start with `--read-only-library`, which turns it on
+    /// again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library_read_only: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub playlist_import_at_scan: Option<bool>,
 }
 
 /// One change to the server settings.
@@ -77,7 +90,7 @@ pub struct SettingEventDto {
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SettingChangeDto {
     pub key: ServerSettingKey,
-    /// A number, a path or `null`, by key.
+    /// A flag, a number, a path or `null`, by key.
     pub before: SettingValue,
     pub after: SettingValue,
 }

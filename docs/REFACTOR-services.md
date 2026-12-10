@@ -232,13 +232,26 @@ A planted `use chorus_store::TrackRow` in chorus-subsonic failed to compile
 (`the_rule_catches_what_it_should`) pins the matcher itself: each forbidden shape is caught, the
 accessor line, the field declaration, log strings and comments are not.
 
+### chorus-lb joined (follow-up, session 012)
+chorus-lb named chorus-store in three places: its `DeviceRow` / `ListenRange` / `StoredListen`
+imports, the key check (`chorus_auth::device_for_api_key(state.scrobbles.store(), …)`), and
+three reads through `state.scrobbles.store()` (listens, likes, `listen_at_second` for
+`delete-listen`). Now:
+- the row types come from `chorus_services::model` (which gained `StoredListen` and
+  `StoredLike`);
+- `Scrobbles::services()` hands out a `Services` over the same store, and the adapter's one
+  accessor is `LbState::svc()`; the key check is `svc().accounts().device_for_api_key`, the
+  reads are `svc().per_user().{recent_listens, likes, listen_at_second}` (the last one new, a
+  pass-through);
+- chorus-store and chorus-auth are dev-dependencies only (test fixtures);
+- `ADAPTERS` in chorus-api's tests/layers.rs lists `chorus-lb`, and chorus-lb's own
+  tests/layers.rs includes that file, so all three adapter crates run the same check.
+
 ### Left for later
-- **chorus-lb** still names chorus-store for a few row types and its auth checks (3 lines). It
-  was outside this refactor's scope (the owner named chorus-api and chorus-subsonic); adding it
-  to `ADAPTERS` in tests/layers.rs is the one-line follow-up once those move.
 - `chorus_services::Store` stays re-exported because the adapters' state structs keep their
   `store` field (chorus-client-core's tests build `ApiState` literally). A constructor on the
   states would let the field become private and the re-export go.
 
 _Updated in session-012 — 2026-12-10 (design)._
 _Updated in session-012 — 2026-12-10 (as built: final counts, commits, merges, the enforcing test shown failing)._
+_Updated in session-012 — 2026-12-10 (chorus-lb behind the services; final state)._
