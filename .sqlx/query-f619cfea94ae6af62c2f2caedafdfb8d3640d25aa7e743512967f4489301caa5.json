@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT m.position AS \"disc!: i64\", t.position FROM track t JOIN medium m ON m.id = t.medium_id WHERE t.id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "disc!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "medium",
+            "name": "position"
+          }
+        }
+      },
+      {
+        "name": "position",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "track",
+            "name": "position"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "f619cfea94ae6af62c2f2caedafdfb8d3640d25aa7e743512967f4489301caa5"
+}

@@ -238,7 +238,9 @@ impl WriteTx {
         // The credit as printed on this track; a new recording takes it as its own.
         let artists = self.resolve_artists(&f.tags.artists).await?;
         let credit = self.credit_for(&f.tags.artists, &artists).await?;
-        let recording = self.resolve_recording(&f.tags, credit, f.duration).await?;
+        let tagged = self.resolve_recording(&f.tags, credit, f.duration).await?;
+        // A copy split off by hand stays on its own recording while its tags still say the old one.
+        let recording = self.split_copy(dir, path_str(&f.path)?, tagged).await?.unwrap_or(tagged);
         let rec = recording.raw();
         let track = match self.moved_track(dir, path_str(&f.path)?, rec).await? {
             Some(track) => track,
@@ -268,6 +270,26 @@ impl WriteTx {
             self.record(Change::Assets { recording: Id::from_raw(prev) });
         }
         Ok(recording)
+    }
+
+    /// The recording this file's copy was split onto by hand (`Separate::Recording`), while the
+    /// file's tags still resolve to the recording it was split from.
+    async fn split_copy(&mut self, dir: i64, path: &str, tagged: Id<Recording>) -> Result<Option<Id<Recording>>> {
+        let from = tagged.raw();
+        let id = sqlx::query_scalar!(
+            r#"SELECT r.id AS "id!: i64" FROM copy c
+               JOIN file f ON f.id = c.file_id
+               JOIN user_override o ON o.entity = 'copy' AND o.id = c.id AND o.field = 'recording'
+               JOIN recording r ON r.id = json_extract(o.value, '$.recording')
+               WHERE f.dir_id = ? AND f.path = ? AND c.segment_start_ms IS NULL
+                 AND json_extract(o.value, '$.from') = ?"#,
+            dir,
+            path,
+            from
+        )
+        .fetch_optional(self.conn())
+        .await?;
+        Ok(id.map(Id::from_raw))
     }
 
     /// The track this file's copy was moved to by hand (`Edit::MoveTrack`), while the file is

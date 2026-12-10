@@ -7,7 +7,12 @@
 #   bash docs/scripts/tui-demo.sh            # interactive; q quits, the server stops with it
 #   bash docs/scripts/tui-demo.sh --smoke    # headless check: run the TUI in a pseudo-terminal
 #                                            # for a few seconds, then verify it synced and drew
-#   options: --keep (keep the temp dir), --audio device|silent|none (default device)
+#   options: --keep (keep the temp dir), --audio device|silent|none (default device),
+#            --library DIR (your own music instead of the generated one, strictly read-only:
+#            the playlist file mirror is off, so nothing is written under DIR; implies --keep,
+#            so the index survives for the next run with --work)
+#            --work DIR (reuse a kept temp dir: no rescan from zero)
+#            --no-build (use the chorusd and chorus already in the target dir)
 #   env: CHORUS_DEMO_PORT (default 4599), CARGO_TARGET_DIR (shared target dir)
 #
 # Needs ffmpeg (with libopus), curl, python3 (--smoke), sqlite3 (--smoke). Builds go through
@@ -20,11 +25,17 @@ port="${CHORUS_DEMO_PORT:-4599}"
 audio=device
 smoke=0
 keep=0
+library=""
+reuse=""
+build=1
 while (( $# )); do
   case "$1" in
     --smoke) smoke=1; audio=none ;;
     --keep) keep=1 ;;
     --audio) audio="$2"; shift ;;
+    --library) library="$(cd "$2" && pwd)"; keep=1; shift ;;
+    --work) reuse="$2"; keep=1; shift ;;
+    --no-build) build=0 ;;
     *) echo "tui-demo: unknown option $1" >&2; exit 2 ;;
   esac
   shift
@@ -35,7 +46,7 @@ need() { command -v "$1" >/dev/null || { say "needs $1"; exit 1; }; }
 need ffmpeg; need curl
 (( smoke )) && { need python3; need sqlite3; }
 
-work="$(mktemp -d "${TMPDIR:-/tmp}/chorus-tui-demo.XXXXXX")"
+if [[ -n "$reuse" ]]; then work="$reuse"; else work="$(mktemp -d "${TMPDIR:-/tmp}/chorus-tui-demo.XXXXXX")"; fi
 server_pid=""
 cleanup() {
   [[ -n "$server_pid" ]] && kill "$server_pid" 2>/dev/null && wait "$server_pid" 2>/dev/null || true
@@ -52,13 +63,23 @@ capped=()
 for c in "$here/capped.sh" "$(dirname "$common")/docs/scripts/capped.sh"; do
   [[ -f "$c" ]] && { capped=(bash "$c"); break; }
 done
+if (( build )); then
 say "stage 1/5: building chorusd and chorus (target: $target)"
-(cd "$root" && CARGO_TARGET_DIR="$target" "${capped[@]}" cargo build -p chorus-server -p chorus-tui --bins) >&2
+# No incremental cache: another build in the same target dir (tests, an agent) can delete it
+# under us ("failed to move dependency graph").
+(cd "$root" && CARGO_INCREMENTAL=0 CARGO_TARGET_DIR="$target" "${capped[@]}" cargo build -p chorus-server -p chorus-tui --bins) >&2
+else
+  say "stage 1/5: not building (--no-build): using the binaries in $target/debug"
+fi
 chorusd="$target/debug/chorusd"
 chorus="$target/debug/chorus"
 
 # --- 2. library -----------------------------------------------------------------------------
 # Three artists, two albums each, four short tracks each: enough to browse, queue and search.
+if [[ -n "$library" ]]; then
+  lib="$library"
+  say "stage 2/5: using your library $lib (read-only: playlist mirror off)"
+else
 say "stage 2/5: generating a small library in $work/lib"
 lib="$work/lib"
 n=0
@@ -83,16 +104,31 @@ Cumbia Satélite|Río Abajo|2018
 Cumbia Satélite|Fiesta en Órbita|2024
 EOF
 say "  $n tracks"
+fi
 
 # --- 3. server ------------------------------------------------------------------------------
 say "stage 3/5: creating the user and a device, starting chorusd on 127.0.0.1:$port"
 db=(--db "$work/chorus.db")
+if [[ -f "$work/device.txt" ]]; then
+  device_out="$(cat "$work/device.txt")"
+else
 "$chorusd" "${db[@]}" user add owner --admin >&2
 device_out="$("$chorusd" "${db[@]}" device add --user owner --name "demo TUI" --kind chorus_app)"
+printf '%s\n' "$device_out" > "$work/device.txt"
+fi
 device_id="$(awk '/^device /{print $2; exit}' <<< "$device_out")"
 api_key="$(awk '/API key:/{print $3; exit}' <<< "$device_out")"
 [[ -n "$device_id" && -n "$api_key" ]] || { say "couldn't read the device key from: $device_out"; exit 1; }
-"$chorusd" "${db[@]}" serve --root "$lib" --scan --listen "127.0.0.1:$port" > "$work/chorusd.log" 2>&1 &
+scan_flag=(--scan)
+if [[ -n "$library" ]]; then
+  # A big library scans for minutes: scan first, in the open (progress in $work/scan.log), then
+  # serve. Rerunning with --work rescans only what changed.
+  say "  scanning $lib (read-only; progress: tail -f $work/scan.log)"
+  "$chorusd" "${db[@]}" scan --root "$lib" > "$work/scan.log" 2>&1 || { say "scan failed:"; tail -20 "$work/scan.log" >&2; exit 1; }
+  tail -3 "$work/scan.log" >&2
+  scan_flag=()
+fi
+"$chorusd" "${db[@]}" serve --root "$lib" "${scan_flag[@]}" --playlist-sync-secs 0 --listen "127.0.0.1:$port" > "$work/chorusd.log" 2>&1 &
 server_pid=$!
 url="http://127.0.0.1:$port/"
 for _ in $(seq 1 100); do

@@ -98,6 +98,39 @@ The owner decided in session 007 that per-user changes are journalled with this 
 - **Private.** `GET /api/me/journal` (scope `playlists`, like the marks) shows the caller's own entries only. The library journal (`/api/history`, curators) never lists `mark` events, and its undo route answers "not found" for them; someone else's entry is "not found" too. The mirror parity lists the journal as online-only.
 - **Not yet journalled.** Playlist edits (an entry removed by mistake is the next most useful undo); deleted playlists already have their own restore.
 
+## Splitting what the scanner joined (built, session 010)
+The owner's call (session 010): finish Phase A with this before discovery. Undoing a merge already
+existed; this covers what the scanner joined *without* a merge event, and old merges whose undo is
+refused because later changes sit on top.
+
+| Split | Route (scope `curate`) | What moves | Lock that keeps it on a rescan |
+|---|---|---|---|
+| A recording that is two songs | `POST /api/library/recordings/{id}/split` `{"tracks": [...]}` | the tracks, their copies; plays of those copies, playlist entries pinned to them, copy pins | `user_override('copy', id, 'recording')` = `{recording, from}` |
+| An edition that is two | `POST /api/library/releases/{id}/split` `{"tracks": [...]}` | the tracks to a new edition of the same album, same discs and places | the "move a track" lock |
+| An album grouping editions wrongly | `POST /api/library/release-groups/{id}/split` `{"editions": [...]}` | the editions to a new album; a default-edition pin on a moved edition is lifted | `user_override('release', id, 'release_group')` |
+
+- **One event, kind `separate`** (`split` already names the undo of a merge). Payload
+  `{entity, from, into, items, releases}`, so the journal lists it under both sides. Its undo log
+  is the merge `Step` log; `POST /api/history/{event}/undo` joins them again.
+- **Kept apart:** a negative `match_label` (source `user`) on the pair, which the identify rules
+  already skip, so a shared ISRC or MBID never merges them back.
+- **Data that knows the file follows it** (owner: "plays follow the file, everything"): plays of a
+  moved copy, playlist entries pinned to it, copy pins. Likes, ratings, stars and unpinned playlist
+  entries name only the song, so they stay on the original.
+- **The new recording** is named and credited as its first track prints it, keeps the original's
+  version, and gets no MBID, ISRC or tag key: those stay evidence of the original.
+- **The scanner:** `library.rs::split_copy` keeps a split file on its new recording while its tags
+  still resolve to the original; a retagged file follows its tags again (as with a moved track).
+- **Refusals:** an empty list; an item that isn't the entity's; taking every item (nothing would
+  stay). An undo is refused when the split-off part has been used since (a file scanned onto it, a
+  like, a rating, a playlist entry, a star): deleting it would cascade those away. Merge instead.
+- **Not covered:** copies on the *same* track (same album, title and position: the same song in
+  two formats); splitting an artist into two same-name artists waits for MusicBrainz ids (M4),
+  since before them a new file can't be told apart (owner: "not sure"; default later).
+- Tests: `chorus-api/tests/edits.rs` (`a_recording_that_is_two_songs_splits`,
+  `an_edition_splits_and_joins_again`, `an_album_splits_off_an_edition`): each split survives a
+  rescan (and the identify rules, for recordings), shows in the journal and undoes.
+
 ## Later slices
 - **Journalling per-user changes** (undo of a like or star), as decided by the owner in session 007.
 
@@ -105,3 +138,4 @@ _Written in session-008 — 2026-12-10._
 _Updated in session-008 — 2026-12-10 (slice 1 as built)._
 _Updated in session-008 — 2026-12-10 (pin, artist merge)._
 _Updated in session-008 — 2026-12-10 (move a track, credit rules, settle fix)._
+_Updated in session-010 — 2026-12-10 (splitting what the scanner joined)._

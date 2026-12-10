@@ -226,6 +226,9 @@ pub struct Decision {
 #[path = "edit.rs"]
 mod edit;
 pub use edit::Edit;
+#[path = "separate.rs"]
+mod separate;
+pub use separate::Separate;
 #[path = "credit_rule.rs"]
 mod credit_rule;
 pub use credit_rule::CreditRuleRow;
@@ -314,7 +317,7 @@ const ALL_REFS: [&[Ref]; 7] =
     [RECORDING_REFS, GROUP_REFS, RELEASE_REFS, TRACK_REFS, ARTIST_REFS, CREDIT_REFS, OTHER_MOVES];
 
 /// Tables a merge deletes rows of without moving them (a folded credit).
-const OTHER_TABLES: &[&str] = &["artist_credit", "server_setting"];
+const OTHER_TABLES: &[&str] = &["artist_credit", "server_setting", "match_label"];
 
 fn known_table(name: &str) -> Option<&'static str> {
     ALL_REFS
@@ -734,8 +737,19 @@ impl WriteTx {
         if row.kind == "merge" {
             self.refuse_if_survivor_moved(&payload).await?;
         }
-        for step in steps.iter().rev() {
-            self.reverse(step).await?;
+        if row.kind == "separate" {
+            // The split-off entity goes last, once nothing else points at it.
+            for step in steps.iter().skip(1).rev() {
+                self.reverse(step).await?;
+            }
+            self.refuse_if_split_used(&payload).await?;
+            if let Some(first) = steps.first() {
+                self.reverse(first).await?;
+            }
+        } else {
+            for step in steps.iter().rev() {
+                self.reverse(step).await?;
+            }
         }
         let why = Decision {
             actor: actor.clone(),
@@ -762,6 +776,10 @@ impl WriteTx {
         }
         if edit::is_edit(&row.kind) {
             self.after_edit_undo(&payload).await?;
+        }
+        if row.kind == "separate" {
+            self.settle_library().await?;
+            self.record_separated(&payload);
         }
         Ok(split)
     }

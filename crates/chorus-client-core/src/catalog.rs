@@ -5,7 +5,8 @@
 use chorus_domain::id::{ArtistUid, CopyUid, RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid};
 use chorus_wire::catalog::{ArtistProfile, CopyList, EditionPage, RecordingPage, ReleaseGroupDto, ReleaseGroupPage};
 use chorus_wire::edits::{
-    ArtistEdit, CopyEdit, CreditRule, CreditRuleOut, RecordingEdit, ReleaseEdit, ReleaseGroupEdit, TrackMove,
+    ArtistEdit, CopyEdit, CreditRule, CreditRuleOut, RecordingEdit, ReleaseEdit, ReleaseGroupEdit, SplitEditions,
+    SplitTracks, TrackMove,
 };
 use chorus_wire::library::Page;
 use reqwest::Method;
@@ -100,6 +101,25 @@ impl Api {
 
     pub async fn move_track(&self, id: TrackUid, to: &TrackMove) -> Result<EditionPage, Failure> {
         self.send(Method::POST, &format!("api/library/tracks/{id}/move"), Some(to)).await
+    }
+
+    /// Split tracks off a recording that is really two songs; the new recording's page.
+    pub async fn split_recording(&self, id: RecordingUid, tracks: &SplitTracks) -> Result<RecordingPage, Failure> {
+        self.send(Method::POST, &format!("api/library/recordings/{id}/split"), Some(tracks)).await
+    }
+
+    /// Split tracks off an edition into a new edition of the same album; its page.
+    pub async fn split_release(&self, id: ReleaseUid, tracks: &SplitTracks) -> Result<EditionPage, Failure> {
+        self.send(Method::POST, &format!("api/library/releases/{id}/split"), Some(tracks)).await
+    }
+
+    /// Split editions off an album into a new album; its page.
+    pub async fn split_release_group(
+        &self,
+        id: ReleaseGroupUid,
+        editions: &SplitEditions,
+    ) -> Result<ReleaseGroupPage, Failure> {
+        self.send(Method::POST, &format!("api/library/release-groups/{id}/split"), Some(editions)).await
     }
 
     pub async fn credit_rules(&self) -> Result<Vec<CreditRule>, Failure> {

@@ -123,6 +123,8 @@ crate::wire_enum! {
         Acquire = "acquire",
         /// A playlist edit (undoable).
         Playlist = "playlist",
+        /// Part of a recording, an edition or an album split off by hand into its own (undo joins them).
+        Separate = "separate",
     }
 }
 

@@ -66,22 +66,22 @@ pub enum Edit {
 }
 
 /// Where a track is before a move.
-struct TrackAt {
-    release: i64,
-    medium: i64,
-    recording: i64,
+pub(super) struct TrackAt {
+    pub(super) release: i64,
+    pub(super) medium: i64,
+    pub(super) recording: i64,
 }
 
 /// Where a scalar edit lands: the row, the columns and their new values, and the override row.
-struct Place {
-    table: &'static str,
-    id: i64,
+pub(super) struct Place {
+    pub(super) table: &'static str,
+    pub(super) id: i64,
     /// `user_override.entity` / `.field`.
-    entity: &'static str,
-    field: &'static str,
-    columns: Vec<(&'static str, Value)>,
+    pub(super) entity: &'static str,
+    pub(super) field: &'static str,
+    pub(super) columns: Vec<(&'static str, Value)>,
     /// The override's value; `None`: the edit removes the lock instead.
-    lock: Option<Value>,
+    pub(super) lock: Option<Value>,
 }
 
 fn text(v: Option<&str>) -> Value {
@@ -332,7 +332,7 @@ impl WriteTx {
     }
 
     /// Where the track is now; refused when the edition already has its recording.
-    async fn check_move(&mut self, track: Id<Track>, release: Id<Release>) -> Result<TrackAt> {
+    pub(super) async fn check_move(&mut self, track: Id<Track>, release: Id<Release>) -> Result<TrackAt> {
         let t = track.raw();
         let at = sqlx::query!(
             r#"SELECT release_id AS "release!: i64", medium_id AS "medium!: i64", recording_id AS "recording!: i64"
@@ -364,7 +364,7 @@ impl WriteTx {
     /// The move: the disc (created if the edition lacks it), the track's place, its lock; an
     /// old disc left empty goes. Each step is logged.
     #[allow(clippy::too_many_arguments)]
-    async fn move_track(
+    pub(super) async fn move_track(
         &mut self,
         track: Id<Track>,
         at: &TrackAt,
@@ -428,7 +428,7 @@ impl WriteTx {
     }
 
     /// Both editions of a track move (also on its undo).
-    fn record_releases(&mut self, payload: &Value) {
+    pub(super) fn record_releases(&mut self, payload: &Value) {
         for r in payload["releases"].as_array().into_iter().flatten().filter_map(Value::as_i64) {
             self.record(Change::Release { id: Id::from_raw(r), op: Op::Upsert });
         }
@@ -455,7 +455,7 @@ impl WriteTx {
             .ok_or(StoreError::NotFound("copy"))
     }
 
-    async fn group_releases(&mut self, group: i64) -> Result<Vec<i64>> {
+    pub(super) async fn group_releases(&mut self, group: i64) -> Result<Vec<i64>> {
         Ok(sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM release WHERE release_group_id = ?"#, group)
             .fetch_all(self.conn())
             .await?)
@@ -479,7 +479,7 @@ impl WriteTx {
     }
 
     /// A scalar edit: the column(s), then the lock (any old lock is replaced, and logged).
-    async fn set_field(&mut self, place: &Place, event: i64, steps: &mut Vec<Step>) -> Result<()> {
+    pub(super) async fn set_field(&mut self, place: &Place, event: i64, steps: &mut Vec<Step>) -> Result<()> {
         let names: Vec<&str> = place.columns.iter().map(|(c, _)| *c).collect();
         let before = self.row_values(place.table, place.id, &names).await?.ok_or(StoreError::NotFound(place.table))?;
         steps.push(Step::Updated { table: place.table.into(), key: obj(&[("id", json!(place.id))]), before });
@@ -666,7 +666,7 @@ fn owner_table_static(t: &str) -> &'static str {
     }
 }
 
-fn obj(pairs: &[(&str, Value)]) -> Map<String, Value> {
+pub(super) fn obj(pairs: &[(&str, Value)]) -> Map<String, Value> {
     pairs.iter().map(|(k, v)| ((*k).to_owned(), v.clone())).collect()
 }
 

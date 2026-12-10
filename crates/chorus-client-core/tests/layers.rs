@@ -134,6 +134,9 @@ async fn every_operation_is_reached_by_a_client_method_or_exempt_with_a_reason()
     let _ = api.edit_recording(rec, &de(json!({}))).await;
     let _ = api.edit_copy(copy, &de(json!({}))).await;
     let _ = api.move_track(track, &de(json!({"release": release}))).await;
+    let _ = api.split_recording(rec, &de(json!({"tracks": [track]}))).await;
+    let _ = api.split_release(release, &de(json!({"tracks": [track]}))).await;
+    let _ = api.split_release_group(group, &de(json!({"editions": [release]}))).await;
     let _ = api.credit_rules().await;
     let _ = api.put_credit_rule(&de(json!({"text": "A & B", "parts": []}))).await;
     let _ = api.reviews(None, None, 10, 0).await;

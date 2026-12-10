@@ -4101,6 +4101,84 @@
         ]
       }
     },
+    "/api/library/recordings/{id}/split": {
+      "post": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "Split tracks off a recording that is really two songs: they become a new recording, with\ntheir copies and everything that knows those files (plays, pinned playlist entries, copy\npins). Likes and ratings stay. Kept apart from now on; undo joins them again.",
+        "operationId": "split_recording",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RecordingUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SplitTracks"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "the new recording",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordingPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/library/release-groups": {
       "get": {
         "tags": [
@@ -4341,6 +4419,84 @@
         ]
       }
     },
+    "/api/library/release-groups/{id}/split": {
+      "post": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "Split editions off an album that wrongly groups them: they become a new album. Stars and\nratings stay on the original. Kept apart from now on; undo joins them again.",
+        "operationId": "split_release_group",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ReleaseGroupUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SplitEditions"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "the new album",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseGroupPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/library/releases/{id}": {
       "get": {
         "tags": [
@@ -4427,6 +4583,84 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditionPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/library/releases/{id}/split": {
+      "post": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "Split tracks off an edition that is really two: they become a new edition of the same album,\non the same discs and places. Kept apart from now on; undo joins them again.",
+        "operationId": "split_release",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ReleaseUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SplitTracks"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "the new edition",
             "content": {
               "application/json": {
                 "schema": {
@@ -11689,7 +11923,8 @@
           "library_dir",
           "file_move",
           "acquire",
-          "playlist"
+          "playlist",
+          "separate"
         ]
       },
       "EventPage": {
@@ -16755,6 +16990,36 @@
           "reason": {
             "type": "string",
             "description": "`unreadable`, `no_artist`, `no_title`, `no_time`, `bad_time`, `now_playing`, `podcast`,\n`audiobook`, `no_track_metadata`, `too_short_to_count`, `too_large`."
+          }
+        }
+      },
+      "SplitEditions": {
+        "type": "object",
+        "description": "`POST /api/library/release-groups/{id}/split`: these editions become their own album. At least\none edition stays. Undoable while nothing new uses the new album.",
+        "required": [
+          "editions"
+        ],
+        "properties": {
+          "editions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseUid"
+            }
+          }
+        }
+      },
+      "SplitTracks": {
+        "type": "object",
+        "description": "`POST /api/library/{recordings,releases}/{id}/split`: these tracks (with their copies) become\ntheir own recording, or their own edition of the same album. At least one track stays.\nUndoable while nothing new uses the split-off part.",
+        "required": [
+          "tracks"
+        ],
+        "properties": {
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackUid"
+            }
           }
         }
       },

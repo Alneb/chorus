@@ -6,17 +6,19 @@
 use std::sync::Arc;
 
 use axum::extract::State;
+use axum::http::StatusCode;
 use chorus_domain::catalog::HiddenRows;
 use chorus_domain::entity::{Artist, Copy, Recording, Release, ReleaseGroup, Track};
+use chorus_domain::id::Uid;
 use chorus_domain::id::{ArtistUid, CopyUid, Id, RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid};
 use chorus_domain::release::PartialDate;
 use chorus_domain::scope::CurateScope;
 use chorus_domain::split::NamePart;
-use chorus_store::{Actor, Edit, Resolved};
+use chorus_store::{Actor, Edit, HasUid, Resolved, Separate};
 use chorus_wire::catalog::{ArtistProfile, CopyList, EditionPage, RecordingPage, ReleaseGroupPage};
 use chorus_wire::edits::{
     ArtistEdit, CopyEdit, CreditPartIn, CreditRule, CreditRuleOut, RecordingEdit, ReleaseEdit, ReleaseGroupEdit,
-    TrackMove,
+    SplitEditions, SplitTracks, TrackMove,
 };
 
 use crate::catalog::{View, artist_profile_page, copy_list, edition_page, recording_page, release_group_page};
@@ -46,10 +48,30 @@ async fn apply(state: &ApiState, auth: &Authed<CurateScope>, edits: Vec<Edit>) -
 
 /// An edition named in a body (a merged-away uuid follows its survivor).
 async fn release_row(state: &ApiState, uid: ReleaseUid) -> Result<Id<Release>, ApiError> {
+    row(state, uid, "release").await
+}
+
+/// Any entity named in a body by uuid (a merged-away uuid follows its survivor).
+async fn row<T: HasUid>(state: &ApiState, uid: Uid<T>, what: &'static str) -> Result<Id<T>, ApiError> {
     match state.store.resolve_uid(uid).await.map_err(crate::store_call::store_err)? {
         Resolved::Live(id) | Resolved::Moved { id, .. } => Ok(id),
-        Resolved::Unknown => Err(ApiError::NotFound("release")),
+        Resolved::Unknown => Err(ApiError::NotFound(what)),
     }
+}
+
+async fn rows<T: HasUid>(state: &ApiState, uids: Vec<Uid<T>>, what: &'static str) -> Result<Vec<Id<T>>, ApiError> {
+    let mut out = Vec::with_capacity(uids.len());
+    for uid in uids {
+        out.push(row(state, uid, what).await?);
+    }
+    Ok(out)
+}
+
+/// Run one split; the new entity's row id.
+async fn separate(state: &ApiState, auth: &Authed<CurateScope>, what: Separate) -> Result<i64, ApiError> {
+    let who = actor(auth);
+    let (_, into) = write(state, async |tx| tx.separate(&what, &who).await).await?;
+    Ok(into)
 }
 
 /// `2007`, `2007-10` or `2007-10-29`, exactly (no silent repair of a typo).
@@ -206,6 +228,61 @@ pub async fn move_track(
     let edit = Edit::MoveTrack { track: id, release, disc: body.disc, position: body.position };
     apply(&state, &auth, vec![edit]).await?;
     Ok(Json(edition_page(&state, &View::of(&state, &auth.principal).await?, release).await?))
+}
+
+/// Split tracks off a recording that is really two songs: they become a new recording, with
+/// their copies and everything that knows those files (plays, pinned playlist entries, copy
+/// pins). Likes and ratings stay. Kept apart from now on; undo joins them again.
+#[utoipa::path(post, path = "/api/library/recordings/{id}/split", tag = "curation", operation_id = "split_recording",
+    params(("id" = RecordingUid, Path)), request_body = SplitTracks,
+    security(("device_key" = ["curate"]), ("session" = [])),
+    responses((status = 201, body = RecordingPage, description = "the new recording"), (status = 400, body = ErrorBody), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn split_recording(
+    auth: Authed<CurateScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<Recording>,
+    Json(body): Json<SplitTracks>,
+) -> Result<(StatusCode, Json<RecordingPage>), ApiError> {
+    let tracks = rows(&state, body.tracks, "track").await?;
+    let into = separate(&state, &auth, Separate::Recording { from: id, tracks }).await?;
+    let page = recording_page(&state, &View::of(&state, &auth.principal).await?, Id::from_raw(into)).await?;
+    Ok((StatusCode::CREATED, Json(page)))
+}
+
+/// Split tracks off an edition that is really two: they become a new edition of the same album,
+/// on the same discs and places. Kept apart from now on; undo joins them again.
+#[utoipa::path(post, path = "/api/library/releases/{id}/split", tag = "curation", operation_id = "split_release",
+    params(("id" = ReleaseUid, Path)), request_body = SplitTracks,
+    security(("device_key" = ["curate"]), ("session" = [])),
+    responses((status = 201, body = EditionPage, description = "the new edition"), (status = 400, body = ErrorBody), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn split_release(
+    auth: Authed<CurateScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<Release>,
+    Json(body): Json<SplitTracks>,
+) -> Result<(StatusCode, Json<EditionPage>), ApiError> {
+    let tracks = rows(&state, body.tracks, "track").await?;
+    let into = separate(&state, &auth, Separate::Release { from: id, tracks }).await?;
+    let page = edition_page(&state, &View::of(&state, &auth.principal).await?, Id::from_raw(into)).await?;
+    Ok((StatusCode::CREATED, Json(page)))
+}
+
+/// Split editions off an album that wrongly groups them: they become a new album. Stars and
+/// ratings stay on the original. Kept apart from now on; undo joins them again.
+#[utoipa::path(post, path = "/api/library/release-groups/{id}/split", tag = "curation", operation_id = "split_release_group",
+    params(("id" = ReleaseGroupUid, Path)), request_body = SplitEditions,
+    security(("device_key" = ["curate"]), ("session" = [])),
+    responses((status = 201, body = ReleaseGroupPage, description = "the new album"), (status = 400, body = ErrorBody), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn split_release_group(
+    auth: Authed<CurateScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<ReleaseGroup>,
+    Json(body): Json<SplitEditions>,
+) -> Result<(StatusCode, Json<ReleaseGroupPage>), ApiError> {
+    let releases = rows(&state, body.editions, "release").await?;
+    let into = separate(&state, &auth, Separate::Group { from: id, releases }).await?;
+    let page = release_group_page(&state, &View::of(&state, &auth.principal).await?, Id::from_raw(into)).await?;
+    Ok((StatusCode::CREATED, Json(page)))
 }
 
 fn rule_dto(text: String, parts: Vec<NamePart>) -> CreditRule {

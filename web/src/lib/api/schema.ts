@@ -912,6 +912,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/library/recordings/{id}/split": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Split tracks off a recording that is really two songs: they become a new recording, with
+         *     their copies and everything that knows those files (plays, pinned playlist entries, copy
+         *     pins). Likes and ratings stay. Kept apart from now on; undo joins them again.
+         */
+        post: operations["split_recording"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library/release-groups": {
         parameters: {
             query?: never;
@@ -947,6 +968,26 @@ export interface paths {
         patch: operations["edit_release_group"];
         trace?: never;
     };
+    "/api/library/release-groups/{id}/split": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Split editions off an album that wrongly groups them: they become a new album. Stars and
+         *     ratings stay on the original. Kept apart from now on; undo joins them again.
+         */
+        post: operations["split_release_group"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library/releases/{id}": {
         parameters: {
             query?: never;
@@ -963,6 +1004,26 @@ export interface paths {
         head?: never;
         /** Rename an edition, or correct its date, status, country or barcode. */
         patch: operations["edit_release"];
+        trace?: never;
+    };
+    "/api/library/releases/{id}/split": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Split tracks off an edition that is really two: they become a new edition of the same album,
+         *     on the same discs and places. Kept apart from now on; undo joins them again.
+         */
+        post: operations["split_release"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/library/stats": {
@@ -2762,7 +2823,7 @@ export interface components {
             undone_by?: components["schemas"]["EventUid"] | null;
         };
         /** @enum {string} */
-        EventKind: "merge" | "split" | "rename" | "relink" | "tag_write" | "set_override" | "relation_add" | "relation_remove" | "copy_retire" | "copy_add" | "credit_rule" | "mark" | "setting" | "library_dir" | "file_move" | "acquire" | "playlist";
+        EventKind: "merge" | "split" | "rename" | "relink" | "tag_write" | "set_override" | "relation_add" | "relation_remove" | "copy_retire" | "copy_add" | "credit_rule" | "mark" | "setting" | "library_dir" | "file_move" | "acquire" | "playlist" | "separate";
         /** @description A page of the journal, newest first. */
         EventPage: {
             items: components["schemas"]["EventDto"][];
@@ -4298,6 +4359,21 @@ export interface components {
              */
             reason: string;
         };
+        /**
+         * @description `POST /api/library/release-groups/{id}/split`: these editions become their own album. At least
+         *     one edition stays. Undoable while nothing new uses the new album.
+         */
+        SplitEditions: {
+            editions: components["schemas"]["ReleaseUid"][];
+        };
+        /**
+         * @description `POST /api/library/{recordings,releases}/{id}/split`: these tracks (with their copies) become
+         *     their own recording, or their own edition of the same album. At least one track stays.
+         *     Undoable while nothing new uses the split-off part.
+         */
+        SplitTracks: {
+            tracks: components["schemas"]["TrackUid"][];
+        };
         /** @description One starred album (release group) or artist. */
         StarDto: {
             starred_at: components["schemas"]["UnixMs"];
@@ -4905,6 +4981,8 @@ export type SchemaSinkDto = components['schemas']['SinkDto'];
 export type SchemaSinkFailure = components['schemas']['SinkFailure'];
 export type SchemaSinkList = components['schemas']['SinkList'];
 export type SchemaSkipCount = components['schemas']['SkipCount'];
+export type SchemaSplitEditions = components['schemas']['SplitEditions'];
+export type SchemaSplitTracks = components['schemas']['SplitTracks'];
 export type SchemaStarDto = components['schemas']['StarDto'];
 export type SchemaStarKind = components['schemas']['StarKind'];
 export type SchemaStarOut = components['schemas']['StarOut'];
@@ -7747,6 +7825,56 @@ export interface operations {
             };
         };
     };
+    split_recording: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["RecordingUid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SplitTracks"];
+            };
+        };
+        responses: {
+            /** @description the new recording */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordingPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     list_release_groups: {
         parameters: {
             query?: {
@@ -7888,6 +8016,56 @@ export interface operations {
             };
         };
     };
+    split_release_group: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["ReleaseGroupUid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SplitEditions"];
+            };
+        };
+        responses: {
+            /** @description the new album */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseGroupPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     get_release: {
         parameters: {
             query?: never;
@@ -7942,6 +8120,56 @@ export interface operations {
         };
         responses: {
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditionPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    split_release: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["ReleaseUid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SplitTracks"];
+            };
+        };
+        responses: {
+            /** @description the new edition */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
