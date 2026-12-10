@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 14:13:49 CET
+Last regenerated: 2026-12-10 14:16:53 CET
 
 ## Summary
 
-- Commits: 348
+- Commits: 350
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-10 14:13:49 CET
 ## Graph
 
 ```
-* 5dcac28 2026-12-10 alneb  (HEAD -> main) feat(scrobble,playlists): several scrobble accounts per person; playlist files keyed by place
+* f2049c0 2026-12-10 alneb  (HEAD -> main) feat(playlists): deleting a user hands shared playlists to the first editor; generated playlists are read-only, with copy_playlist (store)
+* bcfa51d 2026-12-10 alneb  docs: history
+* 5dcac28 2026-12-10 alneb  feat(scrobble,playlists): several scrobble accounts per person; playlist files keyed by place
 * 1fba7be 2026-12-10 alneb  feat(api): listens are named by uuid; Connect names devices by uuid
 * 6b37dfe 2026-12-10 alneb  feat(schema): apply the schema audit's lists, keys and indexes
 * d65233a 2026-12-10 alneb  (origin/main) docs: history
@@ -649,6 +651,33 @@ Last regenerated: 2026-12-10 14:13:49 CET
 ```
 
 ## Commits with stats
+
+### f2049c0 — feat(playlists): deleting a user hands shared playlists to the first editor; generated playlists are read-only, with copy_playlist (store)
+
+- Author: alneb
+- Date: 2026-12-10
+
+ ...f4700f4273a54a4aabba765272c7acc16fcdb7b0f.json} |   4 +-
+ ...29e1c42d871f60f46b2d1a47c662c6380db4eb1313.json |  12 +
+ ...a79d3c5a55d2ec717ef0347b495a594d94a9696d5a.json |  12 +
+ ...7475caba0a03b64c6640f613763e3b4accff233ae7.json |  26 +++
+ ...2d6854bdcda0aa3dce4a1d328208a3229c04323358.json |  12 -
+ ...f23d044e9c33a32e6296548e3ef3da26a301bd8681.json |  12 +
+ ...e4b22d86b4fb00d266eab0baf3f9f1b4383c19dfee.json |  12 +
+ ...e01fe8b80334ecc48ad4ffa3df13839bbcc4c4223b.json |  74 +++++++
+ ...eb35e2f89a5876b1f2ef51eef3bcf49a9fe0261946.json |  38 ++++
+ ...b0e91ddd30c6633d38e177333a00f1691bf59ccca7.json |  26 +++
+ crates/chorus-store/migrations/0001_schema.sql     |  21 ++
+ crates/chorus-store/src/playlist.rs                | 241 ++++++++++++++++++---
+ 12 files changed, 449 insertions(+), 41 deletions(-)
+
+### bcfa51d — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 131 ++++++++++++++++++++++++++++++++++++++++++++++++++++++--
+ 1 file changed, 127 insertions(+), 4 deletions(-)
 
 ### 5dcac28 — feat(scrobble,playlists): several scrobble accounts per person; playlist files keyed by place
 
@@ -6090,6 +6119,6 @@ Last regenerated: 2026-12-10 14:13:49 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 3]
+## main...origin/main [adelante 5]
  M docs/HISTORY.md
 ```
