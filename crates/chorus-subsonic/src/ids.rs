@@ -72,11 +72,11 @@ mod tests {
 
     #[test]
     fn round_trip_and_refusals() {
-        let u = Uid::<Release>::new_v7();
+        let u = Uid::<Release>::from_u128(0x7e57_0012);
         assert_eq!(parse(&album(u)), Some(Parsed::Album(u)));
         let t = "tr-0190f3a4-7b2c-7d3e-8f40-123456789abc";
         assert_eq!(parse(t), Some(Parsed::Track(Uid::parse("0190f3a4-7b2c-7d3e-8f40-123456789abc").unwrap())));
-        let p = Uid::<Playlist>::new_v7();
+        let p = Uid::<Playlist>::from_u128(0x7e57_0013);
         assert_eq!(parse(&playlist(p)), Some(Parsed::Playlist(p)));
         assert_eq!(parse("40"), None);
         assert_eq!(parse("tr-40"), None, "row ids are no longer ids");

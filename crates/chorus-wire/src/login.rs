@@ -1,7 +1,7 @@
 //! Who is calling (`/api/me`), the server's login methods, and password logins.
 
 use chorus_domain::device::DeviceKind;
-use chorus_domain::id::DeviceId;
+use chorus_domain::id::DeviceUid;
 use chorus_domain::login::{AuthMode, LoginMethod};
 use chorus_domain::scope::Scope;
 use serde::{Deserialize, Serialize};
@@ -68,7 +68,7 @@ pub struct TokenRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct NewDeviceKey {
-    pub device_id: DeviceId,
+    pub device_id: DeviceUid,
     pub device_name: String,
     pub kind: DeviceKind,
     pub scopes: Vec<Scope>,

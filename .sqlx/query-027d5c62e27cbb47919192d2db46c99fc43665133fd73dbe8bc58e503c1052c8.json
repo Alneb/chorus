@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "INSERT INTO device (user_id, name, kind, scopes, legacy_login, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id AS \"id!: i64\"",
+  "query": "INSERT INTO device (uuid, user_id, name, kind, scopes, legacy_login, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id AS \"id!: i64\"",
   "describe": {
     "columns": [
       {
@@ -16,11 +16,11 @@
       }
     ],
     "parameters": {
-      "Right": 6
+      "Right": 7
     },
     "nullable": [
       null
     ]
   },
-  "hash": "a47f2885ea2b715ecc3f7a8fa55935a565e2ab345cc61d76b8046cd76de4f45d"
+  "hash": "027d5c62e27cbb47919192d2db46c99fc43665133fd73dbe8bc58e503c1052c8"
 }

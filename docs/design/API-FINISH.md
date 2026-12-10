@@ -40,4 +40,16 @@ _Written in [session-007](../memory/sessions/session-007-2026-12-09.md) — 2026
 - **Done:** the copy preference pin, per recording (`/api/copy-pins`), honoured by both streams, play recording and the copy lists; synced. Edition-wide pins (the table's `release_id`) later.
 - **Still open:** user and device uuids in the API, the `disabled` flag.
 
+## The layer parity check, mechanized (owner, session 008; before A6 closes)
+The owner: before closing A6, check that the CLI, the API, the wire, the client and the mirror are at parity, and make that check a test ("a very important check that we need to mecanize"). Today only one edge is mechanized: API ↔ mirror (`chorus-client-core/tests/parity.rs`: every GET is mirrored or online-only with a reason, mirrored answers compared). The plan:
+
+- **One source of truth: the OpenAPI document** (`openapi.json`, already blessed and byte-checked). Every operation id is a capability.
+- **API ↔ wire:** utoipa already fails to build a route whose body isn't a `chorus-wire` type with `ToSchema`; the check adds that no schema in the document is defined outside `chorus-wire` (a DTO declared in `chorus-api` would be invisible to clients).
+- **API ↔ client-core:** each `Api` method names its operation id in one table (`client-core/src/api/ops.rs`: `(operation_id, method)`), and a test asserts that table equals the set of operations in the document minus a reasoned exemption list (browser-only admin, the signed media URLs a player fetches directly, login internals). A route without a client method, or a method naming a route that is gone, fails. A second test calls each listed method against the in-process server, so a wrong path or verb fails too.
+- **API ↔ mirror:** the existing parity test, unchanged; its MIRRORED/ONLINE_ONLY lists become part of the same table so one file shows every operation's status in every layer.
+- **API ↔ CLI (`chorusd`):** `chorusd` is the operator's tool and works on the store directly, not over HTTP. The check maps each CLI subcommand (walked from clap's `Command` tree) to the operation ids it matches, and each admin operation to its subcommand or a reason ("browser-only"). A new admin route or a new subcommand without its counterpart fails.
+- **The web client:** `npm run gen:api` already regenerates its types from the same document; svelte-check keeps them used correctly. Screens are out of scope until the web UI (M6).
+
+The table is the deliverable: one row per operation, columns API · wire · client-core · mirror · CLI, each a ✓ or a stated reason, generated into this document by the test in bless mode.
+
 _Updated in [session-008](../memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (progress)._

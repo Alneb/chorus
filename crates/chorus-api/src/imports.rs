@@ -260,7 +260,7 @@ pub async fn playlist_dir(
     Json(body): Json<PlaylistDirImport>,
 ) -> Result<Json<PlaylistDirReport>, ApiError> {
     let owner = match &body.owner {
-        Some(name) => crate::accounts::named(&state, name).await?.id,
+        Some(user) => crate::accounts::named(&state, *user).await?.id,
         None => auth.principal.user().id,
     };
     let root = state.root.as_path();

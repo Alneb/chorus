@@ -265,7 +265,7 @@ pub async fn password_login(
 pub(crate) fn new_device_key(key: &chorus_auth::ServerKey, new: &chorus_auth::NewDevice) -> NewDeviceKey {
     let d = &new.device;
     NewDeviceKey {
-        device_id: d.id,
+        device_id: d.uid,
         device_name: d.name.clone(),
         kind: d.kind,
         scopes: d.scopes.clone(),

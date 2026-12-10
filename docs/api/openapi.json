@@ -72,11 +72,10 @@
           {
             "name": "id",
             "in": "path",
-            "description": "the device id",
+            "description": "the device",
             "required": true,
             "schema": {
-              "type": "integer",
-              "format": "int64"
+              "$ref": "#/components/schemas/DeviceUid"
             }
           }
         ],
@@ -743,7 +742,7 @@
         ]
       }
     },
-    "/api/admin/users/{name}/admin": {
+    "/api/admin/users/{user}/admin": {
       "put": {
         "tags": [
           "admin"
@@ -752,12 +751,12 @@
         "operationId": "admin_set_admin",
         "parameters": [
           {
-            "name": "name",
+            "name": "user",
             "in": "path",
-            "description": "the user's name",
+            "description": "the user",
             "required": true,
             "schema": {
-              "type": "string"
+              "$ref": "#/components/schemas/UserUid"
             }
           }
         ],
@@ -823,7 +822,7 @@
         ]
       }
     },
-    "/api/admin/users/{name}/curate": {
+    "/api/admin/users/{user}/curate": {
       "put": {
         "tags": [
           "admin"
@@ -832,12 +831,12 @@
         "operationId": "set_curator",
         "parameters": [
           {
-            "name": "name",
+            "name": "user",
             "in": "path",
-            "description": "The user's name",
+            "description": "The user",
             "required": true,
             "schema": {
-              "type": "string"
+              "$ref": "#/components/schemas/UserUid"
             }
           }
         ],
@@ -892,7 +891,7 @@
         ]
       }
     },
-    "/api/admin/users/{name}/logout": {
+    "/api/admin/users/{user}/logout": {
       "post": {
         "tags": [
           "admin"
@@ -901,12 +900,12 @@
         "operationId": "admin_logout_user",
         "parameters": [
           {
-            "name": "name",
+            "name": "user",
             "in": "path",
-            "description": "the user's name",
+            "description": "the user",
             "required": true,
             "schema": {
-              "type": "string"
+              "$ref": "#/components/schemas/UserUid"
             }
           }
         ],
@@ -960,7 +959,7 @@
         ]
       }
     },
-    "/api/admin/users/{name}/password": {
+    "/api/admin/users/{user}/password": {
       "put": {
         "tags": [
           "admin"
@@ -969,12 +968,12 @@
         "operationId": "admin_set_password",
         "parameters": [
           {
-            "name": "name",
+            "name": "user",
             "in": "path",
-            "description": "the user's name",
+            "description": "the user",
             "required": true,
             "schema": {
-              "type": "string"
+              "$ref": "#/components/schemas/UserUid"
             }
           }
         ],
@@ -1855,11 +1854,10 @@
           {
             "name": "id",
             "in": "path",
-            "description": "the device id",
+            "description": "the device",
             "required": true,
             "schema": {
-              "type": "integer",
-              "format": "int64"
+              "$ref": "#/components/schemas/DeviceUid"
             }
           }
         ],
@@ -1904,11 +1902,10 @@
           {
             "name": "id",
             "in": "path",
-            "description": "the device id",
+            "description": "the device",
             "required": true,
             "schema": {
-              "type": "integer",
-              "format": "int64"
+              "$ref": "#/components/schemas/DeviceUid"
             }
           }
         ],
@@ -9779,6 +9776,7 @@
         "type": "object",
         "description": "A user's curation rights after a change.",
         "required": [
+          "id",
           "user",
           "curator",
           "curates"
@@ -9791,6 +9789,9 @@
           "curator": {
             "type": "boolean",
             "description": "Granted by an admin."
+          },
+          "id": {
+            "$ref": "#/components/schemas/UserUid"
           },
           "user": {
             "type": "string"
@@ -9927,6 +9928,7 @@
         "description": "A device as its owner (or an admin) sees it. Never its key or app password.",
         "required": [
           "id",
+          "user_id",
           "user",
           "name",
           "kind",
@@ -9940,7 +9942,7 @@
             "$ref": "#/components/schemas/UnixMs"
           },
           "id": {
-            "$ref": "#/components/schemas/DeviceId"
+            "$ref": "#/components/schemas/DeviceUid"
           },
           "kind": {
             "$ref": "#/components/schemas/DeviceKind"
@@ -9975,6 +9977,10 @@
           "user": {
             "type": "string",
             "description": "The owner's user name."
+          },
+          "user_id": {
+            "$ref": "#/components/schemas/UserUid",
+            "description": "The owner."
           }
         }
       },
@@ -10139,6 +10145,11 @@
             "type": "string"
           }
         }
+      },
+      "DeviceUid": {
+        "type": "string",
+        "format": "uuid",
+        "description": "A Device's public id (a uuid; a merged-away one answers 308 with the survivor)."
       },
       "Edit": {
         "type": "object",
@@ -12234,7 +12245,7 @@
             "description": "The derived Subsonic app password, for kinds with legacy login (`subsonic_app`)."
           },
           "device_id": {
-            "$ref": "#/components/schemas/DeviceId"
+            "$ref": "#/components/schemas/DeviceUid"
           },
           "device_name": {
             "type": "string"
@@ -13448,11 +13459,15 @@
             "description": "A folder relative to the library root (`Sync/ListenBrainz_recommendations`); `\"\"` is the\nwhole library."
           },
           "owner": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The user name whose playlists these become; the caller (an admin) when absent."
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UserUid",
+                "description": "The user whose playlists these become; the caller (an admin) when absent."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -15088,7 +15103,7 @@
       },
       "SetCurator": {
         "type": "object",
-        "description": "`PUT /api/admin/users/{name}/curate`.",
+        "description": "`PUT /api/admin/users/{user}/curate`.",
         "required": [
           "curator"
         ],
@@ -15825,7 +15840,7 @@
                 ]
               },
               "id": {
-                "$ref": "#/components/schemas/DeviceId"
+                "$ref": "#/components/schemas/DeviceUid"
               },
               "op": {
                 "$ref": "#/components/schemas/Op"
@@ -16433,6 +16448,7 @@
         "type": "object",
         "description": "A user as the admin sees them.",
         "required": [
+          "id",
           "name",
           "admin",
           "has_password",
@@ -16455,6 +16471,9 @@
           "has_password": {
             "type": "boolean",
             "description": "A local password is set (it only signs in with auth mode `local`)."
+          },
+          "id": {
+            "$ref": "#/components/schemas/UserUid"
           },
           "name": {
             "type": "string"
@@ -16484,6 +16503,11 @@
             ]
           }
         }
+      },
+      "UserUid": {
+        "type": "string",
+        "format": "uuid",
+        "description": "A User's public id (a uuid; a merged-away one answers 308 with the survivor)."
       },
       "Verdict": {
         "type": "string",

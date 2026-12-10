@@ -111,7 +111,7 @@ impl World {
             ("PlaylistUid", pl.clone()),
             ("PlaylistFolderUid", folder["id"].as_str().unwrap().to_owned()),
             ("ListenId", listen),
-            ("device", phone.device.id.raw().to_string()),
+            ("DeviceUid", phone.device.uid.to_string()),
         ];
         Self { app, alice: a, bob: bob_key, bob_session, ids, bodies, playlist: pl, _dir: dir }
     }
@@ -156,12 +156,8 @@ async fn store_release(app: &Router, key: &str) -> String {
 /// alice's id for a path parameter of this schema, if the parameter names something private.
 fn private_id<'a>(w: &'a World, path: &str, param: &Value) -> Option<&'a str> {
     let schema = param["schema"]["$ref"].as_str().map(|r| r.trim_start_matches("#/components/schemas/"));
-    let kind = match schema {
-        Some(name) => name,
-        // Device ids are plain integers, on the own-devices routes.
-        None if path.starts_with("/api/devices/") => "device",
-        None => return None,
-    };
+    let _ = path;
+    let kind = schema?;
     w.ids.iter().find(|(k, _)| *k == kind).map(|(_, id)| id.as_str())
 }
 

@@ -128,14 +128,7 @@ fn visible(p: &Principal, entries: Vec<ChangeEntry>) -> Vec<ChangeDto> {
 fn sync_change(c: Change, uid: Option<Uuid>) -> Option<SyncChange> {
     use SyncChange as S;
     if uid.is_none()
-        && !matches!(
-            c,
-            Change::Listen { .. }
-                | Change::Queue { .. }
-                | Change::Device { .. }
-                | Change::Request { .. }
-                | Change::Settings { .. }
-        )
+        && !matches!(c, Change::Listen { .. } | Change::Queue { .. } | Change::Request { .. } | Change::Settings { .. })
     {
         warn!(?c, "a library change without a uuid; skipped");
     }
@@ -160,7 +153,7 @@ fn sync_change(c: Change, uid: Option<Uuid>) -> Option<SyncChange> {
         Change::Exclusion { target: t, op, .. } => S::Exclusion { target: target(t)?, op },
         Change::Listen { id, op, .. } => S::Listen { id, op },
         Change::Queue { version, .. } => S::Queue { version },
-        Change::Device { id, op, .. } => S::Device { id, op },
+        Change::Device { op, .. } => S::Device { id: Uid::from_uuid(uid?), op },
         Change::Request { id, op, .. } => S::Request { id, op },
         Change::Settings { .. } => S::Settings,
         Change::CopyPin { .. } => S::CopyPin { recording: Uid::from_uuid(uid?) },
@@ -396,10 +389,17 @@ mod tests {
 
     #[test]
     fn changes_outside_the_credentials_scopes_are_dropped() {
-        let user =
-            UserRow { id: Id::from_raw(1), name: "owner".into(), is_admin: false, curator: false, generation: 1 };
+        let user = UserRow {
+            id: Id::from_raw(1),
+            uid: Uid::from_u128(0x7e57_0001),
+            name: "owner".into(),
+            is_admin: false,
+            curator: false,
+            generation: 1,
+        };
         let library_only = Principal::Device(DeviceRow {
             id: Id::from_raw(1),
+            uid: Uid::from_u128(0x7e57_0002),
             user,
             name: "kiosk".into(),
             kind: DeviceKind::ChorusApp,

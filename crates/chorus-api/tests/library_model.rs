@@ -243,7 +243,7 @@ async fn merged_ids_redirect_and_unknown_or_hidden_ones_are_404() {
         .await;
     }
 
-    let unknown = Uid::<chorus_domain::entity::Recording>::new_v7();
+    let unknown = Uid::<chorus_domain::entity::Recording>::from_u128(0x7e57_0008);
     assert_eq!(w.get(&format!("/api/library/recordings/{unknown}")).await.0, StatusCode::NOT_FOUND);
     assert_eq!(w.get("/api/library/release-groups/42").await.0, StatusCode::BAD_REQUEST, "row ids are not ids");
 

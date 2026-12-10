@@ -46,6 +46,8 @@ has_uid!(
     PlaylistEntry => "playlist_entry", false;
     Event => "event", false;
     Review => "review_item", false;
+    chorus_domain::entity::User => "user", false;
+    chorus_domain::entity::Device => "device", false;
 );
 
 /// Where a public id leads. (Manual impls: derives would demand bounds the markers can't meet.)
@@ -168,7 +170,7 @@ async fn live_uuid(conn: &mut SqliteConnection, table: &'static str, id: i64) ->
 }
 
 /// The library entity a change is about, as (table, row id); `None` for per-user rows that have
-/// no uuid (listens, devices, the queue, requests, settings).
+/// no uuid (listens, the queue, requests, settings). Devices have one (named by the API).
 pub(crate) const fn change_subject(change: &Change) -> Option<(&'static str, i64)> {
     const fn target(t: Target) -> (&'static str, i64) {
         match t {
@@ -187,11 +189,8 @@ pub(crate) const fn change_subject(change: &Change) -> Option<(&'static str, i64
         Change::AlbumStar { group, .. } => (ReleaseGroup::TABLE, group.raw()),
         Change::Playlist { id, .. } => (Playlist::TABLE, id.raw()),
         Change::Rating { target: t, .. } | Change::Exclusion { target: t, .. } => target(t),
-        Change::Listen { .. }
-        | Change::Queue { .. }
-        | Change::Device { .. }
-        | Change::Request { .. }
-        | Change::Settings { .. } => {
+        Change::Device { id, .. } => (chorus_domain::entity::Device::TABLE, id.raw()),
+        Change::Listen { .. } | Change::Queue { .. } | Change::Request { .. } | Change::Settings { .. } => {
             return None;
         }
     })
@@ -244,7 +243,7 @@ mod tests {
         for old in [pa, pb] {
             assert_eq!(store.resolve_uid(old).await.unwrap(), Resolved::Moved { to: pc, id: c }, "{old}");
         }
-        assert_eq!(store.resolve_uid(Uid::<Recording>::new_v7()).await.unwrap(), Resolved::Unknown);
+        assert_eq!(store.resolve_uid(Uid::<Recording>::from_u128(0x7e57_0009)).await.unwrap(), Resolved::Unknown);
         // A uid of one kind never resolves as another: playlists don't merge, and this one is no playlist.
         assert_eq!(store.resolve_uid(pc.cast::<Playlist>()).await.unwrap(), Resolved::Unknown);
 
@@ -276,6 +275,6 @@ mod tests {
             Id::from_raw(sqlx::query_scalar("SELECT id FROM copy").fetch_one(store.reader()).await.unwrap());
         let uid = store.uid_of(id).await.unwrap().unwrap();
         assert_eq!(store.resolve_uid(uid).await.unwrap(), Resolved::Live(id));
-        assert_eq!(store.resolve_uid(Uid::<Copy>::new_v7()).await.unwrap(), Resolved::Unknown);
+        assert_eq!(store.resolve_uid(Uid::<Copy>::from_u128(0x7e57_000a)).await.unwrap(), Resolved::Unknown);
     }
 }

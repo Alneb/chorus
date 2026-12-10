@@ -73,7 +73,7 @@ async fn the_outbox_survives_outages_and_sets_refused_plays_aside() {
 
     // Back online, together with a play the server refuses (an unknown track): the good play is
     // delivered and counted, the bad one is set aside with the server's reason.
-    let (bad, bad_events) = full_play(Uid::new_v7());
+    let (bad, bad_events) = full_play(Uid::from_u128(0x7e57_0010));
     for e in &bad_events {
         outbox.push(e).await.unwrap();
     }

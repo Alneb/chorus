@@ -339,7 +339,7 @@ mod tests {
     fn artists_are_indexed_by_letter_ignoring_articles() {
         let row = |id, name: &str| ArtistRow {
             id: Id::from_raw(id),
-            uid: chorus_domain::id::Uid::new_v7(),
+            uid: chorus_domain::id::Uid::from_u128(0x7e57_0011),
             name: name.into(),
             album_count: 1,
         };

@@ -1,11 +1,11 @@
 //! Accounts: one's own password, devices and logouts (`/api/me/*`, `/api/devices`), and the
 //! admin's users and everyone's devices (`/api/admin/users`, `/api/admin/devices`;
-//! design/API-ADMIN.md). Users are named by their (unique, never renamed) name; devices by their id.
+//! design/API-ADMIN.md). Users and devices are named by their public uuids (`UserUid`, `DeviceUid`).
 //! No body here ever carries a password hash, and a device's API key appears only in
 //! [`NewDeviceKey`](crate::login::NewDeviceKey), once.
 
 use chorus_domain::device::DeviceKind;
-use chorus_domain::id::DeviceId;
+use chorus_domain::id::{DeviceUid, UserUid};
 use chorus_domain::scope::Scope;
 use chorus_domain::time::UnixMs;
 use serde::{Deserialize, Serialize};
@@ -14,7 +14,9 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct DeviceDto {
-    pub id: DeviceId,
+    pub id: DeviceUid,
+    /// The owner.
+    pub user_id: UserUid,
     /// The owner's user name.
     pub user: String,
     pub name: String,
@@ -75,6 +77,7 @@ pub struct LoggedOut {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct UserDto {
+    pub id: UserUid,
     pub name: String,
     pub admin: bool,
     /// A local password is set (it only signs in with auth mode `local`).

@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "INSERT INTO user (name, created_at, is_admin) VALUES (?, ?, ?) RETURNING id AS \"id!: i64\"",
+  "query": "SELECT id AS \"id!: i64\" FROM device WHERE uuid = ?",
   "describe": {
     "columns": [
       {
@@ -9,18 +9,18 @@
         "type_info": "Integer",
         "origin": {
           "Table": {
-            "table": "user",
+            "table": "device",
             "name": "id"
           }
         }
       }
     ],
     "parameters": {
-      "Right": 3
+      "Right": 1
     },
     "nullable": [
       false
     ]
   },
-  "hash": "13b6b3631bdf43cce3d11f381a402654efa53e7f57441d21c062115ab7500b91"
+  "hash": "bf0d392061efc66c47d7c0cdc31efd5f4b5b646be161fea7b3a9426fd731f6ca"
 }

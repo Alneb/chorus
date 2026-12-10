@@ -192,7 +192,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/admin/users/{name}/admin": {
+    "/api/admin/users/{user}/admin": {
         parameters: {
             query?: never;
             header?: never;
@@ -212,7 +212,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/admin/users/{name}/curate": {
+    "/api/admin/users/{user}/curate": {
         parameters: {
             query?: never;
             header?: never;
@@ -229,7 +229,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/admin/users/{name}/logout": {
+    "/api/admin/users/{user}/logout": {
         parameters: {
             query?: never;
             header?: never;
@@ -246,7 +246,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/admin/users/{name}/password": {
+    "/api/admin/users/{user}/password": {
         parameters: {
             query?: never;
             header?: never;
@@ -2303,6 +2303,7 @@ export interface components {
             curates: boolean;
             /** @description Granted by an admin. */
             curator: boolean;
+            id: components["schemas"]["UserUid"];
             user: string;
         };
         /** @description `POST /api/reviews/{id}`. */
@@ -2340,7 +2341,7 @@ export interface components {
         /** @description A device as its owner (or an admin) sees it. Never its key or app password. */
         DeviceDto: {
             created_at: components["schemas"]["UnixMs"];
-            id: components["schemas"]["DeviceId"];
+            id: components["schemas"]["DeviceUid"];
             kind: components["schemas"]["DeviceKind"];
             last_seen_at?: components["schemas"]["UnixMs"] | null;
             /** @description Whether it has a Subsonic app password (`GET /api/devices/{id}/password` shows it). */
@@ -2350,6 +2351,8 @@ export interface components {
             scopes: components["schemas"]["Scope"][];
             /** @description The owner's user name. */
             user: string;
+            /** @description The owner. */
+            user_id: components["schemas"]["UserUid"];
         };
         DeviceExchange: {
             device_name: string;
@@ -2413,6 +2416,11 @@ export interface components {
         DeviceTokenRequest: {
             device_code: string;
         };
+        /**
+         * Format: uuid
+         * @description A Device's public id (a uuid; a merged-away one answers 308 with the survivor).
+         */
+        DeviceUid: Brand<string, "DeviceUid">;
         Edit: {
             /** @description The version the client last saw. */
             expect: components["schemas"]["QueueVersion"];
@@ -3004,7 +3012,7 @@ export interface components {
             api_key: string;
             /** @description The derived Subsonic app password, for kinds with legacy login (`subsonic_app`). */
             app_password?: string | null;
-            device_id: components["schemas"]["DeviceId"];
+            device_id: components["schemas"]["DeviceUid"];
             device_name: string;
             kind: components["schemas"]["DeviceKind"];
             scopes: components["schemas"]["Scope"][];
@@ -3386,8 +3394,7 @@ export interface components {
              *     whole library.
              */
             dir: string;
-            /** @description The user name whose playlists these become; the caller (an admin) when absent. */
-            owner?: string | null;
+            owner?: components["schemas"]["UserUid"] | null;
         };
         /** @description What a playlist folder import did. */
         PlaylistDirReport: {
@@ -3891,7 +3898,7 @@ export interface components {
         SetAdmin: {
             admin: boolean;
         };
-        /** @description `PUT /api/admin/users/{name}/curate`. */
+        /** @description `PUT /api/admin/users/{user}/curate`. */
         SetCurator: {
             /** @description Grant (`true`) or revoke (`false`) the `curate` scope. */
             curator: boolean;
@@ -4108,7 +4115,7 @@ export interface components {
         } | {
             /** @enum {string} */
             entity: "device";
-            id: components["schemas"]["DeviceId"];
+            id: components["schemas"]["DeviceUid"];
             op: components["schemas"]["Op"];
         } | {
             /** @enum {string} */
@@ -4305,6 +4312,7 @@ export interface components {
             devices: number;
             /** @description A local password is set (it only signs in with auth mode `local`). */
             has_password: boolean;
+            id: components["schemas"]["UserUid"];
             name: string;
         };
         UserSettingsDto: {
@@ -4315,6 +4323,11 @@ export interface components {
         UserSettingsPatch: {
             show_hidden?: boolean | null;
         };
+        /**
+         * Format: uuid
+         * @description A User's public id (a uuid; a merged-away one answers 308 with the survivor).
+         */
+        UserUid: Brand<string, "UserUid">;
         /** @enum {string} */
         Verdict: "accept" | "reject";
         /**
@@ -4390,6 +4403,7 @@ export type SchemaDeviceStart = components['schemas']['DeviceStart'];
 export type SchemaDeviceStarted = components['schemas']['DeviceStarted'];
 export type SchemaDeviceTokenRefusal = components['schemas']['DeviceTokenRefusal'];
 export type SchemaDeviceTokenRequest = components['schemas']['DeviceTokenRequest'];
+export type SchemaDeviceUid = components['schemas']['DeviceUid'];
 export type SchemaEdit = components['schemas']['Edit'];
 export type SchemaEditionDto = components['schemas']['EditionDto'];
 export type SchemaEditionPage = components['schemas']['EditionPage'];
@@ -4582,6 +4596,7 @@ export type SchemaUserCodeBody = components['schemas']['UserCodeBody'];
 export type SchemaUserDto = components['schemas']['UserDto'];
 export type SchemaUserSettingsDto = components['schemas']['UserSettingsDto'];
 export type SchemaUserSettingsPatch = components['schemas']['UserSettingsPatch'];
+export type SchemaUserUid = components['schemas']['UserUid'];
 export type SchemaVerdict = components['schemas']['Verdict'];
 export type SchemaVia = components['schemas']['Via'];
 export type $defs = Record<string, never>;
@@ -4626,8 +4641,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description the device id */
-                id: number;
+                /** @description the device */
+                id: components["schemas"]["DeviceUid"];
             };
             cookie?: never;
         };
@@ -5117,8 +5132,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description the user's name */
-                name: string;
+                /** @description the user */
+                user: components["schemas"]["UserUid"];
             };
             cookie?: never;
         };
@@ -5174,8 +5189,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The user's name */
-                name: string;
+                /** @description The user */
+                user: components["schemas"]["UserUid"];
             };
             cookie?: never;
         };
@@ -5216,8 +5231,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description the user's name */
-                name: string;
+                /** @description the user */
+                user: components["schemas"]["UserUid"];
             };
             cookie?: never;
         };
@@ -5262,8 +5277,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description the user's name */
-                name: string;
+                /** @description the user */
+                user: components["schemas"]["UserUid"];
             };
             cookie?: never;
         };
@@ -5930,8 +5945,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description the device id */
-                id: number;
+                /** @description the device */
+                id: components["schemas"]["DeviceUid"];
             };
             cookie?: never;
         };
@@ -5968,8 +5983,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description the device id */
-                id: number;
+                /** @description the device */
+                id: components["schemas"]["DeviceUid"];
             };
             cookie?: never;
         };

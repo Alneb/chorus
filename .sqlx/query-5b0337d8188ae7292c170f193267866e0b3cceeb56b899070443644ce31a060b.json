@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT u.id AS \"id!: i64\", u.name, u.is_admin, u.curator, u.generation, u.created_at,\n                      u.password_hash IS NOT NULL AS \"has_password!: bool\",\n                      (SELECT COUNT(*) FROM device d WHERE d.user_id = u.id AND d.revoked_at IS NULL) AS \"live!: i64\"\n               FROM user u ORDER BY u.name",
+  "query": "SELECT id AS \"id!: i64\", uuid, name, is_admin, curator, generation FROM user WHERE uuid = ?",
   "describe": {
     "columns": [
       {
@@ -15,8 +15,19 @@
         }
       },
       {
-        "name": "name",
+        "name": "uuid",
         "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "user",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "name",
+        "ordinal": 2,
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -27,7 +38,7 @@
       },
       {
         "name": "is_admin",
-        "ordinal": 2,
+        "ordinal": 3,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -38,7 +49,7 @@
       },
       {
         "name": "curator",
-        "ordinal": 3,
+        "ordinal": 4,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -49,7 +60,7 @@
       },
       {
         "name": "generation",
-        "ordinal": 4,
+        "ordinal": 5,
         "type_info": "Integer",
         "origin": {
           "Table": {
@@ -57,37 +68,12 @@
             "name": "generation"
           }
         }
-      },
-      {
-        "name": "created_at",
-        "ordinal": 5,
-        "type_info": "Integer",
-        "origin": {
-          "Table": {
-            "table": "user",
-            "name": "created_at"
-          }
-        }
-      },
-      {
-        "name": "has_password!: bool",
-        "ordinal": 6,
-        "type_info": "Integer",
-        "origin": "Expression"
-      },
-      {
-        "name": "live!: i64",
-        "ordinal": 7,
-        "type_info": "Integer",
-        "origin": "Expression"
       }
     ],
     "parameters": {
-      "Right": 0
+      "Right": 1
     },
     "nullable": [
-      false,
-      false,
       false,
       false,
       false,
@@ -96,5 +82,5 @@
       false
     ]
   },
-  "hash": "b723e8385a06813e1e868847005409adc2bd77a50aea21418787788fbf14a32f"
+  "hash": "5b0337d8188ae7292c170f193267866e0b3cceeb56b899070443644ce31a060b"
 }

@@ -91,9 +91,9 @@ pub struct PlaylistDirImport {
     /// A folder relative to the library root (`Sync/ListenBrainz_recommendations`); `""` is the
     /// whole library.
     pub dir: String,
-    /// The user name whose playlists these become; the caller (an admin) when absent.
+    /// The user whose playlists these become; the caller (an admin) when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub owner: Option<String>,
+    pub owner: Option<chorus_domain::id::UserUid>,
 }
 
 /// What a playlist folder import did.

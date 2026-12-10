@@ -8,6 +8,12 @@ The owner's order (session 007): library roots and server settings move into the
 3. **Removing a directory that still has files** needs `?forget=true`. That deletes its files' rows through the normal settle path: recordings that are user-touched stay hidden (the session-008 fix), and the rest goes. It is journaled as one event, and the undo rescans; it doesn't restore the rows.
 4. **A directory is an absolute path on the server.** No URLs and no remote mounts handled by chorus.
 
+## The owner's answers (session 008), replacing defaults 2 and 4
+- **Default 2 → the playlist folder is a server setting** (`playlist_dir`), any absolute path, not necessarily one of the music folders; unset means the first music folder. Paths inside playlist files are then relative when the song is under the playlist folder, absolute otherwise (the second trap below).
+- **Default 3 stands** (removing a folder with files needs "forget").
+- **Default 4 → a folder has a `kind`:** only `path` (a server path) is built; public web/WebDAV locations may come later. The column is there from the start so adding a kind never reshapes the table.
+- **Default 1 stands for now;** per-user folder access is wanted later as one new table (`user_library_dir`).
+
 ## What exists (measured 2026-12-10)
 - One `--root` (`LibRoot`), passed to `ApiState::root`, `Scans`, `Scanner`, `playback::{stream, cover_path}` (`root.join(&file.path)`, two places), Subsonic and the playlist file mirror. 14 files name `LibRoot`, 21 name `LibPath`.
 - `file.path` is UNIQUE and relative to the one root. `library_root` is a *top-level folder inside it* (provenance defaults such as `ORIGINALS` → rip), which keeps its meaning, now scoped per directory.

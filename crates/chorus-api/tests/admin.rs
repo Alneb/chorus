@@ -79,16 +79,17 @@ impl World {
     }
 }
 
-/// Every admin route, with a body where it needs one.
+/// Every admin route, with a body where it needs one. `{user}` and `{device}` stand for the
+/// guest's uuid and one of their devices'.
 fn admin_routes() -> Vec<(&'static str, &'static str, Option<Value>)> {
     vec![
         ("GET", "/api/admin/users", None),
         ("POST", "/api/admin/users", Some(json!({"name": "x"}))),
-        ("PUT", "/api/admin/users/guest/password", Some(json!({"password": "long enough pw"}))),
-        ("POST", "/api/admin/users/guest/logout", None),
-        ("PUT", "/api/admin/users/guest/admin", Some(json!({"admin": true}))),
+        ("PUT", "/api/admin/users/{user}/password", Some(json!({"password": "long enough pw"}))),
+        ("POST", "/api/admin/users/{user}/logout", None),
+        ("PUT", "/api/admin/users/{user}/admin", Some(json!({"admin": true}))),
         ("GET", "/api/admin/devices", None),
-        ("DELETE", "/api/admin/devices/1", None),
+        ("DELETE", "/api/admin/devices/{device}", None),
         ("GET", "/api/admin/sinks", None),
         ("POST", "/api/admin/playlist-files/sync", None),
         ("POST", "/api/admin/playlists/imports", Some(json!({"dir": ""}))),
@@ -98,7 +99,10 @@ fn admin_routes() -> Vec<(&'static str, &'static str, Option<Value>)> {
 #[tokio::test]
 async fn only_admins_reach_the_admin_routes() {
     let w = World::new().await;
+    let guest = w.store.user_by_name("guest").await.unwrap().unwrap();
+    let device = w.store.devices_of(guest.id).await.unwrap()[0].uid;
     for (method, uri, body) in admin_routes() {
+        let uri = &uri.replace("{user}", &guest.uid.to_string()).replace("{device}", &device.to_string());
         assert_eq!(
             w.web(method, uri, &w.guest, body.clone()).await.0,
             StatusCode::FORBIDDEN,
@@ -149,18 +153,35 @@ async fn admins_manage_users() {
     assert_eq!(rows, [("carol", 0), ("guest", 1), ("owner", 1)]);
     assert!(!users.to_string().contains("argon2"), "no hashes: {users}");
 
+    // Users are named by their uuids (the list carries them).
+    let uid = |name: &str| {
+        let u = users.as_array().unwrap().iter().find(|u| u["name"] == name).unwrap();
+        u["id"].as_str().unwrap().to_owned()
+    };
+    let (guest, owner, carol) = (uid("guest"), uid("owner"), uid("carol"));
+    assert_eq!(made["id"].as_str(), Some(carol.as_str()), "the created user's id is the listed one");
+    let nobody = chorus_domain::id::UserUid::from_u128(0x7e57_0005);
+
     // Passwords.
     let pw = json!({"password": "guest's new password"});
     assert_eq!(
-        w.web("PUT", "/api/admin/users/guest/password", &w.admin, Some(pw.clone())).await.0,
+        w.web("PUT", &format!("/api/admin/users/{guest}/password"), &w.admin, Some(pw.clone())).await.0,
         StatusCode::NO_CONTENT
     );
     let hash = w.store.password_by_name("guest").await.unwrap().unwrap().hash.unwrap();
     assert!(chorus_auth::password::verify_password(Some(&hash), "guest's new password"));
-    assert_eq!(w.web("PUT", "/api/admin/users/nobody/password", &w.admin, Some(pw)).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        w.web("PUT", &format!("/api/admin/users/{nobody}/password"), &w.admin, Some(pw.clone())).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        w.web("PUT", "/api/admin/users/guest/password", &w.admin, Some(pw)).await.0,
+        StatusCode::BAD_REQUEST,
+        "a name is not a user id"
+    );
 
     // Logout everywhere: the guest's session ends, their device doesn't.
-    let (status, out) = w.web("POST", "/api/admin/users/guest/logout", &w.admin, None).await;
+    let (status, out) = w.web("POST", &format!("/api/admin/users/{guest}/logout"), &w.admin, None).await;
     assert_eq!((status, out["sessions"].as_u64()), (StatusCode::OK, Some(1)));
     assert_eq!(w.web("GET", "/api/me", &w.guest, None).await.0, StatusCode::UNAUTHORIZED);
     assert_eq!(common::call(&w.app, req("GET", "/api/me", &w.guest_key, None)).await.0, StatusCode::OK);
@@ -168,14 +189,17 @@ async fn admins_manage_users() {
     // The admin flag; the last admin stays one.
     let demote = json!({"admin": false});
     assert_eq!(
-        w.web("PUT", "/api/admin/users/owner/admin", &w.admin, Some(demote.clone())).await.0,
+        w.web("PUT", &format!("/api/admin/users/{owner}/admin"), &w.admin, Some(demote.clone())).await.0,
         StatusCode::BAD_REQUEST
     );
     assert_eq!(
-        w.web("PUT", "/api/admin/users/carol/admin", &w.admin, Some(json!({"admin": true}))).await.0,
+        w.web("PUT", &format!("/api/admin/users/{carol}/admin"), &w.admin, Some(json!({"admin": true}))).await.0,
         StatusCode::NO_CONTENT
     );
-    assert_eq!(w.web("PUT", "/api/admin/users/owner/admin", &w.admin, Some(demote)).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(
+        w.web("PUT", &format!("/api/admin/users/{owner}/admin"), &w.admin, Some(demote)).await.0,
+        StatusCode::NO_CONTENT
+    );
     assert_eq!(w.web("GET", "/api/admin/users", &w.admin, None).await.0, StatusCode::FORBIDDEN, "no longer an admin");
 }
 
@@ -187,13 +211,21 @@ async fn admins_see_and_revoke_every_device_and_read_every_outbox() {
     let rows: Vec<_> =
         all.as_array().unwrap().iter().map(|d| (d["user"].as_str().unwrap(), d["name"].as_str().unwrap())).collect();
     assert_eq!(rows, [("guest", "phone"), ("owner", "laptop")]);
-    let guest_phone = all[0]["id"].as_i64().unwrap();
+    let guest_phone = all[0]["id"].as_str().unwrap().to_owned();
+    let guest = w.store.user_by_name("guest").await.unwrap().unwrap().uid.to_string();
+    assert_eq!(all[0]["user_id"].as_str(), Some(guest.as_str()), "the owner's uuid");
     assert_eq!(
         w.web("DELETE", &format!("/api/admin/devices/{guest_phone}"), &w.admin, None).await.0,
         StatusCode::NO_CONTENT
     );
     assert_eq!(common::call(&w.app, req("GET", "/api/me", &w.guest_key, None)).await.0, StatusCode::UNAUTHORIZED);
-    assert_eq!(w.web("DELETE", "/api/admin/devices/999", &w.admin, None).await.0, StatusCode::NOT_FOUND);
+    let nowhere = format!("/api/admin/devices/{}", chorus_domain::id::DeviceUid::from_u128(0x7e57_0006));
+    assert_eq!(w.web("DELETE", &nowhere, &w.admin, None).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        w.web("DELETE", "/api/admin/devices/1", &w.admin, None).await.0,
+        StatusCode::BAD_REQUEST,
+        "row ids are private"
+    );
     // The guest's own list shows it revoked.
     let (_, own) = w.web("GET", "/api/devices", &w.guest, None).await;
     assert_eq!(own[0]["revoked"], true);
@@ -220,12 +252,14 @@ async fn admins_sync_the_playlist_files() {
 #[tokio::test]
 async fn an_admin_imports_a_library_folder_of_playlists_for_a_user() {
     let w = World::new().await;
+    let guest = w.store.user_by_name("guest").await.unwrap().unwrap().uid.to_string();
+    let nobody = chorus_domain::id::UserUid::from_u128(0x7e57_0007).to_string();
     std::fs::create_dir_all(w.root.join("Sync/Lists")).unwrap();
     std::fs::write(w.root.join("Sync/Lists/Night.m3u8"), "#EXTM3U\n#EXTINF:200,Burial - Archangel\nnowhere.opus\n")
         .unwrap();
     let body = |dir: &str, owner: Option<&str>| Some(json!({"dir": dir, "owner": owner}));
     let (status, report) =
-        w.web("POST", "/api/admin/playlists/imports", &w.admin, body("Sync/Lists", Some("guest"))).await;
+        w.web("POST", "/api/admin/playlists/imports", &w.admin, body("Sync/Lists", Some(&guest))).await;
     assert_eq!(status, StatusCode::OK, "{report}");
     assert_eq!(
         (report["files"].as_u64(), report["created"].as_u64(), report["unresolved"].as_u64()),
@@ -236,14 +270,14 @@ async fn an_admin_imports_a_library_folder_of_playlists_for_a_user() {
     let (_, mine) = w.web("GET", "/api/playlists", &w.admin, None).await;
     assert!(!mine.to_string().contains("Night"), "not for the admin: {mine}");
     // Again: unchanged.
-    let (_, again) = w.web("POST", "/api/admin/playlists/imports", &w.admin, body("Sync/Lists/", Some("guest"))).await;
+    let (_, again) = w.web("POST", "/api/admin/playlists/imports", &w.admin, body("Sync/Lists/", Some(&guest))).await;
     assert_eq!(again["unchanged"].as_u64(), Some(1));
     // Out of the library, not there, or no such owner.
     for (dir, owner, want) in [
         ("../", None, StatusCode::BAD_REQUEST),
         ("/etc", None, StatusCode::BAD_REQUEST),
         ("Missing", None, StatusCode::NOT_FOUND),
-        ("Sync", Some("nobody"), StatusCode::NOT_FOUND),
+        ("Sync", Some(nobody.as_str()), StatusCode::NOT_FOUND),
     ] {
         assert_eq!(
             w.web("POST", "/api/admin/playlists/imports", &w.admin, body(dir, owner)).await.0,

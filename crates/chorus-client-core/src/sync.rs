@@ -455,7 +455,7 @@ mod tests {
             entry(6, Change::Recording { id: rec, op: Op::Upsert }),
             entry(7, Change::Like { recording: rec, op: Op::Delete }),
             entry(8, Change::Queue { version: 4 }),
-            entry(9, Change::Device { id: Id::from_raw(3), op: Op::Upsert }),
+            entry(9, Change::Device { id: chorus_domain::id::Uid::from_u128(0x7e57_000d), op: Op::Upsert }),
             entry(10, Change::Listen { id: Id::from_raw(3), op: Op::Upsert }),
             entry(11, Change::Playlist { id: pl, op: Op::Upsert }),
             entry(12, Change::ArtistStar { artist: a, op: Op::Upsert }),

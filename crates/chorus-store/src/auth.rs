@@ -6,7 +6,7 @@
 use chorus_domain::change::{Change, Op};
 use chorus_domain::device::DeviceKind;
 use chorus_domain::entity::{Device, User};
-use chorus_domain::id::Id;
+use chorus_domain::id::{Id, Uid};
 use chorus_domain::scope::Scope;
 
 use crate::{Result, Store, StoreError, WriteTx};
@@ -31,6 +31,8 @@ pub enum Seen {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UserRow {
     pub id: Id<User>,
+    /// The public id the API names this user by.
+    pub uid: Uid<User>,
     pub name: String,
     pub is_admin: bool,
     /// An admin granted this user the `curate` scope (admins curate without it); see
@@ -41,8 +43,15 @@ pub struct UserRow {
 }
 
 impl UserRow {
-    fn from_db(id: i64, name: String, (is_admin, curator): (i64, i64), generation: i64) -> Self {
-        Self { id: Id::from_raw(id), name, is_admin: is_admin == 1, curator: curator == 1, generation }
+    fn from_db(id: i64, uuid: String, name: String, (is_admin, curator): (i64, i64), generation: i64) -> Result<Self> {
+        Ok(Self {
+            id: Id::from_raw(id),
+            uid: crate::browse::uid_of("user", uuid)?,
+            name,
+            is_admin: is_admin == 1,
+            curator: curator == 1,
+            generation,
+        })
     }
 
     /// May this user make library-wide changes (the `curate` scope)? Admins always may; anyone
@@ -97,6 +106,8 @@ impl SessionMethod {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeviceRow {
     pub id: Id<Device>,
+    /// The public id the API and the change log name this device by.
+    pub uid: Uid<Device>,
     pub user: UserRow,
     pub name: String,
     pub kind: DeviceKind,
@@ -139,7 +150,9 @@ fn scopes_from_text(text: &str) -> Result<Vec<Scope>> {
 /// The columns every device query selects, mapped in one place.
 struct RawDevice {
     id: i64,
+    uuid: String,
     user_id: i64,
+    user_uuid: String,
     user_name: String,
     is_admin: i64,
     curator: i64,
@@ -163,7 +176,14 @@ impl RawDevice {
         })?;
         Ok(DeviceRow {
             id: Id::from_raw(self.id),
-            user: UserRow::from_db(self.user_id, self.user_name, (self.is_admin, self.curator), self.user_generation),
+            uid: crate::browse::uid_of("device", self.uuid)?,
+            user: UserRow::from_db(
+                self.user_id,
+                self.user_uuid,
+                self.user_name,
+                (self.is_admin, self.curator),
+                self.user_generation,
+            )?,
             name: self.name,
             kind,
             scopes: scopes_from_text(&self.scopes)?,
@@ -179,8 +199,10 @@ impl RawDevice {
 impl WriteTx {
     pub async fn create_user(&mut self, name: &str, is_admin: bool) -> Result<Id<User>> {
         let now = self.now().0;
+        let uuid = crate::library::public_id();
         let id = sqlx::query_scalar!(
-            r#"INSERT INTO user (name, created_at, is_admin) VALUES (?, ?, ?) RETURNING id AS "id!: i64""#,
+            r#"INSERT INTO user (uuid, name, created_at, is_admin) VALUES (?, ?, ?, ?) RETURNING id AS "id!: i64""#,
+            uuid,
             name,
             now,
             is_admin
@@ -198,10 +220,12 @@ impl WriteTx {
         scopes: &[Scope],
         legacy_login: bool,
     ) -> Result<Id<Device>> {
-        let (uid, now, k, sc) = (user.raw(), self.now().0, kind.as_str(), scopes_to_text(scopes));
+        let (owner, now, k, sc) = (user.raw(), self.now().0, kind.as_str(), scopes_to_text(scopes));
+        let uuid = crate::library::public_id();
         let id = sqlx::query_scalar!(
-            r#"INSERT INTO device (user_id, name, kind, scopes, legacy_login, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id AS "id!: i64""#,
-            uid,
+            r#"INSERT INTO device (uuid, user_id, name, kind, scopes, legacy_login, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id AS "id!: i64""#,
+            uuid,
+            owner,
             name,
             k,
             sc,
@@ -296,35 +320,64 @@ impl Store {
 
     pub async fn user_by_name(&self, name: &str) -> Result<Option<UserRow>> {
         let r = sqlx::query!(
-            r#"SELECT id AS "id!: i64", name, is_admin, curator, generation FROM user WHERE name = ?"#,
+            r#"SELECT id AS "id!: i64", uuid, name, is_admin, curator, generation FROM user WHERE name = ?"#,
             name
         )
         .fetch_optional(self.reader())
         .await?;
-        Ok(r.map(|r| UserRow::from_db(r.id, r.name, (r.is_admin, r.curator), r.generation)))
+        r.map(|r| UserRow::from_db(r.id, r.uuid, r.name, (r.is_admin, r.curator), r.generation)).transpose()
+    }
+
+    /// A user by public id (the API's way to name one).
+    pub async fn user_by_uid(&self, user: Uid<User>) -> Result<Option<UserRow>> {
+        let u = user.to_string();
+        let r = sqlx::query!(
+            r#"SELECT id AS "id!: i64", uuid, name, is_admin, curator, generation FROM user WHERE uuid = ?"#,
+            u
+        )
+        .fetch_optional(self.reader())
+        .await?;
+        r.map(|r| UserRow::from_db(r.id, r.uuid, r.name, (r.is_admin, r.curator), r.generation)).transpose()
+    }
+
+    /// A device by public id.
+    pub async fn device_by_uid(&self, device: Uid<Device>) -> Result<Option<DeviceRow>> {
+        let d = device.to_string();
+        let id = sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM device WHERE uuid = ?"#, d)
+            .fetch_optional(self.reader())
+            .await?;
+        match id {
+            Some(id) => self.device(Id::from_raw(id)).await,
+            None => Ok(None),
+        }
     }
 
     pub async fn user_by_id(&self, user: Id<User>) -> Result<Option<UserRow>> {
         let u = user.raw();
-        let r =
-            sqlx::query!(r#"SELECT id AS "id!: i64", name, is_admin, curator, generation FROM user WHERE id = ?"#, u)
-                .fetch_optional(self.reader())
-                .await?;
-        Ok(r.map(|r| UserRow::from_db(r.id, r.name, (r.is_admin, r.curator), r.generation)))
+        let r = sqlx::query!(
+            r#"SELECT id AS "id!: i64", uuid, name, is_admin, curator, generation FROM user WHERE id = ?"#,
+            u
+        )
+        .fetch_optional(self.reader())
+        .await?;
+        r.map(|r| UserRow::from_db(r.id, r.uuid, r.name, (r.is_admin, r.curator), r.generation)).transpose()
     }
 
     /// A user and their password hash, by name (the first step of a password login).
     pub async fn password_by_name(&self, name: &str) -> Result<Option<PasswordRow>> {
         let r = sqlx::query!(
-            r#"SELECT id AS "id!: i64", name, is_admin, curator, generation, password_hash FROM user WHERE name = ?"#,
+            r#"SELECT id AS "id!: i64", uuid, name, is_admin, curator, generation, password_hash FROM user WHERE name = ?"#,
             name
         )
         .fetch_optional(self.reader())
         .await?;
-        Ok(r.map(|r| PasswordRow {
-            user: UserRow::from_db(r.id, r.name, (r.is_admin, r.curator), r.generation),
-            hash: r.password_hash,
-        }))
+        r.map(|r| {
+            Ok(PasswordRow {
+                user: UserRow::from_db(r.id, r.uuid, r.name, (r.is_admin, r.curator), r.generation)?,
+                hash: r.password_hash,
+            })
+        })
+        .transpose()
     }
 
     /// The device owning an API key hash, unless revoked.
@@ -332,7 +385,7 @@ impl Store {
         let h = hash.as_slice();
         let r = sqlx::query_as!(
             RawDevice,
-            r#"SELECT d.id AS "id!: i64", u.id AS "user_id!: i64", u.name AS user_name, u.is_admin, u.curator, u.generation AS user_generation, d.name, d.kind, d.scopes,
+            r#"SELECT d.id AS "id!: i64", d.uuid, u.id AS "user_id!: i64", u.uuid AS user_uuid, u.name AS user_name, u.is_admin, u.curator, u.generation AS user_generation, d.name, d.kind, d.scopes,
                       d.legacy_login AS legacy, d.generation, d.created_at AS created,
                       d.last_seen_at AS last_seen, d.revoked_at AS revoked
                FROM api_key k JOIN device d ON d.id = k.device_id JOIN user u ON u.id = d.user_id
@@ -348,7 +401,7 @@ impl Store {
     pub async fn legacy_devices(&self, user_name: &str) -> Result<Vec<DeviceRow>> {
         let rows = sqlx::query_as!(
             RawDevice,
-            r#"SELECT d.id AS "id!: i64", u.id AS "user_id!: i64", u.name AS user_name, u.is_admin, u.curator, u.generation AS user_generation, d.name, d.kind, d.scopes,
+            r#"SELECT d.id AS "id!: i64", d.uuid, u.id AS "user_id!: i64", u.uuid AS user_uuid, u.name AS user_name, u.is_admin, u.curator, u.generation AS user_generation, d.name, d.kind, d.scopes,
                       d.legacy_login AS legacy, d.generation, d.created_at AS created,
                       d.last_seen_at AS last_seen, d.revoked_at AS revoked
                FROM device d JOIN user u ON u.id = d.user_id
@@ -365,7 +418,7 @@ impl Store {
     pub async fn devices(&self) -> Result<Vec<DeviceRow>> {
         let rows = sqlx::query_as!(
             RawDevice,
-            r#"SELECT d.id AS "id!: i64", u.id AS "user_id!: i64", u.name AS user_name, u.is_admin, u.curator, u.generation AS user_generation, d.name, d.kind, d.scopes,
+            r#"SELECT d.id AS "id!: i64", d.uuid, u.id AS "user_id!: i64", u.uuid AS user_uuid, u.name AS user_name, u.is_admin, u.curator, u.generation AS user_generation, d.name, d.kind, d.scopes,
                       d.legacy_login AS legacy, d.generation, d.created_at AS created,
                       d.last_seen_at AS last_seen, d.revoked_at AS revoked
                FROM device d JOIN user u ON u.id = d.user_id ORDER BY u.name, d.id"#
@@ -379,7 +432,7 @@ impl Store {
         let d = id.raw();
         let r = sqlx::query_as!(
             RawDevice,
-            r#"SELECT d.id AS "id!: i64", u.id AS "user_id!: i64", u.name AS user_name, u.is_admin, u.curator, u.generation AS user_generation, d.name, d.kind, d.scopes,
+            r#"SELECT d.id AS "id!: i64", d.uuid, u.id AS "user_id!: i64", u.uuid AS user_uuid, u.name AS user_name, u.is_admin, u.curator, u.generation AS user_generation, d.name, d.kind, d.scopes,
                       d.legacy_login AS legacy, d.generation, d.created_at AS created,
                       d.last_seen_at AS last_seen, d.revoked_at AS revoked
                FROM device d JOIN user u ON u.id = d.user_id WHERE d.id = ?"#,
@@ -395,7 +448,7 @@ impl Store {
         let u = user.raw();
         let rows = sqlx::query_as!(
             RawDevice,
-            r#"SELECT d.id AS "id!: i64", u.id AS "user_id!: i64", u.name AS user_name, u.is_admin, u.curator, u.generation AS user_generation, d.name, d.kind, d.scopes,
+            r#"SELECT d.id AS "id!: i64", d.uuid, u.id AS "user_id!: i64", u.uuid AS user_uuid, u.name AS user_name, u.is_admin, u.curator, u.generation AS user_generation, d.name, d.kind, d.scopes,
                       d.legacy_login AS legacy, d.generation, d.created_at AS created,
                       d.last_seen_at AS last_seen, d.revoked_at AS revoked
                FROM device d JOIN user u ON u.id = d.user_id WHERE d.user_id = ? ORDER BY d.id"#,
@@ -409,22 +462,23 @@ impl Store {
     /// Every user, by name, for the admin's user list.
     pub async fn users(&self) -> Result<Vec<UserSummary>> {
         let rows = sqlx::query!(
-            r#"SELECT u.id AS "id!: i64", u.name, u.is_admin, u.curator, u.generation, u.created_at,
+            r#"SELECT u.id AS "id!: i64", u.uuid, u.name, u.is_admin, u.curator, u.generation, u.created_at,
                       u.password_hash IS NOT NULL AS "has_password!: bool",
                       (SELECT COUNT(*) FROM device d WHERE d.user_id = u.id AND d.revoked_at IS NULL) AS "live!: i64"
                FROM user u ORDER BY u.name"#
         )
         .fetch_all(self.reader())
         .await?;
-        Ok(rows
-            .into_iter()
-            .map(|r| UserSummary {
-                user: UserRow::from_db(r.id, r.name, (r.is_admin, r.curator), r.generation),
-                created_ms: r.created_at,
-                has_password: r.has_password,
-                live_devices: u32::try_from(r.live).unwrap_or(u32::MAX),
+        rows.into_iter()
+            .map(|r| {
+                Ok(UserSummary {
+                    user: UserRow::from_db(r.id, r.uuid, r.name, (r.is_admin, r.curator), r.generation)?,
+                    created_ms: r.created_at,
+                    has_password: r.has_password,
+                    live_devices: u32::try_from(r.live).unwrap_or(u32::MAX),
+                })
             })
-            .collect())
+            .collect()
     }
 }
 
@@ -562,7 +616,7 @@ impl WriteTx {
         new_name: &str,
     ) -> Result<OidcLink> {
         let known = sqlx::query!(
-            r#"SELECT u.id AS "id!: i64", u.name, u.is_admin, u.curator, u.generation FROM oidc_identity i JOIN user u ON u.id = i.user_id
+            r#"SELECT u.id AS "id!: i64", u.uuid, u.name, u.is_admin, u.curator, u.generation FROM oidc_identity i JOIN user u ON u.id = i.user_id
                WHERE i.issuer = ? AND i.subject = ?"#,
             issuer,
             subject
@@ -570,7 +624,7 @@ impl WriteTx {
         .fetch_optional(self.conn())
         .await?;
         if let Some(r) = known {
-            return Ok(OidcLink::Known(UserRow::from_db(r.id, r.name, (r.is_admin, r.curator), r.generation)));
+            return Ok(OidcLink::Known(UserRow::from_db(r.id, r.uuid, r.name, (r.is_admin, r.curator), r.generation)?));
         }
         if let Some(name) = link_by_name
             && let Some(user) = self.user_by_name_tx(name).await?
@@ -594,17 +648,18 @@ impl WriteTx {
         }
         let id = self.create_user(new_name, false).await?;
         self.link_identity(issuer, subject, id).await?;
-        Ok(OidcLink::Created(UserRow { id, name: new_name.to_owned(), is_admin: false, curator: false, generation: 1 }))
+        let user = self.user_by_name_tx(new_name).await?.ok_or(StoreError::Refused("the new user vanished".into()))?;
+        Ok(OidcLink::Created(user))
     }
 
     async fn user_by_name_tx(&mut self, name: &str) -> Result<Option<UserRow>> {
         let r = sqlx::query!(
-            r#"SELECT id AS "id!: i64", name, is_admin, curator, generation FROM user WHERE name = ?"#,
+            r#"SELECT id AS "id!: i64", uuid, name, is_admin, curator, generation FROM user WHERE name = ?"#,
             name
         )
         .fetch_optional(self.conn())
         .await?;
-        Ok(r.map(|r| UserRow::from_db(r.id, r.name, (r.is_admin, r.curator), r.generation)))
+        r.map(|r| UserRow::from_db(r.id, r.uuid, r.name, (r.is_admin, r.curator), r.generation)).transpose()
     }
 
     /// Drop expired sessions; returns how many.
@@ -618,14 +673,14 @@ impl Store {
     /// The user an OpenID Connect identity is linked to.
     pub async fn user_by_identity(&self, issuer: &str, subject: &str) -> Result<Option<UserRow>> {
         let r = sqlx::query!(
-            r#"SELECT u.id AS "id!: i64", u.name, u.is_admin, u.curator, u.generation FROM oidc_identity i JOIN user u ON u.id = i.user_id
+            r#"SELECT u.id AS "id!: i64", u.uuid, u.name, u.is_admin, u.curator, u.generation FROM oidc_identity i JOIN user u ON u.id = i.user_id
                WHERE i.issuer = ? AND i.subject = ?"#,
             issuer,
             subject
         )
         .fetch_optional(self.reader())
         .await?;
-        Ok(r.map(|r| UserRow::from_db(r.id, r.name, (r.is_admin, r.curator), r.generation)))
+        r.map(|r| UserRow::from_db(r.id, r.uuid, r.name, (r.is_admin, r.curator), r.generation)).transpose()
     }
 
     /// A live session by token hash: unexpired (sliding) and created after `created_after` (the
@@ -633,7 +688,7 @@ impl Store {
     pub async fn session(&self, hash: &[u8; 32], now_ms: i64, created_after: i64) -> Result<Option<SessionRow>> {
         let h = hash.as_slice();
         let r = sqlx::query!(
-            r#"SELECT u.id AS "id!: i64", u.name, u.is_admin, u.curator, u.generation, s.expires_at, s.last_used_at
+            r#"SELECT u.id AS "id!: i64", u.uuid, u.name, u.is_admin, u.curator, u.generation, s.expires_at, s.last_used_at
                FROM session s JOIN user u ON u.id = s.user_id
                WHERE s.hash = ? AND s.expires_at > ? AND s.created_at > ?"#,
             h,
@@ -642,11 +697,14 @@ impl Store {
         )
         .fetch_optional(self.reader())
         .await?;
-        Ok(r.map(|r| SessionRow {
-            user: UserRow::from_db(r.id, r.name, (r.is_admin, r.curator), r.generation),
-            expires_ms: r.expires_at,
-            last_used_ms: r.last_used_at,
-        }))
+        r.map(|r| {
+            Ok(SessionRow {
+                user: UserRow::from_db(r.id, r.uuid, r.name, (r.is_admin, r.curator), r.generation)?,
+                expires_ms: r.expires_at,
+                last_used_ms: r.last_used_at,
+            })
+        })
+        .transpose()
     }
 }
 

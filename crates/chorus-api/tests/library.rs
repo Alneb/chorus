@@ -203,7 +203,7 @@ async fn a_merged_album_answers_308_to_the_survivor(
     let moved: Value = serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
     assert_eq!(moved, serde_json::json!({"error": "merged", "into": survivor}), "the survivor's id is in the body too");
     assert_eq!(get(app, &location, Some(key), None).await.0, StatusCode::OK);
-    let unknown = chorus_domain::id::Uid::<chorus_domain::entity::Release>::new_v7();
+    let unknown = chorus_domain::id::Uid::<chorus_domain::entity::Release>::from_u128(0x7e57_0003);
     assert_eq!(get(app, &format!("/api/library/albums/{unknown}"), Some(key), None).await.0, StatusCode::NOT_FOUND);
     assert_eq!(
         get(app, "/api/library/albums/42", Some(key), None).await.0,

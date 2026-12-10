@@ -201,7 +201,7 @@ mod tests {
     async fn unknown_tracks_and_invalid_ops_are_refused_without_writing() {
         let (store, _dir) = store().await;
         let (user, a, _) = two_tracks(&store).await;
-        let stranger = Uid::new_v7();
+        let stranger = Uid::from_u128(0x7e57_000c);
         let mut tx = store.write().await.unwrap();
         let r = tx.edit_queue(user, QueueVersion(0), QueueOp::Append { tracks: vec![a, stranger] }).await;
         assert_eq!(r.unwrap(), Err(QueueRefusal::UnknownTracks(vec![stranger])));

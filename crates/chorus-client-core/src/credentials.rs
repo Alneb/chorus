@@ -25,13 +25,13 @@ pub enum CredentialsError {
 pub struct Stored {
     pub user: String,
     pub device_name: String,
-    pub device_id: i64,
+    pub device_id: chorus_domain::id::DeviceUid,
     pub api_key: String,
 }
 
 impl Stored {
     pub fn new(key: NewDeviceKey, user: String) -> Self {
-        Self { user, device_name: key.device_name, device_id: key.device_id.raw(), api_key: key.api_key }
+        Self { user, device_name: key.device_name, device_id: key.device_id, api_key: key.api_key }
     }
 }
 
@@ -86,8 +86,12 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("chorus/credentials.json");
         assert!(load(&path).unwrap().is_empty());
-        let entry =
-            |key: &str| Stored { user: "owner".into(), device_name: "tui".into(), device_id: 1, api_key: key.into() };
+        let entry = |key: &str| Stored {
+            user: "owner".into(),
+            device_name: "tui".into(),
+            device_id: chorus_domain::id::Uid::from_u128(0x7e57_000e),
+            api_key: key.into(),
+        };
         save(&path, "https://a", entry("chk_1")).unwrap();
         save(&path, "https://b", entry("chk_2")).unwrap();
         save(&path, "https://a", entry("chk_3")).unwrap();

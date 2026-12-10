@@ -29,6 +29,6 @@ async fn every_catalog_call_round_trips() {
 
     let artist = page.group.credit[0].artist;
     assert_eq!(api.artist_profile(artist).await.unwrap().name, "Burial");
-    let unknown = chorus_domain::id::Uid::new_v7();
+    let unknown = chorus_domain::id::Uid::from_u128(0x7e57_000f);
     assert!(api.recording(unknown).await.unwrap_err().is_not_found());
 }

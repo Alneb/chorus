@@ -474,18 +474,18 @@ pub async fn jobs(_auth: Authed<AdminScope>, State(state): State<Arc<ApiState>>)
 }
 
 /// Grant or revoke a user's `curate` scope (admins curate regardless).
-#[utoipa::path(put, path = "/api/admin/users/{name}/curate", tag = "admin", operation_id = "set_curator",
-    params(("name" = String, Path, description = "The user's name")), request_body = SetCurator,
+#[utoipa::path(put, path = "/api/admin/users/{user}/curate", tag = "admin", operation_id = "set_curator",
+    params(("user" = chorus_domain::id::UserUid, Path, description = "The user")), request_body = SetCurator,
     security(("device_key" = ["admin"]), ("session" = [])),
     responses((status = 200, body = CuratorDto), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn set_curator(
     _auth: Authed<AdminScope>,
     State(state): State<Arc<ApiState>>,
-    Path(name): Path<String>,
+    Path(uid): Path<chorus_domain::id::UserUid>,
     Json(body): Json<SetCurator>,
 ) -> Result<Json<CuratorDto>, ApiError> {
-    let user = state.store.user_by_name(&name).await.map_err(store_err)?.ok_or(ApiError::NotFound("user"))?;
+    let user = crate::accounts::named(&state, uid).await?;
     write(&state, async |tx| tx.set_curator(user.id, body.curator).await).await?;
     let user = state.store.user_by_id(user.id).await.map_err(store_err)?.ok_or(ApiError::NotFound("user"))?;
-    Ok(Json(CuratorDto { curates: user.curates(), curator: user.curator, user: user.name }))
+    Ok(Json(CuratorDto { id: user.uid, curates: user.curates(), curator: user.curator, user: user.name }))
 }

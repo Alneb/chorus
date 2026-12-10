@@ -269,7 +269,7 @@ pub struct JobsStatus {
     pub scan: Option<ScanProgress>,
 }
 
-/// `PUT /api/admin/users/{name}/curate`.
+/// `PUT /api/admin/users/{user}/curate`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct SetCurator {
@@ -281,6 +281,7 @@ pub struct SetCurator {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct CuratorDto {
+    pub id: chorus_domain::id::UserUid,
     pub user: String,
     /// Granted by an admin.
     pub curator: bool,

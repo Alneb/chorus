@@ -8,8 +8,8 @@
 //!   session or the trusted proxy's user, never a device key (a stolen key must not mint more
 //!   keys or lock its owner out), and never a cross-site request.
 //! * **Own rows only:** another user's device is a 404, the same as one that doesn't exist.
-//! * **Admin routes are the only ones naming a user,** by name (unique, never renamed; users have
-//!   no public uuid). Devices are named by their numeric id, as `NewDeviceKey` already does.
+//! * **Users and devices are named by their public uuids** (`UserUid`, `DeviceUid`; owner,
+//!   session 007): a rename can't break a reference, and row ids stay private.
 
 use std::sync::Arc;
 
@@ -20,7 +20,7 @@ use axum::http::StatusCode;
 use axum::http::request::Parts;
 use chorus_auth::password::{LoginRefusal, hash_password};
 use chorus_auth::{AuthError, app_password, register_device};
-use chorus_domain::id::{DeviceId, Id, UserId};
+use chorus_domain::id::{DeviceId, DeviceUid, UserId, UserUid};
 use chorus_domain::scope::AdminScope;
 use chorus_domain::secret::Secret;
 use chorus_domain::time::UnixMs;
@@ -60,7 +60,8 @@ impl FromRequestParts<Arc<ApiState>> for Person {
 
 fn device_dto(d: DeviceRow) -> DeviceDto {
     DeviceDto {
-        id: d.id,
+        id: d.uid,
+        user_id: d.user.uid,
         user: d.user.name,
         name: d.name,
         kind: d.kind,
@@ -73,15 +74,15 @@ fn device_dto(d: DeviceRow) -> DeviceDto {
 }
 
 /// `id` if it is one of `user`'s devices; a 404 otherwise (whether or not it exists).
-async fn own_device(state: &ApiState, user: UserId, id: i64) -> Result<DeviceRow, ApiError> {
-    match state.store.device(Id::from_raw(id)).await.map_err(store_err)? {
+async fn own_device(state: &ApiState, user: UserId, id: DeviceUid) -> Result<DeviceRow, ApiError> {
+    match state.store.device_by_uid(id).await.map_err(store_err)? {
         Some(d) if d.user.id == user => Ok(d),
         _ => Err(ApiError::NotFound("device")),
     }
 }
 
-async fn any_device(state: &ApiState, id: i64) -> Result<DeviceRow, ApiError> {
-    state.store.device(Id::from_raw(id)).await.map_err(store_err)?.ok_or(ApiError::NotFound("device"))
+async fn any_device(state: &ApiState, id: DeviceUid) -> Result<DeviceRow, ApiError> {
+    state.store.device_by_uid(id).await.map_err(store_err)?.ok_or(ApiError::NotFound("device"))
 }
 
 /// Revoke a device and wake the event sockets, so one open with its key closes at once.
@@ -122,8 +123,9 @@ async fn set_password(state: &ApiState, user: UserId, password: String) -> Resul
 }
 
 /// The user named `name` (admin routes).
-pub(crate) async fn named(state: &ApiState, name: &str) -> Result<UserRow, ApiError> {
-    state.store.user_by_name(name).await.map_err(store_err)?.ok_or(ApiError::NotFound("user"))
+/// The user an admin route names by uuid; a 404 if there is none.
+pub(crate) async fn named(state: &ApiState, user: UserUid) -> Result<UserRow, ApiError> {
+    state.store.user_by_uid(user).await.map_err(store_err)?.ok_or(ApiError::NotFound("user"))
 }
 
 // ───────────────────────────── one's own account ─────────────────────────────
@@ -203,13 +205,13 @@ pub async fn create_device(
             return Err(ApiError::Internal);
         }
     };
-    info!(user = %me.name, device = new.device.id.raw(), kind = %new.device.kind, "device registered from a session");
+    info!(user = %me.name, device = %new.device.uid, kind = %new.device.kind, "device registered from a session");
     Ok((StatusCode::CREATED, Json(new_device_key(&state.key, &new))))
 }
 
 /// A device's Subsonic app password, again (it is derived from the server key, not stored).
 #[utoipa::path(get, operation_id = "account_device_password", path = "/api/devices/{id}/password", tag = "accounts",
-    params(("id" = i64, Path, description = "the device id")), security(("session" = [])),
+    params(("id" = DeviceUid, Path, description = "the device")), security(("session" = [])),
     responses((status = 200, body = AppPassword),
         (status = 403, body = ErrorBody, description = "a device key, or a cross-site request"),
         (status = 404, body = ErrorBody, description = "not one of your devices"),
@@ -217,7 +219,7 @@ pub async fn create_device(
 pub async fn device_password(
     State(state): State<Arc<ApiState>>,
     Person(me): Person,
-    Path(id): Path<i64>,
+    Path(id): Path<DeviceUid>,
 ) -> Result<Json<AppPassword>, ApiError> {
     let d = own_device(&state, me.id, id).await?;
     if d.revoked {
@@ -231,17 +233,17 @@ pub async fn device_password(
 
 /// Revoke one of one's devices: its keys, app password and signed URLs stop working at once.
 #[utoipa::path(delete, operation_id = "account_revoke_device", path = "/api/devices/{id}", tag = "accounts",
-    params(("id" = i64, Path, description = "the device id")), security(("session" = [])),
+    params(("id" = DeviceUid, Path, description = "the device")), security(("session" = [])),
     responses((status = 204), (status = 403, body = ErrorBody, description = "a device key, or a cross-site request"),
         (status = 404, body = ErrorBody, description = "not one of your devices")))]
 pub async fn revoke_device(
     State(state): State<Arc<ApiState>>,
     Person(me): Person,
-    Path(id): Path<i64>,
+    Path(id): Path<DeviceUid>,
 ) -> Result<StatusCode, ApiError> {
     let d = own_device(&state, me.id, id).await?;
     revoke(&state, d.id).await?;
-    info!(user = %me.name, device = id, "device revoked");
+    info!(user = %me.name, device = %id, "device revoked");
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -256,6 +258,7 @@ pub async fn users(State(state): State<Arc<ApiState>>, _: Authed<AdminScope>) ->
     Ok(Json(
         rows.into_iter()
             .map(|s| UserDto {
+                id: s.user.uid,
                 name: s.user.name,
                 admin: s.user.is_admin,
                 has_password: s.has_password,
@@ -297,7 +300,9 @@ pub async fn create_user(
     }
     tx.commit().await.map_err(store_err)?;
     info!(admin = %auth.principal.user().name, user = %name, is_admin = body.admin, "user created");
+    let uid = state.store.user_by_id(id).await.map_err(store_err)?.ok_or(ApiError::Internal)?.uid;
     let dto = UserDto {
+        id: uid,
         name,
         admin: body.admin,
         has_password: phc.is_some(),
@@ -308,57 +313,57 @@ pub async fn create_user(
 }
 
 /// Set a user's password (it signs in with auth mode `local` only).
-#[utoipa::path(put, operation_id = "admin_set_password", path = "/api/admin/users/{name}/password", tag = "admin", request_body = SetPassword,
-    params(("name" = String, Path, description = "the user's name")),
+#[utoipa::path(put, operation_id = "admin_set_password", path = "/api/admin/users/{user}/password", tag = "admin", request_body = SetPassword,
+    params(("user" = UserUid, Path, description = "the user")),
     security(("device_key" = ["admin"]), ("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody, description = "too short or too long"),
         (status = 401, body = ErrorBody), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn admin_set_password(
     State(state): State<Arc<ApiState>>,
     auth: Authed<AdminScope>,
-    Path(name): Path<String>,
+    Path(uid): Path<UserUid>,
     Json(body): Json<SetPassword>,
 ) -> Result<StatusCode, ApiError> {
-    let user = named(&state, &name).await?;
+    let user = named(&state, uid).await?;
     set_password(&state, user.id, body.password).await?;
-    info!(admin = %auth.principal.user().name, user = %name, "password set by an admin");
+    info!(admin = %auth.principal.user().name, user = %user.name, "password set by an admin");
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// Log a user out everywhere (sessions and the URLs signed for them; devices keep working).
-#[utoipa::path(post, operation_id = "admin_logout_user", path = "/api/admin/users/{name}/logout", tag = "admin",
-    params(("name" = String, Path, description = "the user's name")),
+#[utoipa::path(post, operation_id = "admin_logout_user", path = "/api/admin/users/{user}/logout", tag = "admin",
+    params(("user" = UserUid, Path, description = "the user")),
     security(("device_key" = ["admin"]), ("session" = [])),
     responses((status = 200, body = LoggedOut), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
         (status = 404, body = ErrorBody)))]
 pub async fn admin_logout(
     State(state): State<Arc<ApiState>>,
     _: Authed<AdminScope>,
-    Path(name): Path<String>,
+    Path(uid): Path<UserUid>,
 ) -> Result<Json<LoggedOut>, ApiError> {
-    let user = named(&state, &name).await?;
+    let user = named(&state, uid).await?;
     Ok(Json(logout_everywhere(&state, user.id).await?))
 }
 
 /// Grant or withdraw admin. The last admin can't be demoted. With an IdP or proxy admin group
 /// configured, the group decides again at the user's next login (OIDC) or request (proxy).
-#[utoipa::path(put, operation_id = "admin_set_admin", path = "/api/admin/users/{name}/admin", tag = "admin", request_body = SetAdmin,
-    params(("name" = String, Path, description = "the user's name")),
+#[utoipa::path(put, operation_id = "admin_set_admin", path = "/api/admin/users/{user}/admin", tag = "admin", request_body = SetAdmin,
+    params(("user" = UserUid, Path, description = "the user")),
     security(("device_key" = ["admin"]), ("session" = [])),
     responses((status = 204), (status = 400, body = ErrorBody, description = "the last admin"),
         (status = 401, body = ErrorBody), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn set_admin(
     State(state): State<Arc<ApiState>>,
     auth: Authed<AdminScope>,
-    Path(name): Path<String>,
+    Path(uid): Path<UserUid>,
     Json(body): Json<SetAdmin>,
 ) -> Result<StatusCode, ApiError> {
-    let user = named(&state, &name).await?;
+    let user = named(&state, uid).await?;
     let found = write(&state, async |tx| tx.change_admin(user.id, body.admin).await).await?;
     if !found {
         return Err(ApiError::NotFound("user"));
     }
-    info!(admin = %auth.principal.user().name, user = %name, is_admin = body.admin, "admin flag changed");
+    info!(admin = %auth.principal.user().name, user = %user.name, is_admin = body.admin, "admin flag changed");
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -376,16 +381,16 @@ pub async fn all_devices(
 
 /// Revoke anyone's device.
 #[utoipa::path(delete, operation_id = "admin_revoke_device", path = "/api/admin/devices/{id}", tag = "admin",
-    params(("id" = i64, Path, description = "the device id")),
+    params(("id" = DeviceUid, Path, description = "the device")),
     security(("device_key" = ["admin"]), ("session" = [])),
     responses((status = 204), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn admin_revoke_device(
     State(state): State<Arc<ApiState>>,
     auth: Authed<AdminScope>,
-    Path(id): Path<i64>,
+    Path(id): Path<DeviceUid>,
 ) -> Result<StatusCode, ApiError> {
     let d = any_device(&state, id).await?;
     revoke(&state, d.id).await?;
-    info!(admin = %auth.principal.user().name, user = %d.user.name, device = id, "device revoked by an admin");
+    info!(admin = %auth.principal.user().name, user = %d.user.name, device = %id, "device revoked by an admin");
     Ok(StatusCode::NO_CONTENT)
 }

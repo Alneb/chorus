@@ -608,7 +608,7 @@ mod tests {
         let older = EventFilter { before: Some(Id::from_raw(split)), ..all() };
         assert_eq!(store.events(&older).await.unwrap().len(), 1, "keyset paging");
         assert_eq!(store.event(Id::from_raw(merged)).await.unwrap().map(|e| e.id.raw()), Some(merged));
-        let unknown = Uid::<Recording>::new_v7().to_string();
+        let unknown = Uid::<Recording>::from_u128(0x7e57_000b).to_string();
         assert_eq!(store.entity_events(LibraryEntity::Recording, &unknown, &all()).await.unwrap(), []);
     }
 

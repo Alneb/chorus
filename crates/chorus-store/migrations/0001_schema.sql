@@ -23,6 +23,8 @@
 
 CREATE TABLE user (
     id             INTEGER PRIMARY KEY,
+    -- Public id (UUIDv7): the API names users by it, never by name or row id (owner, session 007).
+    uuid           TEXT    NOT NULL UNIQUE CHECK (length(uuid) = 36),
     name           TEXT    NOT NULL UNIQUE CHECK (length(trim(name)) > 0),
     created_at     INTEGER NOT NULL,
     is_admin       INTEGER NOT NULL DEFAULT 0 CHECK (is_admin IN (0, 1)),
@@ -416,6 +418,8 @@ CREATE TABLE scan (
 
 CREATE TABLE device (
     id            INTEGER PRIMARY KEY,
+    -- Public id (UUIDv7): the API and the change log name devices by it (owner, session 007).
+    uuid          TEXT    NOT NULL UNIQUE CHECK (length(uuid) = 36),
     user_id       INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
     name          TEXT    NOT NULL CHECK (length(trim(name)) > 0),
     kind          TEXT    NOT NULL CHECK (kind IN ('chorus_app','subsonic_app','scrobbler','capture')),

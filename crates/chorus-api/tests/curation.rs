@@ -130,16 +130,18 @@ async fn only_curators_curate_and_admins_grant_it() {
     assert_eq!(me["curate"], json!(true), "admins curate: {me}");
 
     // Admin routes: an admin only.
+    let friend = w.store.user_by_name("friend").await.unwrap().unwrap().uid;
+    let curate = format!("/api/admin/users/{friend}/curate");
     for (method, path, body) in
-        [("GET", "/api/admin/jobs", None), ("PUT", "/api/admin/users/friend/curate", Some(json!({"curator": true})))]
+        [("GET", "/api/admin/jobs", None), ("PUT", curate.as_str(), Some(json!({"curator": true})))]
     {
         let (status, refused) = w.call(method, path, &w.friend, body).await;
         assert_eq!(status, StatusCode::FORBIDDEN, "{path}: {refused}");
     }
-    let grant = |on: bool| w.call("PUT", "/api/admin/users/friend/curate", &w.admin, Some(json!({"curator": on})));
+    let grant = |on: bool| w.call("PUT", &curate, &w.admin, Some(json!({"curator": on})));
     let (status, granted) = grant(true).await;
     assert_eq!(status, StatusCode::OK, "{granted}");
-    assert_eq!(granted, json!({"user": "friend", "curator": true, "curates": true}));
+    assert_eq!(granted, json!({"id": friend.to_string(), "user": "friend", "curator": true, "curates": true}));
     let (status, page) = w.call("GET", "/api/reviews", &w.friend, None).await;
     assert_eq!(status, StatusCode::OK, "granted: {page}");
     let (_, me) = w.call("GET", "/api/me", &w.friend, None).await;
@@ -151,7 +153,8 @@ async fn only_curators_curate_and_admins_grant_it() {
     assert_eq!((status, &revoked["curates"]), (StatusCode::OK, &json!(false)), "{revoked}");
     let (status, _) = w.call("GET", "/api/reviews", &w.friend, None).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "revoked at once");
-    let (status, _) = w.call("PUT", "/api/admin/users/nobody/curate", &w.admin, Some(json!({"curator": true}))).await;
+    let nobody = format!("/api/admin/users/{}/curate", chorus_domain::id::UserUid::from_u128(0x7e57_0004));
+    let (status, _) = w.call("PUT", &nobody, &w.admin, Some(json!({"curator": true}))).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 

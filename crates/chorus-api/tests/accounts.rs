@@ -163,7 +163,11 @@ impl World {
 async fn devices_are_managed_from_a_session_and_only_ones_own() {
     let w = World::new().await;
     // A device key can't list, mint or reveal devices.
-    for (method, uri) in [("GET", "/api/devices"), ("POST", "/api/devices"), ("GET", "/api/devices/1/password")] {
+    for (method, uri) in [
+        ("GET", "/api/devices"),
+        ("POST", "/api/devices"),
+        ("GET", "/api/devices/00000000-0000-0000-0000-000000000001/password"),
+    ] {
         let body = (method == "POST").then(|| json!({"name": "x", "kind": "subsonic_app"}));
         let (status, _) = w.call(method, uri, &w.alice, body).await;
         assert_eq!(status, StatusCode::FORBIDDEN, "{method} {uri}");
@@ -182,7 +186,7 @@ async fn devices_are_managed_from_a_session_and_only_ones_own() {
         .web("POST", "/api/devices", &w.alice_session, Some(json!({"name": "Symfonium", "kind": "subsonic_app"})))
         .await;
     assert_eq!(status, StatusCode::CREATED, "{new}");
-    let id = new["device_id"].as_i64().unwrap();
+    let id = new["device_id"].as_str().unwrap().to_owned();
     let (key, pw) = (new["api_key"].as_str().unwrap().to_owned(), new["app_password"].as_str().unwrap().to_owned());
     let (status, _) =
         w.web("POST", "/api/devices", &w.alice_session, Some(json!({"name": "Symfonium", "kind": "chorus_app"}))).await;
@@ -204,7 +208,7 @@ async fn devices_are_managed_from_a_session_and_only_ones_own() {
     assert_eq!(w.web("GET", &uri, &w.bob_session, None).await.0, StatusCode::NOT_FOUND);
     assert_eq!(w.web("DELETE", &format!("/api/devices/{id}"), &w.bob_session, None).await.0, StatusCode::NOT_FOUND);
     // A kind without an app password.
-    let phone = list[0]["id"].as_i64().unwrap();
+    let phone = list[0]["id"].as_str().unwrap().to_owned();
     assert_eq!(
         w.web("GET", &format!("/api/devices/{phone}/password"), &w.alice_session, None).await.0,
         StatusCode::CONFLICT

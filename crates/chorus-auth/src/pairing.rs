@@ -340,6 +340,7 @@ mod tests {
     fn owner() -> UserRow {
         UserRow {
             id: chorus_domain::id::Id::from_raw(1),
+            uid: chorus_domain::id::Uid::from_u128(1),
             name: "owner".into(),
             is_admin: false,
             curator: false,
