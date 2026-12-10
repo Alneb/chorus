@@ -13,7 +13,7 @@ use crate::extract::Json;
 use crate::extract::{Path, Query};
 use axum::extract::State;
 use chorus_domain::entity::Recording;
-use chorus_domain::id::{Id, ListenId, RecordingUid};
+use chorus_domain::id::{Id, ListenUid, RecordingUid};
 use chorus_domain::like::{Feeling, LikeTarget};
 use chorus_domain::scope::{PlaylistsScope, ScrobbleScope};
 use chorus_services::scrobble::ScrobbleError;
@@ -24,6 +24,7 @@ use tracing::warn;
 use utoipa::IntoParams;
 
 use crate::found::{Found, uid_map};
+use crate::store_call::store_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 fn internal(e: &ScrobbleError) -> ApiError {
@@ -116,15 +117,20 @@ pub async fn delete(
 
 /// Delete one of the user's listens.
 #[utoipa::path(delete, path = "/api/listens/{id}", tag = "scrobbles",
-    params(("id" = ListenId, Path)),
+    params(("id" = ListenUid, Path)),
     security(("device_key" = ["scrobble"]), ("session" = [])),
     responses((status = 200, body = ListenDeleted), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
 pub async fn delete_listen(
     auth: Authed<ScrobbleScope>,
     State(state): State<Arc<ApiState>>,
-    Path(id): Path<ListenId>,
+    Path(id): Path<ListenUid>,
 ) -> Result<Json<ListenDeleted>, ApiError> {
-    match state.scrobbles.delete_listen(auth.principal.user().id, id).await {
+    // Someone else's listen and an unknown uuid look the same: not found.
+    let listen = match state.store.resolve_uid(id).await.map_err(store_err)? {
+        chorus_store::Resolved::Live(listen) => listen,
+        _ => return Err(ApiError::NotFound("listen")),
+    };
+    match state.scrobbles.delete_listen(auth.principal.user().id, listen).await {
         Ok(Some(d)) => Ok(Json(ListenDeleted { id, deleting_at: d.deleting_at, kept_at: d.kept_at })),
         Ok(None) => Err(ApiError::NotFound("listen")),
         Err(e) => Err(internal(&e)),

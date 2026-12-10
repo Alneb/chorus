@@ -2237,7 +2237,7 @@ export interface components {
             type: "transfer";
         };
         /** @enum {string} */
-        Codec: "flac" | "alac" | "wav" | "aiff" | "wavpack" | "ape" | "mp3" | "aac" | "opus" | "vorbis" | "other";
+        Codec: "flac" | "alac" | "wav" | "aiff" | "wavpack" | "ape" | "tta" | "pcm" | "truehd" | "dts_hd_ma" | "dsd" | "wma_lossless" | "mp3" | "mp2" | "aac" | "opus" | "vorbis" | "mpc" | "wma" | "ac3" | "eac3" | "dts" | "other";
         CodecCount: {
             codec: string;
             /** Format: int64 */
@@ -2395,7 +2395,7 @@ export interface components {
             name: string;
         };
         /** @enum {string} */
-        CreditRole: "composer" | "lyricist" | "arranger" | "producer" | "engineer" | "mixer" | "remixer" | "conductor" | "performer" | "orchestra" | "choir" | "featured" | "dj_mixer" | "other";
+        CreditRole: "composer" | "lyricist" | "writer" | "librettist" | "arranger" | "orchestrator" | "producer" | "engineer" | "mixer" | "mastering" | "remixer" | "conductor" | "performer" | "orchestra" | "choir" | "featured" | "dj_mixer" | "compiler" | "other";
         /**
          * @description `PUT /api/library/credit-rules`: wherever `text` is printed as a run of a credit, it means
          *     these artists. Split one name (`"Burial & Four Tet"` → `Burial` + `" & "` + `Four Tet`) or
@@ -2484,13 +2484,8 @@ export interface components {
          * @enum {string}
          */
         DeviceGrantError: "authorization_pending" | "slow_down" | "access_denied" | "expired_token" | "invalid_grant";
-        /**
-         * Format: int64
-         * @description A Device id (chorus's own; not interchangeable with other kinds).
-         */
-        DeviceId: Brand<number, "DeviceId">;
         /** @enum {string} */
-        DeviceKind: "chorus_app" | "subsonic_app" | "scrobbler" | "capture";
+        DeviceKind: "chorus_app" | "subsonic_app" | "scrobbler" | "capture" | "jellyfin_app" | "server";
         /** @description Which device logins this server offers. */
         DeviceLoginMethods: {
             idp_device?: components["schemas"]["IdpDeviceInfo"] | null;
@@ -2616,7 +2611,7 @@ export interface components {
         /** @description One endpoint as the picker shows it. */
         EndpointView: {
             can_play: boolean;
-            device?: components["schemas"]["DeviceId"] | null;
+            device?: components["schemas"]["DeviceUid"] | null;
             id: components["schemas"]["EndpointId"];
             name: string;
         };
@@ -2690,7 +2685,7 @@ export interface components {
             undone_by?: components["schemas"]["EventUid"] | null;
         };
         /** @enum {string} */
-        EventKind: "merge" | "split" | "rename" | "relink" | "tag_write" | "set_override" | "relation_add" | "relation_remove" | "copy_retire" | "credit_rule" | "mark" | "setting";
+        EventKind: "merge" | "split" | "rename" | "relink" | "tag_write" | "set_override" | "relation_add" | "relation_remove" | "copy_retire" | "copy_add" | "credit_rule" | "mark" | "setting" | "library_dir" | "file_move" | "acquire" | "playlist";
         /** @description A page of the journal, newest first. */
         EventPage: {
             items: components["schemas"]["EventDto"][];
@@ -2749,7 +2744,7 @@ export interface components {
             target: components["schemas"]["TargetRef"];
         };
         /** @enum {string} */
-        ExclusionScope: "shuffle_radio";
+        ExclusionScope: "shuffle_radio" | "recommendations" | "release_radar";
         /** @enum {string} */
         FactSource: "user" | "musicbrainz" | "file_tag" | "provider";
         /** @enum {string} */
@@ -2842,7 +2837,7 @@ export interface components {
             undecided: number;
         };
         /** @enum {string} */
-        ImportSource: "listenbrainz" | "lastfm" | "maloja" | "spotify";
+        ImportFormat: "listenbrainz" | "lastfm" | "maloja" | "spotify";
         /**
          * @description Where a listen import is.
          * @enum {string}
@@ -2858,7 +2853,7 @@ export interface components {
              */
             files: number;
             finished_at?: components["schemas"]["UnixMs"] | null;
-            format: components["schemas"]["ImportSource"];
+            format: components["schemas"]["ImportFormat"];
             /**
              * Format: int64
              * @description The import's id ([`ImportId`]), valid until the server restarts.
@@ -2983,7 +2978,7 @@ export interface components {
             recording: components["schemas"]["RecordingUid"];
         };
         /** @enum {string} */
-        LinkMethod: "manual" | "library" | "mbid" | "isrc" | "library_text" | "musicbrainz";
+        LinkMethod: "manual" | "library" | "mbid" | "isrc" | "acoustid" | "provider" | "library_text" | "musicbrainz";
         /** @description What a link or unlink changed. */
         LinkOut: {
             before?: components["schemas"]["RecordingUid"] | null;
@@ -3004,7 +2999,7 @@ export interface components {
         ListenDeleted: {
             /** @description Services asked to delete it too (in the background, retried like any delivery). */
             deleting_at: components["schemas"]["Sink"][];
-            id: components["schemas"]["ListenId"];
+            id: components["schemas"]["ListenUid"];
             /** @description Services that had it and can't delete it (Last.fm): the listen stays there. */
             kept_at: components["schemas"]["Sink"][];
         };
@@ -3012,7 +3007,7 @@ export interface components {
         ListenDto: {
             artist: string;
             at: components["schemas"]["UnixMs"];
-            id: components["schemas"]["ListenId"];
+            id: components["schemas"]["ListenUid"];
             /** @description Its text key: every listen with this key follows one link (`/api/listens/links/{key}`). */
             key: string;
             origin: components["schemas"]["OriginKind"];
@@ -3021,10 +3016,10 @@ export interface components {
             title: string;
         };
         /**
-         * Format: int64
-         * @description A Listen id (chorus's own; not interchangeable with other kinds).
+         * Format: uuid
+         * @description A Listen's public id (a uuid; a merged-away one answers 308 with the survivor).
          */
-        ListenId: Brand<number, "ListenId">;
+        ListenUid: Brand<string, "ListenUid">;
         /** @description What a "log out everywhere" ended. */
         LoggedOut: {
             /**
@@ -3525,7 +3520,7 @@ export interface components {
              */
             new_events: number;
             /** @description Listens this batch created. */
-            new_listens: components["schemas"]["ListenId"][];
+            new_listens: components["schemas"]["ListenUid"][];
             play: string;
         };
         /** @description The player as everyone sees it. */
@@ -3620,7 +3615,7 @@ export interface components {
          */
         PlaylistFolderUid: Brand<string, "PlaylistFolderUid">;
         /** @enum {string} */
-        PlaylistKind: "static" | "smart" | "external";
+        PlaylistKind: "static" | "smart" | "external" | "generated";
         /** @description `GET /api/playlists`: the caller's own and shared playlists, and their own folders. */
         PlaylistList: {
             folders: components["schemas"]["FolderDto"][];
@@ -3680,17 +3675,13 @@ export interface components {
             prefer: "provenance";
             provenance: components["schemas"]["Provenance"];
         } | {
-            folder: string;
-            /** @enum {string} */
-            prefer: "folder";
-        } | {
             /** @enum {string} */
             prefer: "stream";
         };
         /** @enum {string} */
         PrimaryType: "album" | "single" | "ep" | "broadcast" | "other";
         /** @enum {string} */
-        Provenance: "rip" | "rip_verified" | "transcode" | "download" | "purchase" | "stream_cache" | "capture" | "unknown";
+        Provenance: "rip" | "rip_verified" | "transcode" | "download" | "purchase" | "stream_cache" | "stream" | "upload" | "capture" | "unknown";
         /**
          * @description Server → client WebSocket messages (client → server is `ClientMsg`): sync's own, or Chorus
          *     Connect's. Untagged over two `type`-tagged enums, so every message is one flat object with a
@@ -3812,7 +3803,7 @@ export interface components {
          */
         RecordingUid: Brand<string, "RecordingUid">;
         /** @enum {string} */
-        RecordingVersion: "original" | "live" | "edit" | "remix" | "demo" | "re_recording" | "acoustic" | "instrumental" | "other";
+        RecordingVersion: "original" | "live" | "edit" | "remix" | "demo" | "re_recording" | "acoustic" | "instrumental" | "a_cappella" | "karaoke" | "dj_mix" | "other";
         /** @description A relation, read from the artist asked about. */
         RelationDto: {
             artist: components["schemas"]["ArtistUid"];
@@ -3875,7 +3866,7 @@ export interface components {
          */
         ReleaseGroupUid: Brand<string, "ReleaseGroupUid">;
         /** @enum {string} */
-        ReleaseStatus: "official" | "promotion" | "bootleg" | "pseudo";
+        ReleaseStatus: "official" | "promotion" | "bootleg" | "pseudo" | "withdrawn" | "expunged" | "cancelled";
         /**
          * Format: uuid
          * @description A Release's public id (a uuid; a merged-away one answers 308 with the survivor).
@@ -3966,7 +3957,7 @@ export interface components {
             state: components["schemas"]["ReviewState"];
         };
         /** @enum {string} */
-        ReviewKind: "merge_recordings" | "merge_releases" | "group_editions" | "merge_artists" | "split_credit" | "link_listen" | "match_mb" | "tag_write";
+        ReviewKind: "merge_recordings" | "merge_releases" | "group_editions" | "merge_artists" | "split_credit" | "link_listen" | "match_mb" | "tag_write" | "tag_conflict" | "identify_file" | "acquire_match" | "move_file" | "retire_copy" | "relate_artists" | "map_genre" | "link_playlist_entry";
         /** @enum {string} */
         ReviewOutcome: "merged" | "already_one" | "kept_apart" | "confirmed" | "undone" | "expired";
         /** @description `GET /api/reviews`. */
@@ -4323,7 +4314,7 @@ export interface components {
         } | {
             /** @enum {string} */
             entity: "listen";
-            id: components["schemas"]["ListenId"];
+            id: components["schemas"]["ListenUid"];
             op: components["schemas"]["Op"];
         } | {
             /** @enum {string} */
@@ -4622,7 +4613,6 @@ export type SchemaDeliveryState = components['schemas']['DeliveryState'];
 export type SchemaDeviceDto = components['schemas']['DeviceDto'];
 export type SchemaDeviceExchange = components['schemas']['DeviceExchange'];
 export type SchemaDeviceGrantError = components['schemas']['DeviceGrantError'];
-export type SchemaDeviceId = components['schemas']['DeviceId'];
 export type SchemaDeviceKind = components['schemas']['DeviceKind'];
 export type SchemaDeviceLoginMethods = components['schemas']['DeviceLoginMethods'];
 export type SchemaDeviceStart = components['schemas']['DeviceStart'];
@@ -4662,7 +4652,7 @@ export type SchemaHandoff = components['schemas']['Handoff'];
 export type SchemaIdentifySummary = components['schemas']['IdentifySummary'];
 export type SchemaIdpDeviceInfo = components['schemas']['IdpDeviceInfo'];
 export type SchemaImportFileReport = components['schemas']['ImportFileReport'];
-export type SchemaImportSource = components['schemas']['ImportSource'];
+export type SchemaImportFormat = components['schemas']['ImportFormat'];
 export type SchemaImportState = components['schemas']['ImportState'];
 export type SchemaImportStatus = components['schemas']['ImportStatus'];
 export type SchemaImportUpload = components['schemas']['ImportUpload'];
@@ -4684,7 +4674,7 @@ export type SchemaLinkMethod = components['schemas']['LinkMethod'];
 export type SchemaLinkOut = components['schemas']['LinkOut'];
 export type SchemaListenDeleted = components['schemas']['ListenDeleted'];
 export type SchemaListenDto = components['schemas']['ListenDto'];
-export type SchemaListenId = components['schemas']['ListenId'];
+export type SchemaListenUid = components['schemas']['ListenUid'];
 export type SchemaLoggedOut = components['schemas']['LoggedOut'];
 export type SchemaLoginMethod = components['schemas']['LoginMethod'];
 export type SchemaMarkDto = components['schemas']['MarkDto'];
@@ -5519,7 +5509,7 @@ export interface operations {
                     "application/json": components["schemas"]["UserDto"];
                 };
             };
-            /** @description a blank name, or a password too short or long */
+            /** @description a blank name, a name with `@` or `/`, or a password too short or long */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -6966,7 +6956,7 @@ export interface operations {
         parameters: {
             query: {
                 /** @description The export's format. */
-                format: components["schemas"]["ImportSource"];
+                format: components["schemas"]["ImportFormat"];
             };
             header?: never;
             path?: never;
@@ -8355,7 +8345,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: components["schemas"]["ListenId"];
+                id: components["schemas"]["ListenUid"];
             };
             cookie?: never;
         };

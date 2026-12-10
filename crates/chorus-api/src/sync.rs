@@ -151,7 +151,7 @@ fn sync_change(c: Change, uid: Option<Uuid>) -> Option<SyncChange> {
         Change::ArtistStar { op, .. } => S::ArtistStar { artist: Uid::from_uuid(uid?), op },
         Change::Rating { target: t, op, .. } => S::Rating { target: target(t)?, op },
         Change::Exclusion { target: t, op, .. } => S::Exclusion { target: target(t)?, op },
-        Change::Listen { id, op, .. } => S::Listen { id, op },
+        Change::Listen { op, .. } => S::Listen { id: Uid::from_uuid(uid?), op },
         Change::Queue { version, .. } => S::Queue { version },
         Change::Device { op, .. } => S::Device { id: Uid::from_uuid(uid?), op },
         Change::Request { id, op, .. } => S::Request { id, op },
@@ -187,7 +187,7 @@ pub async fn events(
         debug!(%user, "event socket opened");
         let uid = auth.principal.user().id;
         let device = match &auth.principal {
-            Principal::Device(d) => Some(d.id),
+            Principal::Device(d) => Some(d.uid),
             Principal::Session(_) | Principal::Proxy(_) => None,
         };
         let (endpoint, outbox) = state.connect.join(uid, device);

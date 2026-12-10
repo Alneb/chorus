@@ -433,7 +433,12 @@ async fn likes_and_deletes_reach_the_services_once() {
         http.get(format!("{base}/api/listens")).bearer_auth(&pano).send().await.unwrap().json().await.unwrap();
     let listen = listens.as_array().unwrap().iter().find(|l| l["title"] == "Archangel").unwrap().clone();
     let lfm_before = env.lfm.seen().len();
-    let answer = http.delete(format!("{base}/api/listens/{}", listen["id"])).bearer_auth(&pano).send().await.unwrap();
+    let answer = http
+        .delete(format!("{base}/api/listens/{}", listen["id"].as_str().unwrap()))
+        .bearer_auth(&pano)
+        .send()
+        .await
+        .unwrap();
     assert_eq!(answer.status(), 200);
     let body: serde_json::Value = answer.json().await.unwrap();
     assert_eq!((body["deleting_at"].clone(), body["kept_at"].clone()), (json!(["listenbrainz"]), json!(["lastfm"])));

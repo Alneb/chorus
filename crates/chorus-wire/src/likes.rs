@@ -1,6 +1,6 @@
 //! Likes (`/api/likes`) and deleting listens.
 
-use chorus_domain::id::{ListenId, RecordingUid};
+use chorus_domain::id::{ListenUid, RecordingUid};
 use chorus_domain::like::Feeling;
 use chorus_domain::outbox::Sink;
 use chorus_domain::time::UnixMs;
@@ -43,7 +43,7 @@ pub struct LikeOut {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ListenDeleted {
-    pub id: ListenId,
+    pub id: ListenUid,
     /// Services asked to delete it too (in the background, retried like any delivery).
     pub deleting_at: Vec<Sink>,
     /// Services that had it and can't delete it (Last.fm): the listen stays there.

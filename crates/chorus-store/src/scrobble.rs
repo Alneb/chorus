@@ -12,7 +12,7 @@
 use chorus_domain::change::{Change, Op};
 use chorus_domain::copy_rule::Network;
 use chorus_domain::entity::{Artist, Recording, Release};
-use chorus_domain::id::{DeviceId, Id, Isrc, ListenId, Mbid, RecordingId, TrackId, UserId};
+use chorus_domain::id::{DeviceId, Id, Isrc, ListenId, ListenUid, Mbid, RecordingId, TrackId, Uid, UserId};
 use chorus_domain::link::{Link, LinkMethod};
 use chorus_domain::listen::{
     EndReason, EventSeq, ImportSource, ListenFacts, ListenOrigin, ListenText, MAX_EVENTS_PER_PLAY, MessyKey, NewListen,
@@ -184,6 +184,8 @@ impl ListenInsert {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredListen {
     pub id: ListenId,
+    /// The public id the API names it by.
+    pub uid: ListenUid,
     pub at: UnixMs,
     pub inserted_at: UnixMs,
     pub key: MessyKey,
@@ -345,7 +347,7 @@ impl Store {
         };
         let (u, count) = (user.raw(), i64::from(count));
         let rows = sqlx::query!(
-            r#"SELECT l.id AS "id!: i64", l.listened_at, l.created_at, l.messy_key, l.artist, l.title, l.release, l.release_artist,
+            r#"SELECT l.id AS "id!: i64", l.uuid, l.listened_at, l.created_at, l.messy_key, l.artist, l.title, l.release, l.release_artist,
                       l.track_number, l.duration_ms, l.recording_mbid, l.release_mbid, l.artist_mbids, l.isrc, l.client,
                       l.origin, l.device_id, l.import_source, k.recording_id
                FROM listen l
@@ -387,6 +389,7 @@ impl Store {
                 .into_text("listen")?;
                 Ok(StoredListen {
                     id: Id::from_raw(r.id),
+                    uid: Uid::parse(&r.uuid).map_err(|_| corrupt("listen", "uuid", &r.uuid))?,
                     at: UnixMs(r.listened_at),
                     inserted_at: UnixMs(r.created_at),
                     key,

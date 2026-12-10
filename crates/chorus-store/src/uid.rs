@@ -48,6 +48,7 @@ has_uid!(
     Review => "review_item", false;
     chorus_domain::entity::User => "user", false;
     chorus_domain::entity::Device => "device", false;
+    chorus_domain::entity::Listen => "listen", false;
     chorus_domain::entity::CopyRule => "copy_rule", false;
     chorus_domain::entity::LibraryDir => "library_dir", false;
 );
@@ -171,8 +172,8 @@ async fn live_uuid(conn: &mut SqliteConnection, table: &'static str, id: i64) ->
     Ok(text.and_then(|t| Uuid::parse_str(&t).ok()))
 }
 
-/// The library entity a change is about, as (table, row id); `None` for per-user rows that have
-/// no uuid (listens, the queue, requests, settings). Devices have one (named by the API).
+/// The entity a change is about, as (table, row id); `None` for per-user rows that have no uuid
+/// (the queue, requests, settings, copy rules). Devices and listens have one (named by the API).
 pub(crate) const fn change_subject(change: &Change) -> Option<(&'static str, i64)> {
     const fn target(t: Target) -> (&'static str, i64) {
         match t {
@@ -192,11 +193,8 @@ pub(crate) const fn change_subject(change: &Change) -> Option<(&'static str, i64
         Change::Playlist { id, .. } => (Playlist::TABLE, id.raw()),
         Change::Rating { target: t, .. } | Change::Exclusion { target: t, .. } => target(t),
         Change::Device { id, .. } => (chorus_domain::entity::Device::TABLE, id.raw()),
-        Change::Listen { .. }
-        | Change::Queue { .. }
-        | Change::Request { .. }
-        | Change::Settings { .. }
-        | Change::CopyRules { .. } => {
+        Change::Listen { id, .. } => (chorus_domain::entity::Listen::TABLE, id.raw()),
+        Change::Queue { .. } | Change::Request { .. } | Change::Settings { .. } | Change::CopyRules { .. } => {
             return None;
         }
     })

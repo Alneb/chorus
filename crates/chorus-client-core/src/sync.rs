@@ -455,7 +455,7 @@ impl<T> IntoDocs<T> for chorus_wire::library::Page<T> {
 #[cfg(test)]
 mod tests {
     use chorus_domain::change::Op;
-    use chorus_domain::id::{Id, Uid};
+    use chorus_domain::id::Uid;
 
     use super::*;
 
@@ -475,7 +475,7 @@ mod tests {
             entry(7, Change::Like { recording: rec, op: Op::Delete }),
             entry(8, Change::Queue { version: 4 }),
             entry(9, Change::Device { id: chorus_domain::id::Uid::from_u128(0x7e57_000d), op: Op::Upsert }),
-            entry(10, Change::Listen { id: Id::from_raw(3), op: Op::Upsert }),
+            entry(10, Change::Listen { id: chorus_domain::id::Uid::from_u128(0x7e57_0003), op: Op::Upsert }),
             entry(11, Change::Playlist { id: pl, op: Op::Upsert }),
             entry(12, Change::ArtistStar { artist: a, op: Op::Upsert }),
         ];

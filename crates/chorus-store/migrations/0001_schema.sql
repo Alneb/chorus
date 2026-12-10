@@ -651,6 +651,10 @@ CREATE INDEX listen_by_user_time ON listen(user_id, listened_at);
 -- The time is in the index so the unlinked report reads it from the index alone (PERF.md §Scrobbles at 100k).
 CREATE INDEX listen_by_user_key_time ON listen(user_id, messy_key, listened_at);
 CREATE INDEX listen_by_play ON listen(play_id) WHERE play_id IS NOT NULL;
+-- A deleted listen's uuid stays nameable, so its `delete` change can carry it (as for the library).
+CREATE TRIGGER listen_retire AFTER DELETE ON listen BEGIN
+    INSERT OR REPLACE INTO retired_uid (entity, id, uuid) VALUES ('listen', OLD.id, OLD.uuid);
+END;
 
 -- MessyKey → recording, per user (a manual link is that user's choice). Every listen with the key
 -- follows the link, so relinking one key relinks them all (Alistral's MSID idea).

@@ -979,7 +979,7 @@
             }
           },
           "400": {
-            "description": "a blank name, or a password too short or long",
+            "description": "a blank name, a name with `@` or `/`, or a password too short or long",
             "content": {
               "application/json": {
                 "schema": {
@@ -3030,7 +3030,7 @@
             "description": "The export's format.",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/ImportSource"
+              "$ref": "#/components/schemas/ImportFormat"
             }
           }
         ],
@@ -5336,7 +5336,7 @@
             "in": "path",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/ListenId"
+              "$ref": "#/components/schemas/ListenUid"
             }
           }
         ],
@@ -9882,10 +9882,22 @@
           "aiff",
           "wavpack",
           "ape",
+          "tta",
+          "pcm",
+          "truehd",
+          "dts_hd_ma",
+          "dsd",
+          "wma_lossless",
           "mp3",
+          "mp2",
           "aac",
           "opus",
           "vorbis",
+          "mpc",
+          "wma",
+          "ac3",
+          "eac3",
+          "dts",
           "other"
         ]
       },
@@ -10377,10 +10389,14 @@
         "enum": [
           "composer",
           "lyricist",
+          "writer",
+          "librettist",
           "arranger",
+          "orchestrator",
           "producer",
           "engineer",
           "mixer",
+          "mastering",
           "remixer",
           "conductor",
           "performer",
@@ -10388,6 +10404,7 @@
           "choir",
           "featured",
           "dj_mixer",
+          "compiler",
           "other"
         ]
       },
@@ -10677,18 +10694,15 @@
           "invalid_grant"
         ]
       },
-      "DeviceId": {
-        "type": "integer",
-        "format": "int64",
-        "description": "A Device id (chorus's own; not interchangeable with other kinds)."
-      },
       "DeviceKind": {
         "type": "string",
         "enum": [
           "chorus_app",
           "subsonic_app",
           "scrobbler",
-          "capture"
+          "capture",
+          "jellyfin_app",
+          "server"
         ]
       },
       "DeviceLoginMethods": {
@@ -11087,7 +11101,7 @@
           "device": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/DeviceId",
+                "$ref": "#/components/schemas/DeviceUid",
                 "description": "The registered device behind it (`None` for a browser session)."
               },
               {
@@ -11377,9 +11391,14 @@
           "relation_add",
           "relation_remove",
           "copy_retire",
+          "copy_add",
           "credit_rule",
           "mark",
-          "setting"
+          "setting",
+          "library_dir",
+          "file_move",
+          "acquire",
+          "playlist"
         ]
       },
       "EventPage": {
@@ -11606,7 +11625,9 @@
       "ExclusionScope": {
         "type": "string",
         "enum": [
-          "shuffle_radio"
+          "shuffle_radio",
+          "recommendations",
+          "release_radar"
         ]
       },
       "FactSource": {
@@ -11861,7 +11882,7 @@
           }
         }
       },
-      "ImportSource": {
+      "ImportFormat": {
         "type": "string",
         "enum": [
           "listenbrainz",
@@ -11915,7 +11936,7 @@
             ]
           },
           "format": {
-            "$ref": "#/components/schemas/ImportSource"
+            "$ref": "#/components/schemas/ImportFormat"
           },
           "id": {
             "type": "integer",
@@ -12327,6 +12348,8 @@
           "library",
           "mbid",
           "isrc",
+          "acoustid",
+          "provider",
           "library_text",
           "musicbrainz"
         ]
@@ -12395,7 +12418,7 @@
             "description": "Services asked to delete it too (in the background, retried like any delivery)."
           },
           "id": {
-            "$ref": "#/components/schemas/ListenId"
+            "$ref": "#/components/schemas/ListenUid"
           },
           "kept_at": {
             "type": "array",
@@ -12425,7 +12448,7 @@
             "$ref": "#/components/schemas/UnixMs"
           },
           "id": {
-            "$ref": "#/components/schemas/ListenId"
+            "$ref": "#/components/schemas/ListenUid"
           },
           "key": {
             "type": "string",
@@ -12456,10 +12479,10 @@
           }
         }
       },
-      "ListenId": {
-        "type": "integer",
-        "format": "int64",
-        "description": "A Listen id (chorus's own; not interchangeable with other kinds)."
+      "ListenUid": {
+        "type": "string",
+        "format": "uuid",
+        "description": "A Listen's public id (a uuid; a merged-away one answers 308 with the survivor)."
       },
       "LoggedOut": {
         "type": "object",
@@ -14132,7 +14155,7 @@
           "new_listens": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ListenId"
+              "$ref": "#/components/schemas/ListenUid"
             },
             "description": "Listens this batch created."
           },
@@ -14385,7 +14408,8 @@
         "enum": [
           "static",
           "smart",
-          "external"
+          "external",
+          "generated"
         ]
       },
       "PlaylistList": {
@@ -14549,7 +14573,7 @@
           },
           {
             "type": "object",
-            "description": "Copies that came this way (a rip, a download…).",
+            "description": "Copies that came this way (a rip, a download…). Rules never name a folder: folders move\nwhen the library is reorganised, a copy's origin doesn't.",
             "required": [
               "provenance",
               "prefer"
@@ -14563,25 +14587,6 @@
               },
               "provenance": {
                 "$ref": "#/components/schemas/Provenance"
-              }
-            }
-          },
-          {
-            "type": "object",
-            "description": "Copies under this top folder of the library (e.g. `Originals`).",
-            "required": [
-              "folder",
-              "prefer"
-            ],
-            "properties": {
-              "folder": {
-                "type": "string"
-              },
-              "prefer": {
-                "type": "string",
-                "enum": [
-                  "folder"
-                ]
               }
             }
           },
@@ -14622,6 +14627,8 @@
           "download",
           "purchase",
           "stream_cache",
+          "stream",
+          "upload",
           "capture",
           "unknown"
         ]
@@ -15082,6 +15089,9 @@
           "re_recording",
           "acoustic",
           "instrumental",
+          "a_cappella",
+          "karaoke",
+          "dj_mix",
           "other"
         ]
       },
@@ -15307,7 +15317,10 @@
           "official",
           "promotion",
           "bootleg",
-          "pseudo"
+          "pseudo",
+          "withdrawn",
+          "expunged",
+          "cancelled"
         ]
       },
       "ReleaseUid": {
@@ -15599,7 +15612,15 @@
           "split_credit",
           "link_listen",
           "match_mb",
-          "tag_write"
+          "tag_write",
+          "tag_conflict",
+          "identify_file",
+          "acquire_match",
+          "move_file",
+          "retire_copy",
+          "relate_artists",
+          "map_genre",
+          "link_playlist_entry"
         ]
       },
       "ReviewOutcome": {
@@ -16792,7 +16813,7 @@
                 ]
               },
               "id": {
-                "$ref": "#/components/schemas/ListenId"
+                "$ref": "#/components/schemas/ListenUid"
               },
               "op": {
                 "$ref": "#/components/schemas/Op"

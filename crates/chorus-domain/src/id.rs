@@ -211,6 +211,7 @@ pub type EventUid = Uid<crate::entity::Event>;
 pub type ReviewUid = Uid<crate::entity::Review>;
 pub type UserUid = Uid<crate::entity::User>;
 pub type DeviceUid = Uid<crate::entity::Device>;
+pub type ListenUid = Uid<crate::entity::Listen>;
 pub type CopyRuleUid = Uid<crate::entity::CopyRule>;
 pub type LibraryDirUid = Uid<crate::entity::LibraryDir>;
 

@@ -92,12 +92,17 @@ pub async fn post_events(
             Err(ScrobbleError::Refused(why)) => return Err(ApiError::Conflict(why.to_owned())),
             Err(e) => return Err(internal(&e)),
         };
+        let mut new_listens = Vec::with_capacity(r.new_listens.len());
+        for id in r.new_listens {
+            new_listens
+                .push(state.store.uid_of(id).await.map_err(crate::store_call::store_err)?.ok_or(ApiError::Internal)?);
+        }
         out.push(PlayOut {
             play: play.uuid().hyphenated().to_string(),
             heard_ms: r.heard,
             ended: r.ended,
             listens_total: r.listens_total,
-            new_listens: r.new_listens,
+            new_listens,
             new_events: r.new_events,
         });
     }
@@ -133,7 +138,7 @@ pub async fn listens(
     Ok(Json(
         rows.into_iter()
             .map(|l| ListenDto {
-                id: l.id,
+                id: l.uid,
                 at: l.at,
                 artist: l.text.artist().to_owned(),
                 title: l.text.title().to_owned(),

@@ -93,7 +93,7 @@ impl World {
         ]});
         ok(&app, "POST", "/api/plays", &a, events).await;
         let (_, listens) = call(&app, "GET", "/api/listens", &a, None).await;
-        let listen = common::json_of(&listens)[0]["id"].to_string();
+        let listen = common::json_of(&listens)[0]["id"].as_str().unwrap_or("null").to_owned();
         assert_ne!(listen, "null", "alice has a listen: {listens}");
 
         let (_, detail) = call(&app, "GET", &format!("/api/playlists/{pl}"), &a, None).await;
@@ -110,7 +110,7 @@ impl World {
         let ids = vec![
             ("PlaylistUid", pl.clone()),
             ("PlaylistFolderUid", folder["id"].as_str().unwrap().to_owned()),
-            ("ListenId", listen),
+            ("ListenUid", listen),
             ("DeviceUid", phone.device.uid.to_string()),
         ];
         Self { app, alice: a, bob: bob_key, bob_session, ids, bodies, playlist: pl, _dir: dir }

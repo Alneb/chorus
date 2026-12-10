@@ -65,12 +65,12 @@ fn every_route_is_described() {
 }
 
 /// Ids are distinct named schemas, referenced (not inlined), so clients can brand them: library
-/// entities by public uuid (`TrackUid`…), per-user rows by integer (`ListenId`, `DeviceId`).
+/// rows by public uuid (`TrackUid`, `ListenUid`…); integer row ids never reach the wire.
 #[test]
 fn ids_are_named_and_referenced() {
     let s = spec();
     let schemas = &s["components"]["schemas"];
-    for id in ["TrackUid", "ArtistUid", "ReleaseUid", "RecordingUid"] {
+    for id in ["TrackUid", "ArtistUid", "ReleaseUid", "RecordingUid", "ListenUid", "DeviceUid"] {
         assert_eq!(
             (&schemas[id]["type"], &schemas[id]["format"]),
             (&"string".into(), &"uuid".into()),
@@ -78,10 +78,9 @@ fn ids_are_named_and_referenced() {
             schemas[id]
         );
     }
-    for id in ["ListenId", "DeviceId"] {
-        assert_eq!(schemas[id]["type"], "integer", "{id}: {}", schemas[id]);
+    for id in ["TrackId", "ListenId", "DeviceId"] {
+        assert!(schemas[id].is_null(), "row ids never reach the wire: {id}");
     }
-    assert!(schemas["TrackId"].is_null(), "row ids never reach the wire");
     assert_eq!(schemas["TrackDto"]["properties"]["id"]["$ref"], "#/components/schemas/TrackUid");
     assert_eq!(schemas["TrackDto"]["properties"]["album_id"]["$ref"], "#/components/schemas/ReleaseUid");
 }

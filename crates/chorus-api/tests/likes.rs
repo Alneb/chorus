@@ -79,10 +79,11 @@ async fn likes_are_set_listed_and_cleared_and_listens_deleted() {
         tx.settle(id, sink, &sent, None).await.unwrap();
     }
     tx.commit().await.unwrap();
-    let del = format!("/api/listens/{}", id.raw());
+    let uid = store.uid_of(id).await.unwrap().unwrap();
+    let del = format!("/api/listens/{uid}");
     let (s, b) = common::call(&app, req("DELETE", &del, pano, None)).await;
     assert_eq!(s, StatusCode::OK, "{b}");
-    assert_eq!(json_of(&b), json!({ "id": id.raw(), "deleting_at": ["listenbrainz"], "kept_at": ["lastfm"] }));
+    assert_eq!(json_of(&b), json!({ "id": uid, "deleting_at": ["listenbrainz"], "kept_at": ["lastfm"] }));
     let (s, _) = common::call(&app, req("DELETE", &del, pano, None)).await;
     assert_eq!(s, StatusCode::NOT_FOUND);
 }

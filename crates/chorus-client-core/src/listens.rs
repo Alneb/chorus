@@ -2,7 +2,7 @@
 //! [`Api`] calls: one's listens, deleting one, and fixing which recording a scrobbled text is
 //! linked to (design/SCROBBLES.md §Links).
 
-use chorus_domain::id::{ListenId, RecordingUid};
+use chorus_domain::id::{ListenUid, RecordingUid};
 use chorus_wire::library::SearchResult;
 use chorus_wire::likes::ListenDeleted;
 use chorus_wire::links::{LinkIn, LinkOut, ResolveOut, SuspectDto, UnlinkedPage};
@@ -28,8 +28,8 @@ impl Api {
     }
 
     /// Delete one of one's listens (and ask the services that have it to delete it too).
-    pub async fn delete_listen(&self, id: ListenId) -> Result<ListenDeleted, Failure> {
-        self.send::<(), _>(Method::DELETE, &format!("api/listens/{}", id.raw()), None).await
+    pub async fn delete_listen(&self, id: ListenUid) -> Result<ListenDeleted, Failure> {
+        self.send::<(), _>(Method::DELETE, &format!("api/listens/{}", id), None).await
     }
 
     /// One's scrobbled texts linked to no recording, most listened first.

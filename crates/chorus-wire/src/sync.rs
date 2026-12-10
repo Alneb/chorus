@@ -2,7 +2,7 @@
 
 use chorus_domain::change::Op;
 use chorus_domain::id::{
-    ArtistUid, DeviceUid, ListenId, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, RequestId,
+    ArtistUid, DeviceUid, ListenUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, RequestId,
 };
 use serde::{Deserialize, Serialize};
 
@@ -71,7 +71,7 @@ pub enum SyncChange {
         op: Op,
     },
     Listen {
-        id: ListenId,
+        id: ListenUid,
         op: Op,
     },
     Queue {

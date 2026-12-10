@@ -1,6 +1,6 @@
 //! Raw play events (`POST /api/plays`) and the listens they count (`/api/listens`).
 
-use chorus_domain::id::{ListenId, RecordingUid, TrackUid};
+use chorus_domain::id::{ListenUid, RecordingUid, TrackUid};
 use chorus_domain::listen::{OriginKind, PlayEventKind};
 use chorus_domain::time::UnixMs;
 use serde::{Deserialize, Serialize};
@@ -37,7 +37,7 @@ pub struct PlayOut {
     /// Listens this play has produced in all (more than one for a looped track).
     pub listens_total: u32,
     /// Listens this batch created.
-    pub new_listens: Vec<ListenId>,
+    pub new_listens: Vec<ListenUid>,
     /// Events that were new (the rest had been sent before).
     pub new_events: u32,
 }
@@ -52,7 +52,7 @@ pub struct PlayEventsOut {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ListenDto {
-    pub id: ListenId,
+    pub id: ListenUid,
     pub at: UnixMs,
     pub artist: String,
     pub title: String,
