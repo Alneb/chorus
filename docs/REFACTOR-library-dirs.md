@@ -37,10 +37,15 @@ The owner's order (session 007): library roots and server settings move into the
 - `DELETE /{id}[?forget=true]` removes one.
 - Each change is a journaled `library_dir` event. Undo restores the row (for a forget, the files return with the next scan).
 
+## Two traps found while starting (2026-12-10)
+- **The scan's "missing" sweep is global.** `mark_missing` marks every file whose `seen_scan` isn't this scan's (and `touch_files` updates by bare path). With per-directory scans, scanning directory B would mark all of A's files missing, and with them their copies. The fix: **the scan names its directory** (`scan.dir_id`, `begin_scan(dir)`). `upsert_file`, `touch_files`, `mark_missing` and the scanner's path lookups (`moved_track`, the existing copy at a path) all scope by `(SELECT dir_id FROM scan WHERE id = ?)`. `NewLocalFile` then needs no directory of its own: a file can only be written by a scan of its directory. A regression test must scan B and check A's files stay present.
+- **Playlist files name songs relative to themselves** (`../Artist/Album/01.flac`; matching in `playlist_mirror.rs` compares against `file.path`). A playlist in directory A can't name a song in directory B relatively. Default: entries outside the playlist directory are written as absolute paths (most players read them: Navidrome, foobar2000, mpv), and read back by stripping a known directory prefix. Relative entries keep matching within the playlist directory. The playlist mirror tests then need a two-directory case.
+- 27 store queries read or match `file.path`. The readers that build a real path (`catalog.rs` copies and streams, `browse.rs` stream and cover, the playlist mirror) gain `dir_id`. The rest (identify's folder grouping, `Sync/%` ordering) stay path-only, but identify must group by `(dir_id, folder)`: the same folder name in two directories is two albums.
+
 ## Steps (each a commit, tests at the end of the slice)
 1. Schema and `FileLoc` in the store; the scanner takes `(DirId, LibRoot)`; seeding from `--root`. Every existing test keeps one directory.
 2. `LibDirs` in `ApiState`; playback, covers, Subsonic and the playlist mirror resolve through it.
 3. Admin routes, journal and undo, live apply; client-core methods; OpenAPI, wire and web regeneration.
 4. Tests: two directories with the same relative path (both kept, both stream), a disabled directory hidden from scans, forget, and the seed. Then the full gate.
 
-_Written in [session-008](memory/sessions/session-008-2026-12-10.md) — 2026-12-10._
+_Written in [session-008](memory/sessions/session-008-2026-12-10.md) — 2026-12-10 (with the two traps found while starting)._
