@@ -226,6 +226,10 @@ pub use edit::Edit;
 #[path = "credit_rule.rs"]
 mod credit_rule;
 pub use credit_rule::CreditRuleRow;
+#[path = "mark.rs"]
+mod mark;
+pub(crate) use mark::Journal;
+pub use mark::{Mark, MarkEvent};
 
 /// One step of a merge, as needed to reverse it. Replayed backwards by [`WriteTx::undo_event`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -700,6 +704,10 @@ impl WriteTx {
                 .fetch_optional(self.conn())
                 .await?
                 .ok_or(StoreError::NotFound("event"))?;
+        if row.kind == "mark" {
+            // A user's own mark undoes through `undo_mark`, by its owner (semantic, with sink jobs).
+            return Err(StoreError::NotFound("event"));
+        }
         if row.undone_by.is_some() {
             return Err(StoreError::Refused("this event is already undone".into()));
         }

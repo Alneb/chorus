@@ -22,6 +22,7 @@ use chorus_domain::outbox::{Job, Sink};
 use chorus_domain::rating::{Stars, Target};
 use chorus_domain::time::UnixMs;
 
+use crate::merge::{Journal, Mark};
 use crate::{Result, Store, StoreError, WriteTx};
 
 fn corrupt(column: &'static str, value: impl Into<String>) -> StoreError {
@@ -341,7 +342,18 @@ impl WriteTx {
     /// recording) and queued as feedback for every sink the user forwards to; an unlinked like
     /// with the same text is folded into a recording like. A `key` naming nothing is refused as
     /// corrupt input (the services layer never builds one).
+    /// The change goes into the user's own journal (`mark.rs`) when it is about a library recording.
     pub async fn set_like(&mut self, user: UserId, key: &LikeKey, wish: Option<Feeling>) -> Result<LikeSet> {
+        self.set_like_as(user, key, wish, Journal::Write).await
+    }
+
+    pub(crate) async fn set_like_as(
+        &mut self,
+        user: UserId,
+        key: &LikeKey,
+        wish: Option<Feeling>,
+        journal: Journal,
+    ) -> Result<LikeSet> {
         let subject = key.subject().ok_or_else(|| corrupt("target", "a like without recording, text or MBID"))?;
         let existing = self.find_like(user, key).await?;
         let before = existing.as_ref().map(|e| e.feeling);
@@ -401,6 +413,9 @@ impl WriteTx {
         if let Some(recording) = key.recording {
             let op = if wish.is_some() { Op::Upsert } else { Op::Delete };
             self.record(Change::Like { user, recording, op });
+            if journal == Journal::Write {
+                self.journal_mark(user, Mark::Like { recording, before, after: wish }, None).await?;
+            }
         }
         let job = Job::Feedback {
             feeling: wish,
@@ -565,18 +580,44 @@ impl WriteTx {
 
     /// Star a release group (an album) or take the star away. Returns whether anything changed.
     pub async fn star_release_group(&mut self, user: UserId, group: ReleaseGroupId, on: bool) -> Result<bool> {
+        self.star_release_group_as(user, group, on, Journal::Write).await
+    }
+
+    pub(crate) async fn star_release_group_as(
+        &mut self,
+        user: UserId,
+        group: ReleaseGroupId,
+        on: bool,
+        journal: Journal,
+    ) -> Result<bool> {
         let changed = self.set_star(user, Some(group), None, on).await?;
         if changed {
             self.record(Change::AlbumStar { user, group, op: Op::set(on) });
+            if journal == Journal::Write {
+                self.journal_mark(user, Mark::Star { target: Target::ReleaseGroup(group), on }, None).await?;
+            }
         }
         Ok(changed)
     }
 
     /// Star an artist (`true`) or take the star away. Returns whether anything changed.
     pub async fn star_artist(&mut self, user: UserId, artist: ArtistId, on: bool) -> Result<bool> {
+        self.star_artist_as(user, artist, on, Journal::Write).await
+    }
+
+    pub(crate) async fn star_artist_as(
+        &mut self,
+        user: UserId,
+        artist: ArtistId,
+        on: bool,
+        journal: Journal,
+    ) -> Result<bool> {
         let changed = self.set_star(user, None, Some(artist), on).await?;
         if changed {
             self.record(Change::ArtistStar { user, artist, op: Op::set(on) });
+            if journal == Journal::Write {
+                self.journal_mark(user, Mark::Star { target: Target::Artist(artist), on }, None).await?;
+            }
         }
         Ok(changed)
     }

@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT COUNT(*) AS \"n!: i64\" FROM exclusion\n                       WHERE user_id = ? AND scope = ? AND recording_id IS ? AND release_group_id IS ? AND artist_id IS ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "n!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "2fc5f69cdeb63590cb47bc0e5ce906c5f8dac63026f788aa42299cbf4b52c683"
+}

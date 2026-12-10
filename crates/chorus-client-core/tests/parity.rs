@@ -63,6 +63,7 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("snapshot_recording_copies", "the mirror's bootstrap itself"),
     ("snapshot_artists", "the mirror's bootstrap itself"),
     ("list_history", "curation journal: online-only"),
+    ("my_journal", "a private journal: online, like the library journal"),
     ("list_credit_rules", "curation: the owner edits rules online; the mirror holds their effect"),
     ("entity_history", "curation journal: online-only"),
     ("list_reviews", "curation inbox: online-only"),

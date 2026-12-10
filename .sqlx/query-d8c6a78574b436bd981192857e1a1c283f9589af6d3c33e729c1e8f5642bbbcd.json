@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT payload, undone_by FROM event WHERE id = ? AND kind = 'mark' AND actor = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "payload",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "event",
+            "name": "payload"
+          }
+        }
+      },
+      {
+        "name": "undone_by",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "event",
+            "name": "undone_by"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "d8c6a78574b436bd981192857e1a1c283f9589af6d3c33e729c1e8f5642bbbcd"
+}

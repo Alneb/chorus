@@ -18,10 +18,15 @@ use crate::extract::{Path, Query};
 use axum::extract::State;
 use axum::http::Uri;
 use chorus_domain::entity::{Artist, Recording, Release, ReleaseGroup};
-use chorus_domain::id::{ArtistId, ReleaseGroupId, UserId};
+use chorus_domain::id::{ArtistId, EventUid, ReleaseGroupId, Uid, UserId};
 use chorus_domain::rating::{ExclusionScope, StarKind, Stars, Target, TargetKind};
 use chorus_domain::scope::PlaylistsScope;
-use chorus_wire::per_user::{ExclusionDto, ExclusionOut, RatingDto, RatingIn, RatingOut, StarDto, StarOut, TargetRef};
+use chorus_services::scrobble::ScrobbleError;
+use chorus_store::{Mark, MarkEvent, Resolved};
+use chorus_wire::per_user::{
+    ExclusionDto, ExclusionOut, MarkDto, MarkEventDto, MarkPage, RatingDto, RatingIn, RatingOut, StarDto, StarOut,
+    TargetRef,
+};
 use serde::Deserialize;
 use utoipa::IntoParams;
 
@@ -296,4 +301,110 @@ pub async fn include(
 ) -> Result<Json<ExclusionOut>, ApiError> {
     let scope = q.scope.unwrap_or(ExclusionScope::ShuffleRadio);
     set_exclusion(&state, me(&auth), &uri, path, scope, false).await.map(Json)
+}
+
+// ───────────────────────────── the caller's own journal ─────────────────────────────
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct JournalQuery {
+    /// Older than this event (the previous page's `next`).
+    pub before: Option<EventUid>,
+    /// At most this many (default 50, at most 200).
+    pub limit: Option<u32>,
+}
+
+/// A journaled mark as the caller sees it (`None`: its target is gone from the library).
+async fn mark_dto(state: &ApiState, mark: Mark) -> Result<Option<MarkDto>, ApiError> {
+    Ok(match mark {
+        Mark::Like { recording, before, after } => uid_map(state, &[recording])
+            .await?
+            .get(&recording)
+            .map(|&recording| MarkDto::Like { recording, before, after }),
+        Mark::Star { target, on } => {
+            refs(state, &[target]).await?.get(&target).map(|&target| MarkDto::Star { target, on })
+        }
+        Mark::Rating { target, before, after } => {
+            refs(state, &[target]).await?.get(&target).map(|&target| MarkDto::Rating { target, before, after })
+        }
+        Mark::Exclusion { scope, target, on } => {
+            refs(state, &[target]).await?.get(&target).map(|&target| MarkDto::Exclusion { scope, target, on })
+        }
+    })
+}
+
+fn event_uid(text: &str) -> Result<EventUid, ApiError> {
+    Uid::parse(text).map_err(|_| ApiError::Internal)
+}
+
+async fn mark_event_dto(state: &ApiState, e: MarkEvent) -> Result<MarkEventDto, ApiError> {
+    Ok(MarkEventDto {
+        id: event_uid(&e.uuid)?,
+        at: e.at,
+        mark: mark_dto(state, e.mark).await?,
+        undoes: e.undoes.as_deref().map(event_uid).transpose()?,
+        undone_by: e.undone_by.as_deref().map(event_uid).transpose()?,
+    })
+}
+
+/// The caller's own changes to their likes, stars, ratings and exclusions, newest first.
+/// Private: no one else (curators included) sees them.
+#[utoipa::path(get, path = "/api/me/journal", tag = "personal", operation_id = "my_journal", params(JournalQuery),
+    security(("device_key" = ["playlists"]), ("session" = [])),
+    responses((status = 200, body = MarkPage), (status = 403, body = ErrorBody)))]
+pub async fn journal(
+    auth: Authed<PlaylistsScope>,
+    State(state): State<Arc<ApiState>>,
+    Query(q): Query<JournalQuery>,
+) -> Result<Json<MarkPage>, ApiError> {
+    let before = match q.before {
+        Some(uid) => Some(event_row(&state, me(&auth), uid).await?),
+        None => None,
+    };
+    let limit = q.limit.unwrap_or(50).clamp(1, 200);
+    let rows = state.store.marks(me(&auth), before, limit + 1).await.map_err(store_err)?;
+    let more = rows.len() > limit as usize;
+    let mut items = Vec::with_capacity(rows.len());
+    for e in rows.into_iter().take(limit as usize) {
+        items.push(mark_event_dto(&state, e).await?);
+    }
+    let next = if more { items.last().map(|e| e.id) } else { None };
+    Ok(Json(MarkPage { items, next }))
+}
+
+/// The row of one of the caller's own journal events (anyone else's: not found).
+async fn event_row(state: &ApiState, user: UserId, uid: EventUid) -> Result<i64, ApiError> {
+    let id = match state.store.resolve_uid(uid).await.map_err(store_err)? {
+        Resolved::Live(id) | Resolved::Moved { id, .. } => id.raw(),
+        Resolved::Unknown => return Err(ApiError::NotFound("event")),
+    };
+    state.store.own_mark(user, id).await.map_err(store_err)?;
+    Ok(id)
+}
+
+/// Take back one of the caller's own changes: the mark gets its earlier value again (a like's
+/// sinks hear about it). Refused once undone, or when the mark has changed since. The answer is
+/// the new journal entry, itself undoable.
+#[utoipa::path(post, path = "/api/me/journal/{id}/undo", tag = "personal", operation_id = "undo_my_change",
+    params(("id" = EventUid, Path)), security(("device_key" = ["playlists"]), ("session" = [])),
+    responses((status = 200, body = MarkEventDto), (status = 400, body = ErrorBody, description = "already undone, or changed since"),
+        (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn undo_journal(
+    auth: Authed<PlaylistsScope>,
+    State(state): State<Arc<ApiState>>,
+    Path(uid): Path<EventUid>,
+) -> Result<Json<MarkEventDto>, ApiError> {
+    let user = me(&auth);
+    let event = event_row(&state, user, uid).await?;
+    let new = match state.scrobbles.undo_mark(user, event).await {
+        Ok(new) => new,
+        Err(ScrobbleError::Store(e)) => return Err(store_err(e)),
+        Err(e) => {
+            tracing::warn!(error = %e, "undo of an own mark");
+            return Err(ApiError::Internal);
+        }
+    };
+    let entry = state.store.marks(user, Some(new + 1), 1).await.map_err(store_err)?;
+    let entry = entry.into_iter().next().ok_or(ApiError::Internal)?;
+    Ok(Json(mark_event_dto(&state, entry).await?))
 }

@@ -2,7 +2,8 @@
 //! (`/api/ratings`) and shuffle/radio exclusions (`/api/exclusions`); design/API-PER-USER.md.
 //! Song likes are `/api/likes` ([`crate::likes`]).
 
-use chorus_domain::id::{ArtistUid, RecordingUid, ReleaseGroupUid};
+use chorus_domain::id::{ArtistUid, EventUid, RecordingUid, ReleaseGroupUid};
+use chorus_domain::like::Feeling;
 use chorus_domain::rating::{ExclusionScope, Stars};
 use chorus_domain::time::UnixMs;
 use serde::{Deserialize, Serialize};
@@ -95,4 +96,53 @@ mod tests {
         assert!(serde_json::from_str::<TargetRef>(&format!(r#"{{"kind":"release","id":"{id}"}}"#)).is_err());
         assert!(serde_json::from_str::<RatingIn>(r#"{"stars":0}"#).is_err(), "zero is no rating");
     }
+}
+
+/// What one of the caller's own changes did (`GET /api/me/journal`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "mark", rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub enum MarkDto {
+    Like {
+        recording: RecordingUid,
+        before: Option<Feeling>,
+        after: Option<Feeling>,
+    },
+    /// An album (release group) or artist star.
+    Star {
+        target: TargetRef,
+        on: bool,
+    },
+    Rating {
+        target: TargetRef,
+        before: Option<Stars>,
+        after: Option<Stars>,
+    },
+    Exclusion {
+        scope: ExclusionScope,
+        target: TargetRef,
+        on: bool,
+    },
+}
+
+/// One entry of the caller's own journal: private, undoable while nothing changed it since.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct MarkEventDto {
+    pub id: EventUid,
+    pub at: UnixMs,
+    /// `null` when what it marked is gone from the library.
+    pub mark: Option<MarkDto>,
+    /// This change took back that one.
+    pub undoes: Option<EventUid>,
+    pub undone_by: Option<EventUid>,
+}
+
+/// A page of the caller's own journal, newest first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct MarkPage {
+    pub items: Vec<MarkEventDto>,
+    /// Pass as `before` for the next page.
+    pub next: Option<EventUid>,
 }

@@ -339,6 +339,8 @@ WITH ev AS (
            COALESCE(json_extract(e.payload, '$.from'), json_extract(e.payload, '$.id')) AS f,
            json_extract(e.payload, '$.into') AS t, json_extract(e.payload, '$.undoes') AS u
     FROM event e
+    -- A user's own marks are their private journal (mark.rs), never the library's.
+    WHERE e.kind <> 'mark'
 )
 SELECT ev.id, ev.uuid, ev.at, ev.actor, ev.kind, ev.ent, ev.evidence, ev.confidence, ev.scorer,
        ev.undo IS NOT NULL AND ev.undone_by IS NULL AS undoable,

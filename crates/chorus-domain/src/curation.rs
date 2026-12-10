@@ -83,6 +83,8 @@ crate::wire_enum! {
         CopyRetire = "copy_retire",
         /// A printed credit read another way (split into artists, or joined into one).
         CreditRule = "credit_rule",
+        /// A user's own like, star, rating or exclusion (their private journal).
+        Mark = "mark",
     }
 }
 

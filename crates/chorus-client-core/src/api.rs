@@ -26,7 +26,9 @@ use chorus_wire::curation::{
 use chorus_wire::imports::{ImportId, ImportStatus};
 use chorus_wire::library::{AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, TrackDto};
 use chorus_wire::likes::{LikeDto, LikeIn, LikeOut};
-use chorus_wire::per_user::{ExclusionDto, ExclusionOut, RatingDto, RatingIn, RatingOut, StarDto, StarOut};
+use chorus_wire::per_user::{
+    ExclusionDto, ExclusionOut, MarkEventDto, MarkPage, RatingDto, RatingIn, RatingOut, StarDto, StarOut,
+};
 use chorus_wire::plays::{PlayEventIn, PlayEventsIn, PlayEventsOut};
 use chorus_wire::queue::{Edit, QueueConflict, QueueDto};
 use chorus_wire::sinks::{LastFmFinish, LastFmStarted, LbToken, Retried, SinkDto, SinkList};
@@ -276,6 +278,24 @@ impl Api {
     pub async fn set_star(&self, target: StarOn, on: bool) -> Result<StarOut, Failure> {
         let method = if on { Method::PUT } else { Method::DELETE };
         self.send::<(), _>(method, &format!("api/stars/{}", target.path()), None).await
+    }
+
+    /// The user's own journal of mark changes (likes, stars, ratings, exclusions), newest first.
+    pub async fn my_journal(&self, before: Option<EventUid>, limit: Option<u32>) -> Result<MarkPage, Failure> {
+        let mut q: Vec<String> = Vec::new();
+        if let Some(b) = before {
+            q.push(format!("before={b}"));
+        }
+        if let Some(l) = limit {
+            q.push(format!("limit={l}"));
+        }
+        let sep = if q.is_empty() { "" } else { "?" };
+        self.get(&format!("api/me/journal{sep}{}", q.join("&"))).await
+    }
+
+    /// Take back one of the user's own mark changes (refused once undone or changed since).
+    pub async fn undo_my_change(&self, event: EventUid) -> Result<MarkEventDto, Failure> {
+        self.send::<(), _>(Method::POST, &format!("api/me/journal/{event}/undo"), None).await
     }
 
     /// The user's ratings.

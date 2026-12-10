@@ -990,7 +990,7 @@ CREATE TABLE event (
     -- 'user:<id>', 'scan', 'auto' or 'provider:<name>'.
     actor       TEXT    NOT NULL CHECK (actor IN ('scan','auto') OR actor LIKE 'user:%' OR actor LIKE 'provider:%'),
     kind        TEXT    NOT NULL CHECK (kind IN ('merge','split','rename','relink','tag_write','set_override','relation_add',
-                                                 'relation_remove','copy_retire','credit_rule')),
+                                                 'relation_remove','copy_retire','credit_rule','mark')),
     payload     TEXT    NOT NULL CHECK (json_valid(payload)),
     evidence    TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(evidence)),
     -- The learned scorer's hooks (decisions_owner.md, Organiser AI).

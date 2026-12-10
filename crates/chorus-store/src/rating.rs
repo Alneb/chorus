@@ -8,6 +8,7 @@ use chorus_domain::change::{Change, Op};
 use chorus_domain::id::{Id, ReleaseId, TrackId, UserId};
 use chorus_domain::rating::{ExclusionScope, Stars, Target};
 
+use crate::merge::{Journal, Mark};
 use crate::{Result, Store, StoreError, WriteTx};
 
 /// The target as the tables' three columns (exactly one is set, the tables' CHECK).
@@ -30,7 +31,18 @@ fn target_of(table: &'static str, r: Option<i64>, g: Option<i64>, a: Option<i64>
 
 impl WriteTx {
     /// Rate a target (`Some`) or remove its rating (`None`). Returns whether anything changed.
+    /// The change goes into the user's own journal (`mark.rs`).
     pub async fn set_rating(&mut self, user: UserId, target: Target, stars: Option<Stars>) -> Result<bool> {
+        self.set_rating_as(user, target, stars, Journal::Write).await
+    }
+
+    pub(crate) async fn set_rating_as(
+        &mut self,
+        user: UserId,
+        target: Target,
+        stars: Option<Stars>,
+        journal: Journal,
+    ) -> Result<bool> {
         let (u, (rec, group, artist), now) = (user.raw(), columns(target), self.now().0);
         let before = sqlx::query_scalar!(
             "SELECT stars FROM rating WHERE user_id = ? AND recording_id IS ? AND release_group_id IS ? AND artist_id IS ?",
@@ -86,10 +98,15 @@ impl WriteTx {
             }
         }
         self.record(Change::Rating { user, target, op: Op::set(wanted.is_some()) });
+        if journal == Journal::Write {
+            let before = before.and_then(|b| u8::try_from(b).ok()).and_then(Stars::new);
+            self.journal_mark(user, Mark::Rating { target, before, after: stars }, None).await?;
+        }
         Ok(true)
     }
 
     /// Exclude a target from `scope` (`true`) or include it again. Returns whether anything changed.
+    /// The change goes into the user's own journal (`mark.rs`).
     pub async fn set_exclusion(
         &mut self,
         user: UserId,
@@ -97,6 +114,18 @@ impl WriteTx {
         target: Target,
         on: bool,
     ) -> Result<bool> {
+        self.set_exclusion_as(user, scope, target, on, Journal::Write).await
+    }
+
+    pub(crate) async fn set_exclusion_as(
+        &mut self,
+        user: UserId,
+        scope: ExclusionScope,
+        target: Target,
+        on: bool,
+        journal: Journal,
+    ) -> Result<bool> {
+        let kind = scope;
         let (u, scope, (rec, group, artist), now) = (user.raw(), scope.as_str(), columns(target), self.now().0);
         let done = if on {
             sqlx::query!(
@@ -127,6 +156,9 @@ impl WriteTx {
         let changed = done.rows_affected() > 0;
         if changed {
             self.record(Change::Exclusion { user, target, op: Op::set(on) });
+            if journal == Journal::Write {
+                self.journal_mark(user, Mark::Exclusion { scope: kind, target, on }, None).await?;
+            }
         }
         Ok(changed)
     }

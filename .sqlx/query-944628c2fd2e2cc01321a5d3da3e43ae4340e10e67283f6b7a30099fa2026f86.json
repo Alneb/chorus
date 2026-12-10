@@ -1,0 +1,86 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT e.id AS \"id!: i64\", e.uuid, e.at, e.payload,\n                      (SELECT x.uuid FROM event x WHERE x.id = json_extract(e.payload, '$.undoes')) AS undoes,\n                      (SELECT x.uuid FROM event x WHERE x.id = e.undone_by) AS undone_by\n               FROM event e WHERE e.kind = 'mark' AND e.actor = ? AND (? IS NULL OR e.id < ?)\n               ORDER BY e.id DESC LIMIT ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "event",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "uuid",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "event",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "at",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "event",
+            "name": "at"
+          }
+        }
+      },
+      {
+        "name": "payload",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "event",
+            "name": "payload"
+          }
+        }
+      },
+      {
+        "name": "undoes",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "event",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "name": "undone_by",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "event",
+            "name": "uuid"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "944628c2fd2e2cc01321a5d3da3e43ae4340e10e67283f6b7a30099fa2026f86"
+}

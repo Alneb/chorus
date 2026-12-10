@@ -10,7 +10,7 @@
 use chorus_domain::id::{ArtistId, ListenId, RecordingId, ReleaseId, TrackId, UserId};
 use chorus_domain::like::{Feeling, LikeTarget, after_unstar};
 use chorus_domain::listen::{ListenText, MessyKey};
-use chorus_store::{DeletedListen, LikeKey, Store};
+use chorus_store::{DeletedListen, LikeKey, Mark, Store};
 use tracing::info;
 
 use super::{ScrobbleError, Scrobbles, resolve};
@@ -68,6 +68,23 @@ impl Scrobbles {
     /// hate (`after_unstar`), decided inside the write transaction.
     pub async fn unlove(&self, user: UserId, target: LikeTarget) -> Result<LikeResult, ScrobbleError> {
         self.change_like(user, target, after_unstar).await
+    }
+
+    /// Take back one of `user`'s own mark changes (`/api/me/journal`, `mark.rs`). A like is
+    /// set back with its full key, so its sinks hear about it as about any like.
+    pub async fn undo_mark(&self, user: UserId, event: i64) -> Result<i64, ScrobbleError> {
+        let key = match self.store.own_mark(user, event).await? {
+            Mark::Like { recording, .. } => Some(self.like_key(user, LikeTarget::Recording(recording)).await?),
+            _ => None,
+        };
+        let mut tx = self.store.write().await?;
+        let new = tx.undo_mark(user, event, key.as_ref()).await?;
+        tx.commit().await?;
+        if key.is_some() {
+            self.outbox_wake.notify_one();
+        }
+        info!(user = user.raw(), event, undone_by = new, "own mark undone");
+        Ok(new)
     }
 
     /// Subsonic `star` (`on`) or `unstar` of a library track.

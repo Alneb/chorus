@@ -176,6 +176,8 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(per_user::rate, per_user::unrate))
         .routes(routes!(per_user::exclusions))
         .routes(routes!(per_user::exclude, per_user::include))
+        .routes(routes!(per_user::journal))
+        .routes(routes!(per_user::undo_journal))
         .merge(accounts_routes())
         .routes(routes!(links::unlinked))
         .routes(routes!(links::suspicious))

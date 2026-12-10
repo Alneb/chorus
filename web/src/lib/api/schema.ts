@@ -1025,6 +1025,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/journal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's own changes to their likes, stars, ratings and exclusions, newest first.
+         *     Private: no one else (curators included) sees them.
+         */
+        get: operations["my_journal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/journal/{id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take back one of the caller's own changes: the mark gets its earlier value again (a like's
+         *     sinks hear about it). Refused once undone, or when the mark has changed since. The answer is
+         *     the new journal entry, itself undoable.
+         */
+        post: operations["undo_my_change"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/logout": {
         parameters: {
             query?: never;
@@ -2408,7 +2449,7 @@ export interface components {
             undone_by?: components["schemas"]["EventUid"] | null;
         };
         /** @enum {string} */
-        EventKind: "merge" | "split" | "rename" | "relink" | "tag_write" | "set_override" | "relation_add" | "relation_remove" | "copy_retire" | "credit_rule";
+        EventKind: "merge" | "split" | "rename" | "relink" | "tag_write" | "set_override" | "relation_add" | "relation_remove" | "copy_retire" | "credit_rule" | "mark";
         /** @description A page of the journal, newest first. */
         EventPage: {
             items: components["schemas"]["EventDto"][];
@@ -2729,6 +2770,44 @@ export interface components {
         };
         /** @enum {string} */
         LoginMethod: "password" | "oidc" | "proxy";
+        /** @description What one of the caller's own changes did (`GET /api/me/journal`). */
+        MarkDto: {
+            after?: components["schemas"]["Feeling"] | null;
+            before?: components["schemas"]["Feeling"] | null;
+            /** @enum {string} */
+            mark: "like";
+            recording: components["schemas"]["RecordingUid"];
+        } | {
+            /** @enum {string} */
+            mark: "star";
+            on: boolean;
+            target: components["schemas"]["TargetRef"];
+        } | {
+            after?: components["schemas"]["Stars"] | null;
+            before?: components["schemas"]["Stars"] | null;
+            /** @enum {string} */
+            mark: "rating";
+            target: components["schemas"]["TargetRef"];
+        } | {
+            /** @enum {string} */
+            mark: "exclusion";
+            on: boolean;
+            scope: components["schemas"]["ExclusionScope"];
+            target: components["schemas"]["TargetRef"];
+        };
+        /** @description One entry of the caller's own journal: private, undoable while nothing changed it since. */
+        MarkEventDto: {
+            at: components["schemas"]["UnixMs"];
+            id: components["schemas"]["EventUid"];
+            mark?: components["schemas"]["MarkDto"] | null;
+            undoes?: components["schemas"]["EventUid"] | null;
+            undone_by?: components["schemas"]["EventUid"] | null;
+        };
+        /** @description A page of the caller's own journal, newest first. */
+        MarkPage: {
+            items: components["schemas"]["MarkEventDto"][];
+            next?: components["schemas"]["EventUid"] | null;
+        };
         /** @description Match an entry to a recording by hand (an unmatched or ambiguous one, or a wrong match). */
         MatchEntry: {
             entry: components["schemas"]["PlaylistEntryUid"];
@@ -4178,6 +4257,9 @@ export type SchemaListenDto = components['schemas']['ListenDto'];
 export type SchemaListenId = components['schemas']['ListenId'];
 export type SchemaLoggedOut = components['schemas']['LoggedOut'];
 export type SchemaLoginMethod = components['schemas']['LoginMethod'];
+export type SchemaMarkDto = components['schemas']['MarkDto'];
+export type SchemaMarkEventDto = components['schemas']['MarkEventDto'];
+export type SchemaMarkPage = components['schemas']['MarkPage'];
 export type SchemaMatchEntry = components['schemas']['MatchEntry'];
 export type SchemaMbLookups = components['schemas']['MbLookups'];
 export type SchemaMe = components['schemas']['Me'];
@@ -7262,6 +7344,84 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    my_journal: {
+        parameters: {
+            query?: {
+                /** @description Older than this event (the previous page's `next`). */
+                before?: components["schemas"]["EventUid"];
+                /** @description At most this many (default 50, at most 200). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarkPage"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    undo_my_change: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["EventUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarkEventDto"];
+                };
+            };
+            /** @description already undone, or changed since */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

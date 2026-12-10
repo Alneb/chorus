@@ -4513,6 +4513,135 @@
         ]
       }
     },
+    "/api/me/journal": {
+      "get": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "The caller's own changes to their likes, stars, ratings and exclusions, newest first.\nPrivate: no one else (curators included) sees them.",
+        "operationId": "my_journal",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Older than this event (the previous page's `next`).",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/EventUid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "At most this many (default 50, at most 200).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarkPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/me/journal/{id}/undo": {
+      "post": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "Take back one of the caller's own changes: the mark gets its earlier value again (a like's\nsinks hear about it). Refused once undone, or when the mark has changed since. The answer is\nthe new journal entry, itself undoable.",
+        "operationId": "undo_my_change",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/EventUid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarkEventDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "already undone, or changed since",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/me/logout": {
       "post": {
         "tags": [
@@ -10031,7 +10160,8 @@
           "relation_add",
           "relation_remove",
           "copy_retire",
-          "credit_rule"
+          "credit_rule",
+          "mark"
         ]
       },
       "EventPage": {
@@ -11079,6 +11209,210 @@
           "oidc",
           "proxy"
         ]
+      },
+      "MarkDto": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "recording",
+              "mark"
+            ],
+            "properties": {
+              "after": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Feeling"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "before": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Feeling"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "mark": {
+                "type": "string",
+                "enum": [
+                  "like"
+                ]
+              },
+              "recording": {
+                "$ref": "#/components/schemas/RecordingUid"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "An album (release group) or artist star.",
+            "required": [
+              "target",
+              "on",
+              "mark"
+            ],
+            "properties": {
+              "mark": {
+                "type": "string",
+                "enum": [
+                  "star"
+                ]
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "target": {
+                "$ref": "#/components/schemas/TargetRef"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "target",
+              "mark"
+            ],
+            "properties": {
+              "after": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Stars"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "before": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Stars"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "mark": {
+                "type": "string",
+                "enum": [
+                  "rating"
+                ]
+              },
+              "target": {
+                "$ref": "#/components/schemas/TargetRef"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "scope",
+              "target",
+              "on",
+              "mark"
+            ],
+            "properties": {
+              "mark": {
+                "type": "string",
+                "enum": [
+                  "exclusion"
+                ]
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "scope": {
+                "$ref": "#/components/schemas/ExclusionScope"
+              },
+              "target": {
+                "$ref": "#/components/schemas/TargetRef"
+              }
+            }
+          }
+        ],
+        "description": "What one of the caller's own changes did (`GET /api/me/journal`)."
+      },
+      "MarkEventDto": {
+        "type": "object",
+        "description": "One entry of the caller's own journal: private, undoable while nothing changed it since.",
+        "required": [
+          "id",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "$ref": "#/components/schemas/UnixMs"
+          },
+          "id": {
+            "$ref": "#/components/schemas/EventUid"
+          },
+          "mark": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MarkDto",
+                "description": "`null` when what it marked is gone from the library."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "undoes": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EventUid",
+                "description": "This change took back that one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "undone_by": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EventUid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "MarkPage": {
+        "type": "object",
+        "description": "A page of the caller's own journal, newest first.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MarkEventDto"
+            }
+          },
+          "next": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EventUid",
+                "description": "Pass as `before` for the next page."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
       },
       "MatchEntry": {
         "type": "object",
