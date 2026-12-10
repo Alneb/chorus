@@ -45,6 +45,9 @@ undone alone. The answer is the entity's page, as `GET` returns it.
 - **Client core:** `Api::edit_{artist,release,release_group,recording,copy}`.
 - **Tests:** `crates/chorus-api/tests/edits.rs` covers each edit; rescans keep them; undo; refusals (bad date, lower-case country, blank barcode, empty body, unknown id, non-curator); the change log.
 
+## Default-edition pin (built, session 008)
+`PATCH /api/library/release-groups/{id}` takes `{"default_edition": <edition uuid> | null}`. This is `Edit::PinDefaultEdition`. The pin is its own lock (`release_group.default_pinned`, which `settle_library` already respects), so no `user_override` row is written. The edition must belong to the album (another album's edition gives 400; a merged-away uuid follows its survivor). `null` unpins it and the rule picks again. Undo restores both columns and re-settles. Tests: `the_default_edition_pins_and_unpins` (pin, kept through a rescan, foreign edition refused, undo, unpin).
+
 ## Later slices
 - **Artist merge** (`MergeKind::Artist` and its reference list).
 - **Move a track** to another release or medium.

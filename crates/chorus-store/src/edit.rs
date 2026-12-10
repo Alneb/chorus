@@ -40,6 +40,8 @@ pub enum Edit {
     ReleaseCountry(Id<Release>, Option<String>),
     ReleaseBarcode(Id<Release>, Option<String>),
     GroupPrimaryType(Id<ReleaseGroup>, Option<PrimaryType>),
+    /// Pin the album's default edition (one of its own), or (`None`) let the rule pick again.
+    PinDefaultEdition(Id<ReleaseGroup>, Option<Id<Release>>),
     RecordingVersion(Id<Recording>, Option<RecordingVersion>),
     ArtistKind(Id<Artist>, Option<ArtistKind>),
     ArtistSortName(Id<Artist>, Option<String>),
@@ -86,6 +88,7 @@ impl Edit {
             Self::ReleaseCountry(..) => ("release", "country"),
             Self::ReleaseBarcode(..) => ("release", "barcode"),
             Self::GroupPrimaryType(..) => ("release_group", "primary_type"),
+            Self::PinDefaultEdition(..) => ("release_group", "default_edition"),
             Self::RecordingVersion(..) => ("recording", "version"),
             Self::ArtistKind(..) => ("artist", "kind"),
             Self::ArtistSortName(..) => ("artist", "sort_name"),
@@ -132,6 +135,14 @@ impl Edit {
                 let v = text(t.map(PrimaryType::as_str));
                 p("release_group", id.raw(), vec![("primary_type", v.clone())], Some(v))
             }
+            // The pin is its own lock (`default_pinned`); no override row.
+            Self::PinDefaultEdition(id, pick) => {
+                let columns = vec![
+                    ("default_pinned", json!(i64::from(pick.is_some()))),
+                    ("default_release_id", pick.map_or(Value::Null, |r| json!(r.raw()))),
+                ];
+                p("release_group", id.raw(), columns, None)
+            }
             Self::RecordingVersion(id, x) => {
                 let v = text(x.map(RecordingVersion::as_str));
                 p("recording", id.raw(), vec![("version", v.clone())], Some(v))
@@ -171,7 +182,7 @@ impl Edit {
             | Self::ReleaseCountry(id, _)
             | Self::ReleaseBarcode(id, _) => id.raw(),
             Self::RenameRecording(id, _) | Self::RecordingVersion(id, _) | Self::HideRecording(id, _) => id.raw(),
-            Self::GroupPrimaryType(id, _) => id.raw(),
+            Self::GroupPrimaryType(id, _) | Self::PinDefaultEdition(id, _) => id.raw(),
             Self::CopyProvenance(id, _) => id.raw(),
         }
     }
@@ -204,9 +215,13 @@ impl WriteTx {
             Edit::CopyProvenance(id, _) => ("recording", self.copy_recording(id.raw()).await?),
             _ => (entity, edit.subject()),
         };
+        if let Edit::PinDefaultEdition(group, Some(release)) = edit {
+            self.require_edition_of(*group, *release).await?;
+        }
         let kind = if edit.place()?.is_none() { "rename" } else { "set_override" };
         let value = match edit {
             Edit::RenameArtist(_, t) | Edit::RenameRelease(_, t) | Edit::RenameRecording(_, t) => json!(t.trim()),
+            Edit::PinDefaultEdition(_, pick) => pick.map_or(Value::Null, |r| json!(r.raw())),
             _ => edit.place()?.and_then(|p| p.lock).unwrap_or(Value::Null),
         };
         let mut payload = json!({"entity": journal_entity, "id": journal_id, "field": field, "value": value});
@@ -220,7 +235,7 @@ impl WriteTx {
         }
         let undo = serde_json::to_string(&steps).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
         sqlx::query!("UPDATE event SET undo = ? WHERE id = ?", undo, event).execute(self.conn()).await?;
-        if matches!(edit, Edit::HideRecording(..)) {
+        if matches!(edit, Edit::HideRecording(..) | Edit::PinDefaultEdition(..)) {
             self.settle_library().await?;
         }
         match edit {
@@ -234,13 +249,27 @@ impl WriteTx {
                 }
             }
         }
-        if let Edit::GroupPrimaryType(id, _) = edit {
+        if let Edit::GroupPrimaryType(id, _) | Edit::PinDefaultEdition(id, _) = edit {
             // Clients see an album through its editions' changes.
             for r in self.group_releases(id.raw()).await? {
                 self.record(Change::Release { id: Id::from_raw(r), op: Op::Upsert });
             }
         }
         Ok(event)
+    }
+
+    /// A pin must name one of the album's own editions.
+    async fn require_edition_of(&mut self, group: Id<ReleaseGroup>, release: Id<Release>) -> Result<()> {
+        let (g, r) = (group.raw(), release.raw());
+        let of: Option<i64> =
+            sqlx::query_scalar!(r#"SELECT release_group_id AS "g!: i64" FROM release WHERE id = ?"#, r)
+                .fetch_optional(self.conn())
+                .await?;
+        match of {
+            Some(x) if x == g => Ok(()),
+            Some(_) => Err(StoreError::Refused("that edition belongs to another album".into())),
+            None => Err(StoreError::NotFound("release")),
+        }
     }
 
     async fn copy_recording(&mut self, copy: i64) -> Result<i64> {

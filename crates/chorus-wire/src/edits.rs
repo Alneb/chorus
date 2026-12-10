@@ -5,6 +5,7 @@
 
 use chorus_domain::asset::Provenance;
 use chorus_domain::catalog::ArtistKind;
+use chorus_domain::id::ReleaseUid;
 use chorus_domain::release::{PrimaryType, ReleaseStatus};
 use chorus_domain::title::RecordingVersion;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -51,6 +52,9 @@ pub struct ReleaseEdit {
 pub struct ReleaseGroupEdit {
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub primary_type: Option<Option<PrimaryType>>,
+    /// Pin this edition (one of the album's) as the default; `null` lets the rule pick again.
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    pub default_edition: Option<Option<ReleaseUid>>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

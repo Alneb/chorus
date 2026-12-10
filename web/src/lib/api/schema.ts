@@ -738,7 +738,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Correct an album's primary type. */
+        /** Correct an album's primary type, or pin its default edition. */
         patch: operations["edit_release_group"];
         trace?: never;
     };
@@ -3409,6 +3409,7 @@ export interface components {
             title: string;
         };
         ReleaseGroupEdit: {
+            default_edition?: components["schemas"]["ReleaseUid"] | null;
             primary_type?: components["schemas"]["PrimaryType"] | null;
         };
         /** @description `GET /api/library/release-groups/{id}`. */

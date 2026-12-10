@@ -3134,7 +3134,7 @@
         "tags": [
           "curation"
         ],
-        "summary": "Correct an album's primary type.",
+        "summary": "Correct an album's primary type, or pin its default edition.",
         "operationId": "edit_release_group",
         "parameters": [
           {
@@ -13242,6 +13242,17 @@
       "ReleaseGroupEdit": {
         "type": "object",
         "properties": {
+          "default_edition": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReleaseUid",
+                "description": "Pin this edition (one of the album's) as the default; `null` lets the rule pick again."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "primary_type": {
             "oneOf": [
               {

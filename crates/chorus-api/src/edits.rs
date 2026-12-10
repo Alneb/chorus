@@ -11,7 +11,7 @@ use chorus_domain::entity::{Artist, Copy, Recording, Release, ReleaseGroup};
 use chorus_domain::id::{ArtistUid, CopyUid, Id, RecordingUid, ReleaseGroupUid, ReleaseUid};
 use chorus_domain::release::PartialDate;
 use chorus_domain::scope::CurateScope;
-use chorus_store::{Actor, Edit};
+use chorus_store::{Actor, Edit, Resolved};
 use chorus_wire::catalog::{ArtistProfile, CopyList, EditionPage, RecordingPage, ReleaseGroupPage};
 use chorus_wire::edits::{ArtistEdit, CopyEdit, RecordingEdit, ReleaseEdit, ReleaseGroupEdit};
 
@@ -39,6 +39,14 @@ async fn apply(state: &ApiState, auth: &Authed<CurateScope>, edits: Vec<Edit>) -
         Ok(())
     })
     .await
+}
+
+/// An edition named in a body (a merged-away uuid follows its survivor).
+async fn release_row(state: &ApiState, uid: ReleaseUid) -> Result<Id<Release>, ApiError> {
+    match state.store.resolve_uid(uid).await.map_err(crate::store_call::store_err)? {
+        Resolved::Live(id) | Resolved::Moved { id, .. } => Ok(id),
+        Resolved::Unknown => Err(ApiError::NotFound("release")),
+    }
 }
 
 /// `2007`, `2007-10` or `2007-10-29`, exactly (no silent repair of a typo).
@@ -107,7 +115,7 @@ pub async fn edit_release(
     Ok(Json(edition_page(&state, &Urls::for_principal(&auth.principal), id).await?))
 }
 
-/// Correct an album's primary type.
+/// Correct an album's primary type, or pin its default edition.
 #[utoipa::path(patch, path = "/api/library/release-groups/{id}", tag = "curation", operation_id = "edit_release_group",
     params(("id" = ReleaseGroupUid, Path)), request_body = ReleaseGroupEdit,
     security(("device_key" = ["curate"]), ("session" = [])),
@@ -118,7 +126,14 @@ pub async fn edit_release_group(
     Found { id, .. }: Found<ReleaseGroup>,
     Json(body): Json<ReleaseGroupEdit>,
 ) -> Result<Json<ReleaseGroupPage>, ApiError> {
-    let edits: Vec<Edit> = body.primary_type.map(|t| Edit::GroupPrimaryType(id, t)).into_iter().collect();
+    let mut edits: Vec<Edit> = body.primary_type.map(|t| Edit::GroupPrimaryType(id, t)).into_iter().collect();
+    if let Some(pick) = body.default_edition {
+        let release = match pick {
+            Some(uid) => Some(release_row(&state, uid).await?),
+            None => None,
+        };
+        edits.push(Edit::PinDefaultEdition(id, release));
+    }
     apply(&state, &auth, edits).await?;
     Ok(Json(release_group_page(&state, &Urls::for_principal(&auth.principal), id).await?))
 }

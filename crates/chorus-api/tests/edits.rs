@@ -13,16 +13,27 @@ use chorus_api::router;
 use chorus_auth::register_device;
 use chorus_domain::audio::Codec;
 use chorus_domain::device::DeviceKind;
-use chorus_store::Store;
+use chorus_domain::id::Mbid;
 use chorus_store::testutil::{add_file, file, store};
+use chorus_store::{NewLocalFile, Store};
 use common::req;
 use serde_json::{Value, json};
+
+/// Untrue's tracks as the scan reads them (tagged with the album's MusicBrainz group, so a
+/// reissue joins it).
+fn untrue(n: u32, title: &str) -> NewLocalFile {
+    let mut f = file(&format!("Sync/Burial/Untrue/0{n}.opus"), title, n, Codec::Opus);
+    f.tags.edition.group_mbid = Some(Mbid::parse("6f0d7d8f-1111-4222-8333-944455566677").unwrap());
+    f
+}
 
 struct World {
     app: Router,
     store: Store,
     admin: String,
     friend: String,
+    /// Files a test added beside Untrue (rescans read them too).
+    extra: std::sync::Mutex<Vec<NewLocalFile>>,
     _dir: tempfile::TempDir,
 }
 
@@ -30,7 +41,7 @@ impl World {
     async fn new() -> Self {
         let (store, dir) = store().await;
         for (n, title) in [(1, "Archangel"), (2, "Near Dark")] {
-            add_file(&store, &file(&format!("Sync/Burial/Untrue/0{n}.opus"), title, n, Codec::Opus)).await;
+            add_file(&store, &untrue(n, title)).await;
         }
         let mut tx = store.write().await.unwrap();
         let admin = tx.create_user("owner", true).await.unwrap();
@@ -40,7 +51,7 @@ impl World {
         let friend_key =
             register_device(&store, friend, "phone", DeviceKind::ChorusApp).await.unwrap().api_key.expose().to_owned();
         let app = router(Arc::new(common::state(store.clone(), dir.path(), Deployment::local(), false)));
-        Self { app, store, admin: admin_key, friend: friend_key, _dir: dir }
+        Self { app, store, admin: admin_key, friend: friend_key, extra: std::sync::Mutex::default(), _dir: dir }
     }
 
     async fn call(&self, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
@@ -63,13 +74,21 @@ impl World {
         let scan = self.store.begin_scan().await.unwrap();
         let mut tx = self.store.write().await.unwrap();
         for (n, title) in [(1, "Archangel"), (2, "Near Dark")] {
-            tx.upsert_local_file(&file(&format!("Sync/Burial/Untrue/0{n}.opus"), title, n, Codec::Opus), scan)
-                .await
-                .unwrap();
+            tx.upsert_local_file(&untrue(n, title), scan).await.unwrap();
+        }
+        let extra = self.extra.lock().unwrap().clone();
+        for f in &extra {
+            tx.upsert_local_file(f, scan).await.unwrap();
         }
         tx.mark_missing(scan).await.unwrap();
         tx.settle_library().await.unwrap();
         tx.commit().await.unwrap();
+    }
+
+    /// Add a file to the library, as a scan finding it would.
+    async fn add(&self, f: NewLocalFile) {
+        self.extra.lock().unwrap().push(f);
+        self.rescan().await;
     }
 
     /// The newest journal event of `kind`.
@@ -187,4 +206,66 @@ async fn edits_land_survive_rescans_and_undo() {
     for e in ["artist", "release", "recording", "assets"] {
         assert!(entities.contains(&e), "{e} missing from {entities:?}");
     }
+}
+
+/// Two editions of one album and a second album: pin, keep through a rescan, refuse a foreign
+/// edition, undo, unpin.
+#[tokio::test]
+async fn the_default_edition_pins_and_unpins() {
+    let w = World::new().await;
+    let mut deluxe = untrue(1, "Archangel");
+    deluxe.path = chorus_domain::path::LibPath::existing("Sync/Burial/Untrue Deluxe/01.opus").unwrap();
+    // A deluxe reissue: another edition of the same group (the MusicBrainz group joins them).
+    deluxe.tags.album = "Untrue (Deluxe)".into();
+    w.add(deluxe).await;
+    let mut other = file("Sync/Burial/Kindred/01.opus", "Kindred", 1, Codec::Opus);
+    other.tags.album = "Kindred".into();
+    w.add(other).await;
+
+    let groups = w.ok("GET", "/api/library/release-groups", None).await;
+    let id_of = |title: &str| {
+        let g = groups["items"].as_array().unwrap().iter().find(|g| g["title"] == title).unwrap();
+        g["id"].as_str().unwrap().to_owned()
+    };
+    let (untrue, kindred) = (id_of("Untrue"), id_of("Kindred"));
+    let gp = w.ok("GET", &format!("/api/library/release-groups/{untrue}"), None).await;
+    assert_eq!(gp["editions"].as_array().unwrap().len(), 2, "{gp}");
+    let pick = gp["default"]["rule_pick"].as_str().unwrap().to_owned();
+    let other_ed = gp["editions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["id"].as_str().unwrap())
+        .find(|e| *e != pick)
+        .unwrap()
+        .to_owned();
+
+    let gp = w
+        .ok("PATCH", &format!("/api/library/release-groups/{untrue}"), Some(json!({"default_edition": other_ed})))
+        .await;
+    assert_eq!(
+        (gp["default"]["edition"].as_str(), gp["default"]["reason"].as_str()),
+        (Some(other_ed.as_str()), Some("pinned"))
+    );
+    w.rescan().await;
+    let gp = w.ok("GET", &format!("/api/library/release-groups/{untrue}"), None).await;
+    assert_eq!(gp["default"]["edition"].as_str(), Some(other_ed.as_str()), "a rescan keeps the pin");
+
+    let kp = w.ok("GET", &format!("/api/library/release-groups/{kindred}"), None).await;
+    let foreign = kp["default"]["rule_pick"].as_str().unwrap();
+    let (status, v) = w
+        .call("PATCH", &format!("/api/library/release-groups/{untrue}"), Some(json!({"default_edition": foreign})))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "another album's edition: {v}");
+
+    let pin = w.last_event("set_override").await;
+    w.undo(&pin).await;
+    let gp = w.ok("GET", &format!("/api/library/release-groups/{untrue}"), None).await;
+    assert_eq!(gp["default"]["edition"].as_str(), Some(pick.as_str()), "undo: the rule picks again");
+    assert_ne!(gp["default"]["reason"], "pinned");
+
+    w.ok("PATCH", &format!("/api/library/release-groups/{untrue}"), Some(json!({"default_edition": other_ed}))).await;
+    let gp =
+        w.ok("PATCH", &format!("/api/library/release-groups/{untrue}"), Some(json!({"default_edition": null}))).await;
+    assert_eq!(gp["default"]["edition"].as_str(), Some(pick.as_str()), "unpinned: the rule picks again");
 }

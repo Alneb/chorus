@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 01:13:44 CET
+Last regenerated: 2026-12-10 01:14:02 CET
 
 ## Summary
 
-- Commits: 325
+- Commits: 326
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,8 @@ Last regenerated: 2026-12-10 01:13:44 CET
 ## Graph
 
 ```
-* e174400 2026-12-10 alneb  (HEAD -> main) feat(curation): manual edits, slice 1 (renames, field overrides, hide lock, copy provenance), each an undoable journal event
+* deded26 2026-12-10 alneb  (HEAD -> main) docs: manual edits slice 1 as built; index; session log
+* e174400 2026-12-10 alneb  feat(curation): manual edits, slice 1 (renames, field overrides, hide lock, copy provenance), each an undoable journal event
 * 7f529bd 2026-12-10 alneb  docs: mirror outbox and client as built; CLIENT-CORE and ROADMAP point at MIRROR.md
 * 24e959d 2026-12-10 alneb  feat(client-core): Client facade (mirror-first reads, outbox-then-pull sync, freshness); the mirror records when it last synced
 * ebb9134 2026-12-10 alneb  feat(mirror): the write outbox (safe offline writes, optimistic, rebased after each sync); client-chosen playlist entry ids
@@ -360,6 +361,22 @@ Last regenerated: 2026-12-10 01:13:44 CET
 ```
 
 ## Commits with stats
+
+### deded26 — docs: manual edits slice 1 as built; index; session log
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md                                    |    66 +-
+ docs/INDEX.md                                      |     1 +
+ docs/design/API-CURATION.md                        |     6 +-
+ docs/design/MANUAL-EDITS.md                        |    10 +
+ docs/memory/sessions/session-008-2026-12-10.md     |     3 +
+ ...n-008-30f006eb-0722-4a6a-8fce-59d919488d9e.json |  1328 ++
+ ...ion-008-30f006eb-0722-4a6a-8fce-59d919488d9e.md | 13288 +++++++++++++++++++
+ ...ssion-30f006eb-0722-4a6a-8fce-59d919488d9e.json |    48 -
+ ...session-30f006eb-0722-4a6a-8fce-59d919488d9e.md |    38 -
+ 9 files changed, 14691 insertions(+), 97 deletions(-)
 
 ### e174400 — feat(curation): manual edits, slice 1 (renames, field overrides, hide lock, copy provenance), each an undoable journal event
 
@@ -5122,8 +5139,4 @@ Last regenerated: 2026-12-10 01:13:44 CET
 ```
 ## main
  M docs/HISTORY.md
- D docs/memory/sessions/session-30f006eb-0722-4a6a-8fce-59d919488d9e.json
- D docs/memory/sessions/session-30f006eb-0722-4a6a-8fce-59d919488d9e.md
-?? docs/memory/sessions/session-008-30f006eb-0722-4a6a-8fce-59d919488d9e.json
-?? docs/memory/sessions/session-008-30f006eb-0722-4a6a-8fce-59d919488d9e.md
 ```
