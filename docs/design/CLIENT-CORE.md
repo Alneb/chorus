@@ -398,6 +398,7 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `token` | `POST /api/auth/token` | online | `password_token` |
 | `track` | `GET /api/library/tracks/{id}` | online | `track` |
 | `tracks` | `GET /api/library/tracks` | online | `tracks_after` |
+| `transfer_playlist` | `PUT /api/playlists/{id}/owner` | online | `transfer_playlist` |
 | `undo_admin_setting` | `POST /api/admin/settings/history/{id}/undo` | online | `undo_admin_setting` |
 | `undo_event` | `POST /api/history/{id}/undo` | online | `undo_event` |
 | `undo_my_change` | `POST /api/me/journal/{id}/undo` | online | `undo_my_change` |
@@ -485,3 +486,4 @@ _Updated in session-012 — 2026-12-10 (cover, accent, search, explore, account_
 _Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
 
 _Updated in session-012 — 2026-12-10 (the offline plan, per operation, enforced by a test)._
+_Updated in session-012 — 2026-12-10 (`transfer_playlist`: online)._

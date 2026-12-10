@@ -7,7 +7,7 @@ use chorus_domain::playlist::{FolderContents, Role};
 use chorus_wire::playlists::{
     AddEntries, CopyPlaylist, DeletedImportDto, EntriesAdded, FolderDto, FolderPatch, MatchEntry, Members, MoveEntry,
     NewFolder, NewPlaylist, PlaylistDetail, PlaylistDto, PlaylistHistory, PlaylistList, PlaylistPatch, RemoveEntries,
-    RestoreImport, Restored, SetMember,
+    RestoreImport, Restored, SetMember, TransferPlaylist,
 };
 use reqwest::Method;
 
@@ -126,6 +126,13 @@ impl Api {
     pub async fn set_member(&self, id: PlaylistUid, user: &str, role: Option<Role>) -> Result<Members, Failure> {
         let body = SetMember { user: user.to_owned(), role };
         self.send(Method::PUT, &format!("api/playlists/{id}/members"), Some(&body)).await
+    }
+
+    /// Hand the playlist to `user` (by name; owner only). The caller stays on as an editor; the
+    /// answer is the playlist as the caller now sees it.
+    pub async fn transfer_playlist(&self, id: PlaylistUid, user: &str) -> Result<PlaylistDto, Failure> {
+        let body = TransferPlaylist { user: user.to_owned() };
+        self.send(Method::PUT, &format!("api/playlists/{id}/owner"), Some(&body)).await
     }
 
     pub async fn create_folder(&self, name: &str, parent: Option<PlaylistFolderUid>) -> Result<FolderDto, Failure> {

@@ -253,6 +253,26 @@ mod tests {
         std::fs::write(path, w).unwrap();
     }
 
+    /// SETTINGS.md question 1 (owner, session 012): playlists found by a scan are the oldest
+    /// enabled admin's; a user who isn't an admin, or a disabled admin, is passed over.
+    #[tokio::test]
+    async fn scanned_playlists_go_to_the_oldest_enabled_admin() {
+        use chorus_domain::user::UserName;
+        let tmp = tempfile::tempdir().unwrap();
+        let store = Store::open(&tmp.path().join("c.db"), &StoreOptions::default()).await.unwrap();
+        assert_eq!(oldest_admin(&store).await.unwrap(), None, "no admin yet");
+        let mut tx = store.write().await.unwrap();
+        let _listener = tx.create_user(&UserName::parse("listener").unwrap(), false).await.unwrap();
+        let first = tx.create_user(&UserName::parse("first").unwrap(), true).await.unwrap();
+        let second = tx.create_user(&UserName::parse("second").unwrap(), true).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(oldest_admin(&store).await.unwrap(), Some(first));
+        let mut tx = store.write().await.unwrap();
+        tx.set_disabled(first, true).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(oldest_admin(&store).await.unwrap(), Some(second), "a disabled admin is passed over");
+    }
+
     /// REFACTOR-library-dirs.md step 4: two directories holding the same relative path are two
     /// files; a disabled directory isn't scanned; an unreachable one is skipped and keeps its files.
     #[tokio::test]

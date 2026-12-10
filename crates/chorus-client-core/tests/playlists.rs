@@ -39,6 +39,8 @@ async fn every_playlist_call_round_trips() {
     assert_eq!((renamed.name.as_str(), renamed.folder), ("Nights", None));
     let refused = api.set_member(made.id, "nobody", None).await.unwrap_err();
     assert!(refused.is_not_found(), "{refused}");
+    let refused = api.transfer_playlist(made.id, "nobody").await.unwrap_err();
+    assert!(refused.is_not_found(), "no such user: {refused}");
 
     let list = api.playlists().await.unwrap();
     assert_eq!((list.playlists.len(), list.folders.len()), (1, 2));
