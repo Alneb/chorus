@@ -121,8 +121,8 @@ One parser for every source; a text without stamps comes back as plain lyrics.
   `[lang:]` gives the language when it is a valid language tag.
 - **Enhanced LRC (word sync):** `<mm:ss.xx>` stamps inside a line split it into words; the line's
   text is the words joined. A line with word stamps but no line stamp takes its first word's time.
-- **Anything else is text:** `[Chorus]`, an unclosed `[`, a stray `<`: kept verbatim. Nothing is
-  dropped silently; the parse reports how many lines it could not place (see below).
+- **Anything else is text:** `[Chorus]`, an unclosed `[`, a stray `<`: kept verbatim. Only
+  header lines and blank lines inside a synced text are left out; no lyric text is ever dropped.
 - **Untimed text in a synced file** (a credit line, "Lyrics by …") takes the time of the line
   before it, so it shows in place; before the first stamp it takes 0.
 - **Empty timed lines** (`[01:02.00]` alone) are kept: they mark an instrumental break, and the

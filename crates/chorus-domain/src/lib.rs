@@ -16,6 +16,7 @@
 //! | [`pipeline`] | placing a track that was never reviewed |
 //! | [`why`] | a recommendation or match without an explanation |
 //! | [`time`], [`listen`] | counting seeked-over time as heard; mixing raw events with counted listens; a listen without its origin |
+//! | [`lyrics`] | synced lyrics out of order or empty; an LRC header (`[length: 03:21]`) shown as a lyric line; a stored row whose timing disagrees with its text |
 //! | [`like`] | a third, stored "no feeling" state; a Subsonic unstar erasing a hate |
 //! | [`playlist`] | a viewer editing a shared playlist; a playlist entry dropped because it didn't match; a reorder rewriting every row |
 //! | [`rating`] | a zero-star rating stored as a rating; a rating aimed at an edition instead of its album |
@@ -49,6 +50,7 @@ pub mod like;
 pub mod link;
 pub mod listen;
 pub mod login;
+pub mod lyrics;
 pub mod matching;
 pub mod name;
 #[cfg(feature = "openapi")]
