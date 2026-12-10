@@ -5,7 +5,7 @@ use std::path::Path;
 
 use chorus_domain::lyrics::{LyricsKind, LyricsSource, parse};
 use chorus_domain::path::LibRoot;
-use chorus_store::testutil::{seed_lib, store};
+use chorus_store::testutil::store_with_lib;
 use chorus_store::{Store, StoredLyrics};
 use lofty::config::WriteOptions;
 use lofty::id3::v2::{Frame, Id3v2Tag, UnsynchronizedTextFrame};
@@ -69,20 +69,19 @@ fn sources(v: &[StoredLyrics]) -> Vec<(LyricsSource, LyricsKind, Option<String>)
 
 #[tokio::test]
 async fn sidecars_and_tags_are_read_updated_and_removed_with_their_files() {
-    let (store, tmp) = store().await;
+    let (store, tmp) = store_with_lib().await;
     let lib = tmp.path().join("lib");
-    seed_lib(&store, &lib).await;
     let album = lib.join("Burial/Untrue");
-    wav(&album.join("01 Archangel.wav"));
-    std::fs::write(album.join("01 Archangel.lrc"), "[ar:Burial]\n[length: 03:58]\n[00:12.00] Tell me\n").unwrap();
-    wav(&album.join("02 Near Dark.wav"));
+    wav(&album.join("Archangel.wav"));
+    std::fs::write(album.join("Archangel.lrc"), "[ar:Burial]\n[length: 03:58]\n[00:12.00] Tell me\n").unwrap();
+    wav(&album.join("Near Dark.wav"));
     // Upper-case extension and stem; a Spanish translation beside it; a sidecar naming no song.
-    std::fs::write(album.join("02 NEAR DARK.LRC"), "[00:01.00] Near\n").unwrap();
-    std::fs::write(album.join("02 Near Dark.es.lrc"), "[00:01.00] Cerca\n").unwrap();
-    std::fs::write(album.join("99 Nothing.lrc"), "[00:01.00] alone\n").unwrap();
-    wav_with_uslt(&album.join("03 Ghost Hardware.wav"), "Plain words\n\nSecond stanza");
-    wav(&album.join("04 Endorphin.wav"));
-    std::fs::write(album.join("04 Endorphin.lrc"), "[au: instrumental]\n").unwrap();
+    std::fs::write(album.join("NEAR DARK.LRC"), "[00:01.00] Near\n").unwrap();
+    std::fs::write(album.join("Near Dark.es.lrc"), "[00:01.00] Cerca\n").unwrap();
+    std::fs::write(album.join("Nothing.lrc"), "[00:01.00] alone\n").unwrap();
+    wav_with_uslt(&album.join("Ghost Hardware.wav"), "Plain words\n\nSecond stanza");
+    wav(&album.join("Endorphin.wav"));
+    std::fs::write(album.join("Endorphin.lrc"), "[au: instrumental]\n").unwrap();
     let before = std::fs::read_dir(&album).unwrap().count();
 
     scan(&store, &lib).await;
@@ -105,8 +104,8 @@ async fn sidecars_and_tags_are_read_updated_and_removed_with_their_files() {
     assert_eq!(store.counts().await.unwrap().files, 4, "audio files only");
 
     // A changed sidecar is re-read though its song is not; a removed one takes its version along.
-    std::fs::write(album.join("01 Archangel.lrc"), "[00:12.00] Tell me\n[00:15.00] something new\n").unwrap();
-    std::fs::remove_file(album.join("02 Near Dark.es.lrc")).unwrap();
+    std::fs::write(album.join("Archangel.lrc"), "[00:12.00] Tell me\n[00:15.00] something new\n").unwrap();
+    std::fs::remove_file(album.join("Near Dark.es.lrc")).unwrap();
     scan(&store, &lib).await;
     let got = lyrics_by_title(&store).await;
     assert!(got[0].1[0].body.contains("something new"), "{:?}", got[0].1);
