@@ -10,6 +10,7 @@
 use chorus_domain::id::{ArtistId, ListenId, RecordingId, ReleaseId, TrackId, UserId};
 use chorus_domain::like::{Feeling, LikeTarget, after_unstar};
 use chorus_domain::listen::{ListenText, MessyKey};
+use chorus_domain::rating::{Stars, Target};
 use chorus_store::{DeletedListen, LikeKey, Mark, Store};
 use tracing::info;
 
@@ -24,6 +25,15 @@ pub struct LikeResult {
     pub after: Option<Feeling>,
     /// False when the feeling was already that (nothing logged or forwarded).
     pub changed: bool,
+}
+
+/// What rating a track did ([`Scrobbles::rate_track`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RatingResult {
+    /// False when the track already had that rating.
+    pub rating_changed: bool,
+    /// The feeling the rating set (5 → love, 1 → hate), if it set one.
+    pub like: Option<LikeResult>,
 }
 
 impl Scrobbles {
@@ -92,6 +102,39 @@ impl Scrobbles {
         let recording = self.store.recording_of_track(track).await?.ok_or(ScrobbleError::UnknownTrack(track.raw()))?;
         let target = LikeTarget::Recording(recording);
         if on { self.set_like(user, target, Some(Feeling::Love)).await } else { self.unlove(user, target).await }
+    }
+
+    /// Subsonic `setRating` of a library track (`None` clears the rating). The rating lands on
+    /// its recording, and a 5 also loves it and a 1 hates it (`Stars::feeling`, owner,
+    /// SCROBBLES.md question 16), both in one write transaction; 2–4 and clearing leave a
+    /// feeling as it is. A feeling that changed is forwarded like any like.
+    pub async fn rate_track(
+        &self,
+        user: UserId,
+        track: TrackId,
+        stars: Option<Stars>,
+    ) -> Result<RatingResult, ScrobbleError> {
+        let recording = self.store.recording_of_track(track).await?.ok_or(ScrobbleError::UnknownTrack(track.raw()))?;
+        let feeling = stars.and_then(Stars::feeling);
+        let key = match feeling {
+            Some(_) => Some(self.like_key(user, LikeTarget::Recording(recording)).await?),
+            None => None,
+        };
+        let mut tx = self.store.write().await?;
+        let rating_changed = tx.set_rating(user, Target::Recording(recording), stars).await?;
+        let like = match (&key, feeling) {
+            (Some(key), Some(wish)) => {
+                let set = tx.set_like(user, key, Some(wish)).await?;
+                Some(LikeResult { recording: Some(recording), before: set.before, after: Some(wish), changed: set.changed })
+            }
+            _ => None,
+        };
+        tx.commit().await?;
+        if like.is_some_and(|l| l.changed) {
+            self.outbox_wake.notify_one();
+            info!(user = user.raw(), recording = recording.raw(), ?feeling, "like set by a rating");
+        }
+        Ok(RatingResult { rating_changed, like })
     }
 
     /// Resolve the target, then set the feeling `decide` picks from the current one.

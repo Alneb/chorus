@@ -275,6 +275,40 @@ async fn ratings_are_set_shown_and_removed() {
     assert!(json(&app, &format!("/rest/getSong?{auth}&id={tr}")).await["song"].get("userRating").is_none());
 }
 
+/// Q16 (owner): a song rated 5 is also loved and rated 1 hated, so Subsonic apps that only have
+/// stars reach ListenBrainz and Last.fm; 2–4 and clearing leave the feeling as it is. Albums and
+/// artists keep only the rating.
+#[tokio::test]
+async fn a_song_rated_5_is_loved_and_1_hated() {
+    use chorus_domain::like::Feeling;
+    let (app, _dir, auth, _, scrobbles) = fixture_with_scrobbles().await;
+    let (tr, al, ar) = ids(&app, &auth).await;
+    let auth = auth.as_str();
+    let owner = chorus_domain::id::Id::from_raw(1);
+    let feelings = || async {
+        scrobbles.store().likes(owner, 10).await.unwrap().into_iter().map(|l| l.feeling).collect::<Vec<_>>()
+    };
+    let rate = |id: &str, n: u8| format!("/rest/setRating?{auth}&id={id}&rating={n}");
+
+    for id in [&al, &ar] {
+        assert_eq!(json(&app, &rate(id, 5)).await["status"], "ok", "{id}");
+    }
+    assert_eq!(feelings().await, Vec::new(), "albums and artists: a rating only");
+
+    assert_eq!(json(&app, &rate(&tr, 5)).await["status"], "ok");
+    assert_eq!(feelings().await, vec![Feeling::Love], "5 loves");
+    assert_eq!(json(&app, &format!("/rest/getSong?{auth}&id={tr}")).await["song"]["userRating"], 5, "rating kept");
+    assert!(json(&app, &format!("/rest/getSong?{auth}&id={tr}")).await["song"]["starred"].is_string(), "a love is a star");
+    for kept in [3, 0] {
+        assert_eq!(json(&app, &rate(&tr, kept)).await["status"], "ok");
+        assert_eq!(feelings().await, vec![Feeling::Love], "{kept} leaves the love alone");
+    }
+    assert_eq!(json(&app, &rate(&tr, 1)).await["status"], "ok");
+    assert_eq!(feelings().await, vec![Feeling::Hate], "1 hates");
+    assert_eq!(json(&app, &format!("/rest/getSong?{auth}&id={tr}")).await["song"]["userRating"], 1);
+    assert_eq!(json(&app, &rate(NO_TRACK, 5)).await["error"]["code"], 70);
+}
+
 /// An app that cached an album id before a merge keeps getting the album: the id is followed to
 /// the survivor (Subsonic has no redirect; docs/REFACTOR-public-ids.md).
 #[tokio::test]

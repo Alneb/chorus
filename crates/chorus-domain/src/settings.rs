@@ -155,10 +155,6 @@ pub enum BadSetting {
     NotAPath(ServerSettingKey),
     #[error("{0}")]
     OutOfRange(&'static str),
-    /// The admin API's patch doesn't carry this key yet: it is set on its own
-    /// (`WriteTx::set_server_setting`, `chorusd settings set`).
-    #[error("{0} is set on its own, not in a settings patch")]
-    NotInPatch(ServerSettingKey),
 }
 
 /// The server's runtime settings (admin-edited, journaled, applied live). The CLI's values seed
@@ -236,28 +232,31 @@ impl ServerSettings {
 }
 
 /// A change to some server settings: `None` leaves a setting as it is; `playlist_dir:
-/// Some(None)` unsets it. The two flags are set on their own for now (`BadSetting::NotInPatch`).
+/// Some(None)` unsets it. Every key has a field, so the admin page can set any of them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ServerSettingsPatch {
     pub outbox_interval_secs: Option<u32>,
     pub playlist_sync_secs: Option<u32>,
     pub playlist_dir: Option<Option<String>>,
+    pub library_writes: Option<LibraryWrites>,
+    pub playlist_import_at_scan: Option<bool>,
 }
 
 impl ServerSettingsPatch {
     /// A patch of one setting.
     ///
     /// # Errors
-    /// A value of the wrong kind for `key`, or a key the patch doesn't carry.
+    /// A value of the wrong kind for `key`.
     pub fn one(key: ServerSettingKey, value: SettingValue) -> Result<Self, BadSetting> {
         let mut p = Self::default();
         match (key, value) {
             (ServerSettingKey::OutboxIntervalSecs, SettingValue::Number(n)) => p.outbox_interval_secs = Some(n),
             (ServerSettingKey::PlaylistSyncSecs, SettingValue::Number(n)) => p.playlist_sync_secs = Some(n),
             (ServerSettingKey::PlaylistDir, SettingValue::Path(d)) => p.playlist_dir = Some(d),
-            (k @ (ServerSettingKey::LibraryReadOnly | ServerSettingKey::PlaylistImportAtScan), _) => {
-                return Err(BadSetting::NotInPatch(k));
+            (ServerSettingKey::LibraryReadOnly, SettingValue::Flag(b)) => {
+                p.library_writes = Some(LibraryWrites::from_read_only(b));
             }
+            (ServerSettingKey::PlaylistImportAtScan, SettingValue::Flag(b)) => p.playlist_import_at_scan = Some(b),
             (k, _) => return Err(k.wrong_kind()),
         }
         Ok(p)
@@ -276,11 +275,13 @@ impl ServerSettingsPatch {
         Ok(())
     }
 
-    pub fn entries(self) -> [(ServerSettingKey, Option<SettingValue>); 3] {
+    pub fn entries(self) -> [(ServerSettingKey, Option<SettingValue>); 5] {
         [
             (ServerSettingKey::OutboxIntervalSecs, self.outbox_interval_secs.map(SettingValue::Number)),
             (ServerSettingKey::PlaylistSyncSecs, self.playlist_sync_secs.map(SettingValue::Number)),
             (ServerSettingKey::PlaylistDir, self.playlist_dir.map(SettingValue::Path)),
+            (ServerSettingKey::LibraryReadOnly, self.library_writes.map(|w| SettingValue::Flag(w.is_read_only()))),
+            (ServerSettingKey::PlaylistImportAtScan, self.playlist_import_at_scan.map(SettingValue::Flag)),
         ]
     }
 }
@@ -322,9 +323,18 @@ mod tests {
             s.set(ServerSettingKey::PlaylistSyncSecs, SettingValue::Flag(true)),
             Err(BadSetting::NotANumber(ServerSettingKey::PlaylistSyncSecs))
         );
+        // The patch carries both flags, so the admin page sets them like any other key.
+        let mut patched = ServerSettings::default();
+        for (key, value) in [
+            (ServerSettingKey::LibraryReadOnly, SettingValue::Flag(true)),
+            (ServerSettingKey::PlaylistImportAtScan, SettingValue::Flag(false)),
+        ] {
+            ServerSettingsPatch::one(key, value).unwrap().apply(&mut patched).unwrap();
+        }
+        assert!(patched.library_writes.is_read_only() && !patched.playlist_import_at_scan, "{patched:?}");
         assert_eq!(
-            ServerSettingsPatch::one(ServerSettingKey::LibraryReadOnly, SettingValue::Flag(true)),
-            Err(BadSetting::NotInPatch(ServerSettingKey::LibraryReadOnly))
+            ServerSettingsPatch::one(ServerSettingKey::PlaylistImportAtScan, SettingValue::Number(1)),
+            Err(BadSetting::NotAFlag(ServerSettingKey::PlaylistImportAtScan))
         );
     }
 }

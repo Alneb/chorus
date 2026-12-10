@@ -29,7 +29,7 @@ use chorus_domain::like::{Feeling, LikeTarget};
 use chorus_domain::listen::{ListenOrigin, ListenText, MessyKey, NewListen};
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_services::scrobble::{NowPlaying, now};
-use chorus_store::{DeviceRow, ListenRange, StoredListen};
+use chorus_services::model::{DeviceRow, ListenRange, StoredListen};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tracing::warn;
@@ -370,7 +370,7 @@ async fn listens(
         (None, Some(min)) => ListenRange::After(UnixMs(from_secs(min).0.saturating_add(999))),
         (None, None) => ListenRange::Latest,
     };
-    let rows = state.scrobbles.store().recent_listens(d.user.id, range, count).await.map_err(|e| {
+    let rows = state.svc().per_user().recent_listens(d.user.id, range, count).await.map_err(|e| {
         warn!(error = %e, "reading listens failed");
         LbError::internal()
     })?;
@@ -529,7 +529,7 @@ async fn get_feedback(
         usize::try_from(num(&q.count, "count")?.unwrap_or(i64::from(DEFAULT_COUNT)).clamp(0, i64::from(MAX_COUNT)))
             .unwrap_or(0);
     let offset = usize::try_from(num(&q.offset, "offset")?.unwrap_or(0).max(0)).unwrap_or(0);
-    let likes = state.scrobbles.store().likes(d.user.id, 100_000).await.map_err(|e| {
+    let likes = state.svc().per_user().likes(d.user.id, 100_000).await.map_err(|e| {
         warn!(error = %e, "reading likes failed");
         LbError::internal()
     })?;
@@ -577,7 +577,7 @@ async fn delete_listen(
         .and_then(key_of_msid)
         .ok_or_else(|| LbError::bad("recording_msid is required and must be a UUID."))?;
     let user = device.user.id;
-    let found = state.scrobbles.store().listen_at_second(user, at, &key).await.map_err(|e| {
+    let found = state.svc().per_user().listen_at_second(user, at, &key).await.map_err(|e| {
         warn!(error = %e, "finding the listen to delete failed");
         LbError::internal()
     })?;

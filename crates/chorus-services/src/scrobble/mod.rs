@@ -131,6 +131,12 @@ impl Scrobbles {
         &self.store
     }
 
+    /// The services over the same store, for an adapter that holds only this handle
+    /// (chorus-lb): its reads go through them, never the store (docs/REFACTOR-services.md).
+    pub const fn services(&self) -> crate::Services<'_> {
+        crate::Services::new(&self.store)
+    }
+
     /// Notified (one stored permit) whenever a listen that goes to the outbox is stored.
     pub fn outbox_wake(&self) -> Arc<Notify> {
         self.outbox_wake.clone()

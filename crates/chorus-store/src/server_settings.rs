@@ -68,8 +68,8 @@ impl WriteTx {
         self.change_server_settings(actor, |s| patch.apply(s)).await
     }
 
-    /// Change one setting as `actor` (the keys the patch doesn't carry, such as
-    /// `library_read_only`, are set this way); journaled like [`Self::set_server_settings`].
+    /// Change one setting as `actor` by key (`chorusd settings set`, and `--read-only-library` at
+    /// start); journaled like [`Self::set_server_settings`].
     pub async fn set_server_setting(
         &mut self,
         key: ServerSettingKey,
