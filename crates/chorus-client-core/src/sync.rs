@@ -244,9 +244,7 @@ impl Batch {
         for (from, into) in &self.moved {
             tx.moved(*from, *into).await?;
         }
-        for d in &self.put {
-            tx.put(d).await?;
-        }
+        tx.put_many(&self.put).await?;
         Ok(())
     }
 }
@@ -555,9 +553,7 @@ impl SyncEngine {
     /// One snapshot page into the mirror, in its own transaction; the progress counts it.
     async fn write_page(&self, kind: SnapshotKind, page: &Paged) -> Result<(), SyncError> {
         let mut tx = self.mirror.write().await?;
-        for d in &page.items {
-            tx.put(d).await?;
-        }
+        tx.put_many(&page.items).await?;
         tx.commit().await?;
         let n = u32::try_from(page.items.len()).unwrap_or(u32::MAX);
         self.progress.send_modify(|p| {
