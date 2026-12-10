@@ -10,6 +10,44 @@
 - Test against the real library (research/08 numbers), and add regression tests from real strings.
 - Nothing is deployed, pushed or written to the owner's files without an explicit yes.
 
+## The owner's order from here (2026-12-11)
+The owner's order after session 012, in place of the phase order below where they differ. Ids are
+[GAPS.md](GAPS.md)'s; [AUDIT-owner-requests.md](AUDIT-owner-requests.md) checked every earlier
+request against this plan. Reports still name the M milestones (the owner's standing rule).
+
+**In progress now (agents running):** synced lyrics (C2, on a branch), the first-sync speed-up
+(MIRROR.md §First sync speed, on a branch), and the owner's session-012 answers (playlist
+ownership transfer [G-129], the `--read-only-library` lock [G-130], on a branch).
+
+0. **Pay the debt first: measure → ratchet → pay.** A generated `docs/DEBT.md` and a gate ratchet
+   (no number may rise) over code quality, test coverage and dependency health [G-110]; the
+   feature-propagation check, a capability matrix from the service to the native API, Subsonic,
+   client-core, the TUI and the web [G-112]; then pay it down [G-111]. Build times and sizes go
+   with it [G-128].
+1. **Shuffle and the two-layer queue.** Several shufflers, pickable: pure random, spread/balanced,
+   weighted by taste [G-015] (design in progress by another agent); the Spotify two-layer queue,
+   Play next and Add to queue [G-113]. Enter on a track makes its album the context.
+2. **Offline downloads:** the offline manager, pins and download workers [G-012] (ROADMAP C1).
+3. **Sort options** on every list in every client [G-118].
+4. **Recently played and most played** [G-116].
+5. **Smart playlists** [G-117].
+
+**In parallel: phase B (discovery), designed properly first** [G-142]: the B0 survey
+(`research/13-discovery.md`) and a design doc before any provider code.
+
+**The star rating wins over love/hate** (owner, 2026-12-11: 5★ = love, 1★ = hate, 2–4★ clears
+them) [G-143]: small, with step 0 or 1.
+
+### Vanilla parity (features every music app has; owner, 2026-12-11)
+Already registered: ReplayGain [G-010], gapless across devices and seams [G-011], offline
+[G-012], genres [G-057], stats and history [G-086], radio from a song [G-036]. New:
+- crossfade [G-114], sleep timer [G-115], playback speed [G-121], equaliser [G-125];
+- sort options [G-118], recently/most played [G-116], smart playlists [G-117] (in the order above);
+- browse by composer [G-119] and by year/decade [G-120];
+- Subsonic jukebox mode [G-122];
+- internet radio [G-123] and podcasts [G-124]: **owner to decide scope** (earlier decisions say
+  "no radio stations" and "music only, forever").
+
 ## Where we are (2026-12-10, session 010)
 | Milestone | State |
 |---|---|
@@ -73,7 +111,7 @@ Ids are [GAPS.md](GAPS.md)'s; its table has each one's status.
 - **Later, with phase D:** an alert model for the apps (a paused Last.fm, an account needing credentials) [G-033]; the scrobble UI [G-086].
 
 ## Phase B: discovery on the server (M8's stream tier, pulled forward; about 4–6 sessions)
-- **B0: survey** (`docs/research/13-discovery.md`):
+- **B0: survey** (`docs/research/13-discovery.md`, not written yet) and a design doc before any code [G-142]:
   - how YouTube Music, Bandcamp and SoundCloud can be searched and streamed (yt-dlp, ytmusicapi-style APIs, the providers' own APIs), and how stable each route is;
   - prior art: Harmony, Feishin's and Navidrome's plugin designs, Spotube, and the earlier ytm corpus work.
 - **Spotify CSV → playlist (owner, session 006):** read Spotify playlist exports (CSV), match each row to the library (ISRC, then text), then to YouTube Music for the rest, and create a chorus playlist whose unmatched entries can be streamed or acquired. Survey existing CSV→YTM tools in B0.
@@ -134,7 +172,7 @@ Ids are [GAPS.md](GAPS.md)'s; its table has each one's status.
 - **M4: metadata.**
   - **Data:** MusicBrainz matching for releases, recordings and works (works feed covers and versions); credit roles; the genre taxonomy seeded from MusicBrainz's list; community tags; lyrics translations.
   - **Fingerprints:** a `Fingerprinter` adapter (`fpcalc`, later rusty-chromaprint). The owner needs an AcoustID user key from 2027-01-01.
-- **M5: acquire and organise** (designed from scratch, as decided), with **the learned confidence scorer**:
+- **M5: acquire and organise** (designed from scratch, as decided): the tagger "at least as good as Picard" with the owner's requirements [G-134], the library reorganisation [G-135], and **the learned confidence scorer**:
   1. Labels come from the MusicBrainz dump (downloaded and processed once on the laptop at low priority, then deleted), synthetic transcodes and the owner's review decisions. A hand-labelled **holdout** set from the real library is never trained on.
   2. A calibrated logistic regression or boosted trees, running on CPU inside chorusd.
   3. **Automatic tag writes switch on only at a threshold with zero wrong merges on the holdout set**, including Originals (with undo through the tag history). The measured accuracy goes into the docs.
@@ -149,7 +187,7 @@ Ids are [GAPS.md](GAPS.md)'s; its table has each one's status.
 - M12: desktop (Tauri) and casting.
 - M13: CD playback and verified ripping.
 - M14: optional extras.
-- **At the very end:** video playback for the Blu-ray concerts. Their chapters map to album tracks, and the schema is prepared for it from Phase A.
+- **At the very end:** video playback for the Blu-ray concerts [G-141]. Their chapters map to album tracks, and the schema is prepared for it from Phase A.
 
 ## Decisions still open (asked when their phase starts)
 - Phase A: none.
@@ -200,3 +238,4 @@ _Updated in session-008 — 2026-12-10 (A6 closed; schema-first order)._
 _Updated in session-010 — 2026-12-10 (A6 and the schema phase done; A7 started; TUI started early)._
 _Updated in session-010 — 2026-12-10 (close-out list from the decisions audit)._
 _Updated in session-012 — 2026-12-10 (gap ids from GAPS.md; build rules; B0 file name)._
+_Updated in session-012 — 2026-12-11 (owner-request audit: the owner's new order, vanilla parity, G-134, G-141, G-142)._
