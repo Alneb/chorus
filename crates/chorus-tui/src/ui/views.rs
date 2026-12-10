@@ -8,6 +8,7 @@ use chorus_client_core::account_settings::quality_label;
 use chorus_client_core::format::clock;
 use chorus_client_core::library::Hit;
 use chorus_client_core::search::Source;
+use chorus_client_core::sync::{SnapshotKind, SnapshotProgress};
 use chorus_domain::id::TrackUid;
 use chorus_domain::like::Feeling;
 use chorus_domain::queue::Repeat;
@@ -203,10 +204,35 @@ fn heart(app: &App, id: TrackUid) -> Option<Span<'static>> {
     }
 }
 
+/// What a first sync has copied so far: `syncing library… albums 812 · editions 120/823`.
+/// Kinds not started yet are left out; the one in progress shows its total when known.
+pub fn syncing_line(p: &SnapshotProgress) -> String {
+    let mut parts = Vec::new();
+    let finished = usize::from(p.finished);
+    // The finished kinds and the one in progress.
+    for (i, kind) in SnapshotKind::ALL.into_iter().enumerate().take(finished + 1) {
+        let c = p.count(kind);
+        let label = match kind {
+            SnapshotKind::Albums => "albums",
+            SnapshotKind::Editions => "editions",
+            SnapshotKind::Artists => "artists",
+            SnapshotKind::Recordings => "songs",
+            SnapshotKind::Copies => "files",
+        };
+        parts.push(match c.total {
+            Some(t) if i == finished => format!("{label} {}/{t}", c.done),
+            _ => format!("{label} {}", c.done),
+        });
+    }
+    format!("syncing library… {}", parts.join(" · "))
+}
+
 fn library(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
-    let sub = match app.loaded {
-        None => "reading the library…".to_owned(),
-        Some(_) => format!(
+    let sub = match (app.sync.progress, app.loaded) {
+        // A first sync is copying: say how far, whatever is already shown.
+        (Some(p), _) => syncing_line(&p),
+        (None, None) => "reading the library…".to_owned(),
+        (None, Some(_)) => format!(
             "{} artists · {} albums · {} tracks",
             app.library.artists.len(),
             app.library.albums.len(),
@@ -215,6 +241,9 @@ fn library(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
     };
     let rest = header(f, theme, area, "Library", &sub);
     let items: Vec<ListItem> = app.tree.rows.iter().map(|r| ListItem::new(library_row(app, theme, *r))).collect();
+    if items.is_empty() && app.sync.progress.is_some() {
+        return empty(f, rest, "Copying the library: albums appear here as they arrive.");
+    }
     if items.is_empty() && app.loaded.is_some() {
         return empty(f, rest, "Nothing in the mirror yet: the first sync is still copying, or the library is empty.");
     }
@@ -576,7 +605,22 @@ fn page_row(app: &App, p: &crate::page::Page, theme: Theme, row: PageRow) -> Lin
 
 #[cfg(test)]
 mod tests {
+    use chorus_client_core::sync::Count;
+
     use super::*;
+
+    /// Finished kinds show their count, the one in progress its total, later ones nothing.
+    #[test]
+    fn the_syncing_line_counts_what_arrived() {
+        let mut p = SnapshotProgress::default();
+        assert_eq!(syncing_line(&p), "syncing library… albums 0");
+        p.set(SnapshotKind::Albums, Count { done: 500, total: Some(812) });
+        assert_eq!(syncing_line(&p), "syncing library… albums 500/812");
+        p.set(SnapshotKind::Albums, Count { done: 812, total: Some(812) });
+        p.set(SnapshotKind::Editions, Count { done: 120, total: Some(823) });
+        p.finished = 1;
+        assert_eq!(syncing_line(&p), "syncing library… albums 812 · editions 120/823");
+    }
 
     fn at(height: u16) -> NowLayout {
         now_layout(Rect::new(0, 0, 60, height))
