@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 00:12:24 CET
+Last regenerated: 2026-12-11 00:32:55 CET
 
 ## Summary
 
-- Commits: 434
+- Commits: 436
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 00:12:24 CET
 ## Graph
 
 ```
-* f0536a3 2026-12-11 alneb  (HEAD -> main) docs(art): owner decided embedded cover always wins, even over a larger sidecar
+* a5679a5 2026-12-11 alneb  (HEAD -> main) docs(audit): owner-request audit; G-110–G-143 registered; answers written back (MIRROR, SCROBBLES, API-LIBRARY-MODEL, SCHEMA-AUDIT, TUI)
+* 2446dfb 2026-12-11 alneb  docs: history
+* f0536a3 2026-12-11 alneb  docs(art): owner decided embedded cover always wins, even over a larger sidecar
 * f48ee08 2026-12-11 alneb  docs: history
 *   24041c4 2026-12-11 alneb  merge: embedded cover art + server art cache, ?size= thumbnails (session 012)
 |\  
@@ -26,7 +28,9 @@ Last regenerated: 2026-12-11 00:12:24 CET
 | * e9f36b2 2026-12-10 alneb  chore(api): openapi + TS client for the cover size parameter
 | * a5362b8 2026-12-10 alneb  docs(art): COVER-ART.md (precedence, cache, thumbnails, prior art, real-library numbers); API, SUBSONIC, DEPLOY, SETTINGS, ARCHITECTURE, TUI, CREDITS, GAPS G-101/G-102
 | * 68afb33 2026-12-10 alneb  feat(art): serve cover art embedded in audio files, from a server-side art cache
-| | * 7a9c14b 2026-12-11 alneb  (worktree-agent-ae19dc76045fd97d7) fix(services): clippy pedantic on the lyrics scan (LyricsKey enum, let-else, scanner stage doc)
+| | * 6079960 2026-12-11 alneb  (worktree-agent-ae19dc76045fd97d7) test: assert_eq on empty lyrics (clippy assert_is_empty)
+| | * 09e7c7b 2026-12-11 alneb  feat(api): lyrics in the OpenAPI snapshot and the web client types
+| | * 7a9c14b 2026-12-11 alneb  fix(services): clippy pedantic on the lyrics scan (LyricsKey enum, let-else, scanner stage doc)
 | | * fa0aa9b 2026-12-10 alneb  test(services): the scan's lyrics fixture uses the test store with a library dir
 | | * 5469565 2026-12-10 alneb  style: rustfmt the lyrics changes
 | | * 548447a 2026-12-10 alneb  wip(docs): lyrics as built
@@ -43,7 +47,9 @@ Last regenerated: 2026-12-11 00:12:24 CET
 |/| |   
 | | * 011589f 2026-12-10 alneb  feat(domain): lyrics parser and model: LRC (stamps in every shape, headers incl. bracketed values, offset, enhanced word timing, BOM/CRLF), plain, instrumental verdict; Version, precedence, sidecar name matching
 | | * 4dcddf5 2026-12-10 alneb  docs(lyrics): design: the owner's library measured, prior art, data model, parse rules, scan, precedence, API, LRCLIB, clients; gaps G-093–G-097
-| | | * cf16fa8 2026-12-11 alneb  (worktree-agent-ae1414fa16541c593) wip(tui): syncing line in the Library header, progressive reload, render test
+| | | * 4da0bf2 2026-12-11 alneb  (worktree-agent-ae1414fa16541c593) docs: first sync speed and progressive display (MIRROR), credits, tui-demo --work keeps the mirror
+| | | * 573926a 2026-12-11 alneb  perf(client-core): put_many writes a snapshot page in three statements
+| | | * cf16fa8 2026-12-11 alneb  wip(tui): syncing line in the Library header, progressive reload, render test
 | | | * 42bd723 2026-12-11 alneb  style: rustfmt the snapshot batching
 | | | * fec92e4 2026-12-10 alneb  wip(client-core): SyncView::synced (generation moves mid-snapshot now); progress test
 | | | * 6b955a8 2026-12-10 alneb  wip(client-core): pipelined 500-row snapshot pages, one-statement refs, SnapshotProgress per page
@@ -163,7 +169,9 @@ Last regenerated: 2026-12-11 00:12:24 CET
 * | 1fba7be 2026-12-10 alneb  feat(api): listens are named by uuid; Connect names devices by uuid
 * | 6b37dfe 2026-12-10 alneb  feat(schema): apply the schema audit's lists, keys and indexes
 |/  
-* d65233a 2026-12-10 alneb  (origin/main) docs: history
+| * 4be5662 2026-12-10 dependabot[bot]  (origin/dependabot/cargo/cargo-3e18b63c0e) build(deps): bump the cargo group with 2 updates
+|/  
+* d65233a 2026-12-10 alneb  (origin/main, origin/HEAD) docs: history
 * fda2633 2026-12-10 alneb  ci: Atlas's cache design (sccache per crate, cached apt packages, registry layer cache), gate.sh in CI with annotations, thin LTO on main, x86-64-v3 image, Dependabot
 * 55bc30a 2026-12-10 alneb  docs: history
 * 87ce4fc 2026-12-10 alneb  chore: public repository: README, deploy guide, contributing and security notes, CI and container image, private notes split out
@@ -796,6 +804,31 @@ Last regenerated: 2026-12-11 00:12:24 CET
 ```
 
 ## Commits with stats
+
+### a5679a5 — docs(audit): owner-request audit; G-110–G-143 registered; answers written back (MIRROR, SCROBBLES, API-LIBRARY-MODEL, SCHEMA-AUDIT, TUI)
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/AUDIT-owner-requests.md     | 263 +++++++++++++++++++++++++++++++++++++++
+ docs/GAPS.md                     |  66 +++++++---
+ docs/INDEX.md                    |   2 +
+ docs/design/API-LIBRARY-MODEL.md |   8 +-
+ docs/design/IDENTITY.md          |   4 +-
+ docs/design/MIRROR.md            |  10 +-
+ docs/design/SCHEMA-AUDIT.md      |   4 +
+ docs/design/SCROBBLES.md         |  20 +--
+ docs/design/SINKS-IMPORTS.md     |   4 +-
+ docs/design/TUI.md               |   8 +-
+ 10 files changed, 354 insertions(+), 35 deletions(-)
+
+### 2446dfb — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 30 ++++++++++++++++++++++++------
+ 1 file changed, 24 insertions(+), 6 deletions(-)
 
 ### f0536a3 — docs(art): owner decided embedded cover always wins, even over a larger sidecar
 
@@ -7307,6 +7340,6 @@ Last regenerated: 2026-12-11 00:12:24 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 89]
+## main...origin/main [adelante 91]
  M docs/HISTORY.md
 ```
