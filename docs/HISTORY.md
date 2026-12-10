@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 02:28:56 CET
+Last regenerated: 2026-12-10 02:29:08 CET
 
 ## Summary
 
-- Commits: 337
+- Commits: 338
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,8 @@ Last regenerated: 2026-12-10 02:28:56 CET
 ## Graph
 
 ```
-* f653b0c 2026-12-10 alneb  (HEAD -> main) feat(personal): a private journal of a user's own mark changes, each undoable (GET /api/me/journal, POST /api/me/journal/{id}/undo)
+* a2de4c4 2026-12-10 alneb  (HEAD -> main) docs: per-user journal (MANUAL-EDITS); session log
+* f653b0c 2026-12-10 alneb  feat(personal): a private journal of a user's own mark changes, each undoable (GET /api/me/journal, POST /api/me/journal/{id}/undo)
 * 7866183 2026-12-10 alneb  docs: history
 * 50b9e97 2026-12-10 alneb  docs: move a track, credit rules, settle fix (MANUAL-EDITS); session log
 * 1f5e609 2026-12-10 alneb  fix(store): settle keeps an uncredited artist a user starred, rated or excluded (hidden), instead of deleting it with the marks
@@ -372,6 +373,18 @@ Last regenerated: 2026-12-10 02:28:56 CET
 ```
 
 ## Commits with stats
+
+### a2de4c4 — docs: per-user journal (MANUAL-EDITS); session log
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md                                    |    47 +-
+ docs/design/MANUAL-EDITS.md                        |    10 +
+ docs/memory/sessions/session-008-2026-12-10.md     |     2 +
+ ...n-008-30f006eb-0722-4a6a-8fce-59d919488d9e.json |  1997 +++
+ ...ion-008-30f006eb-0722-4a6a-8fce-59d919488d9e.md | 14662 ++++++++++++++++++-
+ 5 files changed, 16714 insertions(+), 4 deletions(-)
 
 ### f653b0c — feat(personal): a private journal of a user's own mark changes, each undoable (GET /api/me/journal, POST /api/me/journal/{id}/undo)
 
@@ -5328,6 +5341,4 @@ Last regenerated: 2026-12-10 02:28:56 CET
 ```
 ## main
  M docs/HISTORY.md
- M docs/memory/sessions/session-008-30f006eb-0722-4a6a-8fce-59d919488d9e.json
- M docs/memory/sessions/session-008-30f006eb-0722-4a6a-8fce-59d919488d9e.md
 ```
