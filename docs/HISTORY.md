@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 03:01:45 CET
+Last regenerated: 2026-12-10 05:33:49 CET
 
 ## Summary
 
-- Commits: 348
+- Commits: 350
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-10 03:01:45 CET
 ## Graph
 
 ```
-* b756459 2026-12-10 alneb  (HEAD -> main) docs: INDEX trailer
+* 909de98 2026-12-10 alneb  (HEAD -> main) feat(settings): server settings in the DB (GET/PATCH /api/admin/settings, undo), journaled, applied live
+* 96f714f 2026-12-10 alneb  docs: history
+* b756459 2026-12-10 alneb  docs: INDEX trailer
 * ba8dd83 2026-12-10 alneb  docs: history
 * d01888b 2026-12-10 alneb  docs: SETTINGS (slice 1 built, the bugs it found); INDEX
 * 0965c62 2026-12-10 alneb  docs: history
@@ -383,6 +385,50 @@ Last regenerated: 2026-12-10 03:01:45 CET
 ```
 
 ## Commits with stats
+
+### 909de98 — feat(settings): server settings in the DB (GET/PATCH /api/admin/settings, undo), journaled, applied live
+
+- Author: alneb
+- Date: 2026-12-10
+
+ ...22fc83458b4a9c2a9b7364fb2cdcc4639187a48bb2.json |  98 +++++++
+ ...47ff3bc12b39acdd2bb65d4c853420422bbb14142a.json |  62 ++++
+ ...077f743165220a152657338b0c27163697a7cf09c3.json |  12 +
+ ...ed218fa575f9c930b979028d5c03c579943de55867.json |  12 +
+ ...2c406a939ac5091f61c304c4733f0741c6c6a34507.json |  38 +++
+ crates/chorus-api/src/lib.rs                       |   4 +
+ crates/chorus-api/src/settings.rs                  |  94 +++++-
+ crates/chorus-api/tests/common/mod.rs              |   1 +
+ crates/chorus-api/tests/connect.rs                 |   1 +
+ crates/chorus-api/tests/library.rs                 |   1 +
+ crates/chorus-api/tests/settings.rs                |  49 ++++
+ crates/chorus-api/tests/sync.rs                    |   1 +
+ crates/chorus-client-core/src/api.rs               |  17 +-
+ crates/chorus-client-core/tests/parity.rs          |   1 +
+ crates/chorus-client-core/tests/support/mod.rs     |   1 +
+ crates/chorus-domain/src/curation.rs               |   2 +
+ crates/chorus-domain/src/openapi.rs                |   1 +
+ crates/chorus-domain/src/settings.rs               |  71 ++++-
+ crates/chorus-server/src/main.rs                   |  40 ++-
+ crates/chorus-server/src/playlists.rs              |  20 +-
+ crates/chorus-server/src/sinks.rs                  |  22 +-
+ crates/chorus-store/migrations/0001_schema.sql     |  12 +-
+ crates/chorus-store/src/journal.rs                 |   2 +-
+ crates/chorus-store/src/lib.rs                     |   2 +-
+ crates/chorus-store/src/merge.rs                   |  20 +-
+ crates/chorus-store/src/server_settings.rs         | 202 +++++++++++++
+ crates/chorus-wire/src/settings.rs                 |  55 ++++
+ docs/api/openapi.json                              | 321 ++++++++++++++++++++-
+ web/src/lib/api/schema.ts                          | 223 +++++++++++++-
+ 29 files changed, 1353 insertions(+), 32 deletions(-)
+
+### 96f714f — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 24 +++++++++++++++++++++---
+ 1 file changed, 21 insertions(+), 3 deletions(-)
 
 ### b756459 — docs: INDEX trailer
 
@@ -5471,4 +5517,6 @@ Last regenerated: 2026-12-10 03:01:45 CET
 ```
 ## main
  M docs/HISTORY.md
+ M docs/memory/sessions/session-008-30f006eb-0722-4a6a-8fce-59d919488d9e.json
+ M docs/memory/sessions/session-008-30f006eb-0722-4a6a-8fce-59d919488d9e.md
 ```
