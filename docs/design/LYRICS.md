@@ -3,8 +3,8 @@
 **Status:** built in session 012 (2026-12-10): the LRC parser (`chorus_domain::lyrics`), the scan
 of sidecar `.lrc` files and embedded lyrics tags into the `lyrics` table, the service area, the
 native route, OpenSubsonic `getLyricsBySongId` + `getLyrics`, the LRCLIB provider, the
-client-core method and its "which line is current" function. The TUI view follows when Now
-playing's lyrics area lands (see §10).
+client-core method with its disk cache and its "which line is current" function, and the TUI's
+Now playing view (§10).
 
 **Why now:** lyrics are one of the owner's four "switch from tuna" features (library + queue +
 MPRIS, cover art + accent, synced lyrics, the visualiser). The owner, session 012: "why are they
@@ -139,14 +139,19 @@ The scanner stays read-only. Lyrics come in two ways, both during the normal sca
    `LYRICS`, `UNSYNCEDLYRICS`, `UNSYNCED LYRICS`, `LYRICS-<lang>`/`LYRICS:<lang>`,
    ID3 `USLT` (its language field when it is a real one, not `xxx`/`und`), ID3 `SYLT` in
    milliseconds (MPEG-frame stamps are skipped with a log line [G-095]), MP4 `©lyr`, APE
-   `Lyrics`). On a re-read the file's embedded versions are replaced; a file whose tags no longer
-   hold lyrics loses them. They follow the audio file: a missing file's versions are hidden by the
+   `Lyrics`; also ID3 `TXXX` whose description is one of those names). On a re-read the file's
+   embedded versions are replaced; a file whose tags no longer hold lyrics loses them. Several
+   texts of one kind and language in one file (a `LYRICS` with LRC and an `UNSYNCEDLYRICS` with
+   plain text) are one slot of the unique index: the best one (synced over plain) is kept. They follow the audio file: a missing file's versions are hidden by the
    read query (its `file.missing_since`), and come back with it.
 2. **Sidecar `.lrc` files** are walked like audio files: each is a `file` row of kind `lyrics`
    with its own size + mtime fingerprint, so a changed `.lrc` is re-read even when its song is
    not. A new stage, `lyrics`, runs after `read` (so a song and its new sidecar can arrive in one
    scan) and reads the sidecars that are new or changed **or whose song was re-read** (a retag
-   can move the song to another recording; the sidecar follows it).
+   can move the song to another recording; the sidecar follows it). It logs under its own name
+   (`stage = "lyrics"`); the curation API's progress shows it as part of `read` (no new
+   `ScanStage` value, so the wire enum and the web client are unchanged). A sidecar that is not
+   UTF-8 is decoded lossily with a log line, never dropped.
 
 **Sidecar matching:** same folder, same stem, extension `.lrc` in any case, and the stem compared
 case-insensitively (`Song.LRC` beside `song.flac`). `song.<lang>.lrc` (`song.es.lrc`,
@@ -194,8 +199,8 @@ that is the owner's order applied as a gate, not only as a sort.
   answers `lyricsList.structuredLyrics[]` from the same service and order: `lang` (`und` when
   unknown), `synced`, `offset`, `line[{start?, value}]`, `displayArtist`/`displayTitle`. An
   instrumental version is left out (Subsonic has no way to say it; an empty list says the same to
-  a player). Classic `getLyrics?artist=&title=` answers the best version of the first song
-  whose title and artist match (case-insensitively), as plain text; an empty `lyrics` element when
+  a player). Classic `getLyrics?artist=&title=` answers the best version of the best-ranked song
+  (chorus-search) whose title and artist match (case-insensitively), as plain text; an empty `lyrics` element when
   none.
 - **Not built:** choosing or hiding a version, a user's own lyrics or offset, `enhanced=true`
   word cues (songLyrics v2) [G-093].
@@ -207,8 +212,10 @@ title, album, duration → `Found(texts) | Instrumental | NotFound`, errors clas
 `retry`). The first source is **LRCLIB**:
 
 - **On by default** (like MusicBrainz lookups, owner Q17), turned off with
-  `chorusd serve --lrclib=false` or the `lrclib` key in `chorusd.toml` [G-096 for the settings
-  page]. Each future source (Musixmatch, Genius) gets its own switch [G-097].
+  `chorusd serve --lrclib false` (`CHORUS_LRCLIB=false`); `--lrclib-url`, `--lrclib-interval-ms`
+  and `--lrclib-sweep-secs` beside it. A `chorusd.toml` key waits for the config file [G-013],
+  the settings page switch is [G-096]. Each future source (Musixmatch, Genius) gets its own
+  switch [G-097].
 - A background sweep in `chorusd` (like the MusicBrainz sweep): recordings with a present copy,
   no lyrics version, and no LRCLIB attempt in the last 30 days, oldest first, a small batch per
   pass.
@@ -220,14 +227,26 @@ title, album, duration → `Found(texts) | Instrumental | NotFound`, errors clas
   `Retry-After` (capped at an hour), the MusicBrainz rule.
 - **User-Agent:** `chorus/<version> (https://github.com/Alneb/chorus)`: the project, never the
   owner.
-- **Cache:** each attempt is a `lyrics_lookup` row (recording, source, outcome, at); a found
-  answer is a `lyrics` row with `source = 'lrclib'`. Errors are logged with their class, never
-  swallowed; a transient failure is retried on a later pass.
+- **Cache:** each answer is a `lyrics_lookup` row (recording, source, outcome `found` /
+  `instrumental` / `not_found`, at), asked again after 30 days; a found answer is a `lyrics`
+  row with `source = 'lrclib'` (synced and plain share one slot: the synced text wins), an
+  instrumental one a version holding `[au: instrumental]`, so the read path treats it like the
+  owner's instrumental sidecars. Errors are logged with their class, never swallowed: a
+  transient failure is asked again on the next pass, a rate limit or an auth refusal ends the
+  pass, and a permanent one (LRCLIB refusing the request itself) is kept as `not_found`, so it
+  is not re-sent every ten minutes. A song without a duration is not asked (LRCLIB matches on
+  it).
+- **Code:** `chorus_providers::lrclib` (the client), `chorus_services::lyrics_fetch` (the
+  `LyricsLookup` seam and the sweep, tested with a fake), `chorus_server::lyrics` (flags, the
+  adapter, the background task stopped with the server).
 
 ## 9. Clients
 
-- **client-core:** `Client::lyrics(recording)` is an **online** read (CLIENT-CORE's offline plan
-  table), cached on disk per recording, so a song heard online shows its lyrics offline later.
+- **client-core:** `Api::recording_lyrics` is an **online** read (CLIENT-CORE's offline plan
+  table); `lyrics::LyricsStore` (on `Session` as `lyrics`) writes each answer to
+  `<mirror dir>/lyrics/<recording>.json` and answers from it when the server can't be reached,
+  so a song heard online shows its lyrics offline later. The files are a few kilobytes each
+  (the whole library is about 10 MB), so there is no budget or pruning yet.
   `chorus_client_core::lyrics::current_line(&Lyrics, offset, position)` is the pure "which line
   now" function (the domain's binary search plus the version's offset and a 200 ms lead, tuna's
   feel).
@@ -235,10 +254,11 @@ title, album, duration → `Found(texts) | Instrumental | NotFound`, errors clas
 
 ## 10. The TUI view
 
-Now playing reserves a lyrics area (blank while nothing is built). The view: the current line in
-the accent colour, a few lines of context above and below in the dim text colour, the window
-following the current line; plain lyrics scroll with the song's progress; instrumental and "none"
-stay blank. The lyrics keys (scrub, select, copy: tuna's `↑↓`, `Enter`, `v`, `y`) are G-091.
+Built (session 012; the follow rules in [TUI.md](TUI.md) §"Synced lyrics on Now playing"). The
+lyrics area's height comes from the screen alone, so nothing moves when lyrics arrive. Synced:
+the sung line on the area's middle row in the accent, the lines around it dim, the text moving up
+one row per line; plain lyrics slide from top to bottom with the song's progress; instrumental,
+none, loading and unreadable stay blank. The lyrics keys (scrub, select, copy: tuna's `↑↓`, `Enter`, `v`, `y`) are G-091.
 
 ## 11. Gaps
 
@@ -252,3 +272,4 @@ stay blank. The lyrics keys (scrub, select, copy: tuna's `↑↓`, `Enter`, `v`,
 - [G-034] the per-copy timing offset (`lyrics_offset`) and a user's nudge.
 
 _Updated in session-012 — 2026-12-10 (new: the lyrics design)._
+_Updated in session-012 — 2026-12-10 (as built: lookup table, permanent errors, the client cache, the TUI view)._

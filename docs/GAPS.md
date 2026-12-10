@@ -139,14 +139,14 @@ would belong to.
 | G-054 | done | M2 | A | Q17: MusicBrainz lookups on by default, with an off switch (`--musicbrainz false`, session 012) | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
 | G-055 | missing | M2 | A | Q21: a Last.fm installation-key error pauses Last.fm server-wide and alerts the admin | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
 | G-056 | missing | M6 | D | Skip statistics from short plays | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |
-| G-057 | missing | M4 | E | The "tables only" group filled by later milestones (works, series, labels, images, tags, genres, lyrics…) | [STORE](design/STORE.md) |
+| G-057 | missing | M4 | E | The "tables only" group filled by later milestones (works, series, labels, images, tags, genres…; `lyrics` filled in session 012) | [STORE](design/STORE.md) |
 | G-058 | missing | M1 | A | `FileLoc`/`LibDirs` newtypes, so forgetting a file's directory is a compile error | [STORE](design/STORE.md) |
 | G-059 | missing | M1 | E | Tag reading: vinyl-style track numbers ("A1"); ffmpeg's `TXXX:RELEASETYPE`/`TXXX:MEDIA` and APEv2 `DATE` | [STORE](design/STORE.md) |
 | G-060 | missing | M1 | E | CUE sheets parsed into segments | [STORE](design/STORE.md) |
 | G-061 | missing | M1 | A | `retired_uid` triggers for tracks and copies | [STORE](design/STORE.md) |
 | G-062 | missing | M5 | E | Deciding review kinds other than the three merges | [STORE](design/STORE.md) |
 | G-063 | missing | M1 | A | Stale comments in the schema and store modules (the tables-only banner, A3 wording, old migration numbers, scanner stage 5) | [STORE](design/STORE.md) |
-| G-064 | missing | M3 | C | TUI placeholders: Discover, synced lyrics, the visualiser, the palette (cover art built in session 012) | [TUI](design/TUI.md) |
+| G-064 | missing | M3 | C | TUI placeholders: Discover, the visualiser, the palette (cover art and synced lyrics built in session 012) | [TUI](design/TUI.md) |
 | G-065 | missing | M3 | C | `connect::follow_sync`, unused by the TUI: keep it or fold it into `session` | [TUI](design/TUI.md) |
 | G-066 | missing | M3 | C | `Mirror::list` takes the kind as a string: a `DocKind` enum | [TUI](design/TUI.md) |
 | G-067 | missing | M3 | C | A track id → document index in the mirror (perf at 100k) | [TUI](design/TUI.md) |
@@ -187,3 +187,4 @@ _Updated in session-012 — 2026-12-10 (statuses after batches 2–4: read-only 
 
 _Updated in session-012 — 2026-12-10 (G-053, G-074 done; G-049's import count on the wire)._
 _Updated in session-012 — 2026-12-10 (lyrics gaps G-093–G-097; G-034 names LYRICS.md)._
+_Updated in session-012 — 2026-12-10 (lyrics built: G-057 and G-064 narrowed)._
