@@ -365,11 +365,19 @@ async fn the_mirror_answers_like_the_server() {
     let diffs = compare(&api, &fresh, &only_live).await;
     assert!(diffs.is_empty(), "a fresh mirror:\n{}", diffs.join("\n"));
 
-    // 5. Hiding hidden rows again: a new snapshot, and the mirror still answers like the server.
-    // (TODO: hide a song first and check it leaves; a curator hide of the retag-orphaned "Hands"
-    // answered 500 here, under investigation, session 008.)
+    // 5. A curator hides the old "Hands" (the retag left it without a file; a playlist still holds
+    // it): an ordinary change while the user shows hidden rows, so the mirror keeps it, flagged.
+    // Hiding hidden rows again takes it out of the mirror as well.
+    let old_hands = hands.media[0].tracks[0].recording;
+    server.call("PATCH", &format!("/api/library/recordings/{old_hands}"), Some(json!({"hidden": true}))).await;
+    assert!(!engine.pass().await.unwrap().snapshot);
+    assert!(mirror.recording(old_hands).await.unwrap().hidden, "mirrored, flagged hidden");
+    let diffs = compare(&api, &mirror, &gone).await;
+    assert!(diffs.is_empty(), "after hiding a song:\n{}", diffs.join("\n"));
     api.set_my_settings(&UserSettingsPatch { show_hidden: Some(false) }).await.unwrap();
     assert!(engine.pass().await.unwrap().snapshot);
-    let diffs = compare(&api, &mirror, &gone).await;
+    assert!(matches!(mirror.recording(old_hands).await, Err(ReadError::NotFound)), "gone with the setting");
+    let hidden_gone = Ids { recordings: BTreeSet::from([old_hands, rec_b]), ..Ids::default() };
+    let diffs = compare(&api, &mirror, &hidden_gone).await;
     assert!(diffs.is_empty(), "after hiding hidden rows again:\n{}", diffs.join("\n"));
 }

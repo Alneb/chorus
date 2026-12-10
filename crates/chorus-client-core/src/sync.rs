@@ -300,7 +300,11 @@ impl SyncEngine {
                             batch.moved.push((key, doc.key()));
                         }
                         if let (Doc::Edition(p), true) = (&doc, plan.with_group.contains(&key)) {
-                            next.insert(DocKey::Group(p.edition.group));
+                            let group = DocKey::Group(p.edition.group);
+                            next.insert(group);
+                            // Artist profiles embed the album's summary (default edition, cover).
+                            let embeds = self.mirror.referrers(group).await?;
+                            next.extend(embeds.into_iter().filter(|k| matches!(k, DocKey::Artist(_))));
                         }
                         for r in doc.refs() {
                             if r.is_catalogue() && !done.contains(&r) && !self.mirror.has(r).await? {

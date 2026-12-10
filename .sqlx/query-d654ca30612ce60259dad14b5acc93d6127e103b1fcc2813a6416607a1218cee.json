@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT g.id AS \"group!: i64\", g.default_release_id AS \"pick?: i64\", r.id AS \"release!: i64\"\n               FROM release_group g JOIN release r ON r.release_group_id = g.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "group!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release_group",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "pick?: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release_group",
+            "name": "default_release_id"
+          }
+        }
+      },
+      {
+        "name": "release!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "release",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "d654ca30612ce60259dad14b5acc93d6127e103b1fcc2813a6416607a1218cee"
+}

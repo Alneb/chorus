@@ -892,7 +892,9 @@ impl WriteTx {
     ///    comes back when a file does. Clients still see it as deleted (a `Delete` change) until
     ///    they learn the "show hidden" setting; reappearing sends an `Upsert`.
     /// 3. Rows that are both empty and unreferenced (no track, no copy, no listen link, no like;
-    ///    no credit for artists) are deleted: leftovers of old tags, not music anyone touched.
+    ///    for recordings also no play, playlist entry, rating, exclusion, copy preference or
+    ///    curator override; no credit for artists) are deleted: leftovers of old tags, not music
+    ///    anyone touched. Deleting one a user touched would unlink or drop their data.
     ///
     /// Returns the number of rows deleted or newly hidden.
     pub async fn settle_library(&mut self) -> Result<u64> {
@@ -910,6 +912,12 @@ impl WriteTx {
                  AND NOT EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = recording.id)
                  AND NOT EXISTS (SELECT 1 FROM listen_link l WHERE l.recording_id = recording.id)
                  AND NOT EXISTS (SELECT 1 FROM liked k WHERE k.recording_id = recording.id)
+                 AND NOT EXISTS (SELECT 1 FROM play p WHERE p.recording_id = recording.id)
+                 AND NOT EXISTS (SELECT 1 FROM playlist_entry e WHERE e.recording_id = recording.id)
+                 AND NOT EXISTS (SELECT 1 FROM rating r WHERE r.recording_id = recording.id)
+                 AND NOT EXISTS (SELECT 1 FROM exclusion x WHERE x.recording_id = recording.id)
+                 AND NOT EXISTS (SELECT 1 FROM copy_preference q WHERE q.recording_id = recording.id)
+                 AND NOT EXISTS (SELECT 1 FROM user_override o WHERE o.entity = 'recording' AND o.id = recording.id)
                RETURNING id AS "id!: i64""#
         )
         .fetch_all(self.conn())
@@ -983,6 +991,7 @@ impl WriteTx {
     /// Media left without tracks and groups left without releases go; every unpinned group with
     /// a choice gets its default edition: owned lossless first, then most present copies, then
     /// most tracks (REFACTOR-base-schema.md §5.5). Groups with one release skip the ranking.
+    /// A default that changes is a sync change of the group's editions (mirrors hold the page).
     async fn settle_groups(&mut self) -> Result<u64> {
         let media =
             sqlx::query!("DELETE FROM medium WHERE NOT EXISTS (SELECT 1 FROM track t WHERE t.medium_id = medium.id)")
@@ -995,6 +1004,13 @@ impl WriteTx {
         .execute(self.conn())
         .await?
         .rows_affected();
+        let before: std::collections::HashMap<i64, Option<i64>> =
+            sqlx::query!(r#"SELECT id AS "id!: i64", default_release_id AS "pick?: i64" FROM release_group"#)
+                .fetch_all(self.conn())
+                .await?
+                .into_iter()
+                .map(|r| (r.id, r.pick))
+                .collect();
         sqlx::query!(
             "UPDATE release_group SET default_release_id = (
                  SELECT r.id FROM release r WHERE r.release_group_id = release_group.id
@@ -1012,6 +1028,16 @@ impl WriteTx {
         )
         .execute(self.conn())
         .await?;
+        // A new default changes the album page: clients see an album through its editions.
+        let after = sqlx::query!(
+            r#"SELECT g.id AS "group!: i64", g.default_release_id AS "pick?: i64", r.id AS "release!: i64"
+               FROM release_group g JOIN release r ON r.release_group_id = g.id"#
+        )
+        .fetch_all(self.conn())
+        .await?;
+        for row in after.into_iter().filter(|r| before.get(&r.group).is_none_or(|b| *b != r.pick)) {
+            self.record(Change::Release { id: Id::from_raw(row.release), op: Op::Upsert });
+        }
         Ok(media + groups)
     }
 
@@ -1596,6 +1622,42 @@ mod tests {
         assert_eq!(left, [(ids[0], 1)], "the starred one stays, hidden; the other goes");
         let stars: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM star").fetch_one(tx.conn()).await.unwrap();
         assert_eq!(stars, 1);
+    }
+
+    /// A recording left without a file stays (hidden) while a user's data names it: deleting it
+    /// would drop their rating, or unlink a playlist entry (which the schema refuses: the 500 the
+    /// mirror parity test found, session 008).
+    #[tokio::test]
+    async fn settle_keeps_an_empty_recording_a_user_touched() {
+        let (store, _dir) = store().await;
+        let mut recs = Vec::new();
+        for n in 1..=3 {
+            recs.push(
+                crate::testutil::add_file(
+                    &store,
+                    &file(&format!("Sync/A/B/0{n}.opus"), &format!("S{n}"), n, Codec::Opus),
+                )
+                .await
+                .0,
+            );
+        }
+        let mut tx = store.write().await.unwrap();
+        let user = tx.create_user("u", false).await.unwrap();
+        let raw = |i: usize| recs[i].raw();
+        tx.set_rating(user, chorus_domain::rating::Target::Recording(recs[0]), chorus_domain::rating::Stars::new(4))
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO user_override (entity, id, field, value) VALUES ('recording', ?, 'hidden', 'true')")
+            .bind(raw(1))
+            .execute(tx.conn())
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM copy").execute(tx.conn()).await.unwrap();
+        tx.settle_library().await.unwrap();
+        let left: Vec<(i64, i64)> =
+            sqlx::query_as("SELECT id, hidden FROM recording ORDER BY id").fetch_all(tx.conn()).await.unwrap();
+        assert_eq!(left, [(raw(0), 1), (raw(1), 1)], "the rated and the overridden stay, hidden; the third goes");
+        tx.commit().await.unwrap();
     }
 
     #[tokio::test]
