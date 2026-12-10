@@ -78,6 +78,8 @@ pub struct ApiState {
     /// The library root (streams and covers are files under it).
     pub root: LibRoot,
     pub transcoder: Transcoder,
+    /// Cover art copies and thumbnails (chorus-services `art`).
+    pub art: chorus_services::art::ArtCache,
     /// Signs stream and cover URLs.
     pub key: ServerKey,
     /// The deployment mode and what it needs (see [`mode`]).

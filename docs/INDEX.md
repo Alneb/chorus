@@ -27,6 +27,7 @@
 - [REFACTOR-library-dirs.md](REFACTOR-library-dirs.md) — several library directories (settings slice 3): plan, defaults taken, as built; the playlist folder and how playlist files follow it
 - [design/SCHEMA-AUDIT.md](design/SCHEMA-AUDIT.md) — is the schema final? every table, milestone and some hypothetical features (social, DJ sets, several servers) checked against the schema; the owner's ten answers; applied to `0001` in session 009
 - [design/API.md](design/API.md) — the native API: library routes, signed stream/cover URLs, the shared playback module, performance (cold first request fixed)
+- [design/COVER-ART.md](design/COVER-ART.md) — cover art on the server: embedded pictures first (the owner's rule), then the folder image; the art cache (keys, invalidation, budget), thumbnails, prior art, real-library numbers
 - [design/SYNC.md](design/SYNC.md) — sync: change notifications, `GET /api/sync` cursors and resets, the `/api/events` WebSocket push (privacy, coalescing, 4401 on revocation), measurements
 - [design/CONNECT.md](design/CONNECT.md) — Chorus Connect: the versioned per-user queue (REST, 409 on stale), the live hub (presence, takeover, transfer, remote control) on the events socket, the owner's Spotify-style choices
 - [design/COPY-RULES.md](design/COPY-RULES.md) — which copy plays, per user: song pins and rules by format, source or stream, at edition/album/artist/everything, per network
@@ -97,3 +98,4 @@ _Updated in session-010 — 2026-12-10 (A7: the four API design docs and three s
 _Updated in session-010 — 2026-12-10 (TUI first slice, tui-demo.sh)._
 _Updated in session-012 — 2026-12-10 (GAPS.md)._
 _Updated in session-012 — 2026-12-10 (REFACTOR-services added)._
+_Updated in session-012 — 2026-12-10 (COVER-ART added)._

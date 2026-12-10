@@ -320,6 +320,9 @@ pub struct Signed {
     /// The network the client is on (`wifi`, `mobile`): which of the user's copy rules apply.
     /// Left out: `any`, only the rules for every network.
     network: Option<chorus_domain::copy_rule::Network>,
+    /// Covers only: a thumbnail whose longest side is at least this many pixels (rounded up to
+    /// 64, 128, 256, 512 or 1024; larger, or left out: the original).
+    size: Option<u32>,
 }
 
 /// Check a signed URL against the store's *current* state of its signer: a revoked device, one
@@ -461,7 +464,7 @@ pub async fn cover(
         Ok(id) => id,
         Err(e) => return e.into_response(),
     };
-    match state.svc().library().cover_path(id).await {
+    match state.svc().library().cover(&state.art, id, q.size).await {
         Ok(Some(path)) => playback::http::cover(path, req).await,
         Ok(None) => ApiError::NotFound("cover").into_response(),
         Err(e) => store_err(&e).into_response(),

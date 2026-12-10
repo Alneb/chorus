@@ -1,0 +1,342 @@
+//! Cover art: which picture a release shows, and the server's cache of it
+//! (docs/design/COVER-ART.md).
+//!
+//! **Precedence (the owner's rule):** the cover embedded in the tracks' tags wins over an image
+//! file beside them. In order: an embedded front cover (picture type 3) of the release's tracks in
+//! track order → any other embedded picture → `cover|folder|front.(jpg|jpeg|png|webp)` in the
+//! release's folder → no cover. Which tracks carry which pictures is known from the scan (the raw
+//! tags' `pictures`, stored per file version), so choosing opens no audio file.
+//!
+//! **Cache:** every cover served (embedded or sidecar) is copied once into [`ArtCache`]'s
+//! directory, in chorus's own data directory, never the library, and clients get that copy. An
+//! embedded picture's entry is named by the blake3 hash the scan recorded, a sidecar's by its path,
+//! size and mtime: a changed file names a new entry, a removed file is no longer a candidate, and
+//! stale entries age out of the byte budget (least recently used first, [`crate::disk_cache`]).
+//! Thumbnails (`size`) are cached beside their original, one per edge in [`THUMB_EDGES`].
+
+use std::io::Cursor;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::UNIX_EPOCH;
+
+use chorus_domain::entity::Release;
+use chorus_domain::id::Id;
+use chorus_domain::path::LibPath;
+use chorus_store::{ArtFile, Store, StoreError};
+use image::ImageFormat;
+use lofty::config::{ParseOptions, ParsingMode};
+use lofty::file::TaggedFileExt;
+use lofty::picture::{MimeType, Picture, PictureType};
+use lofty::probe::Probe;
+use serde::Deserialize;
+use tokio::sync::Semaphore;
+use tracing::{debug, warn};
+
+use crate::disk_cache;
+
+/// Thumbnail edges (the longest side, pixels). A request is rounded up to the next one, so a
+/// client asking for every size in between costs at most five entries per cover; above the
+/// largest, the original is served. Never upscaled.
+pub const THUMB_EDGES: [u32; 5] = [64, 128, 256, 512, 1024];
+
+/// The image types a cache entry can be (its extension; `ServeFile` derives the content type).
+const ENTRY_EXTS: [&str; 6] = ["jpg", "png", "webp", "gif", "bmp", "avif"];
+
+/// Sidecar names, in precedence order.
+const SIDECAR_STEMS: [&str; 3] = ["cover", "folder", "front"];
+const SIDECAR_EXTS: [&str; 4] = ["jpg", "jpeg", "png", "webp"];
+
+/// Thumbnails decoded at once: a 3000² cover is 36 MB decoded, and the server's budget is small.
+const THUMB_WORKERS: usize = 2;
+
+/// The art cache directory and its budget. Cheap to clone (one per adapter state).
+#[derive(Debug, Clone)]
+pub struct ArtCache {
+    dir: PathBuf,
+    budget_bytes: u64,
+    thumbs: Arc<Semaphore>,
+}
+
+/// Where a cover comes from, in precedence order (see the module docs).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Source {
+    /// A picture in an audio file's tags; `hash` is the blake3 (hex) the scan recorded for it.
+    Embedded { file: PathBuf, hash: String, front: bool },
+    /// An image file beside the music.
+    Sidecar(PathBuf),
+}
+
+/// One picture as the scan recorded it (`rawtags`: `{"kind","mime","hash","size"}`).
+#[derive(Debug, Deserialize)]
+struct Recorded {
+    kind: String,
+    hash: String,
+}
+
+impl Recorded {
+    /// `rawtags` writes lofty's `PictureType` in lower case: `CoverFront` → `coverfront`.
+    fn is_front(&self) -> bool {
+        self.kind == "coverfront"
+    }
+
+    /// A hash fit for a file name (the JSON is ours, but a cache path is built from it).
+    fn valid(&self) -> bool {
+        self.hash.len() >= 32 && self.hash.bytes().all(|b| b.is_ascii_hexdigit())
+    }
+}
+
+/// The edge to serve for a requested size: `None` means the original.
+pub fn thumb_edge(size: Option<u32>) -> Option<u32> {
+    let want = size.filter(|s| *s > 0)?;
+    THUMB_EDGES.into_iter().find(|e| *e >= want)
+}
+
+/// The embedded candidates of a release's files (in track order), front covers first. Each file
+/// offers its front cover, else its first picture; a file listed twice (a CUE image) counts once.
+pub fn embedded_candidates(files: &[ArtFile]) -> Vec<Source> {
+    let mut seen = std::collections::HashSet::new();
+    let mut out: Vec<Source> = Vec::new();
+    for f in files {
+        let abs = f.abs();
+        if !seen.insert(abs.clone()) {
+            continue;
+        }
+        let Some(json) = &f.pictures else { continue };
+        let pictures: Vec<Recorded> = serde_json::from_str(json).unwrap_or_default();
+        let pictures: Vec<&Recorded> = pictures.iter().filter(|p| p.valid()).collect();
+        let Some(best) = pictures.iter().find(|p| p.is_front()).or_else(|| pictures.first()) else { continue };
+        out.push(Source::Embedded { file: abs, hash: best.hash.clone(), front: best.is_front() });
+    }
+    // Stable: track order is kept within each class.
+    out.sort_by_key(|s| !matches!(s, Source::Embedded { front: true, .. }));
+    out
+}
+
+/// The image file beside the music: the first of `cover|folder|front` × `jpg|jpeg|png|webp` in the
+/// folder of one of the release's files.
+pub async fn sidecar(store: &Store, album: Id<Release>) -> Result<Option<PathBuf>, StoreError> {
+    let Some((root, file)) = store.release_folder_file(album).await? else { return Ok(None) };
+    let Some(folder) = file.as_path().parent() else { return Ok(None) };
+    for stem in SIDECAR_STEMS {
+        for ext in SIDECAR_EXTS {
+            let Ok(rel) = LibPath::existing(folder.join(format!("{stem}.{ext}"))) else { continue };
+            let abs = root.join(&rel);
+            if tokio::fs::metadata(&abs).await.is_ok_and(|m| m.is_file()) {
+                return Ok(Some(abs));
+            }
+        }
+    }
+    Ok(None)
+}
+
+/// Every source of `album`'s cover, in precedence order.
+pub async fn sources(store: &Store, album: Id<Release>) -> Result<Vec<Source>, StoreError> {
+    let mut out = embedded_candidates(&store.release_art_files(album).await?);
+    out.extend(sidecar(store, album).await?.map(Source::Sidecar));
+    Ok(out)
+}
+
+/// `album`'s cover as a file in the art cache (`size`: a thumbnail's longest edge), or `None` when
+/// it has none. A source that can't be read (a file changed or removed since the scan) is skipped.
+pub async fn cover(
+    store: &Store,
+    art: &ArtCache,
+    album: Id<Release>,
+    size: Option<u32>,
+) -> Result<Option<PathBuf>, StoreError> {
+    for source in sources(store, album).await? {
+        if let Some(original) = art.original(&source).await {
+            return Ok(Some(art.sized(original, thumb_edge(size)).await));
+        }
+    }
+    Ok(None)
+}
+
+impl ArtCache {
+    /// Use (creating if needed) `dir`, trimmed to `budget_bytes`.
+    pub fn new(dir: impl Into<PathBuf>, budget_bytes: u64) -> std::io::Result<Self> {
+        let dir = dir.into();
+        std::fs::create_dir_all(&dir)?;
+        Ok(Self { dir, budget_bytes, thumbs: Arc::new(Semaphore::new(THUMB_WORKERS)) })
+    }
+
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    /// The entry named `stem` (any image extension), marked as used.
+    fn find(&self, stem: &str) -> Option<PathBuf> {
+        let hit = ENTRY_EXTS.iter().map(|ext| self.dir.join(format!("{stem}.{ext}"))).find(|p| p.is_file())?;
+        disk_cache::touch(&hit);
+        Some(hit)
+    }
+
+    /// Store `bytes` as `stem.ext`, then trim the cache.
+    async fn put(&self, stem: &str, ext: &str, bytes: &[u8]) -> Option<PathBuf> {
+        let entry = self.dir.join(format!("{stem}.{ext}"));
+        if let Err(e) = disk_cache::write_entry(&entry, bytes) {
+            warn!(entry = %entry.display(), error = %e, "art cache write failed");
+            return None;
+        }
+        disk_cache::trim_async(self.dir.clone(), self.budget_bytes, "art").await;
+        Some(entry)
+    }
+
+    /// The cached copy of `source`, extracting or copying it on a miss. `None`: the source has no
+    /// usable image (any failure is logged).
+    pub async fn original(&self, source: &Source) -> Option<PathBuf> {
+        match source {
+            Source::Embedded { file, hash, .. } => {
+                if let Some(hit) = self.find(&embedded_stem(hash)) {
+                    return Some(hit);
+                }
+                let (file2, want) = (file.clone(), hash.clone());
+                let got = tokio::task::spawn_blocking(move || extract(&file2, &want)).await.ok()?;
+                match got {
+                    Ok(Some(x)) => self.put(&embedded_stem(&x.hash), x.ext, &x.bytes).await,
+                    Ok(None) => {
+                        debug!(file = %file.display(), "the picture the scan saw is gone");
+                        None
+                    }
+                    Err(e) => {
+                        warn!(file = %file.display(), error = %e, "embedded art unreadable");
+                        None
+                    }
+                }
+            }
+            Source::Sidecar(path) => {
+                let meta = tokio::fs::metadata(path).await.ok()?;
+                let mtime = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).unwrap_or_default();
+                let mut h = blake3::Hasher::new();
+                h.update(path.as_os_str().as_encoded_bytes());
+                h.update(&meta.len().to_le_bytes());
+                h.update(&mtime.as_millis().to_le_bytes());
+                let stem = format!("s-{}", &h.finalize().to_hex()[..32]);
+                if let Some(hit) = self.find(&stem) {
+                    return Some(hit);
+                }
+                let bytes = tokio::fs::read(path).await.ok()?;
+                let ext = sniff(&bytes).or_else(|| sidecar_ext(path))?;
+                self.put(&stem, ext, &bytes).await
+            }
+        }
+    }
+
+    /// `original`, or its thumbnail with longest side `edge`. A cover already that small, or one
+    /// that can't be decoded, is its own thumbnail (a hard link, so it's decided once).
+    pub async fn sized(&self, original: PathBuf, edge: Option<u32>) -> PathBuf {
+        let Some(edge) = edge else { return original };
+        let Some(stem) = original.file_stem().and_then(|s| s.to_str()).map(|s| format!("{s}-{edge}")) else {
+            return original;
+        };
+        if let Some(hit) = self.find(&stem) {
+            return hit;
+        }
+        let Ok(_permit) = self.thumbs.acquire().await else { return original };
+        let src = original.clone();
+        let made = tokio::task::spawn_blocking(move || thumbnail(&src, edge)).await.ok().flatten();
+        if let Some(jpeg) = made {
+            return self.put(&stem, "jpg", &jpeg).await.unwrap_or(original);
+        }
+        self.alias(&original, &stem).unwrap_or(original)
+    }
+
+    /// `original` under the name `stem` too (a hard link, else a copy).
+    fn alias(&self, original: &Path, stem: &str) -> Option<PathBuf> {
+        let ext = original.extension().and_then(|x| x.to_str()).unwrap_or("jpg");
+        let entry = self.dir.join(format!("{stem}.{ext}"));
+        let part = disk_cache::part_path(&entry);
+        let linked = std::fs::hard_link(original, &part)
+            .or_else(|_| std::fs::copy(original, &part).map(drop))
+            .and_then(|()| std::fs::rename(&part, &entry));
+        if linked.is_err() {
+            let _ = std::fs::remove_file(&part);
+            return None;
+        }
+        Some(entry)
+    }
+}
+
+fn embedded_stem(hash: &str) -> String {
+    format!("e-{}", &hash[..32.min(hash.len())])
+}
+
+/// What [`extract`] found.
+struct Extracted {
+    bytes: Vec<u8>,
+    ext: &'static str,
+    hash: String,
+}
+
+/// The picture of `file` whose hash is `want`; else (the file changed since the scan) its front
+/// cover, else its first image. `Ok(None)`: no image at all.
+fn extract(file: &Path, want: &str) -> Result<Option<Extracted>, String> {
+    let opts = ParseOptions::new().read_properties(false).read_cover_art(true).parsing_mode(ParsingMode::Relaxed);
+    let tagged = Probe::open(file).and_then(|p| p.options(opts).read()).map_err(|e| e.to_string())?;
+    let pictures: Vec<(&Picture, &'static str)> =
+        tagged.tags().iter().flat_map(lofty::tag::Tag::pictures).filter_map(|p| Some((p, picture_ext(p)?))).collect();
+    let hash_of = |p: &Picture| blake3::hash(p.data()).to_hex().to_string();
+    let chosen = pictures
+        .iter()
+        .find(|(p, _)| hash_of(p) == want)
+        .or_else(|| pictures.iter().find(|(p, _)| p.pic_type() == PictureType::CoverFront))
+        .or_else(|| pictures.first());
+    Ok(chosen.map(|(p, ext)| Extracted { bytes: p.data().to_vec(), ext, hash: hash_of(p) }))
+}
+
+/// The extension of an image by its bytes, for the types a browser shows.
+fn sniff(bytes: &[u8]) -> Option<&'static str> {
+    match image::guess_format(bytes).ok()? {
+        ImageFormat::Jpeg => Some("jpg"),
+        ImageFormat::Png => Some("png"),
+        ImageFormat::WebP => Some("webp"),
+        ImageFormat::Gif => Some("gif"),
+        ImageFormat::Bmp => Some("bmp"),
+        ImageFormat::Avif => Some("avif"),
+        _ => None,
+    }
+}
+
+/// An embedded picture's extension: by its bytes, else the MIME type its tag declares.
+fn picture_ext(p: &Picture) -> Option<&'static str> {
+    sniff(p.data()).or_else(|| match p.mime_type()? {
+        MimeType::Jpeg => Some("jpg"),
+        MimeType::Png => Some("png"),
+        MimeType::Gif => Some("gif"),
+        MimeType::Bmp => Some("bmp"),
+        _ => None,
+    })
+}
+
+/// A sidecar whose bytes don't say what they are keeps its name's type.
+fn sidecar_ext(path: &Path) -> Option<&'static str> {
+    match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
+        "jpg" | "jpeg" => Some("jpg"),
+        "png" => Some("png"),
+        "webp" => Some("webp"),
+        _ => None,
+    }
+}
+
+/// A JPEG of `original` with longest side `edge`; `None` when it is already that small or can't
+/// be decoded (then the original serves).
+fn thumbnail(original: &Path, edge: u32) -> Option<Vec<u8>> {
+    let bytes = std::fs::read(original).ok()?;
+    let mut reader = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?;
+    let mut limits = image::Limits::default();
+    limits.max_alloc = Some(256 * 1024 * 1024);
+    reader.limits(limits);
+    let img =
+        reader.decode().map_err(|e| debug!(file = %original.display(), error = %e, "cover not decodable")).ok()?;
+    if img.width().max(img.height()) <= edge {
+        return None;
+    }
+    let small =
+        image::DynamicImage::ImageRgb8(img.resize(edge, edge, image::imageops::FilterType::CatmullRom).to_rgb8());
+    let mut out = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 85).encode_image(&small).ok()?;
+    Some(out)
+}
+
+#[cfg(test)]
+mod tests;

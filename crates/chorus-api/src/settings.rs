@@ -10,7 +10,9 @@ use crate::extract::Json;
 use axum::extract::State;
 use chorus_domain::entity::Event;
 use chorus_domain::scope::{AdminScope, LibraryScope};
-use chorus_domain::settings::{LibraryWrites, ServerSettings, ServerSettingsPatch as Patch, SettingsPatch, UserSettings};
+use chorus_domain::settings::{
+    LibraryWrites, ServerSettings, ServerSettingsPatch as Patch, SettingsPatch, UserSettings,
+};
 use chorus_services::model::{Actor, SettingEvent};
 use chorus_wire::settings::{
     ServerSettingsDto, ServerSettingsPage, ServerSettingsPatch, SettingChangeDto, SettingEventDto, UserSettingsDto,

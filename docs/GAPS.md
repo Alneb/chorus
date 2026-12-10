@@ -57,19 +57,19 @@ would belong to.
 | A: base schema + close-out | 15 | 3 | 12 | 30 |
 | B: discovery (M8 stream tier) | 0 | 0 | 1 | 1 |
 | C: TUI (rest of M3) | 0 | 2 | 18 | 20 |
-| D: web (M6) | 0 | 1 | 12 | 13 |
+| D: web (M6) | 0 | 1 | 13 | 14 |
 | E: clean and complete (M4 + M5) | 0 | 0 | 13 | 13 |
-| F: later milestones (M7, M9–M14) | 0 | 0 | 15 | 15 |
-| **all** | 15 | 6 | 71 | 92 |
+| F: later milestones (M7, M9–M14) | 0 | 0 | 16 | 16 |
+| **all** | 15 | 6 | 73 | 94 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 5 | 1 | 17 | 23 |
 | M2 | 6 | 2 | 10 | 18 |
 | M3 | 2 | 3 | 15 | 20 |
-| M4 | 0 | 0 | 6 | 6 |
+| M4 | 0 | 0 | 7 | 7 |
 | M5 | 0 | 0 | 6 | 6 |
-| M6 | 0 | 0 | 6 | 6 |
+| M6 | 0 | 0 | 7 | 7 |
 | M8 | 1 | 0 | 1 | 2 |
 | M9 | 0 | 0 | 2 | 2 |
 | M10 | 0 | 0 | 1 | 1 |
@@ -175,9 +175,13 @@ would belong to.
 | G-092 | missing | M6 | D | Server settings not in the DB yet: the transcode cache budget, a scan schedule; the web admin page for settings | [SETTINGS](design/SETTINGS.md) |
 | G-090 | missing | M3 | C | TUI search: the server's ranked search (typo tolerance) as the online upgrade | [TUI](design/TUI.md) |
 | G-091 | partial | M3 | C | TUI keys and touch: mouse taps and wheel everywhere built (session 012); multi-select and the lyrics keys still missing | [TUI](design/TUI.md) |
+| G-101 | missing | M6 | D | Cover thumbnails as AVIF/WebP with content-addressed `immutable` URLs (JPEG thumbnails at five edges built in session 012) | [COVER-ART](design/COVER-ART.md) |
+| G-102 | missing | M4 | F | Artist images, release-group art and the Cover Art Archive as cover sources | [COVER-ART](design/COVER-ART.md) |
 
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._
 
 _Updated in session-012 — 2026-12-10 (statuses after batches 2–4: read-only mode, the three checks, scrobble answers)._
 
 _Updated in session-012 — 2026-12-10 (G-053, G-074 done; G-049's import count on the wire)._
+
+_Updated in session-012 — 2026-12-10 (G-101, G-102: cover art follow-ups)._
