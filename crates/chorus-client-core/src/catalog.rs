@@ -2,9 +2,11 @@
 //! `/artists/{id}/profile`) as typed [`Api`] calls. Bodies are chorus-wire's catalog types;
 //! design: docs/design/API-LIBRARY-MODEL.md.
 
-use chorus_domain::id::{ArtistUid, RecordingUid, ReleaseGroupUid, ReleaseUid};
+use chorus_domain::id::{ArtistUid, CopyUid, RecordingUid, ReleaseGroupUid, ReleaseUid};
 use chorus_wire::catalog::{ArtistProfile, CopyList, EditionPage, RecordingPage, ReleaseGroupDto, ReleaseGroupPage};
+use chorus_wire::edits::{ArtistEdit, CopyEdit, RecordingEdit, ReleaseEdit, ReleaseGroupEdit};
 use chorus_wire::library::Page;
+use reqwest::Method;
 
 use crate::api::{Api, Failure};
 
@@ -65,5 +67,32 @@ impl Api {
 
     pub async fn snapshot_artists(&self, after: i64, limit: u32) -> Result<Page<ArtistProfile>, Failure> {
         self.get(&format!("api/sync/snapshot/artists?after={after}&limit={limit}")).await
+    }
+
+    // Manual edits (MANUAL-EDITS.md, scope `curate`): each field present is one undoable
+    // journal event; the answer is the entity's page.
+
+    pub async fn edit_artist(&self, id: ArtistUid, edit: &ArtistEdit) -> Result<ArtistProfile, Failure> {
+        self.send(Method::PATCH, &format!("api/library/artists/{id}"), Some(edit)).await
+    }
+
+    pub async fn edit_release(&self, id: ReleaseUid, edit: &ReleaseEdit) -> Result<EditionPage, Failure> {
+        self.send(Method::PATCH, &format!("api/library/releases/{id}"), Some(edit)).await
+    }
+
+    pub async fn edit_release_group(
+        &self,
+        id: ReleaseGroupUid,
+        edit: &ReleaseGroupEdit,
+    ) -> Result<ReleaseGroupPage, Failure> {
+        self.send(Method::PATCH, &format!("api/library/release-groups/{id}"), Some(edit)).await
+    }
+
+    pub async fn edit_recording(&self, id: RecordingUid, edit: &RecordingEdit) -> Result<RecordingPage, Failure> {
+        self.send(Method::PATCH, &format!("api/library/recordings/{id}"), Some(edit)).await
+    }
+
+    pub async fn edit_copy(&self, id: CopyUid, edit: &CopyEdit) -> Result<CopyList, Failure> {
+        self.send(Method::PATCH, &format!("api/library/copies/{id}"), Some(edit)).await
     }
 }

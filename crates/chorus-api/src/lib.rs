@@ -14,6 +14,7 @@ pub mod accounts;
 pub mod catalog;
 pub mod client_addr;
 pub mod curation;
+pub mod edits;
 pub mod extract;
 pub mod found;
 pub mod imports;
@@ -134,7 +135,7 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(pairing::device_token))
         .routes(routes!(pairing::oidc_device_exchange))
         .routes(routes!(library::artists))
-        .routes(routes!(library::artist))
+        .routes(routes!(library::artist, edits::edit_artist))
         .routes(routes!(library::albums))
         .routes(routes!(library::album))
         .routes(routes!(library::tracks))
@@ -142,11 +143,13 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(library::search))
         // library model (A6): release groups, editions, recordings, copies, artist profiles
         .routes(routes!(catalog::release_groups))
-        .routes(routes!(catalog::release_group))
-        .routes(routes!(catalog::release))
-        .routes(routes!(catalog::recording))
+        .routes(routes!(catalog::release_group, edits::edit_release_group))
+        .routes(routes!(catalog::release, edits::edit_release))
+        .routes(routes!(catalog::recording, edits::edit_recording))
         .routes(routes!(catalog::recording_copies))
         .routes(routes!(catalog::artist_profile))
+        // manual edits (MANUAL-EDITS.md)
+        .routes(routes!(edits::edit_copy))
         .routes(routes!(queue::get, queue::edit))
         .routes(routes!(plays::post_events))
         .routes(routes!(plays::listens))

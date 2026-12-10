@@ -1,0 +1,46 @@
+# Manual library edits
+
+The owner corrects the library by hand: a wrong title, a wrong date, a song that should not
+show, a copy whose origin the scanner guessed wrong. API-SURFACE.md §Curation listed the edits;
+the owner put them after the mirror redesign (session 007). This document is the design and
+the record of what is built. Scope `curate`. Every edit is a journal event that `POST
+/api/history/{event}/undo` reverses.
+
+## Prior art (what we take, what we avoid)
+| Project | What it does | Taken | Avoided |
+|---|---|---|---|
+| **Jellyfin** (GPL-2.0-only: inspiration only) | "Lock this item" plus per-field locks (`LockedFields`): a refresh never overwrites a locked field | **Per-field locks**: our `user_override` row is the lock, and the scanner consults it | Its all-or-nothing item lock: too coarse |
+| **Plex** (proprietary) | Editing a field locks it (the padlock icon); unlocking lets the agent refresh it | Editing *is* locking; undoing the edit unlocks | — |
+| **MusicBrainz** | Every edit is an entity-scoped record with old and new values, revertible; names are aliases with a primary one | Each edit is one event with its old values (the undo log); a rename adds a `user` alias and makes it primary, keeping the old name as an alias (tags still match it) | Voting: one owner, no edit queue |
+| **beets** (MIT) | `beet modify` writes the DB (and tags); `mbsync`/re-import overwrite hand edits | Nothing | Losing hand edits on the next sync: exactly what the lock prevents |
+| **chorus merges** (ours) | Merges write a typed undo log (`Step`) replayed backwards by `undo_event` | The same log, with one new step (`Updated`: a row's old column values) | — |
+
+## Decisions
+1. **An override is written into the entity's column *and* recorded in `user_override`.** Reads stay as they are (no join on every read). The row is the lock: code that recomputes a column must skip locked rows. Today the scanner writes the scalar fields below only when it creates a row, so only `hidden` needs a guard (`settle_library`).
+2. **A rename is an alias, not an override.** The new name becomes the primary alias with source `user`. The old primary stays as a non-primary alias, so files tagged with the old name still match. The scanner already never replaces a primary chosen by a user or by MusicBrainz (`library.rs`, release titles). Artist and recording aliases are made primary only when the row is created.
+3. **One event per edit**, with kind `rename` or `set_override`. The payload is `{entity, id, field, value}`; the undo log holds the old values. Undo restores them, re-settles the library, and records sync changes for the entity.
+4. **Typed edits:** `chorus_store::Edit` is an enum, one variant per editable field. An unknown field is a compile error, never a string check at run time.
+5. **Hiding is the user's, showing is the scanner's.** `hidden: true` locks the recording hidden. `hidden: false` removes the lock; the next settle shows it only if it has a present copy, so a song without audio can't be "shown".
+
+## The edits (slice 1, this session)
+| Edit | Route (scope `curate`) | Column | Event |
+|---|---|---|---|
+| Rename an artist, an edition, a recording | `PATCH /api/library/{artists,releases,recordings}/{id}` `{name}` / `{title}` | the primary alias | `rename` |
+| An edition's date, status, country, barcode | `PATCH /api/library/releases/{id}` | `release.*` | `set_override` |
+| An album's primary type | `PATCH /api/library/release-groups/{id}` `{primary_type}` | `release_group.primary_type` | `set_override` |
+| A recording's version (live, remix…) | `PATCH /api/library/recordings/{id}` `{version}` | `recording.version` | `set_override` |
+| An artist's kind, sort name, disambiguation | `PATCH /api/library/artists/{id}` | `artist.*` | `set_override` |
+| Hide or unhide a recording | `PATCH /api/library/recordings/{id}` `{hidden}` | `recording.hidden` + lock | `set_override` |
+| A copy's provenance ("this was a CD rip") | `PATCH /api/library/copies/{id}` `{provenance}` | `copy.provenance` | `set_override` |
+
+A `PATCH` with several fields makes one event per field, in one transaction, so each can be
+undone alone. The answer is the entity's page, as `GET` returns it.
+
+## Later slices
+- **Artist merge** (`MergeKind::Artist` and its reference list).
+- **Move a track** to another release or medium.
+- **Split or join a credit.**
+- **The default-edition pin** (`release_group.default_pinned`): it exists in the store and needs its route.
+- **Journalling per-user changes** (undo of a like or star), as decided by the owner in session 007.
+
+_Written in [session-008](../memory/sessions/session-008-2026-12-10.md) — 2026-12-10._

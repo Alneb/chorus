@@ -1,0 +1,168 @@
+//! Manual library edits (docs/design/MANUAL-EDITS.md): `PATCH` on an artist, an edition, an
+//! album, a recording or a copy. Scope `curate`. Each field present is one journal event (undo
+//! with `POST /api/history/{event}/undo`), all in one transaction; the answer is the entity's
+//! page as its `GET` returns it.
+
+use std::sync::Arc;
+
+use axum::extract::State;
+use chorus_domain::catalog::HiddenRows;
+use chorus_domain::entity::{Artist, Copy, Recording, Release, ReleaseGroup};
+use chorus_domain::id::{ArtistUid, CopyUid, Id, RecordingUid, ReleaseGroupUid, ReleaseUid};
+use chorus_domain::release::PartialDate;
+use chorus_domain::scope::CurateScope;
+use chorus_store::{Actor, Edit};
+use chorus_wire::catalog::{ArtistProfile, CopyList, EditionPage, RecordingPage, ReleaseGroupPage};
+use chorus_wire::edits::{ArtistEdit, CopyEdit, RecordingEdit, ReleaseEdit, ReleaseGroupEdit};
+
+use crate::catalog::{artist_profile_page, copy_list, edition_page, recording_page_as, release_group_page};
+use crate::extract::Json;
+use crate::found::Found;
+use crate::library::Urls;
+use crate::store_call::write;
+use crate::{ApiError, ApiState, Authed, ErrorBody};
+
+fn actor(auth: &Authed<CurateScope>) -> Actor {
+    Actor::User(auth.principal.user().id)
+}
+
+/// Apply the edits in one transaction; refuse an empty body.
+async fn apply(state: &ApiState, auth: &Authed<CurateScope>, edits: Vec<Edit>) -> Result<(), ApiError> {
+    if edits.is_empty() {
+        return Err(ApiError::BadRequest("nothing to change: name at least one field"));
+    }
+    let who = actor(auth);
+    write(state, async |tx| {
+        for e in &edits {
+            tx.edit(e, &who).await?;
+        }
+        Ok(())
+    })
+    .await
+}
+
+/// `2007`, `2007-10` or `2007-10-29`, exactly (no silent repair of a typo).
+fn date(s: &str) -> Result<PartialDate, ApiError> {
+    PartialDate::parse(s)
+        .filter(|d| d.to_string() == s.trim())
+        .ok_or(ApiError::BadRequest("a date is YYYY, YYYY-MM or YYYY-MM-DD"))
+}
+
+/// Rename an artist, or correct its kind, sort name or disambiguation.
+#[utoipa::path(patch, path = "/api/library/artists/{id}", tag = "curation", operation_id = "edit_artist",
+    params(("id" = ArtistUid, Path)), request_body = ArtistEdit,
+    security(("device_key" = ["curate"]), ("session" = [])),
+    responses((status = 200, body = ArtistProfile), (status = 400, body = ErrorBody), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn edit_artist(
+    auth: Authed<CurateScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<Artist>,
+    Json(body): Json<ArtistEdit>,
+) -> Result<Json<ArtistProfile>, ApiError> {
+    let mut edits = Vec::new();
+    if let Some(n) = body.name {
+        edits.push(Edit::RenameArtist(id, n));
+    }
+    if let Some(k) = body.kind {
+        edits.push(Edit::ArtistKind(id, k));
+    }
+    if let Some(s) = body.sort_name {
+        edits.push(Edit::ArtistSortName(id, s));
+    }
+    if let Some(d) = body.disambiguation {
+        edits.push(Edit::ArtistDisambiguation(id, d));
+    }
+    apply(&state, &auth, edits).await?;
+    Ok(Json(artist_profile_page(&state, &Urls::for_principal(&auth.principal), id).await?))
+}
+
+/// Rename an edition, or correct its date, status, country or barcode.
+#[utoipa::path(patch, path = "/api/library/releases/{id}", tag = "curation", operation_id = "edit_release",
+    params(("id" = ReleaseUid, Path)), request_body = ReleaseEdit,
+    security(("device_key" = ["curate"]), ("session" = [])),
+    responses((status = 200, body = EditionPage), (status = 400, body = ErrorBody), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn edit_release(
+    auth: Authed<CurateScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<Release>,
+    Json(body): Json<ReleaseEdit>,
+) -> Result<Json<EditionPage>, ApiError> {
+    let mut edits = Vec::new();
+    if let Some(t) = body.title {
+        edits.push(Edit::RenameRelease(id, t));
+    }
+    if let Some(d) = body.date {
+        edits.push(Edit::ReleaseDate(id, d.as_deref().map(date).transpose()?));
+    }
+    if let Some(s) = body.status {
+        edits.push(Edit::ReleaseStatus(id, s));
+    }
+    if let Some(c) = body.country {
+        edits.push(Edit::ReleaseCountry(id, c));
+    }
+    if let Some(b) = body.barcode {
+        edits.push(Edit::ReleaseBarcode(id, b));
+    }
+    apply(&state, &auth, edits).await?;
+    Ok(Json(edition_page(&state, &Urls::for_principal(&auth.principal), id).await?))
+}
+
+/// Correct an album's primary type.
+#[utoipa::path(patch, path = "/api/library/release-groups/{id}", tag = "curation", operation_id = "edit_release_group",
+    params(("id" = ReleaseGroupUid, Path)), request_body = ReleaseGroupEdit,
+    security(("device_key" = ["curate"]), ("session" = [])),
+    responses((status = 200, body = ReleaseGroupPage), (status = 400, body = ErrorBody), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn edit_release_group(
+    auth: Authed<CurateScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<ReleaseGroup>,
+    Json(body): Json<ReleaseGroupEdit>,
+) -> Result<Json<ReleaseGroupPage>, ApiError> {
+    let edits: Vec<Edit> = body.primary_type.map(|t| Edit::GroupPrimaryType(id, t)).into_iter().collect();
+    apply(&state, &auth, edits).await?;
+    Ok(Json(release_group_page(&state, &Urls::for_principal(&auth.principal), id).await?))
+}
+
+/// Rename a recording, correct its version, or hide it (and let it show again).
+#[utoipa::path(patch, path = "/api/library/recordings/{id}", tag = "curation", operation_id = "edit_recording",
+    params(("id" = RecordingUid, Path)), request_body = RecordingEdit,
+    security(("device_key" = ["curate"]), ("session" = [])),
+    responses((status = 200, body = RecordingPage, description = "the recording (also when the edit just hid it)"), (status = 400, body = ErrorBody), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn edit_recording(
+    auth: Authed<CurateScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<Recording>,
+    Json(body): Json<RecordingEdit>,
+) -> Result<Json<RecordingPage>, ApiError> {
+    let mut edits = Vec::new();
+    if let Some(t) = body.title {
+        edits.push(Edit::RenameRecording(id, t));
+    }
+    if let Some(v) = body.version {
+        edits.push(Edit::RecordingVersion(id, v));
+    }
+    if let Some(h) = body.hidden {
+        edits.push(Edit::HideRecording(id, h));
+    }
+    apply(&state, &auth, edits).await?;
+    // A song just hidden is still answered (a later GET is a 404, as for any hidden row).
+    let hidden = if body.hidden == Some(true) { HiddenRows::Include } else { HiddenRows::Exclude };
+    Ok(Json(recording_page_as(&state, id, hidden).await?))
+}
+
+/// Correct where a copy came from.
+#[utoipa::path(patch, path = "/api/library/copies/{id}", tag = "curation", operation_id = "edit_copy",
+    params(("id" = CopyUid, Path)), request_body = CopyEdit,
+    security(("device_key" = ["curate"]), ("session" = [])),
+    responses((status = 200, body = CopyList, description = "the copies of the copy's recording"), (status = 400, body = ErrorBody), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn edit_copy(
+    auth: Authed<CurateScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<Copy>,
+    Json(body): Json<CopyEdit>,
+) -> Result<Json<CopyList>, ApiError> {
+    let edits: Vec<Edit> = body.provenance.map(|p| Edit::CopyProvenance(id, p)).into_iter().collect();
+    apply(&state, &auth, edits).await?;
+    let rec = state.store.copy_recording(id).await.map_err(crate::store_call::store_err)?;
+    Ok(Json(copy_list(&state, &Urls::for_principal(&auth.principal), Id::<Recording>::from_raw(rec)).await?))
+}

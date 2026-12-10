@@ -63,7 +63,7 @@ pub use library::{
 };
 pub use like::{LikeKey, LikeSet, Personal, StoredLike, UnlinkedLike};
 pub use links::{MbCached, RecordingFacts, Relinked, ReviewLink, UnlinkedGroup};
-pub use merge::{Actor, Decision, MergeKind};
+pub use merge::{Actor, Decision, Edit, MergeKind};
 pub use playlist::{DeletedImport, EntryRow, FolderRow, MemberRow, NewEntry, Place, PlaylistRow};
 pub use playlist_mirror::{Desired, EditReport, EntryFacts, PlaylistFileRow, PlaylistPlace};
 pub use queue::{QueueRefusal, StoredQueue};

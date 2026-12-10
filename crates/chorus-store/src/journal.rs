@@ -335,7 +335,8 @@ impl Store {
 /// list, or NULL for any), `?6` limit.
 const EVENTS_SQL: &str = r"
 WITH ev AS (
-    SELECT e.*, json_extract(e.payload, '$.entity') AS ent, json_extract(e.payload, '$.from') AS f,
+    SELECT e.*, json_extract(e.payload, '$.entity') AS ent,
+           COALESCE(json_extract(e.payload, '$.from'), json_extract(e.payload, '$.id')) AS f,
            json_extract(e.payload, '$.into') AS t, json_extract(e.payload, '$.undoes') AS u
     FROM event e
 )
@@ -345,6 +346,7 @@ SELECT ev.id, ev.uuid, ev.at, ev.actor, ev.kind, ev.ent, ev.evidence, ev.confide
        (SELECT uuid FROM event x WHERE x.id = ev.u) AS undoes_uuid,
        (SELECT uuid FROM event x WHERE x.id = ev.undone_by) AS undone_by_uuid,
        COALESCE((SELECT uuid FROM recording WHERE ev.ent = 'recording' AND id = ev.f),
+                (SELECT uuid FROM artist WHERE ev.ent = 'artist' AND id = ev.f),
                 (SELECT uuid FROM release WHERE ev.ent = 'release' AND id = ev.f),
                 (SELECT uuid FROM release_group WHERE ev.ent = 'release_group' AND id = ev.f),
                 (SELECT old_uuid FROM redirect WHERE entity = ev.ent AND old_id = ev.f),

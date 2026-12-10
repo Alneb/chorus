@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM user_override WHERE entity = ? AND id = ? AND field = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "e9cee99f3a78d68a391079afed95b1a2eeb783452f6504d839f582fb643cdb9e"
+}

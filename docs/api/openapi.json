@@ -2558,6 +2558,81 @@
             "session": []
           }
         ]
+      },
+      "patch": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "Rename an artist, or correct its kind, sort name or disambiguation.",
+        "operationId": "edit_artist",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ArtistUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtistEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtistProfile"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/library/artists/{id}/profile": {
@@ -2619,6 +2694,84 @@
         ]
       }
     },
+    "/api/library/copies/{id}": {
+      "patch": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "Correct where a copy came from.",
+        "operationId": "edit_copy",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CopyUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CopyEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "the copies of the copy's recording",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CopyList"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/library/recordings/{id}": {
       "get": {
         "tags": [
@@ -2670,6 +2823,82 @@
           {
             "device_key": [
               "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "Rename a recording, correct its version, or hide it (and let it show again).",
+        "operationId": "edit_recording",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RecordingUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordingEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "the recording (also when the edit just hid it)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordingPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
             ]
           },
           {
@@ -2900,6 +3129,81 @@
             "session": []
           }
         ]
+      },
+      "patch": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "Correct an album's primary type.",
+        "operationId": "edit_release_group",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ReleaseGroupUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseGroupEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseGroupPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/library/releases/{id}": {
@@ -2953,6 +3257,81 @@
           {
             "device_key": [
               "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "Rename an edition, or correct its date, status, country or barcode.",
+        "operationId": "edit_release",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ReleaseUid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditionPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
             ]
           },
           {
@@ -7748,6 +8127,40 @@
           }
         }
       },
+      "ArtistEdit": {
+        "type": "object",
+        "properties": {
+          "disambiguation": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ArtistKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The new primary name (the old one stays as an alias)."
+          },
+          "sort_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "ArtistKind": {
         "type": "string",
         "enum": [
@@ -8369,6 +8782,22 @@
               "null"
             ],
             "description": "Signed `/stream/copies/{id}` (same wishes as `/stream`); `None` without `stream`, or\nwhen this copy can't be streamed yet (segments, remote, missing)."
+          }
+        }
+      },
+      "CopyEdit": {
+        "type": "object",
+        "properties": {
+          "provenance": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Provenance",
+                "description": "Where this copy came from (\"this was a CD rip\")."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -12538,6 +12967,34 @@
           }
         }
       },
+      "RecordingEdit": {
+        "type": "object",
+        "properties": {
+          "hidden": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`true` keeps the song hidden whatever the scan finds; `false` lets the scan decide again\n(it shows only a song with a present copy)."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RecordingVersion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "RecordingPage": {
         "type": "object",
         "description": "`GET /api/library/recordings/{id}`.",
@@ -12666,6 +13123,48 @@
           }
         }
       },
+      "ReleaseEdit": {
+        "type": "object",
+        "properties": {
+          "barcode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ISO 3166-1 alpha-2, upper case."
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`2007`, `2007-10` or `2007-10-29`."
+          },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReleaseStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The edition's new title (the old one stays as an alias)."
+          }
+        }
+      },
       "ReleaseGroupDto": {
         "type": "object",
         "description": "An album: every edition together.",
@@ -12737,6 +13236,21 @@
           "title": {
             "type": "string",
             "description": "The default edition's title."
+          }
+        }
+      },
+      "ReleaseGroupEdit": {
+        "type": "object",
+        "properties": {
+          "primary_type": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PrimaryType"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },

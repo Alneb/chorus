@@ -229,7 +229,16 @@ pub async fn recording(
 
 /// The answer of `GET /api/library/recordings/{id}` (also used by the bulk snapshot).
 pub(crate) async fn recording_page(state: &ApiState, id: Id<Recording>) -> Result<RecordingPage, ApiError> {
-    let r = state.store.recording_detail(id, HIDDEN).await.map_err(|e| store_err(&e))?;
+    recording_page_as(state, id, HIDDEN).await
+}
+
+/// [`recording_page`], hidden rows as `hidden` says (an edit that just hid the recording).
+pub(crate) async fn recording_page_as(
+    state: &ApiState,
+    id: Id<Recording>,
+    hidden: HiddenRows,
+) -> Result<RecordingPage, ApiError> {
+    let r = state.store.recording_detail(id, hidden).await.map_err(|e| store_err(&e))?;
     let r = r.ok_or(ApiError::NotFound("recording"))?;
     Ok(RecordingPage {
         id: r.uid,

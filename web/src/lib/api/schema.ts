@@ -631,7 +631,8 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** Rename an artist, or correct its kind, sort name or disambiguation. */
+        patch: operations["edit_artist"];
         trace?: never;
     };
     "/api/library/artists/{id}/profile": {
@@ -651,6 +652,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/library/copies/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Correct where a copy came from. */
+        patch: operations["edit_copy"];
+        trace?: never;
+    };
     "/api/library/recordings/{id}": {
         parameters: {
             query?: never;
@@ -665,7 +683,8 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** Rename a recording, correct its version, or hide it (and let it show again). */
+        patch: operations["edit_recording"];
         trace?: never;
     };
     "/api/library/recordings/{id}/copies": {
@@ -719,7 +738,8 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** Correct an album's primary type. */
+        patch: operations["edit_release_group"];
         trace?: never;
     };
     "/api/library/releases/{id}": {
@@ -736,7 +756,8 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** Rename an edition, or correct its date, status, country or barcode. */
+        patch: operations["edit_release"];
         trace?: never;
     };
     "/api/library/stats": {
@@ -1854,6 +1875,13 @@ export interface components {
             id: components["schemas"]["ArtistUid"];
             name: string;
         };
+        ArtistEdit: {
+            disambiguation?: string | null;
+            kind?: components["schemas"]["ArtistKind"] | null;
+            /** @description The new primary name (the old one stays as an alias). */
+            name?: string | null;
+            sort_name?: string | null;
+        };
         /** @enum {string} */
         ArtistKind: "person" | "group" | "orchestra" | "choir" | "character" | "other";
         ArtistPage: {
@@ -2028,6 +2056,9 @@ export interface components {
              *     when this copy can't be streamed yet (segments, remote, missing).
              */
             stream_url?: string | null;
+        };
+        CopyEdit: {
+            provenance?: components["schemas"]["Provenance"] | null;
         };
         /** @enum {string} */
         CopyKind: "local" | "cached" | "remote" | "cd";
@@ -3304,6 +3335,15 @@ export interface components {
             stars?: components["schemas"]["Stars"] | null;
             target: components["schemas"]["TargetRef"];
         };
+        RecordingEdit: {
+            /**
+             * @description `true` keeps the song hidden whatever the scan finds; `false` lets the scan decide again
+             *     (it shows only a song with a present copy).
+             */
+            hidden?: boolean | null;
+            title?: string | null;
+            version?: components["schemas"]["RecordingVersion"] | null;
+        };
         /** @description `GET /api/library/recordings/{id}`. */
         RecordingPage: {
             /** @description Oldest edition first. */
@@ -3336,6 +3376,16 @@ export interface components {
             outgoing: boolean;
             source: components["schemas"]["FactSource"];
         };
+        ReleaseEdit: {
+            barcode?: string | null;
+            /** @description ISO 3166-1 alpha-2, upper case. */
+            country?: string | null;
+            /** @description `2007`, `2007-10` or `2007-10-29`. */
+            date?: string | null;
+            status?: components["schemas"]["ReleaseStatus"] | null;
+            /** @description The edition's new title (the old one stays as an alias). */
+            title?: string | null;
+        };
         /** @description An album: every edition together. */
         ReleaseGroupDto: {
             /** @description Signed cover of the default edition; `None` without the `stream` scope. */
@@ -3357,6 +3407,9 @@ export interface components {
             secondary_types: components["schemas"]["SecondaryType"][];
             /** @description The default edition's title. */
             title: string;
+        };
+        ReleaseGroupEdit: {
+            primary_type?: components["schemas"]["PrimaryType"] | null;
         };
         /** @description `GET /api/library/release-groups/{id}`. */
         ReleaseGroupPage: {
@@ -3943,6 +3996,7 @@ export type SchemaAliasSource = components['schemas']['AliasSource'];
 export type SchemaAppPassword = components['schemas']['AppPassword'];
 export type SchemaAppearanceDto = components['schemas']['AppearanceDto'];
 export type SchemaArtistDto = components['schemas']['ArtistDto'];
+export type SchemaArtistEdit = components['schemas']['ArtistEdit'];
 export type SchemaArtistKind = components['schemas']['ArtistKind'];
 export type SchemaArtistPage = components['schemas']['ArtistPage'];
 export type SchemaArtistProfile = components['schemas']['ArtistProfile'];
@@ -3960,6 +4014,7 @@ export type SchemaCodecCount = components['schemas']['CodecCount'];
 export type SchemaCommand = components['schemas']['Command'];
 export type SchemaConnectOut = components['schemas']['ConnectOut'];
 export type SchemaCopyDto = components['schemas']['CopyDto'];
+export type SchemaCopyEdit = components['schemas']['CopyEdit'];
 export type SchemaCopyKind = components['schemas']['CopyKind'];
 export type SchemaCopyList = components['schemas']['CopyList'];
 export type SchemaCopyMedia = components['schemas']['CopyMedia'];
@@ -4097,11 +4152,14 @@ export type SchemaQueueVersion = components['schemas']['QueueVersion'];
 export type SchemaRatingDto = components['schemas']['RatingDto'];
 export type SchemaRatingIn = components['schemas']['RatingIn'];
 export type SchemaRatingOut = components['schemas']['RatingOut'];
+export type SchemaRecordingEdit = components['schemas']['RecordingEdit'];
 export type SchemaRecordingPage = components['schemas']['RecordingPage'];
 export type SchemaRecordingUid = components['schemas']['RecordingUid'];
 export type SchemaRecordingVersion = components['schemas']['RecordingVersion'];
 export type SchemaRelationDto = components['schemas']['RelationDto'];
+export type SchemaReleaseEdit = components['schemas']['ReleaseEdit'];
 export type SchemaReleaseGroupDto = components['schemas']['ReleaseGroupDto'];
+export type SchemaReleaseGroupEdit = components['schemas']['ReleaseGroupEdit'];
 export type SchemaReleaseGroupPage = components['schemas']['ReleaseGroupPage'];
 export type SchemaReleaseGroupUid = components['schemas']['ReleaseGroupUid'];
 export type SchemaReleaseStatus = components['schemas']['ReleaseStatus'];
@@ -5940,6 +5998,55 @@ export interface operations {
             };
         };
     };
+    edit_artist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["ArtistUid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArtistEdit"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistProfile"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     get_artist_profile: {
         parameters: {
             query?: never;
@@ -5978,6 +6085,56 @@ export interface operations {
             };
         };
     };
+    edit_copy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["CopyUid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CopyEdit"];
+            };
+        };
+        responses: {
+            /** @description the copies of the copy's recording */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CopyList"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     get_recording: {
         parameters: {
             query?: never;
@@ -5999,6 +6156,56 @@ export interface operations {
             };
             /** @description merged: `Location` names the survivor */
             308: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    edit_recording: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["RecordingUid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordingEdit"];
+            };
+        };
+        responses: {
+            /** @description the recording (also when the edit just hid it) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordingPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6146,6 +6353,55 @@ export interface operations {
             };
         };
     };
+    edit_release_group: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["ReleaseGroupUid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReleaseGroupEdit"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseGroupPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     get_release: {
         parameters: {
             query?: never;
@@ -6167,6 +6423,55 @@ export interface operations {
             };
             /** @description merged: `Location` names the survivor */
             308: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    edit_release: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["ReleaseUid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReleaseEdit"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditionPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

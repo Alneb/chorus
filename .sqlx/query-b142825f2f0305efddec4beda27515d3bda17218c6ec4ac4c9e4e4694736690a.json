@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT recording_id AS \"r!: i64\" FROM copy WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "r!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "recording_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b142825f2f0305efddec4beda27515d3bda17218c6ec4ac4c9e4e4694736690a"
+}

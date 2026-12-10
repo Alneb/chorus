@@ -1,0 +1,90 @@
+//! Manual edit bodies (docs/design/MANUAL-EDITS.md): `PATCH /api/library/{artists,releases,
+//! release-groups,recordings,copies}/{id}`. Every field is optional; a field that can be cleared
+//! takes `null` to clear it, so "absent" (leave it) and `null` (clear it) differ: those fields are
+//! `Option<Option<T>>`. Each field present becomes one journal event, undoable alone.
+
+use chorus_domain::asset::Provenance;
+use chorus_domain::catalog::ArtistKind;
+use chorus_domain::release::{PrimaryType, ReleaseStatus};
+use chorus_domain::title::RecordingVersion;
+use serde::{Deserialize, Deserializer, Serialize};
+
+/// A present field, `null` included (`Some(None)`); an absent one stays `None` by `default`.
+fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
+    T::deserialize(d).map(Some)
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct ArtistEdit {
+    /// The new primary name (the old one stays as an alias).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    pub kind: Option<Option<ArtistKind>>,
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    pub sort_name: Option<Option<String>>,
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    pub disambiguation: Option<Option<String>>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct ReleaseEdit {
+    /// The edition's new title (the old one stays as an alias).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// `2007`, `2007-10` or `2007-10-29`.
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    pub date: Option<Option<String>>,
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    pub status: Option<Option<ReleaseStatus>>,
+    /// ISO 3166-1 alpha-2, upper case.
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    pub country: Option<Option<String>>,
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    pub barcode: Option<Option<String>>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct ReleaseGroupEdit {
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    pub primary_type: Option<Option<PrimaryType>>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct RecordingEdit {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    pub version: Option<Option<RecordingVersion>>,
+    /// `true` keeps the song hidden whatever the scan finds; `false` lets the scan decide again
+    /// (it shows only a song with a present copy).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden: Option<bool>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct CopyEdit {
+    /// Where this copy came from ("this was a CD rip").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provenance: Option<Provenance>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn absent_and_null_differ() {
+        let e: ReleaseEdit = serde_json::from_str(r#"{"country": null}"#).unwrap();
+        assert_eq!((e.country, e.date), (Some(None), None));
+        let e: ReleaseEdit = serde_json::from_str(r#"{"country": "GB"}"#).unwrap();
+        assert_eq!(e.country, Some(Some("GB".into())));
+        let back = serde_json::to_string(&ReleaseEdit { country: Some(None), ..ReleaseEdit::default() }).unwrap();
+        assert_eq!(back, r#"{"country":null}"#);
+    }
+}

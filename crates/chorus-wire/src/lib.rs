@@ -15,6 +15,7 @@ pub mod accounts;
 pub mod catalog;
 pub mod connect;
 pub mod curation;
+pub mod edits;
 pub mod error;
 pub mod imports;
 pub mod library;

@@ -872,6 +872,8 @@ impl WriteTx {
         let shown = sqlx::query_scalar!(
             r#"UPDATE recording SET hidden = 0
                WHERE hidden = 1 AND EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = recording.id AND c.status = 'present')
+                 AND NOT EXISTS (SELECT 1 FROM user_override o
+                                 WHERE o.entity = 'recording' AND o.id = recording.id AND o.field = 'hidden')
                RETURNING id AS "id!: i64""#
         )
         .fetch_all(self.conn())

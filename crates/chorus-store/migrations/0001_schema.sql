@@ -1070,7 +1070,7 @@ CREATE TABLE match_label (
 
 -- The owner's corrections to scalar fields, applied on every read and recomputation.
 CREATE TABLE user_override (
-    entity    TEXT    NOT NULL CHECK (entity IN ('artist','release_group','release','recording','track','work','medium')),
+    entity    TEXT    NOT NULL CHECK (entity IN ('artist','release_group','release','recording','track','work','medium','copy')),
     id        INTEGER NOT NULL,
     field     TEXT    NOT NULL,
     value     TEXT    NOT NULL CHECK (json_valid(value)),

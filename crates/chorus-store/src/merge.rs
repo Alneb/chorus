@@ -186,6 +186,10 @@ pub struct Decision {
     pub features: Option<Value>,
 }
 
+#[path = "edit.rs"]
+mod edit;
+pub use edit::Edit;
+
 /// One step of a merge, as needed to reverse it. Replayed backwards by [`WriteTx::undo_event`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
@@ -200,6 +204,9 @@ enum Step {
     Repointed { entity: String, old_ids: Vec<i64>, from: i64 },
     /// The redirect for `old_id` was written.
     Redirected { entity: String, old_id: i64 },
+    /// A manual edit changed this row (found by `key`); `before` holds the old values of the
+    /// columns it changed (MANUAL-EDITS.md).
+    Updated { table: String, key: Map<String, Value>, before: Map<String, Value> },
 }
 
 /// A table's columns, as `pragma_table_info` sees them (generated columns are not listed, which
@@ -263,6 +270,7 @@ fn known_table(name: &str) -> Option<&'static str> {
         .iter()
         .flat_map(|refs| refs.iter().map(|r| r.table))
         .chain(MergeKind::ALL.iter().map(|k| k.table()))
+        .chain(edit::TABLES.iter().copied())
         .find(|t| *t == name)
 }
 
@@ -672,6 +680,9 @@ impl WriteTx {
             self.label_pair(&payload, &row.evidence, row.features.as_deref()).await?;
             self.record_unmerge(&payload);
         }
+        if edit::is_edit(&row.kind) {
+            self.after_edit_undo(&payload).await?;
+        }
         Ok(split)
     }
 
@@ -746,6 +757,24 @@ impl WriteTx {
                     }
                     q.execute(self.conn()).await?;
                 }
+            }
+            Step::Updated { table, key, before } => {
+                let t = known_table(table).ok_or_else(|| corrupt("event", &table))?;
+                let shape = self.shape(t).await?;
+                let cols: Vec<&String> = before.keys().filter(|k| shape.columns.iter().any(|(c, _)| c == *k)).collect();
+                if cols.len() != before.len() || cols.is_empty() {
+                    return Err(corrupt("event", &table));
+                }
+                let set = cols.iter().map(|c| format!("\"{c}\" = ?")).collect::<Vec<_>>().join(", ");
+                let sql = format!("UPDATE \"{t}\" SET {set} WHERE {}", shape.key_where());
+                let mut q = sqlx::query(audited(sql));
+                for c in &cols {
+                    q = bind_value(q, &before[c.as_str()], shape.is_blob(c));
+                }
+                for col in &shape.key {
+                    q = bind_value(q, key.get(col).unwrap_or(&Value::Null), shape.is_blob(col));
+                }
+                q.execute(self.conn()).await?;
             }
             Step::Deleted { table, row } => {
                 let t = known_table(table).ok_or_else(|| corrupt("event", &table))?;

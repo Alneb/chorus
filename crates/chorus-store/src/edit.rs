@@ -1,0 +1,463 @@
+//! Manual edits (docs/design/MANUAL-EDITS.md): one typed [`Edit`] per field, each one journal
+//! event whose undo log restores the old values. A scalar edit is written into the entity's
+//! column and recorded in `user_override`, the lock that recomputations respect; a rename makes
+//! a `user` alias primary and keeps the old name as an alias.
+//!
+//! A child of `merge`: it shares the undo log ([`Step`]) and its replay.
+
+use chorus_domain::asset::Provenance;
+use chorus_domain::catalog::ArtistKind;
+use chorus_domain::change::{Change, Op};
+use chorus_domain::credit::{AliasKind, AliasSource};
+use chorus_domain::entity::{Artist, Copy, Recording, Release, ReleaseGroup};
+use chorus_domain::id::Id;
+use chorus_domain::identity::Evidence;
+use chorus_domain::key::{KeyKind, NameKey, sort_key};
+use chorus_domain::release::{PartialDate, PrimaryType, ReleaseStatus};
+use chorus_domain::title::RecordingVersion;
+use serde_json::{Map, Value, json};
+
+use super::{Actor, Decision, Step, audited, corrupt};
+use crate::{Result, StoreError, WriteTx};
+
+/// The tables an edit's undo log may name (beside the merge ones).
+pub(super) const TABLES: &[&str] =
+    &["artist", "copy", "user_override", "artist_alias", "release_alias", "recording_alias"];
+
+pub(super) fn is_edit(kind: &str) -> bool {
+    matches!(kind, "rename" | "set_override")
+}
+
+/// One manual edit of one field. Each variant names its entity by row id.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Edit {
+    RenameArtist(Id<Artist>, String),
+    RenameRelease(Id<Release>, String),
+    RenameRecording(Id<Recording>, String),
+    ReleaseDate(Id<Release>, Option<PartialDate>),
+    ReleaseStatus(Id<Release>, Option<ReleaseStatus>),
+    /// ISO 3166-1 alpha-2, upper case.
+    ReleaseCountry(Id<Release>, Option<String>),
+    ReleaseBarcode(Id<Release>, Option<String>),
+    GroupPrimaryType(Id<ReleaseGroup>, Option<PrimaryType>),
+    RecordingVersion(Id<Recording>, Option<RecordingVersion>),
+    ArtistKind(Id<Artist>, Option<ArtistKind>),
+    ArtistSortName(Id<Artist>, Option<String>),
+    ArtistDisambiguation(Id<Artist>, Option<String>),
+    /// `true` locks the recording hidden; `false` lifts the lock (the scan's rule then decides).
+    HideRecording(Id<Recording>, bool),
+    CopyProvenance(Id<Copy>, Provenance),
+}
+
+/// Where a scalar edit lands: the row, the columns and their new values, and the override row.
+struct Place {
+    table: &'static str,
+    id: i64,
+    /// `user_override.entity` / `.field`.
+    entity: &'static str,
+    field: &'static str,
+    columns: Vec<(&'static str, Value)>,
+    /// The override's value; `None`: the edit removes the lock instead.
+    lock: Option<Value>,
+}
+
+fn text(v: Option<&str>) -> Value {
+    v.map_or(Value::Null, |s| Value::String(s.to_owned()))
+}
+
+/// A trimmed, non-empty text, or a refusal naming the field.
+fn clean(v: Option<&String>, field: &str) -> Result<Option<String>> {
+    match v.map(|s| s.trim()) {
+        Some("") => Err(StoreError::Refused(format!("{field} can't be empty (send null to clear it)"))),
+        other => Ok(other.map(str::to_owned)),
+    }
+}
+
+impl Edit {
+    /// The journal's entity and row for this edit (a copy's edits are journalled on its
+    /// recording, the entity the journal can name).
+    fn label(&self) -> (&'static str, &'static str) {
+        match self {
+            Self::RenameArtist(..) => ("artist", "name"),
+            Self::RenameRelease(..) => ("release", "title"),
+            Self::RenameRecording(..) => ("recording", "title"),
+            Self::ReleaseDate(..) => ("release", "date"),
+            Self::ReleaseStatus(..) => ("release", "status"),
+            Self::ReleaseCountry(..) => ("release", "country"),
+            Self::ReleaseBarcode(..) => ("release", "barcode"),
+            Self::GroupPrimaryType(..) => ("release_group", "primary_type"),
+            Self::RecordingVersion(..) => ("recording", "version"),
+            Self::ArtistKind(..) => ("artist", "kind"),
+            Self::ArtistSortName(..) => ("artist", "sort_name"),
+            Self::ArtistDisambiguation(..) => ("artist", "disambiguation"),
+            Self::HideRecording(..) => ("recording", "hidden"),
+            Self::CopyProvenance(..) => ("copy", "provenance"),
+        }
+    }
+
+    /// Where a scalar edit lands; `None` for renames.
+    fn place(&self) -> Result<Option<Place>> {
+        let (entity, field) = self.label();
+        let p = |table, id: i64, columns: Vec<(&'static str, Value)>, lock: Option<Value>| {
+            Some(Place { table, id, entity, field, columns, lock })
+        };
+        Ok(match self {
+            Self::RenameArtist(..) | Self::RenameRelease(..) | Self::RenameRecording(..) => None,
+            Self::ReleaseDate(id, d) => {
+                let parts = [
+                    ("date_year", d.map_or(Value::Null, |d| json!(d.year()))),
+                    ("date_month", d.and_then(PartialDate::month).map_or(Value::Null, |m| json!(m))),
+                    ("date_day", d.and_then(PartialDate::day).map_or(Value::Null, |x| json!(x))),
+                ];
+                let lock = d.map_or(Value::Null, |d| Value::String(d.to_string()));
+                p("release", id.raw(), parts.to_vec(), Some(lock))
+            }
+            Self::ReleaseStatus(id, s) => {
+                let v = text(s.map(ReleaseStatus::as_str));
+                p("release", id.raw(), vec![("status", v.clone())], Some(v))
+            }
+            Self::ReleaseCountry(id, c) => {
+                let c = clean(c.as_ref(), "country")?;
+                if c.as_ref().is_some_and(|c| c.len() != 2 || !c.bytes().all(|b| b.is_ascii_uppercase())) {
+                    return Err(StoreError::Refused("a country is two upper-case letters (ISO 3166-1)".into()));
+                }
+                let v = text(c.as_deref());
+                p("release", id.raw(), vec![("country", v.clone())], Some(v))
+            }
+            Self::ReleaseBarcode(id, b) => {
+                let v = text(clean(b.as_ref(), "barcode")?.as_deref());
+                p("release", id.raw(), vec![("barcode", v.clone())], Some(v))
+            }
+            Self::GroupPrimaryType(id, t) => {
+                let v = text(t.map(PrimaryType::as_str));
+                p("release_group", id.raw(), vec![("primary_type", v.clone())], Some(v))
+            }
+            Self::RecordingVersion(id, x) => {
+                let v = text(x.map(RecordingVersion::as_str));
+                p("recording", id.raw(), vec![("version", v.clone())], Some(v))
+            }
+            Self::ArtistKind(id, k) => {
+                let v = text(k.map(ArtistKind::as_str));
+                p("artist", id.raw(), vec![("kind", v.clone())], Some(v))
+            }
+            Self::ArtistSortName(id, s) => {
+                let v = text(clean(s.as_ref(), "sort_name")?.as_deref());
+                p("artist", id.raw(), vec![("sort_name", v.clone())], Some(v))
+            }
+            Self::ArtistDisambiguation(id, s) => {
+                let v = text(clean(s.as_ref(), "disambiguation")?.as_deref());
+                p("artist", id.raw(), vec![("disambiguation", v.clone())], Some(v))
+            }
+            Self::HideRecording(id, hide) => {
+                p("recording", id.raw(), vec![("hidden", json!(i64::from(*hide)))], hide.then_some(Value::Bool(true)))
+            }
+            Self::CopyProvenance(id, prov) => {
+                let v = Value::String(prov.as_str().to_owned());
+                p("copy", id.raw(), vec![("provenance", v.clone())], Some(v))
+            }
+        })
+    }
+
+    /// The row id the edit is about, as the journal names it (a copy: its recording).
+    fn subject(&self) -> i64 {
+        match self {
+            Self::RenameArtist(id, _)
+            | Self::ArtistKind(id, _)
+            | Self::ArtistSortName(id, _)
+            | Self::ArtistDisambiguation(id, _) => id.raw(),
+            Self::RenameRelease(id, _)
+            | Self::ReleaseDate(id, _)
+            | Self::ReleaseStatus(id, _)
+            | Self::ReleaseCountry(id, _)
+            | Self::ReleaseBarcode(id, _) => id.raw(),
+            Self::RenameRecording(id, _) | Self::RecordingVersion(id, _) | Self::HideRecording(id, _) => id.raw(),
+            Self::GroupPrimaryType(id, _) => id.raw(),
+            Self::CopyProvenance(id, _) => id.raw(),
+        }
+    }
+}
+
+/// The sync change telling clients to refetch what an edit touched.
+fn change_of(entity: &str, id: i64) -> Option<Change> {
+    match entity {
+        "artist" => Some(Change::Artist { id: Id::from_raw(id), op: Op::Upsert }),
+        "release" => Some(Change::Release { id: Id::from_raw(id), op: Op::Upsert }),
+        "recording" => Some(Change::Recording { id: Id::from_raw(id), op: Op::Upsert }),
+        _ => None,
+    }
+}
+
+impl WriteTx {
+    /// Apply one manual edit as one journal event (its id is returned). The entity must exist;
+    /// a value the schema refuses is a `Refused`, not a database error.
+    pub async fn edit(&mut self, edit: &Edit, actor: &Actor) -> Result<i64> {
+        let why = Decision {
+            actor: actor.clone(),
+            evidence: vec![Evidence::User],
+            confidence: None,
+            scorer: None,
+            features: None,
+        };
+        let (entity, field) = edit.label();
+        let mut steps = Vec::new();
+        let (journal_entity, journal_id) = match edit {
+            Edit::CopyProvenance(id, _) => ("recording", self.copy_recording(id.raw()).await?),
+            _ => (entity, edit.subject()),
+        };
+        let kind = if edit.place()?.is_none() { "rename" } else { "set_override" };
+        let value = match edit {
+            Edit::RenameArtist(_, t) | Edit::RenameRelease(_, t) | Edit::RenameRecording(_, t) => json!(t.trim()),
+            _ => edit.place()?.and_then(|p| p.lock).unwrap_or(Value::Null),
+        };
+        let mut payload = json!({"entity": journal_entity, "id": journal_id, "field": field, "value": value});
+        if let Edit::CopyProvenance(id, _) = edit {
+            payload["copy"] = json!(id.raw());
+        }
+        let event = self.write_event(&crate::library::public_id(), kind, actor, &payload, &why, None).await?;
+        match edit.place()? {
+            Some(place) => self.set_field(&place, event, &mut steps).await?,
+            None => self.rename(edit, &mut steps).await?,
+        }
+        let undo = serde_json::to_string(&steps).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
+        sqlx::query!("UPDATE event SET undo = ? WHERE id = ?", undo, event).execute(self.conn()).await?;
+        if matches!(edit, Edit::HideRecording(..)) {
+            self.settle_library().await?;
+        }
+        match edit {
+            Edit::HideRecording(id, true) => self.record(Change::Recording { id: *id, op: Op::Delete }),
+            Edit::CopyProvenance(..) => {
+                self.record(Change::Assets { recording: Id::from_raw(journal_id) });
+            }
+            _ => {
+                if let Some(c) = change_of(journal_entity, journal_id) {
+                    self.record(c);
+                }
+            }
+        }
+        if let Edit::GroupPrimaryType(id, _) = edit {
+            // Clients see an album through its editions' changes.
+            for r in self.group_releases(id.raw()).await? {
+                self.record(Change::Release { id: Id::from_raw(r), op: Op::Upsert });
+            }
+        }
+        Ok(event)
+    }
+
+    async fn copy_recording(&mut self, copy: i64) -> Result<i64> {
+        sqlx::query_scalar!(r#"SELECT recording_id AS "r!: i64" FROM copy WHERE id = ?"#, copy)
+            .fetch_optional(self.conn())
+            .await?
+            .ok_or(StoreError::NotFound("copy"))
+    }
+
+    async fn group_releases(&mut self, group: i64) -> Result<Vec<i64>> {
+        Ok(sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM release WHERE release_group_id = ?"#, group)
+            .fetch_all(self.conn())
+            .await?)
+    }
+
+    /// One row as a JSON object over `columns` (`None`: no such row).
+    async fn row_values(
+        &mut self,
+        table: &'static str,
+        id: i64,
+        columns: &[&str],
+    ) -> Result<Option<Map<String, Value>>> {
+        let parts: Vec<String> = columns.iter().map(|c| format!("'{c}', \"{c}\"")).collect();
+        let sql = format!("SELECT json_object({}) FROM \"{table}\" WHERE id = ?", parts.join(", "));
+        let text: Option<String> = sqlx::query_scalar(audited(sql)).bind(id).fetch_optional(self.conn()).await?;
+        text.map(|t| match serde_json::from_str::<Value>(&t) {
+            Ok(Value::Object(m)) => Ok(m),
+            _ => Err(corrupt("event", &t)),
+        })
+        .transpose()
+    }
+
+    /// A scalar edit: the column(s), then the lock (any old lock is replaced, and logged).
+    async fn set_field(&mut self, place: &Place, event: i64, steps: &mut Vec<Step>) -> Result<()> {
+        let names: Vec<&str> = place.columns.iter().map(|(c, _)| *c).collect();
+        let before = self.row_values(place.table, place.id, &names).await?.ok_or(StoreError::NotFound(place.table))?;
+        steps.push(Step::Updated { table: place.table.into(), key: obj(&[("id", json!(place.id))]), before });
+        let set = names.iter().map(|c| format!("\"{c}\" = ?")).collect::<Vec<_>>().join(", ");
+        let sql = format!("UPDATE \"{}\" SET {set} WHERE id = ?", place.table);
+        let mut q = sqlx::query(audited(sql));
+        for (_, v) in &place.columns {
+            q = super::bind_value(q, v, false);
+        }
+        q.bind(place.id).execute(self.conn()).await.map_err(refused_by_check)?;
+
+        let old = sqlx::query!(
+            r#"SELECT value AS "value!: String", event_id FROM user_override WHERE entity = ? AND id = ? AND field = ?"#,
+            place.entity,
+            place.id,
+            place.field
+        )
+        .fetch_optional(self.conn())
+        .await?;
+        if let Some(o) = old {
+            steps.push(Step::Deleted {
+                table: "user_override".into(),
+                row: obj(&[
+                    ("entity", json!(place.entity)),
+                    ("id", json!(place.id)),
+                    ("field", json!(place.field)),
+                    ("value", json!(o.value)),
+                    ("event_id", json!(o.event_id)),
+                ]),
+            });
+            sqlx::query!(
+                "DELETE FROM user_override WHERE entity = ? AND id = ? AND field = ?",
+                place.entity,
+                place.id,
+                place.field
+            )
+            .execute(self.conn())
+            .await?;
+        }
+        if let Some(lock) = &place.lock {
+            let v = lock.to_string();
+            sqlx::query!(
+                "INSERT INTO user_override (entity, id, field, value, event_id) VALUES (?, ?, ?, ?, ?)",
+                place.entity,
+                place.id,
+                place.field,
+                v,
+                event
+            )
+            .execute(self.conn())
+            .await?;
+            steps.push(Step::Inserted {
+                table: "user_override".into(),
+                keys: vec![obj(&[
+                    ("entity", json!(place.entity)),
+                    ("id", json!(place.id)),
+                    ("field", json!(place.field)),
+                ])],
+            });
+        }
+        Ok(())
+    }
+
+    /// A rename: the new name becomes the primary alias with source `user`; the old one stays.
+    async fn rename(&mut self, edit: &Edit, steps: &mut Vec<Step>) -> Result<()> {
+        let (table, owner, id, name) = match edit {
+            Edit::RenameArtist(id, n) => ("artist_alias", "artist_id", id.raw(), n),
+            Edit::RenameRelease(id, n) => ("release_alias", "release_id", id.raw(), n),
+            Edit::RenameRecording(id, n) => ("recording_alias", "recording_id", id.raw(), n),
+            _ => return Err(corrupt("event", &"rename of a field")),
+        };
+        let name = clean(Some(name), "the name")?.unwrap_or_default();
+        let owner_table = table.trim_end_matches("_alias");
+        if self.row_values(owner_table_static(owner_table), id, &["id"]).await?.is_none() {
+            return Err(StoreError::NotFound(owner_table_static(owner_table)));
+        }
+        let user = AliasSource::User.as_str();
+        // The current primary, if any, steps down.
+        let sql = format!("SELECT text, source FROM \"{table}\" WHERE \"{owner}\" = ? AND is_primary = 1");
+        let current: Option<(String, String)> =
+            sqlx::query_as(audited(sql)).bind(id).fetch_optional(self.conn()).await?;
+        if let Some((text, source)) = &current {
+            if *text == name && source == user {
+                return Err(StoreError::Refused("it already has that name".into()));
+            }
+            steps.push(Step::Updated {
+                table: table.into(),
+                key: obj(&[(owner, json!(id)), ("text", json!(text))]),
+                before: obj(&[("is_primary", json!(1))]),
+            });
+            let sql = format!("UPDATE \"{table}\" SET is_primary = 0 WHERE \"{owner}\" = ? AND is_primary = 1");
+            sqlx::query(audited(sql)).bind(id).execute(self.conn()).await?;
+        }
+        // The new name: promote an existing alias of that text, or add one.
+        let sql = format!("SELECT source, is_primary FROM \"{table}\" WHERE \"{owner}\" = ? AND text = ?");
+        let existing: Option<(String, i64)> =
+            sqlx::query_as(audited(sql)).bind(id).bind(&name).fetch_optional(self.conn()).await?;
+        if let Some((source, primary)) = existing {
+            steps.push(Step::Updated {
+                table: table.into(),
+                key: obj(&[(owner, json!(id)), ("text", json!(name))]),
+                before: obj(&[("source", json!(source)), ("is_primary", json!(primary))]),
+            });
+            let sql = format!("UPDATE \"{table}\" SET source = ?, is_primary = 1 WHERE \"{owner}\" = ? AND text = ?");
+            sqlx::query(audited(sql)).bind(user).bind(id).bind(&name).execute(self.conn()).await?;
+        } else {
+            if table == "artist_alias" {
+                let key = NameKey::artist(&name);
+                let (key, sort, kind) = (key.as_str(), sort_key(&name, KeyKind::Artist), AliasKind::Name.as_str());
+                sqlx::query!(
+                    "INSERT INTO artist_alias (artist_id, text, key, sort_key, kind, source, is_primary) VALUES (?, ?, ?, ?, ?, ?, 1)",
+                    id,
+                    name,
+                    key,
+                    sort,
+                    kind,
+                    user
+                )
+                .execute(self.conn())
+                .await?;
+            } else {
+                let sql =
+                    format!("INSERT INTO \"{table}\" (\"{owner}\", text, source, is_primary) VALUES (?, ?, ?, 1)");
+                sqlx::query(audited(sql)).bind(id).bind(&name).bind(user).execute(self.conn()).await?;
+            }
+            steps.push(Step::Inserted {
+                table: table.into(),
+                keys: vec![obj(&[(owner, json!(id)), ("text", json!(name))])],
+            });
+        }
+        Ok(())
+    }
+
+    /// After an edit's undo: the scan's rules run again (a lifted hide), and clients refetch.
+    pub(super) async fn after_edit_undo(&mut self, payload: &Value) -> Result<()> {
+        self.settle_library().await?;
+        let entity = payload["entity"].as_str().unwrap_or_default();
+        let id = payload["id"].as_i64().ok_or_else(|| corrupt("event", payload))?;
+        if let Some(c) = change_of(entity, id) {
+            self.record(c);
+        }
+        if payload.get("copy").is_some() {
+            self.record(Change::Assets { recording: Id::from_raw(id) });
+        }
+        if entity == "release_group" {
+            for r in self.group_releases(id).await? {
+                self.record(Change::Release { id: Id::from_raw(r), op: Op::Upsert });
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The owner tables of the alias tables, as `'static` names (never from data).
+fn owner_table_static(t: &str) -> &'static str {
+    match t {
+        "artist" => "artist",
+        "release" => "release",
+        _ => "recording",
+    }
+}
+
+fn obj(pairs: &[(&str, Value)]) -> Map<String, Value> {
+    pairs.iter().map(|(k, v)| ((*k).to_owned(), v.clone())).collect()
+}
+
+/// A CHECK constraint refusing a value is the caller's mistake.
+fn refused_by_check(e: sqlx::Error) -> StoreError {
+    match &e {
+        sqlx::Error::Database(d) if d.message().contains("CHECK") => {
+            StoreError::Refused(format!("the value is not allowed: {}", d.message()))
+        }
+        _ => StoreError::Db(e),
+    }
+}
+
+impl crate::Store {
+    /// The recording a copy belongs to (row id).
+    pub async fn copy_recording(&self, copy: Id<Copy>) -> Result<i64> {
+        let raw = copy.raw();
+        sqlx::query_scalar!(r#"SELECT recording_id AS "r!: i64" FROM copy WHERE id = ?"#, raw)
+            .fetch_optional(self.reader())
+            .await?
+            .ok_or(StoreError::NotFound("copy"))
+    }
+}
