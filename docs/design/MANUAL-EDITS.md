@@ -88,6 +88,16 @@ Sync: the old artist is a delete; the survivor and every release and recording c
 ## Found on the way: settle deleted users' marks
 `settle_artists` deleted every artist no credit named, and `ON DELETE CASCADE` took a user's star, rating or exclusion of that artist with it. This contradicts the schema's own rule ("hidden, never deleted while user data points at it"). Fixed in `1f5e609`: such an artist stays, hidden. Recordings and releases were already only hidden.
 
+## Undo of a user's own marks: the per-user journal (built, session 008)
+The owner decided in session 007 that per-user changes are journalled with this step.
+
+- **What.** Every change to a user's own like (of a library recording), album/artist star, rating or exclusion is one `mark` event: a typed `Mark` with its value before and after (`crates/chorus-store/src/mark.rs`).
+- **Where.** The store's write functions journal it themselves (`set_like`, `star_*`, `set_rating`, `set_exclusion`; `Journal::Write`), so the native API, Subsonic and Last.fm-style love all journal, and a new caller can't forget to. Unlinked likes (text only) aren't journalled: they aren't the library's yet. The like-link sweep isn't journalled either, being the system's work.
+- **Semantic undo.** `POST /api/me/journal/{id}/undo` sets the earlier value again through the same write path, with `Journal::Skip`, so sync changes are recorded and a like's sink jobs (Last.fm/ListenBrainz love/unlove) are queued. That's why the library journal's row replay isn't used here: it would skip the sinks. `Scrobbles::undo_mark` builds the like's full key (track text), as a like does.
+- **Refusals.** An undo is refused when the entry is already undone, or when the mark has changed since (its current value isn't the entry's "after"; mutation-checked). The undo is itself an entry (`undoes`), so undoing it redoes.
+- **Private.** `GET /api/me/journal` (scope `playlists`, like the marks) shows the caller's own entries only. The library journal (`/api/history`, curators) never lists `mark` events, and its undo route answers "not found" for them; someone else's entry is "not found" too. The mirror parity lists the journal as online-only.
+- **Not yet journalled.** Playlist edits (an entry removed by mistake is the next most useful undo); deleted playlists already have their own restore.
+
 ## Later slices
 - **Journalling per-user changes** (undo of a like or star), as decided by the owner in session 007.
 

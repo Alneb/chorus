@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 02:14:50 CET
+Last regenerated: 2026-12-10 02:28:56 CET
 
 ## Summary
 
-- Commits: 335
+- Commits: 337
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-10 02:14:50 CET
 ## Graph
 
 ```
-* 50b9e97 2026-12-10 alneb  (HEAD -> main) docs: move a track, credit rules, settle fix (MANUAL-EDITS); session log
+* f653b0c 2026-12-10 alneb  (HEAD -> main) feat(personal): a private journal of a user's own mark changes, each undoable (GET /api/me/journal, POST /api/me/journal/{id}/undo)
+* 7866183 2026-12-10 alneb  docs: history
+* 50b9e97 2026-12-10 alneb  docs: move a track, credit rules, settle fix (MANUAL-EDITS); session log
 * 1f5e609 2026-12-10 alneb  fix(store): settle keeps an uncredited artist a user starred, rated or excluded (hidden), instead of deleting it with the marks
 * 4796668 2026-12-10 alneb  feat(curation): credit rules, splitting or joining printed credits (PUT/GET /api/library/credit-rules), undoable
 * 841797e 2026-12-10 alneb  feat(curation): move a track to another edition or disc (POST /api/library/tracks/{id}/move), locked and undoable
@@ -370,6 +372,43 @@ Last regenerated: 2026-12-10 02:14:50 CET
 ```
 
 ## Commits with stats
+
+### f653b0c — feat(personal): a private journal of a user's own mark changes, each undoable (GET /api/me/journal, POST /api/me/journal/{id}/undo)
+
+- Author: alneb
+- Date: 2026-12-10
+
+ ...0e5ce906c5f8dac63026f788aa42299cbf4b52c683.json |  21 ++
+ ...8adf8dde41e610aca9f09ac2ef4118cc23e230f3c1.json |  21 ++
+ ...2acfae6f694ffc6f0c61063a6f33e5504007169155.json |  26 ++
+ ...d3da3e43ae4340e10e67283f6b7a30099fa2026f86.json |  86 ++++++
+ ...857e1a1c283f9589af6d3c33e729c1e8f5642bbbcd.json |  38 +++
+ crates/chorus-api/src/lib.rs                       |   2 +
+ crates/chorus-api/src/per_user.rs                  | 115 ++++++-
+ crates/chorus-api/tests/journal.rs                 | 143 +++++++++
+ crates/chorus-client-core/src/api.rs               |  22 +-
+ crates/chorus-client-core/tests/parity.rs          |   1 +
+ crates/chorus-domain/src/curation.rs               |   2 +
+ crates/chorus-services/src/scrobble/likes.rs       |  19 +-
+ crates/chorus-store/migrations/0001_schema.sql     |   2 +-
+ crates/chorus-store/src/journal.rs                 |   2 +
+ crates/chorus-store/src/lib.rs                     |   2 +-
+ crates/chorus-store/src/like.rs                    |  41 +++
+ crates/chorus-store/src/mark.rs                    | 252 ++++++++++++++++
+ crates/chorus-store/src/merge.rs                   |   8 +
+ crates/chorus-store/src/rating.rs                  |  32 ++
+ crates/chorus-wire/src/per_user.rs                 |  52 +++-
+ docs/api/openapi.json                              | 336 ++++++++++++++++++++-
+ web/src/lib/api/schema.ts                          | 162 +++++++++-
+ 22 files changed, 1376 insertions(+), 9 deletions(-)
+
+### 7866183 — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 17 ++++++++++++++---
+ 1 file changed, 14 insertions(+), 3 deletions(-)
 
 ### 50b9e97 — docs: move a track, credit rules, settle fix (MANUAL-EDITS); session log
 
@@ -5289,4 +5328,6 @@ Last regenerated: 2026-12-10 02:14:50 CET
 ```
 ## main
  M docs/HISTORY.md
+ M docs/memory/sessions/session-008-30f006eb-0722-4a6a-8fce-59d919488d9e.json
+ M docs/memory/sessions/session-008-30f006eb-0722-4a6a-8fce-59d919488d9e.md
 ```
