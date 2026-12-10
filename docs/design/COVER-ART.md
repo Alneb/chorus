@@ -140,8 +140,7 @@ the last: *Al Final de Este Viaje…* (720² vs 640²), *Brain Salad Surgery* (6
 *Sehnsucht* (500×486 vs 640²), *Terra E Libertà* (300×297 vs 640×635), *Tracce Clandestine*
 (640×576 both), *¿Dónde está la ONU cuando más la necesitas?* (YT Music, 500² both). Three of them
 now serve a smaller picture than the file beside them (Butterfly 3000, Sehnsucht, Terra E Libertà);
-none is a 16:9 video thumbnail. Whether "embedded first" should yield to a clearly larger sidecar
-is a question for the owner (below).
+none is a 16:9 video thumbnail. The owner decided embedded stays first even then (see Decided).
 
 Timing (debug build, cold cache, every cover extracted or copied once): 823 releases in 88 s
 including the build's startup, i.e. roughly 0.1 s per cover on a miss; a hit is a few `stat`s.
@@ -163,9 +162,11 @@ through the cache.
 ## Open
 - Artist images, release-group art and the Cover Art Archive (M4 providers) [G-102].
 - The art cache budget is a flag, not yet a server setting in the DB (with G-092's others).
-- Question for the owner: when the sidecar is clearly larger than the embedded picture (3 of the
-  9 changed releases above), should it win? Recommended default: keep the rule as decided
-  (embedded first, simple and predictable); the alternative, "embedded first unless the sidecar has
-  at least 1.5× the pixels", costs one `image_dimensions` per release on a cache miss.
+
+## Decided
+- A clearly larger sidecar does NOT win over the embedded picture (owner, 2026-12-11): embedded
+  first always, simple and predictable. Rejected: "embedded first unless the sidecar has at least
+  1.5× the pixels" (one `image_dimensions` per release on a cache miss).
 
 _Written in session-012 — 2026-12-10 (embedded cover art, the art cache, thumbnails)._
+_Updated in session-012 — 2026-12-11 (owner: embedded always wins)._
