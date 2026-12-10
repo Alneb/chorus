@@ -319,3 +319,82 @@ async fn a_generated_playlist_is_read_only_and_saved_as_an_editable_copy() {
     let (status, _) = w.call("POST", &format!("{url}/copy"), &w.keys.stranger, Some(json!({"name": "x"}))).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+/// A playlist's history: an editor's add, removal, move and hand match each show, newest first;
+/// each undoes (removed entries come back in their places with their ids), an undo can be undone
+/// (redo), and an undo is refused once done or when the entries changed since. Viewers read the
+/// history but can't undo; strangers don't see it.
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn playlist_edits_show_in_its_history_and_undo() {
+    let w = World::new().await;
+    let url = w.night().await;
+    w.share(&url, "editor").await;
+    let (_, detail) = w.call("GET", &url, &w.keys.owner, None).await;
+    let ids: Vec<Value> = detail["entries"].as_array().unwrap().iter().map(|e| e["id"].clone()).collect();
+    let history = async |key: &str| {
+        let (status, h) = w.call("GET", &format!("{url}/history"), key, None).await;
+        assert_eq!(status, StatusCode::OK, "{h}");
+        h["items"].as_array().unwrap().clone()
+    };
+    let undo = async |key: &str, edit: &Value| {
+        w.call("POST", &format!("{url}/history/{}/undo", edit["id"].as_str().unwrap()), key, None).await
+    };
+    let order = async || titles(&w.call("GET", &url, &w.keys.owner, None).await.1);
+
+    let h = history(&w.keys.owner).await;
+    assert_eq!((h.len(), &h[0]["op"], &h[0]["entries"], &h[0]["by"]), (1, &json!("added"), &json!(3), &json!("owner")));
+
+    // The editor removes the middle entry; undo brings it back in its place, with its id.
+    let (status, _) =
+        w.call("POST", &format!("{url}/entries/remove"), &w.keys.friend, Some(json!({"entries": [ids[1]]}))).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(order().await, ["Archangel", "Shell of Light"]);
+    let removal = history(&w.keys.owner).await[0].clone();
+    assert_eq!((&removal["op"], &removal["by"]), (&json!("removed"), &json!("friend")));
+    let (status, v) = undo(&w.keys.owner, &removal).await;
+    assert_eq!(status, StatusCode::OK, "{v}");
+    assert_eq!(order().await, ["Archangel", "Raver", "Shell of Light"]);
+    let (_, d) = w.call("GET", &url, &w.keys.owner, None).await;
+    assert_eq!(d["entries"][1]["id"], ids[1], "the same entry, not a copy");
+    let (status, _) = undo(&w.keys.owner, &removal).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "already undone");
+
+    // The undo is itself an edit: undoing it removes the entry again (redo).
+    let h = history(&w.keys.owner).await;
+    assert_eq!((&h[0]["op"], &h[0]["undoes"]), (&json!("added"), &removal["id"]));
+    assert_eq!(h[1]["undone_by"], h[0]["id"]);
+    let (status, _) = undo(&w.keys.friend, &h[0]).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(order().await, ["Archangel", "Shell of Light"]);
+
+    // A move undoes back to its place; refused once the entry moved again.
+    let mv = format!("{url}/entries/move");
+    w.call("POST", &mv, &w.keys.owner, Some(json!({"entry": ids[2], "before": ids[0]}))).await;
+    assert_eq!(order().await, ["Shell of Light", "Archangel"]);
+    let first_move = history(&w.keys.owner).await[0].clone();
+    assert_eq!(first_move["op"], "moved");
+    w.call("POST", &mv, &w.keys.owner, Some(json!({"entry": ids[2]}))).await;
+    let (status, v) = undo(&w.keys.owner, &first_move).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "moved again since: {v}");
+    let second_move = history(&w.keys.owner).await[0].clone();
+    assert_eq!(undo(&w.keys.owner, &second_move).await.0, StatusCode::OK);
+    assert_eq!(order().await, ["Shell of Light", "Archangel"]);
+
+    // An add undoes by removing exactly what it added.
+    w.call("POST", &format!("{url}/entries"), &w.keys.friend, Some(json!({"recordings": [w.recs[1]]}))).await;
+    let add = history(&w.keys.owner).await[0].clone();
+    assert_eq!((&add["op"], &add["entries"]), (&json!("added"), &json!(1)));
+    assert_eq!(undo(&w.keys.owner, &add).await.0, StatusCode::OK);
+    assert_eq!(order().await, ["Shell of Light", "Archangel"]);
+
+    // Viewers read, can't undo; strangers see nothing; the library journal never lists these.
+    w.share(&url, "viewer").await;
+    let h = history(&w.keys.friend).await;
+    assert!(h.len() >= 7, "{h:?}");
+    assert_eq!(undo(&w.keys.friend, &h[0]).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(w.call("GET", &format!("{url}/history"), &w.keys.stranger, None).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(undo(&w.keys.stranger, &h[0]).await.0, StatusCode::NOT_FOUND);
+    let (_, journal) = w.call("GET", "/api/history?kind=playlist", &w.keys.owner, None).await;
+    assert_eq!(journal["items"].as_array().map_or(0, Vec::len), 0, "{journal}");
+}

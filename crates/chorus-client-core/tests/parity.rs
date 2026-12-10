@@ -84,6 +84,7 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("import_list", "imports are server jobs"),
     ("import_get", "imports are server jobs"),
     ("deleted_imports", "playlist import bookkeeping: online-only"),
+    ("playlist_history", "who changed a shared playlist: read live, undo needs the server"),
     ("sink_list", "scrobble sinks: online-only"),
     ("search", "server ranking; offline search is local and exempt (MIRROR.md question 3)"),
     ("albums", "the old album view, retiring (decisions_owner.md)"),

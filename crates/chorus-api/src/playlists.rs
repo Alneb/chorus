@@ -16,14 +16,14 @@ use crate::extract::Query;
 use axum::extract::State;
 use axum::http::StatusCode;
 use chorus_domain::entity::{Playlist, PlaylistEntry, PlaylistFolder, Recording};
-use chorus_domain::id::{Id, PlaylistFolderUid, PlaylistUid, Uid, UserId};
+use chorus_domain::id::{EventUid, Id, PlaylistFolderUid, PlaylistUid, Uid, UserId};
 use chorus_domain::playlist::{EntryMatch, FolderContents};
 use chorus_domain::scope::PlaylistsScope;
-use chorus_store::{EntryFacts, EntryRow, HasUid, NewEntry, Place, PlaylistRow};
+use chorus_store::{EntryEdit, EntryFacts, EntryRow, HasUid, NewEntry, Place, PlaylistEditRow, PlaylistRow};
 use chorus_wire::playlists::{
     AddEntries, CopyPlaylist, DeletedImportDto, EntriesAdded, EntryDto, FolderDto, FolderPatch, MatchEntry, MemberDto,
-    Members, MoveEntry, NewFolder, NewPlaylist, PlaylistDetail, PlaylistDto, PlaylistList, PlaylistPatch,
-    RemoveEntries, RestoreImport, Restored, SetMember,
+    Members, MoveEntry, NewFolder, NewPlaylist, PlaylistDetail, PlaylistDto, PlaylistEditDto, PlaylistEditOp,
+    PlaylistHistory, PlaylistList, PlaylistPatch, RemoveEntries, RestoreImport, Restored, SetMember,
 };
 use serde::Deserialize;
 use utoipa::IntoParams;
@@ -320,6 +320,83 @@ pub async fn match_entry(
     let user = me(&auth);
     let (entry, recording) = (row(&state, body.entry).await?, row(&state, body.recording).await?);
     write(&state, async |tx| tx.match_playlist_entry(user, id, entry, recording).await).await?;
+    Ok(Json(playlist_dto(&state, user, id).await?))
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct HistoryQuery {
+    /// Older than this edit (the previous page's `next`).
+    pub before: Option<EventUid>,
+    /// At most this many (default 50, at most 200).
+    pub limit: Option<u32>,
+}
+
+fn edit_dto(e: PlaylistEditRow) -> Result<PlaylistEditDto, ApiError> {
+    let uid = |t: &str| Uid::parse(t).map_err(|_| ApiError::Internal);
+    let op = match e.edit {
+        EntryEdit::Added { .. } => PlaylistEditOp::Added,
+        EntryEdit::Removed { .. } => PlaylistEditOp::Removed,
+        EntryEdit::Moved { .. } => PlaylistEditOp::Moved,
+        EntryEdit::Matched { .. } => PlaylistEditOp::Matched,
+    };
+    Ok(PlaylistEditDto {
+        id: uid(&e.uuid)?,
+        at: e.at,
+        by: e.by,
+        op,
+        entries: u32::try_from(e.edit.count()).unwrap_or(u32::MAX),
+        undoes: e.undoes.as_deref().map(uid).transpose()?,
+        undone_by: e.undone_by.as_deref().map(uid).transpose()?,
+    })
+}
+
+/// An event named by uuid, as a row id (unknown: not found).
+async fn event_id(state: &ApiState, uid: EventUid) -> Result<i64, ApiError> {
+    match state.store.resolve_uid(uid).await.map_err(store_err)? {
+        chorus_store::Resolved::Live(id) | chorus_store::Resolved::Moved { id, .. } => Ok(id.raw()),
+        chorus_store::Resolved::Unknown => Err(ApiError::NotFound("playlist edit")),
+    }
+}
+
+/// The playlist's history: every add, removal, move and hand match by a person, newest first
+/// (anyone who can read the playlist).
+#[utoipa::path(get, operation_id = "playlist_history", path = "/api/playlists/{id}/history", tag = "playlists",
+    params(("id" = PlaylistUid, Path), HistoryQuery), security(("device_key" = ["playlists"]), ("session" = [])),
+    responses((status = 200, body = PlaylistHistory), (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn history(
+    auth: Authed<PlaylistsScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<Playlist>,
+    Query(q): Query<HistoryQuery>,
+) -> Result<Json<PlaylistHistory>, ApiError> {
+    let before = match q.before {
+        Some(uid) => Some(event_id(&state, uid).await?),
+        None => None,
+    };
+    let limit = q.limit.unwrap_or(50).clamp(1, 200);
+    let rows = state.store.playlist_history(me(&auth), id, before, limit + 1).await.map_err(store_err)?;
+    let more = rows.len() > limit as usize;
+    let items = rows.into_iter().take(limit as usize).map(edit_dto).collect::<Result<Vec<_>, _>>()?;
+    let next = if more { items.last().map(|e| e.id) } else { None };
+    Ok(Json(PlaylistHistory { items, next }))
+}
+
+/// Take back one edit of the playlist (owner and editors): removed entries come back in their
+/// places, added ones go, a move or a match is reversed. Refused once undone, or when those
+/// entries changed since. The answer is the playlist as it is now; the undo is itself an edit.
+#[utoipa::path(post, operation_id = "undo_playlist_edit", path = "/api/playlists/{id}/history/{edit}/undo", tag = "playlists",
+    params(("id" = PlaylistUid, Path), ("edit" = EventUid, Path)), security(("device_key" = ["playlists"]), ("session" = [])),
+    responses((status = 200, body = PlaylistDto), (status = 400, body = ErrorBody, description = "already undone, or changed since"),
+        (status = 403, body = ErrorBody), (status = 404, body = ErrorBody)))]
+pub async fn undo_edit(
+    auth: Authed<PlaylistsScope>,
+    State(state): State<Arc<ApiState>>,
+    axum::extract::Path((playlist, edit)): axum::extract::Path<(PlaylistUid, EventUid)>,
+) -> Result<Json<PlaylistDto>, ApiError> {
+    let (user, id) = (me(&auth), live(&state, playlist).await?);
+    let event = event_id(&state, edit).await?;
+    write(&state, async |tx| tx.undo_playlist_edit(user, id, event).await).await?;
     Ok(Json(playlist_dto(&state, user, id).await?))
 }
 

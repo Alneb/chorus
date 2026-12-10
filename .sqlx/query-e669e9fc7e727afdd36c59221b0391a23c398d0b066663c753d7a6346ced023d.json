@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE playlist_entry SET sort_key = ? WHERE id = ? AND playlist_id = ? AND sort_key = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "e669e9fc7e727afdd36c59221b0391a23c398d0b066663c753d7a6346ced023d"
+}

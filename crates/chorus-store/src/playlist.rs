@@ -353,7 +353,7 @@ impl WriteTx {
 
     /// [`Self::require`] for changing entries: owner or editor, and not a playlist chorus
     /// refreshes (`generated`: read-only; "save a copy" makes an editable one).
-    async fn require_entry_edit(&mut self, user: UserId, playlist: PlaylistId) -> Result<Access> {
+    pub(crate) async fn require_entry_edit(&mut self, user: UserId, playlist: PlaylistId) -> Result<Access> {
         let access = self.require(user, playlist, Access::edits_entries).await?;
         let p = playlist.raw();
         let kind = sqlx::query_scalar!("SELECT kind FROM playlist WHERE id = ?", p).fetch_one(self.conn()).await?;
@@ -895,15 +895,20 @@ impl WriteTx {
         let keys = SortKey::run_between(lower.as_ref(), upper.as_ref(), fresh)
             .ok_or_else(|| corrupt("sort_key", "neighbours out of order"))?;
         let mut keys = keys.iter();
+        let mut added = Vec::new();
         for (n, e) in entries.iter().enumerate() {
             if ids[n].is_some() {
                 continue;
             }
             let key = keys.next().ok_or_else(|| corrupt("sort_key", "too few keys"))?;
             let uuid = uuids.get(n).map_or_else(crate::library::public_id, ToString::to_string);
-            ids[n] = Some(self.insert_entry(playlist, key, e, &uuid, user).await?);
+            let id = self.insert_entry(playlist, key, e, &uuid, user).await?;
+            added.push(id.raw());
+            ids[n] = Some(id);
         }
         if fresh > 0 {
+            let entries = self.entry_rows(&added).await?;
+            self.journal_playlist(user, playlist, &crate::merge::EntryEdit::Added { entries }, None).await?;
             self.touched(playlist, Op::Upsert).await?;
         }
         ids.into_iter().map(|i| i.ok_or_else(|| corrupt("id", "an entry was not written"))).collect()
@@ -950,13 +955,15 @@ impl WriteTx {
         if place == Place::Before(entry) {
             return Ok(());
         }
-        self.key_of(playlist, entry).await?;
+        let before = self.key_of(playlist, entry).await?;
         // Without the moved entry itself, so it lands between the others.
         let (lower, upper) = self.neighbours(playlist, place, Some(entry)).await?;
         let key = SortKey::between(lower.as_ref(), upper.as_ref())
             .ok_or_else(|| corrupt("sort_key", "neighbours out of order"))?;
         let (k, e) = (key.as_str(), entry.raw());
         sqlx::query!("UPDATE playlist_entry SET sort_key = ? WHERE id = ?", k, e).execute(self.conn()).await?;
+        let edit = crate::merge::EntryEdit::Moved { entry: e, before: before.as_str().to_owned(), after: k.to_owned() };
+        self.journal_playlist(user, playlist, &edit, None).await?;
         self.touched(playlist, Op::Upsert).await
     }
 
@@ -969,6 +976,13 @@ impl WriteTx {
     ) -> Result<u64> {
         self.require_entry_edit(user, playlist).await?;
         let p = playlist.raw();
+        let raw: Vec<i64> = entries.iter().map(|e| e.raw()).collect();
+        let rows: Vec<_> = self
+            .entry_rows(&raw)
+            .await?
+            .into_iter()
+            .filter(|r| r.get("playlist_id").and_then(serde_json::Value::as_i64) == Some(p))
+            .collect();
         let mut gone = 0;
         for e in entries {
             let e = e.raw();
@@ -978,6 +992,7 @@ impl WriteTx {
                 .rows_affected();
         }
         if gone > 0 {
+            self.journal_playlist(user, playlist, &crate::merge::EntryEdit::Removed { entries: rows }, None).await?;
             self.touched(playlist, Op::Upsert).await?;
         }
         Ok(gone)
@@ -994,7 +1009,20 @@ impl WriteTx {
     ) -> Result<bool> {
         self.require_entry_edit(user, playlist).await?;
         self.key_of(playlist, entry).await?;
-        self.set_entry_match(entry, EntryMatch::Resolved(recording)).await
+        let e = entry.raw();
+        let was = sqlx::query!(r#"SELECT recording_id, resolution FROM playlist_entry WHERE id = ?"#, e)
+            .fetch_one(self.conn())
+            .await?;
+        let changed = self.set_entry_match(entry, EntryMatch::Resolved(recording)).await?;
+        if changed {
+            let edit = crate::merge::EntryEdit::Matched {
+                entry: e,
+                before: (was.recording_id, was.resolution),
+                after: (Some(recording.raw()), "resolved".to_owned()),
+            };
+            self.journal_playlist(user, playlist, &edit, None).await?;
+        }
+        Ok(changed)
     }
 
     /// Record what matching found for an entry (the resolver, after a scan or a merge). Not a

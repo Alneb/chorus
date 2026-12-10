@@ -7082,6 +7082,160 @@
         ]
       }
     },
+    "/api/playlists/{id}/history": {
+      "get": {
+        "tags": [
+          "playlists"
+        ],
+        "summary": "The playlist's history: every add, removal, move and hand match by a person, newest first\n(anyone who can read the playlist).",
+        "operationId": "playlist_history",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PlaylistUid"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Older than this edit (the previous page's `next`).",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/EventUid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "At most this many (default 50, at most 200).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaylistHistory"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/playlists/{id}/history/{edit}/undo": {
+      "post": {
+        "tags": [
+          "playlists"
+        ],
+        "summary": "Take back one edit of the playlist (owner and editors): removed entries come back in their\nplaces, added ones go, a move or a match is reversed. Refused once undone, or when those\nentries changed since. The answer is the playlist as it is now; the undo is itself an edit.",
+        "operationId": "undo_playlist_edit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PlaylistUid"
+            }
+          },
+          {
+            "name": "edit",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/EventUid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaylistDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "already undone, or changed since",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "playlists"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/playlists/{id}/members": {
       "put": {
         "tags": [
@@ -14935,6 +15089,71 @@
           }
         }
       },
+      "PlaylistEditDto": {
+        "type": "object",
+        "description": "One edit in a playlist's history: who changed which entries, and whether it was taken back.",
+        "required": [
+          "id",
+          "at",
+          "op",
+          "entries"
+        ],
+        "properties": {
+          "at": {
+            "$ref": "#/components/schemas/UnixMs"
+          },
+          "by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who made it; `null` when the account is gone."
+          },
+          "entries": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many entries it touched.",
+            "minimum": 0
+          },
+          "id": {
+            "$ref": "#/components/schemas/EventUid"
+          },
+          "op": {
+            "$ref": "#/components/schemas/PlaylistEditOp"
+          },
+          "undoes": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EventUid",
+                "description": "This edit took back that one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "undone_by": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EventUid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "PlaylistEditOp": {
+        "type": "string",
+        "description": "What a playlist edit did.",
+        "enum": [
+          "added",
+          "removed",
+          "moved",
+          "matched"
+        ]
+      },
       "PlaylistEntryUid": {
         "type": "string",
         "format": "uuid",
@@ -14944,6 +15163,32 @@
         "type": "string",
         "format": "uuid",
         "description": "A PlaylistFolder's public id (a uuid; a merged-away one answers 308 with the survivor)."
+      },
+      "PlaylistHistory": {
+        "type": "object",
+        "description": "`GET /api/playlists/{id}/history`: newest first.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaylistEditDto"
+            }
+          },
+          "next": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EventUid",
+                "description": "Pass as `before` for the next page."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
       },
       "PlaylistKind": {
         "type": "string",

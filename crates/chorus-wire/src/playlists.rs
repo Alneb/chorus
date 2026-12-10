@@ -1,7 +1,7 @@
 //! Playlists and their folders (`/api/playlists`, `/api/playlist-folders`; design/API-SURFACE.md
 //! §Playlist routes). Playlists, folders and entries are named by their own uuids; users by name.
 
-use chorus_domain::id::{PlaylistEntryUid, PlaylistFolderUid, PlaylistUid, RecordingUid};
+use chorus_domain::id::{EventUid, PlaylistEntryUid, PlaylistFolderUid, PlaylistUid, RecordingUid};
 use chorus_domain::playlist::{Access, EntryHints, PlaylistKind, Resolution, Role};
 use chorus_domain::time::UnixMs;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -254,6 +254,43 @@ pub struct RestoreImport {
 pub struct Restored {
     /// False: there was no such deleted import.
     pub restored: bool,
+}
+
+/// What a playlist edit did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum PlaylistEditOp {
+    Added,
+    Removed,
+    Moved,
+    /// An entry matched to a library recording by hand.
+    Matched,
+}
+
+/// One edit in a playlist's history: who changed which entries, and whether it was taken back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct PlaylistEditDto {
+    pub id: EventUid,
+    pub at: UnixMs,
+    /// Who made it; `null` when the account is gone.
+    pub by: Option<String>,
+    pub op: PlaylistEditOp,
+    /// How many entries it touched.
+    pub entries: u32,
+    /// This edit took back that one.
+    pub undoes: Option<EventUid>,
+    pub undone_by: Option<EventUid>,
+}
+
+/// `GET /api/playlists/{id}/history`: newest first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct PlaylistHistory {
+    pub items: Vec<PlaylistEditDto>,
+    /// Pass as `before` for the next page.
+    pub next: Option<EventUid>,
 }
 
 #[cfg(test)]

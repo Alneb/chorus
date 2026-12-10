@@ -41,6 +41,35 @@ The order of [REFACTOR-base-schema.md §14](REFACTOR-base-schema.md), each step 
 
 **No deploy yet:** the owner chose to deploy **after phase C** (the TUI), so phases A–C run against local dev databases. Until then, schema changes may still be folded into `0001`.
 
+## Phase A close-out and forgotten items (session 010 audit of the owner's decisions)
+Checked against decisions_owner.md; each item was decided by the owner and isn't built yet.
+
+- **This session's requests:**
+  - splitting what the scanner joined: **done** (`fdc9783`);
+  - undo of playlist edits: **built, committing**;
+  - a real **read-only library mode** (no writes under the library; playlist import still reads);
+  - the **services refactor** (adapters never touch the store; a test forbids it);
+  - tests that the **TUI uses only client-core**, and that **every 2xx answer decodes** in client-core;
+  - a **written offline plan** (what works offline, what doesn't), enforced by a test;
+  - shuffle **end to end** (a shared queue flag + permutation, honouring shuffle exclusions): in the TUI work.
+- **Scrobbles (M2), answered but not built:**
+  - Q17: MusicBrainz lookups on by default;
+  - Q21: a bad installation Last.fm key pauses Last.fm server-wide;
+  - Q12: love by MSID;
+  - Q15: listen tombstones;
+  - Q16: Subsonic rating 5 → love, 1 → hate;
+  - Q27: normalised-title index;
+  - Q28: upgrading text links to MBIDs;
+  - Q3: opt-in forwarding per import;
+  - Q18: thresholds tuned on the real history;
+  - Q20: the "listened but not owned" want list;
+  - the resolver misses of research/11 ("feat." credits, the Ghost case).
+- **Docs:**
+  - MIRROR.md and API-FINISH.md still say the flat `/api/library/{albums,artists,tracks}` routes retire, but session 008 kept them;
+  - the rules above are stale (builds now go through `capped.sh`; tests and the full gate at milestones only);
+  - B0's file name clashes with research/11.
+- **Later, with phase D:** an alert model for the apps (a paused Last.fm, an account needing credentials).
+
 ## Phase B: discovery on the server (M8's stream tier, pulled forward; about 4–6 sessions)
 - **B0: survey** (`docs/research/11-discovery.md`):
   - how YouTube Music, Bandcamp and SoundCloud can be searched and streamed (yt-dlp, ytmusicapi-style APIs, the providers' own APIs), and how stable each route is;
@@ -167,3 +196,4 @@ _Updated in session-008 — 2026-12-10 (mirror redesigned)._
 
 _Updated in session-008 — 2026-12-10 (A6 closed; schema-first order)._
 _Updated in session-010 — 2026-12-10 (A6 and the schema phase done; A7 started; TUI started early)._
+_Updated in session-010 — 2026-12-10 (close-out list from the decisions audit)._

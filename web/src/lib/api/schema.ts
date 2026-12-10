@@ -1585,6 +1585,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/playlists/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The playlist's history: every add, removal, move and hand match by a person, newest first
+         *     (anyone who can read the playlist).
+         */
+        get: operations["playlist_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/playlists/{id}/history/{edit}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take back one edit of the playlist (owner and editors): removed entries come back in their
+         *     places, added ones go, a move or a match is reversed. Refused once undone, or when those
+         *     entries changed since. The answer is the playlist as it is now; the undo is itself an edit.
+         */
+        post: operations["undo_playlist_edit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/playlists/{id}/members": {
         parameters: {
             query?: never;
@@ -3745,6 +3786,26 @@ export interface components {
             unresolved: number;
             updated_at: components["schemas"]["UnixMs"];
         };
+        /** @description One edit in a playlist's history: who changed which entries, and whether it was taken back. */
+        PlaylistEditDto: {
+            at: components["schemas"]["UnixMs"];
+            /** @description Who made it; `null` when the account is gone. */
+            by?: string | null;
+            /**
+             * Format: int32
+             * @description How many entries it touched.
+             */
+            entries: number;
+            id: components["schemas"]["EventUid"];
+            op: components["schemas"]["PlaylistEditOp"];
+            undoes?: components["schemas"]["EventUid"] | null;
+            undone_by?: components["schemas"]["EventUid"] | null;
+        };
+        /**
+         * @description What a playlist edit did.
+         * @enum {string}
+         */
+        PlaylistEditOp: "added" | "removed" | "moved" | "matched";
         /**
          * Format: uuid
          * @description A PlaylistEntry's public id (a uuid; a merged-away one answers 308 with the survivor).
@@ -3755,6 +3816,11 @@ export interface components {
          * @description A PlaylistFolder's public id (a uuid; a merged-away one answers 308 with the survivor).
          */
         PlaylistFolderUid: Brand<string, "PlaylistFolderUid">;
+        /** @description `GET /api/playlists/{id}/history`: newest first. */
+        PlaylistHistory: {
+            items: components["schemas"]["PlaylistEditDto"][];
+            next?: components["schemas"]["EventUid"] | null;
+        };
         /** @enum {string} */
         PlaylistKind: "static" | "smart" | "external" | "generated";
         /** @description `GET /api/playlists`: the caller's own and shared playlists, and their own folders. */
@@ -4903,8 +4969,11 @@ export type SchemaPlaylistDetail = components['schemas']['PlaylistDetail'];
 export type SchemaPlaylistDirImport = components['schemas']['PlaylistDirImport'];
 export type SchemaPlaylistDirReport = components['schemas']['PlaylistDirReport'];
 export type SchemaPlaylistDto = components['schemas']['PlaylistDto'];
+export type SchemaPlaylistEditDto = components['schemas']['PlaylistEditDto'];
+export type SchemaPlaylistEditOp = components['schemas']['PlaylistEditOp'];
 export type SchemaPlaylistEntryUid = components['schemas']['PlaylistEntryUid'];
 export type SchemaPlaylistFolderUid = components['schemas']['PlaylistFolderUid'];
+export type SchemaPlaylistHistory = components['schemas']['PlaylistHistory'];
 export type SchemaPlaylistKind = components['schemas']['PlaylistKind'];
 export type SchemaPlaylistList = components['schemas']['PlaylistList'];
 export type SchemaPlaylistPatch = components['schemas']['PlaylistPatch'];
@@ -9670,6 +9739,95 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlaylistDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    playlist_history: {
+        parameters: {
+            query?: {
+                /** @description Older than this edit (the previous page's `next`). */
+                before?: components["schemas"]["EventUid"];
+                /** @description At most this many (default 50, at most 200). */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: components["schemas"]["PlaylistUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaylistHistory"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    undo_playlist_edit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["PlaylistUid"];
+                edit: components["schemas"]["EventUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaylistDto"];
+                };
+            };
+            /** @description already undone, or changed since */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             403: {

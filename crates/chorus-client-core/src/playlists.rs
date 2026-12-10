@@ -2,12 +2,12 @@
 //! Bodies are chorus-wire's playlist types; design and access rules: docs/design/API-SURFACE.md
 //! §Playlist routes.
 
-use chorus_domain::id::{PlaylistEntryUid, PlaylistFolderUid, PlaylistUid, RecordingUid};
+use chorus_domain::id::{EventUid, PlaylistEntryUid, PlaylistFolderUid, PlaylistUid, RecordingUid};
 use chorus_domain::playlist::{FolderContents, Role};
 use chorus_wire::playlists::{
     AddEntries, CopyPlaylist, DeletedImportDto, EntriesAdded, FolderDto, FolderPatch, MatchEntry, Members, MoveEntry,
-    NewFolder, NewPlaylist, PlaylistDetail, PlaylistDto, PlaylistList, PlaylistPatch, RemoveEntries, RestoreImport,
-    Restored, SetMember,
+    NewFolder, NewPlaylist, PlaylistDetail, PlaylistDto, PlaylistHistory, PlaylistList, PlaylistPatch, RemoveEntries,
+    RestoreImport, Restored, SetMember,
 };
 use reqwest::Method;
 
@@ -97,6 +97,29 @@ impl Api {
     ) -> Result<PlaylistDto, Failure> {
         let body = MatchEntry { entry, recording };
         self.send(Method::POST, &format!("api/playlists/{id}/entries/match"), Some(&body)).await
+    }
+
+    /// The playlist's history of entry edits, newest first (`before`: the previous page's `next`).
+    pub async fn playlist_history(
+        &self,
+        id: PlaylistUid,
+        before: Option<EventUid>,
+        limit: Option<u32>,
+    ) -> Result<PlaylistHistory, Failure> {
+        let mut q: Vec<String> = Vec::new();
+        if let Some(b) = before {
+            q.push(format!("before={b}"));
+        }
+        if let Some(l) = limit {
+            q.push(format!("limit={l}"));
+        }
+        let sep = if q.is_empty() { "" } else { "?" };
+        self.get(&format!("api/playlists/{id}/history{sep}{}", q.join("&"))).await
+    }
+
+    /// Take back one edit of the playlist (refused once undone or when its entries changed since).
+    pub async fn undo_playlist_edit(&self, id: PlaylistUid, edit: EventUid) -> Result<PlaylistDto, Failure> {
+        self.send::<(), _>(Method::POST, &format!("api/playlists/{id}/history/{edit}/undo"), None).await
     }
 
     /// Invite `user` (by name) with `role`, change their role, or (`None`) take them off.

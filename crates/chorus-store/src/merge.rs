@@ -229,6 +229,9 @@ pub use edit::Edit;
 #[path = "separate.rs"]
 mod separate;
 pub use separate::Separate;
+#[path = "playlist_journal.rs"]
+mod playlist_journal;
+pub use playlist_journal::{EntryEdit, PlaylistEditRow};
 #[path = "credit_rule.rs"]
 mod credit_rule;
 pub use credit_rule::CreditRuleRow;
@@ -724,7 +727,11 @@ impl WriteTx {
                 .ok_or(StoreError::NotFound("event"))?;
         // A user's own mark undoes through `undo_mark`, by its owner (semantic, with sink jobs);
         // a server setting through `undo_setting`, by an admin.
-        let wanted = if only_settings { row.kind == "setting" } else { row.kind != "mark" && row.kind != "setting" };
+        let wanted = if only_settings {
+            row.kind == "setting"
+        } else {
+            !matches!(row.kind.as_str(), "mark" | "setting" | "playlist")
+        };
         if !wanted {
             return Err(StoreError::NotFound("event"));
         }

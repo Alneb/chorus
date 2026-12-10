@@ -174,6 +174,8 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(playlists::move_entry))
         .routes(routes!(playlists::remove_entries))
         .routes(routes!(playlists::match_entry))
+        .routes(routes!(playlists::history))
+        .routes(routes!(playlists::undo_edit))
         .routes(routes!(playlists::set_member))
         .routes(routes!(playlists::create_folder))
         .routes(routes!(playlists::patch_folder, playlists::delete_folder))

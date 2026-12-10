@@ -193,6 +193,8 @@ async fn every_operation_is_reached_by_a_client_method_or_exempt_with_a_reason()
     let _ = api.move_entry(pl, entry, None).await;
     let _ = api.match_entry(pl, entry, rec).await;
     let _ = api.remove_entries(pl, vec![entry]).await;
+    let _ = api.playlist_history(pl, None, Some(5)).await;
+    let _ = api.undo_playlist_edit(pl, fake.cast()).await;
     let _ = api.set_member(pl, "nobody", None).await;
     let folder = api.create_folder("Folder", None).await.unwrap().id;
     let _ = api.patch_folder(folder, &de(json!({}))).await;

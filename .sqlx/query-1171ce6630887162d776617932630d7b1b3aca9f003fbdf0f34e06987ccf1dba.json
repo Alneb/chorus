@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE playlist_entry SET recording_id = ?, resolution = ?\n                     WHERE id = ? AND playlist_id = ? AND recording_id IS ? AND resolution = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "1171ce6630887162d776617932630d7b1b3aca9f003fbdf0f34e06987ccf1dba"
+}
