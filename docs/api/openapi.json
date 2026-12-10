@@ -12521,6 +12521,12 @@
             "description": "Listens already stored (an earlier import, or the same play scrobbled live).",
             "minimum": 0
           },
+          "deleted_before": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Listens the user had deleted: they stay deleted (a tombstone), so they are not stored\nagain. Absent from older servers' reports.",
+            "minimum": 0
+          },
           "ignored": {
             "type": "boolean",
             "description": "Not read: not an export of this format (a Spotify video history, say)."

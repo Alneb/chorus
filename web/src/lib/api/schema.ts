@@ -2986,6 +2986,12 @@ export interface components {
              * @description Listens already stored (an earlier import, or the same play scrobbled live).
              */
             already_there: number;
+            /**
+             * Format: int64
+             * @description Listens the user had deleted: they stay deleted (a tombstone), so they are not stored
+             *     again. Absent from older servers' reports.
+             */
+            deleted_before?: number;
             /** @description Not read: not an export of this format (a Spotify video history, say). */
             ignored: boolean;
             /**
