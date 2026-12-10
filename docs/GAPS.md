@@ -56,20 +56,20 @@ would belong to.
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 17 | 3 | 19 | 39 |
 | B: discovery (M8 stream tier) | 0 | 0 | 2 | 2 |
-| C: TUI (rest of M3) | 2 | 2 | 28 | 32 |
-| D: web (M6) | 0 | 1 | 17 | 18 |
+| C: TUI (rest of M3) | 2 | 2 | 34 | 38 |
+| D: web (M6) | 0 | 1 | 18 | 19 |
 | E: clean and complete (M4 + M5) | 0 | 0 | 15 | 15 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 22 | 22 |
-| **all** | 19 | 6 | 103 | 128 |
+| **all** | 19 | 6 | 110 | 135 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 7 | 1 | 18 | 26 |
+| M1 | 7 | 1 | 19 | 27 |
 | M2 | 6 | 2 | 14 | 22 |
-| M3 | 4 | 3 | 23 | 30 |
+| M3 | 4 | 3 | 28 | 35 |
 | M4 | 0 | 0 | 7 | 7 |
 | M5 | 0 | 0 | 8 | 8 |
-| M6 | 0 | 0 | 13 | 13 |
+| M6 | 0 | 0 | 14 | 14 |
 | M8 | 1 | 0 | 2 | 3 |
 | M9 | 0 | 0 | 2 | 2 |
 | M10 | 0 | 0 | 1 | 1 |
@@ -211,6 +211,13 @@ would belong to.
 | G-141 | missing | M14 | F | Video playback for the Blu-ray concerts (chapters as songs, video in clients with a screen; owner: lowest priority, the very end) | [ROADMAP](ROADMAP.md) |
 | G-142 | missing | M8 | B | Phase B designed properly before it is built (owner, 2026-12-11): the B0 survey (`research/13-discovery.md`, not written yet) and a discovery design doc; then run in parallel with the order above | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-143 | missing | M2 | A | A star rating wins over love/hate (owner, 2026-12-11, reversing the earlier "independent" default): 5★ = love, 1★ = hate, 2–4★ clears love/hate; in chorus-services, Subsonic `setRating` and the native API | [SCROBBLES](design/SCROBBLES.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-150 | missing | M3 | C | The three shuffle algorithms (pure random, spread, weighted) as pure seeded functions in chorus-domain | [SHUFFLE](design/SHUFFLE.md) |
+| G-151 | missing | M3 | C | Shuffle state in the shared queue end to end (SetShuffle, permutation, repeat-all boundary rule) | [SHUFFLE](design/SHUFFLE.md) |
+| G-152 | missing | M3 | C | Taste weights for weighted shuffle (love, ratings, recency) computed on the server | [SHUFFLE](design/SHUFFLE.md) |
+| G-153 | missing | M1 | C | Subsonic play queue mapping for the two-layer queue (savePlayQueue/getPlayQueue) | [SHUFFLE](design/SHUFFLE.md) |
+| G-154 | missing | M3 | C | TUI: shuffle toggle, algorithm picker, "Next in queue" vs "Next from" | [SHUFFLE](design/SHUFFLE.md) |
+| G-155 | missing | M6 | D | Web: shuffle and the two-layer queue UI | [SHUFFLE](design/SHUFFLE.md) |
+| G-156 | missing | M3 | C | A shuffle-metrics command over a real database (repeat distance, runs, fairness) | [SHUFFLE](design/SHUFFLE.md) |
 
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._
 
