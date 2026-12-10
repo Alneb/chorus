@@ -14,7 +14,7 @@ use chorus_domain::id::{ArtistUid, CopyUid, Id, RecordingUid, ReleaseGroupUid, R
 use chorus_domain::release::PartialDate;
 use chorus_domain::scope::CurateScope;
 use chorus_domain::split::NamePart;
-use chorus_store::{Actor, Edit, HasUid, Resolved, Separate};
+use chorus_services::model::{Actor, Edit, HasUid, Resolved, Separate};
 use chorus_wire::catalog::{ArtistProfile, CopyList, EditionPage, RecordingPage, ReleaseGroupPage};
 use chorus_wire::edits::{
     ArtistEdit, CopyEdit, CreditPartIn, CreditRule, CreditRuleOut, RecordingEdit, ReleaseEdit, ReleaseGroupEdit,
@@ -24,7 +24,7 @@ use chorus_wire::edits::{
 use crate::catalog::{View, artist_profile_page, copy_list, edition_page, recording_page, release_group_page};
 use crate::extract::Json;
 use crate::found::Found;
-use crate::store_call::write;
+use crate::service_call::service_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 fn actor(auth: &Authed<CurateScope>) -> Actor {
@@ -36,14 +36,7 @@ async fn apply(state: &ApiState, auth: &Authed<CurateScope>, edits: Vec<Edit>) -
     if edits.is_empty() {
         return Err(ApiError::BadRequest("nothing to change: name at least one field"));
     }
-    let who = actor(auth);
-    write(state, async |tx| {
-        for e in &edits {
-            tx.edit(e, &who).await?;
-        }
-        Ok(())
-    })
-    .await
+    state.svc().edits().apply(&edits, &actor(auth)).await.map_err(service_err)
 }
 
 /// An edition named in a body (a merged-away uuid follows its survivor).
@@ -53,7 +46,7 @@ async fn release_row(state: &ApiState, uid: ReleaseUid) -> Result<Id<Release>, A
 
 /// Any entity named in a body by uuid (a merged-away uuid follows its survivor).
 async fn row<T: HasUid>(state: &ApiState, uid: Uid<T>, what: &'static str) -> Result<Id<T>, ApiError> {
-    match state.store.resolve_uid(uid).await.map_err(crate::store_call::store_err)? {
+    match state.svc().ids().resolve(uid).await.map_err(service_err)? {
         Resolved::Live(id) | Resolved::Moved { id, .. } => Ok(id),
         Resolved::Unknown => Err(ApiError::NotFound(what)),
     }
@@ -70,7 +63,7 @@ async fn rows<T: HasUid>(state: &ApiState, uids: Vec<Uid<T>>, what: &'static str
 /// Run one split; the new entity's row id.
 async fn separate(state: &ApiState, auth: &Authed<CurateScope>, what: Separate) -> Result<i64, ApiError> {
     let who = actor(auth);
-    let (_, into) = write(state, async |tx| tx.separate(&what, &who).await).await?;
+    let (_, into) = state.svc().edits().separate(&what, &who).await.map_err(service_err)?;
     Ok(into)
 }
 
@@ -206,7 +199,7 @@ pub async fn edit_copy(
 ) -> Result<Json<CopyList>, ApiError> {
     let edits: Vec<Edit> = body.provenance.map(|p| Edit::CopyProvenance(id, p)).into_iter().collect();
     apply(&state, &auth, edits).await?;
-    let rec = state.store.copy_recording(id).await.map_err(crate::store_call::store_err)?;
+    let rec = state.svc().edits().copy_recording(id).await.map_err(service_err)?;
     Ok(Json(copy_list(&state, &View::of(&state, &auth.principal).await?, Id::<Recording>::from_raw(rec)).await?))
 }
 
@@ -297,7 +290,7 @@ pub async fn credit_rules(
     _auth: Authed<CurateScope>,
     State(state): State<Arc<ApiState>>,
 ) -> Result<Json<Vec<CreditRule>>, ApiError> {
-    let rows = state.store.credit_rules().await.map_err(crate::store_call::store_err)?;
+    let rows = state.svc().edits().credit_rules().await.map_err(service_err)?;
     Ok(Json(rows.into_iter().map(|r| rule_dto(r.text, r.parts)).collect()))
 }
 
@@ -316,8 +309,8 @@ pub async fn put_credit_rule(
         body.parts.iter().map(|p| NamePart { name: p.name.clone(), join: p.join.clone() }).collect();
     let edit = Edit::CreditRule { text: body.text.clone(), parts };
     let who = actor(&auth);
-    let event = write(&state, async |tx| tx.edit(&edit, &who).await).await?;
-    let changed = state.store.event_credits(event).await.map_err(crate::store_call::store_err)?;
+    let event = state.svc().edits().edit(&edit, &who).await.map_err(service_err)?;
+    let changed = state.svc().edits().event_credits(event).await.map_err(service_err)?;
     let dto = crate::curation::event_by_id(&state, event).await?;
     Ok(Json(CreditRuleOut { rule: body, event: dto.id, credits_changed: changed }))
 }
