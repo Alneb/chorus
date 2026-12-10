@@ -13,7 +13,8 @@ bash docs/scripts/gate.sh rust     # Rust stages only
 bash docs/scripts/gate.sh web      # web stages only
 ```
 
-It checks `rustfmt`, `clippy` (pedantic, warnings are errors), `cargo test --workspace`, that the
+CI (`.github/workflows/ci.yml`) runs `gate.sh rust` and `gate.sh web` as two jobs; a failure shows
+as annotations naming the stage, the compile error or the failing test. The gate checks `rustfmt`, `clippy` (pedantic, warnings are errors), `cargo test --workspace`, that the
 sqlx offline data is current, and for `web/` the generated API client, `svelte-check` and `eslint`.
 Tests need `ffmpeg`; on Linux the client crates need the ALSA headers (`libasound2-dev`).
 

@@ -14,6 +14,8 @@ LICENSE file at the moment code is copied.
 | `crates/chorus-domain/src/name.rs` | coldstore `backend/src/music/naming.rs` (our own project) | ours | M0 |
 | `crates/chorus-api/src/client_addr.rs` (the right-to-left `X-Forwarded-For` walk) | fileparty `crates/fp-auth/src/client_ip.rs` (the owner's project) | AGPL-3.0-or-later | M1 (session 004) |
 
+- **Atlas** (same author, AGPL-3.0-or-later): the CI layout and its measured cache design: `docs/scripts/ci-annotate.mjs` (adapted from `scripts/dev/ci-annotate.mjs`: chorus's gate stages instead of Atlas's verdict table, no Playwright parser), `.github/actions/rust-cache` (sccache per crate, `~/.cargo` per runner image), `.github/actions/system-libs` (cached .debs, apt timeouts), the image workflow's registry layer cache and thin-LTO-on-push, the Dependabot policy.
+
 ## Planned sources (copied in later milestones; licence to re-check at copy time)
 | What | Project | Licence (2026-12-08) | Milestone |
 |---|---|---|---|
@@ -97,3 +99,4 @@ _Updated in session-004 — 2026-12-09 (audio engine crates)._
 _Updated in session-005 — 2026-12-09 (caseless, splitter)._
 _Updated in session-006 — 2026-12-09 (xspf, fractional_index)._
 _Updated in session-007 — 2026-12-09 (per-user routes, Subsonic playlists, library-model reads, curation, multer)._
+_Updated in session-009 — 2026-12-10 (Atlas CI)._

@@ -25,6 +25,10 @@ volumes:
   chorus-data:
 ```
 
+The image targets **x86-64-v3** CPUs (AVX2: Intel since 2013, AMD since 2015, Intel N100 and the
+like). For an older CPU, build it yourself with `docker build --build-arg TARGET_CPU=x86-64 .`.
+ARM images are not published yet.
+
 The image runs `chorusd serve --scan` as an unprivileged user (uid 10001) with
 `CHORUS_DB=/data/chorus.db`, `CHORUS_LIBRARY=/music` and `CHORUS_LISTEN=0.0.0.0:4533`.
 

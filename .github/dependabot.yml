@@ -1,0 +1,26 @@
+# Dependency updates: one grouped pull request per ecosystem a month (each runs the whole CI), only for
+# versions a week old or more. Cargo and npm update only the lock file, within the ranges the manifests
+# allow: a version that changes an API (a major, or a 0.x minor for crates) is moved to by hand.
+# (Atlas's policy.)
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups: { cargo: { patterns: ["*"] } }
+    versioning-strategy: lockfile-only
+    open-pull-requests-limit: 1
+  - package-ecosystem: npm
+    directory: /web
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups: { npm: { patterns: ["*"] } }
+    versioning-strategy: lockfile-only
+    open-pull-requests-limit: 1
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups: { actions: { patterns: ["*"] } }
+    open-pull-requests-limit: 1

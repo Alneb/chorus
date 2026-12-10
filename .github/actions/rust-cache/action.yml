@@ -1,0 +1,35 @@
+# The one Rust cache every job uses (adapted from Atlas's, which measured why). Actions' cache is 10 GB
+# for the whole repository, and a whole target/ per job (rust-cache's default) soon outgrows it, so each
+# push evicts some job's cache and that job builds from scratch. Instead:
+# - compiled crates go through sccache, one entry per crate keyed by its exact inputs: a crate two jobs
+#   build alike is kept once, and a full cache loses its least used crates, never a job's whole build;
+# - rust-cache keeps only ~/.cargo (the downloaded crates), one per runner image, saved from main only.
+name: Rust cache
+description: sccache for compiled crates, one shared ~/.cargo per runner image
+inputs:
+  image:
+    description: the runner image (a proc macro linked on one image may not load on another)
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: Swatinem/rust-cache@v2
+      with:
+        shared-key: cargo-home-${{ inputs.image }}
+        cache-targets: "false"
+        cache-all-crates: "true"
+        cache-on-failure: "true"
+        save-if: ${{ github.ref == 'refs/heads/main' }}
+    - uses: mozilla-actions/sccache-action@v0.0.9
+      with:
+        version: v0.10.0
+    # rustc through sccache; cc-rs follows RUSTC_WRAPPER for C (SQLite, libopus, ring)
+    - shell: bash
+      run: |
+        {
+          echo "SCCACHE_GHA_ENABLED=true"
+          echo "SCCACHE_GHA_VERSION=${{ inputs.image }}"
+          echo "RUSTC_WRAPPER=sccache"
+          echo "CMAKE_C_COMPILER_LAUNCHER=sccache"
+          echo "CARGO_INCREMENTAL=0"
+        } >> "$GITHUB_ENV"

@@ -1,0 +1,25 @@
+# The Ubuntu packages chorus builds and tests with, in one place: ffmpeg (transcoding tests), the ALSA
+# headers (the client audio backend), pkg-config and cmake (bundled C libraries). apt installs them as
+# usual, but the .deb files it fetched are kept in the Actions cache, so a later run downloads only what
+# changed. A stalled mirror times out in 30 s and is retried; the calling step has its own time limit.
+# (Adapted from Atlas's system-libs action.)
+name: System libraries
+description: apt-get install of chorus's build and test packages, with the downloaded .debs cached
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@v6
+      with:
+        path: ~/.cache/apt-debs
+        key: apt-debs-${{ runner.os }}-${{ hashFiles('.github/actions/system-libs/action.yml') }}
+        restore-keys: apt-debs-${{ runner.os }}-
+    - shell: bash
+      run: |
+        mkdir -p ~/.cache/apt-debs
+        echo "[apt] $(ls ~/.cache/apt-debs | wc -l) cached .debs"
+        sudo cp ~/.cache/apt-debs/*.deb /var/cache/apt/archives/ 2>/dev/null || true
+        sudo apt-get update -o Acquire::Retries=3 -o Acquire::http::Timeout=30
+        sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o APT::Keep-Downloaded-Packages=true \
+          ffmpeg libasound2-dev pkg-config cmake
+        cp /var/cache/apt/archives/*.deb ~/.cache/apt-debs/ 2>/dev/null || true
+        echo "[apt] $(ls ~/.cache/apt-debs | wc -l) .debs kept for the next run"
