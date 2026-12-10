@@ -13,7 +13,8 @@ use chorus_api::mode::Deployment;
 use chorus_auth::ServerKey;
 use chorus_client_core::credentials::Stored;
 use chorus_client_core::player::Transport;
-use chorus_client_core::session::{self, Account, Audio, Options};
+use chorus_client_core::session::{self, Account, Audio, Options, SyncStatus, SyncView};
+use chorus_client_core::sync::{Count, SnapshotKind, SnapshotProgress};
 use chorus_domain::audio::Codec;
 use chorus_domain::device::DeviceKind;
 use chorus_domain::path::LibRoot;
@@ -150,13 +151,32 @@ async fn every_view_renders_and_taps_work_against_a_real_server() {
     let (services, mut inputs) = Services::new(session, streams, Files::default());
     let setup = Setup { art: Detection::fixed(Picker::halfblocks()), ..Setup::default() };
     let mut app = App::new(services.clone(), inputs.streams.snapshots.borrow().clone(), setup);
-    pump(&mut app, &mut inputs, "the first sync and catalogue", |a| a.library.albums.len() == 2).await;
+    while_the_first_sync_copies(&mut app);
+    // The library reloads as each kind lands: wait for the whole first sync, not the first albums.
+    pump(&mut app, &mut inputs, "the first sync and catalogue", |a| {
+        a.sync.synced() && a.library.albums.len() == 2 && !a.library.tracks.is_empty()
+    })
+    .await;
     browse_and_play(&mut app, &mut inputs).await;
     taps(&mut app, &mut inputs).await;
     explore(&mut app, &mut inputs).await;
     cover_column_follows_width_and_c(&mut app);
     the_other_views(&mut app, &mut inputs, &srv.url).await;
     services.session.shutdown().await;
+}
+
+/// Before the mirror holds anything, the Library says how far the first sync has got instead of
+/// looking empty (owner, session 012: "it takes a while before the library is visible").
+fn while_the_first_sync_copies(app: &mut App) {
+    let mut p = SnapshotProgress::default();
+    p.set(SnapshotKind::Albums, Count { done: 812, total: Some(812) });
+    p.set(SnapshotKind::Editions, Count { done: 120, total: Some(823) });
+    p.finished = 1;
+    app.on_sync(SyncView { status: SyncStatus::Running, generation: 0, progress: Some(p) });
+    app.run(Action::ShowLibrary);
+    let lib = show("library while the first sync copies", &screen(app));
+    assert!(lib.contains("syncing library… albums 812 · editions 120/823"), "{lib}");
+    assert!(lib.contains("albums appear here as they arrive"), "never a blank screen: {lib}");
 }
 
 /// The cover column hides below 90 columns by itself; `c` shows it there and hides it when wide.
