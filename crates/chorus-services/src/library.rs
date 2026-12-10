@@ -1,0 +1,64 @@
+//! Library browsing (artists, albums, tracks: the shape Subsonic apps and the old `/api/library`
+//! routes use) and delivering what they name (streams, covers). Shared by chorus-api and
+//! chorus-subsonic.
+
+use std::path::PathBuf;
+
+use chorus_domain::entity::{Artist, Copy, Release, Track};
+use chorus_domain::id::{Id, UserId};
+use chorus_store::{AlbumOrder, AlbumRow, ArtistRow, Keyset, TrackRow};
+
+use crate::error::Result;
+use crate::playback::{self, Planned, PlaybackError, StreamWish};
+use crate::services::{area, pass};
+use crate::transcode::Transcoder;
+
+area!(
+    /// Browse reads and media delivery.
+    Library,
+    library
+);
+
+impl Library<'_> {
+    pass! {
+        fn artists_page(limit: u32, offset: u32) -> Vec<ArtistRow>;
+        /// Keyset paging in id order (full copies).
+        fn artists_after(after: i64, limit: u32) -> Keyset<ArtistRow>;
+        fn artist(id: Id<Artist>) -> Option<ArtistRow>;
+        fn albums_by_artist(id: Id<Artist>) -> Vec<AlbumRow>;
+        fn albums(order: AlbumOrder, offset: u32, size: u32) -> Vec<AlbumRow>;
+        fn albums_after(after: i64, limit: u32) -> Keyset<AlbumRow>;
+        fn album(id: Id<Release>) -> Option<AlbumRow>;
+        fn album_tracks(id: Id<Release>) -> Vec<TrackRow>;
+        fn track(id: Id<Track>) -> Option<TrackRow>;
+        fn tracks_page(limit: u32, offset: u32) -> Vec<TrackRow>;
+        fn tracks_after(after: i64, limit: u32) -> Keyset<TrackRow>;
+    }
+
+    /// Plan the delivery of `track`: its best file for `user`, original or transcoded.
+    pub async fn plan_stream(
+        &self,
+        transcoder: &Transcoder,
+        track: Id<Track>,
+        user: Option<UserId>,
+        wish: StreamWish<'_>,
+    ) -> Result<Planned, PlaybackError> {
+        playback::plan(self.store, transcoder, track, user, wish).await
+    }
+
+    /// Plan the delivery of one chosen copy (the format selector).
+    pub async fn plan_copy(
+        &self,
+        transcoder: &Transcoder,
+        copy: Id<Copy>,
+        user: Option<UserId>,
+        wish: StreamWish<'_>,
+    ) -> Result<Planned, PlaybackError> {
+        playback::plan_copy(self.store, transcoder, copy, user, wish).await
+    }
+
+    /// The cover image file of `album`, if it has one.
+    pub async fn cover_path(&self, album: Id<Release>) -> Result<Option<PathBuf>> {
+        Ok(playback::cover_path(self.store, album).await?)
+    }
+}
