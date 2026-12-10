@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 21:52:05 CET
+Last regenerated: 2026-12-10 21:52:13 CET
 
 ## Summary
 
-- Commits: 413
+- Commits: 414
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,8 @@ Last regenerated: 2026-12-10 21:52:05 CET
 ## Graph
 
 ```
-* 3f18d08 2026-12-10 alneb  (HEAD -> main) style(tui): last clippy semicolon and rustfmt after the art merge
+* c2d64b0 2026-12-10 alneb  (HEAD -> main) docs: history, session 012 continuation
+* 3f18d08 2026-12-10 alneb  style(tui): last clippy semicolon and rustfmt after the art merge
 * 96a7806 2026-12-10 alneb  style(tui): clippy semicolons after the art merge
 *   2385a79 2026-12-10 alneb  merge: TUI cover art fixes (Konsole sixel, fast decode/encode, MPRIS art), lyrics + visualiser space (session 012)
 |\  
@@ -737,6 +738,14 @@ Last regenerated: 2026-12-10 21:52:05 CET
 ```
 
 ## Commits with stats
+
+### c2d64b0 — docs: history, session 012 continuation
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 241 ++++++++++++++++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 226 insertions(+), 15 deletions(-)
 
 ### 3f18d08 — style(tui): last clippy semicolon and rustfmt after the art merge
 
@@ -7027,6 +7036,6 @@ Last regenerated: 2026-12-10 21:52:05 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 68]
+## main...origin/main [adelante 69]
  M docs/HISTORY.md
 ```
