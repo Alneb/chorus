@@ -122,6 +122,10 @@ pub enum Change {
         id: RequestId,
         op: Op,
     },
+    /// The user's own settings (`/api/me/settings`, design/SETTINGS.md).
+    Settings {
+        user: UserId,
+    },
 }
 
 impl Change {
@@ -140,7 +144,8 @@ impl Change {
             | Self::Listen { user, .. }
             | Self::Queue { user, .. }
             | Self::Device { user, .. }
-            | Self::Request { user, .. } => Visibility::Private { user },
+            | Self::Request { user, .. }
+            | Self::Settings { user } => Visibility::Private { user },
         }
     }
 
@@ -154,7 +159,9 @@ impl Change {
             | Self::Release { .. }
             | Self::Recording { .. }
             | Self::Assets { .. }
-            | Self::Device { .. } => Scope::Library,
+            | Self::Device { .. }
+            // Settings shape library reads (show hidden songs).
+            | Self::Settings { .. } => Scope::Library,
             Self::Playlist { .. }
             | Self::Like { .. }
             | Self::AlbumStar { .. }
@@ -184,6 +191,7 @@ impl Change {
             Self::Queue { .. } => "queue",
             Self::Device { .. } => "device",
             Self::Request { .. } => "request",
+            Self::Settings { .. } => "settings",
         }
     }
 }

@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id!: i64\" FROM artist WHERE id > ?1 AND hidden = 0 ORDER BY id LIMIT ?2",
+  "query": "SELECT id AS \"id!: i64\" FROM recording WHERE id > ?1 AND (?3 OR hidden = 0) ORDER BY id LIMIT ?2",
   "describe": {
     "columns": [
       {
@@ -9,18 +9,18 @@
         "type_info": "Integer",
         "origin": {
           "Table": {
-            "table": "artist",
+            "table": "recording",
             "name": "id"
           }
         }
       }
     ],
     "parameters": {
-      "Right": 2
+      "Right": 3
     },
     "nullable": [
       false
     ]
   },
-  "hash": "215976c9fd3f197398fe00fc9a25e2659dcb42caa21554957510ad5fb3f41850"
+  "hash": "41a6278a078ca0f097e9b591814efb44c256de41c5f4c0bc1f0155a3ae7aa0f4"
 }

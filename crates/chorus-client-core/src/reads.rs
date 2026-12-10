@@ -18,6 +18,7 @@ use chorus_wire::likes::LikeDto;
 use chorus_wire::per_user::{ExclusionDto, RatingDto, StarDto};
 use chorus_wire::playlists::{PlaylistDetail, PlaylistList};
 use chorus_wire::queue::QueueDto;
+use chorus_wire::settings::UserSettingsDto;
 use serde::de::DeserializeOwned;
 use thiserror::Error;
 
@@ -81,6 +82,8 @@ pub trait Reads {
     fn exclusions(&self, scope: Option<ExclusionScope>) -> impl Future<Output = ReadResult<Vec<ExclusionDto>>> + Send;
     /// `GET /api/queue`.
     fn queue(&self) -> impl Future<Output = ReadResult<QueueDto>> + Send;
+    /// `GET /api/me/settings`.
+    fn my_settings(&self) -> impl Future<Output = ReadResult<UserSettingsDto>> + Send;
 }
 
 impl Reads for Api {
@@ -123,6 +126,9 @@ impl Reads for Api {
     }
     async fn queue(&self) -> ReadResult<QueueDto> {
         Ok(Api::queue(self).await?)
+    }
+    async fn my_settings(&self) -> ReadResult<UserSettingsDto> {
+        Ok(Api::my_settings(self).await?)
     }
 }
 
@@ -179,5 +185,8 @@ impl Reads for Mirror {
     }
     async fn queue(&self) -> ReadResult<QueueDto> {
         self.doc(DocKey::Queue).await
+    }
+    async fn my_settings(&self) -> ReadResult<UserSettingsDto> {
+        self.doc(DocKey::Settings).await
     }
 }

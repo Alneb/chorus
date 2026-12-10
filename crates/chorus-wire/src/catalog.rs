@@ -47,6 +47,9 @@ pub struct ReleaseGroupDto {
     pub default_edition: Option<ReleaseUid>,
     /// Signed cover of the default edition; `None` without the `stream` scope.
     pub cover_url: Option<String>,
+    /// Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md).
+    #[serde(default)]
+    pub hidden: bool,
 }
 
 /// Why the group shows its default edition.
@@ -102,6 +105,9 @@ pub struct EditionDto {
     pub rank: EditionRankDto,
     /// Signed; `None` without the `stream` scope.
     pub cover_url: Option<String>,
+    /// Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md).
+    #[serde(default)]
+    pub hidden: bool,
 }
 
 /// A track as an edition prints it.
@@ -179,6 +185,9 @@ pub struct RecordingPage {
     /// Oldest edition first.
     pub appearances: Vec<AppearanceDto>,
     pub roles: Vec<RoleDto>,
+    /// Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md).
+    #[serde(default)]
+    pub hidden: bool,
 }
 
 /// One copy of a recording: a row of the format selector.
@@ -264,4 +273,7 @@ pub struct ArtistProfile {
     pub relations: Vec<RelationDto>,
     /// Albums whose editions credit the artist, oldest first.
     pub groups: Vec<ReleaseGroupDto>,
+    /// Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md).
+    #[serde(default)]
+    pub hidden: bool,
 }

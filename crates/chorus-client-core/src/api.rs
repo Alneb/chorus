@@ -31,6 +31,7 @@ use chorus_wire::per_user::{
 };
 use chorus_wire::plays::{PlayEventIn, PlayEventsIn, PlayEventsOut};
 use chorus_wire::queue::{Edit, QueueConflict, QueueDto};
+use chorus_wire::settings::{UserSettingsDto, UserSettingsPatch};
 use chorus_wire::sinks::{LastFmFinish, LastFmStarted, LbToken, Retried, SinkDto, SinkList};
 use chorus_wire::sync::SyncPage;
 use reqwest::{Method, StatusCode, Url};
@@ -333,6 +334,16 @@ impl Api {
 
     pub async fn queue(&self) -> Result<QueueDto, Failure> {
         self.get("api/queue").await
+    }
+
+    /// The user's own settings (shared by all their devices).
+    pub async fn my_settings(&self) -> Result<UserSettingsDto, Failure> {
+        self.get("api/me/settings").await
+    }
+
+    /// Change some of the user's settings; answers all of them.
+    pub async fn set_my_settings(&self, patch: &UserSettingsPatch) -> Result<UserSettingsDto, Failure> {
+        self.send(Method::PATCH, "api/me/settings", Some(patch)).await
     }
 
     /// Edit the server's queue. A stale `expect` is a [`QueueEditError::Conflict`] carrying the

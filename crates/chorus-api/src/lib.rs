@@ -30,8 +30,9 @@ pub mod playlists;
 pub mod plays;
 pub mod ports;
 pub mod queue;
+pub mod settings;
 pub mod sinks;
-pub mod snapshot;
+mod snapshot;
 mod store_call;
 pub mod sync;
 
@@ -178,6 +179,7 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(per_user::exclude, per_user::include))
         .routes(routes!(per_user::journal))
         .routes(routes!(per_user::undo_journal))
+        .routes(routes!(settings::get, settings::patch))
         .merge(accounts_routes())
         .routes(routes!(links::unlinked))
         .routes(routes!(links::suspicious))

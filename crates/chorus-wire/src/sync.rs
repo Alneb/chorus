@@ -85,6 +85,8 @@ pub enum SyncChange {
         id: RequestId,
         op: Op,
     },
+    /// The user's settings changed (`GET /api/me/settings`).
+    Settings,
 }
 
 /// What a user can rate or exclude, by public id (`chorus_domain::rating::Target` on the wire).

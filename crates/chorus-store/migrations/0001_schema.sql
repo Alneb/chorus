@@ -1090,6 +1090,16 @@ CREATE TABLE credit_rule (
 
 -- ───────────── per-user data (§9) ─────────────
 
+-- A user's own settings (design/SETTINGS.md): one row per key, a missing row is the default.
+-- `key` lists `chorus_domain::settings::SettingKey`.
+CREATE TABLE user_setting (
+    user_id     INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    key         TEXT    NOT NULL CHECK (key IN ('show_hidden')),
+    value       TEXT    NOT NULL CHECK (json_valid(value)),
+    updated_at  INTEGER NOT NULL,
+    PRIMARY KEY (user_id, key)
+) STRICT, WITHOUT ROWID;
+
 CREATE TABLE rating (
     user_id           INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
     stars             INTEGER NOT NULL CHECK (stars BETWEEN 1 AND 5),

@@ -23,6 +23,7 @@ use chorus_domain::queue::{QueueOp, QueueVersion};
 use chorus_domain::rating::{ExclusionScope, Stars};
 use chorus_store::testutil::{add_file, file};
 use chorus_store::{Actor, Decision, MergeKind};
+use chorus_wire::settings::UserSettingsPatch;
 use chorus_wire::sync::SyncChange;
 use serde::Serialize;
 use serde_json::json;
@@ -42,6 +43,7 @@ const MIRRORED: &[&str] = &[
     "ratings",
     "exclusions",
     "get",
+    "my_settings",
 ];
 
 /// GET operations only the server answers, and why (MIRROR.md, open question 1: the default).
@@ -108,6 +110,7 @@ fn entity(c: &SyncChange) -> &'static str {
         SyncChange::Queue { .. } => "queue",
         SyncChange::Device { .. } => "device",
         SyncChange::Request { .. } => "request",
+        SyncChange::Settings => "settings",
     }
 }
 const MUST_OCCUR: &[&str] = &[
@@ -121,6 +124,7 @@ const MUST_OCCUR: &[&str] = &[
     "rating",
     "exclusion",
     "queue",
+    "settings",
 ];
 /// Online-only data (`assets` rides on recordings in this fixture; it is mirrored like them).
 const NOT_MIRRORED: &[&str] = &["listen", "device", "request", "assets"];
@@ -214,6 +218,7 @@ async fn compare(api: &Api, mirror: &Mirror, extra: &Ids) -> Vec<String> {
         same(&format!("exclusions({scope:?})"), &s, &m, &mut d);
     }
     same("queue", &Reads::queue(api).await, &Reads::queue(mirror).await, &mut d);
+    same("my_settings", &Reads::my_settings(api).await, &Reads::my_settings(mirror).await, &mut d);
     d
 }
 
@@ -308,7 +313,9 @@ async fn the_mirror_answers_like_the_server() {
     let hands = api.release(api.release_group(rounds.id).await.unwrap().default.rule_pick).await.unwrap();
     api.add_entries(pl, vec![hands.media[0].tracks[0].recording], None).await.unwrap();
     api.delete_playlist(doomed).await.unwrap();
-    engine.pass().await.unwrap();
+    // Show hidden rows: from here on the mirror must hold them too (a new snapshot, SETTINGS.md).
+    api.set_my_settings(&UserSettingsPatch { show_hidden: Some(true) }).await.unwrap();
+    assert!(engine.pass().await.unwrap().snapshot, "a flip of \"show hidden\" re-snapshots");
     // Synced here, so what follows arrives alone: a retag makes a new recording for the
     // playlist's song and leaves the old one without a file. No change names the playlist; only
     // the reference index brings its page back (it shows the old recording).
@@ -357,4 +364,12 @@ async fn the_mirror_answers_like_the_server() {
     let only_live = Ids { recordings: BTreeSet::from([Uid::from_u128(77)]), ..Ids::default() };
     let diffs = compare(&api, &fresh, &only_live).await;
     assert!(diffs.is_empty(), "a fresh mirror:\n{}", diffs.join("\n"));
+
+    // 5. Hiding hidden rows again: a new snapshot, and the mirror still answers like the server.
+    // (TODO: hide a song first and check it leaves; a curator hide of the retag-orphaned "Hands"
+    // answered 500 here, under investigation, session 008.)
+    api.set_my_settings(&UserSettingsPatch { show_hidden: Some(false) }).await.unwrap();
+    assert!(engine.pass().await.unwrap().snapshot);
+    let diffs = compare(&api, &mirror, &gone).await;
+    assert!(diffs.is_empty(), "after hiding hidden rows again:\n{}", diffs.join("\n"));
 }

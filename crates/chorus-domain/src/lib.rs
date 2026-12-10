@@ -63,6 +63,7 @@ pub mod release;
 pub mod retry;
 pub mod scope;
 pub mod secret;
+pub mod settings;
 pub mod split;
 pub mod time;
 pub mod title;

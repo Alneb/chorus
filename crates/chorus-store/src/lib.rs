@@ -33,6 +33,7 @@ mod review;
 mod scan;
 mod scrobble;
 mod search;
+mod settings;
 mod sink;
 mod sync;
 mod uid;

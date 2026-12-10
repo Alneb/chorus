@@ -11,6 +11,7 @@
 
 use std::collections::BTreeSet;
 
+use chorus_wire::settings::UserSettingsDto;
 use chorus_wire::sync::{ChangeDto, SyncChange as Change};
 use futures_util::{StreamExt, TryStreamExt, stream};
 use thiserror::Error;
@@ -116,6 +117,9 @@ pub fn plan(changes: &[ChangeDto]) -> Plan {
             Change::Queue { .. } => {
                 p.docs.insert(DocKey::Queue);
             }
+            Change::Settings => {
+                p.docs.insert(DocKey::Settings);
+            }
             // Online-only (MIRROR.md): devices come live from Connect; listens and requests
             // (curation) are read from the server when shown.
             Change::Device { .. } | Change::Listen { .. } | Change::Request { .. } => p.skipped += 1,
@@ -139,6 +143,7 @@ async fn fetch(api: &Api, key: DocKey) -> Result<Option<Doc>, Failure> {
         DocKey::Ratings => api.ratings().await.map(Doc::Ratings),
         DocKey::Exclusions => api.exclusions(None).await.map(Doc::Exclusions),
         DocKey::Queue => api.queue().await.map(Doc::Queue),
+        DocKey::Settings => api.my_settings().await.map(Doc::Settings),
     };
     match got {
         Ok(d) => Ok(Some(d)),
@@ -196,6 +201,19 @@ impl SyncEngine {
         &self.mirror
     }
 
+    /// Whether `batch` changes the user's "show hidden" setting from what the mirror holds.
+    async fn hidden_flipped(&self, batch: &Batch) -> Result<bool, SyncError> {
+        let Some(new) = batch.put.iter().find_map(|d| match d {
+            Doc::Settings(s) => Some(s.show_hidden),
+            _ => None,
+        }) else {
+            return Ok(false);
+        };
+        // A mirror from before settings existed holds the defaults.
+        let old: Option<UserSettingsDto> = self.mirror.get(DocKey::Settings).await?;
+        Ok(old.unwrap_or_default().show_hidden != new)
+    }
+
     /// Bring the mirror up to date: snapshot if needed, then pull pages until none is left.
     pub async fn pass(&self) -> Result<PassReport, SyncError> {
         let mut report = PassReport::default();
@@ -231,6 +249,7 @@ impl SyncEngine {
             report.refetched +=
                 u32::try_from(batch.put.len() + batch.gone.len() + batch.moved.len()).unwrap_or(u32::MAX);
             report.queue |= batch.put.iter().any(|d| matches!(d, Doc::Queue(_)));
+            let flipped = self.hidden_flipped(&batch).await?;
             let mut tx = self.mirror.write().await?;
             batch.write(&mut tx).await?;
             // The user's unsent writes stay visible on top of what the server sent.
@@ -239,6 +258,13 @@ impl SyncEngine {
             tx.commit().await?;
             debug!(from = cursor, to = page.cursor, changes = page.changes.len(), "sync: page applied");
             cursor = page.cursor;
+            if flipped {
+                // Hidden rows appear or vanish everywhere: no change names them all (SETTINGS.md).
+                info!("sync: \"show hidden\" changed; taking a new snapshot");
+                report.snapshot = true;
+                cursor = self.snapshot(Some(cursor)).await?;
+                continue;
+            }
             if !page.more {
                 break;
             }
@@ -340,7 +366,8 @@ impl SyncEngine {
         // The user's own data is small: whole lists, and each playlist's page.
         let playlists = api.playlists().await?;
         let ids: Vec<DocKey> = playlists.playlists.iter().map(|p| DocKey::Playlist(p.id)).collect();
-        let mut keys = vec![DocKey::Likes, DocKey::Stars, DocKey::Ratings, DocKey::Exclusions, DocKey::Queue];
+        let mut keys =
+            vec![DocKey::Likes, DocKey::Stars, DocKey::Ratings, DocKey::Exclusions, DocKey::Queue, DocKey::Settings];
         keys.extend(ids);
         let got = self.fetch_all(keys).await?;
         let mut tx = self.mirror.write().await?;

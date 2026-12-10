@@ -18,9 +18,9 @@ use chorus_wire::library::Page;
 use serde::Deserialize;
 use utoipa::IntoParams;
 
-use crate::catalog::{artist_profile_page, copy_list, edition_page, recording_page, release_group_page};
+use crate::catalog::{View, artist_profile_page, copy_list, edition_page, recording_page, release_group_page};
 use crate::extract::{Json, Query};
-use crate::library::{Urls, store_err};
+use crate::library::store_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 /// Detail pages are large: smaller pages than the lists'.
@@ -44,7 +44,13 @@ impl SnapshotQuery {
 }
 
 /// Walk one page of ids of `kind`, building each with `build`; gone entities are skipped.
-async fn walk<T, F, Fut>(state: &ApiState, kind: CatalogKind, q: &SnapshotQuery, build: F) -> Result<Page<T>, ApiError>
+async fn walk<T, F, Fut>(
+    state: &ApiState,
+    view: &View,
+    kind: CatalogKind,
+    q: &SnapshotQuery,
+    build: F,
+) -> Result<Page<T>, ApiError>
 where
     F: Fn(i64) -> Fut,
     Fut: Future<Output = Result<T, ApiError>>,
@@ -53,7 +59,7 @@ where
         return Err(ApiError::BadRequest("`after` is a cursor (0 for the first page)"));
     }
     let limit = q.limit();
-    let ids = state.store.catalog_ids_after(kind, q.after, limit).await.map_err(|e| store_err(&e))?;
+    let ids = state.store.catalog_ids_after(kind, q.after, limit, view.hidden).await.map_err(|e| store_err(&e))?;
     let mut items = Vec::with_capacity(ids.items.len());
     for id in ids.items {
         match build(id).await {
@@ -75,9 +81,9 @@ pub async fn release_groups(
     State(state): State<Arc<ApiState>>,
     Query(q): Query<SnapshotQuery>,
 ) -> Result<Json<Page<ReleaseGroupPage>>, ApiError> {
-    let urls = Urls::for_principal(&auth.principal);
-    let page = walk(&state, CatalogKind::ReleaseGroup, &q, |id| {
-        release_group_page(&state, &urls, Id::<ReleaseGroup>::from_raw(id))
+    let view = View::of(&state, &auth.principal).await?;
+    let page = walk(&state, &view, CatalogKind::ReleaseGroup, &q, |id| {
+        release_group_page(&state, &view, Id::<ReleaseGroup>::from_raw(id))
     })
     .await?;
     Ok(Json(page))
@@ -93,9 +99,10 @@ pub async fn releases(
     State(state): State<Arc<ApiState>>,
     Query(q): Query<SnapshotQuery>,
 ) -> Result<Json<Page<EditionPage>>, ApiError> {
-    let urls = Urls::for_principal(&auth.principal);
+    let view = View::of(&state, &auth.principal).await?;
     let page =
-        walk(&state, CatalogKind::Release, &q, |id| edition_page(&state, &urls, Id::<Release>::from_raw(id))).await?;
+        walk(&state, &view, CatalogKind::Release, &q, |id| edition_page(&state, &view, Id::<Release>::from_raw(id)))
+            .await?;
     Ok(Json(page))
 }
 
@@ -105,12 +112,15 @@ pub async fn releases(
     security(("device_key" = ["library"]), ("session" = [])),
     responses((status = 200, body = Page<RecordingPage>), (status = 400, body = ErrorBody), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
 pub async fn recordings(
-    _auth: Authed<LibraryScope>,
+    auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
     Query(q): Query<SnapshotQuery>,
 ) -> Result<Json<Page<RecordingPage>>, ApiError> {
-    let page =
-        walk(&state, CatalogKind::Recording, &q, |id| recording_page(&state, Id::<Recording>::from_raw(id))).await?;
+    let view = View::of(&state, &auth.principal).await?;
+    let page = walk(&state, &view, CatalogKind::Recording, &q, |id| {
+        recording_page(&state, &view, Id::<Recording>::from_raw(id))
+    })
+    .await?;
     Ok(Json(page))
 }
 
@@ -124,9 +134,10 @@ pub async fn recording_copies(
     State(state): State<Arc<ApiState>>,
     Query(q): Query<SnapshotQuery>,
 ) -> Result<Json<Page<CopyList>>, ApiError> {
-    let urls = Urls::for_principal(&auth.principal);
+    let view = View::of(&state, &auth.principal).await?;
     let page =
-        walk(&state, CatalogKind::Recording, &q, |id| copy_list(&state, &urls, Id::<Recording>::from_raw(id))).await?;
+        walk(&state, &view, CatalogKind::Recording, &q, |id| copy_list(&state, &view, Id::<Recording>::from_raw(id)))
+            .await?;
     Ok(Json(page))
 }
 
@@ -140,9 +151,10 @@ pub async fn artists(
     State(state): State<Arc<ApiState>>,
     Query(q): Query<SnapshotQuery>,
 ) -> Result<Json<Page<ArtistProfile>>, ApiError> {
-    let urls = Urls::for_principal(&auth.principal);
-    let page =
-        walk(&state, CatalogKind::Artist, &q, |id| artist_profile_page(&state, &urls, Id::<Artist>::from_raw(id)))
-            .await?;
+    let view = View::of(&state, &auth.principal).await?;
+    let page = walk(&state, &view, CatalogKind::Artist, &q, |id| {
+        artist_profile_page(&state, &view, Id::<Artist>::from_raw(id))
+    })
+    .await?;
     Ok(Json(page))
 }

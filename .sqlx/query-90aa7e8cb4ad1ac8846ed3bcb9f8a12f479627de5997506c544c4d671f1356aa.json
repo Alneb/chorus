@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT g.id AS \"id!: i64\" FROM release_group g\n                       WHERE g.id > ?1 AND EXISTS (SELECT 1 FROM release v WHERE v.release_group_id = g.id AND v.hidden = 0)\n                       ORDER BY g.id LIMIT ?2",
+  "query": "SELECT g.id AS \"id!: i64\" FROM release_group g\n                       WHERE g.id > ?1 AND (?3 OR EXISTS (SELECT 1 FROM release v WHERE v.release_group_id = g.id AND v.hidden = 0))\n                       ORDER BY g.id LIMIT ?2",
   "describe": {
     "columns": [
       {
@@ -16,11 +16,11 @@
       }
     ],
     "parameters": {
-      "Right": 2
+      "Right": 3
     },
     "nullable": [
       false
     ]
   },
-  "hash": "8b765ab9ab1791c182db415566bcf5b77b833450d316e9b0575832c2911cd034"
+  "hash": "90aa7e8cb4ad1ac8846ed3bcb9f8a12f479627de5997506c544c4d671f1356aa"
 }

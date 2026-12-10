@@ -168,7 +168,7 @@ async fn live_uuid(conn: &mut SqliteConnection, table: &'static str, id: i64) ->
 }
 
 /// The library entity a change is about, as (table, row id); `None` for per-user rows that have
-/// no uuid (listens, devices, the queue, requests).
+/// no uuid (listens, devices, the queue, requests, settings).
 pub(crate) const fn change_subject(change: &Change) -> Option<(&'static str, i64)> {
     const fn target(t: Target) -> (&'static str, i64) {
         match t {
@@ -186,7 +186,11 @@ pub(crate) const fn change_subject(change: &Change) -> Option<(&'static str, i64
         Change::AlbumStar { group, .. } => (ReleaseGroup::TABLE, group.raw()),
         Change::Playlist { id, .. } => (Playlist::TABLE, id.raw()),
         Change::Rating { target: t, .. } | Change::Exclusion { target: t, .. } => target(t),
-        Change::Listen { .. } | Change::Queue { .. } | Change::Device { .. } | Change::Request { .. } => {
+        Change::Listen { .. }
+        | Change::Queue { .. }
+        | Change::Device { .. }
+        | Change::Request { .. }
+        | Change::Settings { .. } => {
             return None;
         }
     })

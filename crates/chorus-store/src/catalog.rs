@@ -316,43 +316,53 @@ impl Store {
     /// snapshot routes (docs/design/MIRROR.md §Bootstrap). Only rows a reader with `Exclude` can
     /// see; the caller builds each answer with the detail route's own function, which may still
     /// find a row gone (then it is skipped).
-    pub async fn catalog_ids_after(&self, kind: CatalogKind, after: i64, limit: u32) -> Result<crate::Keyset<i64>> {
-        let limit = i64::from(limit);
+    pub async fn catalog_ids_after(
+        &self,
+        kind: CatalogKind,
+        after: i64,
+        limit: u32,
+        hidden: HiddenRows,
+    ) -> Result<crate::Keyset<i64>> {
+        let (limit, all) = (i64::from(limit), hidden.include());
         let ids = match kind {
             CatalogKind::ReleaseGroup => {
                 sqlx::query_scalar!(
                     r#"SELECT g.id AS "id!: i64" FROM release_group g
-                       WHERE g.id > ?1 AND EXISTS (SELECT 1 FROM release v WHERE v.release_group_id = g.id AND v.hidden = 0)
+                       WHERE g.id > ?1 AND (?3 OR EXISTS (SELECT 1 FROM release v WHERE v.release_group_id = g.id AND v.hidden = 0))
                        ORDER BY g.id LIMIT ?2"#,
                     after,
-                    limit
+                    limit,
+                    all
                 )
                 .fetch_all(self.reader())
                 .await?
             }
             CatalogKind::Release => {
                 sqlx::query_scalar!(
-                    r#"SELECT id AS "id!: i64" FROM release WHERE id > ?1 AND hidden = 0 ORDER BY id LIMIT ?2"#,
+                    r#"SELECT id AS "id!: i64" FROM release WHERE id > ?1 AND (?3 OR hidden = 0) ORDER BY id LIMIT ?2"#,
                     after,
-                    limit
+                    limit,
+                    all
                 )
                 .fetch_all(self.reader())
                 .await?
             }
             CatalogKind::Recording => {
                 sqlx::query_scalar!(
-                    r#"SELECT id AS "id!: i64" FROM recording WHERE id > ?1 AND hidden = 0 ORDER BY id LIMIT ?2"#,
+                    r#"SELECT id AS "id!: i64" FROM recording WHERE id > ?1 AND (?3 OR hidden = 0) ORDER BY id LIMIT ?2"#,
                     after,
-                    limit
+                    limit,
+                    all
                 )
                 .fetch_all(self.reader())
                 .await?
             }
             CatalogKind::Artist => {
                 sqlx::query_scalar!(
-                    r#"SELECT id AS "id!: i64" FROM artist WHERE id > ?1 AND hidden = 0 ORDER BY id LIMIT ?2"#,
+                    r#"SELECT id AS "id!: i64" FROM artist WHERE id > ?1 AND (?3 OR hidden = 0) ORDER BY id LIMIT ?2"#,
                     after,
-                    limit
+                    limit,
+                    all
                 )
                 .fetch_all(self.reader())
                 .await?

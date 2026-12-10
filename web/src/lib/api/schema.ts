@@ -1106,6 +1106,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's settings, defaults filled in. */
+        get: operations["my_settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change some of the caller's settings (a field left out stays); answers all of them. */
+        patch: operations["set_my_settings"];
+        trace?: never;
+    };
     "/api/merges": {
         parameters: {
             query?: never;
@@ -1976,6 +1994,8 @@ export interface components {
             disambiguation?: string | null;
             /** @description Albums whose editions credit the artist, oldest first. */
             groups: components["schemas"]["ReleaseGroupDto"][];
+            /** @description Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md). */
+            hidden?: boolean;
             id: components["schemas"]["ArtistUid"];
             kind?: components["schemas"]["ArtistKind"] | null;
             mbid?: string | null;
@@ -2327,6 +2347,8 @@ export interface components {
             disambiguation?: string | null;
             formats: components["schemas"]["MediumFormat"][];
             group: components["schemas"]["ReleaseGroupUid"];
+            /** @description Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md). */
+            hidden?: boolean;
             id: components["schemas"]["ReleaseUid"];
             mbid?: string | null;
             /** Format: int32 */
@@ -2990,6 +3012,8 @@ export interface components {
                 disambiguation?: string | null;
                 /** @description Albums whose editions credit the artist, oldest first. */
                 groups: components["schemas"]["ReleaseGroupDto"][];
+                /** @description Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md). */
+                hidden?: boolean;
                 id: components["schemas"]["ArtistUid"];
                 kind?: components["schemas"]["ArtistKind"] | null;
                 mbid?: string | null;
@@ -3050,6 +3074,8 @@ export interface components {
                 credit: components["schemas"]["CreditPartDto"][];
                 /** Format: int64 */
                 duration_ms?: number | null;
+                /** @description Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md). */
+                hidden?: boolean;
                 id: components["schemas"]["RecordingUid"];
                 isrc?: string | null;
                 mbid?: string | null;
@@ -3085,6 +3111,8 @@ export interface components {
                  * @description The earliest year of its editions.
                  */
                 first_year?: number | null;
+                /** @description Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md). */
+                hidden?: boolean;
                 id: components["schemas"]["ReleaseGroupUid"];
                 primary_type?: components["schemas"]["PrimaryType"] | null;
                 secondary_types: components["schemas"]["SecondaryType"][];
@@ -3494,6 +3522,8 @@ export interface components {
             credit: components["schemas"]["CreditPartDto"][];
             /** Format: int64 */
             duration_ms?: number | null;
+            /** @description Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md). */
+            hidden?: boolean;
             id: components["schemas"]["RecordingUid"];
             isrc?: string | null;
             mbid?: string | null;
@@ -3545,6 +3575,8 @@ export interface components {
              * @description The earliest year of its editions.
              */
             first_year?: number | null;
+            /** @description Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md). */
+            hidden?: boolean;
             id: components["schemas"]["ReleaseGroupUid"];
             primary_type?: components["schemas"]["PrimaryType"] | null;
             secondary_types: components["schemas"]["SecondaryType"][];
@@ -3946,6 +3978,9 @@ export interface components {
             entity: "request";
             id: components["schemas"]["RequestId"];
             op: components["schemas"]["Op"];
+        } | {
+            /** @enum {string} */
+            entity: "settings";
         };
         SyncPage: {
             changes: components["schemas"]["ChangeDto"][];
@@ -4130,6 +4165,14 @@ export interface components {
             /** @description A local password is set (it only signs in with auth mode `local`). */
             has_password: boolean;
             name: string;
+        };
+        UserSettingsDto: {
+            /** @description Show hidden songs, albums and artists (those with no copy present) in library reads. */
+            show_hidden: boolean;
+        };
+        /** @description A change to some settings: a field left out stays as it is. */
+        UserSettingsPatch: {
+            show_hidden?: boolean | null;
         };
         /** @enum {string} */
         Verdict: "accept" | "reject";
@@ -4388,6 +4431,8 @@ export type SchemaUnlinkedDto = components['schemas']['UnlinkedDto'];
 export type SchemaUnlinkedPage = components['schemas']['UnlinkedPage'];
 export type SchemaUserCodeBody = components['schemas']['UserCodeBody'];
 export type SchemaUserDto = components['schemas']['UserDto'];
+export type SchemaUserSettingsDto = components['schemas']['UserSettingsDto'];
+export type SchemaUserSettingsPatch = components['schemas']['UserSettingsPatch'];
 export type SchemaVerdict = components['schemas']['Verdict'];
 export type SchemaVia = components['schemas']['Via'];
 export type $defs = Record<string, never>;
@@ -7516,6 +7561,88 @@ export interface operations {
             };
             /** @description too many wrong passwords; see `Retry-After` */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    my_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserSettingsDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_my_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserSettingsPatch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserSettingsDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

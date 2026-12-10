@@ -4754,6 +4754,119 @@
         ]
       }
     },
+    "/api/me/settings": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "The caller's settings, defaults filled in.",
+        "operationId": "my_settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserSettingsDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Change some of the caller's settings (a field left out stays); answers all of them.",
+        "operationId": "set_my_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserSettingsPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserSettingsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/merges": {
       "post": {
         "tags": [
@@ -8528,6 +8641,10 @@
             },
             "description": "Albums whose editions credit the artist, oldest first."
           },
+          "hidden": {
+            "type": "boolean",
+            "description": "Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md)."
+          },
           "id": {
             "$ref": "#/components/schemas/ArtistUid"
           },
@@ -9700,6 +9817,10 @@
           },
           "group": {
             "$ref": "#/components/schemas/ReleaseGroupUid"
+          },
+          "hidden": {
+            "type": "boolean",
+            "description": "Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md)."
           },
           "id": {
             "$ref": "#/components/schemas/ReleaseUid"
@@ -12022,6 +12143,10 @@
                   },
                   "description": "Albums whose editions credit the artist, oldest first."
                 },
+                "hidden": {
+                  "type": "boolean",
+                  "description": "Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md)."
+                },
                 "id": {
                   "$ref": "#/components/schemas/ArtistUid"
                 },
@@ -12221,6 +12346,10 @@
                   "format": "int64",
                   "minimum": 0
                 },
+                "hidden": {
+                  "type": "boolean",
+                  "description": "Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md)."
+                },
                 "id": {
                   "$ref": "#/components/schemas/RecordingUid"
                 },
@@ -12336,6 +12465,10 @@
                   ],
                   "format": "int32",
                   "description": "The earliest year of its editions."
+                },
+                "hidden": {
+                  "type": "boolean",
+                  "description": "Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md)."
                 },
                 "id": {
                   "$ref": "#/components/schemas/ReleaseGroupUid"
@@ -13597,6 +13730,10 @@
             "format": "int64",
             "minimum": 0
           },
+          "hidden": {
+            "type": "boolean",
+            "description": "Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md)."
+          },
           "id": {
             "$ref": "#/components/schemas/RecordingUid"
           },
@@ -13783,6 +13920,10 @@
             ],
             "format": "int32",
             "description": "The earliest year of its editions."
+          },
+          "hidden": {
+            "type": "boolean",
+            "description": "Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md)."
           },
           "id": {
             "$ref": "#/components/schemas/ReleaseGroupUid"
@@ -15171,6 +15312,21 @@
                 "$ref": "#/components/schemas/Op"
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "The user's settings changed (`GET /api/me/settings`).",
+            "required": [
+              "entity"
+            ],
+            "properties": {
+              "entity": {
+                "type": "string",
+                "enum": [
+                  "settings"
+                ]
+              }
+            }
           }
         ],
         "description": "What changed, as a client sees it: `chorus_domain::change::Change` with library entities\nnamed by their public uuids, and without the user (a client only ever sees its own user's\nprivate changes). The server maps one to the other; the store's log keeps both."
@@ -15742,6 +15898,30 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "UserSettingsDto": {
+        "type": "object",
+        "required": [
+          "show_hidden"
+        ],
+        "properties": {
+          "show_hidden": {
+            "type": "boolean",
+            "description": "Show hidden songs, albums and artists (those with no copy present) in library reads."
+          }
+        }
+      },
+      "UserSettingsPatch": {
+        "type": "object",
+        "description": "A change to some settings: a field left out stays as it is.",
+        "properties": {
+          "show_hidden": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           }
         }
       },

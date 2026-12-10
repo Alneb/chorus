@@ -19,10 +19,9 @@ use chorus_wire::edits::{
     TrackMove,
 };
 
-use crate::catalog::{artist_profile_page, copy_list, edition_page, recording_page_as, release_group_page};
+use crate::catalog::{View, artist_profile_page, copy_list, edition_page, recording_page, release_group_page};
 use crate::extract::Json;
 use crate::found::Found;
-use crate::library::Urls;
 use crate::store_call::write;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
@@ -85,7 +84,7 @@ pub async fn edit_artist(
         edits.push(Edit::ArtistDisambiguation(id, d));
     }
     apply(&state, &auth, edits).await?;
-    Ok(Json(artist_profile_page(&state, &Urls::for_principal(&auth.principal), id).await?))
+    Ok(Json(artist_profile_page(&state, &View::of(&state, &auth.principal).await?, id).await?))
 }
 
 /// Rename an edition, or correct its date, status, country or barcode.
@@ -116,7 +115,7 @@ pub async fn edit_release(
         edits.push(Edit::ReleaseBarcode(id, b));
     }
     apply(&state, &auth, edits).await?;
-    Ok(Json(edition_page(&state, &Urls::for_principal(&auth.principal), id).await?))
+    Ok(Json(edition_page(&state, &View::of(&state, &auth.principal).await?, id).await?))
 }
 
 /// Correct an album's primary type, or pin its default edition.
@@ -139,7 +138,7 @@ pub async fn edit_release_group(
         edits.push(Edit::PinDefaultEdition(id, release));
     }
     apply(&state, &auth, edits).await?;
-    Ok(Json(release_group_page(&state, &Urls::for_principal(&auth.principal), id).await?))
+    Ok(Json(release_group_page(&state, &View::of(&state, &auth.principal).await?, id).await?))
 }
 
 /// Rename a recording, correct its version, or hide it (and let it show again).
@@ -164,9 +163,12 @@ pub async fn edit_recording(
         edits.push(Edit::HideRecording(id, h));
     }
     apply(&state, &auth, edits).await?;
-    // A song just hidden is still answered (a later GET is a 404, as for any hidden row).
-    let hidden = if body.hidden == Some(true) { HiddenRows::Include } else { HiddenRows::Exclude };
-    Ok(Json(recording_page_as(&state, id, hidden).await?))
+    // A song just hidden is still answered (a later GET is a 404 unless the curator shows hidden rows).
+    let mut view = View::of(&state, &auth.principal).await?;
+    if body.hidden == Some(true) {
+        view.hidden = HiddenRows::Include;
+    }
+    Ok(Json(recording_page(&state, &view, id).await?))
 }
 
 /// Correct where a copy came from.
@@ -183,7 +185,7 @@ pub async fn edit_copy(
     let edits: Vec<Edit> = body.provenance.map(|p| Edit::CopyProvenance(id, p)).into_iter().collect();
     apply(&state, &auth, edits).await?;
     let rec = state.store.copy_recording(id).await.map_err(crate::store_call::store_err)?;
-    Ok(Json(copy_list(&state, &Urls::for_principal(&auth.principal), Id::<Recording>::from_raw(rec)).await?))
+    Ok(Json(copy_list(&state, &View::of(&state, &auth.principal).await?, Id::<Recording>::from_raw(rec)).await?))
 }
 
 /// Move a track (with its copies) to a disc of an edition, or reorder it within its own.
@@ -203,7 +205,7 @@ pub async fn move_track(
     let release = release_row(&state, body.release).await?;
     let edit = Edit::MoveTrack { track: id, release, disc: body.disc, position: body.position };
     apply(&state, &auth, vec![edit]).await?;
-    Ok(Json(edition_page(&state, &Urls::for_principal(&auth.principal), release).await?))
+    Ok(Json(edition_page(&state, &View::of(&state, &auth.principal).await?, release).await?))
 }
 
 fn rule_dto(text: String, parts: Vec<NamePart>) -> CreditRule {

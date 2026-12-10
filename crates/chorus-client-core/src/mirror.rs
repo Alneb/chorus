@@ -25,6 +25,7 @@ use chorus_wire::likes::LikeDto;
 use chorus_wire::per_user::{ExclusionDto, RatingDto, StarDto};
 use chorus_wire::playlists::{PlaylistDetail, PlaylistList};
 use chorus_wire::queue::QueueDto;
+use chorus_wire::settings::UserSettingsDto;
 use serde::de::DeserializeOwned;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePoolOptions, SqliteSynchronous};
 use sqlx::{Row, Sqlite, Transaction};
@@ -77,6 +78,7 @@ pub enum DocKey {
     Ratings,
     Exclusions,
     Queue,
+    Settings,
 }
 
 impl DocKey {
@@ -94,6 +96,7 @@ impl DocKey {
             Self::Ratings => "ratings",
             Self::Exclusions => "exclusions",
             Self::Queue => "queue",
+            Self::Settings => "settings",
         }
     }
 
@@ -105,9 +108,13 @@ impl DocKey {
             Self::Recording(u) | Self::Copies(u) => u.to_string(),
             Self::Artist(u) => u.to_string(),
             Self::Playlist(u) => u.to_string(),
-            Self::Playlists | Self::Likes | Self::Stars | Self::Ratings | Self::Exclusions | Self::Queue => {
-                String::new()
-            }
+            Self::Playlists
+            | Self::Likes
+            | Self::Stars
+            | Self::Ratings
+            | Self::Exclusions
+            | Self::Queue
+            | Self::Settings => String::new(),
         }
     }
 
@@ -126,6 +133,7 @@ impl DocKey {
             "ratings" => Self::Ratings,
             "exclusions" => Self::Exclusions,
             "queue" => Self::Queue,
+            "settings" => Self::Settings,
             other => return Err(MirrorError::Corrupt(format!("document kind {other:?}"))),
         })
     }
@@ -140,7 +148,8 @@ impl DocKey {
             | Self::Stars
             | Self::Ratings
             | Self::Exclusions
-            | Self::Queue => false,
+            | Self::Queue
+            | Self::Settings => false,
         }
     }
 }
@@ -161,6 +170,7 @@ pub enum Doc {
     Ratings(Vec<RatingDto>),
     Exclusions(Vec<ExclusionDto>),
     Queue(QueueDto),
+    Settings(UserSettingsDto),
 }
 
 fn credit_refs(credit: &[CreditPartDto], out: &mut Vec<DocKey>) {
@@ -183,6 +193,7 @@ impl Doc {
             Self::Ratings(_) => DocKey::Ratings,
             Self::Exclusions(_) => DocKey::Exclusions,
             Self::Queue(_) => DocKey::Queue,
+            Self::Settings(_) => DocKey::Settings,
         }
     }
 
@@ -239,7 +250,8 @@ impl Doc {
             | Self::Stars(_)
             | Self::Ratings(_)
             | Self::Exclusions(_)
-            | Self::Queue(_) => {}
+            | Self::Queue(_)
+            | Self::Settings(_) => {}
         }
         let own = self.key();
         out.retain(|k| *k != own);
@@ -270,6 +282,7 @@ impl Doc {
             Self::Ratings(x) => serde_json::to_value(x),
             Self::Exclusions(x) => serde_json::to_value(x),
             Self::Queue(x) => serde_json::to_value(x),
+            Self::Settings(x) => serde_json::to_value(x),
         }
         .map_err(|e| MirrorError::Corrupt(format!("{}: {e}", self.key().kind())))?;
         Ok(unsigned(v).to_string())
