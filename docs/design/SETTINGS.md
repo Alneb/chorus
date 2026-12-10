@@ -32,7 +32,7 @@ The owner's step 3 (session 007): **"Library roots and server settings move into
 - **Routes** (admin, `AdminScope`): `GET /api/admin/settings` returns the settings and the latest 50 changes. `PATCH` takes a partial body, answers the same page, and refuses out-of-range values with 400. `POST /api/admin/settings/history/{id}/undo` takes one change back. client-core has `admin_settings`, `set_admin_settings` and `undo_admin_setting`. The mirror parity lists the page as online-only (admin is browser-only).
 - **Journal**: each real change is one `setting` event, with the changed keys' before/after as payload. Its undo is generic row replay: `Step::Updated` for a key that had a row, `Step::Inserted` for a first write, so undoing it returns the default. `undo_event` (the library route) answers "not found" for setting events; `undo_setting` answers "not found" for anything else. Setting events stay out of `/api/history`.
 - **Applied live**: `ApiState::server_settings` is a `tokio::sync::watch::Sender<ServerSettings>`. After a change or an undo the API re-reads the table and sends the new value if it differs. The outbox loop reads its period each round and wakes on a change. The playlist mirror task always runs, idles while its period is 0, and wakes on a change.
-- **Not in it yet** [G-092]: the transcode cache budget (`Transcoder` would need a resizable budget), a scan schedule, and the web admin page for these routes.
+- **Not in it yet** [G-092]: the transcode and art cache budgets (`Transcoder` and `ArtCache` would need a resizable budget), a scan schedule, and the web admin page for these routes.
 - Bootstrap stays on the command line: `--db`, `--server-key`, `--listen`, the auth mode and its OIDC and proxy options. These are security decisions an admin must not be able to change from a browser session that they themselves govern.
 
 ## Slice 3: several library directories (built in sessions 008–009: [REFACTOR-library-dirs.md](../REFACTOR-library-dirs.md) §As built)
@@ -85,7 +85,7 @@ playlists). Registry ids: G-074 (the mode), G-089 (import at scan time).
 `create_dir`, `rename`, `remove_file` and `copy` in the server crates): only the playlist file
 mirror (`playlist_files::sync`: write a file, remove one chorus wrote) and the playlist folder
 move (`playlist_files::relocate`). Scans and imports only read; the database, the server key,
-the transcode cache and the import spool sit beside the database.
+the transcode and art caches and the import spool sit beside the database.
 
 **Prior art.**
 - **Navidrome** (GPL-3.0; behaviour studied, no code taken) never writes to the music folder;
@@ -123,7 +123,7 @@ the transcode cache and the import spool sit beside the database.
   `SyncError::ReadOnlyLibrary`; `chorusd settings set playlist_dir …` leaves the files where they
   are and says so.
 - **Start-up check**: in read-only mode `chorusd serve` refuses to start when the database, the
-  server key, the transcode cache or the import spool lies inside a library directory, since
+  server key, the transcode or art cache or the import spool lies inside a library directory, since
   writing them would write into the library.
 - **Import at scan time** (`playlist_import_at_scan`, a flag, on by default): after each scan of
   the library directories (`scan_dirs_and_relink`: `chorusd serve --scan` and the curation API's
@@ -164,3 +164,4 @@ _Updated in session-010 — 2026-12-10 (slice 4: playback quality)._
 _Updated in session-012 — 2026-12-10 (slice 5: read-only library mode, playlist import at scan time)._
 _Updated in session-012 — 2026-12-10 (a device key may read and set its own device's stream quality)._
 _Updated in session-012 — 2026-12-10 (the two read-only flags in the admin settings API; a read-only sync is a 409)._
+_Updated in session-012 — 2026-12-10 (the art cache beside the transcode cache)._

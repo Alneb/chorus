@@ -4,9 +4,9 @@
 //! (`getArtists`, `getArtist`, `getAlbum`, `getSong`, `getAlbumList2`, `getMusicFolders`),
 //! `search3` (ranked by chorus-search), `stream` (original with HTTP Range, or a cached ffmpeg transcode for
 //! `maxBitRate`/`format`, `timeOffset` supported), `download` (always the original), `getCoverArt`
-//! (the album folder's cover image), `ping`, `getLicense`, `getOpenSubsonicExtensions`, and
-//! `scrobble` (M2: `submission=true` stores a listen counted by the app, `submission=false` sets
-//! "now playing"; docs/design/SCROBBLES.md), `star`/`unstar` (songs → likes mirrored to
+//! (embedded art, else the folder image; `size` thumbnails), `ping`, `getLicense`,
+//! `getOpenSubsonicExtensions`, and `scrobble` (M2: `submission=true` stores a listen counted by
+//! the app, `submission=false` sets "now playing"; docs/design/SCROBBLES.md), `star`/`unstar` (songs → likes mirrored to
 //! ListenBrainz/Last.fm; albums and artists kept as stars), `getStarred2`/`getStarred`, and a
 //! `starred` date on every song, album and artist listed, `setRating` (A4: songs rate their
 //! recording, albums their release group) with a `userRating` on everything listed; playlists
@@ -53,6 +53,8 @@ pub struct SubsonicState {
     /// Devices, API keys and derived app passwords (chorus-auth).
     pub auth: Authenticator,
     pub transcoder: Transcoder,
+    /// Cover art copies and thumbnails (chorus-services `art`).
+    pub art: chorus_services::art::ArtCache,
     /// Listens and "now playing" (chorus-services `scrobble`).
     pub scrobbles: chorus_services::scrobble::Scrobbles,
 }
@@ -638,8 +640,8 @@ async fn search3(
     Ok(ok(f, Some("searchResult3"), Some(to_value(&payload::search_result(&artists, &albums, &songs, st))?)))
 }
 
-/// Cover art: the album's folder image (`cover.*`, `folder.*`, `front.*`). Thumbnails (sizes,
-/// AVIF/WebP, embedded art) come with the art pipeline; `size` is ignored for now.
+/// Cover art (chorus-services `art`): the embedded front cover, another embedded picture, then the
+/// folder image; `size` serves a cached thumbnail (rounded up to 64…1024 px, never upscaled).
 async fn cover(app: &SubsonicState, p: &Params, req: Request) -> Result<Response, SubsonicError> {
     let album = match SubsonicId::find(app.svc(), p.require("id")?).await.map_err(|e| internal(&e))? {
         Some(SubsonicId::Album(id)) => id,
@@ -654,7 +656,8 @@ async fn cover(app: &SubsonicState, p: &Params, req: Request) -> Result<Response
         }
         _ => return Err(SubsonicError::not_found("cover art")),
     };
-    match app.svc().library().cover_path(album).await.map_err(|e| internal(&e))? {
+    let size = p.get("size").and_then(|v| v.parse().ok());
+    match app.svc().library().cover(&app.art, album, size).await.map_err(|e| internal(&e))? {
         Some(path) => Ok(playback::http::cover(path, req).await),
         None => Err(SubsonicError::not_found("cover art")),
     }
