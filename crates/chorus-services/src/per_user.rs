@@ -3,7 +3,8 @@
 //! Likes and listen deletes that are mirrored to scrobble services go through
 //! [`crate::scrobble::Scrobbles`]; this area holds the rest.
 
-use chorus_domain::id::{ArtistId, ReleaseGroupId, ReleaseId, TrackId, UserId};
+use chorus_domain::id::{ArtistId, ListenId, ReleaseGroupId, ReleaseId, TrackId, UserId};
+use chorus_domain::listen::MessyKey;
 use chorus_domain::rating::{ExclusionScope, Stars, Target};
 use chorus_domain::time::UnixMs;
 use chorus_store::{ListenRange, Mark, MarkEvent, Personal, StoredLike, StoredListen};
@@ -26,6 +27,9 @@ impl PerUser<'_> {
         fn likes(user: UserId, limit: u32) -> Vec<StoredLike>;
         /// The user's listens in `range`, newest first.
         fn recent_listens(user: UserId, range: ListenRange, count: u32) -> Vec<StoredListen>;
+        /// The user's listen of this text key in the second `at_s` (ListenBrainz `delete-listen`
+        /// names a listen by time and MSID).
+        fn listen_at_second(user: UserId, at_s: i64, key: &MessyKey) -> Option<ListenId>;
         /// The user's own mark events, newest first, before the event `before`.
         fn marks(user: UserId, before: Option<i64>, limit: u32) -> Vec<MarkEvent>;
         /// One of the user's own mark events (another user's is `NotFound`).
