@@ -20,7 +20,9 @@ use chorus_wire::sync::SnapshotPage;
 use serde::Deserialize;
 use utoipa::IntoParams;
 
-use crate::catalog::{Built, View, artist_profile_pages, copy_lists, edition_pages, recording_pages, release_group_pages};
+use crate::catalog::{
+    Built, View, artist_profile_pages, copy_lists, edition_pages, recording_pages, release_group_pages,
+};
 use crate::extract::{Json, Query};
 use crate::library::store_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
@@ -111,9 +113,10 @@ pub async fn releases(
     Query(q): Query<SnapshotQuery>,
 ) -> Result<Json<SnapshotPage<EditionPage>>, ApiError> {
     let view = View::of(&state, &auth.principal).await?;
-    let page =
-        walk(&state, &view, CatalogKind::Release, &q, async |ids: Vec<Id<Release>>| edition_pages(&state, &view, &ids).await)
-            .await?;
+    let page = walk(&state, &view, CatalogKind::Release, &q, async |ids: Vec<Id<Release>>| {
+        edition_pages(&state, &view, &ids).await
+    })
+    .await?;
     Ok(Json(page))
 }
 
@@ -146,9 +149,10 @@ pub async fn recording_copies(
     Query(q): Query<SnapshotQuery>,
 ) -> Result<Json<SnapshotPage<CopyList>>, ApiError> {
     let view = View::of(&state, &auth.principal).await?;
-    let page =
-        walk(&state, &view, CatalogKind::Recording, &q, async |ids: Vec<Id<Recording>>| copy_lists(&state, &view, &ids).await)
-            .await?;
+    let page = walk(&state, &view, CatalogKind::Recording, &q, async |ids: Vec<Id<Recording>>| {
+        copy_lists(&state, &view, &ids).await
+    })
+    .await?;
     Ok(Json(page))
 }
 

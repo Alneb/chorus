@@ -18,7 +18,9 @@ use chorus_domain::catalog::{EditionRank, HiddenRows, explain_default};
 use chorus_domain::entity::{Artist, Recording, Release, ReleaseGroup};
 use chorus_domain::id::{ArtistUid, Id, RecordingUid, ReleaseGroupUid, ReleaseUid};
 use chorus_domain::scope::LibraryScope;
-use chorus_services::model::{ArtistProfileRow, CopyRow, CreditPartRow, EditionRow, GroupRow, MediumRow, RecordingDetail};
+use chorus_services::model::{
+    ArtistProfileRow, CopyRow, CreditPartRow, EditionRow, GroupRow, MediumRow, RecordingDetail,
+};
 use chorus_wire::catalog::{
     AliasDto, AppearanceDto, ArtistProfile, CopyDto, CopyList, CreditPartDto, DefaultEditionDto, EditionDto,
     EditionPage, EditionRankDto, EditionTrackDto, MediumDto, RecordingPage, RelationDto, ReleaseGroupDto,
@@ -190,7 +192,11 @@ fn one<T>(built: Vec<Built<T>>) -> Result<T, ApiError> {
 }
 
 /// The answer of `GET /api/library/release-groups/{id}` (also after an edit).
-pub(crate) async fn release_group_page(state: &ApiState, view: &View, id: Id<ReleaseGroup>) -> Result<ReleaseGroupPage, ApiError> {
+pub(crate) async fn release_group_page(
+    state: &ApiState,
+    view: &View,
+    id: Id<ReleaseGroup>,
+) -> Result<ReleaseGroupPage, ApiError> {
     one(release_group_pages(state, view, &[id]).await?)
 }
 
@@ -200,7 +206,11 @@ pub(crate) async fn edition_page(state: &ApiState, view: &View, id: Id<Release>)
 }
 
 /// The answer of `GET /api/library/recordings/{id}` (also after an edit).
-pub(crate) async fn recording_page(state: &ApiState, view: &View, id: Id<Recording>) -> Result<RecordingPage, ApiError> {
+pub(crate) async fn recording_page(
+    state: &ApiState,
+    view: &View,
+    id: Id<Recording>,
+) -> Result<RecordingPage, ApiError> {
     one(recording_pages(state, view, &[id]).await?)
 }
 
@@ -210,7 +220,11 @@ pub(crate) async fn copy_list(state: &ApiState, view: &View, id: Id<Recording>) 
 }
 
 /// The answer of `GET /api/library/artists/{id}/profile` (also after an edit).
-pub(crate) async fn artist_profile_page(state: &ApiState, view: &View, id: Id<Artist>) -> Result<ArtistProfile, ApiError> {
+pub(crate) async fn artist_profile_page(
+    state: &ApiState,
+    view: &View,
+    id: Id<Artist>,
+) -> Result<ArtistProfile, ApiError> {
     one(artist_profile_pages(state, view, &[id]).await?)
 }
 
@@ -303,7 +317,12 @@ pub(crate) async fn edition_pages(
             let edition = editions.remove(id).ok_or(ApiError::NotFound("release"))?;
             Ok(EditionPage {
                 edition: edition_dto(state, &view.urls, &edition),
-                media: media.remove(id).unwrap_or_default().into_iter().map(|m| medium_dto(state, &view.urls, m)).collect(),
+                media: media
+                    .remove(id)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|m| medium_dto(state, &view.urls, m))
+                    .collect(),
             })
         })
         .collect())
@@ -331,10 +350,7 @@ pub(crate) async fn recording_pages(
 ) -> Result<Vec<Built<RecordingPage>>, ApiError> {
     let details = state.svc().catalog().recording_details(ids, view.hidden).await.map_err(|e| store_err(&e))?;
     let mut details: HashMap<_, _> = details.into_iter().map(|r| (r.id, r)).collect();
-    Ok(ids
-        .iter()
-        .map(|id| details.remove(id).map(recording_page_of).ok_or(ApiError::NotFound("recording")))
-        .collect())
+    Ok(ids.iter().map(|id| details.remove(id).map(recording_page_of).ok_or(ApiError::NotFound("recording"))).collect())
 }
 
 fn recording_page_of(r: RecordingDetail) -> RecordingPage {
@@ -392,7 +408,11 @@ pub async fn recording_copies(
 
 /// The answers of `GET /api/library/recordings/{id}/copies` for many ids (see
 /// [`release_group_pages`]).
-pub(crate) async fn copy_lists(state: &ApiState, view: &View, ids: &[Id<Recording>]) -> Result<Vec<Built<CopyList>>, ApiError> {
+pub(crate) async fn copy_lists(
+    state: &ApiState,
+    view: &View,
+    ids: &[Id<Recording>],
+) -> Result<Vec<Built<CopyList>>, ApiError> {
     let catalog = state.svc().catalog();
     // A hidden recording reads as absent here too (unless shown), not as one with no copies.
     let mut shown = catalog.recordings_shown(ids, view.hidden).await.map_err(|e| store_err(&e))?;

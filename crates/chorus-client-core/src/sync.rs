@@ -463,7 +463,8 @@ impl SyncEngine {
                         .await?;
                 }
                 SnapshotKind::Editions => {
-                    self.walk(kind, |a| async move { Ok(api.snapshot_releases(a, n).await?.docs(Doc::Edition)) }).await?;
+                    self.walk(kind, |a| async move { Ok(api.snapshot_releases(a, n).await?.docs(Doc::Edition)) })
+                        .await?;
                 }
                 SnapshotKind::Artists => {
                     self.walk(kind, |a| async move { Ok(api.snapshot_artists(a, n).await?.docs(Doc::Artist)) }).await?;
@@ -473,8 +474,11 @@ impl SyncEngine {
                         .await?;
                 }
                 SnapshotKind::Copies => {
-                    self.walk(kind, |a| async move { Ok(api.snapshot_recording_copies(a, n).await?.docs(Doc::Copies)) })
-                        .await?;
+                    self.walk(
+                        kind,
+                        |a| async move { Ok(api.snapshot_recording_copies(a, n).await?.docs(Doc::Copies)) },
+                    )
+                    .await?;
                 }
             }
             self.progress.send_modify(|p| {

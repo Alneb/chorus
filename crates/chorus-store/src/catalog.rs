@@ -887,7 +887,11 @@ impl Store {
 
     /// The copy the plain stream plays for each recording: its playable track's served copy
     /// (the same two rules playlists and `/stream/{track}` use).
-    async fn default_copies(&self, ids: &[Id<Recording>], reader: Option<UserId>) -> Result<HashMap<Id<Recording>, i64>> {
+    async fn default_copies(
+        &self,
+        ids: &[Id<Recording>],
+        reader: Option<UserId>,
+    ) -> Result<HashMap<Id<Recording>, i64>> {
         let tracks = self.playable_tracks(ids).await?;
         let raw: Vec<i64> = tracks.values().map(|t| t.id.raw()).collect();
         let mut conn = self.reader().acquire().await?;

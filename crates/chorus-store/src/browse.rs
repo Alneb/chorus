@@ -624,9 +624,9 @@ async fn copy_rules_for(conn: &mut sqlx::SqliteConnection, tracks: &str, user: i
             "codec" => Prefer::Codec(r.codec.as_deref().and_then(Codec::parse).ok_or_else(|| bad("codec"))?),
             "lossless" => Prefer::Lossless,
             "smallest" => Prefer::Smallest,
-            "provenance" => {
-                Prefer::Provenance(r.provenance.as_deref().and_then(Provenance::parse).ok_or_else(|| bad("provenance"))?)
-            }
+            "provenance" => Prefer::Provenance(
+                r.provenance.as_deref().and_then(Provenance::parse).ok_or_else(|| bad("provenance"))?,
+            ),
             "stream" => Prefer::Stream,
             other => return Err(corrupt("copy_rule", "prefer", other)),
         };

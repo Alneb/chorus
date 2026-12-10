@@ -53,7 +53,11 @@ impl Api {
     // Bulk snapshots (MIRROR.md §Bootstrap): every detail page of one kind, keyset-paged.
     // `after` is the previous page's `next` (0 for the first page).
 
-    pub async fn snapshot_release_groups(&self, after: i64, limit: u32) -> Result<SnapshotPage<ReleaseGroupPage>, Failure> {
+    pub async fn snapshot_release_groups(
+        &self,
+        after: i64,
+        limit: u32,
+    ) -> Result<SnapshotPage<ReleaseGroupPage>, Failure> {
         self.get(&format!("api/sync/snapshot/release-groups?after={after}&limit={limit}")).await
     }
 
