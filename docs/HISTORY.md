@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 13:26:08 CET
+Last regenerated: 2026-12-10 14:13:49 CET
 
 ## Summary
 
-- Commits: 347
+- Commits: 348
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,8 @@ Last regenerated: 2026-12-10 13:26:08 CET
 ## Graph
 
 ```
-* 1fba7be 2026-12-10 alneb  (HEAD -> main) feat(api): listens are named by uuid; Connect names devices by uuid
+* 5dcac28 2026-12-10 alneb  (HEAD -> main) feat(scrobble,playlists): several scrobble accounts per person; playlist files keyed by place
+* 1fba7be 2026-12-10 alneb  feat(api): listens are named by uuid; Connect names devices by uuid
 * 6b37dfe 2026-12-10 alneb  feat(schema): apply the schema audit's lists, keys and indexes
 * d65233a 2026-12-10 alneb  (origin/main) docs: history
 * fda2633 2026-12-10 alneb  ci: Atlas's cache design (sccache per crate, cached apt packages, registry layer cache), gate.sh in CI with annotations, thin LTO on main, x86-64-v3 image, Dependabot
@@ -648,6 +649,128 @@ Last regenerated: 2026-12-10 13:26:08 CET
 ```
 
 ## Commits with stats
+
+### 5dcac28 — feat(scrobble,playlists): several scrobble accounts per person; playlist files keyed by place
+
+- Author: alneb
+- Date: 2026-12-10
+
+ ...efe66d2b5a17bffae1b579aa2e6a5693a97399e25.json} |   4 +-
+ ...dac74f840fc0ae1abd0d7030572c0f043704cfc39f.json |  12 -
+ ...3ad7bbc28deeb5aaa9603463432e574644eec8a551.json |  12 +
+ ...e6ac7407366a24f70c7a57817a67147fee1c96b0f.json} |   6 +-
+ ...757d5f6d3c0ac9de6d4a25486ed60f08d1f8a41f24.json |  12 -
+ ...3f756d2f3436708976eca9101d4160fc4dd87fcca6.json |  26 -
+ ...7764bad202e5374c84bdf7f562ff219b03b3e1ffee.json |  12 +
+ ...b47762f09a2a214535642f8db20bf1bdbbbf889090.json |  12 -
+ ...b6e39ef38d398066e4176223e07877ad6bb96f3a13.json |  12 +
+ ...873b5e1f6719f4a16eac3b30435ab8753b813585bb.json |  12 -
+ ...afa012dea263603d925c9a6146eab1f5167ca0b629.json |  12 -
+ ...c403cea341f633d0476582a866b9cab7fc437278c8.json |  38 ++
+ ...88d772d7b96e27f35c99a543c38b40a1b062f74a6e.json |  12 -
+ ...ea826cfc27f5966f65f66751cbd45b049a1cf66838.json |  12 +
+ ...368b52c7d3e2969c97003e8a07bd2c7e1baceb6728.json |  12 -
+ ...ba63ba0d6687a2c9644bedcca58cdbe076d22aa3d.json} |   4 +-
+ ...70331e4bc9649fee08b1a867bbfac76d0808bde15.json} |  10 +-
+ ...0e28e2f1e99c4e388ecb007141863719f926ee255c.json |  12 +
+ ...a48d0e411ead5fca8d81380090bf23281ba3a48fc.json} |   4 +-
+ ...b9fb520dc0748654b7b794a95ef6c8ee6a2f20afa9.json |  12 -
+ ...615b91704f9dcefa21b0560ca081574433fb352a54.json |  12 +
+ ...2e1545d2bbbd48969818233327b312fa0526d1d5cb.json | 206 ++++++++
+ ...f3c7b2958ec510f86e0c6f52a8121d0591994cba2.json} |  38 +-
+ ...a5af4162d26df11abd4464a6d2e54ae504a8990e8a.json |  12 +
+ ...a2c6f739f5b21a0187d9db792f2453765f9c9d63d.json} |  54 +-
+ ...637cd5912082dda211b25948d06e54a95035ad0a7f.json |  12 -
+ ...3f3ef52dddd358ea3615c6da0ee3e99c56b8a3aa3.json} |   8 +-
+ ...1db1927843d98c70010d000c54ed461a0f95f4fe7d.json |  74 +++
+ ...568bece15b325fbbaea39524bb327c22e95d087083.json |  12 +
+ ...132cc40c50c70f7344cb2a0eea2b0e62ca08036004.json |  12 +
+ ...88741a5ea3994bc17704a4eeea1a0a698788a2c5ae.json |  12 +
+ ...ce194400e171574e89290f263cec531acc90957231.json |  26 -
+ ...49e3296d9d5f8d907e3c879ccdffabda435d29520.json} | 108 ++--
+ ...d1c78f0aead105ca1c74408c364507b04d06f54a5.json} |   4 +-
+ ...8fea2368929453e51b5c717eca55088c2b3b37ca7.json} |   4 +-
+ ...c8c2ff24d9b5fbd90f4a9d873ae47bb9abdcbabbf3.json |  74 +++
+ ...f846b3b6a680f76137a28448010b8c11ac812be471.json |  88 ++++
+ ...1dd4bafc6397adc549479e237800dfd31f3cda039e.json |  12 +
+ ...e4a0b5dffbc680b563bd605103cf05c8f49246fe99.json |  12 -
+ ...92e92d3783752007d6d95f1caa8f869ce3d43daa10.json |  21 -
+ ...318763288decc717cd34d3b87d4a8c890dce87cd3e.json |  12 +
+ ...96296030226548fe34ae35db6a0eeaa773e032bfb7.json | 206 ++++++++
+ ...33322a7de0b1ded849ab65fab017e51d195c6af25.json} |   6 +-
+ ...2efe5f8944663105baf2ce441637eb926161c1298d.json |  64 ---
+ ...b309c429cafb7ab1bf3328b23b45c7c41a1510fee1.json |  12 +
+ ...9d6308843cdbf597e4b7204a33a01845e487ebb292.json |  12 +
+ ...2af136aa1b97df8751cd26a472e2d923dcdfde6c47.json |  12 -
+ ...86c37f8fcdd2366c74a8048a660fa0724e11e7961f.json |  12 -
+ ...ebe3a19706613f8d744182adf88b7093e05c0393af.json |  12 -
+ ...7cc81742971da2c258e30fca71c6264e50977aeb70.json |  12 +
+ ...118ef9b9c7c652e2534ac8e063500694bc7093d569.json |  12 -
+ ...7ffaff3faa658639760d735ea42020f7f3651ffac6.json |  12 -
+ ...ed2cb67da11d9cb843df937cc023cc461be9b618a9.json |  12 +
+ ...8726c6953675750fc44dfb73c9a14b6da7a7ba2789.json |  12 -
+ ...869e565bb5ede2f6974f659068b171bbc1d8255466.json |  12 +
+ ...d61f1200919ee55296ae4646f0017c51ef0156ad08.json |  12 +
+ ...3fd8ba742d16a2452b3b7b619574fb153f9a6e8021.json |  12 -
+ ...425ca0a4f1ac62aa12f189bc1fc767df960914fcf2.json | 134 -----
+ ...9d893c0cc0a6af24beefd5f150ca754358c22e55e1.json |  12 +
+ ...952c1f4b76ee3aafeba29221b370907b6d993dd22.json} |   6 +-
+ ...ef17dc061c2d2489872a17e5e037a48b10deacf36.json} |  40 +-
+ crates/chorus-api/src/curation.rs                  |  10 +-
+ crates/chorus-api/src/likes.rs                     |   8 +-
+ crates/chorus-api/src/ports.rs                     |  66 ++-
+ crates/chorus-api/src/sinks.rs                     | 181 ++++---
+ crates/chorus-api/tests/accounts.rs                |  62 ++-
+ crates/chorus-api/tests/admin.rs                   |   9 +-
+ crates/chorus-api/tests/copy_pins.rs               |   2 +-
+ crates/chorus-api/tests/likes.rs                   |  12 +-
+ crates/chorus-auth/src/seal.rs                     |  53 +-
+ crates/chorus-client-core/src/api.rs               |  42 +-
+ crates/chorus-client-core/tests/admin.rs           |  12 +-
+ crates/chorus-client-core/tests/layers.rs          |  14 +-
+ crates/chorus-domain/src/entity.rs                 |   6 +-
+ crates/chorus-domain/src/id.rs                     |   2 +
+ crates/chorus-domain/src/outbox.rs                 |  79 ++-
+ crates/chorus-domain/src/playlist.rs               |  95 +++-
+ crates/chorus-lb/tests/http.rs                     |  13 +-
+ crates/chorus-server/src/api_ports.rs              |  36 +-
+ crates/chorus-server/src/sink_cmd.rs               | 167 ++++--
+ crates/chorus-server/src/sinks.rs                  | 138 +++--
+ crates/chorus-server/tests/e2e.rs                  |   3 +-
+ crates/chorus-server/tests/import.rs               |   4 +-
+ crates/chorus-server/tests/sinks.rs                |  82 ++-
+ .../chorus-services/src/playlist_files/import.rs   |  49 +-
+ .../chorus-services/src/playlist_files/places.rs   | 189 +++++--
+ .../chorus-services/src/playlist_files/relocate.rs |  12 +-
+ crates/chorus-services/src/playlist_files/sync.rs  |  80 +--
+ crates/chorus-services/src/scrobble/links_tests.rs |  12 +-
+ crates/chorus-services/src/scrobble/outbox.rs      |  63 ++-
+ crates/chorus-services/src/scrobble/tests.rs       |  23 +-
+ crates/chorus-store/migrations/0001_schema.sql     | 138 ++---
+ crates/chorus-store/src/jobs.rs                    | 141 +++---
+ crates/chorus-store/src/journal.rs                 |  25 +-
+ crates/chorus-store/src/lib.rs                     |   4 +-
+ crates/chorus-store/src/like.rs                    |  26 +-
+ crates/chorus-store/src/playlist.rs                |  14 +-
+ crates/chorus-store/src/playlist_mirror.rs         | 124 +++--
+ crates/chorus-store/src/scrobble.rs                | 172 ++++---
+ crates/chorus-store/src/sink.rs                    | 561 +++++++++++++++------
+ crates/chorus-wire/src/curation.rs                 |   3 +
+ crates/chorus-wire/src/likes.rs                    |   9 +-
+ crates/chorus-wire/src/sinks.rs                    |  46 +-
+ docs/ARCHITECTURE.md                               |   5 +-
+ docs/HISTORY.md                                    |  38 +-
+ docs/INDEX.md                                      |   3 +-
+ docs/REFACTOR-library-dirs.md                      |   5 +-
+ docs/REFACTOR-scrobble-accounts.md                 | 129 +++++
+ docs/api/openapi.json                              | 180 +++++--
+ docs/design/API-ADMIN.md                           |  15 +-
+ docs/design/SCHEMA-AUDIT.md                        |  30 ++
+ docs/design/SCROBBLES.md                           |  28 +-
+ docs/design/SINKS-IMPORTS.md                       |   3 +-
+ docs/design/STORE.md                               |   3 +-
+ web/src/lib/api/schema.ts                          | 116 +++--
+ 115 files changed, 3407 insertions(+), 1620 deletions(-)
 
 ### 1fba7be — feat(api): listens are named by uuid; Connect names devices by uuid
 
@@ -5967,6 +6090,6 @@ Last regenerated: 2026-12-10 13:26:08 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 2]
+## main...origin/main [adelante 3]
  M docs/HISTORY.md
 ```
