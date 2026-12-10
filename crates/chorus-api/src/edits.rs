@@ -11,9 +11,13 @@ use chorus_domain::entity::{Artist, Copy, Recording, Release, ReleaseGroup, Trac
 use chorus_domain::id::{ArtistUid, CopyUid, Id, RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid};
 use chorus_domain::release::PartialDate;
 use chorus_domain::scope::CurateScope;
+use chorus_domain::split::NamePart;
 use chorus_store::{Actor, Edit, Resolved};
 use chorus_wire::catalog::{ArtistProfile, CopyList, EditionPage, RecordingPage, ReleaseGroupPage};
-use chorus_wire::edits::{ArtistEdit, CopyEdit, RecordingEdit, ReleaseEdit, ReleaseGroupEdit, TrackMove};
+use chorus_wire::edits::{
+    ArtistEdit, CopyEdit, CreditPartIn, CreditRule, CreditRuleOut, RecordingEdit, ReleaseEdit, ReleaseGroupEdit,
+    TrackMove,
+};
 
 use crate::catalog::{artist_profile_page, copy_list, edition_page, recording_page_as, release_group_page};
 use crate::extract::Json;
@@ -200,4 +204,41 @@ pub async fn move_track(
     let edit = Edit::MoveTrack { track: id, release, disc: body.disc, position: body.position };
     apply(&state, &auth, vec![edit]).await?;
     Ok(Json(edition_page(&state, &Urls::for_principal(&auth.principal), release).await?))
+}
+
+fn rule_dto(text: String, parts: Vec<NamePart>) -> CreditRule {
+    CreditRule { text, parts: parts.into_iter().map(|p| CreditPartIn { name: p.name, join: p.join }).collect() }
+}
+
+/// Every credit rule, by text.
+#[utoipa::path(get, path = "/api/library/credit-rules", tag = "curation", operation_id = "list_credit_rules",
+    security(("device_key" = ["curate"]), ("session" = [])),
+    responses((status = 200, body = Vec<CreditRule>), (status = 403, body = ErrorBody)))]
+pub async fn credit_rules(
+    _auth: Authed<CurateScope>,
+    State(state): State<Arc<ApiState>>,
+) -> Result<Json<Vec<CreditRule>>, ApiError> {
+    let rows = state.store.credit_rules().await.map_err(crate::store_call::store_err)?;
+    Ok(Json(rows.into_iter().map(|r| rule_dto(r.text, r.parts)).collect()))
+}
+
+/// Read a printed credit another way: split one name into artists, or join several into one.
+/// Applied to every credit printing the text now and on every scan; replaces a rule for the
+/// same text; undo the returned event to take it back.
+#[utoipa::path(put, path = "/api/library/credit-rules", tag = "curation", operation_id = "put_credit_rule",
+    request_body = CreditRule, security(("device_key" = ["curate"]), ("session" = [])),
+    responses((status = 200, body = CreditRuleOut), (status = 400, body = ErrorBody, description = "the parts don't spell the text"), (status = 403, body = ErrorBody)))]
+pub async fn put_credit_rule(
+    auth: Authed<CurateScope>,
+    State(state): State<Arc<ApiState>>,
+    Json(body): Json<CreditRule>,
+) -> Result<Json<CreditRuleOut>, ApiError> {
+    let parts: Vec<NamePart> =
+        body.parts.iter().map(|p| NamePart { name: p.name.clone(), join: p.join.clone() }).collect();
+    let edit = Edit::CreditRule { text: body.text.clone(), parts };
+    let who = actor(&auth);
+    let event = write(&state, async |tx| tx.edit(&edit, &who).await).await?;
+    let changed = state.store.event_credits(event).await.map_err(crate::store_call::store_err)?;
+    let dto = crate::curation::event_by_id(&state, event).await?;
+    Ok(Json(CreditRuleOut { rule: body, event: dto.id, credits_changed: changed }))
 }

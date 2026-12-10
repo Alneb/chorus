@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT text AS \"text!: String\", parts FROM credit_rule ORDER BY text",
+  "describe": {
+    "columns": [
+      {
+        "name": "text!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "credit_rule",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "name": "parts",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "credit_rule",
+            "name": "parts"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "982f71419df9837350d15a6ebf5aa7d959a9c2423a2983214e8d623f22fa08ec"
+}

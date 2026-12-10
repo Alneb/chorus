@@ -2772,6 +2772,105 @@
         ]
       }
     },
+    "/api/library/credit-rules": {
+      "get": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "Every credit rule, by text.",
+        "operationId": "list_credit_rules",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CreditRule"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "curation"
+        ],
+        "summary": "Read a printed credit another way: split one name into artists, or join several into one.\nApplied to every credit printing the text now and on every scan; replaces a rule for the\nsame text; undo the returned event to take it back.",
+        "operationId": "put_credit_rule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreditRule"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreditRuleOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the parts don't spell the text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/library/recordings/{id}": {
       "get": {
         "tags": [
@@ -8954,6 +9053,21 @@
           }
         }
       },
+      "CreditPartIn": {
+        "type": "object",
+        "description": "One credited name and the text printed after it (\" & \", \" feat. \", \"\" for the last).",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "join": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "CreditRole": {
         "type": "string",
         "enum": [
@@ -8972,6 +9086,49 @@
           "dj_mixer",
           "other"
         ]
+      },
+      "CreditRule": {
+        "type": "object",
+        "description": "`PUT /api/library/credit-rules`: wherever `text` is printed as a run of a credit, it means\nthese artists. Split one name (`\"Burial & Four Tet\"` → `Burial` + `\" & \"` + `Four Tet`) or\njoin several into one (`\"Bob / Alice\"` → one part). The parts spell `text` exactly.",
+        "required": [
+          "text",
+          "parts"
+        ],
+        "properties": {
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreditPartIn"
+            }
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "CreditRuleOut": {
+        "type": "object",
+        "description": "The answer to writing a credit rule.",
+        "required": [
+          "rule",
+          "event",
+          "credits_changed"
+        ],
+        "properties": {
+          "credits_changed": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many stored credits now read the new way.",
+            "minimum": 0
+          },
+          "event": {
+            "$ref": "#/components/schemas/EventUid",
+            "description": "The journal event (undo it to take the rule back)."
+          },
+          "rule": {
+            "$ref": "#/components/schemas/CreditRule"
+          }
+        }
       },
       "CuratorDto": {
         "type": "object",
@@ -9873,7 +10030,8 @@
           "set_override",
           "relation_add",
           "relation_remove",
-          "copy_retire"
+          "copy_retire",
+          "credit_rule"
         ]
       },
       "EventPage": {

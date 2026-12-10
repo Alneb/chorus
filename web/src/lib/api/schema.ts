@@ -669,6 +669,28 @@ export interface paths {
         patch: operations["edit_copy"];
         trace?: never;
     };
+    "/api/library/credit-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every credit rule, by text. */
+        get: operations["list_credit_rules"];
+        /**
+         * Read a printed credit another way: split one name into artists, or join several into one.
+         *     Applied to every credit printing the text now and on every scan; replaces a rule for the
+         *     same text; undo the returned event to take it back.
+         */
+        put: operations["put_credit_rule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library/recordings/{id}": {
         parameters: {
             query?: never;
@@ -2103,8 +2125,33 @@ export interface components {
             /** @description The artist's main name (may differ from how this credit prints it). */
             name: string;
         };
+        /** @description One credited name and the text printed after it (" & ", " feat. ", "" for the last). */
+        CreditPartIn: {
+            join?: string;
+            name: string;
+        };
         /** @enum {string} */
         CreditRole: "composer" | "lyricist" | "arranger" | "producer" | "engineer" | "mixer" | "remixer" | "conductor" | "performer" | "orchestra" | "choir" | "featured" | "dj_mixer" | "other";
+        /**
+         * @description `PUT /api/library/credit-rules`: wherever `text` is printed as a run of a credit, it means
+         *     these artists. Split one name (`"Burial & Four Tet"` → `Burial` + `" & "` + `Four Tet`) or
+         *     join several into one (`"Bob / Alice"` → one part). The parts spell `text` exactly.
+         */
+        CreditRule: {
+            parts: components["schemas"]["CreditPartIn"][];
+            text: string;
+        };
+        /** @description The answer to writing a credit rule. */
+        CreditRuleOut: {
+            /**
+             * Format: int32
+             * @description How many stored credits now read the new way.
+             */
+            credits_changed: number;
+            /** @description The journal event (undo it to take the rule back). */
+            event: components["schemas"]["EventUid"];
+            rule: components["schemas"]["CreditRule"];
+        };
         /** @description A user's curation rights after a change. */
         CuratorDto: {
             /** @description May curate now (an admin, or granted). */
@@ -2361,7 +2408,7 @@ export interface components {
             undone_by?: components["schemas"]["EventUid"] | null;
         };
         /** @enum {string} */
-        EventKind: "merge" | "split" | "rename" | "relink" | "tag_write" | "set_override" | "relation_add" | "relation_remove" | "copy_retire";
+        EventKind: "merge" | "split" | "rename" | "relink" | "tag_write" | "set_override" | "relation_add" | "relation_remove" | "copy_retire" | "credit_rule";
         /** @description A page of the journal, newest first. */
         EventPage: {
             items: components["schemas"]["EventDto"][];
@@ -4056,7 +4103,10 @@ export type SchemaCopyMedia = components['schemas']['CopyMedia'];
 export type SchemaCopyStatus = components['schemas']['CopyStatus'];
 export type SchemaCopyUid = components['schemas']['CopyUid'];
 export type SchemaCreditPartDto = components['schemas']['CreditPartDto'];
+export type SchemaCreditPartIn = components['schemas']['CreditPartIn'];
 export type SchemaCreditRole = components['schemas']['CreditRole'];
+export type SchemaCreditRule = components['schemas']['CreditRule'];
+export type SchemaCreditRuleOut = components['schemas']['CreditRuleOut'];
 export type SchemaCuratorDto = components['schemas']['CuratorDto'];
 export type SchemaDecide = components['schemas']['Decide'];
 export type SchemaDecideBatch = components['schemas']['DecideBatch'];
@@ -6162,6 +6212,73 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_credit_rules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreditRule"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    put_credit_rule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreditRule"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreditRuleOut"];
+                };
+            };
+            /** @description the parts don't spell the text */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

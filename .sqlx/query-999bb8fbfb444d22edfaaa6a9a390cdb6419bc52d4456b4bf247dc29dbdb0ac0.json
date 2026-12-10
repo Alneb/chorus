@@ -1,0 +1,74 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT c.id AS \"credit!: i64\", c.key, p.artist_id AS \"artist!: i64\", p.credited_as, p.join_phrase\n               FROM artist_credit c JOIN artist_credit_part p ON p.credit_id = c.id\n               WHERE c.id IN (SELECT credit_id FROM artist_credit_part WHERE instr(?, credited_as) > 0)\n               ORDER BY c.id, p.position",
+  "describe": {
+    "columns": [
+      {
+        "name": "credit!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "artist_credit",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "key",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist_credit",
+            "name": "key"
+          }
+        }
+      },
+      {
+        "name": "artist!: i64",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "artist_credit_part",
+            "name": "artist_id"
+          }
+        }
+      },
+      {
+        "name": "credited_as",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist_credit_part",
+            "name": "credited_as"
+          }
+        }
+      },
+      {
+        "name": "join_phrase",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist_credit_part",
+            "name": "join_phrase"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "999bb8fbfb444d22edfaaa6a9a390cdb6419bc52d4456b4bf247dc29dbdb0ac0"
+}

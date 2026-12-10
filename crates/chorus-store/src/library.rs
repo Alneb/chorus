@@ -229,6 +229,9 @@ impl WriteTx {
         if f.tags.artists.is_empty() || f.tags.album_artists.is_empty() {
             return Err(StoreError::Uncredited(format!("{:?}", f.path)));
         }
+        // The owner's credit rules read the tags' credits first (MANUAL-EDITS.md).
+        let read = self.read_credits(f).await?;
+        let f: &NewLocalFile = &read;
         let release = self.resolve_release(&f.tags, path_str(&f.path)?).await?;
         // The credit as printed on this track; a new recording takes it as its own.
         let artists = self.resolve_artists(&f.tags.artists).await?;

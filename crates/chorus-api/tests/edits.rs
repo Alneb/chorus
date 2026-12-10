@@ -386,3 +386,82 @@ async fn a_track_moves_to_another_edition_and_back() {
     assert_eq!(titles(&untrue).await, [(1, "Archangel".to_owned()), (1, "Near Dark".to_owned())], "and the tags agree");
     assert_eq!(titles(&kindred).await, [(1, "Kindred".to_owned())]);
 }
+
+/// Credit rules: a duo printed as one name split into its two artists (one already known), kept
+/// through a rescan and undone; a band name the scan cut at " / " joined back into one.
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn credit_rules_split_and_join_printed_credits() {
+    let w = World::new().await;
+    let by = |path: &str, title: &str, album: &str, who: Vec<chorus_store::TagArtist>| {
+        let mut f = file(path, title, 1, Codec::Opus);
+        f.tags.album = album.into();
+        (f.tags.artists, f.tags.album_artists) = (who.clone(), who);
+        f
+    };
+    w.add(by("Sync/Duo/Moth/01.opus", "Moth", "Moth", vec![artist("Burial & Four Tet")])).await;
+    let names = async || -> Vec<String> {
+        let page = w.ok("GET", "/api/library/artists?limit=50", None).await;
+        let mut n: Vec<String> =
+            page["items"].as_array().unwrap().iter().map(|a| a["name"].as_str().unwrap().to_owned()).collect();
+        n.sort();
+        n
+    };
+    let credit_of = async |title: &str| -> Vec<(String, String)> {
+        let groups = w.ok("GET", "/api/library/release-groups", None).await;
+        let g = groups["items"].as_array().unwrap().iter().find(|g| g["title"] == title).unwrap().clone();
+        let gp = w.ok("GET", &format!("/api/library/release-groups/{}", g["id"].as_str().unwrap()), None).await;
+        let ep =
+            w.ok("GET", &format!("/api/library/releases/{}", gp["default"]["rule_pick"].as_str().unwrap()), None).await;
+        let rec = ep["media"][0]["tracks"][0]["recording"].as_str().unwrap().to_owned();
+        let rp = w.ok("GET", &format!("/api/library/recordings/{rec}"), None).await;
+        rp["credit"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| (p["credited_as"].as_str().unwrap().to_owned(), p["join"].as_str().unwrap().to_owned()))
+            .collect()
+    };
+    assert_eq!(names().await, ["Burial", "Burial & Four Tet"]);
+
+    let rule = json!({"text": "Burial & Four Tet", "parts": [{"name": "Burial", "join": " & "}, {"name": "Four Tet"}]});
+    let out = w.ok("PUT", "/api/library/credit-rules", Some(rule)).await;
+    assert!(out["credits_changed"].as_u64().unwrap() >= 1, "{out}");
+    let split = [("Burial".to_owned(), " & ".to_owned()), ("Four Tet".to_owned(), String::new())];
+    assert_eq!(credit_of("Moth").await, split);
+    assert_eq!(names().await, ["Burial", "Four Tet"], "the duo's one-name artist is hidden, Four Tet is new");
+    w.rescan().await;
+    assert_eq!(credit_of("Moth").await, split, "a rescan reads the tags through the rule");
+    assert_eq!(names().await, ["Burial", "Four Tet"]);
+    let rules = w.ok("GET", "/api/library/credit-rules", None).await;
+    assert_eq!(rules.as_array().unwrap().len(), 1, "{rules}");
+
+    for bad in [
+        json!({"text": "Burial & Four Tet", "parts": [{"name": "Burial", "join": " and "}, {"name": "Four Tet"}]}),
+        json!({"text": "Burial & Four Tet", "parts": []}),
+        json!({"text": "Burial", "parts": [{"name": "Burial", "join": " "}]}),
+    ] {
+        let (status, v) = w.call("PUT", "/api/library/credit-rules", Some(bad.clone())).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}: {v}");
+    }
+    let (status, _) = w.call_as(&w.friend, "GET", "/api/library/credit-rules", None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let event = json!({"id": out["event"]});
+    w.undo(&event).await;
+    assert_eq!(credit_of("Moth").await, [("Burial & Four Tet".to_owned(), String::new())], "undo: one name again");
+    assert_eq!(names().await, ["Burial", "Burial & Four Tet"], "the artist the rule made is gone");
+    w.rescan().await;
+    assert_eq!(credit_of("Moth").await, [("Burial & Four Tet".to_owned(), String::new())], "and the rule with it");
+
+    // A join: " / " always splits in the scan; this band's name has one.
+    let band = vec![chorus_store::TagArtist { join: " / ".into(), ..artist("Bob") }, artist("Alice")];
+    w.add(by("Sync/Band/Ep/01.opus", "Song", "Ep", band)).await;
+    assert_eq!(credit_of("Ep").await, [("Bob".to_owned(), " / ".to_owned()), ("Alice".to_owned(), String::new())]);
+    let rule = json!({"text": "Bob / Alice", "parts": [{"name": "Bob / Alice"}]});
+    w.ok("PUT", "/api/library/credit-rules", Some(rule)).await;
+    assert_eq!(credit_of("Ep").await, [("Bob / Alice".to_owned(), String::new())]);
+    w.rescan().await;
+    assert_eq!(credit_of("Ep").await, [("Bob / Alice".to_owned(), String::new())]);
+    assert!(names().await.contains(&"Bob / Alice".to_owned()));
+}

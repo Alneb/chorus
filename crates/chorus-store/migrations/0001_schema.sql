@@ -990,7 +990,7 @@ CREATE TABLE event (
     -- 'user:<id>', 'scan', 'auto' or 'provider:<name>'.
     actor       TEXT    NOT NULL CHECK (actor IN ('scan','auto') OR actor LIKE 'user:%' OR actor LIKE 'provider:%'),
     kind        TEXT    NOT NULL CHECK (kind IN ('merge','split','rename','relink','tag_write','set_override','relation_add',
-                                                 'relation_remove','copy_retire')),
+                                                 'relation_remove','copy_retire','credit_rule')),
     payload     TEXT    NOT NULL CHECK (json_valid(payload)),
     evidence    TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(evidence)),
     -- The learned scorer's hooks (decisions_owner.md, Organiser AI).
@@ -1076,6 +1076,16 @@ CREATE TABLE user_override (
     value     TEXT    NOT NULL CHECK (json_valid(value)),
     event_id  INTEGER REFERENCES event(id),
     PRIMARY KEY (entity, id, field)
+) STRICT, WITHOUT ROWID;
+
+-- The owner's reading of a printed credit (MANUAL-EDITS.md, "credit rules"): wherever `text` is
+-- printed as a run of a credit, it means `parts` ([{"name", "join"}], spelling `text` exactly).
+-- One name made several ("Burial & Four Tet") or several made one ("Bob / Alice" the band).
+-- Applied to the library when written and by the store on every scan.
+CREATE TABLE credit_rule (
+    text      TEXT    PRIMARY KEY CHECK (length(trim(text)) > 0),
+    parts     TEXT    NOT NULL CHECK (json_valid(parts) AND json_array_length(parts) > 0),
+    event_id  INTEGER REFERENCES event(id)
 ) STRICT, WITHOUT ROWID;
 
 -- ───────────── per-user data (§9) ─────────────

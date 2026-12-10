@@ -239,6 +239,57 @@ fn segment(pieces: &[NamePart], known: &impl Fn(&NameKey) -> bool) -> Option<Vec
     Some(groups)
 }
 
+/// The printed text of `parts`, without the last part's join: what a credit rule names.
+pub fn run_text(parts: &[NamePart]) -> String {
+    let mut out = String::new();
+    for (i, p) in parts.iter().enumerate() {
+        out.push_str(&p.name);
+        if i + 1 < parts.len() {
+            out.push_str(&p.join);
+        }
+    }
+    out
+}
+
+/// Whether `parts` are a valid reading of `text` (a user's credit rule, MANUAL-EDITS.md): no
+/// blank name, no name with spaces around it, the last join empty, and together they spell
+/// `text` exactly, so a rule never changes what is printed.
+pub fn rule_spells(text: &str, parts: &[NamePart]) -> bool {
+    !parts.is_empty()
+        && parts.iter().all(|p| !p.name.trim().is_empty() && p.name.trim() == p.name)
+        && parts.last().is_some_and(|p| p.join.is_empty())
+        && run_text(parts) == text
+}
+
+/// Re-segment a credit by the user's rules (`rule` answers a printed run's parts, if a rule
+/// names it). Longest runs first, left to right; a run takes the rule's parts, the last one
+/// keeping the run's own join. `None` when no rule changes anything.
+pub fn apply_rules(parts: &[NamePart], rule: impl Fn(&str) -> Option<Vec<NamePart>>) -> Option<Vec<NamePart>> {
+    let mut out = Vec::with_capacity(parts.len());
+    let mut changed = false;
+    let mut i = 0;
+    while i < parts.len() {
+        let mut taken = false;
+        for j in (i..parts.len()).rev() {
+            let run = &parts[i..=j];
+            let Some(mut read) = rule(&run_text(run)) else { continue };
+            if let Some(last) = read.last_mut() {
+                last.join.clone_from(&run[run.len() - 1].join);
+            }
+            changed |= read.as_slice() != run;
+            out.extend(read);
+            i = j + 1;
+            taken = true;
+            break;
+        }
+        if !taken {
+            out.push(parts[i].clone());
+            i += 1;
+        }
+    }
+    changed.then_some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -358,5 +409,34 @@ mod tests {
         ] {
             assert_eq!(split_credit(s, none).display(), s.trim(), "{s}");
         }
+    }
+
+    fn p(name: &str, join: &str) -> NamePart {
+        NamePart { name: name.into(), join: join.into() }
+    }
+
+    #[test]
+    fn rules_split_and_join_runs_and_keep_the_print() {
+        let rules = |t: &str| match t {
+            "Burial & Four Tet" => Some(vec![p("Burial", " & "), p("Four Tet", "")]),
+            "Bob / Alice" => Some(vec![p("Bob / Alice", "")]),
+            _ => None,
+        };
+        // A split: one name becomes two; the run's own join stays on the last.
+        let credit = [p("Burial & Four Tet", " feat. "), p("Thom Yorke", "")];
+        let read = apply_rules(&credit, rules).unwrap();
+        assert_eq!(read, [p("Burial", " & "), p("Four Tet", " feat. "), p("Thom Yorke", "")]);
+        assert_eq!(SplitCredit { parts: read, doubtful: false }.display(), "Burial & Four Tet feat. Thom Yorke");
+        // A join: two names become one.
+        assert_eq!(apply_rules(&[p("Bob", " / "), p("Alice", "")], rules).unwrap(), [p("Bob / Alice", "")]);
+        // Already read that way, or no rule: nothing changes.
+        assert_eq!(apply_rules(&[p("Bob / Alice", "")], rules), None);
+        assert_eq!(apply_rules(&[p("Kode9", "")], rules), None);
+        // A rule spells its text exactly, or it isn't one.
+        assert!(rule_spells("Burial & Four Tet", &[p("Burial", " & "), p("Four Tet", "")]));
+        assert!(!rule_spells("Burial & Four Tet", &[p("Burial", " and "), p("Four Tet", "")]));
+        assert!(!rule_spells("Burial & Four Tet", &[p("Burial ", "& "), p("Four Tet", "")]));
+        assert!(!rule_spells("Burial", &[p("Burial", " ")]));
+        assert!(!rule_spells("", &[]));
     }
 }

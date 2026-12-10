@@ -81,6 +81,8 @@ crate::wire_enum! {
         RelationAdd = "relation_add",
         RelationRemove = "relation_remove",
         CopyRetire = "copy_retire",
+        /// A printed credit read another way (split into artists, or joined into one).
+        CreditRule = "credit_rule",
     }
 }
 

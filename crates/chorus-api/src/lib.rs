@@ -151,6 +151,7 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         // manual edits (MANUAL-EDITS.md)
         .routes(routes!(edits::edit_copy))
         .routes(routes!(edits::move_track))
+        .routes(routes!(edits::credit_rules, edits::put_credit_rule))
         .routes(routes!(queue::get, queue::edit))
         .routes(routes!(plays::post_events))
         .routes(routes!(plays::listens))

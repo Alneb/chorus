@@ -4,7 +4,9 @@
 
 use chorus_domain::id::{ArtistUid, CopyUid, RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid};
 use chorus_wire::catalog::{ArtistProfile, CopyList, EditionPage, RecordingPage, ReleaseGroupDto, ReleaseGroupPage};
-use chorus_wire::edits::{ArtistEdit, CopyEdit, RecordingEdit, ReleaseEdit, ReleaseGroupEdit, TrackMove};
+use chorus_wire::edits::{
+    ArtistEdit, CopyEdit, CreditRule, CreditRuleOut, RecordingEdit, ReleaseEdit, ReleaseGroupEdit, TrackMove,
+};
 use chorus_wire::library::Page;
 use reqwest::Method;
 
@@ -98,5 +100,13 @@ impl Api {
 
     pub async fn move_track(&self, id: TrackUid, to: &TrackMove) -> Result<EditionPage, Failure> {
         self.send(Method::POST, &format!("api/library/tracks/{id}/move"), Some(to)).await
+    }
+
+    pub async fn credit_rules(&self) -> Result<Vec<CreditRule>, Failure> {
+        self.get("api/library/credit-rules").await
+    }
+
+    pub async fn put_credit_rule(&self, rule: &CreditRule) -> Result<CreditRuleOut, Failure> {
+        self.send(Method::PUT, "api/library/credit-rules", Some(rule)).await
     }
 }

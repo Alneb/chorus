@@ -14,6 +14,7 @@ use chorus_domain::id::Id;
 use chorus_domain::identity::Evidence;
 use chorus_domain::key::{KeyKind, NameKey, sort_key};
 use chorus_domain::release::{PartialDate, PrimaryType, ReleaseStatus};
+use chorus_domain::split::NamePart;
 use chorus_domain::title::RecordingVersion;
 use serde_json::{Map, Value, json};
 
@@ -22,10 +23,10 @@ use crate::{Result, StoreError, WriteTx};
 
 /// The tables an edit's undo log may name (beside the merge ones).
 pub(super) const TABLES: &[&str] =
-    &["artist", "copy", "user_override", "artist_alias", "release_alias", "recording_alias"];
+    &["artist", "copy", "user_override", "artist_alias", "release_alias", "recording_alias", "credit_rule"];
 
 pub(super) fn is_edit(kind: &str) -> bool {
-    matches!(kind, "rename" | "set_override")
+    matches!(kind, "rename" | "set_override" | "credit_rule")
 }
 
 /// One manual edit of one field. Each variant names its entity by row id.
@@ -56,6 +57,11 @@ pub enum Edit {
         release: Id<Release>,
         disc: u32,
         position: Option<u32>,
+    },
+    /// Read the printed `text` as `parts` wherever a credit prints it (`credit_rule.rs`).
+    CreditRule {
+        text: String,
+        parts: Vec<NamePart>,
     },
 }
 
@@ -111,6 +117,7 @@ impl Edit {
             Self::HideRecording(..) => ("recording", "hidden"),
             Self::CopyProvenance(..) => ("copy", "provenance"),
             Self::MoveTrack { .. } => ("track", "release"),
+            Self::CreditRule { .. } => ("artist", "credit"),
         }
     }
 
@@ -121,10 +128,13 @@ impl Edit {
             Some(Place { table, id, entity, field, columns, lock })
         };
         Ok(match self {
-            // Renames add aliases; a move needs the database to find its disc ([`WriteTx::move_track`]).
-            Self::RenameArtist(..) | Self::RenameRelease(..) | Self::RenameRecording(..) | Self::MoveTrack { .. } => {
-                None
-            }
+            // Renames add aliases; a move needs the database to find its disc ([`WriteTx::move_track`]);
+            // a credit rule re-reads credits (`credit_rule.rs`).
+            Self::RenameArtist(..)
+            | Self::RenameRelease(..)
+            | Self::RenameRecording(..)
+            | Self::MoveTrack { .. }
+            | Self::CreditRule { .. } => None,
             Self::ReleaseDate(id, d) => {
                 let parts = [
                     ("date_year", d.map_or(Value::Null, |d| json!(d.year()))),
@@ -204,11 +214,17 @@ impl Edit {
             Self::GroupPrimaryType(id, _) | Self::PinDefaultEdition(id, _) => id.raw(),
             Self::CopyProvenance(id, _) => id.raw(),
             Self::MoveTrack { track, .. } => track.raw(),
+            Self::CreditRule { .. } => 0,
         }
     }
 
-    const fn is_rename(&self) -> bool {
-        matches!(self, Self::RenameArtist(..) | Self::RenameRelease(..) | Self::RenameRecording(..))
+    /// The journal's event kind.
+    const fn kind(&self) -> &'static str {
+        match self {
+            Self::RenameArtist(..) | Self::RenameRelease(..) | Self::RenameRecording(..) => "rename",
+            Self::CreditRule { .. } => "credit_rule",
+            _ => "set_override",
+        }
     }
 }
 
@@ -240,23 +256,31 @@ impl WriteTx {
             _ => None,
         };
         let (journal_entity, journal_id) = match (edit, &moving) {
-            (Edit::CopyProvenance(id, _), _) => ("recording", self.copy_recording(id.raw()).await?),
-            (_, Some(at)) => ("recording", at.recording),
-            _ => (entity, edit.subject()),
+            (Edit::CopyProvenance(id, _), _) => ("recording", Some(self.copy_recording(id.raw()).await?)),
+            (_, Some(at)) => ("recording", Some(at.recording)),
+            // The artist the rule stops naming, if a credit prints the text yet.
+            (Edit::CreditRule { text, parts }, _) => {
+                ("artist", self.credit_rule_subjects(text, parts).await?.first().copied())
+            }
+            _ => (entity, Some(edit.subject())),
         };
         if let Edit::PinDefaultEdition(group, Some(release)) = edit {
             self.require_edition_of(*group, *release).await?;
         }
-        let kind = if edit.is_rename() { "rename" } else { "set_override" };
+        let kind = edit.kind();
         let value = match edit {
             Edit::RenameArtist(_, t) | Edit::RenameRelease(_, t) | Edit::RenameRecording(_, t) => json!(t.trim()),
             Edit::PinDefaultEdition(_, pick) => pick.map_or(Value::Null, |r| json!(r.raw())),
             Edit::MoveTrack { release, .. } => json!(release.raw()),
+            Edit::CreditRule { text, .. } => json!(text),
             _ => edit.place()?.and_then(|p| p.lock).unwrap_or(Value::Null),
         };
         let mut payload = json!({"entity": journal_entity, "id": journal_id, "field": field, "value": value});
         if let Edit::CopyProvenance(id, _) = edit {
             payload["copy"] = json!(id.raw());
+        }
+        if let Edit::CreditRule { parts, .. } = edit {
+            payload["parts"] = parts.iter().map(|p| json!({"name": p.name, "join": p.join})).collect();
         }
         if let (Edit::MoveTrack { track, release, .. }, Some(at)) = (edit, &moving) {
             payload["track"] = json!(track.raw());
@@ -267,21 +291,32 @@ impl WriteTx {
             (Edit::MoveTrack { track, release, disc, position }, Some(at), _) => {
                 self.move_track(*track, at, *release, *disc, *position, event, &mut steps).await?;
             }
+            (Edit::CreditRule { text, parts }, ..) => {
+                let credits = self.write_credit_rule(text, parts, event, &mut steps).await?;
+                // For the undo's sync changes: the credits re-read and the artists made.
+                payload["credits"] = json!(credits);
+                payload["created"] = created_artists(&steps);
+                let text = payload.to_string();
+                sqlx::query!("UPDATE event SET payload = ? WHERE id = ?", text, event).execute(self.conn()).await?;
+            }
             (_, _, Some(place)) => self.set_field(&place, event, &mut steps).await?,
             _ => self.rename(edit, &mut steps).await?,
         }
         let undo = serde_json::to_string(&steps).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
         sqlx::query!("UPDATE event SET undo = ? WHERE id = ?", undo, event).execute(self.conn()).await?;
-        if matches!(edit, Edit::HideRecording(..) | Edit::PinDefaultEdition(..) | Edit::MoveTrack { .. }) {
+        if matches!(
+            edit,
+            Edit::HideRecording(..) | Edit::PinDefaultEdition(..) | Edit::MoveTrack { .. } | Edit::CreditRule { .. }
+        ) {
             self.settle_library().await?;
         }
         match edit {
             Edit::HideRecording(id, true) => self.record(Change::Recording { id: *id, op: Op::Delete }),
             Edit::CopyProvenance(..) => {
-                self.record(Change::Assets { recording: Id::from_raw(journal_id) });
+                self.record(Change::Assets { recording: Id::from_raw(journal_id.unwrap_or_default()) });
             }
             _ => {
-                if let Some(c) = change_of(journal_entity, journal_id) {
+                if let Some(c) = journal_id.and_then(|id| change_of(journal_entity, id)) {
                     self.record(c);
                 }
             }
@@ -581,8 +616,17 @@ impl WriteTx {
     /// After an edit's undo: the scan's rules run again (a lifted hide), and clients refetch.
     pub(super) async fn after_edit_undo(&mut self, payload: &Value) -> Result<()> {
         self.settle_library().await?;
+        for c in payload["credits"].as_array().into_iter().flatten().filter_map(Value::as_i64) {
+            self.record_credit_users(c).await?;
+        }
+        for a in payload["created"].as_array().into_iter().flatten().filter_map(Value::as_i64) {
+            self.record(Change::Artist { id: Id::from_raw(a), op: Op::Delete });
+        }
         let entity = payload["entity"].as_str().unwrap_or_default();
-        let id = payload["id"].as_i64().ok_or_else(|| corrupt("event", payload))?;
+        let Some(id) = payload["id"].as_i64() else {
+            // Only a credit rule that no credit printed yet names no entity.
+            return if payload.get("parts").is_some() { Ok(()) } else { Err(corrupt("event", payload)) };
+        };
         if let Some(c) = change_of(entity, id) {
             self.record(c);
         }
@@ -597,6 +641,20 @@ impl WriteTx {
         }
         Ok(())
     }
+}
+
+/// The artists an undo log made (a credit rule naming someone new).
+fn created_artists(steps: &[Step]) -> Value {
+    steps
+        .iter()
+        .filter_map(|s| match s {
+            Step::Inserted { table, keys } if table == "artist" => {
+                Some(keys.iter().filter_map(|k| k.get("id").cloned()))
+            }
+            _ => None,
+        })
+        .flatten()
+        .collect()
 }
 
 /// The owner tables of the alias tables, as `'static` names (never from data).

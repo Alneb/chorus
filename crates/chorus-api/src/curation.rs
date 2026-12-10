@@ -333,7 +333,7 @@ pub async fn entity_history(
     Ok(Json(event_page(rows, filter.limit)))
 }
 
-async fn event_by_id(state: &ApiState, id: i64) -> Result<EventDto, ApiError> {
+pub(crate) async fn event_by_id(state: &ApiState, id: i64) -> Result<EventDto, ApiError> {
     let row = state.store.event(Id::from_raw(id)).await.map_err(store_err)?.ok_or(ApiError::NotFound("event"))?;
     Ok(event_dto(row))
 }

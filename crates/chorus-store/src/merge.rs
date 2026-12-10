@@ -223,6 +223,9 @@ pub struct Decision {
 #[path = "edit.rs"]
 mod edit;
 pub use edit::Edit;
+#[path = "credit_rule.rs"]
+mod credit_rule;
+pub use credit_rule::CreditRuleRow;
 
 /// One step of a merge, as needed to reverse it. Replayed backwards by [`WriteTx::undo_event`].
 #[derive(Debug, Clone, Serialize, Deserialize)]

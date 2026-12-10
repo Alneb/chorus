@@ -5,7 +5,7 @@
 
 use chorus_domain::asset::Provenance;
 use chorus_domain::catalog::ArtistKind;
-use chorus_domain::id::ReleaseUid;
+use chorus_domain::id::{EventUid, ReleaseUid};
 use chorus_domain::release::{PrimaryType, ReleaseStatus};
 use chorus_domain::title::RecordingVersion;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -94,6 +94,36 @@ pub struct TrackMove {
 
 const fn first_disc() -> u32 {
     1
+}
+
+/// One credited name and the text printed after it (" & ", " feat. ", "" for the last).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct CreditPartIn {
+    pub name: String,
+    #[serde(default)]
+    pub join: String,
+}
+
+/// `PUT /api/library/credit-rules`: wherever `text` is printed as a run of a credit, it means
+/// these artists. Split one name (`"Burial & Four Tet"` → `Burial` + `" & "` + `Four Tet`) or
+/// join several into one (`"Bob / Alice"` → one part). The parts spell `text` exactly.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct CreditRule {
+    pub text: String,
+    pub parts: Vec<CreditPartIn>,
+}
+
+/// The answer to writing a credit rule.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct CreditRuleOut {
+    pub rule: CreditRule,
+    /// The journal event (undo it to take the rule back).
+    pub event: EventUid,
+    /// How many stored credits now read the new way.
+    pub credits_changed: u32,
 }
 
 #[cfg(test)]
