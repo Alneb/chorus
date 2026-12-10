@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT uuid,\n                     (SELECT value FROM external_id WHERE recording_id = ?1 AND namespace = 'mb' ORDER BY id LIMIT 1) AS mbid,\n                     (SELECT value FROM external_id WHERE recording_id = ?1 AND namespace = 'isrc' ORDER BY id LIMIT 1) AS isrc,\n                     (SELECT f.path FROM track t JOIN copy c ON c.track_id = t.id JOIN file f ON f.id = c.file_id\n                       WHERE t.recording_id = ?1 AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL\n                       ORDER BY (f.path LIKE 'Sync/%') DESC, c.bitrate_kbps DESC, c.id LIMIT 1) AS path\n                   FROM recording WHERE id = ?1",
+  "query": "SELECT uuid,\n                     (SELECT value FROM external_id WHERE recording_id = ?1 AND namespace = 'mb' ORDER BY id LIMIT 1) AS mbid,\n                     (SELECT value FROM external_id WHERE recording_id = ?1 AND namespace = 'isrc' ORDER BY id LIMIT 1) AS isrc,\n                     -- The file a playlist file names: a `Sync/` one first, deliberately unlike the\n                     -- streaming pick (`copy.pick_rank`): devices get the Sync tree, and the playlist\n                     -- file must name a file that exists there.\n                     (SELECT f.path FROM track t JOIN copy c ON c.track_id = t.id JOIN file f ON f.id = c.file_id\n                       WHERE t.recording_id = ?1 AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL\n                       ORDER BY (f.path LIKE 'Sync/%') DESC, c.bitrate_kbps DESC, c.id LIMIT 1) AS path\n                   FROM recording WHERE id = ?1",
   "describe": {
     "columns": [
       {
@@ -58,5 +58,5 @@
       true
     ]
   },
-  "hash": "fec9c5e7a7643e8dd751f645b8471378c8a65ea2ff7810080fc755009000fc32"
+  "hash": "dfca23457186df603238ae3edc02af72675b6549ef4f8fed4015465cc5f23d4c"
 }

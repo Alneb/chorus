@@ -339,6 +339,15 @@ CREATE TABLE copy (
     sample_rate       INTEGER CHECK (sample_rate IS NULL OR sample_rate > 0),
     bit_depth         INTEGER CHECK (bit_depth IS NULL OR bit_depth > 0),
     channels          INTEGER CHECK (channels IS NULL OR channels > 0),
+    -- The default pick's rank, higher is better (owner, session 007: lossless first, then bit
+    -- depth, sample rate, bitrate; a missing tag counts 0, so a lossless file without a bitrate
+    -- still beats any lossy one). Every "which copy plays" query orders by it: one definition.
+    -- Fields: lossless × 2^50 + bit depth (< 2^7) × 2^40 + sample rate (< 2^20) × 2^20 + kbps.
+    pick_rank         INTEGER GENERATED ALWAYS AS (
+                          (codec IN ('flac','alac','wav','aiff','wavpack','ape')) * 1125899906842624
+                          + min(coalesce(bit_depth, 0), 127) * 1099511627776
+                          + min(coalesce(sample_rate, 0), 1048575) * 1048576
+                          + min(coalesce(bitrate_kbps, 0), 1048575)) VIRTUAL,
     duration_ms       INTEGER CHECK (duration_ms IS NULL OR duration_ms >= 0),
     -- ReplayGain/R128 track and album gain and peak, per copy (a FLAC and its Opus differ).
     loudness          TEXT    CHECK (loudness IS NULL OR json_valid(loudness)),

@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT c.id AS \"id!: i64\" FROM copy c\n           WHERE c.track_id = ? AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL\n           ORDER BY c.bitrate_kbps DESC, c.id LIMIT 1",
+  "query": "SELECT c.id AS \"id!: i64\" FROM copy c\n           WHERE c.track_id = ? AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL\n           ORDER BY c.pick_rank DESC, c.id LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -22,5 +22,5 @@
       false
     ]
   },
-  "hash": "b482f7c12864d0e42bcb5f04acd543d26f6858188b65ad78fa3f529e8abe4055"
+  "hash": "dd4d92ca9a95138f2c3ba243e0b355d85d6532b1e76c07ea5987dc5328e57499"
 }

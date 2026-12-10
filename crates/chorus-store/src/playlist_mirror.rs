@@ -112,6 +112,9 @@ impl Store {
                 r#"SELECT uuid,
                      (SELECT value FROM external_id WHERE recording_id = ?1 AND namespace = 'mb' ORDER BY id LIMIT 1) AS mbid,
                      (SELECT value FROM external_id WHERE recording_id = ?1 AND namespace = 'isrc' ORDER BY id LIMIT 1) AS isrc,
+                     -- The file a playlist file names: a `Sync/` one first, deliberately unlike the
+                     -- streaming pick (`copy.pick_rank`): devices get the Sync tree, and the playlist
+                     -- file must name a file that exists there.
                      (SELECT f.path FROM track t JOIN copy c ON c.track_id = t.id JOIN file f ON f.id = c.file_id
                        WHERE t.recording_id = ?1 AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL
                        ORDER BY (f.path LIKE 'Sync/%') DESC, c.bitrate_kbps DESC, c.id LIMIT 1) AS path

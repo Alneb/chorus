@@ -691,7 +691,7 @@ impl Store {
                LEFT JOIN track t ON t.id = c.track_id
                LEFT JOIN release rel ON rel.id = t.release_id
                WHERE c.recording_id = ?1 AND (?2 OR c.status = 'present')
-               ORDER BY c.status = 'present' DESC, c.lossless DESC, COALESCE(c.bitrate_kbps, 0) DESC, c.id"#,
+               ORDER BY c.status = 'present' DESC, c.pick_rank DESC, c.id"#,
             raw,
             all
         )
@@ -950,14 +950,17 @@ mod tests {
         assert_eq!(count(store.edition_media(deluxe, HiddenRows::Include).await.unwrap()), 3);
     }
 
-    /// The deluxe Song 1 gets a second copy, a FLAC next to the Opus. Both are listed, the
-    /// lossless first; the one the plain stream plays is marked, and each can be streamed.
+    /// The deluxe Song 1 gets a second copy, a FLAC (without a bitrate tag) next to the Opus.
+    /// Both are listed, the lossless first; it is the one the plain stream plays, and each can
+    /// be streamed.
     #[tokio::test]
     async fn a_recording_lists_its_copies_and_appearances() {
         let (store, _dir) = store().await;
         let group = two_editions(&store).await;
         let mut f = file("Sync/YT/Burial/Untrue Deluxe/1.flac", "Song 1", 1, Codec::Flac);
         f.tags.album = "Untrue (Deluxe)".into();
+        // No bitrate tag: it must still beat the 160 kbps Opus (owner: lossless first).
+        f.bitrate_kbps = None;
         f.tags.edition.group_mbid = store
             .release_group(group, HiddenRows::Exclude)
             .await
@@ -976,6 +979,7 @@ mod tests {
         let copies = store.recording_copies(rec, HiddenRows::Exclude).await.unwrap();
         assert_eq!(copies.iter().map(|c| c.codec).collect::<Vec<_>>(), [Codec::Flac, Codec::Opus]);
         assert_eq!(copies.iter().filter(|c| c.plays_by_default).count(), 1);
+        assert!(copies[0].plays_by_default, "the lossless copy is the default pick, bitrate tag or not");
         assert!(copies.iter().all(|c| c.streamable && c.found_on.is_some()));
         let flac = store.copy_file(copies[0].id).await.unwrap().unwrap();
         assert_eq!(flac.codec, Codec::Flac);

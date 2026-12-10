@@ -327,7 +327,7 @@ impl Store {
                JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
                JOIN recording rec ON rec.id = t.recording_id
                JOIN copy c ON c.id = (SELECT c2.id FROM copy c2 WHERE c2.track_id = t.id AND c2.kind = 'local' AND c2.status = 'present' AND c2.segment_start_ms IS NULL
-                                      ORDER BY c2.bitrate_kbps DESC, c2.id LIMIT 1)
+                                      ORDER BY c2.pick_rank DESC, c2.id LIMIT 1)
                JOIN file f ON f.id = c.file_id
                WHERE t.id IN (SELECT value FROM json_each(?1))"#,
             list
@@ -376,8 +376,9 @@ impl Store {
         self.track_rows(&ids).await
     }
 
-    /// The track to play for each recording: a present local copy, a `Sync/` one first (devices
-    /// play that tree), then the higher bitrate. A recording with no playable copy is absent.
+    /// The track to play for each recording: the one with the best present local copy
+    /// (`copy.pick_rank`: lossless first, the owner's default pick; delivery may transcode it).
+    /// A recording with no playable copy is absent.
     /// Playlist entries and their mirror files name recordings; this turns them into tracks.
     pub async fn playable_tracks(&self, recordings: &[Id<Recording>]) -> Result<HashMap<Id<Recording>, TrackRow>> {
         if recordings.is_empty() {
@@ -388,7 +389,7 @@ impl Store {
         let ids = sqlx::query_scalar!(
             r#"SELECT (SELECT t.id FROM track t JOIN copy c ON c.track_id = t.id JOIN file f ON f.id = c.file_id
                        WHERE t.recording_id = r.value AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL
-                       ORDER BY (f.path LIKE 'Sync/%') DESC, c.bitrate_kbps DESC, c.id LIMIT 1) AS "track?: i64"
+                       ORDER BY c.pick_rank DESC, c.id LIMIT 1) AS "track?: i64"
                FROM json_each(?) r"#,
             list
         )
@@ -478,14 +479,14 @@ impl Store {
     }
 }
 
-/// The copy a track streams as: a present local whole-file copy, highest bitrate first
-/// (deterministic on ties). Shared by the stream and by plays, so a play records the copy heard.
+/// The copy a track streams as: a present local whole-file copy, best `copy.pick_rank` first
+/// (lossless first; deterministic on ties). Shared by the stream and by plays, so a play records the copy heard.
 pub(crate) async fn served_copy<'e>(e: impl sqlx::SqliteExecutor<'e>, track: Id<Track>) -> Result<Option<i64>> {
     let raw = track.raw();
     Ok(sqlx::query_scalar!(
         r#"SELECT c.id AS "id!: i64" FROM copy c
            WHERE c.track_id = ? AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL
-           ORDER BY c.bitrate_kbps DESC, c.id LIMIT 1"#,
+           ORDER BY c.pick_rank DESC, c.id LIMIT 1"#,
         raw
     )
     .fetch_optional(e)

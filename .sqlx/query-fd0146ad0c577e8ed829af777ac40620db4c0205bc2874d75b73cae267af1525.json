@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT c.id AS \"id!: i64\", c.uuid AS \"uid!: String\", c.kind AS \"kind!: String\", c.media AS \"media!: String\",\n                      c.codec AS \"codec!: String\", c.lossless AS \"lossless!: bool\", c.bitrate_kbps, c.sample_rate, c.bit_depth,\n                      c.channels, c.duration_ms, c.provenance AS \"provenance!: String\", c.status AS \"status!: String\",\n                      c.segment_start_ms, c.segment_end_ms, f.path AS \"path?: String\", c.provider,\n                      t.uuid AS \"track_uid?: String\", rel.uuid AS \"release_uid?: String\", c.added_at AS \"added!: i64\"\n               FROM copy c\n               LEFT JOIN file f ON f.id = c.file_id\n               LEFT JOIN track t ON t.id = c.track_id\n               LEFT JOIN release rel ON rel.id = t.release_id\n               WHERE c.recording_id = ?1 AND (?2 OR c.status = 'present')\n               ORDER BY c.status = 'present' DESC, c.lossless DESC, COALESCE(c.bitrate_kbps, 0) DESC, c.id",
+  "query": "SELECT c.id AS \"id!: i64\", c.uuid AS \"uid!: String\", c.kind AS \"kind!: String\", c.media AS \"media!: String\",\n                      c.codec AS \"codec!: String\", c.lossless AS \"lossless!: bool\", c.bitrate_kbps, c.sample_rate, c.bit_depth,\n                      c.channels, c.duration_ms, c.provenance AS \"provenance!: String\", c.status AS \"status!: String\",\n                      c.segment_start_ms, c.segment_end_ms, f.path AS \"path?: String\", c.provider,\n                      t.uuid AS \"track_uid?: String\", rel.uuid AS \"release_uid?: String\", c.added_at AS \"added!: i64\"\n               FROM copy c\n               LEFT JOIN file f ON f.id = c.file_id\n               LEFT JOIN track t ON t.id = c.track_id\n               LEFT JOIN release rel ON rel.id = t.release_id\n               WHERE c.recording_id = ?1 AND (?2 OR c.status = 'present')\n               ORDER BY c.status = 'present' DESC, c.pick_rank DESC, c.id",
   "describe": {
     "columns": [
       {
@@ -250,5 +250,5 @@
       false
     ]
   },
-  "hash": "7271f5e4e225fcb04f3e2648fa2f85e57718d8c942181f18694f8846fc3ff1ee"
+  "hash": "fd0146ad0c577e8ed829af777ac40620db4c0205bc2874d75b73cae267af1525"
 }
