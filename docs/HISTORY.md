@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 03:01:41 CET
+Last regenerated: 2026-12-10 03:01:45 CET
 
 ## Summary
 
-- Commits: 346
+- Commits: 348
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-10 03:01:41 CET
 ## Graph
 
 ```
-* d01888b 2026-12-10 alneb  (HEAD -> main) docs: SETTINGS (slice 1 built, the bugs it found); INDEX
+* b756459 2026-12-10 alneb  (HEAD -> main) docs: INDEX trailer
+* ba8dd83 2026-12-10 alneb  docs: history
+* d01888b 2026-12-10 alneb  docs: SETTINGS (slice 1 built, the bugs it found); INDEX
 * 0965c62 2026-12-10 alneb  docs: history
 * 4c662d5 2026-12-10 alneb  docs: session log
 * 974f7b5 2026-12-10 alneb  fix(store,mirror): settle never deletes a recording a user touched; a moved default edition is synced; artist profiles follow their albums
@@ -381,6 +383,22 @@ Last regenerated: 2026-12-10 03:01:41 CET
 ```
 
 ## Commits with stats
+
+### b756459 — docs: INDEX trailer
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/INDEX.md | 1 +
+ 1 file changed, 1 insertion(+)
+
+### ba8dd83 — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 25 ++++++++++++++++++++++---
+ 1 file changed, 22 insertions(+), 3 deletions(-)
 
 ### d01888b — docs: SETTINGS (slice 1 built, the bugs it found); INDEX
 
