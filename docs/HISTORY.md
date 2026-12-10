@@ -1,37 +1,42 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 20:24:44 CET
+Last regenerated: 2026-12-10 20:35:40 CET
 
 ## Summary
 
-- Commits: 377
-- Branch: worktree-agent-a024336f2b563830b
+- Commits: 388
+- Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
 
 ## Graph
 
 ```
-* 43ab495 2026-12-10 alneb  (HEAD -> worktree-agent-a024336f2b563830b) feat(scrobbles): listen tombstones (Q15), MusicBrainz lookups on by default (Q17), text links upgraded by a later MBID/ISRC (Q28), the 5-love/1-hate rating rule (Q16, adapter wiring pending)
-* f85db05 2026-12-10 alneb  test(client-core): the TUI depends only on client-core/domain/wire; every 2xx body decodes (OpenAPI-driven sweep); the offline plan in CLIENT-CORE.md enforced against the parity table
-* 7daeadf 2026-12-10 alneb  feat(library): read-only library mode (one setting + --read-only-library, enforced by a LibraryWrite token every library writer takes) and playlist import at scan time; byte-identical tree test
-* d06a731 2026-12-10 alneb  docs: gap registry (GAPS.md, 91 ids) with a shape-based gate check and generated status table; stale not-built items corrected
-| *   9332478 2026-12-10 alneb  (services-refactor) Merge branch 'main' into services-refactor
-| |\  
-| | * df85199 2026-12-10 alneb  (main) docs: history
-| | * 6e65e68 2026-12-10 alneb  feat(tui): cover column hides itself below 90 columns; c shows or hides it (owner, session 012)
-| | * ac3b79a 2026-12-10 alneb  docs: history
-| | * 319253c 2026-12-10 alneb  merge: TUI redesign (session 012): cover column, player bar, hints, popups, touch, explore, settings, MPRIS
-| |/| 
-|/| | 
-| | * 35bfa9a 2026-12-10 alneb  docs: history
-| | * 5d8a84e 2026-12-10 alneb  docs(tui): the session-012 redesign (cover column, player bar, hints per view, popups, touch, explore, settings, MPRIS), open questions 6 and 8 settled; client-core's new modules; credits
-| | * 9945bd1 2026-12-10 alneb  test(client-core): search test builds its Library in one initializer (clippy pedantic)
-| | * ba9b0fe 2026-12-10 alneb  feat(tui): cover column in every view, one player bar, contextual hints, rounded popups, touch and mouse, explore pages, settings, MPRIS
-| | * 22a6be2 2026-12-10 alneb  feat(client-core): covers (disk cache, signed fetch), accent from a cover, search online/offline choice, explore pages, account settings, prefs files, MPRIS media keys
-| |/  
-|/|   
+*   431e3c3 2026-12-10 alneb  (HEAD -> main) merge: gap registry, read-only library mode + scan-time import, new checks, scrobble answers (session 012)
+|\  
+| * 2a0ea8d 2026-12-10 alneb  (worktree-agent-a024336f2b563830b) docs: history
+| * 43ab495 2026-12-10 alneb  feat(scrobbles): listen tombstones (Q15), MusicBrainz lookups on by default (Q17), text links upgraded by a later MBID/ISRC (Q28), the 5-love/1-hate rating rule (Q16, adapter wiring pending)
+| * f85db05 2026-12-10 alneb  test(client-core): the TUI depends only on client-core/domain/wire; every 2xx body decodes (OpenAPI-driven sweep); the offline plan in CLIENT-CORE.md enforced against the parity table
+| * 7daeadf 2026-12-10 alneb  feat(library): read-only library mode (one setting + --read-only-library, enforced by a LibraryWrite token every library writer takes) and playlist import at scan time; byte-identical tree test
+| * d06a731 2026-12-10 alneb  docs: gap registry (GAPS.md, 91 ids) with a shape-based gate check and generated status table; stale not-built items corrected
+| | *   9332478 2026-12-10 alneb  (services-refactor) Merge branch 'main' into services-refactor
+| | |\  
+| |_|/  
+|/| |   
+* | | df85199 2026-12-10 alneb  docs: history
+* | | 6e65e68 2026-12-10 alneb  feat(tui): cover column hides itself below 90 columns; c shows or hides it (owner, session 012)
+* | | ac3b79a 2026-12-10 alneb  docs: history
+* | |   319253c 2026-12-10 alneb  merge: TUI redesign (session 012): cover column, player bar, hints, popups, touch, explore, settings, MPRIS
+|\ \ \  
+| |/ /  
+|/| |   
+| * | 35bfa9a 2026-12-10 alneb  docs: history
+| * | 5d8a84e 2026-12-10 alneb  docs(tui): the session-012 redesign (cover column, player bar, hints per view, popups, touch, explore, settings, MPRIS), open questions 6 and 8 settled; client-core's new modules; credits
+| * | 9945bd1 2026-12-10 alneb  test(client-core): search test builds its Library in one initializer (clippy pedantic)
+| * | ba9b0fe 2026-12-10 alneb  feat(tui): cover column in every view, one player bar, contextual hints, rounded popups, touch and mouse, explore pages, settings, MPRIS
+| * | 22a6be2 2026-12-10 alneb  feat(client-core): covers (disk cache, signed fetch), accent from a cover, search online/offline choice, explore pages, account settings, prefs files, MPRIS media keys
+|/ /  
 | * 573bfd1 2026-12-10 alneb  test(layers): adapters reach the store only through chorus-services; docs: REFACTOR-services as built, ARCHITECTURE, INDEX
 | * fb049bf 2026-12-10 alneb  refactor(subsonic): browse, ids, stars and ratings, playlists, stream and cover go through SubsonicState::svc()
 | * db08042 2026-12-10 alneb  refactor(api): playlists, imports, per-user marks, likes, plays, links, copy pins and rules, sinks, queue and sync go through their services
@@ -708,6 +713,19 @@ Last regenerated: 2026-12-10 20:24:44 CET
 
 ## Commits with stats
 
+### 431e3c3 — merge: gap registry, read-only library mode + scan-time import, new checks, scrobble answers (session 012)
+
+- Author: alneb
+- Date: 2026-12-10
+
+### 2a0ea8d — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 164 +++++++++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 158 insertions(+), 6 deletions(-)
+
 ### 43ab495 — feat(scrobbles): listen tombstones (Q15), MusicBrainz lookups on by default (Q17), text links upgraded by a later MBID/ISRC (Q28), the 5-love/1-hate rating rule (Q16, adapter wiring pending)
 
 - Author: alneb
@@ -738,6 +756,26 @@ Last regenerated: 2026-12-10 20:24:44 CET
  docs/design/SCROBBLES.md                           | 12 +--
  23 files changed, 359 insertions(+), 55 deletions(-)
 
+### df85199 — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 39 +++++++++++++++++++++++++++++++--------
+ 1 file changed, 31 insertions(+), 8 deletions(-)
+
+### 6e65e68 — feat(tui): cover column hides itself below 90 columns; c shows or hides it (owner, session 012)
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-tui/src/action.rs   |  2 ++
+ crates/chorus-tui/src/app.rs      | 21 +++++++++++++++++++++
+ crates/chorus-tui/src/ui/mod.rs   | 15 +++++++++++----
+ crates/chorus-tui/tests/render.rs | 27 ++++++++++++++++++++++++++-
+ docs/design/TUI.md                |  3 +++
+ 5 files changed, 63 insertions(+), 5 deletions(-)
+
 ### f85db05 — test(client-core): the TUI depends only on client-core/domain/wire; every 2xx body decodes (OpenAPI-driven sweep); the offline plan in CLIENT-CORE.md enforced against the parity table
 
 - Author: alneb
@@ -750,6 +788,69 @@ Last regenerated: 2026-12-10 20:24:44 CET
  docs/GAPS.md                                   |  12 +-
  docs/design/CLIENT-CORE.md                     | 179 +++++++++++
  6 files changed, 657 insertions(+), 123 deletions(-)
+
+### ac3b79a — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 35 ++++++++++++++++++++++++++---------
+ 1 file changed, 26 insertions(+), 9 deletions(-)
+
+### 319253c — merge: TUI redesign (session 012): cover column, player bar, hints, popups, touch, explore, settings, MPRIS
+
+- Author: alneb
+- Date: 2026-12-10
+
+### 35bfa9a — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 110 ++++++++++++++++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 104 insertions(+), 6 deletions(-)
+
+### 5d8a84e — docs(tui): the session-012 redesign (cover column, player bar, hints per view, popups, touch, explore, settings, MPRIS), open questions 6 and 8 settled; client-core's new modules; credits
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/CREDITS.md            |   4 +-
+ docs/design/CLIENT-CORE.md |  14 +++++
+ docs/design/TUI.md         | 127 ++++++++++++++++++++++++++++++++++++++++++---
+ 3 files changed, 138 insertions(+), 7 deletions(-)
+
+### 9945bd1 — test(client-core): search test builds its Library in one initializer (clippy pedantic)
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-client-core/src/search.rs | 12 +++++++-----
+ 1 file changed, 7 insertions(+), 5 deletions(-)
+
+### ba9b0fe — feat(tui): cover column in every view, one player bar, contextual hints, rounded popups, touch and mouse, explore pages, settings, MPRIS
+
+- Author: alneb
+- Date: 2026-12-10
+
+ Cargo.lock                          |   2 +
+ crates/chorus-tui/Cargo.toml        |  11 +
+ crates/chorus-tui/src/action.rs     | 434 ++++++++++++++++-----------
+ crates/chorus-tui/src/app.rs        | 572 +++++++++++++++++++++++++++++++++---
+ crates/chorus-tui/src/art.rs        | 221 ++++++++++++++
+ crates/chorus-tui/src/config.rs     | 114 +++++++
+ crates/chorus-tui/src/event.rs      |  32 +-
+ crates/chorus-tui/src/hit.rs        |  74 +++++
+ crates/chorus-tui/src/lib.rs        |  12 +-
+ crates/chorus-tui/src/main.rs       |  39 ++-
+ crates/chorus-tui/src/page.rs       | 172 +++++++++++
+ crates/chorus-tui/src/run.rs        |  29 +-
+ crates/chorus-tui/src/services.rs   | 159 ++++++++--
+ crates/chorus-tui/src/ui/mod.rs     | 494 +++++++++++++++++++++++--------
+ crates/chorus-tui/src/ui/overlay.rs |  95 +++---
+ crates/chorus-tui/src/ui/views.rs   | 541 ++++++++++++++++++++++------------
+ crates/chorus-tui/tests/render.rs   | 191 +++++++++---
+ 17 files changed, 2558 insertions(+), 634 deletions(-)
 
 ### 7daeadf — feat(library): read-only library mode (one setting + --read-only-library, enforced by a LibraryWrite token every library writer takes) and playlist import at scan time; byte-identical tree test
 
@@ -777,6 +878,27 @@ Last regenerated: 2026-12-10 20:24:44 CET
  docs/scripts/gaps.py                               |   1 +
  web/src/lib/api/schema.ts                          |   6 +-
  20 files changed, 715 insertions(+), 108 deletions(-)
+
+### 22a6be2 — feat(client-core): covers (disk cache, signed fetch), accent from a cover, search online/offline choice, explore pages, account settings, prefs files, MPRIS media keys
+
+- Author: alneb
+- Date: 2026-12-10
+
+ Cargo.lock                                        | 977 +++++++++++++++++++++-
+ crates/chorus-client-core/Cargo.toml              |  10 +-
+ crates/chorus-client-core/src/accent.rs           | 226 +++++
+ crates/chorus-client-core/src/account_settings.rs | 132 +++
+ crates/chorus-client-core/src/api.rs              |  11 +
+ crates/chorus-client-core/src/cover.rs            | 229 +++++
+ crates/chorus-client-core/src/explore.rs          | 398 +++++++++
+ crates/chorus-client-core/src/lib.rs              |  14 +
+ crates/chorus-client-core/src/library.rs          |  23 +-
+ crates/chorus-client-core/src/media_keys.rs       | 294 +++++++
+ crates/chorus-client-core/src/prefs.rs            |  78 ++
+ crates/chorus-client-core/src/search.rs           | 159 ++++
+ crates/chorus-client-core/src/session.rs          |  11 +
+ crates/chorus-client-core/tests/explore.rs        |  75 ++
+ 14 files changed, 2600 insertions(+), 37 deletions(-)
 
 ### d06a731 — docs: gap registry (GAPS.md, 91 ids) with a shape-based gate check and generated status table; stale not-built items corrected
 
@@ -6614,6 +6736,6 @@ Last regenerated: 2026-12-10 20:24:44 CET
 ## Working tree status at generation time
 
 ```
-## worktree-agent-a024336f2b563830b
+## main...origin/main [adelante 43]
  M docs/HISTORY.md
 ```
