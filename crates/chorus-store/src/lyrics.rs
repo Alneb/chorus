@@ -112,12 +112,10 @@ impl WriteTx {
 
     /// Delete the versions hanging off a file; records `Assets` for the recordings that lost one.
     async fn clear_file_lyrics(&mut self, file: i64) -> Result<()> {
-        let recs = sqlx::query_scalar!(
-            r#"DELETE FROM lyrics WHERE file_id = ? RETURNING recording_id AS "rec!: i64""#,
-            file
-        )
-        .fetch_all(self.conn())
-        .await?;
+        let recs =
+            sqlx::query_scalar!(r#"DELETE FROM lyrics WHERE file_id = ? RETURNING recording_id AS "rec!: i64""#, file)
+                .fetch_all(self.conn())
+                .await?;
         for rec in recs.into_iter().collect::<BTreeSet<_>>() {
             self.record(Change::Assets { recording: Id::from_raw(rec) });
         }
@@ -213,9 +211,7 @@ impl WriteTx {
             return Err(StoreError::Refused(format!("{} lyrics come from the scan", source.as_str())));
         }
         let (rec, src) = (recording.raw(), source.as_str());
-        sqlx::query!("DELETE FROM lyrics WHERE recording_id = ? AND source = ?", rec, src)
-            .execute(self.conn())
-            .await?;
+        sqlx::query!("DELETE FROM lyrics WHERE recording_id = ? AND source = ?", rec, src).execute(self.conn()).await?;
         let added = self.insert_versions(rec, source, None, &versions.iter().collect::<Vec<_>>()).await?;
         self.record(Change::Assets { recording });
         Ok(added)
@@ -338,9 +334,9 @@ mod tests {
         let id: i64 =
             sqlx::query_scalar("SELECT c.recording_id FROM copy c JOIN file f ON f.id = c.file_id WHERE f.path = ?")
                 .bind(path)
-            .fetch_one(store.reader())
-            .await
-            .unwrap();
+                .fetch_one(store.reader())
+                .await
+                .unwrap();
         Id::from_raw(id)
     }
 

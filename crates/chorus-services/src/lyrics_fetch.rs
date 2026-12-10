@@ -37,7 +37,10 @@ pub struct SongFacts {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Fetched {
     /// Synced (LRC) and/or plain text.
-    Lyrics { synced: Option<String>, plain: Option<String> },
+    Lyrics {
+        synced: Option<String>,
+        plain: Option<String>,
+    },
     Instrumental,
     NotFound,
 }
@@ -77,7 +80,9 @@ fn versions(f: &Fetched) -> Vec<Version> {
             .flatten()
             .filter_map(|t| Version::from_text(t, LyricsKind::Original, None))
             .collect(),
-        Fetched::Instrumental => Version::from_text("[au: instrumental]", LyricsKind::Original, None).into_iter().collect(),
+        Fetched::Instrumental => {
+            Version::from_text("[au: instrumental]", LyricsKind::Original, None).into_iter().collect()
+        }
         Fetched::NotFound => Vec::new(),
     }
 }
@@ -102,7 +107,12 @@ pub async fn sweep<L: LyricsLookup>(store: &Store, lookup: &L, limit: u32) -> Re
             r.no_duration += 1;
             continue;
         };
-        let song = SongFacts { artist: t.artist.clone(), title: t.title.clone(), album: t.album.clone(), duration_secs: ms.div_ceil(1000) };
+        let song = SongFacts {
+            artist: t.artist.clone(),
+            title: t.title.clone(),
+            album: t.album.clone(),
+            duration_secs: ms.div_ceil(1000),
+        };
         r.asked += 1;
         let outcome = match lookup.get(&song).await {
             Ok(f) => f,
@@ -187,7 +197,9 @@ mod tests {
         async fn get(&self, song: &SongFacts) -> std::result::Result<Fetched, LookupError> {
             self.0.lock().unwrap().push(song.clone());
             Ok(match song.title.as_str() {
-                "Archangel" => Fetched::Lyrics { synced: Some("[00:12.00] Tell me".into()), plain: Some("Tell me".into()) },
+                "Archangel" => {
+                    Fetched::Lyrics { synced: Some("[00:12.00] Tell me".into()), plain: Some("Tell me".into()) }
+                }
                 "Endorphin" => Fetched::Instrumental,
                 "Busy" => {
                     return Err(LookupError { class: RetryClass::Transient, message: "timeout".into() });
@@ -211,7 +223,15 @@ mod tests {
         let r = sweep(&store, &fake, 10).await.unwrap();
         assert_eq!((r.asked, r.found, r.instrumental, r.not_found, r.failed), (4, 1, 1, 1, 1));
         let asked = fake.0.lock().unwrap().clone();
-        assert_eq!(asked[0], SongFacts { artist: "Burial".into(), title: "Archangel".into(), album: "Untrue".into(), duration_secs: 200 });
+        assert_eq!(
+            asked[0],
+            SongFacts {
+                artist: "Burial".into(),
+                title: "Archangel".into(),
+                album: "Untrue".into(),
+                duration_secs: 200
+            }
+        );
 
         // Found, instrumental and not-found answers stand; the failed one is asked again.
         fake.0.lock().unwrap().clear();
@@ -221,7 +241,8 @@ mod tests {
 
         let tracks = store.tracks_page(10, 0).await.unwrap();
         let arch = tracks.iter().find(|t| t.title == "Archangel").unwrap().recording;
-        let shown = crate::Services::new(&store).lyrics().of(arch, chorus_domain::catalog::HiddenRows::Exclude).await.unwrap();
+        let shown =
+            crate::Services::new(&store).lyrics().of(arch, chorus_domain::catalog::HiddenRows::Exclude).await.unwrap();
         assert_eq!(shown.len(), 1, "the plain text shares the synced one's slot");
         assert_eq!(shown[0].stored.source, LyricsSource::Lrclib);
         assert_eq!(shown[0].lyrics.sync(), chorus_domain::lyrics::LyricsSync::Line);

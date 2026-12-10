@@ -59,7 +59,9 @@ fn structured(t: &TrackRow, s: &ShownLyrics) -> Option<StructuredLyrics> {
 /// The text of a version as one string: synced lines without their stamps.
 fn plain_text(s: &ShownLyrics) -> Option<String> {
     match &s.lyrics {
-        Lyrics::Synced(x) => Some(x.lines().iter().map(chorus_domain::lyrics::Line::text).collect::<Vec<_>>().join("\n")),
+        Lyrics::Synced(x) => {
+            Some(x.lines().iter().map(chorus_domain::lyrics::Line::text).collect::<Vec<_>>().join("\n"))
+        }
         Lyrics::Plain(x) => Some(x.lines().join("\n")),
         Lyrics::Instrumental => None,
     }
@@ -91,7 +93,8 @@ pub(crate) async fn by_name(
     let mut answer = serde_json::json!({});
     if !title.trim().is_empty() {
         let found = search.tracks(&format!("{artist} {title}"), 20, 0).await.map_err(|e| internal(&e))?;
-        for t in found.iter().filter(|t| same(&t.title, title) && (artist.trim().is_empty() || same(&t.artist, artist))) {
+        for t in found.iter().filter(|t| same(&t.title, title) && (artist.trim().is_empty() || same(&t.artist, artist)))
+        {
             if let Some(text) = versions(svc, t).await?.iter().find_map(plain_text) {
                 answer = serde_json::json!({ "artist": t.artist, "title": t.title, "value": text });
                 break;

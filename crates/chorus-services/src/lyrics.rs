@@ -52,16 +52,13 @@ pub fn order(stored: Vec<StoredLyrics>) -> Vec<ShownLyrics> {
         .collect();
     shown.sort_by(|a, b| {
         let key = |s: &ShownLyrics| lyrics::precedence(s.stored.kind, &s.lyrics, s.stored.source);
-        key(a)
-            .cmp(&key(b))
-            .then(b.stored.fetched_at.cmp(&a.stored.fetched_at))
-            .then(a.stored.uuid.cmp(&b.stored.uuid))
+        key(a).cmp(&key(b)).then(b.stored.fetched_at.cmp(&a.stored.fetched_at)).then(a.stored.uuid.cmp(&b.stored.uuid))
     });
     let mut out: Vec<ShownLyrics> = Vec::with_capacity(shown.len());
     for s in shown {
-        let twin = out.iter().any(|o| {
-            o.stored.kind == s.stored.kind && o.stored.language == s.stored.language && o.lyrics == s.lyrics
-        });
+        let twin = out
+            .iter()
+            .any(|o| o.stored.kind == s.stored.kind && o.stored.language == s.stored.language && o.lyrics == s.lyrics);
         if !twin {
             out.push(s);
         }
