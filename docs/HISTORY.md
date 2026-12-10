@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 21:36:51 CET
+Last regenerated: 2026-12-10 21:52:13 CET
 
 ## Summary
 
-- Commits: 403
+- Commits: 414
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,10 +13,30 @@ Last regenerated: 2026-12-10 21:36:51 CET
 ## Graph
 
 ```
-* 3c4f594 2026-12-10 alneb  (HEAD -> main) refactor(subsonic): getAlbumList2 in its own function (dispatch over clippy's 100-line limit after the merge)
-*   34ac2bc 2026-12-10 alneb  merge: services refactor (adapters reach the store only through chorus-services) + device keys set their own stream quality (session 012)
+* c2d64b0 2026-12-10 alneb  (HEAD -> main) docs: history, session 012 continuation
+* 3f18d08 2026-12-10 alneb  style(tui): last clippy semicolon and rustfmt after the art merge
+* 96a7806 2026-12-10 alneb  style(tui): clippy semicolons after the art merge
+*   2385a79 2026-12-10 alneb  merge: TUI cover art fixes (Konsole sixel, fast decode/encode, MPRIS art), lyrics + visualiser space (session 012)
 |\  
-| * d43ee62 2026-12-10 alneb  (services-refactor) docs: history
+| * d5ddcb1 2026-12-10 alneb  (worktree-agent-aa0262641b436d462) docs: history
+| * 06becf3 2026-12-10 alneb  docs(tui): cover art - what was wrong (Konsole blacklist, opt-level 0, unbounded work, MPRIS), timings before/after, detection rules; Now playing keeps lyrics and visualiser space; credits
+| * 1f3b3ae 2026-12-10 alneb  fix(tui): sixel on Konsole with the reason shown, bounded cover work, MPRIS gets the playing cover; lyrics and visualiser space kept on Now playing
+| * d5f85fe 2026-12-10 alneb  build: opt-level 3 for the image/sixel crates in dev builds (cover decode+encode 1.6 s -> ~0.1 s per 1000 px cover in the debug chorus)
+| * 181530a 2026-12-10 alneb  fix(client-core): covers decoded at most 1024 px, cached with their real extension, load timings logged; MPRIS art as an encoded file:// URL
+| * febd513 2026-12-10 alneb  style: rustfmt chorus-tui and chorus-client-core (main wasn't fmt-clean after session 012; the gate checks it)
+| | * 7aeae6a 2026-12-10 alneb  (worktree-agent-ad3605bc848e49473) feat(api): the admin settings carry library_read_only and playlist_import_at_scan
+| |/  
+|/|   
+| | * 4dcddf5 2026-12-10 alneb  (worktree-agent-ae19dc76045fd97d7) docs(lyrics): design: the owner's library measured, prior art, data model, parse rules, scan, precedence, API, LRCLIB, clients; gaps G-093–G-097
+| |/  
+|/|   
+* | 9ce3031 2026-12-10 alneb  docs: history
+* | 3c4f594 2026-12-10 alneb  refactor(subsonic): getAlbumList2 in its own function (dispatch over clippy's 100-line limit after the merge)
+* |   34ac2bc 2026-12-10 alneb  merge: services refactor (adapters reach the store only through chorus-services) + device keys set their own stream quality (session 012)
+|\ \  
+| |/  
+|/|   
+| * d43ee62 2026-12-10 alneb  docs: history
 | * d3367a4 2026-12-10 alneb  feat(api): a device key may read and set its own device's stream quality (owner, session 012)
 | *   9332478 2026-12-10 alneb  Merge branch 'main' into services-refactor
 | |\  
@@ -29,7 +49,7 @@ Last regenerated: 2026-12-10 21:36:51 CET
 | * | d621d3e 2026-12-10 alneb  refactor(api): library, catalogue and snapshot reads go through the library and catalog services
 | * | 52d094c 2026-12-10 alneb  refactor(api): accounts, login and pairing go through the accounts service (users, devices, sessions, chorus-auth's store checks)
 | * | 1309a8a 2026-12-10 alneb  refactor(services): one Services handle with an area per module, ServiceError, the model re-exports; chorus-api reads the store only through ApiState::svc() and maps service errors in one place
-* | | c733879 2026-12-10 alneb  (worktree-agent-aa0262641b436d462) docs: history
+* | | c733879 2026-12-10 alneb  docs: history
 * | |   431e3c3 2026-12-10 alneb  merge: gap registry, read-only library mode + scan-time import, new checks, scrobble answers (session 012)
 |\ \ \  
 | |_|/  
@@ -718,6 +738,109 @@ Last regenerated: 2026-12-10 21:36:51 CET
 ```
 
 ## Commits with stats
+
+### c2d64b0 — docs: history, session 012 continuation
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 241 ++++++++++++++++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 226 insertions(+), 15 deletions(-)
+
+### 3f18d08 — style(tui): last clippy semicolon and rustfmt after the art merge
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-tui/src/ui/views.rs | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+### 96a7806 — style(tui): clippy semicolons after the art merge
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-tui/src/app.rs      | 2 +-
+ crates/chorus-tui/src/ui/views.rs | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+### 2385a79 — merge: TUI cover art fixes (Konsole sixel, fast decode/encode, MPRIS art), lyrics + visualiser space (session 012)
+
+- Author: alneb
+- Date: 2026-12-10
+
+### d5ddcb1 — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 144 +++++++++++++++++++++++++++++++++++++++++++-------------
+ 1 file changed, 112 insertions(+), 32 deletions(-)
+
+### 06becf3 — docs(tui): cover art - what was wrong (Konsole blacklist, opt-level 0, unbounded work, MPRIS), timings before/after, detection rules; Now playing keeps lyrics and visualiser space; credits
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/CREDITS.md    |  2 ++
+ docs/design/TUI.md | 50 ++++++++++++++++++++++++++++++++++++++++++++------
+ 2 files changed, 46 insertions(+), 6 deletions(-)
+
+### 1f3b3ae — fix(tui): sixel on Konsole with the reason shown, bounded cover work, MPRIS gets the playing cover; lyrics and visualiser space kept on Now playing
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-tui/src/app.rs      |  55 +++-
+ crates/chorus-tui/src/art.rs      | 563 +++++++++++++++++++++++++++++++++-----
+ crates/chorus-tui/src/config.rs   |   4 +-
+ crates/chorus-tui/src/main.rs     |  10 +-
+ crates/chorus-tui/src/services.rs |   7 +-
+ crates/chorus-tui/src/ui/mod.rs   |  87 ++++--
+ crates/chorus-tui/src/ui/views.rs | 178 +++++++++---
+ crates/chorus-tui/tests/render.rs |   8 +-
+ 8 files changed, 770 insertions(+), 142 deletions(-)
+
+### d5f85fe — build: opt-level 3 for the image/sixel crates in dev builds (cover decode+encode 1.6 s -> ~0.1 s per 1000 px cover in the debug chorus)
+
+- Author: alneb
+- Date: 2026-12-10
+
+ Cargo.toml | 25 +++++++++++++++++++++++++
+ 1 file changed, 25 insertions(+)
+
+### 181530a — fix(client-core): covers decoded at most 1024 px, cached with their real extension, load timings logged; MPRIS art as an encoded file:// URL
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-client-core/src/cover.rs      | 170 ++++++++++++++++++++++++----
+ crates/chorus-client-core/src/media_keys.rs |  50 ++++++--
+ 2 files changed, 189 insertions(+), 31 deletions(-)
+
+### febd513 — style: rustfmt chorus-tui and chorus-client-core (main wasn't fmt-clean after session 012; the gate checks it)
+
+- Author: alneb
+- Date: 2026-12-10
+
+ crates/chorus-client-core/src/accent.rs    |  3 ++-
+ crates/chorus-client-core/src/explore.rs   | 12 ++++--------
+ crates/chorus-client-core/src/lib.rs       | 12 ++++++------
+ crates/chorus-client-core/src/search.rs    |  5 +----
+ crates/chorus-client-core/tests/explore.rs |  5 ++---
+ crates/chorus-tui/src/action.rs            |  5 ++++-
+ crates/chorus-tui/src/event.rs             | 26 +++++++++++++++++++++-----
+ crates/chorus-tui/src/page.rs              | 24 ++++++++++++++++++++----
+ crates/chorus-tui/src/ui/overlay.rs        | 13 +++++++++----
+ 9 files changed, 69 insertions(+), 36 deletions(-)
+
+### 9ce3031 — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 210 ++++++++++++++++++++++++++++++++++++++++++++++++--------
+ 1 file changed, 182 insertions(+), 28 deletions(-)
 
 ### 3c4f594 — refactor(subsonic): getAlbumList2 in its own function (dispatch over clippy's 100-line limit after the merge)
 
@@ -6913,6 +7036,6 @@ Last regenerated: 2026-12-10 21:36:51 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 58]
+## main...origin/main [adelante 69]
  M docs/HISTORY.md
 ```

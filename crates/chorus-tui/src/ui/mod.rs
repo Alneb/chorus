@@ -177,16 +177,16 @@ fn draw_cover(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
     let subject = app.cover_subject();
     let caption_h = 3;
     let side = area.width;
-    let box_h = (side / 2).min(area.height.saturating_sub(caption_h + 1)).max(1);
+    // A square image is `side × cell width / cell height` rows (about half: cells are tall).
+    let (cw, ch) = app.art.cell().unwrap_or((1, 2));
+    let square_h = u16::try_from(u32::from(side) * u32::from(cw) / u32::from(ch.max(1))).unwrap_or(side / 2);
+    let box_h = square_h.min(area.height.saturating_sub(caption_h + 1)).max(1);
     let cover_box = Rect { height: box_h, ..area };
     f.render_widget(Clear, cover_box);
     let edition = subject.and_then(|(s, _)| app.cover_edition(s));
     // Guard 4: no image under a popup.
-    let (show, request) = if app.overlay.is_some() {
-        (Show::Placeholder, None)
-    } else {
-        app.art.frame(edition, Size::new(side, box_h))
-    };
+    let (show, request) =
+        if app.overlay.is_some() { (Show::Placeholder, None) } else { app.art.frame(edition, Size::new(side, box_h)) };
     if let Some(r) = request {
         app.art_request(r);
     }
@@ -207,7 +207,11 @@ fn draw_cover(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
             f.render_widget(Paragraph::new(mark).style(dim()).centered(), mid);
         }
     }
-    let caption = Rect { y: cover_box.bottom() + 1, height: caption_h.min(area.bottom().saturating_sub(cover_box.bottom() + 1)), ..area };
+    let caption = Rect {
+        y: cover_box.bottom() + 1,
+        height: caption_h.min(area.bottom().saturating_sub(cover_box.bottom() + 1)),
+        ..area
+    };
     if let Some((s, playing)) = subject {
         let (title, sub) = describe(app, s);
         let mut lines = vec![
@@ -232,10 +236,9 @@ fn describe(app: &App, subject: Subject) -> (String, String) {
             let n = a.albums.len();
             (a.name.clone(), format!("artist · {n} album{}", if n == 1 { "" } else { "s" }))
         }
-        Subject::Hit(Hit::Album(g)) | Subject::Edition(g, _) => lib
-            .album(g)
-            .map(|a| (a.title.clone(), format!("{}{}", a.credit, year(a.year))))
-            .unwrap_or_default(),
+        Subject::Hit(Hit::Album(g)) | Subject::Edition(g, _) => {
+            lib.album(g).map(|a| (a.title.clone(), format!("{}{}", a.credit, year(a.year)))).unwrap_or_default()
+        }
         Subject::Hit(Hit::Track(t)) => {
             lib.track(t).map(|t| (t.title.clone(), format!("{} · {}", t.credit, t.album_title))).unwrap_or_default()
         }
@@ -248,7 +251,8 @@ fn describe(app: &App, subject: Subject) -> (String, String) {
 fn draw_player(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
     let [top, bottom] = Layout::vertical([Constraint::Length(1), Constraint::Length(1)]).areas(area);
     let side = area.width * 3 / 10;
-    let [l1, c1, r1] = Layout::horizontal([Constraint::Length(side), Constraint::Min(10), Constraint::Length(side)]).areas(top);
+    let [l1, c1, r1] =
+        Layout::horizontal([Constraint::Length(side), Constraint::Min(10), Constraint::Length(side)]).areas(top);
     let [l2, c2, r2] =
         Layout::horizontal([Constraint::Length(side), Constraint::Min(10), Constraint::Length(side)]).areas(bottom);
     let track = app.current_track().and_then(|t| app.track(t)).cloned();
@@ -271,7 +275,10 @@ fn draw_player(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
         ])),
         l1,
     );
-    f.render_widget(Paragraph::new(Span::styled(truncate(&sub, usize::from(l2.width.saturating_sub(2))), dim())).style(dim()), Rect { x: l2.x + 2, width: l2.width.saturating_sub(2), ..l2 });
+    f.render_widget(
+        Paragraph::new(Span::styled(truncate(&sub, usize::from(l2.width.saturating_sub(2))), dim())).style(dim()),
+        Rect { x: l2.x + 2, width: l2.width.saturating_sub(2), ..l2 },
+    );
     app.hits.push(Rect { height: 2, ..l1 }, Target::NowPlaying);
 
     // Centre: 1:23 ━━━━◉┈┈┈┈ 4:56, the bar a tap/drag target of its own.
@@ -289,7 +296,10 @@ fn draw_player(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
     let bar = Rect { x: x0 + u16::try_from(left.len()).unwrap_or(4) + 1, y: c1.y, width: bar_w, height: 1 };
     f.render_widget(Paragraph::new(Span::styled(left, theme.accent())), Rect { x: x0, width: bar.x - x0, ..c1 });
     f.render_widget(Paragraph::new(Line::from(progress(theme, pos, total, usize::from(bar_w)))), bar);
-    f.render_widget(Paragraph::new(Span::styled(right, text())), Rect { x: bar.right() + 1, width: c1.right().saturating_sub(bar.right() + 1), ..c1 });
+    f.render_widget(
+        Paragraph::new(Span::styled(right, text())),
+        Rect { x: bar.right() + 1, width: c1.right().saturating_sub(bar.right() + 1), ..c1 },
+    );
     if track.is_some() {
         app.hits.push(bar, Target::Seek);
     }
@@ -378,17 +388,43 @@ fn hints(app: &App) -> Vec<Hint> {
     let pick: &[(Scope, Action, &'static str)] = match (app.overlay, app.view) {
         (Some(Overlay::Devices), _) => &[(Li, A::Activate, "play there"), (G, A::Home, "close")],
         (Some(Overlay::Help), _) => &[(G, A::Home, "close")],
-        (None, View::Now) => &[(G, A::TogglePlay, "play/pause"), (G, A::Next, "next"), (G, A::Devices, "devices"), (G, A::Search, "search")],
-        (None, View::Queue) => &[(Li, A::Activate, "play"), (Q, A::Remove, "remove"), (Q, A::MoveDown, "move"), (Q, A::Shuffle, "")],
-        (None, View::Library) => &[(Li, A::Activate, "open · play"), (Li, A::OpenPage, "page"), (Li, A::Enqueue, "enqueue"), (G, A::Search, "search")],
-        (None, View::Playlists) => &[(Li, A::Activate, "open"), (Li, A::Enqueue, "enqueue"), (Li, A::PlayNext, "play next")],
+        (None, View::Now) => &[
+            (G, A::TogglePlay, "play/pause"),
+            (G, A::Next, "next"),
+            (G, A::Devices, "devices"),
+            (G, A::Search, "search"),
+        ],
+        (None, View::Queue) => {
+            &[(Li, A::Activate, "play"), (Q, A::Remove, "remove"), (Q, A::MoveDown, "move"), (Q, A::Shuffle, "")]
+        }
+        (None, View::Library) => &[
+            (Li, A::Activate, "open · play"),
+            (Li, A::OpenPage, "page"),
+            (Li, A::Enqueue, "enqueue"),
+            (G, A::Search, "search"),
+        ],
+        (None, View::Playlists) => {
+            &[(Li, A::Activate, "open"), (Li, A::Enqueue, "enqueue"), (Li, A::PlayNext, "play next")]
+        }
         (None, View::Discover) => &[(G, A::ShowLibrary, "library"), (G, A::Search, "search")],
         (None, View::Search) if app.search.typing => &[(G, A::Home, "results")],
-        (None, View::Search) => &[(Li, A::Activate, "play · open"), (Li, A::OpenPage, "page"), (Li, A::Enqueue, "enqueue"), (G, A::Search, "type")],
+        (None, View::Search) => &[
+            (Li, A::Activate, "play · open"),
+            (Li, A::OpenPage, "page"),
+            (Li, A::Enqueue, "enqueue"),
+            (G, A::Search, "type"),
+        ],
         (None, View::Settings) => &[(S, A::SettingNext, "change"), (S, A::SettingPrev, "back"), (G, A::Home, "home")],
         (None, View::Page) => match app.page().map(|p| &p.kind) {
-            Some(crate::page::Kind::Artist(_)) => &[(Li, A::Activate, "open album"), (Li, A::Enqueue, "enqueue"), (G, A::Home, "back")],
-            _ => &[(Li, A::Activate, "play from here"), (Li, A::Enqueue, "enqueue"), (Li, A::PlayNext, "play next"), (G, A::Home, "back")],
+            Some(crate::page::Kind::Artist(_)) => {
+                &[(Li, A::Activate, "open album"), (Li, A::Enqueue, "enqueue"), (G, A::Home, "back")]
+            }
+            _ => &[
+                (Li, A::Activate, "play from here"),
+                (Li, A::Enqueue, "enqueue"),
+                (Li, A::PlayNext, "play next"),
+                (G, A::Home, "back"),
+            ],
         },
     };
     let mut out: Vec<Hint> = pick
@@ -439,7 +475,14 @@ pub fn truncate(text: &str, max: usize) -> String {
 
 /// A list with the selection bar, recording a hit target per visible row (the offset is the
 /// one ratatui settled on while drawing, so a tap selects the row under the finger).
-fn list(f: &mut Frame, app_hits: &mut crate::hit::HitMap, theme: Theme, area: Rect, items: Vec<ListItem<'static>>, state: &mut ListState) {
+fn list(
+    f: &mut Frame,
+    app_hits: &mut crate::hit::HitMap,
+    theme: Theme,
+    area: Rect,
+    items: Vec<ListItem<'static>>,
+    state: &mut ListState,
+) {
     let n = items.len();
     f.render_stateful_widget(List::new(items).highlight_style(theme.selected()), area, state);
     let first = state.offset();

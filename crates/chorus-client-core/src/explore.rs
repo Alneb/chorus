@@ -98,13 +98,8 @@ pub fn discography(groups: &[ReleaseGroupDto]) -> Vec<Section> {
     let mut sections: Vec<Section> = Vec::new();
     for g in groups {
         let kind = Kind::of(g.primary_type, &g.secondary_types);
-        let row = AlbumRow {
-            id: g.id,
-            title: g.title.clone(),
-            year: g.first_year,
-            editions: g.editions,
-            hidden: g.hidden,
-        };
+        let row =
+            AlbumRow { id: g.id, title: g.title.clone(), year: g.first_year, editions: g.editions, hidden: g.hidden };
         match sections.iter_mut().find(|s| s.kind == kind) {
             Some(s) => s.albums.push(row),
             None => sections.push(Section { kind, albums: vec![row] }),
@@ -112,7 +107,8 @@ pub fn discography(groups: &[ReleaseGroupDto]) -> Vec<Section> {
     }
     sections.sort_by_key(|s| s.kind);
     for s in &mut sections {
-        s.albums.sort_by(|a, b| b.year.unwrap_or(i32::MIN).cmp(&a.year.unwrap_or(i32::MIN)).then(a.title.cmp(&b.title)));
+        s.albums
+            .sort_by(|a, b| b.year.unwrap_or(i32::MIN).cmp(&a.year.unwrap_or(i32::MIN)).then(a.title.cmp(&b.title)));
     }
     sections
 }

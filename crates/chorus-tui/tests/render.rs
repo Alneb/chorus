@@ -21,13 +21,14 @@ use chorus_services::transcode::Transcoder;
 use chorus_store::testutil::{add_file, artist, file};
 use chorus_tui::action::Action;
 use chorus_tui::app::{App, Setup, View};
+use chorus_tui::art::Detection;
 use chorus_tui::config::Files;
 use chorus_tui::hit::Target;
-use ratatui_image::picker::Picker;
 use chorus_tui::services::{Inputs, Services};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
+use ratatui_image::picker::Picker;
 
 struct Server {
     url: String,
@@ -146,7 +147,7 @@ async fn every_view_renders_and_taps_work_against_a_real_server() {
     let opts = Options { audio: Audio::None, connect: false, data_dir: data.path().to_owned() };
     let (session, streams) = session::start(&account, &opts).await.unwrap();
     let (services, mut inputs) = Services::new(session, streams, Files::default());
-    let setup = Setup { picker: Some(Picker::halfblocks()), ..Setup::default() };
+    let setup = Setup { art: Detection::fixed(Picker::halfblocks()), ..Setup::default() };
     let mut app = App::new(services.clone(), inputs.streams.snapshots.borrow().clone(), setup);
     pump(&mut app, &mut inputs, "the first sync and catalogue", |a| a.library.albums.len() == 2).await;
     browse_and_play(&mut app, &mut inputs).await;
@@ -210,7 +211,7 @@ async fn browse_and_play(app: &mut App, inputs: &mut Inputs) {
 
     app.run(Action::ShowNow);
     let now = show("now playing", &screen(app));
-    assert!(now.contains("Near Dark") && now.contains("Synced lyrics · later"), "{now}");
+    assert!(now.contains("Near Dark") && now.contains("lyrics · soon") && now.contains("visualiser · soon"), "{now}");
     assert!(now.contains("vol 95%") && now.contains("repeat off") && now.contains("now playing"), "{now}");
     assert_eq!(now.matches("0:00").count(), 1, "the progress shows once (the player bar): {now}");
     assert!(!now.contains('┌') && !now.contains('╭'), "no boxes for unbuilt features: {now}");
@@ -291,7 +292,6 @@ async fn explore(app: &mut App, inputs: &mut Inputs) {
 
 /// Search, the unbuilt views, playlists, settings, help, quit.
 async fn the_other_views(app: &mut App, inputs: &mut Inputs, url: &str) {
-
     // Search: online, the server ranks (client-core's choice).
     app.run(Action::Search);
     for c in "four".chars() {

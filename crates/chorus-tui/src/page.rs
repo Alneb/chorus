@@ -106,9 +106,14 @@ impl Page {
         let at = self.list.selected().unwrap_or(0).saturating_add_signed(delta).min(last);
         let forward = delta >= 0;
         let found = if forward {
-            (at..=last).find(|i| self.rows[*i].selectable()).or_else(|| (0..at).rev().find(|i| self.rows[*i].selectable()))
+            (at..=last)
+                .find(|i| self.rows[*i].selectable())
+                .or_else(|| (0..at).rev().find(|i| self.rows[*i].selectable()))
         } else {
-            (0..=at).rev().find(|i| self.rows[*i].selectable()).or_else(|| (at..=last).find(|i| self.rows[*i].selectable()))
+            (0..=at)
+                .rev()
+                .find(|i| self.rows[*i].selectable())
+                .or_else(|| (at..=last).find(|i| self.rows[*i].selectable()))
         };
         self.list.select(found);
     }
@@ -163,8 +168,19 @@ mod tests {
         assert_eq!(p.selected(), Some(Row::Album(id(11))));
         p.move_by(isize::MIN);
         assert_eq!(p.selected(), Some(Row::Album(id(10))), "Top lands on the first album, not the heading");
-        let entry = |t: Option<u128>| EntryRow { title: String::new(), credit: String::new(), duration: String::new(), track: t.map(id) };
-        let pl = PlaylistPage { id: id(2), name: "p".into(), owner: "o".into(), unresolved: 1, entries: vec![entry(None), entry(Some(5))] };
+        let entry = |t: Option<u128>| EntryRow {
+            title: String::new(),
+            credit: String::new(),
+            duration: String::new(),
+            track: t.map(id),
+        };
+        let pl = PlaylistPage {
+            id: id(2),
+            name: "p".into(),
+            owner: "o".into(),
+            unresolved: 1,
+            entries: vec![entry(None), entry(Some(5))],
+        };
         let p = Page::new(Kind::Playlist(pl));
         assert_eq!(p.selected(), Some(Row::Entry(0)));
         assert_eq!(p.play_from_selection(), Some((vec![id(5)], 0)));
