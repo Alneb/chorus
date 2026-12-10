@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 07:22:42 CET
+Last regenerated: 2026-12-10 07:22:44 CET
 
 ## Summary
 
-- Commits: 360
+- Commits: 361
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,8 @@ Last regenerated: 2026-12-10 07:22:42 CET
 ## Graph
 
 ```
-* df26b42 2026-12-10 alneb  (HEAD -> main) feat(server): hourly housekeeping (expired sessions purged, unmatched playlist entries re-matched)
+* ad8df7c 2026-12-10 alneb  (HEAD -> main) docs: API-FINISH progress; session log
+* df26b42 2026-12-10 alneb  feat(server): hourly housekeeping (expired sessions purged, unmatched playlist entries re-matched)
 * 0672ec0 2026-12-10 alneb  docs: history
 * 68bf9f1 2026-12-10 alneb  docs: REFACTOR-library-dirs, the two traps (global missing sweep, relative playlist paths); session log
 * 04523cf 2026-12-10 alneb  docs: history
@@ -395,6 +396,18 @@ Last regenerated: 2026-12-10 07:22:42 CET
 ```
 
 ## Commits with stats
+
+### ad8df7c — docs: API-FINISH progress; session log
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md                                    |  29 +-
+ docs/design/API-FINISH.md                          |   6 +
+ docs/memory/sessions/session-008-2026-12-10.md     |   1 +
+ ...n-008-30f006eb-0722-4a6a-8fce-59d919488d9e.json |  74 ++++
+ ...ion-008-30f006eb-0722-4a6a-8fce-59d919488d9e.md | 411 ++++++++++++++++++++-
+ 5 files changed, 517 insertions(+), 4 deletions(-)
 
 ### df26b42 — feat(server): hourly housekeeping (expired sessions purged, unmatched playlist entries re-matched)
 
@@ -5628,6 +5641,4 @@ Last regenerated: 2026-12-10 07:22:42 CET
 ```
 ## main
  M docs/HISTORY.md
- M docs/memory/sessions/session-008-30f006eb-0722-4a6a-8fce-59d919488d9e.json
- M docs/memory/sessions/session-008-30f006eb-0722-4a6a-8fce-59d919488d9e.md
 ```
