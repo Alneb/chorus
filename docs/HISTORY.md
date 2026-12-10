@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-10 02:43:00 CET
+Last regenerated: 2026-12-10 02:56:28 CET
 
 ## Summary
 
-- Commits: 341
+- Commits: 343
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-10
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-10 02:43:00 CET
 ## Graph
 
 ```
-* dc769fe 2026-12-10 alneb  (HEAD -> main) docs: session log (settings slice; open 500 on hiding a retag-orphaned recording)
+* 974f7b5 2026-12-10 alneb  (HEAD -> main) fix(store,mirror): settle never deletes a recording a user touched; a moved default edition is synced; artist profiles follow their albums
+* 4f25d24 2026-12-10 alneb  docs: history
+* dc769fe 2026-12-10 alneb  docs: session log (settings slice; open 500 on hiding a retag-orphaned recording)
 * 0190ef8 2026-12-10 alneb  feat(settings): per-user settings (GET/PATCH /api/me/settings), mirrored; "show hidden" honoured by the catalogue reads
 * 67990b7 2026-12-10 alneb  docs: history
 * a2de4c4 2026-12-10 alneb  docs: per-user journal (MANUAL-EDITS); session log
@@ -376,6 +378,28 @@ Last regenerated: 2026-12-10 02:43:00 CET
 ```
 
 ## Commits with stats
+
+### 974f7b5 — fix(store,mirror): settle never deletes a recording a user touched; a moved default edition is synced; artist profiles follow their albums
+
+- Author: alneb
+- Date: 2026-12-10
+
+ ...979019a81dbe3477325b1d14eaef40558ebb856045.json | 26 +++++++++
+ ...6ee004b6350fab18bd2d58181f78bc7ff2aa78d306.json | 26 ---------
+ ...c1a9d4324f2fdb9e4cc4997a17812e9fa97c96a6ec.json | 38 +++++++++++++
+ ...4b5acc93d6127e103b1fcc2813a6416607a1218cee.json | 50 +++++++++++++++++
+ crates/chorus-client-core/src/sync.rs              |  6 +-
+ crates/chorus-client-core/tests/parity.rs          | 16 ++++--
+ crates/chorus-store/src/library.rs                 | 64 +++++++++++++++++++++-
+ 7 files changed, 194 insertions(+), 32 deletions(-)
+
+### 4f25d24 — docs: history
+
+- Author: alneb
+- Date: 2026-12-10
+
+ docs/HISTORY.md | 65 ++++++++++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 62 insertions(+), 3 deletions(-)
 
 ### dc769fe — docs: session log (settings slice; open 500 on hiding a retag-orphaned recording)
 
