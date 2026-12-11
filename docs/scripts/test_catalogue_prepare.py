@@ -78,6 +78,29 @@ for t in TRACKS:
 GENRES = [(1, "rock"), (1, "british invasion"), (2, "post-rock"), (3, "alternative rock"), (10, "never used"), (5, "j-pop")]
 MIN_POP = 10
 
+# ── extras ──
+# Audio features for every track but 3 (and one null_response row), keyed by the Spotify id, in
+# the audio_features table's own rowid order. Values with 3 significant digits, as Spotify's are.
+FEATURES = [
+    # track_id, null_response, danceability, energy, speechiness, acousticness, instrumentalness,
+    # liveness, valence, loudness, tempo, key, mode, time_signature
+    (t[1], int(t[0] == 4), 0.735, 0.00643, 0.0312, 0.992, round(1.23e-05 * t[0], 9), 0.349, 0.231, round(-15.858 + t[0], 3), round(88.325 + t[0], 3), t[0] % 12, t[0] % 2, 4)
+    for t in reversed(TRACKS) if t[0] not in (2, 9, 17)
+]
+# track_files: languages, lyrics, titles, artist roles (one id unknown to the catalogue).
+TRACK_FILES = [
+    (t[1], '["en"]' if t[0] % 3 else ('[]' if t[0] % 2 else '["ja","en"]'), t[0] % 2, f"Song {t[0]}", "Remastered" if t[0] % 5 == 0 else "",
+     json.dumps([{"id": ARTISTS[(t[0] % 9)][1], "name": "x", "role": "main_artist"}]
+                + ([{"id": "unknown0000000000000x", "name": "y", "role": "featured_artist"}] if t[0] % 4 == 0 else [])))
+    for t in TRACKS if t[0] != 11
+]
+# artist_albums: every album's own artist, an appears-on artist, and one duplicate pair.
+ARTIST_ALBUMS = [(1 + a[0] % 12, a[0], 0, 0, 0) for a in ALBUMS] + [(12, a[0], 1, 1, None) for a in ALBUMS] + [(1 + ALBUMS[0][0] % 12, ALBUMS[0][0], 1, 0, 3)]
+HEADS = {"ab67616d0000b273": 640, "ab67616d00001e02": 300, "ab67616d00004851": 64}
+ALBUM_IMAGES = [(a[0], w, w, f"https://i.scdn.co/image/{h}{a[0]:024x}") for a in ALBUMS for h, w in HEADS.items()]
+ALBUM_IMAGES += [(ALBUMS[1][0], 500, 500, "https://i.scdn.co/image/" + "e" * 40), (ALBUMS[2][0], 10, 10, "https://example.org/cover.jpg")]
+ARTIST_IMAGES = [(a[0], 640, 640, f"https://i.scdn.co/image/{a[0]:040x}") for a in ARTISTS]
+
 
 def write_dataset(root: Path) -> None:
     """Parquet parts + manifest.json in the mirror's layout."""
@@ -113,6 +136,18 @@ def write_dataset(root: Path) -> None:
           [t + (1_750_000_000_000 + t[0],) for t in TRACKS])
     table(clean, "track_artists", {"track_rowid": i64, "artist_rowid": i64}, TRACK_ARTISTS)
     table(clean, "artist_genres", {"artist_rowid": i64, "genre": s}, GENRES, parts=2)
+    f64 = pa.float64()
+    table("spotify_clean_audio_features.sqlite3", "track_audio_features",
+          {"track_id": s, "null_response": i64, "danceability": f64, "energy": f64, "speechiness": f64, "acousticness": f64,
+           "instrumentalness": f64, "liveness": f64, "valence": f64, "loudness": f64, "tempo": f64, "key": i64, "mode": i64,
+           "time_signature": i64}, FEATURES)
+    table("spotify_clean_track_files.sqlite3", "track_files",
+          {"track_id": s, "language_of_performance": s, "has_lyrics": i64, "original_title": s, "version_title": s, "artist_roles": s},
+          TRACK_FILES)
+    table(clean, "artist_albums", {"artist_rowid": i64, "album_rowid": i64, "is_appears_on": i64, "is_implicit_appears_on": i64,
+                                   "index_in_album": i64}, ARTIST_ALBUMS)
+    table(clean, "album_images", {"album_rowid": i64, "width": i64, "height": i64, "url": s}, ALBUM_IMAGES)
+    table(clean, "artist_images", {"artist_rowid": i64, "width": i64, "height": i64, "url": s}, ARTIST_IMAGES, parts=1)
     ranking = sorted(TRACKS, key=lambda t: (-RANK_POP[t[0]], t[0]))
     table("spotify_tracks_ranking.sqlite3", "tracks_ranking", {"track_rowid": i64, "track_name": s, "tracks_popularity": i64},
           [(t[0], t[2], RANK_POP[t[0]]) for t in ranking])
@@ -218,6 +253,64 @@ class Miniature(unittest.TestCase):
         res = self.prepare("t", "--parts", "1")
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("was staged with", res.stderr)
+
+    def test_extras_are_exact_and_cut_per_tier(self):
+        res = self.prepare("x", "--extras", "--extras-tiers", f"{MIN_POP},30", "--image-head-min", "3")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        want = expected()
+        for tier in (MIN_POP, 30):
+            tracks = {t[0] for t in TRACKS if RANK_POP[t[0]] >= tier}
+            albums = {t[3] for t in TRACKS if t[0] in tracks}
+            artists = {a for t, a in TRACK_ARTISTS if t in tracks}
+            by_id = {t[1]: t[0] for t in TRACKS}
+            stem = self.root / "x" / f"catalogue-pop{tier}"
+            # features: exact integers, the null response and missing tracks absent
+            db = sqlite3.connect(f"{stem}-features.db")
+            got = {r[0]: r[1:] for r in db.execute("SELECT * FROM feature")}
+            want_f = {by_id[f[0]]: f for f in FEATURES if f[1] == 0 and by_id[f[0]] in tracks}
+            self.assertEqual(set(got), set(want_f))
+            for track, f in want_f.items():
+                self.assertEqual([v / 1e9 for v in got[track][:7]], list(f[2:9]))
+                self.assertEqual((got[track][7] / 1e6, got[track][8] / 1e6), (f[9], f[10]))
+                self.assertEqual(got[track][9:], f[11:])
+            self.assertEqual(dict(db.execute("SELECT key, value FROM meta"))["inexact_values"], "0")
+            # track info + roles (artist rowid when known, else the Spotify id)
+            db = sqlite3.connect(f"{stem}-trackinfo.db")
+            info = {r[0]: r[1:] for r in db.execute("SELECT * FROM track_info")}
+            self.assertEqual(set(info), {by_id[f[0]] for f in TRACK_FILES} & tracks)
+            for f in TRACK_FILES:
+                t = by_id[f[0]]
+                if t in tracks:
+                    self.assertEqual(info[t], (",".join(json.loads(f[1])), f[2], f[3], f[4] or None))
+            roles = db.execute("SELECT r.track, r.position, r.artist, r.sp_id, n.name FROM track_role r JOIN role n ON n.code = r.role").fetchall()
+            for track, pos, artist, sp_id, role in roles:
+                self.assertIn(track, tracks)
+                if pos == 0:
+                    self.assertEqual((role, sp_id), ("main_artist", None))
+                    self.assertIsNotNone(artist)
+                else:
+                    self.assertEqual((role, artist, sp_id), ("featured_artist", None, "unknown0000000000000x"))
+            # artist–album edges of the tier's albums, duplicates merged
+            db = sqlite3.connect(f"{stem}-artist-albums.db")
+            edges = {(r[0], r[1]) for r in db.execute("SELECT album, artist FROM artist_album")}
+            self.assertEqual(edges, {(al, ar) for ar, al, *_ in ARTIST_ALBUMS if al in albums})
+            # images: every source URL rebuilt exactly from the compact form
+            db = sqlite3.connect(f"{stem}-images.db")
+            rebuilt = set(db.execute(
+                """SELECT i.kind, i.owner, 'https://i.scdn.co/image/' || h.head || lower(hex(i.id)), h.width
+                   FROM image i JOIN image_head h ON (i.heads >> h.code) & 1
+                   UNION ALL SELECT kind, owner, 'https://i.scdn.co/image/' || lower(hex(hash)), width FROM image_raw
+                   UNION ALL SELECT kind, owner, url, width FROM image_url"""))
+            source = {(0, a, u, w) for a, w, _, u in ALBUM_IMAGES if a in albums} | {(1, a, u, w) for a, w, _, u in ARTIST_IMAGES if a in artists}
+            self.assertEqual(rebuilt, source)
+            self.assertGreater(db.execute("SELECT count(*) FROM image").fetchone()[0], 0)  # the dictionary was used
+            db.close()
+        self.assertLess(len({t for t in TRACKS if RANK_POP[t[0]] >= 30}), len(want["track"]))  # the cut is a real subset
+
+    def test_extras_below_the_staged_tier_are_refused(self):
+        res = self.prepare("y", "--extras", "--extras-tiers", "5")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("never downloaded", res.stderr)
 
     def test_coverage_counts_isrcs_case_insensitively(self):
         self.assertEqual(self.prepare("c").returncode, 0)
