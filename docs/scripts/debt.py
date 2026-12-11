@@ -251,8 +251,16 @@ def measure() -> list[Metric]:
                         "wired up (in client-core: a TUI screen not written yet)")
     m_testonly.where = [f"{f.key} {f.file}:{f.start}" for f in test_only]
 
+    # Cyclomatic complexity [G-241] (docs/COMPLEXITY.md).
+    import complexity  # noqa: E402 (a sibling script)
+
+    m_ccn = Metric("complex_functions", f"Functions with cyclomatic complexity over {complexity.LIMIT}",
+                   "more independent paths than tests usually cover; decisions that belong in separate "
+                   "functions (docs/scripts/complexity.py, lizard's counting rules)")
+    m_ccn.where = [f"{f.key} {f.file}:{f.start} (CCN {c})" for c, f in complexity.measure() if c > complexity.LIMIT]
+
     return [m_allow, m_todo, m_ignored, m_unwrap, m_longfn, m_longfile, m_layers, m_testfiles, m_caps, m_split, m_dupes,
-            m_unused, m_testonly]
+            m_unused, m_testonly, m_ccn]
 
 
 def full_measurements() -> list[str]:
