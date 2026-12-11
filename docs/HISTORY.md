@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 17:14:10 CET
+Last regenerated: 2026-12-11 18:41:49 CET
 
 ## Summary
 
-- Commits: 570
+- Commits: 572
 - Branch: discovery
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 17:14:10 CET
 ## Graph
 
 ```
-* 035b4e8 2026-12-11 alneb  (HEAD -> discovery) feat(discover): the owner's answers to B1 — extractor update state in the database (extractor_env, extractor_hold, extractor_step behind a StateStore port; chorusd extract works without a server; update.json gone); RecordingVersion gains Cover and Unknown; extractor alerts (new: broken) for every user; the image ships qjs, python3, bwrap, uv and a hash-pinned baseline extractor env (session 014)
+* cadf373 2026-12-11 alneb  (HEAD -> discovery) wip(discover speed): native YouTube Music search client (stream::innertube: the InnerTube search POST from Rust, rows parsed by shape, gzip), play counts carried as a popularity hint (sidecar + native), recorded fixtures (session 014)
+* b089142 2026-12-11 alneb  docs: history
+* 035b4e8 2026-12-11 alneb  feat(discover): the owner's answers to B1 — extractor update state in the database (extractor_env, extractor_hold, extractor_step behind a StateStore port; chorusd extract works without a server; update.json gone); RecordingVersion gains Cover and Unknown; extractor alerts (new: broken) for every user; the image ships qjs, python3, bwrap, uv and a hash-pinned baseline extractor env (session 014)
 * 238f093 2026-12-11 alneb  docs: history
 * 0cfbd95 2026-12-11 alneb  wip(discover B1): client-core test server — the admin-session mapping and the session itself as helpers (too_many_lines)
 * 45106b7 2026-12-11 alneb  wip(discover B1): debt paid back — the sidecar sends whole kbps and milliseconds (no float casts, two clippy allows gone); client-core admin_extractor/set_extractor_hold/check_extractor; the layers sweep also runs as an admin browser session so admin routes' 2xx bodies decode (layer exemptions 60 → 55)
@@ -967,6 +969,32 @@ Last regenerated: 2026-12-11 17:14:10 CET
 ```
 
 ## Commits with stats
+
+### cadf373 — wip(discover speed): native YouTube Music search client (stream::innertube: the InnerTube search POST from Rust, rows parsed by shape, gzip), play counts carried as a popularity hint (sidecar + native), recorded fixtures (session 014)
+
+- Author: alneb
+- Date: 2026-12-11
+
+ Cargo.lock                                         |  34 ++
+ crates/chorus-providers/Cargo.toml                 |   2 +-
+ crates/chorus-providers/src/extract/protocol.rs    |   3 +
+ crates/chorus-providers/src/stream/canned.rs       |   1 +
+ crates/chorus-providers/src/stream/innertube.rs    | 387 +++++++++++++++++++++
+ crates/chorus-providers/src/stream/mod.rs          |   5 +
+ .../tests/data/innertube/albums.json               |   1 +
+ .../tests/data/innertube/artists.json              |   1 +
+ .../tests/data/innertube/songs.json                |   1 +
+ crates/chorus-services/src/discover/search.rs      |   1 +
+ extract/src/chorus_extract/items.py                |  17 +-
+ 11 files changed, 451 insertions(+), 2 deletions(-)
+
+### b089142 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 101 +++++++++++++++++++++++++++++++++++++++++++++++---------
+ 1 file changed, 86 insertions(+), 15 deletions(-)
 
 ### 035b4e8 — feat(discover): the owner's answers to B1 — extractor update state in the database (extractor_env, extractor_hold, extractor_step behind a StateStore port; chorusd extract works without a server; update.json gone); RecordingVersion gains Cover and Unknown; extractor alerts (new: broken) for every user; the image ships qjs, python3, bwrap, uv and a hash-pinned baseline extractor env (session 014)
 
