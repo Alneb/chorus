@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 19:24:16 CET
+Last regenerated: 2026-12-11 19:24:23 CET
 
 ## Summary
 
-- Commits: 576
+- Commits: 578
 - Branch: discovery
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 19:24:16 CET
 ## Graph
 
 ```
-* 8aac6b8 2026-12-11 alneb  (HEAD -> discovery) feat(domain): stream_match — the stream matcher (G-170 partial) measured on 500 of the owner's songs: top-1 92.2 %, 99.8 % where YouTube Music has the song, 0 confident-wrong; search_capture/search_eval tools, sample script; DISCOVERY §10 target > 95 %; REFACTOR-discovery-speed
+* 68844ed 2026-12-11 alneb  (HEAD -> discovery) docs(index): REFACTOR-discovery-speed
+* c4f1da0 2026-12-11 alneb  docs: history
+* 8aac6b8 2026-12-11 alneb  feat(domain): stream_match — the stream matcher (G-170 partial) measured on 500 of the owner's songs: top-1 92.2 %, 99.8 % where YouTube Music has the song, 0 confident-wrong; search_capture/search_eval tools, sample script; DISCOVERY §10 target > 95 %; REFACTOR-discovery-speed
 * ab10edb 2026-12-11 alneb  docs: history
 * 60126d9 2026-12-11 alneb  feat(discover): speed — native InnerTube search first (sidecar fallback), URL cache + in-flight dedup, pre-resolve of the top hit, boot warm-up, DNS cache; stream_bench; research/19 (Rust vs Python, wrappers and JS engines measured)
 * c2d2d3a 2026-12-11 alneb  docs: history
@@ -999,6 +1001,22 @@ Last regenerated: 2026-12-11 19:24:16 CET
 ```
 
 ## Commits with stats
+
+### 68844ed — docs(index): REFACTOR-discovery-speed
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/INDEX.md | 1 +
+ 1 file changed, 1 insertion(+)
+
+### c4f1da0 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 42 ++++++++++++++++++++++++++++++++----------
+ 1 file changed, 32 insertions(+), 10 deletions(-)
 
 ### 8aac6b8 — feat(domain): stream_match — the stream matcher (G-170 partial) measured on 500 of the owner's songs: top-1 92.2 %, 99.8 % where YouTube Music has the song, 0 confident-wrong; search_capture/search_eval tools, sample script; DISCOVERY §10 target > 95 %; REFACTOR-discovery-speed
 
