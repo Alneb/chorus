@@ -369,8 +369,9 @@ async fn serve(
         server_settings: settings.clone(),
     });
     let sealer = chorus_auth::seal::Sealer::for_sinks(&ServerKey::load_or_create(&key_file)?);
+    let lrclib_sweep = lrclib_client.map(|c| (c, secs(lrclib.lrclib_sweep_secs)));
     let background =
-        Background::start(store, &scrobbles, sealer, &sink_config, &settings, musicbrainz, &lrclib, lrclib_client)?;
+        Background::start(store, &scrobbles, sealer, &sink_config, &settings, musicbrainz, lrclib_sweep)?;
     // Listen imports a restart interrupted continue in the background (G-002).
     chorus_api::imports::resume(&api).await;
     let lb = Arc::new(chorus_lb::LbState { scrobbles });
@@ -463,8 +464,8 @@ impl Background {
         sink_config: &Arc<sinks::SinkConfig>,
         settings: &tokio::sync::watch::Sender<chorus_domain::settings::ServerSettings>,
         musicbrainz: &MusicBrainzArgs,
-        lrclib: &LrclibArgs,
-        lrclib_client: Option<Arc<chorus_server::lyrics::LrclibLookup>>,
+        // LRCLIB's client (shared with on-demand lookups) and the sweep's period; `None`: off.
+        lrclib_sweep: Option<(Arc<chorus_server::lyrics::LrclibLookup>, std::time::Duration)>,
     ) -> anyhow::Result<Self> {
         Ok(Self {
             // Expired sessions and the playlist-entry re-match, hourly.
@@ -480,7 +481,7 @@ impl Background {
                 .map(|c| Resolving::start(scrobbles, c, secs(musicbrainz.musicbrainz_sweep_secs))),
             // Lyrics from LRCLIB for songs the files have none for: on unless --lrclib false.
             // The same client as on-demand lookups, so both share its pacing.
-            lyrics: lrclib_client.map(|c| FetchingLyrics::start(store.clone(), c, secs(lrclib.lrclib_sweep_secs))),
+            lyrics: lrclib_sweep.map(|(c, every)| FetchingLyrics::start(store.clone(), c, every)),
         })
     }
 
