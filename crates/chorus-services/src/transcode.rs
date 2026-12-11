@@ -130,7 +130,8 @@ pub struct SourceKey<'a> {
 pub struct Transcoder {
     ffmpeg: PathBuf,
     cache_dir: PathBuf,
-    budget_bytes: u64,
+    /// The cache's byte budget, its size kept in memory (`disk_cache::Budget`).
+    budget: std::sync::Arc<disk_cache::Budget>,
 }
 
 impl Transcoder {
@@ -141,7 +142,8 @@ impl Transcoder {
     ) -> Result<Self, TranscodeError> {
         let cache_dir = cache_dir.into();
         std::fs::create_dir_all(&cache_dir).map_err(TranscodeError::Cache)?;
-        Ok(Self { ffmpeg: ffmpeg.into(), cache_dir, budget_bytes })
+        let budget = std::sync::Arc::new(disk_cache::Budget::new(cache_dir.clone(), budget_bytes, "transcode"));
+        Ok(Self { ffmpeg: ffmpeg.into(), cache_dir, budget })
     }
 
     fn cache_path(&self, key: SourceKey<'_>, p: Profile) -> PathBuf {
@@ -232,7 +234,8 @@ impl Transcoder {
                     let _ = f.flush().await;
                     drop(f);
                     if tokio::fs::rename(&p, &cached).await.is_ok() {
-                        this.trim().await;
+                        let size = tokio::fs::metadata(&cached).await.map_or(0, |m| m.len());
+                        this.budget.added(size).await;
                     }
                 }
                 (_, _, Some(p)) => {
@@ -245,11 +248,6 @@ impl Transcoder {
             }
         });
         Ok(TranscodeStream::Live(rx))
-    }
-
-    /// Delete least-recently-used entries until the cache fits its budget.
-    async fn trim(&self) {
-        disk_cache::trim_async(self.cache_dir.clone(), self.budget_bytes, "transcode").await;
     }
 }
 

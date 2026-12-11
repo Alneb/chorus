@@ -53,7 +53,8 @@ const THUMB_WORKERS: usize = 2;
 #[derive(Debug, Clone)]
 pub struct ArtCache {
     dir: PathBuf,
-    budget_bytes: u64,
+    /// The directory's byte budget, its size kept in memory (`disk_cache::Budget`).
+    budget: Arc<disk_cache::Budget>,
     thumbs: Arc<Semaphore>,
 }
 
@@ -157,7 +158,8 @@ impl ArtCache {
     pub fn new(dir: impl Into<PathBuf>, budget_bytes: u64) -> std::io::Result<Self> {
         let dir = dir.into();
         std::fs::create_dir_all(&dir)?;
-        Ok(Self { dir, budget_bytes, thumbs: Arc::new(Semaphore::new(THUMB_WORKERS)) })
+        let budget = Arc::new(disk_cache::Budget::new(dir.clone(), budget_bytes, "art"));
+        Ok(Self { dir, budget, thumbs: Arc::new(Semaphore::new(THUMB_WORKERS)) })
     }
 
     pub fn dir(&self) -> &Path {
@@ -178,7 +180,7 @@ impl ArtCache {
             warn!(entry = %entry.display(), error = %e, "art cache write failed");
             return None;
         }
-        disk_cache::trim_async(self.dir.clone(), self.budget_bytes, "art").await;
+        self.budget.added(u64::try_from(bytes.len()).unwrap_or(u64::MAX)).await;
         Some(entry)
     }
 

@@ -34,10 +34,11 @@ pub fn write_entry(entry: &Path, bytes: &[u8]) -> std::io::Result<()> {
     })
 }
 
-/// Delete least-recently-used entries of `dir` until it fits `budget` bytes. `.part` files (writes
-/// in progress) are neither counted nor deleted. Blocking: call from a blocking task.
-pub fn trim(dir: &Path, budget: u64, what: &'static str) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
+/// Delete least-recently-used entries of `dir` until it fits `budget` bytes; returns the bytes
+/// left. `.part` files (writes in progress) are neither counted nor deleted. Blocking: call from
+/// a blocking task.
+pub fn trim(dir: &Path, budget: u64, what: &'static str) -> u64 {
+    let Ok(rd) = std::fs::read_dir(dir) else { return 0 };
     let mut entries: Vec<(SystemTime, u64, PathBuf)> = rd
         .filter_map(Result::ok)
         .filter(|e| e.path().extension().is_some_and(|x| x != "part"))
@@ -57,16 +58,68 @@ pub fn trim(dir: &Path, budget: u64, what: &'static str) {
             debug!(evicted = %p.display(), cache = what, "cache over budget");
         }
     }
+    total
 }
 
-/// [`trim`] on a blocking thread.
-pub async fn trim_async(dir: PathBuf, budget: u64, what: &'static str) {
-    let _ = tokio::task::spawn_blocking(move || trim(&dir, budget, what)).await;
+/// A cache directory's byte budget, with the directory's size kept in memory. Before (research/16
+/// finding 9) every new entry listed and stat'ed the whole directory to trim it, even far under
+/// budget: filling a 40k-entry thumbnail cache was O(N²). Now one walk seeds the total, each new
+/// entry adds its size, and only going over budget walks (and trims) again, which also corrects
+/// any drift (an entry overwritten in place is counted twice, so the error only trims early).
+#[derive(Debug)]
+pub struct Budget {
+    dir: PathBuf,
+    limit: u64,
+    what: &'static str,
+    /// The bytes in the directory, `u64::MAX` until the first walk.
+    used: AtomicU64,
+}
+
+impl Budget {
+    pub fn new(dir: PathBuf, limit: u64, what: &'static str) -> Self {
+        Self { dir, limit, what, used: AtomicU64::new(u64::MAX) }
+    }
+
+    /// `bytes` of new entries were written: trim (on a blocking thread) only if that goes over.
+    pub async fn added(&self, bytes: u64) {
+        let before = self.used.load(Ordering::Relaxed);
+        let now = if before == u64::MAX { u64::MAX } else { before.saturating_add(bytes) };
+        if now != u64::MAX && now <= self.limit {
+            self.used.store(now, Ordering::Relaxed);
+            return;
+        }
+        // Unknown yet, or over budget: walk once (trimming if needed) and take the true total.
+        let (dir, limit, what) = (self.dir.clone(), self.limit, self.what);
+        if let Ok(left) = tokio::task::spawn_blocking(move || trim(&dir, limit, what)).await {
+            self.used.store(left, Ordering::Relaxed);
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The total is kept in memory: under budget nothing is walked or deleted; over it, the
+    /// walk trims and the total is the true one again.
+    #[tokio::test]
+    async fn the_budget_walks_only_when_over() {
+        let dir = tempfile::tempdir().unwrap();
+        let b = Budget::new(dir.path().to_owned(), 250, "test");
+        let old = dir.path().join("old.jpg");
+        write_entry(&old, &[0; 100]).unwrap();
+        b.added(100).await; // the first call walks: 100 in the directory
+        assert_eq!(b.used.load(Ordering::Relaxed), 100);
+        let past = SystemTime::now() - std::time::Duration::from_secs(3600);
+        std::fs::File::options().write(true).open(&old).unwrap().set_modified(past).unwrap();
+        write_entry(&dir.path().join("mid.jpg"), &[0; 100]).unwrap();
+        b.added(100).await; // 200 ≤ 250: counted, nothing walked
+        assert_eq!(b.used.load(Ordering::Relaxed), 200);
+        write_entry(&dir.path().join("new.jpg"), &[0; 100]).unwrap();
+        b.added(100).await; // 300 > 250: walk, evict the oldest
+        assert!(!old.exists());
+        assert_eq!(b.used.load(Ordering::Relaxed), 200);
+    }
 
     #[test]
     fn trim_drops_the_oldest_first_and_spares_parts() {
@@ -78,7 +131,7 @@ mod tests {
         let past = SystemTime::now() - std::time::Duration::from_secs(3600);
         std::fs::File::options().write(true).open(&old).unwrap().set_modified(past).unwrap();
         std::fs::write(part_path(&new), [0; 500]).unwrap();
-        trim(dir.path(), 150, "test");
+        assert_eq!(trim(dir.path(), 150, "test"), 100);
         assert!(!old.exists() && new.exists());
         let parts = std::fs::read_dir(dir.path())
             .unwrap()
