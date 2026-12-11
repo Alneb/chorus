@@ -19458,6 +19458,10 @@
             "type": "boolean",
             "description": "Show hidden songs, albums and artists (those with no copy present) in library reads."
           },
+          "shuffle_algorithm": {
+            "$ref": "#/components/schemas/Algorithm",
+            "description": "The shuffler a client turns on when the user turns shuffle on (spread by default)."
+          },
           "stream_quality": {
             "$ref": "#/components/schemas/StreamQuality",
             "description": "How streams are delivered on Wi-Fi and on mobile data, unless a device overrides it or a\nrequest names its own format or bitrate. Subsonic apps get the mobile preset; a native\nrequest that doesn't say its network gets Wi-Fi's."
@@ -19472,6 +19476,16 @@
             "type": [
               "boolean",
               "null"
+            ]
+          },
+          "shuffle_algorithm": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Algorithm"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "stream_quality": {

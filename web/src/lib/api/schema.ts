@@ -5102,6 +5102,8 @@ export interface components {
         UserSettingsDto: {
             /** @description Show hidden songs, albums and artists (those with no copy present) in library reads. */
             show_hidden: boolean;
+            /** @description The shuffler a client turns on when the user turns shuffle on (spread by default). */
+            shuffle_algorithm?: components["schemas"]["Algorithm"];
             /**
              * @description How streams are delivered on Wi-Fi and on mobile data, unless a device overrides it or a
              *     request names its own format or bitrate. Subsonic apps get the mobile preset; a native
@@ -5112,6 +5114,7 @@ export interface components {
         /** @description A change to some settings: a field left out stays as it is. */
         UserSettingsPatch: {
             show_hidden?: boolean | null;
+            shuffle_algorithm?: components["schemas"]["Algorithm"] | null;
             stream_quality?: components["schemas"]["StreamQuality"] | null;
         };
         /**
