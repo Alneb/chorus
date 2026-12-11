@@ -1,0 +1,94 @@
+# Build setup: sccache, mold, 4 jobs, pruning, build slots (session 013)
+
+The owner's first pain is the build/test loop: slow builds, huge `target/` dirs, a full disk that killed
+agents mid-build, and a test loop measured in minutes. In session 012 the owner said yes to every item of
+this plan (2026-12-11) and installed `sccache` and `mold`. This document records what changed, why, the
+measurements before and after, and what to watch out for.
+
+## What changed
+
+### Machine-wide (`~/.cargo/config.toml`, outside the repo)
+```toml
+[build]
+jobs = 4
+rustc-wrapper = "sccache"
+
+[target.x86_64-unknown-linux-gnu]
+linker = "/usr/bin/clang"          # the clang on PATH is a ccache wrapper
+rustflags = ["-C", "link-arg=-fuse-ld=mold"]
+```
+- **sccache** caches compiled crates by their inputs, shared across every project and worktree on the
+  machine. It only caches non-incremental units: in dev builds that means **dependencies** (workspace
+  crates stay incremental). That is where it pays: a new worktree, a `cargo clean`, a flag change or a
+  second project using the same crates no longer recompiles the ~450 dependency units from scratch.
+  Cache cap: 10 GiB (`~/.config/sccache/config`, `[cache.disk] size`), LRU eviction.
+- **mold** links far faster than the default linker. Linking dominates chorus's test loop: chorus-api
+  alone has ~28 integration-test binaries (~140 MB each), every one relinked when a crate under it changes.
+- **jobs = 4** (was 2). With the memory caps below it keeps the desktop usable on this 16-core / 13 GB laptop.
+- Changing `rustflags` invalidates every build once (every project rebuilds from scratch the first time).
+
+### `docs/scripts/prune-targets.sh` (new) and a daily systemd user timer
+cargo never deletes superseded build output. Checked first: **cargo-sweep does not fit cargo 1.100**. It
+reads `target/<profile>/.fingerprint` and `deps/`, while cargo 1.100 lays out build output as
+`target/<profile>/build/<pkg>/<hash>/{fingerprint,out}`, **one directory per build unit**. A package has
+many units: its lib, its test harness, each integration-test binary, its build script. So the script keys
+units by `<pkg>/<fingerprint name>` (e.g. `chorus-api/test-integration-test-playlists`). Per key it keeps
+the 2 newest variants whatever their age, and deletes older ones untouched for more than 1 day. A unit
+still in use but not rebuilt for weeks is the newest of its key, so it stays. The old layout (`deps/`,
+`.fingerprint/`) and `incremental/` sessions are pruned by age. Deleting a unit cargo still wanted is
+safe: its outputs go missing and cargo rebuilds it.
+
+**Safety, because a manual prune in session 012 broke a running build:**
+- The script does nothing while any `cargo`, `rustc` or `clippy-driver` process runs. The check is
+  `pgrep -x`, by exact process name, so its own command line never matches.
+- Each target dir is pruned under `flock -n <target>/.build.lock`, and skipped if a build holds it.
+- `--lock-held` is for callers already holding that lock (capped.sh).
+
+`prune-targets.sh --install` copies the script to `~/.local/bin/prune-cargo-targets` and enables
+`cargo-prune.timer` (daily, `Persistent=true`, 1 h random delay, nice 19, idle I/O). It sweeps every
+`target/` under `~/Projects`. `--dry-run` reports without deleting.
+
+First run (dry run, 2026-12-11): ~9 GB reclaimable across the other projects. In chorus, 3.3 GB of
+superseded units were older than a day; 7.9 GB counting today's.
+
+### `docs/scripts/capped.sh`
+- **Prune:** it used to delete only `target/*/incremental` once all targets went over 40 GB. That missed
+  the bulk, `target/debug/build/<pkg>/<hash>`, so `/home` still filled up. It now runs
+  `prune-targets.sh --lock-held` on its own checkout's `target/` before every run.
+- **Disk floor:** it refuses to start (exit 75) when the filesystem has less than `CAP_DISK_FLOOR_GB`
+  (10) free. In session 007 an ENOSPC in the middle of a build killed four agents.
+- **2 build slots machine-wide:** at most `CAP_SLOTS` (2) capped builds run at once, from any checkout.
+  The slots are flock files in `$XDG_RUNTIME_DIR/capped-build-slots/`. Since each worktree now has its
+  own `target/`, the per-target lock alone would let N worktrees build at once and exhaust RAM. A build
+  that finds no free slot prints "all 2 build slots busy: waiting…".
+- **CPU default 400 %** to match `jobs = 4` (memory default unchanged: 4 GB max, 3 GB high). When the
+  owner is away: `CAP_MEM=8G CAP_MEM_HIGH=7G CAP_CPU=800%`.
+- Callers still wrap it in the per-target lock: `flock target/.build.lock docs/scripts/capped.sh cargo …`.
+
+### A `target/` per worktree
+Agent worktrees used to build into the main checkout's `target/` (`CARGO_TARGET_DIR`). That caused the
+"stale build of another worktree" hazard of session 012: tests passing against old code, and errors
+naming items the sources had. Now **every worktree builds into its own `target/`**, cargo's default:
+never set `CARGO_TARGET_DIR` to a shared directory. sccache makes the cost of a fresh worktree small,
+because its dependencies come from the cache. The 2-slot semaphore bounds RAM. Disk is bounded by the
+per-run prune, the daily timer and the floor.
+
+## Measurements
+The edit→test loop: time `cargo test -p chorus-api --no-run` after touching a source file (the
+scratchpad's `measure.sh`). "before" = jobs 2, CPU 200 %, default linker, no sccache.
+
+| Step | before | after |
+|---|---|---|
+| warm rebuild after main moved | 182 s | (full rebuild after the flag change) |
+| no-op | – | |
+| edit chorus-services → chorus-api + its 28 test binaries | 162 s | |
+| edit chorus-api | 163 s | |
+| edit one test file | 7 s | |
+| `target/debug/build` size | 16 GB | |
+
+## Still to do
+- **One integration-test binary per crate** (after the lyrics branch merges): chorus-api has 28 test files
+  and client-core 16, each its own ~140 MB binary that relinks on every change. The fix is the usual
+  `tests/it/main.rs` with `mod` per file. That is one link instead of 28, and one binary on disk.
+
+_Written in session-013 — 2026-12-11._

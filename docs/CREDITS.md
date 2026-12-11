@@ -31,6 +31,13 @@ LICENSE file at the moment code is copied.
 | Sonic analysis (dependency) | bliss-audio | GPL-3.0-only (combinable with AGPL) | M9 |
 | Text-to-music embeddings | LAION CLAP weights | CC0 / Apache-2.0 | M9 |
 | Discovery fetch/match | Explo | MIT | M8 |
+| Stream extraction (a Python dependency of the `chorus-extract` sidecar) | [yt-dlp](https://github.com/yt-dlp/yt-dlp), [yt-dlp-ejs](https://github.com/yt-dlp/ejs) | Unlicense | M8 (phase B1) |
+| YouTube Music metadata (sidecar dependency) | [ytmusicapi](https://github.com/sigma67/ytmusicapi) | MIT | M8 (phase B1) |
+| JS runtime for yt-dlp's challenge solver | [QuickJS](https://bellard.org/quickjs/) | MIT | M8 (phase B1) |
+| CSV → YouTube Music matching rules (name + duration within 3 s) | [spotify_to_ytmusic](https://github.com/sigma67/spotify_to_ytmusic) | MIT | M8 (phase B7) |
+| The search corpus tool (live captures + replay) | coldstore `tools/music-ytm-corpus.py` (our own project) | ours | M8 (phase B5) |
+| ListenBrainz personalised playlist sync (createdfor → JSPF → resolve, weekly folders) | tuna `src/sync.rs` (the owner's project) | ours | M8 (phase B10) |
+| Song-to-song audio features, optional | [bliss-rs](https://github.com/Polochon-street/bliss-rs) | GPL-3.0 (combinable with AGPL) | M9 |
 | Release radar design | muspy | AGPL | M10 |
 | YouTube Music client | RustyPipe | GPL-3.0 | M4–M5 |
 | Matchers | spotDL (MIT), Picard 3 (GPL-2.0-or-later), OneTagger (GPL-3.0), beets plugins (MIT) | | M4–M5 |
@@ -64,6 +71,8 @@ LICENSE file at the moment code is copied.
 - **First sync speed (session 012; design/MIRROR.md §"First sync speed and progressive display"):** the N+1 cure as in graphql/dataloader (MIT) and Rails' `preload` (collect a page's ids, load each relation once, assemble); a total on the first snapshot page as Navidrome's native API (`X-Total-Count`, GPL-3.0) and Jellyfin's `/Items` (`TotalRecordCount`, GPL-2.0: behaviour only) send one; per-category counts while a first copy runs as Symfonium shows them (proprietary: behaviour only). No code copied.
 - **Shuffle** (session 012–013; design/SHUFFLE.md, research/14-shuffle.md; design only, nothing built yet, no code copied): Spotify's engineering posts "How to shuffle songs?" (2014; spreading an artist's songs by offsets) and "Fewer Repeats" (2025); Martin Fiedler's Balanced Shuffle (2007; padding and column merging, measured as an alternative); Fisher–Yates / Durstenfeld for pure random; Efraimidis–Spirakis weighted sampling without replacement (one sort over exponential keys −ln(U)/w) for the weighted order; iTunes Smart Shuffle, MPD, mpv, foobar2000, Winamp and tuna (the owner's) for behaviour at repeat and skip.
 - **Tag writer, renamer and reorganiser** (session 013, design/TAGS-AND-RENAMER.md and research/15; design only, no code copied): MusicBrainz Picard (GPL-2.0-or-later) for its documented tag mapping table (restated as chorus' typed mapping), `ARTIST` printed + `ARTISTS` names, "move additional files" and the Windows-compatibility option; beets (MIT) for path formats chosen by the first matching query, `%aunique`, its default path sanitising and `beet move --pretend`; Mp3tag (proprietary; inspiration only) and puddletag (GPL-3.0) for previewed multi-file edits with "keep" and undo; foobar2000's title formatting (proprietary; inspiration only) for the optional `[ ]` group; Lidarr (GPL-3.0) for fixed naming tokens checked when saved; f2 and brename (MIT) for dry-run by default, the named conflict categories and an undo log of renames; lofty (MIT OR Apache-2.0, already a dependency) read for its write options and per-format limits.
+
+- **Discovery design** (session 013; docs/design/DISCOVERY.md, research/13-discovery.md; designs only, no code copied): ListenBrainz's Spark ALS recommendations, session-based similar artists, similar users and fresh releases (listenbrainz-server, GPL-2.0-or-later: behaviour and API contracts only); troi's personalised playlists and LB Radio (GPL-2.0-only: inspiration only); Spotify's published "many candidate sources, one ranker" approach; Hu, Koren & Volinsky's implicit-feedback ALS and maximal marginal relevance (Carbonell & Goldstein) for diversity; Explo (MIT) and tuna (ours) for LB recommendations in a self-hosted player; muspy (AGPL) and Lidarr import lists (GPL-3.0) for release-radar follows; bandcamp-fetch (MIT) for the shapes of Bandcamp's discover and fan-collection endpoints; AudioMuse-AI (AGPL-3.0) and Essentia (AGPL-3.0; models CC BY-NC-SA, optional only) for sonic similarity on a self-hosted server; the Rust `yt-dlp` crate (GPL-3.0-only) for verifying a release's SHA-256 before installing it, and Android/ChromeOS A/B updates for the canary-then-swap-then-rollback scheme; Every Noise at Once for genre neighbourhoods.
 
 ## Reimplemented from specifications (no code copied)
 - ListenBrainz API (`/1/submit-listens`, `validate-token`, `user/{u}/listens`, `user/{u}/playing-now`): request shapes, limits and error texts from its documentation (ListenBrainz server is GPL-2.0-or-later; behaviour studied, no code used). Session 004.
@@ -115,3 +124,4 @@ _Updated in session-012 — 2026-12-10 (playlist hand-over and config-locked set
 _Updated in session-012 — 2026-12-10 (first sync: designs learned from)._
 _Updated in session-013 — 2026-12-11 (shuffle design credits)._
 _Updated in session-013 — 2026-12-11 (tag writer, renamer and reorganiser: designs learned from)._
+_Updated in session-013 — 2026-12-11 (phase B: planned sources and designs learned from)._

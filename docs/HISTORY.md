@@ -1,74 +1,59 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 01:18:02 CET
+Last regenerated: 2026-12-11 01:22:52 CET
 
 ## Summary
 
-- Commits: 464
-- Branch: worktree-agent-a47a6c3b6299ebfb3
+- Commits: 463
+- Branch: worktree-agent-a9ffda5cf944fc2e3
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
 
 ## Graph
 
 ```
-* 6320531 2026-12-11 alneb  (HEAD -> worktree-agent-a47a6c3b6299ebfb3) docs: ROADMAP, INDEX and CREDITS for the tag writer and reorganiser design (manual tag writes, G-196 playlist toggle)
-* d6bb3b4 2026-12-11 alneb  docs(design): TAGS-AND-RENAMER, the tag writer, renamer and reorganiser; gaps G-190–G-199
-* f4f1a15 2026-12-11 alneb  docs(research): 15, prior art for the tag writer, renamer and reorganiser; the owner's layout measured
-| *   4272692 2026-12-11 alneb  (worktree-agent-ae19dc76045fd97d7) Merge main into lyrics (doc conflicts: kept both sides; GAPS tables regenerated)
+* 534c463 2026-12-11 alneb  (HEAD -> worktree-agent-a9ffda5cf944fc2e3) docs(discovery): DISCOVERY.md (phase B design applying the owner's answers: extractor sidecar with canary + rollback, remote hits, 25 GB cache, owning = library file, local catalogue, merged search and the search-quality target, real discovery without charts, LB playlists, B0–B12); G-160–G-189 registered, G-142 done; ROADMAP §B, INDEX, CREDITS
+* 817a924 2026-12-11 alneb  docs(discovery): B0 survey (research/13): discovery methods, LB playlists and tuna's F8, sources, yt-dlp updates, remote-query measurement of the Spotify Parquet mirror, search-quality baseline
+| *   ffdaae1 2026-12-11 alneb  (main) Merge the tag writer / renamer / reorganiser design (TAGS-AND-RENAMER.md, research/15, G-190–G-199)
 | |\  
-| | * 54652aa 2026-12-11 alneb  (main) docs: history
-| | * 697f32f 2026-12-11 alneb  docs(shuffle): owner's answers in SHUFFLE.md (skip/completion factor, main-artist exclusion, all-excluded plays in order); link from ROADMAP, INDEX, CONNECT; credits
+| | * b2abebe 2026-12-11 alneb  docs: history
+| | * 6320531 2026-12-11 alneb  docs: ROADMAP, INDEX and CREDITS for the tag writer and reorganiser design (manual tag writes, G-196 playlist toggle)
+| | * d6bb3b4 2026-12-11 alneb  docs(design): TAGS-AND-RENAMER, the tag writer, renamer and reorganiser; gaps G-190–G-199
+| | * f4f1a15 2026-12-11 alneb  docs(research): 15, prior art for the tag writer, renamer and reorganiser; the owner's layout measured
 | |/  
 |/|   
-| * 5627aef 2026-12-11 alneb  test(api,subsonic): HTTP tests for the lyrics route, getLyricsBySongId and getLyrics
-| * 6079960 2026-12-11 alneb  test: assert_eq on empty lyrics (clippy assert_is_empty)
-| * 09e7c7b 2026-12-11 alneb  feat(api): lyrics in the OpenAPI snapshot and the web client types
-| * 7a9c14b 2026-12-11 alneb  fix(services): clippy pedantic on the lyrics scan (LyricsKey enum, let-else, scanner stage doc)
-| * fa0aa9b 2026-12-10 alneb  test(services): the scan's lyrics fixture uses the test store with a library dir
-| * 5469565 2026-12-10 alneb  style: rustfmt the lyrics changes
-| * 548447a 2026-12-10 alneb  wip(docs): lyrics as built
-| * d16374f 2026-12-10 alneb  wip(tui): synced lyrics on Now playing
-| * c94b5d6 2026-12-10 alneb  wip(server): lyrics wiring (LRCLIB task, --lrclib)
-| * e094019 2026-12-10 alneb  wip(client-core): lyrics cache and current line
-| * 16088ec 2026-12-10 alneb  wip(api,subsonic): lyrics routes, getLyricsBySongId and getLyrics
-| * dded6b6 2026-12-10 alneb  wip(services): scan embedded lyrics and .lrc sidecars; lyrics service and LRCLIB fetch
-| * c0f016d 2026-12-10 alneb  wip(providers): LRCLIB client
-| * 9a3a35f 2026-12-10 alneb  wip(store): lyrics storage (embedded, sidecar, fetched versions; lyrics_lookup), audio-only file counts
-| *   6c66295 2026-12-10 alneb  Merge branch 'main' into worktree-agent-ae19dc76045fd97d7 (cover-art and adapter follow-ups, before the TUI lyrics view)
-| |\  
-| * | 011589f 2026-12-10 alneb  feat(domain): lyrics parser and model: LRC (stamps in every shape, headers incl. bracketed values, offset, enhanced word timing, BOM/CRLF), plain, instrumental verdict; Version, precedence, sidecar name matching
-| * | 4dcddf5 2026-12-10 alneb  docs(lyrics): design: the owner's library measured, prior art, data model, parse rules, scan, precedence, API, LRCLIB, clients; gaps G-093–G-097
-| | | * 817a924 2026-12-11 alneb  (worktree-agent-a9ffda5cf944fc2e3) docs(discovery): B0 survey (research/13): discovery methods, LB playlists and tuna's F8, sources, yt-dlp updates, remote-query measurement of the Spotify Parquet mirror, search-quality baseline
-| |_|/  
-|/| |   
-* | | 054fd65 2026-12-11 alneb  docs: history
-* | | 18b592d 2026-12-11 alneb  docs(gaps): register the shuffle design's G-150–G-156
-* | | deb52ce 2026-12-11 alneb  docs: history
-* | | e9e3918 2026-12-11 alneb  docs(shuffle): SHUFFLE.md draft as written when the agent was stopped (registry/ROADMAP/INDEX left)
-* | | 6a06b9c 2026-12-11 alneb  docs: history
-* | | 266cd26 2026-12-11 alneb  docs(shuffle): prior-art survey for the shuffle algorithms (research/14)
-* | |   89400ef 2026-12-11 alneb  merge: fast first sync (batched snapshot pages, pipelined 500-row pages, put_many, progressive TUI library) (session 012)
+| | *   4272692 2026-12-11 alneb  (worktree-agent-ae19dc76045fd97d7) Merge main into lyrics (doc conflicts: kept both sides; GAPS tables regenerated)
+| | |\  
+| | |/  
+| |/|   
+| * | 54652aa 2026-12-11 alneb  docs: history
+| * | 697f32f 2026-12-11 alneb  docs(shuffle): owner's answers in SHUFFLE.md (skip/completion factor, main-artist exclusion, all-excluded plays in order); link from ROADMAP, INDEX, CONNECT; credits
+|/ /  
+* | 054fd65 2026-12-11 alneb  docs: history
+* | 18b592d 2026-12-11 alneb  docs(gaps): register the shuffle design's G-150–G-156
+* | deb52ce 2026-12-11 alneb  docs: history
+* | e9e3918 2026-12-11 alneb  docs(shuffle): SHUFFLE.md draft as written when the agent was stopped (registry/ROADMAP/INDEX left)
+* | 6a06b9c 2026-12-11 alneb  docs: history
+* | 266cd26 2026-12-11 alneb  docs(shuffle): prior-art survey for the shuffle algorithms (research/14)
+* |   89400ef 2026-12-11 alneb  merge: fast first sync (batched snapshot pages, pipelined 500-row pages, put_many, progressive TUI library) (session 012)
+|\ \  
+| * | 58a4cfe 2026-12-11 alneb  docs(perf): first sync before/after (snapshot pages, whole sync, first albums on screen, second start)
+| * | 4da0bf2 2026-12-11 alneb  docs: first sync speed and progressive display (MIRROR), credits, tui-demo --work keeps the mirror
+| * | 573926a 2026-12-11 alneb  perf(client-core): put_many writes a snapshot page in three statements
+| * | cf16fa8 2026-12-11 alneb  wip(tui): syncing line in the Library header, progressive reload, render test
+| * | 42bd723 2026-12-11 alneb  style: rustfmt the snapshot batching
+| * | fec92e4 2026-12-10 alneb  wip(client-core): SyncView::synced (generation moves mid-snapshot now); progress test
+| * | 6b955a8 2026-12-10 alneb  wip(client-core): pipelined 500-row snapshot pages, one-statement refs, SnapshotProgress per page
+| * | 5567615 2026-12-10 alneb  wip(api): openapi and web types for SnapshotPage
+| * | 7204079 2026-12-10 alneb  wip(api): snapshot pages built in one batch per page, SnapshotPage with a total, cap 500, statement-count test
+| * | 4fddaab 2026-12-10 alneb  wip(store): batched detail reads for the snapshot pages (fixed statements per page)
+* | |   b5ca204 2026-12-11 alneb  merge: owner answers (read-only flag locks the setting, playlist ownership transfer, deleted-before display text; G-093 → G-129–G-131) (session 012)
 |\ \ \  
-| * | | 58a4cfe 2026-12-11 alneb  docs(perf): first sync before/after (snapshot pages, whole sync, first albums on screen, second start)
-| * | | 4da0bf2 2026-12-11 alneb  docs: first sync speed and progressive display (MIRROR), credits, tui-demo --work keeps the mirror
-| * | | 573926a 2026-12-11 alneb  perf(client-core): put_many writes a snapshot page in three statements
-| * | | cf16fa8 2026-12-11 alneb  wip(tui): syncing line in the Library header, progressive reload, render test
-| * | | 42bd723 2026-12-11 alneb  style: rustfmt the snapshot batching
-| * | | fec92e4 2026-12-10 alneb  wip(client-core): SyncView::synced (generation moves mid-snapshot now); progress test
-| * | | 6b955a8 2026-12-10 alneb  wip(client-core): pipelined 500-row snapshot pages, one-statement refs, SnapshotProgress per page
-| * | | 5567615 2026-12-10 alneb  wip(api): openapi and web types for SnapshotPage
-| * | | 7204079 2026-12-10 alneb  wip(api): snapshot pages built in one batch per page, SnapshotPage with a total, cap 500, statement-count test
-| * | | 4fddaab 2026-12-10 alneb  wip(store): batched detail reads for the snapshot pages (fixed statements per page)
-* | | |   b5ca204 2026-12-11 alneb  merge: owner answers (read-only flag locks the setting, playlist ownership transfer, deleted-before display text; G-093 → G-129–G-131) (session 012)
-|\ \ \ \  
-| * | | | 5b455a8 2026-12-11 alneb  docs(scrobbles): how a client shows an import's "deleted before" count; the web import page is G-093
-| * | | | 7fb2055 2026-12-11 alneb  feat(playlists): the owner hands a playlist over (PUT /api/playlists/{id}/owner); scanned playlists stay the oldest admin's
-| * | | | d5c935a 2026-12-10 alneb  wip: playlist ownership transfer (store, services, API, client-core); gates pending
-| * | | | 20d9e01 2026-12-10 alneb  wip: --read-only-library locks the mode (server_setting_lock, 409, settings.locked); gates pending
-| | |_|/  
-| |/| |   
+| * | | 5b455a8 2026-12-11 alneb  docs(scrobbles): how a client shows an import's "deleted before" count; the web import page is G-093
+| * | | 7fb2055 2026-12-11 alneb  feat(playlists): the owner hands a playlist over (PUT /api/playlists/{id}/owner); scanned playlists stay the oldest admin's
+| * | | d5c935a 2026-12-10 alneb  wip: playlist ownership transfer (store, services, API, client-core); gates pending
+| * | | 20d9e01 2026-12-10 alneb  wip: --read-only-library locks the mode (server_setting_lock, 409, settings.locked); gates pending
 * | | | d1dbff2 2026-12-11 alneb  docs: history
 * | | | 734f004 2026-12-11 alneb  docs(audit): ROADMAP carries the owner's order (debt first, shuffle + queue, offline, sort, recent/most played, smart playlists; B designed in parallel) and the vanilla parity list
 * | | | 9f0d7f9 2026-12-11 alneb  docs: history
@@ -85,44 +70,63 @@ Last regenerated: 2026-12-11 01:18:02 CET
 | |\ \ \  
 | |/ / /  
 |/| | |   
-* | | | 300c991 2026-12-10 alneb  docs: history
-* | | |   bf704dc 2026-12-10 alneb  merge: adapter follow-ups (read-only settings, 409, setRating feelings, deleted_before, chorus-lb behind services) (session 012)
-|\ \ \ \  
-| |_|/ /  
-|/| | |   
-| * | |   5d552cd 2026-12-10 alneb  Merge branch 'main' into worktree-agent-ad3605bc848e49473
-| |\ \ \  
-| |/ / /  
-|/| | |   
-| * | | 3f9c75c 2026-12-10 alneb  docs: the follow-ups as built (settings API flags, 409, setRating feeling, deleted_before, chorus-lb behind services)
-| * | | 84898ce 2026-12-10 alneb  test(client-core): the stream-quality exemptions state the real reason
-| * | | 090e427 2026-12-10 alneb  refactor(lb): chorus-lb reaches the store only through chorus-services
-| * | | 7b7b112 2026-12-10 alneb  feat(wire): the listen import report carries deleted_before (tombstoned listens)
-| * | | 13c17d4 2026-12-10 alneb  feat(subsonic): setRating of a song applies Stars::feeling (5 loves, 1 hates)
-| * | | 9354e48 2026-12-10 alneb  fix(api): a playlist-file sync refused by read-only mode is a 409 naming the setting
-| * | | 7aeae6a 2026-12-10 alneb  feat(api): the admin settings carry library_read_only and playlist_import_at_scan
-| | |/  
-| |/|   
-| | * 8e7cdd2 2026-12-10 alneb  refactor(server): forwarded_for and open_caches helpers keep serve() under clippy's line limit
-| | * e9f36b2 2026-12-10 alneb  chore(api): openapi + TS client for the cover size parameter
-| | * a5362b8 2026-12-10 alneb  docs(art): COVER-ART.md (precedence, cache, thumbnails, prior art, real-library numbers); API, SUBSONIC, DEPLOY, SETTINGS, ARCHITECTURE, TUI, CREDITS, GAPS G-101/G-102
-| | * 68afb33 2026-12-10 alneb  feat(art): serve cover art embedded in audio files, from a server-side art cache
+| * | | 8e7cdd2 2026-12-10 alneb  refactor(server): forwarded_for and open_caches helpers keep serve() under clippy's line limit
+| * | | e9f36b2 2026-12-10 alneb  chore(api): openapi + TS client for the cover size parameter
+| * | | a5362b8 2026-12-10 alneb  docs(art): COVER-ART.md (precedence, cache, thumbnails, prior art, real-library numbers); API, SUBSONIC, DEPLOY, SETTINGS, ARCHITECTURE, TUI, CREDITS, GAPS G-101/G-102
+| * | | 68afb33 2026-12-10 alneb  feat(art): serve cover art embedded in audio files, from a server-side art cache
+| |/ /  
+| | * 5627aef 2026-12-11 alneb  test(api,subsonic): HTTP tests for the lyrics route, getLyricsBySongId and getLyrics
+| | * 6079960 2026-12-11 alneb  test: assert_eq on empty lyrics (clippy assert_is_empty)
+| | * 09e7c7b 2026-12-11 alneb  feat(api): lyrics in the OpenAPI snapshot and the web client types
+| | * 7a9c14b 2026-12-11 alneb  fix(services): clippy pedantic on the lyrics scan (LyricsKey enum, let-else, scanner stage doc)
+| | * fa0aa9b 2026-12-10 alneb  test(services): the scan's lyrics fixture uses the test store with a library dir
+| | * 5469565 2026-12-10 alneb  style: rustfmt the lyrics changes
+| | * 548447a 2026-12-10 alneb  wip(docs): lyrics as built
+| | * d16374f 2026-12-10 alneb  wip(tui): synced lyrics on Now playing
+| | * c94b5d6 2026-12-10 alneb  wip(server): lyrics wiring (LRCLIB task, --lrclib)
+| | * e094019 2026-12-10 alneb  wip(client-core): lyrics cache and current line
+| | * 16088ec 2026-12-10 alneb  wip(api,subsonic): lyrics routes, getLyricsBySongId and getLyrics
+| | * dded6b6 2026-12-10 alneb  wip(services): scan embedded lyrics and .lrc sidecars; lyrics service and LRCLIB fetch
+| | * c0f016d 2026-12-10 alneb  wip(providers): LRCLIB client
+| | * 9a3a35f 2026-12-10 alneb  wip(store): lyrics storage (embedded, sidecar, fetched versions; lyrics_lookup), audio-only file counts
+| | *   6c66295 2026-12-10 alneb  Merge branch 'main' into worktree-agent-ae19dc76045fd97d7 (cover-art and adapter follow-ups, before the TUI lyrics view)
+| | |\  
+| |_|/  
+|/| |   
+* | | 300c991 2026-12-10 alneb  docs: history
+* | |   bf704dc 2026-12-10 alneb  merge: adapter follow-ups (read-only settings, 409, setRating feelings, deleted_before, chorus-lb behind services) (session 012)
+|\ \ \  
+| |/ /  
+|/| |   
+| * |   5d552cd 2026-12-10 alneb  Merge branch 'main' into worktree-agent-ad3605bc848e49473
+| |\ \  
+| |/ /  
+|/| |   
+* | | d4b4e0e 2026-12-10 alneb  docs: history
+* | | c2d64b0 2026-12-10 alneb  docs: history, session 012 continuation
+* | | 3f18d08 2026-12-10 alneb  style(tui): last clippy semicolon and rustfmt after the art merge
+* | | 96a7806 2026-12-10 alneb  style(tui): clippy semicolons after the art merge
+* | |   2385a79 2026-12-10 alneb  merge: TUI cover art fixes (Konsole sixel, fast decode/encode, MPRIS art), lyrics + visualiser space (session 012)
+|\ \ \  
+| * | | d5ddcb1 2026-12-10 alneb  docs: history
+| * | | 06becf3 2026-12-10 alneb  docs(tui): cover art - what was wrong (Konsole blacklist, opt-level 0, unbounded work, MPRIS), timings before/after, detection rules; Now playing keeps lyrics and visualiser space; credits
+| * | | 1f3b3ae 2026-12-10 alneb  fix(tui): sixel on Konsole with the reason shown, bounded cover work, MPRIS gets the playing cover; lyrics and visualiser space kept on Now playing
+| * | | d5f85fe 2026-12-10 alneb  build: opt-level 3 for the image/sixel crates in dev builds (cover decode+encode 1.6 s -> ~0.1 s per 1000 px cover in the debug chorus)
+| * | | 181530a 2026-12-10 alneb  fix(client-core): covers decoded at most 1024 px, cached with their real extension, load timings logged; MPRIS art as an encoded file:// URL
+| * | | febd513 2026-12-10 alneb  style: rustfmt chorus-tui and chorus-client-core (main wasn't fmt-clean after session 012; the gate checks it)
+| | * | 3f9c75c 2026-12-10 alneb  docs: the follow-ups as built (settings API flags, 409, setRating feeling, deleted_before, chorus-lb behind services)
+| | * | 84898ce 2026-12-10 alneb  test(client-core): the stream-quality exemptions state the real reason
+| | * | 090e427 2026-12-10 alneb  refactor(lb): chorus-lb reaches the store only through chorus-services
+| | * | 7b7b112 2026-12-10 alneb  feat(wire): the listen import report carries deleted_before (tombstoned listens)
+| | * | 13c17d4 2026-12-10 alneb  feat(subsonic): setRating of a song applies Stars::feeling (5 loves, 1 hates)
+| | * | 9354e48 2026-12-10 alneb  fix(api): a playlist-file sync refused by read-only mode is a 409 naming the setting
+| | * | 7aeae6a 2026-12-10 alneb  feat(api): the admin settings carry library_read_only and playlist_import_at_scan
+| |/ /  
+|/| |   
+| | * 011589f 2026-12-10 alneb  feat(domain): lyrics parser and model: LRC (stamps in every shape, headers incl. bracketed values, offset, enhanced word timing, BOM/CRLF), plain, instrumental verdict; Version, precedence, sidecar name matching
+| | * 4dcddf5 2026-12-10 alneb  docs(lyrics): design: the owner's library measured, prior art, data model, parse rules, scan, precedence, API, LRCLIB, clients; gaps G-093–G-097
 | |/  
 |/|   
-* | d4b4e0e 2026-12-10 alneb  docs: history
-* | c2d64b0 2026-12-10 alneb  docs: history, session 012 continuation
-* | 3f18d08 2026-12-10 alneb  style(tui): last clippy semicolon and rustfmt after the art merge
-* | 96a7806 2026-12-10 alneb  style(tui): clippy semicolons after the art merge
-* |   2385a79 2026-12-10 alneb  merge: TUI cover art fixes (Konsole sixel, fast decode/encode, MPRIS art), lyrics + visualiser space (session 012)
-|\ \  
-| |/  
-|/|   
-| * d5ddcb1 2026-12-10 alneb  docs: history
-| * 06becf3 2026-12-10 alneb  docs(tui): cover art - what was wrong (Konsole blacklist, opt-level 0, unbounded work, MPRIS), timings before/after, detection rules; Now playing keeps lyrics and visualiser space; credits
-| * 1f3b3ae 2026-12-10 alneb  fix(tui): sixel on Konsole with the reason shown, bounded cover work, MPRIS gets the playing cover; lyrics and visualiser space kept on Now playing
-| * d5f85fe 2026-12-10 alneb  build: opt-level 3 for the image/sixel crates in dev builds (cover decode+encode 1.6 s -> ~0.1 s per 1000 px cover in the debug chorus)
-| * 181530a 2026-12-10 alneb  fix(client-core): covers decoded at most 1024 px, cached with their real extension, load timings logged; MPRIS art as an encoded file:// URL
-| * febd513 2026-12-10 alneb  style: rustfmt chorus-tui and chorus-client-core (main wasn't fmt-clean after session 012; the gate checks it)
 * | 9ce3031 2026-12-10 alneb  docs: history
 * | 3c4f594 2026-12-10 alneb  refactor(subsonic): getAlbumList2 in its own function (dispatch over clippy's 100-line limit after the merge)
 * |   34ac2bc 2026-12-10 alneb  merge: services refactor (adapters reach the store only through chorus-services) + device keys set their own stream quality (session 012)
@@ -834,32 +838,25 @@ Last regenerated: 2026-12-11 01:18:02 CET
 
 ## Commits with stats
 
-### 6320531 — docs: ROADMAP, INDEX and CREDITS for the tag writer and reorganiser design (manual tag writes, G-196 playlist toggle)
+### 534c463 — docs(discovery): DISCOVERY.md (phase B design applying the owner's answers: extractor sidecar with canary + rollback, remote hits, 25 GB cache, owning = library file, local catalogue, merged search and the search-quality target, real discovery without charts, LB playlists, B0–B12); G-160–G-189 registered, G-142 done; ROADMAP §B, INDEX, CREDITS
 
 - Author: alneb
 - Date: 2026-12-11
 
- docs/CREDITS.md |  2 ++
- docs/INDEX.md   |  3 +++
- docs/ROADMAP.md | 13 +++++++++++--
- 3 files changed, 16 insertions(+), 2 deletions(-)
+ docs/CREDITS.md          |   10 +
+ docs/GAPS.md             |   51 ++-
+ docs/INDEX.md            |    3 +
+ docs/ROADMAP.md          |   80 ++--
+ docs/design/DISCOVERY.md | 1039 ++++++++++++++++++++++++++++++++++++++++++++++
+ 5 files changed, 1148 insertions(+), 35 deletions(-)
 
-### d6bb3b4 — docs(design): TAGS-AND-RENAMER, the tag writer, renamer and reorganiser; gaps G-190–G-199
-
-- Author: alneb
-- Date: 2026-12-11
-
- docs/GAPS.md                    |  30 ++-
- docs/design/TAGS-AND-RENAMER.md | 532 ++++++++++++++++++++++++++++++++++++++++
- 2 files changed, 553 insertions(+), 9 deletions(-)
-
-### f4f1a15 — docs(research): 15, prior art for the tag writer, renamer and reorganiser; the owner's layout measured
+### 817a924 — docs(discovery): B0 survey (research/13): discovery methods, LB playlists and tuna's F8, sources, yt-dlp updates, remote-query measurement of the Spotify Parquet mirror, search-quality baseline
 
 - Author: alneb
 - Date: 2026-12-11
 
- docs/research/15-tag-writing-renaming.md | 263 +++++++++++++++++++++++++++++++
- 1 file changed, 263 insertions(+)
+ docs/research/13-discovery.md | 653 ++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 653 insertions(+)
 
 ### 054fd65 — docs: history
 
@@ -7681,6 +7678,6 @@ Last regenerated: 2026-12-11 01:18:02 CET
 ## Working tree status at generation time
 
 ```
-## worktree-agent-a47a6c3b6299ebfb3
+## worktree-agent-a9ffda5cf944fc2e3
  M docs/HISTORY.md
 ```
