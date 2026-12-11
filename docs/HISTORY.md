@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 11:21:52 CET
+Last regenerated: 2026-12-11 11:26:36 CET
 
 ## Summary
 
-- Commits: 548
+- Commits: 550
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 11:21:52 CET
 ## Graph
 
 ```
-* 0685e24 2026-12-11 alneb  (HEAD -> main) docs: the owner's answers on the tag writer/renamer and discovery (portable names, ID3v2.4, chorus id in files, like_owns setting, strict matcher, LB opt-in, dial, retire-not-delete); G-219 Bandcamp purchases
+* e9484ed 2026-12-11 alneb  (HEAD -> main) fix(scan): plain .txt lyrics sidecars are read (stray .txt ignored); chorusd scan --root seeds the root and imports its playlist files, so a CLI-scanned library served without --scan has its playlists
+* 069517b 2026-12-11 alneb  docs: history
+* 0685e24 2026-12-11 alneb  docs: the owner's answers on the tag writer/renamer and discovery (portable names, ID3v2.4, chorus id in files, like_owns setting, strict matcher, LB opt-in, dial, retire-not-delete); G-219 Bandcamp purchases
 * 21ca956 2026-12-11 alneb  docs: history
 * a6bd588 2026-12-11 alneb  feat(shuffle): the server reads each track's artist, album and the user's taste for a shuffle (love/hate, ratings with √ inheritance, stars, shuffle exclusions); Taste::weight (G-152 partial: recency and play-through left)
 * cbaf00e 2026-12-11 alneb  docs: history
@@ -901,6 +903,24 @@ Last regenerated: 2026-12-11 11:21:52 CET
 ```
 
 ## Commits with stats
+
+### e9484ed — fix(scan): plain .txt lyrics sidecars are read (stray .txt ignored); chorusd scan --root seeds the root and imports its playlist files, so a CLI-scanned library served without --scan has its playlists
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-server/src/lib.rs                    | 11 ++++++----
+ crates/chorus-services/src/scanner.rs              | 17 +++++++++++++--
+ crates/chorus-services/src/scanner/lyrics_tests.rs | 24 ++++++++++++++++++++++
+ 3 files changed, 46 insertions(+), 6 deletions(-)
+
+### 069517b — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 28 ++++++++++++++++++++++++----
+ 1 file changed, 24 insertions(+), 4 deletions(-)
 
 ### 0685e24 — docs: the owner's answers on the tag writer/renamer and discovery (portable names, ID3v2.4, chorus id in files, like_owns setting, strict matcher, LB opt-in, dial, retire-not-delete); G-219 Bandcamp purchases
 
@@ -8787,6 +8807,6 @@ Last regenerated: 2026-12-11 11:21:52 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 203]
+## main...origin/main [adelante 205]
  M docs/HISTORY.md
 ```
