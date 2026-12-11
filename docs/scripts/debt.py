@@ -228,7 +228,17 @@ def measure() -> list[Metric]:
     for r in sorted((r for r in cohesion.measure() if r.split), key=lambda r: -r.lines):
         m_split.where.append(f"{r.file} {r.lines} lines, {len(r.big())} big groups, z = {r.z:.1f}")
 
-    return [m_allow, m_todo, m_ignored, m_unwrap, m_longfn, m_longfile, m_layers, m_testfiles, m_caps, m_split]
+    # Copied code [G-237]: jscpd clones in production code (docs/DUPLICATES.md).
+    import duplicates  # noqa: E402 (a sibling script)
+
+    m_dupes = Metric("duplicate_blocks", "Copied blocks in production code (jscpd clones)",
+                     "the same 50+ tokens written twice: a fix made in one copy misses the other; each is a "
+                     "shared helper waiting to be written (docs/scripts/duplicates.py; both places in "
+                     "docs/DUPLICATES.md; generated files and migrations are skipped, test code is counted apart)")
+    clones, _ = duplicates.measure()
+    m_dupes.where = [f"{c.a} = {c.b} ({c.lines} lines)" for c in clones if not c.test]
+
+    return [m_allow, m_todo, m_ignored, m_unwrap, m_longfn, m_longfile, m_layers, m_testfiles, m_caps, m_split, m_dupes]
 
 
 def full_measurements() -> list[str]:
