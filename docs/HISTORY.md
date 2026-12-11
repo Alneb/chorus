@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 21:24:23 CET
+Last regenerated: 2026-12-11 21:40:23 CET
 
 ## Summary
 
-- Commits: 618
+- Commits: 620
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 21:24:23 CET
 ## Graph
 
 ```
-* fe050f9 2026-12-11 alneb  (HEAD -> main) feat(tui): scrobble accounts popup [G-215] — Settings row opens it; Enter toggles or connects, r retries, x twice removes; ListenBrainz token box (masked, bracketed paste), Last.fm link with typed NotApproved (client-core finish_lastfm); format::plural shared; test_only_pub_fns 28 → 24
+* b40d531 2026-12-11 alneb  (HEAD -> main) feat(subsonic): getAlbumList, search2 and search, the non-ID3 forms [G-244] — same reads as the ID3 handlers, albums as directories (isDir, parent = album artist); search (1.0) lists songs from any or artist+album+title; Method::kind() is the one exhaustive method list (access and lists_media derive from it), list methods nested in Listing
+* d04132e 2026-12-11 alneb  docs: history
+* fe050f9 2026-12-11 alneb  feat(tui): scrobble accounts popup [G-215] — Settings row opens it; Enter toggles or connects, r retries, x twice removes; ListenBrainz token box (masked, bracketed paste), Last.fm link with typed NotApproved (client-core finish_lastfm); format::plural shared; test_only_pub_fns 28 → 24
 * 52b15a9 2026-12-11 alneb  docs: history
 * fa9cd0f 2026-12-11 alneb  feat(tui): About sections on artist and album pages (client-core's about facts, built but never drawn) [G-258]; one fact_line for every page
 * ff81ecb 2026-12-11 alneb  docs: history
@@ -1025,6 +1027,28 @@ Last regenerated: 2026-12-11 21:24:23 CET
 ```
 
 ## Commits with stats
+
+### b40d531 — feat(subsonic): getAlbumList, search2 and search, the non-ID3 forms [G-244] — same reads as the ID3 handlers, albums as directories (isDir, parent = album artist); search (1.0) lists songs from any or artist+album+title; Method::kind() is the one exhaustive method list (access and lists_media derive from it), list methods nested in Listing
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-subsonic/src/lib.rs       | 213 ++++++++++++++++++++------------
+ crates/chorus-subsonic/src/payload.rs   |  83 +++++++++++++
+ crates/chorus-subsonic/tests/it/http.rs |  35 ++++++
+ docs/GAPS.md                            |   8 +-
+ docs/design/CAPABILITIES.md             |   5 +-
+ docs/design/SUBSONIC.md                 |   2 +
+ docs/research/18-feature-inventory.md   |   7 +-
+ 7 files changed, 267 insertions(+), 86 deletions(-)
+
+### d04132e — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 48 +++++++++++++++++++++++++++++++++++++++++++-----
+ 1 file changed, 43 insertions(+), 5 deletions(-)
 
 ### fe050f9 — feat(tui): scrobble accounts popup [G-215] — Settings row opens it; Enter toggles or connects, r retries, x twice removes; ListenBrainz token box (masked, bracketed paste), Last.fm link with typed NotApproved (client-core finish_lastfm); format::plural shared; test_only_pub_fns 28 → 24
 
@@ -9642,6 +9666,6 @@ Last regenerated: 2026-12-11 21:24:23 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 273]
+## main...origin/main [adelante 275]
  M docs/HISTORY.md
 ```
