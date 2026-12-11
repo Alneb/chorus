@@ -82,6 +82,7 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("list_reviews", "curation inbox: online-only"),
     ("get_review", "curation inbox: online-only"),
     ("library_stats", "curation dashboard: online-only"),
+    ("random_tracks", "a random mix is drawn from the whole library by the server: online-only"),
     ("listens", "listens and link management: online-only"),
     ("suspicious", "listens and link management: online-only"),
     ("unlinked", "listens and link management: online-only"),

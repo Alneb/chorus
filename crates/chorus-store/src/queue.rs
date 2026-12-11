@@ -12,6 +12,94 @@ use chorus_domain::shuffle::Taste;
 
 use crate::{Result, Store, StoreError, WriteTx};
 
+/// The user's taste for a track row, as SQL columns: feeling, the track's, album's and main
+/// artist's stars, an inherited star, and the shuffle/radio exclusion. The query binds the user
+/// as `?2` and names the track `t`, its release `rel` and its main credit part `p`. A macro, so
+/// every query that reads taste stays one checked-at-a-glance literal ([`taste_at`] decodes it).
+macro_rules! taste_columns {
+    () => {
+        "(SELECT feeling FROM liked l WHERE l.user_id = ?2 AND l.recording_id = t.recording_id),
+         (SELECT stars FROM rating r WHERE r.user_id = ?2 AND r.recording_id = t.recording_id),
+         (SELECT stars FROM rating r WHERE r.user_id = ?2 AND r.release_group_id = rel.release_group_id),
+         (SELECT stars FROM rating r WHERE r.user_id = ?2 AND r.artist_id = p.artist_id),
+         EXISTS (SELECT 1 FROM star s WHERE s.user_id = ?2
+                 AND (s.release_group_id = rel.release_group_id OR s.artist_id = p.artist_id)),
+         EXISTS (SELECT 1 FROM exclusion x WHERE x.user_id = ?2 AND x.scope = 'shuffle_radio'
+                 AND (x.recording_id = t.recording_id OR x.release_group_id = rel.release_group_id
+                      OR x.artist_id = p.artist_id))"
+    };
+}
+
+/// [`taste_columns`] decoded, starting at column `at`: the taste and whether it's excluded.
+fn taste_at(r: &sqlx::sqlite::SqliteRow, at: usize) -> Result<(Taste, bool)> {
+    use sqlx::Row;
+    let stars = |v: Option<i64>| v.and_then(|s| u8::try_from(s).ok());
+    let feeling: Option<String> = r.try_get(at)?;
+    let taste = Taste {
+        loved: feeling.as_deref() == Some("love"),
+        hated: feeling.as_deref() == Some("hate"),
+        stars: stars(r.try_get(at + 1)?),
+        album_stars: stars(r.try_get(at + 2)?),
+        artist_stars: stars(r.try_get(at + 3)?),
+        starred: r.try_get(at + 4)?,
+    };
+    Ok((taste, r.try_get(at + 5)?))
+}
+
+/// A track a random mix may pick (`Store::mix_candidates`): raw ids, its keys and taste.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MixCandidate {
+    pub track: i64,
+    /// The main artist; `None` for a track without a credit (it is its own key).
+    pub artist: Option<i64>,
+    /// The release group (two editions are one album).
+    pub album: i64,
+    pub taste: Taste,
+}
+
+/// Which years a mix draws from (a release's year; a bound leaves out undated releases).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Years {
+    pub from: Option<i32>,
+    pub to: Option<i32>,
+}
+
+impl Store {
+    /// Every track a random mix may pick for `user` [G-246]: playable here (a present local
+    /// copy, as [`Store::track_rows`] needs), not hidden, released within `years`, and not hidden
+    /// from shuffle by the user (song, album or main artist). One query over the library: the
+    /// caller shuffles in memory (2,731 tracks on the owner's library).
+    pub async fn mix_candidates(&self, user: Id<User>, years: Years) -> Result<Vec<MixCandidate>> {
+        let rows = sqlx::query(concat!(
+            "SELECT t.id, p.artist_id, rel.release_group_id, ",
+            taste_columns!(),
+            " FROM track t
+             JOIN recording rec ON rec.id = t.recording_id
+             JOIN release rel ON rel.id = t.release_id
+             LEFT JOIN artist_credit_part p ON p.credit_id = t.credit_id AND p.position = 0
+             WHERE rec.hidden = 0 AND rel.hidden = 0
+               AND (?1 IS NULL OR rel.date_year >= ?1) AND (?3 IS NULL OR rel.date_year <= ?3)
+               AND EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.kind = 'local'
+                           AND c.status = 'present' AND c.segment_start_ms IS NULL)
+             ORDER BY t.id"
+        ))
+        .bind(years.from)
+        .bind(user.raw())
+        .bind(years.to)
+        .fetch_all(self.reader())
+        .await?;
+        let mut out = Vec::with_capacity(rows.len());
+        for r in rows {
+            use sqlx::Row;
+            let (taste, excluded) = taste_at(&r, 3)?;
+            if !excluded {
+                out.push(MixCandidate { track: r.try_get(0)?, artist: r.try_get(1)?, album: r.try_get(2)?, taste });
+            }
+        }
+        Ok(out)
+    }
+}
+
 /// Why an edit was not applied. These are the client's problem, not the server's.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum QueueRefusal {
@@ -132,44 +220,26 @@ impl WriteTx {
         tracks.sort_unstable();
         tracks.dedup();
         let ids = serde_json::to_string(&tracks).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
-        let rows = sqlx::query(
-            "SELECT t.uuid, a.uuid, rg.uuid,
-               (SELECT feeling FROM liked l WHERE l.user_id = ?2 AND l.recording_id = t.recording_id),
-               (SELECT stars FROM rating r WHERE r.user_id = ?2 AND r.recording_id = t.recording_id),
-               (SELECT stars FROM rating r WHERE r.user_id = ?2 AND r.release_group_id = rel.release_group_id),
-               (SELECT stars FROM rating r WHERE r.user_id = ?2 AND r.artist_id = p.artist_id),
-               EXISTS (SELECT 1 FROM star s WHERE s.user_id = ?2
-                       AND (s.release_group_id = rel.release_group_id OR s.artist_id = p.artist_id)),
-               EXISTS (SELECT 1 FROM exclusion x WHERE x.user_id = ?2 AND x.scope = 'shuffle_radio'
-                       AND (x.recording_id = t.recording_id OR x.release_group_id = rel.release_group_id
-                            OR x.artist_id = p.artist_id))
-             FROM json_each(?1) j JOIN track t ON t.uuid = j.value
+        let rows = sqlx::query(concat!(
+            "SELECT t.uuid, a.uuid, rg.uuid, ",
+            taste_columns!(),
+            " FROM json_each(?1) j JOIN track t ON t.uuid = j.value
              JOIN release rel ON rel.id = t.release_id
              JOIN release_group rg ON rg.id = rel.release_group_id
              LEFT JOIN artist_credit_part p ON p.credit_id = t.credit_id AND p.position = 0
-             LEFT JOIN artist a ON a.id = p.artist_id",
-        )
+             LEFT JOIN artist a ON a.id = p.artist_id"
+        ))
         .bind(ids)
         .bind(user.raw())
         .fetch_all(self.conn())
         .await?;
-        let stars = |v: Option<i64>| v.and_then(|s| u8::try_from(s).ok());
         let mut out = std::collections::HashMap::with_capacity(rows.len());
         for r in rows {
             use sqlx::Row;
             let track = crate::browse::uid_of("track", r.try_get::<String, _>(0)?)?;
             let artist = r.try_get::<Option<String>, _>(1)?.map(|u| crate::browse::uid_of("artist", u)).transpose()?;
             let album = crate::browse::uid_of("release_group", r.try_get::<String, _>(2)?)?;
-            let feeling: Option<String> = r.try_get(3)?;
-            let taste = Taste {
-                loved: feeling.as_deref() == Some("love"),
-                hated: feeling.as_deref() == Some("hate"),
-                stars: stars(r.try_get(4)?),
-                album_stars: stars(r.try_get(5)?),
-                artist_stars: stars(r.try_get(6)?),
-                starred: r.try_get(7)?,
-            };
-            let excluded: bool = r.try_get(8)?;
+            let (taste, excluded) = taste_at(&r, 3)?;
             out.insert(track, TrackFacts { artist, album: Some(album), weight: taste.weight(), excluded });
         }
         Ok(ShuffleFacts(out))
@@ -275,6 +345,39 @@ mod tests {
             assert_eq!(order, vec![a], "{algorithm:?}: the hidden song is left out");
         }
         tx.commit().await.unwrap();
+    }
+
+    /// G-246: a mix draws from playable tracks within the years asked, never one hidden from
+    /// shuffle.
+    #[tokio::test]
+    async fn mix_candidates_leave_out_the_hidden_and_keep_to_the_years() {
+        let (store, _dir) = store().await;
+        let (user, _, b) = two_tracks(&store).await;
+        let ids = |c: Vec<MixCandidate>| c.into_iter().map(|c| c.track).collect::<Vec<_>>();
+        let all = ids(store.mix_candidates(user, Years::default()).await.unwrap());
+        assert_eq!(all.len(), 2);
+        let year: Option<i64> =
+            sqlx::query_scalar("SELECT date_year FROM release").fetch_one(store.reader()).await.unwrap();
+        let year = i32::try_from(year.expect("the fixture's album is dated")).unwrap();
+        let within = Years { from: Some(year), to: Some(year) };
+        assert_eq!(ids(store.mix_candidates(user, within).await.unwrap()), all);
+        let after = Years { from: Some(year + 1), to: None };
+        assert_eq!(store.mix_candidates(user, after).await.unwrap(), Vec::new());
+
+        let rec: i64 = sqlx::query_scalar("SELECT recording_id FROM track WHERE uuid = ?")
+            .bind(b.to_string())
+            .fetch_one(store.reader())
+            .await
+            .unwrap();
+        let mut tx = store.write().await.unwrap();
+        let scope = chorus_domain::rating::ExclusionScope::ShuffleRadio;
+        tx.set_exclusion(user, scope, chorus_domain::rating::Target::Recording(Id::from_raw(rec)), true).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(
+            ids(store.mix_candidates(user, Years::default()).await.unwrap()),
+            all[..1],
+            "the hidden song is left out"
+        );
     }
 
     #[tokio::test]

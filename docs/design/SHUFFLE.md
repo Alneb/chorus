@@ -724,3 +724,26 @@ _Updated in session-013 — 2026-12-11 (the two-layer queue built in chorus-doma
 
 _Updated in session-013 — 2026-12-11 (owner requests after trying the TUI)._
 _Updated in session-013 — 2026-12-11 (G-224 controls built; the lazy library context still open)._
+
+## Random mixes (G-246, session 016)
+
+Subsonic's `getRandomSongs` and the native `GET /api/library/random-tracks` reuse the shufflers
+instead of `ORDER BY random()` (owner, 2026-12-11: "your shuffler"):
+
+- **Candidates:** `Store::mix_candidates`, one query over the library. It takes tracks that are
+  playable here (a present local copy), not hidden, within the asked years, and not hidden from
+  shuffle by the user. It reads their taste with the same SQL columns the queue's facts read
+  (`taste_columns!`, `taste_at`), so the two can't drift.
+- **Order:** `shuffle::mix` runs the user's algorithm (Settings) as pass 0 with no first track,
+  then takes the first `size`.
+  - Spread gives artist variety across the mix.
+  - Weighted never picks a hated song. When every candidate is hated it answers nothing, because a
+    mix has no "in order" to fall back to.
+- **Seed:** drawn fresh per call and answered by the native route, so a client can repeat a mix
+  while the library is unchanged. Subsonic has no seed.
+- **Cost:** the whole library is shuffled to take `size`. On a copy of the owner's library the
+  candidates query took **41 ms** for 2,729 tracks (sqlite3, three runs, 2026-12-11). A library of hundreds of thousands would want a sampled candidate set first; the
+  sample should be taken before the shuffle, so spread still applies.
+- **Genre:** a `genre` filter is refused until chorus has genres (G-057).
+
+_Updated in session-016 — 2026-12-11 (random mixes)._

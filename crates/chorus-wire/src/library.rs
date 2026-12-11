@@ -5,6 +5,7 @@
 
 use chorus_domain::audio::Codec;
 use chorus_domain::id::{ArtistUid, RecordingUid, ReleaseUid, TrackUid};
+use chorus_domain::shuffle::{Algorithm, Seed};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -51,6 +52,16 @@ pub struct TrackDto {
     pub bitrate_kbps: Option<u32>,
     /// Signed; append `&format=opus&max_kbps=96` to ask for a transcode. `None` without `stream`.
     pub stream_url: Option<String>,
+}
+
+/// A random mix (`GET /api/library/random-tracks`) [G-246]: the tracks, and the shuffler and
+/// seed that picked them (send the seed back to get the same mix while the library is unchanged).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct RandomTracks {
+    pub algorithm: Algorithm,
+    pub seed: Seed,
+    pub items: Vec<TrackDto>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

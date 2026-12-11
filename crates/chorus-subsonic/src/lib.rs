@@ -3,7 +3,7 @@
 //! Subsonic 1.16.1 + OpenSubsonic. **M1 scope** (the owner chose "OpenSubsonic first"): browse
 //! (`getArtists`, `getArtist`, `getAlbum`, `getSong`, `getAlbumList2`, `getMusicFolders`),
 //! `search3` (ranked by chorus-search; the older `getAlbumList`, `search2` and `search` are the
-//! same reads in the non-ID3 shapes, albums as directories), `stream` (original with HTTP Range, or a cached ffmpeg transcode for
+//! same reads in the non-ID3 shapes, albums as directories), `getRandomSongs` (the user's shuffler), `stream` (original with HTTP Range, or a cached ffmpeg transcode for
 //! `maxBitRate`/`format`, `timeOffset` supported), `download` (always the original), `getCoverArt`
 //! (embedded art, else the folder image; `size` thumbnails), `ping`, `getLicense`,
 //! `getOpenSubsonicExtensions`, and `scrobble` (M2: `submission=true` stores a listen counted by
@@ -36,7 +36,7 @@ use axum::response::Response;
 use axum::routing::any;
 use chorus_domain::path::LibRoot;
 use chorus_domain::rating::{Stars, Target};
-use chorus_services::model::{AlbumOrder, AlbumRow, ArtistRow, DeviceRow, Personal, TrackRow};
+use chorus_services::model::{AlbumOrder, AlbumRow, ArtistRow, DeviceRow, Personal, TrackRow, Years};
 use chorus_services::playback::{self, PlaybackError, StreamWish};
 use chorus_services::transcode::Transcoder;
 use chorus_services::{Services, Store};
@@ -105,6 +105,7 @@ enum Method {
     GetSong,
     /// The album lists and searches, ID3 and older forms.
     List(Listing),
+    GetRandomSongs,
     Stream,
     Download,
     GetCoverArt,
@@ -141,6 +142,7 @@ impl Method {
             "search" => Self::List(Listing::Search),
             "search2" => Self::List(Listing::Search2),
             "search3" => Self::List(Listing::Search3),
+            "getRandomSongs" => Self::GetRandomSongs,
             "stream" => Self::Stream,
             "download" => Self::Download,
             "getCoverArt" => Self::GetCoverArt,
@@ -174,6 +176,7 @@ impl Method {
             | Self::GetAlbum
             | Self::GetSong
             | Self::List(_)
+            | Self::GetRandomSongs
             | Self::GetStarred
             | Self::GetStarred2 => Kind::Browse,
             Self::GetMusicFolders | Self::GetLyrics | Self::GetLyricsBySongId => Kind::LibraryFacts,
@@ -438,6 +441,7 @@ async fn dispatch(
             ok(f, Some("song"), Some(to_value(&payload::child(&t, &st))?))
         }
         Method::List(list) => lists(app, list, p, f, &st).await?,
+        Method::GetRandomSongs => random_songs(app, p, f, need_device(device, "a mix needs a user")?, &st).await?,
         Method::Star | Method::Unstar => {
             star(app, p, need_device(device, "star needs a device")?, method == Method::Star).await?;
             ok(f, None, None)
@@ -494,6 +498,36 @@ async fn lists(
         }
         Listing::Search => search1(&app.search, p, f, st).await?,
     })
+}
+
+/// `getRandomSongs` [G-246]: `size` (default 10, at most 500) songs from the user's shuffler
+/// (Settings) over the library, within `fromYear`..`toYear`. One music folder, so
+/// `musicFolderId` changes nothing; `genre` is refused until chorus has genres (G-057), rather
+/// than answering songs of any genre as if they matched (owner, 2026-12-11).
+async fn random_songs(
+    app: &SubsonicState,
+    p: &Params,
+    f: Format,
+    device: &DeviceRow,
+    st: &Personal,
+) -> Result<Response, SubsonicError> {
+    if let Some(genre) = p.get("genre") {
+        return Err(SubsonicError::new(
+            ErrorCode::Generic,
+            format!("chorus has no genres yet, so it can't pick songs of genre `{genre}`; ask without `genre`"),
+        ));
+    }
+    let year = |k: &str| -> Result<Option<i32>, SubsonicError> {
+        p.get(k)
+            .map(|v| {
+                v.parse().map_err(|_| SubsonicError::new(ErrorCode::Generic, format!("{k} must be a year, not `{v}`")))
+            })
+            .transpose()
+    };
+    let years = Years { from: year("fromYear")?, to: year("toYear")? };
+    let size = p.number("size", 10, 500) as usize;
+    let mix = app.svc().library().mix(device.user.id, years, size, None).await.map_err(|e| internal(&e))?;
+    Ok(ok(f, Some("randomSongs"), Some(serde_json::json!({ "song": to_value(&payload::songs(&mix.tracks, st))? }))))
 }
 
 /// `scrobble`: `id` (repeatable), `time` (ms, repeatable, matched to the ids by position),
