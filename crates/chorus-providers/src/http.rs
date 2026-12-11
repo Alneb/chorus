@@ -11,6 +11,11 @@
 //!   ([`Answer`]), an error body only up to [`ERROR_BODY_LIMIT`] (enough for the message). Base URLs
 //!   are admin flags, but a misconfigured or hostile host must not make chorus hold gigabytes.
 
+use std::collections::HashMap;
+use std::net::SocketAddr;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Instant;
+
 use std::time::Duration;
 
 use chorus_domain::retry::{Classify, RetryClass};
@@ -232,5 +237,46 @@ mod tests {
     fn the_user_agent_names_only_chorus() {
         assert!(USER_AGENT.starts_with("chorus/"));
         assert!(!USER_AGENT.contains(' '));
+    }
+}
+
+/// Name lookups remembered for a while (reqwest's [`reqwest::dns::Resolve`]).
+///
+/// **Why:** every new connection asks the system resolver again, and a resolver list whose
+/// first server is dead costs its whole timeout (5 s, glibc's default) on *each* lookup: the
+/// development machine's case (research/19-stream-speed.md §3). Idle pooled connections close
+/// after 90 s, so without this a search after a pause pays it again. Addresses are kept for
+/// [`DNS_TTL`]; a failed lookup is never kept.
+#[derive(Debug, Clone, Default)]
+pub struct CachingResolver {
+    cache: Arc<Mutex<HashMap<String, Lookup>>>,
+}
+
+/// When a name was looked up, and its addresses.
+type Lookup = (Instant, Vec<SocketAddr>);
+
+/// How long a lookup is reused.
+pub const DNS_TTL: Duration = Duration::from_secs(10 * 60);
+
+impl reqwest::dns::Resolve for CachingResolver {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        let host = name.as_str().to_owned();
+        let cache = self.cache.clone();
+        Box::pin(async move {
+            let hit = cache
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get(&host)
+                .filter(|(at, _)| at.elapsed() < DNS_TTL)
+                .map(|(_, a)| a.clone());
+            let addrs = if let Some(a) = hit {
+                a
+            } else {
+                let a: Vec<SocketAddr> = tokio::net::lookup_host((host.as_str(), 0)).await?.collect();
+                cache.lock().unwrap_or_else(PoisonError::into_inner).insert(host, (Instant::now(), a.clone()));
+                a
+            };
+            Ok(Box::new(addrs.into_iter()) as reqwest::dns::Addrs)
+        })
     }
 }

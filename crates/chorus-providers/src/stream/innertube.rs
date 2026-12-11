@@ -1,7 +1,7 @@
 //! YouTube Music's own JSON API (InnerTube, `music.youtube.com/youtubei/v1/search`), asked from
 //! Rust: the search half of what the sidecar's ytmusicapi does, with no Python in the way.
 //!
-//! **Why** (research/17-stream-speed.md): a search is one POST whose time is YouTube's (~350 ms
+//! **Why** (research/19-stream-speed.md): a search is one POST whose time is YouTube's (~350 ms
 //! measured, the same from ytmusicapi and from here: parsing costs ~1 ms). What Rust removes is
 //! everything around it: the sidecar's cold start (≈ 3.3 s of Python imports before the first
 //! answer), its worker pool (four threads shared with 3–10 s resolves, so a search can queue
@@ -34,8 +34,8 @@ use crate::http::{Answer, read_body};
 pub const DEFAULT_BASE: &str = "https://music.youtube.com";
 /// The browser YouTube Music's web client says it is (ytmusicapi's; a plain one is refused).
 const BROWSER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:88.0) Gecko/20100101 Firefox/88.0";
-/// A search page's deadline; the provider's own deadline is shorter (the search fan-out's).
-const TIMEOUT: Duration = Duration::from_secs(5);
+/// A call's deadline, connection included (the search fan-out has its own, shorter one).
+const TIMEOUT: Duration = Duration::from_secs(12);
 
 /// Why a native search didn't answer.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -72,12 +72,21 @@ impl Innertube {
             .user_agent(BROWSER_AGENT)
             .default_headers(headers)
             .redirect(reqwest::redirect::Policy::none())
-            .connect_timeout(Duration::from_secs(4))
+            // Long enough for a resolver list with a dead first server (5 s, glibc's timeout);
+            // the lookups are cached, and the server warms the connection at start.
+            .connect_timeout(Duration::from_secs(10))
             .timeout(TIMEOUT)
+            .dns_resolver(std::sync::Arc::new(crate::http::CachingResolver::default()))
             .gzip(true)
             .build()
             .map_err(|e| NativeError::Transport(e.to_string()))?;
         Ok(Self { http, base: base.trim_end_matches('/').to_owned() })
+    }
+
+    /// Open the connection (DNS, TLS) now, so the first search doesn't pay for it.
+    pub async fn warm(&self) -> Result<(), NativeError> {
+        let r = self.http.head(format!("{}/", self.base)).send().await;
+        r.map(drop).map_err(|e| NativeError::Transport(e.to_string()))
     }
 
     /// One filtered search page (songs, albums, artists or videos), at most `limit` rows.
@@ -245,7 +254,7 @@ pub(crate) fn plays(s: &str) -> Option<u64> {
     let n: f64 = num.replace(',', "").parse().ok()?;
     // Whole plays; the K/M/B forms are already rounded by YouTube.
     let v = (n * mult).round();
-    (v.is_finite() && v >= 0.0 && v < 1.8e19).then(|| {
+    (v.is_finite() && (0.0..1.8e19).contains(&v)).then(|| {
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // range checked above
         let p = v as u64;
         p
@@ -296,11 +305,10 @@ fn row(r: &Value, scope: SearchScope) -> Option<Item> {
     }
     match scope {
         SearchScope::Songs | SearchScope::Videos => {
-            item.id = r
-                .pointer("/playlistItemData/videoId")
+            r.pointer("/playlistItemData/videoId")
                 .or_else(|| r.pointer("/overlay/musicItemThumbnailOverlayRenderer/content/musicPlayButtonRenderer/playNavigationEndpoint/watchEndpoint/videoId"))
                 .and_then(Value::as_str)?
-                .to_owned();
+                .clone_into(&mut item.id);
             let video_type = r
                 .pointer("/flexColumns/0/musicResponsiveListItemFlexColumnRenderer/text/runs/0/navigationEndpoint/watchEndpoint/watchEndpointMusicSupportedConfigs/watchEndpointMusicConfig/musicVideoType")
                 .and_then(Value::as_str);
@@ -314,12 +322,12 @@ fn row(r: &Value, scope: SearchScope) -> Option<Item> {
         }
         SearchScope::Albums => {
             item.kind = RemoteKind::Album;
-            item.id = r.pointer("/navigationEndpoint/browseEndpoint/browseId").and_then(Value::as_str)?.to_owned();
+            r.pointer("/navigationEndpoint/browseEndpoint/browseId").and_then(Value::as_str)?.clone_into(&mut item.id);
             item.plays = None;
         }
         SearchScope::Artists => {
             item.kind = RemoteKind::Artist;
-            item.id = r.pointer("/navigationEndpoint/browseEndpoint/browseId").and_then(Value::as_str)?.to_owned();
+            r.pointer("/navigationEndpoint/browseEndpoint/browseId").and_then(Value::as_str)?.clone_into(&mut item.id);
             // An artist row's second column is its type and audience, never credits.
             item.artists = Vec::new();
             item.album_type = None;
@@ -363,7 +371,7 @@ mod tests {
         assert_eq!(a.artists[0].name, "Radiohead");
         let artists = parse_search(&fixture("artists"), SearchScope::Artists).unwrap();
         assert_eq!((artists[0].kind, artists[0].id.as_str()), (RemoteKind::Artist, "UCr_iyUANcn9OX_yy9piYoLw"));
-        assert!(artists[0].artists.is_empty());
+        assert_eq!(artists[0].artists, Vec::new());
     }
 
     #[test]

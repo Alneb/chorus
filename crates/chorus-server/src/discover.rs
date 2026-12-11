@@ -27,6 +27,7 @@ use chorus_providers::extract::update::state::StateStore;
 use chorus_providers::extract::update::{Config, HoldChange, Outcome, Updater, set_hold};
 use chorus_providers::stream::StreamProvider;
 use chorus_providers::stream::guard::Guarded;
+use chorus_providers::stream::innertube::{self, Innertube};
 use chorus_providers::stream::youtube::YouTube;
 use chorus_providers::stream::ytmusic::YtMusic;
 use chorus_services::discover::{DbState, Discover};
@@ -39,6 +40,8 @@ pub const IMAGE_ENV: &str = "/usr/lib/chorus/extract/env";
 pub const IMAGE_SOURCE: &str = "/usr/share/chorus/extract/src";
 
 /// Discovery flags (`serve` only).
+// Command-line switches, each independent: an enum would not read better.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, clap::Args)]
 pub struct DiscoverArgs {
     /// Stream providers (YouTube Music, YouTube) through the extractor sidecar. On by default
@@ -80,6 +83,29 @@ pub struct DiscoverArgs {
         value_parser = clap::builder::BoolishValueParser::new()
     )]
     pub extract_updates: bool,
+    /// Search YouTube Music from Rust (InnerTube), the sidecar answering only what that can't
+    /// (research/19-stream-speed.md); `false` sends every search through the sidecar.
+    #[arg(
+        long,
+        env = "CHORUS_YTM_NATIVE_SEARCH",
+        default_value_t = true,
+        num_args = 0..=1,
+        default_missing_value = "true",
+        action = clap::ArgAction::Set,
+        value_parser = clap::builder::BoolishValueParser::new()
+    )]
+    pub ytm_native_search: bool,
+    /// Resolve each search's top song in the background, so playing it starts at once.
+    #[arg(
+        long,
+        env = "CHORUS_DISCOVER_PRE_RESOLVE",
+        default_value_t = true,
+        num_args = 0..=1,
+        default_missing_value = "true",
+        action = clap::ArgAction::Set,
+        value_parser = clap::builder::BoolishValueParser::new()
+    )]
+    pub discover_pre_resolve: bool,
     /// The package index the updater asks (PyPI's JSON API).
     #[arg(long, env = "CHORUS_EXTRACT_INDEX", default_value = Pypi::DEFAULT_INDEX)]
     pub extract_index: String,
@@ -168,8 +194,41 @@ pub fn launch(args: &DiscoverArgs, env: &Path, source: &Path, data: &Path) -> an
 }
 
 /// The providers over one extractor, in the owner's order, each behind its breaker and bucket.
-pub fn providers(x: &Extractor) -> Vec<Arc<dyn StreamProvider>> {
-    vec![Arc::new(Guarded::new(YtMusic::new(x.clone()))), Arc::new(Guarded::new(YouTube::new(x.clone())))]
+/// YouTube Music searches natively when `native` (and the client builds).
+pub fn providers(x: &Extractor, native: bool) -> Vec<Arc<dyn StreamProvider>> {
+    let ytm = match native.then(|| Innertube::new(innertube::DEFAULT_BASE)) {
+        Some(Ok(n)) => {
+            let warm = n.clone();
+            tokio::spawn(async move {
+                if let Err(e) = warm.warm().await {
+                    warn!(stage = "discover", "the native YouTube Music client's warm-up failed: {e}");
+                }
+            });
+            YtMusic::with_native(x.clone(), n)
+        }
+        Some(Err(e)) => {
+            warn!(stage = "discover", "the native YouTube Music client didn't build ({e}): searches use the sidecar");
+            YtMusic::new(x.clone())
+        }
+        None => YtMusic::new(x.clone()),
+    };
+    vec![Arc::new(Guarded::new(ytm)), Arc::new(Guarded::new(YouTube::new(x.clone())))]
+}
+
+/// Start the sidecar now, in the background, so the first resolve doesn't pay its start
+/// (≈ 3 s of Python imports, research/19-stream-speed.md).
+fn warm_up(x: &Extractor) {
+    let x = x.clone();
+    tokio::spawn(async move {
+        let t = std::time::Instant::now();
+        match x.start().await {
+            Ok(_) => match x.ask(&chorus_providers::extract::protocol::Health).await {
+                Ok(_) => info!(stage = "discover", ms = t.elapsed().as_millis(), "the extractor is warm"),
+                Err(e) => warn!(stage = "discover", "the extractor's warm-up check failed: {e}"),
+            },
+            Err(e) => warn!(stage = "discover", "the extractor didn't start: {e}"),
+        }
+    });
 }
 
 /// What `chorusd serve` runs: the providers over a supervised extractor, or none (logged why).
@@ -197,9 +256,11 @@ pub fn build(args: &DiscoverArgs, db: &Path, store: &Store) -> anyhow::Result<Di
         env = %env.display(),
         source = %source.display(),
         sandbox = l.sandbox.label(),
-        "stream providers: YouTube Music, YouTube (the extractor starts on first use)"
+        native_search = args.ytm_native_search,
+        "stream providers: YouTube Music, YouTube (the extractor starts now, in the background)"
     );
     let x = Extractor::new(l);
+    warm_up(&x);
     let updater =
         if args.extract_updates { updater(args, &data, &env, &source, &x, store).map(Arc::new) } else { None };
     if let Some(u) = &updater {
@@ -208,7 +269,9 @@ pub fn build(args: &DiscoverArgs, db: &Path, store: &Store) -> anyhow::Result<Di
     } else {
         info!(stage = "update", "extractor updates are off");
     }
-    Ok(Discover::with_updater(providers(&x), Some(x), updater))
+    let d = Discover::with_updater(providers(&x, args.ytm_native_search), Some(x), updater);
+    d.set_pre_resolve(args.discover_pre_resolve);
+    Ok(d)
 }
 
 /// The updater over `x`, when `uv` and the pinned dependencies are found (logged why not).

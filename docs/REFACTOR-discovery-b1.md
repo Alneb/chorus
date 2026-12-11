@@ -254,7 +254,7 @@ Open questions for the owner, **answered 2026-12-11** and applied in session 014
    SHA-256), with python3, bubblewrap, uv and a baseline environment built from the
    hash-pinned lock (`/usr/lib/chorus/extract/env`, code in `/usr/share/chorus/extract/src`).
    deno stays the fallback. The runtime stage was built and checked with podman (`qjs` runs,
-   yt-dlp, ytmusicapi and yt-dlp-ejs import). **But see the speed study** ([research/17-stream-speed.md](research/17-stream-speed.md)):
+   yt-dlp, ytmusicapi and yt-dlp-ejs import). **But see the speed study** ([research/19-stream-speed.md](research/19-stream-speed.md)):
    measured, QuickJS solves YouTube's challenges several seconds slower than deno.
 5. `ProviderRef` → `StreamRef`: approved (already the code's name).
 

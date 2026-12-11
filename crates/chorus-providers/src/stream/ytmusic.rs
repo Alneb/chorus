@@ -5,9 +5,15 @@
 //! two fields are the matcher's best evidence. The pages asked for run in parallel (~350 ms
 //! each); a page that fails is logged and the others still answer. Streams resolve through
 //! yt-dlp in the same process.
+//!
+//! **Search goes native first** (research/19-stream-speed.md): with an [`Innertube`] client the
+//! pages are asked from Rust, and the sidecar answers only a page the native client couldn't
+//! (an unknown answer shape, a refused request). Search then no longer waits for the sidecar's
+//! cold start or queues behind its resolves, and keeps working while the extractor updates.
 
 use chorus_domain::stream::{AlbumRef, ArtistRef, ProviderId, StreamRef, VideoId};
 
+use super::innertube::Innertube;
 use super::{
     BoxFuture, Kinds, ProviderHealth, RemoteAlbum, RemoteArtist, RemoteHit, Resolved, SearchQuery, StreamError,
     StreamProvider, hits_from_items,
@@ -20,14 +26,33 @@ const ID: ProviderId = ProviderId::YtMusic;
 #[derive(Debug, Clone)]
 pub struct YtMusic {
     x: Extractor,
+    native: Option<Innertube>,
 }
 
 impl YtMusic {
+    /// Every call through the sidecar.
     pub const fn new(x: Extractor) -> Self {
-        Self { x }
+        Self { x, native: None }
+    }
+
+    /// Searches from Rust first, the sidecar as the fallback.
+    pub const fn with_native(x: Extractor, native: Innertube) -> Self {
+        Self { x, native: Some(native) }
     }
 
     async fn page(&self, q: &SearchQuery, scope: SearchScope) -> Result<Vec<RemoteHit>, StreamError> {
+        if let Some(n) = &self.native {
+            match n.search(q.text(), scope, q.limit()).await {
+                Ok(items) => return Ok(hits_from_items(ID, &items)),
+                Err(e) => {
+                    tracing::warn!(provider = %ID, scope = ?scope, error = %e, "native search failed; the sidecar answers");
+                }
+            }
+        }
+        self.sidecar_page(q, scope).await
+    }
+
+    async fn sidecar_page(&self, q: &SearchQuery, scope: SearchScope) -> Result<Vec<RemoteHit>, StreamError> {
         let req = p::Search { provider: SidecarProvider::YtMusic, query: q.text().to_owned(), scope, limit: q.limit() };
         let a = self.x.ask(&req).await.map_err(|e| StreamError::from_extract(ID, e))?;
         Ok(hits_from_items(ID, &a.value.items))

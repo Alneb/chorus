@@ -42,6 +42,9 @@ struct Inner {
     /// The extractor's updater (G-161), when automatic updates are on.
     updater: Option<Arc<Updater>>,
     cache: cache::AnswerCache,
+    /// Resolve each search's top song in the background (research/19-stream-speed.md), so a
+    /// play of it starts from the provider's URL cache instead of a 2–3 s resolve.
+    pre_resolve: std::sync::atomic::AtomicBool,
 }
 
 /// What `/api/discover/providers` reports.
@@ -69,7 +72,24 @@ impl Discover {
         updater: Option<Arc<Updater>>,
     ) -> Self {
         providers.sort_by_key(|p| p.id());
-        Self { inner: Arc::new(Inner { providers, extractor, updater, cache: cache::AnswerCache::default() }) }
+        Self {
+            inner: Arc::new(Inner {
+                providers,
+                extractor,
+                updater,
+                cache: cache::AnswerCache::default(),
+                pre_resolve: std::sync::atomic::AtomicBool::new(false),
+            }),
+        }
+    }
+
+    /// Turn the top hit's background resolve on or off (off by default; the server turns it on).
+    pub fn set_pre_resolve(&self, on: bool) {
+        self.inner.pre_resolve.store(on, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    pub(crate) fn pre_resolve(&self) -> bool {
+        self.inner.pre_resolve.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     pub fn updater(&self) -> Option<&Arc<Updater>> {
