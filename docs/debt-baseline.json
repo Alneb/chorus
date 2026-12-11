@@ -5,6 +5,7 @@
   "layer_exemptions": 57,
   "long_files": 7,
   "long_functions": 26,
+  "split_candidates": 9,
   "test_binaries": 8,
   "todos": 0,
   "unwraps_in_src": 0

@@ -217,7 +217,18 @@ def measure() -> list[Metric]:
             covered |= set(cells[2].split("`")[1::2])
     m_caps.where = [op for op in ops if op not in covered]
 
-    return [m_allow, m_todo, m_ignored, m_unwrap, m_longfn, m_longfile, m_layers, m_testfiles, m_caps]
+    # Cohesion [G-236]: files whose functions fall into well-separated groups (docs/COHESION.md).
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import cohesion  # noqa: E402 (a sibling script)
+
+    m_split = Metric("split_candidates", "Files doing several unrelated jobs (cohesion split candidates)",
+                     "functions that fall into groups sharing almost no calls, fields, types or tables, "
+                     "far more than chance gives: each group is a module waiting to be cut out "
+                     "(docs/scripts/cohesion.py; the groups are in docs/COHESION.md)")
+    for r in sorted((r for r in cohesion.measure() if r.split), key=lambda r: -r.lines):
+        m_split.where.append(f"{r.file} {r.lines} lines, {len(r.big())} big groups, z = {r.z:.1f}")
+
+    return [m_allow, m_todo, m_ignored, m_unwrap, m_longfn, m_longfile, m_layers, m_testfiles, m_caps, m_split]
 
 
 def full_measurements() -> list[str]:

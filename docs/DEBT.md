@@ -15,6 +15,7 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | Layer exemptions (operations excused from a layer or a 2xx test) | 57 | 57 | entries of the `&[(op, why)]` exemption lists in the layering/parity tests: an API operation client-core has no method for, or no test answers with 2xx [G-112] |
 | Integration-test binaries (one per tests/*.rs) | 8 | 8 | each is a separate crate: 16–28 s to compile and ~140 MB on disk each (REFACTOR-build-setup.md); the target is one binary per crate |
 | API operations with no row in the capability matrix | 0 | 0 | a route nobody traced through Subsonic, client-core, the TUI and the web (docs/design/CAPABILITIES.md; the test checks the rows that exist) |
+| Files doing several unrelated jobs (cohesion split candidates) | 9 | 9 | functions that fall into groups sharing almost no calls, fields, types or tables, far more than chance gives: each group is a module waiting to be cut out (docs/scripts/cohesion.py; the groups are in docs/COHESION.md) |
 
 Not measured here (yet): test coverage (cargo-llvm-cov), routes without a 2xx test,
 operations missing from the Subsonic parity list, fmt
@@ -82,7 +83,7 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-client-core/src/audio/convert.rs:209 clippy::cast_precision_loss`
 - `crates/chorus-client-core/src/audio/engine.rs:582 clippy::cast_possible_truncation, clippy::cast_sign_loss`
 - `crates/chorus-client-core/src/media_keys.rs:151 clippy::cast_possible_truncation, clippy::cast_sign_loss`
-- `crates/chorus-client-core/src/queue_sync.rs:195 clippy::unwrap_used`
+- `crates/chorus-client-core/src/queue_sync.rs:204 clippy::unwrap_used`
 - `crates/chorus-domain/src/matching.rs:204 clippy::cast_precision_loss`
 - `crates/chorus-perf/src/scrobbles.rs:449 clippy::too_many_arguments`
 - `crates/chorus-providers/src/import/mod.rs:232 clippy::cast_possible_truncation, clippy::cast_sign_loss`
@@ -92,15 +93,15 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-search/src/index.rs:122 clippy::cast_precision_loss`
 - `crates/chorus-search/src/index.rs:236 clippy::cast_precision_loss`
 - `crates/chorus-server/src/sink_cmd.rs:256 clippy::too_many_arguments`
-- `crates/chorus-services/src/lyrics_fetch.rs:194 clippy::unused_async_trait_impl`
+- `crates/chorus-services/src/lyrics_fetch.rs:258 clippy::unused_async_trait_impl`
 - `crates/chorus-store/src/edit.rs:366 clippy::too_many_arguments`
 - `crates/chorus-store/src/lib.rs:248 clippy::unwrap_used, clippy::missing_panics_doc`
 - `crates/chorus-store/src/merge.rs:1197 clippy::too_many_lines`
 - `crates/chorus-store/src/separate.rs:326 clippy::too_many_arguments`
 - `crates/chorus-store/src/sink.rs:502 clippy::expect_used, clippy::missing_panics_doc`
-- `crates/chorus-tui/src/app.rs:544 clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_precision_loss`
+- `crates/chorus-tui/src/app.rs:551 clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_precision_loss`
 - `crates/chorus-tui/src/art.rs:270 deprecated`
-- `crates/chorus-tui/src/ui/mod.rs:288 clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_precision_loss`
+- `crates/chorus-tui/src/ui/mod.rs:298 clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_precision_loss`
 - `crates/chorus-api/tests/it/common/mod.rs:4 dead_code, clippy::unwrap_used, clippy::expect_used`
 - `crates/chorus-api/tests/it/edits.rs:105 clippy::too_many_lines`
 - `crates/chorus-api/tests/it/edits.rs:391 clippy::too_many_lines`
@@ -138,7 +139,7 @@ None.
 - `crates/chorus-domain/src/lyrics.rs:852`
 - `crates/chorus-services/src/rawtags.rs:490`
 - `crates/chorus-services/src/rawtags.rs:524`
-- `crates/chorus-services/src/scanner.rs:799`
+- `crates/chorus-services/src/scanner.rs:812`
 - `crates/chorus-services/src/art/tests.rs:265`
 
 ### unwrap()/expect() in production code (0)
@@ -177,7 +178,7 @@ None.
 
 <details><summary>every location</summary>
 
-- `crates/chorus-api/src/lib.rs:139 documented (90 lines)`
+- `crates/chorus-api/src/lib.rs:139 documented (91 lines)`
 - `crates/chorus-client-core/src/writes.rs:129 apply (98 lines)`
 - `crates/chorus-perf/src/scrobbles.rs:81 run (98 lines)`
 - `crates/chorus-perf/src/synth.rs:127 plan (82 lines)`
@@ -185,7 +186,7 @@ None.
 - `crates/chorus-providers/src/import/listenbrainz.rs:39 parse_reader (170 lines)`
 - `crates/chorus-search/src/index.rs:138 build (82 lines)`
 - `crates/chorus-server/src/listens_cmd.rs:90 run (100 lines)`
-- `crates/chorus-server/src/main.rs:280 serve (112 lines)`
+- `crates/chorus-server/src/main.rs:280 serve (117 lines)`
 - `crates/chorus-server/src/sink_cmd.rs:159 run (88 lines)`
 - `crates/chorus-services/src/playlist_files/sync.rs:126 sync_playlist (103 lines)`
 - `crates/chorus-services/src/scanner.rs:129 scan (100 lines)`
@@ -201,8 +202,8 @@ None.
 - `crates/chorus-store/src/scrobble.rs:637 append_play_events (91 lines)`
 - `crates/chorus-store/src/search.rs:146 search_library (98 lines)`
 - `crates/chorus-subsonic/src/lib.rs:347 dispatch (103 lines)`
-- `crates/chorus-tui/src/ui/mod.rs:251 draw_player (94 lines)`
-- `crates/chorus-tui/src/ui/views.rs:433 settings (89 lines)`
+- `crates/chorus-tui/src/ui/mod.rs:259 draw_player (102 lines)`
+- `crates/chorus-tui/src/ui/views.rs:444 settings (101 lines)`
 
 </details>
 
@@ -214,7 +215,7 @@ None.
 - `crates/chorus-store/src/merge.rs 1311 lines`
 - `crates/chorus-store/src/playlist.rs 1496 lines`
 - `crates/chorus-store/src/scrobble.rs 1515 lines`
-- `crates/chorus-tui/src/app.rs 1226 lines`
+- `crates/chorus-tui/src/app.rs 1271 lines`
 
 ### Layer exemptions (operations excused from a layer or a 2xx test) (57)
 
@@ -298,4 +299,16 @@ None.
 ### API operations with no row in the capability matrix (0)
 
 None.
+
+### Files doing several unrelated jobs (cohesion split candidates) (9)
+
+- `crates/chorus-store/src/library.rs 1798 lines, 4 big groups, z = 3.5`
+- `crates/chorus-store/src/scrobble.rs 1515 lines, 3 big groups, z = 3.2`
+- `crates/chorus-store/src/playlist.rs 1496 lines, 3 big groups, z = 10.7`
+- `crates/chorus-store/src/merge.rs 1311 lines, 3 big groups, z = 3.4`
+- `crates/chorus-tui/src/app.rs 1271 lines, 4 big groups, z = 3.4`
+- `crates/chorus-client-core/src/audio/engine.rs 978 lines, 4 big groups, z = 9.5`
+- `crates/chorus-client-core/src/api.rs 779 lines, 3 big groups, z = 5.4`
+- `crates/chorus-store/src/journal.rs 673 lines, 2 big groups, z = 6.1`
+- `crates/chorus-lb/src/audioscrobbler.rs 431 lines, 2 big groups, z = 4.2`
 

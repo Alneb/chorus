@@ -31,7 +31,9 @@
 - [design/COVER-ART.md](design/COVER-ART.md) — cover art on the server: embedded pictures first (the owner's rule), then the folder image; the art cache (keys, invalidation, budget), thumbnails, prior art, real-library numbers
 - [design/SYNC.md](design/SYNC.md) — sync: change notifications, `GET /api/sync` cursors and resets, the `/api/events` WebSocket push (privacy, coalescing, 4401 on revocation), measurements
 - [design/CONNECT.md](design/CONNECT.md) — Chorus Connect: the versioned per-user queue (REST, 409 on stale), the live hub (presence, takeover, transfer, remote control) on the events socket, the owner's Spotify-style choices
-- [DEBT.md](DEBT.md) — generated technical-debt report (`docs/scripts/debt.py`): allows, ignored tests, long functions and files, layer exemptions, test binaries; the gate ratchets every number (none may rise) against `debt-baseline.json`
+- [DEBT.md](DEBT.md) — generated technical-debt report (`docs/scripts/debt.py`): allows, ignored tests, long functions and files, layer exemptions, test binaries; cohesion split candidates; the gate ratchets every number (none may rise) against `debt-baseline.json`
+- [LAYERS.md](LAYERS.md) — generated (`docs/scripts/layers.py`): which API operations client-core calls, the TUI reaches (certain / upper bound) and the web calls, per operation
+- [COHESION.md](COHESION.md) — generated (`docs/scripts/cohesion.py`): function groups per source file (shared calls, fields, types, SQL tables; LCOM4 components and Louvain communities against a shuffled null model); the split candidates and where to cut them
 - [REFACTOR-build-setup.md](REFACTOR-build-setup.md) — the build setup of session 013: sccache, mold, 4 jobs, `prune-targets.sh` + the daily timer (cargo 1.100's per-unit layout), capped.sh's disk floor and 2 build slots, a target/ per worktree; before/after measurements and why the test-crate count is the real bottleneck
 - [design/CAPABILITIES.md](design/CAPABILITIES.md) — the feature-propagation matrix [G-112]: one row per feature, one column per layer (API, Subsonic, client-core, TUI, web), parsed by a test so a missing layer is a failing check or a registered gap
 - [design/SHUFFLE.md](design/SHUFFLE.md) — shuffle and the Spotify two-layer queue: three pickable algorithms (pure random, spread, weighted by taste) with their formulas, constants and measurements on the real library, the queue data model, QueueOps, Connect/Subsonic mapping, the owner's answers
@@ -94,6 +96,9 @@ decision itself is always restated in the public document.
 - Svelte 5 + Vite skeleton with TypeScript stricter than Atlas (`tsconfig.json` comments each flag) and eslint `strict-type-checked` with `as`/`!`/`any` banned; a negative test proved the rules fire (session 001)
 
 ## Scripts
+- `scripts/rustscan.py` — the light Rust scan the measurement scripts share: each fn, its owner, exact body and span; calls resolved by name, owner and receiver
+- `scripts/layers.py` — API reach per client layer → LAYERS.md
+- `scripts/cohesion.py` — function groups per file, split candidates → COHESION.md and debt.py's `split_candidates`
 - `scripts/ci-annotate.mjs` — runs a CI step and turns a failure into GitHub annotations (the failed gate stage, compile errors, failing tests)
 - `scripts/identity-goals.py` — measures research/08's identity goals on scan databases side by side (read-only)
 - `scripts/identity-report.py` — measures the identity problem in one scan database (read-only)
@@ -119,3 +124,4 @@ _Updated in session-013 — 2026-12-11 (TAGS-AND-RENAMER.md, research/15)._
 _Updated in session-013 — 2026-12-11 (research/13 and DISCOVERY.md added)._
 _Updated in session-013 — 2026-12-11 (DEBT.md, REFACTOR-build-setup.md)._
 _Updated in session-013 — 2026-12-11 (research/16 perf review)._
+_Updated in session-015 — 2026-12-11 (measurement scripts)._

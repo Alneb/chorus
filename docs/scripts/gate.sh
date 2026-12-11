@@ -21,6 +21,7 @@ if [[ "$only" == all || "$only" == docs ]]; then
   python3 "$here/gaps.py" --self-test
   python3 "$here/gaps.py" --check
   stage "debt ratchet: no debt number may rise above docs/debt-baseline.json (docs/DEBT.md)"
+  python3 "$here/cohesion.py" --self-test
   python3 "$here/debt.py" --check
 fi
 
