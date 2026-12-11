@@ -378,7 +378,7 @@ the downloader trees has a `cover.png` (research/15 §12).
 - **chorus' own playlist files** name songs by relative path: after a move the mirror rewrites
   them on its next pass (immediately after the apply), when playlist writes are on.
 - **Other playlist files** that chorus imported (`playlist_file` rows with place `library_dir`,
-  e.g. the owner's 39 `.m3u8`) and that name a moved song are rewritten line by line, keeping
+  e.g. the owner's 39 `.m3u8`) and that name a moved song *(superseded by answer 8: imported playlist files are never written; only chorus' own files are)* were to be rewritten line by line, keeping
   every other line, as part of the same event (their old bytes go to the backup store, so the
   undo restores them). With playlist writes off they are left alone and the preview warns that
   they will break (open question 8).

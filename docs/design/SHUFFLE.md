@@ -599,7 +599,7 @@ flat `entries`. Then OpenAPI is re-blessed and the TypeScript client regenerated
 ```
 - **Keys:**
   - `r` toggles shuffle with the last algorithm (default: spread, Q6);
-  - `R` opens a three-line picker (random / spread / weighted, each with one line saying what it
+  - *(superseded 2026-12-11: `R` stays repeat; the algorithm is a Settings option, G-224)* `R` opens a three-line picker (random / spread / weighted, each with one line saying what it
     does);
   - `x` on a "Next from" row removes that entry for this play;
   - `a`/`e` on any row keep their meaning (play next / add to queue → the user queue).
