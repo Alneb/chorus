@@ -501,7 +501,7 @@ All of these extend `crates/chorus-perf` and `docs/scripts/perf.sh`; none become
   `library_generation` skips the relink sweep; the sweep logs its `ms`); 3, the review index
   (`review_item_by_subjects`); 5, the index (`change_library`, checked with `EXPLAIN QUERY PLAN`: `SCAN
   change USING INDEX change_library`); 7, fix 1 (only a pass that refetched mirrored documents moves
-  `SyncView::generation`); B1 (one test binary per crate); B3 (`[profile.perf]`, thin LTO, used by
+  `SyncView::generation`); B1 (one test binary per crate); B3 (`[profile.perf-release]`, thin LTO, used by
   `perf.sh`; `PERF_PROFILE=release` measures the deploy build).
 - **Open:** the rest, in the order below; the hourly playlist rematch of finding 2 still retries
   every unresolved entry.

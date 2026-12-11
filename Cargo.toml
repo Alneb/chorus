@@ -58,7 +58,7 @@ codegen-units = 1
 # The perf harness's build (docs/scripts/perf.sh): release speed without the ~2.5 min fat-LTO
 # link. PERF.md measured no latency gain from fat LTO (it was kept for the deploy binary's size),
 # so perf iterations shouldn't pay for it (research/16 B3; session 013).
-[profile.perf]
+[profile.perf-release]
 inherits = "release"
 lto = "thin"
 codegen-units = 16
