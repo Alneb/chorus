@@ -211,6 +211,8 @@ pub struct Resolved {
     pub http_headers: BTreeMap<String, String>,
     /// Unix seconds.
     pub expires_at: Option<i64>,
+    /// Unix seconds: the URL answers 403 before this (YouTube makes clients wait a few seconds).
+    pub available_at: Option<i64>,
     pub duration_s: Option<f64>,
     pub title: Option<String>,
     #[serde(default)]

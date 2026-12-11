@@ -328,12 +328,12 @@ impl Updater {
         if !report.passed() {
             let failures: Vec<String> =
                 report.failures().iter().map(|p| format!("{}: {}", p.probe, p.detail)).collect();
-            self.log(step(Stage::Canary, Some(&name), false, failures.join(" · ")));
+            self.log(step(Stage::Canary, Some(&name), false, report.summary()));
             self.cfg.layout.update(|s| s.failed.push(name.clone()))?;
             self.alert(UpdateAlert::CanaryFailed { at: now(), env: name.clone(), failures });
             return Ok(Outcome::CanaryFailed { env: name, report });
         }
-        self.log(step(Stage::Canary, Some(&name), true, "every probe passed"));
+        self.log(step(Stage::Canary, Some(&name), true, report.summary()));
         let from = self.swap(&name).await?;
         Ok(Outcome::Swapped { from, to: name })
     }
@@ -387,22 +387,21 @@ impl Updater {
         Ok(())
     }
 
-    /// The canary on `name`; a failed probe that fails on the active set too is excused.
+    /// The canary on `name`; a failed probe that fails on the active set too is excused. It
+    /// shares the live sidecar's cache (yt-dlp writes it atomically): a cold player cache would
+    /// make the first resolve slow for reasons unrelated to the update.
     async fn canary(&self, name: &EnvName) -> Report {
         let probes = Probes::load(&self.cfg.layout.root);
-        let mut cache_launch = self.launch_for(name);
-        cache_launch.cache_dir = cache_launch.cache_dir.join("canary");
-        let mut report = canary::run(cache_launch, &probes, &self.cfg.http).await;
+        let mut report = canary::run(self.launch_for(name), &probes, &self.cfg.http).await;
         if report.passed() {
             return report;
         }
-        let mut old = self.extractor.launch();
-        old.cache_dir = old.cache_dir.join("canary");
-        let before = canary::run(old, &probes, &self.cfg.http).await;
+        info!(stage = "canary", env = name.as_str(), "{}; asking the active set the same", report.summary());
+        let before = canary::run(self.extractor.launch(), &probes, &self.cfg.http).await;
         for p in &mut report.probes {
             if !p.passed && before.probes.iter().any(|b| b.probe == p.probe && !b.passed) {
                 p.passed = true;
-                p.detail = format!("fails on the active set too (the target's fault, not the update's): {}", p.detail);
+                p.excused = true;
             }
         }
         report
