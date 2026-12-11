@@ -123,8 +123,9 @@ row-level checkpoints aren't needed.
 - **API:** the id becomes the job's public uuid (`ImportUid`; the old number was valid only until
   a restart). `GET /api/imports` lists the caller's jobs from the database (newest first, the last
   50), not only those since start-up. One running import per user, checked in the database.
-- **Layers:** the store owns the rows; chorus-services' `Imports` area runs a job (spool → files →
-  reports) through the `ListenImports` port, so the API and the start-up resume share one loop.
+- **Layers:** the store owns the rows (reached through chorus-services' `Imports` area); the run
+  loop stays in chorus-api's `imports` module next to the `ListenImports` port it calls, and
+  `imports::resume` (called by chorusd's `serve` at start-up) and `POST /api/imports` share it.
 - **Test:** a job whose first file is done and whose second isn't, "restarted" (a new state over the
   same database and spool), ends `done` with both reports and the first file not imported twice.
 
