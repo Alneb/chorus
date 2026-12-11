@@ -12,6 +12,8 @@
 //! the Python port until `python3 docs/scripts/test_catalogue_prepare.py` passes too (and rebuild
 //! any prepared catalogue: its keys are stale).
 
+#![allow(clippy::expect_used)] // a test: a broken fixture should fail loudly
+
 use std::path::PathBuf;
 
 use chorus_domain::key::NameKey;
@@ -20,8 +22,7 @@ use chorus_domain::key::NameKey;
 /// sample (write mode fills in the keys, the Python side then compares; research/17 records one).
 fn fixture_path() -> PathBuf {
     std::env::var_os("CHORUS_KEY_FIXTURE")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/name-keys.jsonl"))
+        .map_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/name-keys.jsonl"), PathBuf::from)
 }
 
 #[test]

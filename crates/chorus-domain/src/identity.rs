@@ -77,16 +77,22 @@ pub enum Verdict {
 }
 
 /// What the store knows about one recording.
+///
+/// `A` is how its artists are identified: chorus artist ids inside the library (the default), or
+/// artist name keys ([`crate::key::NameKey`]) when a library recording is compared with a Spotify
+/// catalogue track, whose artist rowids are another id space (DISCOVERY.md §8, catalogue links).
 #[derive(Debug, Clone)]
-pub struct RecordingFacts {
+pub struct RecordingFacts<A = i64> {
     /// MusicBrainz recording ids (several after a MusicBrainz merge).
     pub mbids: Vec<String>,
     pub isrcs: Vec<String>,
-    /// The credited artists' ids, sorted: the same people whatever the join phrases.
-    pub artists: Vec<i64>,
+    /// The credited artists, sorted: the same people whatever the join phrases.
+    pub artists: Vec<A>,
     pub title: Title,
     pub duration_ms: Option<u64>,
-    /// Releases it appears on, sorted.
+    /// Releases it appears on, sorted. Empty for a catalogue track: its album rowids are another
+    /// id space, so "two tracks of one album" can't be told from them (and never applies to a
+    /// library song against the catalogue anyway).
     pub releases: Vec<i64>,
     /// A remaster word in its title or one of its releases' titles ([`crate::title::mentions_remaster`]).
     pub remastered: bool,
@@ -101,7 +107,7 @@ fn delta(a: Option<u64>, b: Option<u64>) -> Option<u64> {
 }
 
 /// Are these two recordings one? (Rules in the module docs.)
-pub fn judge_recordings(a: &RecordingFacts, b: &RecordingFacts) -> (Verdict, Vec<Evidence>) {
+pub fn judge_recordings<A: PartialEq>(a: &RecordingFacts<A>, b: &RecordingFacts<A>) -> (Verdict, Vec<Evidence>) {
     if let Some(m) = shared(&a.mbids, &b.mbids) {
         return (Verdict::Merge { confidence: 1.0 }, vec![Evidence::Mbid { value: m.clone() }]);
     }
@@ -136,6 +142,32 @@ pub fn judge_recordings(a: &RecordingFacts, b: &RecordingFacts) -> (Verdict, Vec
         None => (Verdict::Review { confidence: 0.5 }, vec![text]),
         Some(_) => (Verdict::Distinct, Vec::new()),
     }
+}
+
+/// The best of several candidates for one recording, by [`judge_recordings`]: a merge beats a
+/// review, then the earlier candidate wins (callers order them: the catalogue by popularity, so
+/// the album copy beats a compilation copy of the same recording that happens to be 0.7 s
+/// closer). `None` when every candidate is distinct.
+///
+/// This is the catalogue's text fallback (DISCOVERY.md §8): a library song whose ISRC the
+/// catalogue lacks is looked up by artist + title + length, so a 1999 remaster's ISRC still finds
+/// the 2014 remix's track — merged only with a remaster word in a song or album title, otherwise
+/// a review item (the owner's rule, module docs step 5).
+pub fn best_match<A: PartialEq>(
+    one: &RecordingFacts<A>,
+    candidates: &[RecordingFacts<A>],
+) -> Option<(usize, Verdict, Vec<Evidence>)> {
+    let mut best: Option<(usize, Verdict, Vec<Evidence>)> = None;
+    for (i, c) in candidates.iter().enumerate() {
+        let (verdict, evidence) = judge_recordings(one, c);
+        match verdict {
+            // The first merge is final; the first review only holds the place until one comes.
+            Verdict::Merge { .. } => return Some((i, verdict, evidence)),
+            Verdict::Review { .. } if best.is_none() => best = Some((i, verdict, evidence)),
+            Verdict::Review { .. } | Verdict::Distinct => {}
+        }
+    }
+    best
 }
 
 /// What the store knows about one release group.
@@ -239,6 +271,42 @@ mod tests {
         b.isrcs.clear();
         b.remastered = false;
         assert!(matches!(verdict(&a, &b), Verdict::Merge { .. }), "one side without an ISRC: the length rule");
+    }
+
+    /// The catalogue's text fallback: a merge beats a review, then the earlier candidate wins.
+    #[test]
+    fn best_match_prefers_a_merge_then_the_closest_length() {
+        let mut song = rec("Echoes", Some(441_000));
+        song.isrcs = vec!["FR6V80444766".into()];
+        let with = |title: &str, ms: u64, isrc: &str, remastered: bool| {
+            let mut c = rec(title, Some(ms));
+            c.isrcs = vec![isrc.into()];
+            c.remastered = remastered;
+            c
+        };
+        let reissue = with("Echoes", 441_000, "GBF077820290", false);
+        let remaster = with("Echoes - Remastered 2023", 442_500, "GBUM72301060", true);
+        let other = with("Song Within A Song", 441_000, "GBF077621300", false);
+        let (i, v, _) = best_match(&song, &[other.clone(), reissue.clone(), remaster.clone()]).unwrap();
+        assert_eq!(i, 2, "the remaster merges, so it beats the closer plain reissue (a review)");
+        assert!(matches!(v, Verdict::Merge { .. }));
+        let (i, v, _) = best_match(&song, &[with("Echoes", 444_000, "X", false), reissue]).unwrap();
+        assert_eq!(i, 0, "two reviews: the earlier (more popular) one");
+        assert!(matches!(v, Verdict::Review { .. }));
+        assert!(best_match(&song, &[other]).is_none());
+        // Name keys work as the artist identity too (the catalogue's artists are not chorus ids).
+        let keyed = |title: &str, artist: &str| RecordingFacts {
+            mbids: vec![],
+            isrcs: vec![],
+            artists: vec![crate::key::NameKey::artist(artist)],
+            title: Title::parse(title),
+            duration_ms: Some(200_000),
+            releases: vec![],
+            remastered: false,
+        };
+        let one = keyed("Cloudbusting", "Kate Bush");
+        assert!(best_match(&one, &[keyed("Cloudbusting", "KATE BUSH")]).is_some());
+        assert!(best_match(&one, &[keyed("Cloudbusting", "Kate Bushes")]).is_none());
     }
 
     #[test]
