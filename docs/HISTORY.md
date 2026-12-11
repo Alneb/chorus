@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 08:33:16 CET
+Last regenerated: 2026-12-11 08:59:05 CET
 
 ## Summary
 
-- Commits: 537
+- Commits: 541
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,11 @@ Last regenerated: 2026-12-11 08:33:16 CET
 ## Graph
 
 ```
-* 78182ec 2026-12-11 alneb  (HEAD -> main) feat(shuffle): chorus-domain::shuffle — pure, spread and weighted shufflers as seeded pure functions, the no-adjacent pass, the repeat-all boundary rule, Weight; golden vector + property and seeded statistical tests (G-150)
+* cda810d 2026-12-11 alneb  (HEAD -> main) feat(queue): Spotify's two-layer queue (context + user queue) with stored shuffle orders; QueueDto.state; tests adapted to the new semantics (G-113, G-151 partial)
+* 045ffe1 2026-12-11 alneb  wip(queue): workspace compiles on the two-layer queue; 4 tests to adapt (TUI reorder within the user queue, v1 dangling current, the DTO must carry the layers, openapi)
+* 6c714c6 2026-12-11 alneb  wip(queue): the two-layer queue in chorus-domain (context + user queue, shuffle order, Advance/Previous, v1 read path); 16 tests incl. a 5000-case proptest (G-113, G-151)
+* 846da29 2026-12-11 alneb  docs: history
+* 78182ec 2026-12-11 alneb  feat(shuffle): chorus-domain::shuffle — pure, spread and weighted shufflers as seeded pure functions, the no-adjacent pass, the repeat-all boundary rule, Weight; golden vector + property and seeded statistical tests (G-150)
 * 30c837a 2026-12-11 alneb  feat(tui): library totals on Settings (G-214)
 * 93f2034 2026-12-11 alneb  refactor(tui): App::run dispatches to named methods (repeat, enqueue mode, remove, search, settings, cover); long functions back to 26
 * 5f28803 2026-12-11 alneb  docs: history
@@ -890,6 +894,59 @@ Last regenerated: 2026-12-11 08:33:16 CET
 ```
 
 ## Commits with stats
+
+### cda810d — feat(queue): Spotify's two-layer queue (context + user queue) with stored shuffle orders; QueueDto.state; tests adapted to the new semantics (G-113, G-151 partial)
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-api/src/queue.rs                |   1 +
+ crates/chorus-client-core/src/mirror.rs       |  10 +-
+ crates/chorus-client-core/src/playing.rs      |  40 +-
+ crates/chorus-client-core/src/queue_sync.rs   |  15 +-
+ crates/chorus-client-core/tests/it/connect.rs |   7 +-
+ crates/chorus-domain/src/queue.rs             |  23 +-
+ crates/chorus-domain/src/shuffle.rs           |   1 +
+ crates/chorus-wire/src/queue.rs               |   6 +
+ docs/GAPS.md                                  |  10 +-
+ docs/api/openapi.json                         | 516 +++++++++++++++++++++++++-
+ docs/design/CONNECT.md                        |   3 +
+ docs/design/SHUFFLE.md                        |   3 +-
+ web/src/lib/api/schema.ts                     | 135 +++++++
+ 13 files changed, 726 insertions(+), 44 deletions(-)
+
+### 045ffe1 — wip(queue): workspace compiles on the two-layer queue; 4 tests to adapt (TUI reorder within the user queue, v1 dangling current, the DTO must carry the layers, openapi)
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-api/src/queue.rs                |  2 +-
+ crates/chorus-client-core/src/queue_sync.rs   | 11 ++++++---
+ crates/chorus-client-core/tests/it/connect.rs |  2 +-
+ crates/chorus-domain/src/queue.rs             | 35 ++++++++++++---------------
+ crates/chorus-domain/src/queue/tests.rs       |  2 +-
+ crates/chorus-domain/src/shuffle.rs           |  1 +
+ crates/chorus-store/src/queue.rs              |  9 ++++++-
+ crates/chorus-tui/src/app.rs                  |  4 +--
+ 8 files changed, 37 insertions(+), 29 deletions(-)
+
+### 6c714c6 — wip(queue): the two-layer queue in chorus-domain (context + user queue, shuffle order, Advance/Previous, v1 read path); 16 tests incl. a 5000-case proptest (G-113, G-151)
+
+- Author: alneb
+- Date: 2026-12-11
+
+ .../proptest-regressions/queue/tests.txt           |   9 +
+ crates/chorus-domain/src/queue.rs                  | 866 ++++++++++++++++-----
+ crates/chorus-domain/src/queue/tests.rs            | 300 +++++++
+ 3 files changed, 998 insertions(+), 177 deletions(-)
+
+### 846da29 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 56 ++++++++++++++++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 52 insertions(+), 4 deletions(-)
 
 ### 78182ec — feat(shuffle): chorus-domain::shuffle — pure, spread and weighted shufflers as seeded pure functions, the no-adjacent pass, the repeat-all boundary rule, Weight; golden vector + property and seeded statistical tests (G-150)
 
@@ -8656,6 +8713,6 @@ Last regenerated: 2026-12-11 08:33:16 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 192]
+## main...origin/main [adelante 196]
  M docs/HISTORY.md
 ```
