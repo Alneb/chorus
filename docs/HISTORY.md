@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 17:13:44 CET
+Last regenerated: 2026-12-11 17:14:00 CET
 
 ## Summary
 
-- Commits: 578
+- Commits: 580
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 17:13:44 CET
 ## Graph
 
 ```
-* 308c4d6 2026-12-11 alneb  (HEAD -> main) feat(scripts): layers.py resolves calls by impl type, module path and known receivers (.api(), .reads()); TUI reach 12 certain / 51 upper of 151 ops; client-core fns reached 136 certain / 250 upper of 365
+* 05e1d5c 2026-12-11 alneb  (HEAD -> main) feat(scripts): layers.py: receivers named api are Api (the syncer, outbox, player paths); TUI reach 31 certain / 51 upper of 151
+* 90fbdcf 2026-12-11 alneb  docs: history
+* 308c4d6 2026-12-11 alneb  feat(scripts): layers.py resolves calls by impl type, module path and known receivers (.api(), .reads()); TUI reach 12 certain / 51 upper of 151 ops; client-core fns reached 136 certain / 250 upper of 365
 * 4f67b56 2026-12-11 alneb  docs: history
 * 49c4eda 2026-12-11 alneb  feat(client-core): details — facts about songs, editions, artists and copies (credits with sources, ids, provenance, file, dates); song_page; album/artist pages carry their facts; UnixMs::date/iso8601 shared with Subsonic; docs/scripts/layers.py measures API → client-core → TUI/web reach (owner, session 014)
 * 182a22e 2026-12-11 alneb  docs: history
@@ -963,6 +965,23 @@ Last regenerated: 2026-12-11 17:13:44 CET
 ```
 
 ## Commits with stats
+
+### 05e1d5c — feat(scripts): layers.py: receivers named api are Api (the syncer, outbox, player paths); TUI reach 31 certain / 51 upper of 151
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/LAYERS.md         | 42 +++++++++++++++++++++---------------------
+ docs/scripts/layers.py |  2 +-
+ 2 files changed, 22 insertions(+), 22 deletions(-)
+
+### 90fbdcf — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 27 +++++++++++++++++++++++----
+ 1 file changed, 23 insertions(+), 4 deletions(-)
 
 ### 308c4d6 — feat(scripts): layers.py resolves calls by impl type, module path and known receivers (.api(), .reads()); TUI reach 12 certain / 51 upper of 151 ops; client-core fns reached 136 certain / 250 upper of 365
 
@@ -9154,6 +9173,6 @@ Last regenerated: 2026-12-11 17:13:44 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 233]
+## main...origin/main [adelante 235]
  M docs/HISTORY.md
 ```
