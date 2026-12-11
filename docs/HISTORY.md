@@ -1,19 +1,21 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 22:05:08 CET
+Last regenerated: 2026-12-11 22:33:52 CET
 
 ## Summary
 
-- Commits: 622
-- Branch: main
+- Commits: 624
+- Branch: metadata
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
 
 ## Graph
 
 ```
-* a99d1bd 2026-12-11 alneb  (HEAD -> main) feat: random mixes [G-246] — getRandomSongs and GET /api/library/random-tracks pick by the user's shuffler (shuffle::mix over Store::mix_candidates; the taste SQL shared with the queue's facts via taste_columns!/taste_at); genre is a clear error until G-057 (owner); the seed is answered and repeats a mix; client-core random_tracks (online-only); TUI/client play-a-mix registered as G-259
+* 2d96453 2026-12-11 alneb  (HEAD -> metadata) docs(metadata): MD0 — design/METADATA.md: metadata as the brain every inflow passes through; inventory of normalisers, parsers, judges and source vocabularies on main, catalogue and discovery; chorus-metadata crate, per-field claims and consensus, one judge with a policy per purpose, the general lookup API, the two-way discovery contract, facade-first/move-last order, MD1–MD8 steps, prior art, 14 owner questions; G-300–G-308 registered, G-173 re-homed
+* f86e23e 2026-12-11 alneb  (main) docs: history
+* a99d1bd 2026-12-11 alneb  feat: random mixes [G-246] — getRandomSongs and GET /api/library/random-tracks pick by the user's shuffler (shuffle::mix over Store::mix_candidates; the taste SQL shared with the queue's facts via taste_columns!/taste_at); genre is a clear error until G-057 (owner); the seed is answered and repeats a mix; client-core random_tracks (online-only); TUI/client play-a-mix registered as G-259
 * 4a07178 2026-12-11 alneb  docs: history
 * b40d531 2026-12-11 alneb  feat(subsonic): getAlbumList, search2 and search, the non-ID3 forms [G-244] — same reads as the ID3 handlers, albums as directories (isDir, parent = album artist); search (1.0) lists songs from any or artist+album+title; Method::kind() is the one exhaustive method list (access and lists_media derive from it), list methods nested in Listing
 * d04132e 2026-12-11 alneb  docs: history
@@ -1029,6 +1031,26 @@ Last regenerated: 2026-12-11 22:05:08 CET
 ```
 
 ## Commits with stats
+
+### 2d96453 — docs(metadata): MD0 — design/METADATA.md: metadata as the brain every inflow passes through; inventory of normalisers, parsers, judges and source vocabularies on main, catalogue and discovery; chorus-metadata crate, per-field claims and consensus, one judge with a policy per purpose, the general lookup API, the two-way discovery contract, facade-first/move-last order, MD1–MD8 steps, prior art, 14 owner questions; G-300–G-308 registered, G-173 re-homed
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/CREDITS.md         |   2 +
+ docs/GAPS.md            |  29 +-
+ docs/INDEX.md           |   2 +
+ docs/ROADMAP.md         |  17 +
+ docs/design/METADATA.md | 866 ++++++++++++++++++++++++++++++++++++++++++++++++
+ 5 files changed, 907 insertions(+), 9 deletions(-)
+
+### f86e23e — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 48 ++++++++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 44 insertions(+), 4 deletions(-)
 
 ### a99d1bd — feat: random mixes [G-246] — getRandomSongs and GET /api/library/random-tracks pick by the user's shuffler (shuffle::mix over Store::mix_candidates; the taste SQL shared with the queue's facts via taste_columns!/taste_at); genre is a clear error until G-057 (owner); the seed is answered and repeats a mix; client-core random_tracks (online-only); TUI/client play-a-mix registered as G-259
 
@@ -9706,6 +9728,6 @@ Last regenerated: 2026-12-11 22:05:08 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 277]
+## metadata
  M docs/HISTORY.md
 ```
