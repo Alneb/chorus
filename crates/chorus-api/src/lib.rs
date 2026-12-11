@@ -165,6 +165,7 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(catalog::recording, edits::edit_recording))
         .routes(routes!(catalog::recording_copies))
         .routes(routes!(lyrics::recording_lyrics))
+        .routes(routes!(lyrics::fetch_recording_lyrics))
         .routes(routes!(catalog::artist_profile))
         // manual edits (MANUAL-EDITS.md)
         .routes(routes!(edits::edit_copy))

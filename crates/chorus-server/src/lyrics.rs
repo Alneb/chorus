@@ -11,7 +11,12 @@ use std::time::Duration;
 
 use chorus_domain::lyrics::LyricsSource;
 use chorus_providers::lrclib::{self, Found, Lrclib, Query};
-use chorus_services::lyrics_fetch::{Fetched, LookupError, LyricsLookup, PER_PASS, SongFacts, sweep};
+use chorus_api::ports::{BoxFuture, LyricsFetch};
+use chorus_domain::entity::Recording;
+use chorus_domain::id::Id;
+use chorus_services::lyrics_fetch::{
+    Fetched, LookupError, LookupNow, LyricsLookup, PER_PASS, SongFacts, lookup_now, sweep,
+};
 use chorus_store::Store;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
@@ -47,7 +52,7 @@ pub struct LrclibArgs {
 
 impl LrclibArgs {
     /// The client, unless `--lrclib false`.
-    pub fn client(&self) -> anyhow::Result<Option<LrclibLookup>> {
+    pub fn client(&self) -> anyhow::Result<Option<Arc<LrclibLookup>>> {
         if !self.lrclib {
             info!("LRCLIB lyrics lookups are off (--lrclib false)");
             return Ok(None);
@@ -58,7 +63,7 @@ impl LrclibArgs {
         }
         let c = Lrclib::new(&self.lrclib_url, interval)?;
         info!(url = %self.lrclib_url, interval_ms = interval.as_millis(), "LRCLIB lyrics lookups are on");
-        Ok(Some(LrclibLookup(c)))
+        Ok(Some(Arc::new(LrclibLookup(c))))
     }
 }
 
@@ -82,6 +87,23 @@ impl LyricsLookup for LrclibLookup {
     }
 }
 
+/// On-demand lookups for the API (`POST …/lyrics/fetch`, G-220): the sweep's client, so both
+/// keep LRCLIB's one-request-a-second pacing together. `lookup: None` when `--lrclib false`.
+#[derive(Debug)]
+pub struct OnDemand {
+    pub store: Store,
+    pub lookup: Option<Arc<LrclibLookup>>,
+}
+
+impl LyricsFetch for OnDemand {
+    fn lookup_now(&self, recording: Id<Recording>) -> BoxFuture<'_, Option<Result<LookupNow, String>>> {
+        Box::pin(async move {
+            let lookup = self.lookup.as_ref()?;
+            Some(lookup_now(&self.store, lookup.as_ref(), recording).await.map_err(|e| e.to_string()))
+        })
+    }
+}
+
 /// The background sweep of `chorusd serve`.
 #[derive(Debug)]
 pub struct FetchingLyrics {
@@ -91,9 +113,9 @@ pub struct FetchingLyrics {
 
 impl FetchingLyrics {
     /// A pass at start, then every `every`.
-    pub fn start(store: Store, lookup: LrclibLookup, every: Duration) -> Self {
+    pub fn start(store: Store, lookup: Arc<LrclibLookup>, every: Duration) -> Self {
         let (stop, stopped) = watch::channel(false);
-        let task = tokio::spawn(run(store, Arc::new(lookup), every, stopped));
+        let task = tokio::spawn(run(store, lookup, every, stopped));
         Self { stop, task }
     }
 

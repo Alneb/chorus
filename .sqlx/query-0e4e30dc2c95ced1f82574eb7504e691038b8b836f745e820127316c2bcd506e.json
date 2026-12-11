@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT outcome, looked_up_at FROM lyrics_lookup WHERE recording_id = ? AND source = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "outcome",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "lyrics_lookup",
+            "name": "outcome"
+          }
+        }
+      },
+      {
+        "name": "looked_up_at",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "lyrics_lookup",
+            "name": "looked_up_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "0e4e30dc2c95ced1f82574eb7504e691038b8b836f745e820127316c2bcd506e"
+}

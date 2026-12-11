@@ -8,7 +8,9 @@ use chorus_domain::entity::Recording;
 use chorus_domain::id::RecordingUid;
 use chorus_domain::scope::LibraryScope;
 use chorus_services::lyrics::ShownLyrics;
-use chorus_wire::lyrics::{LyricsContent, LyricsDto, LyricsList};
+use chorus_domain::lyrics::LookupOutcome;
+use chorus_services::lyrics_fetch::LookupNow;
+use chorus_wire::lyrics::{LyricsContent, LyricsDto, LyricsFetchOutcome, LyricsFetchResult, LyricsList};
 
 use crate::catalog::View;
 use crate::extract::Json;
@@ -30,6 +32,41 @@ pub async fn recording_lyrics(
     let view = View::of(&state, &auth.principal).await?;
     let shown = state.svc().lyrics().of(id, view.hidden).await.map_err(service_err)?;
     Ok(Json(LyricsList { recording: uid, versions: shown.iter().map(lyrics_dto).collect() }))
+}
+
+/// Look the recording's lyrics up now (LRCLIB), unless it already has a synced version, its
+/// files say it is instrumental, or the provider answered lately; answers what happened and the
+/// versions after it. A player calls this when it starts a song without synced lyrics (G-220);
+/// the background sweep does the same for the whole library, slowly. The lookup sends the song's
+/// artist, title, album and duration to the lyrics provider (LYRICS.md §8); nothing is written
+/// to the library.
+#[utoipa::path(post, path = "/api/library/recordings/{id}/lyrics/fetch", tag = "library", operation_id = "fetch_recording_lyrics",
+    params(("id" = RecordingUid, Path)),
+    security(("device_key" = ["library"]), ("session" = [])),
+    responses((status = 200, body = LyricsFetchResult), (status = 308, body = ErrorBody, description = "merged: `Location` names the survivor"), (status = 404, body = ErrorBody)))]
+pub async fn fetch_recording_lyrics(
+    auth: Authed<LibraryScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, uid }: Found<Recording>,
+) -> Result<Json<LyricsFetchResult>, ApiError> {
+    let outcome = match state.ports.lyrics.lookup_now(id).await {
+        None => LyricsFetchOutcome::Off,
+        Some(Err(e)) => return Err(crate::service_call::internal("lyrics lookup storage failed")(&e)),
+        Some(Ok(now)) => match now {
+            LookupNow::Asked(LookupOutcome::Found) => LyricsFetchOutcome::Found,
+            LookupNow::Asked(LookupOutcome::Instrumental) => LyricsFetchOutcome::Instrumental,
+            LookupNow::Asked(LookupOutcome::NotFound) => LyricsFetchOutcome::NotFound,
+            LookupNow::HasSynced => LyricsFetchOutcome::HasSynced,
+            LookupNow::Instrumental => LyricsFetchOutcome::InstrumentalFiles,
+            LookupNow::AskedRecently(_) => LyricsFetchOutcome::AskedRecently,
+            LookupNow::NotPlayable => LyricsFetchOutcome::NotPlayable,
+            LookupNow::Unavailable(_) => LyricsFetchOutcome::Unavailable,
+        },
+    };
+    let view = View::of(&state, &auth.principal).await?;
+    let shown = state.svc().lyrics().of(id, view.hidden).await.map_err(service_err)?;
+    let lyrics = LyricsList { recording: uid, versions: shown.iter().map(lyrics_dto).collect() };
+    Ok(Json(LyricsFetchResult { outcome, lyrics }))
 }
 
 pub(crate) fn lyrics_dto(s: &ShownLyrics) -> LyricsDto {
