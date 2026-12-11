@@ -7,7 +7,7 @@
 //! * [`ui`]: drawing; [`hit`]: what a tap lands on (built while drawing); [`art`]: covers on
 //!   the terminal; [`run`]: the event loop; [`services`]: client-core calls run in tasks;
 //!   [`tree`]: the Library's open/closed nodes; [`page`]: the explore pages' rows;
-//!   [`accounts`]: the scrobble-accounts popup.
+//!   [`accounts`]: the scrobble-accounts popup; [`imports`]: the listen-imports popup.
 
 pub mod accounts;
 pub mod action;
@@ -16,6 +16,7 @@ pub mod art;
 pub mod config;
 pub mod event;
 pub mod hit;
+pub mod imports;
 pub mod login;
 pub mod page;
 pub mod run;

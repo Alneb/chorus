@@ -243,6 +243,20 @@ Settings' **Scrobble accounts** row ("2 accounts · Enter manages") opens a popu
 - Every change is said in the status line and answered with the list re-read (`Services::sink_change`). Online only: offline the popup says the accounts need the server.
 - Tested end to end in `tests/render.rs` `scrobble_accounts`, against a real chorusd with fake ListenBrainz/Last.fm links: connect with a pasted token, off, retry, remove twice, Last.fm before and after approval.
 
+### Listen imports (session 016) [G-158]
+Settings' **Listen imports** row ("2 imports · Enter manages") opens a popup: the user's imports, newest first, one line each from client-core's `import_line` ("spotify · done · 4 files · 12345 stored · 210 already there"), then **+ Import a listening history: ‹ format ›**. Under the rows, the selected import's per-file report (`import_detail`: listens, stored, already there, refused, to review, skipped with reasons; "ignored" for a file the format doesn't read) or its error.
+- **← →** (or `h`/`l`) on the popup pick the format (ListenBrainz, Last.fm, Maloja, Spotify; `import-format-next`/`-previous`, so in this popup they don't seek). **Enter** on the start row opens a path box: type or paste a file, or a folder (Spotify's history is a folder of JSON files; every visible file directly in it is sent, and the server reports the ones it doesn't read as ignored, so nothing is skipped silently). `~/` is the home folder. Enter uploads; Esc cancels.
+- client-core's `files_at` reads the files off the event loop and refuses more than the server's 1 GiB limit before reading them. The server imports in the background; the popup re-reads the list every 2 s while one runs (`Services::watch_imports`, one watcher at a time), and Enter on an import re-reads it.
+- Tested in `tests/render.rs` `mix_and_imports`: the popup, the format picker, a pasted folder, the upload and the finished import's report (the test server's import port is unwired, so the import fails and the popup shows why).
+
+### Library control (session 016) [G-226]
+On the Library, **`v`** cycles the filter: all → with a loved song → rated (the album or a song on it) → starred → lossless (an edition has a lossless copy) → lossy only → added in the last 30 days. **`O`** ("order"; `o` opens pages) cycles the sort: name (artists A–Z, albums newest first) → recently added (artists by their newest added album, albums newest added first) → newest release. The header adds the arrangement ("2 artists · 2 albums · 4 tracks · lossless · by recently added"); an empty result says "No album matches this filter". A search hit the filter hides clears the filter when revealed.
+- The arranging is client-core's `arrange` (`Library::arranged`, pure and tested), so the web and Android get the same filters. "Added" is `ReleaseGroupDto.added_at`, the album row's `created_at` (the first scan that found it); a mirror synced from an older server has none, and those albums sort last and are never "added lately".
+- Not kept between runs yet (it starts at all / by name). Sort options on the other lists are G-118.
+
+### Play a mix (session 016) [G-259]
+**`g m`** ("go mix", beside `g r`) asks the server for 60 songs picked by the user's shuffler (`GET /api/library/random-tracks`, SHUFFLE.md §Random mixes) and plays them as the context, in the server's order: client-core's `play_mix` turns shuffle off first (the queue would otherwise reshuffle the mix) and starts a `ContextRef::Mix` context with the mix's seed. Songs this device's mirror doesn't hold yet are left out. Offline it says that a mix needs the server and that `g r` shuffles this device's library.
+
 ### Touch and mouse
 Touch arrives as mouse events (a tap is a click, a swipe is the wheel). Mouse capture is on by default (`mouse = false` in `tui.toml`, `F9` toggles while running, so terminal text selection stays reachable).
 - **One hit map per frame** (`hit.rs`): the renderer records each target with its rectangle *while drawing*; the input handler only looks a point up (topmost first: a popup is recorded after the screen under it). Geometry is never recomputed in the input handler, so a target can't be hit where it wasn't drawn.
@@ -366,4 +380,4 @@ _Updated in session-013 — 2026-12-11 (G-222 Now view and help built; G-224 shu
 
 _Updated in session-015 — 2026-12-11 (the TUI song page)._
 
-_Updated in session-016 — 2026-12-11 (the scrobble-accounts popup, G-215)._
+_Updated in session-016 — 2026-12-11 (the scrobble-accounts popup, G-215; listen imports G-158, library control G-226, play a mix G-259)._

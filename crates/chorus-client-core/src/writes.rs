@@ -114,7 +114,8 @@ fn mark(t: TargetRef) -> MarkOn {
     }
 }
 
-pub(crate) fn now() -> UnixMs {
+/// The wall clock as Unix ms (a write's time; "added lately" in `arrange`).
+pub fn now() -> UnixMs {
     let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
     UnixMs(i64::try_from(ms).unwrap_or(i64::MAX))
 }

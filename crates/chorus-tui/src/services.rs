@@ -4,13 +4,14 @@
 //! terminal UI needs, plus encoding covers for the terminal.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use chorus_client_core::account_settings::{self, Linked, Net};
 use chorus_client_core::api::Failure;
 use chorus_client_core::client::Client;
 use chorus_client_core::explore;
+use chorus_client_core::imports;
 use chorus_client_core::library::{self, Library};
 use chorus_client_core::lyrics;
 use chorus_client_core::player::Command;
@@ -18,6 +19,7 @@ use chorus_client_core::search::{self, Mode};
 use chorus_client_core::session::{Session, Streams};
 use chorus_client_core::writes::Op;
 use chorus_domain::id::{ArtistUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, ScrobbleAccountUid};
+use chorus_domain::listen::ImportFormat;
 use chorus_domain::quality::{Quality, StreamQuality};
 use chorus_wire::alerts::AlertDto;
 use chorus_wire::connect::EndpointId;
@@ -28,6 +30,11 @@ use crate::config::{Config, Files};
 use crate::event::{Encoded, Event};
 use crate::page::{Kind, Page};
 
+/// How often the imports popup re-reads a running import.
+const IMPORT_POLL: Duration = Duration::from_secs(2);
+/// Songs in a mix (`g m`): about four hours.
+const MIX_SIZE: u32 = 60;
+
 /// A search waits this long for the next keystroke before asking (the server, mostly).
 const SEARCH_DEBOUNCE: Duration = Duration::from_millis(120);
 
@@ -36,6 +43,8 @@ pub struct Services {
     pub session: Session,
     events: UnboundedSender<Event>,
     latest_search: Arc<AtomicU64>,
+    /// Whether a task already re-reads the imports while one runs (one at a time).
+    watching_imports: Arc<AtomicBool>,
     files: Files,
 }
 
@@ -49,7 +58,7 @@ pub struct Inputs {
 impl Services {
     pub fn new(session: Session, streams: Streams, files: Files) -> (Self, Inputs) {
         let (events, rx) = unbounded_channel();
-        let s = Self { session, events, latest_search: Arc::default(), files };
+        let s = Self { session, events, latest_search: Arc::default(), watching_imports: Arc::default(), files };
         (s, Inputs { events: rx, streams })
     }
 
@@ -214,6 +223,55 @@ impl Services {
         self.spawn(async move {
             Event::DeviceQuality(account_settings::device_quality(&client, device).await.map_err(|e| e.to_string()))
         });
+    }
+
+    /// The listen imports, re-read every [`IMPORT_POLL`] while one runs [G-158].
+    pub fn watch_imports(&self) {
+        if self.watching_imports.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let (client, events, watching) =
+            (self.session.client.clone(), self.events.clone(), self.watching_imports.clone());
+        tokio::spawn(async move {
+            loop {
+                let list = client.api().imports().await.map_err(|e| e.to_string());
+                let running = list.as_deref().is_ok_and(imports::any_running);
+                if events.send(Event::Imports(list)).is_err() || !running {
+                    break;
+                }
+                tokio::time::sleep(IMPORT_POLL).await;
+            }
+            watching.store(false, Ordering::SeqCst);
+        });
+    }
+
+    /// Upload the file or folder at `typed` as one import of `format`, then follow it.
+    pub fn start_import(&self, format: ImportFormat, typed: String) {
+        let (s, events) = (self.clone(), self.events.clone());
+        tokio::spawn(async move {
+            let path = imports::expand(&typed);
+            let read = tokio::task::spawn_blocking(move || imports::files_at(&path).map_err(|e| e.to_string())).await;
+            let files = match read.map_err(|e| e.to_string()).and_then(|r| r) {
+                Ok(files) => files,
+                Err(e) => return drop(events.send(Event::Notice(format!("nothing imported: {e}")))),
+            };
+            let n = files.len();
+            drop(events.send(Event::Notice(format!("uploading {n} files…"))));
+            let said = match s.session.client.api().start_import(format, files).await {
+                Ok(_) => format!("import started ({n} files): it runs on the server"),
+                Err(e) => format!("import not started: {e}"),
+            };
+            drop(events.send(Event::Notice(said)));
+            s.watch_imports();
+        });
+    }
+
+    /// A random mix from the server, by the user's shuffler [G-259].
+    pub fn mix(&self) {
+        let client = self.session.client.clone();
+        self.spawn(
+            async move { Event::Mix(client.api().random_tracks(MIX_SIZE, None).await.map_err(|e| e.to_string())) },
+        );
     }
 
     /// The scrobble accounts (online only) [G-215].

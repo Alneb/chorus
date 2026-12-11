@@ -50,6 +50,10 @@ pub struct ReleaseGroupDto {
     /// Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md).
     #[serde(default)]
     pub hidden: bool,
+    /// When the library first held it [G-226] (`None` from a server before session 016, or in
+    /// a mirror page synced before then).
+    #[serde(default)]
+    pub added_at: Option<chorus_domain::time::UnixMs>,
 }
 
 /// Why the group shows its default edition.

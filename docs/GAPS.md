@@ -56,17 +56,17 @@ would belong to.
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 31 | 6 | 19 | 56 |
 | B: discovery (M8 stream tier) | 2 | 0 | 31 | 33 |
-| C: TUI (rest of M3) | 12 | 7 | 38 | 57 |
+| C: TUI (rest of M3) | 15 | 8 | 34 | 57 |
 | D: web (M6) | 1 | 2 | 27 | 30 |
 | E: clean and complete (M4 + M5) | 0 | 1 | 34 | 35 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 28 | 28 |
-| **all** | 46 | 16 | 177 | 239 |
+| **all** | 49 | 17 | 173 | 239 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 12 | 2 | 26 | 40 |
 | M2 | 8 | 2 | 14 | 24 |
-| M3 | 14 | 8 | 33 | 55 |
+| M3 | 17 | 9 | 29 | 55 |
 | M4 | 0 | 1 | 14 | 15 |
 | M5 | 0 | 0 | 17 | 17 |
 | M6 | 0 | 1 | 25 | 26 |
@@ -191,7 +191,7 @@ would belong to.
 | G-115 | missing | M3 | C | Vanilla parity: a sleep timer | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-116 | missing | M6 | C | Vanilla parity: recently played and most played lists (owner's order: step 4) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-117 | missing | M6 | C | Vanilla parity: smart playlists (rules over the library and listens, Navidrome `.nsp`-style; owner's order: step 5) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
-| G-118 | missing | M3 | C | Vanilla parity: sort options on every list in every client (owner's order: step 3) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-118 | partial | M3 | C | Vanilla parity: sort options on every list in every client (owner's order: step 3) **Built (session 016):** the TUI Library's sorts (G-226); other lists and clients still to do | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-119 | missing | M6 | D | Vanilla parity: browse by composer (the credit roles exist in the schema) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-120 | missing | M6 | D | Vanilla parity: browse by year and decade | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-121 | missing | M3 | C | Vanilla parity: playback speed | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
@@ -225,7 +225,7 @@ would belong to.
 | G-155 | missing | M6 | D | Web: shuffle and the two-layer queue UI | [SHUFFLE](design/SHUFFLE.md) |
 | G-156 | missing | M3 | C | A shuffle-metrics command over a real database (repeat distance, runs, fairness) | [SHUFFLE](design/SHUFFLE.md) |
 | G-157 | done | M3 | C | TUI: rate a song, album or artist (the API, Subsonic and client-core have it; CAPABILITIES.md) (built in session 013: `s1`–`s5`/`s0`, `S`, `H`) | [CAPABILITIES](design/CAPABILITIES.md) |
-| G-158 | missing | M3 | C | TUI: listen-history imports (start, progress, reports; client-core has them; CAPABILITIES.md) | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-158 | done | M3 | C | TUI: listen-history imports (start, progress, reports; client-core has them; CAPABILITIES.md) **Built (session 016):** client-core `imports` (`files_at`: a file or a folder's visible files, the 1 GiB limit checked first; `import_line`/`import_detail`; `step_format`), TUI `imports.rs` + `overlay::imports` from Settings (← → format, path box with paste, re-read every 2 s while running), render test `mix_and_imports` | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-190 | missing | M5 | E | Tag writer core: the typed Picard-compatible mapping (`TagField` × ID3v2.4/2.3, Vorbis, MP4, APE; typed values) and the native read-modify-write over lofty that keeps every unplanned item | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-191 | missing | M5 | E | Tag write safety: fingerprint + raw-tag-hash precondition, temp copy, verification (raw tags and audio payload hash), fsync + rename + directory fsync; one shared `replace_atomic` that the playlist mirror uses too (it has no fsync today) | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-192 | missing | M5 | E | The library-op intent log (`library_op`, `library_op_item`), start-up crash recovery, `tag_write` journal events and their undo (all-or-nothing check, `?files=` for a part) | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
@@ -289,7 +289,7 @@ would belong to.
 | G-223 | missing | M1 | A | External services inventory: every provider, key or account, who holds it, limits, what clients get through the server, the owner's sign-ups; rule: the server holds every key, clients talk only to the server (owner, 2026-12-11) | [ROADMAP](ROADMAP.md) |
 | G-224 | partial | M3 | C | Shuffle controls (owner, 2026-12-11): `r` turns shuffle on/off, the algorithm is a per-user setting, and "shuffle the whole library" as a context played lazily (built session 013 except the lazy part: the library is sent as one sampled ≤10 000-track context) | [SHUFFLE](design/SHUFFLE.md) |
 | G-225 | missing | M3 | C | The client-core audit: move what every client needs out of the TUI into client-core (REFACTOR-tui-into-core.md), extend the TUI-uses-only-core check (owner, 2026-12-11) | [ROADMAP](ROADMAP.md) |
-| G-226 | missing | M3 | C | TUI Library control: filters (loved, rated, format, added) and the Library's sort options ahead of G-118 (owner, 2026-12-11: "the library needs more control") | [TUI](design/TUI.md) |
+| G-226 | done | M3 | C | TUI Library control: filters (loved, rated, format, added) and the Library's sort options ahead of G-118 (owner, 2026-12-11: "the library needs more control") **Built (session 016):** `ReleaseGroupDto.added_at` (release_group.created_at), client-core `arrange` (`Filter`: loved, rated, starred, lossless, lossy, added in 30 days; `Sort`: name, recently added, newest release; `Library::arranged`), TUI `v`/`O` on the Library (header says the arrangement), render test `library_control` | [TUI](design/TUI.md) |
 | G-227 | missing | M2 | A | YouTube Music listening history import from Google Takeout (owner, session 009: receiving YouTube Music and Spotify plays "is important"; only the `import_source` value exists) | [AUDIT](AUDIT-owner-requests.md) |
 | G-228 | missing | M6 | D | Wrapped (monthly and yearly, shareable cards) and the artist-family stats toggle (owner, sessions 001 and 005: "full stats + Wrapped"; family stats separate with a toggle) | [AUDIT](AUDIT-owner-requests.md) |
 | G-229 | missing | M5 | E | The organiser AI: the learned confidence scorer (MusicBrainz-dump pairs extracted once on the laptop, synthetic transcodes, review decisions as labels, a hand-labelled holdout) and the local LLM for messy filenames on the homeserver after a benchmark (owner, session 005) | [AUDIT](AUDIT-owner-requests.md) |
@@ -322,7 +322,7 @@ would belong to.
 | G-256 | missing | M8 | B | SponsorBlock: skip a video's non-music segments (intro, outro, talk, `music_offtopic`) when a YouTube stream plays; the segments fetched with the resolve and cached with it (owner, 2026-12-11: "sponsorblock for non music parts is important in general") | [18-inventory](research/18-feature-inventory.md) |
 | G-257 | missing | M8 | B | Where a listen was played: keep ListenBrainz's `origin_url`, `music_service` and `media_player` on each listen (imports read them; today only the client name is kept), and send them for chorus's own plays (a remote copy's provider URL, e.g. the YouTube page) so the history says where a song was heard and can play it again from there. ListenBrainz only; Last.fm has no such field. Measured on the owner's export of 2026-12-11: Pano Scrobbler's 13,942 listens carry only the client name, version and duration (no player, service or URL), so only chorus's own plays and Web Scrobbler can fill it (owner, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
 | G-258 | done | M3 | C | TUI: the song page (`I`): the recording's facts, credits with their sources, the editions it is on (Enter opens one), every copy with all its facts; read from the mirror (owner, session 014: "the interesting metadata of the server is all hidden"). **Built (session 015):** `crates/chorus-tui/src/page.rs` `Kind::Song`, client-core `details::song_page`, render test `explore` | [TUI](design/TUI.md) |
-| G-259 | missing | M3 | C | client-core + TUI: a random mix ("play a mix": `GET /api/library/random-tracks` into the queue as a context; the server and Subsonic have it since session 016) | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-259 | done | M3 | C | client-core + TUI: a random mix ("play a mix": `GET /api/library/random-tracks` into the queue as a context; the server and Subsonic have it since session 016) **Built (session 016):** client-core `playing::play_mix` (shuffle off, `ContextRef::Mix`, the mix's seed), TUI `g m` (`PlayMix`, `Services::mix`, songs the mirror lacks dropped; offline says `g r`), render test `mix_and_imports` | [CAPABILITIES](design/CAPABILITIES.md) |
 
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._
 

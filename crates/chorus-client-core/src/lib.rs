@@ -26,6 +26,7 @@
 pub mod accent;
 pub mod account_settings;
 pub mod api;
+pub mod arrange;
 pub mod audio;
 pub mod catalog;
 pub mod client;
@@ -36,6 +37,7 @@ pub mod credentials;
 pub mod details;
 pub mod explore;
 pub mod format;
+pub mod imports;
 pub mod library;
 pub mod listens;
 pub mod login;

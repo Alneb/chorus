@@ -455,6 +455,11 @@ Added for the TUI redesign (TUI.md §Redesign), here because the web and desktop
 - **`media_keys`** (feature `media-keys`, default on): MPRIS and media keys through souvlaki over zbus; one thread owns the controls; `Publisher` publishes only on change (track, play/pause flip, a ≥ 1 s position jump, volume); requests become player `Command`s; no session bus → the client runs without.
 - **Tests:** unit tests in each module (accent picks and contrast, cover cache and negative cache, search ordering, explore grouping and labels, settings patches, prefs round trip and typos, the media-keys publisher), `tests/explore.rs` against a real chorusd.
 
+## Imports, arranging the library, mixes (session 016) — built
+- **`imports`** [G-158]: `files_at(path)` (a file, or every visible file directly in a folder, by name; refused over the server's 1 GiB limit before any byte is read; files the format doesn't read are sent and reported by the server as ignored), `expand` (`~/`), `step_format`, `format_label`, `import_line` / `import_detail` (totals and per-file reports), `any_running`. The upload and polling stay `Api::start_import` / `Api::imports`.
+- **`arrange`** [G-226, G-118]: `Filter` (all, loved, rated, starred, lossless, lossy, added in the last 30 days), `Sort` (name, recently added, newest release), `Arrangement::label`, `Library::arranged(arrangement, now)` → the artists and albums to show, in order; `cycle` for pickers. `library::Album` gains `added` (from `ReleaseGroupDto.added_at`) and `lossless` (some edition's `rank.owned_lossless`).
+- **`playing::play_mix`** [G-259]: the server's mix as a `ContextRef::Mix` context with shuffle off (the mix is already in its shuffler's order).
+
 ## Threads and runtimes
 - client-core is async (tokio). The TUI runs one multi-thread runtime; the actor, sync and outbox are tasks. Android (UniFFI) gets a runtime owned by client-core and a blocking facade.
 - The audio callback thread belongs to cpal; the decode thread is a plain `std::thread`. Neither touches tokio or SQLite.
@@ -496,4 +501,4 @@ _Updated in session-012 — 2026-12-10 (lyrics: the module, its offline row)._
 _Updated in session-012 — 2026-12-10 (`transfer_playlist`: online)._
 _Updated in session-013 — 2026-12-11 (this device's stream quality: client-core methods and the TUI row)._
 _Updated in session-013 — 2026-12-11 (alerts: `GET /api/alerts`, the `alerts` sync change, `SyncView::alerts`)._
-_Updated in session-016 — 2026-12-11 (random_tracks: G-246)._
+_Updated in session-016 — 2026-12-11 (random_tracks: G-246; imports, arrange, play_mix: G-158, G-226, G-259)._
