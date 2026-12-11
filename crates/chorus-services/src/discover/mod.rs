@@ -12,17 +12,20 @@
 //! * [`Discover::providers`]: each provider's state and the extractor's health (G-189).
 
 pub mod cache;
+pub mod extractor_state;
 pub mod search;
 
 use std::sync::Arc;
 
 pub use chorus_providers::extract::update::layout::EnvName;
+pub use chorus_providers::extract::update::state::StateStore;
 pub use chorus_providers::extract::update::{HoldChange, UpdateAlert, UpdateStatus, Updater, set_hold};
 pub use chorus_providers::extract::{Counters, Extractor, Status as ExtractorStatus};
 pub use chorus_providers::stream::canned::Canned;
 pub use chorus_providers::stream::{
     Kinds, ProviderHealth, ProviderState, RemoteHit, SearchQuery, StreamError, StreamProvider,
 };
+pub use extractor_state::DbState;
 pub use search::{ProviderOutcome, SearchAnswer, SearchStatus};
 
 /// One per server: the providers and the extractor behind them.

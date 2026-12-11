@@ -16,8 +16,9 @@ use chorus_providers::extract::Extractor;
 use chorus_providers::extract::launch::{Launch, Sandbox, which};
 use chorus_providers::extract::protocol::{Search, SearchScope, SidecarProvider};
 use chorus_providers::extract::update::install::Installer;
-use chorus_providers::extract::update::layout::{EnvName, Layout, Stage};
+use chorus_providers::extract::update::layout::{EnvName, Layout};
 use chorus_providers::extract::update::pypi::{Package, Pypi, Sha256Hex};
+use chorus_providers::extract::update::state::{EnvState, MemoryState, Stage};
 use chorus_providers::extract::update::{Config, HoldChange, Outcome, UpdateAlert, UpdateError, Updater, set_hold};
 use chorus_providers::stream::BoxFuture;
 use serde_json::json;
@@ -120,6 +121,7 @@ struct Rig {
     updater: Arc<Updater>,
     extractor: Extractor,
     layout: Layout,
+    state: MemoryState,
     _dir: tempfile::TempDir,
 }
 
@@ -135,15 +137,17 @@ async fn rig() -> Rig {
     let extractor = Extractor::new(launch);
     let layout = Layout::new(&dir.path().join("extract"));
     let installer = Arc::new(FakeInstaller { next_mode: Mutex::new(String::new()), stream_url });
+    let state = MemoryState::default();
     let mut cfg = Config::new(
         layout.clone(),
+        Arc::new(state.clone()),
         Pypi::new(reqwest::Client::new(), &pypi.base),
         installer.clone(),
         reqwest::Client::new(),
     );
     cfg.watch_for = Duration::from_millis(200);
     let updater = Arc::new(Updater::new(cfg, extractor.clone()));
-    Rig { pypi, installer, updater, extractor, layout, _dir: dir }
+    Rig { pypi, installer, updater, extractor, layout, state, _dir: dir }
 }
 
 fn name(s: &str) -> EnvName {
@@ -170,7 +174,7 @@ async fn a_new_set_is_verified_canaried_swapped_watched_and_rolled_back_when_it_
     r.updater.watch_tick().await;
     tokio::time::sleep(Duration::from_millis(250)).await;
     r.updater.watch_tick().await;
-    assert_eq!(r.updater.status().watching, None, "the watch ended well");
+    assert_eq!(r.updater.status().await.watching, None, "the watch ended well");
 
     // A newer yt-dlp: swapped in, then it breaks in service → rolled back to v1, marked failed.
     r.pypi.publish("2026.12.20");
@@ -185,13 +189,17 @@ async fn a_new_set_is_verified_canaried_swapped_watched_and_rolled_back_when_it_
     r.updater.watch_tick().await;
     assert_eq!(r.layout.current(), Some(v1.clone()), "rolled back");
     assert!(r.extractor.launch().env_dir.ends_with("envs/2026.12.6-1.12.4-0.9.0"));
-    let status = r.updater.status();
+    let status = r.updater.status().await;
     assert_eq!(status.failed, vec![v2.clone()]);
     assert!(
         matches!(&status.alerts[..], [UpdateAlert::RolledBack { from, to: Some(to), .. }] if *from == v2 && *to == v1),
         "{:?}",
         status.alerts
     );
+    // The database mirror of the links: v2 went active, then failed; v1 active again.
+    let moves: Vec<(String, EnvState)> = r.state.changes().into_iter().map(|c| (c.name.to_string(), c.state)).collect();
+    assert!(moves.contains(&(v2.to_string(), EnvState::Active)), "{moves:?}");
+    assert_eq!(moves.last(), Some(&(v2.to_string(), EnvState::Failed)), "{moves:?}");
     let stages: Vec<Stage> = status.history.iter().rev().map(|s| s.stage).collect();
     for want in [Stage::Check, Stage::Verify, Stage::Install, Stage::Canary, Stage::Swap, Stage::Watch, Stage::Rollback]
     {
@@ -211,7 +219,7 @@ async fn a_failed_canary_keeps_the_running_set_and_alerts() {
     assert_eq!(report.failures().iter().map(|p| p.probe.as_str()).collect::<Vec<_>>(), vec!["youtube resolve"]);
     assert_eq!(r.layout.current(), None, "nothing swapped");
     assert!(r.extractor.launch().env_dir.ends_with("baseline"));
-    assert!(matches!(&r.updater.alerts()[..], [UpdateAlert::CanaryFailed { .. }]));
+    assert!(matches!(&r.updater.alerts().await[..], [UpdateAlert::CanaryFailed { .. }]));
 }
 
 #[tokio::test]
@@ -222,7 +230,7 @@ async fn a_probe_failing_on_the_old_set_too_is_the_targets_fault() {
     std::fs::write(r.extractor.launch().env_dir.join("mode"), "noopus").unwrap();
     *r.installer.next_mode.lock().unwrap() = "noopus".into();
     assert!(matches!(r.updater.update_now().await.unwrap(), Outcome::Swapped { .. }));
-    let canary = r.updater.status().history.into_iter().find(|s| s.stage == Stage::Canary).unwrap();
+    let canary = r.updater.status().await.history.into_iter().find(|s| s.stage == Stage::Canary).unwrap();
     assert!(canary.ok && canary.detail.contains("youtube resolve excused"), "{}", canary.detail);
 }
 
@@ -244,9 +252,9 @@ async fn a_wrong_or_missing_digest_installs_nothing() {
 async fn a_hold_stops_automatic_updates_until_released() {
     let r = rig().await;
     r.pypi.publish("2026.12.6");
-    set_hold(&r.layout, "admin", HoldChange::Hold { reason: Some("testing".into()) }).unwrap();
+    set_hold(&r.layout, &r.state, "admin", HoldChange::Hold { reason: Some("testing".into()) }).await.unwrap();
     assert!(matches!(r.updater.update_now().await.unwrap(), Outcome::Held(h) if h.by == "admin"));
-    assert!(r.updater.alerts().iter().any(|a| matches!(a, UpdateAlert::Held { .. })));
-    set_hold(&r.layout, "admin", HoldChange::Release).unwrap();
+    assert!(r.updater.alerts().await.iter().any(|a| matches!(a, UpdateAlert::Held { .. })));
+    set_hold(&r.layout, &r.state, "admin", HoldChange::Release).await.unwrap();
     assert!(matches!(r.updater.update_now().await.unwrap(), Outcome::Swapped { .. }));
 }

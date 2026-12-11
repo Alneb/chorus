@@ -354,7 +354,7 @@ async fn serve(
         Arc::new(SubsonicState::new(store.clone(), search.clone(), root.clone(), auth, media, scrobbles.clone()));
     // Stream providers over the supervised extractor sidecar (DISCOVERY.md §2); off, with the
     // reason logged, when no extractor environment is found.
-    let discover = chorus_server::discover::build(&discover, db)?;
+    let discover = chorus_server::discover::build(&discover, db, store)?;
     let public_url = oidc.public_url.clone();
     let (deployment, idp_device) = deployment(auth_mode, oidc, trusted_proxies, proxy_admin_group).await?;
     tracing::info!(mode = %auth_mode, logins = ?auth_mode.login_methods(), "auth mode");
@@ -624,7 +624,7 @@ async fn main() -> anyhow::Result<()> {
         Cmd::Stats => print_stats(&store).await?,
         Cmd::Settings { cmd } => chorus_server::admin_cmd::settings(&store, cmd).await?,
         Cmd::Jobs => chorus_server::admin_cmd::jobs(&store).await?,
-        Cmd::Extract { discover, cmd } => chorus_server::discover::extract_cmd(&discover, &cli.db, cmd).await?,
+        Cmd::Extract { discover, cmd } => chorus_server::discover::extract_cmd(&discover, &cli.db, &store, cmd).await?,
         Cmd::Dir { cmd } => chorus_server::admin_cmd::dirs(&store, cmd).await?,
         Cmd::User { cmd } => user_cmd(&store, cmd).await?,
         Cmd::Device { cmd } => device_cmd(&store, &key_path(&cli.db, cli.server_key.as_deref()), cmd).await?,

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM extractor_step WHERE id <= (SELECT id FROM extractor_step ORDER BY id DESC LIMIT 1 OFFSET ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "12c142aca5f2d7d6666f1570f11331fa0e936105d0a51f9ece09796f34238262"
+}

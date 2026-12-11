@@ -23,12 +23,14 @@ use chorus_providers::extract::launch::{DEFAULT_JS, Launch, Sandbox, which};
 use chorus_providers::extract::update::install::Uv;
 use chorus_providers::extract::update::layout::Layout;
 use chorus_providers::extract::update::pypi::Pypi;
+use chorus_providers::extract::update::state::StateStore;
 use chorus_providers::extract::update::{Config, HoldChange, Outcome, Updater, set_hold};
 use chorus_providers::stream::StreamProvider;
 use chorus_providers::stream::guard::Guarded;
 use chorus_providers::stream::youtube::YouTube;
 use chorus_providers::stream::ytmusic::YtMusic;
-use chorus_services::discover::Discover;
+use chorus_services::discover::{DbState, Discover};
+use chorus_store::Store;
 use tracing::{info, warn};
 
 /// The baseline environment the container image ships.
@@ -171,7 +173,7 @@ pub fn providers(x: &Extractor) -> Vec<Arc<dyn StreamProvider>> {
 }
 
 /// What `chorusd serve` runs: the providers over a supervised extractor, or none (logged why).
-pub fn build(args: &DiscoverArgs, db: &Path) -> anyhow::Result<Discover> {
+pub fn build(args: &DiscoverArgs, db: &Path, store: &Store) -> anyhow::Result<Discover> {
     if !args.discover {
         info!(stage = "discover", "stream providers are off (--discover false)");
         return Ok(Discover::none());
@@ -198,7 +200,8 @@ pub fn build(args: &DiscoverArgs, db: &Path) -> anyhow::Result<Discover> {
         "stream providers: YouTube Music, YouTube (the extractor starts on first use)"
     );
     let x = Extractor::new(l);
-    let updater = if args.extract_updates { updater(args, &data, &env, &source, &x).map(Arc::new) } else { None };
+    let updater =
+        if args.extract_updates { updater(args, &data, &env, &source, &x, store).map(Arc::new) } else { None };
     if let Some(u) = &updater {
         tokio::spawn(u.clone().run());
         info!(stage = "update", "extractor updates are on (a daily check; DISCOVERY.md §5)");
@@ -209,7 +212,14 @@ pub fn build(args: &DiscoverArgs, db: &Path) -> anyhow::Result<Discover> {
 }
 
 /// The updater over `x`, when `uv` and the pinned dependencies are found (logged why not).
-fn updater(args: &DiscoverArgs, data: &Path, env: &Path, source: &Path, x: &Extractor) -> Option<Updater> {
+fn updater(
+    args: &DiscoverArgs,
+    data: &Path,
+    env: &Path,
+    source: &Path,
+    x: &Extractor,
+    store: &Store,
+) -> Option<Updater> {
     let Some(uv) = args.extract_uv.clone().or_else(|| which("uv")) else {
         warn!(stage = "update", "no `uv` found (--extract-uv): automatic extractor updates are off");
         return None;
@@ -235,29 +245,31 @@ fn updater(args: &DiscoverArgs, data: &Path, env: &Path, source: &Path, x: &Extr
         }
     };
     let installer = Arc::new(Uv { uv, python, requirements, cache: data.join("uv-cache") });
-    let cfg = Config::new(Layout::new(data), Pypi::new(http.clone(), &args.extract_index), installer, http);
+    let state = Arc::new(DbState::new(store.clone()));
+    let cfg = Config::new(Layout::new(data), state, Pypi::new(http.clone(), &args.extract_index), installer, http);
     Some(Updater::new(cfg, x.clone()))
 }
 
 /// `chorusd extract …`.
-pub async fn extract_cmd(args: &DiscoverArgs, db: &Path, cmd: ExtractCmd) -> anyhow::Result<()> {
+pub async fn extract_cmd(args: &DiscoverArgs, db: &Path, store: &Store, cmd: ExtractCmd) -> anyhow::Result<()> {
     let data = data_dir(db);
     let layout = Layout::new(&data);
+    let state = DbState::new(store.clone());
     match cmd {
-        ExtractCmd::Status => print_status(&layout),
+        ExtractCmd::Status => print_status(&layout, &state).await?,
         ExtractCmd::Hold { reason, by } => {
-            set_hold(&layout, &by, HoldChange::Hold { reason })?;
+            set_hold(&layout, &state, &by, HoldChange::Hold { reason }).await?;
             println!("held: no automatic extractor update until `chorusd extract release`");
         }
         ExtractCmd::Release { by } => {
-            set_hold(&layout, &by, HoldChange::Release)?;
+            set_hold(&layout, &state, &by, HoldChange::Release).await?;
             println!("released: automatic extractor updates run again");
         }
         ExtractCmd::Update => {
             let env = find_env(args, &data).ok_or_else(|| anyhow::anyhow!("no extractor environment found"))?;
             let source = find_source(args).ok_or_else(|| anyhow::anyhow!("the chorus_extract code wasn't found"))?;
             let x = Extractor::new(launch(args, &env, &source, &data)?);
-            let u = updater(args, &data, &env, &source, &x)
+            let u = updater(args, &data, &env, &source, &x, store)
                 .ok_or_else(|| anyhow::anyhow!("updates are off (see the log)"))?;
             let outcome = u.update_now().await?;
             x.shutdown().await;
@@ -283,8 +295,8 @@ fn outcome_line(o: &Outcome) -> String {
     }
 }
 
-fn print_status(layout: &Layout) {
-    let st = layout.load();
+async fn print_status(layout: &Layout, state: &DbState) -> anyhow::Result<()> {
+    let st = state.load().await?;
     let show = |n: Option<chorus_providers::extract::update::layout::EnvName>, none: &str| {
         n.map_or_else(|| none.to_owned(), |n| n.to_string())
     };
@@ -305,4 +317,5 @@ fn print_status(layout: &Layout) {
             .map_or_else(|| s.at.0.to_string(), |t| t.format("%Y-%m-%d %H:%M").to_string());
         println!("  {at} {:<8}{env} {} {}", s.stage.as_str(), if s.ok { "ok" } else { "FAILED" }, s.detail);
     }
+    Ok(())
 }

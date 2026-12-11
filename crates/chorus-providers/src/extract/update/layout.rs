@@ -4,17 +4,15 @@
 //! <data>/extract/envs/<yt-dlp>-<ytmusicapi>-<yt-dlp-ejs>/   one venv per version set
 //! <data>/extract/current  -> envs/…                        the active one (atomic rename)
 //! <data>/extract/previous -> envs/…                        the one rolled back to
-//! <data>/extract/update.json                               hold, failed sets, the history
 //! ```
 //!
-//! The history lives in a file beside the environments rather than a database table: the state
-//! describes those folders, `chorusd extract …` edits it without a running server, and a copied
-//! data folder keeps it consistent. Writes are whole-file and atomic (write, then rename).
+//! The links are what runs. What the disk can't say (failed sets, the hold, the history) is in
+//! the database (`extractor_env`, `extractor_hold`, `extractor_step`; owner, 2026-12-11),
+//! reached through [`super::state::StateStore`].
 
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use chorus_domain::time::UnixMs;
 use serde::{Deserialize, Serialize};
 
 use super::UpdateError;
@@ -81,53 +79,6 @@ impl fmt::Display for EnvName {
     }
 }
 
-/// The named stages every update logs (§5 step 9); one spelling with the wire.
-pub use chorus_domain::stream::UpdateStage as Stage;
-
-/// One line of the history.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Step {
-    pub at: UnixMs,
-    pub stage: Stage,
-    pub env: Option<EnvName>,
-    pub ok: bool,
-    pub detail: String,
-}
-
-/// An admin's pin on the active environment: no automatic update while it holds.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Hold {
-    pub at: UnixMs,
-    pub by: String,
-    pub reason: Option<String>,
-    /// The environment active when it was held (kept by the pruning).
-    pub env: Option<EnvName>,
-}
-
-/// What `update.json` holds.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct State {
-    #[serde(default)]
-    pub hold: Option<Hold>,
-    /// Version sets that failed their canary or were rolled back: not retried until a newer one
-    /// exists (§5 step 6).
-    #[serde(default)]
-    pub failed: Vec<EnvName>,
-    /// Oldest first, the newest [`HISTORY_KEPT`].
-    #[serde(default)]
-    pub history: Vec<Step>,
-}
-
-pub const HISTORY_KEPT: usize = 200;
-
-impl State {
-    pub fn log(&mut self, step: Step) {
-        self.history.push(step);
-        let extra = self.history.len().saturating_sub(HISTORY_KEPT);
-        self.history.drain(..extra);
-    }
-}
-
 /// The updater's folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Layout {
@@ -157,10 +108,6 @@ impl Layout {
 
     pub fn downloads(&self) -> PathBuf {
         self.root.join("downloads")
-    }
-
-    fn state_file(&self) -> PathBuf {
-        self.root.join("update.json")
     }
 
     fn link(&self, which: &str) -> Option<EnvName> {
@@ -205,27 +152,6 @@ impl Layout {
         Ok(Some(prev))
     }
 
-    pub fn load(&self) -> State {
-        std::fs::read(self.state_file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
-    }
-
-    pub fn save(&self, state: &State) -> Result<(), UpdateError> {
-        std::fs::create_dir_all(&self.root).map_err(|e| io(&self.root, &e))?;
-        let path = self.state_file();
-        let tmp = self.root.join(".update.json.new");
-        let body = serde_json::to_vec_pretty(state).map_err(|e| UpdateError::Io(e.to_string()))?;
-        std::fs::write(&tmp, body).map_err(|e| io(&tmp, &e))?;
-        std::fs::rename(&tmp, &path).map_err(|e| io(&path, &e))
-    }
-
-    /// Load, change, save: one read-modify-write (the CLI and the server share the file).
-    pub fn update(&self, f: impl FnOnce(&mut State)) -> Result<State, UpdateError> {
-        let mut s = self.load();
-        f(&mut s);
-        self.save(&s)?;
-        Ok(s)
-    }
-
     /// Delete every environment but the current, the previous and a held one (§5 step 7).
     pub fn prune(&self, held: Option<&EnvName>) -> Vec<EnvName> {
         let keep = [self.current(), self.previous(), held.cloned()];
@@ -260,8 +186,5 @@ mod tests {
         assert_eq!(lay.roll_back().unwrap(), Some(a.clone()));
         assert_eq!((lay.current(), lay.previous()), (Some(a), None));
         assert!(EnvName::parse("../x").is_none() && EnvName::parse(".hidden").is_none());
-
-        let saved = lay.update(|st| st.failed.push(b.clone())).unwrap();
-        assert_eq!(lay.load(), saved);
     }
 }

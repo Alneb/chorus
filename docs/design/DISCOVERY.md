@@ -151,8 +151,9 @@ owned song, and the playlist file has both.
 - **chorus-domain:** the pure types and rules:
   - `ProviderId` (an enum: `YtMusic | YouTube | SoundCloud | Bandcamp`, matching the schema's
     `copy.provider` values);
-  - `ProviderRef` (a newtype per provider, validated: an 11-character video id, a numeric
-    SoundCloud id, a Bandcamp item URL);
+  - `StreamRef` (built as `stream::StreamRef`; the name `ProviderRef` was taken, and the owner
+    approved the rename): a newtype per provider, validated: an 11-character video id, a
+    numeric SoundCloud id, a Bandcamp item URL;
   - `HitId` (signed, §6);
   - `Version` (a typed version word: `Studio | Live | Remix | Edit | Remaster | Instrumental |
     Acoustic | Demo | Karaoke | Cover | Unknown`);
@@ -842,9 +843,11 @@ Revised from session 012's B0–B11. Each step is done only with server + native
   - A planted bad environment is rejected by the canary (`extract_update::a_failed_canary_…`).
   - A forced bad swap rolls back (`extract_update::a_new_set_is_…_rolled_back_when_it_breaks`).
 - What differs from the text above:
-  - The update history is a JSON file (`<data>/extract/update.json`), not the `extractor_env`
-    table (open question).
-  - The design's `Version` enum is the library's `RecordingVersion`.
+  - The update state is in the database as designed (`extractor_env`, plus `extractor_hold` and
+    `extractor_step`; owner, 2026-12-11; first built as a JSON file).
+  - The design's `Version` enum is the library's `RecordingVersion`, which gained `Cover` and
+    `Unknown` (owner, 2026-12-11).
+  - Extractor alerts (broken, failed canary, rollback, hold) go to every user (owner).
   - The design's `ProviderRef` for streams is `stream::StreamRef`.
   - The canary covers YouTube Music and YouTube only (SoundCloud and Bandcamp come with B2), and
     has no latency-against-baseline check yet.
