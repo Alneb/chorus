@@ -96,10 +96,6 @@ impl Discover {
         self.inner.updater.as_ref()
     }
 
-    pub fn providers_list(&self) -> &[Arc<dyn StreamProvider>] {
-        &self.inner.providers
-    }
-
     pub fn extractor(&self) -> Option<&Extractor> {
         self.inner.extractor.as_ref()
     }

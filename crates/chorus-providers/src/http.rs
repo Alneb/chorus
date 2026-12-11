@@ -240,6 +240,18 @@ mod tests {
     }
 }
 
+/// A stream provider's HTTP client: `builder`'s own settings, plus a 10 s connect (long enough
+/// for a resolver list with a dead first server: glibc waits 5 s), `timeout` per request, cached
+/// DNS lookups ([`CachingResolver`]) and gzip.
+pub fn provider_client(builder: reqwest::ClientBuilder, timeout: Duration) -> reqwest::Result<reqwest::Client> {
+    builder
+        .connect_timeout(CONNECT_TIMEOUT)
+        .timeout(timeout)
+        .dns_resolver(Arc::new(CachingResolver::default()))
+        .gzip(true)
+        .build()
+}
+
 /// Name lookups remembered for a while (reqwest's [`reqwest::dns::Resolve`]).
 ///
 /// **Why:** every new connection asks the system resolver again, and a resolver list whose

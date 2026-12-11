@@ -286,6 +286,15 @@ fn open_caches(
 }
 
 /// `chorusd serve`: wire the store, auth, transcoder and adapters, then listen until stopped.
+/// Plain cookies are for development on this machine only: refused anywhere else.
+fn check_cookies(insecure_cookies: bool, listen: std::net::SocketAddr) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        !insecure_cookies || listen.ip().to_canonical().is_loopback(),
+        "--insecure-cookies is only allowed when listening on loopback (127.0.0.1 or ::1), not {listen}"
+    );
+    Ok(())
+}
+
 async fn serve(
     store: &Store,
     db: &std::path::Path,
@@ -316,11 +325,7 @@ async fn serve(
         discover,
     } = args;
     chorus_api::mode::validate(auth_mode, oidc.oidc_issuer.is_some(), &trusted_proxies).map_err(anyhow::Error::msg)?;
-    // Plain cookies are for development on this machine only: refused anywhere else.
-    anyhow::ensure!(
-        !insecure_cookies || listen.ip().to_canonical().is_loopback(),
-        "--insecure-cookies is only allowed when listening on loopback (127.0.0.1 or ::1), not {listen}"
-    );
+    check_cookies(insecure_cookies, listen)?;
     let public_origin = chorus_api::origin_of(&oidc.public_url)
         .with_context(|| format!("--public-url {} must be an http(s) URL", oidc.public_url))?;
     // A dual-stack listener reports IPv4 peers as ::ffff:a.b.c.d; both sides are compared canonical.
@@ -349,6 +354,8 @@ async fn serve(
     let search = chorus_services::search::Search::start(store.clone());
     // One scrobble service for every ingress: "now playing" is shared between them.
     let scrobbles = chorus_services::scrobble::Scrobbles::new(store.clone());
+    // LRCLIB: one client for the background sweep and the API's on-demand lookups (G-220).
+    let lrclib_client = lrclib.client()?;
     let media = (transcoder.clone(), art.clone());
     let state =
         Arc::new(SubsonicState::new(store.clone(), search.clone(), root.clone(), auth, media, scrobbles.clone()));
@@ -375,12 +382,15 @@ async fn serve(
         device_login: DeviceLogin::new(Some(public_url), idp_device),
         scrobbles: scrobbles.clone(),
         forwarded_for,
-        ports: chorus_server::api_ports::ports(&sink_config, &scrobbles, beside_db(db, "import-spool")),
+        ports: chorus_server::api_ports::ports(&sink_config, &scrobbles, beside_db(db, "import-spool")).with_lyrics(
+            Arc::new(chorus_server::lyrics::OnDemand { store: store.clone(), lookup: lrclib_client.clone() }),
+        ),
         server_settings: settings.clone(),
         discover,
     });
     let sealer = chorus_auth::seal::Sealer::for_sinks(&ServerKey::load_or_create(&key_file)?);
-    let background = Background::start(store, &scrobbles, sealer, &sink_config, &settings, musicbrainz, &lrclib)?;
+    let lrclib_sweep = lrclib_client.map(|c| (c, secs(lrclib.lrclib_sweep_secs)));
+    let background = Background::start(store, &scrobbles, sealer, &sink_config, &settings, musicbrainz, lrclib_sweep)?;
     // Listen imports a restart interrupted continue in the background (G-002).
     chorus_api::imports::resume(&api).await;
     let lb = Arc::new(chorus_lb::LbState { scrobbles });
@@ -473,7 +483,8 @@ impl Background {
         sink_config: &Arc<sinks::SinkConfig>,
         settings: &tokio::sync::watch::Sender<chorus_domain::settings::ServerSettings>,
         musicbrainz: &MusicBrainzArgs,
-        lrclib: &LrclibArgs,
+        // LRCLIB's client (shared with on-demand lookups) and the sweep's period; `None`: off.
+        lrclib_sweep: Option<(Arc<chorus_server::lyrics::LrclibLookup>, std::time::Duration)>,
     ) -> anyhow::Result<Self> {
         Ok(Self {
             // Expired sessions and the playlist-entry re-match, hourly.
@@ -488,7 +499,8 @@ impl Background {
                 .client()?
                 .map(|c| Resolving::start(scrobbles, c, secs(musicbrainz.musicbrainz_sweep_secs))),
             // Lyrics from LRCLIB for songs the files have none for: on unless --lrclib false.
-            lyrics: lrclib.client()?.map(|c| FetchingLyrics::start(store.clone(), c, secs(lrclib.lrclib_sweep_secs))),
+            // The same client as on-demand lookups, so both share its pacing.
+            lyrics: lrclib_sweep.map(|(c, every)| FetchingLyrics::start(store.clone(), c, every)),
         })
     }
 

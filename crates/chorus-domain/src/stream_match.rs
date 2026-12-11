@@ -126,7 +126,7 @@ pub struct StreamScore {
     pub kind: OfferKind,
     /// The popularity prior (0..=1).
     pub plays: f64,
-    /// The strict rules hold: [`same_title`], and the artist by [`same_artist`] or (a video) by
+    /// The strict rules hold: [`same_title`], and the artist by [`same_artist_with`] or (a video) by
     /// [`upload_names`]. No edit distance.
     pub exact: bool,
     /// A video whose artist matched only because its title names the artist or album: someone
@@ -407,12 +407,8 @@ fn contained(a: &str, b: &str) -> bool {
     !short.is_empty() && format!(" {long} ").contains(&format!(" {short} "))
 }
 
-/// The artists agree by the strict rule (one part equal, or contained word-aligned).
-pub fn same_artist(want: &str, offer: &[String]) -> bool {
-    artist_score(want, offer) >= CONTAINED_ARTIST
-}
-
-/// [`same_artist`] with alias evidence.
+/// The artists agree by the strict rule (one part equal, or contained word-aligned), with alias
+/// evidence (an empty book for none).
 pub fn same_artist_with(want: &str, offer: &[String], aliases: &Aliases) -> bool {
     artist_score_with(want, offer, aliases) >= CONTAINED_ARTIST
 }
@@ -512,10 +508,6 @@ impl Aliases {
     }
 }
 
-fn artist_score(want: &str, offer: &[String]) -> f64 {
-    artist_score_with(want, offer, &Aliases::default())
-}
-
 /// The best agreement of any part of the wanted credit, or any name known for it, with any part
 /// of the row's credit. A `Same` alias counts as the name itself; a band/member relation is
 /// capped at [`CONTAINED_ARTIST`] (strong, not identical).
@@ -545,7 +537,6 @@ fn version_agreement(want: RecordingVersion, offer: RecordingVersion) -> Version
     }
 }
 
-#[allow(clippy::cast_precision_loss)] // milliseconds of song lengths: far below 2^52
 /// The wanted length and the difference, when both are known.
 fn length_delta(want: Option<u64>, offer: Option<u64>) -> Option<(u64, u64)> {
     let (w, o) = (want.filter(|&w| w > 0)?, offer.filter(|&o| o > 0)?);
@@ -554,11 +545,15 @@ fn length_delta(want: Option<u64>, offer: Option<u64>) -> Option<(u64, u64)> {
 
 /// The length share: full within `profile`'s tolerance, falling to 0 at three tolerances (at
 /// least [`LENGTH_FAR_MS`]).
-#[allow(clippy::cast_precision_loss)] // milliseconds of a song
 fn length_part(profile: MatchProfile, want: u64, d: u64) -> f64 {
     let tol = profile.length_tolerance_ms(want);
     let far = LENGTH_FAR_MS.max(3 * tol);
-    if d <= tol { 1.0 } else { 1.0 - (d - tol).min(far - tol) as f64 / (far - tol) as f64 }
+    if d <= tol { 1.0 } else { 1.0 - ms_f64((d - tol).min(far - tol)) / ms_f64(far - tol) }
+}
+
+/// Milliseconds as a float: exact up to 49 days (`u32`), saturating beyond (no song is longer).
+fn ms_f64(ms: u64) -> f64 {
+    f64::from(u32::try_from(ms).unwrap_or(u32::MAX))
 }
 
 fn length_conflicts(want: u64, d: u64) -> bool {
@@ -586,10 +581,9 @@ fn combine(s: &StreamScore, length: Option<f64>) -> f64 {
     total * (1.0 - W_KIND - W_PLAYS) + W_KIND * kind + W_PLAYS * s.plays
 }
 
-#[allow(clippy::cast_precision_loss)] // play counts: a prior, precision irrelevant
 fn plays_prior(plays: Option<u64>) -> f64 {
-    // log10: 1 play → 0, 1e9 plays → 1.
-    plays.map_or(0.0, |p| ((p as f64) + 1.0).log10() / 9.0).min(1.0)
+    // log10: 1 play → 0, 1e9 plays → 1 (and above: `ms_f64` saturates past 4.3e9, still 1).
+    plays.map_or(0.0, |p| (ms_f64(p) + 1.0).log10() / 9.0).min(1.0)
 }
 
 /// Score one row, with no alias evidence.
@@ -731,8 +725,9 @@ mod tests {
         assert!(same_title("A.B Theme", "A\u{30fb}B Theme", &[]));
         assert!(!same_title("I. Mars", "II. Mars", &suite));
         assert_eq!(text_key("I Want You"), "i want you", "a lone I is a word, not a numeral");
-        assert!(same_artist("Ana Ruiz", &["The Ana Ruiz Quartet".to_owned()]));
-        assert!(!same_artist("Ruiz Ana", &["The Ana Ruiz Quartet".to_owned()]));
+        let none = Aliases::default();
+        assert!(same_artist_with("Ana Ruiz", &["The Ana Ruiz Quartet".to_owned()], &none));
+        assert!(!same_artist_with("Ruiz Ana", &["The Ana Ruiz Quartet".to_owned()], &none));
     }
 
     #[test]

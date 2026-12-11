@@ -161,6 +161,7 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(library::album))
         .routes(routes!(library::tracks))
         .routes(routes!(library::track))
+        .routes(routes!(library::random_tracks))
         .routes(routes!(library::search))
         // library model (A6): release groups, editions, recordings, copies, artist profiles
         .routes(routes!(catalog::release_groups))
@@ -169,6 +170,7 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(catalog::recording, edits::edit_recording))
         .routes(routes!(catalog::recording_copies))
         .routes(routes!(lyrics::recording_lyrics))
+        .routes(routes!(lyrics::fetch_recording_lyrics))
         .routes(routes!(catalog::artist_profile))
         // manual edits (MANUAL-EDITS.md)
         .routes(routes!(edits::edit_copy))

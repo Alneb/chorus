@@ -53,9 +53,7 @@ impl YtMusic {
     }
 
     async fn sidecar_page(&self, q: &SearchQuery, scope: SearchScope) -> Result<Vec<RemoteHit>, StreamError> {
-        let req = p::Search { provider: SidecarProvider::YtMusic, query: q.text().to_owned(), scope, limit: q.limit() };
-        let a = self.x.ask(&req).await.map_err(|e| StreamError::from_extract(ID, e))?;
-        Ok(hits_from_items(ID, &a.value.items))
+        super::sidecar::search_page(&self.x, ID, SidecarProvider::YtMusic, scope, q).await
     }
 
     /// A song's radio: YouTube Music's watch playlist (G-036's `Radio` source uses it).
@@ -110,7 +108,7 @@ impl StreamProvider for YtMusic {
     }
 
     fn resolve<'a>(&'a self, r: &'a StreamRef) -> BoxFuture<'a, Result<Resolved, StreamError>> {
-        Box::pin(super::youtube::resolve_video(&self.x, ID, r))
+        Box::pin(super::sidecar::resolve_video(&self.x, ID, r))
     }
 
     fn album<'a>(&'a self, r: &'a AlbumRef) -> BoxFuture<'a, Result<RemoteAlbum, StreamError>> {
@@ -160,6 +158,6 @@ impl StreamProvider for YtMusic {
     }
 
     fn health(&self) -> BoxFuture<'_, ProviderHealth> {
-        Box::pin(async move { super::youtube::extractor_health(&self.x, ID) })
+        Box::pin(async move { super::sidecar::extractor_health(&self.x, ID) })
     }
 }

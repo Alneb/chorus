@@ -47,6 +47,9 @@ LICENSE file at the moment code is copied.
 | CD | cdtoc (WTFPL), discid (LGPL), cyanrip (LGPL-2.1+) | | M13 |
 | Android base | [Subtracks](https://github.com/austinried/subtracks) | GPL-3.0 | M11 |
 
+## Development tools (not shipped)
+- **jscpd** 5.4.3 (MIT, github.com/kucherenko/jscpd), pinned in `docs/scripts/jscpd/`: the copied-code detector behind `docs/scripts/duplicates.py` (session 015, the owner's choice over a home-made finder).
+
 ## Crates used for security-sensitive work (dependencies, not copied code)
 | What | Crate | Licence | Since |
 |---|---|---|---|
@@ -76,6 +79,11 @@ LICENSE file at the moment code is copied.
 - **Tag writer, renamer and reorganiser** (session 013, design/TAGS-AND-RENAMER.md and research/15; design only, no code copied): MusicBrainz Picard (GPL-2.0-or-later) for its documented tag mapping table (restated as chorus' typed mapping), `ARTIST` printed + `ARTISTS` names, "move additional files" and the Windows-compatibility option; beets (MIT) for path formats chosen by the first matching query, `%aunique`, its default path sanitising and `beet move --pretend`; Mp3tag (proprietary; inspiration only) and puddletag (GPL-3.0) for previewed multi-file edits with "keep" and undo; foobar2000's title formatting (proprietary; inspiration only) for the optional `[ ]` group; Lidarr (GPL-3.0) for fixed naming tokens checked when saved; f2 and brename (MIT) for dry-run by default, the named conflict categories and an undo log of renames; lofty (MIT OR Apache-2.0, already a dependency) read for its write options and per-format limits.
 
 - **Discovery design** (session 013; docs/design/DISCOVERY.md, research/13-discovery.md; designs only, no code copied): ListenBrainz's Spark ALS recommendations, session-based similar artists, similar users and fresh releases (listenbrainz-server, GPL-2.0-or-later: behaviour and API contracts only); troi's personalised playlists and LB Radio (GPL-2.0-only: inspiration only); Spotify's published "many candidate sources, one ranker" approach; Hu, Koren & Volinsky's implicit-feedback ALS and maximal marginal relevance (Carbonell & Goldstein) for diversity; Explo (MIT) and tuna (ours) for LB recommendations in a self-hosted player; muspy (AGPL) and Lidarr import lists (GPL-3.0) for release-radar follows; bandcamp-fetch (MIT) for the shapes of Bandcamp's discover and fan-collection endpoints; AudioMuse-AI (AGPL-3.0) and Essentia (AGPL-3.0; models CC BY-NC-SA, optional only) for sonic similarity on a self-hosted server; the Rust `yt-dlp` crate (GPL-3.0-only) for verifying a release's SHA-256 before installing it, and Android/ChromeOS A/B updates for the canary-then-swap-then-rollback scheme; Every Noise at Once for genre neighbourhoods.
+
+- **Cohesion measure (`docs/scripts/cohesion.py`, session 015).** LCOM4: M. Hitz and B. Montazeri, "Measuring Coupling and Cohesion in Object-Oriented Systems" (1995): cohesion as the number of connected components of methods linked by shared fields and calls, adapted from a class to a Rust file. Louvain: V. Blondel, J.-L. Guillaume, R. Lambiotte, E. Lefebvre, "Fast unfolding of communities in large networks" (2008), reimplemented in ~40 lines (stdlib only, as the gate's scripts are; networkx, BSD-3, was the alternative). Modularity and its null model: M. Newman, "Modularity and community structure in networks" (2006); the bipartite configuration-model shuffle follows the same idea for significance. No code copied.
+
+- **Change coupling and hotspots (`docs/scripts/coupling.py`, session 015).** Adam Tornhill's code-maat (GPL-3, Clojure) and "Your Code as a Crime Scene" (2015): coupling degree = shared commits / average revisions, its min-revs / min-shared / max-changeset filters, and commits × size hotspots. Reimplemented in Python from the description; no code copied.
+- **Cyclomatic complexity (`docs/scripts/complexity.py`, session 015).** Thomas McCabe, "A Complexity Measure" (1976), counted with lizard's rules (Terry Yin, MIT): one per branch keyword, match arm and boolean operator, warning past 15. Reimplemented on the shared lexer; no code copied. `?` left out on purpose (Rust's error propagation).
 
 ## Reimplemented from specifications (no code copied)
 - ListenBrainz API (`/1/submit-listens`, `validate-token`, `user/{u}/listens`, `user/{u}/playing-now`): request shapes, limits and error texts from its documentation (ListenBrainz server is GPL-2.0-or-later; behaviour studied, no code used). Session 004.
@@ -136,3 +144,4 @@ _Updated in session-013 — 2026-12-11 (discovery B1: the sidecar's libraries, u
 _Updated in session-014 — 2026-12-11 (native search, QuickJS-ng, the stream matcher)._
 - **Discovery B2 (session 014; REFACTOR-discovery-b2.md):** SoundCloud through [yt-dlp](https://github.com/yt-dlp/yt-dlp)'s SoundCloud extractor (Unlicense; its client-id handling used as a library); the Bandcamp reader learned from yt-dlp's `BandcampIE` (reading the page's `data-tralbum`; re-written, no code copied).
 _Updated in session-014 — 2026-12-11 (B2)._
+_Updated in session-015 — 2026-12-11 (cohesion measure: LCOM4, Louvain)._

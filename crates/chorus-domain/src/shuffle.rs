@@ -40,17 +40,6 @@ impl Algorithm {
             Self::Weighted => "weighted",
         }
     }
-
-    /// What `r` cycles through after this (spread first, the default; then off): off → spread →
-    /// weighted → random → off.
-    pub const fn cycle(current: Option<Self>) -> Option<Self> {
-        match current {
-            None => Some(Self::Spread),
-            Some(Self::Spread) => Some(Self::Weighted),
-            Some(Self::Weighted) => Some(Self::Pure),
-            Some(Self::Pure) => None,
-        }
-    }
 }
 
 /// A shuffle's seed: 64 random bits chosen by the client that turned shuffle on (so a queued
@@ -255,6 +244,24 @@ where
     let mut ids: Vec<T> = first.into_iter().chain(out).map(|e| e.id).collect();
     ids.dedup();
     Order { ids, fallback }
+}
+
+/// A random mix [G-246]: up to `n` of `entries` in the order `algorithm` gives (Subsonic's
+/// `getRandomSongs`, the native random tracks). The caller leaves out what the user hid from
+/// shuffle; weighted also never picks a weight-0 (hated) entry, and gives nothing when every
+/// entry is weight 0 (a mix has no "in order" to fall back to).
+pub fn mix<T, K>(entries: &[Entry<T, K>], n: usize, algorithm: Algorithm, seed: Seed) -> Vec<T>
+where
+    T: Copy + Eq + Hash,
+    K: Copy + Eq + Hash,
+{
+    let o = order(entries, None, algorithm, seed, 0, None);
+    if o.fallback.is_some() {
+        return Vec::new();
+    }
+    let mut ids = o.ids;
+    ids.truncate(n);
+    ids
 }
 
 /// The hierarchy of [`Algorithm::Spread`]: level 0 groups by artist, level 1 by album, then
@@ -511,6 +518,22 @@ mod tests {
             let ids = order(&items, None, Algorithm::Spread, Seed(s), 0, None).ids;
             assert_eq!(adjacent_pairs(&ids, |id| id % 3), 0, "seed {s}: {ids:?}");
         }
+    }
+
+    #[test]
+    fn a_mix_takes_n_from_the_shuffled_order_and_never_a_hated_one_when_weighted() {
+        let mut items = flat(40);
+        items[3].weight = Weight::NEVER;
+        let seed = Seed(9);
+        for algorithm in [Algorithm::Pure, Algorithm::Spread, Algorithm::Weighted] {
+            let all = order(&items, None, algorithm, seed, 0, None).ids;
+            let ten = mix(&items, 10, algorithm, seed);
+            assert_eq!(ten, all[..10], "{algorithm:?}: the first n of the same order");
+            assert_eq!(mix(&items, 500, algorithm, seed).len(), if algorithm == Algorithm::Weighted { 39 } else { 40 });
+        }
+        assert!(!mix(&items, 40, Algorithm::Weighted, seed).contains(&3));
+        let hated: Vec<_> = items.iter().map(|e| Entry { weight: Weight::NEVER, ..*e }).collect();
+        assert_eq!(mix(&hated, 10, Algorithm::Weighted, seed), Vec::<u32>::new(), "nothing to fall back to");
     }
 
     #[test]

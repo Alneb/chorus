@@ -17,10 +17,12 @@ pub enum Scope {
     Library,
     Queue,
     Settings,
+    /// The scrobble-accounts popup.
+    Accounts,
 }
 
 impl Scope {
-    pub const ALL: [Self; 5] = [Self::Global, Self::List, Self::Library, Self::Queue, Self::Settings];
+    pub const ALL: [Self; 6] = [Self::Global, Self::List, Self::Library, Self::Queue, Self::Settings, Self::Accounts];
 
     pub const fn title(self) -> &'static str {
         match self {
@@ -29,6 +31,40 @@ impl Scope {
             Self::Library => "Library",
             Self::Queue => "Queue",
             Self::Settings => "Settings",
+            Self::Accounts => "Scrobble accounts",
+        }
+    }
+}
+
+/// What an action is for: the help overlay's sections (owner, 2026-12-11: "the ? menu needs
+/// improvement to make it legible"). Separate from [`Scope`], which says where a key works.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Group {
+    Playback,
+    Views,
+    Marks,
+    Lists,
+    Library,
+    Queue,
+    Settings,
+    App,
+}
+
+impl Group {
+    /// The order the help shows them in.
+    pub const ALL: [Self; 8] =
+        [Self::Playback, Self::Views, Self::Marks, Self::Lists, Self::Library, Self::Queue, Self::Settings, Self::App];
+
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::Playback => "Playback",
+            Self::Views => "Screens",
+            Self::Marks => "Love, rate, hide",
+            Self::Lists => "In a list",
+            Self::Library => "Library",
+            Self::Queue => "Queue",
+            Self::Settings => "Settings",
+            Self::App => "The app",
         }
     }
 }
@@ -50,6 +86,11 @@ macro_rules! actions {
                 match self { $( Self::$variant => $desc ),+ }
             }
 
+            /// The help section it is listed under (exhaustive: a new action must pick one).
+            pub const fn group(self) -> Group {
+                group_of(self)
+            }
+
             pub fn by_name(name: &str) -> Option<Self> {
                 Self::ALL.iter().copied().find(|a| a.name() == name)
             }
@@ -69,30 +110,30 @@ actions! {
     Search = "search", "search";
     Help = "help", "keys";
     Palette = "palette", "command palette (later)";
-    Settings = "settings", "settings";
+    Settings = "settings", "Settings";
     Devices = "devices", "devices (Connect)";
-    ToggleMouse = "toggle-mouse", "mouse: app ↔ terminal (select text)";
-    ToggleCover = "toggle-cover", "cover column: show / hide";
+    ToggleMouse = "toggle-mouse", "mouse: app ↔ terminal";
+    ToggleCover = "toggle-cover", "cover: show / hide";
     Quit = "quit", "quit";
     TogglePlay = "play-pause", "play / pause";
     SeekBack = "seek-back", "seek −5 s";
     SeekForward = "seek-forward", "seek +5 s";
     Next = "next", "next track";
-    Previous = "previous", "previous (restart after 3 s)";
+    Previous = "previous", "previous (restarts after 3 s)";
     VolumeUp = "volume-up", "volume +5";
     VolumeDown = "volume-down", "volume −5";
-    Repeat = "repeat", "repeat: off → all → one";
-    Love = "love", "love the selected / playing track";
-    Hate = "hate", "hate the selected / playing track";
-    Rate1 = "rate-1", "rate the selected / playing track 1★ (also hates it)";
-    Rate2 = "rate-2", "rate 2★ (clears love / hate)";
-    Rate3 = "rate-3", "rate 3★ (clears love / hate)";
-    Rate4 = "rate-4", "rate 4★ (clears love / hate)";
-    Rate5 = "rate-5", "rate 5★ (also loves it)";
-    Unrate = "unrate", "clear the track's rating";
-    StarAlbum = "star-album", "star / unstar the track's album";
-    Hide = "hide", "hide the track from shuffle and radio (again: show it)";
-    EnqueueMode = "enqueue-mode", "enqueue mode (Enter enqueues)";
+    Repeat = "repeat", "repeat: off, all, one";
+    Love = "love", "love (the selected, else playing)";
+    Hate = "hate", "hate (the selected, else playing)";
+    Rate1 = "rate-1", "rate 1★ (also hates)";
+    Rate2 = "rate-2", "rate 2★";
+    Rate3 = "rate-3", "rate 3★";
+    Rate4 = "rate-4", "rate 4★";
+    Rate5 = "rate-5", "rate 5★ (also loves)";
+    Unrate = "unrate", "clear the rating";
+    StarAlbum = "star-album", "star the album (again: unstar)";
+    Hide = "hide", "hide from shuffle (again: show)";
+    EnqueueMode = "enqueue-mode", "enqueue mode (Enter adds)";
     Up = "up", "up";
     Down = "down", "down";
     Top = "top", "top";
@@ -101,6 +142,7 @@ actions! {
     PageDown = "page-down", "page down";
     Activate = "activate", "play · open";
     OpenPage = "open-page", "artist / album page";
+    SongPage = "song-page", "song page: facts, credits, copies (the selected, else playing)";
     Enqueue = "enqueue", "enqueue";
     PlayNext = "play-next", "play next";
     NextArtist = "next-artist", "next artist";
@@ -110,9 +152,68 @@ actions! {
     MoveUp = "move-up", "move the entry up";
     Remove = "remove", "remove";
     ClearQueue = "clear-queue", "clear the queue";
-    Shuffle = "shuffle", "shuffle: off → spread → weighted → random → off";
+    Shuffle = "shuffle", "shuffle on / off";
+    ShuffleAll = "shuffle-all", "shuffle all the library";
     SettingNext = "setting-next", "next value";
     SettingPrev = "setting-previous", "previous value";
+    AccountRetry = "account-retry", "scrobble account: send what waits now";
+    AccountRemove = "account-remove", "scrobble account: remove (press twice)";
+}
+
+const fn group_of(a: Action) -> Group {
+    use Action as A;
+    match a {
+        A::TogglePlay
+        | A::SeekBack
+        | A::SeekForward
+        | A::Next
+        | A::Previous
+        | A::VolumeUp
+        | A::VolumeDown
+        | A::Repeat
+        | A::Shuffle
+        | A::ShuffleAll
+        | A::Devices => Group::Playback,
+        A::ShowNow
+        | A::ShowQueue
+        | A::ShowLibrary
+        | A::ShowPlaylists
+        | A::ShowDiscover
+        | A::Settings
+        | A::NextView
+        | A::PrevView
+        | A::Home
+        | A::Search
+        | A::Help
+        | A::Palette => Group::Views,
+        A::Love
+        | A::Hate
+        | A::Rate1
+        | A::Rate2
+        | A::Rate3
+        | A::Rate4
+        | A::Rate5
+        | A::Unrate
+        | A::StarAlbum
+        | A::Hide => Group::Marks,
+        A::Up
+        | A::Down
+        | A::Top
+        | A::Bottom
+        | A::PageUp
+        | A::PageDown
+        | A::Activate
+        | A::OpenPage
+        | A::SongPage
+        | A::Enqueue
+        | A::PlayNext
+        | A::Collapse
+        | A::EnqueueMode => Group::Lists,
+        A::NextArtist | A::PrevArtist => Group::Library,
+        A::MoveDown | A::MoveUp | A::Remove | A::ClearQueue => Group::Queue,
+        A::SettingNext | A::SettingPrev | A::AccountRetry | A::AccountRemove => Group::Settings,
+        A::ToggleMouse | A::ToggleCover | A::Quit => Group::App,
+    }
 }
 
 /// One key press, normalised (see [`Key::from_event`]).
@@ -247,7 +348,7 @@ const fn k(code: KeyCode) -> Key {
 }
 
 use Action as A;
-use Scope::{Global as G, Library as L, List as Li, Queue as Q, Settings as S};
+use Scope::{Accounts as Ac, Global as G, Library as L, List as Li, Queue as Q, Settings as S};
 
 /// The defaults: tuna's keys (research/07 §1), plus `f`/`F` love/hate, `d` devices, `o` pages,
 /// `R` repeat.
@@ -263,7 +364,7 @@ pub const DEFAULTS: &[DefaultBinding] = &[
     b(G, A::Search, &[&[c('/')]]),
     b(G, A::Help, &[&[c('?')], &[k(KeyCode::F(6))]]),
     b(G, A::Palette, &[&[c(':')]]),
-    b(G, A::Settings, &[&[k(KeyCode::F(7))]]),
+    b(G, A::Settings, &[&[c('6')], &[k(KeyCode::F(7))]]),
     b(G, A::Devices, &[&[c('d')]]),
     b(G, A::ToggleMouse, &[&[k(KeyCode::F(9))]]),
     b(G, A::ToggleCover, &[&[c('c')]]),
@@ -296,6 +397,8 @@ pub const DEFAULTS: &[DefaultBinding] = &[
     b(Li, A::PageDown, &[&[k(KeyCode::PageDown)]]),
     b(Li, A::Activate, &[&[k(KeyCode::Enter)]]),
     b(Li, A::OpenPage, &[&[c('o')]]),
+    // `I`: "info" (session 015); `i` is enqueue mode.
+    b(G, A::SongPage, &[&[c('I')]]),
     b(Li, A::Enqueue, &[&[c('e')]]),
     b(Li, A::PlayNext, &[&[c('a')], &[c('A')]]),
     b(Li, A::Collapse, &[&[k(KeyCode::Backspace)]]),
@@ -306,8 +409,12 @@ pub const DEFAULTS: &[DefaultBinding] = &[
     b(Q, A::Remove, &[&[c('x')], &[k(KeyCode::Delete)]]),
     b(Q, A::ClearQueue, &[&[Key::shift(KeyCode::Delete)]]),
     b(G, A::Shuffle, &[&[c('r')]]),
+    // `g r`: "go random", the whole library shuffled (owner, 2026-12-11).
+    b(G, A::ShuffleAll, &[&[c('g'), c('r')]]),
     b(S, A::SettingNext, &[&[k(KeyCode::Right)], &[c('l')], &[k(KeyCode::Enter)]]),
     b(S, A::SettingPrev, &[&[k(KeyCode::Left)], &[c('h')]]),
+    b(Ac, A::AccountRetry, &[&[c('r')]]),
+    b(Ac, A::AccountRemove, &[&[c('x')], &[k(KeyCode::Delete)]]),
 ];
 
 /// One binding in effect.

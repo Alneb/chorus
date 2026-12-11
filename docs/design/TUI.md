@@ -100,7 +100,7 @@ _M3, session 004 (night of 2026-12-09). Crate: `crates/chorus-tui` (binary `chor
 - *Audio.* `--audio device` (default) opens the cpal device and falls back to the silent engine, said in Settings and the log, when there is none; `silent` decodes in real time without sound; `none` is client-core's `FakeBackend` (no decoding: tests, a remote-only TUI).
 - *Terminal hygiene.* `ratatui::init()` enters raw mode and the alternate screen and installs a panic hook that restores the terminal before the panic message; SIGTERM and SIGHUP quit cleanly; quitting ends the current play ("stopped"), bounded to 2 s.
 
-**Keys built** (tuna's defaults, research/07 §1): `1`–`5`, `Tab`/`Shift+Tab`, `Esc` (close, else home), `j k ↑ ↓`, `gg`/`Home`, `G`/`End`, `PgUp`/`PgDn`, `J`/`K` (artists in the Library, reorder in the Queue), `Enter` (open a closed node; on an open node or a track, replace the queue and play; a track starts its album there; in enqueue mode it appends), `e` enqueue, `a`/`A` play next, `i` enqueue mode, `Space`/`p`, `← → h l` seek ±5 s, `n .`/`N ,`, `+ =`/`-`, Queue `x`/`Del` and `Shift+Del`, `f`/`F` love/hate (again: clear), `s1`–`s5` rate the track (`s0` clears; 5★ also loves, 1★ hates, 2–4★ clear love/hate on the server), `S` star/unstar the track's album, `H` hide/show the track in shuffle and radio (session 013; G-157, G-210, G-211), `d` devices (Enter transfers), `/` search, `?`/`F6` help, `F7` settings, `q`. New: `⌫` closes a Library node. **Stubs that say so:** `r` shuffle (waits for the server's shuffle model), `:` palette. **Not yet:** `Shift+↑↓` multi-select, `F9` mouse, the lyrics keys. [G-091] (Session 012: `F9` mouse, `o` page and the explore pages are built, §Redesign.)
+**Keys built** (tuna's defaults, research/07 §1): `1`–`5`, `Tab`/`Shift+Tab`, `Esc` (close, else home), `j k ↑ ↓`, `gg`/`Home`, `G`/`End`, `PgUp`/`PgDn`, `J`/`K` (artists in the Library, reorder in the Queue), `Enter` (open a closed node; on an open node or a track, replace the queue and play; a track starts its album there; in enqueue mode it appends), `e` enqueue, `a`/`A` play next, `i` enqueue mode, `Space`/`p`, `← → h l` seek ±5 s, `n .`/`N ,`, `+ =`/`-`, Queue `x`/`Del` and `Shift+Del`, `f`/`F` love/hate (again: clear), `s1`–`s5` rate the track (`s0` clears; 5★ also loves, 1★ hates, 2–4★ clear love/hate on the server), `S` star/unstar the track's album, `H` hide/show the track in shuffle and radio (session 013; G-157, G-210, G-211), `d` devices (Enter transfers), `/` search, `?`/`F6` help, `F7` settings, `q`. New: `⌫` closes a Library node. **Stubs that say so:** `:` palette. *(Session 013: `r` toggles shuffle with the Settings shuffler, `g r` shuffles the library, `6` opens Settings.)* **Not yet:** `Shift+↑↓` multi-select, `F9` mouse, the lyrics keys. [G-091] (Session 012: `F9` mouse, `o` page and the explore pages are built, §Redesign.)
 
 **Tests.** The moved logic is tested in client-core (`tests/session.rs`: a whole session against a real chorusd, sync generation, library, search, album_from, like toggle, the command port; unit tests for `playing`, `format`, `credentials::choose`, `login::choose_method`/`canonical`, `mirror_path`). `cargo test -p chorus-tui`: unit tests (the keymap's scopes and `gg`, no key sequence bound twice in a scope) and `tests/render.rs`, which starts a real chorusd in process (the real router over a real store; two artists, two albums), syncs a fresh mirror through `session::start`, drives the `App` with key events (open an artist and an album, play a track, pause, volume down), waits on the actor's snapshots, and renders every screen and overlay on ratatui's `TestBackend` with assertions on the text (`-- --nocapture` prints them).
 
@@ -194,16 +194,17 @@ Discover, the review inbox and editing are one dim, borderless line each; no out
 
 **Lyrics and the visualiser keep their space** (owner, session 012: "the lyrics disappeared, i would like a blank space while they are not built"; "also leave the space for the visualizer"). Now playing is laid out by `views::now_layout` from the screen's height alone, never from what plays, so nothing moves when they land:
 ```
+                                                                (margin, on a tall screen)
   Near Dark                       title, credit, album · year   (3 rows)
-                                                                (blank)
-  Up next   2 of 12               title + 3 tracks              (4 rows)
                                                                 (blank)
            the sung line          lyrics: all the rest, ≥ 3 rows
                                                                 (blank)
                                   visualiser: 8 rows
               visualiser · soon   (its bottom row)
+                                                                (blank)
+  Up next                         title + 3 tracks, always last (4 rows)
 ```
-The split is tuna's track view (lyrics `Min(3)` above a blank row and an 8-row spectrum). On a short screen the visualiser shrinks first (and disappears below 2 rows), the lyrics keep 3. The visualiser area is blank but for one small dim note; `draw_visualiser(f, area)` is the stub the visualiser work fills in. A unit test pins the heights at 30, 16 and 13 rows. "Up next" is now a fixed title + 3 rows (the Queue view has the rest).
+*(Session 013, G-222: Up next moved under the visualiser and a top margin added, owner's request; earlier it sat under the title.)* The split is tuna's track view (lyrics `Min(3)` above a blank row and an 8-row spectrum). On a short screen the margin goes first, then the visualiser shrinks (and disappears below 2 rows), the lyrics keep 3. The visualiser area is blank but for one small dim note; `draw_visualiser(f, area)` is the stub the visualiser work fills in. A unit test pins the heights at 30, 16 and 13 rows. "Up next" is now a fixed title + 3 rows (the Queue view has the rest).
 
 **Synced lyrics on Now playing** (session 012, [LYRICS.md](LYRICS.md) §9). When the playing recording changes (`App::follow_lyrics`, from every snapshot and library load) the TUI asks client-core's `LyricsStore` once: the server's versions, else the copy cached on disk (`<mirror dir>/lyrics/`), so lyrics heard once work offline. It follows the best version (`lyrics::best`: original before translations, synced before plain, the owner's files before LRCLIB). `views::lyrics_rows` (pure, unit-tested) decides the rows, `draw_lyrics` paints them centred:
 - **synced:** the sung line (`lyrics::current_line`: the last stamp reached, 200 ms early, the version's offset applied) sits on the area's middle row in the accent (bold), the lines around it dim; the text moves up one row per line, so the eye never has to search. Before the first stamp the first line waits on the middle row, unlit;
@@ -217,7 +218,7 @@ Rendered from the action table, so a rebinding in `keys.toml` shows; key in the 
 | View | Hints |
 |---|---|
 | Now playing | `Space` play/pause · `n` next · `d` devices · `/` search |
-| Queue | `Enter` play · `x` remove · `J` move · `r` shuffle on/off (built session 013; G-224 makes it a toggle) |
+| Queue | `Enter` play · `x` remove · `J` move · `r` shuffle on/off (G-224, built session 013) |
 | Library | `Enter` open · play · `o` page · `e` enqueue · `/` search |
 | Playlists | `Enter` open · `e` enqueue · `a` play next |
 | Discover | `3` library · `/` search |
@@ -234,6 +235,14 @@ Why these: the first hint is what Enter does there (the one thing people guess w
 ### Popups
 Help and the device picker share one helper: the screen behind is dimmed (every cell kept, in dim grey), a centred box is cleared, a rounded border in the accent, a title, two cells of horizontal padding and one row vertical, content in groups (help: Everywhere | Lists, Library, Queue, Settings, two columns). A tap outside closes; a tap on a row selects, a second tap acts. **Devices:** with one device the picker says "Only this device is online. Open chorus on another device (the phone, the web) and it appears here." (the owner's demo showed only the TUI and looked broken); when Connect is down, "Not connected to the server".
 
+### Scrobble accounts (session 016) [G-215]
+Settings' **Scrobble accounts** row ("2 accounts · Enter manages") opens a popup over the screen: one row per account (`●` on, `○` off, then client-core's `account_line`: protocol · name at the server · state), then **+ Connect a ListenBrainz account** and, when the server has a Last.fm API account, **+ Link a Last.fm account**. Under the rows, what the selection needs: an account's queue and last failure (`account_detail`: "12 waiting · 3 held · last error: rate limited (…)", or "nothing waiting").
+- **Enter** on an account switches forwarding on/off; `r` sends what waits now (`account-retry`; in this popup `r` is not shuffle); `x`/`Del` removes, **pressed twice** on the same account (the first press says what the second does; any new list disarms it).
+- **ListenBrainz:** Enter opens a token box. Type or paste the token (bracketed paste is on, so a paste is one event; the TUI turns it off on every way out); it shows as dots with a length, never the token. Enter sends it, and the server checks it with ListenBrainz before saving it; Esc cancels. Paste also feeds the search box.
+- **Last.fm:** Enter starts the web-auth and the popup shows the page to approve chorus on (the popup is 110 columns wide so the ~100-character URL fits on one line to copy). The row becomes **✓ Finish linking Last.fm**; Enter asks the server, and client-core's `finish_lastfm` turns its 409 into `Linked::NotApproved` ("not approved yet: approve chorus on that page, then Enter again") instead of an error.
+- Every change is said in the status line and answered with the list re-read (`Services::sink_change`). Online only: offline the popup says the accounts need the server.
+- Tested end to end in `tests/render.rs` `scrobble_accounts`, against a real chorusd with fake ListenBrainz/Last.fm links: connect with a pasted token, off, retry, remove twice, Last.fm before and after approval.
+
 ### Touch and mouse
 Touch arrives as mouse events (a tap is a click, a swipe is the wheel). Mouse capture is on by default (`mouse = false` in `tui.toml`, `F9` toggles while running, so terminal text selection stays reachable).
 - **One hit map per frame** (`hit.rs`): the renderer records each target with its rectangle *while drawing*; the input handler only looks a point up (topmost first: a popup is recorded after the screen under it). Geometry is never recomputed in the input handler, so a target can't be hit where it wasn't drawn.
@@ -243,13 +252,22 @@ Touch arrives as mouse events (a tap is a click, a swipe is the wheel). Mouse ca
 - **Tests:** `tests/render.rs` taps the targets of the frame just drawn on `TestBackend` (tab, row select then open, wheel, repeat, volume, a seek at ¾ of the bar, a tap outside a popup, the cover column, settings rows) against a real chorusd.
 
 ### Exploring (owner order: settings, then exploring)
-`o` (or a tap on the cover column) opens a page for the selection; pages stack and `Esc` walks back. **Artist page:** the discography grouped by kind (Albums, EPs, Singles, Compilations, Live, Other; client-core's `explore::Kind`), with year and edition count, and up to three related artists. **Album page:** its editions when there are several (label "2011 · Deluxe · CD · GB"), the shown edition's tracks by disc, and the selected track's **copies** (codec, quality, which one plays by default). **Playlist page:** every entry, matched or not ("N not in the library"); Enter plays from the selected entry (unmatched entries are skipped). Headings are drawn but never selected.
+`o` (or a tap on the cover column) opens a page for the selection; pages stack and `Esc` walks back. **Artist page:** the discography grouped by kind (Albums, EPs, Singles, Compilations, Live, Other; client-core's `explore::Kind`), with year and edition count, and up to three related artists. **Album page:** its editions when there are several (label "2011 · Deluxe · CD · GB"), the shown edition's tracks by disc, and the selected track's **copies** (codec, quality, which one plays by default). **Playlist page:** every entry, matched or not ("N not in the library"); Enter plays from the selected entry (unmatched entries are skipped). Headings are drawn but never selected. **About (session 015, G-258):** an artist page ends with the artist's facts (kind, names, ids, relations with dates and sources), and an album page with the shown edition's (released, label, media, barcode, how many tracks have a copy). Both come from client-core's `details`, like the song page's.
+
+### Details: the song page (session 015) [G-258]
+The owner, session 014: "basically the interesting metadata of the server is all hidden". **`I`** opens the song page of the selected track, or of the playing one when nothing is selected (the same target rule as `f`/`s1`–`s5`). It stacks like every page, and `Esc` goes back. It is read from the mirror (client-core `details::song_page`), so it opens offline too. Every fact comes from client-core's `details` functions, so the web UI and Android will show the same labels.
+- **About:** the recording's own facts (length, version, ISRCs, MusicBrainz ids, when it was added; whatever the server knows).
+- **Credits:** each role with its people and where the fact came from ("you", MusicBrainz, the file's tags, a streaming provider).
+- **On:** every edition the song appears on ("OK Computer · disc 1 · track 6", and `as "…"` when the edition titles it differently). Enter opens that edition's album page; `e`/`a` add the album.
+- **Copies:** each copy's one-line label (accent), then all its facts indented under it: format, length, kind, provenance ("came from"), file path, when it was added, and how it plays (by default, pinned on editions).
+
+Fact rows are selectable so a long page scrolls row by row. The render test (`tests/render.rs`, `explore`) opens it from an album page and checks every section.
 
 ### Search
 Client-core's `search::search`: online, the server's ranked search (`/api/search`, relevance and importance, typo tolerance), bounded by 3 s; offline (or when the server can't answer), the mirror's FTS. The screen says which answered ("ranked by the server" / "offline: matches from this device's copy"). Hits the mirror doesn't hold yet are dropped (nothing to show them with).
 
 ### Settings
-Read and written through client-core's `account_settings`: **quality on Wi-Fi** and **on mobile data** (presets cycle with `←`/`→`/Enter or two taps; an online-only `PATCH /api/me/settings`, then a sync brings it into the mirror), **show hidden songs** (the library honours hidden rows unless on), scrobble accounts read-only. **This device's quality**: the server now lets a device key read and set its own device's override (`GET`/`PUT /api/devices/{id}/stream-quality`, key with `stream`, that device only; owner, session 012). **Built (session 013):** the row reads the override when Settings opens and cycles "follows your setting" → every preset with `←`/`→`/Enter (shown at once, then the server's answer; offline it says it needs the server). TUI-only rows: cover art protocol, accent from the cover, terminal background, mouse; plus server, login, audio, sync, Connect, mirror path.
+Read and written through client-core's `account_settings`: **quality on Wi-Fi** and **on mobile data** (presets cycle with `←`/`→`/Enter or two taps; an online-only `PATCH /api/me/settings`, then a sync brings it into the mirror), **show hidden songs** (the library honours hidden rows unless on), **scrobble accounts** (a row that opens their popup, below; the read-only lines under the settings list them too). **This device's quality**: the server now lets a device key read and set its own device's override (`GET`/`PUT /api/devices/{id}/stream-quality`, key with `stream`, that device only; owner, session 012). **Built (session 013):** the row reads the override when Settings opens and cycles "follows your setting" → every preset with `←`/`→`/Enter (shown at once, then the server's answer; offline it says it needs the server). TUI-only rows: cover art protocol, accent from the cover, terminal background, mouse; plus server, login, audio, sync, Connect, mirror path.
 
 ### Files
 `~/.config/chorus/tui.toml` (`art`, `accent_from_cover`, `theme`, `mouse`, `volume`; unknown keys are refused with the file and line) and `keys.toml` (`"key" = "action"`, `none` unbinds); read and written by client-core's `prefs` (atomic writes). The **volume is kept**: every confirmed change is written back and restored at start (open question 8).
@@ -320,6 +338,32 @@ _Updated in session-013 — 2026-12-11 (rate, star album, hide keys)._
   the art, player bar): show them once; Up next always below the visualiser; bigger art and more
   breathing room; the `?` help legible (grouped, aligned, generated from the keymap); Settings
   and lyrics findable (the owner could not find them).
+  **Built (session 013):**
+  - The track is named once, by the view's title block. On Now playing the cover column has no
+    caption, and the player bar's left side says `track 3 of 12 · in the queue` instead of the
+    title (shuffle and repeat are already on its right). Other views keep the caption and title.
+  - Up next is always last, under the visualiser; a margin row above the title when tall.
+  - The art takes two fifths of the width on Now playing (22–72 columns, was 3/10, ≤ 42), and
+    the whole column's height (no caption).
+  - Settings is the sixth tab (`6`, still `F7`), so it is visible on the tab bar.
+  - `?` help: sections by purpose (`action::Group`: Playback, Screens, Love/rate/hide, In a list,
+    Library, Queue, Settings, The app; an exhaustive match, so a new action must pick one), keys
+    aligned per section in the accent, descriptions cut with `…` to the column, sections packed
+    top to bottom into as many columns as the height needs and the width allows (≥ 24 columns
+    each, never split), the popup nearly full-screen. Descriptions were shortened to fit.
+  - Footer hints: `r shuffle` on Now playing, `gr shuffle all` on the Library.
+  - Lyrics were already drawn (the owner's song had none until the `.txt` fix); their keys are
+    G-221.
+- **Shuffle controls** [G-224] **built (session 013):** `r` turns shuffle on with the shuffler
+  chosen in Settings ("Shuffle with": spread, weighted, random; a per-user setting
+  `shuffle_algorithm`, synced to every device) and off again. `g r` shuffles the whole library
+  (client-core `playing::shuffle_all`: one track per song, a `PlayContext` with
+  `ContextRef::Library`, sampled down to the queue's 10 000 entries by the seed when larger).
 - **The library needs more control** [G-226]: filters and sort options on the Library view.
 
 _Updated in session-013 — 2026-12-11 (owner requests after trying the TUI)._
+_Updated in session-013 — 2026-12-11 (G-222 Now view and help built; G-224 shuffle controls built)._
+
+_Updated in session-015 — 2026-12-11 (the TUI song page)._
+
+_Updated in session-016 — 2026-12-11 (the scrobble-accounts popup, G-215)._

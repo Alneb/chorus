@@ -29,6 +29,7 @@ use ratatui::layout::Rect;
 use ratatui::style::Color;
 use ratatui::widgets::ListState;
 
+use crate::accounts::{AccountRow, Accounts, Removal};
 use crate::action::{Action, Key, Keymap, Resolved, Scope};
 use crate::art::{Art, Detection, Request};
 use crate::config::{Art as ArtChoice, Config, Theme};
@@ -49,7 +50,8 @@ const NOTICE_FOR: Duration = Duration::from_secs(5);
 /// tuna's accent, when the cover gives none.
 pub const DEFAULT_ACCENT: Color = Color::Rgb(150, 180, 200);
 
-/// The screens. 1–5 are the numbered tabs; Search, Settings and pages have their own keys.
+/// The screens. 1–6 are the numbered tabs (Settings the sixth, so it can be found: owner,
+/// 2026-12-11 "i dont see any kind of settings"); Search and pages have their own keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum View {
     Now,
@@ -64,7 +66,8 @@ pub enum View {
 }
 
 impl View {
-    pub const TABS: [Self; 5] = [Self::Now, Self::Queue, Self::Library, Self::Playlists, Self::Discover];
+    pub const TABS: [Self; 6] =
+        [Self::Now, Self::Queue, Self::Library, Self::Playlists, Self::Discover, Self::Settings];
 
     pub const fn title(self) -> &'static str {
         match self {
@@ -91,6 +94,8 @@ impl View {
 pub enum Overlay {
     Help,
     Devices,
+    /// The scrobble accounts (opened from Settings) [G-215].
+    Accounts,
 }
 
 #[derive(Debug, Default)]
@@ -127,6 +132,9 @@ pub enum SettingRow {
     Quality(Net),
     DeviceQuality,
     ShowHidden,
+    Shuffler,
+    /// Opens the scrobble-accounts popup.
+    Scrobbling,
     Art,
     Accent,
     Theme,
@@ -134,11 +142,13 @@ pub enum SettingRow {
 }
 
 impl SettingRow {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 10] = [
         Self::Quality(Net::Wifi),
         Self::Quality(Net::Mobile),
         Self::DeviceQuality,
         Self::ShowHidden,
+        Self::Shuffler,
+        Self::Scrobbling,
         Self::Art,
         Self::Accent,
         Self::Theme,
@@ -150,8 +160,6 @@ impl SettingRow {
 pub struct SettingsState {
     /// The user's settings (mirrored; `None` until read).
     pub user: Option<UserSettingsDto>,
-    /// Scrobble accounts (online only), one line each.
-    pub accounts: Option<Result<Vec<String>, String>>,
     /// The library's totals, one line (online only; `None` until read) [G-214].
     pub stats: Option<Result<String, String>>,
     /// This device's stream-quality override (online only; `None` until read).
@@ -210,6 +218,7 @@ pub struct App {
     pub pages: Vec<Page>,
     page_from: View,
     pub settings: SettingsState,
+    pub accounts: Accounts,
     /// Copies of recordings, for the album page's format line.
     pub copies: HashMap<RecordingUid, Vec<CopyRow>>,
     /// The playing recording's lyrics, as Now playing follows them.
@@ -296,6 +305,7 @@ impl App {
             pages: Vec::new(),
             page_from: View::Library,
             settings: SettingsState::default(),
+            accounts: Accounts::default(),
             copies: HashMap::new(),
             lyrics: LyricsView::default(),
             enqueue_mode: false,
@@ -326,6 +336,7 @@ impl App {
             TermEvent::Key(k) if k.kind != KeyEventKind::Release => self.on_key(k),
             TermEvent::Mouse(m) if self.config.mouse => self.on_mouse(*m),
             TermEvent::Resize(..) => self.art.resized(),
+            TermEvent::Paste(text) => self.paste(text),
             _ => {}
         }
     }
@@ -384,7 +395,13 @@ impl App {
                 self.say(e);
                 self.services.load_settings();
             }
-            Event::Accounts(a) => self.settings.accounts = Some(a),
+            Event::Sinks(list) => self.accounts.arrived(list),
+            Event::LastFm(started) => {
+                if started.is_some() {
+                    self.say("open the Last.fm page shown, approve chorus, then Enter".into());
+                }
+                self.accounts.lastfm = started;
+            }
             Event::Stats(s) => self.settings.stats = Some(s),
             Event::Alerts(Ok(lines)) => {
                 // A new alert is said once (a notice); all of them stay listed on Settings.
@@ -453,6 +470,9 @@ impl App {
         if self.view == View::Discover && self.discover.typing && self.overlay.is_none() && self.type_discover_key(k) {
             return;
         }
+        if self.overlay == Some(Overlay::Accounts) && self.accounts.token.is_some() && self.type_token(k) {
+            return;
+        }
         let scopes = self.scopes();
         match self.keymap.press(Key::from_event(k), &scopes) {
             Resolved::Run(a) => self.run(a),
@@ -467,6 +487,7 @@ impl App {
             (None, View::Library) => Some(Scope::Library),
             (None, View::Queue) => Some(Scope::Queue),
             (None, View::Settings) => Some(Scope::Settings),
+            (Some(Overlay::Accounts), _) => Some(Scope::Accounts),
             (Some(Overlay::Devices), _)
             | (None, View::Now | View::Playlists | View::Discover | View::Search | View::Page) => None,
         };
@@ -508,6 +529,27 @@ impl App {
         true
     }
 
+    /// A key typed into the ListenBrainz token box; `false`: not a text key.
+    fn type_token(&mut self, k: &KeyEvent) -> bool {
+        let Some(token) = self.accounts.token.as_mut() else { return false };
+        match k.code {
+            KeyCode::Char(c) if !k.modifiers.intersects(crossterm::event::KeyModifiers::CONTROL) => token.push(c),
+            KeyCode::Backspace => drop(token.pop()),
+            KeyCode::Esc => self.accounts.token = None,
+            KeyCode::Enter => {
+                let token = self.accounts.token.take().unwrap_or_default();
+                if token.trim().is_empty() {
+                    self.say("no token typed: nothing sent".into());
+                } else {
+                    self.say("checking the token with ListenBrainz…".into());
+                    self.services.connect_listenbrainz(token);
+                }
+            }
+            _ => return false,
+        }
+        true
+    }
+
     /// Ask the server to search the stream providers for the Discover input.
     fn run_discover(&mut self) {
         let query = self.discover.input.trim().to_owned();
@@ -520,6 +562,21 @@ impl App {
         self.discover.seq += 1;
         self.discover.busy = true;
         self.services.discover(self.discover.seq, query);
+    }
+
+    /// Pasted text (bracketed paste) goes to the box being typed in, if any.
+    fn paste(&mut self, text: &str) {
+        let text = text.trim();
+        if self.overlay == Some(Overlay::Accounts)
+            && let Some(token) = self.accounts.token.as_mut()
+        {
+            token.push_str(text);
+        } else if self.overlay.is_none() && self.view == View::Search && self.search.typing {
+            self.search.input.push_str(text);
+            self.rerun_search();
+        } else if self.overlay.is_none() && self.view == View::Discover && self.discover.typing {
+            self.discover.input.push_str(text);
+        }
     }
 
     fn rerun_search(&mut self) {
@@ -667,7 +724,9 @@ impl App {
                 match (&page.kind, page.selected()) {
                     (page::Kind::Artist(_), Some(page::Row::Album(g))) => Hit::Album(g),
                     (page::Kind::Artist(a), _) => Hit::Artist(a.id),
-                    (page::Kind::Album(a), _) => return a.shown.map(|e| Subject::Edition(a.id, e)),
+                    (page::Kind::Album(_) | page::Kind::Song(_), _) => {
+                        return page.shown_edition().map(|(g, e)| Subject::Edition(g, e));
+                    }
                     (page::Kind::Playlist(_), _) => Hit::Track(page.selected_track()?),
                 }
             }
@@ -770,6 +829,7 @@ impl App {
             Action::Bottom => self.move_by(isize::MAX),
             Action::Activate => self.activate(),
             Action::OpenPage => self.open_page(),
+            Action::SongPage => self.open_song_page(),
             Action::Enqueue => self.add(false),
             Action::PlayNext => self.add(true),
             Action::NextArtist => self.tree.jump_artist(true),
@@ -783,9 +843,12 @@ impl App {
             Action::MoveUp => self.move_entry(false),
             Action::Remove => self.remove_selected(),
             Action::ClearQueue => self.services.player(Command::Edit(QueueOp::Clear)),
-            Action::Shuffle => self.cycle_shuffle(),
+            Action::Shuffle => self.toggle_shuffle(),
+            Action::ShuffleAll => self.shuffle_all(),
             Action::SettingNext => self.change_setting(true),
             Action::SettingPrev => self.change_setting(false),
+            Action::AccountRetry => self.retry_account(),
+            Action::AccountRemove => self.remove_account(),
         }
     }
 
@@ -800,6 +863,48 @@ impl App {
         self.search.typing = true;
     }
 
+    fn open_accounts(&mut self) {
+        self.overlay = Some(Overlay::Accounts);
+        self.accounts.confirm = None;
+        self.services.load_sinks();
+    }
+
+    /// Enter in the accounts popup: switch an account on/off, or start connecting one.
+    fn activate_account(&mut self) {
+        let Some(row) = self.accounts.selected() else { return };
+        match row {
+            AccountRow::Account(_) => {
+                let Some(s) = self.accounts.selected_account() else { return };
+                self.services.set_sink_enabled(s.id, !s.enabled);
+            }
+            AccountRow::ConnectListenBrainz => self.accounts.token = Some(String::new()),
+            AccountRow::LinkLastFm => self.services.start_lastfm(),
+            AccountRow::FinishLastFm => {
+                if let Some(l) = &self.accounts.lastfm {
+                    self.services.finish_lastfm(l.token.clone());
+                }
+            }
+        }
+    }
+
+    fn retry_account(&mut self) {
+        match self.accounts.selected_account() {
+            Some(s) => self.services.retry_sink(s.id),
+            None => self.say("select an account to retry".into()),
+        }
+    }
+
+    fn remove_account(&mut self) {
+        match self.accounts.remove_pressed() {
+            Removal::NotAnAccount => self.say("select an account to remove".into()),
+            Removal::Armed => {
+                let key = self.keymap.first(Scope::Accounts, Action::AccountRemove).unwrap_or_else(|| "remove".into());
+                self.say(format!("{key} again removes this account and its waiting listens"));
+            }
+            Removal::Confirmed(id) => self.services.remove_sink(id),
+        }
+    }
+
     fn open_settings(&mut self) {
         self.show(View::Settings);
         self.services.load_settings();
@@ -809,13 +914,35 @@ impl App {
         self.cover_column = if self.cover_shown { CoverColumn::Hidden } else { CoverColumn::Shown };
     }
 
-    /// Shuffle: off → spread → weighted → random → off (SHUFFLE.md; spread first, the default).
-    /// The user queue is never shuffled; on mid-album, everything but the current track is.
-    fn cycle_shuffle(&mut self) {
-        let next = chorus_domain::shuffle::Algorithm::cycle(self.snapshot.queue.shuffle());
-        let seed = chorus_client_core::playing::new_seed();
-        self.services.player(Command::Edit(QueueOp::SetShuffle { shuffle: next, seed }));
-        self.say(next.map_or_else(|| "shuffle off".to_owned(), |a| format!("shuffle: {}", a.name())));
+    /// The shuffler the user picked in Settings (spread before the settings are read).
+    fn shuffler(&self) -> chorus_domain::shuffle::Algorithm {
+        self.settings.user.as_ref().map(|u| u.shuffle_algorithm).unwrap_or_default()
+    }
+
+    /// `r`: shuffle on (with the shuffler chosen in Settings) or off. The user queue is never
+    /// shuffled; on mid-album, everything but the current track is (SHUFFLE.md).
+    fn toggle_shuffle(&mut self) {
+        let op = chorus_client_core::playing::toggle_shuffle(&self.snapshot.queue, self.shuffler());
+        let QueueOp::SetShuffle { shuffle, .. } = &op else { return };
+        let said = shuffle.map_or_else(|| "shuffle off".to_owned(), |a| format!("shuffle on: {}", a.name()));
+        self.services.player(Command::Edit(op));
+        self.say(said);
+    }
+
+    /// `g r`: the whole library, shuffled with the user's shuffler.
+    fn shuffle_all(&mut self) {
+        let songs = self.library.by_recording.values().copied();
+        let algorithm = self.shuffler();
+        let ops = chorus_client_core::playing::shuffle_all(songs, algorithm);
+        let Some(QueueOp::PlayContext { tracks, .. }) = ops.last() else { return };
+        if tracks.is_empty() {
+            return self.say("nothing to shuffle yet: the library is still syncing".into());
+        }
+        let n = tracks.len();
+        for op in ops {
+            self.services.player(Command::Edit(op));
+        }
+        self.say(format!("shuffling the whole library ({n} songs, {})", algorithm.name()));
     }
 
     /// Repeat: off → all → one → off.
@@ -994,6 +1121,13 @@ impl App {
                 let on = user.show_hidden;
                 self.services.set_show_hidden(on);
             }
+            SettingRow::Shuffler => {
+                let Some(user) = self.settings.user.as_mut() else { return };
+                user.shuffle_algorithm = account_settings::step_algorithm(user.shuffle_algorithm, forward);
+                let a = user.shuffle_algorithm;
+                // Shuffle already on keeps its order; the next `r` uses the new shuffler.
+                self.services.set_shuffle_algorithm(a);
+            }
             SettingRow::Art => {
                 let all = [
                     ArtChoice::Auto,
@@ -1021,14 +1155,20 @@ impl App {
                 self.services.save_config(self.config.clone());
             }
             SettingRow::Mouse => self.set_mouse(!self.config.mouse),
+            SettingRow::Scrobbling => self.open_accounts(),
         }
     }
 
     // ---- lists ----
 
     fn list(&mut self) -> Option<(&mut ListState, usize)> {
-        if self.overlay == Some(Overlay::Devices) {
-            return Some((&mut self.device_list, self.connect.devices.len()));
+        match self.overlay {
+            Some(Overlay::Devices) => return Some((&mut self.device_list, self.connect.devices.len())),
+            Some(Overlay::Accounts) => {
+                let n = self.accounts.rows().len();
+                return Some((&mut self.accounts.rows, n));
+            }
+            Some(Overlay::Help) | None => {}
         }
         match self.view {
             View::Library => Some((&mut self.tree.list, self.tree.rows.len())),
@@ -1142,9 +1282,12 @@ impl App {
             View::Page => {
                 let page = self.page()?;
                 match page.selected()? {
-                    page::Row::Album(g) => Some((lib.hit_tracks(Hit::Album(g)), 0)),
+                    // An artist page's album; a song page's edition (`e`/`a` add its album, Enter opens it).
+                    page::Row::Album(_) | page::Row::Appearance(_) => {
+                        page.selected_album().map(|g| (lib.hit_tracks(Hit::Album(g)), 0))
+                    }
                     page::Row::Track(_) | page::Row::Entry(_) => page.play_from_selection(),
-                    page::Row::Heading(_) | page::Row::Edition(_) => None,
+                    page::Row::Heading(_) | page::Row::Edition(_) | page::Row::Fact(_) | page::Row::Copy(_) => None,
                 }
             }
             View::Now | View::Discover | View::Settings => None,
@@ -1155,11 +1298,15 @@ impl App {
     /// Enter (and a second tap): per view (TUI.md: expand a closed node first; on an open one,
     /// play it all; pages open what the row names).
     fn activate(&mut self) {
-        if self.overlay == Some(Overlay::Devices) {
-            if let Some(d) = self.device_list.selected().and_then(|i| self.connect.devices.get(i)) {
-                self.services.transfer(d.id);
+        match self.overlay {
+            Some(Overlay::Devices) => {
+                if let Some(d) = self.device_list.selected().and_then(|i| self.connect.devices.get(i)) {
+                    self.services.transfer(d.id);
+                }
+                return;
             }
-            return;
+            Some(Overlay::Accounts) => return self.activate_account(),
+            Some(Overlay::Help) | None => {}
         }
         match self.view {
             View::Library => {
@@ -1191,6 +1338,11 @@ impl App {
                     (page::Kind::Album(a), Some(page::Row::Edition(e))) => {
                         self.services.album_page(a.id, Some(e), true);
                     }
+                    (page::Kind::Song(_), _) => {
+                        if let Some((group, edition)) = page.selected_appearance() {
+                            self.services.album_page(group, Some(edition), false);
+                        }
+                    }
                     _ => self.play_selection(),
                 }
             }
@@ -1219,6 +1371,15 @@ impl App {
         };
         if let Some(s) = subject {
             self.open(s);
+        }
+    }
+
+    /// `I`: the song page of the selected track, else the playing one.
+    fn open_song_page(&mut self) {
+        let Some(track) = self.mark_target("show") else { return };
+        match self.track(track).map(|t| t.recording) {
+            Some(recording) => self.services.song_page(recording),
+            None => self.say("that track is not in the library mirror yet".into()),
         }
     }
 
@@ -1266,11 +1427,8 @@ impl App {
         let n = tracks.len();
         let op = if next { QueueOp::PlayNext { tracks } } else { QueueOp::Append { tracks } };
         self.services.player(Command::Edit(op));
-        self.say(format!(
-            "{} {n} track{}",
-            if next { "playing next:" } else { "queued" },
-            if n == 1 { "" } else { "s" }
-        ));
+        let what = if next { "playing next:" } else { "queued" };
+        self.say(format!("{what} {}", chorus_client_core::format::plural(n, "track")));
     }
 
     /// Queue `J`/`K`: move the selected entry one place and keep it selected.

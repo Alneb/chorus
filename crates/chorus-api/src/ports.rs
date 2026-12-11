@@ -4,6 +4,9 @@
 //! live in chorus-server (over chorus-providers), which depends on this crate, so the API reaches
 //! them through these traits; tests plug in fakes.
 //!
+//! On-demand lyrics lookups ([`LyricsFetch`]) are a port too: LRCLIB's client lives in
+//! chorus-server with the background sweep, which shares it.
+//!
 //! [`Ports`] also keeps the two flows' in-memory state: Last.fm web-auths in progress and the
 //! listen imports (see [`crate::imports`]; their state is in the database since G-002).
 
@@ -15,11 +18,13 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use chorus_domain::id::UserId;
+use chorus_domain::entity::Recording;
+use chorus_domain::id::{Id, UserId};
 use chorus_domain::listen::ImportFormat;
 use chorus_domain::outbox::{BaseUrl, Sink};
 use chorus_domain::secret::Secret;
 use chorus_domain::time::UnixMs;
+use chorus_services::lyrics_fetch::LookupNow;
 use chorus_wire::imports::ImportFileReport;
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -79,6 +84,12 @@ pub trait ListenImports: Send + Sync + Debug {
     ) -> BoxFuture<'a, Result<ImportFileReport, String>>;
 }
 
+/// Looking up one recording's lyrics now (chorus-server's LRCLIB client, the one the background
+/// sweep uses, so both share its one-request-a-second pacing). `None` when lookups are off.
+pub trait LyricsFetch: Send + Sync + Debug {
+    fn lookup_now(&self, recording: Id<Recording>) -> BoxFuture<'_, Option<Result<LookupNow, String>>>;
+}
+
 /// The default when nothing is plugged in (tests, tools): every call says it isn't available.
 #[derive(Debug, Clone, Copy)]
 pub struct Unwired;
@@ -123,6 +134,12 @@ impl ListenImports for Unwired {
     }
 }
 
+impl LyricsFetch for Unwired {
+    fn lookup_now(&self, _: Id<Recording>) -> BoxFuture<'_, Option<Result<LookupNow, String>>> {
+        Box::pin(async { None })
+    }
+}
+
 /// Last.fm's request tokens live 60 minutes.
 const LASTFM_TOKEN_LIFE: Duration = Duration::from_secs(60 * 60);
 /// A Last.fm web-auth in progress: who started it, for which server, and what it starts with.
@@ -139,6 +156,8 @@ pub(crate) struct PendingLastFm {
 pub struct Ports {
     pub links: Arc<dyn SinkLinks>,
     pub imports: Arc<dyn ListenImports>,
+    /// On-demand lyrics lookups (off unless `chorusd` plugs LRCLIB in: [`Ports::with_lyrics`]).
+    pub lyrics: Arc<dyn LyricsFetch>,
     /// Where uploaded export files wait while they are imported (`chorusd` puts it next to the
     /// database; not `/tmp`, which may be RAM).
     pub spool: PathBuf,
@@ -153,7 +172,20 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Ports {
     pub fn new(links: Arc<dyn SinkLinks>, imports: Arc<dyn ListenImports>) -> Self {
-        Self { links, imports, spool: std::env::temp_dir().join("chorus-imports"), lastfm_pending: Mutex::default() }
+        Self {
+            links,
+            imports,
+            lyrics: Arc::new(Unwired),
+            spool: std::env::temp_dir().join("chorus-imports"),
+            lastfm_pending: Mutex::default(),
+        }
+    }
+
+    /// Look lyrics up on demand through `lyrics`.
+    #[must_use]
+    pub fn with_lyrics(mut self, lyrics: Arc<dyn LyricsFetch>) -> Self {
+        self.lyrics = lyrics;
+        self
     }
 
     /// Spool uploads under `dir` instead of the system temp dir.

@@ -47,18 +47,20 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | Alerts (an account needing credentials) | `alerts` | n/a | `alerts` | `view:Settings` | — | G-033 |
 | Resumable listen imports | `import_start`, `import_list`, `import_get` | n/a | `start_import`, `imports`, `import` | — | — | G-158, G-131 |
 | Hand a playlist over | `transfer_playlist` | n/a | `transfer_playlist` | — | — | G-133, G-131, G-202 |
-| Browse albums and their editions | `list_release_groups`, `get_release_group`, `get_release` | `getAlbumList2`, `getAlbum` | `release_groups`, `release_groups_after`, `release_group`, `release`, `album_page` | `ShowLibrary`, `OpenPage`, `view:Library`, `view:Page` | — | G-200 |
+| Browse albums and their editions | `list_release_groups`, `get_release_group`, `get_release` | `getAlbumList2`, `getAlbumList`, `getAlbum` | `release_groups`, `release_groups_after`, `release_group`, `release`, `album_page` | `ShowLibrary`, `OpenPage`, `view:Library`, `view:Page` | — | G-200 |
 | Artist pages (discography, credits) | `get_artist_profile` | `getArtists`, `getArtist` | `artist_profile`, `artist_page` | `OpenPage`, `NextArtist`, `PrevArtist`, `view:Page` | — | G-200 |
-| A song's details and its copies | `get_recording`, `list_recording_copies` | `getSong` | `recording`, `recording_copies`, `copies` | `view:Page` | — | G-200 |
+| A song's details and its copies | `get_recording`, `list_recording_copies` | `getSong` | `recording`, `recording_copies`, `copies`, `song_page` | `view:Page` | — | G-200 |
 | Library totals (files per codec) | `library_stats` | n/a (no such call) | `library_stats` | `view:Settings` | — | G-200 |
 | The old album, artist and track lists (the model routes replace them) | `albums`, `album`, `artists`, `artist`, `tracks`, `track` | n/a (Subsonic keeps its own album view) | `albums_after`, `album`, `artists_after`, `artist`, `tracks_after`, `track` | n/a (the TUI browses the model documents in the mirror; `track` serves the player, see the play row) | n/a (the web is to use the model routes) | |
-| Search the library | `search` | `search3` | `search`, `server_hits` | `Search`, `view:Search` | — | G-200 |
+| A random mix (the user's shuffler over the library) | `random_tracks` | `getRandomSongs` | — | — | — | G-259, G-200 |
+| Search the library | `search` | `search3`, `search2`, `search` | `search`, `server_hits` | `Search`, `view:Search` | — | G-200 |
 | Search the stream providers (YouTube Music, YouTube) through the server | `discover_search` | — | `discover_search`, `search` | `ShowDiscover`, `Search`, `view:Discover` | — | G-179, G-187 |
 | Stream provider and extractor health | `discover_providers` | n/a (no such call) | `discover_providers`, `providers`, `providers_line` | `ShowDiscover`, `view:Discover` | — | G-187 |
 | Play a track (its preferred copy, a signed stream URL) | `stream` | `stream`, `download` | `track`, `source` | `Activate`, `TogglePlay`, `view:Now` | — | G-201 |
 | Play one chosen copy of a song | `stream_copy` | n/a (one file per song in Subsonic) | — | — | — | G-213, G-201 |
 | Cover art | `cover` | `getCoverArt` | `load`, `fetch_signed` | `ToggleCover`, `view:Now` | — | G-200 |
 | Lyrics (synced when the file has timings) | `list_recording_lyrics` | `getLyrics`, `getLyricsBySongId` | `recording_lyrics`, `load`, `best`, `current_line` | `view:Now` | — | G-201 |
+| Look a song's lyrics up now (LRCLIB, on demand) | `fetch_recording_lyrics` | n/a (no lookup call; the server's sweep covers Subsonic players) | `fetch_recording_lyrics`, `load` | n/a (automatic: `load` asks once per song per session when nothing is synced) | — | G-201 |
 | Record a listen (scrobble) | `post_events` | `scrobble` | `post_plays`, `push`, `flush`, `spawn_flusher` | n/a (automatic: client-core's player records a play; no user action) | — | G-201 |
 | Listen history (browse, delete a listen) | `listens`, `delete_listen` | n/a (no listen history call) | `listens`, `delete_listen` | — | — | G-086 |
 | Fix listen links (unlinked, suspicious, link, unlink, re-resolve) | `unlinked`, `suspicious`, `link`, `unlink`, `resolve` | n/a | `unlinked`, `suspicious`, `link_text`, `unlink_text`, `resolve_listens` | — | — | G-086 |
@@ -77,8 +79,8 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | My journal of likes, ratings, stars and hides, with undo | `my_journal`, `undo_my_change` | n/a | `my_journal`, `undo_my_change` | — | — | G-132, G-203 |
 | Choose which copy plays (copy pins and copy rules) | `copy_pins`, `set_copy_pin`, `clear_copy_pin`, `copy_rules`, `set_copy_rule`, `delete_copy_rule` | n/a (one file per song in Subsonic) | `copy_pins`, `set_copy_pin`, `copy_rules`, `set_copy_rule`, `delete_copy_rule` | — | — | G-212, G-203 |
 | My settings (stream quality per network, show hidden) | `my_settings`, `set_my_settings` | n/a | `my_settings`, `set_my_settings`, `current`, `set_quality`, `set_show_hidden` | `Settings`, `SettingNext`, `SettingPrev`, `view:Settings` | — | G-205 |
-| My scrobble accounts: see them | `sink_list` | n/a | `sinks`, `account_line` | `view:Settings` | — | G-050 |
-| My scrobble accounts: link, switch on or off, retry, remove | `sink_set_listenbrainz`, `sink_lastfm_start`, `sink_lastfm_finish`, `sink_enable`, `sink_disable`, `sink_retry`, `sink_remove` | n/a | `set_listenbrainz_token`, `lastfm_start`, `lastfm_finish`, `set_sink_enabled`, `retry_sink`, `remove_sink` | — | — | G-215, G-050 |
+| My scrobble accounts: see them | `sink_list` | n/a | `sinks`, `account_line`, `account_detail` | `view:Settings` | — | G-050 |
+| My scrobble accounts: link, switch on or off, retry, remove | `sink_set_listenbrainz`, `sink_lastfm_start`, `sink_lastfm_finish`, `sink_enable`, `sink_disable`, `sink_retry`, `sink_remove` | n/a | `set_listenbrainz_token`, `lastfm_start`, `lastfm_finish`, `set_sink_enabled`, `retry_sink`, `remove_sink`, `connect_listenbrainz`, `start_lastfm`, `finish_lastfm` | `view:Settings`, `AccountRetry`, `AccountRemove` | — | G-215, G-050 |
 | My devices, app passwords, password and "log out everywhere" | `my_devices`, `account_create_device`, `account_revoke_device`, `account_device_password`, `account_change_password`, `logout_everywhere` | n/a | n/a (a person's own account action: browser session only) | n/a (a person's own account action: browser session only) | — | G-205 |
 | Sign a device in (pairing, password or IdP token, who am I) | `methods`, `device_start`, `device_token`, `token`, `oidc_device_exchange`, `me` | n/a (a Subsonic app signs in with an app password) | `methods`, `pair_start`, `pair_poll`, `password_token`, `idp_exchange`, `whoami`, `log_in` | n/a (at start-up, `chorus-tui/src/login.rs`, before any action) | n/a (a browser signs in with a session, not a device key) | |
 | Approve or deny a device's pairing | `device_pending`, `device_approve`, `device_deny` | n/a | n/a (a person's own account action: browser session only) | n/a (a person's own account action: browser session only) | n/a (present outside `web/src/routes`: `web/src/Pair.svelte`) | |
@@ -129,8 +131,7 @@ All 150 API operations sit in 51 rows (`capability_gaps` 137 → 0). Cells marke
 2. A person's marks beyond love/hate in the TUI: rate (G-157), star (G-210), hide (G-211), the
    journal with undo (G-132). client-core's `writes::Op` already carries `Rate`, `Star` and
    `Exclude` with their offline mirror updates, so these are keys and a popup, not plumbing.
-3. Scrobbling in the TUI: link and manage scrobble accounts (G-215; Settings lists them
-   read-only), listen history and link fixing (G-086), listen imports (G-158). The owner's rule
+3. Scrobbling in the TUI: listen history and link fixing (G-086), listen imports (G-158). The owner's rule
    that every user-facing action needs a UI makes these more than polish.
 4. Curation in the TUI: the review inbox and library history (G-132), scans (G-216), edits,
    merges, splits and credit rules (G-133; the owner put editing last in the TUI).
@@ -140,7 +141,7 @@ All 150 API operations sit in 51 rows (`capability_gaps` 137 → 0). Cells marke
 **Recommended order to close them** (the owner's TUI order is Settings → Exploring → review
 inbox + journal, with editing last):
 1. Rate, star, hide in the TUI (G-157, G-210, G-211): the smallest change for three rows.
-2. Settings-area rows: scrobble accounts (G-215), listen imports (G-158), library totals (G-214).
+2. Settings-area rows: listen imports (G-158) (scrobble accounts G-215 and library totals G-214 are built).
 3. Exploring: copy pins and rules (G-212) with chosen-copy playback in client-core and the TUI
    (G-213).
 4. Review inbox, journal and library history (G-132), then scans (G-216) and the two small
@@ -152,3 +153,9 @@ inbox + journal, with editing last):
 
 _Updated in session-013 — 2026-12-11 (rows for every API operation, G-200–G-218 registered, the per-layer counts)._
 _Updated in session-013 — 2026-12-11 (discovery B1: provider search and health, the extractor's admin routes)._
+_Updated in session-013 — 2026-12-11 (on-demand lyrics lookup row, G-220)._
+
+_Updated in session-015 — 2026-12-11 (the TUI song page)._
+
+_Updated in session-016 — 2026-12-11 (the scrobble-accounts popup, G-215)._
+_Updated in session-016 — 2026-12-11._

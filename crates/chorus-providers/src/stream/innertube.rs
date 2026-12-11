@@ -68,18 +68,12 @@ impl Innertube {
         put(reqwest::header::ORIGIN, DEFAULT_BASE);
         // EU visitors are sent to the consent page without it (ytmusicapi sends the same).
         put(reqwest::header::COOKIE, "SOCS=CAI");
-        let http = reqwest::Client::builder()
+        // The server warms the connection at start (`warm`).
+        let builder = reqwest::Client::builder()
             .user_agent(BROWSER_AGENT)
             .default_headers(headers)
-            .redirect(reqwest::redirect::Policy::none())
-            // Long enough for a resolver list with a dead first server (5 s, glibc's timeout);
-            // the lookups are cached, and the server warms the connection at start.
-            .connect_timeout(Duration::from_secs(10))
-            .timeout(TIMEOUT)
-            .dns_resolver(std::sync::Arc::new(crate::http::CachingResolver::default()))
-            .gzip(true)
-            .build()
-            .map_err(|e| NativeError::Transport(e.to_string()))?;
+            .redirect(reqwest::redirect::Policy::none());
+        let http = crate::http::provider_client(builder, TIMEOUT).map_err(|e| NativeError::Transport(e.to_string()))?;
         Ok(Self { http, base: base.trim_end_matches('/').to_owned() })
     }
 
@@ -243,23 +237,25 @@ fn explicit(r: &Value) -> bool {
     })
 }
 
-/// "265M plays", "4.2K plays", "1.3B views", "698 plays" as a count.
+/// "265M plays", "4.2K plays", "1.3B views", "698 plays" as a count. Decimal arithmetic on the
+/// digits (the K/M/B forms are already rounded by YouTube; extra fraction digits are dropped).
 pub(crate) fn plays(s: &str) -> Option<u64> {
     let first = s.split_whitespace().next()?;
-    let (num, mult) = match first.chars().last()? {
-        'K' => (&first[..first.len() - 1], 1e3),
-        'M' => (&first[..first.len() - 1], 1e6),
-        'B' => (&first[..first.len() - 1], 1e9),
-        _ => (first, 1.0),
+    let (num, zeros) = match first.chars().last()? {
+        'K' => (&first[..first.len() - 1], 3),
+        'M' => (&first[..first.len() - 1], 6),
+        'B' => (&first[..first.len() - 1], 9),
+        _ => (first, 0),
     };
-    let n: f64 = num.replace(',', "").parse().ok()?;
-    // Whole plays; the K/M/B forms are already rounded by YouTube.
-    let v = (n * mult).round();
-    (v.is_finite() && (0.0..1.8e19).contains(&v)).then(|| {
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // range checked above
-        let p = v as u64;
-        p
-    })
+    let num = num.replace(',', "");
+    let (whole, frac) = num.split_once('.').unwrap_or((&num, ""));
+    if whole.is_empty() || !whole.bytes().chain(frac.bytes()).all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let digits: String = frac.chars().chain(std::iter::repeat('0')).take(zeros).collect();
+    let scale = 10u64.checked_pow(u32::try_from(zeros).ok()?)?;
+    let frac_part = if digits.is_empty() { 0 } else { digits.parse::<u64>().ok()? };
+    whole.parse::<u64>().ok()?.checked_mul(scale)?.checked_add(frac_part)
 }
 
 const TYPE_WORDS: &[&str] = &["Album", "Single", "EP", "Artist", "Song", "Video", "Playlist", "Episode", "Podcast"];

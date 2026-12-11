@@ -2,7 +2,7 @@
 //! circuit breaker and rate bucket ([`guard`]).
 //!
 //! Adapters: [`ytmusic::YtMusic`] (filtered searches, albums, artists with related artists, the
-//! watch radio) and [`youtube::YouTube`] (uploads that aren't on YouTube Music, the last tier),
+//! watch radio) and [`youtube::new`] (uploads that aren't on YouTube Music, the last tier),
 //! both through the `chorus-extract` sidecar ([`crate::extract::Extractor`]). B2 adds SoundCloud
 //! and Bandcamp.
 //!
@@ -14,6 +14,7 @@ pub mod canned;
 pub mod guard;
 pub mod innertube;
 pub mod resolve_cache;
+pub mod sidecar;
 pub mod soundcloud;
 pub mod youtube;
 pub mod ytmusic;
@@ -76,6 +77,9 @@ impl Kinds {
 pub struct RemoteHit {
     pub target: RemoteRef,
     pub title: String,
+    /// The version words of the title ("Live", "Remix"…), parsed by the same rules as the
+    /// library's titles (`chorus_domain::title`).
+    pub version: RecordingVersion,
     /// Every credited artist, in the provider's order.
     pub artists: Vec<String>,
     pub album: Option<String>,
@@ -83,9 +87,6 @@ pub struct RemoteHit {
     pub year: Option<i32>,
     pub thumbnail: Option<String>,
     pub explicit: bool,
-    /// The version words of the title ("Live", "Remix"…), parsed by the same rules as the
-    /// library's titles (`chorus_domain::title`).
-    pub version: RecordingVersion,
     /// "Album", "Single", "EP" for album rows.
     pub album_type: Option<String>,
     /// How often YouTube Music says it was played: a weak popularity prior for ranking.

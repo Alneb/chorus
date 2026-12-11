@@ -12,6 +12,7 @@ use chorus_domain::id::{RecordingUid, ReleaseUid};
 use chorus_domain::like::Feeling;
 use chorus_domain::lyrics::Lyrics;
 use chorus_wire::settings::UserSettingsDto;
+use chorus_wire::sinks::{LastFmStarted, SinkList};
 use ratatui::layout::Size;
 use ratatui_image::protocol::Protocol;
 
@@ -72,8 +73,10 @@ pub enum Event {
     },
     /// The user's settings (read, or as the server answered a change).
     Settings(Result<UserSettingsDto, String>),
-    /// The scrobble accounts, one line each.
-    Accounts(Result<Vec<String>, String>),
+    /// The scrobble accounts (read, or re-read after a change) [G-215].
+    Sinks(Result<SinkList, String>),
+    /// A Last.fm link started (`Some`: show its page, wait for approval) or done/abandoned.
+    LastFm(Option<LastFmStarted>),
     /// The library's totals as one line (online only) [G-214].
     Stats(Result<String, String>),
     /// What the server says needs the user, one line each [G-033] (online only).

@@ -31,7 +31,14 @@
 - [design/COVER-ART.md](design/COVER-ART.md) — cover art on the server: embedded pictures first (the owner's rule), then the folder image; the art cache (keys, invalidation, budget), thumbnails, prior art, real-library numbers
 - [design/SYNC.md](design/SYNC.md) — sync: change notifications, `GET /api/sync` cursors and resets, the `/api/events` WebSocket push (privacy, coalescing, 4401 on revocation), measurements
 - [design/CONNECT.md](design/CONNECT.md) — Chorus Connect: the versioned per-user queue (REST, 409 on stale), the live hub (presence, takeover, transfer, remote control) on the events socket, the owner's Spotify-style choices
-- [DEBT.md](DEBT.md) — generated technical-debt report (`docs/scripts/debt.py`): allows, ignored tests, long functions and files, layer exemptions, test binaries; the gate ratchets every number (none may rise) against `debt-baseline.json`
+- [DEBT.md](DEBT.md) — generated technical-debt report (`docs/scripts/debt.py`): allows, ignored tests, long functions and files, layer exemptions, test binaries; cohesion split candidates; the gate ratchets every number (none may rise) against `debt-baseline.json`
+- [LAYERS.md](LAYERS.md) — generated (`docs/scripts/layers.py`): which API operations client-core calls, the TUI reaches (certain / upper bound) and the web calls, per operation
+- [DUPLICATES.md](DUPLICATES.md) — generated (`docs/scripts/duplicates.py`, jscpd): copied blocks in production code with both places, test-code clones per file
+- [COMPLEXITY.md](COMPLEXITY.md) — generated (`docs/scripts/complexity.py`): cyclomatic complexity per Rust function, the ones over 15 (ratcheted)
+- [UNUSED.md](UNUSED.md) — generated (`docs/scripts/unused.py`): public Rust functions nothing names, and those only tests call (ratcheted)
+- [GAPS-BURNDOWN.md](GAPS-BURNDOWN.md) — generated (`docs/scripts/gapburn.py`, git history of GAPS.md): open vs done per version (chart), the commit that closed each gap, open-gap ages
+- [COUPLING.md](COUPLING.md) — generated (`docs/scripts/coupling.py`, git history): file pairs that change together (across crates first) and commits × lines hotspots
+- [COHESION.md](COHESION.md) — generated (`docs/scripts/cohesion.py`): function groups per source file (shared calls, fields, types, SQL tables; LCOM4 components and Louvain communities against a shuffled null model); the split candidates and where to cut them
 - [REFACTOR-build-setup.md](REFACTOR-build-setup.md) — the build setup of session 013: sccache, mold, 4 jobs, `prune-targets.sh` + the daily timer (cargo 1.100's per-unit layout), capped.sh's disk floor and 2 build slots, a target/ per worktree; before/after measurements and why the test-crate count is the real bottleneck
 - [REFACTOR-discovery-b1.md](REFACTOR-discovery-b1.md) — discovery B1 as built: the `chorus-extract` sidecar and its sandboxed supervisor, YouTube Music + YouTube behind breakers, provider search through the server (API, client-core, TUI key 5), the self-updating extractor (verify, canary, swap, watch, rollback, hold), the `available_at` finding, open questions
 - [REFACTOR-discovery-b2.md](REFACTOR-discovery-b2.md) — discovery B2 as built: SoundCloud (search via its API through yt-dlp, unplayable tracks dropped, HLS resolve) and Bandcamp (native search, album pages and resolve, yt-dlp fallback), measurements, failure modes
@@ -43,6 +50,7 @@
 - [api/openapi.json](api/openapi.json) — the API contract snapshot (generated; `CHORUS_BLESS=1 cargo test -p chorus-api --test it openapi::`)
 - [design/PERF.md](design/PERF.md) — the perf harness (`crates/chorus-perf`, `scripts/perf.sh`): synthetic 100k library, budgets vs the real binary, measurements and diagnoses over time
 - [design/SINKS-IMPORTS.md](design/SINKS-IMPORTS.md) — outgoing scrobble sinks (ListenBrainz, Last.fm: batching, signatures, rate limits, error classes) and the streaming history importers (ListenBrainz, Last.fm, Maloja, Spotify) in `chorus-providers`; prior art, failure modes, open questions
+- [design/LISTEN-MERGE.md](design/LISTEN-MERGE.md) — merging ListenBrainz + Last.fm (CSV) + Spotify histories into one LB-format import zip (`docs/scripts/listen-merge.py`): every export format met, the dedup windows and why, the Spotify-only listen rule, Last.fm rename aliases
 - [design/SEARCH.md](design/SEARCH.md) — search: the in-memory index (`chorus-search`), the ranking criteria and model, freshness; why not FTS5
 - [design/DISCOVERY.md](design/DISCOVERY.md) — phase B designed (built after the debt step): the owner's three rounds of answers, the Python extractor sidecar and its update/canary/rollback, signed remote hits and materialising, the 25 GB stream cache and owning a song as a library file, the local Spotify catalogue (popularity ≥ 1), merged search and the search-quality target (top-1 ≥ 90 %), real discovery without charts (generators → personal ranker → diversity, every item with its why), ListenBrainz personalised playlists, holes, CSV, captures, B0–B12, G-160–G-189
 - [design/CLIENT-CORE.md](design/CLIENT-CORE.md) — client-core (M3): modules, the hand-written API client and its error admission table, the shared `chorus-wire` DTO crate (what moved, what stayed and why), the SQLite mirror, the sync engine (exhaustive change planner, one transaction per page), the player actor (single owner of queue and playback; play-event rules; LoadIds), the AudioBackend trait and the cpal design, the play-event outbox, offline and Connect designs, open questions
@@ -55,6 +63,7 @@
 - [research/10-organiser-models.md](research/10-organiser-models.md): local models for the organiser on the N100: a tiny filename tagger (ONNX in chorusd) first, Qwen3.5-2B in llama-server as fallback, logistic-regression scorer, e5-small embeddings; measured and estimated speeds, licences.
 - [research/11-playlist-libraries.md](research/11-playlist-libraries.md): what A5 reuses for playlist files and ordering: `xspf` and `fractional_index` taken; `m3u` avoided (drops comment lines, ancient deps), so the M3U8 reader/writer and JSPF structs are ours.
 - [research/16-perf-static-review.md](research/16-perf-static-review.md): cold static performance review (session 013): 18 findings ranked by impact at 100k tracks / 1M listens (quadratic change dedup, resolver re-run per scan, identify inside the write tx, per-file touch UPDATEs, Subsonic loading every mark per request, TUI full reload per change…), new perf.sh modes to measure them, build-loop items
+- [research/18-feature-inventory.md](research/18-feature-inventory.md): missing features and API inventory (session 015): all 87 OpenSubsonic endpoints against the dispatcher (26 built, 58 missing with ids, 3 proposed won't), features comparable servers ship, new gaps G-242–G-255. (17 is the catalogue branch's tiers doc; 19 the discovery branch's stream-speed doc)
 - [research/14-shuffle.md](research/14-shuffle.md): shuffle prior art (Spotify 2014 + 2025, Fiedler's balanced shuffle, iTunes, MPD, mpv, tuna, foobar2000, the perception literature, weighted sampling without replacement, Rust crates): what chorus takes and avoids.
 - [research/12-playlist-players.md](research/12-playlist-players.md): what Spotify, Jellyfin, VLC, foobar2000, Strawberry, Rhythmbox, Android players do with M3U8/XSPF; the fixes chorus took and a hand test plan.
 - [research/15-tag-writing-renaming.md](research/15-tag-writing-renaming.md): prior art for writing tags and renaming: Picard's tag mapping and naming scripts, beets' path formats and `beet move --pretend`, Mp3tag, puddletag, f2/brename undo logs, lofty's write path and its defaults to override, atomic writes, journals; the owner's layout and sidecars measured
@@ -97,6 +106,14 @@ decision itself is always restated in the public document.
 - Svelte 5 + Vite skeleton with TypeScript stricter than Atlas (`tsconfig.json` comments each flag) and eslint `strict-type-checked` with `as`/`!`/`any` banned; a negative test proved the rules fire (session 001)
 
 ## Scripts
+- `scripts/rustscan.py` — the light Rust scan the measurement scripts share: each fn, its owner, exact body and span; calls resolved by name, owner and receiver
+- `scripts/layers.py` — API reach per client layer → LAYERS.md
+- `scripts/duplicates.py` — runs jscpd (pinned in `scripts/jscpd/`), sorts clones into production and test code → DUPLICATES.md and debt.py's `duplicate_blocks`
+- `scripts/complexity.py` — cyclomatic complexity per function → COMPLEXITY.md
+- `scripts/unused.py` — public functions nothing calls / only tests call → UNUSED.md
+- `scripts/gapburn.py` — the gap registry over time → GAPS-BURNDOWN.md
+- `scripts/coupling.py` — change coupling and hotspots from git history → COUPLING.md
+- `scripts/cohesion.py` — function groups per file, split candidates → COHESION.md and debt.py's `split_candidates`
 - `scripts/ci-annotate.mjs` — runs a CI step and turns a failure into GitHub annotations (the failed gate stage, compile errors, failing tests)
 - `scripts/identity-goals.py` — measures research/08's identity goals on scan databases side by side (read-only)
 - `scripts/identity-report.py` — measures the identity problem in one scan database (read-only)
@@ -124,3 +141,4 @@ _Updated in session-013 — 2026-12-11 (DEBT.md, REFACTOR-build-setup.md)._
 _Updated in session-013 — 2026-12-11 (research/16 perf review)._
 _Updated in session-013 — 2026-12-11 (REFACTOR-discovery-b1.md)._
 _Updated in session-014 — 2026-12-11 (research/19 stream speed)._
+_Updated in session-015 — 2026-12-11 (measurement scripts)._

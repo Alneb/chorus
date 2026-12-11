@@ -24,13 +24,40 @@ import json
 import sys
 import time
 import unicodedata
+import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
 
 MB = "https://musicbrainz.org/ws/2/artist/{}?inc=aliases+artist-rels&fmt=json"
-AGENT = "chorus-search-eval/0.1 (https://musicbrainz.org/doc/MusicBrainz_API)"
-PAUSE_S = 1.5
+# A generic client name (no personal contact in a public script); MusicBrainz asks for a name and
+# version so it can tell clients apart.
+AGENT = "music-alias-eval/0.2 ( https://musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting )"
+# At most one request a second (MusicBrainz's limit), measured from the previous request's start.
+MIN_GAP_S = 1.1
+# A busy MusicBrainz answers 503 with Retry-After (its *global* zone: the whole server, not us,
+# 2026-12-11). Back off and keep going: a miss is never cached, so it costs a re-run otherwise.
+ATTEMPTS = 10
+BACKOFF_MAX_S = 120.0
+_last_request = 0.0
+
+
+def _wait_turn() -> None:
+    global _last_request
+    gap = time.monotonic() - _last_request
+    if gap < MIN_GAP_S:
+        time.sleep(MIN_GAP_S - gap)
+    _last_request = time.monotonic()
+
+
+def _retry_after(e: Exception) -> float:
+    """Seconds a 503/429 asks us to wait (its Retry-After), else 0."""
+    if isinstance(e, urllib.error.HTTPError) and e.code in (429, 503):
+        try:
+            return float(e.headers.get("Retry-After") or 0)
+        except ValueError:
+            return 0.0
+    return 0.0
 
 
 def fold(s: str) -> str:
@@ -62,21 +89,29 @@ def history(zip_path: str, wanted: set[str]) -> tuple[dict, dict]:
     return mbids, lb_names
 
 
-def lookup(mbid: str, cache: Path) -> dict:
+def lookup(mbid: str, cache: Path, stats: collections.Counter) -> dict:
     f = cache / f"{mbid}.json"
     if f.exists():
+        stats["cached"] += 1
         return json.loads(f.read_text())
     req = urllib.request.Request(MB.format(mbid), headers={"User-Agent": AGENT, "Accept": "application/json"})
-    for attempt in range(3):
+    for attempt in range(ATTEMPTS):
+        _wait_turn()
         try:
             with urllib.request.urlopen(req, timeout=20) as r:
                 data = json.load(r)
-            time.sleep(PAUSE_S)
             f.write_text(json.dumps(data))
+            stats["fetched"] += 1
             return data
         except Exception as e:  # noqa: BLE001 - a miss is reported, not cached; the run goes on
-            print(f"  {mbid}: attempt {attempt + 1}: {e}", file=sys.stderr)
-            time.sleep(PAUSE_S * 3 * (attempt + 1))
+            if isinstance(e, urllib.error.HTTPError) and e.code == 404:
+                stats["not found"] += 1
+                return {}
+            stats["retries"] += 1
+            wait = max(_retry_after(e), min(BACKOFF_MAX_S, 2.0 ** attempt))
+            print(f"  {mbid}: attempt {attempt + 1}/{ATTEMPTS}: {e}; waiting {wait:.0f} s", file=sys.stderr, flush=True)
+            time.sleep(wait)
+    stats["gave up"] += 1
     return {}
 
 
@@ -89,6 +124,7 @@ def main() -> None:
     print(f"stage 1: {len(artists)} artists; reading the history for their MBIDs", flush=True)
     mbids, lb_names = history(zip_path, {fold(a) for a in artists})
     out = {}
+    stats: collections.Counter = collections.Counter()
     for n, artist in enumerate(artists, 1):
         key = fold(artist)
         ev = {"same": set(lb_names.get(key, ())), "member_of": set(), "members": set(), "sources": set()}
@@ -97,7 +133,7 @@ def main() -> None:
         ids = {m for (_, m) in mbids.get(key, {})}
         ev["sources"].update(src for (src, _) in mbids.get(key, {}))
         for m in sorted(ids):
-            a = lookup(m, cache)
+            a = lookup(m, cache, stats)
             if not a:
                 continue
             ev["sources"].add("musicbrainz")
@@ -111,10 +147,13 @@ def main() -> None:
                 (ev["members"] if rel.get("direction") == "backward" else ev["member_of"]).add(other)
         out[artist] = {k: sorted(x for x in v if x) for k, v in ev.items()}
         if n % 25 == 0:
-            print(f"stage 2: {n}/{len(artists)} artists looked up", flush=True)
+            print(f"stage 2: {n}/{len(artists)} artists looked up ({dict(stats)})", flush=True)
     Path(out_path).write_text(json.dumps(out, ensure_ascii=False, indent=1))
     with_any = sum(1 for v in out.values() if v["same"] or v["member_of"] or v["members"])
     print(f"done: {len(out)} artists, {with_any} with aliases or relations -> {out_path}")
+    print(f"MusicBrainz: {dict(stats)}")
+    if stats["gave up"]:
+        print(f"WARNING: {stats['gave up']} ids gave up (not cached): re-run to fill them", file=sys.stderr)
 
 
 if __name__ == "__main__":

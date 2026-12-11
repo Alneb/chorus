@@ -344,6 +344,7 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `list_playlists` | `GET /api/playlists` | mirror | `playlists` online; `Reads` answers from the mirror offline |
 | `list_recording_copies` | `GET /api/library/recordings/{id}/copies` | mirror | `recording_copies` online; `Reads` answers from the mirror offline |
 | `list_recording_lyrics` | `GET /api/library/recordings/{id}/lyrics` | online | `recording_lyrics`; `lyrics::LyricsStore` keeps each answer on disk, so a song heard online shows its words offline (LYRICS.md §9) |
+| `fetch_recording_lyrics` | `POST /api/library/recordings/{id}/lyrics/fetch` | online | `fetch_recording_lyrics`; `LyricsStore` asks once per song per session when it has nothing synced (the server's provider looks it up now; G-220) |
 | `list_release_groups` | `GET /api/library/release-groups` | mirror | `release_groups, release_groups_after` online; `Reads` answers from the mirror offline |
 | `list_reviews` | `GET /api/reviews` | online | `reviews` |
 | `logout` | `POST /auth/logout` | online | — (browser only, or a person's own account action) |
@@ -367,6 +368,7 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `post_events` | `POST /api/plays` | queued | the play-event outbox (`post_plays` sends it) |
 | `put` | `PUT /api/likes/{recording}` | queued | Op::Like (`set_like` sends it) |
 | `put_credit_rule` | `PUT /api/library/credit-rules` | online | `put_credit_rule` |
+| `random_tracks` | `GET /api/library/random-tracks` | online | `random_tracks` |
 | `rate` | `PUT /api/ratings/{kind}/{id}` | queued | Op::Rate (`set_rating` sends it) |
 | `ratings` | `GET /api/ratings` | mirror | `ratings` online; `Reads` answers from the mirror offline |
 | `remove_entries` | `POST /api/playlists/{id}/entries/remove` | queued | Op::RemoveEntries (`remove_entries` sends it) |
@@ -500,3 +502,4 @@ _Updated in session-012 — 2026-12-10 (`transfer_playlist`: online)._
 _Updated in session-013 — 2026-12-11 (this device's stream quality: client-core methods and the TUI row)._
 _Updated in session-013 — 2026-12-11 (alerts: `GET /api/alerts`, the `alerts` sync change, `SyncView::alerts`)._
 _Updated in session-013 — 2026-12-11 (discovery B1: `discover_search` and `discover_providers`, online only; the extractor's admin routes)._
+_Updated in session-016 — 2026-12-11 (random_tracks: G-246)._

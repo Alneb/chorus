@@ -217,8 +217,24 @@ title, album, duration → `Found(texts) | Instrumental | NotFound`, errors clas
   the settings page switch is [G-096]. Each future source (Musixmatch, Genius) gets its own
   switch [G-097].
 - A background sweep in `chorusd` (like the MusicBrainz sweep): recordings with a present copy,
-  no lyrics version, and no LRCLIB attempt in the last 30 days, oldest first, a small batch per
-  pass.
+  **no synced version and no instrumental verdict** (so a song with only plain lyrics, e.g. a
+  `.txt` sidecar, still gets LRCLIB's synced text; the file's text is kept), and no LRCLIB
+  attempt in the last 30 days; songs with no lyrics at all first, then plain-only ones, a small
+  batch per pass [G-220].
+- **On demand** [G-220]: `POST /api/library/recordings/{id}/lyrics/fetch` (scope `library`,
+  operation `fetch_recording_lyrics`) asks LRCLIB about one song now, through the **same**
+  rate-limited client as the sweep (one `Arc<LrclibLookup>` in `chorusd`, behind the API port
+  `chorus_api::ports::LyricsFetch`), so on-demand calls and the sweep share the one-per-second
+  gate and the `Retry-After` pause. The answer is `LyricsFetchResult { outcome, lyrics }`;
+  `outcome` says what happened: `found`, `instrumental`, `not_found` (asked now),
+  `has_synced`, `instrumental_files`, `asked_recently` (not asked: the gate or a stored answer
+  under 30 days old stands), `not_playable` (no present copy with a duration), `unavailable`
+  (network or rate limit; nothing stored, ask again later), `off` (`--lrclib false`). `lyrics`
+  is the recording's list after the call, so the client needs no second read. The gate is the
+  sweep's, checked exactly by parsing the stored versions (`lyrics_fetch::lookup_now`).
+  client-core's `LyricsStore::load` calls it once per song per session when the list has no
+  synced version and no instrumental verdict (`needs_look`). The server makes every internet
+  call and holds every key; clients only talk to the server (owner, 2026-12-11).
 - `GET /api/get` with artist (the credit as printed), title, album and the duration in whole
   seconds; nothing else (no search fallback: a search can return another take, and a wrong
   lyric is worse than none).
@@ -278,7 +294,7 @@ _Updated in session-012 — 2026-12-10 (as built: lookup table, permanent errors
 - **Plain `.txt` sidecars are read** (built, session 013): YouTube Music downloaders save lyrics as
   `song.txt` (86 in the owner's library, none with an `.lrc` beside it); a `.txt` naming no
   song is ignored quietly [G-094 partial].
-- **On-demand lookup** [G-220]: the sweep reached a song with exact, synced LRCLIB lyrics only
+- **On-demand lookup** [G-220, built: §8]: the sweep reached a song with exact, synced LRCLIB lyrics only
   after hundreds of others, so the client asks the server to look a song up when it shows one
   without synced lyrics; the server keeps every key and makes every call (owner: "the clients
   don't directly contact the internet except for the server"). The sweep's gate becomes "no
@@ -288,3 +304,4 @@ _Updated in session-012 — 2026-12-10 (as built: lookup table, permanent errors
   seeks to it.
 
 _Updated in session-013 — 2026-12-11 (owner requests after trying the TUI)._
+_Updated in session-013 — 2026-12-11 (on-demand lookup and the new sweep gate, as built)._

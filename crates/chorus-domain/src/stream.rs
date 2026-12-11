@@ -327,15 +327,39 @@ impl fmt::Display for StreamRef {
     }
 }
 
-/// An album (or EP, single) page at a provider. B2 adds Bandcamp album URLs.
+/// A page at a provider: a YouTube Music browse id, or a Bandcamp page of kind `B` (an album
+/// page, a band page). [`AlbumRef`] and [`ArtistRef`] are its two uses.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub enum AlbumRef {
+pub enum PageRef<B> {
     YtMusic(BrowseId),
-    /// A Bandcamp album page.
-    Bandcamp(BandcampItemUrl),
+    Bandcamp(B),
 }
 
-impl AlbumRef {
+/// The Bandcamp page kinds a [`PageRef`] can hold.
+pub trait BandcampPage: Sized {
+    fn parse_page(s: &str) -> Result<Self, RefError>;
+    fn page_str(&self) -> &str;
+}
+
+impl BandcampPage for BandcampItemUrl {
+    fn parse_page(s: &str) -> Result<Self, RefError> {
+        Self::parse_album(s)
+    }
+    fn page_str(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl BandcampPage for BandcampBandUrl {
+    fn parse_page(s: &str) -> Result<Self, RefError> {
+        Self::parse(s)
+    }
+    fn page_str(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl<B: BandcampPage> PageRef<B> {
     pub const fn provider(&self) -> ProviderId {
         match self {
             Self::YtMusic(_) => ProviderId::YtMusic,
@@ -346,50 +370,24 @@ impl AlbumRef {
     pub fn key(&self) -> &str {
         match self {
             Self::YtMusic(b) => b.as_str(),
-            Self::Bandcamp(u) => u.as_str(),
+            Self::Bandcamp(u) => u.page_str(),
         }
     }
 
     pub fn parse(provider: ProviderId, s: &str) -> Result<Self, RefError> {
         match provider {
             ProviderId::YtMusic => Ok(Self::YtMusic(BrowseId::parse(s)?)),
-            ProviderId::Bandcamp => Ok(Self::Bandcamp(BandcampItemUrl::parse_album(s)?)),
+            ProviderId::Bandcamp => Ok(Self::Bandcamp(B::parse_page(s)?)),
             ProviderId::YouTube | ProviderId::SoundCloud => Err(RefError::BrowseId),
         }
     }
 }
 
-/// An artist page at a provider (a YouTube Music channel, a Bandcamp band page).
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub enum ArtistRef {
-    YtMusic(BrowseId),
-    /// A Bandcamp band or label page.
-    Bandcamp(BandcampBandUrl),
-}
+/// An album (or EP, single) page at a provider: a Bandcamp album page (B2) or a YouTube Music one.
+pub type AlbumRef = PageRef<BandcampItemUrl>;
 
-impl ArtistRef {
-    pub const fn provider(&self) -> ProviderId {
-        match self {
-            Self::YtMusic(_) => ProviderId::YtMusic,
-            Self::Bandcamp(_) => ProviderId::Bandcamp,
-        }
-    }
-
-    pub fn key(&self) -> &str {
-        match self {
-            Self::YtMusic(b) => b.as_str(),
-            Self::Bandcamp(u) => u.as_str(),
-        }
-    }
-
-    pub fn parse(provider: ProviderId, s: &str) -> Result<Self, RefError> {
-        match provider {
-            ProviderId::YtMusic => Ok(Self::YtMusic(BrowseId::parse(s)?)),
-            ProviderId::Bandcamp => Ok(Self::Bandcamp(BandcampBandUrl::parse(s)?)),
-            ProviderId::YouTube | ProviderId::SoundCloud => Err(RefError::BrowseId),
-        }
-    }
-}
+/// An artist page at a provider (a YouTube Music channel, a Bandcamp band or label page).
+pub type ArtistRef = PageRef<BandcampBandUrl>;
 
 /// What a remote row points at. The row's kind follows from it, so a "song" pointing at an
 /// album page can't be built.

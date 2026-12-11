@@ -29,8 +29,8 @@ use chorus_providers::stream::StreamProvider;
 use chorus_providers::stream::bandcamp::{self, Bandcamp};
 use chorus_providers::stream::guard::Guarded;
 use chorus_providers::stream::innertube::{self, Innertube};
-use chorus_providers::stream::soundcloud::SoundCloud;
-use chorus_providers::stream::youtube::YouTube;
+use chorus_providers::stream::soundcloud;
+use chorus_providers::stream::youtube;
 use chorus_providers::stream::ytmusic::YtMusic;
 use chorus_services::discover::{DbState, Discover};
 use chorus_store::Store;
@@ -41,9 +41,30 @@ pub const IMAGE_ENV: &str = "/usr/lib/chorus/extract/env";
 /// The sidecar's code in the container image.
 pub const IMAGE_SOURCE: &str = "/usr/share/chorus/extract/src";
 
+/// A feature switch on the command line (`--x`, `--x false`, `CHORUS_X=0`): a type of its own,
+/// so two switches can't be mixed up with each other or with a plain `bool`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Switch {
+    On,
+    Off,
+}
+
+impl From<bool> for Switch {
+    fn from(on: bool) -> Self {
+        if on { Self::On } else { Self::Off }
+    }
+}
+
+/// Read like clap's booleans: `true`/`false`, `yes`/`no`, `on`/`off`, `1`/`0`.
+impl clap::builder::ValueParserFactory for Switch {
+    type Parser = clap::builder::MapValueParser<clap::builder::BoolishValueParser, fn(bool) -> Self>;
+    fn value_parser() -> Self::Parser {
+        use clap::builder::TypedValueParser as _;
+        clap::builder::BoolishValueParser::new().map(Self::from as fn(bool) -> Self)
+    }
+}
+
 /// Discovery flags (`serve` only).
-// Command-line switches, each independent: an enum would not read better.
-#[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, clap::Args)]
 pub struct DiscoverArgs {
     /// Stream providers (YouTube Music, YouTube) through the extractor sidecar. On by default
@@ -51,13 +72,11 @@ pub struct DiscoverArgs {
     #[arg(
         long,
         env = "CHORUS_DISCOVER",
-        default_value_t = true,
+        default_value = "true",
         num_args = 0..=1,
         default_missing_value = "true",
-        action = clap::ArgAction::Set,
-        value_parser = clap::builder::BoolishValueParser::new()
     )]
-    pub discover: bool,
+    pub discover: Switch,
     /// The extractor's Python environment (a venv with yt-dlp, yt-dlp-ejs and ytmusicapi).
     #[arg(long, env = "CHORUS_EXTRACT_ENV")]
     pub extract_env: Option<PathBuf>,
@@ -78,36 +97,30 @@ pub struct DiscoverArgs {
     #[arg(
         long,
         env = "CHORUS_EXTRACT_UPDATES",
-        default_value_t = true,
+        default_value = "true",
         num_args = 0..=1,
         default_missing_value = "true",
-        action = clap::ArgAction::Set,
-        value_parser = clap::builder::BoolishValueParser::new()
     )]
-    pub extract_updates: bool,
+    pub extract_updates: Switch,
     /// Search YouTube Music from Rust (InnerTube), the sidecar answering only what that can't
     /// (research/19-stream-speed.md); `false` sends every search through the sidecar.
     #[arg(
         long,
         env = "CHORUS_YTM_NATIVE_SEARCH",
-        default_value_t = true,
+        default_value = "true",
         num_args = 0..=1,
         default_missing_value = "true",
-        action = clap::ArgAction::Set,
-        value_parser = clap::builder::BoolishValueParser::new()
     )]
-    pub ytm_native_search: bool,
+    pub ytm_native_search: Switch,
     /// Resolve each search's top song in the background, so playing it starts at once.
     #[arg(
         long,
         env = "CHORUS_DISCOVER_PRE_RESOLVE",
-        default_value_t = true,
+        default_value = "true",
         num_args = 0..=1,
         default_missing_value = "true",
-        action = clap::ArgAction::Set,
-        value_parser = clap::builder::BoolishValueParser::new()
     )]
-    pub discover_pre_resolve: bool,
+    pub discover_pre_resolve: Switch,
     /// The package index the updater asks (PyPI's JSON API).
     #[arg(long, env = "CHORUS_EXTRACT_INDEX", default_value = Pypi::DEFAULT_INDEX)]
     pub extract_index: String,
@@ -198,8 +211,8 @@ pub fn launch(args: &DiscoverArgs, env: &Path, source: &Path, data: &Path) -> an
 /// The providers in the owner's order (YouTube Music, SoundCloud, Bandcamp, YouTube), each
 /// behind its breaker and bucket.
 /// YouTube Music searches natively when `native` (and the client builds).
-pub fn providers(x: &Extractor, native: bool) -> Vec<Arc<dyn StreamProvider>> {
-    let ytm = match native.then(|| Innertube::new(innertube::DEFAULT_BASE)) {
+pub fn providers(x: &Extractor, native: Switch) -> Vec<Arc<dyn StreamProvider>> {
+    let ytm = match (native == Switch::On).then(|| Innertube::new(innertube::DEFAULT_BASE)) {
         Some(Ok(n)) => {
             let warm = n.clone();
             tokio::spawn(async move {
@@ -216,13 +229,13 @@ pub fn providers(x: &Extractor, native: bool) -> Vec<Arc<dyn StreamProvider>> {
         None => YtMusic::new(x.clone()),
     };
     let mut out: Vec<Arc<dyn StreamProvider>> =
-        vec![Arc::new(Guarded::new(ytm)), Arc::new(Guarded::new(SoundCloud::new(x.clone())))];
+        vec![Arc::new(Guarded::new(ytm)), Arc::new(Guarded::new(soundcloud::new(x.clone())))];
     // Bandcamp is native; yt-dlp answers the pages it can't read.
     match Bandcamp::new(bandcamp::DEFAULT_BASE, Some(x.clone())) {
         Ok(b) => out.push(Arc::new(Guarded::new(b))),
         Err(e) => warn!(stage = "discover", "the Bandcamp client didn't build ({e}): Bandcamp is off"),
     }
-    out.push(Arc::new(Guarded::new(YouTube::new(x.clone()))));
+    out.push(Arc::new(Guarded::new(youtube::new(x.clone()))));
     out
 }
 
@@ -244,7 +257,7 @@ fn warm_up(x: &Extractor) {
 
 /// What `chorusd serve` runs: the providers over a supervised extractor, or none (logged why).
 pub fn build(args: &DiscoverArgs, db: &Path, store: &Store) -> anyhow::Result<Discover> {
-    if !args.discover {
+    if args.discover == Switch::Off {
         info!(stage = "discover", "stream providers are off (--discover false)");
         return Ok(Discover::none());
     }
@@ -267,13 +280,16 @@ pub fn build(args: &DiscoverArgs, db: &Path, store: &Store) -> anyhow::Result<Di
         env = %env.display(),
         source = %source.display(),
         sandbox = l.sandbox.label(),
-        native_search = args.ytm_native_search,
+        native_search = ?args.ytm_native_search,
         "stream providers: YouTube Music, YouTube (the extractor starts now, in the background)"
     );
     let x = Extractor::new(l);
     warm_up(&x);
-    let updater =
-        if args.extract_updates { updater(args, &data, &env, &source, &x, store).map(Arc::new) } else { None };
+    let updater = if args.extract_updates == Switch::On {
+        updater(args, &data, &env, &source, &x, store).map(Arc::new)
+    } else {
+        None
+    };
     if let Some(u) = &updater {
         tokio::spawn(u.clone().run());
         info!(stage = "update", "extractor updates are on (a daily check; DISCOVERY.md §5)");
@@ -281,7 +297,7 @@ pub fn build(args: &DiscoverArgs, db: &Path, store: &Store) -> anyhow::Result<Di
         info!(stage = "update", "extractor updates are off");
     }
     let d = Discover::with_updater(providers(&x, args.ytm_native_search), Some(x), updater);
-    d.set_pre_resolve(args.discover_pre_resolve);
+    d.set_pre_resolve(args.discover_pre_resolve == Switch::On);
     Ok(d)
 }
 

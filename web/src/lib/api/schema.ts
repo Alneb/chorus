@@ -389,7 +389,8 @@ export interface paths {
         };
         /**
          * The caller's alerts: each switched-on scrobble account whose service refused its credential;
-         *     for admins, also the extractor's update problems (a failed canary, a rollback, a hold).
+         *     and, for every user (owner, 2026-12-11), the extractor's problems: broken, a failed canary,
+         *     a rollback, a hold.
          */
         get: operations["alerts"];
         put?: never;
@@ -999,6 +1000,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/library/random-tracks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A random mix for the caller [G-246]: their shuffler (Settings) over the library, never a song
+         *     they hid from shuffle (and, weighted, never a hated one). Subsonic's `getRandomSongs` is the
+         *     same call.
+         */
+        get: operations["random_tracks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library/recordings/{id}": {
         parameters: {
             query?: never;
@@ -1051,6 +1073,30 @@ export interface paths {
         get: operations["list_recording_lyrics"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/library/recordings/{id}/lyrics/fetch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Look the recording's lyrics up now (LRCLIB), unless it already has a synced version, its
+         *     files say it is instrumental, or the provider answered lately; answers what happened and the
+         *     versions after it. A player calls this when it starts a song without synced lyrics (G-220);
+         *     the background sweep does the same for the whole library, slowly. The lookup sends the song's
+         *     artist, title, album and duration to the lyrics provider (LYRICS.md §8); nothing is written
+         *     to the library.
+         */
+        post: operations["fetch_recording_lyrics"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3222,7 +3268,7 @@ export interface components {
          * @description What happened to the extractor's updates.
          * @enum {string}
          */
-        ExtractorUpdateEvent: "canary_failed" | "rolled_back" | "held";
+        ExtractorUpdateEvent: "broken" | "canary_failed" | "rolled_back" | "held";
         /** @description The package versions the running extractor environment has. */
         ExtractorVersionsDto: {
             /** @description The JS runtimes yt-dlp found for YouTube's challenges, in preference order. */
@@ -3566,6 +3612,16 @@ export interface components {
             offset_ms: number;
             /** @description Which source gave the text (each can be turned off; the UI says which one it was). */
             source: components["schemas"]["LyricsSource"];
+        };
+        /**
+         * @description What `POST /api/library/recordings/{id}/lyrics/fetch` did (LYRICS.md §8, G-220).
+         * @enum {string}
+         */
+        LyricsFetchOutcome: "found" | "instrumental" | "not_found" | "has_synced" | "instrumental_files" | "asked_recently" | "not_playable" | "unavailable" | "off";
+        /** @description The fetch's outcome and the recording's versions after it. */
+        LyricsFetchResult: {
+            lyrics: components["schemas"]["LyricsList"];
+            outcome: components["schemas"]["LyricsFetchOutcome"];
         };
         /** @enum {string} */
         LyricsKind: "original" | "translation" | "romanised";
@@ -4327,6 +4383,15 @@ export interface components {
          * @description The queue's edit counter.
          */
         QueueVersion: number;
+        /**
+         * @description A random mix (`GET /api/library/random-tracks`) [G-246]: the tracks, and the shuffler and
+         *     seed that picked them (send the seed back to get the same mix while the library is unchanged).
+         */
+        RandomTracks: {
+            algorithm: components["schemas"]["Algorithm"];
+            items: components["schemas"]["TrackDto"][];
+            seed: components["schemas"]["Seed"];
+        };
         /** @description One rating. */
         RatingDto: {
             /** @description When it was last set (Unix ms); the list is ordered by it, oldest first. */
@@ -4376,7 +4441,7 @@ export interface components {
          */
         RecordingUid: Brand<string, "RecordingUid">;
         /** @enum {string} */
-        RecordingVersion: "original" | "live" | "edit" | "remix" | "demo" | "re_recording" | "acoustic" | "instrumental" | "a_cappella" | "karaoke" | "dj_mix" | "other";
+        RecordingVersion: "original" | "live" | "edit" | "remix" | "demo" | "re_recording" | "acoustic" | "instrumental" | "a_cappella" | "karaoke" | "dj_mix" | "other" | "cover" | "unknown";
         /** @description A relation, read from the artist asked about. */
         RelationDto: {
             artist: components["schemas"]["ArtistUid"];
@@ -5364,6 +5429,8 @@ export interface components {
         UserSettingsDto: {
             /** @description Show hidden songs, albums and artists (those with no copy present) in library reads. */
             show_hidden: boolean;
+            /** @description The shuffler a client turns on when the user turns shuffle on (spread by default). */
+            shuffle_algorithm?: components["schemas"]["Algorithm"];
             /**
              * @description How streams are delivered on Wi-Fi and on mobile data, unless a device overrides it or a
              *     request names its own format or bitrate. Subsonic apps get the mobile preset; a native
@@ -5374,6 +5441,7 @@ export interface components {
         /** @description A change to some settings: a field left out stays as it is. */
         UserSettingsPatch: {
             show_hidden?: boolean | null;
+            shuffle_algorithm?: components["schemas"]["Algorithm"] | null;
             stream_quality?: components["schemas"]["StreamQuality"] | null;
         };
         /**
@@ -5537,6 +5605,8 @@ export type SchemaLoggedOut = components['schemas']['LoggedOut'];
 export type SchemaLoginMethod = components['schemas']['LoginMethod'];
 export type SchemaLyricsContent = components['schemas']['LyricsContent'];
 export type SchemaLyricsDto = components['schemas']['LyricsDto'];
+export type SchemaLyricsFetchOutcome = components['schemas']['LyricsFetchOutcome'];
+export type SchemaLyricsFetchResult = components['schemas']['LyricsFetchResult'];
 export type SchemaLyricsKind = components['schemas']['LyricsKind'];
 export type SchemaLyricsLineDto = components['schemas']['LyricsLineDto'];
 export type SchemaLyricsList = components['schemas']['LyricsList'];
@@ -5610,6 +5680,7 @@ export type SchemaQueueDto = components['schemas']['QueueDto'];
 export type SchemaQueueOp = components['schemas']['QueueOp'];
 export type SchemaQueueRejected = components['schemas']['QueueRejected'];
 export type SchemaQueueVersion = components['schemas']['QueueVersion'];
+export type SchemaRandomTracks = components['schemas']['RandomTracks'];
 export type SchemaRatingDto = components['schemas']['RatingDto'];
 export type SchemaRatingIn = components['schemas']['RatingIn'];
 export type SchemaRatingOut = components['schemas']['RatingOut'];
@@ -8642,6 +8713,42 @@ export interface operations {
             };
         };
     };
+    random_tracks: {
+        parameters: {
+            query?: {
+                /** @description How many tracks; default 50, capped at 500. */
+                size?: number;
+                /** @description Only releases from this year on (undated ones are left out when a year is given). */
+                from_year?: number;
+                /** @description Only releases up to this year. */
+                to_year?: number;
+                /** @description Repeat an earlier mix (the `seed` it answered); omitted, a fresh one is drawn. */
+                seed?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RandomTracks"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     get_recording: {
         parameters: {
             query?: never;
@@ -8785,6 +8892,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LyricsList"];
+                };
+            };
+            /** @description merged: `Location` names the survivor */
+            308: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    fetch_recording_lyrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["RecordingUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LyricsFetchResult"];
                 };
             };
             /** @description merged: `Location` names the survivor */

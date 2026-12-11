@@ -4262,6 +4262,89 @@
         ]
       }
     },
+    "/api/library/random-tracks": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "A random mix for the caller [G-246]: their shuffler (Settings) over the library, never a song\nthey hid from shuffle (and, weighted, never a hated one). Subsonic's `getRandomSongs` is the\nsame call.",
+        "operationId": "random_tracks",
+        "parameters": [
+          {
+            "name": "size",
+            "in": "query",
+            "description": "How many tracks; default 50, capped at 500.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "from_year",
+            "in": "query",
+            "description": "Only releases from this year on (undated ones are left out when a year is given).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "to_year",
+            "in": "query",
+            "description": "Only releases up to this year.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "seed",
+            "in": "query",
+            "description": "Repeat an earlier mix (the `seed` it answered); omitted, a fresh one is drawn.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RandomTracks"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/library/recordings/{id}": {
       "get": {
         "tags": [
@@ -4479,6 +4562,65 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LyricsList"
+                }
+              }
+            }
+          },
+          "308": {
+            "description": "merged: `Location` names the survivor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/library/recordings/{id}/lyrics/fetch": {
+      "post": {
+        "tags": [
+          "library"
+        ],
+        "summary": "Look the recording's lyrics up now (LRCLIB), unless it already has a synced version, its\nfiles say it is instrumental, or the provider answered lately; answers what happened and the\nversions after it. A player calls this when it starts a song without synced lyrics (G-220);\nthe background sweep does the same for the whole library, slowly. The lookup sends the song's\nartist, title, album and duration to the lyrics provider (LYRICS.md §8); nothing is written\nto the library.",
+        "operationId": "fetch_recording_lyrics",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RecordingUid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LyricsFetchResult"
                 }
               }
             }
@@ -14407,6 +14549,37 @@
           }
         }
       },
+      "LyricsFetchOutcome": {
+        "type": "string",
+        "description": "What `POST /api/library/recordings/{id}/lyrics/fetch` did (LYRICS.md §8, G-220).",
+        "enum": [
+          "found",
+          "instrumental",
+          "not_found",
+          "has_synced",
+          "instrumental_files",
+          "asked_recently",
+          "not_playable",
+          "unavailable",
+          "off"
+        ]
+      },
+      "LyricsFetchResult": {
+        "type": "object",
+        "description": "The fetch's outcome and the recording's versions after it.",
+        "required": [
+          "outcome",
+          "lyrics"
+        ],
+        "properties": {
+          "lyrics": {
+            "$ref": "#/components/schemas/LyricsList"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/LyricsFetchOutcome"
+          }
+        }
+      },
       "LyricsKind": {
         "type": "string",
         "enum": [
@@ -17030,6 +17203,29 @@
         "format": "int64",
         "description": "The queue's edit counter.",
         "minimum": 0
+      },
+      "RandomTracks": {
+        "type": "object",
+        "description": "A random mix (`GET /api/library/random-tracks`) [G-246]: the tracks, and the shuffler and\nseed that picked them (send the seed back to get the same mix while the library is unchanged).",
+        "required": [
+          "algorithm",
+          "seed",
+          "items"
+        ],
+        "properties": {
+          "algorithm": {
+            "$ref": "#/components/schemas/Algorithm"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackDto"
+            }
+          },
+          "seed": {
+            "$ref": "#/components/schemas/Seed"
+          }
+        }
       },
       "RatingDto": {
         "type": "object",
@@ -20353,6 +20549,10 @@
             "type": "boolean",
             "description": "Show hidden songs, albums and artists (those with no copy present) in library reads."
           },
+          "shuffle_algorithm": {
+            "$ref": "#/components/schemas/Algorithm",
+            "description": "The shuffler a client turns on when the user turns shuffle on (spread by default)."
+          },
           "stream_quality": {
             "$ref": "#/components/schemas/StreamQuality",
             "description": "How streams are delivered on Wi-Fi and on mobile data, unless a device overrides it or a\nrequest names its own format or bitrate. Subsonic apps get the mobile preset; a native\nrequest that doesn't say its network gets Wi-Fi's."
@@ -20367,6 +20567,16 @@
             "type": [
               "boolean",
               "null"
+            ]
+          },
+          "shuffle_algorithm": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Algorithm"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "stream_quality": {
