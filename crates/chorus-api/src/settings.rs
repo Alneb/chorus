@@ -25,7 +25,7 @@ use crate::service_call::service_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
 const fn dto(s: UserSettings) -> UserSettingsDto {
-    UserSettingsDto { show_hidden: s.show_hidden, stream_quality: s.stream_quality }
+    UserSettingsDto { show_hidden: s.show_hidden, stream_quality: s.stream_quality, shuffle_algorithm: s.shuffle_algorithm }
 }
 
 /// The caller's settings, defaults filled in.
@@ -51,7 +51,11 @@ pub async fn patch(
     Json(body): Json<UserSettingsPatch>,
 ) -> Result<Json<UserSettingsDto>, ApiError> {
     let user = auth.principal.user().id;
-    let patch = SettingsPatch { show_hidden: body.show_hidden, stream_quality: body.stream_quality };
+    let patch = SettingsPatch {
+        show_hidden: body.show_hidden,
+        stream_quality: body.stream_quality,
+        shuffle_algorithm: body.shuffle_algorithm,
+    };
     let s = state.svc().settings().set_user_settings(user, patch).await.map_err(service_err)?;
     Ok(Json(dto(s)))
 }

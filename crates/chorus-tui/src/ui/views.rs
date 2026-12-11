@@ -467,6 +467,10 @@ fn settings(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
             SettingRow::ShowHidden => {
                 row("Show hidden songs", user.map_or_else(|| "…".to_owned(), |u| on(u.show_hidden)))
             }
+            SettingRow::Shuffler => row(
+                "Shuffle with",
+                user.map_or_else(|| "…".to_owned(), |u| account_settings::algorithm_label(u.shuffle_algorithm).to_owned()),
+            ),
             SettingRow::Art => row(
                 "Cover art",
                 format!(

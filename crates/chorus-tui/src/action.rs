@@ -110,7 +110,8 @@ actions! {
     MoveUp = "move-up", "move the entry up";
     Remove = "remove", "remove";
     ClearQueue = "clear-queue", "clear the queue";
-    Shuffle = "shuffle", "shuffle: off → spread → weighted → random → off";
+    Shuffle = "shuffle", "shuffle on/off (the shuffler is chosen in Settings)";
+    ShuffleAll = "shuffle-all", "shuffle the whole library";
     SettingNext = "setting-next", "next value";
     SettingPrev = "setting-previous", "previous value";
 }
@@ -306,6 +307,8 @@ pub const DEFAULTS: &[DefaultBinding] = &[
     b(Q, A::Remove, &[&[c('x')], &[k(KeyCode::Delete)]]),
     b(Q, A::ClearQueue, &[&[Key::shift(KeyCode::Delete)]]),
     b(G, A::Shuffle, &[&[c('r')]]),
+    // `g r`: "go random", the whole library shuffled (owner, 2026-12-11).
+    b(G, A::ShuffleAll, &[&[c('g'), c('r')]]),
     b(S, A::SettingNext, &[&[k(KeyCode::Right)], &[c('l')], &[k(KeyCode::Enter)]]),
     b(S, A::SettingPrev, &[&[k(KeyCode::Left)], &[c('h')]]),
 ];

@@ -238,6 +238,15 @@ impl Services {
         });
     }
 
+    pub fn set_shuffle_algorithm(&self, algorithm: chorus_domain::shuffle::Algorithm) {
+        let session = self.session.clone();
+        self.spawn(async move {
+            let r = account_settings::set_shuffle_algorithm(&session.client, algorithm).await;
+            session.sync_now();
+            Event::Settings(r.map_err(|e| format!("not saved (needs the server): {e}")))
+        });
+    }
+
     /// Write `tui.toml` (a blocking task; a failure becomes a notice).
     pub fn save_config(&self, config: Config) {
         let files = self.files.clone();
