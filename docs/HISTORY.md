@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 09:07:50 CET
+Last regenerated: 2026-12-11 09:11:42 CET
 
 ## Summary
 
-- Commits: 544
+- Commits: 546
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 09:07:50 CET
 ## Graph
 
 ```
-* c63a38c 2026-12-11 alneb  (HEAD -> main) feat(tui): r cycles shuffle (off → spread → weighted → random), ⇄ in the player bar, + marks the user queue in the Queue view (G-154 partial)
+* a6bd588 2026-12-11 alneb  (HEAD -> main) feat(shuffle): the server reads each track's artist, album and the user's taste for a shuffle (love/hate, ratings with √ inheritance, stars, shuffle exclusions); Taste::weight (G-152 partial: recency and play-through left)
+* cbaf00e 2026-12-11 alneb  docs: history
+* c63a38c 2026-12-11 alneb  feat(tui): r cycles shuffle (off → spread → weighted → random), ⇄ in the player bar, + marks the user queue in the Queue view (G-154 partial)
 * 8c1d029 2026-12-11 alneb  docs(connect): gap ids on the two-layer note
 * adad9e9 2026-12-11 alneb  docs: history
 * cda810d 2026-12-11 alneb  feat(queue): Spotify's two-layer queue (context + user queue) with stored shuffle orders; QueueDto.state; tests adapted to the new semantics (G-113, G-151 partial)
@@ -897,6 +899,24 @@ Last regenerated: 2026-12-11 09:07:50 CET
 ```
 
 ## Commits with stats
+
+### a6bd588 — feat(shuffle): the server reads each track's artist, album and the user's taste for a shuffle (love/hate, ratings with √ inheritance, stars, shuffle exclusions); Taste::weight (G-152 partial: recency and play-through left)
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-domain/src/shuffle.rs |  61 +++++++++++++++++++++
+ crates/chorus-store/src/queue.rs    | 105 +++++++++++++++++++++++++++++++++++-
+ docs/GAPS.md                        |   8 +--
+ 3 files changed, 168 insertions(+), 6 deletions(-)
+
+### cbaf00e — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 42 ++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 38 insertions(+), 4 deletions(-)
 
 ### c63a38c — feat(tui): r cycles shuffle (off → spread → weighted → random), ⇄ in the player bar, + marks the user queue in the Queue view (G-154 partial)
 
@@ -8747,6 +8767,6 @@ Last regenerated: 2026-12-11 09:07:50 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 199]
+## main...origin/main [adelante 201]
  M docs/HISTORY.md
 ```
