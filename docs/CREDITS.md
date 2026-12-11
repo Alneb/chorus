@@ -31,6 +31,13 @@ LICENSE file at the moment code is copied.
 | Sonic analysis (dependency) | bliss-audio | GPL-3.0-only (combinable with AGPL) | M9 |
 | Text-to-music embeddings | LAION CLAP weights | CC0 / Apache-2.0 | M9 |
 | Discovery fetch/match | Explo | MIT | M8 |
+| Stream extraction (a Python dependency of the `chorus-extract` sidecar) | [yt-dlp](https://github.com/yt-dlp/yt-dlp), [yt-dlp-ejs](https://github.com/yt-dlp/ejs) | Unlicense | M8 (phase B1) |
+| YouTube Music metadata (sidecar dependency) | [ytmusicapi](https://github.com/sigma67/ytmusicapi) | MIT | M8 (phase B1) |
+| JS runtime for yt-dlp's challenge solver | [QuickJS](https://bellard.org/quickjs/) | MIT | M8 (phase B1) |
+| CSV → YouTube Music matching rules (name + duration within 3 s) | [spotify_to_ytmusic](https://github.com/sigma67/spotify_to_ytmusic) | MIT | M8 (phase B7) |
+| The search corpus tool (live captures + replay) | coldstore `tools/music-ytm-corpus.py` (our own project) | ours | M8 (phase B5) |
+| ListenBrainz personalised playlist sync (createdfor → JSPF → resolve, weekly folders) | tuna `src/sync.rs` (the owner's project) | ours | M8 (phase B10) |
+| Song-to-song audio features, optional | [bliss-rs](https://github.com/Polochon-street/bliss-rs) | GPL-3.0 (combinable with AGPL) | M9 |
 | Release radar design | muspy | AGPL | M10 |
 | YouTube Music client | RustyPipe | GPL-3.0 | M4–M5 |
 | Matchers | spotDL (MIT), Picard 3 (GPL-2.0-or-later), OneTagger (GPL-3.0), beets plugins (MIT) | | M4–M5 |
@@ -62,6 +69,8 @@ LICENSE file at the moment code is copied.
 - **TUI cover art fixes** (session 012, design/TUI.md §Cover art "What was wrong", no code copied): ratatui-image's own `Picker` source and compatibility matrix (MIT; read to learn why Konsole got half-blocks: it blacklists sixel when `KONSOLE_VERSION` is set) and its 13.0 release candidate's notes on the two Konsole bugs; yazi's image adapters (MIT) for recognising terminals from the environment (`KONSOLE_VERSION`, `TERM`) when the graphics query isn't decisive; tuna's track view (the owner's) for the lyrics-above-spectrum split on Now playing (lyrics `Min(3)`, a blank row, an 8-row spectrum); mpv-mpris and other local-file players for publishing `mpris:artUrl` as a `file://` URL of an image file with its real extension.
 - **Server cover art** (session 012, design/COVER-ART.md, no code copied): Navidrome (GPL-3.0) for knowing from the scan which track carries embedded art and for a size-bounded image cache; Jellyfin (GPL-2.0-only, design only) for extracting embedded images once into its own directory keyed by the source file's version; beets (MIT) for choosing the front cover by picture type; coldstore's `music/art.rs` (the owner's) for sidecar-or-embedded and its note that thumbnails belong in a disk cache keyed like the entry. Libraries: [lofty](https://github.com/Serial-ATA/lofty-rs) (MIT OR Apache-2.0) reads the embedded pictures of every container; [image](https://github.com/image-rs/image) 0.25 (MIT OR Apache-2.0) now also in chorus-services, to sniff picture types and make the JPEG thumbnails.
 - **First sync speed (session 012; design/MIRROR.md §"First sync speed and progressive display"):** the N+1 cure as in graphql/dataloader (MIT) and Rails' `preload` (collect a page's ids, load each relation once, assemble); a total on the first snapshot page as Navidrome's native API (`X-Total-Count`, GPL-3.0) and Jellyfin's `/Items` (`TotalRecordCount`, GPL-2.0: behaviour only) send one; per-category counts while a first copy runs as Symfonium shows them (proprietary: behaviour only). No code copied.
+
+- **Discovery design** (session 013; docs/design/DISCOVERY.md, research/13-discovery.md; designs only, no code copied): ListenBrainz's Spark ALS recommendations, session-based similar artists, similar users and fresh releases (listenbrainz-server, GPL-2.0-or-later: behaviour and API contracts only); troi's personalised playlists and LB Radio (GPL-2.0-only: inspiration only); Spotify's published "many candidate sources, one ranker" approach; Hu, Koren & Volinsky's implicit-feedback ALS and maximal marginal relevance (Carbonell & Goldstein) for diversity; Explo (MIT) and tuna (ours) for LB recommendations in a self-hosted player; muspy (AGPL) and Lidarr import lists (GPL-3.0) for release-radar follows; bandcamp-fetch (MIT) for the shapes of Bandcamp's discover and fan-collection endpoints; AudioMuse-AI (AGPL-3.0) and Essentia (AGPL-3.0; models CC BY-NC-SA, optional only) for sonic similarity on a self-hosted server; the Rust `yt-dlp` crate (GPL-3.0-only) for verifying a release's SHA-256 before installing it, and Android/ChromeOS A/B updates for the canary-then-swap-then-rollback scheme; Every Noise at Once for genre neighbourhoods.
 
 ## Reimplemented from specifications (no code copied)
 - ListenBrainz API (`/1/submit-listens`, `validate-token`, `user/{u}/listens`, `user/{u}/playing-now`): request shapes, limits and error texts from its documentation (ListenBrainz server is GPL-2.0-or-later; behaviour studied, no code used). Session 004.
@@ -111,3 +120,4 @@ _Updated in session-012 — 2026-12-10 (cover art fixes: Konsole detection, timi
 _Updated in session-012 — 2026-12-10 (server cover art: embedded pictures, the art cache, thumbnails)._
 _Updated in session-012 — 2026-12-10 (playlist hand-over and config-locked settings: designs learned from)._
 _Updated in session-012 — 2026-12-10 (first sync: designs learned from)._
+_Updated in session-013 — 2026-12-11 (phase B: planned sources and designs learned from)._

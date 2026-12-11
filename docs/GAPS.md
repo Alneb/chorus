@@ -55,12 +55,12 @@ would belong to.
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 17 | 3 | 19 | 39 |
-| B: discovery (M8 stream tier) | 0 | 0 | 2 | 2 |
+| B: discovery (M8 stream tier) | 1 | 0 | 29 | 30 |
 | C: TUI (rest of M3) | 2 | 2 | 34 | 38 |
-| D: web (M6) | 0 | 1 | 18 | 19 |
+| D: web (M6) | 0 | 1 | 19 | 20 |
 | E: clean and complete (M4 + M5) | 0 | 0 | 15 | 15 |
-| F: later milestones (M7, M9–M14) | 0 | 0 | 22 | 22 |
-| **all** | 19 | 6 | 110 | 135 |
+| F: later milestones (M7, M9–M14) | 0 | 0 | 23 | 23 |
+| **all** | 20 | 6 | 139 | 165 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -69,10 +69,11 @@ would belong to.
 | M3 | 4 | 3 | 28 | 35 |
 | M4 | 0 | 0 | 7 | 7 |
 | M5 | 0 | 0 | 8 | 8 |
-| M6 | 0 | 0 | 14 | 14 |
-| M8 | 1 | 0 | 2 | 3 |
-| M9 | 0 | 0 | 2 | 2 |
-| M10 | 0 | 0 | 1 | 1 |
+| M6 | 0 | 0 | 15 | 15 |
+| M7 | 0 | 0 | 1 | 1 |
+| M8 | 2 | 0 | 25 | 27 |
+| M9 | 0 | 0 | 5 | 5 |
+| M10 | 0 | 0 | 2 | 2 |
 | M11 | 0 | 0 | 1 | 1 |
 | M12 | 0 | 0 | 2 | 2 |
 | M14 | 1 | 0 | 3 | 4 |
@@ -209,7 +210,7 @@ would belong to.
 | G-139 | missing | M2 | F | Strong (MBID/ISRC) listen links shared between users (Q6/Q19); `listen_link` is per user (one user today, so low priority) | [SCROBBLES](design/SCROBBLES.md) |
 | G-140 | missing | M6 | D | The web player registers one device per browser on its first play (Q5) | [SCROBBLES](design/SCROBBLES.md) |
 | G-141 | missing | M14 | F | Video playback for the Blu-ray concerts (chapters as songs, video in clients with a screen; owner: lowest priority, the very end) | [ROADMAP](ROADMAP.md) |
-| G-142 | missing | M8 | B | Phase B designed properly before it is built (owner, 2026-12-11): the B0 survey (`research/13-discovery.md`, not written yet) and a discovery design doc; then run in parallel with the order above | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-142 | done | M8 | B | Phase B designed properly before it is built (owner, 2026-12-11): the B0 survey ([research/13](research/13-discovery.md)) and the design ([DISCOVERY](design/DISCOVERY.md)) are written (session 013); the build is G-160–G-189 | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md), [DISCOVERY](design/DISCOVERY.md) |
 | G-143 | missing | M2 | A | A star rating wins over love/hate (owner, 2026-12-11, reversing the earlier "independent" default): 5★ = love, 1★ = hate, 2–4★ clears love/hate; in chorus-services, Subsonic `setRating` and the native API | [SCROBBLES](design/SCROBBLES.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-150 | missing | M3 | C | The three shuffle algorithms (pure random, spread, weighted) as pure seeded functions in chorus-domain | [SHUFFLE](design/SHUFFLE.md) |
 | G-151 | missing | M3 | C | Shuffle state in the shared queue end to end (SetShuffle, permutation, repeat-all boundary rule) | [SHUFFLE](design/SHUFFLE.md) |
@@ -218,6 +219,36 @@ would belong to.
 | G-154 | missing | M3 | C | TUI: shuffle toggle, algorithm picker, "Next in queue" vs "Next from" | [SHUFFLE](design/SHUFFLE.md) |
 | G-155 | missing | M6 | D | Web: shuffle and the two-layer queue UI | [SHUFFLE](design/SHUFFLE.md) |
 | G-156 | missing | M3 | C | A shuffle-metrics command over a real database (repeat distance, runs, fairness) | [SHUFFLE](design/SHUFFLE.md) |
+| G-160 | missing | M8 | B | `chorus-extract` sidecar (yt-dlp as a library + ytmusicapi): typed JSON-lines protocol, sandbox, Rust supervisor (timeouts, restart, memory cap), warnings classified as health (B1) | [DISCOVERY](design/DISCOVERY.md) |
+| G-161 | missing | M8 | B | Extractor updates: versioned venvs, PyPI SHA-256 verification, canary suite before the swap, atomic swap, 30-minute watch with automatic rollback, admin hold, history (owner, 2026-12-11: automatic update + test + rollback) (B1) | [DISCOVERY](design/DISCOVERY.md) |
+| G-162 | missing | M8 | B | `StreamProvider` trait; YouTube Music (filtered search, album, artist + related, watch, explore) and YouTube adapters (B1) | [DISCOVERY](design/DISCOVERY.md) |
+| G-163 | missing | M8 | B | Bandcamp adapter: HTTP search, resolve through the sidecar (B2) | [DISCOVERY](design/DISCOVERY.md) |
+| G-164 | missing | M8 | B | SoundCloud adapter: search, HLS AAC resolve, numeric ids (B2) | [DISCOVERY](design/DISCOVERY.md) |
+| G-165 | missing | M8 | B | Signed hit ids and materialising a hit into recording + `copy(kind=remote)` on play/like/playlist/pin/scrobble, matched by ISRC or name + duration, idempotent (B3) | [DISCOVERY](design/DISCOVERY.md) |
+| G-166 | missing | M8 | B | Remote streaming: resolve, URL cache until expiry, ranged fetch, tee into the cache, remux without re-encoding, re-resolve on expiry, pre-resolve of the next items (B3) | [DISCOVERY](design/DISCOVERY.md) |
+| G-167 | missing | M8 | B | The stream cache: `stream_cache_bytes` default 25 GB, LRU eviction, pins outside the cap (owner, 2026-12-11), cached copy evictable when a local copy appears (B4) | [DISCOVERY](design/DISCOVERY.md) |
+| G-168 | missing | M8 | B | Owning a song downloads it into the normal library (owner, 2026-12-11): the downloads library directory, Picard-compatible tags, scanner merge (B8) | [DISCOVERY](design/DISCOVERY.md) |
+| G-169 | missing | M8 | B | Merged search: library + catalogue + providers, deadline streaming, clustering of the same song, ranking rules (owned first on ties, catalogue-only greyed) (B5) | [DISCOVERY](design/DISCOVERY.md) |
+| G-170 | missing | M8 | B | Search-quality work item (owner: must beat the 75–80 % of the ytm corpus work): the stream matcher with duration, album, typed version words, artist aliases, catalogue ISRC evidence, release alignment; targets top-1 ≥ 90 % tracks and releases, 0 confident-wrong (B5) | [DISCOVERY](design/DISCOVERY.md) |
+| G-171 | missing | M8 | B | The search-quality corpus: live runs by hand record the answers, the gate replays them as a ratchet (owner's answer A) (B5) | [DISCOVERY](design/DISCOVERY.md) |
+| G-172 | missing | M8 | B | The one-off catalogue preparation script, outside chorus: popularity ≥ 1 (45.2M tracks, ≈ 13 GB download, ≈ 11 GB file), resumable per part, shared name-key fixture (B6) | [DISCOVERY](design/DISCOVERY.md) |
+| G-173 | missing | M8 | B | `chorus-catalogue`: import of the prepared `catalogue.db`, read-only lookups by ISRC/Spotify id/UPC, FTS5 candidates, the `catalogue_link` pass (B6) | [DISCOVERY](design/DISCOVERY.md) |
+| G-174 | missing | M8 | B | Spotify CSV (Exportify) → playlist, unmatched rows kept with hints (B7) | [DISCOVERY](design/DISCOVERY.md) |
+| G-175 | missing | M8 | B | The `request` table (like-to-own, pin, capture, want, hole) and its lifecycle; the queue half of G-035 (B8) | [DISCOVERY](design/DISCOVERY.md) |
+| G-176 | missing | M8 | B | Fill holes from the catalogue's album track lists; lossy-only and transcode-suspect reports (B9) | [DISCOVERY](design/DISCOVERY.md) |
+| G-177 | missing | M8 | B | Listened-not-owned list matched to the catalogue, stream looked up on play (owner, 2026-12-11); the discovery half of G-082 (B9) | [DISCOVERY](design/DISCOVERY.md) |
+| G-178 | missing | M8 | B | Remote entries in playlist files: provider URL as the location + `remote=` on the `#EXTCHORUS:` line; read by key and by URL shape (B3) | [DISCOVERY](design/DISCOVERY.md) |
+| G-179 | missing | M8 | B | Subsonic `search3` remote results, opt-in per device (owner, 2026-12-11) (B5) | [DISCOVERY](design/DISCOVERY.md) |
+| G-180 | missing | M8 | B | ListenBrainz personalised playlists (Weekly Exploration, Weekly Jams…) imported as external playlists, tuna's F8 ported (owner, 2026-12-11) (B10) | [DISCOVERY](design/DISCOVERY.md) |
+| G-181 | missing | M9 | B | The artist graph: MB relationships, LB similar artists, YouTube Music related, Last.fm similar, catalogue genres/co-credits; `artist_similarity` (B10) | [DISCOVERY](design/DISCOVERY.md) |
+| G-182 | missing | M10 | B | Release radar from followed artists: LB fresh releases, MB release-group browse, YouTube Music artist pages; the `release_radar` playlist (B10) | [DISCOVERY](design/DISCOVERY.md) |
+| G-183 | missing | M9 | B | Our own recommender (owner: no charts, real discovery): candidate generators, personal ranker with source priors learned from outcomes, diversity and exploration, `discover_item`, then a logistic-regression ranker (B11) | [DISCOVERY](design/DISCOVERY.md) |
+| G-184 | missing | M9 | B | Human curation feeds: LB similar users, Bandcamp tags and fan collections, Bandcamp Daily, blog RSS, radio station plays (B11) | [DISCOVERY](design/DISCOVERY.md) |
+| G-185 | missing | M7 | B | Atlas captures: `POST /api/captures` (URLs per provider, Spotify via the catalogue, `♪ a – t`), the Captured playlist, `♪!` requests (B12) | [DISCOVERY](design/DISCOVERY.md) |
+| G-186 | missing | M8 | B | client-core `discover` module and the TUI Discover view (shelves, source badges, whys, own / not interested) | [DISCOVERY](design/DISCOVERY.md) |
+| G-187 | missing | M6 | D | Web: Discover, merged search with sources, holes, requests | [DISCOVERY](design/DISCOVERY.md) |
+| G-188 | missing | M8 | F | A YouTube Music account integration (owner, 2026-12-11: none now, maybe later, kept separate) | [DISCOVERY](design/DISCOVERY.md) |
+| G-189 | missing | M8 | B | Provider and extractor health surfaced to clients: `/api/discover/providers`, alerts for a failed canary or a rollback (with G-033) (B1) | [DISCOVERY](design/DISCOVERY.md) |
 
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._
 
@@ -228,3 +259,5 @@ _Updated in session-012 — 2026-12-10 (G-053, G-074 done; G-049's import count 
 _Updated in session-012 — 2026-12-10 (G-101, G-102: cover art follow-ups)._
 
 _Updated in session-012 — 2026-12-11 (owner-request audit: G-110–G-142, today's decisions, the vanilla features and what the audit found forgotten)._
+
+_Updated in session-013 — 2026-12-11 (phase B design: G-160–G-189; G-142 done)._

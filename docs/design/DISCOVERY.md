@@ -1,0 +1,1039 @@
+# Discovery (phase B): streams, the catalogue, and real discovery
+
+Design only (session 013, 2026-12-11). Nothing in this document is built; the work is registered
+in [GAPS.md](../GAPS.md) as G-007, G-035, G-036, G-082, G-142 and G-160 to G-189 (§Registered
+gaps). The prior-art survey and every measurement cited here are in
+[research/13-discovery.md](../research/13-discovery.md). **Phase B is built after the debt step**
+(ROADMAP's order); it is designed now so the debt and shuffle work don't paint it into a corner.
+
+## The owner's decisions (2026-12-11, three rounds)
+Every answer, as given. The rest of this document applies them.
+
+- **Purpose: all four.** Replace Spotify for songs we don't own; find new music; fill holes in the
+  library; play from Atlas captures.
+- **Sources:**
+  - streaming and search from **YouTube / YouTube Music, SoundCloud and Bandcamp**;
+  - **Spotify as metadata only**, taken from the **Anna's Archive Spotify scrape**, never from the
+    Spotify API.
+- **The catalogue:**
+  - queried **remotely** if that is viable. It isn't (measured, research/13 §6), so the fallback
+    applies: import **popularity ≥ 1**;
+  - the dataset is **converted outside chorus** by a one-off script, and chorus imports the
+    prepared file.
+- **No charts** ("charts are terrible, we need real ways of discovering music"). Real discovery is
+  all of:
+  - our **own taste-based recommender**;
+  - the **artist graph** (MusicBrainz relationships, ListenBrainz similar artists);
+  - **new releases from liked artists** (release radar);
+  - **human curation** (ListenBrainz users with similar taste, editorial, blogs, Bandcamp tags);
+  - "more, there must be something on the internet": the survey's additions are in §Discovery.
+- **Import the ListenBrainz personalised playlists** (Weekly Exploration, Weekly Jams…) the way
+  tuna's F8 does.
+- **The stream cache** size is a config, **default 25 GB**; **pins sit outside the cap**.
+- **A song we own (pin / like-to-own) is downloaded into the normal music library**, not kept in a
+  cache.
+- **Subsonic apps:** remote results are **opt-in per device**.
+- **No YouTube Music account.** We build our own system; an account integration maybe later, as a
+  separate piece [G-188].
+- **yt-dlp and ytmusicapi:** automatic update + test + rollback. The owner recalled the Rust
+  `yt-dlp` crate; it was surveyed (research/13 §5): its idea is taken, the crate is not.
+- **Ranking:** catalogue-only results are **greyed**; **owned first on ties** ("I guess").
+- **Listened but not owned:** the stream is **looked up on play**.
+- **Remote entries in `.m3u8`:** the provider URL as the location line, plus a `remote=` key on
+  the chorus comment line (the owner wrote it `#EXTCHORUS;remote=`; see §Playlist files).
+- **The search-quality check** is live runs by hand, with the recorded answers replayed in the
+  gate.
+- **Search quality is a priority.** It must rise **above the 75–80 % of the earlier ytm corpus
+  work**. That is a target and its own work item: better ranking from duration, album, version
+  words, artist aliases and catalogue ISRC evidence.
+
+Earlier decisions this design respects:
+- **Streamed songs in the library:** a streamed song shows in a user's library only when that
+  user liked it, starred it or put it in a playlist (session 009).
+- **Copies:** remote, cached and owned copies are copies of one recording; `copy.kind` is
+  `local | cached | remote | cd` (schema, phase A).
+- **"Done" means server + native API + client-core + TUI**, plus Subsonic where the protocol has
+  a call; the web from phase D (session 012).
+- **Writing to the library is allowed when settings enable it**; read-only mode stays an option
+  (2026-12-11).
+- **Non-commercial models and data** may be used only as optional, user-fetched pieces, never
+  bundled (2026-12-09).
+- **DESIGN-UI innovation 7:** every generated item carries its *why*.
+
+## Contents
+1. [Goals, non-goals, success measures](#goals)
+2. [Architecture](#architecture)
+3. [Data model](#data-model)
+4. [Providers and the extractor sidecar](#providers)
+5. [Extractor updates: test, swap, roll back](#extractor-updates)
+6. [Remote hits, materialising and streaming](#remote-hits)
+7. [The stream cache and owning a song](#stream-cache)
+8. [The catalogue (Spotify metadata)](#catalogue)
+9. [Merged search and ranking](#merged-search)
+10. [Search quality: target and work item](#search-quality)
+11. [Discovery: sources, the recommender, surfaces](#discovery)
+12. [ListenBrainz personalised playlists](#lb-playlists)
+13. [Fill holes, listened-not-owned, Spotify CSV, captures](#holes)
+14. [Playlist files: remote entries](#playlist-files)
+15. [API, client-core, TUI, Subsonic, web](#surfaces)
+16. [The plan: B0–B12](#plan)
+17. [Tests](#tests)
+18. [Failure modes and legal notes](#failure-modes)
+19. [Questions for the owner](#questions)
+20. [Registered gaps](#registered-gaps)
+
+<a id="goals"></a>
+## 1. Goals, non-goals, success measures
+
+**Goals:**
+- one search box over the library, the catalogue and three stream providers, with owned music
+  first;
+- play anything found, with no account;
+- keep what you like, as real files in your library;
+- discovery that learns from *your* signals and explains itself;
+- the providers' breakage contained: one provider down never breaks search or playback of
+  anything else.
+
+**Non-goals for phase B:**
+- charts;
+- a YouTube Music account [G-188];
+- acquiring lossless or purchased copies (M5, G-035's acquisition half);
+- training audio models;
+- redistributing any Spotify data.
+
+**Success measures (checked at the end of the phase):**
+
+| Measure | Target |
+|---|---|
+| Search quality on the corpus (§10) | top-1 correct ≥ 90 % for tracks, ≥ 90 % for releases (the baseline was 55–67 % top-1 and 75 % found for tracks, 58–80 % for releases) |
+| Merged search, first answer (library + catalogue) | ≤ 150 ms p95 |
+| Merged search, providers | stream in within a 1.5 s deadline |
+| Time to audio for a remote hit | ≤ 3.5 s p95 cold (resolve 2.1–3.1 s measured, plus the first bytes); ≤ 300 ms when pre-resolved or cached |
+| An extractor update | canary-tested before the swap; a failed update leaves the old version serving; a bad release is rolled back within the watch period |
+| Discovery | every recommended item carries a reason; at least four independent sources feed the Discover view; no chart anywhere |
+
+The phase's "done when" (from ROADMAP, kept): a search from the API finds a song on all three
+services next to the owned library; playing one caches it; it goes into a playlist next to an
+owned song, and the playlist file has both.
+
+<a id="architecture"></a>
+## 2. Architecture
+
+```text
+            TUI / web / Subsonic apps
+                      │  /api/discover/*, /api/requests, /api/captures, search3 (opt-in)
+             ┌────────┴─────────┐
+             │ chorus-api       │  chorus-subsonic
+             └────────┬─────────┘
+                      │ svc()
+   ┌──────────────────┴───────────────────────────────────────────────┐
+   │ chorus-services::discover                                        │
+   │  search (merge, cluster, rank) · hits (sign, materialise)        │
+   │  stream (proxy, tee, URL cache) · cache (LRU, pins) · own        │
+   │  requests · holes · lb_playlists · radar · graph · curation      │
+   │  recommend (generators → ranker → diversity) · extractor (sup.)  │
+   └───┬──────────────┬─────────────────┬──────────────────┬──────────┘
+       │              │                 │                  │
+ chorus-store   chorus-catalogue   chorus-providers    chorus-jobs
+ (chorus.db)    (catalogue.db,     stream::{ytmusic,   (schedules: radar,
+                 read-only)        youtube, soundcloud, LB playlists,
+                                    bandcamp}          updater, eviction)
+                                   lb, musicbrainz,
+                                   lastfm, feeds
+                                        │ JSON lines over stdio
+                                 ┌──────┴────────────┐
+                                 │ chorus-extract    │  Python: yt-dlp (library)
+                                 │ (sandboxed)       │  + ytmusicapi + yt-dlp-ejs
+                                 └───────────────────┘  JS: QuickJS
+```
+
+### Crates and what each owns
+- **chorus-domain:** the pure types and rules:
+  - `ProviderId` (an enum: `YtMusic | YouTube | SoundCloud | Bandcamp`, matching the schema's
+    `copy.provider` values);
+  - `ProviderRef` (a newtype per provider, validated: an 11-character video id, a numeric
+    SoundCloud id, a Bandcamp item URL);
+  - `HitId` (signed, §6);
+  - `Version` (a typed version word: `Studio | Live | Remix | Edit | Remaster | Instrumental |
+    Acoustic | Demo | Karaoke | Cover | Unknown`);
+  - the stream matcher (§10);
+  - `Candidate` with a mandatory `Why`;
+  - `CandidateSource` (an enum, §11);
+  - `ExtractorHealth` (`Ok | Degraded { warnings } | Broken { error }`);
+  - `CacheBudget` (a byte count that refuses 0).
+- **chorus-providers:**
+  - `stream::StreamProvider` and one adapter per provider; the adapters for YouTube Music,
+    YouTube and SoundCloud talk to the sidecar through `extract::Client`;
+  - Bandcamp search is direct HTTP;
+  - the ListenBrainz additions: `createdfor`, `playlist/{mbid}`, `similar-users`,
+    `fresh_releases`, CF recommendations, labs similar artists, `lb-radio`;
+  - the MusicBrainz additions: release-group browse, artist relationships;
+  - Last.fm similar (optional);
+  - `feeds` (RSS/Atom/JSON feeds, Bandcamp tag and fan pages).
+- **chorus-catalogue** (new): reads `catalogue.db` (§8) and holds its own read-only pool. It
+  answers lookups by ISRC, Spotify id and UPC, gives FTS5 candidates, and runs the import. It is
+  a crate of its own so its large-table code and tests compile apart, and chorus.db's store never
+  sees it.
+- **chorus-services::discover:** every rule that touches both databases or a provider. The
+  adapters reach it only through `svc()`; `tests/layers.rs` already enforces that.
+- **chorus-jobs:** the schedules (§11, §5) and the cache eviction pass.
+- **chorus-wire / chorus-api / chorus-subsonic:** DTOs and routes (§15).
+- **chorus-client-core::discover** and the TUI's Discover view (key 5, a placeholder today).
+
+### The Python boundary
+`chorus-extract` is a small Python package in the repository (`extract/`).
+- **Lifetime:** chorusd starts it as a long-lived child, with JSON lines over stdin and stdout and
+  one request id per line.
+- **Requests are typed:** `search`, `resolve`, `album`, `artist`, `watch`, `explore`, `health`,
+  `version`. The Rust side has a `Request` enum and a `Response` enum, so an unknown kind is a
+  compile error on our side and a typed error on theirs.
+- **It holds:** one `YoutubeDL` object per worker thread, built from **one** `ydl_options()` (the
+  coldstore rule: one command builder), and one `YTMusic()` without auth.
+- **Sandbox** (systemd-run or bwrap, whichever the deployment has; the container image ships
+  bwrap):
+  - no access to the library, the database, `server.key` or the user's home;
+  - a writable cache directory only;
+  - network on;
+  - a memory cap (512 MB), a per-request timeout (10 s resolve, 5 s search), and a restart by the
+    Rust supervisor on a crash or a hang.
+- **It never downloads files itself.** It returns stream URLs and metadata. chorusd fetches the
+  bytes (§6), so every byte of the library and cache is written by Rust, under the store's rules.
+- **Warnings are data:** every yt-dlp WARNING is returned with the answer, and the supervisor
+  classifies them into `ExtractorHealth::Degraded`. The measured silent failure (research/13 §4:
+  exit 0, warnings only) is the reason.
+
+<a id="data-model"></a>
+## 3. Data model
+
+Phase A's schema already has most of what phase B needs:
+- `copy.kind = 'remote' | 'cached'`, `copy.provider`, `copy.provider_ref`, the
+  `copy_one_per_stream` unique index;
+- `library_dir.role = 'stream_cache'`;
+- the provenance values `stream`, `stream_cache`, `download`, `capture`;
+- playlists of kind `external` (with `source_uri`) and `generated` (generators `captured`,
+  `release_radar`, `discover`, `daily_mix`);
+- `playlist_entry.hints` for unresolved entries;
+- `external_id`, `artist_relation`, `tag`/`genre`.
+
+Until the first deploy, `0001_schema.sql` still changes in place (the owner's rule), so the
+additions below go there.
+
+**New tables in chorus.db** (all additive; listed in the merge reference lists, so merging
+recordings or artists moves their rows):
+
+| Table | Holds | Notes |
+|---|---|---|
+| `request` | one row per "I want to own this": `user_id`, `recording_id`, `origin` (`like | pin | capture | want | manual | hole`), `state` (`open | downloading | owned_stream | owned_proper | cancelled | failed`), `copy_id` of the result, timestamps, the last error | G-035's queue half. Closed automatically when a local copy appears; unliking cancels an open, unfulfilled one |
+| `catalogue_link` | `recording_id`, `sp_track` (the catalogue's track rowid and Spotify id), `method` (`isrc | text`), `confidence`, `features` (JSON) | links chorus recordings to the catalogue; exact links also go to `external_id` (namespaces `spotify`, `isrc`) |
+| `artist_similarity` | `from_artist`, `to_artist` *or* an unowned artist by MBID/provider id, `source` (`lb_session | ytm_related | lastfm | catalogue_genre | catalogue_cocredit | bandcamp_fans`), `score`, `fetched_at` | similarity is **not** a relation: `artist_relation` stays factual (MusicBrainz kinds) |
+| `discover_feed` | per user: a curation source (`rss | bandcamp_tag | bandcamp_fan | station | lb_user`), its address, enabled, last fetched | the human-curation sources the user subscribed to |
+| `discover_item` | per user: a candidate recording or release from any source, with `source`, `why` (JSON, mandatory), first seen, the user's outcome (`played_through | skipped | liked | hated | dismissed`) | the recommender's memory: what it showed, why, what happened |
+| `extractor_env` | each installed extractor environment: versions (`yt-dlp`, `ytmusicapi`, `yt-dlp-ejs`), installed at, canary result, state (`candidate | active | previous | failed | held`) | one `active` row (partial unique index) |
+
+**Not stored:**
+- **remote search hits** (stateless, §6);
+- **resolved stream URLs:** in memory, until `expire` minus 10 minutes;
+- **provider search answers:** an in-memory LRU of 10 minutes.
+
+**Per device:** `device.settings` gains `subsonic_remote_results: bool` (default false), read
+through the existing settings keys checked in Rust.
+
+**Typed rules that make mistakes compile errors:**
+- `Candidate::new(source, why, target)`: a candidate without a reason can't be built (DESIGN-UI
+  innovation 7).
+- `Request` transitions are a `match` over `(state, event)`, so no transition can be forgotten.
+- `HitId` can only be made by `HitSigner` (it holds the server key), so a client can never get the
+  server to fetch an arbitrary URL (no SSRF through "materialise").
+- `CatalogueMatch` is evidence and has no path to becoming an identity: the identity code accepts
+  `RecordingFacts`, which the catalogue can't produce.
+
+<a id="providers"></a>
+## 4. Providers and the extractor sidecar
+
+```rust
+// chorus-providers::stream (sketch)
+#[async_trait]
+pub trait StreamProvider: Send + Sync {
+    fn id(&self) -> ProviderId;
+    async fn search(&self, q: &SearchQuery, kinds: KindSet) -> Result<Vec<RemoteHit>, ProviderError>;
+    async fn resolve(&self, r: &ProviderRef) -> Result<Resolved, ProviderError>;   // URL, format, expiry
+    async fn album(&self, r: &ProviderRef) -> Result<RemoteAlbum, ProviderError>;
+    async fn artist(&self, r: &ProviderRef) -> Result<RemoteArtist, ProviderError>; // incl. related
+    async fn health(&self) -> ProviderHealth;
+}
+```
+
+| Provider | Search | Resolve | Format served | Notes |
+|---|---|---|---|---|
+| YouTube Music | ytmusicapi `search(filter="songs")`, and `"albums"`, `"artists"` (308–371 ms) | yt-dlp in-process (2.1–3.1 s) | Opus 251 (~135 kbps, webm), served untouched | always the filtered pages: unfiltered rows lack album and duration |
+| YouTube | yt-dlp `ytsearchN:`, the last tier only | same | Opus 251 | uploads that aren't on YouTube Music (rips, live sets); ranked below songs |
+| SoundCloud | yt-dlp `scsearchN:` (6.3 s from the CLI; in-process to be measured in B2) | in-process (0.74–0.79 s) | AAC 160 over HLS, remuxed to `.m4a` with `-c copy` | key on the numeric track id |
+| Bandcamp | direct HTTP `bcsearch_public_api/1/autocomplete_elastic` (0.37 s) | yt-dlp (0.9–1.7 s) | MP3 128 | the stream is a preview-quality copy; a purchase is the real one (M5) |
+
+- **Isolation:** each adapter has its own circuit breaker (3 failures in 60 s → open for 5
+  minutes, then half-open). An open breaker drops the provider from merged search with a
+  `ProviderStatus` in the answer, so the client can show "SoundCloud unavailable". It never
+  becomes an error for the whole search.
+- **Rate:** one bucket per provider (YouTube Music 5 req/s, the others 2 req/s), shared by every
+  user, so a discovery job can't starve interactive search. Interactive requests take priority
+  over jobs.
+
+<a id="extractor-updates"></a>
+## 5. Extractor updates: test, swap, roll back
+
+The owner asked for automatic updates with a test and a rollback. The design is "A/B slots for a
+Python environment" (research/13 §5).
+
+1. **Layout:** `<data>/extract/envs/<yt-dlp>-<ytmusicapi>-<ejs>/` (one venv each) and
+   `<data>/extract/current` → the active one. The container image also ships a baseline
+   environment, read-only: the floor when nothing else works.
+2. **Check:** a daily job, and at once when the canary or the live health turns `Broken`. It asks
+   PyPI's JSON API for the newest versions of `yt-dlp`, `yt-dlp-ejs` and `ytmusicapi`. yt-dlp's
+   nightly channel is never used.
+3. **Install:** download the wheels, **check each against the SHA-256 PyPI publishes** (a missing
+   digest is a failed install, unlike the `yt-dlp` crate's optional check), and install into a
+   new venv with `--no-deps` from a pinned constraints file (their dependencies are pinned in the
+   repo and bumped by Dependabot).
+4. **Canary**, run against the new environment *before* the swap. It runs in a second sidecar
+   process, beside the live one:
+
+   | Probe | Passes when |
+   |---|---|
+   | YouTube Music `search("Radiohead Karma Police", filter="songs")` | a row with that title, the artist, an album and a duration within 3 s of 264 s |
+   | YouTube resolve of a long-lived public video | an Opus format with a URL; a ranged GET of the first 64 KiB answers 206 |
+   | SoundCloud resolve of a long-lived public track | an HLS AAC format |
+   | Bandcamp resolve of a long-lived public track | an MP3 URL that answers 206 |
+   | warnings | zero WARNING lines classified as degrading (the n/sig solver, "falling back", missing formats) |
+   | latency | each probe within 2× its recorded baseline |
+
+   The probe targets are listed in a config file, so a deleted video is swapped without a
+   release. A probe that fails on **both** the old and the new environment counts as the
+   target's fault, not the update's: it is reported, not used to block.
+5. **Swap:** an atomic symlink rename, then a graceful restart of the sidecar: drain in-flight
+   requests for up to 10 s; resolves already done keep their URLs.
+6. **Watch:** for 30 minutes after the swap, the live error and degraded rates are compared with
+   the previous environment's last day. A rate above twice the old one, or any `Broken`, means
+   an **automatic rollback** to `previous`, and the new environment is marked `failed`. That
+   version is not retried until a newer one exists.
+7. **Keep two:** `active` and `previous`, plus a `held` one if pinned; older ones are deleted.
+8. **Hold:** an admin can pin the active environment (`chorusd extract hold`), which stops
+   automatic updates and shows a notice.
+9. **Every step logs** a named stage (`check`, `download`, `verify`, `install`, `canary`, `swap`,
+   `watch`, `rollback`) with the versions. The admin API shows the history (`extractor_env`). A
+   failed canary or a rollback raises a server alert to clients through G-033's alert event.
+
+<a id="remote-hits"></a>
+## 6. Remote hits, materialising and streaming
+
+**Hits are stateless.** A search result from a provider becomes a `RemoteHitDto` whose id is:
+
+```text
+HitId = base64url( provider | provider_ref | metadata digest | issued_at ) + "." + HMAC-SHA256(server key)[..16]
+```
+
+It carries everything needed to show and play the hit (title, artists, album, duration, version
+words, thumbnail, source kind `song | video | upload`) and expires after 24 h. No row is written
+for a hit nobody touches.
+
+**Materialising.** On **play, like, star, add to a playlist, pin, or a scrobble of it**, the hit
+becomes rows, in one write transaction:
+1. Verify the signature.
+2. **Match it against existing recordings:**
+   - by the catalogue's ISRC when the hit maps to a catalogue track (§8);
+   - else by `name_key` of title and artist plus duration within 3 s, through
+     `identity::judge_recordings`.
+   - A sure match attaches a new `copy(kind=remote, provenance=stream, provider, provider_ref)`
+     to that recording. A doubtful one creates a new recording and a review item, as the scanner
+     does.
+3. With no match: create the artist(s), release, and recording from the hit's metadata.
+   - YouTube Music songs carry an album and a year.
+   - SoundCloud and Bandcamp uploads become a release of type `single` unless an album is known.
+   - `external_id` gets the provider ids.
+4. The unique index `copy_one_per_stream` makes this idempotent: materialising the same hit twice
+   returns the same copy.
+5. A materialised remote recording shows in a user's library only when that user liked, starred
+   or playlisted it (session 009).
+
+**Streaming** (closes G-007's remote half):
+- **Route:** `GET /stream/copies/{id}` for a remote copy resolves the URL: the in-memory cache
+  first, else the sidecar.
+- **Fetch:** it fetches the bytes from the provider with ranges, **tees** them into the stream
+  cache (§7), and streams them to the client.
+  - Opus/webm and MP3 are served **untouched**. SoundCloud's HLS AAC is remuxed to `.m4a` with
+    `-c copy`. Nothing is re-encoded.
+  - The transcoding path that already exists handles a client that asked for another codec.
+- **Seeking before the tee has the range:** a ranged request to the provider.
+- **URL expiry:** an expired URL during playback is re-resolved transparently; the 6 h expiry is
+  measured.
+- **Pre-resolve:** the next 2 queue items and the top 3 remote hits of a search are resolved
+  ahead, which brings the measured 2–3 s resolve off the critical path.
+- **Listened-not-owned and catalogue-only entries** have no stream until played. On play, the
+  merged search runs for that one entry (§9), the best stream above the auto-accept threshold is
+  materialised, and playback starts. Under the threshold, the client gets the candidates to pick
+  from (owner: "stream looked up on play").
+
+<a id="stream-cache"></a>
+## 7. The stream cache and owning a song
+
+**The cache:**
+- **Location:** a `library_dir` with role `stream_cache`. Files are named by copy uuid; copies are
+  `copy(kind=cached, provenance=stream_cache, provenance_of=<remote copy>)`.
+- **Writes are atomic:** a temporary file, then a rename. A partial download is kept only as a
+  resumable partial, never as a copy.
+- **Size:** a server setting, `stream_cache_bytes`, **default 25 GB** (owner). `CacheBudget`
+  refuses 0; "off" is a separate boolean.
+- **Eviction:** least recently played first, run after each write and hourly. Never evicted:
+  - files being streamed or queued (the next 2);
+  - **pinned** entries: they count **outside the cap** (owner).
+
+  Which entries are pinned:
+  - songs whose own-request is in progress;
+  - songs that offline downloads (G-012) list for a device;
+  - in read-only mode (nothing can be written to the library), songs the user owns: they stay
+    here as cached copies.
+- **When a local copy of the same recording appears** (a scan merges it by evidence), the cached
+  copy becomes evictable at once, and the `request` closes.
+
+**Owning a song = a real file in the library** (owner: "should be DOWNLOADED INTO THE NORMAL
+MUSIC LIBRARY, not kept in a cache"):
+- **Triggers:** pin, like-to-own (see question Q1 for whether a plain like also owns), a capture
+  with `♪!`, a filled hole.
+- **The request** goes to `downloading`. The best available stream (the cached file when it is
+  complete) is written into the **downloads library directory**: a `library_dir` with role
+  `library` and default provenance `download`, configured by the admin, by default `Downloads/`
+  under the first library root.
+- **The path** comes from the renamer template (G-134/G-135). Until that exists, a fixed default:
+  `<album artist>/<album> (<year>)/<disc>-<nn> <title>.<ext>`.
+- **The file is tagged** with the Picard-compatible mapping (the tag-writer decision): title,
+  artists, album, year, track number, ISRC and MBIDs when known. A `comment`/`WWWAUDIOFILE` tag
+  holds the provider URL, and a chorus provenance tag says `download:<provider>`.
+- **The scanner picks it up** like any file and merges it with the recording by evidence. The
+  request goes to `owned_stream`: a lossy copy we own.
+- **Upgrade:** `owned_stream` stays open for M5's acquisition, which can fetch a purchase or a
+  lossless copy and move the request to `owned_proper` (G-035).
+- **Read-only library mode** can't write there. The song stays a pinned cached copy, and the
+  request waits in `open` with the reason shown.
+
+<a id="catalogue"></a>
+## 8. The catalogue (Spotify metadata)
+
+**Why it exists:**
+- **Evidence for matching:** library ISRC → Spotify's exact title, album and duration, which
+  match YouTube Music rows far better than messy tags.
+- **Holes:** an album's full track list by UPC.
+- **Listened-not-owned:** a scrobble's text matched to a real track.
+- **Captures:** a Spotify link resolved locally.
+- **Graph evidence:** genres, co-credits.
+- A weak popularity prior.
+
+It is **never identity and never a new-release source** (snapshot ends 2025-11).
+
+**Remote or local:** remote querying was measured (research/13 §6). The Parquet files have one
+row group per part, no page index, no bloom filters and unsorted keys, so an ISRC lookup reads
+≈ 6.5 GiB and an artist + title lookup over the popular head ≈ 1.1 GiB. **Not viable.** So
+(owner's fallback): **import popularity ≥ 1**.
+
+**Prepared outside chorus** (owner: "converted outside chorus, a one-off script prepares it"):
+- **The script:** `docs/scripts/catalogue-prepare.py` (Python + DuckDB, run by the admin on any
+  machine with ~25 GB free).
+- **Selecting the tier:** it reads the dataset's `manifest.json`, downloads only what's needed,
+  and resumes per part. The tier is cheap to select because `tracks_ranking` is sorted by
+  popularity: parts 0–172 are exactly popularity ≥ 1.
+- **What it downloads (≈ 13 GB):**
+  - the ranking head;
+  - 7 columns of every tracks part;
+  - the needed album columns;
+  - track–artists, artists, artist genres.
+- **What it writes:** **one SQLite file**, `catalogue-<snapshot>-pop1.db`, with chorus's schema
+  below, name keys computed by the same rules as `chorus_domain::key`, and the indexes built.
+- **Size:** ≈ 45.2M tracks, ≈ 11 GB.
+- **It never touches chorus.db.** The tier is a parameter (`--min-popularity 1`, or 10 for a
+  ≈ 3 GB file).
+- **Name keys** are computed in Python by a port of `key.rs`, checked against a fixture file that
+  the Rust tests generate (the same 200 strings must give the same keys). A mismatch fails the
+  script, so the two can't drift silently.
+
+**Imported into chorus:**
+- `chorusd catalogue import <file>` (and `POST /api/admin/catalogue`) checks the file's schema
+  version and counts, then moves or links it to `<data>/catalogue.db`. There is no row-by-row
+  copy: the prepared file *is* the database.
+- chorus opens it **read-only** through `chorus-catalogue`.
+- **It is not backed up** with user data (rebuildable).
+- **Off by default.** With no file, every feature that uses it degrades to provider search and
+  says so.
+
+**Schema of catalogue.db** (prepared file, version 1):
+
+| Table | Columns (all from the dataset unless noted) | Indexes |
+|---|---|---|
+| `track` | `rowid` (Spotify rowid), `sp_id`, `isrc`, `name`, `name_key` (ours), `duration_ms`, `album`, `disc`, `number`, `popularity`, `explicit` | `isrc`, `sp_id`, `album` |
+| `album` | `rowid`, `sp_id`, `upc`, `name`, `name_key`, `type`, `release_date`, `date_precision`, `total_tracks`, `label`, `popularity` | `upc`, `sp_id` |
+| `artist` | `rowid`, `sp_id`, `name`, `name_key`, `popularity`, `followers` | `sp_id`, `name_key` |
+| `track_artist` | `track`, `artist`, `position` | `(track)`, `(artist)` |
+| `artist_genre` | `artist`, `genre` | `(genre)` |
+| `track_fts` | FTS5 over `name_key` of track + main artist (contentless, rowid = track) | — |
+| `meta` | schema version, snapshot dates, tier, counts, the script's version | — |
+
+**Lookups:**
+- By ISRC, Spotify id or UPC: index seeks, well under 1 ms.
+- Text: FTS5 gives up to 200 candidates, reranked by chorus-search's text model plus a popularity
+  prior. FTS5 is only the candidate step: at 4.5 × 10⁷ rows an in-memory index like the library's
+  would cost gigabytes.
+- Budget: 30 ms p95 for a text lookup (to be measured in B6; the index is on disk).
+
+**Links:** `catalogue_link` (§3) is filled by a background pass:
+- after a scan, ISRC first;
+- then text for recordings without an ISRC, with confidence and features stored;
+- exact ISRC links also write `external_id(spotify)`.
+
+<a id="merged-search"></a>
+## 9. Merged search and ranking
+
+**One query, three phases, one answer stream** (`GET /api/discover/search?q=…`, server-sent
+events; a plain JSON variant waits for the deadline):
+1. **Library** (chorus-search, the existing index) and **catalogue** (FTS5 candidates): first
+   answer ≤ 150 ms.
+2. **Providers** in parallel (YouTube Music songs and albums ~350 ms, Bandcamp ~370 ms,
+   SoundCloud slower; YouTube only when the others are thin). Results stream in until the
+   **1.5 s deadline**. A provider that is late is reported as `late`, not as an error.
+3. **Cluster:** hits of the same song are merged into one result with several sources. The test
+   is the stream matcher (§10) at its "same song" threshold: ISRC equality when known, else name
+   + artist + duration ± 3 s + the same `Version`. The result shows the best source and the
+   others behind it.
+
+**Ranking rules, in order of authority:**
+1. **Text decides between tiers** (SEARCH.md's rule; importance never lifts a worse text match).
+2. **Within a tier: owned first on ties** (owner). An owned copy beats a stream of the same text
+   score. "Tie" means the tier's text-score band: SEARCH.md's 0.35 importance budget, the same
+   band.
+3. Then the match evidence: catalogue ISRC agreement, duration, album, version agreement,
+   source kind (`song` > `upload` > `video`).
+4. Then importance: library depth and plays for owned items, popularity as a weak prior for the
+   rest (never above a text tier; no chart).
+5. Stable tie-break by id.
+
+**Catalogue-only results** (known to the catalogue, no stream found yet):
+- shown **greyed** (owner), with "find a stream" as their action;
+- playing one runs the on-play lookup of §6;
+- they never outrank a playable result of the same text tier.
+
+**Subsonic:**
+- `search3` adds remote hits **only for devices that opted in** (`subsonic_remote_results`,
+  default off; owner).
+- Remote hits are materialised lazily: their Subsonic ids are hit ids, which `stream` and `star`
+  resolve.
+- The flag is per device in the device settings (`chorusd device set … --remote-results`,
+  `PUT /api/devices/{id}/settings`).
+
+<a id="search-quality"></a>
+## 10. Search quality: target and work item
+
+The owner: search quality is very important and must rise **above the 75–80 %** of the ytm
+corpus work. The baseline (research/13 §7):
+- tracks: 75 % found at all, top-1 55–67 %;
+- releases: 58–80 % matched;
+- the misses: unfiltered video rows, translated titles, live/medley rows, composer vs performer
+  credits, accent variants and look-alike artists, album suffixes, different track splits.
+
+**The target** (to confirm, Q4), measured on the corpus below:
+
+| Metric | Baseline | Target |
+|---|---:|---:|
+| tracks: top-1 correct (right recording *and* version) | 55–67 % | **≥ 90 %** |
+| tracks: in the first 3 | 70 % | ≥ 97 % |
+| releases: matched (top-1 release row whose track list covers the owner's tracks) | 58–80 % | **≥ 90 %** |
+| wrong version at top (live/remix where the studio song was wanted, or the reverse) | not measured | ≤ 3 % |
+| confident-wrong (a result above the auto-accept threshold that is wrong) | not measured | **0** on the gate's sample |
+
+**The work item** [G-170]: one scorer, `chorus_domain::matching::stream`, used by clustering,
+on-play lookup, LB playlist import, the CSV import and captures. Its features, each a named
+constant weight (learnable by M5's scorer):
+- **title similarity** after `name_key` and stripping of noise words; **version words** parsed
+  into `Version` on both sides, compared as a typed agreement (equal / compatible / conflicting),
+  never as text similarity;
+- **artist similarity** against **all aliases** of the library artist (`artist_alias`, including
+  romanised and `credited_as` names) and every credited artist of the hit, so composer vs
+  performer and accent variants meet;
+- **duration delta** (0 at ≤ 2 s, falling to 0 at 10 s; a hard conflict beyond 30 s unless the
+  hit is a different `Version`);
+- **album agreement** (`name_key` with edition suffixes stripped: "Remastered", "Expanded…",
+  "OST" ≡ "Original Soundtrack", "Deluxe"…);
+- **catalogue ISRC evidence:** for a library track with an ISRC, the catalogue gives Spotify's
+  canonical title, album, artists and duration. The scorer matches the hit against *those*, and
+  takes the best of the two readings (file tags, catalogue);
+- **source kind:** a YouTube Music `song` row > an `upload` > a `video`;
+- **script and translation:** when the library title and the hit title are in different
+  scripts, a match on the other fields (album, duration, track position on the album page)
+  carries it. When the release is found, its track list is aligned by position and duration, the
+  way the corpus opens releases. That alignment is what fixes translated soundtracks;
+- **split releases:** a release whose total duration matches but whose tracks are split
+  differently is reported as `split_differently` rather than as missing tracks.
+
+**The check** (owner: live runs by hand, recorded answers replayed in the gate) [G-171]:
+- `docs/scripts/search-corpus.sh` (the corpus tool ported from coldstore, calling **chorusd's own
+  merged search** over the API, never a copy of its logic).
+- It draws a stratified sample of the real library: tracks (300), releases (100), artists (50),
+  across tiers (popular, niche, non-Latin script, soundtrack, live, classical). It records every
+  provider answer to `tests/fixtures/search-corpus/captures/*.json` with the request, the
+  provider, and the extractor versions.
+- **Live run:** by hand, when the owner or an agent wants a fresh measurement; it rewrites the
+  captures and the report.
+- **The gate replays** the captures through the provider adapters (a `Replay` transport behind
+  `StreamProvider`) and the scorer. It **fails when a metric drops below the recorded run or
+  below the target** (a ratchet, like the debt numbers).
+- **The answer key** is the library itself (what we own is the truth). Captures hold song and
+  artist names only (fine in public, owner); the library paths stay out of the fixtures.
+- Every miss of a live run becomes either a fixed regression fixture or an entry in the report's
+  "known misses" list with its category.
+
+<a id="discovery"></a>
+## 11. Discovery: sources, the recommender, surfaces
+
+**The shape:** many cheap **candidate generators** → one **personal ranker** → **diversity and
+exploration** → surfaces. Every candidate carries its `Why`. Spotify's published architecture
+and LB's split into CF and troi follow the same shape (research/13 §2A). chorus can't run CF on
+one household, so CF comes from ListenBrainz and the *personal* part is ours.
+
+### Candidate generators (`CandidateSource`, an exhaustive enum)
+
+| Source | What it yields | From | Needs |
+|---|---|---|---|
+| `LbCollaborative` | recordings LB's ALS model recommends for the user | `/1/cf/recommendation/user/{u}/recording` | the user's LB account |
+| `LbPlaylist` | Weekly Exploration / Weekly Jams / Daily Jams entries (§12) | `createdfor` | LB account |
+| `LbSimilarUsers` | loves and recent top recordings of the N most similar LB users, minus known ones | `similar-users`, feedback, statistics | LB account |
+| `ArtistGraph` | top songs of artists one hop from liked/most-played artists; side projects and members (MB); producers/remixers you like | MB relationships, LB similar artists, YouTube Music related, Last.fm similar (optional), catalogue co-credit and genre overlap | — |
+| `ReleaseRadar` | new releases (≤ 90 days, upcoming flagged) of followed artists | LB fresh releases, MB release-group browse, YouTube Music artist pages | — |
+| `Curation` | entries of subscribed feeds: Bandcamp tags and fan collections, Bandcamp Daily, blogs (RSS), radio station plays | `discover_feed` | the user's subscriptions |
+| `Radio` | a seed's radio: LB Radio prompt, YouTube Music watch playlist, our graph walk | seed song/artist/tag | — (G-036) |
+| `Rediscover` | loved/high-rated songs not played in a long time; albums rated highly, untouched | own listens | — |
+| `Completion` | the rest of albums you love 3+ songs of; the discography of artists you own most of | library + catalogue + providers | — |
+| `SoundsLike` | nearest neighbours in audio features among owned and cached audio | bliss-rs features (optional) | G-036's analysis |
+
+**"Followed artists"**, the radar's input: artists the user loved a song of, starred, or played
+more than N times in 90 days, plus manual follows. An "unfollow" removes one, and is remembered.
+
+### The personal ranker
+A linear score over named features, the same style as SEARCH.md and the weighted shuffle, with
+named constants:
+- **source prior:** a per-user, per-source multiplier learned from outcomes. A Beta(α, β)
+  posterior per `CandidateSource` updated by `played_through` / `liked` (success) versus
+  `skipped` early / `dismissed` / `hated` (failure). Sources that work for *you* get more slots;
+- **agreement:** the number of independent sources proposing the item (two sources > one);
+- **taste affinity:**
+  - the item's artist(s) in your loves, ratings and plays (the shuffle's taste snapshot, G-152);
+  - genre/tag overlap with your top genres;
+  - a penalty for hated artists and shuffle/radio exclusions. Exclusions are a hard "never"
+    (the same rule as shuffle);
+- **novelty:** known songs are filtered out; songs of artists you know get a lower novelty than
+  unknown artists (the Discover view wants new artists, radar wants known ones);
+- **freshness:** for radar, release date;
+- **popularity:** a weak prior, capped, so an upload with 12 plays doesn't beat a real release of
+  the same evidence, and never as a list.
+
+The weights start hand-set and are tuned on the owner's outcomes once there are some.
+Logistic regression over the stored outcomes (`discover_item`) is the planned upgrade, with
+the same features and no new data needed [G-183].
+
+**Diversity and exploration:**
+- **MMR re-ranking:** at most 2 items per artist per 20 and at most 3 per source in a row.
+- **A fixed exploration share** (20 % of slots) for candidates from under-sampled sources or with
+  low but non-zero scores, so the source priors keep learning.
+
+**Feedback:**
+- Every surfaced item writes a `discover_item` row.
+- Plays, skips (under 30 s), likes, hates and an explicit "not interested" update its outcome and
+  the source's posterior.
+- Skips are a *small* signal, as in the shuffle answers: a slight penalty, while playing through
+  is a boost.
+
+**Explanations:** `Why` is a small enum with data, rendered by each client:
+- `BecauseYouLoved { recording }`;
+- `SimilarTo { artist, source }`;
+- `MemberOf { artist, band }`;
+- `NewFrom { artist, release_date }`;
+- `PeopleLikeYou { n_users }`;
+- `FromFeed { feed }`;
+- `OnLbPlaylist { playlist }`;
+- `CompletesAlbum { release, owned_n }`.
+
+### Surfaces
+- **Discover home** (TUI key 5, web): shelves with one row per source family:
+  - "New from artists you follow";
+  - "Because you loved …";
+  - "People like you";
+  - "From your feeds";
+  - "Weekly Exploration" (LB);
+  - "Rediscover";
+  - "Complete these albums".
+
+  No chart shelf.
+- **Generated playlists:**
+  - `discover` (weekly, 30 tracks, ranked + diverse);
+  - `release_radar` (weekly, from followed artists).
+
+  Both are read-only. "Save a copy" makes a static playlist (session 009's rule for generated
+  playlists).
+- **Artist page:** "Related" (the graph, with sources) and "New releases".
+- **Radio:** from any song, artist, album or tag (G-036's radio, fed by `Radio` + `ArtistGraph`).
+
+<a id="lb-playlists"></a>
+## 12. ListenBrainz personalised playlists
+
+A port of tuna's F8 (research/13 §3), on the server, per user:
+1. **Weekly**, on Monday after LB's generation, and on demand (`POST /api/discover/lb-playlists/sync`):
+   `GET /1/user/{u}/playlists/createdfor` with the user's LB token (from their sealed sink
+   account; a user without one is skipped with a notice).
+2. **For each playlist whose identifier is new:** `GET /1/playlist/{mbid}` (JSPF). The raw JSPF
+   is stored as the playlist's hints, and the entries are kept with title, creator, album,
+   duration, recording MBID and cover hints (CAA id).
+3. **The playlist:**
+   - a `playlist` of kind `external`, `source_uri` = the LB playlist URI, named as LB names it;
+   - in a playlist folder `ListenBrainz/<year>/W<iso week>` for weekly and daily playlists, and
+     `ListenBrainz/<year>` for yearly ones (tuna's layout);
+   - a user who deletes one does not get it back (the existing deleted-import rule).
+4. **Resolution, per entry:**
+   1. a library recording by MBID;
+   2. by ISRC via the catalogue;
+   3. by text;
+   4. otherwise left `unresolved` with its hints, and **looked up on play** (§6).
+   - Interactive play never waits for a whole playlist: the first 5 entries are pre-resolved.
+5. **Old weeks:** kept as history; a setting (`lb_playlists_keep_weeks`, default 12) prunes older
+   weekly ones; yearly ones are never pruned.
+6. The entries also feed `LbPlaylist` candidates for the ranker. That is how "Weekly Exploration"
+   shows up on Discover home.
+
+Differences from tuna: merged-search matching instead of the first `ytsearch1:` hit, DB entries
+instead of files (the playlist-file mirror still writes `.m3u8` when enabled), and freshness by
+identifier instead of "a file exists".
+
+<a id="holes"></a>
+## 13. Fill holes, listened-not-owned, Spotify CSV, captures
+
+### Fill holes [G-176]
+For each owned release:
+1. Find its catalogue album: by UPC (barcode tag), else album artist `name_key` + title core +
+   track count.
+2. Diff the track lists: ISRC first, then disc/position + title + duration.
+3. Each missing track becomes a **hole** with a stream found by merged search, a "play" and an
+   "own" action, and is listed in `GET /api/discover/holes` grouped by release.
+
+Also: a lossy-only report (releases with no lossless copy) and a transcode-of-lossy suspect
+report (both from data we already have). Holes never write anything by themselves.
+
+### Listened but not owned [G-177, closes the discovery half of G-082]
+- Unlinked listens, grouped by text, are matched to the catalogue (ISRC when a scrobble carried
+  one, else text), giving a list sorted by play count.
+- Each row has a stream **looked up on play** (owner), and an "own" action (a `request` with
+  origin `want`).
+
+### Spotify CSV → playlist [G-174]
+- **Input:** Exportify's columns (track URI, name, artists, album, duration, ISRC when present).
+- **Match each row, in order:**
+  1. the library by ISRC, then by text;
+  2. the catalogue by the Spotify track id from the URI (exact), then by ISRC;
+  3. merged search, scored by the stream matcher (spotify_to_ytmusic's rule: name_key +
+     duration within 3 s, with our version and alias features on top).
+- **Output:** a static playlist. Unmatched rows are kept with their hints (`unresolved`), and a
+  report lists them.
+
+### Atlas captures [G-185]
+`POST /api/captures` (device scope `capture`, which exists in the schema) takes one of:
+- a URL, parsed per provider (YouTube, YouTube Music, SoundCloud, Bandcamp, and Spotify: the
+  catalogue by track id, with oEmbed for the title when the track is newer than the snapshot);
+- or free text `♪ artist – title`, matched by merged search.
+
+The result lands in the generated `captured` playlist. `♪!` also opens a `request` (own it).
+"Not found" raises an alert (G-033).
+
+<a id="playlist-files"></a>
+## 14. Playlist files: remote entries
+
+The owner's answer: a remote entry in `.m3u8` is the provider URL plus a `remote=` line. The
+existing writer (`playlist_files/m3u8.rs`) already writes one `#EXTCHORUS:` line of
+`key=value;…` pairs per entry. The remote marker becomes **one more key on that line**, so
+readers have one place to look [G-178]:
+
+```text
+#EXTINF:264,Radiohead - Karma Police
+#EXTALB:OK Computer
+#EXTCHORUS:entry=<uuid>;recording=<uuid>;isrc=GBAYE9701368;remote=ytmusic:<video id>
+https://music.youtube.com/watch?v=<video id>
+```
+
+- **The location line is the provider URL,** so mpv, VLC and other players that understand
+  YouTube or SoundCloud URLs play the entry.
+- **`remote=<provider>:<ref>`** says the entry is a stream on purpose (not a broken path) and
+  which copy it was.
+- **When a local copy appears,** the next write switches the location to the relative file path
+  and drops `remote=`.
+- **XSPF** gets the same in its chorus `<meta>` and the URL in `<location>`; **JSPF** puts the URL
+  in `identifier`.
+- **On read:**
+  - a `remote=` entry is matched to the copy by `copy_one_per_stream`;
+  - a bare provider URL without the key (a playlist written by another tool) is recognised by
+    shape (the URL patterns of the four providers), never by a fixed list of sites.
+
+<a id="surfaces"></a>
+## 15. API, client-core, TUI, Subsonic, web
+
+**Routes** (OpenAPI-registered; scope `read` unless noted):
+
+| Route | What |
+|---|---|
+| `GET /api/discover/search` | merged search (SSE, or JSON at the deadline) |
+| `POST /api/discover/hits/{hit}/materialise` | play / like / add: returns the recording and copy (scope `write`) |
+| `GET /api/discover/home` | Discover shelves with their whys |
+| `POST /api/discover/items/{id}/feedback` | `dismissed` / `not_interested` (scope `write`) |
+| `GET /api/discover/artists/{id}/related` | the graph, with sources |
+| `GET /api/discover/radar` | new releases of followed artists |
+| `GET/PUT/DELETE /api/discover/follows` | follows (scope `write` for changes) |
+| `GET/POST/DELETE /api/discover/feeds` | curation subscriptions |
+| `POST /api/discover/lb-playlists/sync` | sync now |
+| `GET /api/discover/holes`, `GET /api/discover/listened-not-owned` | §13 |
+| `GET /api/discover/providers` | provider status and extractor health |
+| `GET/POST /api/requests`, `DELETE /api/requests/{id}` | own requests |
+| `POST /api/imports/spotify-csv` | §13 |
+| `POST /api/captures` | scope `capture` |
+| `GET/POST /api/admin/catalogue`, `GET/POST /api/admin/extractor` | status, import, hold, update now (admin) |
+
+**client-core:**
+- a `discover` module: search streaming, materialise, home, feedback;
+- the remote copy plays through the same stream URL path as any copy;
+- offline: discover answers come from the server only; the mirror keeps materialised recordings
+  like any other.
+
+**TUI** (key 5, today a placeholder):
+- shelves;
+- a source badge per row (`♪` owned, `YT`, `SC`, `BC`, greyed for catalogue-only);
+- the why line;
+- `o` to own, `x` for not interested.
+
+**Subsonic:** remote results in `search3` per device (§9); materialised remote songs stream
+through `stream` like any song.
+
+**Web:** phase D [G-187].
+
+<a id="plan"></a>
+## 16. The plan: B0–B12
+
+Revised from session 012's B0–B11. Each step is done only with server + native API + client-core
++ TUI, Subsonic where it applies, its tests, and the corpus ratchet where it touches search.
+
+| Step | What | Gaps | Done when |
+|---|---|---|---|
+| **B0** | Survey (research/13) and this design | G-142 | written (this document) |
+| **B1** | `chorus-extract` sidecar (protocol, sandbox, supervisor, health), the `StreamProvider` trait, the YouTube Music + YouTube adapters; **updates with canary and rollback** | G-160, G-161, G-162, G-189 | a filtered YouTube Music search answers through chorusd; a planted bad environment is rejected by the canary; a forced bad swap rolls back |
+| **B2** | Bandcamp and SoundCloud adapters | G-163, G-164 | both search and resolve through chorusd; a breaker opens on a dead provider without affecting the others |
+| **B3** | Signed hits, materialising, remote streaming (G-007's remote half), pre-resolve; remote entries in playlist files | G-165, G-166, G-178, G-007 | play a hit, like it, add it to a playlist next to an owned song; the `.m3u8` has both |
+| **B4** | The stream cache: tee, remux, LRU at 25 GB default, pins outside the cap | G-167 | a played hit replays from the cache; eviction respects pins; a scan of a local copy makes the cached one evictable |
+| **B5** | Merged search, clustering, ranking rules, catalogue-only greyed, Subsonic opt-in; **the search-quality work item and the corpus** | G-169, G-170, G-171, G-179 | the corpus meets the §10 targets, and the gate replays it |
+| **B6** | The catalogue: the preparation script, `chorus-catalogue`, import, `catalogue_link` | G-172, G-173 | the owner's prepared file imports; library ISRC links ≥ 95 % of ISRC-tagged tracks; text lookups within budget |
+| **B7** | Spotify CSV → playlist | G-174 | an Exportify CSV becomes a playlist with a report of unmatched rows |
+| **B8** | Owning: requests, download into the library, the scanner merge | G-168, G-175, G-035 (queue half) | a pinned stream becomes a tagged file in `Downloads/`, merged into its recording; the request closes |
+| **B9** | Fill holes, listened-not-owned | G-176, G-177, G-082 | lists over the real library; play looks the stream up |
+| **B10** | ListenBrainz personalised playlists; artist graph; release radar | G-180, G-181, G-182 | Weekly Exploration appears as an external playlist; radar lists a fresh release of a followed artist |
+| **B11** | The recommender (generators, ranker, diversity, feedback) and human curation feeds; Discover home | G-183, G-184, G-186 | Discover home shows ≥ 4 sources, each item with a reason; dismissals and skips move the source priors |
+| **B12** | Atlas captures | G-185 | a captured URL and a `♪ a – t` line land in "Captured"; `♪!` opens a request |
+
+Deferred out of phase B:
+- the web UI [G-187];
+- a YouTube Music account integration [G-188];
+- audio-content similarity (`SoundsLike`, with G-036 in M9) [G-036];
+- acquiring proper copies (M5, G-035's acquisition half).
+
+<a id="tests"></a>
+## 17. Tests
+
+- **Pure domain tests:**
+  - the stream matcher on fixtures from the corpus misses (translated titles, live vs studio,
+    accent variants, split releases);
+  - `Version` parsing;
+  - `HitId` sign/verify/expiry (a tampered or expired id is rejected);
+  - `Request` transitions (exhaustive);
+  - the cache's eviction order and pins as a property test (the cache never exceeds its budget
+    outside pins; a pinned entry is never evicted);
+  - the ranker's tier rule (importance and ownership never lift a worse text tier, mirroring
+    `importance_never_lifts_a_worse_text_match`);
+  - diversity caps.
+- **Provider adapters:**
+  - against recorded answers through a `Replay` transport (the corpus captures, plus a fixture
+    per route), so CI never touches the network;
+  - the sidecar protocol tested with a fake extractor script that answers typed messages,
+    including malformed lines, hangs (timeouts) and crashes (restart).
+- **Extractor updates:**
+  - a fake PyPI index in a temp dir (a wheel with a bad SHA-256 is rejected);
+  - a fake canary that fails (no swap);
+  - a swap followed by injected errors (rollback within the watch window);
+  - `hold` (no update).
+- **Materialise and stream** in chorus-server's e2e:
+  - a mock provider serving a small Opus file with ranges and an expiring URL;
+  - play → cached copy written atomically;
+  - a seek before the tee has the range;
+  - URL expiry mid-play;
+  - a local file of the same recording scanned → the cached copy becomes evictable and the
+    request closes.
+- **Catalogue:**
+  - the preparation script on a 3-part miniature of the dataset (fixture Parquet, generated)
+    gives the expected `catalogue.db`;
+  - the name-key fixture shared by Rust and Python;
+  - import refuses a wrong schema version.
+- **LB playlists:** a mock LB serving `createdfor` and two JSPF playlists → external playlists in
+  the right folders, MBID-resolved entries resolved, the rest unresolved with hints; a second
+  sync with the same identifiers changes nothing.
+- **Search quality:** the corpus replay in the gate (§10), a ratchet that fails on a drop.
+- **Real data:**
+  - the live corpus run by hand on the owner's library;
+  - the catalogue linking measured on the real library (ISRC on 71 % of files, research/08);
+  - listened-not-owned over the owner's ListenBrainz history exported into a scratch DB
+    (owner, 2026-12-11).
+- **The capability matrix** (G-112): every discover route appears in the native API,
+  client-core and TUI columns, or as a registered gap.
+
+<a id="failure-modes"></a>
+## 18. Failure modes and legal notes
+
+- **YouTube changes its player:**
+  - the canary catches it before a swap;
+  - live, warnings turn health to `Degraded`, the updater runs at once, and the breaker protects
+    search;
+  - playback falls back to the cache and to other providers' copies of the same recording.
+- **The sidecar hangs or leaks memory:** per-request timeouts, the memory cap, and a supervisor
+  restart with backoff. Requests in flight fail as `ProviderError::Unavailable`, never as a
+  server error.
+- **A bad update:** rolled back automatically within 30 minutes; the version is marked `failed`.
+- **A provider removes a video:** the remote copy goes `missing` and the recording keeps its
+  other copies. Playing it runs the on-play lookup for a replacement stream, offered (not
+  auto-applied) unless the matcher's confidence is above the auto-accept threshold.
+- **The catalogue file is absent or stale:** features degrade to provider search, with a notice
+  in `/api/discover/providers`.
+- **The labs endpoints of ListenBrainz change:** `ArtistGraph` loses one source, and the others
+  remain.
+- **Privacy:**
+  - the LB user name and token are per user, sealed;
+  - provider requests carry no user identity;
+  - the sidecar sees queries, never users.
+- **Terms and law (not legal advice):**
+  - streaming from YouTube, SoundCloud and Bandcamp through an extractor is what every
+    self-hosted project in research/13 §8 does; it is the user's server and the user's
+    responsibility;
+  - chorus does not ship any provider credentials;
+  - the Spotify dataset is never shipped or redistributed. It is an owner-supplied local file,
+    off by default, used as evidence and never identity, and the docs state its legal context
+    neutrally (research/13 §6).
+
+<a id="questions"></a>
+## 19. Questions for the owner
+
+### Answered (2026-12-11)
+- **A1. Purpose:** all four (replace Spotify for unowned songs, find new music, fill holes, play
+  captures).
+- **A2. Sources:** YouTube/YouTube Music, SoundCloud, Bandcamp; Spotify as metadata only, from the
+  Anna's Archive scrape.
+- **A3. Remote catalogue queries:** only if viable. Measured not viable (research/13 §6), so:
+  import popularity ≥ 1, prepared outside chorus by a one-off script.
+- **A4. Cache size:** a config, default 25 GB, pins outside the cap.
+- **A5. Owning a song:** downloaded into the normal library, not cached.
+- **A6. Subsonic:** remote results opt-in per device.
+- **A7. YouTube Music account:** none; maybe later, separate [G-188].
+- **A8. Charts:** none. Real discovery instead: taste-based, the artist graph, release radar,
+  human curation, plus the survey's additions.
+- **A9. yt-dlp/ytmusicapi:** automatic update + test + rollback.
+- **A10. Ranking:** catalogue-only greyed; owned first on ties.
+- **A11. Listened-not-owned:** the stream is looked up on play.
+- **A12. Remote playlist entries:** the provider URL + a `remote=` key on the chorus line.
+- **A13. LB personalised playlists:** imported like tuna's F8.
+- **A14. Search-quality check:** live runs by hand, recorded answers replayed in the gate; quality
+  must beat 75–80 %, as its own work item.
+
+### For you to decide (each with a recommended default)
+- **Q1. Does a plain *like* of a streamed song download it into the library, or only an explicit
+  pin/"own"?**
+  - **Recommended: only an explicit "own" (pin) downloads.** A like counts as taste and keeps the
+    song in your library view (session 009) and in the cache (pinned).
+  - Your note said "pin/like-to-own", which reads as two triggers. If likes should own too, it is
+    a setting `like_owns` (default off), because liking 20 songs from a Weekly Exploration would
+    otherwise write 20 lossy files.
+- **Q2. Where do owned downloads go?**
+  - **Recommended:** a `Downloads/` library directory under the first library root, laid out by
+    the renamer's template once it exists (G-134/G-135), `<album artist>/<album> (<year>)/` until
+    then.
+  - Alternative: straight into the main tree by the template, mixed with your rips (provenance
+    still tells them apart).
+- **Q3. Which provider wins when the same song is on several?**
+  - **Recommended:** YouTube Music (Opus ~135 kbps) > SoundCloud (AAC 160) > Bandcamp (MP3 128)
+    > YouTube video.
+  - Exception: for an artist whose own Bandcamp page has the release, Bandcamp first, because it
+    is the artist's own upload and the path to buying it.
+- **Q4. The search-quality target:** top-1 ≥ 90 % tracks, ≥ 90 % releases, 0 confident-wrong,
+  ≤ 3 % wrong version (§10)?
+  - **Recommended: yes, as the B5 exit criterion.** Then ratchet upward with every fix.
+  - An open question for you: which misses hurt most in practice? A wrong version (a live take
+    when you wanted the studio one) or "not found"? The scorer can trade one for the other.
+- **Q5. The catalogue tier:** popularity ≥ 1 (45.2M tracks, ≈ 11 GB, ≈ 13 GB download) as you
+  said, or ≥ 10 (12.4M, ≈ 3 GB)?
+  - **Recommended: ≥ 1**, your answer. The measurement changed the numbers (45M, not 56M; 11 GB,
+    not 14), not the choice.
+  - Where should the one-off script run: the laptop (2 MB/s link, ≈ 2 h), or the homeserver?
+- **Q6. Discovery sources that need your accounts:** use your ListenBrainz token (already sealed
+  for scrobbling) for LB recommendations, similar users and the personalised playlists?
+  - **Recommended: yes, automatically** for any user with an LB sink account; others get the
+    sources that need no account.
+  - Last.fm similar: only once the installation's Last.fm key exists (G-087).
+- **Q7. Human curation feeds:** which do you actually read or listen to?
+  - **Recommended start:** Bandcamp tags you name, the fan collections of supporters of albums
+    you love, Bandcamp Daily, and 2–3 blogs or radio stations you pick.
+  - A reflective question: when you last found an artist you now love, *where* did it come from?
+    A friend, a blog, a YouTube rabbit hole, a label, a soundtrack? The answer should decide
+    which generator gets the most weight at the start.
+- **Q8. How adventurous should Discover be?**
+  - **Recommended:** 20 % exploration slots and a novelty preference for unknown artists on
+    Discover home; known artists on the radar only.
+  - Alternative: a visible "familiar ↔ adventurous" dial (DESIGN-UI innovation 7 explains each
+    pick either way).
+- **Q9. Keep old Weekly Exploration playlists?**
+  - **Recommended:** keep 12 weeks, then prune; yearly ones forever.
+  - Alternative: keep all (tuna's behaviour), or only the current week.
+- **Q10. Extractor updates on the homeserver:** fully automatic with rollback, as asked, or a
+  notice and a one-click "update now"?
+  - **Recommended: automatic** (your answer), with the 30-minute watch and an admin hold.
+  - What's open is whether a rollback should also **notify you** (default: yes, an alert).
+
+<a id="registered-gaps"></a>
+## 20. Registered gaps [G-142]
+
+Phase B's work, one row per item. Status and phase are in [GAPS.md](../GAPS.md).
+
+| Id | What |
+|---|---|
+| G-160 | `chorus-extract` sidecar: JSON-lines protocol with typed requests, the sandbox, the Rust supervisor (timeouts, restart, memory cap), warnings classified as health |
+| G-161 | Extractor updates: versioned venvs, PyPI SHA-256 verification, the canary suite, atomic swap, the 30-minute watch with automatic rollback, hold, history (`extractor_env`) |
+| G-162 | `StreamProvider` trait, the YouTube Music adapter (filtered search, album, artist with related, watch, explore) and the YouTube adapter |
+| G-163 | Bandcamp adapter (HTTP search, resolve through the sidecar) |
+| G-164 | SoundCloud adapter (search, HLS resolve, numeric ids) |
+| G-165 | Signed hit ids and materialising (match by ISRC/name+duration, attach or create, idempotent) |
+| G-166 | Remote streaming: resolve, URL cache, ranged fetch, tee, remux without re-encoding, re-resolve on expiry, pre-resolve |
+| G-167 | The stream cache: `stream_cache_bytes` default 25 GB, LRU eviction, pins outside the cap, cached copies evictable when a local copy appears |
+| G-168 | Owning a song: download into the library's downloads directory, tagged, merged by the scanner |
+| G-169 | Merged search: library + catalogue + providers, deadline streaming, clustering, the ranking rules (owned first on ties, catalogue-only greyed) |
+| G-170 | Search-quality work item: the stream matcher with duration, album, `Version`, artist aliases, catalogue ISRC evidence, script-aware release alignment; the §10 targets |
+| G-171 | The search-quality corpus: a live run by hand that records answers, and their replay in the gate as a ratchet |
+| G-172 | The one-off catalogue preparation script (outside chorus; popularity tier; resumable; the shared name-key fixture) |
+| G-173 | `chorus-catalogue`: import of the prepared file, read-only lookups, FTS5 candidates, `catalogue_link` linking pass |
+| G-174 | Spotify CSV (Exportify) → playlist |
+| G-175 | The `request` table and its lifecycle (origins, states, auto-close, cancel on unlike) |
+| G-176 | Fill holes (catalogue album diff), lossy-only and transcode-suspect reports |
+| G-177 | Listened-not-owned list with the stream looked up on play |
+| G-178 | Remote entries in playlist files: provider URL + `remote=` on the `#EXTCHORUS:` line; read by key and by URL shape |
+| G-179 | Subsonic remote results, opt-in per device |
+| G-180 | ListenBrainz personalised playlists imported as external playlists (tuna's F8 ported) |
+| G-181 | The artist graph: MB relationships, LB similar artists, YouTube Music related, Last.fm similar, catalogue genres/co-credits; `artist_similarity` |
+| G-182 | Release radar: follows, LB fresh releases, MB release-group browse, YouTube Music artist pages; the `release_radar` playlist |
+| G-183 | The recommender: candidate generators, the personal ranker, source priors from outcomes, diversity and exploration, `discover_item`, the planned logistic-regression ranker |
+| G-184 | Human curation feeds: LB similar users, Bandcamp tags and fan collections, Bandcamp Daily, RSS blogs, radio station plays |
+| G-185 | Atlas captures (`POST /api/captures`) |
+| G-186 | client-core `discover` module and the TUI Discover view (shelves, badges, whys, own / not interested) |
+| G-187 | Web: Discover, merged search with sources, holes, requests (phase D) |
+| G-188 | A YouTube Music account integration (owner: maybe later, separate) |
+| G-189 | Provider and extractor health surfaced to clients (status route, alerts with G-033) |
+
+_Written in session-013 — 2026-12-11 (the phase B design, applying the owner's three rounds of answers)._
