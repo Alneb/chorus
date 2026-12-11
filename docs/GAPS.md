@@ -54,13 +54,13 @@ would belong to.
 
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: base schema + close-out | 24 | 5 | 19 | 48 |
+| A: base schema + close-out | 25 | 5 | 19 | 49 |
 | B: discovery (M8 stream tier) | 1 | 0 | 30 | 31 |
 | C: TUI (rest of M3) | 10 | 7 | 37 | 54 |
 | D: web (M6) | 1 | 2 | 27 | 30 |
 | E: clean and complete (M4 + M5) | 0 | 1 | 30 | 31 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 23 | 23 |
-| **all** | 36 | 15 | 166 | 217 |
+| **all** | 37 | 15 | 166 | 218 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -77,7 +77,7 @@ would belong to.
 | M11 | 0 | 0 | 1 | 1 |
 | M12 | 0 | 0 | 2 | 2 |
 | M14 | 1 | 0 | 3 | 4 |
-| none (cross-cutting) | 4 | 2 | 5 | 11 |
+| none (cross-cutting) | 5 | 2 | 5 | 12 |
 
 <!-- gaps:status:end -->
 
@@ -301,6 +301,7 @@ would belong to.
 | G-235 | missing | M4 | E | MusicBrainz matching of the owned library: releases, recordings and artists looked up (by the MBIDs and ISRCs the files carry, then by search with the confidence rules), MBIDs stored as evidence with their source, results proposed in the review inbox (tag writes stay manual); feeds relations, works, genres and the Cover Art Archive (found missing 2026-12-11: only listens are looked up today) | [IDENTITY](design/IDENTITY.md) |
 | G-236 | done | — | A | Cohesion per file: function groups (shared calls, `self` fields, file types, SQL tables), LCOM4 components plus Louvain communities tested against a shuffled null model; split candidates ratcheted in debt.py (`split_candidates`) and listed with their cut lines in docs/COHESION.md (owner, 2026-12-11: scripts for cohesion, debt and gaps). **Built (session 015):** docs/scripts/cohesion.py on the shared scanner rustscan.py | [DEBT](DEBT.md), [COHESION](COHESION.md) |
 | G-237 | done | — | A | Copied code measured: jscpd (pinned, docs/scripts/jscpd/) over crates, web and scripts; generated files (by header) and migrations skipped; production clones ratcheted in debt.py (`duplicate_blocks`), both places listed in docs/DUPLICATES.md (owner, 2026-12-11; jscpd chosen in session 015). **Built (session 015):** docs/scripts/duplicates.py | [DEBT](DEBT.md), [DUPLICATES](DUPLICATES.md) |
+| G-238 | done | — | A | Change coupling and hotspots from git history (code-maat's analyses, reimplemented): file pairs that change together, across crate/client boundaries first, and commits × lines hotspots, in docs/COUPLING.md (owner, 2026-12-11). Not ratcheted. **Built (session 015):** docs/scripts/coupling.py | [COUPLING](COUPLING.md) |
 
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._
 
