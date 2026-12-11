@@ -24,6 +24,7 @@
 pub mod launch;
 pub mod proc;
 pub mod protocol;
+pub mod update;
 
 use std::collections::HashMap;
 use std::process::Stdio;

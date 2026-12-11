@@ -11,6 +11,11 @@ the supervisor must handle:
 * "garbage": writes a line that isn't JSON, then answers (a protocol hiccup is survivable);
 * anything else: the recorded YouTube Music songs page.
 
+`FAKE_MODE_FILE`, when set, names a file read at every request (the updater's tests flip an
+environment's behaviour with it): "broken" answers every search with an `extractor` error,
+"noopus" resolves to an AAC format. `FAKE_STREAM_URL` replaces the resolved URL (the canary's
+ranged GET goes to the test's server).
+
 `FAKE_PROTOCOL` overrides the protocol version in the handshake; `FAKE_STARTS`, when set, is a
 file that gets one line per start (the tests count restarts with it).
 """
@@ -35,8 +40,17 @@ def send(obj):
         sys.stdout.flush()
 
 
+def mode():
+    path = os.environ.get("FAKE_MODE_FILE")
+    try:
+        return pathlib.Path(path).read_text().strip() if path else ""
+    except OSError:
+        return ""
+
+
 def answer(req):
     rid, kind = req.get("id"), req.get("kind")
+    m = mode()
     if kind == "version":
         v = recorded("version.json")
         v["protocol"] = int(os.environ.get("FAKE_PROTOCOL", "1"))
@@ -44,14 +58,18 @@ def answer(req):
     if kind == "health":
         return send({"id": rid, "ok": {**recorded("version.json"), "problems": []}, "warnings": []})
     if kind == "resolve":
-        return send({"id": rid, "ok": recorded("resolve-ytmusic.json"), "warnings": []})
+        r = recorded("resolve-ytmusic.json")
+        if m == "noopus":
+            r["acodec"] = "mp4a.40.2"
+        r["url"] = os.environ.get("FAKE_STREAM_URL", r["url"])
+        return send({"id": rid, "ok": r, "warnings": []})
     if kind == "search":
         q = req.get("query", "")
         if q == "hang":
             return
         if q == "crash":
             os._exit(3)
-        if q == "broken":
+        if q == "broken" or m == "broken":
             return send({"id": rid, "err": {"class": "extractor", "message": "KeyError: 'contents'"}, "warnings": []})
         if q == "garbage":
             with LOCK:
