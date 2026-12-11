@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 12:21:04 CET
+Last regenerated: 2026-12-11 13:52:03 CET
 
 ## Summary
 
-- Commits: 558
+- Commits: 560
 - Branch: discovery
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,10 +13,22 @@ Last regenerated: 2026-12-11 12:21:04 CET
 ## Graph
 
 ```
-* 1e717d6 2026-12-11 alneb  (HEAD -> discovery) wip(discover B1): search surfaces (G-162): services discover::search (per-provider deadline, late answers fill a 10-min cache), GET /api/discover/search + /api/discover/providers (OpenAPI), chorus-wire DTOs, client-core discover_search/discover_providers + discover::search rows, TUI Discover view on key 5 (type, Enter, rows with source badge, kind, version, duration; a late provider is asked again once); chorusd --extract-* flags start the sidecar under bwrap; canned provider for tests; CAPABILITIES/CLIENT-CORE rows
+* 2407fd0 2026-12-11 alneb  (HEAD -> discovery) wip(discover B1): extractor updater (G-161): PyPI newest + SHA-256-verified wheels (no digest = failure), uv venv per version set with hash-pinned deps, canary in a second sidecar (YTM search, YouTube Opus resolve + ranged GET, degrading warnings; a probe failing on the old set too is excused), atomic current/previous swap with drained relaunch, 30-min watch rolling back on Broken or 2x rates, failed-set memory, prune, hold; fake-PyPI tests
+* c5ed747 2026-12-11 alneb  docs: history
+* 1e717d6 2026-12-11 alneb  wip(discover B1): search surfaces (G-162): services discover::search (per-provider deadline, late answers fill a 10-min cache), GET /api/discover/search + /api/discover/providers (OpenAPI), chorus-wire DTOs, client-core discover_search/discover_providers + discover::search rows, TUI Discover view on key 5 (type, Enter, rows with source badge, kind, version, duration; a late provider is asked again once); chorusd --extract-* flags start the sidecar under bwrap; canned provider for tests; CAPABILITIES/CLIENT-CORE rows
 * 8840890 2026-12-11 alneb  wip(discover B1): chorus-domain stream types (ProviderId, StreamRef + validated ids, RemoteRef, ExtractorHealth, warning classes); chorus-providers extract supervisor (bwrap/systemd-run sandbox, deadlines, hang/crash restart with backoff, RSS memory cap, health) and StreamProvider with YouTube Music + YouTube adapters behind breaker + rate bucket; fake-extractor tests
 * 9095f41 2026-12-11 alneb  wip(discover B1): chorus-extract sidecar — JSON-lines protocol (search/resolve/album/artist/watch/health/version), one ydl_options(), warnings as data, uv lockfile, offline tests
-| * 07b6e47 2026-12-11 alneb  (main) wip(lyrics): Background::start takes the shared LRCLIB client and period (clippy)
+| * d9169d4 2026-12-11 alneb  (catalogue) docs: history
+| * 7de5ba7 2026-12-11 alneb  wip: research/17 — both catalogue tiers measured on the home server (rows, sizes, times, library ISRC coverage 97.2 % / 98.8 %, lookup latency); DISCOVERY §8 updated to the built script
+| * aafc229 2026-12-11 alneb  docs: history
+| * 785095b 2026-12-11 alneb  wip: catalogue-prepare.py --extras (owner: Spotify for metadata and discovery): audio features, track info + roles, artist–album edges, images as separate compact SQLite files per tier, cut from one download; tests on the miniature
+| * 2720fbb 2026-12-11 alneb  docs: history
+| * 39ffbb1 2026-12-11 alneb  wip: catalogue-prepare.py (G-172): Spotify metadata → catalogue.db by tier, resumable per part; name-key fixture shared by a Rust and a Python test; miniature-dataset tests
+|/  
+| * 45fd86e 2026-12-11 alneb  (main) docs: history
+| * 7ef4281 2026-12-11 alneb  feat(lyrics): on-demand LRCLIB lookup done (G-220): services test for lookup_now (asks once, answers stand, transient failures store nothing); LYRICS.md §8 as built; capability row; G-220 done
+| * a17e3f9 2026-12-11 alneb  test(store): name the new lyrics-candidate test files (G-220)
+| * 07b6e47 2026-12-11 alneb  wip(lyrics): Background::start takes the shared LRCLIB client and period (clippy)
 | * c3be792 2026-12-11 alneb  wip(lyrics): client-core LyricsStore asks the server to look a song up now when it has nothing synced, once per song per session (G-220); OpenAPI + web types for the fetch route
 | * d725a7b 2026-12-11 alneb  wip(lyrics): on-demand LRCLIB lookup (G-220): POST /api/library/recordings/{id}/lyrics/fetch through an API port sharing the sweep's client; sweep gate now 'no synced version and no instrumental verdict' (plain-only songs asked after wordless ones); store lyrics_lookup reader — OpenAPI bless, client-core call, tests pending
 | * 0d4d619 2026-12-11 alneb  docs: history
@@ -25,11 +37,6 @@ Last regenerated: 2026-12-11 12:21:04 CET
 | * 0636138 2026-12-11 alneb  wip(shuffle): r toggles shuffle with the user's shuffler (new per-user setting shuffle_algorithm: domain, store, wire, API, client-core, TUI Settings row); g r shuffles the whole library (client-core playing::shuffle_all); Algorithm::cycle removed (G-224) — OpenAPI bless + web types pending
 | * c9ae3e6 2026-12-11 alneb  docs: history
 | * fd0dee0 2026-12-11 alneb  docs: metadata as a parallel track (MD0–MD8, G-235 MusicBrainz matching of the owned library); roadmap tables regenerated
-|/  
-| * aafc229 2026-12-11 alneb  (catalogue) docs: history
-| * 785095b 2026-12-11 alneb  wip: catalogue-prepare.py --extras (owner: Spotify for metadata and discovery): audio features, track info + roles, artist–album edges, images as separate compact SQLite files per tier, cut from one download; tests on the miniature
-| * 2720fbb 2026-12-11 alneb  docs: history
-| * 39ffbb1 2026-12-11 alneb  wip: catalogue-prepare.py (G-172): Spotify metadata → catalogue.db by tier, resumable per part; name-key fixture shared by a Rust and a Python test; miniature-dataset tests
 |/  
 * e43e1bf 2026-12-11 alneb  docs: history
 * f31e957 2026-12-11 alneb  docs: the audit of all 13 sessions applied — session-013 decisions recorded (superseded entries marked), G-227–G-234 (Takeout import, Wrapped, organiser AI, slskd, web UI served, perf findings, real-client checks, Last.fm without Pro), stale gap statuses fixed, roadmap order: discovery in parallel, clean and complete after it
@@ -926,6 +933,32 @@ Last regenerated: 2026-12-11 12:21:04 CET
 ```
 
 ## Commits with stats
+
+### 2407fd0 — wip(discover B1): extractor updater (G-161): PyPI newest + SHA-256-verified wheels (no digest = failure), uv venv per version set with hash-pinned deps, canary in a second sidecar (YTM search, YouTube Opus resolve + ranged GET, degrading warnings; a probe failing on the old set too is excused), atomic current/previous swap with drained relaunch, 30-min watch rolling back on Broken or 2x rates, failed-set memory, prune, hold; fake-PyPI tests
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-providers/Cargo.toml                 |   2 +
+ crates/chorus-providers/src/extract/mod.rs         |   1 +
+ .../chorus-providers/src/extract/update/canary.rs  | 160 ++++++
+ .../chorus-providers/src/extract/update/install.rs |  76 +++
+ .../chorus-providers/src/extract/update/layout.rs  | 281 +++++++++++
+ crates/chorus-providers/src/extract/update/mod.rs  | 531 +++++++++++++++++++
+ crates/chorus-providers/src/extract/update/pypi.rs | 227 +++++++++
+ .../data/extract/fake/chorus_extract/__main__.py   |  22 +-
+ crates/chorus-providers/tests/it/extract_update.rs | 250 +++++++++
+ crates/chorus-providers/tests/it/main.rs           |   1 +
+ extract/requirements-deps.txt                      | 561 +++++++++++++++++++++
+ 11 files changed, 2110 insertions(+), 2 deletions(-)
+
+### c5ed747 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 128 +++++++++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 123 insertions(+), 5 deletions(-)
 
 ### 1e717d6 — wip(discover B1): search surfaces (G-162): services discover::search (per-provider deadline, late answers fill a 10-min cache), GET /api/discover/search + /api/discover/providers (OpenAPI), chorus-wire DTOs, client-core discover_search/discover_providers + discover::search rows, TUI Discover view on key 5 (type, Enter, rows with source badge, kind, version, duration; a late provider is asked again once); chorusd --extract-* flags start the sidecar under bwrap; canned provider for tests; CAPABILITIES/CLIENT-CORE rows
 
@@ -8975,5 +9008,6 @@ Last regenerated: 2026-12-11 12:21:04 CET
 
 ```
 ## discovery
+ M Cargo.lock
  M docs/HISTORY.md
 ```
