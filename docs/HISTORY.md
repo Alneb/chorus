@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 02:05:34 CET
+Last regenerated: 2026-12-11 02:23:08 CET
 
 ## Summary
 
-- Commits: 507
+- Commits: 510
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,10 @@ Last regenerated: 2026-12-11 02:05:34 CET
 ## Graph
 
 ```
-* b877c84 2026-12-11 alneb  (HEAD -> main) feat(playlists): admins may hand over any user's playlist (browser session); store TransferBy::{Owner, Admin}; the previous owner stays an editor
+* 347c0ee 2026-12-11 alneb  (HEAD -> main) feat(alerts): the server raises alerts (G-033): GET /api/alerts (a scrobble account needing new credentials), an 'alerts' sync change from sink writes, client-core Api::alerts + SyncView::alerts, the TUI shows them
+* 2f0953c 2026-12-11 alneb  feat(client-core, tui): this device's own stream quality: Api::{device_stream_quality, set_device_stream_quality}, account_settings::{device_quality, set_device_quality, step_device}, a cycling TUI Settings row; two layer exemptions gone
+* 5661ab8 2026-12-11 alneb  docs: history
+* b877c84 2026-12-11 alneb  feat(playlists): admins may hand over any user's playlist (browser session); store TransferBy::{Owner, Admin}; the previous owner stays an editor
 * c2e706c 2026-12-11 alneb  docs(gaps): G-128 done
 * f085da7 2026-12-11 alneb  docs(build): one test binary per crate measured: edit loop 162 s → 26 s, build dir 16 → 7.7 GB
 * 7529d22 2026-12-11 alneb  debt: drop 47 per-file unwrap/expect allows (the tests/it crate root allows them once); accept ignored_tests 5 → 6: lyrics' real-data test needs a folder of real .lrc files (run by hand)
@@ -858,6 +861,69 @@ Last regenerated: 2026-12-11 02:05:34 CET
 ```
 
 ## Commits with stats
+
+### 347c0ee — feat(alerts): the server raises alerts (G-033): GET /api/alerts (a scrobble account needing new credentials), an 'alerts' sync change from sink writes, client-core Api::alerts + SyncView::alerts, the TUI shows them
+
+- Author: alneb
+- Date: 2026-12-11
+
+ ...7718938929739ffec56618a66a70fa52a4ff8342c9.json |  26 +++++
+ crates/chorus-api/src/alerts.rs                    |  34 ++++++
+ crates/chorus-api/src/lib.rs                       |   2 +
+ crates/chorus-api/src/sync.rs                      |  11 +-
+ crates/chorus-api/tests/it/alerts.rs               |  65 +++++++++++
+ crates/chorus-api/tests/it/main.rs                 |   1 +
+ crates/chorus-client-core/src/api.rs               |   6 +
+ crates/chorus-client-core/src/session.rs           |  15 ++-
+ crates/chorus-client-core/src/sync.rs              |  16 ++-
+ crates/chorus-client-core/tests/it/layers.rs       |   1 +
+ crates/chorus-client-core/tests/it/parity.rs       |   4 +-
+ crates/chorus-domain/src/change.rs                 |  14 ++-
+ crates/chorus-services/src/sinks.rs                |   9 ++
+ crates/chorus-store/src/sink.rs                    |  26 ++++-
+ crates/chorus-store/src/uid.rs                     |   6 +-
+ crates/chorus-tui/src/app.rs                       |  18 +++
+ crates/chorus-tui/src/event.rs                     |   2 +
+ crates/chorus-tui/src/services.rs                  |  10 ++
+ crates/chorus-tui/src/ui/views.rs                  |   1 +
+ crates/chorus-tui/tests/render.rs                  |   2 +-
+ crates/chorus-wire/src/alerts.rs                   |  46 ++++++++
+ crates/chorus-wire/src/lib.rs                      |   1 +
+ crates/chorus-wire/src/sync.rs                     |   2 +
+ docs/GAPS.md                                       |   8 +-
+ docs/api/openapi.json                              | 126 +++++++++++++++++++++
+ docs/design/CLIENT-CORE.md                         |   6 +-
+ docs/design/SCROBBLES.md                           |   3 +-
+ web/src/lib/api/schema.ts                          |  75 ++++++++++++
+ 28 files changed, 516 insertions(+), 20 deletions(-)
+
+### 2f0953c — feat(client-core, tui): this device's own stream quality: Api::{device_stream_quality, set_device_stream_quality}, account_settings::{device_quality, set_device_quality, step_device}, a cycling TUI Settings row; two layer exemptions gone
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-client-core/src/account_settings.rs | 58 ++++++++++++--
+ crates/chorus-client-core/src/api.rs              | 19 ++++-
+ crates/chorus-client-core/src/session.rs          |  3 +
+ crates/chorus-client-core/tests/it/layers.rs      |  9 +--
+ crates/chorus-client-core/tests/it/support/mod.rs | 14 +++-
+ crates/chorus-tui/src/app.rs                      | 19 ++++-
+ crates/chorus-tui/src/event.rs                    |  2 +
+ crates/chorus-tui/src/services.rs                 | 13 +++
+ crates/chorus-tui/src/ui/views.rs                 | 12 ++-
+ docs/DEBT.md                                      | 98 +++++++++++------------
+ docs/debt-baseline.json                           |  2 +-
+ docs/design/CLIENT-CORE.md                        |  3 +-
+ docs/design/TUI.md                                |  3 +-
+ 13 files changed, 184 insertions(+), 71 deletions(-)
+
+### 5661ab8 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 115 ++++++++++++++++++++++++++++++++++++++++++++++++++++++--
+ 1 file changed, 111 insertions(+), 4 deletions(-)
 
 ### b877c84 — feat(playlists): admins may hand over any user's playlist (browser session); store TransferBy::{Owner, Admin}; the previous owner stays an editor
 
@@ -8266,6 +8332,6 @@ Last regenerated: 2026-12-11 02:05:34 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 162]
+## main...origin/main [adelante 165]
  M docs/HISTORY.md
 ```
