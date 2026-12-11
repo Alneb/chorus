@@ -14,9 +14,10 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | Files over 1000 lines | 7 | 7 | big files collect unrelated code; split by responsibility |
 | Layer exemptions (operations excused from a layer or a 2xx test) | 57 | 57 | entries of the `&[(op, why)]` exemption lists in the layering/parity tests: an API operation client-core has no method for, or no test answers with 2xx [G-112] |
 | Integration-test binaries (one per tests/*.rs) | 8 | 8 | each is a separate crate: 16–28 s to compile and ~140 MB on disk each (REFACTOR-build-setup.md); the target is one binary per crate |
+| API operations with no row in the capability matrix | 137 | 137 | a route nobody traced through Subsonic, client-core, the TUI and the web (docs/design/CAPABILITIES.md; the test checks the rows that exist) |
 
 Not measured here (yet): test coverage (cargo-llvm-cov), routes without a 2xx test,
-operations missing from the Subsonic parity list, the feature-propagation matrix [G-112], fmt
+operations missing from the Subsonic parity list, fmt
 drift (the gate's rustfmt stage already fails on any).
 
 ## Where
@@ -93,7 +94,7 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-server/src/sink_cmd.rs:256 clippy::too_many_arguments`
 - `crates/chorus-services/src/lyrics_fetch.rs:194 clippy::unused_async_trait_impl`
 - `crates/chorus-store/src/edit.rs:366 clippy::too_many_arguments`
-- `crates/chorus-store/src/lib.rs:246 clippy::unwrap_used, clippy::missing_panics_doc`
+- `crates/chorus-store/src/lib.rs:248 clippy::unwrap_used, clippy::missing_panics_doc`
 - `crates/chorus-store/src/merge.rs:1197 clippy::too_many_lines`
 - `crates/chorus-store/src/separate.rs:326 clippy::too_many_arguments`
 - `crates/chorus-store/src/sink.rs:502 clippy::expect_used, clippy::missing_panics_doc`
@@ -179,12 +180,12 @@ None.
 - `crates/chorus-api/src/lib.rs:139 documented (90 lines)`
 - `crates/chorus-client-core/src/writes.rs:129 apply (98 lines)`
 - `crates/chorus-perf/src/scrobbles.rs:81 run (98 lines)`
-- `crates/chorus-perf/src/synth.rs:126 plan (82 lines)`
+- `crates/chorus-perf/src/synth.rs:127 plan (82 lines)`
 - `crates/chorus-providers/src/import/lastfm.rs:26 parse_reader (149 lines)`
 - `crates/chorus-providers/src/import/listenbrainz.rs:39 parse_reader (170 lines)`
 - `crates/chorus-search/src/index.rs:138 build (82 lines)`
 - `crates/chorus-server/src/listens_cmd.rs:90 run (100 lines)`
-- `crates/chorus-server/src/main.rs:280 serve (116 lines)`
+- `crates/chorus-server/src/main.rs:280 serve (118 lines)`
 - `crates/chorus-server/src/sink_cmd.rs:159 run (88 lines)`
 - `crates/chorus-services/src/playlist_files/sync.rs:126 sync_playlist (103 lines)`
 - `crates/chorus-services/src/scanner.rs:129 scan (100 lines)`
@@ -253,33 +254,33 @@ None.
 - `crates/chorus-client-core/tests/it/layers.rs:59 EXEMPT ("stream_copy", "a signed media URL the player fetches"),`
 - `crates/chorus-client-core/tests/it/layers.rs:60 EXEMPT ("cover", "a signed image URL the UI fetches"),`
 - `crates/chorus-client-core/tests/it/layers.rs:62 EXEMPT ("events", "the event socket, opened by the Connect client"),`
-- `crates/chorus-client-core/tests/it/layers.rs:391 NO_2XX_IN_SWEEP ("admin_settings", "admin refuses device keys"),`
-- `crates/chorus-client-core/tests/it/layers.rs:392 NO_2XX_IN_SWEEP ("set_admin_settings", "admin refuses device keys"),`
-- `crates/chorus-client-core/tests/it/layers.rs:393 NO_2XX_IN_SWEEP ("undo_admin_setting", "admin refuses device keys"),`
-- `crates/chorus-client-core/tests/it/layers.rs:394 NO_2XX_IN_SWEEP ("admin_library_dirs", "admin refuses device keys"),`
-- `crates/chorus-client-core/tests/it/layers.rs:395 NO_2XX_IN_SWEEP ("admin_add_library_dir", "admin refuses device keys"),`
-- `crates/chorus-client-core/tests/it/layers.rs:396 NO_2XX_IN_SWEEP ("admin_set_library_dir", "admin refuses device keys"),`
-- `crates/chorus-client-core/tests/it/layers.rs:397 NO_2XX_IN_SWEEP ("admin_remove_library_dir", "admin refuses device keys"),`
-- `crates/chorus-client-core/tests/it/layers.rs:399 NO_2XX_IN_SWEEP ("device_token", "a completed pairing needs a browser approval"),`
-- `crates/chorus-client-core/tests/it/layers.rs:400 NO_2XX_IN_SWEEP ("token", "a password login needs the account password (session.rs logs in anoth`
-- `crates/chorus-client-core/tests/it/layers.rs:401 NO_2XX_IN_SWEEP ("oidc_device_exchange", "needs an identity provider"),`
-- `crates/chorus-client-core/tests/it/layers.rs:403 NO_2XX_IN_SWEEP ("get_review", "the fixture's inbox is empty"),`
-- `crates/chorus-client-core/tests/it/layers.rs:404 NO_2XX_IN_SWEEP ("decide_review", "the fixture's inbox is empty"),`
-- `crates/chorus-client-core/tests/it/layers.rs:405 NO_2XX_IN_SWEEP ("delete_listen", "the sweep's play makes no listen (too short)"),`
-- `crates/chorus-client-core/tests/it/layers.rs:406 NO_2XX_IN_SWEEP ("link", "needs an unlinked listen text"),`
-- `crates/chorus-client-core/tests/it/layers.rs:407 NO_2XX_IN_SWEEP ("unlink", "needs a linked listen text"),`
-- `crates/chorus-client-core/tests/it/layers.rs:408 NO_2XX_IN_SWEEP ("merge_entities", "needs two recordings that may merge"),`
-- `crates/chorus-client-core/tests/it/layers.rs:409 NO_2XX_IN_SWEEP ("split_recording", "needs a recording with two tracks"),`
-- `crates/chorus-client-core/tests/it/layers.rs:410 NO_2XX_IN_SWEEP ("put_credit_rule", "the sweep's rule has no parts (refused)"),`
-- `crates/chorus-client-core/tests/it/layers.rs:411 NO_2XX_IN_SWEEP ("set_member", "needs a second user"),`
-- `crates/chorus-client-core/tests/it/layers.rs:412 NO_2XX_IN_SWEEP ("transfer_playlist", "needs a second user"),`
-- `crates/chorus-client-core/tests/it/layers.rs:413 NO_2XX_IN_SWEEP ("undo_playlist_edit", "the sweep undoes a made-up edit"),`
-- `crates/chorus-client-core/tests/it/layers.rs:415 NO_2XX_IN_SWEEP ("sink_set_listenbrainz", "needs ListenBrainz to accept the token"),`
-- `crates/chorus-client-core/tests/it/layers.rs:416 NO_2XX_IN_SWEEP ("sink_lastfm_start", "needs the installation's Last.fm key"),`
-- `crates/chorus-client-core/tests/it/layers.rs:417 NO_2XX_IN_SWEEP ("sink_lastfm_finish", "needs a Last.fm handshake"),`
-- `crates/chorus-client-core/tests/it/layers.rs:418 NO_2XX_IN_SWEEP ("sink_enable", "needs a scrobble account"),`
-- `crates/chorus-client-core/tests/it/layers.rs:419 NO_2XX_IN_SWEEP ("sink_disable", "needs a scrobble account"),`
-- `crates/chorus-client-core/tests/it/layers.rs:420 NO_2XX_IN_SWEEP ("sink_retry", "needs a scrobble account"),`
+- `crates/chorus-client-core/tests/it/layers.rs:395 NO_2XX_IN_SWEEP ("admin_settings", "admin refuses device keys"),`
+- `crates/chorus-client-core/tests/it/layers.rs:396 NO_2XX_IN_SWEEP ("set_admin_settings", "admin refuses device keys"),`
+- `crates/chorus-client-core/tests/it/layers.rs:397 NO_2XX_IN_SWEEP ("undo_admin_setting", "admin refuses device keys"),`
+- `crates/chorus-client-core/tests/it/layers.rs:398 NO_2XX_IN_SWEEP ("admin_library_dirs", "admin refuses device keys"),`
+- `crates/chorus-client-core/tests/it/layers.rs:399 NO_2XX_IN_SWEEP ("admin_add_library_dir", "admin refuses device keys"),`
+- `crates/chorus-client-core/tests/it/layers.rs:400 NO_2XX_IN_SWEEP ("admin_set_library_dir", "admin refuses device keys"),`
+- `crates/chorus-client-core/tests/it/layers.rs:401 NO_2XX_IN_SWEEP ("admin_remove_library_dir", "admin refuses device keys"),`
+- `crates/chorus-client-core/tests/it/layers.rs:403 NO_2XX_IN_SWEEP ("device_token", "a completed pairing needs a browser approval"),`
+- `crates/chorus-client-core/tests/it/layers.rs:404 NO_2XX_IN_SWEEP ("token", "a password login needs the account password (session.rs logs in anoth`
+- `crates/chorus-client-core/tests/it/layers.rs:405 NO_2XX_IN_SWEEP ("oidc_device_exchange", "needs an identity provider"),`
+- `crates/chorus-client-core/tests/it/layers.rs:407 NO_2XX_IN_SWEEP ("get_review", "the fixture's inbox is empty"),`
+- `crates/chorus-client-core/tests/it/layers.rs:408 NO_2XX_IN_SWEEP ("decide_review", "the fixture's inbox is empty"),`
+- `crates/chorus-client-core/tests/it/layers.rs:409 NO_2XX_IN_SWEEP ("delete_listen", "the sweep's play makes no listen (too short)"),`
+- `crates/chorus-client-core/tests/it/layers.rs:410 NO_2XX_IN_SWEEP ("link", "needs an unlinked listen text"),`
+- `crates/chorus-client-core/tests/it/layers.rs:411 NO_2XX_IN_SWEEP ("unlink", "needs a linked listen text"),`
+- `crates/chorus-client-core/tests/it/layers.rs:412 NO_2XX_IN_SWEEP ("merge_entities", "needs two recordings that may merge"),`
+- `crates/chorus-client-core/tests/it/layers.rs:413 NO_2XX_IN_SWEEP ("split_recording", "needs a recording with two tracks"),`
+- `crates/chorus-client-core/tests/it/layers.rs:414 NO_2XX_IN_SWEEP ("put_credit_rule", "the sweep's rule has no parts (refused)"),`
+- `crates/chorus-client-core/tests/it/layers.rs:415 NO_2XX_IN_SWEEP ("set_member", "needs a second user"),`
+- `crates/chorus-client-core/tests/it/layers.rs:416 NO_2XX_IN_SWEEP ("transfer_playlist", "needs a second user"),`
+- `crates/chorus-client-core/tests/it/layers.rs:417 NO_2XX_IN_SWEEP ("undo_playlist_edit", "the sweep undoes a made-up edit"),`
+- `crates/chorus-client-core/tests/it/layers.rs:419 NO_2XX_IN_SWEEP ("sink_set_listenbrainz", "needs ListenBrainz to accept the token"),`
+- `crates/chorus-client-core/tests/it/layers.rs:420 NO_2XX_IN_SWEEP ("sink_lastfm_start", "needs the installation's Last.fm key"),`
+- `crates/chorus-client-core/tests/it/layers.rs:421 NO_2XX_IN_SWEEP ("sink_lastfm_finish", "needs a Last.fm handshake"),`
+- `crates/chorus-client-core/tests/it/layers.rs:422 NO_2XX_IN_SWEEP ("sink_enable", "needs a scrobble account"),`
+- `crates/chorus-client-core/tests/it/layers.rs:423 NO_2XX_IN_SWEEP ("sink_disable", "needs a scrobble account"),`
+- `crates/chorus-client-core/tests/it/layers.rs:424 NO_2XX_IN_SWEEP ("sink_retry", "needs a scrobble account"),`
 
 </details>
 
@@ -293,4 +294,288 @@ None.
 - `crates/chorus-server/tests/it/main.rs`
 - `crates/chorus-subsonic/tests/it/main.rs`
 - `crates/chorus-tui/tests/render.rs`
+
+### API operations with no row in the capability matrix (137)
+
+| File | Count |
+|---|---:|
+| `account_change_password` | 1 |
+| `account_create_device` | 1 |
+| `account_device_password` | 1 |
+| `account_revoke_device` | 1 |
+| `add_entries` | 1 |
+| `admin_add_library_dir` | 1 |
+| `admin_create_user` | 1 |
+| `admin_devices` | 1 |
+| `admin_import_playlist_dir` | 1 |
+| `admin_library_dirs` | 1 |
+| `admin_logout_user` | 1 |
+| `admin_remove_library_dir` | 1 |
+| `admin_revoke_device` | 1 |
+| `admin_set_admin` | 1 |
+| `admin_set_disabled` | 1 |
+| `admin_set_library_dir` | 1 |
+| `admin_set_password` | 1 |
+| `admin_settings` | 1 |
+| `admin_sinks` | 1 |
+| `admin_sync_playlist_files` | 1 |
+| `admin_users` | 1 |
+| `album` | 1 |
+| `albums` | 1 |
+| `artist` | 1 |
+| `artists` | 1 |
+| `changes` | 1 |
+| `clear_copy_pin` | 1 |
+| `copy_pins` | 1 |
+| `copy_playlist` | 1 |
+| `copy_rules` | 1 |
+| `cover` | 1 |
+| `create_folder` | 1 |
+| `create_playlist` | 1 |
+| `decide_review` | 1 |
+| `decide_reviews` | 1 |
+| `delete_copy_rule` | 1 |
+| `delete_folder` | 1 |
+| `delete_listen` | 1 |
+| `delete_playlist` | 1 |
+| `deleted_imports` | 1 |
+| `device_approve` | 1 |
+| `device_deny` | 1 |
+| `device_pending` | 1 |
+| `device_start` | 1 |
+| `device_token` | 1 |
+| `edit` | 1 |
+| `edit_artist` | 1 |
+| `edit_copy` | 1 |
+| `edit_recording` | 1 |
+| `edit_release` | 1 |
+| `edit_release_group` | 1 |
+| `entity_history` | 1 |
+| `events` | 1 |
+| `exclude` | 1 |
+| `exclusions` | 1 |
+| `get` | 1 |
+| `get_artist_profile` | 1 |
+| `get_playlist` | 1 |
+| `get_recording` | 1 |
+| `get_release` | 1 |
+| `get_release_group` | 1 |
+| `get_review` | 1 |
+| `include` | 1 |
+| `jobs_status` | 1 |
+| `library_stats` | 1 |
+| `link` | 1 |
+| `list_credit_rules` | 1 |
+| `list_history` | 1 |
+| `list_playlists` | 1 |
+| `list_recording_copies` | 1 |
+| `list_recording_lyrics` | 1 |
+| `list_release_groups` | 1 |
+| `list_reviews` | 1 |
+| `listens` | 1 |
+| `logout` | 1 |
+| `logout_everywhere` | 1 |
+| `match_entry` | 1 |
+| `me` | 1 |
+| `merge_entities` | 1 |
+| `methods` | 1 |
+| `move_entry` | 1 |
+| `move_track` | 1 |
+| `my_devices` | 1 |
+| `my_journal` | 1 |
+| `my_settings` | 1 |
+| `oidc_callback` | 1 |
+| `oidc_device_exchange` | 1 |
+| `oidc_login` | 1 |
+| `password_login` | 1 |
+| `patch_folder` | 1 |
+| `patch_playlist` | 1 |
+| `playlist_history` | 1 |
+| `post_events` | 1 |
+| `put_credit_rule` | 1 |
+| `remove_entries` | 1 |
+| `resolve` | 1 |
+| `restore_import` | 1 |
+| `scan_status` | 1 |
+| `search` | 1 |
+| `set_admin_settings` | 1 |
+| `set_copy_pin` | 1 |
+| `set_copy_rule` | 1 |
+| `set_curator` | 1 |
+| `set_member` | 1 |
+| `set_my_settings` | 1 |
+| `sink_disable` | 1 |
+| `sink_enable` | 1 |
+| `sink_lastfm_finish` | 1 |
+| `sink_lastfm_start` | 1 |
+| `sink_list` | 1 |
+| `sink_remove` | 1 |
+| `sink_retry` | 1 |
+| `sink_set_listenbrainz` | 1 |
+| `snapshot_artists` | 1 |
+| `snapshot_recording_copies` | 1 |
+| `snapshot_recordings` | 1 |
+| `snapshot_release_groups` | 1 |
+| `snapshot_releases` | 1 |
+| `split_recording` | 1 |
+| `split_release` | 1 |
+| `split_release_group` | 1 |
+| `star` | 1 |
+| `stars` | 1 |
+| `start_scan` | 1 |
+| `stream` | 1 |
+| `stream_copy` | 1 |
+| `suspicious` | 1 |
+| `token` | 1 |
+| `track` | 1 |
+| `tracks` | 1 |
+| `undo_admin_setting` | 1 |
+| `undo_event` | 1 |
+| `undo_my_change` | 1 |
+| `undo_playlist_edit` | 1 |
+| `unlink` | 1 |
+| `unlinked` | 1 |
+| `unstar` | 1 |
+
+<details><summary>every location</summary>
+
+- `account_change_password`
+- `account_create_device`
+- `account_device_password`
+- `account_revoke_device`
+- `add_entries`
+- `admin_add_library_dir`
+- `admin_create_user`
+- `admin_devices`
+- `admin_import_playlist_dir`
+- `admin_library_dirs`
+- `admin_logout_user`
+- `admin_remove_library_dir`
+- `admin_revoke_device`
+- `admin_set_admin`
+- `admin_set_disabled`
+- `admin_set_library_dir`
+- `admin_set_password`
+- `admin_settings`
+- `admin_sinks`
+- `admin_sync_playlist_files`
+- `admin_users`
+- `album`
+- `albums`
+- `artist`
+- `artists`
+- `changes`
+- `clear_copy_pin`
+- `copy_pins`
+- `copy_playlist`
+- `copy_rules`
+- `cover`
+- `create_folder`
+- `create_playlist`
+- `decide_review`
+- `decide_reviews`
+- `delete_copy_rule`
+- `delete_folder`
+- `delete_listen`
+- `delete_playlist`
+- `deleted_imports`
+- `device_approve`
+- `device_deny`
+- `device_pending`
+- `device_start`
+- `device_token`
+- `edit`
+- `edit_artist`
+- `edit_copy`
+- `edit_recording`
+- `edit_release`
+- `edit_release_group`
+- `entity_history`
+- `events`
+- `exclude`
+- `exclusions`
+- `get`
+- `get_artist_profile`
+- `get_playlist`
+- `get_recording`
+- `get_release`
+- `get_release_group`
+- `get_review`
+- `include`
+- `jobs_status`
+- `library_stats`
+- `link`
+- `list_credit_rules`
+- `list_history`
+- `list_playlists`
+- `list_recording_copies`
+- `list_recording_lyrics`
+- `list_release_groups`
+- `list_reviews`
+- `listens`
+- `logout`
+- `logout_everywhere`
+- `match_entry`
+- `me`
+- `merge_entities`
+- `methods`
+- `move_entry`
+- `move_track`
+- `my_devices`
+- `my_journal`
+- `my_settings`
+- `oidc_callback`
+- `oidc_device_exchange`
+- `oidc_login`
+- `password_login`
+- `patch_folder`
+- `patch_playlist`
+- `playlist_history`
+- `post_events`
+- `put_credit_rule`
+- `remove_entries`
+- `resolve`
+- `restore_import`
+- `scan_status`
+- `search`
+- `set_admin_settings`
+- `set_copy_pin`
+- `set_copy_rule`
+- `set_curator`
+- `set_member`
+- `set_my_settings`
+- `sink_disable`
+- `sink_enable`
+- `sink_lastfm_finish`
+- `sink_lastfm_start`
+- `sink_list`
+- `sink_remove`
+- `sink_retry`
+- `sink_set_listenbrainz`
+- `snapshot_artists`
+- `snapshot_recording_copies`
+- `snapshot_recordings`
+- `snapshot_release_groups`
+- `snapshot_releases`
+- `split_recording`
+- `split_release`
+- `split_release_group`
+- `star`
+- `stars`
+- `start_scan`
+- `stream`
+- `stream_copy`
+- `suspicious`
+- `token`
+- `track`
+- `tracks`
+- `undo_admin_setting`
+- `undo_event`
+- `undo_my_change`
+- `undo_playlist_edit`
+- `unlink`
+- `unlinked`
+- `unstar`
+
+</details>
 

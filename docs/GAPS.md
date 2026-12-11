@@ -54,19 +54,19 @@ would belong to.
 
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: base schema + close-out | 19 | 3 | 18 | 40 |
+| A: base schema + close-out | 19 | 4 | 17 | 40 |
 | B: discovery (M8 stream tier) | 1 | 0 | 29 | 30 |
-| C: TUI (rest of M3) | 2 | 2 | 34 | 38 |
+| C: TUI (rest of M3) | 2 | 2 | 36 | 40 |
 | D: web (M6) | 1 | 2 | 18 | 21 |
 | E: clean and complete (M4 + M5) | 0 | 0 | 28 | 28 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 23 | 23 |
-| **all** | 23 | 7 | 150 | 180 |
+| **all** | 23 | 8 | 151 | 182 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 7 | 1 | 20 | 28 |
 | M2 | 8 | 2 | 12 | 22 |
-| M3 | 4 | 3 | 29 | 36 |
+| M3 | 4 | 3 | 31 | 38 |
 | M4 | 0 | 0 | 11 | 11 |
 | M5 | 0 | 0 | 15 | 15 |
 | M6 | 0 | 1 | 16 | 17 |
@@ -77,7 +77,7 @@ would belong to.
 | M11 | 0 | 0 | 1 | 1 |
 | M12 | 0 | 0 | 2 | 2 |
 | M14 | 1 | 0 | 3 | 4 |
-| none (cross-cutting) | 1 | 0 | 8 | 9 |
+| none (cross-cutting) | 1 | 1 | 7 | 9 |
 
 <!-- gaps:status:end -->
 
@@ -185,7 +185,7 @@ would belong to.
 | G-102 | missing | M4 | F | Artist images, release-group art and the Cover Art Archive as cover sources | [COVER-ART](design/COVER-ART.md) |
 | G-110 | missing | — | A | Debt measured: a generated `docs/DEBT.md` and a gate ratchet (no number may rise) over code quality (clippy allows, TODOs, ignored or failing tests, long functions and files, fmt drift, layering exemptions), test coverage (cargo-llvm-cov, routes without a 2xx test, operations missing from parity) and dependency health (cargo-deny, cargo-machete, npm audit) (owner, 2026-12-11: step 0, before new features) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-111 | missing | — | A | Debt paid down after it is measured (G-110), before shuffle and the queue (owner, 2026-12-11: "pay it before continuing") | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
-| G-112 | missing | — | A | Feature propagation: a checked capability matrix (service → native API → Subsonic where it applies → client-core → TUI → web), so a feature missing from any layer is a failing check or a registered gap (owner, 2026-12-11: "features in the code propagate to all clients, API etc, and gaps as well") | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-112 | partial | — | A | Feature propagation: a checked capability matrix (service → native API → Subsonic where it applies → client-core → TUI → web), so a feature missing from any layer is a failing check or a registered gap (owner, 2026-12-11: "features in the code propagate to all clients, API etc, and gaps as well"). **Built (session 013):** docs/design/CAPABILITIES.md's table, checked by client-core `tests/it/capabilities.rs` (every name exists; a missing layer needs a registered gap); `debt.py` ratchets `capability_gaps` (137 operations without a row). Left: rows for the rest | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-113 | missing | M3 | C | The two-layer queue (Spotify): the context (album, playlist…) plus the user's own queue on top; Play next = front of the user queue, Add to queue = its end; it plays before the rest of the context, survives a new context, is never shuffled (owner, 2026-12-11) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-114 | missing | M3 | C | Vanilla parity: crossfade (PLAN §7: the engine does it; not built) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-115 | missing | M3 | C | Vanilla parity: a sleep timer | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
@@ -224,6 +224,8 @@ would belong to.
 | G-154 | missing | M3 | C | TUI: shuffle toggle, algorithm picker, "Next in queue" vs "Next from" | [SHUFFLE](design/SHUFFLE.md) |
 | G-155 | missing | M6 | D | Web: shuffle and the two-layer queue UI | [SHUFFLE](design/SHUFFLE.md) |
 | G-156 | missing | M3 | C | A shuffle-metrics command over a real database (repeat distance, runs, fairness) | [SHUFFLE](design/SHUFFLE.md) |
+| G-157 | missing | M3 | C | TUI: rate a song, album or artist (the API, Subsonic and client-core have it; CAPABILITIES.md) | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-158 | missing | M3 | C | TUI: listen-history imports (start, progress, reports; client-core has them; CAPABILITIES.md) | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-190 | missing | M5 | E | Tag writer core: the typed Picard-compatible mapping (`TagField` × ID3v2.4/2.3, Vorbis, MP4, APE; typed values) and the native read-modify-write over lofty that keeps every unplanned item | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-191 | missing | M5 | E | Tag write safety: fingerprint + raw-tag-hash precondition, temp copy, verification (raw tags and audio payload hash), fsync + rename + directory fsync; one shared `replace_atomic` that the playlist mirror uses too (it has no fsync today) | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-192 | missing | M5 | E | The library-op intent log (`library_op`, `library_op_item`), start-up crash recovery, `tag_write` journal events and their undo (all-or-nothing check, `?files=` for a part) | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
