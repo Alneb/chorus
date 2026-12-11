@@ -22,6 +22,8 @@ Rules (docs/GAPS.md §How the check works has the why):
   heading of the same or a higher level, need an id; unless the heading itself carries one,
   which then covers the whole section.
 - Fenced code blocks are skipped.
+- Source code (crates/, web/src/) may hold a TODO/FIXME/XXX/HACK *comment* only with an id on
+  the same line, and every id it names must be registered: a gap noted in code is tracked too.
 - A `done` row names its evidence: a session, a commit, a `code path` or a dated decision
   (owner, session 014; gapburn.py also lists the commit that set `done`).
 """
@@ -292,6 +294,28 @@ def splice_table(text: str, table: str) -> str:
     return text[:a] + table + text[b:]
 
 
+# A marker inside a comment (`//`, `/*`, ` * `, `<!--`), not inside a string such as "CC-XXX-YY".
+CODE_MARKER = re.compile(r"(//|/\*|^\s*\*|<!--).*\b(TODO|FIXME|XXX|HACK)\b")
+CODE_TREES = [("crates", ("*.rs",)), ("web/src", ("*.ts", "*.svelte"))]
+
+
+def code_problems(by_id: dict) -> list[str]:
+    """Untracked markers and unknown ids in source comments."""
+    out = []
+    for tree, globs in CODE_TREES:
+        for glob in globs:
+            for path in sorted((ROOT / tree).rglob(glob)):
+                if "node_modules" in path.parts or "target" in path.parts:
+                    continue
+                rel = path.relative_to(ROOT)
+                for no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+                    ids = [f"G-{m}" for m in ID.findall(line)]
+                    if CODE_MARKER.search(line) and not ids:
+                        out.append(f"{rel}:{no}: untracked code marker: {line.strip()[:110]}")
+                    out += [f"{rel}:{no}: {gid} is not in docs/GAPS.md" for gid in ids if gid not in by_id]
+    return out
+
+
 def check(write: bool) -> int:
     errors: list[str] = []
     rows = parse_registry(errors)
@@ -315,6 +339,8 @@ def check(write: bool) -> int:
                 seen.setdefault(gid, set()).add(path.resolve())
                 if gid not in by_id:
                     errors.append(f"{rel}:{no}: {gid} is not in docs/GAPS.md")
+
+    errors += code_problems(by_id)
 
     # A row whose source links a scanned doc must still be named there (they move together).
     scanned = {p.resolve() for p in scanned_docs()}
