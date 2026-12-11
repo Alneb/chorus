@@ -1,6 +1,6 @@
 # Shuffle and the two-layer queue
 
-Design only (session 012, 2026-12-11). Nothing in this document is built yet; the
+Design (session 012, 2026-12-11). **Built so far (session 013): G-150, the three algorithms in `chorus-domain/src/shuffle.rs`** (pure seeded functions, the no-adjacent pass, the repeat-all boundary rule, `Weight`, the golden vector and the property/statistical tests); the queue model and the plumbing are not built yet; the
 work is registered in [GAPS.md](../GAPS.md) under G-015, G-113 and G-150 to G-156
 (§Registered gaps). The prior-art survey is
 [research/14-shuffle.md](../research/14-shuffle.md).
@@ -164,7 +164,7 @@ apart; inside an artist, its albums spread the same way.
   - Rust is expected under a few milliseconds for 10,000.
 - **Small and degenerate sets:**
   - 1 or 2 tracks: random.
-  - One artist (an artist page): falls to the album level. On the owner's largest artist (155
+  - One artist (an artist page): falls to the album level, and the no-adjacent pass then keys on the album (built that way: dithering alone left an adjacent album pair at some seeds, found by `spread_one_artist_spreads_albums`). On the owner's largest artist (155
     tracks, 23 albums), no album plays twice in a row.
   - One album by one artist: there is nothing to spread, so it is a uniform shuffle (133 of the
     owner's 136 albums with 8 or more tracks have a single track artist).
@@ -706,3 +706,4 @@ the body above has been changed to match.
 
 _Written in session-012 — 2026-12-11 (shuffle design)._
 _Updated in session-013 — 2026-12-11 (the owner's answers written in: skip/completion factor P, main-artist exclusion, all-excluded plays in order)._
+_Updated in session-013 — 2026-12-11 (G-150 built: chorus-domain::shuffle)._

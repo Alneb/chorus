@@ -780,6 +780,7 @@ dependencies = [
  "caseless",
  "fractional_index",
  "proptest",
+ "rand_pcg",
  "serde",
  "serde_json",
  "strsim",

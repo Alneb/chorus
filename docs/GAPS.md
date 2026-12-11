@@ -56,17 +56,17 @@ would belong to.
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 20 | 3 | 18 | 41 |
 | B: discovery (M8 stream tier) | 1 | 0 | 29 | 30 |
-| C: TUI (rest of M3) | 6 | 2 | 40 | 48 |
+| C: TUI (rest of M3) | 7 | 2 | 39 | 48 |
 | D: web (M6) | 1 | 2 | 25 | 28 |
 | E: clean and complete (M4 + M5) | 0 | 0 | 28 | 28 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 23 | 23 |
-| **all** | 28 | 7 | 163 | 198 |
+| **all** | 29 | 7 | 162 | 198 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 7 | 1 | 21 | 29 |
 | M2 | 8 | 2 | 12 | 22 |
-| M3 | 8 | 3 | 35 | 46 |
+| M3 | 9 | 3 | 34 | 46 |
 | M4 | 0 | 0 | 11 | 11 |
 | M5 | 0 | 0 | 15 | 15 |
 | M6 | 0 | 1 | 23 | 24 |
@@ -217,7 +217,7 @@ would belong to.
 | G-141 | missing | M14 | F | Video playback for the Blu-ray concerts (chapters as songs, video in clients with a screen; owner: lowest priority, the very end) | [ROADMAP](ROADMAP.md) |
 | G-142 | done | M8 | B | Phase B designed properly before it is built (owner, 2026-12-11): the B0 survey ([research/13](research/13-discovery.md)) and the design ([DISCOVERY](design/DISCOVERY.md)) are written (session 013); the build is G-160–G-189 | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md), [DISCOVERY](design/DISCOVERY.md) |
 | G-143 | done | M2 | A | A star rating wins over love/hate (owner, 2026-12-11, reversing the earlier "independent" default): 5★ = love, 1★ = hate, 2–4★ clears love/hate; built in session 013: `Scrobbles::rate_recording`, used by the native API and Subsonic `setRating` | [SCROBBLES](design/SCROBBLES.md), [AUDIT](AUDIT-owner-requests.md) |
-| G-150 | missing | M3 | C | The three shuffle algorithms (pure random, spread, weighted) as pure seeded functions in chorus-domain | [SHUFFLE](design/SHUFFLE.md) |
+| G-150 | done | M3 | C | The three shuffle algorithms (pure random, spread, weighted) as pure seeded functions in chorus-domain (built in session 013: `chorus-domain/src/shuffle.rs`) | [SHUFFLE](design/SHUFFLE.md) |
 | G-151 | missing | M3 | C | Shuffle state in the shared queue end to end (SetShuffle, permutation, repeat-all boundary rule) | [SHUFFLE](design/SHUFFLE.md) |
 | G-152 | missing | M3 | C | Taste weights for weighted shuffle (love, ratings, recency) computed on the server | [SHUFFLE](design/SHUFFLE.md) |
 | G-153 | missing | M1 | C | Subsonic play queue mapping for the two-layer queue (savePlayQueue/getPlayQueue) | [SHUFFLE](design/SHUFFLE.md) |
