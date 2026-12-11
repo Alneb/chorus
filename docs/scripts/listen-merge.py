@@ -45,6 +45,7 @@ import datetime as dt
 import enum
 import io
 import json
+import re
 import sys
 import unicodedata
 import zipfile
@@ -151,7 +152,15 @@ def read_spotify(path: Path, drops: collections.Counter) -> list[Listen]:
             yield from json.load(open(path, encoding="utf-8"))
 
     out = []
+    seen: set[tuple] = set()
     for r in rows():
+        # Spotify's export repeats some rows verbatim or with a different ms_played (same end, same track):
+        # one play, written twice. Keep the first.
+        dup_key = (r.get("ts"), r.get("spotify_track_uri"), r.get("master_metadata_track_name"))
+        if dup_key in seen:
+            drops["spotify_duplicate_row"] += 1
+            continue
+        seen.add(dup_key)
         if r.get("episode_name") or r.get("spotify_episode_uri") or r.get("audiobook_title"):
             drops["spotify_podcast_or_audiobook"] += 1
             continue
@@ -220,6 +229,59 @@ def merge_into(kept: list[Listen], incoming: list[Listen], window: int, windows:
         absorb(kept[i], incoming[j], windows, d)
     added = [l for j, l in enumerate(incoming) if j not in used_in]
     return kept + added
+
+
+BASE_CUT = re.compile(r"\s+[-–—]\s+|\s*[(\[]|\s+feat\.?\s|:\s", re.IGNORECASE)
+
+
+def base_title(t: str) -> str:
+    """The title before its version suffix: 'Radio Ga Ga - Remastered 2011', 'Spain (Composite Take)' -> 'radiogaga'
+    / 'spain'. Lets Spotify's suffixed titles meet the scrobblers' rewritten ones."""
+    return norm(BASE_CUT.split(t, maxsplit=1)[0]) or norm(t)
+
+
+EXAMPLES: dict[str, list[str]] = collections.defaultdict(list)  # every second-chance merge, for review
+
+
+def collapse(listens: list[Listen], key, window, label: str, windows: collections.Counter) -> list[Listen]:
+    """Second-chance merges inside the merged list: two listens with the same `key`, compatible artists and
+    DISJOINT source sets (a service never reports one play twice, so two LB listens are two plays), within
+    `window(a, b)` seconds. One-to-one, nearest first; the higher-priority listen keeps its fields."""
+    groups: dict[str, list[int]] = collections.defaultdict(list)
+    for i, l in enumerate(listens):
+        groups[key(l)].append(i)
+    pairs = []
+    for idx in groups.values():
+        idx.sort(key=lambda i: listens[i].start)
+        for x, i in enumerate(idx):
+            for j in idx[x + 1:]:
+                a, b = listens[i], listens[j]
+                d = b.start - a.start
+                if d > 1800:
+                    break
+                if a.sources & b.sources or not artists_compatible(a.artist, b.artist):
+                    continue
+                if d <= window(a, b):
+                    pairs.append((d, i, j))
+    pairs.sort()
+    gone: set[int] = set()
+    for d, i, j in pairs:
+        if i in gone or j in gone or listens[i].sources & listens[j].sources:
+            continue
+        keep, drop = (i, j) if min(map(lambda s: Source(s).rank, listens[i].sources)) <= min(
+            map(lambda s: Source(s).rank, listens[j].sources)) else (j, i)
+        EXAMPLES[label].append(f"{d:>4}s  {listens[keep].artist} - {listens[keep].title}  <=  "
+                               f"{listens[drop].artist} - {listens[drop].title}  [{'+'.join(sorted(listens[drop].sources))}]")
+        absorb(listens[keep], listens[drop], windows, d)
+        windows[label] += 1
+        gone.add(drop)
+    return [l for i, l in enumerate(listens) if i not in gone]
+
+
+def end_stamped_window(a: Listen, b: Listen) -> int:
+    """Some scrobblers stamp a listen when it ENDS, so the same play can sit one track-length apart."""
+    length = max((x.duration_ms or x.played_ms or 0) for x in (a, b)) // 1000
+    return max(300, length + 120) if length else 300
 
 
 def judge_spotify_only(listens: list[Listen], report: collections.Counter) -> list[Listen]:
@@ -338,6 +400,11 @@ def main() -> int:
     log("merge", "Spotify into those (window 600 s; Spotify start = end - played)")
     merged = merge_into(merged, spot, 600, windows)
     log("merge", f"  -> {len(merged)} listens before the Spotify-only listen rule")
+    log("merge", "second chance A: same title, one side stamped at the END (window = track length + 120 s)")
+    merged = collapse(merged, lambda l: norm(l.title), end_stamped_window, "collapse:end_stamped", windows)
+    log("merge", "second chance B: same base title (version suffix cut: '- Remastered 2011', '(Live)'), within 60 s")
+    merged = collapse(merged, lambda l: base_title(l.title), lambda a, b: 60, "collapse:base_title", windows)
+    log("merge", f"  -> {len(merged)} listens")
     merged = judge_spotify_only(merged, report)
     merged.sort(key=lambda l: l.start)
     by_sources = collections.Counter("+".join(sorted(l.sources, key=lambda s: Source(s).rank)) for l in merged)
@@ -362,6 +429,8 @@ def main() -> int:
            "listens_written": len(merged), "aliases_found": len(al),
            "inputs": {"lb": [p.name for p in a.lb], "lastfm": [p.name for p in a.lastfm],
                       "lastfm_old": [p.name for p in a.lastfm_old], "spotify": [p.name for p in a.spotify]}}
+    a.out.with_suffix(".merges.txt").write_text(
+        "".join(f"== {k} ({len(v)})\n" + "\n".join(v) + "\n" for k, v in EXAMPLES.items()), encoding="utf-8")
     a.out.with_suffix(".report.json").write_text(json.dumps(rep, indent=1, ensure_ascii=False), encoding="utf-8")
     log("done", json.dumps(rep["counts"]))
     return 0

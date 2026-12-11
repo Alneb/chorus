@@ -38,6 +38,38 @@ source fact survives in each listen's `original`.
    that is Last.fm's own correction. It goes to `<out>.aliases.json` as artist-alias evidence (`Allman Brothers
    Band → The Allman Brothers Band`, romanised → native-script Japanese names) for identity work.
 
+6. **Spotify's export repeats rows** (same end time + track, sometimes another `ms_played`): one play written twice.
+   The first is kept (`spotify_duplicate_row` in the report).
+7. **Second chance, inside the merged list** (only listens with *disjoint* source sets, since one service never
+   reports one play twice; one-to-one, nearest first):
+   - **End-stamped scrobbles:** some scrobblers stamp a listen when it ends, so the same play sits one
+     track length apart. Same title, window = track length + 120 s.
+   - **Version suffixes:** Spotify writes `Radio Ga Ga - Remastered 2011` where a scrobbler rewrote it as
+     `Radio Ga Ga - 2011 Mix`. Same *base title* (cut at ` - `, `(`, `[`, ` feat.`, `: `), window 60 s.
+   Every second-chance merge is written to `<out>.merges.txt` for review. A sample of 28 was all correct.
+
+## Quality checks run on the real merge (session 014)
+- Same title twice within 10 min: mostly back-to-back replays. The largest group left is two Last.fm scrobbles
+  against one Spotify play. Those LB copies came from **ListenBrainz's own Last.fm importer**, so LB and Last.fm
+  are not independent there. Left as is: an open question for the owner.
+- Round trip: `chorusd import listenbrainz` of the master zip stores all but a few hundred rows (the rest it
+  judges duplicates with its own rules), 0 refused.
+- Spotify Account Data `StreamingHistory_music_0.json` adds nothing: all but 4 of its rows are in the extended
+  history.
+
+## Playlists: `docs/scripts/spotify-playlists-to-jspf.py`
+The owner's choice: convert to JSPF now (no native importer yet), write **every dated version**, and mark the
+newest of each for import, which the owner does by hand. Inputs: Exportify zips/CSVs (both header generations:
+`Spotify ID,Artist IDs,…` and the newer `Track ID,…,Record Label`), Account Data `Playlist1.json` +
+`YourLibrary.json`, SpotMyBackup JSON (ids only; names resolved from every other source, the streaming history
+included). Output: `latest/` (newest version; playlists gone from the newest export under
+`latest/Spotify (deleted)/`), `history/<date>/`, `likes/spotify-liked-<date>.jspf` (the newest likes only),
+`index.json`.
+- Exportify's file name is the playlist name with everything but `[a-z0-9 -]` dropped (underscores too), then
+  spaces → `_`. A name with no ASCII letters becomes `.csv`.
+- chorus keeps **one playlist per name, case-insensitively**, so a colliding name gets ` (2)`.
+- Checked: `chorusd scan` of a scratch library holding `latest/` + `likes/` created all 104 playlists, 0 unreadable.
+
 ## Outputs
 - `<out>.zip`: the LB-format master (`listens/…`, the newest LB `feedback.jsonl` for loves/hates, `user.json`).
 - `<out>.report.json`: rows per source, matches per source pair and minute, Spotify drops by reason, totals by
