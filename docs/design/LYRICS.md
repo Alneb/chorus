@@ -273,3 +273,18 @@ none, loading and unreadable stay blank. The lyrics keys (scrub, select, copy: t
 
 _Updated in session-012 — 2026-12-10 (new: the lyrics design)._
 _Updated in session-012 — 2026-12-10 (as built: lookup table, permanent errors, the client cache, the TUI view)._
+
+## Owner requests after trying the TUI (2026-12-11)
+- **Plain `.txt` sidecars are read** (built, session 013): YouTube Music downloaders save lyrics as
+  `song.txt` (86 in the owner's library, none with an `.lrc` beside it); a `.txt` naming no
+  song is ignored quietly [G-094 partial].
+- **On-demand lookup** [G-220]: the sweep reached a song with exact, synced LRCLIB lyrics only
+  after hundreds of others, so the client asks the server to look a song up when it shows one
+  without synced lyrics; the server keeps every key and makes every call (owner: "the clients
+  don't directly contact the internet except for the server"). The sweep's gate becomes "no
+  synced version and no instrumental verdict", so a plain file still gets LRCLIB's synced
+  version (the file's text is kept).
+- **Clickable, keyboard-driven lyrics in the TUI** [G-221]: select a line, Enter or a click
+  seeks to it.
+
+_Updated in session-013 — 2026-12-11 (owner requests after trying the TUI)._

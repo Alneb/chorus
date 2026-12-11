@@ -3,7 +3,7 @@
 **Start here:** [PLAN.md](PLAN.md) (what and in which order) → [ARCHITECTURE.md](ARCHITECTURE.md) (how and why) → [adr/](adr/).
 - [GAPS.md](GAPS.md): the gap registry: every "not built / later / still open" item of the design docs with an id, status, milestone and phase, a generated status table, and the gate check (`scripts/gaps.py`) that fails on an untracked one.
 - [AUDIT-owner-requests.md](AUDIT-owner-requests.md): every request, decision and question of the owner (sessions 001–012) checked against the docs, the code and the registry: done, tracked, answered but never written back, or forgotten (now registered); the owner's unanswered questions with defaults.
-- [ROADMAP.md](ROADMAP.md): the working order from session 005 on: phases A (base schema) → B (discovery) → C (TUI) → D (web) → E (clean and complete: M4 + M5 with the learned scorer), what each ends with, and what is still open.
+- [ROADMAP.md](ROADMAP.md): **the one order document** (v6, 2026-12-11): the history of every earlier roadmap and what it taught, the rules, where we are, stages 1–11 (debt → shuffle/queue → TUI daily driver → offline → vanilla → scrobbles → first deploy → discovery → web/phone → clean and complete → later), and every open gap placed in exactly one stage. The earlier roadmaps are in [design/plan-history/](design/plan-history/).
 
 ## Plan and architecture
 - [PLAN.md](PLAN.md) — the merged plan (v1–v4): experiences E1–E9, scrobbles, server architecture, client-core, radio, auth, clients, design, integrations, milestones M0–M14, verification, open questions, plus §13 restoring everything from the earlier versions
