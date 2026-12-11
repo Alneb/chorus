@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 19:14:21 CET
+Last regenerated: 2026-12-11 19:24:16 CET
 
 ## Summary
 
-- Commits: 574
+- Commits: 576
 - Branch: discovery
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 19:14:21 CET
 ## Graph
 
 ```
-* 60126d9 2026-12-11 alneb  (HEAD -> discovery) feat(discover): speed — native InnerTube search first (sidecar fallback), URL cache + in-flight dedup, pre-resolve of the top hit, boot warm-up, DNS cache; stream_bench; research/19 (Rust vs Python, wrappers and JS engines measured)
+* 8aac6b8 2026-12-11 alneb  (HEAD -> discovery) feat(domain): stream_match — the stream matcher (G-170 partial) measured on 500 of the owner's songs: top-1 92.2 %, 99.8 % where YouTube Music has the song, 0 confident-wrong; search_capture/search_eval tools, sample script; DISCOVERY §10 target > 95 %; REFACTOR-discovery-speed
+* ab10edb 2026-12-11 alneb  docs: history
+* 60126d9 2026-12-11 alneb  feat(discover): speed — native InnerTube search first (sidecar fallback), URL cache + in-flight dedup, pre-resolve of the top hit, boot warm-up, DNS cache; stream_bench; research/19 (Rust vs Python, wrappers and JS engines measured)
 * c2d2d3a 2026-12-11 alneb  docs: history
 * cadf373 2026-12-11 alneb  wip(discover speed): native YouTube Music search client (stream::innertube: the InnerTube search POST from Rust, rows parsed by shape, gzip), play counts carried as a popularity hint (sidecar + native), recorded fixtures (session 014)
 * b089142 2026-12-11 alneb  docs: history
@@ -997,6 +999,33 @@ Last regenerated: 2026-12-11 19:14:21 CET
 ```
 
 ## Commits with stats
+
+### 8aac6b8 — feat(domain): stream_match — the stream matcher (G-170 partial) measured on 500 of the owner's songs: top-1 92.2 %, 99.8 % where YouTube Music has the song, 0 confident-wrong; search_capture/search_eval tools, sample script; DISCOVERY §10 target > 95 %; REFACTOR-discovery-speed
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-domain/src/lib.rs                    |   1 +
+ crates/chorus-domain/src/stream_match.rs           | 577 +++++++++++++++++++++
+ crates/chorus-providers/examples/search_capture.rs | 123 +++++
+ crates/chorus-providers/examples/search_eval.rs    | 286 ++++++++++
+ crates/chorus-providers/src/extract/protocol.rs    |   6 +-
+ crates/chorus-providers/src/stream/mod.rs          |   3 +-
+ docs/CREDITS.md                                    |   5 +-
+ docs/GAPS.md                                       |   5 +-
+ docs/REFACTOR-discovery-speed.md                   |  69 +++
+ docs/design/DISCOVERY.md                           |  34 +-
+ docs/research/19-stream-speed.md                   |  95 +++-
+ docs/scripts/search-eval-sample.py                 |  54 ++
+ 12 files changed, 1239 insertions(+), 19 deletions(-)
+
+### ab10edb — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 74 +++++++++++++++++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 69 insertions(+), 5 deletions(-)
 
 ### 60126d9 — feat(discover): speed — native InnerTube search first (sidecar fallback), URL cache + in-flight dedup, pre-resolve of the top hit, boot warm-up, DNS cache; stream_bench; research/19 (Rust vs Python, wrappers and JS engines measured)
 
@@ -9279,12 +9308,5 @@ Last regenerated: 2026-12-11 19:14:21 CET
 
 ```
 ## discovery
- M crates/chorus-domain/src/lib.rs
- M crates/chorus-providers/src/extract/protocol.rs
- M crates/chorus-providers/src/stream/mod.rs
- M docs/CREDITS.md
  M docs/HISTORY.md
-?? crates/chorus-domain/src/stream_match.rs
-?? crates/chorus-providers/examples/search_capture.rs
-?? crates/chorus-providers/examples/search_eval.rs
 ```
