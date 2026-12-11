@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 11:43:52 CET
+Last regenerated: 2026-12-11 11:54:19 CET
 
 ## Summary
 
-- Commits: 554
+- Commits: 556
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,11 @@ Last regenerated: 2026-12-11 11:43:52 CET
 ## Graph
 
 ```
-* f31e957 2026-12-11 alneb  (HEAD -> main) docs: the audit of all 13 sessions applied — session-013 decisions recorded (superseded entries marked), G-227–G-234 (Takeout import, Wrapped, organiser AI, slskd, web UI served, perf findings, real-client checks, Last.fm without Pro), stale gap statuses fixed, roadmap order: discovery in parallel, clean and complete after it
+* fd0dee0 2026-12-11 alneb  (HEAD -> main) docs: metadata as a parallel track (MD0–MD8, G-235 MusicBrainz matching of the owned library); roadmap tables regenerated
+| * 9095f41 2026-12-11 alneb  (discovery) wip(discover B1): chorus-extract sidecar — JSON-lines protocol (search/resolve/album/artist/watch/health/version), one ydl_options(), warnings as data, uv lockfile, offline tests
+|/  
+* e43e1bf 2026-12-11 alneb  (catalogue) docs: history
+* f31e957 2026-12-11 alneb  docs: the audit of all 13 sessions applied — session-013 decisions recorded (superseded entries marked), G-227–G-234 (Takeout import, Wrapped, organiser AI, slskd, web UI served, perf findings, real-client checks, Last.fm without Pro), stale gap statuses fixed, roadmap order: discovery in parallel, clean and complete after it
 * d291a95 2026-12-11 alneb  docs: history
 * 394a0aa 2026-12-11 alneb  docs: ROADMAP v6 — one order document from the history of every earlier roadmap; every open gap in exactly one stage; G-220–G-226 (owner's TUI feedback, server-held keys, core audit); old roadmap to plan-history
 * c295e60 2026-12-11 alneb  docs: history
@@ -907,6 +911,24 @@ Last regenerated: 2026-12-11 11:43:52 CET
 ```
 
 ## Commits with stats
+
+### fd0dee0 — docs: metadata as a parallel track (MD0–MD8, G-235 MusicBrainz matching of the owned library); roadmap tables regenerated
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/GAPS.md            |  7 ++++---
+ docs/ROADMAP.md         | 14 +++++++++++++-
+ docs/design/IDENTITY.md |  7 +++++++
+ 3 files changed, 24 insertions(+), 4 deletions(-)
+
+### e43e1bf — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 31 +++++++++++++++++++++++++++----
+ 1 file changed, 27 insertions(+), 4 deletions(-)
 
 ### f31e957 — docs: the audit of all 13 sessions applied — session-013 decisions recorded (superseded entries marked), G-227–G-234 (Takeout import, Wrapped, organiser AI, slskd, web UI served, perf findings, real-client checks, Last.fm without Pro), stale gap statuses fixed, roadmap order: discovery in parallel, clean and complete after it
 
@@ -8856,6 +8878,6 @@ Last regenerated: 2026-12-11 11:43:52 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 209]
+## main...origin/main [adelante 211]
  M docs/HISTORY.md
 ```
