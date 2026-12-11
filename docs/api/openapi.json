@@ -121,6 +121,174 @@
         ]
       }
     },
+    "/api/admin/extractor": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "The extractor, its environments and its update history [G-161]. Admins only.",
+        "operationId": "admin_extractor",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtractorAdmin"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/extractor/check": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Check for a newer extractor now (the background task runs the update; its steps show in\nthe history) [G-161].",
+        "operationId": "admin_extractor_check",
+        "responses": {
+          "202": {
+            "description": "the check is on its way"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "automatic updates are off on this server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/admin/extractor/hold": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Pin the active extractor environment (no automatic update while held), or let updates run\nagain [G-161].",
+        "operationId": "admin_extractor_hold",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetExtractorHold"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtractorAdmin"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "automatic updates are off on this server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "admin"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/admin/jobs": {
       "get": {
         "tags": [
@@ -1439,7 +1607,7 @@
         "tags": [
           "personal"
         ],
-        "summary": "The caller's alerts: today, each switched-on scrobble account whose service refused its\ncredential.",
+        "summary": "The caller's alerts: each switched-on scrobble account whose service refused its credential;\nfor admins, also the extractor's update problems (a failed canary, a rollback, a hold).",
         "operationId": "alerts",
         "responses": {
           "200": {
@@ -10393,6 +10561,39 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "Admins only [G-161]: a new extractor environment failed its canary (the old one keeps\nrunning), or was rolled back after its swap, or automatic updates are held.",
+            "required": [
+              "event",
+              "detail",
+              "at",
+              "kind"
+            ],
+            "properties": {
+              "at": {
+                "$ref": "#/components/schemas/UnixMs"
+              },
+              "detail": {
+                "type": "string"
+              },
+              "env": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "event": {
+                "$ref": "#/components/schemas/ExtractorUpdateEvent"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "extractor_update"
+                ]
+              }
+            }
           }
         ],
         "description": "One alert. Tagged by `kind`; a client that doesn't know a kind shows a generic line."
@@ -12944,6 +13145,76 @@
           "release_radar"
         ]
       },
+      "ExtractorAdmin": {
+        "type": "object",
+        "description": "`GET /api/admin/extractor`: the extractor, its environments and its update history [G-161].",
+        "required": [
+          "updates",
+          "failed",
+          "history"
+        ],
+        "properties": {
+          "active": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The updater's active and previous environments (`None`: the image's baseline)."
+          },
+          "extractor": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ExtractorStatusDto",
+                "description": "`None` when this server runs no extractor."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "failed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Environments that failed their canary or were rolled back."
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UpdateStepDto"
+            },
+            "description": "Newest first."
+          },
+          "hold": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UpdateHoldDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "previous": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updates": {
+            "type": "boolean",
+            "description": "`false` when automatic updates are off (no `uv`, `--extract-updates false`)."
+          },
+          "watching": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The environment being watched after a swap."
+          }
+        }
+      },
       "ExtractorHealth": {
         "oneOf": [
           {
@@ -13062,6 +13333,15 @@
             ]
           }
         }
+      },
+      "ExtractorUpdateEvent": {
+        "type": "string",
+        "description": "What happened to the extractor's updates.",
+        "enum": [
+          "canary_failed",
+          "rolled_back",
+          "held"
+        ]
       },
       "ExtractorVersionsDto": {
         "type": "object",
@@ -18100,6 +18380,25 @@
           }
         }
       },
+      "SetExtractorHold": {
+        "type": "object",
+        "description": "`POST /api/admin/extractor/hold`.",
+        "required": [
+          "hold"
+        ],
+        "properties": {
+          "hold": {
+            "type": "boolean",
+            "description": "`true` pins the active environment; `false` lets updates run again."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "SetMember": {
         "type": "object",
         "description": "Invite a user, change their role, or (`role: null`) take them off. Owner only.",
@@ -19918,6 +20217,75 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "UpdateHoldDto": {
+        "type": "object",
+        "description": "An admin's pin on the active extractor environment.",
+        "required": [
+          "since",
+          "by"
+        ],
+        "properties": {
+          "by": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "since": {
+            "$ref": "#/components/schemas/UnixMs"
+          }
+        }
+      },
+      "UpdateStage": {
+        "type": "string",
+        "enum": [
+          "check",
+          "download",
+          "verify",
+          "install",
+          "canary",
+          "swap",
+          "watch",
+          "rollback",
+          "prune",
+          "hold",
+          "release"
+        ]
+      },
+      "UpdateStepDto": {
+        "type": "object",
+        "description": "One line of the extractor's update history.",
+        "required": [
+          "at",
+          "stage",
+          "ok",
+          "detail"
+        ],
+        "properties": {
+          "at": {
+            "$ref": "#/components/schemas/UnixMs"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "env": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The environment (`<yt-dlp>-<ytmusicapi>-<yt-dlp-ejs>`) the step was about."
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/UpdateStage"
           }
         }
       },

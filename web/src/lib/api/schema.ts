@@ -39,6 +39,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/extractor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The extractor, its environments and its update history [G-161]. Admins only. */
+        get: operations["admin_extractor"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/extractor/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check for a newer extractor now (the background task runs the update; its steps show in
+         *     the history) [G-161].
+         */
+        post: operations["admin_extractor_check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/extractor/hold": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pin the active extractor environment (no automatic update while held), or let updates run
+         *     again [G-161].
+         */
+        post: operations["admin_extractor_hold"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/jobs": {
         parameters: {
             query?: never;
@@ -331,8 +388,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The caller's alerts: today, each switched-on scrobble account whose service refused its
-         *     credential.
+         * The caller's alerts: each switched-on scrobble account whose service refused its credential;
+         *     for admins, also the extractor's update problems (a failed canary, a rollback, a hold).
          */
         get: operations["alerts"];
         put?: never;
@@ -2376,6 +2433,13 @@ export interface components {
             kind: "sink_needs_credentials";
             protocol: components["schemas"]["Sink"];
             since?: components["schemas"]["UnixMs"] | null;
+        } | {
+            at: components["schemas"]["UnixMs"];
+            detail: string;
+            env?: string | null;
+            event: components["schemas"]["ExtractorUpdateEvent"];
+            /** @enum {string} */
+            kind: "extractor_update";
         };
         /** @description `GET /api/alerts`. */
         Alerts: {
@@ -3109,6 +3173,22 @@ export interface components {
         };
         /** @enum {string} */
         ExclusionScope: "shuffle_radio" | "recommendations" | "release_radar";
+        /** @description `GET /api/admin/extractor`: the extractor, its environments and its update history [G-161]. */
+        ExtractorAdmin: {
+            /** @description The updater's active and previous environments (`None`: the image's baseline). */
+            active?: string | null;
+            extractor?: components["schemas"]["ExtractorStatusDto"] | null;
+            /** @description Environments that failed their canary or were rolled back. */
+            failed: string[];
+            /** @description Newest first. */
+            history: components["schemas"]["UpdateStepDto"][];
+            hold?: components["schemas"]["UpdateHoldDto"] | null;
+            previous?: string | null;
+            /** @description `false` when automatic updates are off (no `uv`, `--extract-updates false`). */
+            updates: boolean;
+            /** @description The environment being watched after a swap. */
+            watching?: string | null;
+        };
         /** @description The extractor's health, as the supervisor and the canary see it (DISCOVERY.md §2). */
         ExtractorHealth: {
             /** @enum {string} */
@@ -3138,6 +3218,11 @@ export interface components {
             sandbox: string;
             versions?: components["schemas"]["ExtractorVersionsDto"] | null;
         };
+        /**
+         * @description What happened to the extractor's updates.
+         * @enum {string}
+         */
+        ExtractorUpdateEvent: "canary_failed" | "rolled_back" | "held";
         /** @description The package versions the running extractor environment has. */
         ExtractorVersionsDto: {
             /** @description The JS runtimes yt-dlp found for YouTube's challenges, in preference order. */
@@ -4656,6 +4741,12 @@ export interface components {
             /** @description Disable (`true`: sessions end, devices are revoked, data kept) or enable again. */
             disabled: boolean;
         };
+        /** @description `POST /api/admin/extractor/hold`. */
+        SetExtractorHold: {
+            /** @description `true` pins the active environment; `false` lets updates run again. */
+            hold: boolean;
+            reason?: string | null;
+        };
         /** @description Invite a user, change their role, or (`role: null`) take them off. Owner only. */
         SetMember: {
             role?: components["schemas"]["Role"] | null;
@@ -5234,6 +5325,23 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        /** @description An admin's pin on the active extractor environment. */
+        UpdateHoldDto: {
+            by: string;
+            reason?: string | null;
+            since: components["schemas"]["UnixMs"];
+        };
+        /** @enum {string} */
+        UpdateStage: "check" | "download" | "verify" | "install" | "canary" | "swap" | "watch" | "rollback" | "prune" | "hold" | "release";
+        /** @description One line of the extractor's update history. */
+        UpdateStepDto: {
+            at: components["schemas"]["UnixMs"];
+            detail: string;
+            /** @description The environment (`<yt-dlp>-<ytmusicapi>-<yt-dlp-ejs>`) the step was about. */
+            env?: string | null;
+            ok: boolean;
+            stage: components["schemas"]["UpdateStage"];
+        };
         UserCodeBody: {
             user_code: string;
         };
@@ -5385,8 +5493,10 @@ export type SchemaEvidence = components['schemas']['Evidence'];
 export type SchemaExclusionDto = components['schemas']['ExclusionDto'];
 export type SchemaExclusionOut = components['schemas']['ExclusionOut'];
 export type SchemaExclusionScope = components['schemas']['ExclusionScope'];
+export type SchemaExtractorAdmin = components['schemas']['ExtractorAdmin'];
 export type SchemaExtractorHealth = components['schemas']['ExtractorHealth'];
 export type SchemaExtractorStatusDto = components['schemas']['ExtractorStatusDto'];
+export type SchemaExtractorUpdateEvent = components['schemas']['ExtractorUpdateEvent'];
 export type SchemaExtractorVersionsDto = components['schemas']['ExtractorVersionsDto'];
 export type SchemaFactSource = components['schemas']['FactSource'];
 export type SchemaFailureClass = components['schemas']['FailureClass'];
@@ -5552,6 +5662,7 @@ export type SchemaServerSettingsPatch = components['schemas']['ServerSettingsPat
 export type SchemaSetAdmin = components['schemas']['SetAdmin'];
 export type SchemaSetCurator = components['schemas']['SetCurator'];
 export type SchemaSetDisabled = components['schemas']['SetDisabled'];
+export type SchemaSetExtractorHold = components['schemas']['SetExtractorHold'];
 export type SchemaSetMember = components['schemas']['SetMember'];
 export type SchemaSetPassword = components['schemas']['SetPassword'];
 export type SchemaSettingChangeDto = components['schemas']['SettingChangeDto'];
@@ -5595,6 +5706,9 @@ export type SchemaTransferPlaylist = components['schemas']['TransferPlaylist'];
 export type SchemaUnixMs = components['schemas']['UnixMs'];
 export type SchemaUnlinkedDto = components['schemas']['UnlinkedDto'];
 export type SchemaUnlinkedPage = components['schemas']['UnlinkedPage'];
+export type SchemaUpdateHoldDto = components['schemas']['UpdateHoldDto'];
+export type SchemaUpdateStage = components['schemas']['UpdateStage'];
+export type SchemaUpdateStepDto = components['schemas']['UpdateStepDto'];
 export type SchemaUserCodeBody = components['schemas']['UserCodeBody'];
 export type SchemaUserDto = components['schemas']['UserDto'];
 export type SchemaUserSettingsDto = components['schemas']['UserSettingsDto'];
@@ -5674,6 +5788,132 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_extractor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtractorAdmin"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_extractor_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the check is on its way */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description automatic updates are off on this server */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    admin_extractor_hold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetExtractorHold"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtractorAdmin"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description automatic updates are off on this server */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -26,6 +26,9 @@ use serde_json::{Value, json};
 const EXEMPT: &[(&str, &str)] = &[
     // Admin is browser-only (owner, session 007); the server refuses device keys.
     ("admin_devices", "admin is browser-only"),
+    ("admin_extractor", "admin is browser-only"),
+    ("admin_extractor_hold", "admin is browser-only"),
+    ("admin_extractor_check", "admin is browser-only"),
     ("admin_revoke_device", "admin is browser-only"),
     ("jobs_status", "admin is browser-only"),
     ("admin_sync_playlist_files", "admin is browser-only"),

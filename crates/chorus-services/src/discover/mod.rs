@@ -16,6 +16,8 @@ pub mod search;
 
 use std::sync::Arc;
 
+pub use chorus_providers::extract::update::layout::EnvName;
+pub use chorus_providers::extract::update::{HoldChange, UpdateAlert, UpdateStatus, Updater, set_hold};
 pub use chorus_providers::extract::{Counters, Extractor, Status as ExtractorStatus};
 pub use chorus_providers::stream::canned::Canned;
 pub use chorus_providers::stream::{
@@ -34,6 +36,8 @@ struct Inner {
     /// In the owner's preference order (DISCOVERY.md Q3), which is also the answer's order.
     providers: Vec<Arc<dyn StreamProvider>>,
     extractor: Option<Extractor>,
+    /// The extractor's updater (G-161), when automatic updates are on.
+    updater: Option<Arc<Updater>>,
     cache: cache::AnswerCache,
 }
 
@@ -51,9 +55,22 @@ impl Discover {
         Self::new(Vec::new(), None)
     }
 
-    pub fn new(mut providers: Vec<Arc<dyn StreamProvider>>, extractor: Option<Extractor>) -> Self {
+    pub fn new(providers: Vec<Arc<dyn StreamProvider>>, extractor: Option<Extractor>) -> Self {
+        Self::with_updater(providers, extractor, None)
+    }
+
+    /// [`Discover::new`] with the extractor's updater (its background task is the caller's).
+    pub fn with_updater(
+        mut providers: Vec<Arc<dyn StreamProvider>>,
+        extractor: Option<Extractor>,
+        updater: Option<Arc<Updater>>,
+    ) -> Self {
         providers.sort_by_key(|p| p.id());
-        Self { inner: Arc::new(Inner { providers, extractor, cache: cache::AnswerCache::default() }) }
+        Self { inner: Arc::new(Inner { providers, extractor, updater, cache: cache::AnswerCache::default() }) }
+    }
+
+    pub fn updater(&self) -> Option<&Arc<Updater>> {
+        self.inner.updater.as_ref()
     }
 
     pub fn providers_list(&self) -> &[Arc<dyn StreamProvider>] {

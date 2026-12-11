@@ -3,7 +3,7 @@
 //! YouTube rows); B5 merges the library and the catalogue into the same answer, B3 adds signed
 //! hit ids for playing and materialising.
 
-use chorus_domain::stream::{ExtractorHealth, ProviderId, RemoteKind};
+use chorus_domain::stream::{ExtractorHealth, ProviderId, RemoteKind, UpdateStage};
 use chorus_domain::time::UnixMs;
 use chorus_domain::title::RecordingVersion;
 use serde::{Deserialize, Serialize};
@@ -141,4 +141,54 @@ impl RemoteHitDto {
             ProviderId::Bandcamp => "BC",
         }
     }
+}
+
+/// One line of the extractor's update history.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct UpdateStepDto {
+    pub at: UnixMs,
+    pub stage: UpdateStage,
+    /// The environment (`<yt-dlp>-<ytmusicapi>-<yt-dlp-ejs>`) the step was about.
+    pub env: Option<String>,
+    pub ok: bool,
+    pub detail: String,
+}
+
+/// An admin's pin on the active extractor environment.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct UpdateHoldDto {
+    pub since: UnixMs,
+    pub by: String,
+    pub reason: Option<String>,
+}
+
+/// `GET /api/admin/extractor`: the extractor, its environments and its update history [G-161].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct ExtractorAdmin {
+    /// `None` when this server runs no extractor.
+    pub extractor: Option<ExtractorStatusDto>,
+    /// `false` when automatic updates are off (no `uv`, `--extract-updates false`).
+    pub updates: bool,
+    /// The updater's active and previous environments (`None`: the image's baseline).
+    pub active: Option<String>,
+    pub previous: Option<String>,
+    /// The environment being watched after a swap.
+    pub watching: Option<String>,
+    pub hold: Option<UpdateHoldDto>,
+    /// Environments that failed their canary or were rolled back.
+    pub failed: Vec<String>,
+    /// Newest first.
+    pub history: Vec<UpdateStepDto>,
+}
+
+/// `POST /api/admin/extractor/hold`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct SetExtractorHold {
+    /// `true` pins the active environment; `false` lets updates run again.
+    pub hold: bool,
+    pub reason: Option<String>,
 }

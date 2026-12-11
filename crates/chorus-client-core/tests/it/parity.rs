@@ -54,6 +54,7 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("discover_search", "the server makes every provider call; remote hits are stateless (DISCOVERY.md §6)"),
     ("discover_providers", "live provider and extractor health"),
     ("admin_devices", "admin is browser-only"),
+    ("admin_extractor", "admin is browser-only"),
     ("admin_sinks", "admin is browser-only"),
     ("admin_users", "admin is browser-only"),
     ("admin_settings", "admin is browser-only"),

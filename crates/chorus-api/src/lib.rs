@@ -231,6 +231,9 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .merge(curation_routes())
         .routes(routes!(discover::search))
         .routes(routes!(discover::providers))
+        .routes(routes!(discover::admin_extractor))
+        .routes(routes!(discover::admin_extractor_hold))
+        .routes(routes!(discover::admin_extractor_check))
 }
 
 /// Accounts, devices, scrobble sinks and imports (A6).

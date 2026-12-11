@@ -24,6 +24,19 @@ pub enum AlertDto {
         /// When the service refused it, if known.
         since: Option<UnixMs>,
     },
+    /// Admins only [G-161]: a new extractor environment failed its canary (the old one keeps
+    /// running), or was rolled back after its swap, or automatic updates are held.
+    ExtractorUpdate { event: ExtractorUpdateEvent, env: Option<String>, detail: String, at: UnixMs },
+}
+
+/// What happened to the extractor's updates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum ExtractorUpdateEvent {
+    CanaryFailed,
+    RolledBack,
+    Held,
 }
 
 /// `GET /api/alerts`.
@@ -41,6 +54,16 @@ impl AlertDto {
                 "{} ({account_name}) refused its credential: nothing is sent until you set a new one (web UI → Settings → Scrobbling)",
                 protocol.as_str()
             ),
+            Self::ExtractorUpdate { event, env, detail, .. } => {
+                let env = env.as_deref().unwrap_or("the extractor");
+                match event {
+                    ExtractorUpdateEvent::CanaryFailed => {
+                        format!("extractor update {env} failed its canary (the old one keeps running): {detail}")
+                    }
+                    ExtractorUpdateEvent::RolledBack => format!("extractor update {env} was rolled back: {detail}"),
+                    ExtractorUpdateEvent::Held => format!("extractor updates are held: {detail}"),
+                }
+            }
         }
     }
 }
