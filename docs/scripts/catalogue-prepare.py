@@ -27,6 +27,12 @@ the parts in flight and a rerun with the same --work resumes where it stopped):
   credits   every track_artists part; keep the tier's tracks' rows (artist order = source order)
   artists   the credited artists (parts chosen by rowid range)
   genres    those artists' genres
+  rescue    (tier 1 by default) the popularity-0 tracks released inside the scrape window by an
+            artist with popularity ≥ 20 (the owner, 2026-12-11): Spotify's popularity lags, so a
+            new album by a known artist still reads 0 when it was scraped. The ranking parts that
+            can hold such rows are picked from their Parquet footer statistics (popularity min,
+            release-date max), then the same tracks → albums → credits → artists → genres chain
+            runs for the rescued rows only (stage names prefixed `rescue_`)
   build     the SQLite file: rows + name keys (multiprocess) + FTS5 + indexes + meta, written to
             <out>.partial and renamed only when complete
   coverage  optional (--isrc-list): how many of a library's ISRCs the file covers
@@ -62,7 +68,7 @@ from typing import Callable, Iterable, Iterator, Sequence
 
 import regex  # third-party: Unicode property classes (\p{Alphabetic}); `re` has none
 
-SCRIPT_VERSION = "2.0.0"
+SCRIPT_VERSION = "2.1.0"  # 2.1: the rescue of new popularity-0 releases
 SCHEMA_VERSION = 2  # 2: compact encodings (see ENCODINGS); 1: plain text ids
 DATASET = "alpha31476/spotify-metadata-parquet"
 # The dataset revision the measurements in research/13 §6 and research/17 were made against. A new
@@ -381,7 +387,7 @@ def http_get(url: str, attempts: int = 6) -> bytes:
 STAGE_SCHEMA = """
 CREATE TABLE IF NOT EXISTS done (stage TEXT, part INTEGER, rows_read BIGINT, rows_kept BIGINT,
                                  seconds DOUBLE, PRIMARY KEY (stage, part));
-CREATE TABLE IF NOT EXISTS rank (track_rowid BIGINT, name TEXT, popularity INTEGER);
+CREATE TABLE IF NOT EXISTS rank (track_rowid BIGINT, name TEXT, popularity INTEGER, rescued BOOLEAN DEFAULT false);
 CREATE TABLE IF NOT EXISTS track (rowid BIGINT, sp_id TEXT, isrc TEXT, album BIGINT, number INTEGER,
                                   disc INTEGER, duration_ms BIGINT, explicit INTEGER,
                                   popularity INTEGER, fetched_at BIGINT, in_rank BOOLEAN);
@@ -393,6 +399,10 @@ CREATE TABLE IF NOT EXISTS artist (rowid BIGINT, sp_id TEXT, name TEXT, populari
 CREATE TABLE IF NOT EXISTS artist_genre (artist BIGINT, genre TEXT);
 CREATE TABLE IF NOT EXISTS need (kind TEXT, rowid BIGINT);
 CREATE TABLE IF NOT EXISTS config (key TEXT PRIMARY KEY, value TEXT);
+-- Parquet footer statistics of the parts the rescue may read (one row per part).
+CREATE TABLE IF NOT EXISTS part_stats (tbl TEXT, part INTEGER, pop_min BIGINT, pop_max BIGINT, date_max TEXT);
+-- Stagings from before 2.1 (no rescue column): existing rows are not rescued.
+ALTER TABLE rank ADD COLUMN IF NOT EXISTS rescued BOOLEAN DEFAULT false;
 """
 
 
@@ -411,6 +421,39 @@ class Stage(enum.Enum):
     ARTIST_ALBUMS = "artist_albums"
     ALBUM_IMAGES = "album_images"
     ARTIST_IMAGES = "artist_images"
+    # the rescue only: a part's footer statistics (decides which ranking parts to read)
+    SCAN = "scan"
+
+
+class Scope(enum.Enum):
+    """Which rows a stage fetches. Its value prefixes the `done.stage` tag and the `need` kinds,
+    so the rescue's parts and sets never mix with the tier's own."""
+
+    CORE = ""  # the tier: ranking popularity ≥ N
+    RESCUE = "rescue_"  # new popularity-0 releases added to it (Stager.rescue)
+
+    def tag(self, stage: Stage) -> str:
+        return self.value + stage.value
+
+    def kind(self, kind: str) -> str:
+        return self.value + kind
+
+    @property
+    def tracks(self) -> str:
+        """The staging table of this scope's track rowids (sorted, unique)."""
+        return {Scope.CORE: "tier", Scope.RESCUE: "rescue_tier"}[self]
+
+
+# The rescue (owner, 2026-12-11: "keep popularity-0 tracks released during the scrape window
+# (March 2025 on) by artists with popularity >= 20"). Popularity is a play-count average Spotify
+# updates slowly, so a fresh album by a known artist is still 0 when scraped (research/17 §5: Wet
+# Leg's new album, scraped the day before its release). The artist's popularity is the highest of
+# the track's credited artists, read from the ranking's "Name (pop),Name (pop)" text.
+RESCUE_ARTIST_POPULARITY = 20
+RESCUE_DEFAULT_TIER = 1  # on by default for this tier only; the ≥ 10 tier stays the light option
+# The credited artists' highest popularity. A name may itself hold ", " or "(…)", so only a
+# "(digits)" that ends an entry (before "," or the end) counts.
+MAX_ARTIST_POPULARITY_SQL = r"list_max(list_transform(regexp_extract_all(artists, '\((\d+)\)(?:,|$)', 1), lambda x: CAST(x AS INTEGER)))"
 
 
 @dataclasses.dataclass
@@ -431,6 +474,9 @@ class Config:
     extras_tiers: tuple[int, ...] = ()  # the tiers to write extras for (each ≥ min_popularity)
     image_head_min: int = 1000  # a URL head enters the image dictionary from this many uses
     merge_extras: bool = True  # copy the extras into the tier's catalogue file (False: keep separate files)
+    rescue: bool = False  # add new popularity-0 releases by known artists (see Stager.rescue)
+    rescue_since: str | None = None  # "YYYY-MM": released from this month on; None = the snapshot's first month
+    rescue_artist_popularity: int = RESCUE_ARTIST_POPULARITY
 
 
 class Stopped(Exception):
@@ -499,25 +545,26 @@ class Stager:
         """A staging file belongs to one tier, part limit and source: derived sets (`need`, `tier`)
         are computed once from completed stages, so mixing runs would silently drop rows."""
         want = {"min_popularity": str(self.cfg.min_popularity), "parts_limit": str(self.cfg.parts_limit), "base": self.cfg.base}
-        have = dict(self.con.execute("SELECT key, value FROM config").fetchall())
+        have = {k: v for k, v in self.con.execute("SELECT key, value FROM config").fetchall() if k in want}
         if not have:
             self.con.executemany("INSERT INTO config VALUES (?, ?)", list(want.items()))
             return
         if have != want:
             raise SystemExit(f"{self.path} was staged with {have}, this run asks for {want}: use another --work or delete it")
 
-    def done_parts(self, stage: Stage) -> set[int]:
-        return {r[0] for r in self.con.execute("SELECT part FROM done WHERE stage = ?", [stage.value]).fetchall()}
+    def done_parts(self, stage: Stage, scope: Scope = Scope.CORE) -> set[int]:
+        return {r[0] for r in self.con.execute("SELECT part FROM done WHERE stage = ?", [scope.tag(stage)]).fetchall()}
 
     def limit(self, parts: list[Part]) -> list[Part]:
         return parts if self.cfg.parts_limit is None else parts[: self.cfg.parts_limit]
 
-    def run_parts(self, stage: Stage, parts: list[Part], sql_for: Callable[[Part], str]) -> None:
+    def run_parts(self, stage: Stage, parts: list[Part], sql_for: Callable[[Part], str], scope: Scope = Scope.CORE) -> None:
         """Run `sql_for(part)` (an INSERT … SELECT reading the part) for each part not yet done,
         each in its own transaction together with its `done` row, `workers` at a time."""
-        done = self.done_parts(stage)
+        tag = scope.tag(stage)
+        done = self.done_parts(stage, scope)
         todo = [p for p in parts if p.index not in done]
-        log.info("stage=%s %d parts, %d already done, %d to read (%d workers)", stage.value, len(parts), len(parts) - len(todo), len(todo), self.cfg.workers)
+        log.info("stage=%s %d parts, %d already done, %d to read (%d workers)", tag, len(parts), len(parts) - len(todo), len(todo), self.cfg.workers)
         if not todo:
             return
         rx0, t0 = net_rx_bytes(), time.monotonic()
@@ -530,7 +577,7 @@ class Stager:
                 while queue and len(running) < self.cfg.workers and not STOP.is_set():
                     check_disk(self.cfg, what=f"stage {stage.value}")
                     p = queue.popleft()
-                    running[pool.submit(self.run_part, stage, p, sql_for(p))] = p
+                    running[pool.submit(self.run_part, tag, p, sql_for(p))] = p
                 if not running:
                     break
                 ready, _ = wait(running, return_when=FIRST_COMPLETED)
@@ -546,15 +593,15 @@ class Stager:
                         rate = f", ≈ {(rx - rx0) / 1e6:.0f} MB received" if rx is not None and rx0 is not None else ""
                         log.info(
                             "stage=%s part %d done (%d/%d this run; kept %d of %d rows in %.1f s; %.0f s elapsed%s)",
-                            stage.value, part.index, finished, len(todo), kept, read, secs, time.monotonic() - t0, rate,
+                            tag, part.index, finished, len(todo), kept, read, secs, time.monotonic() - t0, rate,
                         )
         if STOP.is_set():
             raise Stopped("stopped by a signal; the parts finished so far are kept")
         rx = net_rx_bytes()
         got = f", ≈ {(rx - rx0) / 1e9:.2f} GB received (machine-wide counter)" if rx is not None and rx0 is not None else ""
-        log.info("stage=%s finished: %d parts in %.0f s%s", stage.value, len(todo), time.monotonic() - t0, got)
+        log.info("stage=%s finished: %d parts in %.0f s%s", tag, len(todo), time.monotonic() - t0, got)
 
-    def run_part(self, stage: Stage, part: Part, sql: str) -> tuple[int, int, float]:
+    def run_part(self, tag: str, part: Part, sql: str) -> tuple[int, int, float]:
         """One part, retried with backoff (2, 4, … 64 s); the part's insert and its `done` row
         commit together, so a part is either fully staged or not at all."""
         cur = self.con.cursor()
@@ -567,7 +614,7 @@ class Stager:
                 cur.execute("BEGIN TRANSACTION")
                 kept = cur.execute(sql).fetchone()[0]
                 secs = time.monotonic() - t0
-                cur.execute("INSERT INTO done VALUES (?, ?, ?, ?, ?)", [stage.value, part.index, part.rows, kept, secs])
+                cur.execute("INSERT INTO done VALUES (?, ?, ?, ?, ?)", [tag, part.index, part.rows, kept, secs])
                 cur.execute("COMMIT")
                 cur.close()
                 return kept, part.rows, secs
@@ -579,7 +626,7 @@ class Stager:
                 if attempt == attempts - 1:
                     raise
                 wait = 2 ** (attempt + 1)
-                log.warning("stage=%s part %d failed (%s); retry %d/%d in %d s", stage.value, part.index, str(e).splitlines()[0][:200], attempt + 1, attempts - 1, wait)
+                log.warning("stage=%s part %d failed (%s); retry %d/%d in %d s", tag, part.index, str(e).splitlines()[0][:200], attempt + 1, attempts - 1, wait)
                 time.sleep(wait)
         raise AssertionError("unreachable")
 
@@ -605,7 +652,7 @@ class Stager:
             self.run_parts(
                 Stage.RANKING,
                 batch,
-                lambda p: f"INSERT INTO rank SELECT track_rowid, track_name, tracks_popularity FROM {self.src(p)} WHERE tracks_popularity >= {n}",
+                lambda p: f"INSERT INTO rank (track_rowid, name, popularity) SELECT track_rowid, track_name, tracks_popularity FROM {self.src(p)} WHERE tracks_popularity >= {n}",
             )
         kept = self.con.execute("SELECT count(*) FROM rank").fetchone()[0]
         log.info("stage=ranking tier popularity ≥ %d: %d tracks; the boundary is ranking part %s", n, kept, boundary)
@@ -655,10 +702,13 @@ class Stager:
                 out.append(p)
         return out
 
-    def albums(self) -> None:
-        count = self._need("album", "SELECT album FROM track WHERE in_rank")
-        parts = self._parts_with_needed("albums", "album")
-        log.info("stage=albums %d albums needed, in %d of %d parts", count, len(parts), len(self.dataset.parts["albums"]))
+    def albums(self, scope: Scope = Scope.CORE) -> None:
+        """The albums of the scope's tracks that are not staged yet."""
+        kind = scope.kind("album")
+        count = self._need(kind, f"""SELECT t.album FROM track t JOIN {scope.tracks} s ON s.rowid = t.rowid
+                                     WHERE t.album NOT IN (SELECT rowid FROM album)""")
+        parts = self._parts_with_needed("albums", kind)
+        log.info("stage=%s %d albums needed, in %d of %d parts", scope.tag(Stage.ALBUMS), count, len(parts), len(self.dataset.parts["albums"]))
         self.run_parts(
             Stage.ALBUMS,
             parts,
@@ -667,13 +717,14 @@ class Stager:
             SELECT rowid, id, external_id_upc, name, album_type, release_date, release_date_precision,
                    total_tracks, label, popularity
             FROM {self.src(p)}
-            WHERE rowid IN (SELECT rowid FROM need WHERE kind = 'album' AND rowid BETWEEN {p.first_rowid} AND {p.last_rowid})""",
+            WHERE rowid IN (SELECT rowid FROM need WHERE kind = '{kind}' AND rowid BETWEEN {p.first_rowid} AND {p.last_rowid})""",
+            scope,
         )
 
-    def credits(self) -> None:
+    def credits(self, scope: Scope = Scope.CORE) -> None:
         """track_artists is not ordered by track, so every part is read. An inner join with the
-        tier's (unique, sorted) rowids keeps the tier's rows; unlike a SEMI JOIN it lets DuckDB
-        build its hash table on the part's 262k rows instead of the 45M-row tier."""
+        scope's (unique, sorted) rowids keeps its rows; unlike a SEMI JOIN it lets DuckDB build its
+        hash table on the part's 262k rows instead of the 45M-row tier."""
         parts = self.limit(self.dataset.parts["track_artists"])
         self.run_parts(
             Stage.CREDITS,
@@ -681,13 +732,17 @@ class Stager:
             lambda p: f"""
             INSERT INTO track_artist
             SELECT s.__sqlite_rowid, s.track_rowid, s.artist_rowid
-            FROM {self.src(p)} s JOIN tier t ON t.rowid = s.track_rowid""",
+            FROM {self.src(p)} s JOIN {scope.tracks} t ON t.rowid = s.track_rowid""",
+            scope,
         )
 
-    def artists(self) -> None:
-        count = self._need("artist", "SELECT artist FROM track_artist")
-        parts = self._parts_with_needed("artists", "artist")
-        log.info("stage=artists %d artists needed, in %d of %d parts", count, len(parts), len(self.dataset.parts["artists"]))
+    def artists(self, scope: Scope = Scope.CORE) -> None:
+        """The artists credited on the scope's tracks that are not staged yet."""
+        kind = scope.kind("artist")
+        count = self._need(kind, f"""SELECT ta.artist FROM track_artist ta JOIN {scope.tracks} s ON s.rowid = ta.track
+                                      WHERE ta.artist NOT IN (SELECT rowid FROM artist)""")
+        parts = self._parts_with_needed("artists", kind)
+        log.info("stage=%s %d artists needed, in %d of %d parts", scope.tag(Stage.ARTISTS), count, len(parts), len(self.dataset.parts["artists"]))
         self.run_parts(
             Stage.ARTISTS,
             parts,
@@ -695,10 +750,15 @@ class Stager:
             INSERT INTO artist
             SELECT rowid, id, name, popularity, followers_total
             FROM {self.src(p)}
-            WHERE rowid IN (SELECT rowid FROM need WHERE kind = 'artist' AND rowid BETWEEN {p.first_rowid} AND {p.last_rowid})""",
+            WHERE rowid IN (SELECT rowid FROM need WHERE kind = '{kind}' AND rowid BETWEEN {p.first_rowid} AND {p.last_rowid})""",
+            scope,
         )
 
-    def genres(self) -> None:
+    def genres(self, scope: Scope = Scope.CORE) -> None:
+        kind = scope.kind("artist")
+        if not self.con.execute("SELECT count(*) FROM need WHERE kind = ?", [kind]).fetchone()[0]:
+            log.info("stage=%s no new artists: nothing to read", scope.tag(Stage.GENRES))
+            return
         parts = self.limit(self.dataset.parts["artist_genres"])
         self.run_parts(
             Stage.GENRES,
@@ -706,8 +766,114 @@ class Stager:
             lambda p: f"""
             INSERT INTO artist_genre
             SELECT s.artist_rowid, s.genre FROM {self.src(p)} s
-            JOIN need n ON n.kind = 'artist' AND n.rowid = s.artist_rowid""",
+            JOIN need n ON n.kind = '{kind}' AND n.rowid = s.artist_rowid""",
+            scope,
         )
+
+    # ── the rescue ──────────────────────────────────────────────────────────────────────────────
+
+    def rescue(self) -> int:
+        """Add the popularity-0 tracks released from `since` on whose credited artists reach the
+        artist popularity (RESCUE_* above), with their albums, credits, artists and genres.
+        Additive and resumable like the tier's own stages; it may run on a staging made before it
+        existed (the build and the extras pick the new rows up). Returns the tracks rescued."""
+        cfg = self.cfg
+        rule = self._rescue_rule()
+        if rule is None:
+            log.info("stage=rescue off for tier %d (on by default for tier %d only; --rescue forces it)", cfg.min_popularity, RESCUE_DEFAULT_TIER)
+            return 0
+        since, min_artist = rule
+        boundary = self.con.execute("SELECT min(part) FROM done WHERE stage = 'ranking' AND rows_kept < rows_read").fetchone()[0]
+        ranking = self.limit(self.dataset.parts["tracks_ranking"])
+        if boundary is None:
+            log.info("stage=rescue every ranking part read is inside the tier: no popularity-0 rows to look at")
+            return 0
+        # 1. Footer statistics of every part from the boundary on (a few KB each): a part is read
+        #    only when its popularity range holds 0 and its latest release date reaches `since`.
+        #    Missing statistics read the part anyway. (The real ranking orders popularity-0 rows by
+        #    release date, so ≈ 60 of its 977 parts qualify; nothing here relies on that order.)
+        tail = [p for p in ranking if p.index >= boundary]
+        self.run_parts(
+            Stage.SCAN,
+            tail,
+            lambda p: f"""
+            INSERT INTO part_stats
+            SELECT 'tracks_ranking', {p.index},
+                   min(TRY_CAST(stats_min_value AS BIGINT)) FILTER (WHERE path_in_schema = 'tracks_popularity'),
+                   max(TRY_CAST(stats_max_value AS BIGINT)) FILTER (WHERE path_in_schema = 'tracks_popularity'),
+                   max(stats_max_value) FILTER (WHERE path_in_schema = 'album_release_date')
+            FROM parquet_metadata('{self.dataset.url(p)}')""",
+            Scope.RESCUE,
+        )
+        wanted = {r[0] for r in self.con.execute(
+            """SELECT part FROM part_stats WHERE tbl = 'tracks_ranking'
+               AND coalesce(pop_min, 0) <= 0 AND coalesce(pop_max, 0) >= 0 AND (date_max IS NULL OR date_max >= ?)""", [since]).fetchall()}
+        candidates = [p for p in tail if p.index in wanted]
+        log.info("stage=rescue rule: popularity 0, released ≥ %s, an artist with popularity ≥ %d; %d of %d ranking parts past the tier can hold such rows",
+                 since, min_artist, len(candidates), len(tail))
+        # 2. The rescued ranking rows (`rank.rescued`): popularity 0, so never already in `rank`.
+        self.run_parts(
+            Stage.RANKING,
+            candidates,
+            lambda p: f"""
+            INSERT INTO rank (track_rowid, name, popularity, rescued)
+            SELECT track_rowid, track_name, tracks_popularity, true FROM {self.src(p)}
+            WHERE tracks_popularity = 0 AND album_release_date >= '{since}' AND {MAX_ARTIST_POPULARITY_SQL} >= {min_artist}""",
+            Scope.RESCUE,
+        )
+        self.sorted_table("rescue_ids", "SELECT DISTINCT track_rowid AS rowid FROM rank WHERE rescued ORDER BY 1")
+        # 3. Their tracks rows. A rescued track already staged (the tracks table said popularity ≥ N
+        #    while the ranking says 0: the `tracks_popular_not_ranked` diagnostic) only joins the tier.
+        joined = self.con.execute("""UPDATE track SET in_rank = true
+                                     WHERE NOT in_rank AND rowid IN (SELECT rowid FROM rescue_ids)""").fetchone()[0]
+        count = self._need("rescue_track", "SELECT rowid FROM rescue_ids WHERE rowid NOT IN (SELECT rowid FROM track)")
+        parts = self._parts_with_needed("tracks", "rescue_track")
+        log.info("stage=rescue_tracks %d rescued tracks to fetch, in %d of %d parts (%d were staged already)",
+                 count, len(parts), len(self.dataset.parts["tracks"]), joined)
+        self.run_parts(
+            Stage.TRACKS,
+            parts,
+            lambda p: f"""
+            INSERT INTO track
+            SELECT rowid, id, external_id_isrc, album_rowid, track_number, disc_number, duration_ms, explicit,
+                   popularity, fetched_at, true
+            FROM {self.src(p)}
+            WHERE rowid IN (SELECT rowid FROM need WHERE kind = 'rescue_track' AND rowid BETWEEN {p.first_rowid} AND {p.last_rowid})""",
+            Scope.RESCUE,
+        )
+        # 4. The chain the tier ran, for the rescued rows found in the tracks table only (a ranking
+        #    row without one would leave orphan credits).
+        self.sorted_table("rescue_tier", "SELECT rowid FROM track WHERE in_rank AND rowid IN (SELECT rowid FROM rescue_ids) ORDER BY 1")
+        for stage in (self.albums, self.credits, self.artists, self.genres):
+            stage(Scope.RESCUE)
+        rescued = self.con.execute("SELECT count(*) FROM rescue_tier").fetchone()[0]
+        log.info("stage=rescue %d tracks rescued into the tier", rescued)
+        return rescued
+
+    def _rescue_rule(self) -> tuple[str, int] | None:
+        """(since, artist popularity) for this staging, or None when the rescue is off. Kept in
+        `config` on first use: a resume must not change the rule, and a staging that holds rescued
+        rows can't be rebuilt without them (they are already in `rank`)."""
+        cfg = self.cfg
+        have = dict(self.con.execute("SELECT key, value FROM config WHERE key LIKE 'rescue_%'").fetchall())
+        if not cfg.rescue:
+            if have:
+                raise SystemExit(f"{self.path} holds rescued rows ({have}); rerun without --no-rescue, or use another --work")
+            return None
+        since = cfg.rescue_since or have.get("rescue_since") or self._snapshot_month()
+        want = {"rescue_since": since, "rescue_artist_popularity": str(cfg.rescue_artist_popularity)}
+        if not have:
+            self.con.executemany("INSERT INTO config VALUES (?, ?)", list(want.items()))
+        elif have != want:
+            raise SystemExit(f"{self.path} was rescued with {have}, this run asks for {want}: use another --work")
+        return since, cfg.rescue_artist_popularity
+
+    def _snapshot_month(self) -> str:
+        """The month the scrape began ("YYYY-MM"), from the tier's earliest `fetched_at`."""
+        first = self.con.execute("SELECT min(fetched_at) FROM track WHERE in_rank").fetchone()[0]
+        if first is None:
+            raise SystemExit("rescue: no fetched_at in the staged tracks to start the window from; pass --rescue-since YYYY-MM")
+        return dt.datetime.fromtimestamp(first / (1000 if first > 1e11 else 1), dt.UTC).strftime("%Y-%m")
 
 
 # ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -823,6 +989,8 @@ def build(cfg: Config, stager: Stager, fixture_cases: int, fixture_sha: str) -> 
         rank=con.execute("SELECT count(*) FROM rank").fetchone()[0],
         track=con.execute("SELECT count(*) FROM track WHERE in_rank").fetchone()[0],
     )
+    rescued = con.execute("SELECT count(*) FROM track t JOIN rank r ON r.track_rowid = t.rowid WHERE t.in_rank AND r.rescued").fetchone()[0]
+    rescue_rule = dict(con.execute("SELECT key, value FROM config WHERE key LIKE 'rescue_%'").fetchall())
     span = con.execute("SELECT min(fetched_at), max(fetched_at) FROM track WHERE in_rank").fetchone()
     snap_from, snap_to = (dt.datetime.fromtimestamp(x / (1000 if x > 1e11 else 1), dt.UTC).date().isoformat() if x else "unknown" for x in span)
     out = cfg.out or cfg.work / f"catalogue-{snap_to[:7]}-pop{n}.db"
@@ -834,7 +1002,7 @@ def build(cfg: Config, stager: Stager, fixture_cases: int, fixture_sha: str) -> 
     partial = out.with_name(out.name + ".partial")
     for p in (partial, Path(str(partial) + "-journal")):
         p.unlink(missing_ok=True)
-    log.info("stage=build writing %s (%d tracks; ranking rows %d)", partial, counts["track"], counts["rank"])
+    log.info("stage=build writing %s (%d tracks, %d of them rescued; ranking rows %d)", partial, counts["track"], rescued, counts["rank"])
     db = sqlite3.connect(partial, isolation_level=None)
     for pragma in ("journal_mode = OFF", "synchronous = OFF", "temp_store = FILE", "cache_size = -1000000", "page_size = 4096"):
         db.execute(f"PRAGMA {pragma}")
@@ -944,6 +1112,10 @@ def build(cfg: Config, stager: Stager, fixture_cases: int, fixture_sha: str) -> 
         "name_key_fixture_sha256": fixture_sha,
         "python_unicode_version": unicodedata.unidata_version,
         "parts_limit": cfg.parts_limit if cfg.parts_limit is not None else "none",
+        # the rescue: how many popularity-0 tracks joined the tier, and by which rule ("off" when not run)
+        "count_rescued": rescued,
+        "rescue_rule": (f"popularity 0, released >= {rescue_rule['rescue_since']}, an artist with popularity >= {rescue_rule['rescue_artist_popularity']}"
+                        if rescue_rule else "off"),
         **{f"count_{k}": v for k, v in counts.items() if k != "rank"},
         **{f"check_{k}": v for k, v in diag.items()},
         **{f"encoding.{k}": v for k, v in ENCODINGS.items()},
@@ -1007,59 +1179,75 @@ IMAGE_KINDS = {0: "album", 1: "artist"}
 
 
 def stage_extras(stager: Stager) -> None:
-    """Download the extras for the staging's tier (each table's parts resumable as usual)."""
+    """Download the extras for the staging's tier (each table's parts resumable as usual).
+
+    Two rounds. CORE covers the sets fixed when the extras were first staged (`tier_sp`,
+    `tier_albums`, `tier_artists`, created once). RESCUE covers whatever joined the tier after
+    that: on a staging whose extras predate the rescue, the rescued tracks and their new albums
+    and artists. In a fresh run the rescue comes first, CORE already holds everything and the
+    RESCUE round finds nothing to read."""
     con = stager.con
     con.execute(EXTRAS_STAGE_SCHEMA)
     # Audio features and track files are keyed by the Spotify track id: join on a sorted copy.
     stager.sorted_table("tier_sp", "SELECT sp_id, rowid FROM track WHERE in_rank ORDER BY sp_id")
-    stager.sorted_table("tier_albums", "SELECT DISTINCT rowid FROM need WHERE kind = 'album' ORDER BY 1")
-    stager.sorted_table("tier_artists", "SELECT DISTINCT rowid FROM need WHERE kind = 'artist' ORDER BY 1")
+    stager.sorted_table("tier_albums", "SELECT DISTINCT rowid FROM need WHERE kind IN ('album', 'rescue_album') ORDER BY 1")
+    stager.sorted_table("tier_artists", "SELECT DISTINCT rowid FROM need WHERE kind IN ('artist', 'rescue_artist') ORDER BY 1")
+    extras_round(stager, Scope.CORE, "tier_sp", "tier_albums", "tier_artists")
+    if not con.execute("SELECT count(*) FROM duckdb_tables() WHERE table_name = 'rescue_tier'").fetchone()[0]:
+        return  # no rescue in this staging
+    stager.sorted_table("rescue_sp", "SELECT sp_id, rowid FROM track WHERE in_rank AND rowid NOT IN (SELECT rowid FROM tier_sp) ORDER BY sp_id")
+    stager.sorted_table("rescue_albums", """SELECT DISTINCT rowid FROM need WHERE kind IN ('album', 'rescue_album')
+                                            AND rowid NOT IN (SELECT rowid FROM tier_albums) ORDER BY 1""")
+    stager.sorted_table("rescue_artists", """SELECT DISTINCT rowid FROM need WHERE kind IN ('artist', 'rescue_artist')
+                                             AND rowid NOT IN (SELECT rowid FROM tier_artists) ORDER BY 1""")
+    extras_round(stager, Scope.RESCUE, "rescue_sp", "rescue_albums", "rescue_artists")
+
+
+def extras_round(stager: Stager, scope: Scope, tracks: str, albums: str, artists: str) -> None:
+    """One pass over the extras tables for these sets (staging tables of Spotify track ids +
+    rowids, album rowids, artist rowids). A table whose set is empty is not read at all."""
+    con = stager.con
+    size = {t: con.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in (tracks, albums, artists)}
+    log.info("stage=%sextras %d tracks, %d albums, %d artists to cover", scope.value, size[tracks], size[albums], size[artists])
     ds = stager.dataset
     f_cols = ", ".join(f"f.{c}" for c in (*UNIT_FEATURES, "loudness", "tempo", "key", "mode", "time_signature"))
-    stager.run_parts(
-        Stage.FEATURES,
-        stager.limit(ds.parts["track_audio_features"]),
-        lambda p: f"""INSERT INTO ext_feature SELECT t.rowid, {f_cols}
-                      FROM {stager.src(p)} f JOIN tier_sp t ON t.sp_id = f.track_id WHERE f.null_response = 0""",
-    )
-    stager.run_parts(
-        Stage.TRACKINFO,
-        stager.limit(ds.parts["track_files"]),
-        lambda p: f"""INSERT INTO ext_trackinfo
-                      SELECT t.rowid, f.language_of_performance, f.has_lyrics, f.original_title, f.version_title, f.artist_roles
-                      FROM {stager.src(p)} f JOIN tier_sp t ON t.sp_id = f.track_id
-                      WHERE coalesce(f.language_of_performance, f.original_title, f.version_title, f.artist_roles) IS NOT NULL
-                         OR f.has_lyrics IS NOT NULL""",
-    )
-    stager.run_parts(
-        Stage.ARTIST_ALBUMS,
-        stager.limit(ds.parts["artist_albums"]),
-        lambda p: f"""INSERT INTO ext_artist_album
-                      SELECT s.artist_rowid, s.album_rowid, s.is_appears_on, s.is_implicit_appears_on, s.index_in_album
-                      FROM {stager.src(p)} s JOIN tier_albums a ON a.rowid = s.album_rowid""",
-    )
-    stager.run_parts(
-        Stage.ALBUM_IMAGES,
-        stager.limit(ds.parts["album_images"]),
-        lambda p: f"""INSERT INTO ext_image SELECT 0, s.album_rowid, s.width, s.height, s.url
-                      FROM {stager.src(p)} s JOIN tier_albums a ON a.rowid = s.album_rowid""",
-    )
-    stager.run_parts(
-        Stage.ARTIST_IMAGES,
-        stager.limit(ds.parts["artist_images"]),
-        lambda p: f"""INSERT INTO ext_image SELECT 1, s.artist_rowid, s.width, s.height, s.url
-                      FROM {stager.src(p)} s JOIN tier_artists a ON a.rowid = s.artist_rowid""",
-    )
+    passes = [
+        (Stage.FEATURES, "track_audio_features", tracks,
+         lambda p: f"""INSERT INTO ext_feature SELECT t.rowid, {f_cols}
+                       FROM {stager.src(p)} f JOIN {tracks} t ON t.sp_id = f.track_id WHERE f.null_response = 0"""),
+        (Stage.TRACKINFO, "track_files", tracks,
+         lambda p: f"""INSERT INTO ext_trackinfo
+                       SELECT t.rowid, f.language_of_performance, f.has_lyrics, f.original_title, f.version_title, f.artist_roles
+                       FROM {stager.src(p)} f JOIN {tracks} t ON t.sp_id = f.track_id
+                       WHERE coalesce(f.language_of_performance, f.original_title, f.version_title, f.artist_roles) IS NOT NULL
+                          OR f.has_lyrics IS NOT NULL"""),
+        (Stage.ARTIST_ALBUMS, "artist_albums", albums,
+         lambda p: f"""INSERT INTO ext_artist_album
+                       SELECT s.artist_rowid, s.album_rowid, s.is_appears_on, s.is_implicit_appears_on, s.index_in_album
+                       FROM {stager.src(p)} s JOIN {albums} a ON a.rowid = s.album_rowid"""),
+        (Stage.ALBUM_IMAGES, "album_images", albums,
+         lambda p: f"""INSERT INTO ext_image SELECT 0, s.album_rowid, s.width, s.height, s.url
+                       FROM {stager.src(p)} s JOIN {albums} a ON a.rowid = s.album_rowid"""),
+        (Stage.ARTIST_IMAGES, "artist_images", artists,
+         lambda p: f"""INSERT INTO ext_image SELECT 1, s.artist_rowid, s.width, s.height, s.url
+                       FROM {stager.src(p)} s JOIN {artists} a ON a.rowid = s.artist_rowid"""),
+    ]
+    for stage, table, keys, sql_for in passes:
+        if size[keys] == 0:
+            log.info("stage=%s nothing to cover: not read", scope.tag(stage))
+            continue
+        stager.run_parts(stage, stager.limit(ds.parts[table]), sql_for, scope)
     if STOP.is_set():
         raise Stopped("stopped by a signal")
 
 
-def tier_sets(con, tier: int) -> None:
+def tier_sets(con, tier: int, staged: int) -> None:
     """(Re)create the rowid sets of one tier, cut from the staging: its tracks, their albums, the
-    artists credited on them. They equal what a staging run at that tier would have fetched."""
+    artists credited on them. They equal what a staging run at that tier would have fetched. The
+    rescued tracks belong to the staged tier only (a higher tier is cut by popularity alone)."""
     con.execute(f"""CREATE OR REPLACE TABLE x_tracks AS
                     SELECT t.rowid FROM track t JOIN rank r ON r.track_rowid = t.rowid
-                    WHERE t.in_rank AND r.popularity >= {tier} ORDER BY 1""")
+                    WHERE t.in_rank AND (r.popularity >= {tier} OR (r.rescued AND {tier} = {staged})) ORDER BY 1""")
     con.execute("CREATE OR REPLACE TABLE x_albums AS SELECT DISTINCT t.album AS rowid FROM track t JOIN x_tracks USING (rowid) ORDER BY 1")
     con.execute("""CREATE OR REPLACE TABLE x_artists AS
                    SELECT DISTINCT ta.artist AS rowid FROM track_artist ta JOIN x_tracks x ON x.rowid = ta.track ORDER BY 1""")
@@ -1104,7 +1292,7 @@ def write_extras(cfg: Config, stager: Stager, catalogue: Path) -> list[Path]:
         if cfg.merge_extras and target.exists() and already_merged(target):
             log.info("stage=extras %s already holds the extras: skipped", target.name)
             continue
-        tier_sets(con, tier)
+        tier_sets(con, tier, cfg.min_popularity)
         # Named after the tier's catalogue file: catalogue-<snapshot>-pop<tier>-<dataset>.db
         stem = catalogue.name.removesuffix(".db").rsplit("-pop", 1)[0] + f"-pop{tier}"
         base_meta = {
@@ -1395,9 +1583,20 @@ def parse_args(argv: Sequence[str] | None) -> Config:
     ap.add_argument("--extras-tiers", default=None,
                     help="comma-separated tiers to write extras files for (default: --min-popularity); each must be ≥ it")
     ap.add_argument("--separate-extras", action="store_true", help="keep the extras as separate files instead of merging them into the catalogue")
+    rescue = ap.add_mutually_exclusive_group()
+    rescue.add_argument("--rescue", dest="rescue", action="store_true", default=None,
+                        help=f"add the popularity-0 tracks released in the scrape window by an artist with popularity ≥ "
+                             f"--rescue-artist-popularity (default: on for tier {RESCUE_DEFAULT_TIER} only)")
+    rescue.add_argument("--no-rescue", dest="rescue", action="store_false")
+    ap.add_argument("--rescue-since", help="YYYY-MM: the window's first month (default: the month the scrape began)")
+    ap.add_argument("--rescue-artist-popularity", type=int, default=RESCUE_ARTIST_POPULARITY,
+                    help=f"the credited artists' highest popularity must reach this (default {RESCUE_ARTIST_POPULARITY})")
     ap.add_argument("--image-head-min", type=int, default=1000, help=argparse.SUPPRESS)  # tests: small dictionaries
     ap.add_argument("--stop-after-parts", type=int, help=argparse.SUPPRESS)  # tests: simulate an interruption
     a = ap.parse_args(argv)
+    if a.rescue_since is not None and not (len(a.rescue_since) == 7 and a.rescue_since[4] == "-"
+                                           and a.rescue_since[:4].isdigit() and a.rescue_since[5:].isdigit()):
+        ap.error(f"--rescue-since {a.rescue_since!r}: expected YYYY-MM")
     base = a.base or f"https://huggingface.co/datasets/{DATASET}/resolve/{a.revision}"
     return Config(
         base=base,
@@ -1416,6 +1615,9 @@ def parse_args(argv: Sequence[str] | None) -> Config:
         image_head_min=a.image_head_min,
         merge_extras=not a.separate_extras,
         extras_tiers=extras_tiers(a.extras_tiers, a.min_popularity),
+        rescue=a.min_popularity == RESCUE_DEFAULT_TIER if a.rescue is None else a.rescue,
+        rescue_since=a.rescue_since,
+        rescue_artist_popularity=a.rescue_artist_popularity,
     )
 
 
@@ -1448,6 +1650,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         stager = Stager(cfg, dataset)
         for stage in (stager.ranking, stager.tracks, stager.albums, stager.credits, stager.artists, stager.genres):
             stage()
+        stager.rescue()
         out = build(cfg, stager, cases, sha)
         if cfg.extras:
             stage_extras(stager)

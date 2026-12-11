@@ -44,14 +44,15 @@ def load_script():
 cp = load_script()
 
 # ── the miniature dataset ───────────────────────────────────────────────────────────────────────
-# 12 artists, 9 albums, 30 tracks; every table split into (up to) 3 parts like the real mirror.
+# 13 artists, 12 albums, 34 tracks; every table split into (up to) 3 parts like the real mirror.
+# Tracks 31–34 have popularity 0 (the rescue's material, see RESCUE below).
 
 ARTISTS = [
     # rowid, id, name, followers, popularity
     (i + 1, f"{i + 1:022d}" if i != 3 else "not-a-spotify-id", name, 1000 * (i + 1), 10 + i)
     for i, name in enumerate(
         ["The Beatles", "Sigur Rós", "R.E.M.", "King Gizzard & The Lizard Wizard", "米津玄師", "Beatles, The",
-         "AC/DC", "Guns N' Roses", "Mötley Crüe", "Unused Artist", "ΣΊΣΥΦΟΣ", "t.A.T.u."]
+         "AC/DC", "Guns N' Roses", "Mötley Crüe", "Unused Artist", "ΣΊΣΥΦΟΣ", "t.A.T.u.", "Nova (UK), Live"]
     )
 ]
 ALBUMS = [
@@ -60,6 +61,11 @@ ALBUMS = [
      f"00{i + 1:010d}" if i != 4 else "N/A-UPC", f"Label {i % 2}", 20 + i,
      ("2010", "2011-03", f"20{10 + i}-01-02")[i % 3], ("year", "month", "day")[i % 3], 4)
     for i in range(9)
+] + [
+    # the rescue's albums: inside the window, inside it at month precision, just before it
+    (10, "6rqhFgbbKwnb9MLmUQDh10", "Fresh Album", "album", "000000000010", "Label 0", 0, "2025-04-02", "day", 2),
+    (11, "6rqhFgbbKwnb9MLmUQDh11", "Old Album", "album", "000000000011", "Label 1", 0, "2025-02-27", "day", 1),
+    (12, "6rqhFgbbKwnb9MLmUQDh12", "Fresh Single", "single", "000000000012", "Label 1", 0, "2025-05", "month", 1),
 ]
 # rowid, id, name, album_rowid, track_number, isrc, popularity(tracks table), disc, duration, explicit
 TRACKS = []
@@ -67,17 +73,29 @@ for i in range(30):
     rowid = i + 1
     isrc = None if rowid == 7 else (f"usabc{rowid:07d}" if rowid % 3 == 0 else f"GBXYZ{rowid:07d}")
     TRACKS.append((rowid, f"7zzzzzzzzzzzzzzzzzzz{rowid:02d}"[-22:] if rowid != 3 else "0" * 21 + "1", f"Song {rowid}: Don’t Stop", 1 + i % 9, 1 + i % 4, isrc, (rowid * 7) % 40, 1, 180_000 + rowid, rowid % 2))
+# Popularity 0: (rowid, album, credited artists in order). Artist popularity is 10 + (rowid - 1).
+NEW = [
+    (31, 10, [11]),  # artist 11 has popularity 20, album in the window: rescued
+    (32, 10, [10]),  # artist 10 has popularity 19: not rescued
+    (33, 11, [12]),  # artist 12 (21) but released before the window: not rescued
+    (34, 12, [1, 13]),  # a new artist (13, popularity 22, a comma and brackets in its name) as the featured one: rescued
+]
+for rowid, album, _ in NEW:
+    TRACKS.append((rowid, f"7zzzzzzzzzzzzzzzzzzz{rowid:02d}"[-22:], f"New {rowid}", album, 1, f"GBNEW{rowid:07d}", 0, 1, 200_000 + rowid, 0))
+RESCUED = {31, 34}
+RESCUE_SINCE = "2025-03"  # the miniature's fetched_at starts 2025-03-03
 # tracks_ranking popularity: equal to the tracks table's except one disagreement (track 5: the
 # ranking says 8, the tracks table says 35) to exercise the diagnostics.
 RANK_POP = {t[0]: (8 if t[0] == 5 else t[6]) for t in TRACKS}
 # track_artists rows in source order (NOT grouped by track): position = order of appearance.
 TRACK_ARTISTS = []
-for t in TRACKS:
+for t in TRACKS[:30]:
     TRACK_ARTISTS.append((t[0], 1 + t[0] % 9))
-for t in TRACKS:
+for t in TRACKS[:30]:
     if t[0] % 4 == 0:
         TRACK_ARTISTS.append((t[0], 11 + t[0] % 2))  # a featured artist, listed later in the source
-GENRES = [(1, "rock"), (1, "british invasion"), (2, "post-rock"), (3, "alternative rock"), (10, "never used"), (5, "j-pop")]
+TRACK_ARTISTS += [(rowid, a) for rowid, _, artists in NEW for a in artists]
+GENRES = [(1, "rock"), (1, "british invasion"), (2, "post-rock"), (3, "alternative rock"), (10, "never used"), (5, "j-pop"), (13, "nu-gaze")]
 MIN_POP = 10
 
 # ── extras ──
@@ -135,7 +153,7 @@ def write_dataset(root: Path) -> None:
                             "popularity": i64, "release_date": s, "release_date_precision": s, "total_tracks": i64}, ALBUMS)
     table(clean, "tracks", {"rowid": i64, "id": s, "name": s, "album_rowid": i64, "track_number": i64, "external_id_isrc": s,
                             "popularity": i64, "disc_number": i64, "duration_ms": i64, "explicit": i64, "fetched_at": i64},
-          [t + (1_750_000_000_000 + t[0],) for t in TRACKS])
+          [t + (1_741_000_000_000 + t[0],) for t in TRACKS])  # fetched 2025-03-03
     table(clean, "track_artists", {"track_rowid": i64, "artist_rowid": i64}, TRACK_ARTISTS)
     table(clean, "artist_genres", {"artist_rowid": i64, "genre": s}, GENRES, parts=2)
     f64 = pa.float64()
@@ -150,15 +168,25 @@ def write_dataset(root: Path) -> None:
                                    "index_in_album": i64}, ARTIST_ALBUMS)
     table(clean, "album_images", {"album_rowid": i64, "width": i64, "height": i64, "url": s}, ALBUM_IMAGES)
     table(clean, "artist_images", {"artist_rowid": i64, "width": i64, "height": i64, "url": s}, ARTIST_IMAGES, parts=1)
+    # The real ranking's extra columns: the credited artists as "Name (popularity),…" and the
+    # album's release date (what the rescue reads).
     ranking = sorted(TRACKS, key=lambda t: (-RANK_POP[t[0]], t[0]))
-    table("spotify_tracks_ranking.sqlite3", "tracks_ranking", {"track_rowid": i64, "track_name": s, "tracks_popularity": i64},
-          [(t[0], t[2], RANK_POP[t[0]]) for t in ranking])
+    album_date = {a[0]: a[7] for a in ALBUMS}
+    pop_of = {a[0]: a[4] for a in ARTISTS}
+    name_of = {a[0]: a[2] for a in ARTISTS}
+
+    def credited(track: int) -> str:
+        return ",".join(f"{name_of[a]} ({pop_of[a]})" for t, a in TRACK_ARTISTS if t == track)
+
+    table("spotify_tracks_ranking.sqlite3", "tracks_ranking",
+          {"track_rowid": i64, "track_name": s, "tracks_popularity": i64, "artists": s, "album_release_date": s},
+          [(t[0], t[2], RANK_POP[t[0]], credited(t[0]), album_date[t[3]]) for t in ranking])
     (root / "manifest.json").write_text(json.dumps(manifest))
 
 
-def expected() -> dict[str, list[tuple]]:
-    """The catalogue the script must write, from the plain data above."""
-    tier = sorted(t for t in TRACKS if RANK_POP[t[0]] >= MIN_POP)
+def expected(rescued: frozenset[int] = frozenset()) -> dict[str, list[tuple]]:
+    """The catalogue the script must write, from the plain data above (plus `rescued` tracks)."""
+    tier = sorted(t for t in TRACKS if RANK_POP[t[0]] >= MIN_POP or t[0] in rescued)
     tier_ids = {t[0] for t in tier}
     credits: dict[int, list[int]] = {}
     for track, artist in TRACK_ARTISTS:
@@ -243,9 +271,9 @@ class Miniature(unittest.TestCase):
         return run("--min-popularity", str(MIN_POP), "--base", str(self.data), "--work", str(self.root / work),
                    "--out", str(self.root / work / "catalogue.db"), "--workers", "2", "--min-free-gb", "0", *extra)
 
-    def check_catalogue(self, db_path: Path) -> None:
+    def check_catalogue(self, db_path: Path, rescued: frozenset[int] = frozenset()) -> None:
         db = sqlite3.connect(db_path)
-        want = expected()
+        want = expected(rescued)
         for table in COLUMNS:
             self.assertEqual(decoded(db, table), sorted(want[table], key=lambda r: (r[0], r[1])), table)
         # the encodings are really used, and odd shapes are kept verbatim and counted
@@ -259,6 +287,8 @@ class Miniature(unittest.TestCase):
         self.assertEqual(meta["tier_min_popularity"], str(MIN_POP))
         self.assertEqual(int(meta["count_track"]), len(want["track"]))
         self.assertEqual(meta["check_tracks_popular_not_ranked"], "1")  # track 5
+        self.assertEqual(meta["count_rescued"], str(len(rescued)))
+        self.assertEqual(meta["rescue_rule"], f"popularity 0, released >= {RESCUE_SINCE}, an artist with popularity >= 20" if rescued else "off")
         self.assertEqual(meta["check_tracks_without_artist"], "0")
         # FTS: the main artist's key finds its tracks; the featured artist is not the main one.
         beatles = {r[0] for r in db.execute("SELECT rowid FROM track_fts WHERE track_fts MATCH 'artist:beatles'")}
@@ -380,6 +410,59 @@ class Miniature(unittest.TestCase):
         res = self.prepare("y", "--extras", "--extras-tiers", "5")
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("never downloaded", res.stderr)
+
+    def rescue_run(self, work: str, *extra: str) -> subprocess.CompletedProcess:
+        # default output names (no --out) so the extras merge into the catalogue
+        return run("--min-popularity", str(MIN_POP), "--base", str(self.data), "--work", str(self.root / work),
+                   "--workers", "2", "--min-free-gb", "0", "--image-head-min", "3", *extra)
+
+    def merged_summary(self, work: str) -> dict:
+        """What a rescued catalogue holds: the tier check, then the extras' owners."""
+        (cat,) = (self.root / work).glob("catalogue-*-pop10.db")
+        self.check_catalogue(cat, frozenset(RESCUED))
+        db = sqlite3.connect(cat)
+        out = {
+            "feature": {r[0] for r in db.execute("SELECT track FROM feature")},
+            "track_info": {r[0] for r in db.execute("SELECT track FROM track_info")},
+            "artist_album": {r[0] for r in db.execute("SELECT album FROM artist_album")},
+            "album_images": {r[0] for r in db.execute("SELECT owner FROM image WHERE kind = 0 UNION SELECT owner FROM image_raw WHERE kind = 0")},
+            "artist_images": {r[0] for r in db.execute("SELECT owner FROM image WHERE kind = 1 UNION SELECT owner FROM image_raw WHERE kind = 1")},
+        }
+        db.close()
+        return out
+
+    def test_rescue_keeps_new_releases_by_known_artists(self):
+        res = self.rescue_run("q", "--rescue", "--extras")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        # the footer statistics skip the ranking parts that can't hold popularity-0 rows
+        self.assertRegex(res.stderr, r"stage=rescue rule: popularity 0, released ≥ 2025-03, an artist with popularity ≥ 20; 1 of \d+ ranking parts")
+        self.assertIn("stage=rescue 2 tracks rescued", res.stderr)
+        got = self.merged_summary("q")
+        self.assertTrue(RESCUED <= got["feature"] and RESCUED <= got["track_info"], "the rescued tracks have their extras")
+        self.assertTrue({10, 12} <= got["artist_album"] and {10, 12} <= got["album_images"])
+        self.assertIn(13, got["artist_images"])
+        self.assertIn("stage=rescue_extras 0 tracks, 0 albums, 0 artists", res.stderr)  # a fresh run covers them in one round
+
+    def test_rescue_on_a_staging_that_predates_it(self):
+        """The home server's path: tier and extras staged without the rescue, the catalogue moved
+        aside, then a rerun with the rescue fetches only what is new and gives the fresh result."""
+        self.assertEqual(self.rescue_run("o", "--no-rescue", "--extras").returncode, 0)
+        for cat in (self.root / "o").glob("catalogue-*.db"):
+            cat.unlink()
+        res = self.rescue_run("o", "--rescue", "--extras")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("stage=rescue_extras 2 tracks, 2 albums, 1 artists to cover", res.stderr)
+        self.assertIn("stage=rescue_features", res.stderr)
+        self.assertEqual(self.rescue_run("f", "--rescue", "--extras").returncode, 0)
+        self.assertEqual(self.merged_summary("o"), self.merged_summary("f"))
+
+    def test_a_rescued_staging_cant_change_its_rule(self):
+        self.assertEqual(self.prepare("z", "--rescue").returncode, 0)
+        for args, msg in ((("--rescue", "--rescue-since", "2025-01"), "was rescued with"), (("--no-rescue",), "holds rescued rows")):
+            (self.root / "z" / "catalogue.db").unlink(missing_ok=True)
+            res = self.prepare("z", *args)
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn(msg, res.stderr)
 
     def test_coverage_counts_isrcs_case_insensitively(self):
         self.assertEqual(self.prepare("c").returncode, 0)
