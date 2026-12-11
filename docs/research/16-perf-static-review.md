@@ -506,7 +506,8 @@ All of these extend `crates/chorus-perf` and `docs/scripts/perf.sh`; none become
   the size in memory, walks only when over budget; the lazy sources and the blocking probes remain);
   6, by a cache (`per_user::PersonalCache`, keyed by the user's newest private change and the library
   generation) rather than a per-page lookup: same effect on a browse, simpler, and a scan or a mark
-  invalidates it.
+  invalidates it. 7, fix 2: the client mirror reads a whole kind in one ordered query (`Mirror::list_all`)
+  instead of OFFSET pages.
 - **Open:** the rest, in the order below; the hourly playlist rematch of finding 2 still retries
   every unresolved entry.
 

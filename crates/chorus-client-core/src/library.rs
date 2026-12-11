@@ -22,9 +22,6 @@ use crate::reads::{ReadError, Reads};
 /// Search hits asked of the mirror per query.
 pub const SEARCH_LIMIT: u32 = 60;
 
-/// Documents read per mirror query while loading.
-const PAGE: u32 = 500;
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Artist {
     pub id: ArtistUid,
@@ -299,18 +296,9 @@ fn artists_of(
     out.into_iter().map(|(_, a)| a).collect()
 }
 
-/// Every mirrored document of `kind`, page by page.
+/// Every mirrored document of `kind`, in sort order.
 async fn all<T: DeserializeOwned>(mirror: &Mirror, kind: &str) -> Result<Vec<T>, MirrorError> {
-    let mut out = Vec::new();
-    loop {
-        let offset = u32::try_from(out.len()).unwrap_or(u32::MAX);
-        let page: Vec<T> = mirror.list(kind, offset, PAGE).await?;
-        let done = page.len() < PAGE as usize;
-        out.extend(page);
-        if done {
-            return Ok(out);
-        }
-    }
+    mirror.list_all(kind).await
 }
 
 /// A missing per-user document (not synced yet) is an empty list, not an error.
