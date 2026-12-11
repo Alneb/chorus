@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 19:53:13 CET
+Last regenerated: 2026-12-11 19:56:09 CET
 
 ## Summary
 
-- Commits: 584
+- Commits: 586
 - Branch: discovery
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 19:53:13 CET
 ## Graph
 
 ```
-* 297c20e 2026-12-11 alneb  (HEAD -> discovery) feat(domain): stream_match — MatchProfile {Stream, Own} with length tolerance max(3 s, 1 %) / max(6 s, 2.5 %); one Aliases evidence book (same artist / band member, any source); album weak evidence only; tests; eval: nearest-length dump, alias gathering script
+* b0a5742 2026-12-11 alneb  (HEAD -> discovery) feat(eval): search_eval profiles (stream/own), alias book, video-sourced labels, sure-and-right; docs: owner feedback on the misses recorded (research/19, DISCOVERY §10, REFACTOR-discovery-speed, G-170)
+* 2c4be98 2026-12-11 alneb  docs: history
+* 297c20e 2026-12-11 alneb  feat(domain): stream_match — MatchProfile {Stream, Own} with length tolerance max(3 s, 1 %) / max(6 s, 2.5 %); one Aliases evidence book (same artist / band member, any source); album weak evidence only; tests; eval: nearest-length dump, alias gathering script
 * 3fc9599 2026-12-11 alneb  docs: history
 * c0a1fa3 2026-12-11 alneb  feat(discover): B2 — SoundCloud (its search API via yt-dlp's extractor, DRM/preview rows dropped, HLS resolve via resolve_item) and Bandcamp (native search, album pages and MP3 resolve from data-tralbum, yt-dlp fallback); Bandcamp album/artist refs; canary SoundCloud probe; breaker isolation test; provider_smoke; REFACTOR-discovery-b2
 * fc8d9b0 2026-12-11 alneb  docs: history
@@ -42,7 +44,9 @@ Last regenerated: 2026-12-11 19:53:13 CET
 * 1e717d6 2026-12-11 alneb  wip(discover B1): search surfaces (G-162): services discover::search (per-provider deadline, late answers fill a 10-min cache), GET /api/discover/search + /api/discover/providers (OpenAPI), chorus-wire DTOs, client-core discover_search/discover_providers + discover::search rows, TUI Discover view on key 5 (type, Enter, rows with source badge, kind, version, duration; a late provider is asked again once); chorusd --extract-* flags start the sidecar under bwrap; canned provider for tests; CAPABILITIES/CLIENT-CORE rows
 * 8840890 2026-12-11 alneb  wip(discover B1): chorus-domain stream types (ProviderId, StreamRef + validated ids, RemoteRef, ExtractorHealth, warning classes); chorus-providers extract supervisor (bwrap/systemd-run sandbox, deadlines, hang/crash restart with backoff, RSS memory cap, health) and StreamProvider with YouTube Music + YouTube adapters behind breaker + rate bucket; fake-extractor tests
 * 9095f41 2026-12-11 alneb  wip(discover B1): chorus-extract sidecar — JSON-lines protocol (search/resolve/album/artist/watch/health/version), one ydl_options(), warnings as data, uv lockfile, offline tests
-| * ff81ecb 2026-12-11 alneb  (main) docs: history
+| * 52b15a9 2026-12-11 alneb  (main) docs: history
+| * fa9cd0f 2026-12-11 alneb  feat(tui): About sections on artist and album pages (client-core's about facts, built but never drawn) [G-258]; one fact_line for every page
+| * ff81ecb 2026-12-11 alneb  docs: history
 | * c587227 2026-12-11 alneb  feat(tui): the song page [G-258] — I opens the selected (else playing) track's facts, credits, editions (Enter opens one) and every copy with its facts, from client-core details::song_page; complexity kept at 42 (song_rows/song_row, Page::selected_album/shown_edition)
 | * 8dfc585 2026-12-11 alneb  docs: history
 | * 456d5a1 2026-12-11 alneb  docs(gaps): G-257 — Pano Scrobbler sends no player/service/URL (measured on the owner's 2026-12-11 export)
@@ -1019,6 +1023,27 @@ Last regenerated: 2026-12-11 19:53:13 CET
 ```
 
 ## Commits with stats
+
+### b0a5742 — feat(eval): search_eval profiles (stream/own), alias book, video-sourced labels, sure-and-right; docs: owner feedback on the misses recorded (research/19, DISCOVERY §10, REFACTOR-discovery-speed, G-170)
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-providers/examples/search_eval.rs | 97 +++++++++++++++++++++----
+ docs/GAPS.md                                    |  3 +-
+ docs/REFACTOR-discovery-speed.md                | 14 ++++
+ docs/design/DISCOVERY.md                        | 12 +++
+ docs/research/19-stream-speed.md                | 40 ++++++++++
+ docs/scripts/search-eval-aliases.py             | 22 +++---
+ 6 files changed, 161 insertions(+), 27 deletions(-)
+
+### 2c4be98 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 30 ++++++++++++++++++++++++++----
+ 1 file changed, 26 insertions(+), 4 deletions(-)
 
 ### 297c20e — feat(domain): stream_match — MatchProfile {Stream, Own} with length tolerance max(3 s, 1 %) / max(6 s, 2.5 %); one Aliases evidence book (same artist / band member, any source); album weak evidence only; tests; eval: nearest-length dump, alias gathering script
 
