@@ -32,8 +32,9 @@ ownership transfer [G-129], the `--read-only-library` lock [G-130], on a branch)
 4. **Recently played and most played** [G-116].
 5. **Smart playlists** [G-117].
 
-**In parallel: phase B (discovery), designed properly first** [G-142]: the B0 survey
-(`research/13-discovery.md`) and a design doc before any provider code.
+**In parallel: phase B (discovery), designed properly first** [G-142]: done in session 013,
+[research/13](research/13-discovery.md) (the survey) and [design/DISCOVERY.md](design/DISCOVERY.md)
+(the design). Phase B is **built after the debt step**; its plan is §Phase B below.
 
 **Writing to the library** (owner, 2026-12-11: "the read-only was for the tests"): chorus may
 write to the library; read-only mode stays an option and `--read-only-library` still locks it.
@@ -64,7 +65,7 @@ Already registered: ReplayGain [G-010], gapless across devices and seams [G-011]
 | **M2** scrobbles | Core done. Left: the settings page (M6/D), the Last.fm API account, SCROBBLES.md questions 21, 27 and 28, the perf budgets. |
 | **Phase A** base schema | **A1–A6 done, and the schema is finished** (the owner's rule: every existing table has its final keys and shape before any client). A6 (API) closed in session 008, and the manual edits split out of it were built in the same session (artist merge, move a track, credit rules, the default edition, the per-user journal; [design/MANUAL-EDITS.md](design/MANUAL-EDITS.md)). The schema phase (sessions 009–010): album pins per edition, several library folders, settings in the DB, then the [schema audit](design/SCHEMA-AUDIT.md), with answers 1–4, 6, 7 and 10 built, 5 designed and 8–9 needing nothing now. **Left: A7**, whose docs half is written (STORE, IDENTITY, ARCHITECTURE, INDEX); the 100k-track perf run is next. |
 | **M3** client-core + TUI | client-core: API client (~60 methods), player, audio engine, Connect, queue sync, plays outbox. **Mirror redesigned (session 008, MIRROR.md):** DTO documents + reference index, bulk snapshot routes, `Reads` for server and mirror, the API/mirror parity test, the safe-write outbox, the `Client` facade. The TUI only logged in (98 lines). **Session 010: the TUI rebuild started early, in parallel with A7 (the owner's call),** so the owner can try it before phase B; phase B only fills its Discover view. |
-| **Phase B** discovery (M8 stream tier) | Not started. |
+| **Phase B** discovery (M8 stream tier) | Designed (session 013: research/13, DISCOVERY.md, G-160–G-189); built after the debt step. |
 | **M6 / phase D** web | Login and pairing screens only; generated types are current. |
 | M4, M5, M7, M9–M14 | Not started. |
 
@@ -118,27 +119,51 @@ Ids are [GAPS.md](GAPS.md)'s; its table has each one's status.
 - **Server settings file** (owner, sessions 005 and 007): a bootstrap `chorusd.toml` with flags overriding it [G-013]. The Last.fm installation key, created by the owner [G-087].
 - **Later, with phase D:** an alert model for the apps (a paused Last.fm, an account needing credentials) [G-033]; the scrobble UI [G-086].
 
-## Phase B: discovery on the server (M8's stream tier, pulled forward; about 4–6 sessions)
-- **B0: survey** (`docs/research/13-discovery.md`, not written yet) and a design doc before any code [G-142]:
-  - how YouTube Music, Bandcamp and SoundCloud can be searched and streamed (yt-dlp, ytmusicapi-style APIs, the providers' own APIs), and how stable each route is;
-  - prior art: Harmony, Feishin's and Navidrome's plugin designs, Spotube, and the earlier ytm corpus work.
-- **Spotify CSV → playlist (owner, session 006):** read Spotify playlist exports (CSV), match each row to the library (ISRC, then text), then to YouTube Music for the rest, and create a chorus playlist whose unmatched entries can be streamed or acquired. Survey existing CSV→YTM tools in B0.
-- **B1: provider adapters** behind one `StreamProvider` trait: search, resolve a stream URL, metadata. Each provider is isolated, so when one breaks, nothing else does.
-- **B2: merged ranking:**
-  - one result list across providers and the owned library, using the same `name_key` + scorer features as identity;
-  - an owned copy always ranks first;
-  - the ytm corpus score goes in the gate (≥ 75/80 %).
-- **B3: remote copies in the schema:**
-  - a result the user plays or adds becomes a `recording` with a `copy(kind = remote)`;
-  - it can go into playlists, be liked, and count in stats;
-  - when a local file of the same song appears later, it is merged by evidence.
-- **B4: the stream cache:**
-  - everything played is cached in a size-capped cache;
-  - liked and playlisted songs are pinned;
-  - `copy(kind = cached)`.
-- **B5: like-to-own:** liking a streamed song queues a request for a proper copy. This is only the queue for now; acquiring the copy comes in M5.
+## Phase B: discovery on the server (M8's stream tier, pulled forward; about 6–8 sessions)
+Designed in session 013: the survey is [research/13](research/13-discovery.md), the design
+[design/DISCOVERY.md](design/DISCOVERY.md). **Built after the debt step** (the owner's order
+above). The owner's answers it applies (2026-12-11):
+- **purpose:** all four (replace Spotify for unowned songs, find new music, fill holes, play
+  captures);
+- **sources:** YouTube/YouTube Music, SoundCloud, Bandcamp; Spotify as metadata only, from the
+  Anna's Archive scrape. Remote queries of that dataset were measured **not viable**, so
+  popularity ≥ 1 is imported, prepared outside chorus by a one-off script;
+- **no charts:** real discovery (our own recommender, the artist graph, release radar, human
+  curation), plus the ListenBrainz personalised playlists imported like tuna's F8;
+- **the stream cache** is a config (default 25 GB, pins outside the cap); **owning a song**
+  downloads it into the normal library;
+- **Subsonic** remote results opt-in per device; **no YouTube Music account**;
+- **yt-dlp/ytmusicapi** updated automatically, with a canary test and a rollback;
+- **ranking:** catalogue-only greyed, owned first on ties; listened-not-owned streams are looked
+  up on play; remote `.m3u8` entries are the provider URL + `remote=` on the chorus line;
+- **search quality must beat the 75–80 % of the earlier corpus work** (target: top-1 ≥ 90 %),
+  checked by live runs by hand whose recorded answers the gate replays.
 
-**Done when:** a search from the API finds a song on all three services next to the owned library; playing one caches it; it goes into a playlist next to an owned song and the playlist file has both.
+Each step is done only with server + native API + client-core + TUI (Subsonic where it applies):
+
+| Step | What | Gaps |
+|---|---|---|
+| B0 ✅ | Survey and design | G-142 |
+| B1 | The `chorus-extract` sidecar, the `StreamProvider` trait, YouTube Music + YouTube; updates with canary and rollback; provider health | G-160, G-161, G-162, G-189 |
+| B2 | Bandcamp and SoundCloud | G-163, G-164 |
+| B3 | Signed hits, materialising, remote streaming, remote entries in playlist files | G-165, G-166, G-178, G-007 |
+| B4 | The stream cache | G-167 |
+| B5 | Merged search and ranking; **the search-quality work item and corpus**; Subsonic opt-in | G-169, G-170, G-171, G-179 |
+| B6 | The catalogue: preparation script, import, links | G-172, G-173 |
+| B7 | Spotify CSV → playlist | G-174 |
+| B8 | Owning: requests, download into the library | G-168, G-175, G-035 |
+| B9 | Fill holes, listened-not-owned | G-176, G-177, G-082 |
+| B10 | LB personalised playlists, the artist graph, release radar | G-180, G-181, G-182 |
+| B11 | The recommender, human curation feeds, Discover home | G-183, G-184, G-186 |
+| B12 | Atlas captures | G-185 |
+
+Out of phase B: the web views [G-187] (phase D), a YouTube Music account [G-188], audio-content
+similarity with radio [G-036], acquiring proper copies (M5, G-035).
+
+**Done when:** a search from the API finds a song on all three services next to the owned
+library; playing one caches it; it goes into a playlist next to an owned song and the playlist
+file has both; the search corpus meets its target in the gate; Discover home shows at least four
+sources, every item with its reason.
 
 ## Phase C: the TUI, the first client with discovery (rest of M3; about 5–7 sessions)
 - **C1:** the offline manager in client-core (pins decide only which *audio* is stored; the catalogue is always full).
@@ -200,11 +225,13 @@ Ids are [GAPS.md](GAPS.md)'s; its table has each one's status.
 ## Decisions still open (asked when their phase starts)
 - Phase A: none.
 - **Answered (2026-12-09):** keep the order A → B → C → D → E; deploy after phase C; a minimal PWA phone client as D1.
-- Phase B: which providers' ToS/fragility trade-offs are acceptable; cache size.
+- Phase B: answered (2026-12-11; DISCOVERY.md §Questions). Its remaining questions (like vs own, the downloads folder, provider preference, the quality target, the catalogue tier, accounts, curation feeds, adventurousness, LB playlist retention, rollback alerts) have defaults in DISCOVERY.md §19.
 - Phase E: the homeserver benchmark of the local LLM (research/10 §7); the AcoustID key; whether to use the Anna's Archive scrape of Spotify's metadata (raised by the owner; see below).
 - M2 leftovers: SCROBBLES.md questions 21, 27 and 28; the perf budgets; the Last.fm API account.
 
-## The Spotify metadata scrape (raised 2026-12-09, not decided)
+## The Spotify metadata scrape (raised 2026-12-09; for phase B decided 2026-12-11)
+**Phase B (owner, 2026-12-11):** used as metadata only, imported locally (popularity ≥ 1, prepared outside chorus); remote queries measured not viable (research/13 §6). Design: DISCOVERY.md §8. The training use below (M5) is still the owner's call.
+
 The owner pointed out that Anna's Archive published a scrape of Spotify's catalogue metadata: very large, and close to complete. Two uses, with different risks (not legal advice):
 - **As training data for the learned scorer (M5): a grey area, and small in practice.**
   - Training on scraped data is legally unsettled, not clearly forbidden.
@@ -249,3 +276,4 @@ _Updated in session-012 — 2026-12-10 (gap ids from GAPS.md; build rules; B0 fi
 _Updated in session-012 — 2026-12-11 (owner-request audit: the owner's new order, vanilla parity, G-134, G-141, G-142)._
 _Updated in session-013 — 2026-12-11 (shuffle design linked; owner's answers in SHUFFLE.md)._
 _Updated in session-013 — 2026-12-11 (writing to the library: manual tag writes, the renamer and reorganiser design, the playlist write toggle)._
+_Updated in session-013 — 2026-12-11 (phase B designed: research/13, DISCOVERY.md, B0–B12, G-160–G-189)._
