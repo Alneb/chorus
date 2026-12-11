@@ -445,6 +445,17 @@ row group per part, no page index, no bloom filters and unsorted keys, so an ISR
   first part that ends below the tier (part 47 for ≥ 10, part 172 for ≥ 1); its rowids and names
   define the tier. Every tracks part is still read (the tier is spread over all rowids), so both
   tiers download about the same; only the output differs.
+- **The rescue of new releases** (owner, 2026-12-11: "keep popularity-0 tracks released during the
+  scrape window (March 2025 on) by artists with popularity >= 20"): Spotify's popularity lags, so
+  an album by a known artist that came out while the scrape ran still reads 0 (research/17 §5: Wet
+  Leg's album, scraped the day before its release). The ≥ 1 tier therefore also keeps the
+  popularity-0 tracks whose album was released from the scrape's first month on and whose
+  credited artists include one with popularity ≥ 20 (`--rescue-since`, `--rescue-artist-popularity`;
+  on by default for tier 1 only, so ≥ 10 stays the light option). Which ranking parts to read is
+  decided from their Parquet footer statistics (popularity min, release-date max: a few KB per
+  part), then `rescue_*` stages fetch those tracks and their albums, credits, artists and genres.
+  The rule is stored in the staging's config and the file's `meta` (`rescue_rule`,
+  `count_rescued`). It is additive: it ran on the stagings built before it.
 - **What it downloads** (measured, research/17): ranking head (3 columns), 10 small columns of every
   tracks part (≈ 7 GB, mostly the Spotify id), the needed albums' columns, track–artists, the
   credited artists, their genres.
@@ -463,12 +474,21 @@ row group per part, no page index, no bloom filters and unsorted keys, so an ISR
   `name_key_fixture` also checks. A mismatch stops the script, so the two can't drift silently. A
   one-off differential run over 67,953 real names matched too (research/17).
 - **Extras** (`--extras`, owner 2026-12-11: "Spotify for metadata and discovery … all in different
-  datasets, in the most effective compressed and fast way to access them"): separate SQLite files
-  next to the catalogue, keyed by its rowids, downloaded once for ≥ 1 and cut per tier locally —
-  `-features.db` (audio features as exact scaled integers), `-trackinfo.db` (languages, has-lyrics,
-  original/version title, credited roles), `-artist-albums.db` (album edges incl. "appears on"),
-  `-images.db` (cover/artist URLs as 12-byte ids + a head dictionary, rebuilt exactly). Schemas
-  and sizes in research/17 §4.
+  datasets, in the most effective compressed and fast way to access them"): downloaded once for
+  ≥ 1 and cut per tier locally (`--extras-tiers 1,10`). Each dataset is written as its own SQLite
+  file keyed by the catalogue's rowids, then **merged into the tier's catalogue** (owner: "merge
+  everything into the same db") in one transaction, which a crash rolls back; the separate files are
+  deleted after the commit (`--separate-extras` keeps them instead). The datasets:
+  - `feature`: audio features as exact scaled integers;
+  - `track_info` + `track_role`: languages, has-lyrics, original/version title, credited roles;
+  - `artist_album`: album edges incl. "appears on";
+  - `image*`: cover/artist URLs as 12-byte ids + a head dictionary, rebuilt exactly.
+
+  Their meta rows join the catalogue's, prefixed (`features.count_feature`); `meta.extras` lists
+  them. Schemas and sizes in research/17 §4.
+- **Compactness from encodings, not a codec** (owner: "the smaller encodings", no filesystem
+  compression): see the schema below. Every encoded column keeps a TEXT fallback for values of
+  another shape, counted in `meta` (`check_verbatim_*`, expected ≈ 0).
 
 **Imported into chorus:**
 - `chorusd catalogue import <file>` (and `POST /api/admin/catalogue`) checks the file's schema
@@ -479,17 +499,26 @@ row group per part, no page index, no bloom filters and unsorted keys, so an ISR
 - **Off by default.** With no file, every feature that uses it degrades to provider search and
   says so.
 
-**Schema of catalogue.db** (prepared file, version 1):
+**Schema of catalogue.db** (prepared file, version 2; version 1 stored the ids as text):
 
 | Table | Columns (all from the dataset unless noted) | Indexes |
 |---|---|---|
-| `track` | `rowid` (Spotify rowid), `sp_id`, `isrc` (upper-cased: the dataset mixes cases), `name` (from `tracks_ranking`), `name_key` (ours), `duration_ms`, `album`, `disc`, `number`, `popularity` (the ranking's, which defines the tier), `explicit` | `isrc`, `sp_id`, `album` |
-| `album` | `rowid`, `sp_id`, `upc`, `name`, `name_key`, `type`, `release_date`, `date_precision`, `total_tracks`, `label`, `popularity` | `upc`, `sp_id` |
-| `artist` | `rowid`, `sp_id`, `name`, `name_key`, `popularity`, `followers` | `sp_id`, `name_key` |
+| `track` | `rowid` (Spotify rowid), `sp_id`, `isrc`, `name` (from `tracks_ranking`), `name_key` (ours), `duration_ms`, `album`, `disc`, `number`, `popularity` (the ranking's, which defines the tier; 0 for a rescued track), `explicit` | `isrc`, `sp_id` (unique), `album` |
+| `album` | `rowid`, `sp_id`, `upc`, `name`, `name_key`, `type` (→ `album_type`), `release_date`, `date_precision` (0 year, 1 month, 2 day), `total_tracks`, `label` (→ `label`), `popularity` | `upc`, `sp_id` (unique), `label` |
+| `artist` | `rowid`, `sp_id`, `name`, `name_key`, `popularity`, `followers` | `sp_id` (unique), `name_key` |
 | `track_artist` | `track`, `artist`, `position` (0 = main artist; the dataset's row order within a track) | primary key `(track, position)`, `(artist)` |
-| `artist_genre` | `artist`, `genre` | primary key `(artist, genre)`, `(genre)` |
-| `track_fts` | FTS5 over `name_key` of track (`title`) + main artist (`artist`); contentless, rowid = track, `detail=column`, `unicode61 remove_diacritics 2` | — |
-| `meta` | schema version, snapshot dates, tier, counts, the script's version | — |
+| `artist_genre` | `artist`, `genre` (→ `genre`) | primary key `(artist, genre)`, `(genre)` |
+| `album_type`, `label`, `genre` | `code`, `name`: dictionaries | `name` unique |
+| `track_fts` | FTS5 over `name_key` of track (`title`) + main artist (`artist`); contentless, rowid = track, `detail=column`, `columnsize=0`, `unicode61 remove_diacritics 2` | — |
+| `feature`, `track_info`, `role`, `track_role`, `artist_album`, `image_head`, `image`, `image_raw`, `image_url` | the merged extras (above; research/17 §4) | their own |
+| `meta` | schema version, snapshot dates, tier, counts, checks, the rescue rule, the encodings (`encoding.*`), the extras' meta | — |
+
+The encodings (exact, reversible; `meta.encoding.*` spells them out for the Rust reader of G-173):
+- `sp_id`: the 22-character base62 id (alphabet `0-9a-zA-Z`) as a 16-byte big-endian BLOB.
+- `isrc`: the upper-cased 12-character ISRC read as a base-36 INTEGER (the dataset mixes cases;
+  every ISRC fits 63 bits).
+- `upc`: the digits as an INTEGER with a leading 1 (so leading zeros survive: `0094…` → `10094…`).
+- `release_date`: INTEGER `YYYYMMDD`, missing month or day as `00`.
 
 **Lookups:**
 - By ISRC, Spotify id or UPC: index seeks, well under 1 ms.
@@ -500,7 +529,16 @@ row group per part, no page index, no bloom filters and unsorted keys, so an ISR
 
 **Links:** `catalogue_link` (§3) is filled by a background pass:
 - after a scan, ISRC first;
-- then text for recordings without an ISRC, with confidence and features stored;
+- then text: for recordings without an ISRC, **and for those whose ISRC the catalogue lacks**
+  (owner, 2026-12-11: the library holds King Crimson's 1999 remasters, Spotify the 2014 remix;
+  Jethro Tull on a compilation). Candidates are the tracks credited to the same artists (name
+  key) within 5 s; `chorus_domain::identity::best_match` judges them by the owner's rule of
+  decisions_owner.md: equal title cores, same artists, within 2 s merges, **but when both sides
+  carry different ISRCs only with a remaster word in a song or album title; otherwise review**.
+  On the 25 library songs the ≥ 1 tier misses by ISRC: 5 link (4 King Crimson, Camel's "Echoes"
+  via a "Remastered 1989" copy), 2 go to review (Jethro Tull, a re-upload), 18 are not in the
+  tier at all (research/17 §5; `crates/chorus-domain/tests/catalogue_link_cases.rs`);
+- confidence and features stored with every text link;
 - exact ISRC links also write `external_id(spotify)`.
 
 <a id="merged-search"></a>
@@ -1086,3 +1124,4 @@ Phase B's work, one row per item. Status and phase are in [GAPS.md](../GAPS.md).
 _Written in session-013 — 2026-12-11 (the phase B design, applying the owner's three rounds of answers)._
 _Updated in session-013 — 2026-12-11 (the owner's second-round answers, G-219)._
 _Updated in session-013 — 2026-12-11 (§8: the preparation script as built, the extras, schema details; G-172)._
+_Updated in session-013 — 2026-12-11 (§8: schema 2 encodings, merged extras, the rescue of new releases, the ISRC-mismatch text fallback; G-172)._
