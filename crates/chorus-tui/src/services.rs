@@ -165,6 +165,15 @@ impl Services {
         });
     }
 
+    /// A song's page (TUI.md §Details): read from the mirror, so it opens offline too.
+    pub fn song_page(&self, id: RecordingUid) {
+        let client = self.session.client.clone();
+        self.spawn(async move {
+            let page = chorus_client_core::details::song_page(client.reads(), id).await;
+            Event::Page { page: page.map(|p| Page::new(Kind::Song(p))).map_err(|e| e.to_string()), replace: false }
+        });
+    }
+
     pub fn copies(&self, recording: RecordingUid) {
         let client = self.session.client.clone();
         self.spawn(async move {

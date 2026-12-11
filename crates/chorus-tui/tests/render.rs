@@ -302,7 +302,8 @@ async fn taps(app: &mut App, inputs: &mut Inputs) {
     assert!(app.overlay.is_none(), "a tap outside closed the popup");
 }
 
-/// The cover column opens the selected artist's page; Enter walks into an album; Esc back.
+/// The cover column opens the selected artist's page; Enter walks into an album; `I` opens the
+/// selected track's song page; Esc back.
 async fn explore(app: &mut App, inputs: &mut Inputs) {
     // The cover column opens the page of what it shows: select Four Tet (one tap), tap the cover.
     let _ = screen(app);
@@ -321,6 +322,14 @@ async fn explore(app: &mut App, inputs: &mut Inputs) {
     pump(app, inputs, "the copies line", |a| a.copies.values().any(|c| !c.is_empty())).await;
     let album = show("album page, copies", &screen(app));
     assert!(album.contains("copies: OPUS"), "{album}");
+    // `I`: the selected track's song page (TUI.md §Details), read from the mirror.
+    key(app, KeyCode::Char('I'));
+    pump(app, inputs, "the song page", |a| a.pages.len() == 3).await;
+    let song = show("song page", &screen(app));
+    assert!(song.contains("song · Four Tet") && song.contains("About"), "{song}");
+    assert!(song.contains("On") && song.contains("Rounds"), "the editions it is on: {song}");
+    assert!(song.contains("1 copy") && song.contains("OPUS"), "its copy and the copy's facts: {song}");
+    key(app, KeyCode::Esc);
     key(app, KeyCode::Esc);
     key(app, KeyCode::Esc);
     assert_eq!(app.view, View::Library, "Esc walks back through the pages");

@@ -49,7 +49,7 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | Hand a playlist over | `transfer_playlist` | n/a | `transfer_playlist` | — | — | G-133, G-131, G-202 |
 | Browse albums and their editions | `list_release_groups`, `get_release_group`, `get_release` | `getAlbumList2`, `getAlbum` | `release_groups`, `release_groups_after`, `release_group`, `release`, `album_page` | `ShowLibrary`, `OpenPage`, `view:Library`, `view:Page` | — | G-200 |
 | Artist pages (discography, credits) | `get_artist_profile` | `getArtists`, `getArtist` | `artist_profile`, `artist_page` | `OpenPage`, `NextArtist`, `PrevArtist`, `view:Page` | — | G-200 |
-| A song's details and its copies | `get_recording`, `list_recording_copies` | `getSong` | `recording`, `recording_copies`, `copies` | `view:Page` | — | G-200 |
+| A song's details and its copies | `get_recording`, `list_recording_copies` | `getSong` | `recording`, `recording_copies`, `copies`, `song_page` | `view:Page` | — | G-200 |
 | Library totals (files per codec) | `library_stats` | n/a (no such call) | `library_stats` | `view:Settings` | — | G-200 |
 | The old album, artist and track lists (the model routes replace them) | `albums`, `album`, `artists`, `artist`, `tracks`, `track` | n/a (Subsonic keeps its own album view) | `albums_after`, `album`, `artists_after`, `artist`, `tracks_after`, `track` | n/a (the TUI browses the model documents in the mirror; `track` serves the player, see the play row) | n/a (the web is to use the model routes) | |
 | Search the library | `search` | `search3` | `search`, `server_hits` | `Search`, `view:Search` | — | G-200 |
@@ -150,3 +150,5 @@ inbox + journal, with editing last):
 
 _Updated in session-013 — 2026-12-11 (rows for every API operation, G-200–G-218 registered, the per-layer counts)._
 _Updated in session-013 — 2026-12-11 (on-demand lyrics lookup row, G-220)._
+
+_Updated in session-015 — 2026-12-11 (the TUI song page)._

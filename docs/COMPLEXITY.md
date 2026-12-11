@@ -7,17 +7,17 @@ number of independent paths a test suite needs to cover; past 15 (lizard's defau
 usually mixes decisions that belong in separate functions. The count over the limit is in the
 debt ratchet (docs/DEBT.md); long functions (lines) are a separate metric there.
 
-**3173 functions; 42 over 15.**
+**3184 functions; 42 over 15.**
 
 ## Distribution
 
 | CCN | Functions |
 |---|---|
-| 1–5 | 2741 |
-| 6–10 | 299 |
-| 11–15 | 91 |
-| 16–25 | 34 |
-| 26–50 | 7 |
+| 1–5 | 2749 |
+| 6–10 | 300 |
+| 11–15 | 93 |
+| 16–25 | 35 |
+| 26–50 | 6 |
 | 51–… | 1 |
 
 ## Over 15
@@ -27,13 +27,12 @@ that nests decisions is the real target.
 
 | CCN | Function | Where | Lines |
 |---|---|---|---|
-| 60 | `App::run` | `crates/chorus-tui/src/app.rs:662` | 64 |
-| 34 | `views::settings` | `crates/chorus-tui/src/ui/views.rs:444` | 101 |
+| 61 | `App::run` | `crates/chorus-tui/src/app.rs:664` | 65 |
 | 33 | `title::classify` | `crates/chorus-domain/src/title.rs:188` | 47 |
-| 28 | `Method::parse` | `crates/chorus-subsonic/src/lib.rs:125` | 31 |
+| 30 | `Method::parse` | `crates/chorus-subsonic/src/lib.rs:128` | 33 |
+| 29 | `src::dispatch` | `crates/chorus-subsonic/src/lib.rs:354` | 105 |
 | 27 | `WriteTx::edit` | `crates/chorus-store/src/edit.rs:244` | 89 |
-| 27 | `src::dispatch` | `crates/chorus-subsonic/src/lib.rs:347` | 103 |
-| 27 | `Key::parse` | `crates/chorus-tui/src/action.rs:243` | 46 |
+| 27 | `Key::parse` | `crates/chorus-tui/src/action.rs:245` | 46 |
 | 26 | `App::on_event` | `crates/chorus-tui/src/app.rs:320` | 60 |
 | 25 | `ui::draw_player` | `crates/chorus-tui/src/ui/mod.rs:259` | 102 |
 | 24 | `sync::sync_change` | `crates/chorus-api/src/sync.rs:126` | 44 |
@@ -43,14 +42,15 @@ that nests decisions is the real target.
 | 23 | `matching::score` | `crates/chorus-domain/src/matching.rs:219` | 50 |
 | 23 | `rawtags::read_raw` | `crates/chorus-services/src/rawtags.rs:137` | 71 |
 | 21 | `Scanner::value` | `crates/chorus-providers/src/import/json_stream.rs:122` | 55 |
+| 21 | `App::activate` | `crates/chorus-tui/src/app.rs:1109` | 49 |
+| 21 | `views::setting_items` | `crates/chorus-tui/src/ui/views.rs:456` | 58 |
 | 20 | `identity::judge_recordings` | `crates/chorus-domain/src/identity.rs:104` | 36 |
 | 20 | `Scanner::object` | `crates/chorus-providers/src/import/json_stream.rs:214` | 56 |
 | 20 | `m3u8::read` | `crates/chorus-services/src/playlist_files/m3u8.rs:125` | 46 |
 | 20 | `rawtags::id3v2` | `crates/chorus-services/src/rawtags.rs:286` | 44 |
-| 20 | `Key::label` | `crates/chorus-tui/src/action.rs:290` | 31 |
+| 20 | `Key::label` | `crates/chorus-tui/src/action.rs:292` | 31 |
 | 19 | `sync::fetch` | `crates/chorus-client-core/src/sync.rs:215` | 23 |
 | 19 | `Change::entity` | `crates/chorus-domain/src/change.rs:202` | 22 |
-| 19 | `App::activate` | `crates/chorus-tui/src/app.rs:1103` | 44 |
 | 19 | `ui::hints` | `crates/chorus-tui/src/ui/mod.rs:408` | 62 |
 | 18 | `writes::apply` | `crates/chorus-client-core/src/writes.rs:129` | 98 |
 | 18 | `sink_cmd::run` | `crates/chorus-server/src/sink_cmd.rs:159` | 88 |
