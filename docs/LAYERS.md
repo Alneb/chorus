@@ -10,7 +10,7 @@ and is then used by the TUI and the rest of clients")._
 - called by client-core: **117 of 151 (77 %)**
 - reached from the TUI (through client-core): **31 of 151 (21 %)** certain, at most 51 counting ambiguous names
 - called by the web: **144 of 151 (95 %)**
-- client-core public functions the TUI reaches: **151 of 365 (41 %)** certain, at most 250
+- client-core public functions the TUI reaches: **150 of 364 (41 %)** certain, at most 250
 - client code: client-core 11,950 lines, chorus-tui 5,139 lines; TUI files that never touch the terminal: 3 (348 lines: lib.rs, login.rs, services.rs), the first candidates for client-core [G-225]
 - ambiguous names (82: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
 
