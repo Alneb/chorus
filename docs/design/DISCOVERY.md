@@ -835,6 +835,24 @@ Revised from session 012's B0–B11. Each step is done only with server + native
 | **B11** | The recommender (generators, ranker, diversity, feedback) and human curation feeds; Discover home | G-183, G-184, G-186 | Discover home shows ≥ 4 sources, each item with a reason; dismissals and skips move the source priors |
 | **B12** | Atlas captures | G-185 | a captured URL and a `♪ a – t` line land in "Captured"; `♪!` opens a request |
 
+**B1 as built** (session 013, the `discovery` branch; the full record is
+[REFACTOR-discovery-b1.md](../REFACTOR-discovery-b1.md)):
+- Its three "done when" checks hold.
+  - A filtered YouTube Music search answers through chorusd (live and in tests).
+  - A planted bad environment is rejected by the canary (`extract_update::a_failed_canary_…`).
+  - A forced bad swap rolls back (`extract_update::a_new_set_is_…_rolled_back_when_it_breaks`).
+- What differs from the text above:
+  - The update history is a JSON file (`<data>/extract/update.json`), not the `extractor_env`
+    table (open question).
+  - The design's `Version` enum is the library's `RecordingVersion`.
+  - The design's `ProviderRef` for streams is `stream::StreamRef`.
+  - The canary covers YouTube Music and YouTube only (SoundCloud and Bandcamp come with B2), and
+    has no latency-against-baseline check yet.
+  - `/api/discover/search` answers JSON at a deadline (default 1.5 s). Late providers fill a
+    10-minute cache; the SSE variant comes with B5.
+- A finding for B3: YouTube stream URLs answer 403 until the format's `available_at` (a few
+  seconds after the resolve). The resolve now carries it, and streaming must wait for it.
+
 Deferred out of phase B:
 - the web UI [G-187];
 - a YouTube Music account integration [G-188];
@@ -1068,3 +1086,4 @@ Phase B's work, one row per item. Status and phase are in [GAPS.md](../GAPS.md).
 
 _Written in session-013 — 2026-12-11 (the phase B design, applying the owner's three rounds of answers)._
 _Updated in session-013 — 2026-12-11 (the owner's second-round answers, G-219)._
+_Updated in session-013 — 2026-12-11 (B1 as built: the sidecar, providers, search, updates; the `available_at` finding)._

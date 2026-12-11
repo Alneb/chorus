@@ -55,12 +55,12 @@ would belong to.
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 22 | 5 | 19 | 46 |
-| B: discovery (M8 stream tier) | 1 | 0 | 30 | 31 |
+| B: discovery (M8 stream tier) | 3 | 3 | 25 | 31 |
 | C: TUI (rest of M3) | 7 | 7 | 40 | 54 |
 | D: web (M6) | 1 | 2 | 27 | 30 |
 | E: clean and complete (M4 + M5) | 0 | 1 | 29 | 30 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 23 | 23 |
-| **all** | 31 | 15 | 168 | 214 |
+| **all** | 33 | 18 | 163 | 214 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -71,7 +71,7 @@ would belong to.
 | M5 | 0 | 0 | 17 | 17 |
 | M6 | 0 | 1 | 25 | 26 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 2 | 0 | 26 | 28 |
+| M8 | 4 | 3 | 21 | 28 |
 | M9 | 0 | 0 | 5 | 5 |
 | M10 | 0 | 0 | 2 | 2 |
 | M11 | 0 | 0 | 1 | 1 |
@@ -236,9 +236,9 @@ would belong to.
 | G-197 | missing | M5 | E | Tag-write and move routes, wire DTOs, OpenAPI, `chorusd tags`, `moves` and `templates` commands and client-core methods | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-198 | missing | M3 | E | TUI: tag editor (library / file / new columns, several files), write preview and reorganise screens | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-199 | missing | M6 | E | Web: tag editor, write preview, reorganise screen and the template editor with a live check | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
-| G-160 | missing | M8 | B | `chorus-extract` sidecar (yt-dlp as a library + ytmusicapi): typed JSON-lines protocol, sandbox, Rust supervisor (timeouts, restart, memory cap), warnings classified as health (B1) | [DISCOVERY](design/DISCOVERY.md) |
-| G-161 | missing | M8 | B | Extractor updates: versioned venvs, PyPI SHA-256 verification, canary suite before the swap, atomic swap, 30-minute watch with automatic rollback, admin hold, history (owner, 2026-12-11: automatic update + test + rollback) (B1) | [DISCOVERY](design/DISCOVERY.md) |
-| G-162 | missing | M8 | B | `StreamProvider` trait; YouTube Music (filtered search, album, artist + related, watch, explore) and YouTube adapters (B1) | [DISCOVERY](design/DISCOVERY.md) |
+| G-160 | done | M8 | B | `chorus-extract` sidecar (yt-dlp as a library + ytmusicapi): typed JSON-lines protocol, sandbox, Rust supervisor (timeouts, restart, memory cap), warnings classified as health (B1): built in session 013 — `extract/` (uv-locked; search/resolve/album/artist/watch/health/version), `chorus-providers::extract` (bwrap → systemd-run → none with a loud warning; 5 s/10 s deadlines; restart with backoff after a crash or two hangs; RSS cap), recorded + fake-sidecar tests ([REFACTOR-discovery-b1](REFACTOR-discovery-b1.md)) | [DISCOVERY](design/DISCOVERY.md) |
+| G-161 | partial | M8 | B | Extractor updates: versioned venvs, PyPI SHA-256 verification, canary suite before the swap, atomic swap, 30-minute watch with automatic rollback, admin hold, history (owner, 2026-12-11: automatic update + test + rollback) (B1): built in session 013 — `chorus-providers::extract::update` (all of the above, history in `<data>/extract/update.json`), `chorusd extract` status/hold/release/update, `/api/admin/extractor` (+ `/hold`, `/check`), fake-PyPI tests and a real end-to-end run. Left: the container image's baseline env + `uv` + QuickJS (Dockerfile), the canary's latency-vs-baseline check, SoundCloud/Bandcamp probes (with B2), a web admin panel (G-187) | [DISCOVERY](design/DISCOVERY.md) |
+| G-162 | partial | M8 | B | `StreamProvider` trait; YouTube Music (filtered search, album, artist + related, watch, explore) and YouTube adapters (B1): built in session 013 — the trait, both adapters behind a per-provider breaker + rate bucket, `GET /api/discover/search` (per-provider deadline; late answers fill a 10-minute cache), client-core `discover`, the TUI Discover view (key 5). Left: YTM `explore` (moods, charts, new releases; B6), playing a hit (B3) | [DISCOVERY](design/DISCOVERY.md) |
 | G-163 | missing | M8 | B | Bandcamp adapter: HTTP search, resolve through the sidecar (B2) | [DISCOVERY](design/DISCOVERY.md) |
 | G-164 | missing | M8 | B | SoundCloud adapter: search, HLS AAC resolve, numeric ids (B2) | [DISCOVERY](design/DISCOVERY.md) |
 | G-165 | missing | M8 | B | Signed hit ids and materialising a hit into recording + `copy(kind=remote)` on play/like/playlist/pin/scrobble, matched by ISRC or name + duration, idempotent (B3) | [DISCOVERY](design/DISCOVERY.md) |
@@ -262,10 +262,10 @@ would belong to.
 | G-183 | missing | M9 | B | Our own recommender (owner: no charts, real discovery): candidate generators, personal ranker with source priors learned from outcomes, diversity and exploration, `discover_item`, then a logistic-regression ranker (B11) | [DISCOVERY](design/DISCOVERY.md) |
 | G-184 | missing | M9 | B | Human curation feeds: LB similar users, Bandcamp tags and fan collections, Bandcamp Daily, blog RSS, radio station plays (B11) | [DISCOVERY](design/DISCOVERY.md) |
 | G-185 | missing | M7 | B | Atlas captures: `POST /api/captures` (URLs per provider, Spotify via the catalogue, `♪ a – t`), the Captured playlist, `♪!` requests (B12) | [DISCOVERY](design/DISCOVERY.md) |
-| G-186 | missing | M8 | B | client-core `discover` module and the TUI Discover view (shelves, source badges, whys, own / not interested) | [DISCOVERY](design/DISCOVERY.md) |
+| G-186 | partial | M8 | B | client-core `discover` module and the TUI Discover view (shelves, source badges, whys, own / not interested): session 013 built the search half — `discover::search` rows with source badges and the providers line, the TUI view on key 5 (type, Enter, a late provider asked again once). Left: shelves, whys, own / not interested (B6–B11) | [DISCOVERY](design/DISCOVERY.md) |
 | G-187 | missing | M6 | D | Web: Discover, merged search with sources, holes, requests | [DISCOVERY](design/DISCOVERY.md) |
 | G-188 | missing | M8 | F | A YouTube Music account integration (owner, 2026-12-11: none now, maybe later, kept separate) | [DISCOVERY](design/DISCOVERY.md) |
-| G-189 | missing | M8 | B | Provider and extractor health surfaced to clients: `/api/discover/providers`, alerts for a failed canary or a rollback (with G-033) (B1) | [DISCOVERY](design/DISCOVERY.md) |
+| G-189 | done | M8 | B | Provider and extractor health surfaced to clients: `/api/discover/providers`, alerts for a failed canary or a rollback (with G-033) (B1): built in session 013 — `GET /api/discover/providers` (each provider's state incl. a paused breaker, the extractor's health, versions, sandbox and counters), `extractor_update` alerts for admins in `/api/alerts` (a failed canary, a rollback, a hold), the TUI's Discover header | [DISCOVERY](design/DISCOVERY.md) |
 | G-200 | missing | M6 | D | Web: library browsing (albums and editions, artist pages, a song's details and copies, library totals, covers) and search (API, Subsonic and client-core have them; the capability matrix) | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-201 | missing | M6 | D | Web: the player (a track's stream, lyrics, listens recorded) and the shared queue with Chorus Connect; the device per browser is G-140, shuffle and the two-layer queue G-155 | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-202 | missing | M6 | D | Web: playlists (browse, create, rename, copy, delete, entries, history and undo, members, folders, restoring a deleted import); the transfer control is G-131 | [CAPABILITIES](design/CAPABILITIES.md) |
@@ -314,3 +314,4 @@ _Updated in session-012 — 2026-12-11 (owner-request audit: G-110–G-142, toda
 _Updated in session-013 — 2026-12-11 (G-190–G-199: the tag writer, renamer and reorganiser design; G-134 and G-135 point at it)._
 _Updated in session-013 — 2026-12-11 (phase B design: G-160–G-189; G-142 done)._
 _Updated in session-013 — 2026-12-11 (G-200–G-218: the gaps the capability matrix found, one web gap per area)._
+_Updated in session-013 — 2026-12-11 (discovery B1 built on the `discovery` branch: G-160, G-189 done; G-161, G-162, G-186 partial with what is left)._
