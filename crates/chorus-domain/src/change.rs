@@ -137,6 +137,12 @@ pub enum Change {
     CopyRules {
         user: UserId,
     },
+    /// The user's alerts may have changed (a scrobble account started or stopped needing new
+    /// credentials…): clients fetch `GET /api/alerts` again and show them their own way
+    /// (owner, 2026-12-11) [G-033].
+    Alerts {
+        user: UserId,
+    },
 }
 
 impl Change {
@@ -158,7 +164,8 @@ impl Change {
             | Self::Request { user, .. }
             | Self::Settings { user }
             | Self::CopyPin { user, .. }
-            | Self::CopyRules { user } => Visibility::Private { user },
+            | Self::CopyRules { user }
+            | Self::Alerts { user } => Visibility::Private { user },
         }
     }
 
@@ -176,7 +183,9 @@ impl Change {
             // Settings and copy pins shape library reads (show hidden songs, a copy list).
             | Self::Settings { .. }
             | Self::CopyPin { .. }
-            | Self::CopyRules { .. } => Scope::Library,
+            | Self::CopyRules { .. }
+            // Alerts are for every first-party app the user has (a scrobbler-only key has no screen).
+            | Self::Alerts { .. } => Scope::Library,
             Self::Playlist { .. }
             | Self::Like { .. }
             | Self::AlbumStar { .. }
@@ -209,6 +218,7 @@ impl Change {
             Self::Settings { .. } => "settings",
             Self::CopyPin { .. } => "copy_pin",
             Self::CopyRules { .. } => "copy_rules",
+            Self::Alerts { .. } => "alerts",
         }
     }
 }

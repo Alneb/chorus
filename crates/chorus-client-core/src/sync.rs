@@ -128,6 +128,9 @@ pub struct PassReport {
     pub cursor: i64,
     /// The mirrored queue was replaced (a snapshot, or a `queue` change): hand it to the player.
     pub queue: bool,
+    /// The user's alerts may have changed (a snapshot, or an `alerts` change): ask
+    /// `Api::alerts` again. Alerts are online only, never mirrored.
+    pub alerts: bool,
 }
 
 /// What a page of changes asks for.
@@ -145,6 +148,8 @@ pub struct Plan {
     /// Every mirrored copy list must be refetched (the user's copy rules changed, so any
     /// `plays_by_default` may have).
     pub all_copies: bool,
+    /// An `alerts` change: the pass reports it ([`PassReport::alerts`]); nothing is mirrored.
+    pub alerts: bool,
 }
 
 /// Turn a page of changes into work (see [`Plan`]). The op doesn't matter: a refetch shows the
@@ -197,6 +202,10 @@ pub fn plan(changes: &[ChangeDto]) -> Plan {
             // Online-only (MIRROR.md): devices come live from Connect; listens and requests
             // (curation) are read from the server when shown.
             Change::Device { .. } | Change::Listen { .. } | Change::Request { .. } => p.skipped += 1,
+            Change::Alerts => {
+                p.alerts = true;
+                p.skipped += 1;
+            }
         }
     }
     p
@@ -303,6 +312,7 @@ impl SyncEngine {
             (_, Some(_)) => {
                 report.snapshot = true;
                 report.queue = true;
+                report.alerts = true;
                 self.snapshot(None).await?
             }
             (Some(c), None) => c,
@@ -311,6 +321,7 @@ impl SyncEngine {
                 let latest = self.api.sync(i64::MAX, 1).await?.cursor;
                 report.snapshot = true;
                 report.queue = true;
+                report.alerts = true;
                 self.snapshot(Some(latest)).await?
             }
         };
@@ -321,11 +332,14 @@ impl SyncEngine {
                 info!(cursor = page.cursor, "sync: the server reset our cursor; taking a new snapshot");
                 report.snapshot = true;
                 report.queue = true;
+                report.alerts = true;
                 cursor = self.snapshot(Some(page.cursor)).await?;
                 continue;
             }
             report.changes += u32::try_from(page.changes.len()).unwrap_or(u32::MAX);
-            let batch = self.refetch(&plan(&page.changes)).await?;
+            let plan = plan(&page.changes);
+            report.alerts |= plan.alerts;
+            let batch = self.refetch(&plan).await?;
             report.refetched +=
                 u32::try_from(batch.put.len() + batch.gone.len() + batch.moved.len()).unwrap_or(u32::MAX);
             report.queue |= batch.put.iter().any(|d| matches!(d, Doc::Queue(_)));

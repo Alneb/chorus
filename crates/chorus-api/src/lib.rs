@@ -11,6 +11,7 @@
 //! depends on its deployment mode ([`mode`]).
 
 pub mod accounts;
+mod alerts;
 pub mod catalog;
 pub mod client_addr;
 mod copy_pins;
@@ -247,6 +248,7 @@ fn accounts_routes() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(library_dirs::list, library_dirs::add))
         .routes(routes!(library_dirs::set, library_dirs::remove))
         .routes(routes!(sinks::list))
+        .routes(routes!(alerts::list))
         .routes(routes!(sinks::set_listenbrainz))
         .routes(routes!(sinks::lastfm_start))
         .routes(routes!(sinks::lastfm_finish))

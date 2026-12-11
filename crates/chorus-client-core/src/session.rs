@@ -105,6 +105,9 @@ pub struct SyncView {
     pub generation: u64,
     /// A snapshot is copying the catalogue: how far it has got (`None` otherwise).
     pub progress: Option<SnapshotProgress>,
+    /// Bumped after every pass that saw the user's alerts change (and after a snapshot): an
+    /// app fetches `Api::alerts` again when it moves [G-033].
+    pub alerts: u64,
 }
 
 impl SyncView {
@@ -301,25 +304,27 @@ async fn sync_loop(
                 }
             }
         };
-        let (status, changed) = match result {
+        let (status, changed, alerts) = match result {
             Ok(report) => match report.pass {
-                None => (SyncStatus::HeldForCredentials, false),
+                None => (SyncStatus::HeldForCredentials, false, false),
                 Some(pass) => {
                     if pass.queue {
                         restored = adopt_queue(&client, &player, &snapshots, restored).await;
                     }
-                    (SyncStatus::Done { freshness: client.freshness().await.ok() }, pass.snapshot || pass.changes > 0)
+                    let fresh = client.freshness().await.ok();
+                    (SyncStatus::Done { freshness: fresh }, pass.snapshot || pass.changes > 0, pass.alerts)
                 }
             },
-            Err(e) if e.admission() == Admission::HoldForCredentials => (SyncStatus::HeldForCredentials, false),
+            Err(e) if e.admission() == Admission::HoldForCredentials => (SyncStatus::HeldForCredentials, false, false),
             Err(e) => {
                 warn!(error = %e, "sync pass failed");
-                (SyncStatus::Offline, false)
+                (SyncStatus::Offline, false, false)
             }
         };
         view.send_modify(|v| {
             v.status = status;
             v.generation += u64::from(changed);
+            v.alerts += u64::from(alerts);
             v.progress = None;
         });
         if view.is_closed() {

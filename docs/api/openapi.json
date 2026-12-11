@@ -1434,6 +1434,54 @@
         ]
       }
     },
+    "/api/alerts": {
+      "get": {
+        "tags": [
+          "personal"
+        ],
+        "summary": "The caller's alerts: today, each switched-on scrobble account whose service refused its\ncredential.",
+        "operationId": "alerts",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Alerts"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/auth/device/approve": {
       "post": {
         "tags": [
@@ -10192,6 +10240,69 @@
           }
         }
       },
+      "AlertDto": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "The service refused the account's credential: nothing is forwarded to it until the user\nsets a new one (or re-enables it after fixing it at the service).",
+            "required": [
+              "account",
+              "protocol",
+              "base_url",
+              "account_name",
+              "kind"
+            ],
+            "properties": {
+              "account": {
+                "$ref": "#/components/schemas/ScrobbleAccountUid"
+              },
+              "account_name": {
+                "type": "string",
+                "description": "The account's name at the service."
+              },
+              "base_url": {
+                "$ref": "#/components/schemas/BaseUrl"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "sink_needs_credentials"
+                ]
+              },
+              "protocol": {
+                "$ref": "#/components/schemas/Sink"
+              },
+              "since": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/UnixMs",
+                    "description": "When the service refused it, if known."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "description": "One alert. Tagged by `kind`; a client that doesn't know a kind shows a generic line."
+      },
+      "Alerts": {
+        "type": "object",
+        "description": "`GET /api/alerts`.",
+        "required": [
+          "alerts"
+        ],
+        "properties": {
+          "alerts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlertDto"
+            }
+          }
+        }
+      },
       "AliasDto": {
         "type": "object",
         "description": "One spelling of an artist's name.",
@@ -18222,6 +18333,21 @@
                 "type": "string",
                 "enum": [
                   "copy_rules"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The user's alerts may have changed: fetch `GET /api/alerts` again (online only).",
+            "required": [
+              "entity"
+            ],
+            "properties": {
+              "entity": {
+                "type": "string",
+                "enum": [
+                  "alerts"
                 ]
               }
             }

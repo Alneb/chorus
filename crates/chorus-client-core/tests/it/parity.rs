@@ -50,6 +50,7 @@ const MIRRORED: &[&str] = &[
 
 /// GET operations only the server answers, and why (MIRROR.md, open question 1: the default).
 const ONLINE_ONLY: &[(&str, &str)] = &[
+    ("alerts", "alerts are what needs the user NOW; a sync change says when to ask again"),
     ("admin_devices", "admin is browser-only"),
     ("admin_sinks", "admin is browser-only"),
     ("admin_users", "admin is browser-only"),
@@ -124,6 +125,7 @@ fn entity(c: &SyncChange) -> &'static str {
         SyncChange::Settings => "settings",
         SyncChange::CopyPin { .. } => "copy_pin",
         SyncChange::CopyRules => "copy_rules",
+        SyncChange::Alerts => "alerts",
     }
 }
 const MUST_OCCUR: &[&str] = &[
@@ -142,7 +144,7 @@ const MUST_OCCUR: &[&str] = &[
     "copy_rules",
 ];
 /// Online-only data (`assets` rides on recordings in this fixture; it is mirrored like them).
-const NOT_MIRRORED: &[&str] = &["listen", "device", "request", "assets"];
+const NOT_MIRRORED: &[&str] = &["listen", "device", "request", "assets", "alerts"];
 
 fn json_of<T: Serialize>(r: &ReadResult<T>) -> serde_json::Value {
     match r {

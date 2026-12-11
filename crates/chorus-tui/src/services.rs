@@ -17,6 +17,7 @@ use chorus_client_core::session::{Session, Streams};
 use chorus_client_core::writes::Op;
 use chorus_domain::id::{ArtistUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid};
 use chorus_domain::quality::{Quality, StreamQuality};
+use chorus_wire::alerts::AlertDto;
 use chorus_wire::connect::EndpointId;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
@@ -178,6 +179,15 @@ impl Services {
         self.spawn(async move {
             let result = store.load(recording).await.map(|l| lyrics::best(&l)).map_err(|e| e.to_string());
             Event::Lyrics { recording, result }
+        });
+    }
+
+    /// The server's alerts for this user, one line each (`AlertDto::line`) [G-033].
+    pub fn load_alerts(&self) {
+        let client = self.session.client.clone();
+        self.spawn(async move {
+            let lines = client.api().alerts().await.map(|a| a.alerts.iter().map(AlertDto::line).collect());
+            Event::Alerts(lines.map_err(|e| e.to_string()))
         });
     }
 

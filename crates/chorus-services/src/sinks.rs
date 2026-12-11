@@ -3,6 +3,7 @@
 //! `chorus-server` (the adapter reaches them through its ports).
 
 use chorus_domain::id::{ScrobbleAccountId, ScrobbleAccountUid, UserId};
+use chorus_domain::outbox::AccountState;
 use chorus_store::{NewAccount, SinkAccount, SinkSummary};
 
 use crate::services::{area, pass, pass_write};
@@ -14,6 +15,14 @@ area!(
 );
 
 impl Sinks<'_> {
+    /// `user`'s accounts that raise an alert [G-033]: switched on, but the service refused the
+    /// credential (`needs_auth`), so nothing reaches it until the user sets a new one. A
+    /// switched-off account raises none (the user chose to hold it).
+    pub async fn needing_credentials(&self, user: UserId) -> crate::error::Result<Vec<SinkSummary>> {
+        let all = self.store.user_sink_summaries(user).await?;
+        Ok(all.into_iter().filter(|s| s.enabled && s.state == AccountState::NeedsAuth).collect())
+    }
+
     pass! {
         fn user_sink_summaries(user: UserId) -> Vec<SinkSummary>;
         /// One of `user`'s accounts (another user's is `None`).
