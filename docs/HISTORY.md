@@ -1,19 +1,21 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 23:12:57 CET
+Last regenerated: 2026-12-12 00:01:32 CET
 
 ## Summary
 
-- Commits: 658
+- Commits: 660
 - Branch: discovery
 - First commit: 2026-12-08
-- Latest commit: 2026-12-11
+- Latest commit: 2026-12-12
 
 ## Graph
 
 ```
-* 6637722 2026-12-11 alneb  (HEAD -> discovery) feat(discovery): the owner's three answers, soundtrack wrappers, the metadata ports [G-170]
+* 9d60fe8 2026-12-12 alneb  (HEAD -> discovery) feat(discovery): SponsorBlock skips, server half, in chorus-providers::stream [G-256]
+* c7c4a66 2026-12-11 alneb  docs: history
+* 6637722 2026-12-11 alneb  feat(discovery): the owner's three answers, soundtrack wrappers, the metadata ports [G-170]
 * 20f53c4 2026-12-11 alneb  docs: history
 *   032d05e 2026-12-11 alneb  Merge main into discovery (68 commits: G-215 scrobble accounts popup, G-244, G-246 random mixes, TUI song page, measurement scripts)
 |\  
@@ -49,7 +51,10 @@ Last regenerated: 2026-12-11 23:12:57 CET
 * | 1e717d6 2026-12-11 alneb  wip(discover B1): search surfaces (G-162): services discover::search (per-provider deadline, late answers fill a 10-min cache), GET /api/discover/search + /api/discover/providers (OpenAPI), chorus-wire DTOs, client-core discover_search/discover_providers + discover::search rows, TUI Discover view on key 5 (type, Enter, rows with source badge, kind, version, duration; a late provider is asked again once); chorusd --extract-* flags start the sidecar under bwrap; canned provider for tests; CAPABILITIES/CLIENT-CORE rows
 * | 8840890 2026-12-11 alneb  wip(discover B1): chorus-domain stream types (ProviderId, StreamRef + validated ids, RemoteRef, ExtractorHealth, warning classes); chorus-providers extract supervisor (bwrap/systemd-run sandbox, deadlines, hang/crash restart with backoff, RSS memory cap, health) and StreamProvider with YouTube Music + YouTube adapters behind breaker + rate bucket; fake-extractor tests
 * | 9095f41 2026-12-11 alneb  wip(discover B1): chorus-extract sidecar — JSON-lines protocol (search/resolve/album/artist/watch/health/version), one ydl_options(), warnings as data, uv lockfile, offline tests
-| | * a66ca53 2026-12-11 alneb  (metadata) docs: history
+| | * 4a791cf 2026-12-11 alneb  (metadata) feat(metadata): one fixture for every normal form, the Python ports checked in the docs gate [G-301, MD1.3]
+| | * fbf2d31 2026-12-11 alneb  docs: history
+| | * d1ad6c4 2026-12-11 alneb  feat(metadata): the chorus-metadata crate, rules only [G-300, MD1.2]
+| | * a66ca53 2026-12-11 alneb  docs: history
 | | *   a6c31be 2026-12-11 alneb  merge: catalogue into metadata (MD1.1, owner session 016)
 | | |\  
 | | | * f9c3840 2026-12-11 alneb  (catalogue) docs: history
@@ -1046,6 +1051,36 @@ Last regenerated: 2026-12-11 23:12:57 CET
 ```
 
 ## Commits with stats
+
+### 9d60fe8 — feat(discovery): SponsorBlock skips, server half, in chorus-providers::stream [G-256]
+
+- Author: alneb
+- Date: 2026-12-12
+
+ crates/chorus-domain/src/lib.rs                    |   1 +
+ crates/chorus-domain/src/skip.rs                   | 114 ++++++++++++
+ crates/chorus-providers/src/stream/bandcamp.rs     |   1 +
+ crates/chorus-providers/src/stream/guard.rs        |  94 +++++++++-
+ crates/chorus-providers/src/stream/mod.rs          |   4 +
+ .../chorus-providers/src/stream/resolve_cache.rs   |   1 +
+ crates/chorus-providers/src/stream/sidecar.rs      |   1 +
+ crates/chorus-providers/src/stream/skips.rs        |  29 +++
+ crates/chorus-providers/src/stream/sponsorblock.rs | 197 +++++++++++++++++++++
+ crates/chorus-server/src/discover.rs               |  48 ++++-
+ docs/CREDITS.md                                    |   2 +
+ docs/DEBT.md                                       |   6 +-
+ docs/GAPS.md                                       |   9 +-
+ docs/debt-baseline.json                            |   2 +-
+ docs/design/DISCOVERY.md                           |  12 +-
+ 15 files changed, 505 insertions(+), 16 deletions(-)
+
+### c7c4a66 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 91 ++++++++++++++++++++++++++++++++++++++++-----------------
+ 1 file changed, 65 insertions(+), 26 deletions(-)
 
 ### 6637722 — feat(discovery): the owner's three answers, soundtrack wrappers, the metadata ports [G-170]
 
