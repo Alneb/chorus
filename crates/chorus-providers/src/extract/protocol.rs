@@ -203,7 +203,8 @@ pub struct Resolved {
     pub format_id: Option<String>,
     pub ext: Option<String>,
     pub acodec: Option<String>,
-    pub abr: Option<f64>,
+    /// Kilobits per second, whole.
+    pub abr: Option<u32>,
     pub asr: Option<u32>,
     pub filesize: Option<u64>,
     pub protocol: Option<String>,
@@ -213,7 +214,8 @@ pub struct Resolved {
     pub expires_at: Option<i64>,
     /// Unix seconds: the URL answers 403 before this (YouTube makes clients wait a few seconds).
     pub available_at: Option<i64>,
-    pub duration_s: Option<f64>,
+    /// Whole milliseconds.
+    pub duration_ms: Option<u64>,
     pub title: Option<String>,
     #[serde(default)]
     pub artists: Vec<String>,

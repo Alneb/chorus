@@ -126,10 +126,11 @@ struct Rates {
 }
 
 impl Rates {
-    #[allow(clippy::cast_precision_loss)] // counts far below 2^52
     fn of(c: Counters) -> Self {
-        let n = c.answers.max(1) as f64;
-        Self { failures: c.failures as f64 / n, degraded: c.degraded as f64 / n }
+        // Counts saturate at u32::MAX for the ratio: exact far past any real watch window.
+        let f = |n: u64| f64::from(u32::try_from(n).unwrap_or(u32::MAX));
+        let n = f(c.answers.max(1));
+        Self { failures: f(c.failures) / n, degraded: f(c.degraded) / n }
     }
 }
 

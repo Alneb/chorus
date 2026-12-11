@@ -271,9 +271,9 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `admin_add_library_dir` | `POST /api/admin/library-dirs` | online | `admin_add_library_dir` |
 | `admin_create_user` | `POST /api/admin/users` | online | — (browser only, or a person's own account action) |
 | `admin_devices` | `GET /api/admin/devices` | online | — (browser only, or a person's own account action) |
-| `admin_extractor` | `GET /api/admin/extractor` | online | — (browser only; `chorusd extract status`) [G-161] |
-| `admin_extractor_hold` | `POST /api/admin/extractor/hold` | online | — (browser only; `chorusd extract hold`/`release`) [G-161] |
-| `admin_extractor_check` | `POST /api/admin/extractor/check` | online | — (browser only; `chorusd extract update`) [G-161] |
+| `admin_extractor` | `GET /api/admin/extractor` | online | `admin_extractor` (`chorusd extract status`) [G-161] |
+| `admin_extractor_hold` | `POST /api/admin/extractor/hold` | online | `set_extractor_hold` (`chorusd extract hold`/`release`) [G-161] |
+| `admin_extractor_check` | `POST /api/admin/extractor/check` | online | `check_extractor` (`chorusd extract update`) [G-161] |
 | `admin_import_playlist_dir` | `POST /api/admin/playlists/imports` | online | — (browser only, or a person's own account action) |
 | `admin_library_dirs` | `GET /api/admin/library-dirs` | online | `admin_library_dirs` |
 | `admin_logout_user` | `POST /api/admin/users/{user}/logout` | online | — (browser only, or a person's own account action) |

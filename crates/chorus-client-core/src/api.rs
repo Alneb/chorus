@@ -26,6 +26,7 @@ use chorus_wire::curation::{
     BatchDecided, BatchDecision, Decide, DecideBatch, Decided, EventDto, EventPage, LibraryRef, LibraryStats,
     MergeRequest, ReviewDto, ReviewPage, ScanStatus,
 };
+use chorus_wire::discover::{ExtractorAdmin, SetExtractorHold};
 use chorus_wire::imports::{ImportId, ImportStatus};
 use chorus_wire::library::{AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, TrackDto};
 use chorus_wire::likes::{LikeDto, LikeIn, LikeOut};
@@ -374,6 +375,21 @@ impl Api {
     /// Change some server settings (admins); applied live, journaled.
     pub async fn set_admin_settings(&self, patch: &ServerSettingsPatch) -> Result<ServerSettingsPage, Failure> {
         self.send(Method::PATCH, "api/admin/settings", Some(patch)).await
+    }
+
+    /// The extractor, its environments and its update history (admins) [G-161].
+    pub async fn admin_extractor(&self) -> Result<ExtractorAdmin, Failure> {
+        self.get("api/admin/extractor").await
+    }
+
+    /// Pin the active extractor environment (`hold`), or let updates run again (admins).
+    pub async fn set_extractor_hold(&self, hold: bool, reason: Option<String>) -> Result<ExtractorAdmin, Failure> {
+        self.send(Method::POST, "api/admin/extractor/hold", Some(&SetExtractorHold { hold, reason })).await
+    }
+
+    /// Ask the server to check for a newer extractor now (admins); the steps show in the history.
+    pub async fn check_extractor(&self) -> Result<(), Failure> {
+        self.send_empty::<()>(Method::POST, "api/admin/extractor/check", None).await
     }
 
     /// Take back one server-setting change (admins), by its history entry's `id`.
