@@ -114,3 +114,27 @@ async fn sidecars_and_tags_are_read_updated_and_removed_with_their_files() {
     // The library was only read.
     assert_eq!(std::fs::read_dir(&album).unwrap().count(), before - 1);
 }
+
+/// YouTube Music downloaders save plain lyrics as `song.txt` (86 such files in the owner's
+/// library, none with an `.lrc` beside it); a `.txt` naming no song is a note, left alone.
+#[tokio::test]
+async fn a_plain_txt_beside_a_song_is_its_lyrics_and_a_stray_one_is_ignored() {
+    let (store, tmp) = store_with_lib().await;
+    let lib = tmp.path().join("lib");
+    let album = lib.join("Alcalá Norte/[2024] Alcalá Norte");
+    wav(&album.join("Alcalá Norte - Alcalá Norte - 1 - La Sangre del Pobre.wav"));
+    std::fs::write(
+        album.join("Alcalá Norte - Alcalá Norte - 1 - La Sangre del Pobre.txt"),
+        "La sangre del rico es pus.\nOcho familias reparten el pan.\n",
+    )
+    .unwrap();
+    std::fs::write(album.join("notes.txt"), "ripped from the 2024 vinyl\n").unwrap();
+
+    scan(&store, &lib).await;
+    let got = lyrics_by_title(&store).await;
+    assert_eq!(got.len(), 1, "a .txt is not a song: {got:?}");
+    let versions = &got[0].1;
+    assert_eq!(sources(versions), [(LyricsSource::File, LyricsKind::Original, None)]);
+    assert!(versions[0].body.contains("Ocho familias"), "{versions:?}");
+    assert_eq!(parse(&versions[0].body).lyrics.unwrap().sync(), chorus_domain::lyrics::LyricsSync::None);
+}

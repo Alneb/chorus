@@ -29,11 +29,14 @@ pub fn read_secret(path: &Path) -> anyhow::Result<String> {
     Ok(line)
 }
 
-/// Scan the library, then give every unlinked listen another chance to find its recording
-/// (a scan may have added it). The same routine the curation API's scans run
-/// (chorus-services `scans`).
+/// `chorusd scan --root`: seed `root` as the first library directory (as `serve --root` does),
+/// scan it, import its playlist files (as every serve-time scan does), then give every unlinked
+/// listen another chance to find its recording (a scan may have added it). Without the seed and
+/// the import, a library scanned this way and then served without `--scan` had no playlists.
 pub async fn scan_and_relink(store: &Store, root: LibRoot) -> anyhow::Result<()> {
-    chorus_services::scans::scan_and_relink(Scanner::new(store.clone(), root), store).await?;
+    seed_root(store, &root).await?;
+    chorus_services::scans::scan_and_relink(Scanner::new(store.clone(), root.clone()), store).await?;
+    chorus_services::scans::import_playlists(store, std::slice::from_ref(&root)).await;
     Ok(())
 }
 

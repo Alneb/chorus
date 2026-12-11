@@ -10,7 +10,7 @@
 //!    the blocking pool, and write them in batched transactions (one commit per batch, so the
 //!    change log gets one row per touched entity per batch, not per file). Embedded lyrics are
 //!    read here too, from the same native tag read.
-//!    **3b, lyrics**: sidecar `.lrc` files that are new or changed, or whose song was re-read,
+//!    **3b, lyrics**: sidecar `.lrc` (and plain `.txt`) files that are new or changed, or whose song was re-read,
 //!    are read and attached to the songs they name (docs/design/LYRICS.md §5).
 //! 4. **identify**: recordings that are one are merged, editions of one album grouped, doubtful
 //!    pairs become review items (chorus-store's `identify`, rules in `chorus_domain::identity`).
@@ -281,6 +281,10 @@ impl Scanner {
         let (mut todo, mut unchanged) = (Vec::new(), Vec::new());
         for f in sidecars {
             let matched = songs.matches(&f.rel, &bare);
+            // Not stored and not touched: a `.txt` stored earlier whose song is gone is swept.
+            if matched.is_empty() && is_plain_text(&f.rel) {
+                continue;
+            }
             if known.get(&f.key) != Some(&f.fp) || matched.iter().any(|(song, ..)| reread.contains(&path_key(song))) {
                 todo.push((f, matched));
             } else {
@@ -445,8 +449,17 @@ fn walk(root: &LibRoot) -> Walked {
     out
 }
 
+/// A lyrics sidecar: `.lrc`, or a plain `.txt` (YouTube Music downloaders write the lyrics as
+/// `song.txt`; the parser reads LRC timestamps in either, so the extension only decides what to
+/// collect). A `.txt` is also any note or readme, so one naming no song is dropped quietly
+/// ([`is_plain_text`]), where an orphan `.lrc` is worth a warning.
 fn is_sidecar(path: &Path) -> bool {
-    path.extension().is_some_and(|e| e.eq_ignore_ascii_case("lrc"))
+    path.extension().is_some_and(|e| e.eq_ignore_ascii_case("lrc") || e.eq_ignore_ascii_case("txt"))
+}
+
+/// A `.txt` sidecar (see [`is_sidecar`]).
+fn is_plain_text(rel: &LibPath) -> bool {
+    rel.as_path().extension().is_some_and(|e| e.eq_ignore_ascii_case("txt"))
 }
 
 /// A sidecar's folder and stem.
