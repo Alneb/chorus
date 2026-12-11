@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 13:51:46 CET
+Last regenerated: 2026-12-11 13:52:25 CET
 
 ## Summary
 
-- Commits: 560
+- Commits: 562
 - Branch: catalogue
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,11 +13,20 @@ Last regenerated: 2026-12-11 13:51:46 CET
 ## Graph
 
 ```
-* 7de5ba7 2026-12-11 alneb  (HEAD -> catalogue) wip: research/17 — both catalogue tiers measured on the home server (rows, sizes, times, library ISRC coverage 97.2 % / 98.8 %, lookup latency); DISCOVERY §8 updated to the built script
+* a039bcc 2026-12-11 alneb  (HEAD -> catalogue) docs: G-172 done — GAPS/ROADMAP status, INDEX entry for research/17, CREDITS for the preparation's libraries, DISCOVERY §8 trailer
+* d9169d4 2026-12-11 alneb  docs: history
+* 7de5ba7 2026-12-11 alneb  wip: research/17 — both catalogue tiers measured on the home server (rows, sizes, times, library ISRC coverage 97.2 % / 98.8 %, lookup latency); DISCOVERY §8 updated to the built script
 * aafc229 2026-12-11 alneb  docs: history
 * 785095b 2026-12-11 alneb  wip: catalogue-prepare.py --extras (owner: Spotify for metadata and discovery): audio features, track info + roles, artist–album edges, images as separate compact SQLite files per tier, cut from one download; tests on the miniature
 * 2720fbb 2026-12-11 alneb  docs: history
 * 39ffbb1 2026-12-11 alneb  wip: catalogue-prepare.py (G-172): Spotify metadata → catalogue.db by tier, resumable per part; name-key fixture shared by a Rust and a Python test; miniature-dataset tests
+| * 24f6ad6 2026-12-11 alneb  (discovery) docs: history
+| * 2407fd0 2026-12-11 alneb  wip(discover B1): extractor updater (G-161): PyPI newest + SHA-256-verified wheels (no digest = failure), uv venv per version set with hash-pinned deps, canary in a second sidecar (YTM search, YouTube Opus resolve + ranged GET, degrading warnings; a probe failing on the old set too is excused), atomic current/previous swap with drained relaunch, 30-min watch rolling back on Broken or 2x rates, failed-set memory, prune, hold; fake-PyPI tests
+| * c5ed747 2026-12-11 alneb  docs: history
+| * 1e717d6 2026-12-11 alneb  wip(discover B1): search surfaces (G-162): services discover::search (per-provider deadline, late answers fill a 10-min cache), GET /api/discover/search + /api/discover/providers (OpenAPI), chorus-wire DTOs, client-core discover_search/discover_providers + discover::search rows, TUI Discover view on key 5 (type, Enter, rows with source badge, kind, version, duration; a late provider is asked again once); chorusd --extract-* flags start the sidecar under bwrap; canned provider for tests; CAPABILITIES/CLIENT-CORE rows
+| * 8840890 2026-12-11 alneb  wip(discover B1): chorus-domain stream types (ProviderId, StreamRef + validated ids, RemoteRef, ExtractorHealth, warning classes); chorus-providers extract supervisor (bwrap/systemd-run sandbox, deadlines, hang/crash restart with backoff, RSS memory cap, health) and StreamProvider with YouTube Music + YouTube adapters behind breaker + rate bucket; fake-extractor tests
+| * 9095f41 2026-12-11 alneb  wip(discover B1): chorus-extract sidecar — JSON-lines protocol (search/resolve/album/artist/watch/health/version), one ydl_options(), warnings as data, uv lockfile, offline tests
+|/  
 | * 45fd86e 2026-12-11 alneb  (main) docs: history
 | * 7ef4281 2026-12-11 alneb  feat(lyrics): on-demand LRCLIB lookup done (G-220): services test for lookup_now (asks once, answers stand, transient failures store nothing); LYRICS.md §8 as built; capability row; G-220 done
 | * a17e3f9 2026-12-11 alneb  test(store): name the new lyrics-candidate test files (G-220)
@@ -30,11 +39,6 @@ Last regenerated: 2026-12-11 13:51:46 CET
 | * 0636138 2026-12-11 alneb  wip(shuffle): r toggles shuffle with the user's shuffler (new per-user setting shuffle_algorithm: domain, store, wire, API, client-core, TUI Settings row); g r shuffles the whole library (client-core playing::shuffle_all); Algorithm::cycle removed (G-224) — OpenAPI bless + web types pending
 | * c9ae3e6 2026-12-11 alneb  docs: history
 | * fd0dee0 2026-12-11 alneb  docs: metadata as a parallel track (MD0–MD8, G-235 MusicBrainz matching of the owned library); roadmap tables regenerated
-|/  
-| * c5ed747 2026-12-11 alneb  (discovery) docs: history
-| * 1e717d6 2026-12-11 alneb  wip(discover B1): search surfaces (G-162): services discover::search (per-provider deadline, late answers fill a 10-min cache), GET /api/discover/search + /api/discover/providers (OpenAPI), chorus-wire DTOs, client-core discover_search/discover_providers + discover::search rows, TUI Discover view on key 5 (type, Enter, rows with source badge, kind, version, duration; a late provider is asked again once); chorusd --extract-* flags start the sidecar under bwrap; canned provider for tests; CAPABILITIES/CLIENT-CORE rows
-| * 8840890 2026-12-11 alneb  wip(discover B1): chorus-domain stream types (ProviderId, StreamRef + validated ids, RemoteRef, ExtractorHealth, warning classes); chorus-providers extract supervisor (bwrap/systemd-run sandbox, deadlines, hang/crash restart with backoff, RSS memory cap, health) and StreamProvider with YouTube Music + YouTube adapters behind breaker + rate bucket; fake-extractor tests
-| * 9095f41 2026-12-11 alneb  wip(discover B1): chorus-extract sidecar — JSON-lines protocol (search/resolve/album/artist/watch/health/version), one ydl_options(), warnings as data, uv lockfile, offline tests
 |/  
 * e43e1bf 2026-12-11 alneb  docs: history
 * f31e957 2026-12-11 alneb  docs: the audit of all 13 sessions applied — session-013 decisions recorded (superseded entries marked), G-227–G-234 (Takeout import, Wrapped, organiser AI, slskd, web UI served, perf findings, real-client checks, Last.fm without Pro), stale gap statuses fixed, roadmap order: discovery in parallel, clean and complete after it
@@ -931,6 +935,26 @@ Last regenerated: 2026-12-11 13:51:46 CET
 ```
 
 ## Commits with stats
+
+### a039bcc — docs: G-172 done — GAPS/ROADMAP status, INDEX entry for research/17, CREDITS for the preparation's libraries, DISCOVERY §8 trailer
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/CREDITS.md          | 2 ++
+ docs/GAPS.md             | 9 +++++----
+ docs/INDEX.md            | 2 ++
+ docs/ROADMAP.md          | 5 +++--
+ docs/design/DISCOVERY.md | 1 +
+ 5 files changed, 13 insertions(+), 6 deletions(-)
+
+### d9169d4 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 37 ++++++++++++++++++++++++++++++++-----
+ 1 file changed, 32 insertions(+), 5 deletions(-)
 
 ### 7de5ba7 — wip: research/17 — both catalogue tiers measured on the home server (rows, sizes, times, library ISRC coverage 97.2 % / 98.8 %, lookup latency); DISCOVERY §8 updated to the built script
 
