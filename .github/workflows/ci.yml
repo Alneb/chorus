@@ -1,5 +1,5 @@
 # The gate on every push and pull request: the same `docs/scripts/gate.sh` a contributor runs
-# locally, so "green" means one thing. Its Rust and web stages run as two jobs side by side.
+# locally, so "green" means one thing. Its Rust, web and docs stages run as three jobs side by side.
 # docs/scripts/ci-annotate.mjs turns a failing step's errors and tests into annotations, readable
 # without a sign-in. The container image is built by image.yml (main and tags), not here.
 name: CI
@@ -64,3 +64,19 @@ jobs:
         run: npm --prefix web ci --no-audit --no-fund
       - name: Gate
         run: node docs/scripts/ci-annotate.mjs bash docs/scripts/gate.sh web
+
+  docs:
+    # the gap registry and the debt ratchet (docs/DEBT.md): python stdlib plus jscpd, pinned in
+    # docs/scripts/jscpd/package-lock.json; no build, so it finishes in about a minute
+    name: Gate (docs + debt)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: docs/scripts/jscpd/package-lock.json
+      - name: Gate
+        run: node docs/scripts/ci-annotate.mjs bash docs/scripts/gate.sh docs
