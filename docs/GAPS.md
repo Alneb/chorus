@@ -55,12 +55,12 @@ would belong to.
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 20 | 3 | 18 | 41 |
-| B: discovery (M8 stream tier) | 1 | 0 | 29 | 30 |
+| B: discovery (M8 stream tier) | 1 | 0 | 30 | 31 |
 | C: TUI (rest of M3) | 7 | 6 | 35 | 48 |
 | D: web (M6) | 1 | 2 | 25 | 28 |
 | E: clean and complete (M4 + M5) | 0 | 0 | 28 | 28 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 23 | 23 |
-| **all** | 29 | 11 | 158 | 198 |
+| **all** | 29 | 11 | 159 | 199 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -71,7 +71,7 @@ would belong to.
 | M5 | 0 | 0 | 15 | 15 |
 | M6 | 0 | 1 | 23 | 24 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 2 | 0 | 25 | 27 |
+| M8 | 2 | 0 | 26 | 28 |
 | M9 | 0 | 0 | 5 | 5 |
 | M10 | 0 | 0 | 2 | 2 |
 | M11 | 0 | 0 | 1 | 1 |
@@ -282,6 +282,7 @@ would belong to.
 | G-216 | missing | M3 | C | TUI: start a library scan and follow its progress (scope `curate`; client-core has `start_scan`, `scan_status`) | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-217 | missing | M3 | C | TUI: the deleted imported playlists and their restore (client-core `deleted_imports`, `restore_import`) | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-218 | missing | M1 | A | Subsonic: `startScan` and `getScanStatus` (the native API has scans; the dispatcher has no such method) | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-219 | missing | M8 | B | Bandcamp purchases: sign in to the user's Bandcamp account and download the FLACs of their collection into the library (owner, 2026-12-11) | [DISCOVERY](design/DISCOVERY.md) |
 
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._
 
