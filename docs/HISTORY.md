@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 02:29:22 CET
+Last regenerated: 2026-12-11 07:47:11 CET
 
 ## Summary
 
-- Commits: 513
+- Commits: 518
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,12 @@ Last regenerated: 2026-12-11 02:29:22 CET
 ## Graph
 
 ```
-* b163694 2026-12-11 alneb  (HEAD -> main) perf: change_library and review_item_by_subjects indexes; skip the relink sweep after a scan that didn't change the library; the TUI reloads only when mirrored documents changed; [profile.perf] for perf.sh (research/16 #2, #3, #5, #7, B3)
+* 135075c 2026-12-11 alneb  (HEAD -> main) feat(imports): resumable listen imports (G-002): jobs and file reports in the database, the spool kept per job, imports::resume at chorusd serve start-up, public ImportJobUid ids
+* f7db8e9 2026-12-11 alneb  wip(imports): store layer for resumable imports (G-002): import_job + import_file tables, ImportJobRow, create/finish/end, running jobs for the start-up resume
+* 9c3b799 2026-12-11 alneb  docs(api-admin): resumable imports: where the loop lives
+* beac457 2026-12-11 alneb  docs(api-admin): resumable imports designed (G-002, owner 2026-12-11)
+* b80c535 2026-12-11 alneb  docs: history
+* b163694 2026-12-11 alneb  perf: change_library and review_item_by_subjects indexes; skip the relink sweep after a scan that didn't change the library; the TUI reloads only when mirrored documents changed; [profile.perf] for perf.sh (research/16 #2, #3, #5, #7, B3)
 * 0862ae5 2026-12-11 alneb  debt: layer exemptions count only the excuse lists (EXEMPT, NO_2XX_*), not ONLINE_ONLY decisions: 57
 * 48a846d 2026-12-11 alneb  docs: history
 * 347c0ee 2026-12-11 alneb  feat(alerts): the server raises alerts (G-033): GET /api/alerts (a scrobble account needing new credentials), an 'alerts' sync change from sink writes, client-core Api::alerts + SyncView::alerts, the TUI shows them
@@ -864,6 +869,73 @@ Last regenerated: 2026-12-11 02:29:22 CET
 ```
 
 ## Commits with stats
+
+### 135075c — feat(imports): resumable listen imports (G-002): jobs and file reports in the database, the spool kept per job, imports::resume at chorusd serve start-up, public ImportJobUid ids
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-api/src/imports.rs             | 203 ++++++++++++++++-----------
+ crates/chorus-api/src/ports.rs               |  48 +------
+ crates/chorus-api/tests/it/accounts.rs       |  40 +++++-
+ crates/chorus-client-core/tests/it/admin.rs  |   2 +-
+ crates/chorus-client-core/tests/it/layers.rs |   8 +-
+ crates/chorus-domain/src/id.rs               |   2 +-
+ crates/chorus-server/src/main.rs             |   2 +
+ crates/chorus-services/src/imports.rs        |  35 +++++
+ crates/chorus-services/src/lib.rs            |   1 +
+ crates/chorus-services/src/model.rs          |   1 +
+ crates/chorus-store/src/import_job.rs        |   8 +-
+ crates/chorus-wire/src/imports.rs            |   8 +-
+ docs/GAPS.md                                 |   8 +-
+ docs/api/openapi.json                        |  21 +--
+ docs/design/API-ADMIN.md                     |   6 +-
+ web/src/lib/api/schema.ts                    |  22 +--
+ 16 files changed, 245 insertions(+), 170 deletions(-)
+
+### f7db8e9 — wip(imports): store layer for resumable imports (G-002): import_job + import_file tables, ImportJobRow, create/finish/end, running jobs for the start-up resume
+
+- Author: alneb
+- Date: 2026-12-11
+
+ ...96fa1eaaffcbcc9c15e0280ea20c34a5ca9cef34ba.json |  12 +
+ ...13f201e0de275d6208d7d6b68237b85ec578d2952c.json | 110 +++++++++
+ ...72f53c295a5afda2f8b1efe98431de863134362907.json |  50 ++++
+ ...b04dfb6315e511299380d6743939a626eb38a248f4.json |  12 +
+ ...8fd0dc538ca0cdb5ef9830099b597b5b143933aa68.json |  12 +
+ ...d8e3bd581d8b860140a4bab1c1a7d5901360e31e7b.json |  26 ++
+ ...289644175c6bf69b9e847988d1a8cccdccba755e84.json | 110 +++++++++
+ ...8371a1ec56adc485ec312d24598a248ac7e50c3442.json | 110 +++++++++
+ crates/chorus-domain/src/entity.rs                 |   6 +-
+ crates/chorus-domain/src/id.rs                     |   2 +
+ crates/chorus-store/migrations/0001_schema.sql     |  33 +++
+ crates/chorus-store/src/import_job.rs              | 261 +++++++++++++++++++++
+ crates/chorus-store/src/lib.rs                     |   2 +
+ 13 files changed, 745 insertions(+), 1 deletion(-)
+
+### 9c3b799 — docs(api-admin): resumable imports: where the loop lives
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/design/API-ADMIN.md | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+### beac457 — docs(api-admin): resumable imports designed (G-002, owner 2026-12-11)
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/design/API-ADMIN.md | 26 +++++++++++++++++++++++++-
+ 1 file changed, 25 insertions(+), 1 deletion(-)
+
+### b80c535 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 44 ++++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 40 insertions(+), 4 deletions(-)
 
 ### b163694 — perf: change_library and review_item_by_subjects indexes; skip the relink sweep after a scan that didn't change the library; the TUI reloads only when mirrored documents changed; [profile.perf] for perf.sh (research/16 #2, #3, #5, #7, B3)
 
@@ -8368,6 +8440,6 @@ Last regenerated: 2026-12-11 02:29:22 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 168]
+## main...origin/main [adelante 173]
  M docs/HISTORY.md
 ```
