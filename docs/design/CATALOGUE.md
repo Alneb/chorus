@@ -97,24 +97,22 @@ Measured with `docs/scripts/catalogue-bench.py` on the home server, 300 of the o
 recordings (title, main artist, ISRC), the file read-only; "cold" = first pass, "warm" = second.
 Recall = the recording's own track (same ISRC) among the candidates.
 
-**Exact seeks** (≥ 10, cold → warm, p50 / p95):
+Final files (≥ 10: 5.20 GB, ≥ 1: 18.80 GB, extras merged), p50 / p95, warm:
 
-| Lookup | SQL | ≥ 10 cold | ≥ 10 warm | ≥ 1 cold | ≥ 1 warm |
-|---|---|---:|---:|---:|---:|
-| by ISRC | `SELECT … FROM track WHERE isrc = ?` (encoded) | 0.34 / 3.9 ms | 0.19 / 0.76 ms | <!-- pop1 isrc --> | |
-| by Spotify id | `WHERE sp_id = ?` (16-byte blob) | 0.19 / 1.2 ms | 0.33 / 0.89 ms | | |
-| album by UPC + its tracks | `album a JOIN track t ON t.album = a.rowid WHERE a.upc = ?` | 0.47 / 3.6 ms | 0.79 / 3.2 ms | | |
+| Lookup | SQL | ≥ 10 | ≥ 1 |
+|---|---|---:|---:|
+| by ISRC | `SELECT … FROM track WHERE isrc = ?` (encoded) | 0.02 / 0.04 ms | 0.02 / 0.09 ms |
+| by Spotify id | `WHERE sp_id = ?` (16-byte blob) | 0.01 / 0.01 ms | 0.01 / 0.02 ms |
+| album by UPC + its tracks | `album a JOIN track t ON t.album = a.rowid WHERE a.upc = ?` | 0.02 / 0.03 ms | 0.02 / 0.03 ms |
+| text: `fts_rank` | FTS5 `title: (…) AND artist: (…)` `ORDER BY rank LIMIT 200` | 4.9 / 52 ms | 18 / 195 ms |
+| text: `fts_plain` | the same, no `ORDER BY rank` | 0.46 / 5.1 ms | 0.99 / 17 ms |
+| **text: `artist_first`** | `artist WHERE name_key = ?` → `track_artist` by artist → `track` rows whose `name_key` holds every title word, by popularity, ≤ 200 | **0.31 / 0.73 ms** | **0.49 / 2.4 ms** |
+| text: `combined` | `artist_first`, or `fts_plain` when the artist is unknown or has > 20,000 credited tracks | 0.31 / 0.75 ms | 0.49 / 2.4 ms |
 
-**Text candidates for (title, artist)** — a candidate step; ranking is the caller's job:
-
-| Strategy | How | ≥ 10 cold p50 / p95 / max | ≥ 10 warm p50 / p95 | recall |
-|---|---|---:|---:|---:|
-| `fts_rank` | FTS5 `title: (…) AND artist: (…)` `ORDER BY rank LIMIT 200` | 59 / 850 / 20,001 ms | 7.6 / 67 ms | 221/222 |
-| `fts_plain` | the same, no `ORDER BY rank` | 18 / 303 / 866 ms | 0.56 / 5.8 ms | 221/222 |
-| **`artist_first`** | `artist WHERE name_key = ?` → `track_artist` by artist → `track` rows whose `name_key` holds every title word, by popularity, ≤ 200 | **1.3 / 49 / 354 ms** | **0.37 / 0.98 ms** | 221/222 |
-| `combined` | `artist_first`, or `fts_plain` when the artist is unknown or has > 20,000 credited tracks | (warm in that run) | 0.37 / 0.90 ms | 221/222 |
-
-(≥ 1: <!-- pop1 text --> filled after its build.)
+Cold (first touch, page cache empty for those pages) costs one to two orders of magnitude more:
+seeks a few ms, `artist_first` p95 24–64 ms, `fts_rank` p95 0.2–0.85 s with outliers of seconds.
+All text strategies return the same candidates (the recording's own track for 221/222 on ≥ 10 and
+224/225 on ≥ 1); research/17 §7 has the full tables.
 
 **The recommended search API** (what `chorus-catalogue` should expose; all read-only, all
 returning catalogue rowids plus the decoded row):
@@ -153,8 +151,8 @@ that is a matching question for the layer above, not a search speed one.
 ## 8. Notes for the future metadata-lookup API
 Matching rules belong to that API (owner, 2026-12-11), not to this file. What the catalogue work
 learned and handed over:
-- **ISRC first, then a text fallback.** On the owner's library the ≥ 1 tier finds 2,053 of 2,078
-  ISRCs before the rescue; of the 25 misses, 9 are Wet Leg's album released inside the scrape
+- **ISRC first, then a text fallback.** On the owner's library the ≥ 1 tier finds 2,062 of 2,078
+  ISRCs (2,053 before the rescue); of the 25 misses, 9 are Wet Leg's album released inside the scrape
   window at popularity 0 (what the rescue brings back), 6 are released after the snapshot, 1 is a
   5-second interlude at popularity 0, and 9 are the same recording under another ISRC (King
   Crimson's 1999 remasters vs the 2014 remix, Jethro Tull on a compilation, Camel's French
@@ -171,3 +169,4 @@ learned and handed over:
 - **Popularity is lagging and per-source**: the rescue exists because of it.
 
 _Written in session-013 — 2026-12-11 (the catalogue's format and search reference for the lookup layer; G-172)._
+_Updated in session-013 — 2026-12-11 (final-file latencies for both tiers)._
