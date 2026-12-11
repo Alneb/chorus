@@ -143,5 +143,7 @@ _Updated in session-013 — 2026-12-11 (discovery B1: the sidecar's libraries, u
 - **Discovery speed (session 014; research/19-stream-speed.md):** `stream::innertube` ports ytmusicapi's (MIT) search request (the `WEB_REMIX` context, the filter params, the `SOCS` consent cookie) and its row-parsing rules, rewritten as a shape-based parser; [ytmapi-rs](https://github.com/nick42d/youtui) (MIT), `yt-dlp` (GPL-3.0-only) and `youtube_dl` (MIT) crates measured, not used. The stream matcher (`chorus_domain::stream_match`) reuses chorus's ListenBrainz-derived folding and beets/Picard-style weighting.
 _Updated in session-014 — 2026-12-11 (native search, QuickJS-ng, the stream matcher)._
 - **Discovery B2 (session 014; REFACTOR-discovery-b2.md):** SoundCloud through [yt-dlp](https://github.com/yt-dlp/yt-dlp)'s SoundCloud extractor (Unlicense; its client-id handling used as a library); the Bandcamp reader learned from yt-dlp's `BandcampIE` (reading the page's `data-tralbum`; re-written, no code copied).
+- **SponsorBlock (session 017; design/DISCOVERY.md §6):** [SponsorBlock](https://sponsor.ajay.app)'s API and community data (CC BY-NC-SA 4.0), asked at run time only when the admin turns it on, never bundled; yt-dlp's `SponsorBlockPP` (Unlicense) was the reference for the hash-prefix request and the categories (no code copied).
 _Updated in session-014 — 2026-12-11 (B2)._
 _Updated in session-015 — 2026-12-11 (cohesion measure: LCOM4, Louvain)._
+_Updated in session-017 — 2026-12-11 (G-256: SponsorBlock, the server half)._

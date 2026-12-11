@@ -110,6 +110,7 @@ mod tests {
             expires_at: expires.map(UnixMs),
             available_at: None,
             duration_ms: None,
+            skips: Vec::new(),
         }
     }
 

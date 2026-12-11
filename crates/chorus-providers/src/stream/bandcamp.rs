@@ -339,6 +339,7 @@ fn resolved_of(stream: &StreamRef, t: &Tralbum) -> Result<Resolved, PageError> {
         headers: Vec::new(),
         available_at: None,
         duration_ms: secs_ms(ti.duration),
+        skips: Vec::new(),
     })
 }
 

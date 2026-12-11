@@ -18,6 +18,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use chorus_domain::skip::DEFAULT_SKIPS;
 use chorus_providers::extract::Extractor;
 use chorus_providers::extract::launch::{DEFAULT_JS, Launch, Sandbox, which};
 use chorus_providers::extract::update::install::Uv;
@@ -29,7 +30,9 @@ use chorus_providers::stream::StreamProvider;
 use chorus_providers::stream::bandcamp::{self, Bandcamp};
 use chorus_providers::stream::guard::Guarded;
 use chorus_providers::stream::innertube::{self, Innertube};
+use chorus_providers::stream::skips::SkipSource;
 use chorus_providers::stream::soundcloud;
+use chorus_providers::stream::sponsorblock::{self, SponsorBlock};
 use chorus_providers::stream::youtube;
 use chorus_providers::stream::ytmusic::YtMusic;
 use chorus_services::discover::{DbState, Discover};
@@ -121,6 +124,19 @@ pub struct DiscoverArgs {
         default_missing_value = "true",
     )]
     pub discover_pre_resolve: Switch,
+    /// Ask SponsorBlock which parts of a YouTube video aren't music, to skip them. Off by default:
+    /// its data is CC BY-NC-SA (non-commercial). It is sent a hash prefix, never the video id.
+    #[arg(
+        long,
+        env = "CHORUS_SPONSORBLOCK",
+        default_value = "false",
+        num_args = 0..=1,
+        default_missing_value = "true",
+    )]
+    pub sponsorblock: Switch,
+    /// The SponsorBlock server to ask.
+    #[arg(long, env = "CHORUS_SPONSORBLOCK_URL", default_value = sponsorblock::DEFAULT_BASE)]
+    pub sponsorblock_url: String,
     /// The package index the updater asks (PyPI's JSON API).
     #[arg(long, env = "CHORUS_EXTRACT_INDEX", default_value = Pypi::DEFAULT_INDEX)]
     pub extract_index: String,
@@ -210,8 +226,9 @@ pub fn launch(args: &DiscoverArgs, env: &Path, source: &Path, data: &Path) -> an
 
 /// The providers in the owner's order (YouTube Music, SoundCloud, Bandcamp, YouTube), each
 /// behind its breaker and bucket.
-/// YouTube Music searches natively when `native` (and the client builds).
-pub fn providers(x: &Extractor, native: Switch) -> Vec<Arc<dyn StreamProvider>> {
+/// YouTube Music searches natively when `native` (and the client builds); both YouTube providers
+/// ask `skips` about what they resolve.
+pub fn providers(x: &Extractor, native: Switch, skips: Option<&Arc<dyn SkipSource>>) -> Vec<Arc<dyn StreamProvider>> {
     let ytm = match (native == Switch::On).then(|| Innertube::new(innertube::DEFAULT_BASE)) {
         Some(Ok(n)) => {
             let warm = n.clone();
@@ -228,15 +245,34 @@ pub fn providers(x: &Extractor, native: Switch) -> Vec<Arc<dyn StreamProvider>> 
         }
         None => YtMusic::new(x.clone()),
     };
-    let mut out: Vec<Arc<dyn StreamProvider>> =
-        vec![Arc::new(Guarded::new(ytm)), Arc::new(Guarded::new(soundcloud::new(x.clone())))];
+    let mut out: Vec<Arc<dyn StreamProvider>> = vec![
+        Arc::new(Guarded::new(ytm).with_skips(skips.cloned())),
+        Arc::new(Guarded::new(soundcloud::new(x.clone()))),
+    ];
     // Bandcamp is native; yt-dlp answers the pages it can't read.
     match Bandcamp::new(bandcamp::DEFAULT_BASE, Some(x.clone())) {
         Ok(b) => out.push(Arc::new(Guarded::new(b))),
         Err(e) => warn!(stage = "discover", "the Bandcamp client didn't build ({e}): Bandcamp is off"),
     }
-    out.push(Arc::new(Guarded::new(youtube::new(x.clone()))));
+    out.push(Arc::new(Guarded::new(youtube::new(x.clone())).with_skips(skips.cloned())));
     out
+}
+
+/// Where skip segments come from: SponsorBlock when switched on, else nowhere.
+fn skip_source(args: &DiscoverArgs) -> Option<Arc<dyn SkipSource>> {
+    if args.sponsorblock == Switch::Off {
+        return None;
+    }
+    match SponsorBlock::new(&args.sponsorblock_url, &DEFAULT_SKIPS) {
+        Ok(s) => {
+            info!(stage = "discover", "SponsorBlock is on: YouTube streams come with their non-music parts");
+            Some(Arc::new(s))
+        }
+        Err(e) => {
+            warn!(stage = "discover", "the SponsorBlock client didn't build ({e}): nothing is skipped");
+            None
+        }
+    }
 }
 
 /// Start the sidecar now, in the background, so the first resolve doesn't pay its start
@@ -296,7 +332,7 @@ pub fn build(args: &DiscoverArgs, db: &Path, store: &Store) -> anyhow::Result<Di
     } else {
         info!(stage = "update", "extractor updates are off");
     }
-    let d = Discover::with_updater(providers(&x, args.ytm_native_search), Some(x), updater);
+    let d = Discover::with_updater(providers(&x, args.ytm_native_search, skip_source(args).as_ref()), Some(x), updater);
     d.set_pre_resolve(args.discover_pre_resolve == Switch::On);
     Ok(d)
 }
