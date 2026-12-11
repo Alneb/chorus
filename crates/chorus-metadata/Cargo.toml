@@ -1,0 +1,22 @@
+[package]
+name = "chorus-metadata"
+description = "The metadata brain: normal forms, observations, claims, consensus, the rules and the lookup ports (pure, no IO)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# The rules only. Source adapters (HTTP, the catalogue file) live in chorus-metadata-sources, so
+# the store, search and client-core that depend on this crate never compile them; the layer test
+# (tests/it/layers.rs) fails if that changes.
+[dependencies]
+chorus-domain.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+toml = "0.9"
+
+[lints]
+workspace = true

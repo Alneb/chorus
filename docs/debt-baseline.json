@@ -8,7 +8,7 @@
   "long_files": 7,
   "long_functions": 25,
   "split_candidates": 9,
-  "test_binaries": 9,
+  "test_binaries": 10,
   "test_only_pub_fns": 25,
   "todos": 0,
   "unused_pub_fns": 5,

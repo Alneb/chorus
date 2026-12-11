@@ -815,6 +815,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "chorus-metadata"
+version = "0.0.1"
+dependencies = [
+ "chorus-domain",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "toml",
+]
+
+[[package]]
 name = "chorus-perf"
 version = "0.0.1"
 dependencies = [
@@ -919,6 +930,7 @@ name = "chorus-store"
 version = "0.0.1"
 dependencies = [
  "chorus-domain",
+ "chorus-metadata",
  "chorus-search",
  "serde",
  "serde_json",
