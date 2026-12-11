@@ -1,0 +1,915 @@
+#!/usr/bin/env python3
+"""Prepare chorus's catalogue.db from the Spotify metadata Parquet mirror (G-172, B6 first half).
+
+A one-off, admin-run script (docs/design/DISCOVERY.md §8). It reads the Hugging Face mirror
+`alpha31476/spotify-metadata-parquet` (research/13 §6) **column by column over HTTP range requests**
+(DuckDB httpfs), keeps only the rows of one popularity tier, and writes ONE SQLite file with
+chorus's catalogue schema (version 1), name keys computed exactly like `chorus_domain::key`, and
+its indexes built. chorus then imports that file as-is (`chorusd catalogue import`); this script
+never touches chorus.db.
+
+Why range reads and not whole-part downloads: the Parquet parts have one row group each and no
+page index, so a reader can't skip rows, but it CAN skip columns. The tracks table's biggest
+column (`preview_url`) is useless to chorus, so reading only the needed column chunks halves the
+download (≈ 6.5 GB instead of ≈ 14 GB of tracks parts for the popularity ≥ 1 tier) and nothing
+large ever sits on disk: each part's chunks are filtered in memory and only the kept rows are
+appended to a local staging DuckDB file.
+
+Stages (each logs a named line; each part is one transaction, so a crash or Ctrl-C loses at most
+the parts in flight and a rerun with the same --work resumes where it stopped):
+
+  fixture   check the Python name-key port against the fixture the Rust tests check
+  manifest  fetch manifest.json (row ranges per part) at a pinned dataset revision
+  ranking   tracks_ranking is sorted by popularity (descending): read parts from 0 until the first
+            row below the tier; their track rowids + names define the tier
+  tracks    every tracks part, 9 small columns; keep the tier's rows
+  albums    the albums the kept tracks point at (parts chosen by their rowid ranges)
+  credits   every track_artists part; keep the tier's tracks' rows (artist order = source order)
+  artists   the credited artists (parts chosen by rowid range)
+  genres    those artists' genres
+  build     the SQLite file: rows + name keys (multiprocess) + FTS5 + indexes + meta, written to
+            <out>.partial and renamed only when complete
+  coverage  optional (--isrc-list): how many of a library's ISRCs the file covers
+
+Requirements: Python ≥ 3.11, `pip install duckdb pyarrow regex` (no system installs needed).
+`regex` gives the Unicode properties the Rust key uses (Alphabetic, N, M), which `re` lacks.
+"""
+
+from __future__ import annotations
+
+import argparse
+import bisect
+import collections
+import dataclasses
+import datetime as dt
+import enum
+import hashlib
+import json
+import logging
+import multiprocessing
+import os
+import shutil
+import signal
+import sqlite3
+import sys
+import threading
+import time
+import unicodedata
+import urllib.request
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from pathlib import Path
+from typing import Callable, Iterable, Iterator, Sequence
+
+import regex  # third-party: Unicode property classes (\p{Alphabetic}); `re` has none
+
+SCRIPT_VERSION = "1.0.0"
+SCHEMA_VERSION = 1
+DATASET = "alpha31476/spotify-metadata-parquet"
+# The dataset revision the measurements in research/13 §6 and research/17 were made against. A new
+# revision may re-part the tables; pinning keeps reruns and resumes consistent (--revision main to
+# follow the head).
+DEFAULT_REVISION = "4c86e30f0be01ded0983887a883dd585df671152"
+
+log = logging.getLogger("catalogue")
+
+
+# ─────────────────────────────────────────────────────────────────────────────────────────────────
+# Name keys: an exact port of crates/chorus-domain/src/key.rs. Keep the two in lockstep: the
+# fixture crates/chorus-domain/tests/fixtures/name-keys.jsonl is checked by a Rust test and by
+# this script at start-up (stage `fixture`), so a drift fails loudly instead of silently producing
+# keys chorus can't match.
+# ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+class KeyKind(enum.Enum):
+    ARTIST = "artist"  # also drops a leading "the" / trailing ", The"
+    TEXT = "text"  # titles, albums, labels, free text
+
+
+# key.rs `is_apostrophe`: deleted wherever they appear (they neither join nor split words and never
+# touch the "after a dot" state), so removing them up front is equivalent to the Rust loop.
+_APOSTROPHES = dict.fromkeys(map(ord, "'‘’ʼ´`"))
+
+# One token of the Rust char loop, after apostrophes are gone:
+#   word  — Rust's `is_alphanumeric` (= \p{Alphabetic} or \p{N}, checked BEFORE marks, so an
+#           alphabetic mark such as a Devanagari vowel sign can start a word) then any run of
+#           alphanumerics or combining marks (\p{M}, unicode-normalization's `is_combining_mark`);
+#   amp   — "&", its own word "and";
+#   sep   — anything else, including orphan marks (a mark with no word before it is dropped and
+#           does not end the separator run). A "." inside it marks the next word as after a dot.
+_TOKEN = regex.compile(r"([\p{Alphabetic}\p{N}][\p{Alphabetic}\p{N}\p{M}]*)|(&)|([^\p{Alphabetic}\p{N}&]+)")
+_MARK = regex.compile(r"\p{M}")
+
+
+def _fold(s: str) -> str:
+    """NFKC, full case fold, NFKC (key.rs step 1, the NFKC_Casefold recipe)."""
+    return unicodedata.normalize("NFKC", unicodedata.normalize("NFKC", s).casefold())
+
+
+def _words(s: str) -> list[str]:
+    folded = _fold(s).translate(_APOSTROPHES)
+    # (text, after_dot) pairs, then key.rs `merge_initials`.
+    words: list[tuple[str, bool]] = []
+    gap_has_dot = False
+    for word, amp, sep in _TOKEN.findall(folded):
+        if word:
+            words.append((word, gap_has_dot))
+            gap_has_dot = False
+        elif amp:
+            words.append(("and", False))  # Rust leaves the dot state untouched here
+        elif "." in sep:
+            gap_has_dot = True
+    out: list[str] = []
+    last_single = False
+    for text, after_dot in words:
+        # "single letter" ignores marks (key.rs counts non-mark chars): "é" spelled e + U+0301 is one
+        single = len(text) == 1 or len(_MARK.sub("", text)) == 1
+        if single and after_dot and last_single and out:
+            out[-1] += text  # "r.e.m" → "rem"
+            continue
+        last_single = single
+        out.append(text)
+    return out
+
+
+def name_key(s: str, kind: KeyKind) -> str:
+    """`NameKey::new(s, kind)` from key.rs, as a str."""
+    words = _words(s)
+    if kind is KeyKind.ARTIST and len(words) > 1:
+        if words[0] == "the":
+            words.pop(0)
+        elif words[-1] == "the":
+            words.pop()
+    return " ".join(words)
+
+
+def text_key(s: str | None) -> str | None:
+    return None if s is None else name_key(s, KeyKind.TEXT)
+
+
+def artist_key(s: str | None) -> str | None:
+    return None if s is None else name_key(s, KeyKind.ARTIST)
+
+
+def text_keys(names: Sequence[str | None]) -> list[str | None]:
+    """Batch form for the process pool (one pickled list per chunk, not one call per name)."""
+    return [text_key(n) for n in names]
+
+
+def artist_keys(names: Sequence[str | None]) -> list[str | None]:
+    return [artist_key(n) for n in names]
+
+
+def default_fixture_path() -> Path:
+    """The shared fixture, found relative to this script (repo layout) or next to it (a copy)."""
+    here = Path(__file__).resolve().parent
+    for p in (here.parent.parent / "crates/chorus-domain/tests/fixtures/name-keys.jsonl", here / "name-keys.jsonl"):
+        if p.exists():
+            return p
+    return here / "name-keys.jsonl"
+
+
+def check_key_fixture(path: Path) -> tuple[int, str]:
+    """Every fixture line must give the Rust keys. Returns (cases, sha256) for the meta table."""
+    raw = path.read_bytes()
+    bad = []
+    cases = 0
+    for line in raw.decode("utf-8").splitlines():
+        if not line.strip():
+            continue
+        case = json.loads(line)
+        cases += 1
+        for kind, want in ((KeyKind.TEXT, case["text"]), (KeyKind.ARTIST, case["artist"])):
+            got = name_key(case["input"], kind)
+            if got != want:
+                bad.append(f"{kind.value} key of {case['input']!r}: python {got!r} != rust {want!r}")
+    if bad:
+        raise SystemExit("name-key port disagrees with the Rust fixture:\n  " + "\n  ".join(bad[:20]))
+    if cases == 0:
+        raise SystemExit(f"name-key fixture {path} is empty")
+    return cases, hashlib.sha256(raw).hexdigest()
+
+
+# ─────────────────────────────────────────────────────────────────────────────────────────────────
+# The dataset: manifest, part URLs, the tables and columns read.
+# ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+@dataclasses.dataclass(frozen=True)
+class Part:
+    table: str
+    index: int
+    path: str  # relative to the dataset root, e.g. spotify_clean/tracks/part-000000.parquet
+    rows: int
+    first_rowid: int  # __sqlite_rowid range: for INTEGER PRIMARY KEY tables this is `rowid`
+    last_rowid: int
+    bytes: int
+
+
+class Dataset:
+    """The manifest's part lists for the tables this script reads, and where parts live."""
+
+    # manifest database file → (folder in the repo, tables we read)
+    TABLES = {
+        "tracks_ranking": "spotify_tracks_ranking.sqlite3",
+        "tracks": "spotify_clean.sqlite3",
+        "albums": "spotify_clean.sqlite3",
+        "track_artists": "spotify_clean.sqlite3",
+        "artists": "spotify_clean.sqlite3",
+        "artist_genres": "spotify_clean.sqlite3",
+    }
+
+    def __init__(self, base: str, manifest: dict):
+        self.base = base.rstrip("/") + "/"
+        self.parts: dict[str, list[Part]] = {}
+        for table, db in self.TABLES.items():
+            folder = db.removesuffix(".sqlite3")
+            entry = manifest["databases"][db]["tables"][table]
+            parts = [
+                Part(table, p["index"], f"{folder}/{table}/{p['part']}", p["rows"], p["first_sqlite_rowid"], p["last_sqlite_rowid"], p["bytes"])
+                for p in entry["parts"]
+            ]
+            self.parts[table] = sorted(parts, key=lambda p: p.index)
+
+    def url(self, part: Part) -> str:
+        return self.base + part.path
+
+
+def is_remote(base: str) -> bool:
+    return base.startswith(("http://", "https://"))
+
+
+def load_manifest(base: str, work: Path) -> dict:
+    """The manifest (10 MB), cached in the work dir so resumes read the same part list."""
+    cache = work / "manifest.json"
+    if cache.exists():
+        log.info("stage=manifest using the cached copy %s", cache)
+        return json.loads(cache.read_text())
+    src = base.rstrip("/") + "/manifest.json"
+    log.info("stage=manifest fetching %s", src)
+    if is_remote(base):
+        data = http_get(src)
+    else:
+        data = Path(src).read_bytes()
+    manifest = json.loads(data)
+    if manifest.get("status") != "complete":
+        raise SystemExit(f"manifest status is {manifest.get('status')!r}, expected 'complete'")
+    tmp = cache.with_suffix(".tmp")
+    tmp.write_bytes(data)
+    tmp.rename(cache)
+    return manifest
+
+
+def http_get(url: str, attempts: int = 6) -> bytes:
+    """GET with exponential backoff (be polite to Hugging Face: 2, 4, 8 … s between tries)."""
+    for attempt in range(attempts):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": f"chorus-catalogue-prepare/{SCRIPT_VERSION}"})
+            with urllib.request.urlopen(req, timeout=120) as r:
+                return r.read()
+        except OSError as e:
+            if attempt == attempts - 1:
+                raise
+            wait = 2 ** (attempt + 1)
+            log.warning("GET %s failed (%s); retry %d/%d in %d s", url, e, attempt + 1, attempts - 1, wait)
+            time.sleep(wait)
+    raise AssertionError("unreachable")
+
+
+# ─────────────────────────────────────────────────────────────────────────────────────────────────
+# Staging: a DuckDB file in the work dir holding the kept rows and the parts done.
+# ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+STAGE_SCHEMA = """
+CREATE TABLE IF NOT EXISTS done (stage TEXT, part INTEGER, rows_read BIGINT, rows_kept BIGINT,
+                                 seconds DOUBLE, PRIMARY KEY (stage, part));
+CREATE TABLE IF NOT EXISTS rank (track_rowid BIGINT, name TEXT, popularity INTEGER);
+CREATE TABLE IF NOT EXISTS track (rowid BIGINT, sp_id TEXT, isrc TEXT, album BIGINT, number INTEGER,
+                                  disc INTEGER, duration_ms BIGINT, explicit INTEGER,
+                                  popularity INTEGER, fetched_at BIGINT, in_rank BOOLEAN);
+CREATE TABLE IF NOT EXISTS album (rowid BIGINT, sp_id TEXT, upc TEXT, name TEXT, type TEXT,
+                                  release_date TEXT, date_precision TEXT, total_tracks INTEGER,
+                                  label TEXT, popularity INTEGER);
+CREATE TABLE IF NOT EXISTS track_artist (src_rowid BIGINT, track BIGINT, artist BIGINT);
+CREATE TABLE IF NOT EXISTS artist (rowid BIGINT, sp_id TEXT, name TEXT, popularity INTEGER, followers BIGINT);
+CREATE TABLE IF NOT EXISTS artist_genre (artist BIGINT, genre TEXT);
+CREATE TABLE IF NOT EXISTS need (kind TEXT, rowid BIGINT);
+CREATE TABLE IF NOT EXISTS config (key TEXT PRIMARY KEY, value TEXT);
+"""
+
+
+class Stage(enum.Enum):
+    """The download stages, in order. Each value is the `done.stage` tag of its parts."""
+
+    RANKING = "ranking"
+    TRACKS = "tracks"
+    ALBUMS = "albums"
+    CREDITS = "credits"
+    ARTISTS = "artists"
+    GENRES = "genres"
+
+
+@dataclasses.dataclass
+class Config:
+    base: str
+    revision: str
+    min_popularity: int
+    work: Path
+    out: Path | None
+    parts_limit: int | None
+    workers: int
+    min_free_gb: float
+    memory_limit: str
+    fixture: Path
+    isrc_list: Path | None
+    stop_after_parts: int | None = None  # tests: stop cleanly after N parts, as a Ctrl-C would
+
+
+class Stopped(Exception):
+    """A clean stop (signal or low disk): the parts done so far are kept for the resume."""
+
+
+STOP = threading.Event()
+
+
+def check_disk(cfg: Config, need_bytes: int = 0, what: str = "") -> None:
+    free = shutil.disk_usage(cfg.work).free
+    if free - need_bytes < cfg.min_free_gb * 1e9:
+        raise Stopped(
+            f"free space on {cfg.work} is {free / 1e9:.1f} GB; {what or 'continuing'} needs ≈ {need_bytes / 1e9:.1f} GB "
+            f"and must leave {cfg.min_free_gb} GB free — stopping (rerun resumes)"
+        )
+
+
+def net_rx_bytes() -> int | None:
+    """Machine-wide received bytes (Linux /proc/net/dev), to report what a stage downloaded.
+    Approximate by nature: anything else on the machine counts too."""
+    try:
+        total = 0
+        for line in Path("/proc/net/dev").read_text().splitlines()[2:]:
+            name, data = line.split(":", 1)
+            if name.strip() != "lo":
+                total += int(data.split()[0])
+        return total
+    except OSError:
+        return None
+
+
+class Stager:
+    """Owns the staging DuckDB and runs one stage's parts in a small thread pool."""
+
+    def __init__(self, cfg: Config, dataset: Dataset):
+        import duckdb  # imported here so the key functions stay importable without it (tests)
+
+        self.cfg = cfg
+        self.dataset = dataset
+        self.path = cfg.work / f"stage-pop{cfg.min_popularity}.duckdb"
+        self.con = duckdb.connect(str(self.path))
+        self.duckdb = duckdb
+        ext = cfg.work / "duckdb-extensions"
+        ext.mkdir(exist_ok=True)
+        tmp = cfg.work / "duckdb-tmp"
+        tmp.mkdir(exist_ok=True)
+        for stmt in (
+            f"SET extension_directory = '{ext}'",
+            f"SET temp_directory = '{tmp}'",
+            f"SET memory_limit = '{cfg.memory_limit}'",
+            "SET preserve_insertion_order = false",
+        ):
+            self.con.execute(stmt)
+        if is_remote(cfg.base):
+            self.con.execute("INSTALL httpfs")
+            self.con.execute("LOAD httpfs")
+            # DuckDB's own retry for one range request; whole-part retries are ours (run_part).
+            for stmt in ("SET http_retries = 6", "SET http_retry_wait_ms = 2000", "SET http_retry_backoff = 2", "SET http_timeout = 120000"):
+                self.con.execute(stmt)
+        self.con.execute(STAGE_SCHEMA)
+        self.check_config()
+        self.parts_this_run = 0
+
+    def check_config(self) -> None:
+        """A staging file belongs to one tier, part limit and source: derived sets (`need`, `tier`)
+        are computed once from completed stages, so mixing runs would silently drop rows."""
+        want = {"min_popularity": str(self.cfg.min_popularity), "parts_limit": str(self.cfg.parts_limit), "base": self.cfg.base}
+        have = dict(self.con.execute("SELECT key, value FROM config").fetchall())
+        if not have:
+            self.con.executemany("INSERT INTO config VALUES (?, ?)", list(want.items()))
+            return
+        if have != want:
+            raise SystemExit(f"{self.path} was staged with {have}, this run asks for {want}: use another --work or delete it")
+
+    def done_parts(self, stage: Stage) -> set[int]:
+        return {r[0] for r in self.con.execute("SELECT part FROM done WHERE stage = ?", [stage.value]).fetchall()}
+
+    def limit(self, parts: list[Part]) -> list[Part]:
+        return parts if self.cfg.parts_limit is None else parts[: self.cfg.parts_limit]
+
+    def run_parts(self, stage: Stage, parts: list[Part], sql_for: Callable[[Part], str]) -> None:
+        """Run `sql_for(part)` (an INSERT … SELECT reading the part) for each part not yet done,
+        each in its own transaction together with its `done` row, `workers` at a time."""
+        done = self.done_parts(stage)
+        todo = [p for p in parts if p.index not in done]
+        log.info("stage=%s %d parts, %d already done, %d to read (%d workers)", stage.value, len(parts), len(parts) - len(todo), len(todo), self.cfg.workers)
+        if not todo:
+            return
+        rx0, t0 = net_rx_bytes(), time.monotonic()
+        finished = 0
+        queue = collections.deque(todo)
+        with ThreadPoolExecutor(max_workers=self.cfg.workers) as pool:
+            running: dict = {}
+            while queue or running:
+                # Keep `workers` parts in flight; stop feeding on a signal or low disk.
+                while queue and len(running) < self.cfg.workers and not STOP.is_set():
+                    check_disk(self.cfg, what=f"stage {stage.value}")
+                    p = queue.popleft()
+                    running[pool.submit(self.run_part, stage, p, sql_for(p))] = p
+                if not running:
+                    break
+                ready, _ = wait(running, return_when=FIRST_COMPLETED)
+                for fut in ready:
+                    part = running.pop(fut)
+                    kept, read, secs = fut.result()
+                    finished += 1
+                    self.parts_this_run += 1
+                    if self.cfg.stop_after_parts is not None and self.parts_this_run >= self.cfg.stop_after_parts:
+                        STOP.set()
+                    if finished % 25 == 0 or finished == len(todo) or secs > 60:
+                        rx = net_rx_bytes()
+                        rate = f", ≈ {(rx - rx0) / 1e6:.0f} MB received" if rx is not None and rx0 is not None else ""
+                        log.info(
+                            "stage=%s part %d done (%d/%d this run; kept %d of %d rows in %.1f s; %.0f s elapsed%s)",
+                            stage.value, part.index, finished, len(todo), kept, read, secs, time.monotonic() - t0, rate,
+                        )
+        if STOP.is_set():
+            raise Stopped("stopped by a signal; the parts finished so far are kept")
+        rx = net_rx_bytes()
+        got = f", ≈ {(rx - rx0) / 1e9:.2f} GB received (machine-wide counter)" if rx is not None and rx0 is not None else ""
+        log.info("stage=%s finished: %d parts in %.0f s%s", stage.value, len(todo), time.monotonic() - t0, got)
+
+    def run_part(self, stage: Stage, part: Part, sql: str) -> tuple[int, int, float]:
+        """One part, retried with backoff (2, 4, … 64 s); the part's insert and its `done` row
+        commit together, so a part is either fully staged or not at all."""
+        cur = self.con.cursor()
+        t0 = time.monotonic()
+        attempts = 7
+        for attempt in range(attempts):
+            if STOP.is_set():
+                raise Stopped("stopped by a signal")
+            try:
+                cur.execute("BEGIN TRANSACTION")
+                kept = cur.execute(sql).fetchone()[0]
+                secs = time.monotonic() - t0
+                cur.execute("INSERT INTO done VALUES (?, ?, ?, ?, ?)", [stage.value, part.index, part.rows, kept, secs])
+                cur.execute("COMMIT")
+                cur.close()
+                return kept, part.rows, secs
+            except (self.duckdb.IOException, self.duckdb.HTTPException, self.duckdb.TransactionException) as e:
+                try:
+                    cur.execute("ROLLBACK")
+                except self.duckdb.Error:
+                    pass  # the failed statement may already have ended the transaction
+                if attempt == attempts - 1:
+                    raise
+                wait = 2 ** (attempt + 1)
+                log.warning("stage=%s part %d failed (%s); retry %d/%d in %d s", stage.value, part.index, str(e).splitlines()[0][:200], attempt + 1, attempts - 1, wait)
+                time.sleep(wait)
+        raise AssertionError("unreachable")
+
+    def src(self, part: Part) -> str:
+        """The read_parquet call for a part (a URL, or a local path in tests)."""
+        return f"read_parquet('{self.dataset.url(part)}')"
+
+    # ── the stages ──────────────────────────────────────────────────────────────────────────────
+
+    def ranking(self) -> None:
+        """tracks_ranking is sorted by popularity descending: read parts in order, in batches of
+        `workers`, until a part ends below the tier (its last row is the minimum)."""
+        n = self.cfg.min_popularity
+        parts = self.limit(self.dataset.parts["tracks_ranking"])
+        while True:
+            boundary = self.con.execute("SELECT min(part) FROM done d WHERE stage = 'ranking' AND rows_kept < rows_read").fetchone()[0]
+            if boundary is not None:
+                break
+            done = self.done_parts(Stage.RANKING)
+            batch = [p for p in parts if p.index not in done][: self.cfg.workers]
+            if not batch:
+                break
+            self.run_parts(
+                Stage.RANKING,
+                batch,
+                lambda p: f"INSERT INTO rank SELECT track_rowid, track_name, tracks_popularity FROM {self.src(p)} WHERE tracks_popularity >= {n}",
+            )
+        kept = self.con.execute("SELECT count(*) FROM rank").fetchone()[0]
+        log.info("stage=ranking tier popularity ≥ %d: %d tracks; the boundary is ranking part %s", n, kept, boundary)
+        # Parts read past the boundary in its batch kept 0 rows: harmless.
+        # The tier's rowids, sorted, so DuckDB's zone maps prune the per-part range lookups below.
+        self.sorted_table("rank_ids", "SELECT DISTINCT track_rowid AS rowid FROM rank ORDER BY 1")
+
+    def sorted_table(self, name: str, sql: str) -> None:
+        """Create a derived table once (a resume reuses it); sorted input gives tight zone maps."""
+        if not self.con.execute("SELECT count(*) FROM duckdb_tables() WHERE table_name = ?", [name]).fetchone()[0]:
+            self.con.execute(f"CREATE TABLE {name} AS {sql}")
+
+    def tracks(self) -> None:
+        """Every tracks part: the tier's rows, plus any row whose own popularity reaches the tier
+        (flagged in_rank = false) so a disagreement between the two tables is measured, not hidden."""
+        n = self.cfg.min_popularity
+        parts = self.limit(self.dataset.parts["tracks"])
+        self.run_parts(
+            Stage.TRACKS,
+            parts,
+            lambda p: f"""
+            INSERT INTO track
+            SELECT * FROM (
+                SELECT rowid, id, external_id_isrc, album_rowid, track_number, disc_number, duration_ms, explicit,
+                       popularity, fetched_at,
+                       rowid IN (SELECT rowid FROM rank_ids WHERE rowid BETWEEN {p.first_rowid} AND {p.last_rowid}) AS in_rank
+                FROM {self.src(p)})
+            WHERE popularity >= {n} OR in_rank""",
+        )
+        self.sorted_table("tier", "SELECT rowid FROM track WHERE in_rank ORDER BY 1")
+
+    def _need(self, kind: str, sql: str) -> int:
+        """Fill `need` (rowids a later stage must fetch) once; resumes reuse it."""
+        have = self.con.execute("SELECT count(*) FROM need WHERE kind = ?", [kind]).fetchone()[0]
+        if have == 0:
+            self.con.execute(f"INSERT INTO need SELECT DISTINCT '{kind}', x FROM ({sql}) t(x) WHERE x IS NOT NULL ORDER BY 2")
+            have = self.con.execute("SELECT count(*) FROM need WHERE kind = ?", [kind]).fetchone()[0]
+        return have
+
+    def _parts_with_needed(self, table: str, kind: str) -> list[Part]:
+        """The parts of a rowid-ordered table whose rowid range holds at least one needed rowid."""
+        rowids = [r[0] for r in self.con.execute("SELECT rowid FROM need WHERE kind = ? ORDER BY rowid", [kind]).fetchall()]
+        out = []
+        for p in self.limit(self.dataset.parts[table]):
+            i = bisect.bisect_left(rowids, p.first_rowid)
+            if i < len(rowids) and rowids[i] <= p.last_rowid:
+                out.append(p)
+        return out
+
+    def albums(self) -> None:
+        count = self._need("album", "SELECT album FROM track WHERE in_rank")
+        parts = self._parts_with_needed("albums", "album")
+        log.info("stage=albums %d albums needed, in %d of %d parts", count, len(parts), len(self.dataset.parts["albums"]))
+        self.run_parts(
+            Stage.ALBUMS,
+            parts,
+            lambda p: f"""
+            INSERT INTO album
+            SELECT rowid, id, external_id_upc, name, album_type, release_date, release_date_precision,
+                   total_tracks, label, popularity
+            FROM {self.src(p)}
+            WHERE rowid IN (SELECT rowid FROM need WHERE kind = 'album' AND rowid BETWEEN {p.first_rowid} AND {p.last_rowid})""",
+        )
+
+    def credits(self) -> None:
+        """track_artists is not ordered by track, so every part is read. An inner join with the
+        tier's (unique, sorted) rowids keeps the tier's rows; unlike a SEMI JOIN it lets DuckDB
+        build its hash table on the part's 262k rows instead of the 45M-row tier."""
+        parts = self.limit(self.dataset.parts["track_artists"])
+        self.run_parts(
+            Stage.CREDITS,
+            parts,
+            lambda p: f"""
+            INSERT INTO track_artist
+            SELECT s.__sqlite_rowid, s.track_rowid, s.artist_rowid
+            FROM {self.src(p)} s JOIN tier t ON t.rowid = s.track_rowid""",
+        )
+
+    def artists(self) -> None:
+        count = self._need("artist", "SELECT artist FROM track_artist")
+        parts = self._parts_with_needed("artists", "artist")
+        log.info("stage=artists %d artists needed, in %d of %d parts", count, len(parts), len(self.dataset.parts["artists"]))
+        self.run_parts(
+            Stage.ARTISTS,
+            parts,
+            lambda p: f"""
+            INSERT INTO artist
+            SELECT rowid, id, name, popularity, followers_total
+            FROM {self.src(p)}
+            WHERE rowid IN (SELECT rowid FROM need WHERE kind = 'artist' AND rowid BETWEEN {p.first_rowid} AND {p.last_rowid})""",
+        )
+
+    def genres(self) -> None:
+        parts = self.limit(self.dataset.parts["artist_genres"])
+        self.run_parts(
+            Stage.GENRES,
+            parts,
+            lambda p: f"""
+            INSERT INTO artist_genre
+            SELECT s.artist_rowid, s.genre FROM {self.src(p)} s
+            JOIN need n ON n.kind = 'artist' AND n.rowid = s.artist_rowid""",
+        )
+
+
+# ─────────────────────────────────────────────────────────────────────────────────────────────────
+# Build: the SQLite file chorus imports (schema version 1, DISCOVERY.md §8).
+# ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+CATALOGUE_SCHEMA = """
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
+-- rowid = the dataset's SQLite rowid (stable inside one snapshot). isrc is upper-cased and trimmed
+-- (the dataset mixes cases); popularity is tracks_ranking's, the table that defines the tier.
+CREATE TABLE track (
+    rowid        INTEGER PRIMARY KEY,
+    sp_id        TEXT    NOT NULL,
+    isrc         TEXT,
+    name         TEXT    NOT NULL,
+    name_key     TEXT    NOT NULL,
+    duration_ms  INTEGER NOT NULL,
+    album        INTEGER NOT NULL,
+    disc         INTEGER NOT NULL,
+    number       INTEGER NOT NULL,
+    popularity   INTEGER NOT NULL,
+    explicit     INTEGER NOT NULL
+);
+CREATE TABLE album (
+    rowid           INTEGER PRIMARY KEY,
+    sp_id           TEXT    NOT NULL,
+    upc             TEXT,
+    name            TEXT    NOT NULL,
+    name_key        TEXT    NOT NULL,
+    type            TEXT    NOT NULL,
+    release_date    TEXT    NOT NULL,
+    date_precision  TEXT    NOT NULL,
+    total_tracks    INTEGER NOT NULL,
+    label           TEXT,
+    popularity      INTEGER NOT NULL
+);
+CREATE TABLE artist (
+    rowid       INTEGER PRIMARY KEY,
+    sp_id       TEXT    NOT NULL,
+    name        TEXT    NOT NULL,
+    name_key    TEXT    NOT NULL,
+    popularity  INTEGER NOT NULL,
+    followers   INTEGER NOT NULL
+);
+-- position 0 is the main artist (the dataset's row order within a track).
+CREATE TABLE track_artist (
+    track     INTEGER NOT NULL,
+    artist    INTEGER NOT NULL,
+    position  INTEGER NOT NULL,
+    PRIMARY KEY (track, position)
+) WITHOUT ROWID;
+CREATE TABLE artist_genre (
+    artist  INTEGER NOT NULL,
+    genre   TEXT    NOT NULL,
+    PRIMARY KEY (artist, genre)
+) WITHOUT ROWID;
+-- Candidate step for text lookups: contentless (rowid = track rowid), keys are already folded.
+-- detail=column keeps column filters (title: … artist: …) without storing positions.
+CREATE VIRTUAL TABLE track_fts USING fts5(title, artist, content='', detail=column,
+                                          tokenize='unicode61 remove_diacritics 2');
+"""
+
+CATALOGUE_INDEXES = [
+    "CREATE INDEX track_by_isrc ON track(isrc)",
+    "CREATE UNIQUE INDEX track_by_sp_id ON track(sp_id)",
+    "CREATE INDEX track_by_album ON track(album)",
+    "CREATE INDEX album_by_upc ON album(upc)",
+    "CREATE UNIQUE INDEX album_by_sp_id ON album(sp_id)",
+    "CREATE UNIQUE INDEX artist_by_sp_id ON artist(sp_id)",
+    "CREATE INDEX artist_by_name_key ON artist(name_key)",
+    "CREATE INDEX track_artist_by_artist ON track_artist(artist)",
+    "CREATE INDEX artist_genre_by_genre ON artist_genre(genre)",
+]
+
+BATCH = 50_000
+
+
+def batches(con, sql: str) -> Iterator[list[tuple]]:
+    """Rows of a DuckDB query in lists of BATCH (fetchmany keeps memory flat)."""
+    cur = con.cursor()
+    cur.execute(sql)
+    while True:
+        rows = cur.fetchmany(BATCH)
+        if not rows:
+            break
+        yield rows
+    cur.close()
+
+
+def keyed_batches(pool, con, sql: str, name_col: int, keyer: Callable, window: int = 16) -> Iterator[list[tuple]]:
+    """Batches with a name key appended, computed in the process pool (keys are the CPU cost of
+    the build: NFKC + case fold + regex per name). At most `window` batches are in flight, so a
+    45M-row query never sits in memory; results come back in submission order."""
+    pending: collections.deque = collections.deque()
+    for rows in batches(con, sql):
+        pending.append((rows, pool.apply_async(keyer, ([r[name_col] for r in rows],))))
+        if len(pending) >= window:
+            rows0, res = pending.popleft()
+            yield [r + (k,) for r, k in zip(rows0, res.get())]
+    while pending:
+        rows0, res = pending.popleft()
+        yield [r + (k,) for r, k in zip(rows0, res.get())]
+
+
+def build(cfg: Config, stager: Stager, fixture_cases: int, fixture_sha: str) -> Path:
+    con = stager.con
+    n = cfg.min_popularity
+    counts = dict(
+        rank=con.execute("SELECT count(*) FROM rank").fetchone()[0],
+        track=con.execute("SELECT count(*) FROM track WHERE in_rank").fetchone()[0],
+    )
+    span = con.execute("SELECT min(fetched_at), max(fetched_at) FROM track WHERE in_rank").fetchone()
+    snap_from, snap_to = (dt.datetime.fromtimestamp(x / (1000 if x > 1e11 else 1), dt.UTC).date().isoformat() if x else "unknown" for x in span)
+    out = cfg.out or cfg.work / f"catalogue-{snap_to[:7]}-pop{n}.db"
+    # ≈ 250 B per track all-in (research/13 §6): refuse to start a build the disk can't hold.
+    check_disk(cfg, need_bytes=counts["track"] * 260, what="the SQLite build")
+    partial = out.with_name(out.name + ".partial")
+    for p in (partial, Path(str(partial) + "-journal")):
+        p.unlink(missing_ok=True)
+    log.info("stage=build writing %s (%d tracks; ranking rows %d)", partial, counts["track"], counts["rank"])
+    db = sqlite3.connect(partial, isolation_level=None)
+    for pragma in ("journal_mode = OFF", "synchronous = OFF", "temp_store = FILE", "cache_size = -1000000", "page_size = 4096"):
+        db.execute(f"PRAGMA {pragma}")
+    db.executescript(CATALOGUE_SCHEMA)
+    t_build = time.monotonic()
+
+    def load(table: str, sql: str, insert: str, keyer: Callable | None = None, name_col: int = 0) -> int:
+        t0 = time.monotonic()
+        total = 0
+        db.execute("BEGIN")
+        src = keyed_batches(pool, con, sql, name_col, keyer) if keyer else batches(con, sql)
+        for rows in src:
+            db.executemany(insert, rows)
+            total += len(rows)
+            if total % 5_000_000 < BATCH:
+                log.info("stage=build %s: %d rows (%.0f s)", table, total, time.monotonic() - t0)
+        db.execute("COMMIT")
+        log.info("stage=build %s: %d rows in %.0f s", table, total, time.monotonic() - t0)
+        return total
+
+    ctx = multiprocessing.get_context("spawn")  # never fork a process that holds DuckDB threads
+    with ctx.Pool(max(1, os.cpu_count() or 1)) as pool:
+        counts["artist"] = load(
+            "artist",
+            "SELECT rowid, sp_id, name, popularity, followers FROM artist ORDER BY rowid",
+            "INSERT INTO artist (rowid, sp_id, name, popularity, followers, name_key) VALUES (?,?,?,?,?,?)",
+            artist_keys,
+            2,
+        )
+        counts["album"] = load(
+            "album",
+            "SELECT rowid, sp_id, upc, name, type, release_date, date_precision, total_tracks, label, popularity FROM album ORDER BY rowid",
+            "INSERT INTO album (rowid, sp_id, upc, name, type, release_date, date_precision, total_tracks, label, popularity, name_key) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            text_keys,
+            3,
+        )
+        counts["track"] = load(
+            "track",
+            """SELECT t.rowid, t.sp_id, nullif(upper(trim(t.isrc)), ''), r.name, t.duration_ms, t.album, t.disc, t.number,
+                      r.popularity, t.explicit
+               FROM track t JOIN rank r ON r.track_rowid = t.rowid WHERE t.in_rank ORDER BY t.rowid""",
+            "INSERT INTO track (rowid, sp_id, isrc, name, duration_ms, album, disc, number, popularity, explicit, name_key) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            text_keys,
+            3,
+        )
+    counts["track_artist"] = load(
+        "track_artist",
+        """SELECT track, artist, row_number() OVER (PARTITION BY track ORDER BY src_rowid) - 1
+           FROM track_artist ORDER BY track, 3""",
+        "INSERT INTO track_artist VALUES (?,?,?)",
+    )
+    counts["artist_genre"] = load(
+        "artist_genre",
+        "SELECT DISTINCT artist, genre FROM artist_genre ORDER BY 1, 2",
+        "INSERT INTO artist_genre VALUES (?,?)",
+    )
+
+    # FTS from the SQLite file itself: track keys + the main artist's key (no second key pass).
+    t0 = time.monotonic()
+    log.info("stage=build track_fts: indexing track + main artist keys")
+    db.execute(
+        """INSERT INTO track_fts (rowid, title, artist)
+           SELECT t.rowid, t.name_key, coalesce(a.name_key, '')
+           FROM track t LEFT JOIN track_artist ta ON ta.track = t.rowid AND ta.position = 0
+                        LEFT JOIN artist a ON a.rowid = ta.artist"""
+    )
+    db.execute("INSERT INTO track_fts (track_fts) VALUES ('optimize')")
+    log.info("stage=build track_fts done in %.0f s", time.monotonic() - t0)
+    for stmt in CATALOGUE_INDEXES:
+        t0 = time.monotonic()
+        db.execute(stmt)
+        log.info("stage=build %s (%.0f s)", stmt.split(" ON ")[0].removeprefix("CREATE ").lower(), time.monotonic() - t0)
+
+    # Diagnostics that say how trustworthy the tier is (logged and kept in meta).
+    diag = dict(
+        tracks_popular_not_ranked=con.execute("SELECT count(*) FROM track WHERE NOT in_rank").fetchone()[0],
+        ranked_missing_from_tracks=counts["rank"] - counts["track"],
+        tracks_without_album=db.execute("SELECT count(*) FROM track t WHERE NOT EXISTS (SELECT 1 FROM album a WHERE a.rowid = t.album)").fetchone()[0],
+        tracks_without_artist=db.execute("SELECT count(*) FROM track t WHERE NOT EXISTS (SELECT 1 FROM track_artist ta WHERE ta.track = t.rowid)").fetchone()[0],
+        tracks_without_isrc=db.execute("SELECT count(*) FROM track WHERE isrc IS NULL").fetchone()[0],
+    )
+    for k, v in diag.items():
+        log.info("stage=build check %s = %d", k, v)
+    meta = {
+        "schema_version": SCHEMA_VERSION,
+        "script_version": SCRIPT_VERSION,
+        "dataset": DATASET,
+        "dataset_revision": cfg.revision,
+        "tier_min_popularity": n,
+        "snapshot_from": snap_from,
+        "snapshot_to": snap_to,
+        "built_at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
+        "name_key_fixture_cases": fixture_cases,
+        "name_key_fixture_sha256": fixture_sha,
+        "python_unicode_version": unicodedata.unidata_version,
+        "parts_limit": cfg.parts_limit if cfg.parts_limit is not None else "none",
+        **{f"count_{k}": v for k, v in counts.items() if k != "rank"},
+        **{f"check_{k}": v for k, v in diag.items()},
+    }
+    db.executemany("INSERT INTO meta VALUES (?, ?)", [(k, str(v)) for k, v in meta.items()])
+    log.info("stage=build ANALYZE")
+    db.execute("ANALYZE")
+    db.close()
+    partial.rename(out)
+    size = out.stat().st_size
+    log.info("stage=build done: %s, %.2f GB, %.0f s", out, size / 1e9, time.monotonic() - t_build)
+    return out
+
+
+def coverage(db_path: Path, isrc_list: Path) -> dict:
+    """How many ISRCs of a list (one per line, e.g. a library's) the catalogue knows."""
+    isrcs = {line.strip().upper() for line in isrc_list.read_text().splitlines() if line.strip()}
+    db = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    hit = 0
+    for isrc in isrcs:
+        if db.execute("SELECT 1 FROM track WHERE isrc = ? LIMIT 1", [isrc]).fetchone():
+            hit += 1
+    db.close()
+    res = {"isrcs": len(isrcs), "covered": hit, "share": round(hit / len(isrcs), 4) if isrcs else 0.0}
+    log.info("stage=coverage %d of %d ISRCs found (%.1f %%)", hit, len(isrcs), 100 * res["share"])
+    return res
+
+
+# ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+def parse_args(argv: Sequence[str] | None) -> Config:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--min-popularity", type=int, required=True, help="the tier: keep tracks with popularity ≥ N (1 or 10)")
+    ap.add_argument("--work", type=Path, required=True, help="work dir: manifest cache, staging DuckDB, state (resumable)")
+    ap.add_argument("--out", type=Path, help="the catalogue file (default: <work>/catalogue-<snapshot>-pop<N>.db)")
+    ap.add_argument("--parts", type=int, help="read at most N parts per table (smoke tests; the result is partial)")
+    ap.add_argument("--workers", type=int, default=3, help="parts read at once (be polite: 2–4)")
+    ap.add_argument("--min-free-gb", type=float, default=4.0, help="stop when the work disk would go under this")
+    ap.add_argument("--memory-limit", default="3GB", help="DuckDB memory limit")
+    ap.add_argument("--base", help="dataset root: a URL (default: the Hugging Face mirror at --revision) or a local dir (tests)")
+    ap.add_argument("--revision", default=DEFAULT_REVISION, help="dataset revision (git sha or 'main')")
+    ap.add_argument("--key-fixture", type=Path, default=None, help="the name-key fixture (default: found from the repo layout)")
+    ap.add_argument("--isrc-list", type=Path, help="after the build, report how many of these ISRCs (one per line) are covered")
+    ap.add_argument("--stop-after-parts", type=int, help=argparse.SUPPRESS)  # tests: simulate an interruption
+    a = ap.parse_args(argv)
+    base = a.base or f"https://huggingface.co/datasets/{DATASET}/resolve/{a.revision}"
+    return Config(
+        base=base,
+        revision=a.revision if is_remote(base) else "local",
+        min_popularity=a.min_popularity,
+        work=a.work.resolve(),
+        out=a.out.resolve() if a.out else None,
+        parts_limit=a.parts,
+        workers=max(1, a.workers),
+        min_free_gb=a.min_free_gb,
+        memory_limit=a.memory_limit,
+        fixture=a.key_fixture or default_fixture_path(),
+        isrc_list=a.isrc_list,
+        stop_after_parts=a.stop_after_parts,
+    )
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%Y-%m-%dT%H:%M:%S")
+    cfg = parse_args(argv)
+    cfg.work.mkdir(parents=True, exist_ok=True)
+    t0 = time.monotonic()
+    log.info("catalogue-prepare %s: tier popularity ≥ %d, work %s, source %s", SCRIPT_VERSION, cfg.min_popularity, cfg.work, cfg.base)
+
+    def on_signal(signum, _frame):
+        log.warning("signal %d: finishing the parts in flight, then stopping (rerun resumes)", signum)
+        STOP.set()
+
+    signal.signal(signal.SIGINT, on_signal)
+    signal.signal(signal.SIGTERM, on_signal)
+
+    cases, sha = check_key_fixture(cfg.fixture)
+    log.info("stage=fixture the Python name keys match the Rust fixture (%d cases, %s)", cases, cfg.fixture.name)
+    try:
+        check_disk(cfg, what="the download")
+        dataset = Dataset(cfg.base, load_manifest(cfg.base, cfg.work))
+        stager = Stager(cfg, dataset)
+        for stage in (stager.ranking, stager.tracks, stager.albums, stager.credits, stager.artists, stager.genres):
+            stage()
+        out = build(cfg, stager, cases, sha)
+        stager.con.close()
+        if cfg.isrc_list:
+            coverage(out, cfg.isrc_list)
+    except Stopped as e:
+        log.error("stopped: %s", e)
+        return 3
+    log.info("all stages done in %.0f s", time.monotonic() - t0)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
