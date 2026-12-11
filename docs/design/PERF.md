@@ -454,8 +454,12 @@ Owner (2026-12-11): **perf budgets are measured only, not a gate.** Two things t
 - **Search tail (~790 ms p99, both APIs):** the p50 is 5–6 ms, so this is a few requests waiting
   on something. The likely cause is the in-memory index being (re)built while the load runs:
   the cold start answers before the index is ready, and the first searches wait for the build
-  (SEARCH.md "Building the index": ~0.7 s at 100k). To check: time the first search alone after
-  start-up, and log the index build's end against the run's first search.
+  (SEARCH.md "Building the index": ~0.7 s at 100k). **Confirmed by reading the code:**
+  `chorus-services/src/search.rs` serves at once and builds the first index in the background,
+  and a search before that build ends *waits for it* (`snapshot()`: `wait_for(Option::is_some)`).
+  The load stage starts right after the cold start, so its first searches wait for the build. It's
+  a start-up cost, not steady state; the steady-state p95 is 16–17 ms. A user searching in the
+  first second after a restart waits up to ~0.8 s. Acceptable; noted.
 - **Memory 282 MiB PSS (was under 256 in session 004):** grew with the art cache, lyrics and the
   search index's packed reads. To profile with `heaptrack` before deciding: raise the budget, or cut.
 
