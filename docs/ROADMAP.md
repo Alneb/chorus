@@ -213,7 +213,7 @@ Android, M12 desktop, M13 CD, M14 extras.
 
 ## 5. In parallel (another machine, or an agent's worktree on unrelated code)
 - **The catalogue preparation on the homeserver** (popularity ≥ 1 and ≥ 10, compared) [G-172]:
-  hours of downloading on another machine; can run during stages 1–7.
+  done in session 013 (≈ 12 GB download and 32 / 53 min per tier; research/17).
 - **Design passes** for a later stage (docs only) may run beside a build stage.
 
 ## 6. Every open gap, by stage
@@ -355,7 +355,7 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 | G-169 | missing | M8 | Merged search: library + catalogue + providers, deadline streaming, clustering of the same song, ranking rules (owned first on ties,… |
 | G-170 | missing | M8 | Search-quality work item (owner: must beat the 75–80 % of the ytm corpus work): the stream matcher with duration, album, typed version words,… |
 | G-171 | missing | M8 | The search-quality corpus: live runs by hand record the answers, the gate replays them as a ratchet (owner's answer A) (B5) |
-| G-172 | missing | M8 | The one-off catalogue preparation script, outside chorus, run on the homeserver for both tiers and compared (owner, 2026-12-11): popularity ≥ 1… |
+| G-172 | done | M8 | The one-off catalogue preparation script, outside chorus, run on the homeserver for both tiers and compared (owner, 2026-12-11): popularity ≥ 1… |
 | G-173 | missing | M8 | `chorus-catalogue`: import of the prepared `catalogue.db`, read-only lookups by ISRC/Spotify id/UPC, FTS5 candidates, the `catalogue_link` pass (B6) |
 | G-307 | missing | M8 | The two-way discovery contract: `Wanted`, the alias book without channel names, stream evidence as claims (METADATA §8) |
 | G-174 | missing | M8 | Spotify CSV (Exportify) → playlist, unmatched rows kept with hints (B7) |
@@ -474,3 +474,4 @@ _Written in session-013 — 2026-12-11 (v6: one roadmap from the history of v1�
 _Updated in session-013 — 2026-12-11 (G-220 done)._
 _Updated in session-014 — 2026-12-11 (two lines: A main line with the TUI first, B discovery + metadata + clean and complete by agents)._
 _Updated in session-016 — 2026-12-11 (MD0 written: design/METADATA.md; G-300–G-308 placed)._
+_Updated in session-013 — 2026-12-11 (G-172 done: both catalogue tiers built and measured, research/17)._
