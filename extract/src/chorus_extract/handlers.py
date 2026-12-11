@@ -181,6 +181,9 @@ def resolve(r: Resolve) -> dict[str, Any]:
         "protocol": fmt.get("protocol"),
         "http_headers": fmt.get("http_headers") or {},
         "expires_at": _expiry(url),
+        # YouTube's URLs answer 403 until this Unix time (yt-dlp sleeps for it before a download;
+        # whoever fetches the URL must too).
+        "available_at": fmt.get("available_at"),
         "duration_s": info.get("duration"),
         "title": info.get("track") or info.get("title"),
         "artists": [a for a in artists_ if isinstance(a, str)],

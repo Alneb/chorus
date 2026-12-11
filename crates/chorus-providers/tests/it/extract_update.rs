@@ -222,6 +222,8 @@ async fn a_probe_failing_on_the_old_set_too_is_the_targets_fault() {
     std::fs::write(r.extractor.launch().env_dir.join("mode"), "noopus").unwrap();
     *r.installer.next_mode.lock().unwrap() = "noopus".into();
     assert!(matches!(r.updater.update_now().await.unwrap(), Outcome::Swapped { .. }));
+    let canary = r.updater.status().history.into_iter().find(|s| s.stage == Stage::Canary).unwrap();
+    assert!(canary.ok && canary.detail.contains("youtube resolve excused"), "{}", canary.detail);
 }
 
 #[tokio::test]

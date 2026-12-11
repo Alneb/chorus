@@ -56,6 +56,7 @@ pub(crate) fn resolved(stream: StreamRef, a: p::Resolved) -> Resolved {
         size: a.filesize,
         headers: a.http_headers.into_iter().collect(),
         expires_at: a.expires_at.map(|s| UnixMs(s.saturating_mul(1000))),
+        available_at: a.available_at.map(|s| UnixMs(s.saturating_mul(1000))),
         duration_ms: a.duration_s.filter(|d| *d > 0.0).map(|d| (d * 1000.0).round() as u64),
     }
 }

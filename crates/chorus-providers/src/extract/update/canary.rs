@@ -52,6 +52,10 @@ impl Probes {
 pub struct ProbeResult {
     pub probe: String,
     pub passed: bool,
+    /// Failed on the new set AND on the active one: the target's fault, not the update's, so it
+    /// doesn't block (`passed` is then true).
+    #[serde(default)]
+    pub excused: bool,
     pub detail: String,
     pub took_ms: u64,
 }
@@ -69,6 +73,18 @@ impl Report {
 
     pub fn failures(&self) -> Vec<&ProbeResult> {
         self.probes.iter().filter(|p| !p.passed).collect()
+    }
+
+    /// One line per probe, for the history: "ytmusic search ok 812 ms (found …) · …".
+    pub fn summary(&self) -> String {
+        let verdict = |p: &ProbeResult| match (p.passed, p.excused) {
+            (true, false) => "ok",
+            (true, true) => "excused",
+            (false, _) => "FAILED",
+        };
+        let lines: Vec<String> =
+            self.probes.iter().map(|p| format!("{} {} {} ms ({})", p.probe, verdict(p), p.took_ms, p.detail)).collect();
+        lines.join(" · ")
     }
 }
 
@@ -122,6 +138,7 @@ pub async fn run(launch: Launch, probes: &Probes, http: &reqwest::Client) -> Rep
                 warnings.extend(degrading(&a));
                 let r = a.value;
                 if r.acodec.as_deref() == Some("opus") {
+                    wait_until_available(r.available_at).await;
                     ranged_get(http, &r.url, &r.http_headers).await
                 } else {
                     (false, format!("no Opus format (got {:?})", r.acodec))
@@ -138,7 +155,19 @@ pub async fn run(launch: Launch, probes: &Probes, http: &reqwest::Client) -> Rep
 }
 
 fn probe(name: &str, passed: bool, detail: String, took: Duration) -> ProbeResult {
-    ProbeResult { probe: name.into(), passed, detail, took_ms: u64::try_from(took.as_millis()).unwrap_or(u64::MAX) }
+    let took_ms = u64::try_from(took.as_millis()).unwrap_or(u64::MAX);
+    ProbeResult { probe: name.into(), passed, excused: false, detail, took_ms }
+}
+
+/// The longest the canary waits for a URL's `available_at`.
+const MAX_AVAILABLE_WAIT: Duration = Duration::from_secs(15);
+
+/// YouTube's URLs answer 403 until their `available_at` (a few seconds after the resolve).
+async fn wait_until_available(at: Option<i64>) {
+    let Some(at) = at else { return };
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let wait = u64::try_from(at).unwrap_or(0).saturating_sub(now) + 1;
+    tokio::time::sleep(Duration::from_secs(wait).min(MAX_AVAILABLE_WAIT)).await;
 }
 
 /// The resolved URL really streams: its first 64 KiB answer `206 Partial Content`.

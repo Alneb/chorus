@@ -106,6 +106,8 @@ pub struct Resolved {
     /// Headers the provider expects on the fetch (yt-dlp's `http_headers`).
     pub headers: Vec<(String, String)>,
     pub expires_at: Option<UnixMs>,
+    /// The URL answers 403 before this: a fetcher waits for it (YouTube, since late 2026).
+    pub available_at: Option<UnixMs>,
     pub duration_ms: Option<u64>,
 }
 
