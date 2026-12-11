@@ -1,19 +1,26 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 11:43:52 CET
+Last regenerated: 2026-12-11 11:56:57 CET
 
 ## Summary
 
-- Commits: 554
-- Branch: main
+- Commits: 556
+- Branch: catalogue
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
 
 ## Graph
 
 ```
-* f31e957 2026-12-11 alneb  (HEAD -> main) docs: the audit of all 13 sessions applied — session-013 decisions recorded (superseded entries marked), G-227–G-234 (Takeout import, Wrapped, organiser AI, slskd, web UI served, perf findings, real-client checks, Last.fm without Pro), stale gap statuses fixed, roadmap order: discovery in parallel, clean and complete after it
+* 39ffbb1 2026-12-11 alneb  (HEAD -> catalogue) wip: catalogue-prepare.py (G-172): Spotify metadata → catalogue.db by tier, resumable per part; name-key fixture shared by a Rust and a Python test; miniature-dataset tests
+| * c9ae3e6 2026-12-11 alneb  (main) docs: history
+| * fd0dee0 2026-12-11 alneb  docs: metadata as a parallel track (MD0–MD8, G-235 MusicBrainz matching of the owned library); roadmap tables regenerated
+|/  
+| * 9095f41 2026-12-11 alneb  (discovery) wip(discover B1): chorus-extract sidecar — JSON-lines protocol (search/resolve/album/artist/watch/health/version), one ydl_options(), warnings as data, uv lockfile, offline tests
+|/  
+* e43e1bf 2026-12-11 alneb  docs: history
+* f31e957 2026-12-11 alneb  docs: the audit of all 13 sessions applied — session-013 decisions recorded (superseded entries marked), G-227–G-234 (Takeout import, Wrapped, organiser AI, slskd, web UI served, perf findings, real-client checks, Last.fm without Pro), stale gap statuses fixed, roadmap order: discovery in parallel, clean and complete after it
 * d291a95 2026-12-11 alneb  docs: history
 * 394a0aa 2026-12-11 alneb  docs: ROADMAP v6 — one order document from the history of every earlier roadmap; every open gap in exactly one stage; G-220–G-226 (owner's TUI feedback, server-held keys, core audit); old roadmap to plan-history
 * c295e60 2026-12-11 alneb  docs: history
@@ -907,6 +914,25 @@ Last regenerated: 2026-12-11 11:43:52 CET
 ```
 
 ## Commits with stats
+
+### 39ffbb1 — wip: catalogue-prepare.py (G-172): Spotify metadata → catalogue.db by tier, resumable per part; name-key fixture shared by a Rust and a Python test; miniature-dataset tests
+
+- Author: alneb
+- Date: 2026-12-11
+
+ .../chorus-domain/tests/fixtures/name-keys.jsonl   | 220 +++++
+ crates/chorus-domain/tests/name_key_fixture.rs     |  59 ++
+ docs/scripts/catalogue-prepare.py                  | 915 +++++++++++++++++++++
+ docs/scripts/test_catalogue_prepare.py             | 232 ++++++
+ 4 files changed, 1426 insertions(+)
+
+### e43e1bf — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 31 +++++++++++++++++++++++++++----
+ 1 file changed, 27 insertions(+), 4 deletions(-)
 
 ### f31e957 — docs: the audit of all 13 sessions applied — session-013 decisions recorded (superseded entries marked), G-227–G-234 (Takeout import, Wrapped, organiser AI, slskd, web UI served, perf findings, real-client checks, Last.fm without Pro), stale gap statuses fixed, roadmap order: discovery in parallel, clean and complete after it
 
@@ -8856,6 +8882,6 @@ Last regenerated: 2026-12-11 11:43:52 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 209]
+## catalogue
  M docs/HISTORY.md
 ```
