@@ -206,7 +206,11 @@ codes, FTS without its per-row size table. Every encoded column keeps odd values
 | tracks | 12,447,764 | 12,447,764 | 45,216,197 | **47,401,770** (2,185,573 rescued) |
 | catalogue file, before the extras | 4.26 GB | **3.65 GB** (−14 %) | 14.68 GB | **13.24 GB** (−10 % with 4.8 % more tracks) |
 | build time | 7.1 min | 9.6 min | 27.7 min | 38.7 min |
-| library ISRC coverage | 97.2 % | 97.2 % | 98.8 % | <!-- pop1 coverage --> |
+| library ISRC coverage | 97.2 % | 97.2 % | 98.8 % | **99.2 %** (2,062 of 2,078: + Wet Leg's 9) |
+| **final file, extras merged** | — | **5.20 GB** | — | **18.80 GB** |
+| albums / artists / credits | | 5,406,892 / 1,748,325 / 17,491,280 | | 15,753,748 / 5,176,029 / 68,258,825 |
+| features / track info / roles | | 12,382,652 / 12,395,011 / 4,323,970 | | 47,223,258 / 46,051,860 / 20,106,731 |
+| artist–album edges / pictures | | 12,041,762 / 6,883,569 | | 33,722,318 / 19,741,772 (58,872,557 URLs) |
 
 - Where the ≥ 10 bytes went (`dbstat`, GB, v1 → v2): `track` 1.26 → 1.13, `album` 0.68 → 0.47,
   `track_by_sp_id` 0.40 → 0.32, `track_by_isrc` 0.27 → 0.22, `album_by_sp_id` 0.17 → 0.14,
@@ -218,9 +222,43 @@ codes, FTS without its per-row size table. Every encoded column keeps odd values
   albums, 33,990 artists to cover; features 12 min (≈ 9.0 GB), track info 33 min (≈ 6.1 GB),
   artist–album 2 min, images 6 min: 53 min, ≈ 17.8 GB. Features afterwards: 47,223,258 rows
   (99.6 % of the ≥ 1 tracks), 0 values off the integer grid; track info 46,051,860 rows.
+- The whole ≥ 1 run (rescue + build + rescue extras + writing and merging both tiers' extras):
+  8,892 s (2 h 28 min). The final checks (`PRAGMA quick_check`, every `check_*`, row counts,
+  `meta.extras`, `features.inexact_values`) pass on both files.
+- Cleanup (owner-approved after the checks and the bench): the schema-1 files (25 GB) and both
+  staging DuckDB files (16 + 1.8 GB) were deleted; the SSD went from 71 to 112 GB free. Only the
+  two catalogues and the cached manifest remain in the work dir. A rebuild therefore starts from
+  the download again (≈ 4 h for ≥ 1 with the extras).
 
 ## 7. Fast text search
-<!-- search-results -->
+The design's 30 ms p95 budget for a text lookup was missed by the first FTS query (§3). The
+owner's direction: build the dataset and the fast way to search it; matching rules come later.
+`docs/scripts/catalogue-bench.py` compares candidate strategies on the final files (300 library
+recordings; pass 1 cold-ish, pass 2 warm; p50 / p95):
+
+| Strategy | ≥ 10 pass 1 | ≥ 10 warm | ≥ 1 pass 1 | ≥ 1 warm | recall ≥ 10 / ≥ 1 |
+|---|---:|---:|---:|---:|---:|
+| ISRC seek | 7.0 / 41 ms | 0.02 / 0.04 ms | 0.69 / 4.9 ms | 0.02 / 0.09 ms | |
+| Spotify-id seek | 5.1 / 13 ms | 0.01 / 0.01 ms | 0.27 / 0.70 ms | 0.01 / 0.02 ms | |
+| UPC + track list | 11 / 22 ms | 0.02 / 0.03 ms | 0.87 / 1.5 ms | 0.02 / 0.03 ms | |
+| `fts_rank` (bm25 over all matches) | 21 / 228 ms (max 4.2 s) | 4.9 / 52 ms | 39 / 299 ms (max 1.0 s) | 18 / 195 ms | 221/222 · 224/225 |
+| `fts_plain` (no `ORDER BY rank`) | 0.46 / 5.4 ms | 0.46 / 5.1 ms | 1.0 / 17 ms | 0.99 / 17 ms | same |
+| **`artist_first`** | 1.7 / 24 ms | **0.31 / 0.73 ms** | 2.6 / 64 ms | **0.49 / 2.4 ms** | same |
+| `combined` (artist first, FTS for unknown/huge artists) | 0.31 / 0.82 ms | 0.31 / 0.75 ms | 0.50 / 2.4 ms | 0.49 / 2.4 ms | same |
+
+- Pass 1 is "cold-ish": the strategies run in order within one process, so later ones find
+  pages the earlier ones loaded (`combined` after `artist_first`); the ≥ 10 pass-1 seeks ran
+  while the ≥ 1 file's pages filled the cache. The first, truly cold run on ≥ 10 (while the ≥ 1
+  build was running) gave `artist_first` 1.3 / 49 ms and `fts_rank` 59 / 850 ms with a 20 s max.
+- **Every strategy finds the same candidates** (median 2; the recording's own track for 221/222
+  and 224/225); only the cost differs. bm25 over every match is the whole problem: a common
+  word makes it score thousands of rows.
+- **Recommendation** (CATALOGUE.md §6): artist first through `artist_by_name_key` →
+  `track_artist_by_artist`, FTS without rank for unknown or huge artists, ranking of the ≤ 200
+  candidates by the caller. Warm p95 is 0.75 ms (≥ 10) and 2.4 ms (≥ 1), an order of magnitude
+  inside the budget; no new index is needed.
+- The 28 (≥ 1) / 36 (≥ 10) queries with no candidate in any strategy differ in title or artist
+  between the tags and Spotify: a matching question for the future metadata-lookup API.
 
 ## 8. The name-key port
 - The Python port of `chorus_domain::key` matched the Rust keys on the shared 220-string fixture
@@ -246,8 +284,8 @@ codes, FTS without its per-row size table. Every encoded column keeps odd values
   labels' albums, captured links to little-known tracks, and the tail of the artist graph and the
   audio-feature space that "more like this" should reach into. A ≥ 10 catalogue would quietly
   bias discovery towards the already-popular.
-- The cost is affordable on the home server (113 GB free on its SSD after both runs) and the
-  build is a one-off (53 min). The real cost is the slower text-candidate step (§3), which is B6
+- The cost is affordable on the home server (18.8 GB with every extra merged and the new
+  releases rescued; 112 GB free on its SSD afterwards) and the build is a one-off. The real cost is the slower text-candidate step (§3), which is B6
   work either way.
 - Keep ≥ 10 as a supported option (`--min-popularity 10`) for installs with little disk: it is
   the same schema, 4.3 GB, and fine for library linking.
@@ -266,6 +304,10 @@ codes, FTS without its per-row size table. Every encoded column keeps odd values
 ## 11. Open questions
 - Which tier chorus imports by default (recommendation above) [G-172].
 - The FTS candidate step's speed (§3) [G-173].
-- Whether to delete the staging files (1.9 + 5.8 GB) now or keep them for re-cutting extras.
+- ~~Whether to delete the staging files~~: deleted with the schema-1 files after the checks
+  (owner, 2026-12-11).
+- Matching (band-member credits, ISRC fallbacks, title decorations) is the future
+  metadata-lookup API's (owner, 2026-12-11); the cases are handed over in CATALOGUE.md §8.
 
 _Written in session-013 — 2026-12-11 (both tiers built and measured on the home server; the extras)._
+_Updated in session-013 — 2026-12-11 (schema 2 rebuild, the rescue, final files verified, search strategies benched, cleanup)._
