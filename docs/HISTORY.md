@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 19:04:10 CET
+Last regenerated: 2026-12-11 19:05:55 CET
 
 ## Summary
 
-- Commits: 596
+- Commits: 598
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 19:04:10 CET
 ## Graph
 
 ```
-* b8601f9 2026-12-11 alneb  (HEAD -> main) feat(scripts): unused.py [G-240] — bare-pub Rust fns nothing names (6) or only tests call (28) → docs/UNUSED.md; both ratcheted in debt.py
+* c5af325 2026-12-11 alneb  (HEAD -> main) feat(scripts): complexity.py [G-241] — cyclomatic complexity per Rust function (lizard's rules) → docs/COMPLEXITY.md; 42 of 3173 over 15, ratcheted
+* 9c0b549 2026-12-11 alneb  docs: history
+* b8601f9 2026-12-11 alneb  feat(scripts): unused.py [G-240] — bare-pub Rust fns nothing names (6) or only tests call (28) → docs/UNUSED.md; both ratcheted in debt.py
 * a588314 2026-12-11 alneb  docs: history
 * 1997ab5 2026-12-11 alneb  feat(scripts): gaps.py --check covers source code — a TODO/FIXME/XXX/HACK comment needs a registered G-id (none today; keeps it at zero)
 * 5cf78f6 2026-12-11 alneb  docs: history
@@ -987,6 +989,29 @@ Last regenerated: 2026-12-11 19:04:10 CET
 ```
 
 ## Commits with stats
+
+### c5af325 — feat(scripts): complexity.py [G-241] — cyclomatic complexity per Rust function (lizard's rules) → docs/COMPLEXITY.md; 42 of 3173 over 15, ratcheted
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/COMPLEXITY.md         | 71 ++++++++++++++++++++++++++++++++++
+ docs/CREDITS.md            |  1 +
+ docs/DEBT.md               | 93 ++++++++++++++++++++++++++++++++++++++++++--
+ docs/GAPS.md               |  7 ++--
+ docs/INDEX.md              |  2 +
+ docs/debt-baseline.json    |  3 +-
+ docs/scripts/complexity.py | 96 ++++++++++++++++++++++++++++++++++++++++++++++
+ docs/scripts/debt.py       | 10 ++++-
+ 8 files changed, 275 insertions(+), 8 deletions(-)
+
+### 9c0b549 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 32 ++++++++++++++++++++++++++++----
+ 1 file changed, 28 insertions(+), 4 deletions(-)
 
 ### b8601f9 — feat(scripts): unused.py [G-240] — bare-pub Rust fns nothing names (6) or only tests call (28) → docs/UNUSED.md; both ratcheted in debt.py
 
@@ -9359,6 +9384,6 @@ Last regenerated: 2026-12-11 19:04:10 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 251]
+## main...origin/main [adelante 253]
  M docs/HISTORY.md
 ```
