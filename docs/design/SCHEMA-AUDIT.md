@@ -729,6 +729,8 @@ the child table:
 Each question changes an existing table, so each is needed before the schema is final. The first
 option is the recommendation.
 
+**The owner's answers (session 009):** 1 a; 2 a (refined: an account is a protocol + address, loves and deletes go to every account that can take them, optional backfill from a date); 3 b (hand over automatically, not the recommended a); 4 a; 5 a; 6 a (refined: presets; Subsonic apps get the mobile preset, session 010); 7 a; 8 a; 9 a; 10: the household on one server and anyone with a link; federation interesting but not planned.
+
 **1. New settings: should adding one be a big change?**
 Every setting you'll ever have (playback quality, privacy, theme, the radio dial, "pause
 Last.fm") is a row in a settings table, and today the database keeps a fixed list of allowed
@@ -832,3 +834,5 @@ _Updated in session-009 — 2026-12-10 (scrobble accounts and playlist-file plac
 
 _Updated in session-010 — 2026-12-10 (answer 6 built)._
 _Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
+
+_Updated in session-012 — 2026-12-11 (owner-request audit: the answers listed under the questions)._

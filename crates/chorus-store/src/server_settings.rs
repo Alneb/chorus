@@ -2,7 +2,9 @@
 //! from the command line on first start, then edited by admins. Each change is one journal
 //! event (`setting`) with its undo, so an admin can take it back.
 
-use chorus_domain::settings::{BadSetting, ServerSettingKey, ServerSettings, ServerSettingsPatch, SettingValue};
+use chorus_domain::settings::{
+    BadSetting, ServerSettingKey, ServerSettings, ServerSettingsPatch, SettingLock, SettingValue,
+};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -31,9 +33,67 @@ impl Store {
         }
         Ok(out)
     }
+
+    /// The settings held by the flags of the last `chorusd serve` start.
+    pub async fn server_setting_locks(&self) -> Result<Vec<SettingLock>> {
+        let rows = sqlx::query_scalar!(r#"SELECT lock AS "lock!: String" FROM server_setting_lock ORDER BY lock"#)
+            .fetch_all(self.reader())
+            .await?;
+        rows.iter().map(|l| SettingLock::parse(l).ok_or_else(|| corrupt("server_setting_lock", l))).collect()
+    }
 }
 
 impl WriteTx {
+    /// Replace the locks with `locks` (each `chorusd serve` start, from its flags). The settings
+    /// they hold must already have their value: a lock never changes a setting.
+    pub async fn set_server_setting_locks(&mut self, locks: &[SettingLock]) -> Result<()> {
+        let current = self.read_server_settings().await?;
+        if let Some(l) = locks.iter().find(|l| !l.holds(&current)) {
+            return Err(StoreError::Refused(format!("{} would lock {} at a value it doesn't have", l.flag(), l.key())));
+        }
+        sqlx::query!("DELETE FROM server_setting_lock").execute(self.conn()).await?;
+        let now = self.now().0;
+        for l in locks {
+            let l = l.as_str();
+            sqlx::query!("INSERT INTO server_setting_lock (lock, since) VALUES (?, ?)", l, now)
+                .execute(self.conn())
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// The settings as this transaction sees them.
+    async fn read_server_settings(&mut self) -> Result<ServerSettings> {
+        let rows =
+            sqlx::query!(r#"SELECT key AS "key!: String", value FROM server_setting"#).fetch_all(self.conn()).await?;
+        let mut out = ServerSettings::default();
+        for r in rows {
+            fill(&mut out, &r.key, &r.value)?;
+        }
+        Ok(out)
+    }
+
+    /// `Conflict` when `next` moves a setting a start flag locks (the one check every write
+    /// path of the settings passes: patch, set by key, undo).
+    async fn refuse_if_locked(&mut self, next: &ServerSettings) -> Result<()> {
+        let locks = sqlx::query_scalar!(r#"SELECT lock AS "lock!: String" FROM server_setting_lock"#)
+            .fetch_all(self.conn())
+            .await?;
+        for l in locks {
+            let lock = SettingLock::parse(&l).ok_or_else(|| corrupt("server_setting_lock", &l))?;
+            if !lock.holds(next) {
+                return Err(StoreError::Conflict(lock.refusal()));
+            }
+        }
+        Ok(())
+    }
+
+    /// After an undo replayed setting rows: refuse it if it moved a locked setting.
+    pub(crate) async fn refuse_if_locked_settings_moved(&mut self) -> Result<()> {
+        let now = self.read_server_settings().await?;
+        self.refuse_if_locked(&now).await
+    }
+
     /// First start: write `seed` (the command line's values) for every key not stored yet.
     /// Returns the settings in force.
     pub async fn seed_server_settings(&mut self, seed: &ServerSettings) -> Result<ServerSettings> {
@@ -49,13 +109,7 @@ impl WriteTx {
             .execute(self.conn())
             .await?;
         }
-        let rows =
-            sqlx::query!(r#"SELECT key AS "key!: String", value FROM server_setting"#).fetch_all(self.conn()).await?;
-        let mut out = ServerSettings::default();
-        for r in rows {
-            fill(&mut out, &r.key, &r.value)?;
-        }
-        Ok(out)
+        self.read_server_settings().await
     }
 
     /// Change some settings as `actor`: one journal event for the change (none when nothing
@@ -98,6 +152,7 @@ impl WriteTx {
         if let Some(why) = next.invalid() {
             return Err(StoreError::Refused(why.into()));
         }
+        self.refuse_if_locked(&next).await?;
         let changed: Vec<(ServerSettingKey, SettingValue, SettingValue)> = current
             .entries()
             .into_iter()

@@ -88,6 +88,7 @@ wire_enum_schema!(
     crate::outbox::Sink,
     crate::outbox::AccountState,
     crate::settings::ServerSettingKey,
+    crate::settings::SettingLock,
     crate::outbox::DeliveryState,
     crate::outbox::FailureClass,
     crate::playlist::Access,

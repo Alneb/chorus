@@ -897,6 +897,7 @@ dependencies = [
  "chorus-search",
  "chorus-store",
  "chorus-wire",
+ "image",
  "lofty",
  "serde",
  "serde_json",

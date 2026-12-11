@@ -108,7 +108,7 @@ What was missing when this proposal was written, and how it was solved:
 - **Versions:** a remaster is the **same song** as the original (merged). Live takes, radio edits and re-recordings **are still shown grouped** under the song (one entry with a versions expander, as in §2); they are only *counted* separately: each has its own scrobbles and stats, marked with its version (live, edit, re-recording). Confirmed by the owner: "they still show up grouped, just the scrobbles are marked different". (Counting apart is built; the grouped view is design only.)
 - **Family stats:** each artist counts on its own; a family toggle in stats/Wrapped. (Design only.)
 - **Merges:** automatic when sure (fingerprint, MBID), with undo and a "recent merges" list; doubtful ones go to review. (Built, except fingerprints; the journal route lists recent merges.)
-- **Old copies:** a cleanup *suggestion* you confirm, tucked away in settings (not pushed at you); nothing is deleted automatically. (Design only.)
+- **Old copies:** a cleanup *suggestion* you confirm, tucked away in settings (not pushed at you); nothing is deleted automatically. (Design only; with the library reorganisation, M5 [G-135].)
 - The owner links this to **the library's chaotic top folders** (originals, synced downloads, a sorting area, discoveries): identity and M5's organiser must untangle them together.
 
 ## Where the rest goes in the plan
@@ -121,3 +121,5 @@ What was missing when this proposal was written, and how it was solved:
 _Updated in session-005 — 2026-12-09 (proposal, from the owner's request)._
 _Updated in session-010 — 2026-12-10 (A7: marked what is built, tables only or design only; REFACTOR-base-schema.md §13's corrections applied; private host name removed)._
 _Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
+
+_Updated in session-012 — 2026-12-11 (owner-request audit: old-copy cleanup tracked as G-135)._

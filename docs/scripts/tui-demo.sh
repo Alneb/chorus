@@ -11,7 +11,9 @@
 #            --library DIR (your own music instead of the generated one, strictly read-only:
 #            the playlist file mirror is off, so nothing is written under DIR; implies --keep,
 #            so the index survives for the next run with --work)
-#            --work DIR (reuse a kept temp dir: no rescan from zero)
+#            --work DIR (reuse a kept temp dir: no rescan from zero, and the TUI's mirror in
+#            DIR/data is kept too, so the second start shows the library at once and only
+#            syncs what changed; keep the same CHORUS_DEMO_PORT, the mirror is per server URL)
 #            --no-build (use the chorusd and chorus already in the target dir)
 #   env: CHORUS_DEMO_PORT (default 4599), CARGO_TARGET_DIR (shared target dir)
 #

@@ -55,7 +55,7 @@ use tokio::sync::watch;
 pub use auth::{
     DeviceRow, Disabled, OidcLink, PasswordRow, SEEN_EVERY_MS, Seen, SessionMethod, SessionRow, UserRow, UserSummary,
 };
-pub use browse::{AlbumOrder, AlbumRow, ArtistRow, Keyset, PlayableFile, TrackRow};
+pub use browse::{AlbumOrder, AlbumRow, ArtFile, ArtistRow, Keyset, PlayableFile, TrackRow};
 pub use catalog::{
     AliasRow, AppearanceRow, ArtistProfileRow, CatalogKind, CopyChoice, CopyRow, CreditPartRow, EditionRow,
     EditionTrackRow, GroupRow, MediumRow, RecordingDetail, RelationRow, RoleRow,
@@ -122,6 +122,10 @@ pub enum StoreError {
     /// The user may see it but not do this (a viewer editing a shared playlist).
     #[error("not allowed: {0}")]
     Forbidden(&'static str),
+    /// A change that how the server was started forbids (a setting locked by a start flag): not
+    /// the caller's mistake in the request, nor ours; the message names what to change.
+    #[error("conflict: {0}")]
+    Conflict(String),
 }
 
 impl StoreError {

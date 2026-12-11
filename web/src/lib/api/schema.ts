@@ -172,7 +172,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Change some server settings (a field left out stays): one journal entry, applied at once. */
+        /**
+         * Change some server settings (a field left out stays): one journal entry, applied at once.
+         *     A change away from a value a start flag holds (`locked`) is refused whole with 409.
+         */
         patch: operations["set_admin_settings"];
         trace?: never;
     };
@@ -1660,6 +1663,29 @@ export interface paths {
         get?: never;
         /** Invite a user, change their role, or take them off (owner only). */
         put: operations["set_member"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/playlists/{id}/owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Hand the playlist to another user (owner only; owner decision, session 012). The new owner
+         *     must be an enabled user; the caller stays on as an editor, the new owner stops being a
+         *     member, and the playlist leaves the caller's folder. Every member's next sync sees it. A
+         *     playlist chorus generates can't be handed over (400; save a copy). The answer is the playlist
+         *     as the caller now sees it.
+         */
+        put: operations["transfer_playlist"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3229,6 +3255,13 @@ export interface components {
          * @description A Listen's public id (a uuid; a merged-away one answers 308 with the survivor).
          */
         ListenUid: Brand<string, "ListenUid">;
+        /** @description A setting held by a `chorusd serve` flag. */
+        LockedSettingDto: {
+            by: components["schemas"]["SettingLock"];
+            /** @description The flag as typed on the command line (`--read-only-library`), for display. */
+            flag: string;
+            key: components["schemas"]["ServerSettingKey"];
+        };
         /** @description What a "log out everywhere" ended. */
         LoggedOut: {
             /**
@@ -3515,97 +3548,6 @@ export interface components {
             /** Format: int32 */
             offset: number;
         };
-        Page_ArtistProfile: {
-            items: {
-                /** @description The primary first. */
-                aliases: components["schemas"]["AliasDto"][];
-                /** @description Tells two artists of one name apart. */
-                disambiguation?: string | null;
-                /** @description Albums whose editions credit the artist, oldest first. */
-                groups: components["schemas"]["ReleaseGroupDto"][];
-                /** @description Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md). */
-                hidden?: boolean;
-                id: components["schemas"]["ArtistUid"];
-                kind?: components["schemas"]["ArtistKind"] | null;
-                mbid?: string | null;
-                name: string;
-                relations: components["schemas"]["RelationDto"][];
-                sort_name?: string | null;
-            }[];
-            /** Format: int32 */
-            limit: number;
-            /**
-             * Format: int64
-             * @description Keyset paging only (`after` was given): the `after` of the next page; absent on the last
-             *     page. An opaque cursor, not an id. Items are then in storage order, and rows deleted
-             *     meanwhile can't make a page skip any.
-             */
-            next?: number | null;
-            /** Format: int32 */
-            offset: number;
-        };
-        Page_CopyList: {
-            items: {
-                copies: components["schemas"]["CopyDto"][];
-                recording: components["schemas"]["RecordingUid"];
-            }[];
-            /** Format: int32 */
-            limit: number;
-            /**
-             * Format: int64
-             * @description Keyset paging only (`after` was given): the `after` of the next page; absent on the last
-             *     page. An opaque cursor, not an id. Items are then in storage order, and rows deleted
-             *     meanwhile can't make a page skip any.
-             */
-            next?: number | null;
-            /** Format: int32 */
-            offset: number;
-        };
-        Page_EditionPage: {
-            items: {
-                edition: components["schemas"]["EditionDto"];
-                media: components["schemas"]["MediumDto"][];
-            }[];
-            /** Format: int32 */
-            limit: number;
-            /**
-             * Format: int64
-             * @description Keyset paging only (`after` was given): the `after` of the next page; absent on the last
-             *     page. An opaque cursor, not an id. Items are then in storage order, and rows deleted
-             *     meanwhile can't make a page skip any.
-             */
-            next?: number | null;
-            /** Format: int32 */
-            offset: number;
-        };
-        Page_RecordingPage: {
-            items: {
-                /** @description Oldest edition first. */
-                appearances: components["schemas"]["AppearanceDto"][];
-                credit: components["schemas"]["CreditPartDto"][];
-                /** Format: int64 */
-                duration_ms?: number | null;
-                /** @description Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md). */
-                hidden?: boolean;
-                id: components["schemas"]["RecordingUid"];
-                isrc?: string | null;
-                mbid?: string | null;
-                roles: components["schemas"]["RoleDto"][];
-                title: string;
-                version?: components["schemas"]["RecordingVersion"] | null;
-            }[];
-            /** Format: int32 */
-            limit: number;
-            /**
-             * Format: int64
-             * @description Keyset paging only (`after` was given): the `after` of the next page; absent on the last
-             *     page. An opaque cursor, not an id. Items are then in storage order, and rows deleted
-             *     meanwhile can't make a page skip any.
-             */
-            next?: number | null;
-            /** Format: int32 */
-            offset: number;
-        };
         Page_ReleaseGroupDto: {
             items: {
                 /** @description Signed cover of the default edition; `None` without the `stream` scope. */
@@ -3629,25 +3571,6 @@ export interface components {
                 secondary_types: components["schemas"]["SecondaryType"][];
                 /** @description The default edition's title. */
                 title: string;
-            }[];
-            /** Format: int32 */
-            limit: number;
-            /**
-             * Format: int64
-             * @description Keyset paging only (`after` was given): the `after` of the next page; absent on the last
-             *     page. An opaque cursor, not an id. Items are then in storage order, and rows deleted
-             *     meanwhile can't make a page skip any.
-             */
-            next?: number | null;
-            /** Format: int32 */
-            offset: number;
-        };
-        Page_ReleaseGroupPage: {
-            items: {
-                default: components["schemas"]["DefaultEditionDto"];
-                /** @description Oldest first. */
-                editions: components["schemas"]["EditionDto"][];
-                group: components["schemas"]["ReleaseGroupDto"];
             }[];
             /** Format: int32 */
             limit: number;
@@ -4358,9 +4281,14 @@ export interface components {
             /**
              * @description Read-only library mode: chorus writes nothing under a library directory (the playlist
              *     file mirror pauses; scans and playlist imports still read). `chorusd serve
-             *     --read-only-library` turns it on at every start.
+             *     --read-only-library` turns it on and locks it (see `locked`).
              */
             library_read_only: boolean;
+            /**
+             * @description Settings a start flag holds: a change away from their value answers 409 until the
+             *     server restarts without the flag. Show them disabled, naming the flag.
+             */
+            locked?: components["schemas"]["LockedSettingDto"][];
             /**
              * Format: int32
              * @description Seconds between outbox passes (1–3600); a new listen also starts a pass at once.
@@ -4393,10 +4321,7 @@ export interface components {
          *     unsets the playlist folder.
          */
         ServerSettingsPatch: {
-            /**
-             * @description Turning it off lasts until the next start with `--read-only-library`, which turns it on
-             *     again.
-             */
+            /** @description Refused (409) while `--read-only-library` locks it on. */
             library_read_only?: boolean | null;
             /** Format: int32 */
             outbox_interval_secs?: number | null;
@@ -4451,6 +4376,8 @@ export interface components {
             undoes?: string | null;
             undone: boolean;
         };
+        /** @enum {string} */
+        SettingLock: "read_only_library_flag";
         /**
          * @description One server setting's value, as stored (`server_setting.value`, JSON) and journaled:
          *     a flag, a number, or an optional path (`null` = unset).
@@ -4524,6 +4451,141 @@ export interface components {
              *     `audiobook`, `no_track_metadata`, `too_short_to_count`, `too_large`.
              */
             reason: string;
+        };
+        /**
+         * @description One page of a bulk snapshot (`GET /api/sync/snapshot/{kind}`, MIRROR.md §Bootstrap): the
+         *     detail route's answers, in keyset order.
+         */
+        SnapshotPage_ArtistProfile: {
+            items: {
+                /** @description The primary first. */
+                aliases: components["schemas"]["AliasDto"][];
+                /** @description Tells two artists of one name apart. */
+                disambiguation?: string | null;
+                /** @description Albums whose editions credit the artist, oldest first. */
+                groups: components["schemas"]["ReleaseGroupDto"][];
+                /** @description Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md). */
+                hidden?: boolean;
+                id: components["schemas"]["ArtistUid"];
+                kind?: components["schemas"]["ArtistKind"] | null;
+                mbid?: string | null;
+                name: string;
+                relations: components["schemas"]["RelationDto"][];
+                sort_name?: string | null;
+            }[];
+            /**
+             * Format: int64
+             * @description The `after` of the next page; absent on the last page. An opaque cursor, not an id.
+             */
+            next?: number | null;
+            /**
+             * Format: int32
+             * @description On the first page (`after` = 0) only: how many of this kind the caller sees, for a
+             *     progress display ("albums 120/823"). Rows added or removed during the walk make it a
+             *     close estimate, not a promise.
+             */
+            total?: number | null;
+        };
+        /**
+         * @description One page of a bulk snapshot (`GET /api/sync/snapshot/{kind}`, MIRROR.md §Bootstrap): the
+         *     detail route's answers, in keyset order.
+         */
+        SnapshotPage_CopyList: {
+            items: {
+                copies: components["schemas"]["CopyDto"][];
+                recording: components["schemas"]["RecordingUid"];
+            }[];
+            /**
+             * Format: int64
+             * @description The `after` of the next page; absent on the last page. An opaque cursor, not an id.
+             */
+            next?: number | null;
+            /**
+             * Format: int32
+             * @description On the first page (`after` = 0) only: how many of this kind the caller sees, for a
+             *     progress display ("albums 120/823"). Rows added or removed during the walk make it a
+             *     close estimate, not a promise.
+             */
+            total?: number | null;
+        };
+        /**
+         * @description One page of a bulk snapshot (`GET /api/sync/snapshot/{kind}`, MIRROR.md §Bootstrap): the
+         *     detail route's answers, in keyset order.
+         */
+        SnapshotPage_EditionPage: {
+            items: {
+                edition: components["schemas"]["EditionDto"];
+                media: components["schemas"]["MediumDto"][];
+            }[];
+            /**
+             * Format: int64
+             * @description The `after` of the next page; absent on the last page. An opaque cursor, not an id.
+             */
+            next?: number | null;
+            /**
+             * Format: int32
+             * @description On the first page (`after` = 0) only: how many of this kind the caller sees, for a
+             *     progress display ("albums 120/823"). Rows added or removed during the walk make it a
+             *     close estimate, not a promise.
+             */
+            total?: number | null;
+        };
+        /**
+         * @description One page of a bulk snapshot (`GET /api/sync/snapshot/{kind}`, MIRROR.md §Bootstrap): the
+         *     detail route's answers, in keyset order.
+         */
+        SnapshotPage_RecordingPage: {
+            items: {
+                /** @description Oldest edition first. */
+                appearances: components["schemas"]["AppearanceDto"][];
+                credit: components["schemas"]["CreditPartDto"][];
+                /** Format: int64 */
+                duration_ms?: number | null;
+                /** @description Hidden (no copy present): only answered to a caller who shows hidden rows (SETTINGS.md). */
+                hidden?: boolean;
+                id: components["schemas"]["RecordingUid"];
+                isrc?: string | null;
+                mbid?: string | null;
+                roles: components["schemas"]["RoleDto"][];
+                title: string;
+                version?: components["schemas"]["RecordingVersion"] | null;
+            }[];
+            /**
+             * Format: int64
+             * @description The `after` of the next page; absent on the last page. An opaque cursor, not an id.
+             */
+            next?: number | null;
+            /**
+             * Format: int32
+             * @description On the first page (`after` = 0) only: how many of this kind the caller sees, for a
+             *     progress display ("albums 120/823"). Rows added or removed during the walk make it a
+             *     close estimate, not a promise.
+             */
+            total?: number | null;
+        };
+        /**
+         * @description One page of a bulk snapshot (`GET /api/sync/snapshot/{kind}`, MIRROR.md §Bootstrap): the
+         *     detail route's answers, in keyset order.
+         */
+        SnapshotPage_ReleaseGroupPage: {
+            items: {
+                default: components["schemas"]["DefaultEditionDto"];
+                /** @description Oldest first. */
+                editions: components["schemas"]["EditionDto"][];
+                group: components["schemas"]["ReleaseGroupDto"];
+            }[];
+            /**
+             * Format: int64
+             * @description The `after` of the next page; absent on the last page. An opaque cursor, not an id.
+             */
+            next?: number | null;
+            /**
+             * Format: int32
+             * @description On the first page (`after` = 0) only: how many of this kind the caller sees, for a
+             *     progress display ("albums 120/823"). Rows added or removed during the walk make it a
+             *     close estimate, not a promise.
+             */
+            total?: number | null;
         };
         /**
          * @description `POST /api/library/release-groups/{id}/split`: these editions become their own album. At least
@@ -4822,6 +4884,10 @@ export interface components {
          * @description A Track's public id (a uuid; a merged-away one answers 308 with the survivor).
          */
         TrackUid: Brand<string, "TrackUid">;
+        /** @description Hand a playlist to another user, by name. Owner only; the old owner stays on as an editor. */
+        TransferPlaylist: {
+            user: string;
+        };
         /**
          * Format: int64
          * @description A wall-clock instant: milliseconds since the Unix epoch, UTC.
@@ -5023,6 +5089,7 @@ export type SchemaLinkOut = components['schemas']['LinkOut'];
 export type SchemaListenDeleted = components['schemas']['ListenDeleted'];
 export type SchemaListenDto = components['schemas']['ListenDto'];
 export type SchemaListenUid = components['schemas']['ListenUid'];
+export type SchemaLockedSettingDto = components['schemas']['LockedSettingDto'];
 export type SchemaLoggedOut = components['schemas']['LoggedOut'];
 export type SchemaLoginMethod = components['schemas']['LoginMethod'];
 export type SchemaLyricsContent = components['schemas']['LyricsContent'];
@@ -5057,12 +5124,7 @@ export type SchemaOriginKind = components['schemas']['OriginKind'];
 export type SchemaOutboxCountDto = components['schemas']['OutboxCountDto'];
 export type SchemaPageAlbumDto = components['schemas']['Page_AlbumDto'];
 export type SchemaPageArtistDto = components['schemas']['Page_ArtistDto'];
-export type SchemaPageArtistProfile = components['schemas']['Page_ArtistProfile'];
-export type SchemaPageCopyList = components['schemas']['Page_CopyList'];
-export type SchemaPageEditionPage = components['schemas']['Page_EditionPage'];
-export type SchemaPageRecordingPage = components['schemas']['Page_RecordingPage'];
 export type SchemaPageReleaseGroupDto = components['schemas']['Page_ReleaseGroupDto'];
-export type SchemaPageReleaseGroupPage = components['schemas']['Page_ReleaseGroupPage'];
 export type SchemaPageTrackDto = components['schemas']['Page_TrackDto'];
 export type SchemaPasswordLogin = components['schemas']['PasswordLogin'];
 export type SchemaPendingPairing = components['schemas']['PendingPairing'];
@@ -5149,6 +5211,7 @@ export type SchemaSetMember = components['schemas']['SetMember'];
 export type SchemaSetPassword = components['schemas']['SetPassword'];
 export type SchemaSettingChangeDto = components['schemas']['SettingChangeDto'];
 export type SchemaSettingEventDto = components['schemas']['SettingEventDto'];
+export type SchemaSettingLock = components['schemas']['SettingLock'];
 export type SchemaSettingValue = components['schemas']['SettingValue'];
 export type SchemaSideDto = components['schemas']['SideDto'];
 export type SchemaSideFacts = components['schemas']['SideFacts'];
@@ -5157,6 +5220,11 @@ export type SchemaSinkDto = components['schemas']['SinkDto'];
 export type SchemaSinkFailure = components['schemas']['SinkFailure'];
 export type SchemaSinkList = components['schemas']['SinkList'];
 export type SchemaSkipCount = components['schemas']['SkipCount'];
+export type SchemaSnapshotPageArtistProfile = components['schemas']['SnapshotPage_ArtistProfile'];
+export type SchemaSnapshotPageCopyList = components['schemas']['SnapshotPage_CopyList'];
+export type SchemaSnapshotPageEditionPage = components['schemas']['SnapshotPage_EditionPage'];
+export type SchemaSnapshotPageRecordingPage = components['schemas']['SnapshotPage_RecordingPage'];
+export type SchemaSnapshotPageReleaseGroupPage = components['schemas']['SnapshotPage_ReleaseGroupPage'];
 export type SchemaSplitEditions = components['schemas']['SplitEditions'];
 export type SchemaSplitTracks = components['schemas']['SplitTracks'];
 export type SchemaStarDto = components['schemas']['StarDto'];
@@ -5177,6 +5245,7 @@ export type SchemaTokenRequest = components['schemas']['TokenRequest'];
 export type SchemaTrackDto = components['schemas']['TrackDto'];
 export type SchemaTrackMove = components['schemas']['TrackMove'];
 export type SchemaTrackUid = components['schemas']['TrackUid'];
+export type SchemaTransferPlaylist = components['schemas']['TransferPlaylist'];
 export type SchemaUnixMs = components['schemas']['UnixMs'];
 export type SchemaUnlinkedDto = components['schemas']['UnlinkedDto'];
 export type SchemaUnlinkedPage = components['schemas']['UnlinkedPage'];
@@ -5732,6 +5801,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description a setting locked by a start flag (`--read-only-library`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     undo_admin_setting: {
@@ -5771,6 +5849,15 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description it would move a setting locked by a start flag */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10042,6 +10129,57 @@ export interface operations {
             };
         };
     };
+    transfer_playlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["PlaylistUid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferPlaylist"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaylistDto"];
+                };
+            };
+            /** @description to themselves, a disabled account, or a generated playlist */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no such playlist, or (for its owner) no such user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     post_events: {
         parameters: {
             query?: never;
@@ -11081,7 +11219,7 @@ export interface operations {
             query?: {
                 /** @description The previous page's `next` (`0`, or absent, for the first page). An opaque cursor. */
                 after?: number;
-                /** @description Default 100, capped at 200. */
+                /** @description Default 100, capped at 500. */
                 limit?: number;
             };
             header?: never;
@@ -11095,7 +11233,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page_ArtistProfile"];
+                    "application/json": components["schemas"]["SnapshotPage_ArtistProfile"];
                 };
             };
             400: {
@@ -11129,7 +11267,7 @@ export interface operations {
             query?: {
                 /** @description The previous page's `next` (`0`, or absent, for the first page). An opaque cursor. */
                 after?: number;
-                /** @description Default 100, capped at 200. */
+                /** @description Default 100, capped at 500. */
                 limit?: number;
             };
             header?: never;
@@ -11143,7 +11281,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page_CopyList"];
+                    "application/json": components["schemas"]["SnapshotPage_CopyList"];
                 };
             };
             400: {
@@ -11177,7 +11315,7 @@ export interface operations {
             query?: {
                 /** @description The previous page's `next` (`0`, or absent, for the first page). An opaque cursor. */
                 after?: number;
-                /** @description Default 100, capped at 200. */
+                /** @description Default 100, capped at 500. */
                 limit?: number;
             };
             header?: never;
@@ -11191,7 +11329,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page_RecordingPage"];
+                    "application/json": components["schemas"]["SnapshotPage_RecordingPage"];
                 };
             };
             400: {
@@ -11225,7 +11363,7 @@ export interface operations {
             query?: {
                 /** @description The previous page's `next` (`0`, or absent, for the first page). An opaque cursor. */
                 after?: number;
-                /** @description Default 100, capped at 200. */
+                /** @description Default 100, capped at 500. */
                 limit?: number;
             };
             header?: never;
@@ -11239,7 +11377,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page_ReleaseGroupPage"];
+                    "application/json": components["schemas"]["SnapshotPage_ReleaseGroupPage"];
                 };
             };
             400: {
@@ -11273,7 +11411,7 @@ export interface operations {
             query?: {
                 /** @description The previous page's `next` (`0`, or absent, for the first page). An opaque cursor. */
                 after?: number;
-                /** @description Default 100, capped at 200. */
+                /** @description Default 100, capped at 500. */
                 limit?: number;
             };
             header?: never;
@@ -11287,7 +11425,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page_EditionPage"];
+                    "application/json": components["schemas"]["SnapshotPage_EditionPage"];
                 };
             };
             400: {
@@ -11483,6 +11621,11 @@ export interface operations {
                  *     Left out: `any`, only the rules for every network.
                  */
                 network?: components["schemas"]["Network"];
+                /**
+                 * @description Covers only: a thumbnail whose longest side is at least this many pixels (rounded up to
+                 *     64, 128, 256, 512 or 1024; larger, or left out: the original).
+                 */
+                size?: number;
             };
             header?: never;
             path: {
@@ -11537,6 +11680,11 @@ export interface operations {
                  *     Left out: `any`, only the rules for every network.
                  */
                 network?: components["schemas"]["Network"];
+                /**
+                 * @description Covers only: a thumbnail whose longest side is at least this many pixels (rounded up to
+                 *     64, 128, 256, 512 or 1024; larger, or left out: the original).
+                 */
+                size?: number;
             };
             header?: never;
             path: {
@@ -11600,6 +11748,11 @@ export interface operations {
                  *     Left out: `any`, only the rules for every network.
                  */
                 network?: components["schemas"]["Network"];
+                /**
+                 * @description Covers only: a thumbnail whose longest side is at least this many pixels (rounded up to
+                 *     64, 128, 256, 512 or 1024; larger, or left out: the original).
+                 */
+                size?: number;
             };
             header?: never;
             path: {

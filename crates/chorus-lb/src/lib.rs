@@ -23,8 +23,8 @@ use axum::Router;
 use chorus_domain::scope::Scope;
 use chorus_domain::time::UnixMs;
 use chorus_services::Services;
-use chorus_services::scrobble::Scrobbles;
 use chorus_services::model::DeviceRow;
+use chorus_services::scrobble::Scrobbles;
 use tracing::warn;
 
 /// What the adapter needs.

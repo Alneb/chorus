@@ -1,82 +1,82 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT rec.uuid AS \"uid!: String\", al.text AS \"title!: String\", rec.credit_id AS \"credit!: i64\",\n                      rec.duration_ms, rec.isrc, rec.mbid, rec.version, rec.hidden AS \"hidden!: bool\"\n               FROM recording rec JOIN recording_alias al ON al.recording_id = rec.id AND al.is_primary = 1\n               WHERE rec.id = ?",
+  "query": "SELECT a.id AS \"id!: i64\", a.uuid AS \"uid!: String\", al.text AS \"name!: String\", a.sort_name, a.kind,\n                      a.disambiguation, a.mbid, a.hidden AS \"hidden!: bool\"\n               FROM artist a JOIN artist_alias al ON al.artist_id = a.id AND al.is_primary = 1\n               WHERE a.id IN (SELECT value FROM json_each(?1))",
   "describe": {
     "columns": [
       {
-        "name": "uid!: String",
+        "name": "id!: i64",
         "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "artist",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "uid!: String",
+        "ordinal": 1,
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "recording",
+            "table": "artist",
             "name": "uuid"
           }
         }
       },
       {
-        "name": "title!: String",
-        "ordinal": 1,
+        "name": "name!: String",
+        "ordinal": 2,
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "recording_alias",
+            "table": "artist_alias",
             "name": "text"
           }
         }
       },
       {
-        "name": "credit!: i64",
-        "ordinal": 2,
-        "type_info": "Integer",
-        "origin": {
-          "Table": {
-            "table": "recording",
-            "name": "credit_id"
-          }
-        }
-      },
-      {
-        "name": "duration_ms",
+        "name": "sort_name",
         "ordinal": 3,
-        "type_info": "Integer",
+        "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "recording",
-            "name": "duration_ms"
+            "table": "artist",
+            "name": "sort_name"
           }
         }
       },
       {
-        "name": "isrc",
+        "name": "kind",
         "ordinal": 4,
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "recording",
-            "name": "isrc"
+            "table": "artist",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "name": "disambiguation",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "artist",
+            "name": "disambiguation"
           }
         }
       },
       {
         "name": "mbid",
-        "ordinal": 5,
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "recording",
-            "name": "mbid"
-          }
-        }
-      },
-      {
-        "name": "version",
         "ordinal": 6,
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "recording",
-            "name": "version"
+            "table": "artist",
+            "name": "mbid"
           }
         }
       },
@@ -86,7 +86,7 @@
         "type_info": "Integer",
         "origin": {
           "Table": {
-            "table": "recording",
+            "table": "artist",
             "name": "hidden"
           }
         }
@@ -106,5 +106,5 @@
       false
     ]
   },
-  "hash": "5dbda95bde1525be95c82244b5eca91fe309d312dbd14c5dec6f191af371782e"
+  "hash": "9bcde8869bfcf8781201dc43c66b259e17bbe5e40de1372f2bd97839bf79ba92"
 }

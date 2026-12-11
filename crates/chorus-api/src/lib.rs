@@ -79,6 +79,8 @@ pub struct ApiState {
     /// The library root (streams and covers are files under it).
     pub root: LibRoot,
     pub transcoder: Transcoder,
+    /// Cover art copies and thumbnails (chorus-services `art`).
+    pub art: chorus_services::art::ArtCache,
     /// Signs stream and cover URLs.
     pub key: ServerKey,
     /// The deployment mode and what it needs (see [`mode`]).
@@ -186,6 +188,7 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(playlists::history))
         .routes(routes!(playlists::undo_edit))
         .routes(routes!(playlists::set_member))
+        .routes(routes!(playlists::transfer))
         .routes(routes!(playlists::create_folder))
         .routes(routes!(playlists::patch_folder, playlists::delete_folder))
         .routes(routes!(playlists::deleted_imports))

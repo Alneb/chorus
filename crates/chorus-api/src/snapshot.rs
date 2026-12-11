@@ -1,8 +1,10 @@
 //! Bulk snapshot routes: a mirror's first copy of every detail page, in keyset pages
 //! (docs/design/MIRROR.md §Bootstrap). `GET /api/sync/snapshot/{kind}?after=&limit=` answers
-//! `{items: [<the detail route's DTO>], next}`. Each item is built by the detail route's own
-//! function ([`crate::catalog`]), so the two can't drift; an entity that vanished between the id
-//! walk and its build is skipped (the change log after the snapshot's cursor says so).
+//! `{items: [<the detail route's DTO>], next}`. A page is built by the detail route's own batch
+//! function ([`crate::catalog`]: the route passes one id, a page passes them all), so the two can't
+//! drift, and a page costs a fixed number of queries whatever its size (no per-item queries; the
+//! `snapshot_queries` test pins the count). An entity that vanished between the id walk
+//! and its build is skipped (the change log after the snapshot's cursor says so).
 //!
 //! Keyset by internal id, as `/api/library/*?after`: a deletion mid-copy can't shift a page.
 
@@ -14,18 +16,22 @@ use chorus_domain::id::Id;
 use chorus_domain::scope::LibraryScope;
 use chorus_services::model::CatalogKind;
 use chorus_wire::catalog::{ArtistProfile, CopyList, EditionPage, RecordingPage, ReleaseGroupPage};
-use chorus_wire::library::Page;
+use chorus_wire::sync::SnapshotPage;
 use serde::Deserialize;
 use utoipa::IntoParams;
 
-use crate::catalog::{View, artist_profile_page, copy_list, edition_page, recording_page, release_group_page};
+use crate::catalog::{
+    Built, View, artist_profile_pages, copy_lists, edition_pages, recording_pages, release_group_pages,
+};
 use crate::extract::{Json, Query};
 use crate::library::store_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
-/// Detail pages are large: smaller pages than the lists'.
+/// Detail pages are large: smaller pages than the lists'. A page costs a fixed number of queries
+/// whatever its size, so the cap is about response size (a 500-row page of edition pages is
+/// about 1 MB of JSON), not query count.
 const DEFAULT_LIMIT: u32 = 100;
-const MAX_LIMIT: u32 = 200;
+const MAX_LIMIT: u32 = 500;
 
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
@@ -33,7 +39,7 @@ pub struct SnapshotQuery {
     /// The previous page's `next` (`0`, or absent, for the first page). An opaque cursor.
     #[serde(default)]
     after: i64,
-    /// Default 100, capped at 200.
+    /// Default 100, capped at 500.
     limit: Option<u32>,
 }
 
@@ -43,17 +49,17 @@ impl SnapshotQuery {
     }
 }
 
-/// Walk one page of ids of `kind`, building each with `build`; gone entities are skipped.
-async fn walk<T, F, Fut>(
+/// Walk one page of ids of `kind` and build them all with `build` (one batch); gone entities are
+/// skipped.
+async fn walk<K, T, F>(
     state: &ApiState,
     view: &View,
     kind: CatalogKind,
     q: &SnapshotQuery,
     build: F,
-) -> Result<Page<T>, ApiError>
+) -> Result<SnapshotPage<T>, ApiError>
 where
-    F: Fn(i64) -> Fut,
-    Fut: Future<Output = Result<T, ApiError>>,
+    F: AsyncFnOnce(Vec<Id<K>>) -> Result<Vec<Built<T>>, ApiError>,
 {
     if q.after < 0 {
         return Err(ApiError::BadRequest("`after` is a cursor (0 for the first page)"));
@@ -62,29 +68,35 @@ where
     let ids =
         state.svc().catalog().catalog_ids_after(kind, q.after, limit, view.hidden).await.map_err(|e| store_err(&e))?;
     let mut items = Vec::with_capacity(ids.items.len());
-    for id in ids.items {
-        match build(id).await {
+    for built in build(ids.items.into_iter().map(Id::from_raw).collect()).await? {
+        match built {
             Ok(x) => items.push(x),
             Err(ApiError::NotFound(_)) => {}
             Err(e) => return Err(e),
         }
     }
-    Ok(Page { items, offset: 0, limit, next: ids.next })
+    // The total only on the first page: one count per walk, not per page.
+    let total = if q.after == 0 {
+        Some(state.svc().catalog().catalog_count(kind, view.hidden).await.map_err(|e| store_err(&e))?)
+    } else {
+        None
+    };
+    Ok(SnapshotPage { items, next: ids.next, total })
 }
 
 /// Every album (release group) page, in keyset pages.
 #[utoipa::path(get, path = "/api/sync/snapshot/release-groups", tag = "sync", operation_id = "snapshot_release_groups",
     params(SnapshotQuery),
     security(("device_key" = ["library"]), ("session" = [])),
-    responses((status = 200, body = Page<ReleaseGroupPage>), (status = 400, body = ErrorBody), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
+    responses((status = 200, body = SnapshotPage<ReleaseGroupPage>), (status = 400, body = ErrorBody), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
 pub async fn release_groups(
     auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
     Query(q): Query<SnapshotQuery>,
-) -> Result<Json<Page<ReleaseGroupPage>>, ApiError> {
+) -> Result<Json<SnapshotPage<ReleaseGroupPage>>, ApiError> {
     let view = View::of(&state, &auth.principal).await?;
-    let page = walk(&state, &view, CatalogKind::ReleaseGroup, &q, |id| {
-        release_group_page(&state, &view, Id::<ReleaseGroup>::from_raw(id))
+    let page = walk(&state, &view, CatalogKind::ReleaseGroup, &q, async |ids: Vec<Id<ReleaseGroup>>| {
+        release_group_pages(&state, &view, &ids).await
     })
     .await?;
     Ok(Json(page))
@@ -94,16 +106,17 @@ pub async fn release_groups(
 #[utoipa::path(get, path = "/api/sync/snapshot/releases", tag = "sync", operation_id = "snapshot_releases",
     params(SnapshotQuery),
     security(("device_key" = ["library"]), ("session" = [])),
-    responses((status = 200, body = Page<EditionPage>), (status = 400, body = ErrorBody), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
+    responses((status = 200, body = SnapshotPage<EditionPage>), (status = 400, body = ErrorBody), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
 pub async fn releases(
     auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
     Query(q): Query<SnapshotQuery>,
-) -> Result<Json<Page<EditionPage>>, ApiError> {
+) -> Result<Json<SnapshotPage<EditionPage>>, ApiError> {
     let view = View::of(&state, &auth.principal).await?;
-    let page =
-        walk(&state, &view, CatalogKind::Release, &q, |id| edition_page(&state, &view, Id::<Release>::from_raw(id)))
-            .await?;
+    let page = walk(&state, &view, CatalogKind::Release, &q, async |ids: Vec<Id<Release>>| {
+        edition_pages(&state, &view, &ids).await
+    })
+    .await?;
     Ok(Json(page))
 }
 
@@ -111,15 +124,15 @@ pub async fn releases(
 #[utoipa::path(get, path = "/api/sync/snapshot/recordings", tag = "sync", operation_id = "snapshot_recordings",
     params(SnapshotQuery),
     security(("device_key" = ["library"]), ("session" = [])),
-    responses((status = 200, body = Page<RecordingPage>), (status = 400, body = ErrorBody), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
+    responses((status = 200, body = SnapshotPage<RecordingPage>), (status = 400, body = ErrorBody), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
 pub async fn recordings(
     auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
     Query(q): Query<SnapshotQuery>,
-) -> Result<Json<Page<RecordingPage>>, ApiError> {
+) -> Result<Json<SnapshotPage<RecordingPage>>, ApiError> {
     let view = View::of(&state, &auth.principal).await?;
-    let page = walk(&state, &view, CatalogKind::Recording, &q, |id| {
-        recording_page(&state, &view, Id::<Recording>::from_raw(id))
+    let page = walk(&state, &view, CatalogKind::Recording, &q, async |ids: Vec<Id<Recording>>| {
+        recording_pages(&state, &view, &ids).await
     })
     .await?;
     Ok(Json(page))
@@ -129,16 +142,17 @@ pub async fn recordings(
 #[utoipa::path(get, path = "/api/sync/snapshot/recording-copies", tag = "sync", operation_id = "snapshot_recording_copies",
     params(SnapshotQuery),
     security(("device_key" = ["library"]), ("session" = [])),
-    responses((status = 200, body = Page<CopyList>), (status = 400, body = ErrorBody), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
+    responses((status = 200, body = SnapshotPage<CopyList>), (status = 400, body = ErrorBody), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
 pub async fn recording_copies(
     auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
     Query(q): Query<SnapshotQuery>,
-) -> Result<Json<Page<CopyList>>, ApiError> {
+) -> Result<Json<SnapshotPage<CopyList>>, ApiError> {
     let view = View::of(&state, &auth.principal).await?;
-    let page =
-        walk(&state, &view, CatalogKind::Recording, &q, |id| copy_list(&state, &view, Id::<Recording>::from_raw(id)))
-            .await?;
+    let page = walk(&state, &view, CatalogKind::Recording, &q, async |ids: Vec<Id<Recording>>| {
+        copy_lists(&state, &view, &ids).await
+    })
+    .await?;
     Ok(Json(page))
 }
 
@@ -146,15 +160,15 @@ pub async fn recording_copies(
 #[utoipa::path(get, path = "/api/sync/snapshot/artists", tag = "sync", operation_id = "snapshot_artists",
     params(SnapshotQuery),
     security(("device_key" = ["library"]), ("session" = [])),
-    responses((status = 200, body = Page<ArtistProfile>), (status = 400, body = ErrorBody), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
+    responses((status = 200, body = SnapshotPage<ArtistProfile>), (status = 400, body = ErrorBody), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
 pub async fn artists(
     auth: Authed<LibraryScope>,
     State(state): State<Arc<ApiState>>,
     Query(q): Query<SnapshotQuery>,
-) -> Result<Json<Page<ArtistProfile>>, ApiError> {
+) -> Result<Json<SnapshotPage<ArtistProfile>>, ApiError> {
     let view = View::of(&state, &auth.principal).await?;
-    let page = walk(&state, &view, CatalogKind::Artist, &q, |id| {
-        artist_profile_page(&state, &view, Id::<Artist>::from_raw(id))
+    let page = walk(&state, &view, CatalogKind::Artist, &q, async |ids: Vec<Id<Artist>>| {
+        artist_profile_pages(&state, &view, &ids).await
     })
     .await?;
     Ok(Json(page))

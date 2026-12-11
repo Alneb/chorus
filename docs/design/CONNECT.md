@@ -124,11 +124,12 @@ The sync messages `hello` and `changed` share the socket (SYNC.md).
 ## Gaps and next steps
 - Track details aren't embedded in the queue DTO; clients resolve ids through the library routes or their mirror.
   Embedding them is cheap to add if the web UI wants it. [G-014]
-- Shuffle isn't modelled yet. The plan is a `shuffle` flag plus a stored permutation, so un-shuffling restores the
-  order. The owner (session 010) wants its own careful design pass first: how it sits in the shared queue, how
-  exclusions, ratings and smart orders play in, and the prior art. [G-015]
+- Shuffle isn't built yet. Its design, with the two-layer queue (context + user queue) that replaces this flat
+  queue, is [SHUFFLE.md](SHUFFLE.md): a stored seed + permutation per pass, three algorithms (pure, spread,
+  weighted), the QueueOp changes and their Connect sync semantics. [G-015, G-113, G-150–G-156]
 - Volume is relayed but not part of `PlayerView`. [G-016]
 
 _Updated in session-001 and session-002 — 2026-12-08._
 _Updated in session-004 — 2026-12-08 (migrations squashed)._
 _Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
+_Updated in session-013 — 2026-12-11 (shuffle design linked; owner's answers in SHUFFLE.md)._

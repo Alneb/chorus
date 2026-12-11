@@ -63,7 +63,18 @@ impl Services {
     pub fn load_library(&self) {
         let client = self.session.client.clone();
         self.spawn(async move {
-            Event::Library(Library::load(client.reads()).await.map(Arc::new).map_err(|e| e.to_string()))
+            let started = std::time::Instant::now();
+            let loaded = Library::load(client.reads()).await;
+            if let Ok(l) = &loaded {
+                // How long the library takes to appear (first sync timings, docs/design/PERF.md).
+                tracing::info!(
+                    albums = l.albums.len(),
+                    tracks = l.tracks.len(),
+                    ms = started.elapsed().as_millis(),
+                    "library read from the mirror"
+                );
+            }
+            Event::Library(loaded.map(Arc::new).map_err(|e| e.to_string()))
         });
     }
 

@@ -109,6 +109,7 @@ impl World {
             ("POST /api/library/release-groups/{id}/split", json!({"editions": []})),
             ("POST /api/playlists/{id}/entries/remove", json!({"entries": [&entry]})),
             ("PUT /api/playlists/{id}/members", json!({"user": "bob", "role": "editor"})),
+            ("PUT /api/playlists/{id}/owner", json!({"user": "bob"})),
             ("POST /api/playlists/{id}/copy", json!({})),
             ("PUT /api/devices/{id}/stream-quality", json!({"quality": {"wifi": "low", "mobile": "low"}})),
         ];

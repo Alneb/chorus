@@ -22,7 +22,7 @@ _M1, session 001 (2026-12-08). Auth is in [AUTH.md](AUTH.md); playback rules in 
 | `PUT /api/listens/links/{key}` `{"recording": id}`, `DELETE /api/listens/links/{key}?keep=true` | scrobble | `{key, recording, before, listens, likes}`: link by hand (never overwritten) or unlink (kept unlinked by default); listens and likes follow and are logged for `/api/sync` |
 | `POST /api/listens/resolve` | scrobble | `{linked, musicbrainz}`: the library resolver now; wakes the MusicBrainz sweep if the server runs one |
 | `GET /stream/{track}?s&exp&sig[&format&max_kbps&offset]` | **signed URL**, no headers | audio (Range on files; chunked on live transcodes) |
-| `GET /cover/{album}?s&exp&sig` | signed URL | the folder image, cacheable for a day |
+| `GET /cover/{album}?s&exp&sig[&size]` | signed URL | the album's cover from the art cache (embedded front cover first, then the folder image; `size`: a JPEG thumbnail, design/COVER-ART.md), cacheable for a day |
 | `GET /auth/oidc/login`, `/auth/oidc/callback`, `POST /auth/logout` | n/a | AUTH.md |
 
 - **Limits:** `limit` defaults to 50 and is capped at 500; search caps at 200.
@@ -39,7 +39,7 @@ _M1, session 001 (2026-12-08). Auth is in [AUTH.md](AUTH.md); playback rules in 
 
 ## One playback implementation
 - `chorus-services::playback::plan(store, root, transcoder, track, wish)` decides original vs transcode and returns an HTTP-free `Planned`.
-- `cover_path(store, root, album)` finds the cover.
+- `art::cover(store, art, album, size)` (via `Library::cover`) chooses the cover and returns its art cache entry (design/COVER-ART.md).
 - The `http` feature of chorus-services adds `playback::http::{respond, cover}`, the only conversion to axum responses.
 - Both OpenSubsonic (`stream`, `download`, `getCoverArt`) and the native `/stream`, `/cover` use it. Before this, Subsonic had its own copy.
 
@@ -76,3 +76,4 @@ _Updated in session-004 — 2026-12-08 (likes and listen deletes)._
 _Updated in session-004 — 2026-12-09 (link management routes)._
 _Updated in session-004 — 2026-12-09 (TrackDto.recording for client-core)._
 _Updated in session-004 — 2026-12-09 (keyset paging)._
+_Updated in session-012 — 2026-12-10 (covers: embedded art, the art cache, `size`)._

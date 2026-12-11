@@ -2,6 +2,7 @@
 
 **Start here:** [PLAN.md](PLAN.md) (what and in which order) → [ARCHITECTURE.md](ARCHITECTURE.md) (how and why) → [adr/](adr/).
 - [GAPS.md](GAPS.md): the gap registry: every "not built / later / still open" item of the design docs with an id, status, milestone and phase, a generated status table, and the gate check (`scripts/gaps.py`) that fails on an untracked one.
+- [AUDIT-owner-requests.md](AUDIT-owner-requests.md): every request, decision and question of the owner (sessions 001–012) checked against the docs, the code and the registry: done, tracked, answered but never written back, or forgotten (now registered); the owner's unanswered questions with defaults.
 - [ROADMAP.md](ROADMAP.md): the working order from session 005 on: phases A (base schema) → B (discovery) → C (TUI) → D (web) → E (clean and complete: M4 + M5 with the learned scorer), what each ends with, and what is still open.
 
 ## Plan and architecture
@@ -27,8 +28,10 @@
 - [REFACTOR-library-dirs.md](REFACTOR-library-dirs.md) — several library directories (settings slice 3): plan, defaults taken, as built; the playlist folder and how playlist files follow it
 - [design/SCHEMA-AUDIT.md](design/SCHEMA-AUDIT.md) — is the schema final? every table, milestone and some hypothetical features (social, DJ sets, several servers) checked against the schema; the owner's ten answers; applied to `0001` in session 009
 - [design/API.md](design/API.md) — the native API: library routes, signed stream/cover URLs, the shared playback module, performance (cold first request fixed)
+- [design/COVER-ART.md](design/COVER-ART.md) — cover art on the server: embedded pictures first (the owner's rule), then the folder image; the art cache (keys, invalidation, budget), thumbnails, prior art, real-library numbers
 - [design/SYNC.md](design/SYNC.md) — sync: change notifications, `GET /api/sync` cursors and resets, the `/api/events` WebSocket push (privacy, coalescing, 4401 on revocation), measurements
 - [design/CONNECT.md](design/CONNECT.md) — Chorus Connect: the versioned per-user queue (REST, 409 on stale), the live hub (presence, takeover, transfer, remote control) on the events socket, the owner's Spotify-style choices
+- [design/SHUFFLE.md](design/SHUFFLE.md) — shuffle and the Spotify two-layer queue: three pickable algorithms (pure random, spread, weighted by taste) with their formulas, constants and measurements on the real library, the queue data model, QueueOps, Connect/Subsonic mapping, the owner's answers
 - [design/COPY-RULES.md](design/COPY-RULES.md) — which copy plays, per user: song pins and rules by format, source or stream, at edition/album/artist/everything, per network
 - [design/OPENAPI.md](design/OPENAPI.md) — the OpenAPI 3.1 document (utoipa, routes and docs registered together), the committed snapshot `api/openapi.json`, the generated TypeScript client with branded ids, three wire bugs it found, why no Kotlin client (yet)
 - [api/openapi.json](api/openapi.json) — the API contract snapshot (generated; `CHORUS_BLESS=1 cargo test -p chorus-api --test openapi`)
@@ -43,6 +46,7 @@
 - [research/09-identity-prior-art.md](research/09-identity-prior-art.md) — prior art for the base schema: MusicBrainz/Discogs/AcoustID/ISRC (measured), beets/Picard/Lidarr/Navidrome/Roon, playlist formats, the owner's coldstore code, crates
 - [research/10-organiser-models.md](research/10-organiser-models.md): local models for the organiser on the N100: a tiny filename tagger (ONNX in chorusd) first, Qwen3.5-2B in llama-server as fallback, logistic-regression scorer, e5-small embeddings; measured and estimated speeds, licences.
 - [research/11-playlist-libraries.md](research/11-playlist-libraries.md): what A5 reuses for playlist files and ordering: `xspf` and `fractional_index` taken; `m3u` avoided (drops comment lines, ancient deps), so the M3U8 reader/writer and JSPF structs are ours.
+- [research/14-shuffle.md](research/14-shuffle.md): shuffle prior art (Spotify 2014 + 2025, Fiedler's balanced shuffle, iTunes, MPD, mpv, tuna, foobar2000, the perception literature, weighted sampling without replacement, Rust crates): what chorus takes and avoids.
 - [research/12-playlist-players.md](research/12-playlist-players.md): what Spotify, Jellyfin, VLC, foobar2000, Strawberry, Rhythmbox, Android players do with M3U8/XSPF; the fixes chorus took and a hand test plan.
 - [REFACTOR-base-schema.md](REFACTOR-base-schema.md) — the base schema redesign (identity, copies with segments, journal/redirects, playlists, credits/works, raw tag history): the design, §13's corrections to IDENTITY.md, §14's steps with A2–A5 "as built" notes
 - [REFACTOR-public-ids.md](REFACTOR-public-ids.md) — A6 step 1: uuids on the wire (API and Subsonic), 308 for merged ids, `retired_uid` so deletes still name their uuid
@@ -99,3 +103,6 @@ _Updated in session-010 — 2026-12-10 (TUI first slice, tui-demo.sh)._
 _Updated in session-012 — 2026-12-10 (GAPS.md)._
 _Updated in session-012 — 2026-12-10 (REFACTOR-services added)._
 _Updated in session-012 — 2026-12-10 (LYRICS.md added)._
+_Updated in session-012 — 2026-12-10 (COVER-ART added)._
+_Updated in session-012 — 2026-12-11 (owner-request audit added)._
+_Updated in session-013 — 2026-12-11 (shuffle design linked; owner's answers in SHUFFLE.md)._
