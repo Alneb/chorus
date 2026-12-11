@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 19:33:08 CET
+Last regenerated: 2026-12-11 19:48:28 CET
 
 ## Summary
 
-- Commits: 580
+- Commits: 582
 - Branch: discovery
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 19:33:08 CET
 ## Graph
 
 ```
-* dbfa578 2026-12-11 alneb  (HEAD -> discovery) feat(discover): the owner's answers — deno first with QuickJS fallback (deno shipped in the image); a fan upload is sure only on the strict match (exact title/artist, length within 3 s) and is marked fan_upload; tests
+* c0a1fa3 2026-12-11 alneb  (HEAD -> discovery) feat(discover): B2 — SoundCloud (its search API via yt-dlp's extractor, DRM/preview rows dropped, HLS resolve via resolve_item) and Bandcamp (native search, album pages and MP3 resolve from data-tralbum, yt-dlp fallback); Bandcamp album/artist refs; canary SoundCloud probe; breaker isolation test; provider_smoke; REFACTOR-discovery-b2
+* fc8d9b0 2026-12-11 alneb  docs: history
+* dbfa578 2026-12-11 alneb  feat(discover): the owner's answers — deno first with QuickJS fallback (deno shipped in the image); a fan upload is sure only on the strict match (exact title/artist, length within 3 s) and is marked fan_upload; tests
 * 6c59b0b 2026-12-11 alneb  docs: history
 * 68844ed 2026-12-11 alneb  docs(index): REFACTOR-discovery-speed
 * c4f1da0 2026-12-11 alneb  docs: history
@@ -38,7 +40,11 @@ Last regenerated: 2026-12-11 19:33:08 CET
 * 1e717d6 2026-12-11 alneb  wip(discover B1): search surfaces (G-162): services discover::search (per-provider deadline, late answers fill a 10-min cache), GET /api/discover/search + /api/discover/providers (OpenAPI), chorus-wire DTOs, client-core discover_search/discover_providers + discover::search rows, TUI Discover view on key 5 (type, Enter, rows with source badge, kind, version, duration; a late provider is asked again once); chorusd --extract-* flags start the sidecar under bwrap; canned provider for tests; CAPABILITIES/CLIENT-CORE rows
 * 8840890 2026-12-11 alneb  wip(discover B1): chorus-domain stream types (ProviderId, StreamRef + validated ids, RemoteRef, ExtractorHealth, warning classes); chorus-providers extract supervisor (bwrap/systemd-run sandbox, deadlines, hang/crash restart with backoff, RSS memory cap, health) and StreamProvider with YouTube Music + YouTube adapters behind breaker + rate bucket; fake-extractor tests
 * 9095f41 2026-12-11 alneb  wip(discover B1): chorus-extract sidecar — JSON-lines protocol (search/resolve/album/artist/watch/health/version), one ydl_options(), warnings as data, uv lockfile, offline tests
-| * 874b282 2026-12-11 alneb  (main) docs: history
+| * 8dfc585 2026-12-11 alneb  (main) docs: history
+| * 456d5a1 2026-12-11 alneb  docs(gaps): G-257 — Pano Scrobbler sends no player/service/URL (measured on the owner's 2026-12-11 export)
+| * af34ec1 2026-12-11 alneb  docs: history
+| * f9a384b 2026-12-11 alneb  docs: owner's stream-matching decisions; G-257 listens keep where they were played (ListenBrainz origin_url)
+| * 874b282 2026-12-11 alneb  docs: history
 | * 4b8056d 2026-12-11 alneb  docs: owner decisions (deno + QuickJS fallback, fan uploads with strict matching, catalogue ≥ 1 default, Subsonic chat/avatar won't); G-256 SponsorBlock
 | * 103b3ec 2026-12-11 alneb  docs: history
 | * a17fc08 2026-12-11 alneb  feat(subsonic): tokenInfo [G-242] and getUser for the caller's own user [G-250]; main's Rust gate green again (rustfmt 1.100 reformat, details.rs format_push_string, views::settings split under 100 lines, the settings test's shuffle_algorithm default, fetch_recording_lyrics in the client-core sweep and offline plan); G-172 done with the catalogue branch's final numbers
@@ -1009,6 +1015,44 @@ Last regenerated: 2026-12-11 19:33:08 CET
 ```
 
 ## Commits with stats
+
+### c0a1fa3 — feat(discover): B2 — SoundCloud (its search API via yt-dlp's extractor, DRM/preview rows dropped, HLS resolve via resolve_item) and Bandcamp (native search, album pages and MP3 resolve from data-tralbum, yt-dlp fallback); Bandcamp album/artist refs; canary SoundCloud probe; breaker isolation test; provider_smoke; REFACTOR-discovery-b2
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-domain/src/stream.rs                 |  79 +++-
+ crates/chorus-providers/examples/provider_smoke.rs |  92 ++++
+ crates/chorus-providers/src/extract/protocol.rs    |  44 +-
+ .../chorus-providers/src/extract/update/canary.rs  |  27 ++
+ crates/chorus-providers/src/stream/bandcamp.rs     | 463 +++++++++++++++++++++
+ crates/chorus-providers/src/stream/innertube.rs    |   5 +-
+ crates/chorus-providers/src/stream/mod.rs          |   9 +-
+ crates/chorus-providers/src/stream/soundcloud.rs   |  79 ++++
+ crates/chorus-providers/src/stream/ytmusic.rs      |   8 +-
+ .../tests/data/bandcamp/album.html                 |   3 +
+ .../tests/data/bandcamp/search.json                |   7 +
+ .../tests/data/bandcamp/track.html                 |   3 +
+ crates/chorus-server/src/discover.rs               |  15 +-
+ crates/chorus-services/src/discover/search.rs      |  25 ++
+ docs/CREDITS.md                                    |   2 +
+ docs/GAPS.md                                       |   5 +-
+ docs/INDEX.md                                      |   1 +
+ docs/REFACTOR-discovery-b2.md                      |  78 ++++
+ docs/design/DISCOVERY.md                           |  12 +-
+ extract/src/chorus_extract/handlers.py             |  79 ++++
+ extract/src/chorus_extract/items.py                |  50 ++-
+ extract/src/chorus_extract/protocol.py             |  44 +-
+ extract/tests/test_protocol.py                     |  49 ++-
+ 23 files changed, 1148 insertions(+), 31 deletions(-)
+
+### fc8d9b0 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 39 ++++++++++++++++++++++++++++++++++-----
+ 1 file changed, 34 insertions(+), 5 deletions(-)
 
 ### dbfa578 — feat(discover): the owner's answers — deno first with QuickJS fallback (deno shipped in the image); a fan upload is sure only on the strict match (exact title/artist, length within 3 s) and is marked fan_upload; tests
 
