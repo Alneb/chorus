@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 18:41:49 CET
+Last regenerated: 2026-12-11 19:14:21 CET
 
 ## Summary
 
-- Commits: 572
+- Commits: 574
 - Branch: discovery
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 18:41:49 CET
 ## Graph
 
 ```
-* cadf373 2026-12-11 alneb  (HEAD -> discovery) wip(discover speed): native YouTube Music search client (stream::innertube: the InnerTube search POST from Rust, rows parsed by shape, gzip), play counts carried as a popularity hint (sidecar + native), recorded fixtures (session 014)
+* 60126d9 2026-12-11 alneb  (HEAD -> discovery) feat(discover): speed — native InnerTube search first (sidecar fallback), URL cache + in-flight dedup, pre-resolve of the top hit, boot warm-up, DNS cache; stream_bench; research/19 (Rust vs Python, wrappers and JS engines measured)
+* c2d2d3a 2026-12-11 alneb  docs: history
+* cadf373 2026-12-11 alneb  wip(discover speed): native YouTube Music search client (stream::innertube: the InnerTube search POST from Rust, rows parsed by shape, gzip), play counts carried as a popularity hint (sidecar + native), recorded fixtures (session 014)
 * b089142 2026-12-11 alneb  docs: history
 * 035b4e8 2026-12-11 alneb  feat(discover): the owner's answers to B1 — extractor update state in the database (extractor_env, extractor_hold, extractor_step behind a StateStore port; chorusd extract works without a server; update.json gone); RecordingVersion gains Cover and Unknown; extractor alerts (new: broken) for every user; the image ships qjs, python3, bwrap, uv and a hash-pinned baseline extractor env (session 014)
 * 238f093 2026-12-11 alneb  docs: history
@@ -30,7 +32,31 @@ Last regenerated: 2026-12-11 18:41:49 CET
 * 1e717d6 2026-12-11 alneb  wip(discover B1): search surfaces (G-162): services discover::search (per-provider deadline, late answers fill a 10-min cache), GET /api/discover/search + /api/discover/providers (OpenAPI), chorus-wire DTOs, client-core discover_search/discover_providers + discover::search rows, TUI Discover view on key 5 (type, Enter, rows with source badge, kind, version, duration; a late provider is asked again once); chorusd --extract-* flags start the sidecar under bwrap; canned provider for tests; CAPABILITIES/CLIENT-CORE rows
 * 8840890 2026-12-11 alneb  wip(discover B1): chorus-domain stream types (ProviderId, StreamRef + validated ids, RemoteRef, ExtractorHealth, warning classes); chorus-providers extract supervisor (bwrap/systemd-run sandbox, deadlines, hang/crash restart with backoff, RSS memory cap, health) and StreamProvider with YouTube Music + YouTube adapters behind breaker + rate bucket; fake-extractor tests
 * 9095f41 2026-12-11 alneb  wip(discover B1): chorus-extract sidecar — JSON-lines protocol (search/resolve/album/artist/watch/health/version), one ydl_options(), warnings as data, uv lockfile, offline tests
-| * b962e49 2026-12-11 alneb  (main) docs: history
+| * 27f0e5c 2026-12-11 alneb  (main) docs: history
+| * 524775e 2026-12-11 alneb  docs(research): 18 — missing features and API inventory: all 87 OpenSubsonic endpoints vs the dispatcher (26 built, 58 missing, 3 proposed won't), comparable servers; gaps G-242–G-255
+| * c56d0f0 2026-12-11 alneb  docs: history
+| * edc0774 2026-12-11 alneb  fix(scripts): debt.py --accept names the metrics it raises; bare --accept only adds new metrics (it had silently raised duplicate_blocks with a new metric)
+| * 843d32d 2026-12-11 alneb  docs: history
+| * 7cc9542 2026-12-11 alneb  refactor(scripts): one report_cli in rustscan for unused/complexity (their copied main() was jscpd clone #77); duplicate_blocks baseline back to 76
+| * 4e3f358 2026-12-11 alneb  docs: history
+| * c5af325 2026-12-11 alneb  feat(scripts): complexity.py [G-241] — cyclomatic complexity per Rust function (lizard's rules) → docs/COMPLEXITY.md; 42 of 3173 over 15, ratcheted
+| * 9c0b549 2026-12-11 alneb  docs: history
+| * b8601f9 2026-12-11 alneb  feat(scripts): unused.py [G-240] — bare-pub Rust fns nothing names (6) or only tests call (28) → docs/UNUSED.md; both ratcheted in debt.py
+| * a588314 2026-12-11 alneb  docs: history
+| * 1997ab5 2026-12-11 alneb  feat(scripts): gaps.py --check covers source code — a TODO/FIXME/XXX/HACK comment needs a registered G-id (none today; keeps it at zero)
+| * 5cf78f6 2026-12-11 alneb  docs: history
+| * bb4a963 2026-12-11 alneb  ci: run the docs gate stage (gap registry + debt ratchet) as its own job; rustscan.scan_file accepts files outside the repo (the cohesion self-test failed in a clean clone with no target/)
+| * 664992c 2026-12-11 alneb  docs: history
+| * d657ae6 2026-12-11 alneb  feat(scripts): gapburn.py [G-239] — the gap registry over time from git (per-version chart, closing commit per gap, open ages) → docs/GAPS-BURNDOWN.md; gaps.py --check requires a done row to name its evidence
+| * d01bad9 2026-12-11 alneb  docs: history
+| * a42b35b 2026-12-11 alneb  feat(scripts): coupling.py [G-238] — change coupling (code-maat's degree, reimplemented) and commits × lines hotspots from git history → docs/COUPLING.md; 32 coupled pairs, 11 across crates
+| * 22967c3 2026-12-11 alneb  docs: history
+| * afee44f 2026-12-11 alneb  feat(scripts): duplicates.py [G-237] — jscpd 5.4.3 pinned in docs/scripts/jscpd; generated files (by header) and migrations skipped; 76 production clones ratcheted in debt.py (duplicate_blocks), both places in docs/DUPLICATES.md; the docs gate installs jscpd when missing
+| * db9c5de 2026-12-11 alneb  docs: history
+| * d4328a2 2026-12-11 alneb  feat(scripts): cohesion.py [G-236] — function groups per file (shared calls, self fields, file types, SQL tables; LCOM4 components + Louvain communities tested against a shuffled null model); 9 split candidates, ratcheted in debt.py and gated by a self-test; docs/COHESION.md; LISTEN-MERGE's stale TODO fixed; session 015 log
+| * b071b58 2026-12-11 alneb  docs: history
+| * 9c6fa82 2026-12-11 alneb  refactor(scripts): rustscan.py, the Rust scan shared by the measurement scripts; bodies end at their closing brace (a small lexer skips strings, chars, comments), line spans, file items; a #[cfg(test)] on one fn now marks it test
+| * b962e49 2026-12-11 alneb  docs: history
 | * 05e1d5c 2026-12-11 alneb  feat(scripts): layers.py: receivers named api are Api (the syncer, outbox, player paths); TUI reach 31 certain / 51 upper of 151
 | * 90fbdcf 2026-12-11 alneb  docs: history
 | * 308c4d6 2026-12-11 alneb  feat(scripts): layers.py resolves calls by impl type, module path and known receivers (.api(), .reads()); TUI reach 12 certain / 51 upper of 151 ops; client-core fns reached 136 certain / 250 upper of 365
@@ -57,7 +83,9 @@ Last regenerated: 2026-12-11 18:41:49 CET
 | * c9ae3e6 2026-12-11 alneb  docs: history
 | * fd0dee0 2026-12-11 alneb  docs: metadata as a parallel track (MD0–MD8, G-235 MusicBrainz matching of the owned library); roadmap tables regenerated
 |/  
-| * e66969a 2026-12-11 alneb  (catalogue) docs(research/17): the extras measured; the library songs ≥ 1 missed and why; the rescue as built (68 of 805 parts by footer stats, 2,185,573 tracks); sections for schema 2 and fast search
+| * 8b1a302 2026-12-11 alneb  (catalogue) docs: history
+| * 784b410 2026-12-11 alneb  docs(research/17): schema 2 measured — ≥ 10 3.65 GB (−14 %), ≥ 1 13.24 GB with 2.19M rescued tracks; the rescue's extras round
+| * e66969a 2026-12-11 alneb  docs(research/17): the extras measured; the library songs ≥ 1 missed and why; the rescue as built (68 of 805 parts by footer stats, 2,185,573 tracks); sections for schema 2 and fast search
 | * 23ed3dc 2026-12-11 alneb  docs(catalogue): CATALOGUE.md — the file format (schema 2, encodings, merged extras, meta) and the search paths with measured latency, for the lookup layer; notes for the future metadata API (member credits, ISRC fallback)
 | * c32eaca 2026-12-11 alneb  feat(catalogue): catalogue-bench.py — seek and text-candidate latency on a schema-2 file; artist-first (name key → index) beats FTS bm25 by ~100× at equal recall
 | * 3c81e16 2026-12-11 alneb  docs(discovery): §8 schema 2 encodings, merged extras, the rescue of new releases, the ISRC-mismatch text fallback (G-172)
@@ -969,6 +997,35 @@ Last regenerated: 2026-12-11 18:41:49 CET
 ```
 
 ## Commits with stats
+
+### 60126d9 — feat(discover): speed — native InnerTube search first (sidecar fallback), URL cache + in-flight dedup, pre-resolve of the top hit, boot warm-up, DNS cache; stream_bench; research/19 (Rust vs Python, wrappers and JS engines measured)
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-providers/Cargo.toml                 |   2 +-
+ crates/chorus-providers/examples/stream_bench.rs   | 244 +++++++++++++++++++++
+ crates/chorus-providers/src/http.rs                |  46 ++++
+ crates/chorus-providers/src/stream/guard.rs        |  85 ++++++-
+ crates/chorus-providers/src/stream/innertube.rs    |  30 ++-
+ .../chorus-providers/src/stream/resolve_cache.rs   | 146 ++++++++++++
+ crates/chorus-providers/src/stream/ytmusic.rs      |  27 ++-
+ crates/chorus-server/src/discover.rs               |  71 +++++-
+ crates/chorus-services/src/discover/mod.rs         |  22 +-
+ crates/chorus-services/src/discover/search.rs      |  64 +++++-
+ docs/INDEX.md                                      |   2 +
+ docs/REFACTOR-discovery-b1.md                      |   2 +-
+ docs/research/13-discovery.md                      |  17 ++
+ docs/research/19-stream-speed.md                   | 199 +++++++++++++++++
+ 14 files changed, 934 insertions(+), 23 deletions(-)
+
+### c2d2d3a — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 34 +++++++++++++++++++++++++++++++---
+ 1 file changed, 31 insertions(+), 3 deletions(-)
 
 ### cadf373 — wip(discover speed): native YouTube Music search client (stream::innertube: the InnerTube search POST from Rust, rows parsed by shape, gzip), play counts carried as a popularity hint (sidecar + native), recorded fixtures (session 014)
 
@@ -9222,5 +9279,12 @@ Last regenerated: 2026-12-11 18:41:49 CET
 
 ```
 ## discovery
+ M crates/chorus-domain/src/lib.rs
+ M crates/chorus-providers/src/extract/protocol.rs
+ M crates/chorus-providers/src/stream/mod.rs
+ M docs/CREDITS.md
  M docs/HISTORY.md
+?? crates/chorus-domain/src/stream_match.rs
+?? crates/chorus-providers/examples/search_capture.rs
+?? crates/chorus-providers/examples/search_eval.rs
 ```
