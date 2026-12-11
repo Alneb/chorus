@@ -1,0 +1,160 @@
+//! The canary (DISCOVERY.md §5 step 4): a second sidecar on the NEW environment, beside the live
+//! one, asked a few known questions before any swap. Phase B1 covers YouTube Music and YouTube
+//! (SoundCloud and Bandcamp probes come with their adapters, B2).
+//!
+//! The targets are data (`<data>/extract/canary.json`, else [`Probes::default`]) so a deleted
+//! video is replaced without a release.
+
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use chorus_domain::stream::{VideoId, WarningClass, classify_warning};
+use serde::{Deserialize, Serialize};
+
+use crate::extract::launch::Launch;
+use crate::extract::protocol::{Resolve, Search, SearchScope, SidecarProvider};
+use crate::extract::{Answered, Extractor};
+
+/// What the canary asks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Probes {
+    /// A YouTube Music songs search that must find `title` by `artist`, on an album, lasting
+    /// `duration_s` ± 3 s.
+    pub search_query: String,
+    pub search_title: String,
+    pub search_artist: String,
+    pub search_duration_s: u32,
+    /// A long-lived public video to resolve: an Opus format whose first 64 KiB answer 206.
+    pub resolve_video: String,
+}
+
+impl Default for Probes {
+    fn default() -> Self {
+        Self {
+            search_query: "Radiohead Karma Police".into(),
+            search_title: "Karma Police".into(),
+            search_artist: "Radiohead".into(),
+            search_duration_s: 264,
+            resolve_video: "4IJI6soiQhI".into(),
+        }
+    }
+}
+
+impl Probes {
+    /// `canary.json` in `dir` when it parses, else the defaults.
+    pub fn load(dir: &Path) -> Self {
+        std::fs::read(dir.join("canary.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    }
+}
+
+/// Each probe's verdict.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProbeResult {
+    pub probe: String,
+    pub passed: bool,
+    pub detail: String,
+    pub took_ms: u64,
+}
+
+/// The canary's report.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Report {
+    pub probes: Vec<ProbeResult>,
+}
+
+impl Report {
+    pub fn passed(&self) -> bool {
+        self.probes.iter().all(|p| p.passed)
+    }
+
+    pub fn failures(&self) -> Vec<&ProbeResult> {
+        self.probes.iter().filter(|p| !p.passed).collect()
+    }
+}
+
+const RANGE_BYTES: u64 = 64 * 1024;
+const SEARCH_PROBE: &str = "ytmusic search";
+const RESOLVE_PROBE: &str = "youtube resolve";
+const WARNINGS_PROBE: &str = "warnings";
+
+fn degrading<T>(a: &Answered<T>) -> Vec<String> {
+    a.warnings.iter().filter(|w| classify_warning(w) == WarningClass::Degrading).cloned().collect()
+}
+
+/// Run every probe on a fresh sidecar from `launch`, then stop it.
+pub async fn run(launch: Launch, probes: &Probes, http: &reqwest::Client) -> Report {
+    let x = Extractor::new(launch);
+    let mut report = Report::default();
+    let mut warnings = Vec::new();
+
+    let t = Instant::now();
+    let search = Search {
+        provider: SidecarProvider::YtMusic,
+        query: probes.search_query.clone(),
+        scope: SearchScope::Songs,
+        limit: 10,
+    };
+    let (passed, detail) = match x.ask(&search).await {
+        Ok(a) => {
+            warnings.extend(degrading(&a));
+            let want = |s: &str, w: &str| s.eq_ignore_ascii_case(w);
+            let hit = a.value.items.iter().find(|i| {
+                want(&i.title, &probes.search_title)
+                    && i.artists.iter().any(|ar| want(&ar.name, &probes.search_artist))
+                    && i.album.is_some()
+                    && i.duration_s.is_some_and(|d| d.abs_diff(probes.search_duration_s) <= 3)
+            });
+            match hit {
+                Some(i) => (true, format!("found {} ({})", i.title, i.id)),
+                None => (false, format!("no matching row among {}", a.value.items.len())),
+            }
+        }
+        Err(e) => (false, e.to_string()),
+    };
+    report.probes.push(probe(SEARCH_PROBE, passed, detail, t.elapsed()));
+
+    let t = Instant::now();
+    let (passed, detail) = match VideoId::parse(&probes.resolve_video) {
+        Err(e) => (false, format!("canary.json: {e}")),
+        Ok(id) => match x.ask(&Resolve { provider: SidecarProvider::YouTube, video_id: id }).await {
+            Err(e) => (false, e.to_string()),
+            Ok(a) => {
+                warnings.extend(degrading(&a));
+                let r = a.value;
+                if r.acodec.as_deref() == Some("opus") {
+                    ranged_get(http, &r.url, &r.http_headers).await
+                } else {
+                    (false, format!("no Opus format (got {:?})", r.acodec))
+                }
+            }
+        },
+    };
+    report.probes.push(probe(RESOLVE_PROBE, passed, detail, t.elapsed()));
+
+    let detail = if warnings.is_empty() { "none".into() } else { warnings.join(" | ") };
+    report.probes.push(probe(WARNINGS_PROBE, warnings.is_empty(), detail, Duration::ZERO));
+    x.shutdown().await;
+    report
+}
+
+fn probe(name: &str, passed: bool, detail: String, took: Duration) -> ProbeResult {
+    ProbeResult { probe: name.into(), passed, detail, took_ms: u64::try_from(took.as_millis()).unwrap_or(u64::MAX) }
+}
+
+/// The resolved URL really streams: its first 64 KiB answer `206 Partial Content`.
+async fn ranged_get(
+    http: &reqwest::Client,
+    url: &str,
+    headers: &std::collections::BTreeMap<String, String>,
+) -> (bool, String) {
+    let mut req = http.get(url).header("Range", format!("bytes=0-{}", RANGE_BYTES - 1));
+    for (k, v) in headers {
+        req = req.header(k.as_str(), v.as_str());
+    }
+    match tokio::time::timeout(Duration::from_secs(10), req.send()).await {
+        Ok(Ok(resp)) if resp.status().as_u16() == 206 => (true, "Opus, the first 64 KiB answer 206".into()),
+        Ok(Ok(resp)) => (false, format!("a ranged GET answered {}", resp.status())),
+        Ok(Err(e)) => (false, format!("a ranged GET failed: {e}")),
+        Err(_) => (false, "a ranged GET took over 10 s".into()),
+    }
+}

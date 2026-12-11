@@ -14,6 +14,8 @@ thiserror.workspace = true
 tracing.workspace = true
 md-5.workspace = true
 hex.workspace = true
+# The extractor updater checks every wheel against the SHA-256 PyPI publishes.
+sha2.workspace = true
 # The same reqwest as chorus-client-core and openidconnect (one HTTP stack in the binary).
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 httpdate = "1"
