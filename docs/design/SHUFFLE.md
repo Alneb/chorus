@@ -713,5 +713,14 @@ _Updated in session-013 — 2026-12-11 (the two-layer queue built in chorus-doma
 - **Controls** [G-224]: `r` turns shuffle on and off (it cycled the algorithms); the algorithm
   is a per-user setting in Settings; "shuffle the whole library" is a context, played lazily
   rather than as one 100k-entry list.
+  **Built (session 013):** the setting `shuffle_algorithm` (domain `UserSettings`, store
+  `user_setting` row, wire DTO/patch, `PATCH /api/me/settings`, synced as `Change::Settings`);
+  client-core `account_settings::{set_shuffle_algorithm, step_algorithm, algorithm_label}` and
+  `playing::{toggle_shuffle, shuffle_all}`; the TUI's "Shuffle with" row, `r` toggle and `g r`.
+  `Algorithm::cycle` was removed. **Still open:** the library context is sent eagerly — one
+  track per song, sampled down to `MAX_ENTRIES` (10 000) by the seed when the library is larger
+  — instead of played lazily from the server's library; the web and Subsonic don't have the
+  controls yet (G-155, G-153).
 
 _Updated in session-013 — 2026-12-11 (owner requests after trying the TUI)._
+_Updated in session-013 — 2026-12-11 (G-224 controls built; the lazy library context still open)._

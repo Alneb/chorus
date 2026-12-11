@@ -100,7 +100,7 @@ _M3, session 004 (night of 2026-12-09). Crate: `crates/chorus-tui` (binary `chor
 - *Audio.* `--audio device` (default) opens the cpal device and falls back to the silent engine, said in Settings and the log, when there is none; `silent` decodes in real time without sound; `none` is client-core's `FakeBackend` (no decoding: tests, a remote-only TUI).
 - *Terminal hygiene.* `ratatui::init()` enters raw mode and the alternate screen and installs a panic hook that restores the terminal before the panic message; SIGTERM and SIGHUP quit cleanly; quitting ends the current play ("stopped"), bounded to 2 s.
 
-**Keys built** (tuna's defaults, research/07 §1): `1`–`5`, `Tab`/`Shift+Tab`, `Esc` (close, else home), `j k ↑ ↓`, `gg`/`Home`, `G`/`End`, `PgUp`/`PgDn`, `J`/`K` (artists in the Library, reorder in the Queue), `Enter` (open a closed node; on an open node or a track, replace the queue and play; a track starts its album there; in enqueue mode it appends), `e` enqueue, `a`/`A` play next, `i` enqueue mode, `Space`/`p`, `← → h l` seek ±5 s, `n .`/`N ,`, `+ =`/`-`, Queue `x`/`Del` and `Shift+Del`, `f`/`F` love/hate (again: clear), `s1`–`s5` rate the track (`s0` clears; 5★ also loves, 1★ hates, 2–4★ clear love/hate on the server), `S` star/unstar the track's album, `H` hide/show the track in shuffle and radio (session 013; G-157, G-210, G-211), `d` devices (Enter transfers), `/` search, `?`/`F6` help, `F7` settings, `q`. New: `⌫` closes a Library node. **Stubs that say so:** `r` shuffle (waits for the server's shuffle model), `:` palette. **Not yet:** `Shift+↑↓` multi-select, `F9` mouse, the lyrics keys. [G-091] (Session 012: `F9` mouse, `o` page and the explore pages are built, §Redesign.)
+**Keys built** (tuna's defaults, research/07 §1): `1`–`5`, `Tab`/`Shift+Tab`, `Esc` (close, else home), `j k ↑ ↓`, `gg`/`Home`, `G`/`End`, `PgUp`/`PgDn`, `J`/`K` (artists in the Library, reorder in the Queue), `Enter` (open a closed node; on an open node or a track, replace the queue and play; a track starts its album there; in enqueue mode it appends), `e` enqueue, `a`/`A` play next, `i` enqueue mode, `Space`/`p`, `← → h l` seek ±5 s, `n .`/`N ,`, `+ =`/`-`, Queue `x`/`Del` and `Shift+Del`, `f`/`F` love/hate (again: clear), `s1`–`s5` rate the track (`s0` clears; 5★ also loves, 1★ hates, 2–4★ clear love/hate on the server), `S` star/unstar the track's album, `H` hide/show the track in shuffle and radio (session 013; G-157, G-210, G-211), `d` devices (Enter transfers), `/` search, `?`/`F6` help, `F7` settings, `q`. New: `⌫` closes a Library node. **Stubs that say so:** `:` palette. *(Session 013: `r` toggles shuffle with the Settings shuffler, `g r` shuffles the library, `6` opens Settings.)* **Not yet:** `Shift+↑↓` multi-select, `F9` mouse, the lyrics keys. [G-091] (Session 012: `F9` mouse, `o` page and the explore pages are built, §Redesign.)
 
 **Tests.** The moved logic is tested in client-core (`tests/session.rs`: a whole session against a real chorusd, sync generation, library, search, album_from, like toggle, the command port; unit tests for `playing`, `format`, `credentials::choose`, `login::choose_method`/`canonical`, `mirror_path`). `cargo test -p chorus-tui`: unit tests (the keymap's scopes and `gg`, no key sequence bound twice in a scope) and `tests/render.rs`, which starts a real chorusd in process (the real router over a real store; two artists, two albums), syncs a fresh mirror through `session::start`, drives the `App` with key events (open an artist and an album, play a track, pause, volume down), waits on the actor's snapshots, and renders every screen and overlay on ratatui's `TestBackend` with assertions on the text (`-- --nocapture` prints them).
 
@@ -194,16 +194,17 @@ Discover, the review inbox and editing are one dim, borderless line each; no out
 
 **Lyrics and the visualiser keep their space** (owner, session 012: "the lyrics disappeared, i would like a blank space while they are not built"; "also leave the space for the visualizer"). Now playing is laid out by `views::now_layout` from the screen's height alone, never from what plays, so nothing moves when they land:
 ```
+                                                                (margin, on a tall screen)
   Near Dark                       title, credit, album · year   (3 rows)
-                                                                (blank)
-  Up next   2 of 12               title + 3 tracks              (4 rows)
                                                                 (blank)
            the sung line          lyrics: all the rest, ≥ 3 rows
                                                                 (blank)
                                   visualiser: 8 rows
               visualiser · soon   (its bottom row)
+                                                                (blank)
+  Up next                         title + 3 tracks, always last (4 rows)
 ```
-The split is tuna's track view (lyrics `Min(3)` above a blank row and an 8-row spectrum). On a short screen the visualiser shrinks first (and disappears below 2 rows), the lyrics keep 3. The visualiser area is blank but for one small dim note; `draw_visualiser(f, area)` is the stub the visualiser work fills in. A unit test pins the heights at 30, 16 and 13 rows. "Up next" is now a fixed title + 3 rows (the Queue view has the rest).
+*(Session 013, G-222: Up next moved under the visualiser and a top margin added, owner's request; earlier it sat under the title.)* The split is tuna's track view (lyrics `Min(3)` above a blank row and an 8-row spectrum). On a short screen the margin goes first, then the visualiser shrinks (and disappears below 2 rows), the lyrics keep 3. The visualiser area is blank but for one small dim note; `draw_visualiser(f, area)` is the stub the visualiser work fills in. A unit test pins the heights at 30, 16 and 13 rows. "Up next" is now a fixed title + 3 rows (the Queue view has the rest).
 
 **Synced lyrics on Now playing** (session 012, [LYRICS.md](LYRICS.md) §9). When the playing recording changes (`App::follow_lyrics`, from every snapshot and library load) the TUI asks client-core's `LyricsStore` once: the server's versions, else the copy cached on disk (`<mirror dir>/lyrics/`), so lyrics heard once work offline. It follows the best version (`lyrics::best`: original before translations, synced before plain, the owner's files before LRCLIB). `views::lyrics_rows` (pure, unit-tested) decides the rows, `draw_lyrics` paints them centred:
 - **synced:** the sung line (`lyrics::current_line`: the last stamp reached, 200 ms early, the version's offset applied) sits on the area's middle row in the accent (bold), the lines around it dim; the text moves up one row per line, so the eye never has to search. Before the first stamp the first line waits on the middle row, unlit;
@@ -217,7 +218,7 @@ Rendered from the action table, so a rebinding in `keys.toml` shows; key in the 
 | View | Hints |
 |---|---|
 | Now playing | `Space` play/pause · `n` next · `d` devices · `/` search |
-| Queue | `Enter` play · `x` remove · `J` move · `r` shuffle on/off (built session 013; G-224 makes it a toggle) |
+| Queue | `Enter` play · `x` remove · `J` move · `r` shuffle on/off (G-224, built session 013) |
 | Library | `Enter` open · play · `o` page · `e` enqueue · `/` search |
 | Playlists | `Enter` open · `e` enqueue · `a` play next |
 | Discover | `3` library · `/` search |
@@ -320,6 +321,28 @@ _Updated in session-013 — 2026-12-11 (rate, star album, hide keys)._
   the art, player bar): show them once; Up next always below the visualiser; bigger art and more
   breathing room; the `?` help legible (grouped, aligned, generated from the keymap); Settings
   and lyrics findable (the owner could not find them).
+  **Built (session 013):**
+  - The track is named once, by the view's title block. On Now playing the cover column has no
+    caption, and the player bar's left side says `track 3 of 12 · in the queue` instead of the
+    title (shuffle and repeat are already on its right). Other views keep the caption and title.
+  - Up next is always last, under the visualiser; a margin row above the title when tall.
+  - The art takes two fifths of the width on Now playing (22–72 columns, was 3/10, ≤ 42), and
+    the whole column's height (no caption).
+  - Settings is the sixth tab (`6`, still `F7`), so it is visible on the tab bar.
+  - `?` help: sections by purpose (`action::Group`: Playback, Screens, Love/rate/hide, In a list,
+    Library, Queue, Settings, The app; an exhaustive match, so a new action must pick one), keys
+    aligned per section in the accent, descriptions cut with `…` to the column, sections packed
+    top to bottom into as many columns as the height needs and the width allows (≥ 24 columns
+    each, never split), the popup nearly full-screen. Descriptions were shortened to fit.
+  - Footer hints: `r shuffle` on Now playing, `gr shuffle all` on the Library.
+  - Lyrics were already drawn (the owner's song had none until the `.txt` fix); their keys are
+    G-221.
+- **Shuffle controls** [G-224] **built (session 013):** `r` turns shuffle on with the shuffler
+  chosen in Settings ("Shuffle with": spread, weighted, random; a per-user setting
+  `shuffle_algorithm`, synced to every device) and off again. `g r` shuffles the whole library
+  (client-core `playing::shuffle_all`: one track per song, a `PlayContext` with
+  `ContextRef::Library`, sampled down to the queue's 10 000 entries by the seed when larger).
 - **The library needs more control** [G-226]: filters and sort options on the Library view.
 
 _Updated in session-013 — 2026-12-11 (owner requests after trying the TUI)._
+_Updated in session-013 — 2026-12-11 (G-222 Now view and help built; G-224 shuffle controls built)._
