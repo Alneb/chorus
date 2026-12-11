@@ -46,6 +46,19 @@ cargo run … --example search_capture -- $EVAL/sample-500.jsonl $EVAL/captures 
 - Quality, 500 songs: top-1 92.2 % (YouTube Music's order 88.4 %), 99.8 % of the songs YouTube
   Music has, 0 confident-wrong; 7.6 % absent.
 
+## 3b. After the owner's feedback (same session)
+
+- `MatchProfile::{Stream, Own}` and `length_tolerance_ms` (max(6 s, 2.5 %) / max(3 s, 1 %));
+  `StreamScore::{sure(profile), total_for(profile), length_ok(profile)}`; the raw
+  `length_delta_ms`/`wanted_ms` kept on the score.
+- `Aliases` (`add`, `of`, `sources`), `AliasSource`, `AliasRelation::{Same, BandMember}`;
+  `score_with`, `rank_with`, `same_artist_with`.
+- `search_eval --profile stream|own --aliases FILE --labels FILE`, the "sure and right" column,
+  per-song `nearest_ms`; `docs/scripts/search-eval-aliases.py` (MBIDs from the history, then
+  MusicBrainz aliases and band membership, cached, never caching a failure).
+- Tests: `the_length_tolerance_grows_with_the_length_and_streaming_is_looser`,
+  `a_different_album_never_vetoes_a_sure_match`, `aliases_from_any_source_combine_into_one_lookup`.
+
 ## 4. Failure modes
 
 - **InnerTube changes shape:** `parse_search` returns `Shape`, the sidecar answers, a warning is
@@ -67,3 +80,4 @@ cargo run … --example search_capture -- $EVAL/sample-500.jsonl $EVAL/captures 
   rule above, with the real shapes that motivated them, names changed where private).
 
 _Written in session-014 — 2026-12-11._
+_Updated in session-014 — 2026-12-11 (profiles, proportional length, aliases)._

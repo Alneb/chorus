@@ -281,6 +281,45 @@ These are recorded in GAPS (G-170, G-171).
 _Written in session-014 — 2026-12-11._
 _Updated in session-014 — 2026-12-11 (search-quality results)._
 
+<a id="owner-feedback"></a>
+## Owner feedback on the misses (2026-12-11, session 014): what changed
+
+1. **Length tolerance proportional to length** (`MatchProfile::length_tolerance_ms`): owning
+   max(3 s, 1 %), streaming max(6 s, 2.5 %). Why these: of the 470 sampled songs with a row right
+   on title, artist and version, 461 are within 3 s (rounding); the next ones sit at 0.9–3.1 %
+   of their length (remasters, edits), then a gap to 6 % and over 20 % (other versions). The
+   length share is full within the tolerance and falls to 0 at three tolerances (at least 10 s);
+   a conflict is beyond max(30 s, 5 %).
+2. **Two profiles, typed:** `MatchProfile::{Stream, Own}`; `StreamScore::sure(profile)` and
+   `total_for(profile)`. Ranking uses the owning curve; downloads and library matches keep
+   `Own`. A fan upload passes the same strict rule in each profile.
+3. **One alias evidence book** (`stream_match::Aliases`): pairs of names with a relation (`Same`,
+   or `BandMember`, capped at 0.9) and the source that vouches for them (`AliasSource`:
+   MusicBrainz, Catalogue, Library, Listens, ListenBrainz, YouTube). The scorer weighs the
+   relation, never the source; `sources()` explains a pick. Offline: the library's tags and MB
+   data, the listen history, the ListenBrainz mapping once fetched, the catalogue once imported.
+   Online: the MusicBrainz API, YouTube's channel and artist names at search time. Feeding it
+   from the store and the catalogue in chorusd is B5 work (G-170). The eval fills it from the
+   history's MBIDs through `docs/scripts/search-eval-aliases.py` (MusicBrainz at ≤ 1 req/s).
+4. **A different album is weak negative evidence only** (5 % weight, never a veto); test
+   `a_different_album_never_vetoes_a_sure_match`.
+5. **Eval labels:** 19 songs the owner first heard as YouTube videos (two compilations, a fan
+   album, a sessions video) are labelled (private `labels.json`); for them a video row with the
+   right title and length is correct whoever uploaded it.
+
+**Re-measured** (500 songs, labels applied, before the alias book; `search_eval --profile`):
+
+| Profile | chorus top-1 | top-3 | top-1 where a right row exists | sure and right | confident-wrong | YouTube Music's order top-1 |
+|---|---:|---:|---:|---:|---:|---:|
+| Stream | **93.4 %** | 93.6 % | 99.8 % | 93.2 % | **0** | 89.4 % |
+| Own | **92.2 %** | 92.6 % | 99.6 % | 92.2 % | **0** | 88.6 % |
+
+Of the 19 labelled songs, 13 still have no right row: most video titles carry the game and a
+track number around the title ("Dual Destinies OST: 1-11 <title>", "<title> - <game> OST"), or
+the upload is a different length (an extended or live take). Left: strip a leading "OST:"
+numbering and a trailing game name as decorations, and the alias run's numbers (the MusicBrainz
+gathering was still running at the checkpoint, slowed by 503s).
+
 <a id="answers"></a>
 ## The owner's answers (2026-12-11, session 015 on main)
 
@@ -296,3 +335,4 @@ _Updated in session-014 — 2026-12-11 (search-quality results)._
 3. Pre-resolve stays on, top hit only. 4. The DB holds the update state only. 5. DNS: the owner's.
 
 _Updated in session-014 — 2026-12-11 (the owner's answers applied)._
+_Updated in session-014 — 2026-12-11 (owner feedback on the misses: profiles, proportional length, aliases, labels)._

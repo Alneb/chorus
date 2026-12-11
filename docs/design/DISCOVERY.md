@@ -586,6 +586,17 @@ songs page plus the videos page when no song row is sure:
   live album, alias-only artist names), counted apart. The remaining gap to 95 % is coverage
   (B2's Bandcamp/SoundCloud, aliases, a second query), not ranking.
 
+**Owner feedback on the misses (2026-12-11; research/19 [§ owner feedback](../research/19-stream-speed.md#owner-feedback)):**
+- the length tolerance is proportional: owning max(3 s, 1 %), streaming max(6 s, 2.5 %);
+- two typed profiles, `MatchProfile::{Stream, Own}`: streaming is looser, downloads keep the
+  strict one;
+- one alias evidence book (`stream_match::Aliases`) fed by every source (MusicBrainz aliases and
+  band membership, catalogue, library tags, listens, the ListenBrainz mapping, YouTube's names),
+  weighed by relation, not by source;
+- a different album is weak evidence only, never a veto;
+- re-measured with video-sourced songs labelled: Stream top-1 93.4 %, Own 92.2 %, 0
+  confident-wrong in both.
+
 **The check** (owner: live runs by hand, recorded answers replayed in the gate) [G-171]:
 - `docs/scripts/search-corpus.sh` (the corpus tool ported from coldstore, calling **chorusd's own
   merged search** over the API, never a copy of its logic).
@@ -1120,3 +1131,4 @@ _Updated in session-013 — 2026-12-11 (the owner's second-round answers, G-219)
 _Updated in session-013 — 2026-12-11 (B1 as built: the sidecar, providers, search, updates; the `available_at` finding)._
 _Updated in session-014 — 2026-12-11 (§10 target raised to > 95 %, the first measurement; speed: research/19)._
 _Updated in session-014 — 2026-12-11 (B2 as built)._
+_Updated in session-014 — 2026-12-11 (owner feedback: profiles, proportional length, aliases)._
