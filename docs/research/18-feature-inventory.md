@@ -22,7 +22,7 @@ Lyrics, Sonic similarity, Top songs by artist ID, Transcode Offset, Transcoding,
 The table is generated from that list and `Method::parse`, so a built endpoint cannot be listed
 as missing.
 
-**87 endpoints: 28 built, 56 missing, 3 proposed won't** (26/58 when this was written; `tokenInfo` and `getUser` were built the same day).
+**87 endpoints: 28 built, 56 missing, 3 won't** (26/58 when this was written; `tokenInfo` and `getUser` were built the same day).
 
 | Category | Endpoint | chorus |
 |---|---|---|
@@ -52,8 +52,8 @@ as missing.
 | browsing | `getTopSongs` | missing [G-248] |
 | browsing | `getSonicSimilarTracks` | missing [G-036] |
 | browsing | `findSonicPath` | missing [G-036] |
-| chat | `getChatMessages` | proposed won't: deprecated in practice; no client in research/07 uses it |
-| chat | `addChatMessage` | proposed won't: same |
+| chat | `getChatMessages` | won't (owner, 2026-12-11): deprecated in practice; no client in research/07 uses it |
+| chat | `addChatMessage` | won't (owner, 2026-12-11): same |
 | internet radio | `getInternetRadioStations` | missing [G-123] |
 | internet radio | `createInternetRadioStation` | missing [G-123] |
 | internet radio | `updateInternetRadioStation` | missing [G-123] |
@@ -80,7 +80,7 @@ as missing.
 | media retrieval | `getCoverArt` | built |
 | media retrieval | `getLyrics` | built |
 | media retrieval | `getLyricsBySongId` | built |
-| media retrieval | `getAvatar` | proposed won't: no user images in chorus; clients fall back to initials |
+| media retrieval | `getAvatar` | won't (owner, 2026-12-11): no user images in chorus; clients fall back to initials |
 | playlists | `getPlaylists` | built |
 | playlists | `getPlaylist` | built |
 | playlists | `createPlaylist` | built |
@@ -137,7 +137,7 @@ and the clients' own behaviour; G-233 checks Symfonium and Feishin for real befo
   - `getNowPlaying`, `reportPlayback` [G-249]: devices already report what they play.
 - **Deferred by the owner, with ids already:** bookmarks (G-030), shares (G-031), jukebox
   (G-122), internet radio (G-123), podcasts (G-124), video (G-141), sonic similarity (G-036).
-- **Proposed won't** (the owner decides): the chat pair, `getAvatar`.
+- **Won't** (owner, 2026-12-11): the chat pair, `getAvatar`.
 
 ## 2. Comparable servers
 
@@ -187,5 +187,7 @@ mature servers, while chorus's own features are mostly ones they lack:
 
 The capability matrix ([design/CAPABILITIES.md](../design/CAPABILITIES.md)) tracks those features
 across layers.
+
+- Discovery streams skip non-music video parts with SponsorBlock [G-256] (owner, 2026-12-11).
 
 _Updated in session-015 — 2026-12-11._
