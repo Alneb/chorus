@@ -16,6 +16,8 @@ blake3.workspace = true
 strsim.workspace = true
 fractional_index.workspace = true
 zeroize.workspace = true
+# The shufflers' generator (Pcg64Mcg; its rand_core re-export for the traits). MIT OR Apache-2.0.
+rand_pcg = "0.10"
 utoipa = { workspace = true, optional = true }
 
 [features]

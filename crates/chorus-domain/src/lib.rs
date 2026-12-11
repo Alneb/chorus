@@ -68,6 +68,7 @@ pub mod retry;
 pub mod scope;
 pub mod secret;
 pub mod settings;
+pub mod shuffle;
 pub mod split;
 pub mod time;
 pub mod title;
