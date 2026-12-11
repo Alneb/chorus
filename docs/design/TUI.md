@@ -314,3 +314,12 @@ _Updated in session-012 — 2026-12-10 (the coverless albums: fixed on the serve
 _Updated in session-012 — 2026-12-11 (owner-request audit: the review inbox and editing views registered, G-132 and G-133; Enter on a track answered; the paused visualiser)._
 _Updated in session-013 — 2026-12-11 (this device's stream quality: client-core methods and the TUI row)._
 _Updated in session-013 — 2026-12-11 (rate, star album, hide keys)._
+
+## Owner requests after trying the TUI on ~/Music (2026-12-11)
+- **Now view and help** [G-222]: the title, artist and album appear three times (header, under
+  the art, player bar): show them once; Up next always below the visualiser; bigger art and more
+  breathing room; the `?` help legible (grouped, aligned, generated from the keymap); Settings
+  and lyrics findable (the owner could not find them).
+- **The library needs more control** [G-226]: filters and sort options on the Library view.
+
+_Updated in session-013 — 2026-12-11 (owner requests after trying the TUI)._

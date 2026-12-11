@@ -54,20 +54,20 @@ would belong to.
 
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: base schema + close-out | 20 | 3 | 18 | 41 |
+| A: base schema + close-out | 20 | 4 | 18 | 42 |
 | B: discovery (M8 stream tier) | 1 | 0 | 30 | 31 |
-| C: TUI (rest of M3) | 7 | 6 | 35 | 48 |
+| C: TUI (rest of M3) | 7 | 7 | 40 | 54 |
 | D: web (M6) | 1 | 2 | 25 | 28 |
-| E: clean and complete (M4 + M5) | 0 | 0 | 28 | 28 |
+| E: clean and complete (M4 + M5) | 0 | 1 | 27 | 28 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 23 | 23 |
-| **all** | 29 | 11 | 159 | 199 |
+| **all** | 29 | 14 | 163 | 206 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 7 | 1 | 21 | 29 |
+| M1 | 7 | 1 | 22 | 30 |
 | M2 | 8 | 2 | 12 | 22 |
-| M3 | 9 | 7 | 30 | 46 |
-| M4 | 0 | 0 | 11 | 11 |
+| M3 | 9 | 8 | 35 | 52 |
+| M4 | 0 | 1 | 10 | 11 |
 | M5 | 0 | 0 | 15 | 15 |
 | M6 | 0 | 1 | 23 | 24 |
 | M7 | 0 | 0 | 1 | 1 |
@@ -77,7 +77,7 @@ would belong to.
 | M11 | 0 | 0 | 1 | 1 |
 | M12 | 0 | 0 | 2 | 2 |
 | M14 | 1 | 0 | 3 | 4 |
-| none (cross-cutting) | 2 | 0 | 7 | 9 |
+| none (cross-cutting) | 2 | 1 | 6 | 9 |
 
 <!-- gaps:status:end -->
 
@@ -98,7 +98,7 @@ would belong to.
 | G-012 | missing | M3 | C | The offline manager: pins, the smart cache, download workers, local files first (ROADMAP C1) | [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-013 | missing | M1 | C | A bootstrap config file (`chorusd.toml`: database path, listen address, secrets) with flags overriding it (owner, sessions 005 and 007) | [ROADMAP](ROADMAP.md) |
 | G-014 | missing | M6 | D | Track details embedded in the queue DTO, if the web UI wants them | [CONNECT](design/CONNECT.md) |
-| G-015 | missing | M3 | C | Shuffle: its own design pass first (the shared queue, exclusions, ratings, smart orders, prior art), then built | [CONNECT](design/CONNECT.md), [TUI](design/TUI.md), [research/07](research/07-m3-clients.md), [ROADMAP](ROADMAP.md) |
+| G-015 | partial | M3 | C | Shuffle: its own design pass first (the shared queue, exclusions, ratings, smart orders, prior art), then built | [CONNECT](design/CONNECT.md), [TUI](design/TUI.md), [research/07](research/07-m3-clients.md), [ROADMAP](ROADMAP.md) |
 | G-016 | missing | M3 | C | Volume as part of Connect's `PlayerView` | [CONNECT](design/CONNECT.md) |
 | G-017 | missing | M4 | E | Audio hashes and fingerprints (`Fingerprinter`: fpcalc; AcoustID key from 2027-01-01); finding a file moved and retagged at once | [IDENTITY](design/IDENTITY.md), [STORE](design/STORE.md) |
 | G-018 | missing | M4 | E | Artist relations filled (MusicBrainz, curation) and artist families | [IDENTITY](design/IDENTITY.md), [STORE](design/STORE.md) |
@@ -177,13 +177,13 @@ would belong to.
 | G-090 | missing | M3 | C | TUI search: the server's ranked search (typo tolerance) as the online upgrade | [TUI](design/TUI.md) |
 | G-091 | partial | M3 | C | TUI keys and touch: mouse taps and wheel everywhere built (session 012); multi-select and the lyrics keys still missing | [TUI](design/TUI.md) |
 | G-093 | missing | M4 | E | Lyrics: songLyrics v2 (`enhanced=true`: kinds, word cues), choosing or hiding a version, a user's own lyrics | [LYRICS](design/LYRICS.md) |
-| G-094 | missing | M4 | E | Lyrics sidecars other than `.lrc`: `.txt`, `.elrc`, `.ttml`, `.srt` | [LYRICS](design/LYRICS.md) |
+| G-094 | partial | M4 | E | Lyrics sidecars other than `.lrc`: `.txt`, `.elrc`, `.ttml`, `.srt` | [LYRICS](design/LYRICS.md) |
 | G-095 | missing | M4 | E | ID3 `SYLT` lyrics with MPEG-frame timestamps (skipped with a log line) | [LYRICS](design/LYRICS.md) |
 | G-096 | missing | M6 | D | The LRCLIB on/off switch on the web settings page | [LYRICS](design/LYRICS.md) |
 | G-097 | missing | M4 | E | Musixmatch and Genius lyrics providers (unofficial APIs, last resort, each switchable); NetEase/QQ word-synced lyrics | [LYRICS](design/LYRICS.md) |
 | G-101 | missing | M6 | D | Cover thumbnails as AVIF/WebP with content-addressed `immutable` URLs (JPEG thumbnails at five edges built in session 012) | [COVER-ART](design/COVER-ART.md) |
 | G-102 | missing | M4 | F | Artist images, release-group art and the Cover Art Archive as cover sources | [COVER-ART](design/COVER-ART.md) |
-| G-110 | missing | — | A | Debt measured: a generated `docs/DEBT.md` and a gate ratchet (no number may rise) over code quality (clippy allows, TODOs, ignored or failing tests, long functions and files, fmt drift, layering exemptions), test coverage (cargo-llvm-cov, routes without a 2xx test, operations missing from parity) and dependency health (cargo-deny, cargo-machete, npm audit) (owner, 2026-12-11: step 0, before new features) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-110 | partial | — | A | Debt measured: a generated `docs/DEBT.md` and a gate ratchet (no number may rise) over code quality (clippy allows, TODOs, ignored or failing tests, long functions and files, fmt drift, layering exemptions), test coverage (cargo-llvm-cov, routes without a 2xx test, operations missing from parity) and dependency health (cargo-deny, cargo-machete, npm audit) (owner, 2026-12-11: step 0, before new features) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-111 | missing | — | A | Debt paid down after it is measured (G-110), before shuffle and the queue (owner, 2026-12-11: "pay it before continuing") | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-112 | done | — | A | Feature propagation: a checked capability matrix (service → native API → Subsonic where it applies → client-core → TUI → web), so a feature missing from any layer is a failing check or a registered gap (owner, 2026-12-11: "features in the code propagate to all clients, API etc, and gaps as well"). **Built (session 013):** docs/design/CAPABILITIES.md's table, checked by client-core `tests/it/capabilities.rs` (every name exists; a missing layer needs a registered gap); `debt.py` ratchets `capability_gaps` (137 operations without a row). **Rows (session 013):** every API operation has a row (`capability_gaps` 0); the layers it found missing are G-200–G-218 | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-113 | partial | M3 | C | The two-layer queue (Spotify): the context (album, playlist…) plus the user's own queue on top; Play next = front of the user queue, Add to queue = its end; it plays before the rest of the context, survives a new context, is never shuffled (owner, 2026-12-11) **Built (session 013):** the domain model, the ops, the v1 read path and `QueueDto.state`; left: TUI sections (G-154), Subsonic (G-153), web (G-155) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
@@ -283,6 +283,13 @@ would belong to.
 | G-217 | missing | M3 | C | TUI: the deleted imported playlists and their restore (client-core `deleted_imports`, `restore_import`) | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-218 | missing | M1 | A | Subsonic: `startScan` and `getScanStatus` (the native API has scans; the dispatcher has no such method) | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-219 | missing | M8 | B | Bandcamp purchases: sign in to the user's Bandcamp account and download the FLACs of their collection into the library (owner, 2026-12-11) | [DISCOVERY](design/DISCOVERY.md) |
+| G-220 | missing | M3 | C | On-demand LRCLIB lookup the client triggers (`POST /api/library/recordings/{id}/lyrics/lookup`, an API port sharing the sweep's rate-limited client, client-core calls it when a song has no synced version); the sweep's gate becomes "no synced version and no instrumental verdict" (owner, 2026-12-11) | [LYRICS](design/LYRICS.md) |
+| G-221 | missing | M3 | C | TUI lyrics clickable and keyboard-driven: select a line, Enter or a click seeks to it, scrolling pauses auto-follow (owner, 2026-12-11) | [LYRICS](design/LYRICS.md) |
+| G-222 | missing | M3 | C | TUI Now view and help rework (owner's screenshot, 2026-12-11): title/artist/album once, Up next below the visualiser, bigger art and more room, a legible `?` help generated from the keymap, Settings and lyrics findable | [TUI](design/TUI.md) |
+| G-223 | missing | M1 | A | External services inventory: every provider, key or account, who holds it, limits, what clients get through the server, the owner's sign-ups; rule: the server holds every key, clients talk only to the server (owner, 2026-12-11) | [ROADMAP](ROADMAP.md) |
+| G-224 | missing | M3 | C | Shuffle controls (owner, 2026-12-11): `r` turns shuffle on/off, the algorithm is a per-user setting, and "shuffle the whole library" as a context played lazily | [SHUFFLE](design/SHUFFLE.md) |
+| G-225 | missing | M3 | C | The client-core audit: move what every client needs out of the TUI into client-core (REFACTOR-tui-into-core.md), extend the TUI-uses-only-core check (owner, 2026-12-11) | [ROADMAP](ROADMAP.md) |
+| G-226 | missing | M3 | C | TUI Library control: filters (loved, rated, format, added) and the Library's sort options ahead of G-118 (owner, 2026-12-11: "the library needs more control") | [TUI](design/TUI.md) |
 
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._
 

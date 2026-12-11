@@ -708,3 +708,10 @@ _Written in session-012 — 2026-12-11 (shuffle design)._
 _Updated in session-013 — 2026-12-11 (the owner's answers written in: skip/completion factor P, main-artist exclusion, all-excluded plays in order)._
 _Updated in session-013 — 2026-12-11 (G-150 built: chorus-domain::shuffle)._
 _Updated in session-013 — 2026-12-11 (the two-layer queue built in chorus-domain; what is left)._
+
+## Owner requests after trying the TUI (2026-12-11)
+- **Controls** [G-224]: `r` turns shuffle on and off (it cycled the algorithms); the algorithm
+  is a per-user setting in Settings; "shuffle the whole library" is a context, played lazily
+  rather than as one 100k-entry list.
+
+_Updated in session-013 — 2026-12-11 (owner requests after trying the TUI)._

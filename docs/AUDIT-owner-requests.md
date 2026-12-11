@@ -29,7 +29,7 @@ Counted over the full table's rows (the FORGOTTEN list below groups them by what
 | **all** | 167 |
 
 Plus today's decisions (2026-12-11), registered as G-110–G-125, G-142 and G-143, and the new order
-in ROADMAP.md §The owner's order from here. Rows marked 013 are the owner's answers given during
+in the roadmap of that day (now [design/plan-history/roadmap-2026-12-09-to-12-11.md](design/plan-history/roadmap-2026-12-09-to-12-11.md); superseded by ROADMAP.md v6). Rows marked 013 are the owner's answers given during
 this audit (2026-12-11).
 
 ## FORGOTTEN (now registered)
