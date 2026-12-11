@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 09:11:42 CET
+Last regenerated: 2026-12-11 11:21:52 CET
 
 ## Summary
 
-- Commits: 546
+- Commits: 548
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 09:11:42 CET
 ## Graph
 
 ```
-* a6bd588 2026-12-11 alneb  (HEAD -> main) feat(shuffle): the server reads each track's artist, album and the user's taste for a shuffle (love/hate, ratings with √ inheritance, stars, shuffle exclusions); Taste::weight (G-152 partial: recency and play-through left)
+* 0685e24 2026-12-11 alneb  (HEAD -> main) docs: the owner's answers on the tag writer/renamer and discovery (portable names, ID3v2.4, chorus id in files, like_owns setting, strict matcher, LB opt-in, dial, retire-not-delete); G-219 Bandcamp purchases
+* 21ca956 2026-12-11 alneb  docs: history
+* a6bd588 2026-12-11 alneb  feat(shuffle): the server reads each track's artist, album and the user's taste for a shuffle (love/hate, ratings with √ inheritance, stars, shuffle exclusions); Taste::weight (G-152 partial: recency and play-through left)
 * cbaf00e 2026-12-11 alneb  docs: history
 * c63a38c 2026-12-11 alneb  feat(tui): r cycles shuffle (off → spread → weighted → random), ⇄ in the player bar, + marks the user queue in the Queue view (G-154 partial)
 * 8c1d029 2026-12-11 alneb  docs(connect): gap ids on the two-layer note
@@ -899,6 +901,24 @@ Last regenerated: 2026-12-11 09:11:42 CET
 ```
 
 ## Commits with stats
+
+### 0685e24 — docs: the owner's answers on the tag writer/renamer and discovery (portable names, ID3v2.4, chorus id in files, like_owns setting, strict matcher, LB opt-in, dial, retire-not-delete); G-219 Bandcamp purchases
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/GAPS.md                    |  7 ++++---
+ docs/design/DISCOVERY.md        | 31 +++++++++++++++++++++++++++++
+ docs/design/TAGS-AND-RENAMER.md | 43 ++++++++++++++++++++++++++++++++---------
+ 3 files changed, 69 insertions(+), 12 deletions(-)
+
+### 21ca956 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 28 ++++++++++++++++++++++++----
+ 1 file changed, 24 insertions(+), 4 deletions(-)
 
 ### a6bd588 — feat(shuffle): the server reads each track's artist, album and the user's taste for a shuffle (love/hate, ratings with √ inheritance, stars, shuffle exclusions); Taste::weight (G-152 partial: recency and play-through left)
 
@@ -8767,6 +8787,6 @@ Last regenerated: 2026-12-11 09:11:42 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 201]
+## main...origin/main [adelante 203]
  M docs/HISTORY.md
 ```
