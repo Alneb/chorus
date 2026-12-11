@@ -54,17 +54,17 @@ would belong to.
 
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: base schema + close-out | 29 | 6 | 21 | 56 |
+| A: base schema + close-out | 30 | 6 | 20 | 56 |
 | B: discovery (M8 stream tier) | 2 | 0 | 31 | 33 |
 | C: TUI (rest of M3) | 12 | 7 | 37 | 56 |
 | D: web (M6) | 1 | 2 | 27 | 30 |
 | E: clean and complete (M4 + M5) | 0 | 1 | 34 | 35 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 28 | 28 |
-| **all** | 44 | 16 | 178 | 238 |
+| **all** | 45 | 16 | 177 | 238 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 10 | 2 | 28 | 40 |
+| M1 | 11 | 2 | 27 | 40 |
 | M2 | 8 | 2 | 14 | 24 |
 | M3 | 14 | 8 | 32 | 54 |
 | M4 | 0 | 1 | 14 | 15 |
@@ -307,7 +307,7 @@ would belong to.
 | G-241 | done | — | A | Complexity per function: cyclomatic complexity (lizard's rules, `?` not counted) of every production Rust fn; 42 of 3173 over 15, ratcheted in debt.py as `complex_functions` (owner, 2026-12-11). **Built (session 015):** docs/scripts/complexity.py | [COMPLEXITY](COMPLEXITY.md) |
 | G-242 | done | M1 | A | Subsonic `tokenInfo` (the API-key extension's check: whose key this is); `apiKey` is accepted, the endpoint is missing (owner's inventory request, 2026-12-11) **Built (session 015):** `crates/chorus-subsonic/src/user.rs`, tested in http.rs `token_info_and_get_user_describe_the_calling_device` | [18-inventory](research/18-feature-inventory.md) |
 | G-243 | missing | M1 | E | Subsonic folder browsing: `getIndexes`, `getMusicDirectory` over the library folders (folder-mode clients such as DSub and Ultrasonic browse only this way) (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
-| G-244 | missing | M1 | A | Subsonic non-ID3 forms: `getAlbumList`, `search`, `search2`, served by the ID3 handlers (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
+| G-244 | done | M1 | A | Subsonic non-ID3 forms: `getAlbumList`, `search`, `search2`, served by the ID3 handlers (owner's inventory request, 2026-12-11) (built in session 016: albums as directories, `search` over songs; `tests/it/http.rs` the_non_id3_forms_list_albums_as_directories) | [18-inventory](research/18-feature-inventory.md) |
 | G-245 | missing | M4 | E | Genre browsing: a native genre list and songs by genre, Subsonic `getGenres`/`getSongsByGenre` (needs the genres of G-057) (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
 | G-246 | missing | M1 | A | Random songs: Subsonic `getRandomSongs` (size, genre, year, folder filters) and its native operation, over the shuffle functions of G-150 (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
 | G-247 | missing | M4 | E | Artist and album info: biography, images, MusicBrainz/Wikidata links, similar artists; native API, Subsonic `getArtistInfo(2)`/`getAlbumInfo(2)`, TUI and web pages (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |

@@ -272,6 +272,89 @@ pub fn starred_lists(a: &[ArtistRow], al: &[AlbumRow], s: &[TrackRow], st: &Pers
     search_result(a, al, s, st)
 }
 
+/// An album as a directory (`Child` with `isDir`): the non-ID3 shape of `getAlbumList` and
+/// `search2`, whose clients browse folders. Its parent is the album's artist, as on Navidrome.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AlbumDir {
+    id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    parent: Option<String>,
+    is_dir: bool,
+    title: String,
+    name: String,
+    album: String,
+    artist: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    artist_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    year: Option<i32>,
+    cover_art: String,
+    song_count: u32,
+    duration: u64,
+    created: String,
+    media_type: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    starred: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    user_rating: Option<u8>,
+}
+
+/// [`AlbumDir`]s, built from the same fields as the ID3 album so the two forms never disagree.
+pub fn album_dirs(rows: &[AlbumRow], st: &Personal) -> Vec<AlbumDir> {
+    rows.iter()
+        .map(|a| {
+            let id3 = album(a, st);
+            AlbumDir {
+                parent: id3.artist_id.clone(),
+                is_dir: true,
+                title: id3.name.clone(),
+                album: id3.name.clone(),
+                media_type: "album",
+                id: id3.id,
+                name: id3.name,
+                artist: id3.artist,
+                artist_id: id3.artist_id,
+                year: id3.year,
+                cover_art: id3.cover_art,
+                song_count: id3.song_count,
+                duration: id3.duration,
+                created: id3.created,
+                starred: id3.starred,
+                user_rating: id3.user_rating,
+            }
+        })
+        .collect()
+}
+
+/// `search2`: artists (the ID3 entry is a superset of the non-ID3 `Artist`), albums as
+/// directories, songs.
+#[derive(Debug, Serialize)]
+pub struct SearchResult2 {
+    artist: Vec<ArtistId3>,
+    album: Vec<AlbumDir>,
+    song: Vec<Child>,
+}
+
+pub fn search_result2(a: &[ArtistRow], al: &[AlbumRow], s: &[TrackRow], st: &Personal) -> SearchResult2 {
+    SearchResult2 { artist: artists(a, st), album: album_dirs(al, st), song: songs(s, st) }
+}
+
+/// `search` (Subsonic 1.0): songs only, as `match`, with the offset asked for. `totalHits` is
+/// what chorus can say without counting the whole library: the offset plus this page.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchResult1 {
+    offset: u32,
+    total_hits: u64,
+    #[serde(rename = "match")]
+    matches: Vec<Child>,
+}
+
+pub fn search_result1(offset: u32, s: &[TrackRow], st: &Personal) -> SearchResult1 {
+    SearchResult1 { offset, total_hits: u64::from(offset) + s.len() as u64, matches: songs(s, st) }
+}
+
 /// A playlist (`Playlist`, and `PlaylistWithSongs` when `entry` is filled). Only entries with a
 /// playable track are listed, so `songCount` and `duration` count those.
 #[derive(Debug, Serialize)]

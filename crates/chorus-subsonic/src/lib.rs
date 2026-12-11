@@ -2,7 +2,8 @@
 //!
 //! Subsonic 1.16.1 + OpenSubsonic. **M1 scope** (the owner chose "OpenSubsonic first"): browse
 //! (`getArtists`, `getArtist`, `getAlbum`, `getSong`, `getAlbumList2`, `getMusicFolders`),
-//! `search3` (ranked by chorus-search), `stream` (original with HTTP Range, or a cached ffmpeg transcode for
+//! `search3` (ranked by chorus-search; the older `getAlbumList`, `search2` and `search` are the
+//! same reads in the non-ID3 shapes, albums as directories), `stream` (original with HTTP Range, or a cached ffmpeg transcode for
 //! `maxBitRate`/`format`, `timeOffset` supported), `download` (always the original), `getCoverArt`
 //! (embedded art, else the folder image; `size` thumbnails), `ping`, `getLicense`,
 //! `getOpenSubsonicExtensions`, and `scrobble` (M2: `submission=true` stores a listen counted by
@@ -35,7 +36,7 @@ use axum::response::Response;
 use axum::routing::any;
 use chorus_domain::path::LibRoot;
 use chorus_domain::rating::{Stars, Target};
-use chorus_services::model::{AlbumOrder, DeviceRow, Personal};
+use chorus_services::model::{AlbumOrder, AlbumRow, ArtistRow, DeviceRow, Personal, TrackRow};
 use chorus_services::playback::{self, PlaybackError, StreamWish};
 use chorus_services::transcode::Transcoder;
 use chorus_services::{Services, Store};
@@ -102,8 +103,8 @@ enum Method {
     GetArtist,
     GetAlbum,
     GetSong,
-    GetAlbumList2,
-    Search3,
+    /// The album lists and searches, ID3 and older forms.
+    List(Listing),
     Stream,
     Download,
     GetCoverArt,
@@ -135,8 +136,11 @@ impl Method {
             "getArtist" => Self::GetArtist,
             "getAlbum" => Self::GetAlbum,
             "getSong" => Self::GetSong,
-            "getAlbumList2" => Self::GetAlbumList2,
-            "search3" => Self::Search3,
+            "getAlbumList" => Self::List(Listing::AlbumList),
+            "getAlbumList2" => Self::List(Listing::AlbumList2),
+            "search" => Self::List(Listing::Search),
+            "search2" => Self::List(Listing::Search2),
+            "search3" => Self::List(Listing::Search3),
             "stream" => Self::Stream,
             "download" => Self::Download,
             "getCoverArt" => Self::GetCoverArt,
@@ -159,72 +163,81 @@ impl Method {
         })
     }
 
-    /// What a request must prove. Exhaustive: a new method has to decide.
-    const fn access(self) -> Access {
+    /// What kind of method this is. The one exhaustive list: a new method has to decide, and
+    /// both what it must prove and whether it lists media follow from the kind.
+    const fn kind(self) -> Kind {
         match self {
-            // OpenSubsonic: extensions are listed without authentication.
-            Self::GetOpenSubsonicExtensions => Access::Public,
-            Self::Ping | Self::GetLicense | Self::TokenInfo | Self::GetUser => Access::AnyDevice,
-            Self::GetMusicFolders
-            | Self::GetArtists
-            | Self::GetArtist
-            | Self::GetAlbum
-            | Self::GetSong
-            | Self::GetAlbumList2
-            | Self::Search3
-            | Self::GetStarred
-            | Self::GetStarred2
-            | Self::GetLyrics
-            | Self::GetLyricsBySongId => Access::Scope(Scope::Library),
-            // Likes and ratings are personal library data, like playlists (`Scope::Playlists` covers them).
-            Self::Star
-            | Self::Unstar
-            | Self::SetRating
-            | Self::GetPlaylists
-            | Self::GetPlaylist
-            | Self::CreatePlaylist
-            | Self::UpdatePlaylist
-            | Self::DeletePlaylist => Access::Scope(Scope::Playlists),
-            Self::Stream | Self::Download | Self::GetCoverArt => Access::Scope(Scope::Stream),
-            Self::Scrobble => Access::Scope(Scope::Scrobble),
-        }
-    }
-}
-
-impl Method {
-    /// Whether the answer lists songs, albums or artists (and so needs the user's stars).
-    const fn lists_media(self) -> bool {
-        match self {
+            Self::GetOpenSubsonicExtensions => Kind::Public,
+            Self::Ping | Self::GetLicense | Self::TokenInfo | Self::GetUser => Kind::Connection,
             Self::GetArtists
             | Self::GetArtist
             | Self::GetAlbum
             | Self::GetSong
-            | Self::GetAlbumList2
-            | Self::Search3
+            | Self::List(_)
             | Self::GetStarred
-            | Self::GetStarred2
-            | Self::GetPlaylist
-            | Self::CreatePlaylist => true,
-            Self::Ping
-            | Self::GetLicense
-            | Self::TokenInfo
-            | Self::GetUser
-            | Self::GetOpenSubsonicExtensions
-            | Self::GetMusicFolders
-            | Self::Stream
-            | Self::Download
-            | Self::GetCoverArt
-            | Self::Scrobble
-            | Self::Star
+            | Self::GetStarred2 => Kind::Browse,
+            Self::GetMusicFolders | Self::GetLyrics | Self::GetLyricsBySongId => Kind::LibraryFacts,
+            Self::Star
             | Self::Unstar
             | Self::SetRating
             | Self::GetPlaylists
             | Self::UpdatePlaylist
-            | Self::DeletePlaylist
-            | Self::GetLyrics
-            | Self::GetLyricsBySongId => false,
+            | Self::DeletePlaylist => Kind::Personal,
+            Self::GetPlaylist | Self::CreatePlaylist => Kind::PersonalSongs,
+            Self::Stream | Self::Download | Self::GetCoverArt => Kind::Media,
+            Self::Scrobble => Kind::Scrobble,
         }
     }
+
+    /// What a request must prove.
+    const fn access(self) -> Access {
+        match self.kind() {
+            // OpenSubsonic: extensions are listed without authentication.
+            Kind::Public => Access::Public,
+            Kind::Connection => Access::AnyDevice,
+            Kind::Browse | Kind::LibraryFacts => Access::Scope(Scope::Library),
+            // Likes and ratings are personal library data, like playlists (`Scope::Playlists` covers them).
+            Kind::Personal | Kind::PersonalSongs => Access::Scope(Scope::Playlists),
+            Kind::Media => Access::Scope(Scope::Stream),
+            Kind::Scrobble => Access::Scope(Scope::Scrobble),
+        }
+    }
+
+    /// Whether the answer lists songs, albums or artists (and so needs the user's stars).
+    const fn lists_media(self) -> bool {
+        matches!(self.kind(), Kind::Browse | Kind::PersonalSongs)
+    }
+}
+
+/// The album lists and searches: each answered by one read, in its ID3 shape or the older one
+/// (albums as directories).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Listing {
+    AlbumList,
+    AlbumList2,
+    Search,
+    Search2,
+    Search3,
+}
+
+/// The kinds of [`Method`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    /// Answered without credentials.
+    Public,
+    /// Connection checks and the caller's own account.
+    Connection,
+    /// Lists of songs, albums or artists.
+    Browse,
+    /// Library reads that list no media (folders, lyrics).
+    LibraryFacts,
+    /// The caller's own likes, ratings and playlists, answered without a song list.
+    Personal,
+    /// A playlist with its songs.
+    PersonalSongs,
+    /// Audio and pictures.
+    Media,
+    Scrobble,
 }
 
 /// The authorisation a method requires.
@@ -326,9 +339,12 @@ fn need_device<'d>(device: Option<&'d DeviceRow>, why: &'static str) -> Result<&
     device.ok_or_else(|| SubsonicError::new(ErrorCode::NotAuthorized, why))
 }
 
-/// `getAlbumList2` for every list type but `starred`.
-async fn album_list2(svc: Services<'_>, p: &Params, f: Format, st: &Personal) -> Result<Response, SubsonicError> {
+/// The albums `getAlbumList2` and `getAlbumList` list: one page in the order `type` names
+/// (`starred` is the user's starred albums).
+async fn album_page(svc: Services<'_>, p: &Params, st: &Personal) -> Result<Vec<AlbumRow>, SubsonicError> {
+    let (offset, size) = (p.number("offset", 0, u32::MAX), p.number("size", 10, 500));
     let order = match p.require("type")? {
+        "starred" => return starred_albums(svc, st, offset, size).await,
         "newest" | "recent" => AlbumOrder::Newest,
         "alphabeticalByName" => AlbumOrder::AlphabeticalByName,
         "alphabeticalByArtist" => AlbumOrder::AlphabeticalByArtist,
@@ -343,12 +359,7 @@ async fn album_list2(svc: Services<'_>, p: &Params, f: Format, st: &Personal) ->
             ));
         }
     };
-    let albums = svc
-        .library()
-        .albums(order, p.number("offset", 0, u32::MAX), p.number("size", 10, 500))
-        .await
-        .map_err(|e| internal(&e))?;
-    Ok(ok(f, Some("albumList2"), Some(serde_json::json!({ "album": to_value(&payload::albums(&albums, st))? }))))
+    svc.library().albums(order, offset, size).await.map_err(|e| internal(&e))
 }
 
 async fn dispatch(
@@ -426,9 +437,7 @@ async fn dispatch(
                 .ok_or_else(|| SubsonicError::not_found("song"))?;
             ok(f, Some("song"), Some(to_value(&payload::child(&t, &st))?))
         }
-        Method::GetAlbumList2 if p.require("type")? == "starred" => starred_albums(svc, p, f, &st).await?,
-        Method::GetAlbumList2 => album_list2(svc, p, f, &st).await?,
-        Method::Search3 => search3(&app.search, p, f, &st).await?,
+        Method::List(list) => lists(app, list, p, f, &st).await?,
         Method::Star | Method::Unstar => {
             star(app, p, need_device(device, "star needs a device")?, method == Method::Star).await?;
             ok(f, None, None)
@@ -454,6 +463,36 @@ async fn dispatch(
         Method::GetLyrics => lyrics::by_name(svc, &app.search, p, f).await?,
         Method::TokenInfo => user::token_info(need_device(device, "tokenInfo needs credentials")?, f)?,
         Method::GetUser => user::get_user(need_device(device, "getUser needs credentials")?, p, f)?,
+    })
+}
+
+/// The album lists and searches, each in its ID3 form and the older one (albums as directories).
+async fn lists(
+    app: &SubsonicState,
+    list: Listing,
+    p: &Params,
+    f: Format,
+    st: &Personal,
+) -> Result<Response, SubsonicError> {
+    let svc = app.svc();
+    Ok(match list {
+        Listing::AlbumList2 => {
+            let albums = payload::albums(&album_page(svc, p, st).await?, st);
+            ok(f, Some("albumList2"), Some(serde_json::json!({ "album": to_value(&albums)? })))
+        }
+        Listing::AlbumList => {
+            let albums = payload::album_dirs(&album_page(svc, p, st).await?, st);
+            ok(f, Some("albumList"), Some(serde_json::json!({ "album": to_value(&albums)? })))
+        }
+        Listing::Search3 => {
+            let (a, al, s) = search_all(&app.search, p).await?;
+            ok(f, Some("searchResult3"), Some(to_value(&payload::search_result(&a, &al, &s, st))?))
+        }
+        Listing::Search2 => {
+            let (a, al, s) = search_all(&app.search, p).await?;
+            ok(f, Some("searchResult2"), Some(to_value(&payload::search_result2(&a, &al, &s, st))?))
+        }
+        Listing::Search => search1(&app.search, p, f, st).await?,
     })
 }
 
@@ -509,14 +548,17 @@ async fn scrobble(app: &SubsonicState, p: &Params, device: &DeviceRow) -> Result
     Ok(())
 }
 
-/// `getAlbumList2?type=starred`: the user's starred albums, paged.
-async fn starred_albums(svc: Services<'_>, p: &Params, f: Format, st: &Personal) -> Result<Response, SubsonicError> {
+/// The user's starred albums, one page (by id: the order they were added to the library).
+async fn starred_albums(
+    svc: Services<'_>,
+    st: &Personal,
+    offset: u32,
+    size: u32,
+) -> Result<Vec<AlbumRow>, SubsonicError> {
     let mut ids: Vec<i64> = st.albums.keys().map(|a| a.raw()).collect();
     ids.sort_unstable();
     let rows = svc.library().album_rows(&ids).await.map_err(|e| internal(&e))?;
-    let (offset, size) = (p.number("offset", 0, u32::MAX), p.number("size", 10, 500));
-    let page: Vec<_> = rows.into_iter().skip(offset as usize).take(size as usize).collect();
-    Ok(ok(f, Some("albumList2"), Some(serde_json::json!({ "album": to_value(&payload::albums(&page, st))? }))))
+    Ok(rows.into_iter().skip(offset as usize).take(size as usize).collect())
 }
 
 /// `getStarred2` / `getStarred` (`key`): everything the user starred, in the ID3 shapes.
@@ -652,12 +694,11 @@ async fn stream(
     }
 }
 
-async fn search3(
+/// `search3` and `search2`: artists, albums and songs, each paged on its own.
+async fn search_all(
     s: &chorus_services::search::Search,
     p: &Params,
-    f: Format,
-    st: &Personal,
-) -> Result<Response, SubsonicError> {
+) -> Result<(Vec<ArtistRow>, Vec<AlbumRow>, Vec<TrackRow>), SubsonicError> {
     // Symfonium and others sync the whole library with an empty query; an empty (or
     // punctuation-only) query therefore lists everything, paged. Otherwise every word must match
     // as a prefix, accents ignored, best match first (docs/design/SEARCH.md).
@@ -674,7 +715,25 @@ async fn search3(
         .tracks(q, p.number("songCount", 20, 5000), p.number("songOffset", 0, u32::MAX))
         .await
         .map_err(|e| internal(&e))?;
-    Ok(ok(f, Some("searchResult3"), Some(to_value(&payload::search_result(&artists, &albums, &songs, st))?)))
+    Ok((artists, albums, songs))
+}
+
+/// `search` (Subsonic 1.0): songs matching `any`, or `artist`, `album` and `title` together
+/// (their words joined: every word must match somewhere), paged by `count` and `offset`.
+/// `newerThan` is not supported and ignored.
+async fn search1(
+    s: &chorus_services::search::Search,
+    p: &Params,
+    f: Format,
+    st: &Personal,
+) -> Result<Response, SubsonicError> {
+    let q = match p.get("any") {
+        Some(any) => any.to_owned(),
+        None => ["artist", "album", "title"].iter().filter_map(|k| p.get(k)).collect::<Vec<_>>().join(" "),
+    };
+    let offset = p.number("offset", 0, u32::MAX);
+    let songs = s.tracks(&q, p.number("count", 20, 5000), offset).await.map_err(|e| internal(&e))?;
+    Ok(ok(f, Some("searchResult"), Some(to_value(&payload::search_result1(offset, &songs, st))?)))
 }
 
 /// Cover art (chorus-services `art`): the embedded front cover, another embedded picture, then the

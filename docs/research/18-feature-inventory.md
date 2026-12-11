@@ -59,7 +59,7 @@ as missing.
 | internet radio | `updateInternetRadioStation` | missing [G-123] |
 | internet radio | `deleteInternetRadioStation` | missing [G-123] |
 | jukebox | `jukeboxControl` | missing [G-122] |
-| lists | `getAlbumList` | missing [G-244] |
+| lists | `getAlbumList` | built [G-244] |
 | lists | `getAlbumList2` | built |
 | lists | `getRandomSongs` | missing [G-246] |
 | lists | `getSongsByGenre` | missing [G-245] |
@@ -94,8 +94,8 @@ as missing.
 | podcast | `deletePodcastChannel` | missing [G-124] |
 | podcast | `deletePodcastEpisode` | missing [G-124] |
 | podcast | `downloadPodcastEpisode` | missing [G-124] |
-| searching | `search` | missing [G-244] |
-| searching | `search2` | missing [G-244] |
+| searching | `search` | built [G-244] |
+| searching | `search2` | built [G-244] |
 | searching | `search3` | built |
 | sharing | `getShares` | missing [G-031] |
 | sharing | `createShare` | missing [G-031] |
@@ -192,3 +192,4 @@ across layers.
 - Listens keep where they were played (ListenBrainz `origin_url`, `music_service`) [G-257] (owner, 2026-12-11).
 
 _Updated in session-015 — 2026-12-11._
+_Updated in session-016 — 2026-12-11._
