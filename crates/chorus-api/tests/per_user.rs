@@ -143,6 +143,39 @@ async fn ratings_are_set_listed_cleared_and_private() {
     assert_eq!(w.ok("GET", "/api/ratings", &w.alice, None).await.as_array().unwrap().len(), 2);
 }
 
+/// G-143 (owner, 2026-12-11): a song's star rating wins over love/hate. 5★ loves, 1★ hates,
+/// 2–4★ clear love and hate; clearing the rating leaves the feeling; album and artist ratings
+/// never touch feelings. The same rule as Subsonic `setRating` (one service call).
+#[tokio::test]
+async fn a_songs_rating_wins_over_love_and_hate() {
+    let w = World::new().await;
+    let feeling = async || {
+        let likes = w.ok("GET", "/api/likes", &w.alice, None).await;
+        likes.as_array().unwrap().first().map_or(Value::Null, |l| l["feeling"].clone())
+    };
+    let rate = async |stars: u8| {
+        w.ok("PUT", &format!("/api/ratings/recording/{}", w.rec), &w.alice, Some(json!({ "stars": stars }))).await
+    };
+    rate(5).await;
+    assert_eq!(feeling().await, json!("love"), "5★ loves");
+    rate(3).await;
+    assert_eq!(feeling().await, Value::Null, "2–4★ clear the love");
+    w.ok("PUT", &format!("/api/likes/{}", w.rec), &w.alice, Some(json!({ "feeling": "hate" }))).await;
+    rate(4).await;
+    assert_eq!(feeling().await, Value::Null, "2–4★ clear a hate too");
+    rate(1).await;
+    assert_eq!(feeling().await, json!("hate"), "1★ hates");
+    w.ok("DELETE", &format!("/api/ratings/recording/{}", w.rec), &w.alice, None).await;
+    assert_eq!(feeling().await, json!("hate"), "clearing the rating leaves the feeling");
+
+    // Albums and artists: a rating only.
+    w.ok("DELETE", &format!("/api/likes/{}", w.rec), &w.alice, None).await;
+    for (kind, id) in [("release_group", &w.group), ("artist", &w.artist)] {
+        w.ok("PUT", &format!("/api/ratings/{kind}/{id}"), &w.alice, Some(json!({"stars": 5}))).await;
+    }
+    assert_eq!(feeling().await, Value::Null, "album and artist ratings set no feeling");
+}
+
 #[tokio::test]
 async fn exclusions_are_added_listed_removed_and_private() {
     let w = World::new().await;

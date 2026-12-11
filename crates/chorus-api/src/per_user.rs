@@ -197,7 +197,16 @@ async fn set_rating(
     stars: Option<Stars>,
 ) -> Result<RatingOut, ApiError> {
     let target = target_of(state, uri, kind, &id).await?;
-    let changed = state.svc().per_user().set_rating(user, target, stars).await.map_err(service_err)?;
+    let changed = match target {
+        // A song's rating also sets or clears love/hate (the rating wins, owner 2026-12-11): the
+        // same service call as Subsonic `setRating`, so the two APIs can't disagree.
+        Target::Recording(r) => match state.scrobbles.rate_recording(user, r, stars).await {
+            Ok(res) => res.rating_changed,
+            Err(ScrobbleError::UnknownRecording(_)) => return Err(ApiError::NotFound("recording")),
+            Err(e) => return Err(crate::service_call::internal("rating a recording")(&e)),
+        },
+        _ => state.svc().per_user().set_rating(user, target, stars).await.map_err(service_err)?,
+    };
     Ok(RatingOut { target: one_ref(state, target).await?, stars, changed })
 }
 

@@ -277,9 +277,9 @@ async fn ratings_are_set_shown_and_removed() {
     assert!(json(&app, &format!("/rest/getSong?{auth}&id={tr}")).await["song"].get("userRating").is_none());
 }
 
-/// Q16 (owner): a song rated 5 is also loved and rated 1 hated, so Subsonic apps that only have
-/// stars reach ListenBrainz and Last.fm; 2–4 and clearing leave the feeling as it is. Albums and
-/// artists keep only the rating.
+/// Q16 + G-143 (owner): a song rated 5 is also loved and rated 1 hated, so Subsonic apps that only
+/// have stars reach ListenBrainz and Last.fm; the rating wins (2026-12-11): 2–4 clear love and
+/// hate, and only clearing the rating (0) leaves the feeling. Albums and artists keep only the rating.
 #[tokio::test]
 async fn a_song_rated_5_is_loved_and_1_hated() {
     use chorus_domain::like::Feeling;
@@ -304,10 +304,10 @@ async fn a_song_rated_5_is_loved_and_1_hated() {
         json(&app, &format!("/rest/getSong?{auth}&id={tr}")).await["song"]["starred"].is_string(),
         "a love is a star"
     );
-    for kept in [3, 0] {
-        assert_eq!(json(&app, &rate(&tr, kept)).await["status"], "ok");
-        assert_eq!(feelings().await, vec![Feeling::Love], "{kept} leaves the love alone");
-    }
+    assert_eq!(json(&app, &rate(&tr, 0)).await["status"], "ok");
+    assert_eq!(feelings().await, vec![Feeling::Love], "0 (clearing the rating) leaves the love alone");
+    assert_eq!(json(&app, &rate(&tr, 3)).await["status"], "ok");
+    assert_eq!(feelings().await, Vec::new(), "3 clears the love (the rating wins)");
     assert_eq!(json(&app, &rate(&tr, 1)).await["status"], "ok");
     assert_eq!(feelings().await, vec![Feeling::Hate], "1 hates");
     assert_eq!(json(&app, &format!("/rest/getSong?{auth}&id={tr}")).await["song"]["userRating"], 1);

@@ -76,15 +76,16 @@ async fn own_changes_are_journaled_private_and_undoable() {
     w.ok("PUT", &format!("/api/likes/{rec}"), Some(json!({"feeling": "love"}))).await;
     w.ok("PUT", &format!("/api/likes/{rec}"), Some(json!({"feeling": "love"}))).await;
     w.ok("PUT", &format!("/api/stars/release_group/{group}"), None).await;
-    w.ok("PUT", &format!("/api/ratings/recording/{rec}"), Some(json!({"stars": 4}))).await;
-    w.ok("PUT", &format!("/api/ratings/recording/{rec}"), Some(json!({"stars": 5}))).await;
+    // Ratings on the album: a song's rating would also set love/hate (G-143), adding like entries.
+    w.ok("PUT", &format!("/api/ratings/release_group/{group}"), Some(json!({"stars": 4}))).await;
+    w.ok("PUT", &format!("/api/ratings/release_group/{group}"), Some(json!({"stars": 5}))).await;
     w.ok("PUT", &format!("/api/exclusions/recording/{rec}"), None).await;
     let j = w.journal().await;
     let kinds: Vec<&str> = j.iter().map(|e| e["mark"]["mark"].as_str().unwrap()).collect();
     assert_eq!(kinds, ["exclusion", "rating", "rating", "star", "like"], "newest first: {j:#?}");
     assert_eq!(
         j[1]["mark"],
-        json!({"mark": "rating", "target": {"kind": "recording", "id": rec}, "before": 4, "after": 5})
+        json!({"mark": "rating", "target": {"kind": "release_group", "id": group}, "before": 4, "after": 5})
     );
     assert_eq!(j[4]["mark"], json!({"mark": "like", "recording": rec, "before": null, "after": "love"}));
 
@@ -99,7 +100,7 @@ async fn own_changes_are_journaled_private_and_undoable() {
 
     // The older rating can't be undone: the rating changed since (it reads 4 now, as it
     // happens, but the entry set 4 from nothing, and its undo would clear a later choice).
-    w.ok("PUT", &format!("/api/ratings/recording/{rec}"), Some(json!({"stars": 2}))).await;
+    w.ok("PUT", &format!("/api/ratings/release_group/{group}"), Some(json!({"stars": 2}))).await;
     let (status, stale) = w.undo(&j[2]).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "changed since: {stale}");
 
