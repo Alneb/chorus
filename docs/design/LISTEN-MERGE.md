@@ -44,16 +44,41 @@ source fact survives in each listen's `original`.
    reports one play twice; one-to-one, nearest first):
    - **End-stamped scrobbles:** some scrobblers stamp a listen when it ends, so the same play sits one
      track length apart. Same title, window = track length + 120 s.
-   - **Version suffixes:** Spotify writes `Radio Ga Ga - Remastered 2011` where a scrobbler rewrote it as
-     `Radio Ga Ga - 2011 Mix`. Same *base title* (cut at ` - `, `(`, `[`, ` feat.`, `: `), window 60 s.
+   - **Version suffixes:** Spotify writes `Title - Remastered 2011` where a scrobbler rewrote it as
+     `Title - 2011 Mix`. Same *base title* (cut at ` - `, `(`, `[`, ` feat.`, `: `), window 60 s.
    Every second-chance merge is written to `<out>.merges.txt` for review. A sample of 28 was all correct.
 
+8. **The same play reported twice, whatever the sources** (added after the quality pass, owner's request):
+   - **Same play:** same title, compatible artist, starts closer than half the track (at least 30 s). One
+     person cannot hear one song twice at once. Catches a scrobbler double-submitting (both copies reach LB
+     through its Last.fm importer, so LB and Last.fm are *not* independent there), LB holding a direct
+     submission *and* its importer copy, and Spotify rows written twice with another `ts`. 1,732 merges.
+   - **Same second:** different sources within 2 s with similar titles (one contains the other, same base
+     title, or ≥ 0.8 similar): names one service corrected later; the artist may differ entirely (native
+     script vs romanised). 293 merges. Offline batches put several songs on one second but they are different
+     titles, so they stay apart.
+   - **Double scrobble:** two Last.fm scrobbles of one song exactly one track length apart (±20 s), only one
+     backed by a Spotify play, inside the Spotify history's span: one scrobbler stamps the start, another the
+     end; a real replay on Spotify would leave a second Spotify row. Most gaps are the length ±2 s, and in 514
+     cases LB's own direct submission also saw one play. 1,315 merges; the kept listen takes the Spotify start.
+   - The duplicate with the best source keeps its record (LB first: msid + mapping); a Spotify skip next to
+     the real play keeps the longer `ms_played`. In rules 2–3 a Spotify skip (< 30 s) loses the scrobble to
+     a real play nearby.
+   All are listed in `merges.txt` under `collapse:same_play`, `collapse:same_second`, `collapse:double_scrobble`.
+
 ## Quality checks run on the real merge (session 014)
-- Same title twice within 10 min: mostly back-to-back replays. The largest group left is two Last.fm scrobbles
-  against one Spotify play. Those LB copies came from **ListenBrainz's own Last.fm importer**, so LB and Last.fm
-  are not independent there. Left as is: an open question for the owner.
-- Round trip: `chorusd import listenbrainz` of the master zip stores all but a few hundred rows (the rest it
-  judges duplicates with its own rules), 0 refused.
+- **Exact duplicates left after rules 1–7** (first pass of checks): 15 listens with the same song in the same
+  second (a Spotify row written twice with another `ts`), ~430 of the same song again within 60 s, ~300 pairs
+  stamped within 2 s whose names one service corrected later, and ~1,300 pairs of two Last.fm scrobbles one
+  track length apart against a single Spotify play. The owner: *"if the entries have the same song at exactly
+  the same time you should dedup them, check more other things like that"*: rule 8.
+- After rule 8: no song twice in the same second, none within 5 s, 1 within 30 s (a short track replayed).
+  `chorusd import listenbrainz` of the result stored every row but one (1 judged a duplicate by chorus's
+  own rule, down from 333), 0 refused.
+- **Checked, left alone:** ~2,600 different songs starting < 30 s apart (skips and start-estimate jitter, not
+  duplicates); 29 listens whose played time exceeds 1.5 × the mapped track length (a wrong MBID mapping on the
+  LB side, for the server's matcher to judge); 2 seconds holding ≥ 3 listens (offline batches: different songs
+  of one album, real).
 - Spotify Account Data `StreamingHistory_music_0.json` adds nothing: all but 4 of its rows are in the extended
   history.
 
@@ -69,6 +94,10 @@ included). Output: `latest/` (newest version; playlists gone from the newest exp
   spaces → `_`. A name with no ASCII letters becomes `.csv`.
 - chorus keeps **one playlist per name, case-insensitively**, so a colliding name gets ` (2)`.
 - Checked: `chorusd scan` of a scratch library holding `latest/` + `likes/` created all 104 playlists, 0 unreadable.
+
+## Where the data lives
+The owner's raw exports and the built files: `~/Projects/data/music-history/` (private, outside every repo),
+with `build.sh` (rebuilds `built/` from `raw/`, deterministic) and a `MANIFEST.sha256`.
 
 ## Outputs
 - `<out>.zip`: the LB-format master (`listens/…`, the newest LB `feedback.jsonl` for loves/hates, `user.json`).
