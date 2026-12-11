@@ -1,0 +1,52 @@
+# Merging listening histories into one import (`docs/scripts/listen-merge.py`)
+
+A person moving to chorus usually has the same years of listening in several places: ListenBrainz, Last.fm and
+Spotify's own download. Importing each separately duplicates most listens, because the importer's dedup works
+within one source. This script merges them **before** import into one ListenBrainz-format zip, the shape
+`chorusd import listenbrainz` (and the web import) already reads. So no new importer is needed, and every
+source fact survives in each listen's `original`.
+
+## Formats met in real exports (2026-12)
+| Format | Recognise by | Fields | chorus reads it directly? |
+|---|---|---|---|
+| ListenBrainz export zip | `user.json`, `listens/<y>/<m>.jsonl`, `feedback.jsonl` | `listened_at` (start, float), `recording_msid` (top level), `track_metadata{artist_name, track_name, release_name, additional_info, mbid_mapping}` | yes |
+| ListenBrainz old export | one JSON array | same objects; `recording_msid` **inside `additional_info`** | yes |
+| Last.fm CSV (lastfm.ghan.nl, benjaminbenben exporters) | header `uts,utc_time,artist,artist_mbid,album,album_mbid,track,track_mbid` | `uts` = start; blank MBIDs are `""` | **no** (the Rust importer reads the API's JSON pages); the merge script reads it |
+| Spotify Extended Streaming History | `Streaming_History_Audio_*.json` | `ts` = **end**, `ms_played`, `master_metadata_*` (album artist, not track artist), `spotify_track_uri`, `reason_*`, `skipped`, `shuffle`, `offline` | yes |
+| Spotify Account Data | `StreamingHistory_music_*.json` | `endTime` (minute, local), `artistName`, `trackName`, `msPlayed`; only the last year | no (superseded by the extended history) |
+| Spotify Account Data library | `YourLibrary.json`, `Playlist1.json` | liked tracks; playlists with track names + URIs | no (playlist importer: TODO) |
+| Exportify CSV | header `Spotify ID,Artist IDs,Track Name,Album Name,Artist Name(s),Release Date,Duration (ms),Popularity,Added By,Added At,Genres,…` (newer versions add ISRC) | one file per playlist (+ `liked_songs.csv`) | yes, as playlists (A5) |
+| SpotMyBackup JSON | `{"playlists": {name: {name, id, tracks: [{id, uri}]}}, "saved": [{id, uri}]}` | Spotify ids only | no: needs a catalogue lookup for names |
+
+## Merge rules and why (measured on a real seven-year history)
+1. **Normalise** each source to: start, artist, title, release, MBIDs, track length, played time. Spotify's
+   start is `ts − ms_played`.
+2. **Same listen:** same normalised title (NFKD, case-folded, alphanumerics only, non-Latin scripts kept), a
+   compatible artist (equal, one containing the other, or the two times within 120 s, because Spotify gives the
+   *album* artist), and starts within **300 s for LB↔Last.fm** (one scrobble seen by both: 93 % at 0 s, the rest
+   are client clock or queue delays up to ~5 min) and **600 s for Spotify↔scrobble** (offline plays are
+   stamped late). Matching is **one-to-one, nearest first**, so a song on repeat stays several listens.
+3. **The merged listen takes each field from the best source:** LB first (msid, MBID mapping), then Last.fm,
+   then Spotify (track URI as `spotify_id`, `duration_played_ms`, and `reason_end`/`skipped`/`shuffle`/
+   `offline` under `chorus_spotify`). `chorus_sources` lists every source that saw it.
+4. **Spotify-only rows** need the listen rule (≥ 4 min, or ≥ 50 % of a track over 30 s). Spotify doesn't export
+   track lengths, so the length comes from any other listen of the same song. If no length is known, the row is
+   kept when played ≥ 30 s and tagged `chorus_listen_rule: "unknown_length"`, and the server judges it again
+   once linked. Most Spotify-only rows are skips.
+5. **Older exports of the same service** are deduplicated by time + title. Old Last.fm CSVs add no listens (every
+   timestamp survives in a newer export), but where the **names changed** under the same timestamp and title,
+   that is Last.fm's own correction. It goes to `<out>.aliases.json` as artist-alias evidence (`Allman Brothers
+   Band → The Allman Brothers Band`, romanised → native-script Japanese names) for identity work.
+
+## Outputs
+- `<out>.zip`: the LB-format master (`listens/…`, the newest LB `feedback.jsonl` for loves/hates, `user.json`).
+- `<out>.report.json`: rows per source, matches per source pair and minute, Spotify drops by reason, totals by
+  source set.
+- `<out>.aliases.json`: old name → current name.
+
+## Watch out
+- The merged file is the input for a **fresh** import. Importing it on top of separately imported sources
+  still relies on the importer's own dedup.
+- Privacy: Spotify's `ip_addr`, user agent and username are never copied.
+
+_Updated in session-014 — 2026-12-11._
