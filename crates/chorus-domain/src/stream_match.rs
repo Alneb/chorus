@@ -22,12 +22,39 @@
 use crate::matching::fold;
 use crate::title::{RecordingVersion, Title};
 
-/// Lengths this close are the same recording (rounding, silence).
+/// The floor of the owning tolerance: lengths this close are the same recording (rounding).
 pub const LENGTH_EXACT_MS: u64 = 3_000;
-/// The length share reaches 0 here.
+/// The length share reaches 0 at the larger of this and three tolerances.
 pub const LENGTH_FAR_MS: u64 = 10_000;
-/// Further apart than this, the row is another edit: a factor applies.
+/// Further apart than the larger of this and [`LENGTH_CONFLICT_PERMILLE`] of the length, the row
+/// is another edit: a factor applies.
 pub const LENGTH_CONFLICT_MS: u64 = 30_000;
+pub const LENGTH_CONFLICT_PERMILLE: u64 = 50;
+
+/// Who asks (owner, 2026-12-11): **playing** a stream, where a slightly-off version costs little,
+/// or **owning** a file (a download, a library match), where a wrong file costs more.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MatchProfile {
+    Stream,
+    Own,
+}
+
+impl MatchProfile {
+    /// How far apart two lengths may be and still be one recording: the larger of a floor and a
+    /// share of the length, because a 21-minute side differs by more seconds than a 3-minute
+    /// song for the same reasons (silence, fades, remasters). Chosen from the owner's history
+    /// (research/19 §6): of the 470 songs with a right row, 461 are within 3 s (rounding); the
+    /// rest sit at 0.9–3.1 % (remasters, edits), then a gap to 6 % and over 20 % (other versions).
+    /// Owning: max(3 s, 1 %). Streaming: max(6 s, 2.5 %).
+    pub const fn length_tolerance_ms(self, len_ms: u64) -> u64 {
+        let (floor, permille) = match self {
+            Self::Own => (LENGTH_EXACT_MS, 10),
+            Self::Stream => (6_000, 25),
+        };
+        let share = len_ms / 1000 * permille;
+        if share > floor { share } else { floor }
+    }
+}
 
 const W_TITLE: f64 = 0.40;
 const W_ARTIST: f64 = 0.30;
@@ -93,7 +120,12 @@ pub struct StreamScore {
     pub album: Option<f64>,
     pub version: VersionAgreement,
     pub length_conflict: bool,
+    /// |wanted − offered| length, when both are known; and the wanted length.
+    pub length_delta_ms: Option<u64>,
+    pub wanted_ms: Option<u64>,
     pub kind: OfferKind,
+    /// The popularity prior (0..=1).
+    pub plays: f64,
     /// The strict rules hold: [`same_title`], and the artist by [`same_artist`] or (a video) by
     /// [`upload_names`]. No edit distance.
     pub exact: bool,
@@ -103,20 +135,32 @@ pub struct StreamScore {
 }
 
 impl StreamScore {
-    /// Sure enough to take without asking.
+    /// The total with `profile`'s length curve (`total` is the owning one, used for ranking).
+    pub fn total_for(&self, profile: MatchProfile) -> f64 {
+        let length = self.length_delta_ms.zip(self.wanted_ms).map(|(d, w)| length_part(profile, w, d));
+        combine(self, length)
+    }
+
+    /// The lengths agree within `profile`'s tolerance; `None` when one is unknown.
+    pub fn length_ok(&self, profile: MatchProfile) -> Option<bool> {
+        self.length_delta_ms.zip(self.wanted_ms).map(|(d, w)| d <= profile.length_tolerance_ms(w))
+    }
+
+    /// Sure enough to take without asking, for `profile`.
     ///
     /// A video or upload is held to the strict match (owner, 2026-12-11: uploads complete the
-    /// catalogue, but no false positives): exact title and artist, and a known length within
-    /// [`LENGTH_EXACT_MS`]. A weak match on a video is never sure, whatever its total.
-    pub fn sure(&self) -> bool {
-        let base = self.total >= AUTO_ACCEPT
+    /// catalogue, but no false positives): exact title and artist, and a known length within the
+    /// tolerance. A weak match on a video is never sure, whatever its total. The album never
+    /// decides (a compilation or a single holds the same recording): it is a small share only.
+    pub fn sure(&self, profile: MatchProfile) -> bool {
+        let base = self.total_for(profile) >= AUTO_ACCEPT
             && self.version != VersionAgreement::Conflicting
             && !self.length_conflict
-            // A known length must agree to the second: a sure pick is played without asking.
-            && self.length.is_none_or(|l| l >= 1.0);
+            // A known length must agree: a sure pick is played (or kept) without asking.
+            && self.length_ok(profile) != Some(false);
         match self.kind {
             OfferKind::Song => base,
-            OfferKind::Video => base && self.exact && self.length.is_some_and(|l| l >= 1.0),
+            OfferKind::Video => base && self.exact && self.length_ok(profile) == Some(true),
         }
     }
 }
@@ -368,17 +412,128 @@ pub fn same_artist(want: &str, offer: &[String]) -> bool {
     artist_score(want, offer) >= CONTAINED_ARTIST
 }
 
+/// [`same_artist`] with alias evidence.
+pub fn same_artist_with(want: &str, offer: &[String], aliases: &Aliases) -> bool {
+    artist_score_with(want, offer, aliases) >= CONTAINED_ARTIST
+}
+
+/// Where a name's alias came from. Every source feeds the one [`Aliases`] book; the matcher
+/// weighs a relation, never a source (owner, 2026-12-11: "combine all of our knowledge").
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum AliasSource {
+    /// MusicBrainz aliases and band membership (offline from the library's MB data; online from
+    /// the API).
+    MusicBrainz,
+    /// The Spotify catalogue's artist names and credits (offline once imported).
+    Catalogue,
+    /// The library's own tags (offline).
+    Library,
+    /// The listen history's names (offline).
+    Listens,
+    /// The ListenBrainz mapping of listens to MusicBrainz (offline once fetched).
+    ListenBrainz,
+    /// YouTube's artist pages and channel names (online, at search time).
+    YouTube,
+}
+
+/// How two names relate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AliasRelation {
+    /// The same artist under another name or script ("平沢進" = "Susumu Hirasawa").
+    Same,
+    /// A band and one of its members: either may be credited for the other's recording.
+    BandMember,
+}
+
+impl AliasRelation {
+    /// The most an artist agreement through this relation can score.
+    const fn cap(self) -> f64 {
+        match self {
+            Self::Same => 1.0,
+            Self::BandMember => CONTAINED_ARTIST,
+        }
+    }
+}
+
+/// Everything known about artist names, from every source, combined: one lookup the matcher
+/// asks for every wanted credit part. Keys are [`text_key`]s; relations are symmetric.
+#[derive(Debug, Clone, Default)]
+pub struct Aliases {
+    by_key: std::collections::HashMap<String, Vec<(String, AliasRelation, AliasSource)>>,
+}
+
+impl Aliases {
+    /// Record that `a` and `b` relate, as `source` says. Repeats are kept once per source.
+    pub fn add(&mut self, a: &str, b: &str, relation: AliasRelation, source: AliasSource) {
+        let (ka, kb) = (text_key(a), text_key(b));
+        if ka.is_empty() || kb.is_empty() || ka == kb {
+            return;
+        }
+        for (x, y) in [(&ka, &kb), (&kb, &ka)] {
+            let list = self.by_key.entry(x.clone()).or_default();
+            if !list.iter().any(|(n, r, s)| n == y && *r == relation && *s == source) {
+                list.push((y.clone(), relation, source));
+            }
+        }
+    }
+
+    /// The names related to `key` (a [`text_key`]), each once, the closest relation first.
+    pub fn of<'a>(&'a self, key: &str) -> impl Iterator<Item = (&'a str, AliasRelation)> + 'a {
+        let mut seen: Vec<(&str, AliasRelation)> = Vec::new();
+        for (n, r, _) in self.by_key.get(key).map(Vec::as_slice).unwrap_or_default() {
+            match seen.iter_mut().find(|(m, _)| m == n) {
+                Some(e) if *r == AliasRelation::Same => e.1 = AliasRelation::Same,
+                Some(_) => {}
+                None => seen.push((n.as_str(), *r)),
+            }
+        }
+        seen.into_iter()
+    }
+
+    /// Which sources vouch for `a` ~ `b` (for explaining a pick).
+    pub fn sources(&self, a: &str, b: &str) -> Vec<AliasSource> {
+        let kb = text_key(b);
+        let mut out: Vec<AliasSource> = self
+            .by_key
+            .get(&text_key(a))
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+            .iter()
+            .filter(|(n, _, _)| *n == kb)
+            .map(|(_, _, s)| *s)
+            .collect();
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.by_key.is_empty()
+    }
+}
+
 fn artist_score(want: &str, offer: &[String]) -> f64 {
-    let parts = credit_parts(want);
+    artist_score_with(want, offer, &Aliases::default())
+}
+
+/// The best agreement of any part of the wanted credit, or any name known for it, with any part
+/// of the row's credit. A `Same` alias counts as the name itself; a band/member relation is
+/// capped at [`CONTAINED_ARTIST`] (strong, not identical).
+fn artist_score_with(want: &str, offer: &[String], aliases: &Aliases) -> f64 {
     let mut theirs: Vec<String> = offer.iter().flat_map(|a| credit_parts(a)).collect();
     theirs.push(text_key(&offer.join(" & ")));
-    parts
+    let one = |w: &str| {
+        theirs
+            .iter()
+            .map(|o| if contained(w, o) && w != o { sim(w, o).max(CONTAINED_ARTIST) } else { sim(w, o) })
+            .fold(0.0, f64::max)
+    };
+    credit_parts(want)
         .iter()
         .flat_map(|w| {
-            theirs
-                .iter()
-                .map(move |o| if contained(w, o) && w != o { sim(w, o).max(CONTAINED_ARTIST) } else { sim(w, o) })
+            std::iter::once((w.clone(), 1.0)).chain(aliases.of(w).map(|(name, rel)| (name.to_owned(), rel.cap())))
         })
+        .map(|(w, cap)| one(&w).min(cap))
         .fold(0.0, f64::max)
 }
 
@@ -391,16 +546,44 @@ fn version_agreement(want: RecordingVersion, offer: RecordingVersion) -> Version
 }
 
 #[allow(clippy::cast_precision_loss)] // milliseconds of song lengths: far below 2^52
-fn length_score(want: Option<u64>, offer: Option<u64>) -> Option<(f64, bool)> {
+/// The wanted length and the difference, when both are known.
+fn length_delta(want: Option<u64>, offer: Option<u64>) -> Option<(u64, u64)> {
     let (w, o) = (want.filter(|&w| w > 0)?, offer.filter(|&o| o > 0)?);
-    let d = w.abs_diff(o);
-    let s = if d <= LENGTH_EXACT_MS {
-        1.0
-    } else {
-        1.0 - (d - LENGTH_EXACT_MS).min(LENGTH_FAR_MS - LENGTH_EXACT_MS) as f64
-            / (LENGTH_FAR_MS - LENGTH_EXACT_MS) as f64
-    };
-    Some((s, d > LENGTH_CONFLICT_MS))
+    Some((w, w.abs_diff(o)))
+}
+
+/// The length share: full within `profile`'s tolerance, falling to 0 at three tolerances (at
+/// least [`LENGTH_FAR_MS`]).
+#[allow(clippy::cast_precision_loss)] // milliseconds of a song
+fn length_part(profile: MatchProfile, want: u64, d: u64) -> f64 {
+    let tol = profile.length_tolerance_ms(want);
+    let far = LENGTH_FAR_MS.max(3 * tol);
+    if d <= tol { 1.0 } else { 1.0 - (d - tol).min(far - tol) as f64 / (far - tol) as f64 }
+}
+
+fn length_conflicts(want: u64, d: u64) -> bool {
+    d > LENGTH_CONFLICT_MS.max(want / 1000 * LENGTH_CONFLICT_PERMILLE)
+}
+
+/// The weighted total of a score's parts, with `length` as the length share.
+fn combine(s: &StreamScore, length: Option<f64>) -> f64 {
+    let mut parts = vec![(W_TITLE, s.title), (W_ARTIST, s.artist)];
+    if let Some(l) = length {
+        parts.push((W_LENGTH, l));
+    }
+    if let Some(a) = s.album {
+        parts.push((W_ALBUM, a));
+    }
+    let weight: f64 = parts.iter().map(|(w, _)| w).sum();
+    let mut total = parts.iter().map(|(w, x)| w * x).sum::<f64>() / weight;
+    if s.version == VersionAgreement::Conflicting {
+        total *= VERSION_CONFLICT_FACTOR;
+    }
+    if s.length_conflict {
+        total *= LENGTH_CONFLICT_FACTOR;
+    }
+    let kind = if s.kind == OfferKind::Song { 1.0 } else { 0.0 };
+    total * (1.0 - W_KIND - W_PLAYS) + W_KIND * kind + W_PLAYS * s.plays
 }
 
 #[allow(clippy::cast_precision_loss)] // play counts: a prior, precision irrelevant
@@ -409,61 +592,61 @@ fn plays_prior(plays: Option<u64>) -> f64 {
     plays.map_or(0.0, |p| ((p as f64) + 1.0).log10() / 9.0).min(1.0)
 }
 
-/// Score one row.
+/// Score one row, with no alias evidence.
 pub fn score(w: &Wanted<'_>, o: &Offer<'_>) -> StreamScore {
+    score_with(w, o, &Aliases::default())
+}
+
+/// Score one row, with everything known about the names ([`Aliases`]).
+pub fn score_with(w: &Wanted<'_>, o: &Offer<'_>, aliases: &Aliases) -> StreamScore {
     // Context for decorations: every credit, and both album names.
     let mut credits: Vec<String> = o.artists.to_vec();
     credits.extend(credit_parts(w.artist));
     credits.extend(w.album.iter().chain(o.album.iter()).map(|a| (*a).to_owned()));
     let title = title_score(w.title, o.title, &credits);
-    let mut artist = artist_score(w.artist, o.artists);
+    let mut artist = artist_score_with(w.artist, o.artists, aliases);
     let credited = artist >= CONTAINED_ARTIST;
     let fan_upload = o.kind == OfferKind::Video && !credited && upload_names(w.artist, w.album, o.title);
     if fan_upload {
         artist = CONTAINED_ARTIST;
     }
     let exact = same_title(w.title, o.title, &credits) && (credited || fan_upload);
-    let length = length_score(w.duration_ms, o.duration_ms);
+    let delta = length_delta(w.duration_ms, o.duration_ms);
+    // The album is weak evidence only (owner, 2026-12-11): a compilation, a single or a deluxe
+    // edition holds the same recording, so a different album lowers the score a little and
+    // never vetoes.
     let album = match (w.album, o.album) {
         (Some(a), Some(b)) => Some(title_score(a, b, &credits)),
         _ => None,
     };
-    let version = version_agreement(wanted_version(w.title, w.album), o.version);
-    let mut parts = vec![(W_TITLE, title), (W_ARTIST, artist)];
-    if let Some((l, _)) = length {
-        parts.push((W_LENGTH, l));
-    }
-    if let Some(a) = album {
-        parts.push((W_ALBUM, a));
-    }
-    let weight: f64 = parts.iter().map(|(w, _)| w).sum();
-    let mut total = parts.iter().map(|(w, s)| w * s).sum::<f64>() / weight;
-    if version == VersionAgreement::Conflicting {
-        total *= VERSION_CONFLICT_FACTOR;
-    }
-    let length_conflict = length.is_some_and(|(_, c)| c);
-    if length_conflict {
-        total *= LENGTH_CONFLICT_FACTOR;
-    }
-    let kind = if o.kind == OfferKind::Song { 1.0 } else { 0.0 };
-    total = total * (1.0 - W_KIND - W_PLAYS) + W_KIND * kind + W_PLAYS * plays_prior(o.plays);
-    StreamScore {
-        total,
+    let mut s = StreamScore {
+        total: 0.0,
         title,
         artist,
-        length: length.map(|(l, _)| l),
+        length: delta.map(|(w, d)| length_part(MatchProfile::Own, w, d)),
         album,
-        version,
-        length_conflict,
+        version: version_agreement(wanted_version(w.title, w.album), o.version),
+        length_conflict: delta.is_some_and(|(w, d)| length_conflicts(w, d)),
+        length_delta_ms: delta.map(|(_, d)| d),
+        wanted_ms: delta.map(|(w, _)| w),
         kind: o.kind,
+        plays: plays_prior(o.plays),
         exact,
         fan_upload,
-    }
+    };
+    s.total = s.total_for(MatchProfile::Own);
+    s
 }
 
 /// The rows' indices, best first; equal scores keep the provider's order.
 pub fn rank(w: &Wanted<'_>, offers: &[Offer<'_>]) -> Vec<(usize, StreamScore)> {
-    let mut scored: Vec<(usize, StreamScore)> = offers.iter().enumerate().map(|(i, o)| (i, score(w, o))).collect();
+    rank_with(w, offers, &Aliases::default())
+}
+
+/// [`rank`] with alias evidence.
+pub fn rank_with(w: &Wanted<'_>, offers: &[Offer<'_>], aliases: &Aliases) -> Vec<(usize, StreamScore)> {
+    let mut scored: Vec<(usize, StreamScore)> =
+        offers.iter().enumerate().map(|(i, o)| (i, score_with(w, o, aliases))).collect();
     scored.sort_by(|a, b| b.1.total.total_cmp(&a.1.total).then(a.0.cmp(&b.0)));
     scored
 }
@@ -502,10 +685,10 @@ mod tests {
         ];
         let ranked = rank(&w, &offers);
         assert_eq!(ranked[0].0, 3, "{ranked:?}");
-        assert!(ranked[0].1.sure());
+        assert!(ranked[0].1.sure(MatchProfile::Own));
         assert_eq!(score(&w, &offers[0]).version, VersionAgreement::Conflicting);
         assert!(score(&w, &offers[2]).length_conflict);
-        assert!(!score(&w, &offers[1]).sure(), "another artist is never sure");
+        assert!(!score(&w, &offers[1]).sure(MatchProfile::Own), "another artist is never sure");
     }
 
     #[test]
@@ -563,7 +746,7 @@ mod tests {
         };
         let mut near = offer("Spiral (2008 Remaster)", &yes, 511);
         near.album = Some("Best Of");
-        let mut same_album = offer("Spiral (2008 Remaster)", &yes, 516);
+        let mut same_album = offer("Spiral (2008 Remaster)", &yes, 525);
         same_album.album = Some("Paper");
         assert!(score(&w, &near).total > score(&w, &same_album).total);
     }
@@ -622,7 +805,7 @@ mod tests {
         o.kind = OfferKind::Video;
         let s = score(&w, &o);
         assert!(s.fan_upload && s.exact, "{s:?}");
-        assert!(s.sure(), "{s:?}");
+        assert!(s.sure(MatchProfile::Own), "{s:?}");
     }
 
     #[test]
@@ -641,16 +824,16 @@ mod tests {
             score(&w, &o)
         };
         // A title one letter off: close by edit distance, not the same title.
-        assert!(!video("Kai Moreno - Night Forests", Some(102)).sure());
+        assert!(!video("Kai Moreno - Night Forests", Some(102)).sure(MatchProfile::Own));
         // The length unknown, or 5 s off.
-        assert!(!video("Kai Moreno - Night Forest", None).sure());
-        assert!(!video("Kai Moreno - Night Forest", Some(107)).sure());
+        assert!(!video("Kai Moreno - Night Forest", None).sure(MatchProfile::Own));
+        assert!(!video("Kai Moreno - Night Forest", Some(110)).sure(MatchProfile::Stream));
         // The artist not named at all.
-        assert!(!video("Night Forest", Some(102)).sure());
+        assert!(!video("Night Forest", Some(102)).sure(MatchProfile::Own));
         // Another version.
-        assert!(!video("Kai Moreno - Night Forest (Live)", Some(102)).sure());
+        assert!(!video("Kai Moreno - Night Forest (Live)", Some(102)).sure(MatchProfile::Own));
         // A cover named after the artist ("in the style of").
-        assert!(!video("Night Forest (Kai Moreno cover)", Some(102)).sure());
+        assert!(!video("Night Forest (Kai Moreno cover)", Some(102)).sure(MatchProfile::Own));
     }
 
     #[test]
@@ -660,6 +843,57 @@ mod tests {
         let mut o = offer("Night Forest", &ch, 102);
         o.kind = OfferKind::Video;
         let s = score(&w, &o);
-        assert!(!s.fan_upload && s.exact && s.sure(), "{s:?}");
+        assert!(!s.fan_upload && s.exact && s.sure(MatchProfile::Own), "{s:?}");
+    }
+
+    #[test]
+    fn the_length_tolerance_grows_with_the_length_and_streaming_is_looser() {
+        assert_eq!(MatchProfile::Own.length_tolerance_ms(200_000), 3_000);
+        assert_eq!(MatchProfile::Own.length_tolerance_ms(1_260_000), 12_600, "1 % of a 21-minute side");
+        assert_eq!(MatchProfile::Stream.length_tolerance_ms(200_000), 6_000);
+        assert_eq!(MatchProfile::Stream.length_tolerance_ms(1_260_000), 31_500);
+        // A 21-minute side 11 s off (a remaster) is the same recording for both.
+        let a = vec!["Kite".to_owned()];
+        let w = Wanted { title: "Long Song (Part 2)", artist: "Kite", album: None, duration_ms: Some(1_260_000) };
+        let s = score(&w, &offer("Long Song (Pt. II) [2001 Remaster]", &a, 1271));
+        assert!(s.sure(MatchProfile::Own) && s.sure(MatchProfile::Stream), "{s:?}");
+        // A 3-minute song 5 s off: fine to play, not to download.
+        let w = Wanted { title: "Night Forest", artist: "Kite", album: None, duration_ms: Some(200_000) };
+        let s = score(&w, &offer("Night Forest", &a, 205));
+        assert!(s.sure(MatchProfile::Stream) && !s.sure(MatchProfile::Own), "{s:?}");
+    }
+
+    #[test]
+    fn a_different_album_never_vetoes_a_sure_match() {
+        let a = vec!["Kite".to_owned()];
+        let w = Wanted { title: "Night Forest", artist: "Kite", album: Some("Paper"), duration_ms: Some(200_000) };
+        let mut o = offer("Night Forest", &a, 200);
+        o.album = Some("Greatest Hits of the Century");
+        let s = score(&w, &o);
+        assert!(s.album.is_some_and(|x| x < 0.5));
+        assert!(s.sure(MatchProfile::Own) && s.sure(MatchProfile::Stream), "{s:?}");
+    }
+
+    #[test]
+    fn aliases_from_any_source_combine_into_one_lookup() {
+        let mut book = Aliases::default();
+        book.add("\u{661f}\u{91ce}\u{5149}", "Hikari Hoshino", AliasRelation::Same, AliasSource::MusicBrainz);
+        book.add("Hikari Hoshino", "\u{661f}\u{91ce}\u{5149}", AliasRelation::Same, AliasSource::YouTube);
+        book.add("Ana Ruiz", "Los Faroles", AliasRelation::BandMember, AliasSource::MusicBrainz);
+        let w = Wanted { title: "Night Forest", artist: "Hikari Hoshino", album: None, duration_ms: Some(200_000) };
+        let jp = vec!["\u{661f}\u{91ce}\u{5149}".to_owned()];
+        assert!(!score(&w, &offer("Night Forest", &jp, 200)).sure(MatchProfile::Own), "unknown without the book");
+        let s = score_with(&w, &offer("Night Forest", &jp, 200), &book);
+        assert!((s.artist - 1.0).abs() < 1e-9 && s.sure(MatchProfile::Own), "{s:?}");
+        assert_eq!(
+            book.sources("Hikari Hoshino", "\u{661f}\u{91ce}\u{5149}"),
+            [AliasSource::MusicBrainz, AliasSource::YouTube]
+        );
+        // A member credited as the band: strong, not identical.
+        let band = vec!["Los Faroles".to_owned()];
+        assert!(same_artist_with("Ana Ruiz", &band, &book));
+        let w = Wanted { title: "Night Forest", artist: "Ana Ruiz", album: None, duration_ms: Some(200_000) };
+        let s = score_with(&w, &offer("Night Forest", &band, 200), &book);
+        assert!((s.artist - CONTAINED_ARTIST).abs() < 1e-9, "{s:?}");
     }
 }

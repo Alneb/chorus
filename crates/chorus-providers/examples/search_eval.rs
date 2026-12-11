@@ -30,7 +30,7 @@ use std::path::PathBuf;
 
 use chorus_domain::stream::{RemoteRef, TrackKind};
 use chorus_domain::stream_match::{
-    self, Offer, OfferKind, VersionAgreement, Wanted, credit_parts, same_artist, same_title, upload_names,
+    self, MatchProfile, Offer, OfferKind, VersionAgreement, Wanted, credit_parts, same_artist, same_title, upload_names,
 };
 use chorus_domain::title::RecordingVersion;
 use chorus_providers::extract::protocol::Item;
@@ -173,7 +173,7 @@ fn main() {
         // The fallback: when no song row is sure, the videos page is asked too (if captured).
         let want0 =
             Wanted { title: &s.title, artist: &s.artist, album: s.album.as_deref(), duration_ms: Some(s.duration_ms) };
-        let sure_song = hits.iter().any(|h| stream_match::score(&want0, &offer(h)).sure());
+        let sure_song = hits.iter().any(|h| stream_match::score(&want0, &offer(h)).sure(MatchProfile::Stream));
         let mut used_videos = false;
         if !sure_song && let Ok(raw) = std::fs::read(captures.join(format!("{}.videos.json", s.n))) {
             let v: Vec<Item> = serde_json::from_slice(&raw).expect("captured video rows");
@@ -193,7 +193,13 @@ fn main() {
         let fails: Vec<Vec<Fail>> = hits.iter().map(|h| judge(&s, h, true)).collect();
         let close: Vec<bool> = hits.iter().map(|h| judge(&s, h, false).is_empty()).collect();
         let any_correct = fails.iter().any(Vec::is_empty);
-        let mut song_line = serde_json::json!({"n": s.n, "rows": hits.len(), "absent": !any_correct});
+        // The nearest length among rows right on everything else (for choosing the tolerance).
+        let nearest_ms = (0..hits.len())
+            .filter(|&i| fails[i].iter().all(|f| *f == Fail::Length))
+            .filter_map(|i| hits[i].duration_ms.map(|d| d.abs_diff(s.duration_ms)))
+            .min();
+        let mut song_line = serde_json::json!({"n": s.n, "rows": hits.len(), "absent": !any_correct,
+            "want_ms": s.duration_ms, "nearest_ms": nearest_ms});
         for (name, order, t) in [("provider", &order_base, &mut base), ("chorus", &order_ranked, &mut ranked)] {
             t.songs += 1;
             let top1_ok = order.first().is_some_and(|&i| fails[i].is_empty());
@@ -216,7 +222,7 @@ fn main() {
             }
             if name == "chorus" {
                 let (i, sc) = scored.first().map_or((usize::MAX, None), |(i, sc)| (*i, Some(*sc)));
-                let sure = sc.is_some_and(|sc| sc.sure());
+                let sure = sc.is_some_and(|sc| sc.sure(MatchProfile::Stream));
                 if sure && !fails[i].is_empty() {
                     t.confident_wrong += 1;
                 }
