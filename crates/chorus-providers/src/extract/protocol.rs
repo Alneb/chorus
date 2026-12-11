@@ -13,7 +13,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use chorus_domain::stream::{BrowseId, RemoteKind, VideoId};
+use chorus_domain::stream::{BrowseId, RemoteKind, StreamRef, VideoId};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
@@ -48,7 +48,7 @@ pub trait Ask: Serialize + Send + Sync {
     const DEADLINE: Deadline;
 }
 
-/// The providers the sidecar serves today.
+/// The providers the sidecar serves (Bandcamp only for its resolve fallback).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SidecarProvider {
@@ -56,6 +56,10 @@ pub enum SidecarProvider {
     YtMusic,
     #[serde(rename = "youtube")]
     YouTube,
+    #[serde(rename = "soundcloud")]
+    SoundCloud,
+    #[serde(rename = "bandcamp")]
+    Bandcamp,
 }
 
 /// Which filtered page a YouTube Music search asks for (YouTube has only `videos`).
@@ -66,6 +70,8 @@ pub enum SearchScope {
     Albums,
     Artists,
     Videos,
+    /// SoundCloud's only scope.
+    Tracks,
 }
 
 /// The most rows one search may ask for (the sidecar refuses more).
@@ -94,6 +100,30 @@ pub struct Resolve {
 impl Ask for Resolve {
     type Answer = Resolved;
     const KIND: &'static str = "resolve";
+    const DEADLINE: Deadline = Deadline::Resolve;
+}
+
+/// A SoundCloud or Bandcamp stream through yt-dlp. Only built from a validated [`StreamRef`].
+#[derive(Debug, Clone, Serialize)]
+pub struct ResolveItem {
+    provider: SidecarProvider,
+    item: String,
+}
+
+impl ResolveItem {
+    /// `None` for YouTube streams (those use [`Resolve`]).
+    pub fn of(r: &StreamRef) -> Option<Self> {
+        match r {
+            StreamRef::SoundCloud(_) => Some(Self { provider: SidecarProvider::SoundCloud, item: r.key() }),
+            StreamRef::Bandcamp(_) => Some(Self { provider: SidecarProvider::Bandcamp, item: r.key() }),
+            StreamRef::YtMusic(_) | StreamRef::YouTube(_) => None,
+        }
+    }
+}
+
+impl Ask for ResolveItem {
+    type Answer = Resolved;
+    const KIND: &'static str = "resolve_item";
     const DEADLINE: Deadline = Deadline::Resolve;
 }
 
@@ -332,5 +362,15 @@ mod tests {
         let r: Resolved = serde_json::from_value(line.ok.unwrap()).unwrap();
         assert_eq!((r.format_id.as_deref(), r.acodec.as_deref()), (Some("251"), Some("opus")));
         assert!(r.expires_at.is_some());
+    }
+
+    #[test]
+    fn item_resolves_carry_the_validated_key() {
+        use chorus_domain::stream::ProviderId;
+        let sc = StreamRef::parse(ProviderId::SoundCloud, "291313240").unwrap();
+        let line = serde_json::to_string(&ResolveItem::of(&sc).unwrap()).unwrap();
+        assert_eq!(line, r#"{"provider":"soundcloud","item":"291313240"}"#);
+        let yt = StreamRef::parse(ProviderId::YouTube, "4IJI6soiQhI").unwrap();
+        assert!(ResolveItem::of(&yt).is_none());
     }
 }

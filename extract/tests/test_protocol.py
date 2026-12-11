@@ -11,7 +11,7 @@ from unittest import mock
 
 from chorus_extract import __main__ as loop
 from chorus_extract import handlers, items
-from chorus_extract.protocol import ProtocolError, Resolve, Search, parse
+from chorus_extract.protocol import ProtocolError, Resolve, ResolveItem, Search, parse
 
 
 class Parse(unittest.TestCase):
@@ -24,6 +24,18 @@ class Parse(unittest.TestCase):
             parse({"id": 2, "kind": "resolve", "provider": "youtube", "video_id": "4IJI6soiQhI"}),
             (2, Resolve("youtube", "4IJI6soiQhI")),
         )
+        self.assertEqual(
+            parse({"id": 3, "kind": "search", "provider": "soundcloud", "query": "q", "scope": "tracks", "limit": 5}),
+            (3, Search("soundcloud", "q", "tracks", 5)),
+        )
+        self.assertEqual(
+            parse({"id": 4, "kind": "resolve_item", "provider": "soundcloud", "item": "291313240"}),
+            (4, ResolveItem("soundcloud", "291313240")),
+        )
+        self.assertEqual(
+            parse({"id": 5, "kind": "resolve_item", "provider": "bandcamp", "item": "https://a.bandcamp.com/track/b-c"}),
+            (5, ResolveItem("bandcamp", "https://a.bandcamp.com/track/b-c")),
+        )
 
     def test_rejects_urls_and_unknowns(self):
         bad = [
@@ -33,6 +45,15 @@ class Parse(unittest.TestCase):
             {"id": 1, "kind": "search", "provider": "ytmusic", "query": "q", "scope": "songs", "limit": 999},
             {"id": 1, "kind": "album", "browse_id": "../../etc"},
             {"id": 1, "kind": "explode"},
+            {"id": 1, "kind": "search", "provider": "soundcloud", "query": "q", "scope": "songs"},
+            {"id": 1, "kind": "search", "provider": "ytmusic", "query": "q", "scope": "tracks"},
+            {"id": 1, "kind": "search", "provider": "bandcamp", "query": "q", "scope": "tracks"},
+            {"id": 1, "kind": "resolve", "provider": "soundcloud", "video_id": "4IJI6soiQhI"},
+            {"id": 1, "kind": "resolve_item", "provider": "youtube", "item": "4IJI6soiQhI"},
+            {"id": 1, "kind": "resolve_item", "provider": "soundcloud", "item": "0"},
+            {"id": 1, "kind": "resolve_item", "provider": "soundcloud", "item": "https://evil/1"},
+            {"id": 1, "kind": "resolve_item", "provider": "bandcamp", "item": "https://a.bandcamp.com/album/b"},
+            {"id": 1, "kind": "resolve_item", "provider": "bandcamp", "item": "file:///etc/passwd"},
             {"id": -1, "kind": "version"},
         ]
         for b in bad:
@@ -55,6 +76,32 @@ class Items(unittest.TestCase):
         self.assertEqual(it["album"], {"name": "OK Computer", "id": "MPREb_1"})
         self.assertEqual(it["duration_s"], 264)
         self.assertEqual(it["thumbnail"], "big")
+
+    def test_soundcloud_rows_keep_label_credits_and_drop_unplayable(self):
+        hls = {"format": {"protocol": "hls"}, "snipped": False}
+        row = {
+            "id": 42, "title": "Night Forest", "duration": 30000, "full_duration": 102400,
+            "policy": "ALLOW", "user": {"username": "uploader"},
+            "publisher_metadata": {"artist": "Kai Moreno", "album_title": "Star Quest", "explicit": False},
+            "media": {"transcodings": [hls]}, "release_date": "2019-03-08T00:00:00Z",
+            "artwork_url": "https://i1.sndcdn.com/artworks-x-large.jpg", "playback_count": 1200,
+        }
+        it = items.soundcloud_track(row)
+        self.assertEqual((it["kind"], it["id"], it["duration_s"], it["year"]), ("upload", "42", 102, 2019))
+        self.assertEqual([a["name"] for a in it["artists"]], ["Kai Moreno"])
+        self.assertEqual(it["album"], {"name": "Star Quest", "id": None})
+        self.assertTrue(it["thumbnail"].endswith("-t500x500.jpg"))
+        # The uploader stands in when the label says nothing.
+        self.assertEqual(items.soundcloud_track({**row, "publisher_metadata": None})["artists"][0]["name"], "uploader")
+        drm = {"format": {"protocol": "ctr-encrypted-hls"}}
+        for unplayable in (
+            {**row, "policy": "SNIP"},
+            {**row, "policy": "BLOCK"},
+            {**row, "media": {"transcodings": [drm]}},
+            {**row, "media": {"transcodings": [{**hls, "snipped": True}]}},
+            {**row, "streamable": False},
+        ):
+            self.assertIsNone(items.soundcloud_track(unplayable), unplayable)
 
     def test_rows_without_ids_are_dropped(self):
         self.assertIsNone(items.ytmusic_search_row({"resultType": "song", "title": "x"}))

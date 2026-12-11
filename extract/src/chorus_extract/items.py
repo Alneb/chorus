@@ -7,8 +7,9 @@ stream matcher, DISCOVERY.md §10).
 
 An item::
 
-    {"kind": "song"|"video"|"album"|"artist",
-     "id": str,                 # a video id (song, video), a browse id (album), a channel id (artist)
+    {"kind": "song"|"video"|"upload"|"album"|"artist",
+     "id": str,                 # a video id (song, video), a SoundCloud track id (upload),
+                                # a browse id (album), a channel id (artist)
      "title": str,
      "artists": [{"name": str, "id": str|null}],
      "album": {"name": str, "id": str|null} | null,
@@ -155,3 +156,48 @@ def youtube_entry(e: Row) -> Row | None:
 
 def compact(rows: list[Row | None]) -> list[Row]:
     return [r for r in rows if r]
+
+
+def soundcloud_playable(t: Row) -> bool:
+    """A SoundCloud track a guest can play in full: not blocked, not a 30 s preview (``SNIP``,
+    Go+), and with at least one unencrypted, unsnipped transcoding (major-label tracks carry only
+    DRM ones, which yt-dlp refuses)."""
+    if t.get("streamable") is False or t.get("policy") in ("BLOCK", "SNIP"):
+        return False
+    for tc in (t.get("media") or {}).get("transcodings") or []:
+        proto = ((tc or {}).get("format") or {}).get("protocol") or ""
+        if tc.get("snipped") or proto.startswith(("ctr-", "cbc-")) or "encrypted" in proto:
+            continue
+        return True
+    return False
+
+
+def soundcloud_track(t: Row) -> Row | None:
+    """A SoundCloud api-v2 track as an ``upload`` item (the artist's own, or someone's upload).
+
+    The artist is the label's credit (``publisher_metadata.artist``) when there is one, else the
+    uploader; the album likewise. Durations are in milliseconds there."""
+    if not isinstance(t, dict) or not t.get("id") or not soundcloud_playable(t):
+        return None
+    pm = t.get("publisher_metadata") or {}
+    user = (t.get("user") or {}).get("username")
+    artist = pm.get("artist") if isinstance(pm.get("artist"), str) and pm.get("artist") else user
+    album_name = pm.get("album_title") or pm.get("release_title")
+    dur = t.get("full_duration") or t.get("duration")
+    released = t.get("release_date") or t.get("display_date") or t.get("created_at") or ""
+    art = t.get("artwork_url") or (t.get("user") or {}).get("avatar_url")
+    return {
+        "kind": "upload",
+        "id": str(t["id"]),
+        "title": t.get("title") or "",
+        "artists": [{"name": artist, "id": None}] if artist else [],
+        "album": {"name": album_name, "id": None} if album_name else None,
+        "duration_s": int(round(dur / 1000)) if isinstance(dur, (int, float)) and dur > 0 else None,
+        "year": year({"year": released[:4]}),
+        "track": None,
+        # "-large" is 100 px; "-t500x500" is the biggest SoundCloud serves.
+        "thumbnail": art.replace("-large.", "-t500x500.") if isinstance(art, str) else None,
+        "explicit": bool(pm.get("explicit")),
+        "album_type": None,
+        "plays": t.get("playback_count") if isinstance(t.get("playback_count"), int) else None,
+    }

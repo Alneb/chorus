@@ -21,6 +21,7 @@ from .protocol import (
     ProtocolError,
     Request,
     Resolve,
+    ResolveItem,
     Search,
     Version,
     Watch,
@@ -31,6 +32,8 @@ _local = threading.local()
 
 # Substrings of yt-dlp errors that mean "this thing is gone", not "yt-dlp is broken".
 GONE = (
+    "drm protected",  # SoundCloud's label tracks: playable only in its own apps
+    "http error 404",
     "video unavailable",
     "this video is not available",
     "private video",
@@ -131,7 +134,36 @@ def health() -> dict[str, Any]:
     return {**v, "problems": problems}
 
 
+# SoundCloud's search API, the one yt-dlp's ``scsearch`` calls. Its raw rows say whether a track
+# is playable (DRM, 30 s previews) and carry the label's credits; yt-dlp's flat entries don't.
+SOUNDCLOUD_SEARCH = "https://api-v2.soundcloud.com/search/tracks"
+
+
+def soundcloud_search(r: Search) -> dict[str, Any]:
+    """Raw api-v2 rows through yt-dlp's SoundCloud extractor, which owns the client id (scraped
+    from soundcloud.com's scripts, cached, refreshed on 401/403). Its ``_call_api`` is internal
+    to yt-dlp: a change there shows as an ``extractor`` error and the canary catches it."""
+    ie = _ydl().get_info_extractor("SoundcloudSearch")
+    ie.initialize()
+    # Ask for more than wanted: unplayable (DRM, preview) rows are dropped.
+    want = min(MAX_ROWS_ASKED, r.limit * 2)
+    page = ie._call_api(  # noqa: SLF001 - see the docstring
+        SOUNDCLOUD_SEARCH,
+        r.query,
+        query={"q": r.query, "limit": want, "offset": 0, "linked_partitioning": 1},
+        headers=getattr(ie, "_HEADERS", None) or {},
+        note="Searching",
+    )
+    rows = (page or {}).get("collection") or []
+    return {"items": items.compact([items.soundcloud_track(t) for t in rows])[: r.limit]}
+
+
+MAX_ROWS_ASKED = 50
+
+
 def search(r: Search) -> dict[str, Any]:
+    if r.provider == "soundcloud":
+        return soundcloud_search(r)
     if r.provider == "youtube":
         # Flat search: ids, titles, durations and channels without a page per video.
         info = _flat(f"ytsearch{r.limit}:{r.query}")
@@ -192,6 +224,51 @@ def resolve(r: Resolve) -> dict[str, Any]:
     }
 
 
+def _item_url(r: ResolveItem) -> str:
+    if r.provider == "soundcloud":
+        return f"https://api.soundcloud.com/tracks/{r.item}"
+    return r.item  # a Bandcamp track page, shape-checked by the protocol
+
+
+def _token_expiry(url: str) -> int | None:
+    """Bandcamp's ``token=<unix s>_<hash>`` and SoundCloud's ``Policy`` both say when a URL
+    stops working; Bandcamp's is in the query."""
+    q = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
+    try:
+        return int(q["token"][0].split("_", 1)[0])
+    except (KeyError, IndexError, ValueError):
+        return _expiry(url)
+
+
+def resolve_item(r: ResolveItem) -> dict[str, Any]:
+    info = _ydl().extract_info(_item_url(r), download=False)
+    if not info:
+        raise ProtocolError("extractor", "yt-dlp answered nothing")
+    fmt = (info.get("requested_formats") or [info])[0]
+    url = fmt.get("url") or info.get("url")
+    if not url:
+        raise ProtocolError("extractor", "no stream URL in yt-dlp's answer")
+    artist = info.get("artist") or info.get("uploader")
+    return {
+        "url": url,
+        "format_id": fmt.get("format_id"),
+        "ext": fmt.get("ext"),
+        "acodec": fmt.get("acodec"),
+        "abr": round(fmt["abr"]) if fmt.get("abr") else None,
+        "asr": fmt.get("asr"),
+        "filesize": fmt.get("filesize") or fmt.get("filesize_approx"),
+        "protocol": fmt.get("protocol"),
+        "http_headers": fmt.get("http_headers") or {},
+        "expires_at": _token_expiry(url),
+        "available_at": None,
+        "duration_ms": round(info["duration"] * 1000) if info.get("duration") else None,
+        "title": info.get("track") or info.get("title"),
+        "artists": [artist] if isinstance(artist, str) else [],
+        "album": info.get("album"),
+        "release_year": info.get("release_year"),
+    }
+
+
 def album(r: Album) -> dict[str, Any]:
     a = _ytm().get_album(r.browse_id)
     fallback_album = {"name": a.get("title") or "", "id": r.browse_id}
@@ -239,6 +316,8 @@ def handle(req: Request) -> dict[str, Any]:
             return search(req)
         if isinstance(req, Resolve):
             return resolve(req)
+        if isinstance(req, ResolveItem):
+            return resolve_item(req)
         if isinstance(req, Album):
             return album(req)
         if isinstance(req, Artist):

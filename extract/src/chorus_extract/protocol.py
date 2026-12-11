@@ -40,15 +40,23 @@ class ProtocolError(Exception):
         self.message = message
 
 
-# The providers the sidecar serves. YouTube Music and YouTube share video ids; B2 adds
-# SoundCloud (numeric track ids) and Bandcamp (item URLs).
-Provider = Literal["ytmusic", "youtube"]
-PROVIDERS = ("ytmusic", "youtube")
+# A SoundCloud track id (a positive integer, as text) and a Bandcamp track page.
+SOUNDCLOUD_ID = re.compile(r"^[1-9][0-9]{0,19}$")
+BANDCAMP_TRACK = re.compile(r"^https://[A-Za-z0-9.-]{1,253}/track/[A-Za-z0-9_-]+$")
+
+# The providers the sidecar serves. YouTube Music and YouTube share video ids; SoundCloud has
+# numeric track ids; Bandcamp has item URLs (B2).
+Provider = Literal["ytmusic", "youtube", "soundcloud", "bandcamp"]
+PROVIDERS = ("ytmusic", "youtube", "soundcloud", "bandcamp")
+# Providers whose streams are named by an ``item`` (``resolve_item``), not a video id.
+ItemProvider = Literal["soundcloud", "bandcamp"]
+ITEM_SHAPES = {"soundcloud": SOUNDCLOUD_ID, "bandcamp": BANDCAMP_TRACK}
 
 # What a search asks for. YouTube Music always asks a *filtered* page (research/13 §4: unfiltered
 # song rows lack album and duration); YouTube only has videos.
-SearchScope = Literal["songs", "albums", "artists", "videos"]
-SCOPES = ("songs", "albums", "artists", "videos")
+# SoundCloud has only ``tracks``.
+SearchScope = Literal["songs", "albums", "artists", "videos", "tracks"]
+SCOPES = ("songs", "albums", "artists", "videos", "tracks")
 
 MAX_LIMIT = 50
 
@@ -65,6 +73,14 @@ class Search:
 class Resolve:
     provider: Provider
     video_id: str
+
+
+@dataclass(frozen=True)
+class ResolveItem:
+    """A SoundCloud track id or a Bandcamp track page, through yt-dlp."""
+
+    provider: ItemProvider
+    item: str
 
 
 @dataclass(frozen=True)
@@ -93,7 +109,7 @@ class Version:
     pass
 
 
-Request = Union[Search, Resolve, Album, Artist, Watch, Health, Version]
+Request = Union[Search, Resolve, ResolveItem, Album, Artist, Watch, Health, Version]
 
 
 def _str(obj: dict, key: str) -> str:
@@ -143,9 +159,21 @@ def parse(obj: object) -> tuple[int, Request]:
             provider = _provider(obj)
             if provider == "youtube" and scope != "videos":
                 raise ProtocolError("bad_request", "YouTube search has only the `videos` scope")
+            if (provider == "soundcloud") != (scope == "tracks"):
+                raise ProtocolError("bad_request", "the `tracks` scope is SoundCloud's, and its only one")
+            if provider == "bandcamp":
+                raise ProtocolError("bad_request", "Bandcamp is searched by chorusd itself")
             return rid, Search(provider, q, scope, _limit(obj, 20))  # type: ignore[arg-type]
         if kind == "resolve":
-            return rid, Resolve(_provider(obj), _id(obj, "video_id", VIDEO_ID))
+            provider = _provider(obj)
+            if provider in ITEM_SHAPES:
+                raise ProtocolError("bad_request", f"{provider} streams are resolved with `resolve_item`")
+            return rid, Resolve(provider, _id(obj, "video_id", VIDEO_ID))
+        if kind == "resolve_item":
+            provider = _provider(obj)
+            if provider not in ITEM_SHAPES:
+                raise ProtocolError("bad_request", f"{provider} streams are resolved with `resolve`")
+            return rid, ResolveItem(provider, _id(obj, "item", ITEM_SHAPES[provider]))  # type: ignore[arg-type]
         if kind == "album":
             return rid, Album(_id(obj, "browse_id", BROWSE_ID))
         if kind == "artist":

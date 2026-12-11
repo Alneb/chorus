@@ -26,6 +26,14 @@ pub struct Probes {
     pub search_duration_s: u32,
     /// A long-lived public video to resolve: an Opus format whose first 64 KiB answer 206.
     pub resolve_video: String,
+    /// A SoundCloud search that must answer at least one playable row (the sidecar reaches
+    /// SoundCloud's API through yt-dlp internals, which an update may change).
+    #[serde(default = "default_soundcloud_query")]
+    pub soundcloud_query: String,
+}
+
+fn default_soundcloud_query() -> String {
+    "lofi beats".into()
 }
 
 impl Default for Probes {
@@ -36,6 +44,7 @@ impl Default for Probes {
             search_artist: "Radiohead".into(),
             search_duration_s: 264,
             resolve_video: "4IJI6soiQhI".into(),
+            soundcloud_query: default_soundcloud_query(),
         }
     }
 }
@@ -91,6 +100,7 @@ impl Report {
 const RANGE_BYTES: u64 = 64 * 1024;
 const SEARCH_PROBE: &str = "ytmusic search";
 const RESOLVE_PROBE: &str = "youtube resolve";
+const SOUNDCLOUD_PROBE: &str = "soundcloud search";
 const WARNINGS_PROBE: &str = "warnings";
 
 fn degrading<T>(a: &Answered<T>) -> Vec<String> {
@@ -147,6 +157,23 @@ pub async fn run(launch: Launch, probes: &Probes, http: &reqwest::Client) -> Rep
         },
     };
     report.probes.push(probe(RESOLVE_PROBE, passed, detail, t.elapsed()));
+
+    let t = Instant::now();
+    let sc = Search {
+        provider: SidecarProvider::SoundCloud,
+        query: probes.soundcloud_query.clone(),
+        scope: SearchScope::Tracks,
+        limit: 5,
+    };
+    let (passed, detail) = match x.ask(&sc).await {
+        Ok(a) if !a.value.items.is_empty() => {
+            warnings.extend(degrading(&a));
+            (true, format!("{} playable rows", a.value.items.len()))
+        }
+        Ok(_) => (false, "no playable row".into()),
+        Err(e) => (false, e.to_string()),
+    };
+    report.probes.push(probe(SOUNDCLOUD_PROBE, passed, detail, t.elapsed()));
 
     let detail = if warnings.is_empty() { "none".into() } else { warnings.join(" | ") };
     report.probes.push(probe(WARNINGS_PROBE, warnings.is_empty(), detail, Duration::ZERO));
