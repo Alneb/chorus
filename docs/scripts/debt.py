@@ -238,7 +238,21 @@ def measure() -> list[Metric]:
     clones, _ = duplicates.measure()
     m_dupes.where = [f"{c.a} = {c.b} ({c.lines} lines)" for c in clones if not c.test]
 
-    return [m_allow, m_todo, m_ignored, m_unwrap, m_longfn, m_longfile, m_layers, m_testfiles, m_caps, m_split, m_dupes]
+    # Unused public functions: rustc's dead_code stops at `pub` (docs/UNUSED.md).
+    import unused  # noqa: E402 (a sibling script)
+
+    dead, test_only = unused.measure()
+    m_unused = Metric("unused_pub_fns", "Public functions nothing in the workspace names",
+                      "dead code rustc cannot see because it is `pub`: delete it or narrow its visibility "
+                      "(docs/scripts/unused.py, by name, so it can miss some but should not flag live code)")
+    m_unused.where = [f"{f.key} {f.file}:{f.start}" for f in dead]
+    m_testonly = Metric("test_only_pub_fns", "Public functions only tests call",
+                        "production API that exists for tests, or a feature built below the UI and never "
+                        "wired up (in client-core: a TUI screen not written yet)")
+    m_testonly.where = [f"{f.key} {f.file}:{f.start}" for f in test_only]
+
+    return [m_allow, m_todo, m_ignored, m_unwrap, m_longfn, m_longfile, m_layers, m_testfiles, m_caps, m_split, m_dupes,
+            m_unused, m_testonly]
 
 
 def full_measurements() -> list[str]:

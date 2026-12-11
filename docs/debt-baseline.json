@@ -8,6 +8,8 @@
   "long_functions": 26,
   "split_candidates": 9,
   "test_binaries": 8,
+  "test_only_pub_fns": 28,
   "todos": 0,
+  "unused_pub_fns": 6,
   "unwraps_in_src": 0
 }

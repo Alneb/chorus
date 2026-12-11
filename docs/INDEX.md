@@ -34,6 +34,7 @@
 - [DEBT.md](DEBT.md) — generated technical-debt report (`docs/scripts/debt.py`): allows, ignored tests, long functions and files, layer exemptions, test binaries; cohesion split candidates; the gate ratchets every number (none may rise) against `debt-baseline.json`
 - [LAYERS.md](LAYERS.md) — generated (`docs/scripts/layers.py`): which API operations client-core calls, the TUI reaches (certain / upper bound) and the web calls, per operation
 - [DUPLICATES.md](DUPLICATES.md) — generated (`docs/scripts/duplicates.py`, jscpd): copied blocks in production code with both places, test-code clones per file
+- [UNUSED.md](UNUSED.md) — generated (`docs/scripts/unused.py`): public Rust functions nothing names, and those only tests call (ratcheted)
 - [GAPS-BURNDOWN.md](GAPS-BURNDOWN.md) — generated (`docs/scripts/gapburn.py`, git history of GAPS.md): open vs done per version (chart), the commit that closed each gap, open-gap ages
 - [COUPLING.md](COUPLING.md) — generated (`docs/scripts/coupling.py`, git history): file pairs that change together (across crates first) and commits × lines hotspots
 - [COHESION.md](COHESION.md) — generated (`docs/scripts/cohesion.py`): function groups per source file (shared calls, fields, types, SQL tables; LCOM4 components and Louvain communities against a shuffled null model); the split candidates and where to cut them
@@ -102,6 +103,7 @@ decision itself is always restated in the public document.
 - `scripts/rustscan.py` — the light Rust scan the measurement scripts share: each fn, its owner, exact body and span; calls resolved by name, owner and receiver
 - `scripts/layers.py` — API reach per client layer → LAYERS.md
 - `scripts/duplicates.py` — runs jscpd (pinned in `scripts/jscpd/`), sorts clones into production and test code → DUPLICATES.md and debt.py's `duplicate_blocks`
+- `scripts/unused.py` — public functions nothing calls / only tests call → UNUSED.md
 - `scripts/gapburn.py` — the gap registry over time → GAPS-BURNDOWN.md
 - `scripts/coupling.py` — change coupling and hotspots from git history → COUPLING.md
 - `scripts/cohesion.py` — function groups per file, split candidates → COHESION.md and debt.py's `split_candidates`
