@@ -44,6 +44,7 @@
 - [design/CLIENT-CORE.md](design/CLIENT-CORE.md) — client-core (M3): modules, the hand-written API client and its error admission table, the shared `chorus-wire` DTO crate (what moved, what stayed and why), the SQLite mirror, the sync engine (exhaustive change planner, one transaction per page), the player actor (single owner of queue and playback; play-event rules; LoadIds), the AudioBackend trait and the cpal design, the play-event outbox, offline and Connect designs, open questions
 - [design/TUI.md](design/TUI.md) — the chorus TUI (M3), first slice built (session 010): screens, tuna's keys as defaults, one action table for keymap/help/palette, the event loop, open questions
 - [design/TAGS-AND-RENAMER.md](design/TAGS-AND-RENAMER.md) — the tag writer (manual only, Picard's mapping as a typed table, temp copy + verify + fsync + rename), the renamer and folder reorganiser (a typed template grammar, dry-run previews with typed refusals, sidecars, an intent log for crash safety, undo), the playlist write toggle; the default template measured on the owner's library (85.3 % of paths reproduced); open questions
+- [design/LYRICS.md](design/LYRICS.md) — synced lyrics: the owner's library measured, prior art (tuna, coldstore, LRC, OpenSubsonic songLyrics, Navidrome, LRCLIB, lofty), the data model and parse rules, scan behaviour (sidecars, embedded tags), precedence, API, the LRCLIB provider, clients
 - [design/IDENTITY.md](design/IDENTITY.md) — identity, mostly implemented: one recording with many copies (format selector), album editions grouped, artist aliases and the artist-relation graph, safe merges; each part marked built, tables only or design only, with REFACTOR-base-schema §13's corrections applied
 - research/08 (not published: measurements on a private library) — the identity problem measured on a real library: ISRC on 71 %, MBID on 9 %, format pairs, missed merges, editions, multi-artist strings
 - [research/09-identity-prior-art.md](research/09-identity-prior-art.md) — prior art for the base schema: MusicBrainz/Discogs/AcoustID/ISRC (measured), beets/Picard/Lidarr/Navidrome/Roon, playlist formats, the owner's coldstore code, crates
@@ -108,6 +109,7 @@ _Updated in session-010 — 2026-12-10 (A7: the four API design docs and three s
 _Updated in session-010 — 2026-12-10 (TUI first slice, tui-demo.sh)._
 _Updated in session-012 — 2026-12-10 (GAPS.md)._
 _Updated in session-012 — 2026-12-10 (REFACTOR-services added)._
+_Updated in session-012 — 2026-12-10 (LYRICS.md added)._
 _Updated in session-012 — 2026-12-10 (COVER-ART added)._
 _Updated in session-012 — 2026-12-11 (owner-request audit added)._
 _Updated in session-013 — 2026-12-11 (shuffle design linked; owner's answers in SHUFFLE.md)._

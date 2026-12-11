@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT r.id AS \"id!: i64\" FROM recording r\n               WHERE r.hidden = 0\n                 AND EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = r.id AND c.status = 'present')\n                 AND NOT EXISTS (SELECT 1 FROM lyrics l WHERE l.recording_id = r.id)\n                 AND NOT EXISTS (SELECT 1 FROM lyrics_lookup k WHERE k.recording_id = r.id AND k.source = ?1\n                                 AND k.looked_up_at >= ?2)\n               ORDER BY r.id LIMIT ?3",
+  "describe": {
+    "columns": [
+      {
+        "name": "id!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "recording",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "86e708b4cd26b670645a2aa63763004b1b8b53b59eb36622c685fb4994433b2e"
+}

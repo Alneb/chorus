@@ -919,6 +919,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/library/recordings/{id}/lyrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A recording's lyrics versions, best first (original before translations, synced before
+         *     plain, the owner's files before providers). No lyrics: an empty list, not a 404.
+         */
+        get: operations["list_recording_lyrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library/recordings/{id}/split": {
         parameters: {
             query?: never;
@@ -3252,6 +3272,59 @@ export interface components {
         };
         /** @enum {string} */
         LoginMethod: "password" | "oidc" | "proxy";
+        /** @description The words, by how finely they are timed. */
+        LyricsContent: {
+            lines: components["schemas"]["LyricsLineDto"][];
+            /** @enum {string} */
+            type: "synced";
+        } | {
+            lines: string[];
+            /** @enum {string} */
+            type: "plain";
+        } | {
+            /** @enum {string} */
+            type: "instrumental";
+        };
+        /** @description One version. */
+        LyricsDto: {
+            content: components["schemas"]["LyricsContent"];
+            /** @description The version's public id (a uuid). */
+            id: string;
+            kind: components["schemas"]["LyricsKind"];
+            /** @description A BCP 47 tag; `None` when unknown. */
+            language?: string | null;
+            /**
+             * Format: int64
+             * @description Milliseconds to add on top of the stamps (positive = sooner); the text's own
+             *     `[offset:]` is already applied to `content`.
+             */
+            offset_ms: number;
+            /** @description Which source gave the text (each can be turned off; the UI says which one it was). */
+            source: components["schemas"]["LyricsSource"];
+        };
+        /** @enum {string} */
+        LyricsKind: "original" | "translation" | "romanised";
+        /** @description One timed line. */
+        LyricsLineDto: {
+            /** Format: int64 */
+            at_ms: number;
+            text: string;
+            /** @description Word timing, when the source has it; empty otherwise. */
+            words?: components["schemas"]["LyricsWordDto"][];
+        };
+        /** @description A recording's lyrics versions, best first; empty when it has none yet. */
+        LyricsList: {
+            recording: components["schemas"]["RecordingUid"];
+            versions: components["schemas"]["LyricsDto"][];
+        };
+        /** @enum {string} */
+        LyricsSource: "file" | "embedded" | "lrclib" | "musixmatch" | "genius" | "netease" | "qq" | "user";
+        /** @description One timed word: its text keeps the space after it (joining the words gives the line). */
+        LyricsWordDto: {
+            /** Format: int64 */
+            at_ms: number;
+            text: string;
+        };
         /** @description What one of the caller's own changes did (`GET /api/me/journal`). */
         MarkDto: {
             after?: components["schemas"]["Feeling"] | null;
@@ -5019,6 +5092,13 @@ export type SchemaListenUid = components['schemas']['ListenUid'];
 export type SchemaLockedSettingDto = components['schemas']['LockedSettingDto'];
 export type SchemaLoggedOut = components['schemas']['LoggedOut'];
 export type SchemaLoginMethod = components['schemas']['LoginMethod'];
+export type SchemaLyricsContent = components['schemas']['LyricsContent'];
+export type SchemaLyricsDto = components['schemas']['LyricsDto'];
+export type SchemaLyricsKind = components['schemas']['LyricsKind'];
+export type SchemaLyricsLineDto = components['schemas']['LyricsLineDto'];
+export type SchemaLyricsList = components['schemas']['LyricsList'];
+export type SchemaLyricsSource = components['schemas']['LyricsSource'];
+export type SchemaLyricsWordDto = components['schemas']['LyricsWordDto'];
 export type SchemaMarkDto = components['schemas']['MarkDto'];
 export type SchemaMarkEventDto = components['schemas']['MarkEventDto'];
 export type SchemaMarkPage = components['schemas']['MarkPage'];
@@ -7987,6 +8067,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CopyList"];
+                };
+            };
+            /** @description merged: `Location` names the survivor */
+            308: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_recording_lyrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["RecordingUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LyricsList"];
                 };
             };
             /** @description merged: `Location` names the survivor */

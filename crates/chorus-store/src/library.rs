@@ -354,7 +354,7 @@ impl WriteTx {
     }
 
     /// The library root a path lives under (created on first sight) and its default provenance.
-    async fn ensure_root(&mut self, lib: i64, path: &LibPath) -> Result<Option<(i64, Provenance)>> {
+    pub(crate) async fn ensure_root(&mut self, lib: i64, path: &LibPath) -> Result<Option<(i64, Provenance)>> {
         let Some(dir) = path.root_dir() else { return Ok(None) };
         let found = sqlx::query!(
             r#"SELECT id AS "id!: i64", default_provenance AS "prov!: String" FROM library_root WHERE dir_id = ? AND path = ?"#,
@@ -1172,7 +1172,7 @@ impl Store {
             r#"SELECT (SELECT COUNT(*) FROM artist WHERE hidden = 0) AS "artists!: i64",
                       (SELECT COUNT(*) FROM release WHERE hidden = 0) AS "releases!: i64",
                       (SELECT COUNT(*) FROM recording WHERE hidden = 0) AS "recordings!: i64",
-                      (SELECT COUNT(*) FROM file WHERE missing_since IS NULL) AS "files!: i64""#
+                      (SELECT COUNT(*) FROM file WHERE kind = 'audio' AND missing_since IS NULL) AS "files!: i64""#
         )
         .fetch_one(self.reader())
         .await?;

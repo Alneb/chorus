@@ -17,6 +17,7 @@ use chorus_client_core::session::{self, Account, Audio, Options, SyncStatus, Syn
 use chorus_client_core::sync::{Count, SnapshotKind, SnapshotProgress};
 use chorus_domain::audio::Codec;
 use chorus_domain::device::DeviceKind;
+use chorus_domain::lyrics::{LyricsKind, LyricsSource, Version};
 use chorus_domain::path::LibRoot;
 use chorus_services::transcode::Transcoder;
 use chorus_store::testutil::{add_file, artist, file};
@@ -55,7 +56,15 @@ async fn server() -> Server {
         f.tags.artists = vec![artist(who)];
         f.tags.album_artists = vec![artist(who)];
         f.tags.album = album.into();
-        add_file(&store, &f).await;
+        let (recording, _) = add_file(&store, &f).await;
+        if title == "Near Dark" {
+            // Synced lyrics, as LRCLIB would store them: the whole chain to the Now playing view.
+            let lrc = "[00:00.00]The first line of Near Dark\n[09:00.00]A line far later";
+            let v = Version::from_text(lrc, LyricsKind::Original, None).unwrap();
+            let mut tx = store.write().await.unwrap();
+            tx.replace_fetched_lyrics(recording, LyricsSource::Lrclib, &[v]).await.unwrap();
+            tx.commit().await.unwrap();
+        }
     }
     let mut tx = store.write().await.unwrap();
     let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
@@ -231,8 +240,10 @@ async fn browse_and_play(app: &mut App, inputs: &mut Inputs) {
     assert_eq!(app.config.volume, Some(95), "the volume is kept for the next start");
 
     app.run(Action::ShowNow);
+    pump(app, inputs, "Near Dark's lyrics", |a| a.lyrics.shown.is_some()).await;
     let now = show("now playing", &screen(app));
-    assert!(now.contains("Near Dark") && now.contains("lyrics · soon") && now.contains("visualiser · soon"), "{now}");
+    assert!(now.contains("The first line of Near Dark") && now.contains("A line far later"), "{now}");
+    assert!(now.contains("Near Dark") && !now.contains("lyrics · soon") && now.contains("visualiser · soon"), "{now}");
     assert!(now.contains("vol 95%") && now.contains("repeat off") && now.contains("now playing"), "{now}");
     assert_eq!(now.matches("0:00").count(), 1, "the progress shows once (the player bar): {now}");
     assert!(!now.contains('┌') && !now.contains('╭'), "no boxes for unbuilt features: {now}");

@@ -281,9 +281,61 @@ async fn every_route_needs_the_library_scope() {
         format!("/api/library/releases/{edition}"),
         format!("/api/library/recordings/{rec}"),
         format!("/api/library/recordings/{rec}/copies"),
+        format!("/api/library/recordings/{rec}/lyrics"),
         format!("/api/library/artists/{artist}/profile"),
     ] {
         assert_eq!(w.get_as(&uri, &w.scrobbler).await.0, StatusCode::FORBIDDEN, "{uri}");
         assert_eq!(w.get_as(&uri, "chorus_nope").await.0, StatusCode::UNAUTHORIZED, "{uri}");
     }
+}
+
+/// Store a provider's lyrics versions for a recording (by uuid), as the LRCLIB sweep does.
+async fn give_lyrics(w: &World, rec: &str, versions: &[(&str, chorus_domain::lyrics::LyricsKind, Option<&str>)]) {
+    use chorus_domain::lyrics::{Language, LyricsSource, Version};
+    let id = w.store.resolve_uid(Uid::<chorus_domain::entity::Recording>::parse(rec).unwrap()).await.unwrap();
+    let versions: Vec<Version> = versions
+        .iter()
+        .map(|(text, kind, lang)| Version::from_text(text, *kind, lang.and_then(Language::parse)).unwrap())
+        .collect();
+    let mut tx = w.store.write().await.unwrap();
+    tx.replace_fetched_lyrics(id.id().unwrap(), LyricsSource::Lrclib, &versions).await.unwrap();
+    tx.commit().await.unwrap();
+}
+
+/// `GET /api/library/recordings/{id}/lyrics`: every version, best first (the original before its
+/// translation), parsed into timed lines; none is an empty list, not a 404; `library` scope only.
+#[tokio::test]
+async fn a_recordings_lyrics_are_listed_best_first_and_parsed() {
+    use chorus_domain::lyrics::LyricsKind;
+    let w = World::new().await;
+    let rec = edition_recording(&w, "Song 1").await;
+    let uri = format!("/api/library/recordings/{rec}/lyrics");
+    assert_eq!(w.ok(&uri).await["versions"], Value::Array(vec![]), "no lyrics yet: an empty list");
+
+    give_lyrics(
+        &w,
+        &rec,
+        &[
+            ("[00:01.00]Uno\n[00:02.50]Dos", LyricsKind::Translation, Some("es")),
+            ("[offset:500]\n[00:01.00]One\n[00:02.50]Two", LyricsKind::Original, None),
+        ],
+    )
+    .await;
+    let list = w.ok(&uri).await;
+    assert_eq!(list["recording"], rec.as_str());
+    let versions = list["versions"].as_array().unwrap();
+    assert_eq!(strs(&list["versions"], "kind"), ["original", "translation"], "the original first");
+    assert_eq!((versions[0]["source"].as_str(), versions[1]["language"].as_str()), (Some("lrclib"), Some("es")));
+    let content = &versions[0]["content"];
+    assert_eq!(content["type"], "synced");
+    let lines: Vec<(u64, &str)> = content["lines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| (l["at_ms"].as_u64().unwrap(), l["text"].as_str().unwrap()))
+        .collect();
+    assert_eq!(lines, [(500, "One"), (2_000, "Two")], "the text's own [offset:] is applied (positive = sooner)");
+
+    let (status, _) = w.get_as(&uri, &w.scrobbler).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "lyrics are a library read");
 }

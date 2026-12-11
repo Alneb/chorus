@@ -1519,3 +1519,15 @@ CREATE TABLE lyrics (
 CREATE INDEX lyrics_by_recording ON lyrics(recording_id, kind);
 -- A refetch replaces a version instead of adding one.
 CREATE UNIQUE INDEX lyrics_one_per_version ON lyrics(recording_id, source, kind, ifnull(language, ''), ifnull(file_id, 0));
+
+-- What a lyrics provider answered about a recording (LYRICS.md §8), so a song is not asked about
+-- again for a while: one row per (recording, provider), replaced by each answer. `found` also
+-- wrote `lyrics` rows. Failures (network, 429) are never stored: a transient error is not an
+-- answer (the MusicBrainz cache's rule).
+CREATE TABLE lyrics_lookup (
+    recording_id  INTEGER NOT NULL REFERENCES recording(id) ON DELETE CASCADE,
+    source        TEXT    NOT NULL CHECK (source IN ('lrclib','musixmatch','genius','netease','qq')),
+    outcome       TEXT    NOT NULL CHECK (outcome IN ('found','instrumental','not_found')),
+    looked_up_at  INTEGER NOT NULL,
+    PRIMARY KEY (recording_id, source)
+) STRICT, WITHOUT ROWID;

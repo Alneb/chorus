@@ -74,6 +74,10 @@ const ONLINE_ONLY: &[(&str, &str)] = &[
     ("list_history", "curation journal: online-only"),
     ("my_journal", "a private journal: online, like the library journal"),
     ("copy_pins", "their effect is mirrored: each copy list says `pinned`"),
+    (
+        "list_recording_lyrics",
+        "lyrics: fetched as a song plays and cached on disk per recording (`lyrics::LyricsStore`)",
+    ),
     ("list_credit_rules", "curation: the owner edits rules online; the mirror holds their effect"),
     ("entity_history", "curation journal: online-only"),
     ("list_reviews", "curation inbox: online-only"),

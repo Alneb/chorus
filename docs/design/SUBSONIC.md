@@ -16,6 +16,8 @@ _Built in session 001 (2026-12-08) after the owner chose "OpenSubsonic first". T
 | `scrobble` | `submission=true` (default): a listen of each `id`, at `time` (ms) or one track length before now, linked to the track at once; `submission=false`: "now playing" only. Repeats are deduplicated. See [SCROBBLES.md](SCROBBLES.md) |
 | `star`, `unstar` | `id` (songs) = love / clear the love (a hate set elsewhere is kept), `albumId`, `artistId` = stars; repeatable; every id checked first. Needs the `playlists` scope. Loves reach ListenBrainz and Last.fm through the outbox. See [SCROBBLES.md §Likes and deletes](SCROBBLES.md#likes-and-deletes) |
 | `getStarred2`, `getStarred` | starred artists, albums, songs (same payload, `starred2` / `starred`) |
+| `getLyricsBySongId` | OpenSubsonic `songLyrics` (advertised, v1): `lyricsList.structuredLyrics[]`, best version first (original before translations, synced before plain, the owner's files before LRCLIB), `lang` `und` when unknown, `line[{start?, value}]`; an instrumental verdict is left out (an empty list says the same). See [LYRICS.md](LYRICS.md) §7 |
+| `getLyrics` | classic: `artist` + `title` → the best version of the best-ranked song whose title and artist match (case ignored) as plain text (`value`); no match, an empty `lyrics` |
 | `starred` field | an ISO date on every song, album and artist listed anywhere, when starred (how Symfonium and Feishin show hearts) |
 
 Unknown methods answer **HTTP 404** with a Subsonic error saying "`<name>` is not implemented by chorus yet".
@@ -95,4 +97,5 @@ files will be reorganised on disk). `musicFolderId` is therefore ignored. Per-us
 becomes "what this person may see", still one entry per person.
 
 _Updated in session-010 — 2026-12-10 (one virtual music folder, by design)._
+_Updated in session-012 — 2026-12-10 (lyrics: getLyricsBySongId with songLyrics, getLyrics)._
 _Updated in session-012 — 2026-12-10 (getCoverArt: embedded art first, the art cache, `size` thumbnails)._

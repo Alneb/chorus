@@ -57,19 +57,19 @@ would belong to.
 | A: base schema + close-out | 18 | 3 | 19 | 40 |
 | B: discovery (M8 stream tier) | 1 | 0 | 29 | 30 |
 | C: TUI (rest of M3) | 2 | 2 | 34 | 38 |
-| D: web (M6) | 0 | 1 | 19 | 20 |
-| E: clean and complete (M4 + M5) | 0 | 0 | 24 | 24 |
+| D: web (M6) | 0 | 1 | 20 | 21 |
+| E: clean and complete (M4 + M5) | 0 | 0 | 28 | 28 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 23 | 23 |
-| **all** | 21 | 6 | 148 | 175 |
+| **all** | 21 | 6 | 153 | 180 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 7 | 1 | 20 | 28 |
 | M2 | 7 | 2 | 13 | 22 |
 | M3 | 4 | 3 | 29 | 36 |
-| M4 | 0 | 0 | 7 | 7 |
+| M4 | 0 | 0 | 11 | 11 |
 | M5 | 0 | 0 | 15 | 15 |
-| M6 | 0 | 0 | 16 | 16 |
+| M6 | 0 | 0 | 17 | 17 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 2 | 0 | 25 | 27 |
 | M9 | 0 | 0 | 5 | 5 |
@@ -117,7 +117,7 @@ would belong to.
 | G-031 | missing | M14 | F | Public share links (`createShare`) | [SCHEMA-AUDIT](design/SCHEMA-AUDIT.md) |
 | G-032 | done | M8 | A | Remote copies in the schema: the provider list, one copy per stream, `stream` provenance (`0001`, session 009) | [SCHEMA-AUDIT](design/SCHEMA-AUDIT.md) |
 | G-033 | missing | M6 | D | In-app alerts (`notification`): a paused Last.fm, an account needing credentials, a review waiting | [SCHEMA-AUDIT](design/SCHEMA-AUDIT.md), [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
-| G-034 | missing | M4 | C | A per-copy lyrics timing offset (`lyrics_offset`) | [SCHEMA-AUDIT](design/SCHEMA-AUDIT.md) |
+| G-034 | missing | M4 | C | A per-copy lyrics timing offset (`lyrics_offset`) and a user's nudge (the text's own `[offset:]` is applied since session 012) | [SCHEMA-AUDIT](design/SCHEMA-AUDIT.md), [LYRICS](design/LYRICS.md) |
 | G-035 | missing | M5 | E | Requests and acquisitions (like-to-own, captures, the want list) | [SCHEMA-AUDIT](design/SCHEMA-AUDIT.md) |
 | G-036 | missing | M9 | F | Radio's audio analysis and embeddings | [SCHEMA-AUDIT](design/SCHEMA-AUDIT.md) |
 | G-037 | missing | M10 | F | Release radar's upcoming releases (`radar_release`) | [SCHEMA-AUDIT](design/SCHEMA-AUDIT.md) |
@@ -140,14 +140,14 @@ would belong to.
 | G-054 | done | M2 | A | Q17: MusicBrainz lookups on by default, with an off switch (`--musicbrainz false`, session 012) | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
 | G-055 | missing | M2 | A | Q21: a Last.fm installation-key error pauses Last.fm server-wide and alerts the admin | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
 | G-056 | missing | M6 | D | Skip statistics from short plays | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |
-| G-057 | missing | M4 | E | The "tables only" group filled by later milestones (works, series, labels, images, tags, genres, lyrics…) | [STORE](design/STORE.md) |
+| G-057 | missing | M4 | E | The "tables only" group filled by later milestones (works, series, labels, images, tags, genres…; `lyrics` filled in session 012) | [STORE](design/STORE.md) |
 | G-058 | missing | M1 | A | `FileLoc`/`LibDirs` newtypes, so forgetting a file's directory is a compile error | [STORE](design/STORE.md) |
 | G-059 | missing | M1 | E | Tag reading: vinyl-style track numbers ("A1"); ffmpeg's `TXXX:RELEASETYPE`/`TXXX:MEDIA` and APEv2 `DATE` | [STORE](design/STORE.md) |
 | G-060 | missing | M1 | E | CUE sheets parsed into segments | [STORE](design/STORE.md) |
 | G-061 | missing | M1 | A | `retired_uid` triggers for tracks and copies | [STORE](design/STORE.md) |
 | G-062 | missing | M5 | E | Deciding review kinds other than the three merges | [STORE](design/STORE.md) |
 | G-063 | missing | M1 | A | Stale comments in the schema and store modules (the tables-only banner, A3 wording, old migration numbers, scanner stage 5) | [STORE](design/STORE.md) |
-| G-064 | missing | M3 | C | TUI placeholders: Discover, synced lyrics, the visualiser, the palette (cover art built in session 012) | [TUI](design/TUI.md) |
+| G-064 | missing | M3 | C | TUI placeholders: Discover, the visualiser, the palette (cover art and synced lyrics built in session 012) | [TUI](design/TUI.md) |
 | G-065 | missing | M3 | C | `connect::follow_sync`, unused by the TUI: keep it or fold it into `session` | [TUI](design/TUI.md) |
 | G-066 | missing | M3 | C | `Mirror::list` takes the kind as a string: a `DocKind` enum | [TUI](design/TUI.md) |
 | G-067 | missing | M3 | C | A track id → document index in the mirror (perf at 100k) | [TUI](design/TUI.md) |
@@ -176,6 +176,11 @@ would belong to.
 | G-092 | missing | M6 | D | Server settings not in the DB yet: the transcode cache budget, a scan schedule; the web admin page for settings | [SETTINGS](design/SETTINGS.md) |
 | G-090 | missing | M3 | C | TUI search: the server's ranked search (typo tolerance) as the online upgrade | [TUI](design/TUI.md) |
 | G-091 | partial | M3 | C | TUI keys and touch: mouse taps and wheel everywhere built (session 012); multi-select and the lyrics keys still missing | [TUI](design/TUI.md) |
+| G-093 | missing | M4 | E | Lyrics: songLyrics v2 (`enhanced=true`: kinds, word cues), choosing or hiding a version, a user's own lyrics | [LYRICS](design/LYRICS.md) |
+| G-094 | missing | M4 | E | Lyrics sidecars other than `.lrc`: `.txt`, `.elrc`, `.ttml`, `.srt` | [LYRICS](design/LYRICS.md) |
+| G-095 | missing | M4 | E | ID3 `SYLT` lyrics with MPEG-frame timestamps (skipped with a log line) | [LYRICS](design/LYRICS.md) |
+| G-096 | missing | M6 | D | The LRCLIB on/off switch on the web settings page | [LYRICS](design/LYRICS.md) |
+| G-097 | missing | M4 | E | Musixmatch and Genius lyrics providers (unofficial APIs, last resort, each switchable); NetEase/QQ word-synced lyrics | [LYRICS](design/LYRICS.md) |
 | G-101 | missing | M6 | D | Cover thumbnails as AVIF/WebP with content-addressed `immutable` URLs (JPEG thumbnails at five edges built in session 012) | [COVER-ART](design/COVER-ART.md) |
 | G-102 | missing | M4 | F | Artist images, release-group art and the Cover Art Archive as cover sources | [COVER-ART](design/COVER-ART.md) |
 | G-110 | missing | — | A | Debt measured: a generated `docs/DEBT.md` and a gate ratchet (no number may rise) over code quality (clippy allows, TODOs, ignored or failing tests, long functions and files, fmt drift, layering exemptions), test coverage (cargo-llvm-cov, routes without a 2xx test, operations missing from parity) and dependency health (cargo-deny, cargo-machete, npm audit) (owner, 2026-12-11: step 0, before new features) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
@@ -265,6 +270,8 @@ _Written in session-012 — 2026-12-10 (the registry, its check and the generate
 _Updated in session-012 — 2026-12-10 (statuses after batches 2–4: read-only mode, the three checks, scrobble answers)._
 
 _Updated in session-012 — 2026-12-10 (G-053, G-074 done; G-049's import count on the wire)._
+_Updated in session-012 — 2026-12-10 (lyrics gaps G-093–G-097; G-034 names LYRICS.md)._
+_Updated in session-012 — 2026-12-10 (lyrics built: G-057 and G-064 narrowed)._
 
 _Updated in session-012 — 2026-12-10 (G-101, G-102: cover art follow-ups)._
 

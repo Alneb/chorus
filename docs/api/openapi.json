@@ -4131,6 +4131,65 @@
         ]
       }
     },
+    "/api/library/recordings/{id}/lyrics": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "A recording's lyrics versions, best first (original before translations, synced before\nplain, the owner's files before providers). No lyrics: an empty list, not a 404.",
+        "operationId": "list_recording_lyrics",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RecordingUid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LyricsList"
+                }
+              }
+            }
+          },
+          "308": {
+            "description": "merged: `Location` names the survivor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/library/recordings/{id}/split": {
       "post": {
         "tags": [
@@ -13362,6 +13421,192 @@
           "oidc",
           "proxy"
         ]
+      },
+      "LyricsContent": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Timed lines, sorted by time; an empty `text` is an instrumental break.",
+            "required": [
+              "lines",
+              "type"
+            ],
+            "properties": {
+              "lines": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/LyricsLineDto"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "synced"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Untimed lines; an empty one is a stanza break.",
+            "required": [
+              "lines",
+              "type"
+            ],
+            "properties": {
+              "lines": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "plain"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The source says there are no words to sing.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "instrumental"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The words, by how finely they are timed."
+      },
+      "LyricsDto": {
+        "type": "object",
+        "description": "One version.",
+        "required": [
+          "id",
+          "kind",
+          "source",
+          "offset_ms",
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "$ref": "#/components/schemas/LyricsContent"
+          },
+          "id": {
+            "type": "string",
+            "description": "The version's public id (a uuid)."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/LyricsKind"
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A BCP 47 tag; `None` when unknown."
+          },
+          "offset_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Milliseconds to add on top of the stamps (positive = sooner); the text's own\n`[offset:]` is already applied to `content`."
+          },
+          "source": {
+            "$ref": "#/components/schemas/LyricsSource",
+            "description": "Which source gave the text (each can be turned off; the UI says which one it was)."
+          }
+        }
+      },
+      "LyricsKind": {
+        "type": "string",
+        "enum": [
+          "original",
+          "translation",
+          "romanised"
+        ]
+      },
+      "LyricsLineDto": {
+        "type": "object",
+        "description": "One timed line.",
+        "required": [
+          "at_ms",
+          "text"
+        ],
+        "properties": {
+          "at_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "text": {
+            "type": "string"
+          },
+          "words": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LyricsWordDto"
+            },
+            "description": "Word timing, when the source has it; empty otherwise."
+          }
+        }
+      },
+      "LyricsList": {
+        "type": "object",
+        "description": "A recording's lyrics versions, best first; empty when it has none yet.",
+        "required": [
+          "recording",
+          "versions"
+        ],
+        "properties": {
+          "recording": {
+            "$ref": "#/components/schemas/RecordingUid"
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LyricsDto"
+            }
+          }
+        }
+      },
+      "LyricsSource": {
+        "type": "string",
+        "enum": [
+          "file",
+          "embedded",
+          "lrclib",
+          "musixmatch",
+          "genius",
+          "netease",
+          "qq",
+          "user"
+        ]
+      },
+      "LyricsWordDto": {
+        "type": "object",
+        "description": "One timed word: its text keeps the space after it (joining the words gives the line).",
+        "required": [
+          "at_ms",
+          "text"
+        ],
+        "properties": {
+          "at_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "text": {
+            "type": "string"
+          }
+        }
       },
       "MarkDto": {
         "oneOf": [
