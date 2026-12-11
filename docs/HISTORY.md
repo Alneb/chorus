@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 17:10:47 CET
+Last regenerated: 2026-12-11 17:13:44 CET
 
 ## Summary
 
-- Commits: 576
+- Commits: 578
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 17:10:47 CET
 ## Graph
 
 ```
-* 49c4eda 2026-12-11 alneb  (HEAD -> main) feat(client-core): details — facts about songs, editions, artists and copies (credits with sources, ids, provenance, file, dates); song_page; album/artist pages carry their facts; UnixMs::date/iso8601 shared with Subsonic; docs/scripts/layers.py measures API → client-core → TUI/web reach (owner, session 014)
+* 308c4d6 2026-12-11 alneb  (HEAD -> main) feat(scripts): layers.py resolves calls by impl type, module path and known receivers (.api(), .reads()); TUI reach 12 certain / 51 upper of 151 ops; client-core fns reached 136 certain / 250 upper of 365
+* 4f67b56 2026-12-11 alneb  docs: history
+* 49c4eda 2026-12-11 alneb  feat(client-core): details — facts about songs, editions, artists and copies (credits with sources, ids, provenance, file, dates); song_page; album/artist pages carry their facts; UnixMs::date/iso8601 shared with Subsonic; docs/scripts/layers.py measures API → client-core → TUI/web reach (owner, session 014)
 * 182a22e 2026-12-11 alneb  docs: history
 * c5c3aea 2026-12-11 alneb  docs(roadmap): two lines — A main line (TUI first) by the main session, B discovery + metadata + clean and complete by agents (owner, session 014)
 * 4e446b7 2026-12-11 alneb  docs: history
@@ -961,6 +963,23 @@ Last regenerated: 2026-12-11 17:10:47 CET
 ```
 
 ## Commits with stats
+
+### 308c4d6 — feat(scripts): layers.py resolves calls by impl type, module path and known receivers (.api(), .reads()); TUI reach 12 certain / 51 upper of 151 ops; client-core fns reached 136 certain / 250 upper of 365
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/LAYERS.md         | 236 ++++++++++++++++++++++++-------------------------
+ docs/scripts/layers.py | 103 +++++++++++++++------
+ 2 files changed, 195 insertions(+), 144 deletions(-)
+
+### 4f67b56 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 36 +++++++++++++++++++++++++++++++-----
+ 1 file changed, 31 insertions(+), 5 deletions(-)
 
 ### 49c4eda — feat(client-core): details — facts about songs, editions, artists and copies (credits with sources, ids, provenance, file, dates); song_page; album/artist pages carry their facts; UnixMs::date/iso8601 shared with Subsonic; docs/scripts/layers.py measures API → client-core → TUI/web reach (owner, session 014)
 
@@ -9135,6 +9154,6 @@ Last regenerated: 2026-12-11 17:10:47 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 231]
+## main...origin/main [adelante 233]
  M docs/HISTORY.md
 ```
