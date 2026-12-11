@@ -76,7 +76,7 @@ pub use merge::{
     Actor, CreditRuleRow, Decision, Edit, EntryEdit, Mark, MarkEvent, MergeKind, PlaylistEditRow, Separate,
     SettingEvent,
 };
-pub use playlist::{DeletedImport, EntryRow, FolderRow, MemberRow, NewEntry, Place, PlaylistRow};
+pub use playlist::{DeletedImport, EntryRow, FolderRow, MemberRow, NewEntry, Place, PlaylistRow, TransferBy};
 pub use playlist_mirror::{Desired, EditReport, EntryFacts, PlaylistFileRow, PlaylistPlace};
 pub use queue::{QueueRefusal, StoredQueue};
 pub use review::{Outcome as ReviewOutcome, Verdict as ReviewVerdict, decidable as review_decidable};

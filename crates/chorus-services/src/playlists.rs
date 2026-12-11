@@ -13,6 +13,7 @@ use chorus_domain::id::{Id, PlaylistEntryId, PlaylistEntryUid, PlaylistFolderId,
 use chorus_domain::playlist::{Access, EntryMatch, FolderContents, Role};
 use chorus_store::{
     DeletedImport, EntryFacts, EntryRow, FolderRow, MemberRow, NewEntry, Place, PlaylistEditRow, PlaylistRow, TrackRow,
+    TransferBy,
 };
 
 use crate::error::Result;
@@ -60,8 +61,8 @@ impl Playlists<'_> {
         fn undo_playlist_edit(user: UserId, playlist: PlaylistId, event: i64) -> i64;
         /// Invite, change the role of (`Some`) or remove (`None`) a member (owner only).
         fn set_playlist_member(user: UserId, playlist: PlaylistId, member: UserId, role: Option<Role>) -> bool;
-        /// Hand the playlist to another user (owner only); the old owner stays on as an editor.
-        fn transfer_playlist(user: UserId, playlist: PlaylistId, to: UserId) -> ();
+        /// Hand the playlist to another user, by its owner or an admin; the old owner stays on as an editor.
+        fn transfer_playlist(by: TransferBy, playlist: PlaylistId, to: UserId) -> ();
         fn create_playlist_folder(owner: UserId, parent: Option<PlaylistFolderId>, name: &str) -> PlaylistFolderId;
         fn delete_playlist_folder(owner: UserId, folder: PlaylistFolderId, contents: FolderContents) -> ();
         fn restore_deleted_import(owner: UserId, source: &str) -> bool;
