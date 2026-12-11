@@ -10,6 +10,7 @@ use chorus_domain::release::{PrimaryType, SecondaryType};
 use chorus_wire::catalog::{CopyDto, EditionDto, ReleaseGroupDto};
 use chorus_wire::playlists::EntryDto;
 
+use crate::details::{self, Fact};
 use crate::format::{clock, credit};
 use crate::mirror::Mirror;
 use crate::reads::{ReadError, Reads};
@@ -91,6 +92,8 @@ pub struct ArtistPage {
     pub sections: Vec<Section>,
     /// Related artists, as one line each ("member of Godspeed You! Black Emperor").
     pub related: Vec<(ArtistUid, String)>,
+    /// Kind, names, ids, every relation with dates and source ([`details::artist_facts`]).
+    pub about: Vec<Fact>,
 }
 
 /// Group a discography: sections in [`Kind`] order, albums newest first (undated last).
@@ -124,7 +127,15 @@ pub async fn artist_page(mirror: &Mirror, id: ArtistUid) -> Result<ArtistPage, R
             (r.artist, line)
         })
         .collect();
-    Ok(ArtistPage { id, name: p.name, disambiguation: p.disambiguation, sections: discography(&p.groups), related })
+    let about = details::artist_facts(&p);
+    Ok(ArtistPage {
+        id,
+        name: p.name,
+        disambiguation: p.disambiguation,
+        sections: discography(&p.groups),
+        related,
+        about,
+    })
 }
 
 /// One edition in an album page's picker.
@@ -175,6 +186,8 @@ pub struct AlbumPage {
     pub shown: Option<ReleaseUid>,
     pub discs: u32,
     pub tracks: Vec<TrackRow>,
+    /// The shown edition's facts ([`details::edition_facts`]).
+    pub about: Vec<Fact>,
 }
 
 impl AlbumPage {
@@ -197,6 +210,7 @@ pub async fn album_page(
         .iter()
         .map(|e| EditionRow { id: e.id, label: edition_label(e), is_default: Some(e.id) == default, hidden: e.hidden })
         .collect();
+    let about = g.editions.iter().find(|e| Some(e.id) == shown).map(details::edition_facts).unwrap_or_default();
     let mut tracks = Vec::new();
     let mut discs = 0;
     if let Some(e) = shown {
@@ -227,6 +241,7 @@ pub async fn album_page(
         shown,
         discs,
         tracks,
+        about,
     })
 }
 
