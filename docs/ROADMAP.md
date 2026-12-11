@@ -35,6 +35,14 @@ ownership transfer [G-129], the `--read-only-library` lock [G-130], on a branch)
 **In parallel: phase B (discovery), designed properly first** [G-142]: the B0 survey
 (`research/13-discovery.md`) and a design doc before any provider code.
 
+**Writing to the library** (owner, 2026-12-11: "the read-only was for the tests"): chorus may
+write to the library; read-only mode stays an option and `--read-only-library` still locks it.
+Playlist files are written automatically behind a settings toggle [G-196] (small, any time). The
+tag writer (manual only, Picard's mapping) and the renamer/reorganiser (dry-run preview, journaled,
+undoable, a template whose default reproduces the owner's layout) are designed in
+[design/TAGS-AND-RENAMER.md](design/TAGS-AND-RENAMER.md) [G-190–G-199]; they are scheduled in M5
+below, and that doc's open question 10 asks whether to pull them earlier.
+
 **The star rating wins over love/hate** (owner, 2026-12-11: 5★ = love, 1★ = hate, 2–4★ clears
 them) [G-143]: small, with step 0 or 1.
 
@@ -172,10 +180,10 @@ Ids are [GAPS.md](GAPS.md)'s; its table has each one's status.
 - **M4: metadata.**
   - **Data:** MusicBrainz matching for releases, recordings and works (works feed covers and versions); credit roles; the genre taxonomy seeded from MusicBrainz's list; community tags; lyrics translations.
   - **Fingerprints:** a `Fingerprinter` adapter (`fpcalc`, later rusty-chromaprint). The owner needs an AcoustID user key from 2027-01-01.
-- **M5: acquire and organise** (designed from scratch, as decided): the tagger "at least as good as Picard" with the owner's requirements [G-134], the library reorganisation [G-135], and **the learned confidence scorer**:
+- **M5: acquire and organise** (designed from scratch, as decided): the tagger "at least as good as Picard" with the owner's requirements [G-134], the library reorganisation [G-135] (the writer, the renamer and the reorganiser designed in [design/TAGS-AND-RENAMER.md](design/TAGS-AND-RENAMER.md): G-190–G-195, G-197–G-199), and **the learned confidence scorer**:
   1. Labels come from the MusicBrainz dump (downloaded and processed once on the laptop at low priority, then deleted), synthetic transcodes and the owner's review decisions. A hand-labelled **holdout** set from the real library is never trained on.
   2. A calibrated logistic regression or boosted trees, running on CPU inside chorusd.
-  3. **Automatic tag writes switch on only at a threshold with zero wrong merges on the holdout set**, including Originals (with undo through the tag history). The measured accuracy goes into the docs.
+  3. ~~Automatic tag writes switch on only at a threshold with zero wrong merges on the holdout set~~. **Tag writes are manual only** (owner, 2026-12-11): the scorer's confident results become proposed tag changes in the review inbox, and a person applies them through the tag writer ([design/TAGS-AND-RENAMER.md](design/TAGS-AND-RENAMER.md)). The threshold with zero wrong merges on the holdout set still decides which *library merges* happen automatically. The measured accuracy goes into the docs.
   4. Messy filenames ([research/10](research/10-organiser-models.md)): rules → a small multilingual tagger trained on synthetic filenames from the MusicBrainz dump (ONNX inside chorusd, milliseconds per file) → Qwen3.5-2B in a separate `llama-server` on homeserver only for low-confidence files. A `llama-bench` and a 30-file quality test on homeserver first (with the owner's yes).
 - **Done when:** the real library has no duplicate artists or albums the scorer is sure of, the inbox holds only real doubts, and like-to-own fetches proper copies.
 
@@ -239,3 +247,4 @@ _Updated in session-010 — 2026-12-10 (A6 and the schema phase done; A7 started
 _Updated in session-010 — 2026-12-10 (close-out list from the decisions audit)._
 _Updated in session-012 — 2026-12-10 (gap ids from GAPS.md; build rules; B0 file name)._
 _Updated in session-012 — 2026-12-11 (owner-request audit: the owner's new order, vanilla parity, G-134, G-141, G-142)._
+_Updated in session-013 — 2026-12-11 (writing to the library: manual tag writes, the renamer and reorganiser design, the playlist write toggle)._
