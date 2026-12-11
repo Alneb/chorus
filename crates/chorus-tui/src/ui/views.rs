@@ -63,7 +63,7 @@ fn now(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
         return empty(f, rest, "Nothing playing. Pick something in the Library (3), your Playlists (4) or Search (/).");
     };
     let t = app.track(id).cloned();
-    let year = t.as_ref().and_then(|t| app.library.album(t.album)).and_then(|a| a.year);
+    let year = t.as_ref().and_then(|t| app.library.album(t.album?)).and_then(|a| a.year);
     let NowLayout { head, next, lyrics, visualiser } = now_layout(area);
     let mut lines =
         vec![Line::from(Span::styled(t.as_ref().map_or_else(|| "…".to_owned(), |t| t.title.clone()), theme.strong()))];

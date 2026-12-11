@@ -2875,6 +2875,56 @@
         ]
       }
     },
+    "/api/discover/materialise": {
+      "post": {
+        "tags": [
+          "discover"
+        ],
+        "summary": "Give a search row a place in the library, so it can be queued, loved or put in a playlist like\nany song [G-165]. Asking twice gives the same track. The song stays out of the library's lists\nuntil somebody keeps it.",
+        "operationId": "discover_materialise",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Materialise"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Materialised"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "not a hit of this server, or expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "stream"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/discover/providers": {
       "get": {
         "tags": [
@@ -5521,6 +5571,68 @@
           {
             "device_key": [
               "curate"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/library/tracks/{id}/skips": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "What a player jumps over in a track that streams from a provider (talk, intros, sponsors)\n[G-256]. Empty for a file, and when no source is on or knows any. May take as long as resolving\nthe stream; ask while it plays.",
+        "operationId": "track_skips",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TrackUid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SkipDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "the provider didn't answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "stream"
             ]
           },
           {
@@ -10342,7 +10454,17 @@
             }
           },
           "404": {
-            "description": "no such copy, or one that can't be streamed (missing, a segment, remote)",
+            "description": "no such copy, or one that can't be streamed (missing, a segment)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "the provider didn't give the stream",
             "content": {
               "application/json": {
                 "schema": {
@@ -14883,6 +15005,36 @@
           }
         }
       },
+      "Materialise": {
+        "type": "object",
+        "description": "`POST /api/discover/materialise`: a search row somebody wants to play or keep.",
+        "required": [
+          "hit"
+        ],
+        "properties": {
+          "hit": {
+            "type": "string",
+            "description": "The row's `hit`."
+          }
+        }
+      },
+      "Materialised": {
+        "type": "object",
+        "description": "The row's place in the library: a track like any other (queue, like, playlist it). It shows\namong the library's songs only once somebody loves it, stars its album or puts it in a playlist.",
+        "required": [
+          "track",
+          "owned_song"
+        ],
+        "properties": {
+          "owned_song": {
+            "type": "boolean",
+            "description": "The library had the song already: the track is that song, and may play from its own file."
+          },
+          "track": {
+            "$ref": "#/components/schemas/TrackDto"
+          }
+        }
+      },
       "MbLookups": {
         "type": "object",
         "description": "The MusicBrainz lookup cache (the resolver's background job).",
@@ -15712,6 +15864,17 @@
                     "null"
                   ],
                   "description": "Signed; append `&format=opus&max_kbps=96` to ask for a transcode. `None` without `stream`."
+                },
+                "streamed": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ProviderId",
+                      "description": "The provider it streams from; absent when a file here plays. Only such a track may have\nparts to skip (`GET /api/library/tracks/{id}/skips`)."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "title": {
                   "type": "string"
@@ -17791,6 +17954,13 @@
           "explicit": {
             "type": "boolean"
           },
+          "hit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Send it to `POST /api/discover/materialise` to play or keep the row. Opaque, good for 24 h;\nabsent on albums and artists."
+          },
           "kind": {
             "$ref": "#/components/schemas/RemoteKind"
           },
@@ -18967,6 +19137,43 @@
             "description": "`unreadable`, `no_artist`, `no_title`, `no_time`, `bad_time`, `now_playing`, `podcast`,\n`audiobook`, `no_track_metadata`, `too_short_to_count`, `too_large`."
           }
         }
+      },
+      "SkipDto": {
+        "type": "object",
+        "description": "A part of a stream that isn't the music: players jump over it [G-256].",
+        "required": [
+          "start_ms",
+          "end_ms",
+          "kind"
+        ],
+        "properties": {
+          "end_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SkipKind"
+          },
+          "start_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "SkipKind": {
+        "type": "string",
+        "enum": [
+          "non_music",
+          "sponsor",
+          "self_promo",
+          "interaction",
+          "intro",
+          "outro",
+          "preview",
+          "filler"
+        ]
       },
       "SnapshotPage_ArtistProfile": {
         "type": "object",
@@ -20290,6 +20497,17 @@
               "null"
             ],
             "description": "Signed; append `&format=opus&max_kbps=96` to ask for a transcode. `None` without `stream`."
+          },
+          "streamed": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProviderId",
+                "description": "The provider it streams from; absent when a file here plays. Only such a track may have\nparts to skip (`GET /api/library/tracks/{id}/skips`)."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "title": {
             "type": "string"

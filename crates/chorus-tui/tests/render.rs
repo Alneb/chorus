@@ -423,6 +423,14 @@ async fn the_other_views(app: &mut App, inputs: &mut Inputs, url: &str) {
             && discover.contains("YouTube Music 1"),
         "{discover}"
     );
+    // A row can be queued like any song: the server gives it a track, the queue shows its name
+    // though the library doesn't have it.
+    app.discover.list.select(Some(0));
+    app.run(Action::Enqueue);
+    pump(app, inputs, "the stream queued", |a| {
+        a.snapshot.queue.entries().last().is_some_and(|e| a.track(e.track).is_some_and(|t| t.title.contains("(Live)")))
+    })
+    .await;
     app.run(Action::ShowPlaylists);
     assert!(show("playlists", &screen(app)).contains("No playlists on the server yet."));
     app.run(Action::Settings);

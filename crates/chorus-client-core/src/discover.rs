@@ -1,6 +1,7 @@
 //! Discovery for clients (docs/design/DISCOVERY.md §15): searching the stream providers through
 //! the server and turning the answer into rows a client draws as is. Phase B1: provider rows
-//! only (B5 merges owned results in; B3 makes rows playable).
+//! only (B5 merges owned results in). A song row carries a signed `hit`: [`Api::materialise`]
+//! turns it into a track to play, love or playlist.
 //!
 //! The server makes every provider call; this module only asks chorusd (online only: offline,
 //! discovery has nothing to show, and says so).
@@ -24,6 +25,8 @@ pub const WAIT_MS: u32 = 4000;
 /// One row, ready to draw.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row {
+    /// What to send to play or keep it; `None` for albums and artists.
+    pub hit: Option<String>,
     /// `YTM`, `YT`, `SC`, `BC`.
     pub badge: &'static str,
     pub kind: RemoteKind,
@@ -42,6 +45,7 @@ pub struct Row {
 impl Row {
     pub fn of(h: &RemoteHitDto) -> Self {
         Self {
+            hit: h.hit.clone(),
             badge: h.badge(),
             kind: h.kind,
             title: h.title.clone(),
@@ -143,6 +147,7 @@ mod tests {
     #[test]
     fn rows_and_the_status_line() {
         let hit = RemoteHitDto {
+            hit: None,
             provider: ProviderId::YtMusic,
             kind: RemoteKind::Song,
             provider_ref: "4IJI6soiQhI".into(),

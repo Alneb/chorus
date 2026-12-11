@@ -2,18 +2,29 @@
 //! discover service, the API routes, client-core and the TUI): no sidecar, no network. Its
 //! search answers every row whose title or artists contain the query (case-folded).
 
+use chorus_domain::skip::SkipSegment;
 use chorus_domain::stream::{AlbumRef, ArtistRef, ProviderId, RemoteRef, StreamRef, TrackKind, VideoId};
 use chorus_domain::title::Title;
 
 use super::{
     BoxFuture, Kinds, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, Resolved, SearchQuery,
-    StreamError, StreamProvider,
+    StreamError, StreamProvider, Transport,
 };
 
 #[derive(Debug, Clone)]
 pub struct Canned {
     pub id: ProviderId,
     pub rows: Vec<RemoteHit>,
+    /// What every stream resolves to; `None`: none can be played.
+    pub audio: Option<CannedAudio>,
+}
+
+/// The one file a [`Canned`] provider's streams play, and what to skip in it.
+#[derive(Debug, Clone)]
+pub struct CannedAudio {
+    pub url: String,
+    pub container: String,
+    pub skips: Vec<SkipSegment>,
 }
 
 impl Canned {
@@ -40,7 +51,12 @@ impl Canned {
                 })
             })
             .collect();
-        Self { id: ProviderId::YtMusic, rows }
+        Self { id: ProviderId::YtMusic, rows, audio: None }
+    }
+
+    #[must_use]
+    pub fn playing(self, url: String, container: &str, skips: Vec<SkipSegment>) -> Self {
+        Self { audio: Some(CannedAudio { url, container: container.to_owned(), skips }), ..self }
     }
 }
 
@@ -66,8 +82,26 @@ impl StreamProvider for Canned {
         })
     }
 
-    fn resolve<'a>(&'a self, _: &'a StreamRef) -> BoxFuture<'a, Result<Resolved, StreamError>> {
-        Box::pin(async { Err(StreamError::NotFound) })
+    fn resolve<'a>(&'a self, r: &'a StreamRef) -> BoxFuture<'a, Result<Resolved, StreamError>> {
+        Box::pin(async move {
+            let a = self.audio.as_ref().ok_or(StreamError::NotFound)?;
+            Ok(Resolved {
+                stream: r.clone(),
+                url: a.url.clone(),
+                format_id: None,
+                container: Some(a.container.clone()),
+                codec: None,
+                bitrate_kbps: None,
+                sample_rate: None,
+                size: None,
+                transport: Transport::File,
+                headers: Vec::new(),
+                expires_at: None,
+                available_at: None,
+                duration_ms: None,
+                skips: a.skips.clone(),
+            })
+        })
     }
 
     fn album<'a>(&'a self, _: &'a AlbumRef) -> BoxFuture<'a, Result<RemoteAlbum, StreamError>> {

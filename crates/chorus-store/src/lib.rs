@@ -35,6 +35,7 @@ mod playlist;
 mod playlist_mirror;
 mod queue;
 mod rating;
+mod remote;
 mod review;
 mod scan;
 mod scrobble;
@@ -57,7 +58,9 @@ use tokio::sync::watch;
 pub use auth::{
     DeviceRow, Disabled, OidcLink, PasswordRow, SEEN_EVERY_MS, Seen, SessionMethod, SessionRow, UserRow, UserSummary,
 };
-pub use browse::{AlbumOrder, AlbumRow, ArtFile, ArtistRow, Keyset, PlayableFile, TrackRow};
+pub use browse::{
+    AlbumOrder, AlbumRow, ArtFile, ArtistRow, Keyset, PlaySource, PlayableFile, PlayableStream, RowSource, TrackRow,
+};
 pub use catalog::{
     AliasRow, AppearanceRow, ArtistProfileRow, CatalogKind, CopyChoice, CopyRow, CreditPartRow, EditionRow,
     EditionTrackRow, GroupRow, MediumRow, RecordingDetail, RelationRow, RoleRow,
@@ -83,6 +86,7 @@ pub use merge::{
 pub use playlist::{DeletedImport, EntryRow, FolderRow, MemberRow, NewEntry, Place, PlaylistRow, TransferBy};
 pub use playlist_mirror::{Desired, EditReport, EntryFacts, PlaylistFileRow, PlaylistPlace};
 pub use queue::{MixCandidate, QueueRefusal, StoredQueue, Years};
+pub use remote::{Materialised, NewStream, Placed};
 pub use review::{Outcome as ReviewOutcome, Verdict as ReviewVerdict, decidable as review_decidable};
 pub use scan::{ScanCounts, ScanId};
 pub use scrobble::{

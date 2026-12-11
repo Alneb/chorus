@@ -19,11 +19,13 @@ use axum::response::{IntoResponse, Response};
 use chorus_auth::{Signer, SignerTag, sign, verify_signature};
 use chorus_domain::entity::{Artist, Release, Track};
 use chorus_domain::id::{ArtistUid, CopyUid, ReleaseUid, TrackUid, Uid};
-use chorus_domain::scope::{LibraryScope, Scope};
+use chorus_domain::scope::{LibraryScope, Scope, StreamScope};
 use chorus_domain::time::UnixMs;
-use chorus_services::model::{AlbumOrder, AlbumRow, ArtistRow, TrackRow, Years};
+use chorus_services::model::{AlbumOrder, AlbumRow, ArtistRow, PlaySource, RowSource, TrackRow, Years};
 use chorus_services::playback::{self, PlaybackError, StreamWish};
-use chorus_wire::library::{AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, RandomTracks, SearchResult, TrackDto};
+use chorus_wire::library::{
+    AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, RandomTracks, SearchResult, SkipDto, TrackDto,
+};
 use serde::Deserialize;
 use tracing::warn;
 use utoipa::{IntoParams, ToSchema};
@@ -150,6 +152,10 @@ pub(crate) fn track_dto(state: &ApiState, urls: &Urls, t: &TrackRow) -> TrackDto
         duration_ms: t.duration_ms,
         codec: t.codec,
         bitrate_kbps: t.bitrate_kbps,
+        streamed: match t.source {
+            RowSource::File { .. } => None,
+            RowSource::Stream(provider) => Some(provider),
+        },
         stream_url: urls.signed(state, "stream", t.uid),
     }
 }
@@ -308,6 +314,25 @@ pub async fn track(
     Ok(Json(track_dto(&state, &Urls::for_principal(&auth.principal), &t)))
 }
 
+/// What a player jumps over in a track that streams from a provider (talk, intros, sponsors)
+/// [G-256]. Empty for a file, and when no source is on or knows any. May take as long as resolving
+/// the stream; ask while it plays.
+#[utoipa::path(get, path = "/api/library/tracks/{id}/skips", tag = "library", operation_id = "track_skips",
+    params(("id" = TrackUid, Path)), security(("device_key" = ["stream"]), ("session" = [])),
+    responses((status = 200, body = Vec<SkipDto>), (status = 404, body = ErrorBody),
+        (status = 502, body = ErrorBody, description = "the provider didn't answer")))]
+pub async fn track_skips(
+    auth: Authed<StreamScope>,
+    State(state): State<Arc<ApiState>>,
+    Found { id, .. }: Found<Track>,
+) -> Result<Json<Vec<SkipDto>>, ApiError> {
+    let source =
+        state.svc().library().source_of(id, Some(auth.principal.user().id)).await.map_err(|e| store_err(&e))?;
+    let Some(PlaySource::Stream(s)) = source else { return Ok(Json(Vec::new())) };
+    let skips = state.discover.skips(&s.stream).await.map_err(|e| ApiError::Upstream(e.to_string()))?;
+    Ok(Json(skips.into_iter().map(Into::into).collect()))
+}
+
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct SearchQuery {
@@ -427,7 +452,7 @@ pub async fn stream(
         Ok(id) => id,
         Err(e) => return e.into_response(),
     };
-    let planned = state.svc().library().plan_stream(&state.transcoder, track, Some(user), q.wish(device)).await;
+    let planned = state.svc().library().plan_stream(state.media(), track, Some(user), q.wish(device)).await;
     respond(planned, "track", req).await
 }
 
@@ -437,7 +462,8 @@ pub async fn stream(
     params(("id" = CopyUid, Path), Signed), security(()),
     responses((status = 200, description = "the copy's audio (original or transcoded); `Range` supported", content_type = "audio/*"),
         (status = 206, description = "a byte range"), (status = 401, body = ErrorBody, description = "bad, expired or revoked signature"),
-        (status = 404, body = ErrorBody, description = "no such copy, or one that can't be streamed (missing, a segment, remote)")))]
+        (status = 404, body = ErrorBody, description = "no such copy, or one that can't be streamed (missing, a segment)"),
+        (status = 502, body = ErrorBody, description = "the provider didn't give the stream")))]
 pub async fn stream_copy(
     State(state): State<Arc<ApiState>>,
     Path(uid): Path<CopyUid>,
@@ -452,7 +478,7 @@ pub async fn stream_copy(
         Ok(id) => id,
         Err(e) => return e.into_response(),
     };
-    let planned = state.svc().library().plan_copy(&state.transcoder, copy, Some(user), q.wish(device)).await;
+    let planned = state.svc().library().plan_copy(state.media(), copy, Some(user), q.wish(device)).await;
     respond(planned, "copy", req).await
 }
 
@@ -478,6 +504,10 @@ async fn respond(planned: Result<playback::Planned, PlaybackError>, what: &'stat
     match planned {
         Ok(planned) => playback::http::respond(planned, req).await,
         Err(PlaybackError::NotFound) => ApiError::NotFound(what).into_response(),
+        Err(PlaybackError::Stream(e)) => {
+            warn!("no stream from the provider: {e}");
+            ApiError::Upstream(e.to_string()).into_response()
+        }
         Err(e) => {
             warn!(error = %e, "stream failed");
             ApiError::Internal.into_response()

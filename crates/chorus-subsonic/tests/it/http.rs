@@ -80,7 +80,14 @@ async fn fixture_with_scrobbles() -> (axum::Router, tempfile::TempDir, String, S
     let search = chorus_services::search::Search::once(store.clone()).await.unwrap();
     let scrobbles = Scrobbles::new(store.clone());
     let root = LibRoot::new(lib).unwrap();
-    let state = Arc::new(SubsonicState::new(store, search, root, auth, (transcoder, art), scrobbles.clone()));
+    let state = Arc::new(SubsonicState::new(
+        store,
+        search,
+        root,
+        auth,
+        (transcoder, art, chorus_services::discover::Discover::none()),
+        scrobbles.clone(),
+    ));
     let q = |pw: &Secret<String>| format!("u=owner&p={}&v=1.16.1&c=t&f=json", pw.expose());
     (router(state), dir, q(&phone_pw), q(&pano_pw), scrobbles)
 }

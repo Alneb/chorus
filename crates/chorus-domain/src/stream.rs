@@ -17,6 +17,7 @@
 
 use std::fmt;
 
+use crate::audio::Codec;
 use crate::provider::ProviderRef;
 
 crate::wire_enum! {
@@ -78,6 +79,16 @@ impl ProviderId {
             Self::Bandcamp => "Bandcamp",
         }
     }
+
+    /// The codec its streams usually come in (research/13 §3): what a new remote copy says
+    /// before anything was fetched.
+    pub const fn usual_codec(self) -> Codec {
+        match self {
+            Self::YtMusic | Self::YouTube => Codec::Opus,
+            Self::SoundCloud => Codec::Aac,
+            Self::Bandcamp => Codec::Mp3,
+        }
+    }
 }
 
 crate::wire_enum! {
@@ -136,6 +147,8 @@ pub enum RefError {
     SoundCloud,
     #[error("not a Bandcamp track or album URL")]
     Bandcamp,
+    #[error("not a stream (provider:id)")]
+    Stream,
 }
 
 fn url_safe(c: char) -> bool {
@@ -310,6 +323,41 @@ impl StreamRef {
         }
     }
 
+    /// A URL that names the stream in a playlist file (§14): its public page, or SoundCloud's API
+    /// URL of the track (no page is known from the id; yt-dlp and mpv open both). [`Self::from_url`]
+    /// reads every one back, except a Bandcamp artist's own domain.
+    pub fn location(&self) -> String {
+        match self {
+            Self::SoundCloud(n) => format!("{SOUNDCLOUD_TRACKS}{}", n.get()),
+            Self::YtMusic(_) | Self::YouTube(_) | Self::Bandcamp(_) => self.web_url().unwrap_or_default(),
+        }
+    }
+
+    /// The stream a provider URL names, by its shape. `None` for anything else: a page that isn't
+    /// one track, SoundCloud's permalinks (they don't hold the id), and Bandcamp's `/track/` pages
+    /// on an artist's own domain (Spotify's URLs look the same; `remote=` names those).
+    pub fn from_url(url: &str) -> Option<Self> {
+        if let Some(id) = url.strip_prefix(SOUNDCLOUD_TRACKS) {
+            return SoundCloudTrackId::parse(id).ok().map(Self::SoundCloud);
+        }
+        let rest = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://"))?;
+        let (host, path) = rest.split_once('/')?;
+        let host = host.to_ascii_lowercase();
+        let (path, query) = path.split_once('?').unwrap_or((path, ""));
+        let query = query.split('#').next().unwrap_or_default();
+        let watched = || query.split('&').find_map(|p| p.strip_prefix("v="));
+        match host.strip_prefix("www.").or_else(|| host.strip_prefix("m.")).unwrap_or(&host) {
+            "music.youtube.com" if path == "watch" => VideoId::parse(watched()?).ok().map(Self::YtMusic),
+            "youtube.com" if path == "watch" => VideoId::parse(watched()?).ok().map(Self::YouTube),
+            "youtube.com" => VideoId::parse(path.strip_prefix("shorts/")?).ok().map(Self::YouTube),
+            "youtu.be" => VideoId::parse(path).ok().map(Self::YouTube),
+            h if h.ends_with(".bandcamp.com") => {
+                BandcampItemUrl::parse_track(&format!("https://{h}/{path}")).ok().map(Self::Bandcamp)
+            }
+            _ => None,
+        }
+    }
+
     /// The same stream as the general outside-service reference.
     pub fn to_provider_ref(&self) -> ProviderRef {
         match self {
@@ -317,6 +365,19 @@ impl StreamRef {
             Self::SoundCloud(n) => ProviderRef::SoundCloudUrl(format!("soundcloud:tracks:{}", n.get())),
             Self::Bandcamp(u) => ProviderRef::BandcampUrl(u.as_str().to_owned()),
         }
+    }
+}
+
+/// SoundCloud's API URL of a track, before its id.
+const SOUNDCLOUD_TRACKS: &str = "https://api.soundcloud.com/tracks/";
+
+impl std::str::FromStr for StreamRef {
+    type Err = RefError;
+
+    /// The inverse of `Display` (`provider:key`).
+    fn from_str(s: &str) -> Result<Self, RefError> {
+        let (provider, key) = s.split_once(':').ok_or(RefError::Stream)?;
+        Self::parse(ProviderId::parse(provider).ok_or(RefError::Stream)?, key)
     }
 }
 
@@ -583,11 +644,38 @@ mod tests {
         ];
         for r in refs {
             assert_eq!(StreamRef::parse(r.provider(), &r.key()).unwrap(), r);
+            assert_eq!(r.to_string().parse::<StreamRef>().unwrap(), r);
+            assert_eq!(StreamRef::from_url(&r.location()), Some(r));
         }
         let r = StreamRef::YtMusic(VideoId::parse("4IJI6soiQhI").unwrap());
         assert_eq!(r.to_string(), "ytmusic:4IJI6soiQhI");
         assert_eq!(r.web_url().unwrap(), "https://music.youtube.com/watch?v=4IJI6soiQhI");
         assert!(r.to_provider_ref().is_playable());
+    }
+
+    #[test]
+    fn provider_urls_are_recognised_by_shape() {
+        let yt = StreamRef::YouTube(VideoId::parse("tIOBLlehkpA").unwrap());
+        for url in [
+            "https://www.youtube.com/watch?v=tIOBLlehkpA&t=30s",
+            "http://m.youtube.com/watch?list=PL1&v=tIOBLlehkpA#x",
+            "https://youtu.be/tIOBLlehkpA?si=abc",
+            "https://youtube.com/shorts/tIOBLlehkpA",
+        ] {
+            assert_eq!(StreamRef::from_url(url).as_ref(), Some(&yt), "{url}");
+        }
+        assert!(StreamRef::from_url("https://a.bandcamp.com/track/b?from=x").is_some());
+        for url in [
+            "https://www.youtube.com/playlist?list=PL1",
+            "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC",
+            "https://soundcloud.com/a/b",
+            "https://a.bandcamp.com/album/b",
+            "Sync/a.opus",
+            "ytmusic:tIOBLlehkpA",
+        ] {
+            assert_eq!(StreamRef::from_url(url), None, "{url}");
+        }
+        assert!("mixcloud:x".parse::<StreamRef>().is_err() && "tIOBLlehkpA".parse::<StreamRef>().is_err());
     }
 
     #[test]

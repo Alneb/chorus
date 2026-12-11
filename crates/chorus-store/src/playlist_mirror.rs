@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use chorus_domain::change::Op;
 use chorus_domain::id::{Id, LibraryDirId, PlaylistEntryId, PlaylistId, RecordingId, UserId};
 use chorus_domain::playlist::{EntryHints, FileFormat, FileLocation, FilePlace, SortKey};
+use chorus_domain::stream::StreamRef;
 
 use crate::playlist::NewEntry;
 use crate::{Result, Store, StoreError, WriteTx};
@@ -21,6 +22,8 @@ pub struct EntryFacts {
     /// A file to play, absolute on the server: a `Sync/` copy when there is one (devices play
     /// that tree), else any present local copy.
     pub file: Option<PathBuf>,
+    /// A provider's stream of it, when it has one.
+    pub stream: Option<StreamRef>,
     /// What the library calls it (from that copy's track), for the file's display lines.
     pub title: Option<String>,
     pub artist: Option<String>,
@@ -39,7 +42,8 @@ impl EntryFacts {
             duration_ms: self.duration_ms,
             recording_mbid: self.mbid.clone(),
             isrc: self.isrc.clone(),
-            location: None,
+            // A stream's URL finds it again; a file's path is the mirror's to write.
+            location: self.file.is_none().then(|| self.stream.as_ref().map(StreamRef::location)).flatten(),
         }
     }
 }
@@ -125,15 +129,17 @@ impl Store {
             let r = rec.raw();
             let row = sqlx::query!(
                 r#"SELECT uuid,
-                     (SELECT value FROM external_id WHERE recording_id = ?1 AND namespace = 'mb' ORDER BY id LIMIT 1) AS mbid,
-                     (SELECT value FROM external_id WHERE recording_id = ?1 AND namespace = 'isrc' ORDER BY id LIMIT 1) AS isrc,
+                     (SELECT value FROM external_id WHERE recording_id = ?1 AND namespace = 'mb' ORDER BY id LIMIT 1) AS "mbid?: String",
+                     (SELECT value FROM external_id WHERE recording_id = ?1 AND namespace = 'isrc' ORDER BY id LIMIT 1) AS "isrc?: String",
                      -- The file a playlist file names: a `Sync/` one first, deliberately unlike the
                      -- streaming pick (`copy.pick_rank`): devices get the Sync tree, and the playlist
                      -- file must name a file that exists there.
                      (SELECT d.path || '/' || f.path FROM track t JOIN copy c ON c.track_id = t.id JOIN file f ON f.id = c.file_id
                        JOIN library_dir d ON d.id = f.dir_id
                        WHERE t.recording_id = ?1 AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL
-                       ORDER BY (f.path LIKE 'Sync/%') DESC, c.bitrate_kbps DESC, c.id LIMIT 1) AS path
+                       ORDER BY (f.path LIKE 'Sync/%') DESC, c.bitrate_kbps DESC, c.id LIMIT 1) AS "path?: String",
+                     (SELECT c.provider || ':' || c.provider_ref FROM copy c WHERE c.recording_id = ?1 AND c.kind = 'remote' AND c.playable = 1
+                       ORDER BY c.pick_rank DESC, c.id LIMIT 1) AS "stream?: String"
                    FROM recording WHERE id = ?1"#,
                 r
             )
@@ -148,6 +154,7 @@ impl Store {
                     mbid: row.mbid,
                     isrc: row.isrc,
                     file: row.path.map(PathBuf::from),
+                    stream: row.stream.and_then(|s| s.parse().ok()),
                     title: track.map(|t| t.title.clone()),
                     artist: track.map(|t| t.artist.clone()),
                     album: track.map(|t| t.album.clone()),

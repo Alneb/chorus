@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT json_extract(j.value, '$[0]') AS \"track!: i64\", c.id AS \"id!: i64\", c.codec AS \"codec!: String\",\n                  c.bitrate_kbps, c.provenance AS \"provenance!: String\", c.kind AS \"kind!: String\", c.pick_rank AS \"rank!: i64\"\n           FROM json_each(?1) j\n           JOIN copy c ON (c.track_id = json_extract(j.value, '$[0]') OR c.id = json_extract(j.value, '$[1]'))\n           WHERE c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL\n           ORDER BY 1, c.id",
+  "query": "SELECT json_extract(j.value, '$[0]') AS \"track!: i64\", c.id AS \"id!: i64\", c.codec AS \"codec!: String\",\n                  c.bitrate_kbps, c.provenance AS \"provenance!: String\", c.kind AS \"kind!: String\", c.pick_rank AS \"rank!: i64\"\n           FROM json_each(?1) j\n           JOIN copy c ON (c.track_id = json_extract(j.value, '$[0]') OR c.id = json_extract(j.value, '$[1]'))\n           WHERE c.playable = 1\n           ORDER BY 1, c.id",
   "describe": {
     "columns": [
       {
@@ -89,5 +89,5 @@
       true
     ]
   },
-  "hash": "3e8d34315c1716b745b58782abd97005563e174961121a7925f26d8805755698"
+  "hash": "39e6f676327a71e5244464ebece59f3c4bcbed8c1c7a9af7b054571beb54db7d"
 }

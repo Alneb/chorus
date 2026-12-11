@@ -126,6 +126,11 @@ impl ApiState {
         if self.secure_cookies { COOKIE_SECURE } else { COOKIE_PLAIN }
     }
 
+    /// What playback delivers with.
+    const fn media(&self) -> chorus_services::playback::Media<'_> {
+        chorus_services::playback::Media { transcoder: &self.transcoder, discover: &self.discover }
+    }
+
     /// The identity provider, in the OIDC modes.
     pub const fn oidc(&self) -> Option<&Oidc> {
         self.deployment.oidc()
@@ -161,6 +166,7 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(library::album))
         .routes(routes!(library::tracks))
         .routes(routes!(library::track))
+        .routes(routes!(library::track_skips))
         .routes(routes!(library::random_tracks))
         .routes(routes!(library::search))
         // library model (A6): release groups, editions, recordings, copies, artist profiles
@@ -232,6 +238,7 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(library::cover))
         .merge(curation_routes())
         .routes(routes!(discover::search))
+        .routes(routes!(discover::materialise))
         .routes(routes!(discover::providers))
         .routes(routes!(discover::admin_extractor))
         .routes(routes!(discover::admin_extractor_hold))

@@ -114,7 +114,7 @@ mod tests {
                 recording: id(40),
                 title: "t".into(),
                 credit: String::new(),
-                album: g,
+                album: Some(g),
                 album_title: "x".into(),
                 number: None,
                 duration_ms: None,
@@ -145,6 +145,7 @@ mod tests {
             duration_ms: None,
             codec: Codec::Opus,
             bitrate_kbps: None,
+            streamed: None,
             stream_url: None,
         };
         let found = SearchResult {

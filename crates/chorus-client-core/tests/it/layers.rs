@@ -182,6 +182,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.album(release).await);
     seen.note(&api.tracks_after(0, 10).await);
     seen.note(&api.track(track).await);
+    seen.note(&api.track_skips(track).await);
     seen.note(&api.library_stats().await);
     seen.note(&api.random_tracks(5, Some(1)).await);
     seen.note(&api.search("archangel", Some(5)).await);
@@ -239,7 +240,10 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.my_settings().await);
     seen.note(&api.set_my_settings(&de(json!({}))).await);
     seen.note(&api.alerts().await);
-    seen.note(&api.discover_search("karma police", 5, 200).await);
+    let found = api.discover_search("karma police", 5, 200).await;
+    seen.note(&found);
+    let hit = found.unwrap().hits.remove(0).hit.unwrap();
+    seen.note(&api.materialise(&hit).await);
     seen.note(&api.discover_providers().await);
     // A device key reads and sets its OWN device's stream-quality override (session 013).
     seen.note(&api.set_device_stream_quality(server.device, None).await);

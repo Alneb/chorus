@@ -11,6 +11,7 @@
 
 pub mod bandcamp;
 pub mod canned;
+pub mod fetch;
 pub mod guard;
 pub mod innertube;
 pub mod resolve_cache;
@@ -112,6 +113,7 @@ pub struct Resolved {
     pub bitrate_kbps: Option<u32>,
     pub sample_rate: Option<u32>,
     pub size: Option<u64>,
+    pub transport: Transport,
     /// Headers the provider expects on the fetch (yt-dlp's `http_headers`).
     pub headers: Vec<(String, String)>,
     pub expires_at: Option<UnixMs>,
@@ -120,6 +122,15 @@ pub struct Resolved {
     pub duration_ms: Option<u64>,
     /// Parts to skip while it plays ([`skips`]; YouTube only; empty when off or unknown).
     pub skips: Vec<chorus_domain::skip::SkipSegment>,
+}
+
+/// How a stream's URL is read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Transport {
+    /// One file, with byte ranges ([`fetch`]).
+    File,
+    /// A playlist of segments (SoundCloud's AAC): ffmpeg reads it.
+    Hls,
 }
 
 /// An album page with its tracks.
@@ -223,6 +234,9 @@ pub trait StreamProvider: Send + Sync + Debug {
     fn id(&self) -> ProviderId;
     fn search<'a>(&'a self, q: &'a SearchQuery, kinds: Kinds) -> BoxFuture<'a, Result<Vec<RemoteHit>, StreamError>>;
     fn resolve<'a>(&'a self, r: &'a StreamRef) -> BoxFuture<'a, Result<Resolved, StreamError>>;
+    /// The URL [`Self::resolve`] gave for `r` stopped working: don't answer it again. Only a
+    /// provider that remembers URLs has anything to forget.
+    fn forget(&self, _r: &StreamRef) {}
     fn album<'a>(&'a self, r: &'a AlbumRef) -> BoxFuture<'a, Result<RemoteAlbum, StreamError>>;
     fn artist<'a>(&'a self, r: &'a ArtistRef) -> BoxFuture<'a, Result<RemoteArtist, StreamError>>;
     fn health(&self) -> BoxFuture<'_, ProviderHealth>;

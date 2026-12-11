@@ -99,6 +99,8 @@ pub enum AlbumFrom {
     Tags,
     /// No album tag: the folder's name (or the title, for a file at the root).
     Path,
+    /// A stream provider's row, not a file (`remote.rs`): every name in the facts is its.
+    Provider,
 }
 
 impl AlbumFrom {
@@ -106,6 +108,15 @@ impl AlbumFrom {
         match self {
             Self::Tags => AliasSource::FileTag,
             Self::Path => AliasSource::Inferred,
+            Self::Provider => AliasSource::Provider,
+        }
+    }
+
+    /// The source of the other names (artists, titles): only an album is ever guessed.
+    const fn name_source(self) -> AliasSource {
+        match self {
+            Self::Tags | Self::Path => AliasSource::FileTag,
+            Self::Provider => AliasSource::Provider,
         }
     }
 }
@@ -234,9 +245,9 @@ impl WriteTx {
         let f: &NewLocalFile = &read;
         // A file belongs to the directory its scan walks (REFACTOR-library-dirs.md, trap 1).
         let dir = self.scan_dir(scan).await?;
-        let release = self.resolve_release(&f.tags, dir, path_str(&f.path)?).await?;
+        let release = self.resolve_release(&f.tags, Some((dir, path_str(&f.path)?))).await?;
         // The credit as printed on this track; a new recording takes it as its own.
-        let artists = self.resolve_artists(&f.tags.artists).await?;
+        let artists = self.resolve_artists(&f.tags.artists, AliasSource::FileTag).await?;
         let credit = self.credit_for(&f.tags.artists, &artists).await?;
         let tagged = self.resolve_recording(&f.tags, credit, f.duration).await?;
         // A copy split off by hand stays on its own recording while its tags still say the old one.
@@ -244,7 +255,7 @@ impl WriteTx {
         let rec = recording.raw();
         let track = match self.moved_track(dir, path_str(&f.path)?, rec).await? {
             Some(track) => track,
-            None => self.place_track(f, release, recording, credit).await?,
+            None => self.place_track(&f.tags, f.duration, release, recording, credit).await?,
         };
 
         let path = path_str(&f.path)?;
@@ -309,18 +320,19 @@ impl WriteTx {
         .await?)
     }
 
-    /// The file's track where its tags place it: on its disc of `release`, created if new.
-    async fn place_track(
+    /// The track where the tags place it: on its disc of `release`, created if new.
+    pub(crate) async fn place_track(
         &mut self,
-        f: &NewLocalFile,
+        tags: &TagFacts,
+        duration: Option<DurationMs>,
         release: Id<Release>,
         recording: Id<Recording>,
         credit: i64,
     ) -> Result<i64> {
-        let medium = self.ensure_medium(release, &f.tags).await?;
-        let position = f.tags.track.map(i64::from);
-        let number = f.tags.track.map(|n| n.to_string());
-        let duration = f.duration.map(|d| u64_to_i64(d.0));
+        let medium = self.ensure_medium(release, tags).await?;
+        let position = tags.track.map(i64::from);
+        let number = tags.track.map(|n| n.to_string());
+        let duration = duration.map(|d| u64_to_i64(d.0));
         let (rel, rec) = (release.raw(), recording.raw());
         let uuid = public_id();
         let added = sqlx::query!(
@@ -333,7 +345,7 @@ impl WriteTx {
             rec,
             position,
             number,
-            f.tags.title,
+            tags.title,
             credit,
             duration,
         )
@@ -500,22 +512,26 @@ impl WriteTx {
     }
 
     /// Resolve every part of a tag credit to an artist, creating artists that don't exist yet.
-    async fn resolve_artists(&mut self, parts: &[TagArtist]) -> Result<Vec<Id<Artist>>> {
+    pub(crate) async fn resolve_artists(
+        &mut self,
+        parts: &[TagArtist],
+        source: AliasSource,
+    ) -> Result<Vec<Id<Artist>>> {
         let mut ids = Vec::with_capacity(parts.len());
         for p in parts {
-            ids.push(self.resolve_artist(p).await?);
+            ids.push(self.resolve_artist(p, source).await?);
         }
         Ok(ids)
     }
 
-    async fn resolve_artist(&mut self, a: &TagArtist) -> Result<Id<Artist>> {
+    async fn resolve_artist(&mut self, a: &TagArtist, source: AliasSource) -> Result<Id<Artist>> {
         let mbid = a.mbid.map(|m| m.to_string());
         if let Some(m) = &mbid
             && let Some(id) = sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM artist WHERE mbid = ?"#, m)
                 .fetch_optional(self.conn())
                 .await?
         {
-            self.add_artist_alias(id, &a.name).await?;
+            self.insert_artist_alias(id, &a.name, source, false).await?;
             return Ok(Id::from_raw(id));
         }
         // An MBID kept by a merge (`merge.rs::keep_artist_mbid`): the artist it went into.
@@ -528,7 +544,7 @@ impl WriteTx {
             .fetch_optional(self.conn())
             .await?
         {
-            self.add_artist_alias(id, &a.name).await?;
+            self.insert_artist_alias(id, &a.name, source, false).await?;
             return Ok(Id::from_raw(id));
         }
         // Same name key, and no conflicting MBID: the same artist. (Two different artists sharing
@@ -552,7 +568,7 @@ impl WriteTx {
                     .await?;
                 self.record(Change::Artist { id: Id::from_raw(id), op: Op::Upsert });
             }
-            self.add_artist_alias(id, &a.name).await?;
+            self.insert_artist_alias(id, &a.name, source, false).await?;
             return Ok(Id::from_raw(id));
         }
         let now = self.now().0;
@@ -565,12 +581,14 @@ impl WriteTx {
         )
         .fetch_one(self.conn())
         .await?;
-        self.insert_primary_alias(AliasTable::Artist, id, &a.name).await?;
+        self.insert_artist_alias(id, &a.name, source, true).await?;
         self.record(Change::Artist { id: Id::from_raw(id), op: Op::Upsert });
         Ok(Id::from_raw(id))
     }
 
-    async fn resolve_release(&mut self, t: &TagFacts, dir: i64, path: &str) -> Result<Id<Release>> {
+    /// The release these facts name, created if new. `place`: where the file lies, so one folder is
+    /// one album ([`Self::release_in_folder`]); a stream lies nowhere.
+    pub(crate) async fn resolve_release(&mut self, t: &TagFacts, place: Option<(i64, &str)>) -> Result<Id<Release>> {
         let mbid = t.release_mbid.map(|m| m.to_string());
         let key = release_key(t);
         let found = sqlx::query_scalar!(
@@ -583,9 +601,11 @@ impl WriteTx {
         if let Some(id) = found {
             return Ok(Id::from_raw(id));
         }
-        let artists = self.resolve_artists(&t.album_artists).await?;
+        let artists = self.resolve_artists(&t.album_artists, t.edition.album_from.name_source()).await?;
         let credit = self.credit_for(&t.album_artists, &artists).await?;
-        if let Some(id) = self.release_in_folder(t, dir, path, credit).await? {
+        if let Some((dir, path)) = place
+            && let Some(id) = self.release_in_folder(t, dir, path, credit).await?
+        {
             return Ok(id);
         }
         let group = self.resolve_group(&t.edition, credit).await?;
@@ -751,7 +771,7 @@ impl WriteTx {
         .await?)
     }
 
-    async fn resolve_recording(
+    pub(crate) async fn resolve_recording(
         &mut self,
         t: &TagFacts,
         credit: i64,
@@ -810,7 +830,15 @@ impl WriteTx {
             )
             .fetch_one(self.conn())
             .await?;
-            self.insert_primary_alias(AliasTable::Recording, id, &t.title).await?;
+            let source = t.edition.album_from.name_source().as_str();
+            sqlx::query!(
+                "INSERT OR IGNORE INTO recording_alias (recording_id, text, source, is_primary) VALUES (?, ?, ?, 1)",
+                id,
+                t.title,
+                source
+            )
+            .execute(self.conn())
+            .await?;
             self.record(Change::Recording { id: Id::from_raw(id), op: Op::Upsert });
             id
         };
@@ -845,33 +873,11 @@ impl WriteTx {
         Ok(())
     }
 
-    /// The first name of a new artist or recording: primary, from the file's tags (a release's
-    /// carries its own source, `AlbumFrom`).
-    async fn insert_primary_alias(&mut self, table: AliasTable, id: i64, text: &str) -> Result<()> {
-        let src = AliasSource::FileTag.as_str();
-        match table {
-            AliasTable::Artist => return self.insert_artist_alias(id, text, true).await,
-            AliasTable::Recording => sqlx::query!(
-                "INSERT OR IGNORE INTO recording_alias (recording_id, text, source, is_primary) VALUES (?, ?, ?, 1)",
-                id,
-                text,
-                src
-            )
-            .execute(self.conn())
-            .await?,
-        };
-        Ok(())
-    }
-
-    /// Another spelling of an existing artist (non-primary; `Aliases::add`'s precedence rule
-    /// decides promotions when a better source arrives, in M4).
-    async fn add_artist_alias(&mut self, id: i64, text: &str) -> Result<()> {
-        self.insert_artist_alias(id, text, false).await
-    }
-
-    /// The one place an artist alias is written: its name key and sort key are computed here.
-    async fn insert_artist_alias(&mut self, id: i64, text: &str, primary: bool) -> Result<()> {
-        let src = AliasSource::FileTag.as_str();
+    /// The one place an artist alias is written: its name key and sort key are computed here. A new
+    /// artist's first name is primary; another spelling of a known one is not (`Aliases::add`'s
+    /// precedence rule decides promotions when a better source arrives, in M4).
+    async fn insert_artist_alias(&mut self, id: i64, text: &str, source: AliasSource, primary: bool) -> Result<()> {
+        let src = source.as_str();
         let key = NameKey::artist(text);
         let key = key.as_str();
         let sort = sort_key(text, KeyKind::Artist);
@@ -893,7 +899,7 @@ impl WriteTx {
     }
 
     /// The shared credit row for these parts, created on first use (one row per distinct credit).
-    async fn credit_for(&mut self, parts: &[TagArtist], artists: &[Id<Artist>]) -> Result<i64> {
+    pub(crate) async fn credit_for(&mut self, parts: &[TagArtist], artists: &[Id<Artist>]) -> Result<i64> {
         let key = credit_key(parts, artists);
         if let Some(id) = sqlx::query_scalar!(r#"SELECT id AS "id!: i64" FROM artist_credit WHERE key = ?"#, key)
             .fetch_optional(self.conn())
@@ -925,7 +931,8 @@ impl WriteTx {
     /// After a scan (or any change to copies): bring the library's shape in line with its copies.
     ///
     /// 1. Tracks without any copy (a retag moved the file elsewhere) are deleted.
-    /// 2. A recording, release or artist that nothing playable backs is **hidden**, not deleted
+    /// 2. A recording, release or artist that nothing playable backs (or only a stream nobody keeps,
+    ///    the schema's `recording_shown`) is **hidden**, not deleted
     ///    (REFACTOR-base-schema.md §2.6): listens, likes and links keep pointing at it, and it
     ///    comes back when a file does. Clients still see it as deleted (a `Delete` change) until
     ///    they learn the "show hidden" setting; reappearing sends an `Upsert`.
@@ -962,14 +969,14 @@ impl WriteTx {
         .await?;
         let hidden = sqlx::query_scalar!(
             r#"UPDATE recording SET hidden = 1
-               WHERE hidden = 0 AND NOT EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = recording.id AND c.status = 'present')
+               WHERE hidden = 0 AND NOT EXISTS (SELECT 1 FROM recording_shown s WHERE s.id = recording.id)
                RETURNING id AS "id!: i64""#
         )
         .fetch_all(self.conn())
         .await?;
         let shown = sqlx::query_scalar!(
             r#"UPDATE recording SET hidden = 0
-               WHERE hidden = 1 AND EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = recording.id AND c.status = 'present')
+               WHERE hidden = 1 AND EXISTS (SELECT 1 FROM recording_shown s WHERE s.id = recording.id)
                  AND NOT EXISTS (SELECT 1 FROM user_override o
                                  WHERE o.entity = 'recording' AND o.id = recording.id AND o.field = 'hidden')
                RETURNING id AS "id!: i64""#
@@ -1024,6 +1031,25 @@ impl WriteTx {
         n += self.settle_groups().await?;
         n += self.settle_artists().await?;
         Ok(n)
+    }
+
+    /// When likes, stars or playlists changed ([`WriteTx::commit`]): a song that is only a stream
+    /// shows or hides with them. A cheap check; the library is settled only when one differs.
+    pub(crate) async fn settle_kept_streams(&mut self) -> Result<()> {
+        let stale = sqlx::query_scalar!(
+            r#"SELECT EXISTS (
+                 SELECT 1 FROM copy c JOIN recording r ON r.id = c.recording_id
+                 WHERE c.kind = 'remote' AND r.hidden = EXISTS (SELECT 1 FROM recording_shown s WHERE s.id = r.id)
+                   AND NOT (r.hidden = 1 AND EXISTS (SELECT 1 FROM user_override o
+                                                     WHERE o.entity = 'recording' AND o.id = r.id AND o.field = 'hidden'))
+               ) AS "stale!: bool""#
+        )
+        .fetch_one(self.conn())
+        .await?;
+        if stale {
+            self.settle_library().await?;
+        }
+        Ok(())
     }
 
     /// Media left without tracks and groups left without releases go; every unpinned group with
@@ -1141,12 +1167,6 @@ impl WriteTx {
         .fetch_all(self.conn())
         .await?)
     }
-}
-
-#[derive(Debug, Clone, Copy)]
-enum AliasTable {
-    Artist,
-    Recording,
 }
 
 impl Store {

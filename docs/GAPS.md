@@ -55,12 +55,12 @@ would belong to.
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 31 | 6 | 19 | 56 |
-| B: discovery (M8 stream tier) | 4 | 8 | 21 | 33 |
+| B: discovery (M8 stream tier) | 8 | 8 | 21 | 37 |
 | C: TUI (rest of M3) | 12 | 7 | 38 | 57 |
 | D: web (M6) | 1 | 2 | 27 | 30 |
 | E: clean and complete (M4 + M5) | 0 | 1 | 34 | 35 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 28 | 28 |
-| **all** | 48 | 24 | 167 | 239 |
+| **all** | 52 | 24 | 167 | 243 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -71,7 +71,7 @@ would belong to.
 | M5 | 0 | 0 | 17 | 17 |
 | M6 | 0 | 1 | 25 | 26 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 5 | 8 | 17 | 30 |
+| M8 | 9 | 8 | 17 | 34 |
 | M9 | 0 | 0 | 6 | 6 |
 | M10 | 0 | 0 | 2 | 2 |
 | M11 | 0 | 0 | 1 | 1 |
@@ -90,7 +90,7 @@ would belong to.
 | G-004 | missing | M5 | E | A durable general jobs table; cancelling a scan | [API-CURATION](design/API-CURATION.md), [SCHEMA-AUDIT](design/SCHEMA-AUDIT.md) |
 | G-005 | done | M1 | A | Unmatched playlist entries re-matched after scans and merges; expired sessions purged (hourly housekeeping, session 008) | [API-FINISH](design/API-FINISH.md) |
 | G-006 | done | M1 | A | A6 close-out: user and device uuids, `disabled`, per-user settings, lossless-first copy pick, copy pin, `rated_at`, default edition pin (session 008) | [API-FINISH](design/API-FINISH.md), [API-PER-USER](design/API-PER-USER.md) |
-| G-007 | missing | M8 | B | Streaming segments, remote and disc copies (`/stream/copies/{id}` answers 404 for them) | [API-LIBRARY-MODEL](design/API-LIBRARY-MODEL.md) |
+| G-007 | partial | M8 | B | Streaming segments, remote and disc copies (`/stream/copies/{id}` answers 404 for segments and disc copies). **Remote copies stream since session 017** (DISCOVERY.md §B3 as built) | [API-LIBRARY-MODEL](design/API-LIBRARY-MODEL.md) |
 | G-008 | missing | M1 | C | The Authelia client for the device grant, untested against Authelia (deploy session) | [AUTH](design/AUTH.md) |
 | G-009 | missing | M3 | C | Pending queue intents persisted in the mirror (a crash loses unsent offline queue edits) | [CLIENT-CORE](design/CLIENT-CORE.md) |
 | G-010 | missing | M3 | C | ReplayGain: EBU R128 loudness measured at scan time on the server, applied by the client | [CLIENT-CORE](design/CLIENT-CORE.md), [STORE](design/STORE.md), [research/07](research/07-m3-clients.md) |
@@ -241,8 +241,8 @@ would belong to.
 | G-162 | partial | M8 | B | `StreamProvider` trait; YouTube Music (filtered search, album, artist + related, watch, explore) and YouTube adapters (B1): built in session 013 — the trait, both adapters behind a per-provider breaker + rate bucket, `GET /api/discover/search` (per-provider deadline; late answers fill a 10-minute cache), client-core `discover`, the TUI Discover view (key 5). Left: YTM `explore` (moods, charts, new releases; B6), playing a hit (B3) | [DISCOVERY](design/DISCOVERY.md) |
 | G-163 | partial | M8 | B | Bandcamp adapter (B2). **Done (session 014):** native search (autocomplete API), album pages and resolve from the page's `data-tralbum` (MP3 128, token expiry), yt-dlp fallback, breaker; REFACTOR-discovery-b2.md. **Left:** artist pages (`/music`); durations on search rows | [DISCOVERY](design/DISCOVERY.md) |
 | G-164 | partial | M8 | B | SoundCloud adapter (B2). **Done (session 014):** search through SoundCloud's API via yt-dlp's extractor (unplayable DRM/preview tracks dropped), HLS AAC 160 resolve (`resolve_item`), numeric ids, a canary probe; REFACTOR-discovery-b2.md. **Left:** playlists as albums, user pages | [DISCOVERY](design/DISCOVERY.md) |
-| G-165 | missing | M8 | B | Signed hit ids and materialising a hit into recording + `copy(kind=remote)` on play/like/playlist/pin/scrobble, matched by ISRC or name + duration, idempotent (B3) | [DISCOVERY](design/DISCOVERY.md) |
-| G-166 | missing | M8 | B | Remote streaming: resolve, URL cache until expiry, ranged fetch, tee into the cache, remux without re-encoding, re-resolve on expiry, pre-resolve of the next items (B3) | [DISCOVERY](design/DISCOVERY.md) |
+| G-165 | done | M8 | B | Signed hit ids and materialising a hit into recording + `copy(kind=remote)` on play/like/playlist/pin/scrobble, matched by ISRC or name + duration, idempotent (B3). **Built (session 017):** `services::discover::hits`, `store::remote`, `POST /api/discover/materialise`; the ISRC match comes with the catalogue (G-172) | [DISCOVERY](design/DISCOVERY.md) |
+| G-166 | done | M8 | B | Remote streaming: resolve, URL cache until expiry, ranged fetch, tee into the cache, remux without re-encoding, re-resolve on expiry, pre-resolve of the next items (B3). **Built (session 017):** `providers::stream::fetch`, `playback::deliver_stream`; the tee is G-167's | [DISCOVERY](design/DISCOVERY.md) |
 | G-167 | missing | M8 | B | The stream cache: `stream_cache_bytes` default 25 GB, LRU eviction, pins outside the cap (owner, 2026-12-11), cached copy evictable when a local copy appears (B4) | [DISCOVERY](design/DISCOVERY.md) |
 | G-168 | missing | M8 | B | Owning a song downloads it into the normal library (owner, 2026-12-11): the downloads library directory, Picard-compatible tags, scanner merge (B8) | [DISCOVERY](design/DISCOVERY.md) |
 | G-169 | missing | M8 | B | Merged search: library + catalogue + providers, deadline streaming, clustering of the same song, ranking rules (owned first on ties, catalogue-only greyed) (B5) | [DISCOVERY](design/DISCOVERY.md) |
@@ -254,7 +254,7 @@ would belong to.
 | G-175 | missing | M8 | B | The `request` table (like-to-own, pin, capture, want, hole) and its lifecycle; the queue half of G-035 (B8) | [DISCOVERY](design/DISCOVERY.md) |
 | G-176 | missing | M8 | B | Fill holes from the catalogue's album track lists; lossy-only and transcode-suspect reports (B9) | [DISCOVERY](design/DISCOVERY.md) |
 | G-177 | missing | M8 | B | Listened-not-owned list matched to the catalogue, stream looked up on play (owner, 2026-12-11); the discovery half of G-082 (B9) | [DISCOVERY](design/DISCOVERY.md) |
-| G-178 | missing | M8 | B | Remote entries in playlist files: provider URL as the location + `remote=` on the `#EXTCHORUS:` line; read by key and by URL shape (B3) | [DISCOVERY](design/DISCOVERY.md) |
+| G-178 | done | M8 | B | Remote entries in playlist files: provider URL as the location + `remote=` on the `#EXTCHORUS:` line; read by key and by URL shape (B3). **Built (session 017):** `playlist_files` (m3u8, XSPF, JSPF), `Store::recording_of_stream` | [DISCOVERY](design/DISCOVERY.md) |
 | G-179 | missing | M8 | B | Subsonic `search3` remote results, opt-in per device (owner, 2026-12-11) (B5) | [DISCOVERY](design/DISCOVERY.md) |
 | G-180 | missing | M8 | B | ListenBrainz personalised playlists (Weekly Exploration, Weekly Jams…) imported as external playlists, tuna's F8 ported (owner, 2026-12-11) (B10) | [DISCOVERY](design/DISCOVERY.md) |
 | G-181 | missing | M9 | B | The artist graph: MB relationships, LB similar artists, YouTube Music related, Last.fm similar, catalogue genres/co-credits; `artist_similarity` (B10) | [DISCOVERY](design/DISCOVERY.md) |
@@ -319,10 +319,14 @@ would belong to.
 | G-253 | missing | M4 | E | Library watching: rescan a folder when its files change (inotify/fanotify, Navidrome's watcher), next to the scan schedule of G-092 (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
 | G-254 | missing | M14 | F | Network renderers: a UPnP/DLNA media server and Sonos (Jellyfin, Plex, Lyrion have them); deferred, not refused (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
 | G-255 | missing | M3 | C | Player conveniences in the clients: sleep timer, equalizer, playback speed (Plexamp, Symfonium) (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
-| G-256 | partial | M8 | B | SponsorBlock: skip a video's non-music segments (intro, outro, talk, `music_offtopic`) when a YouTube stream plays; the segments fetched with the resolve and cached with it (owner, 2026-12-11: "sponsorblock for non music parts is important in general"). **Server half built (session 017):** `chorus_providers::stream::sponsorblock` behind `stream::skips::SkipSource`, the segments cached with the resolve, `--sponsorblock` (off by default). Left: the segments on the wire and the player's jump, with B3's playback (G-166); DISCOVERY.md §6 | [18-inventory](research/18-feature-inventory.md) |
+| G-256 | done | M8 | B | SponsorBlock: skip a video's non-music segments (intro, outro, talk, `music_offtopic`) when a YouTube stream plays; the segments fetched with the resolve and cached with it (owner, 2026-12-11: "sponsorblock for non music parts is important in general"). **Built (session 017):** `chorus_providers::stream::sponsorblock` behind `stream::skips::SkipSource`, the segments cached with the resolve, `--sponsorblock` (off by default). `GET /api/library/tracks/{id}/skips` and client-core's player jump by `skip::skip_target`; DISCOVERY.md §6 | [18-inventory](research/18-feature-inventory.md) |
 | G-257 | missing | M8 | B | Where a listen was played: keep ListenBrainz's `origin_url`, `music_service` and `media_player` on each listen (imports read them; today only the client name is kept), and send them for chorus's own plays (a remote copy's provider URL, e.g. the YouTube page) so the history says where a song was heard and can play it again from there. ListenBrainz only; Last.fm has no such field. Measured on the owner's export of 2026-12-11: Pano Scrobbler's 13,942 listens carry only the client name, version and duration (no player, service or URL), so only chorus's own plays and Web Scrobbler can fill it (owner, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
 | G-258 | done | M3 | C | TUI: the song page (`I`): the recording's facts, credits with their sources, the editions it is on (Enter opens one), every copy with all its facts; read from the mirror (owner, session 014: "the interesting metadata of the server is all hidden"). **Built (session 015):** `crates/chorus-tui/src/page.rs` `Kind::Song`, client-core `details::song_page`, render test `explore` | [TUI](design/TUI.md) |
 | G-259 | missing | M3 | C | client-core + TUI: a random mix ("play a mix": `GET /api/library/random-tracks` into the queue as a context; the server and Subsonic have it since session 016) | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-310 | missing | M8 | B | A kept stream shows per user: today one member loving or playlisting a stream shows it in everybody's library (the view `recording_shown` has no user; session 009 wants the user who kept it only) | [DISCOVERY](design/DISCOVERY.md) |
+| G-311 | missing | M8 | B | Cover art for streams: the provider's thumbnail is dropped when a hit is materialised, so a kept stream has no cover | [DISCOVERY](design/DISCOVERY.md) |
+| G-312 | missing | M8 | B | Streams nobody kept: their rows stay (hidden) after a play; clear those without a listen, like or playlist entry in housekeeping | [DISCOVERY](design/DISCOVERY.md) |
+| G-313 | missing | M8 | B | A materialised video keeps "(Official Video)" and the like in its title; strip them by the title rules when the metadata branch's rules are in | [DISCOVERY](design/DISCOVERY.md) |
 
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._
 
@@ -346,4 +350,4 @@ _Updated in session-014 — 2026-12-11 (G-170: owner feedback applied)._
 _Updated in session-013 — 2026-12-11 (G-222 and G-079 done, G-224 partial)._
 _Updated in session-013 — 2026-12-11 (G-220 done)._
 _Updated in session-016 — 2026-12-11 (G-170: the owner's three answers, wrappers, metadata ports)._
-_Updated in session-017 — 2026-12-11 (G-256: SponsorBlock, the server half)._
+_Updated in session-017 — 2026-12-12 (discovery B3: G-165, G-166, G-178, G-256 done, G-007 partial; G-310–G-313 registered)._

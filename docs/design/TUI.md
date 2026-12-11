@@ -18,7 +18,7 @@ _M3, session 004 (night of 2026-12-09). Crate: `crates/chorus-tui` (binary `chor
 | `2` | **Queue** | the one queue, current entry marked, repeat state, "Playing on <device>" when another device is the player | player snapshot (+ Connect) |
 | `3` | **Library** | artist → album → track tree, albums newest first, `J`/`K` jump artist, hearts on liked tracks | mirror |
 | `4` | **Playlists** | user playlists (once the server has them), then the generated ones (E3, M8) | mirror |
-| `5` | **Discover** | placeholder until M8 (stream-tier mixes, LB "created for you"); replaces tuna's YT Explorer | server |
+| `5` | **Discover** | searches the stream providers; its songs play, queue and are loved like any (session 017); shelves come with M8 (stream-tier mixes, LB "created for you"); replaces tuna's YT Explorer | server |
 | `/` | **Search** | the server's ranked search (SEARCH.md) as an artist → album → track tree; the mirror's plain match when offline | API, mirror |
 | `d` | **Devices** (Connect picker) | every announced device; `Enter` transfers playback there | Connect |
 | `?` | **Help** overlay | every action, its keys and description, searchable | the action table |
@@ -221,7 +221,7 @@ Rendered from the action table, so a rebinding in `keys.toml` shows; key in the 
 | Queue | `Enter` play · `x` remove · `J` move · `r` shuffle on/off (G-224, built session 013) |
 | Library | `Enter` open · play · `o` page · `e` enqueue · `/` search |
 | Playlists | `Enter` open · `e` enqueue · `a` play next |
-| Discover | `3` library · `/` search |
+| Discover | `Enter` play · `e` enqueue · `a` play next · love · `/` search |
 | Search (typing) | type to search · `Esc` results |
 | Search (results) | `Enter` play · open · `o` page · `e` enqueue · `/` type |
 | Settings | `→` change · `←` back · `Esc` home |
@@ -367,3 +367,4 @@ _Updated in session-013 — 2026-12-11 (G-222 Now view and help built; G-224 shu
 _Updated in session-015 — 2026-12-11 (the TUI song page)._
 
 _Updated in session-016 — 2026-12-11 (the scrobble-accounts popup, G-215)._
+_Updated in session-017 — 2026-12-12 (Discover rows play)._

@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT t.id AS \"id!: i64\" FROM track t JOIN medium m ON m.id = t.medium_id\n               WHERE t.release_id = ?\n               ORDER BY m.position, COALESCE(t.position, 0), t.title, t.id",
+  "query": "SELECT t.id AS \"id!: i64\" FROM track t JOIN release r ON r.id = t.release_id\n               WHERE t.recording_id = ?\n               ORDER BY EXISTS (SELECT 1 FROM copy c WHERE c.track_id = t.id AND c.playable = 1) DESC, r.hidden, t.id LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -22,5 +22,5 @@
       false
     ]
   },
-  "hash": "fb34cbf01ffad0fe1b2af308439009620dde15d315fce0ba2ac6376741019149"
+  "hash": "78683f55c15d572cf4ed1eed506284fb1e76de3481c37c0d2a8560cc46ff3e28"
 }

@@ -61,6 +61,10 @@ impl WriteTx {
     /// Append the recorded changes to the change log and commit. Returns the newest sequence
     /// number written, or `None` when the transaction changed nothing that syncs.
     pub async fn commit(mut self) -> Result<Option<i64>> {
+        let keeps = |c: &Change| matches!(c, Change::Like { .. } | Change::AlbumStar { .. } | Change::Playlist { .. });
+        if self.changes.iter().any(keeps) {
+            self.settle_kept_streams().await?;
+        }
         let mut last = None;
         let changes = std::mem::take(&mut self.changes);
         for change in &changes {

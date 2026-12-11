@@ -28,7 +28,7 @@ use chorus_wire::curation::{
 };
 use chorus_wire::discover::{ExtractorAdmin, SetExtractorHold};
 use chorus_wire::imports::{ImportId, ImportStatus};
-use chorus_wire::library::{AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, RandomTracks, TrackDto};
+use chorus_wire::library::{AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, RandomTracks, SkipDto, TrackDto};
 use chorus_wire::likes::{LikeDto, LikeIn, LikeOut};
 use chorus_wire::per_user::{
     ExclusionDto, ExclusionOut, MarkEventDto, MarkPage, RatingDto, RatingIn, RatingOut, StarDto, StarOut,
@@ -484,6 +484,18 @@ impl Api {
     ) -> Result<chorus_wire::discover::DiscoverSearch, Failure> {
         let params = [("q", query.to_owned()), ("limit", limit.to_string()), ("wait_ms", wait_ms.to_string())];
         self.with_query::<(), _>(Method::GET, "api/discover/search", &params, None).await
+    }
+
+    /// Give a discovery row (its `hit`) a place in the library, so it plays, is loved or is
+    /// playlisted like any track [G-165]. Online only.
+    pub async fn materialise(&self, hit: &str) -> Result<chorus_wire::discover::Materialised, Failure> {
+        let body = chorus_wire::discover::Materialise { hit: hit.to_owned() };
+        self.send(Method::POST, "api/discover/materialise", Some(&body)).await
+    }
+
+    /// The parts of a streamed track that aren't the music (empty for files) [G-256].
+    pub async fn track_skips(&self, id: TrackUid) -> Result<Vec<SkipDto>, Failure> {
+        self.get(&format!("api/library/tracks/{id}/skips")).await
     }
 
     /// Each stream provider's state and the extractor's health (online only) [G-189].

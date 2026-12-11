@@ -351,6 +351,10 @@ impl<P: StreamProvider> StreamProvider for Guarded<P> {
         })
     }
 
+    fn forget(&self, r: &StreamRef) {
+        self.shared.urls.forget(r);
+    }
+
     fn album<'a>(&'a self, r: &'a AlbumRef) -> BoxFuture<'a, Result<RemoteAlbum, StreamError>> {
         Box::pin(self.guard(self.shared.inner.album(r)))
     }
@@ -377,6 +381,7 @@ impl<P: StreamProvider> StreamProvider for Guarded<P> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::stream::Transport;
 
     #[test]
     fn three_failures_in_a_minute_open_the_breaker_then_one_probe_decides() {
@@ -447,6 +452,7 @@ mod tests {
                     bitrate_kbps: None,
                     sample_rate: None,
                     size: None,
+                    transport: Transport::File,
                     headers: Vec::new(),
                     expires_at: Some(UnixMs(crate::http::now().0 + 6 * 3_600_000)),
                     available_at: None,

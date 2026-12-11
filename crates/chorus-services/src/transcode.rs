@@ -106,6 +106,8 @@ pub enum TranscodeError {
     Spawn { ffmpeg: String, source: std::io::Error },
     #[error("transcode cache: {0}")]
     Cache(std::io::Error),
+    #[error("ffmpeg could not read the stream: {0}")]
+    Remux(String),
 }
 
 /// The result of [`Transcoder::open`].
@@ -117,12 +119,57 @@ pub enum TranscodeStream {
     Live(mpsc::Receiver<Result<Vec<u8>, std::io::Error>>),
 }
 
+/// What ffmpeg reads.
+#[derive(Debug, Clone, Copy)]
+pub enum Source<'a> {
+    File(&'a Path),
+    /// A provider's URL, with the headers it expects (never logged: it is signed).
+    Url {
+        url: &'a str,
+        headers: &'a [(String, String)],
+    },
+}
+
+impl Source<'_> {
+    /// The input arguments. A URL may only lead to more URLs: a playlist can't name a local file.
+    fn input(self, cmd: &mut Command) {
+        match self {
+            Self::File(path) => cmd.arg("-i").arg(path),
+            Self::Url { url, headers } => {
+                let headers: String = headers
+                    .iter()
+                    .filter(|(k, v)| ![k, v].iter().any(|s| s.contains(['\r', '\n'])))
+                    .flat_map(|(k, v)| [k.as_str(), ": ", v, "\r\n"])
+                    .collect();
+                if !headers.is_empty() {
+                    cmd.args(["-headers", &headers]);
+                }
+                cmd.args(["-protocol_whitelist", "http,https,tls,tcp,crypto", "-i", url])
+            }
+        };
+    }
+}
+
 /// Identity of the source, so an edited file never serves a stale transcode.
 #[derive(Debug, Clone, Copy)]
 pub struct SourceKey<'a> {
     pub path: &'a str,
     pub size: u64,
     pub mtime_ms: i64,
+}
+
+/// `entry` if it exists, marked as just used.
+fn hit(entry: PathBuf) -> Option<PathBuf> {
+    entry.is_file().then(|| {
+        disk_cache::touch(&entry);
+        debug!(cache = %entry.display(), "transcode cache hit");
+        entry
+    })
+}
+
+/// ffmpeg's message without the URLs in it (a provider's are signed for this server).
+fn hide_urls(s: &str) -> String {
+    s.split_inclusive(char::is_whitespace).map(|w| if w.contains("://") { "<url> " } else { w }).collect()
 }
 
 /// Runs ffmpeg and owns the cache directory.
@@ -147,30 +194,69 @@ impl Transcoder {
     }
 
     fn cache_path(&self, key: SourceKey<'_>, p: Profile) -> PathBuf {
+        self.entry(key, &[p.format.as_str(), &p.kbps.to_string()], p.format.extension())
+    }
+
+    /// The cache entry of `key` made `how`.
+    fn entry(&self, key: SourceKey<'_>, how: &[&str], extension: &str) -> PathBuf {
         let mut h = blake3::Hasher::new();
-        for part in [key.path, &key.size.to_string(), &key.mtime_ms.to_string(), p.format.as_str(), &p.kbps.to_string()]
+        for part in [key.path, &key.size.to_string(), &key.mtime_ms.to_string()].into_iter().chain(how.iter().copied())
         {
             h.update(part.as_bytes());
             h.update(&[0x1f]);
         }
         let hex = h.finalize().to_hex();
-        self.cache_dir.join(format!("{}.{}", &hex[..32], p.format.extension()))
+        self.cache_dir.join(format!("{}.{}", &hex[..32], extension))
     }
 
-    /// Open a transcode of `source` (absolute path) to `profile`, from `offset_secs` if given.
-    pub async fn open(
+    /// A finished transcode of `key`, if the cache has one (so a stream needn't be resolved).
+    pub fn cached(&self, key: SourceKey<'_>, profile: Profile) -> Option<PathBuf> {
+        hit(self.cache_path(key, profile))
+    }
+
+    /// The audio of a segmented stream as one seekable `.m4a`, copied untouched (SoundCloud's HLS
+    /// AAC, DISCOVERY.md §6). Answers when the file is complete: a song takes a few seconds.
+    pub fn remuxed(&self, key: SourceKey<'_>) -> Option<PathBuf> {
+        hit(self.entry(key, &["remux"], "m4a"))
+    }
+
+    /// Make [`Self::remuxed`].
+    pub async fn remux(&self, source: Source<'_>, key: SourceKey<'_>) -> Result<PathBuf, TranscodeError> {
+        let entry = self.entry(key, &["remux"], "m4a");
+        let part = disk_cache::part_path(&entry);
+        let mut cmd = Command::new(&self.ffmpeg);
+        cmd.args(["-nostdin", "-hide_banner", "-loglevel", "error"]);
+        source.input(&mut cmd);
+        cmd.args(["-map", "0:a:0", "-vn", "-map_metadata", "-1", "-c", "copy", "-movflags", "+faststart", "-f", "mp4"]);
+        cmd.arg(&part).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).kill_on_drop(true);
+        let out = cmd
+            .output()
+            .await
+            .map_err(|e| TranscodeError::Spawn { ffmpeg: self.ffmpeg.display().to_string(), source: e })?;
+        if !out.status.success() {
+            let _ = tokio::fs::remove_file(&part).await;
+            let why = String::from_utf8_lossy(&out.stderr).lines().next().unwrap_or_default().to_owned();
+            return Err(TranscodeError::Remux(chorus_providers::http::clip(&hide_urls(&why))));
+        }
+        tokio::fs::rename(&part, &entry).await.map_err(TranscodeError::Cache)?;
+        self.budget.added(tokio::fs::metadata(&entry).await.map_or(0, |m| m.len())).await;
+        Ok(entry)
+    }
+
+    /// Open a transcode of `source` to `profile`, from `offset_secs` if given.
+    pub fn open(
         &self,
-        source: &Path,
+        source: Source<'_>,
         key: SourceKey<'_>,
         profile: Profile,
         offset_secs: Option<u32>,
     ) -> Result<TranscodeStream, TranscodeError> {
         let offset = offset_secs.filter(|s| *s > 0);
         let cached = self.cache_path(key, profile);
-        if offset.is_none() && tokio::fs::metadata(&cached).await.is_ok() {
-            disk_cache::touch(&cached);
-            debug!(cache = %cached.display(), "transcode cache hit");
-            return Ok(TranscodeStream::Cached(cached));
+        if offset.is_none()
+            && let Some(done) = hit(cached.clone())
+        {
+            return Ok(TranscodeStream::Cached(done));
         }
 
         let mut cmd = Command::new(&self.ffmpeg);
@@ -178,7 +264,8 @@ impl Transcoder {
         if let Some(s) = offset {
             cmd.args(["-ss", &s.to_string()]);
         }
-        cmd.arg("-i").arg(source).args(["-map", "0:a:0", "-vn", "-map_metadata", "-1"]);
+        source.input(&mut cmd);
+        cmd.args(["-map", "0:a:0", "-vn", "-map_metadata", "-1"]);
         let bitrate = format!("{}k", profile.kbps);
         match profile.format {
             StreamFormat::Opus => cmd.args(["-c:a", "libopus", "-b:a", &bitrate, "-f", "ogg", "-"]),
@@ -187,7 +274,7 @@ impl Transcoder {
         cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
         let mut child =
             cmd.spawn().map_err(|e| TranscodeError::Spawn { ffmpeg: self.ffmpeg.display().to_string(), source: e })?;
-        info!(source = %source.display(), format = %profile.format, kbps = profile.kbps, offset = offset.unwrap_or(0), "transcoding");
+        info!(source = key.path, format = %profile.format, kbps = profile.kbps, offset = offset.unwrap_or(0), "transcoding");
 
         let (tx, rx) = mpsc::channel(16);
         let part = offset.is_none().then(|| disk_cache::part_path(&cached));
@@ -241,7 +328,7 @@ impl Transcoder {
                 (_, _, Some(p)) => {
                     let _ = tokio::fs::remove_file(&p).await;
                     if !ok && !client_gone {
-                        warn!(stderr = %stderr.trim(), "ffmpeg failed; nothing cached");
+                        warn!(stderr = %hide_urls(stderr.trim()), "ffmpeg failed; nothing cached");
                     }
                 }
                 _ => {}
@@ -306,7 +393,9 @@ mod tests {
         let key = SourceKey { path: "ORIGINALS/tone.flac", size: 1, mtime_ms: 1 };
         let p = Profile::new(StreamFormat::Opus, 64);
 
-        let TranscodeStream::Live(mut rx) = t.open(&src, key, p, None).await.unwrap() else { panic!("expected live") };
+        let TranscodeStream::Live(mut rx) = t.open(Source::File(&src), key, p, None).unwrap() else {
+            panic!("expected live")
+        };
         let mut bytes = Vec::new();
         while let Some(chunk) = rx.recv().await {
             bytes.extend(chunk.unwrap());
@@ -321,12 +410,12 @@ mod tests {
             }
             tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         }
-        match t.open(&src, key, p, None).await.unwrap() {
+        match t.open(Source::File(&src), key, p, None).unwrap() {
             TranscodeStream::Cached(path) => assert_eq!(std::fs::read(path).unwrap(), bytes),
             TranscodeStream::Live(_) => panic!("expected a cache hit"),
         }
         // A changed source (new mtime) never reuses the old entry.
         let newer = SourceKey { mtime_ms: 2, ..key };
-        assert!(matches!(t.open(&src, newer, p, None).await.unwrap(), TranscodeStream::Live(_)));
+        assert!(matches!(t.open(Source::File(&src), newer, p, None).unwrap(), TranscodeStream::Live(_)));
     }
 }

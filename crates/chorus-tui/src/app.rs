@@ -2,7 +2,7 @@
 //! mirror reads and writes go through [`Services`] and come back as [`Event`]s or snapshots.
 //! The queue and transport shown are always the player actor's [`Snapshot`] (TUI.md goal 2).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -23,6 +23,7 @@ use chorus_domain::like::Feeling;
 use chorus_domain::lyrics::Lyrics;
 use chorus_domain::queue::{EntryId, QueueOp, Repeat};
 use chorus_domain::time::Position;
+use chorus_wire::library::TrackDto;
 use chorus_wire::settings::UserSettingsDto;
 use crossterm::event::{Event as TermEvent, KeyCode, KeyEvent, KeyEventKind, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::Rect;
@@ -33,7 +34,7 @@ use crate::accounts::{AccountRow, Accounts, Removal};
 use crate::action::{Action, Key, Keymap, Resolved, Scope};
 use crate::art::{Art, Detection, Request};
 use crate::config::{Art as ArtChoice, Config, Theme};
-use crate::event::Event;
+use crate::event::{Event, HitUse};
 use crate::hit::{HitMap, Target};
 use crate::page::{self, Page};
 use crate::services::Services;
@@ -214,6 +215,8 @@ pub struct App {
     pub device_list: ListState,
     pub search: SearchState,
     pub discover: DiscoverState,
+    /// Queued tracks whose names were asked of the server ([`Self::name_queue`]).
+    asked_names: HashSet<TrackUid>,
     /// Explore pages, newest on top; `page_from` is where Esc goes when the last one closes.
     pub pages: Vec<Page>,
     page_from: View,
@@ -302,6 +305,7 @@ impl App {
             device_list: ListState::default(),
             search: SearchState::default(),
             discover: DiscoverState::default(),
+            asked_names: HashSet::new(),
             pages: Vec::new(),
             page_from: View::Library,
             settings: SettingsState::default(),
@@ -343,12 +347,17 @@ impl App {
 
     pub fn on_event(&mut self, ev: Event) {
         match ev {
-            Event::Library(Ok(l)) => {
+            Event::Library(Ok(mut l)) => {
+                // What was noted besides the mirror stays, unless the mirror has it now.
+                let mut outside = self.library.outside.clone();
+                outside.retain(|id, _| !l.tracks.contains_key(id));
+                Arc::make_mut(&mut l).outside = outside;
                 self.library = l;
                 self.loaded = Some(Instant::now());
                 self.tree.rebuild(&self.library);
                 clamp(&mut self.playlist_list, self.library.playlists.len());
                 self.rerun_search();
+                self.name_queue();
                 self.publish_media();
                 self.follow_lyrics();
             }
@@ -377,6 +386,16 @@ impl App {
             }
             // Answers to a search a newer one replaced.
             Event::Search { .. } | Event::Discover { .. } => {}
+            Event::Materialised { track: Ok(t), then } => self.use_placed(&t, then),
+            Event::Materialised { track: Err(e), .. } => self.say(format!("can't use that result: {e}")),
+            Event::Outside(tracks) => {
+                let library = Arc::make_mut(&mut self.library);
+                for t in &tracks {
+                    library.note(t);
+                }
+                self.publish_media();
+                self.follow_lyrics();
+            }
             Event::DiscoverProviders(line) => {
                 self.discover.providers = Some(line.unwrap_or_else(|e| format!("providers: {e}")));
             }
@@ -442,8 +461,49 @@ impl App {
         }
         clamp(&mut self.queue_list, snap.queue.entries().len());
         self.snapshot = snap;
+        self.name_queue();
         self.publish_media();
         self.follow_lyrics();
+    }
+
+    /// Ask the server to name queued tracks the mirror lacks (streams nobody kept), once each.
+    fn name_queue(&mut self) {
+        if self.loaded.is_none() {
+            return; // the mirror isn't read yet: nothing is known to be missing
+        }
+        let unknown: Vec<TrackUid> = self
+            .snapshot
+            .queue
+            .entries()
+            .iter()
+            .map(|e| e.track)
+            .filter(|t| self.library.track(*t).is_none())
+            .filter(|t| self.asked_names.insert(*t))
+            .collect();
+        if !unknown.is_empty() {
+            self.services.name_tracks(unknown);
+        }
+    }
+
+    /// Do `then` with the selected Discover row (the server places it in the library first).
+    fn use_selected_hit(&mut self, then: HitUse) {
+        let rows = self.discover.answer.as_ref().map_or(&[][..], |a| a.rows.as_slice());
+        let Some(row) = self.discover.list.selected().and_then(|i| rows.get(i)) else { return };
+        match row.hit.clone() {
+            Some(hit) => self.services.use_hit(hit, then),
+            None => self.say("only songs play from here so far: albums and artists have no page yet".into()),
+        }
+    }
+
+    fn use_placed(&mut self, track: &TrackDto, then: HitUse) {
+        Arc::make_mut(&mut self.library).note(track);
+        let tracks = vec![track.id];
+        match then {
+            HitUse::Play => self.services.player(Command::Edit(QueueOp::Replace { tracks, start: 0 })),
+            HitUse::Append => self.queue_up(tracks, false),
+            HitUse::PlayNext => self.queue_up(tracks, true),
+            HitUse::Feel(feeling) => self.feel_about(track.id, feeling),
+        }
     }
 
     /// Ask for the playing recording's lyrics when it changes (once per song; a song without
@@ -1045,9 +1105,16 @@ impl App {
     /// Love or hate the selected track (in a list that shows tracks), else the playing one;
     /// pressing it again clears the feeling.
     fn feel(&mut self, feeling: Feeling) {
+        if self.view == View::Discover {
+            return self.use_selected_hit(HitUse::Feel(feeling));
+        }
         let Some(track) = self.selected_track().or_else(|| self.current_track()) else {
             return self.say("nothing to like: select or play a track".into());
         };
+        self.feel_about(track, feeling);
+    }
+
+    fn feel_about(&mut self, track: TrackUid, feeling: Feeling) {
         if let Some(op) = self.library.toggle_feeling(track, feeling) {
             self.services.write(op);
         }
@@ -1347,7 +1414,7 @@ impl App {
                 }
             }
             View::Settings => self.change_setting(true),
-            View::Discover => self.say("playing a stream comes with discovery's next step (B3)".into()),
+            View::Discover => self.use_selected_hit(if self.enqueue_mode { HitUse::Append } else { HitUse::Play }),
             View::Now => {}
         }
     }
@@ -1395,7 +1462,7 @@ impl App {
             Subject::Hit(Hit::Artist(a)) => self.services.artist_page(a),
             Subject::Hit(Hit::Album(g)) => self.services.album_page(g, None, false),
             Subject::Hit(Hit::Track(t)) => {
-                if let Some(album) = self.track(t).map(|t| t.album) {
+                if let Some(album) = self.track(t).and_then(|t| t.album) {
                     self.services.album_page(album, None, false);
                 }
             }
@@ -1416,6 +1483,9 @@ impl App {
 
     /// `e` (append) and `a` (play next). From a track row, only that track.
     fn add(&mut self, next: bool) {
+        if self.view == View::Discover {
+            return self.use_selected_hit(if next { HitUse::PlayNext } else { HitUse::Append });
+        }
         let tracks = match self.selected_track() {
             Some(t) if self.view != View::Queue => vec![t],
             Some(_) => return,
@@ -1424,6 +1494,10 @@ impl App {
                 None => return,
             },
         };
+        self.queue_up(tracks, next);
+    }
+
+    fn queue_up(&mut self, tracks: Vec<TrackUid>, next: bool) {
         let n = tracks.len();
         let op = if next { QueueOp::PlayNext { tracks } } else { QueueOp::Append { tracks } };
         self.services.player(Command::Edit(op));

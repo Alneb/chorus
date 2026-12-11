@@ -356,12 +356,12 @@ async fn serve(
     let scrobbles = chorus_services::scrobble::Scrobbles::new(store.clone());
     // LRCLIB: one client for the background sweep and the API's on-demand lookups (G-220).
     let lrclib_client = lrclib.client()?;
-    let media = (transcoder.clone(), art.clone());
-    let state =
-        Arc::new(SubsonicState::new(store.clone(), search.clone(), root.clone(), auth, media, scrobbles.clone()));
     // Stream providers over the supervised extractor sidecar (DISCOVERY.md §2); off, with the
     // reason logged, when no extractor environment is found.
     let discover = chorus_server::discover::build(&discover, db, store)?;
+    let media = (transcoder.clone(), art.clone(), discover.clone());
+    let state =
+        Arc::new(SubsonicState::new(store.clone(), search.clone(), root.clone(), auth, media, scrobbles.clone()));
     let public_url = oidc.public_url.clone();
     let (deployment, idp_device) = deployment(auth_mode, oidc, trusted_proxies, proxy_admin_group).await?;
     tracing::info!(mode = %auth_mode, logins = ?auth_mode.login_methods(), "auth mode");

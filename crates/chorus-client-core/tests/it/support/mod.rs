@@ -82,7 +82,15 @@ pub async fn start_hooked(hook: Option<Hook>) -> Server {
         forwarded_for: chorus_api::client_addr::ForwardedFor::none(),
         ports: chorus_api::ports::Ports::none(),
         server_settings: tokio::sync::watch::Sender::new(chorus_domain::settings::ServerSettings::default()),
-        discover: chorus_services::discover::Discover::none(),
+        discover: chorus_services::discover::Discover::new(
+            vec![Arc::new(chorus_services::discover::Canned::ytmusic(&[(
+                "4IJI6soiQhI",
+                "Karma Police",
+                "Radiohead",
+                264,
+            )]))],
+            None,
+        ),
     };
     let mut app = chorus_api::router(Arc::new(state));
     if let Some(hook) = hook {
