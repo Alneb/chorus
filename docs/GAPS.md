@@ -55,12 +55,12 @@ would belong to.
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 22 | 5 | 19 | 46 |
-| B: discovery (M8 stream tier) | 1 | 0 | 30 | 31 |
+| B: discovery (M8 stream tier) | 2 | 0 | 29 | 31 |
 | C: TUI (rest of M3) | 7 | 7 | 40 | 54 |
 | D: web (M6) | 1 | 2 | 27 | 30 |
 | E: clean and complete (M4 + M5) | 0 | 1 | 29 | 30 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 23 | 23 |
-| **all** | 31 | 15 | 168 | 214 |
+| **all** | 32 | 15 | 167 | 214 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -71,7 +71,7 @@ would belong to.
 | M5 | 0 | 0 | 17 | 17 |
 | M6 | 0 | 1 | 25 | 26 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 2 | 0 | 26 | 28 |
+| M8 | 3 | 0 | 25 | 28 |
 | M9 | 0 | 0 | 5 | 5 |
 | M10 | 0 | 0 | 2 | 2 |
 | M11 | 0 | 0 | 1 | 1 |
@@ -248,7 +248,7 @@ would belong to.
 | G-169 | missing | M8 | B | Merged search: library + catalogue + providers, deadline streaming, clustering of the same song, ranking rules (owned first on ties, catalogue-only greyed) (B5) | [DISCOVERY](design/DISCOVERY.md) |
 | G-170 | missing | M8 | B | Search-quality work item (owner: must beat the 75–80 % of the ytm corpus work): the stream matcher with duration, album, typed version words, artist aliases, catalogue ISRC evidence, release alignment; targets top-1 ≥ 90 % tracks and releases, 0 confident-wrong (B5) | [DISCOVERY](design/DISCOVERY.md) |
 | G-171 | missing | M8 | B | The search-quality corpus: live runs by hand record the answers, the gate replays them as a ratchet (owner's answer A) (B5) | [DISCOVERY](design/DISCOVERY.md) |
-| G-172 | missing | M8 | B | The one-off catalogue preparation script, outside chorus, run on the homeserver for both tiers and compared (owner, 2026-12-11): popularity ≥ 1 (45.2M tracks, ≈ 13 GB download, ≈ 11 GB file) and ≥ 10 (12.4M, ≈ 3 GB); resumable per part, shared name-key fixture (B6) | [DISCOVERY](design/DISCOVERY.md) |
+| G-172 | done | M8 | B | The one-off catalogue preparation script (`docs/scripts/catalogue-prepare.py`, outside chorus; resumable per part; the name-key fixture shared by a Rust and a Python test), run on the home server for both tiers in session 013: ≥ 10 = 12.4M tracks, 4.26 GB, 32 min, 97.2 % of the library's ISRCs; ≥ 1 = 45.2M tracks, 14.68 GB, 53 min, 98.8 %; ≈ 12 GB download each. Plus `--extras` (owner: Spotify for metadata and discovery): audio features, track info and roles, artist–album edges, images as separate files. Recommendation: ≥ 1 on the home server (research/17 §6); the tier to import is the owner's call (B6) | [DISCOVERY](design/DISCOVERY.md), [research/17](research/17-catalogue-tiers.md) |
 | G-173 | missing | M8 | B | `chorus-catalogue`: import of the prepared `catalogue.db`, read-only lookups by ISRC/Spotify id/UPC, FTS5 candidates, the `catalogue_link` pass (B6) | [DISCOVERY](design/DISCOVERY.md) |
 | G-174 | missing | M8 | B | Spotify CSV (Exportify) → playlist, unmatched rows kept with hints (B7) | [DISCOVERY](design/DISCOVERY.md) |
 | G-175 | missing | M8 | B | The `request` table (like-to-own, pin, capture, want, hole) and its lifecycle; the queue half of G-035 (B8) | [DISCOVERY](design/DISCOVERY.md) |
@@ -314,3 +314,4 @@ _Updated in session-012 — 2026-12-11 (owner-request audit: G-110–G-142, toda
 _Updated in session-013 — 2026-12-11 (G-190–G-199: the tag writer, renamer and reorganiser design; G-134 and G-135 point at it)._
 _Updated in session-013 — 2026-12-11 (phase B design: G-160–G-189; G-142 done)._
 _Updated in session-013 — 2026-12-11 (G-200–G-218: the gaps the capability matrix found, one web gap per area)._
+_Updated in session-013 — 2026-12-11 (G-172 done: the catalogue preparation built and run for both tiers)._
