@@ -4,7 +4,8 @@
 //!
 //! ```text
 //! cargo run --release -p chorus-providers --example search_eval -- SAMPLE.jsonl CAPTURES_DIR \
-//!     [--out RESULTS.jsonl] [--profile stream|own] [--aliases ALIASES.json] [--labels LABELS.json]
+//!     [--out RESULTS.jsonl] [--profile stream|own] [--aliases ALIASES.json] [--labels LABELS.json] \
+//!     [--evidence EVIDENCE.jsonl]
 //! ```
 //!
 //! **The judge** is strict and separate from the ranker's weights. A row is *correct* when all
@@ -22,7 +23,11 @@
 //! membership, ListenBrainz names) into one `stream_match::Aliases`, used by the ranker and the
 //! judge alike. `--labels` (`{"video_sourced": [n, …]}`) marks songs the owner first heard as
 //! YouTube videos: for them a video row with the right title and length is correct whoever
-//! uploaded it.
+//! uploaded it, and the ranker is told so (`SongOrigin::Video`: taken for streaming, confirm-first
+//! for owning). The aliases and labels reach the ranker through `MatchKnowledge`, the port the
+//! metadata crate will implement (DISCOVERY.md §21). `--evidence` writes the stream evidence of
+//! every top pick (`StreamObservation`) through an `EvidenceSink`: the dry run of what discovery
+//! gives metadata.
 //!
 //! It reports top-1 and top-3 for the provider's own order and for chorus's ranker
 //! (`chorus_domain::stream_match`), with songs whose page has no correct row counted apart
@@ -38,9 +43,10 @@ use std::path::{Path, PathBuf};
 
 use args::{Res, value};
 use chorus_domain::stream::{ProviderId, RemoteRef, TrackKind};
+use chorus_domain::stream_evidence::{EvidenceSink, MatchKnowledge, ObservedRow, Reading, StreamObservation};
 use chorus_domain::stream_match::{
-    self, AliasRelation, AliasSource, Aliases, MatchProfile, Offer, OfferKind, StreamScore, VersionAgreement, Wanted,
-    credit_parts, same_artist_with, same_title, upload_names,
+    self, AliasRelation, AliasSource, Aliases, MatchProfile, NameEvidence, Offer, OfferKind, OwnPermit, Pick,
+    SongOrigin, StreamScore, VersionAgreement, Wanted, credit_parts, same_artist_with, same_title, upload_names,
 };
 use chorus_domain::title::RecordingVersion;
 use chorus_providers::extract::protocol::Item;
@@ -85,12 +91,13 @@ impl Song {
         })
     }
 
-    fn wanted(&self) -> Wanted<'_> {
+    fn wanted(&self, k: &dyn MatchKnowledge) -> Wanted<'_> {
         Wanted {
             title: &self.title,
             artist: &self.artist,
             album: self.album.as_deref(),
             duration_ms: Some(self.duration_ms),
+            origin: k.origin(&self.title, &self.artist),
         }
     }
 }
@@ -100,6 +107,47 @@ struct Judge {
     profile: MatchProfile,
     aliases: Aliases,
     video_sourced: HashSet<u64>,
+    /// The (artist, title) of the labelled songs, for `MatchKnowledge::origin`.
+    video_titles: HashSet<(String, String)>,
+}
+
+/// The eval's files as the metadata port: the alias book and the labels (no catalogue yet).
+impl MatchKnowledge for Judge {
+    fn names(&self) -> &dyn NameEvidence {
+        &self.aliases
+    }
+
+    fn readings(&self, _isrc: &str) -> Vec<Reading> {
+        Vec::new()
+    }
+
+    fn origin(&self, title: &str, artist: &str) -> SongOrigin {
+        if self.video_titles.contains(&(artist.to_owned(), title.to_owned())) {
+            SongOrigin::Video
+        } else {
+            SongOrigin::Release
+        }
+    }
+}
+
+/// Observations as JSON lines (private: the owner's songs).
+#[derive(Default)]
+struct JsonlSink {
+    lines: String,
+}
+
+impl EvidenceSink for JsonlSink {
+    fn observe(&mut self, o: StreamObservation) {
+        let line = serde_json::json!({
+            "provider": o.provider().to_string(), "stream": o.stream.to_string(),
+            "external": format!("{:?}", o.external_ref()), "kind": format!("{:?}", o.kind),
+            "title": o.title, "artists": o.artists, "album": o.album, "length_ms": o.length_ms,
+            "version": format!("{:?}", o.version), "profile": format!("{:?}", o.profile),
+            "pick": format!("{:?}", o.pick), "basis": format!("{:?}", o.basis),
+        });
+        self.lines.push_str(&line.to_string());
+        self.lines.push('\n');
+    }
 }
 
 /// What a row fails, judged strictly; `exact` asks the profile's tolerance, otherwise the
@@ -159,6 +207,8 @@ struct Tally {
     confident_wrong: usize,
     /// The ranker's top row sure (taken without asking) and correct.
     sure_right: usize,
+    /// The top row right, but kept only after the user confirms it (a video-origin own copy).
+    confirm_right: usize,
 }
 
 /// One song's rows, judged.
@@ -207,18 +257,25 @@ struct Args {
     sample: PathBuf,
     captures: PathBuf,
     out: Option<PathBuf>,
+    evidence: Option<PathBuf>,
     judge: Judge,
 }
 
 fn args() -> Res<Args> {
     let mut it = std::env::args().skip(1);
-    let sample = value(&mut it, "SAMPLE.jsonl")?.into();
+    let sample: PathBuf = value(&mut it, "SAMPLE.jsonl")?.into();
     let captures = value(&mut it, "CAPTURES_DIR")?.into();
-    let mut out = None;
-    let mut j = Judge { profile: MatchProfile::Stream, aliases: Aliases::default(), video_sourced: HashSet::new() };
+    let (mut out, mut evidence) = (None, None);
+    let mut j = Judge {
+        profile: MatchProfile::Stream,
+        aliases: Aliases::default(),
+        video_sourced: HashSet::new(),
+        video_titles: HashSet::new(),
+    };
     while let Some(k) = it.next() {
         match k.as_str() {
             "--out" => out = Some(value(&mut it, "--out FILE")?.into()),
+            "--evidence" => evidence = Some(value(&mut it, "--evidence FILE")?.into()),
             "--profile" => {
                 j.profile = match value(&mut it, "--profile stream|own")?.as_str() {
                     "stream" => MatchProfile::Stream,
@@ -235,7 +292,8 @@ fn args() -> Res<Args> {
             other => return Err(format!("unknown argument {other}").into()),
         }
     }
-    Ok(Args { sample, captures, out, judge: j })
+    j.video_titles = labelled_titles(&sample, &j.video_sourced)?;
+    Ok(Args { sample, captures, out, evidence, judge: j })
 }
 
 /// The whole run's counts.
@@ -249,6 +307,7 @@ struct Run {
     no_sure: Vec<u64>,
     videos_used: usize,
     per_song: String,
+    evidence: JsonlSink,
 }
 
 fn read_items(path: &Path) -> Option<Res<Vec<Item>>> {
@@ -285,8 +344,8 @@ impl Run {
             self.parser_same += same;
         }
         let mut hits = hits_from_items(ProviderId::YtMusic, &items);
-        let want = s.wanted();
-        let sure_song = hits.iter().any(|h| stream_match::score_with(&want, &offer(h), &j.aliases).sure(j.profile));
+        let want = s.wanted(j);
+        let sure_song = hits.iter().any(|h| stream_match::score_with(&want, &offer(h), j.names()).sure(j.profile));
         if !sure_song {
             self.no_sure.push(s.n);
             if let Some(videos) = page(".videos") {
@@ -302,7 +361,7 @@ impl Run {
 
     fn judge_song(&mut self, j: &Judge, s: &Song, hits: &[RemoteHit]) -> serde_json::Value {
         let offers: Vec<Offer<'_>> = hits.iter().map(offer).collect();
-        let scored = stream_match::rank_with(&s.wanted(), &offers, &j.aliases);
+        let scored = stream_match::rank_with(&s.wanted(j), &offers, j.names());
         let fails: Vec<Vec<Fail>> = hits.iter().map(|h| judge(j, s, h, true)).collect();
         let close = hits.iter().map(|h| judge(j, s, h, false).is_empty()).collect();
         let any_correct = fails.iter().any(Vec::is_empty);
@@ -323,9 +382,34 @@ impl Run {
         let wrong = top_fails.is_some_and(|f| !f.is_empty());
         self.ranked.confident_wrong += usize::from(sure && wrong);
         self.ranked.sure_right += usize::from(sure && !wrong);
+        let confirm = top.is_some_and(|(_, sc)| matches!(sc.pick(j.profile), Pick::Confirm(_)));
+        self.ranked.confirm_right += usize::from(confirm && !wrong);
+        if let Some((i, sc)) = top {
+            self.observe(&hits[i], &sc, j.profile);
+        }
         serde_json::json!({"n": s.n, "rows": hits.len(), "absent": !any_correct,
             "want_ms": s.duration_ms, "nearest_ms": nearest_ms, "provider_top1_ok": provider_ok,
             "chorus_top1": top1_json(top.map(|(_, sc)| sc), top_fails, top1_ok, top3_ok, sure)})
+    }
+}
+
+impl Run {
+    /// The top pick's stream evidence, and for owning, whether a permit could be granted.
+    fn observe(&mut self, h: &RemoteHit, sc: &StreamScore, profile: MatchProfile) {
+        let RemoteRef::Track { stream, kind } = &h.target else { return };
+        if profile == MatchProfile::Own && OwnPermit::grant(sc, stream.clone(), None).is_none() {
+            return;
+        }
+        let row = ObservedRow {
+            stream,
+            kind: *kind,
+            title: &h.title,
+            artists: &h.artists,
+            album: h.album.as_deref(),
+            length_ms: h.duration_ms,
+            version: h.version,
+        };
+        self.evidence.observe(StreamObservation::of_match(row, sc, profile));
     }
 }
 
@@ -358,6 +442,9 @@ fn main() -> Res {
     }
     if let Some(p) = &a.out {
         std::fs::write(p, &run.per_song)?;
+    }
+    if let Some(p) = &a.evidence {
+        std::fs::write(p, &run.evidence.lines)?;
     }
     if let Ok(p) = std::env::var("EVAL_NO_SURE_OUT") {
         let list: Vec<String> = run.no_sure.iter().map(u64::to_string).collect();
@@ -403,6 +490,10 @@ fn report(run: &Run) {
         println!("\n{name}: correct top-1 rows that are videos/uploads: {}", t.top1_upload);
     }
     println!(
+        "\nchorus's ranker: right top-1 kept only after the user confirms (video-origin own copies): {}",
+        ranked.confirm_right
+    );
+    println!(
         "\nabsent (no correct row on the page): {} of {} ({})",
         ranked.absent,
         ranked.songs,
@@ -418,6 +509,18 @@ fn report(run: &Run) {
             println!("| {k} | {v} |");
         }
     }
+}
+
+/// The (artist, title) of the sample's labelled songs.
+fn labelled_titles(sample: &Path, labelled: &HashSet<u64>) -> Res<HashSet<(String, String)>> {
+    let mut out = HashSet::new();
+    for line in std::fs::read_to_string(sample)?.lines().filter(|l| !l.trim().is_empty()) {
+        let s = Song::read(line)?;
+        if labelled.contains(&s.n) {
+            out.insert((s.artist, s.title));
+        }
+    }
+    Ok(out)
 }
 
 /// `search-eval-aliases.py`'s file as one alias book.

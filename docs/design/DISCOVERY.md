@@ -81,6 +81,7 @@ Earlier decisions this design respects:
 18. [Failure modes and legal notes](#failure-modes)
 19. [Questions for the owner](#questions)
 20. [Registered gaps](#registered-gaps)
+21. [What discovery needs from metadata and gives back](#metadata-contract)
 
 <a id="goals"></a>
 ## 1. Goals, non-goals, success measures
@@ -591,11 +592,37 @@ songs page plus the videos page when no song row is sure:
 - two typed profiles, `MatchProfile::{Stream, Own}`: streaming is looser, downloads keep the
   strict one;
 - one alias evidence book (`stream_match::Aliases`) fed by every source (MusicBrainz aliases and
-  band membership, catalogue, library tags, listens, the ListenBrainz mapping, YouTube's names),
-  weighed by relation, not by source;
+  band membership, catalogue, library tags, listens, the ListenBrainz mapping), weighed by
+  relation, not by source. **YouTube channel names never feed it, not even official channels**
+  (owner, session 016): `AliasSource` has no YouTube value;
 - a different album is weak evidence only, never a veto;
 - re-measured with video-sourced songs labelled: Stream top-1 93.4 %, Own 92.2 %, 0
   confident-wrong in both.
+
+**The owner's three answers (2026-12-11, session 016), as built:**
+- **A video-origin song from any uploader** (`SongOrigin::Video` on `Wanted`; the row's
+  `ArtistBasis::VideoOrigin`) is taken for **streaming**; for an **own copy only when the user
+  explicitly confirms that one match**: `StreamScore::pick` answers `Pick::Confirm(VideoOrigin)`
+  under `MatchProfile::Own`, and `OwnPermit::grant` builds a permit from it only together with a
+  `UserConfirmation` naming the same stream. A type, not a flag: nothing can download without a
+  permit.
+- **Length tolerance kept:** stream max(6 s, 2.5 %), own max(3 s, 1 %).
+- **No channel-name aliases:** `AliasSource::YouTube` removed (the compiler now refuses one).
+- Also: soundtrack-rip wrappers stripped by shape ("<work> OST: 1-11 <title>", "<work> OST - 2-18
+  - <title>", "30 <title>", a wanted title's trailing "(<game title>)"), and the MusicBrainz alias
+  gathering completed (277 artists, 263 with aliases or relations).
+- **Re-measured** (500 songs, labels; [research/19 § session 016](../research/19-stream-speed.md#session-016)):
+
+| Profile | aliases | top-1 | sure and right | confirm first | confident-wrong |
+|---|---|---:|---:|---:|---:|
+| Stream | none | 93.4 % → **94.4 %** | 93.2 % → 94.4 % | – | 0 |
+| Stream | MusicBrainz | 93.6 % → **94.6 %** | 93.4 % → 94.6 % | – | 0 |
+| Own | none | 92.2 % → **93.0 %** | 92.2 % → 92.2 % | 4 | 0 |
+| Own | MusicBrainz | 92.4 % → **93.2 %** | 92.4 % → 92.4 % | 4 | 0 |
+
+  Still under the > 95 % target: 27 songs (5.4 %) have no right row on YouTube Music's pages at
+  all (B2's SoundCloud/Bandcamp rows are not in the captured eval yet; fan arrangements; lengths
+  several seconds off). Where a right row exists, top-1 is 100.0 % (stream).
 
 **The check** (owner: live runs by hand, recorded answers replayed in the gate) [G-171]:
 - `docs/scripts/search-corpus.sh` (the corpus tool ported from coldstore, calling **chorusd's own
@@ -1126,9 +1153,71 @@ Phase B's work, one row per item. Status and phase are in [GAPS.md](../GAPS.md).
 | G-189 | Provider and extractor health surfaced to clients (status route, alerts with G-033) |
 | G-219 | Bandcamp purchases: sign in to the user's Bandcamp account and download the FLACs of their collection into the library |
 
+
+<a id="metadata-contract"></a>
+## 21. What discovery needs from metadata and gives back
+
+The owner (2026-12-11, session 016): "discovery needs to use metadata as well and vice versa to
+enhance each other". The metadata track designs the other side in
+[METADATA.md](METADATA.md) on the `metadata` branch (§7 inflows, §8 the two-way contract); this
+section is discovery's half, written against it. **Discovery does not build a metadata layer of
+its own:** it keeps the providers, the extractor, search fan-out, caching and streaming, and
+reads everything it knows about names, versions and lengths through one small port, so the
+metadata crate can feed it later without the matcher changing. Nothing moves into a new crate
+on this branch: the consolidation ("C-day", METADATA.md §12) moves `stream_match` after both
+branches are merged.
+
+### 21.1 What discovery consumes
+
+| What | Why discovery needs it | Port today (`chorus_domain`) | Fed today | Fed later (METADATA.md) |
+|---|---|---|---|---|
+| **Identities** of the wanted song: title, credit, album, length, ISRC; for a library recording, a listen key or a playlist entry | the matcher's `Wanted` | `stream_match::Wanted` | the caller (eval: the listen sample) | `Wanted` built from consensus values (§8.1) |
+| **Aliases**: names of one artist in other scripts and spellings, band ↔ member | alias-only artist misses (romanised names, a member credited as the band) | `stream_match::NameEvidence` (trait); `Aliases` is the in-memory book that implements it | `search-eval-aliases.py`: MusicBrainz aliases and band membership, ListenBrainz mapping names | the brain's `AliasBook` (persistent `artist_alias` + MusicBrainz + catalogue + listen names) behind the same trait. **Never YouTube channel names** (owner, session 016) |
+| **Other readings** of the song: the catalogue's title, album, artists and length for its ISRC | a library tag that differs from how the providers spell it (DISCOVERY §10 "catalogue ISRC evidence") | `stream_evidence::MatchKnowledge::readings` | none (empty) | `lookup` with `sources = {catalogue}` (§8.1) |
+| **Expected versions and lengths**: the other recordings of the same work, each with its version and length | a live row taken for the studio song; a 2014 remix for the 1999 master | `RecordingVersion` on `Wanted` (parsed from the title today) + `MatchProfile::length_tolerance_ms` | the title's own version words | MusicBrainz works and relations (MD3), catalogue |
+| **Song origin**: the song was published as a video first | a video row from any uploader is then a right answer (owner, session 016) | `stream_match::SongOrigin` on `Wanted`; `MatchKnowledge::origin` | the eval's private labels | a recording attribute from listens' `origin_url` (G-257) and the user's confirmations |
+
+### 21.2 What discovery produces
+
+| What | Type (`chorus_domain::stream_evidence`) | Becomes (METADATA.md §8.2) |
+|---|---|---|
+| **Stream evidence** of a match: provider, stream ref, row kind, title, artists, album, length, availability | `StreamObservation` (built by `StreamObservation::of_match`); `external_ref()` gives the general outside-service id | claims of the stream sources with the `Evidence` policy; an `external_id` for a sure match |
+| **How the match was decided**: the pick (`Pick::Take`, `Pick::Confirm(ConfirmWhy)`, `Pick::Ask`), the profile, the score's parts | `StreamObservation::pick`, `profile`, `basis` (`ArtistBasis`) | `match_label` training data (MD7) when a person decides |
+| **Found versions and lengths**: a sure row's length; rows of the same song with another version word | `StreamObservation::length_ms`, `version` | a disagreement flag when lengths differ across providers; "a live version exists" hints |
+| **Video-origin matches**: a video row accepted because the song is video-origin | `ArtistBasis::VideoOrigin` | a recording attribute (video origin) |
+| **Availability**: playable, region-blocked, gone | `Availability` | availability evidence |
+| **Labels**: Bandcamp's label and artist page | not carried yet (Bandcamp rows don't parse the label; B2 left) | `release_label` claims (source `bandcamp`) |
+
+The sink is `stream_evidence::EvidenceSink` (one method, `observe`). Today the eval writes an
+observation for every top pick (streaming) or every pick an `OwnPermit` can be granted for
+(owning) to a private JSONL file (`search_eval --evidence`: 500 and 462 observations on the
+sample), the dry run of this contract: it shows what metadata would receive. chorusd has no sink
+yet: merged search and the on-play lookup use the matcher in B5, and hand their observations to
+the metadata intake once it exists.
+
+### 21.3 Rules of the contract (agreed with METADATA.md §8)
+- Stream evidence never creates or merges an identity alone; it confirms one that ids or curated
+  sources already made.
+- Channel names never become aliases: `AliasSource` has no YouTube value, so the code can't add
+  one.
+- Discovery never writes metadata tables: it hands observations to the sink.
+- An own copy of a video-origin match needs the user's explicit confirmation of that one match:
+  `OwnPermit::grant` builds a permit only from `Pick::Take`, or from `Pick::Confirm` together
+  with a `UserConfirmation` naming the same stream.
+
+### 21.4 Where the two documents differ (to settle at C-day)
+- METADATA.md names the purposes `PickStream` / `PickOwn`; discovery's type is
+  `MatchProfile::{Stream, Own}`. Same meaning; the rename happens when the judge moves.
+- METADATA.md's `Wanted` carries `isrc` and a typed `version`; discovery's `Wanted` keeps the
+  title text and parses the version from it, and gets other readings through
+  `MatchKnowledge::readings`. Adding the ISRC is METADATA's MD1 work.
+- METADATA.md puts video origin on the recording; discovery has it on the `Wanted` value (an
+  attribute of what is asked), filled from wherever the caller knows it.
+
 _Written in session-013 — 2026-12-11 (the phase B design, applying the owner's three rounds of answers)._
 _Updated in session-013 — 2026-12-11 (the owner's second-round answers, G-219)._
 _Updated in session-013 — 2026-12-11 (B1 as built: the sidecar, providers, search, updates; the `available_at` finding)._
 _Updated in session-014 — 2026-12-11 (§10 target raised to > 95 %, the first measurement; speed: research/19)._
 _Updated in session-014 — 2026-12-11 (B2 as built)._
 _Updated in session-014 — 2026-12-11 (owner feedback: profiles, proportional length, aliases)._
+_Updated in session-016 — 2026-12-11 (the owner's three answers as built, §21 the metadata contract, re-measured)._

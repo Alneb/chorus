@@ -72,6 +72,7 @@ pub mod settings;
 pub mod shuffle;
 pub mod split;
 pub mod stream;
+pub mod stream_evidence;
 pub mod stream_match;
 pub mod time;
 pub mod title;

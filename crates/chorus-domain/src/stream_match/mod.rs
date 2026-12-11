@@ -18,9 +18,22 @@
 //!   differ legitimately);
 //! * **kind and plays** — a song row over a video, and a weak popularity prior (log of plays):
 //!   tie-breakers only, never above a text difference.
+//!
+//! **What it decides** ([`StreamScore::pick`]): take the row, take it only once the user confirms
+//! it ([`Pick::Confirm`]), or ask. An own copy needs an [`OwnPermit`], which can't be built from a
+//! confirm-first pick without the user's [`UserConfirmation`] of that one stream (owner, 2026-12-11).
+//!
+//! **What it knows about names** comes through one port, [`NameEvidence`], so the metadata crate
+//! can feed it later (DISCOVERY.md §21); [`Aliases`] is today's in-memory book.
 
 use crate::matching::fold;
 use crate::title::{RecordingVersion, Title};
+
+mod aliases;
+mod pick;
+
+pub use aliases::{AliasRelation, AliasSource, Aliases, NameEvidence};
+pub use pick::{ArtistBasis, ConfirmWhy, OwnBasis, OwnPermit, Pick, SongOrigin, UserConfirmation};
 
 /// The floor of the owning tolerance: lengths this close are the same recording (rounding).
 pub const LENGTH_EXACT_MS: u64 = 3_000;
@@ -80,6 +93,7 @@ pub struct Wanted<'a> {
     pub artist: &'a str,
     pub album: Option<&'a str>,
     pub duration_ms: Option<u64>,
+    pub origin: SongOrigin,
 }
 
 /// What a row is: an official song (an album track), or a video or upload.
@@ -126,12 +140,11 @@ pub struct StreamScore {
     pub kind: OfferKind,
     /// The popularity prior (0..=1).
     pub plays: f64,
-    /// The strict rules hold: [`same_title`], and the artist by [`same_artist_with`] or (a video) by
-    /// [`upload_names`]. No edit distance.
+    /// The strict rules hold: [`same_title`], and an [`ArtistBasis`] other than `Unmatched`. No
+    /// edit distance.
     pub exact: bool,
-    /// A video whose artist matched only because its title names the artist or album: someone
-    /// else's upload. Shown as "upload" (owner, 2026-12-11).
-    pub fan_upload: bool,
+    /// Why the artist counts (a fan upload is [`ArtistBasis::NamedInTitle`], shown as "upload").
+    pub basis: ArtistBasis,
 }
 
 impl StreamScore {
@@ -146,21 +159,38 @@ impl StreamScore {
         self.length_delta_ms.zip(self.wanted_ms).map(|(d, w)| d <= profile.length_tolerance_ms(w))
     }
 
-    /// Sure enough to take without asking, for `profile`.
+    /// Sure enough to take without asking, for `profile`: [`Pick::Take`].
+    pub fn sure(&self, profile: MatchProfile) -> bool {
+        self.pick(profile) == Pick::Take
+    }
+
+    /// What to do with the row for `profile`.
     ///
     /// A video or upload is held to the strict match (owner, 2026-12-11: uploads complete the
     /// catalogue, but no false positives): exact title and artist, and a known length within the
-    /// tolerance. A weak match on a video is never sure, whatever its total. The album never
-    /// decides (a compilation or a single holds the same recording): it is a small share only.
-    pub fn sure(&self, profile: MatchProfile) -> bool {
+    /// tolerance. A weak match on a video is never taken, whatever its total. A video-origin
+    /// match from any uploader is taken for streaming and needs the user's yes for owning (owner,
+    /// session 016). The album never decides (a compilation or a single holds the same
+    /// recording): it is a small share only.
+    pub fn pick(&self, profile: MatchProfile) -> Pick {
         let base = self.total_for(profile) >= AUTO_ACCEPT
             && self.version != VersionAgreement::Conflicting
             && !self.length_conflict
             // A known length must agree: a sure pick is played (or kept) without asking.
             && self.length_ok(profile) != Some(false);
-        match self.kind {
-            OfferKind::Song => base,
-            OfferKind::Video => base && self.exact && self.length_ok(profile) == Some(true),
+        let strict_video = base && self.exact && self.length_ok(profile) == Some(true);
+        match (self.kind, self.basis, profile) {
+            (OfferKind::Song, _, _) if base => Pick::Take,
+            (OfferKind::Video, ArtistBasis::Credited | ArtistBasis::NamedInTitle, _)
+            | (OfferKind::Video, ArtistBasis::VideoOrigin, MatchProfile::Stream)
+                if strict_video =>
+            {
+                Pick::Take
+            }
+            (OfferKind::Video, ArtistBasis::VideoOrigin, MatchProfile::Own) if strict_video => {
+                Pick::Confirm(ConfirmWhy::VideoOrigin)
+            }
+            _ => Pick::Ask,
         }
     }
 }
@@ -299,15 +329,82 @@ fn without_credit_groups(t: &str, artists: &[String]) -> String {
 const ALBUM_GROUP_SIM: f64 = 0.75;
 
 /// The forms a title is compared in: its core, the whole text, and, for "A - B" titles, each
-/// side's core (a bilingual "星 - Hoshi", a style suffix "Name - Tangos").
+/// side's core (a bilingual "星 - Hoshi", a style suffix "Name - Tangos"); then the same for the
+/// title without its upload wrapper ([`without_wrapper`]) and without a trailing source-name group
+/// ([`without_source_group`]).
 fn title_forms(t: &str, artists: &[String]) -> Vec<String> {
-    let mut forms = vec![core(t, artists), text_key(t)];
-    let segments: Vec<&str> = t.split(" - ").collect();
-    if segments.len() > 1 {
-        forms.extend(segments.iter().map(|seg| core(seg, artists)));
+    let mut forms = Vec::new();
+    for v in [Some(t), without_wrapper(t), without_source_group(t)].into_iter().flatten() {
+        forms.extend([core(v, artists), text_key(v)]);
+        let segments: Vec<&str> = v.split(" - ").collect();
+        if segments.len() > 1 {
+            forms.extend(segments.iter().map(|seg| core(seg, artists)));
+        }
     }
     forms.retain(|f| !f.is_empty());
+    forms.dedup();
     forms
+}
+
+/// Words that end a soundtrack's name when uploaders put it in front of a title ("<game> OST:",
+/// "<film> Soundtrack - "): the shape is the head, the marker and a separator, whatever the work.
+const SOUNDTRACK_MARKERS: [&str; 4] = ["ost", "soundtrack", "bgm", "score"];
+
+/// An upload's title without its wrapper: a leading "<work> OST:" / "<work> OST - " head, then a
+/// leading track number ("1-11 ", "2-18 - ", "20. ", "30 "), the shapes of soundtrack rips
+/// ("Dual Destinies OST: 1-11 Pursuit ~ Keep Pressing On" → "Pursuit ~ Keep Pressing On").
+/// `None` when there is neither.
+fn without_wrapper(t: &str) -> Option<&str> {
+    let after_head = soundtrack_head(t).unwrap_or(t);
+    let rest = without_track_number(after_head).unwrap_or(after_head);
+    (rest.len() < t.len()).then_some(rest)
+}
+
+/// The text after a leading "<work> <marker>" head and its separator (":" or " - ").
+fn soundtrack_head(t: &str) -> Option<&str> {
+    let (head, rest) =
+        [": ", " - ", "\u{ff1a}"].iter().filter_map(|sep| t.split_once(sep)).min_by_key(|(head, _)| head.len())?;
+    let last = text_key(head).rsplit(' ').next().map(str::to_owned)?;
+    SOUNDTRACK_MARKERS.contains(&last.as_str()).then(|| rest.trim_start())
+}
+
+/// The text after a leading track number: "1-11" (disc-track) or one to three digits, followed by
+/// a separator (" - ", ". ", " | ") or, for a bare number, by at least two words (so "99
+/// Luftballons" and "1979" keep theirs).
+fn without_track_number(t: &str) -> Option<&str> {
+    let t = t.trim_start();
+    let num_len = t.find(|c: char| !(c.is_ascii_digit() || c == '-')).unwrap_or(t.len());
+    let num = &t[..num_len];
+    let disc_track = num.split_once('-').is_some_and(|(d, n)| is_digits(d, 2) && is_digits(n, 3));
+    if !disc_track && !is_digits(num, 3) {
+        return None;
+    }
+    let rest = &t[num_len..];
+    for sep in [" - ", ". ", " | ", ".", " "] {
+        if let Some(after) = rest.strip_prefix(sep) {
+            let separated = sep != " " || disc_track;
+            let words = after.split_whitespace().count();
+            return (words >= 1 && (separated || words >= 2)).then_some(after);
+        }
+    }
+    None
+}
+
+fn is_digits(s: &str, max: usize) -> bool {
+    !s.is_empty() && s.len() <= max && s.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// A title without a trailing "(…)" group that names a source work: two words or more and no
+/// number ("Objection! 2013 (Phoenix Wright: Ace Attorney - Dual Destinies)"). A number keeps the
+/// group ("(Part 2)", "(1999 Mix)"); a version word is typed apart, so dropping it here can't hide
+/// a live or remix row (the version still conflicts).
+fn without_source_group(t: &str) -> Option<&str> {
+    let body = t.trim_end().strip_suffix(')')?;
+    let open = body.rfind('(')?;
+    let inner = text_key(&body[open + 1..]);
+    let named = inner.split(' ').count() >= 2 && !inner.chars().any(|c| c.is_ascii_digit());
+    let rest = body[..open].trim_end();
+    (named && !rest.is_empty()).then_some(rest)
 }
 
 /// The digits of a key in order: "Level 1" and "Level 3" are different songs however close.
@@ -409,109 +506,14 @@ fn contained(a: &str, b: &str) -> bool {
 
 /// The artists agree by the strict rule (one part equal, or contained word-aligned), with alias
 /// evidence (an empty book for none).
-pub fn same_artist_with(want: &str, offer: &[String], aliases: &Aliases) -> bool {
+pub fn same_artist_with(want: &str, offer: &[String], aliases: &dyn NameEvidence) -> bool {
     artist_score_with(want, offer, aliases) >= CONTAINED_ARTIST
-}
-
-/// Where a name's alias came from. Every source feeds the one [`Aliases`] book; the matcher
-/// weighs a relation, never a source (owner, 2026-12-11: "combine all of our knowledge").
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum AliasSource {
-    /// MusicBrainz aliases and band membership (offline from the library's MB data; online from
-    /// the API).
-    MusicBrainz,
-    /// The Spotify catalogue's artist names and credits (offline once imported).
-    Catalogue,
-    /// The library's own tags (offline).
-    Library,
-    /// The listen history's names (offline).
-    Listens,
-    /// The ListenBrainz mapping of listens to MusicBrainz (offline once fetched).
-    ListenBrainz,
-    /// YouTube's artist pages and channel names (online, at search time).
-    YouTube,
-}
-
-/// How two names relate.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum AliasRelation {
-    /// The same artist under another name or script ("平沢進" = "Susumu Hirasawa").
-    Same,
-    /// A band and one of its members: either may be credited for the other's recording.
-    BandMember,
-}
-
-impl AliasRelation {
-    /// The most an artist agreement through this relation can score.
-    const fn cap(self) -> f64 {
-        match self {
-            Self::Same => 1.0,
-            Self::BandMember => CONTAINED_ARTIST,
-        }
-    }
-}
-
-/// Everything known about artist names, from every source, combined: one lookup the matcher
-/// asks for every wanted credit part. Keys are [`text_key`]s; relations are symmetric.
-#[derive(Debug, Clone, Default)]
-pub struct Aliases {
-    by_key: std::collections::HashMap<String, Vec<(String, AliasRelation, AliasSource)>>,
-}
-
-impl Aliases {
-    /// Record that `a` and `b` relate, as `source` says. Repeats are kept once per source.
-    pub fn add(&mut self, a: &str, b: &str, relation: AliasRelation, source: AliasSource) {
-        let (ka, kb) = (text_key(a), text_key(b));
-        if ka.is_empty() || kb.is_empty() || ka == kb {
-            return;
-        }
-        for (x, y) in [(&ka, &kb), (&kb, &ka)] {
-            let list = self.by_key.entry(x.clone()).or_default();
-            if !list.iter().any(|(n, r, s)| n == y && *r == relation && *s == source) {
-                list.push((y.clone(), relation, source));
-            }
-        }
-    }
-
-    /// The names related to `key` (a [`text_key`]), each once, the closest relation first.
-    pub fn of<'a>(&'a self, key: &str) -> impl Iterator<Item = (&'a str, AliasRelation)> + 'a {
-        let mut seen: Vec<(&str, AliasRelation)> = Vec::new();
-        for (n, r, _) in self.by_key.get(key).map(Vec::as_slice).unwrap_or_default() {
-            match seen.iter_mut().find(|(m, _)| m == n) {
-                Some(e) if *r == AliasRelation::Same => e.1 = AliasRelation::Same,
-                Some(_) => {}
-                None => seen.push((n.as_str(), *r)),
-            }
-        }
-        seen.into_iter()
-    }
-
-    /// Which sources vouch for `a` ~ `b` (for explaining a pick).
-    pub fn sources(&self, a: &str, b: &str) -> Vec<AliasSource> {
-        let kb = text_key(b);
-        let mut out: Vec<AliasSource> = self
-            .by_key
-            .get(&text_key(a))
-            .map(Vec::as_slice)
-            .unwrap_or_default()
-            .iter()
-            .filter(|(n, _, _)| *n == kb)
-            .map(|(_, _, s)| *s)
-            .collect();
-        out.sort_unstable();
-        out.dedup();
-        out
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.by_key.is_empty()
-    }
 }
 
 /// The best agreement of any part of the wanted credit, or any name known for it, with any part
 /// of the row's credit. A `Same` alias counts as the name itself; a band/member relation is
 /// capped at [`CONTAINED_ARTIST`] (strong, not identical).
-fn artist_score_with(want: &str, offer: &[String], aliases: &Aliases) -> f64 {
+fn artist_score_with(want: &str, offer: &[String], aliases: &dyn NameEvidence) -> f64 {
     let mut theirs: Vec<String> = offer.iter().flat_map(|a| credit_parts(a)).collect();
     theirs.push(text_key(&offer.join(" & ")));
     let one = |w: &str| {
@@ -523,7 +525,7 @@ fn artist_score_with(want: &str, offer: &[String], aliases: &Aliases) -> f64 {
     credit_parts(want)
         .iter()
         .flat_map(|w| {
-            std::iter::once((w.clone(), 1.0)).chain(aliases.of(w).map(|(name, rel)| (name.to_owned(), rel.cap())))
+            std::iter::once((w.clone(), 1.0)).chain(aliases.related(w).into_iter().map(|(n, r)| (n, r.cap())))
         })
         .map(|(w, cap)| one(&w).min(cap))
         .fold(0.0, f64::max)
@@ -592,19 +594,18 @@ pub fn score(w: &Wanted<'_>, o: &Offer<'_>) -> StreamScore {
 }
 
 /// Score one row, with everything known about the names ([`Aliases`]).
-pub fn score_with(w: &Wanted<'_>, o: &Offer<'_>, aliases: &Aliases) -> StreamScore {
+pub fn score_with(w: &Wanted<'_>, o: &Offer<'_>, aliases: &dyn NameEvidence) -> StreamScore {
     // Context for decorations: every credit, and both album names.
     let mut credits: Vec<String> = o.artists.to_vec();
     credits.extend(credit_parts(w.artist));
     credits.extend(w.album.iter().chain(o.album.iter()).map(|a| (*a).to_owned()));
     let title = title_score(w.title, o.title, &credits);
     let mut artist = artist_score_with(w.artist, o.artists, aliases);
-    let credited = artist >= CONTAINED_ARTIST;
-    let fan_upload = o.kind == OfferKind::Video && !credited && upload_names(w.artist, w.album, o.title);
-    if fan_upload {
+    let basis = artist_basis(w, o, artist);
+    if matches!(basis, ArtistBasis::NamedInTitle | ArtistBasis::VideoOrigin) {
         artist = CONTAINED_ARTIST;
     }
-    let exact = same_title(w.title, o.title, &credits) && (credited || fan_upload);
+    let exact = same_title(w.title, o.title, &credits) && basis != ArtistBasis::Unmatched;
     let delta = length_delta(w.duration_ms, o.duration_ms);
     // The album is weak evidence only (owner, 2026-12-11): a compilation, a single or a deluxe
     // edition holds the same recording, so a different album lowers the score a little and
@@ -626,10 +627,20 @@ pub fn score_with(w: &Wanted<'_>, o: &Offer<'_>, aliases: &Aliases) -> StreamSco
         kind: o.kind,
         plays: plays_prior(o.plays),
         exact,
-        fan_upload,
+        basis,
     };
     s.total = s.total_for(MatchProfile::Own);
     s
+}
+
+/// Why the row's artist counts, given its artist agreement `artist`.
+fn artist_basis(w: &Wanted<'_>, o: &Offer<'_>, artist: f64) -> ArtistBasis {
+    match (artist >= CONTAINED_ARTIST, o.kind, w.origin) {
+        (true, _, _) => ArtistBasis::Credited,
+        (false, OfferKind::Video, _) if upload_names(w.artist, w.album, o.title) => ArtistBasis::NamedInTitle,
+        (false, OfferKind::Video, SongOrigin::Video) => ArtistBasis::VideoOrigin,
+        (false, OfferKind::Song, _) | (false, OfferKind::Video, SongOrigin::Release) => ArtistBasis::Unmatched,
+    }
 }
 
 /// The rows' indices, best first; equal scores keep the provider's order.
@@ -638,7 +649,7 @@ pub fn rank(w: &Wanted<'_>, offers: &[Offer<'_>]) -> Vec<(usize, StreamScore)> {
 }
 
 /// [`rank`] with alias evidence.
-pub fn rank_with(w: &Wanted<'_>, offers: &[Offer<'_>], aliases: &Aliases) -> Vec<(usize, StreamScore)> {
+pub fn rank_with(w: &Wanted<'_>, offers: &[Offer<'_>], aliases: &dyn NameEvidence) -> Vec<(usize, StreamScore)> {
     let mut scored: Vec<(usize, StreamScore)> =
         offers.iter().enumerate().map(|(i, o)| (i, score_with(w, o, aliases))).collect();
     scored.sort_by(|a, b| b.1.total.total_cmp(&a.1.total).then(a.0.cmp(&b.0)));
@@ -646,249 +657,4 @@ pub fn rank_with(w: &Wanted<'_>, offers: &[Offer<'_>], aliases: &Aliases) -> Vec
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn offer<'a>(title: &'a str, artists: &'a [String], secs: u64) -> Offer<'a> {
-        Offer {
-            title,
-            artists,
-            album: None,
-            duration_ms: Some(secs * 1000),
-            version: Title::parse(title).version(),
-            kind: OfferKind::Song,
-            plays: None,
-        }
-    }
-
-    #[test]
-    fn the_studio_song_beats_live_karaoke_and_far_lengths() {
-        let rh = vec!["Radiohead".to_owned()];
-        let karaoke = vec!["The Karaoke Channel".to_owned()];
-        let w = Wanted {
-            title: "Karma Police",
-            artist: "Radiohead",
-            album: Some("OK Computer"),
-            duration_ms: Some(264_000),
-        };
-        let offers = [
-            offer("Karma Police (Live)", &rh, 270),
-            offer("Karma Police", &karaoke, 262),
-            offer("Karma Police", &rh, 320),
-            offer("Karma Police", &rh, 265),
-        ];
-        let ranked = rank(&w, &offers);
-        assert_eq!(ranked[0].0, 3, "{ranked:?}");
-        assert!(ranked[0].1.sure(MatchProfile::Own));
-        assert_eq!(score(&w, &offers[0]).version, VersionAgreement::Conflicting);
-        assert!(score(&w, &offers[2]).length_conflict);
-        assert!(!score(&w, &offers[1]).sure(MatchProfile::Own), "another artist is never sure");
-    }
-
-    #[test]
-    fn decorations_feats_and_credits_still_match() {
-        let dp = vec!["Daft Punk".to_owned(), "Pharrell Williams".to_owned()];
-        let w = Wanted {
-            title: "Get Lucky (feat. Pharrell Williams)",
-            artist: "Daft Punk feat. Pharrell Williams",
-            album: None,
-            duration_ms: Some(369_000),
-        };
-        let s = score(&w, &offer("Get Lucky (feat. Pharrell Williams and Nile Rodgers)", &dp, 369));
-        assert!((s.title - 1.0).abs() < f64::EPSILON && (s.artist - 1.0).abs() < f64::EPSILON, "{s:?}");
-        assert_eq!(credit_parts("Beyoncé & JAY-Z"), vec!["beyonce and jay z", "beyonce", "jay z"]);
-    }
-
-    #[test]
-    fn an_unknown_version_is_neutral_and_plays_only_break_ties() {
-        let a = vec!["Portishead".to_owned()];
-        let w = Wanted { title: "Glory Box", artist: "Portishead", album: None, duration_ms: Some(306_000) };
-        let mut video = offer("Glory Box", &a, 306);
-        video.version = RecordingVersion::Unknown;
-        video.kind = OfferKind::Video;
-        assert_eq!(score(&w, &video).version, VersionAgreement::Neutral);
-        let mut popular = offer("Glory Box", &a, 306);
-        popular.plays = Some(100_000_000);
-        let quiet = offer("Glory Box", &a, 306);
-        assert!(score(&w, &popular).total > score(&w, &quiet).total);
-        assert!(score(&w, &quiet).total > score(&w, &video).total);
-    }
-
-    #[test]
-    fn classical_numbering_unicode_dots_and_band_names_compare_equal() {
-        let suite = vec!["City Chamber Orchestra".to_owned(), "Ivan Brahmsky".to_owned()];
-        assert!(same_title(
-            "Suite in D, Op. 12: 4. Allegro, the Bright Morning",
-            "Brahmsky: Suite in D, Op. 12: IV. Allegro, the Bright Morning",
-            &suite
-        ));
-        assert!(same_title("A.B Theme", "A\u{30fb}B Theme", &[]));
-        assert!(!same_title("I. Mars", "II. Mars", &suite));
-        assert_eq!(text_key("I Want You"), "i want you", "a lone I is a word, not a numeral");
-        let none = Aliases::default();
-        assert!(same_artist_with("Ana Ruiz", &["The Ana Ruiz Quartet".to_owned()], &none));
-        assert!(!same_artist_with("Ruiz Ana", &["The Ana Ruiz Quartet".to_owned()], &none));
-    }
-
-    #[test]
-    fn length_outweighs_the_album_name() {
-        let yes = vec!["Kite".to_owned()];
-        let w = Wanted {
-            title: "Spiral - 2003 Remaster",
-            artist: "Kite",
-            album: Some("Paper (Deluxe Edition)"),
-            duration_ms: Some(510_000),
-        };
-        let mut near = offer("Spiral (2008 Remaster)", &yes, 511);
-        near.album = Some("Best Of");
-        let mut same_album = offer("Spiral (2008 Remaster)", &yes, 525);
-        same_album.album = Some("Paper");
-        assert!(score(&w, &near).total > score(&w, &same_album).total);
-    }
-
-    #[test]
-    fn lost_slashes_bilingual_titles_credit_groups_and_numbers() {
-        let none: Vec<String> = Vec::new();
-        assert!(same_title("Go HomeStay Here", "Go Home/Stay Here", &none));
-        assert!(same_title("Hoshi (feat. Mika)", "\u{661f} - Hoshi (feat. Mika)", &none));
-        let credits = vec!["Ana".to_owned(), "Ben".to_owned(), "Cleo".to_owned()];
-        assert!(same_title("Fiesta (Ana, Ben & Cleo) (feat. Cleo)", "Fiesta", &credits));
-        assert!(!same_title("Level 3", "Level 1", &none));
-        assert!(title_score("Level 3", "Level 1", &none) < 0.5);
-        assert_eq!(wanted_version("Song", Some("Night Shift (Live)")), RecordingVersion::Live);
-        assert_eq!(wanted_version("Song", Some("Live in Paris")), RecordingVersion::Live);
-        assert_eq!(wanted_version("Song", Some("Alive")), RecordingVersion::Original);
-        assert_eq!(wanted_version("Song", Some("Live Wire Dreams")), RecordingVersion::Original);
-        assert_eq!(wanted_version("A / B - Live at the Town Hall - May 1, 1990", None), RecordingVersion::Live);
-        assert!(same_title("Shoujo no Uta", "Shojo no Uta", &none));
-        assert!(same_title("Silver Harbour", "The Silver Harbour", &none));
-        assert!(same_title("Long Song (Part 2)", "Long Song (Pt. II) [2001 Remaster]", &none));
-        assert!(same_title("Open Door (Part Two)", "Open Door, Pt. 2", &none));
-        assert!(!same_title("Part 1", "Part 2", &none));
-        assert!(same_title("El jard\u{c3}\u{ad}n de luz", "El jard\u{ed}n de Luz", &none));
-        assert!(same_title(
-            "Garden Suite : 1. Jig: Vivace",
-            "Garden Suite, Op. 29 No. 2, H 118 - 1. Jig: Vivace",
-            &none
-        ));
-        let album = vec!["The Barn Sessions: Volumes 3 and 4".to_owned()];
-        assert!(same_title("Morning Song", "Morning Song (The Barn Sessions Volume 4)", &album));
-        assert!(upload_names(
-            "Kai Moreno",
-            Some("Star Quest - Original Soundtrack"),
-            "110 - Night Forest - (Star Quest - Original Soundtrack)"
-        ));
-        assert!(upload_names("The Lanterns", Some("North"), "The Lanterns - Hidden Track"));
-        assert!(!upload_names("Moth", Some("Live Wire Dreams"), "Ember"));
-    }
-
-    /// A fan upload (a video, the artist only named in its title) with every field exact.
-    fn upload(title: &str, channel: &str, secs: u64) -> (Vec<String>, String, u64) {
-        (vec![channel.to_owned()], title.to_owned(), secs)
-    }
-
-    #[test]
-    fn an_exact_fan_upload_is_sure_and_marked() {
-        let w = Wanted {
-            title: "Night Forest",
-            artist: "Kai Moreno",
-            album: Some("Star Quest"),
-            duration_ms: Some(102_000),
-        };
-        let (ch, t, secs) = upload("Kai Moreno - Night Forest", "someone", 103);
-        let mut o = offer(&t, &ch, secs);
-        o.kind = OfferKind::Video;
-        let s = score(&w, &o);
-        assert!(s.fan_upload && s.exact, "{s:?}");
-        assert!(s.sure(MatchProfile::Own), "{s:?}");
-    }
-
-    #[test]
-    fn a_fan_upload_is_never_sure_on_a_weak_match() {
-        let w = Wanted {
-            title: "Night Forest",
-            artist: "Kai Moreno",
-            album: Some("Star Quest"),
-            duration_ms: Some(102_000),
-        };
-        let video = |t: &str, secs: Option<u64>| {
-            let ch = vec!["someone".to_owned()];
-            let mut o = offer(t, &ch, secs.unwrap_or(0));
-            o.kind = OfferKind::Video;
-            o.duration_ms = secs.map(|s| s * 1000);
-            score(&w, &o)
-        };
-        // A title one letter off: close by edit distance, not the same title.
-        assert!(!video("Kai Moreno - Night Forests", Some(102)).sure(MatchProfile::Own));
-        // The length unknown, or 5 s off.
-        assert!(!video("Kai Moreno - Night Forest", None).sure(MatchProfile::Own));
-        assert!(!video("Kai Moreno - Night Forest", Some(110)).sure(MatchProfile::Stream));
-        // The artist not named at all.
-        assert!(!video("Night Forest", Some(102)).sure(MatchProfile::Own));
-        // Another version.
-        assert!(!video("Kai Moreno - Night Forest (Live)", Some(102)).sure(MatchProfile::Own));
-        // A cover named after the artist ("in the style of").
-        assert!(!video("Night Forest (Kai Moreno cover)", Some(102)).sure(MatchProfile::Own));
-    }
-
-    #[test]
-    fn an_official_video_by_the_credited_artist_is_not_a_fan_upload() {
-        let w = Wanted { title: "Night Forest", artist: "Kai Moreno", album: None, duration_ms: Some(102_000) };
-        let ch = vec!["Kai Moreno".to_owned()];
-        let mut o = offer("Night Forest", &ch, 102);
-        o.kind = OfferKind::Video;
-        let s = score(&w, &o);
-        assert!(!s.fan_upload && s.exact && s.sure(MatchProfile::Own), "{s:?}");
-    }
-
-    #[test]
-    fn the_length_tolerance_grows_with_the_length_and_streaming_is_looser() {
-        assert_eq!(MatchProfile::Own.length_tolerance_ms(200_000), 3_000);
-        assert_eq!(MatchProfile::Own.length_tolerance_ms(1_260_000), 12_600, "1 % of a 21-minute side");
-        assert_eq!(MatchProfile::Stream.length_tolerance_ms(200_000), 6_000);
-        assert_eq!(MatchProfile::Stream.length_tolerance_ms(1_260_000), 31_500);
-        // A 21-minute side 11 s off (a remaster) is the same recording for both.
-        let a = vec!["Kite".to_owned()];
-        let w = Wanted { title: "Long Song (Part 2)", artist: "Kite", album: None, duration_ms: Some(1_260_000) };
-        let s = score(&w, &offer("Long Song (Pt. II) [2001 Remaster]", &a, 1271));
-        assert!(s.sure(MatchProfile::Own) && s.sure(MatchProfile::Stream), "{s:?}");
-        // A 3-minute song 5 s off: fine to play, not to download.
-        let w = Wanted { title: "Night Forest", artist: "Kite", album: None, duration_ms: Some(200_000) };
-        let s = score(&w, &offer("Night Forest", &a, 205));
-        assert!(s.sure(MatchProfile::Stream) && !s.sure(MatchProfile::Own), "{s:?}");
-    }
-
-    #[test]
-    fn a_different_album_never_vetoes_a_sure_match() {
-        let a = vec!["Kite".to_owned()];
-        let w = Wanted { title: "Night Forest", artist: "Kite", album: Some("Paper"), duration_ms: Some(200_000) };
-        let mut o = offer("Night Forest", &a, 200);
-        o.album = Some("Greatest Hits of the Century");
-        let s = score(&w, &o);
-        assert!(s.album.is_some_and(|x| x < 0.5));
-        assert!(s.sure(MatchProfile::Own) && s.sure(MatchProfile::Stream), "{s:?}");
-    }
-
-    #[test]
-    fn aliases_from_any_source_combine_into_one_lookup() {
-        let mut book = Aliases::default();
-        book.add("\u{661f}\u{91ce}\u{5149}", "Hikari Hoshino", AliasRelation::Same, AliasSource::MusicBrainz);
-        book.add("Hikari Hoshino", "\u{661f}\u{91ce}\u{5149}", AliasRelation::Same, AliasSource::YouTube);
-        book.add("Ana Ruiz", "Los Faroles", AliasRelation::BandMember, AliasSource::MusicBrainz);
-        let w = Wanted { title: "Night Forest", artist: "Hikari Hoshino", album: None, duration_ms: Some(200_000) };
-        let jp = vec!["\u{661f}\u{91ce}\u{5149}".to_owned()];
-        assert!(!score(&w, &offer("Night Forest", &jp, 200)).sure(MatchProfile::Own), "unknown without the book");
-        let s = score_with(&w, &offer("Night Forest", &jp, 200), &book);
-        assert!((s.artist - 1.0).abs() < 1e-9 && s.sure(MatchProfile::Own), "{s:?}");
-        assert_eq!(
-            book.sources("Hikari Hoshino", "\u{661f}\u{91ce}\u{5149}"),
-            [AliasSource::MusicBrainz, AliasSource::YouTube]
-        );
-        // A member credited as the band: strong, not identical.
-        let band = vec!["Los Faroles".to_owned()];
-        assert!(same_artist_with("Ana Ruiz", &band, &book));
-        let w = Wanted { title: "Night Forest", artist: "Ana Ruiz", album: None, duration_ms: Some(200_000) };
-        let s = score_with(&w, &offer("Night Forest", &band, 200), &book);
-        assert!((s.artist - CONTAINED_ARTIST).abs() < 1e-9, "{s:?}");
-    }
-}
+mod tests;
