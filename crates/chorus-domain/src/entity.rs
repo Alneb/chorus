@@ -68,6 +68,9 @@ pub enum LibraryDir {}
 /// A user's account at a scrobble service (`scrobble_account`, REFACTOR-scrobble-accounts.md).
 #[derive(Debug)]
 pub enum ScrobbleAccount {}
+/// A listen-history import (`import_job`, design/API-ADMIN.md §Resumable imports).
+#[derive(Debug)]
+pub enum ImportJob {}
 
 /// An entity marker's wire name. Ids are described to clients as named integer schemas
 /// (`TrackId`, `ArtistId`…, see the `openapi` module), so the generated TypeScript can brand them
@@ -100,5 +103,6 @@ entities!(
     Review,
     CopyRule,
     LibraryDir,
-    ScrobbleAccount
+    ScrobbleAccount,
+    ImportJob
 );

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE import_file SET report = ? WHERE job_id = ? AND ordinal = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "8c758649aa0fbb068e04448fd0dc538ca0cdb5ef9830099b597b5b143933aa68"
+}

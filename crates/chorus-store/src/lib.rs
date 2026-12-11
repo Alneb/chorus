@@ -21,6 +21,7 @@ mod catalog;
 mod copy_pin;
 mod copy_rule;
 mod identify;
+mod import_job;
 mod jobs;
 mod journal;
 mod library;
@@ -63,6 +64,7 @@ pub use catalog::{
 pub use copy_pin::CopyPin;
 pub use copy_rule::CopyRuleRow;
 pub use identify::IdentifyReport;
+pub use import_job::{ImportEnd, ImportFileRow, ImportJobRow, ImportJobState};
 pub use jobs::{ClaimedJob, StoredJob};
 pub use journal::{EventFilter, EventRow, MbLookupCounts, OutboxCount, ReviewFilter, ReviewRow, ScanRow, SideFacts};
 pub use library::{

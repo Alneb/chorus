@@ -711,6 +711,39 @@ CREATE INDEX listen_link_by_recording ON listen_link(recording_id);
 -- credential is **sealed** (XChaCha20-Poly1305 under a key derived from server.key, chorus-auth
 -- `Sealer`), its AAD bound to (user, protocol, base_url), so a copy of the database alone reveals
 -- no token and a sealed value copied onto another row does not open.
+-- A listen-history import (design/API-ADMIN.md §Resumable imports, owner 2026-12-11: imports
+-- continue after a restart). The unit of resumption is the file: importing a file is idempotent
+-- (listens already stored are counted, deleted ones stay deleted), so an interrupted file is
+-- simply read again. The uploads wait in the spool (`<spool>/import-<uuid>/<ordinal>`) until the
+-- job ends.
+CREATE TABLE import_job (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    uuid        TEXT    NOT NULL UNIQUE CHECK (length(uuid) = 36),
+    user_id     INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    -- `chorus_domain::listen::ImportFormat`.
+    format      TEXT    NOT NULL,
+    state       TEXT    NOT NULL DEFAULT 'running' CHECK (state IN ('running','done','failed')),
+    error       TEXT,
+    started_at  INTEGER NOT NULL,
+    finished_at INTEGER,
+    CHECK ((state = 'running') = (finished_at IS NULL)),
+    CHECK ((state = 'failed') = (error IS NOT NULL))
+) STRICT;
+-- One running import per user (the API refuses a second); and the user's list, newest first.
+CREATE UNIQUE INDEX import_job_running ON import_job(user_id) WHERE state = 'running';
+CREATE INDEX import_job_by_user ON import_job(user_id, id);
+
+-- The files of an import, in upload order. `report` (an `ImportFileReport`, JSON) is set when the
+-- file has been read: a file without one is still to do.
+CREATE TABLE import_file (
+    job_id   INTEGER NOT NULL REFERENCES import_job(id) ON DELETE CASCADE,
+    ordinal  INTEGER NOT NULL CHECK (ordinal >= 0),
+    -- The uploaded name: a label only, never a path.
+    name     TEXT    NOT NULL,
+    report   TEXT    CHECK (report IS NULL OR json_valid(report)),
+    PRIMARY KEY (job_id, ordinal)
+) STRICT, WITHOUT ROWID;
+
 CREATE TABLE scrobble_account (
     -- AUTOINCREMENT: a reused id would hand a removed account's late answers to a new one.
     id               INTEGER PRIMARY KEY AUTOINCREMENT,
