@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 14:01:59 CET
+Last regenerated: 2026-12-11 14:08:17 CET
 
 ## Summary
 
-- Commits: 562
+- Commits: 564
 - Branch: discovery
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 14:01:59 CET
 ## Graph
 
 ```
-* 7ebdc7f 2026-12-11 alneb  (HEAD -> discovery) wip(discover B1): extractor updates wired (G-161/G-189): chorusd serve runs the updater's background task (daily check, early on Broken, watch, follows an outside swap; --extract-updates/--extract-index/--extract-uv), chorusd extract status|hold|release|update, GET /api/admin/extractor + POST hold/check (admin, OpenAPI), extractor-update alerts for admins in /api/alerts, UpdateStage wire enum; parity/capability rows
+* e33b973 2026-12-11 alneb  (HEAD -> discovery) wip(discover B1): YouTube URLs answer 403 until 'available_at' (yt-dlp sleeps for it): the sidecar returns it, Resolved carries it, the canary waits before its ranged GET; the canary shares the live cache and logs a per-probe summary with excused probes marked (found by a real update run)
+* 18e2cfc 2026-12-11 alneb  docs: history
+* 7ebdc7f 2026-12-11 alneb  wip(discover B1): extractor updates wired (G-161/G-189): chorusd serve runs the updater's background task (daily check, early on Broken, watch, follows an outside swap; --extract-updates/--extract-index/--extract-uv), chorusd extract status|hold|release|update, GET /api/admin/extractor + POST hold/check (admin, OpenAPI), extractor-update alerts for admins in /api/alerts, UpdateStage wire enum; parity/capability rows
 * 24f6ad6 2026-12-11 alneb  docs: history
 * 2407fd0 2026-12-11 alneb  wip(discover B1): extractor updater (G-161): PyPI newest + SHA-256-verified wheels (no digest = failure), uv venv per version set with hash-pinned deps, canary in a second sidecar (YTM search, YouTube Opus resolve + ranged GET, degrading warnings; a probe failing on the old set too is excused), atomic current/previous swap with drained relaunch, 30-min watch rolling back on Broken or 2x rates, failed-set memory, prune, hold; fake-PyPI tests
 * c5ed747 2026-12-11 alneb  docs: history
@@ -937,6 +939,28 @@ Last regenerated: 2026-12-11 14:01:59 CET
 ```
 
 ## Commits with stats
+
+### e33b973 — wip(discover B1): YouTube URLs answer 403 until 'available_at' (yt-dlp sleeps for it): the sidecar returns it, Resolved carries it, the canary waits before its ranged GET; the canary shares the live cache and logs a per-probe summary with excused probes marked (found by a real update run)
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-providers/src/extract/protocol.rs    |  2 ++
+ .../chorus-providers/src/extract/update/canary.rs  | 31 +++++++++++++++++++++-
+ crates/chorus-providers/src/extract/update/mod.rs  | 19 +++++++------
+ crates/chorus-providers/src/stream/mod.rs          |  2 ++
+ crates/chorus-providers/src/stream/youtube.rs      |  1 +
+ crates/chorus-providers/tests/it/extract_update.rs |  2 ++
+ extract/src/chorus_extract/handlers.py             |  3 +++
+ 7 files changed, 49 insertions(+), 11 deletions(-)
+
+### 18e2cfc — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 48 +++++++++++++++++++++++++++++++++++++++++++-----
+ 1 file changed, 43 insertions(+), 5 deletions(-)
 
 ### 7ebdc7f — wip(discover B1): extractor updates wired (G-161/G-189): chorusd serve runs the updater's background task (daily check, early on Broken, watch, follows an outside swap; --extract-updates/--extract-index/--extract-uv), chorusd extract status|hold|release|update, GET /api/admin/extractor + POST hold/check (admin, OpenAPI), extractor-update alerts for admins in /api/alerts, UpdateStage wire enum; parity/capability rows
 
