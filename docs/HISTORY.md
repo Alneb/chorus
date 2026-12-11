@@ -1,19 +1,38 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 11:43:52 CET
+Last regenerated: 2026-12-11 12:21:04 CET
 
 ## Summary
 
-- Commits: 554
-- Branch: main
+- Commits: 558
+- Branch: discovery
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
 
 ## Graph
 
 ```
-* f31e957 2026-12-11 alneb  (HEAD -> main) docs: the audit of all 13 sessions applied — session-013 decisions recorded (superseded entries marked), G-227–G-234 (Takeout import, Wrapped, organiser AI, slskd, web UI served, perf findings, real-client checks, Last.fm without Pro), stale gap statuses fixed, roadmap order: discovery in parallel, clean and complete after it
+* 1e717d6 2026-12-11 alneb  (HEAD -> discovery) wip(discover B1): search surfaces (G-162): services discover::search (per-provider deadline, late answers fill a 10-min cache), GET /api/discover/search + /api/discover/providers (OpenAPI), chorus-wire DTOs, client-core discover_search/discover_providers + discover::search rows, TUI Discover view on key 5 (type, Enter, rows with source badge, kind, version, duration; a late provider is asked again once); chorusd --extract-* flags start the sidecar under bwrap; canned provider for tests; CAPABILITIES/CLIENT-CORE rows
+* 8840890 2026-12-11 alneb  wip(discover B1): chorus-domain stream types (ProviderId, StreamRef + validated ids, RemoteRef, ExtractorHealth, warning classes); chorus-providers extract supervisor (bwrap/systemd-run sandbox, deadlines, hang/crash restart with backoff, RSS memory cap, health) and StreamProvider with YouTube Music + YouTube adapters behind breaker + rate bucket; fake-extractor tests
+* 9095f41 2026-12-11 alneb  wip(discover B1): chorus-extract sidecar — JSON-lines protocol (search/resolve/album/artist/watch/health/version), one ydl_options(), warnings as data, uv lockfile, offline tests
+| * 07b6e47 2026-12-11 alneb  (main) wip(lyrics): Background::start takes the shared LRCLIB client and period (clippy)
+| * c3be792 2026-12-11 alneb  wip(lyrics): client-core LyricsStore asks the server to look a song up now when it has nothing synced, once per song per session (G-220); OpenAPI + web types for the fetch route
+| * d725a7b 2026-12-11 alneb  wip(lyrics): on-demand LRCLIB lookup (G-220): POST /api/library/recordings/{id}/lyrics/fetch through an API port sharing the sweep's client; sweep gate now 'no synced version and no instrumental verdict' (plain-only songs asked after wordless ones); store lyrics_lookup reader — OpenAPI bless, client-core call, tests pending
+| * 0d4d619 2026-12-11 alneb  docs: history
+| * 542d002 2026-12-11 alneb  feat(tui): Now view and help rework (G-222): the track named once (no caption, bar shows the queue place), Up next under the visualiser, bigger art, Settings as tab 6, help in purpose sections packed into columns; shuffle hints; docs for G-224
+| * cefa9f1 2026-12-11 alneb  feat(shuffle): OpenAPI + web types for the shuffle_algorithm setting (G-224); tests green on domain, store, wire, client-core, tui
+| * 0636138 2026-12-11 alneb  wip(shuffle): r toggles shuffle with the user's shuffler (new per-user setting shuffle_algorithm: domain, store, wire, API, client-core, TUI Settings row); g r shuffles the whole library (client-core playing::shuffle_all); Algorithm::cycle removed (G-224) — OpenAPI bless + web types pending
+| * c9ae3e6 2026-12-11 alneb  docs: history
+| * fd0dee0 2026-12-11 alneb  docs: metadata as a parallel track (MD0–MD8, G-235 MusicBrainz matching of the owned library); roadmap tables regenerated
+|/  
+| * aafc229 2026-12-11 alneb  (catalogue) docs: history
+| * 785095b 2026-12-11 alneb  wip: catalogue-prepare.py --extras (owner: Spotify for metadata and discovery): audio features, track info + roles, artist–album edges, images as separate compact SQLite files per tier, cut from one download; tests on the miniature
+| * 2720fbb 2026-12-11 alneb  docs: history
+| * 39ffbb1 2026-12-11 alneb  wip: catalogue-prepare.py (G-172): Spotify metadata → catalogue.db by tier, resumable per part; name-key fixture shared by a Rust and a Python test; miniature-dataset tests
+|/  
+* e43e1bf 2026-12-11 alneb  docs: history
+* f31e957 2026-12-11 alneb  docs: the audit of all 13 sessions applied — session-013 decisions recorded (superseded entries marked), G-227–G-234 (Takeout import, Wrapped, organiser AI, slskd, web UI served, perf findings, real-client checks, Last.fm without Pro), stale gap statuses fixed, roadmap order: discovery in parallel, clean and complete after it
 * d291a95 2026-12-11 alneb  docs: history
 * 394a0aa 2026-12-11 alneb  docs: ROADMAP v6 — one order document from the history of every earlier roadmap; every open gap in exactly one stage; G-220–G-226 (owner's TUI feedback, server-held keys, core audit); old roadmap to plan-history
 * c295e60 2026-12-11 alneb  docs: history
@@ -907,6 +926,105 @@ Last regenerated: 2026-12-11 11:43:52 CET
 ```
 
 ## Commits with stats
+
+### 1e717d6 — wip(discover B1): search surfaces (G-162): services discover::search (per-provider deadline, late answers fill a 10-min cache), GET /api/discover/search + /api/discover/providers (OpenAPI), chorus-wire DTOs, client-core discover_search/discover_providers + discover::search rows, TUI Discover view on key 5 (type, Enter, rows with source badge, kind, version, duration; a late provider is asked again once); chorusd --extract-* flags start the sidecar under bwrap; canned provider for tests; CAPABILITIES/CLIENT-CORE rows
+
+- Author: alneb
+- Date: 2026-12-11
+
+ Cargo.lock                                        |   1 +
+ crates/chorus-api/src/discover.rs                 | 159 +++++++
+ crates/chorus-api/src/lib.rs                      |   6 +
+ crates/chorus-api/src/openapi.rs                  |   1 +
+ crates/chorus-api/tests/it/common/mod.rs          |   1 +
+ crates/chorus-api/tests/it/connect.rs             |   1 +
+ crates/chorus-api/tests/it/discover.rs            |  60 +++
+ crates/chorus-api/tests/it/library.rs             |   1 +
+ crates/chorus-api/tests/it/main.rs                |   1 +
+ crates/chorus-api/tests/it/sync.rs                |   1 +
+ crates/chorus-client-core/src/api.rs              |  17 +
+ crates/chorus-client-core/src/discover.rs         | 189 ++++++++
+ crates/chorus-client-core/src/lib.rs              |   1 +
+ crates/chorus-client-core/tests/it/layers.rs      |   2 +
+ crates/chorus-client-core/tests/it/parity.rs      |   2 +
+ crates/chorus-client-core/tests/it/support/mod.rs |   1 +
+ crates/chorus-providers/src/stream/canned.rs      |  83 ++++
+ crates/chorus-providers/src/stream/mod.rs         |   1 +
+ crates/chorus-server/src/discover.rs              | 155 +++++++
+ crates/chorus-server/src/lib.rs                   |   4 +-
+ crates/chorus-server/src/main.rs                  |   7 +
+ crates/chorus-services/Cargo.toml                 |   2 +
+ crates/chorus-services/src/discover/cache.rs      |  95 ++++
+ crates/chorus-services/src/discover/mod.rs        |  75 +++
+ crates/chorus-services/src/discover/search.rs     | 219 +++++++++
+ crates/chorus-services/src/lib.rs                 |   1 +
+ crates/chorus-tui/src/action.rs                   |   2 +-
+ crates/chorus-tui/src/app.rs                      | 101 ++++-
+ crates/chorus-tui/src/event.rs                    |   8 +
+ crates/chorus-tui/src/services.rs                 |  27 ++
+ crates/chorus-tui/src/ui/mod.rs                   |   2 +-
+ crates/chorus-tui/src/ui/views.rs                 |  63 ++-
+ crates/chorus-tui/tests/render.rs                 |  26 +-
+ crates/chorus-wire/src/discover.rs                | 144 ++++++
+ crates/chorus-wire/src/lib.rs                     |   1 +
+ docs/api/openapi.json                             | 528 ++++++++++++++++++++++
+ docs/design/CAPABILITIES.md                       |   2 +
+ docs/design/CLIENT-CORE.md                        |   3 +
+ web/src/lib/api/schema.ts                         | 225 +++++++++
+ 39 files changed, 2200 insertions(+), 18 deletions(-)
+
+### 8840890 — wip(discover B1): chorus-domain stream types (ProviderId, StreamRef + validated ids, RemoteRef, ExtractorHealth, warning classes); chorus-providers extract supervisor (bwrap/systemd-run sandbox, deadlines, hang/crash restart with backoff, RSS memory cap, health) and StreamProvider with YouTube Music + YouTube adapters behind breaker + rate bucket; fake-extractor tests
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-domain/src/lib.rs                    |   2 +
+ crates/chorus-domain/src/openapi.rs                |   4 +
+ crates/chorus-domain/src/stream.rs                 | 507 +++++++++++++++++++
+ crates/chorus-providers/Cargo.toml                 |   3 +-
+ crates/chorus-providers/src/extract/launch.rs      | 278 +++++++++++
+ crates/chorus-providers/src/extract/mod.rs         | 544 +++++++++++++++++++++
+ crates/chorus-providers/src/extract/proc.rs        |  62 +++
+ crates/chorus-providers/src/extract/protocol.rs    | 329 +++++++++++++
+ crates/chorus-providers/src/lib.rs                 |   7 +-
+ crates/chorus-providers/src/stream/guard.rs        | 366 ++++++++++++++
+ crates/chorus-providers/src/stream/mod.rs          | 317 ++++++++++++
+ crates/chorus-providers/src/stream/youtube.rs      | 112 +++++
+ crates/chorus-providers/src/stream/ytmusic.rs      | 136 ++++++
+ .../data/extract/fake/chorus_extract/__init__.py   |   0
+ .../data/extract/fake/chorus_extract/__main__.py   |  76 +++
+ .../tests/data/extract/resolve-ytmusic.json        |  28 ++
+ .../tests/data/extract/search-youtube-videos.json  |  44 ++
+ .../tests/data/extract/search-ytmusic-songs.json   |  71 +++
+ .../tests/data/extract/version.json                |  14 +
+ .../chorus-providers/tests/it/extract_sidecar.rs   | 183 +++++++
+ crates/chorus-providers/tests/it/main.rs           |   1 +
+ 21 files changed, 3082 insertions(+), 2 deletions(-)
+
+### 9095f41 — wip(discover B1): chorus-extract sidecar — JSON-lines protocol (search/resolve/album/artist/watch/health/version), one ydl_options(), warnings as data, uv lockfile, offline tests
+
+- Author: alneb
+- Date: 2026-12-11
+
+ .gitignore                             |   2 +
+ extract/pyproject.toml                 |  23 ++
+ extract/src/chorus_extract/__init__.py |  18 +
+ extract/src/chorus_extract/__main__.py |  91 +++++
+ extract/src/chorus_extract/handlers.py | 252 ++++++++++++
+ extract/src/chorus_extract/items.py    | 142 +++++++
+ extract/src/chorus_extract/options.py  | 106 +++++
+ extract/src/chorus_extract/protocol.py | 164 ++++++++
+ extract/tests/test_protocol.py         |  99 +++++
+ extract/uv.lock                        | 688 +++++++++++++++++++++++++++++++++
+ 10 files changed, 1585 insertions(+)
+
+### e43e1bf — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 31 +++++++++++++++++++++++++++----
+ 1 file changed, 27 insertions(+), 4 deletions(-)
 
 ### f31e957 — docs: the audit of all 13 sessions applied — session-013 decisions recorded (superseded entries marked), G-227–G-234 (Takeout import, Wrapped, organiser AI, slskd, web UI served, perf findings, real-client checks, Last.fm without Pro), stale gap statuses fixed, roadmap order: discovery in parallel, clean and complete after it
 
@@ -8856,6 +8974,6 @@ Last regenerated: 2026-12-11 11:43:52 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 209]
+## discovery
  M docs/HISTORY.md
 ```
