@@ -5,7 +5,7 @@
 //! picks the shown value from a field's current claims by that policy and flags a disagreement.
 //! The owner's `user_override` is applied after this, by the store, as today: it always wins.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::model::{
     ArtistField, Claim, FieldId, RecordingField, ReleaseField, ReleaseGroupField, SourceKind, TrackField,
@@ -139,9 +139,15 @@ pub fn consensus(field: FieldId, claims: &[Claim]) -> Consensus<'_> {
     Consensus { policy, shown, disagreement }
 }
 
-/// The best claim by the policy's source order, then the source's own prior, then confidence,
-/// then the newest.
+/// The best claim by the policy's source order, then the source's own prior, then the value most
+/// claims of that source state (an album's files vote; G-020's quorum), then confidence, then the
+/// newest; the value itself last, so equal claims always give the same answer.
 fn winner<'a>(policy: FieldPolicy, claims: &[&'a Claim]) -> Option<&'a Claim> {
+    let mut votes: BTreeMap<(&str, &str), usize> = BTreeMap::new();
+    for c in claims {
+        *votes.entry((c.source.as_str(), c.value.as_str())).or_default() += 1;
+    }
+    let support = |c: &Claim| votes.get(&(c.source.as_str(), c.value.as_str())).copied().unwrap_or_default();
     claims
         .iter()
         .copied()
@@ -149,8 +155,10 @@ fn winner<'a>(policy: FieldPolicy, claims: &[&'a Claim]) -> Option<&'a Claim> {
         .min_by(|(ra, a), (rb, b)| {
             ra.cmp(rb)
                 .then(b.source.prior().total_cmp(&a.source.prior()))
+                .then(support(b).cmp(&support(a)))
                 .then(b.confidence.get().total_cmp(&a.confidence.get()))
                 .then(b.observed_at.cmp(&a.observed_at))
+                .then(a.value.cmp(&b.value))
         })
         .map(|(_, c)| c)
 }
@@ -214,6 +222,18 @@ mod tests {
         assert_eq!(consensus(name, &claims).shown[0].value, "Kate Bush");
         let with_user = [claims[0].clone(), claims[1].clone(), claim(name, "KATE", Source::User)];
         assert_eq!(consensus(name, &with_user).shown[0].source, Source::User);
+    }
+
+    /// One file of ten with a mistyped year doesn't date the album, however late it was read.
+    #[test]
+    fn an_albums_files_vote() {
+        let date = FieldId::Release(ReleaseField::Date);
+        let mut odd = claim(date, "1958", Source::FileTag);
+        odd.observed_at = UnixMs(9);
+        let claims = [claim(date, "1985", Source::FileTag), odd, claim(date, "1985", Source::FileTag)];
+        let c = consensus(date, &claims);
+        assert_eq!(c.shown[0].value, "1985");
+        assert!(c.disagreement);
     }
 
     #[test]

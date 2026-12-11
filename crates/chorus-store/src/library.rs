@@ -38,6 +38,7 @@ use chorus_domain::release::{MediumFormat, PartialDate, PrimaryType, SecondaryTy
 use chorus_domain::time::{DurationMs, UnixMs};
 use chorus_domain::title::{Title, album_core};
 
+use crate::claim::Placed;
 use crate::scan::ScanId;
 use crate::{Result, Store, StoreError, WriteTx};
 
@@ -162,7 +163,7 @@ pub struct LibraryCounts {
 }
 
 /// The display string of a tag credit (same rule as `ArtistCredit::display`).
-fn credit_display(parts: &[TagArtist]) -> String {
+pub(crate) fn credit_display(parts: &[TagArtist]) -> String {
     parts.iter().fold(String::new(), |mut out, p| {
         out.push_str(&p.name);
         out.push_str(&p.join);
@@ -195,6 +196,11 @@ pub(crate) fn recording_key(t: &TagFacts) -> String {
 /// A new public id (REFACTOR-base-schema.md §1): UUIDv7, so ids sort by creation time.
 pub(crate) fn public_id() -> String {
     uuid::Uuid::now_v7().to_string()
+}
+
+/// The tags' country when it has a country code's shape.
+pub(crate) fn country_code(e: &EditionFacts) -> Option<&str> {
+    e.country.as_deref().filter(|c| c.len() == 2 && c.bytes().all(|b| b.is_ascii_uppercase()))
 }
 
 /// The canonical content of a credit: who, as what name, joined how. Equal keys are one credit.
@@ -264,6 +270,16 @@ impl WriteTx {
         // By the path's shape, not the root's default: `Originals/Bandcamp` is a purchase.
         let provenance = Provenance::infer(&f.path, f.codec);
         self.upsert_whole_file_copy(f, file, rec, track, provenance).await?;
+        let rel = release.raw();
+        let on_it = sqlx::query_scalar!(
+            r#"SELECT COUNT(*) AS "n!: i64" FROM track WHERE id = ? AND release_id = ?"#,
+            track,
+            rel
+        )
+        .fetch_one(self.conn())
+        .await?;
+        let placed = Placed { release: (on_it > 0).then_some(rel), recording: rec, track };
+        self.put_file_claims(f, file, &placed).await?;
 
         self.record(Change::Assets { recording });
         if let Some(prev) = previous.filter(|p| *p != rec) {
@@ -596,7 +612,7 @@ impl WriteTx {
             e.date.and_then(PartialDate::month).map(i64::from),
             e.date.and_then(PartialDate::day).map(i64::from),
         );
-        let country = e.country.as_deref().filter(|c| c.len() == 2 && c.bytes().all(|b| b.is_ascii_uppercase()));
+        let country = country_code(e);
         let barcode = e.barcode.as_deref().map(str::trim).filter(|b| !b.is_empty());
         let uuid = public_id();
         // An MBID'd release still stores its tag key, so later untagged copies of it find it.

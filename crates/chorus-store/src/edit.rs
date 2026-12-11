@@ -16,6 +16,7 @@ use chorus_domain::key::{KeyKind, NameKey, sort_key};
 use chorus_domain::release::{PartialDate, PrimaryType, ReleaseStatus};
 use chorus_domain::split::NamePart;
 use chorus_domain::title::RecordingVersion;
+use chorus_metadata::model::{EntityKind, FieldId};
 use serde_json::{Map, Value, json};
 
 use super::{Actor, Decision, Step, audited, corrupt};
@@ -461,6 +462,14 @@ impl WriteTx {
             .await?)
     }
 
+    /// An edited field's shown source is recomputed with the claims (`claim.rs`); edits of what no
+    /// source states (a hidden song, a pinned edition) have none.
+    fn touch_named(&mut self, entity: &str, field: &str, id: i64) {
+        if let Some(f) = EntityKind::parse(entity).and_then(|e| FieldId::parse(e, field)) {
+            self.touch_field(f, id);
+        }
+    }
+
     /// One row as a JSON object over `columns` (`None`: no such row).
     async fn row_values(
         &mut self,
@@ -480,6 +489,7 @@ impl WriteTx {
 
     /// A scalar edit: the column(s), then the lock (any old lock is replaced, and logged).
     pub(super) async fn set_field(&mut self, place: &Place, event: i64, steps: &mut Vec<Step>) -> Result<()> {
+        self.touch_named(place.entity, place.field, place.id);
         let names: Vec<&str> = place.columns.iter().map(|(c, _)| *c).collect();
         let before = self.row_values(place.table, place.id, &names).await?.ok_or(StoreError::NotFound(place.table))?;
         steps.push(Step::Updated { table: place.table.into(), key: obj(&[("id", json!(place.id))]), before });
@@ -630,6 +640,7 @@ impl WriteTx {
         if let Some(c) = change_of(entity, id) {
             self.record(c);
         }
+        self.touch_named(entity, payload["field"].as_str().unwrap_or_default(), id);
         self.record_releases(payload);
         if payload.get("copy").is_some() {
             self.record(Change::Assets { recording: Id::from_raw(id) });
