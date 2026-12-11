@@ -7,6 +7,8 @@
 //! the `change` table inside the same transaction: either the data and its change rows land
 //! together, or neither does. Dropping a `WriteTx` without committing rolls everything back.
 
+use std::collections::HashSet;
+
 use chorus_domain::change::{Change, Visibility};
 use chorus_domain::time::UnixMs;
 use sqlx::{Sqlite, SqliteConnection, Transaction};
@@ -22,12 +24,16 @@ pub struct WriteTx {
     now: UnixMs,
     /// Changes to append on commit, de-duplicated (a scan touching one artist 40 times logs it once).
     changes: Vec<Change>,
+    /// The same changes as a set, for the dedup in [`WriteTx::record`]: a `Vec::contains` there
+    /// was quadratic, and a moved library root records ~200k changes in one transaction
+    /// (research/16 finding 1). The `Vec` keeps the order the change log is written in.
+    seen: HashSet<Change>,
     latest_seq: watch::Sender<i64>,
 }
 
 impl WriteTx {
     pub(crate) fn new(tx: Transaction<'static, Sqlite>, now: UnixMs, latest_seq: watch::Sender<i64>) -> Self {
-        Self { tx, now, changes: Vec::new(), latest_seq }
+        Self { tx, now, changes: Vec::new(), seen: HashSet::new(), latest_seq }
     }
 
     /// The connection, for repository methods.
@@ -42,7 +48,7 @@ impl WriteTx {
 
     /// Record that `change` happened in this transaction. Idempotent within a transaction.
     pub(crate) fn record(&mut self, change: Change) {
-        if !self.changes.contains(&change) {
+        if self.seen.insert(change) {
             self.changes.push(change);
         }
     }
