@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 18:58:47 CET
+Last regenerated: 2026-12-11 19:04:10 CET
 
 ## Summary
 
-- Commits: 594
+- Commits: 596
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 18:58:47 CET
 ## Graph
 
 ```
-* 1997ab5 2026-12-11 alneb  (HEAD -> main) feat(scripts): gaps.py --check covers source code — a TODO/FIXME/XXX/HACK comment needs a registered G-id (none today; keeps it at zero)
+* b8601f9 2026-12-11 alneb  (HEAD -> main) feat(scripts): unused.py [G-240] — bare-pub Rust fns nothing names (6) or only tests call (28) → docs/UNUSED.md; both ratcheted in debt.py
+* a588314 2026-12-11 alneb  docs: history
+* 1997ab5 2026-12-11 alneb  feat(scripts): gaps.py --check covers source code — a TODO/FIXME/XXX/HACK comment needs a registered G-id (none today; keeps it at zero)
 * 5cf78f6 2026-12-11 alneb  docs: history
 * bb4a963 2026-12-11 alneb  ci: run the docs gate stage (gap registry + debt ratchet) as its own job; rustscan.scan_file accepts files outside the repo (the cohesion self-test failed in a clean clone with no target/)
 * 664992c 2026-12-11 alneb  docs: history
@@ -985,6 +987,28 @@ Last regenerated: 2026-12-11 18:58:47 CET
 ```
 
 ## Commits with stats
+
+### b8601f9 — feat(scripts): unused.py [G-240] — bare-pub Rust fns nothing names (6) or only tests call (28) → docs/UNUSED.md; both ratcheted in debt.py
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/DEBT.md            |  67 ++++++++++++++++++++++++-
+ docs/GAPS.md            |   7 +--
+ docs/INDEX.md           |   2 +
+ docs/UNUSED.md          |  58 ++++++++++++++++++++++
+ docs/debt-baseline.json |   2 +
+ docs/scripts/debt.py    |  16 +++++-
+ docs/scripts/unused.py  | 128 ++++++++++++++++++++++++++++++++++++++++++++++++
+ 7 files changed, 275 insertions(+), 5 deletions(-)
+
+### a588314 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 26 ++++++++++++++++++++++----
+ 1 file changed, 22 insertions(+), 4 deletions(-)
 
 ### 1997ab5 — feat(scripts): gaps.py --check covers source code — a TODO/FIXME/XXX/HACK comment needs a registered G-id (none today; keeps it at zero)
 
@@ -9335,6 +9359,6 @@ Last regenerated: 2026-12-11 18:58:47 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 249]
+## main...origin/main [adelante 251]
  M docs/HISTORY.md
 ```
