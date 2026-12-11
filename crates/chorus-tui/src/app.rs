@@ -49,7 +49,8 @@ const NOTICE_FOR: Duration = Duration::from_secs(5);
 /// tuna's accent, when the cover gives none.
 pub const DEFAULT_ACCENT: Color = Color::Rgb(150, 180, 200);
 
-/// The screens. 1–5 are the numbered tabs; Search, Settings and pages have their own keys.
+/// The screens. 1–6 are the numbered tabs (Settings the sixth, so it can be found: owner,
+/// 2026-12-11 "i dont see any kind of settings"); Search and pages have their own keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum View {
     Now,
@@ -64,7 +65,8 @@ pub enum View {
 }
 
 impl View {
-    pub const TABS: [Self; 5] = [Self::Now, Self::Queue, Self::Library, Self::Playlists, Self::Discover];
+    pub const TABS: [Self; 6] =
+        [Self::Now, Self::Queue, Self::Library, Self::Playlists, Self::Discover, Self::Settings];
 
     pub const fn title(self) -> &'static str {
         match self {

@@ -79,9 +79,8 @@ fn now(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
         lines.push(Line::from(l));
     }
     f.render_widget(Paragraph::new(lines), head);
-    let at = app.snapshot.current_index().map_or(0, |i| i + 1);
-    let mut up =
-        vec![Line::from(Span::styled(format!("Up next   {at} of {}", app.snapshot.queue.entries().len()), dim()))];
+    // Where in the queue this is lives in the player bar on this view.
+    let mut up = vec![Line::from(Span::styled("Up next", dim()))];
     let room = usize::from(next.height.saturating_sub(1));
     for t in app.snapshot.up_next(room) {
         up.push(track_line(app, t, "  "));
@@ -113,23 +112,26 @@ struct NowLayout {
     visualiser: Rect,
 }
 
-/// Title block (3), blank, Up next (title + [`UP_NEXT_ROWS`]), blank, then the lyrics take the
-/// rest above a blank and the visualiser at the bottom (tuna's track view: lyrics `Min(3)`, a
-/// gap, the spectrum `Length(8)`). On a short screen the visualiser shrinks first (to nothing
-/// below 2 rows), the lyrics keep [`LYRICS_MIN_ROWS`].
+/// A margin row above the title, then the title block (3), blank, the lyrics taking the rest,
+/// blank, the visualiser, blank, and Up next (title + [`UP_NEXT_ROWS`]) always at the bottom,
+/// under the visualiser (owner, 2026-12-11; tuna's track view: lyrics `Min(3)`, a gap, the
+/// spectrum `Length(8)`). On a short screen the margin goes first, then the visualiser shrinks
+/// (to nothing below 2 rows); the lyrics keep [`LYRICS_MIN_ROWS`].
 fn now_layout(area: Rect) -> NowLayout {
-    let fixed = 3 + 1 + (1 + UP_NEXT_ROWS) + 1;
-    let rest = area.height.saturating_sub(fixed);
+    let fixed = 3 + 1 + 1 + (1 + UP_NEXT_ROWS);
+    let margin = u16::from(area.height >= fixed + LYRICS_MIN_ROWS + 1 + VISUALISER_ROWS + 2);
+    let rest = area.height.saturating_sub(fixed + margin);
     let vis = rest.saturating_sub(LYRICS_MIN_ROWS + 1).min(VISUALISER_ROWS);
     let vis = if vis < 2 { 0 } else { vis };
-    let [head, _, next, _, lyrics, _, visualiser] = Layout::vertical([
+    let [_, head, _, lyrics, _, visualiser, _, next] = Layout::vertical([
+        Constraint::Length(margin),
         Constraint::Length(3),
-        Constraint::Length(1),
-        Constraint::Length(1 + UP_NEXT_ROWS),
         Constraint::Length(1),
         Constraint::Min(0),
         Constraint::Length(u16::from(vis > 0)),
         Constraint::Length(vis),
+        Constraint::Length(1),
+        Constraint::Length(1 + UP_NEXT_ROWS),
     ])
     .areas(area);
     NowLayout { head, next, lyrics, visualiser }
@@ -724,16 +726,18 @@ mod tests {
         now_layout(Rect::new(0, 0, 60, height))
     }
 
-    /// The lyrics and visualiser areas are reserved by height alone: a tall screen gets tuna's
-    /// 8-row visualiser under the lyrics, a short one shrinks the visualiser first, and the
-    /// lyrics never drop under three rows while the screen has room for them.
+    /// The lyrics and visualiser areas are reserved by height alone: a tall screen gets a top
+    /// margin and tuna's 8-row visualiser under the lyrics, Up next always last; a short one
+    /// drops the margin and shrinks the visualiser, and the lyrics never drop under three rows
+    /// while the screen has room for them.
     #[test]
     fn now_playing_reserves_lyrics_and_visualiser() {
         let tall = at(30);
-        assert_eq!((tall.head.height, tall.next.height), (3, 1 + UP_NEXT_ROWS));
+        assert_eq!((tall.head.y, tall.head.height, tall.next.height), (1, 3, 1 + UP_NEXT_ROWS));
         assert_eq!(tall.visualiser.height, VISUALISER_ROWS);
-        assert_eq!(tall.visualiser.bottom(), 30, "the visualiser sits at the bottom");
-        assert_eq!(tall.lyrics.height, 30 - 9 - 1 - VISUALISER_ROWS);
+        assert_eq!(tall.next.bottom(), 30, "Up next sits at the bottom");
+        assert_eq!(tall.visualiser.bottom() + 1, tall.next.y, "under the visualiser, a blank row between");
+        assert_eq!(tall.lyrics.height, 30 - 1 - 9 - 1 - VISUALISER_ROWS);
         assert!(tall.lyrics.bottom() < tall.visualiser.y, "a blank row between them");
         let short = at(16);
         assert_eq!((short.lyrics.height, short.visualiser.height), (LYRICS_MIN_ROWS, 3));

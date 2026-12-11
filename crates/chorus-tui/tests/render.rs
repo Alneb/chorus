@@ -244,7 +244,11 @@ async fn browse_and_play(app: &mut App, inputs: &mut Inputs) {
     let now = show("now playing", &screen(app));
     assert!(now.contains("The first line of Near Dark") && now.contains("A line far later"), "{now}");
     assert!(now.contains("Near Dark") && !now.contains("lyrics · soon") && now.contains("visualiser · soon"), "{now}");
-    assert!(now.contains("vol 95%") && now.contains("repeat off") && now.contains("now playing"), "{now}");
+    assert!(now.contains("vol 95%") && now.contains("repeat off"), "{now}");
+    // The track is named once, by the view: no cover caption, and the bar says the queue place
+    // (owner, 2026-12-11: the title was shown three times).
+    assert!(!now.contains("now playing") && now.contains("of 2") && now.contains("in the queue"), "{now}");
+    assert_eq!(now.matches("Untrue").count(), 1, "the album line once: {now}");
     assert_eq!(now.matches("0:00").count(), 1, "the progress shows once (the player bar): {now}");
     assert!(!now.contains('┌') && !now.contains('╭'), "no boxes for unbuilt features: {now}");
 

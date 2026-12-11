@@ -56,17 +56,17 @@ would belong to.
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 22 | 5 | 19 | 46 |
 | B: discovery (M8 stream tier) | 1 | 0 | 30 | 31 |
-| C: TUI (rest of M3) | 7 | 7 | 40 | 54 |
+| C: TUI (rest of M3) | 9 | 7 | 38 | 54 |
 | D: web (M6) | 1 | 2 | 27 | 30 |
 | E: clean and complete (M4 + M5) | 0 | 1 | 30 | 31 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 23 | 23 |
-| **all** | 31 | 15 | 169 | 215 |
+| **all** | 33 | 15 | 167 | 215 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 9 | 1 | 22 | 32 |
 | M2 | 8 | 2 | 14 | 24 |
-| M3 | 9 | 8 | 35 | 52 |
+| M3 | 11 | 8 | 33 | 52 |
 | M4 | 0 | 1 | 11 | 12 |
 | M5 | 0 | 0 | 17 | 17 |
 | M6 | 0 | 1 | 25 | 26 |
@@ -162,7 +162,7 @@ would belong to.
 | G-076 | done | M3 | A | Test: the TUI depends only on client-core, domain and wire (client-core `tests/tui_deps.rs`, session 012) | [ROADMAP](ROADMAP.md) |
 | G-077 | partial | M3 | A | Test: every 2xx answer of the API decodes in client-core (`tests/layers.rs::every_2xx_answer_decodes_in_client_core`, session 012; 28 operations still get no 2xx from the fixture: `NO_2XX_IN_SWEEP`) | [ROADMAP](ROADMAP.md) |
 | G-078 | done | M3 | A | The offline plan (what works offline, what doesn't), enforced by a test (CLIENT-CORE.md §The offline plan, session 012) | [ROADMAP](ROADMAP.md), [CLIENT-CORE](design/CLIENT-CORE.md) |
-| G-079 | partial | M3 | C | The TUI redesign: cover column, accent from the cover, borderless, player bar, popups, touch (merged 319253c, session 012); what is left is the Now view and help rework (G-222) | [ROADMAP](ROADMAP.md) |
+| G-079 | done | M3 | C | The TUI redesign: cover column, accent from the cover, borderless, player bar, popups, touch (merged 319253c, session 012); what is left is the Now view and help rework (G-222) | [ROADMAP](ROADMAP.md) |
 | G-080 | missing | M2 | A | Q3: forwarding imported listens is opt-in per import | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
 | G-081 | missing | M2 | A | Q18: matching thresholds tuned on the owner's real history, borderline cases reviewed in a UI | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
 | G-082 | missing | M2 | A | Q20: a MusicBrainz match for a song not owned feeds LB loves and a "listened but not owned" list | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
@@ -285,9 +285,9 @@ would belong to.
 | G-219 | missing | M8 | B | Bandcamp purchases: sign in to the user's Bandcamp account and download the FLACs of their collection into the library (owner, 2026-12-11) | [DISCOVERY](design/DISCOVERY.md) |
 | G-220 | missing | M3 | C | On-demand LRCLIB lookup the client triggers (`POST /api/library/recordings/{id}/lyrics/lookup`, an API port sharing the sweep's rate-limited client, client-core calls it when a song has no synced version); the sweep's gate becomes "no synced version and no instrumental verdict" (owner, 2026-12-11) | [LYRICS](design/LYRICS.md) |
 | G-221 | missing | M3 | C | TUI lyrics clickable and keyboard-driven: select a line, Enter or a click seeks to it, scrolling pauses auto-follow (owner, 2026-12-11) | [LYRICS](design/LYRICS.md) |
-| G-222 | missing | M3 | C | TUI Now view and help rework (owner's screenshot, 2026-12-11): title/artist/album once, Up next below the visualiser, bigger art and more room, a legible `?` help generated from the keymap, Settings and lyrics findable | [TUI](design/TUI.md) |
+| G-222 | done | M3 | C | TUI Now view and help rework (owner's screenshot, 2026-12-11): title/artist/album once, Up next below the visualiser, bigger art and more room, a legible `?` help generated from the keymap, Settings and lyrics findable | [TUI](design/TUI.md) |
 | G-223 | missing | M1 | A | External services inventory: every provider, key or account, who holds it, limits, what clients get through the server, the owner's sign-ups; rule: the server holds every key, clients talk only to the server (owner, 2026-12-11) | [ROADMAP](ROADMAP.md) |
-| G-224 | missing | M3 | C | Shuffle controls (owner, 2026-12-11): `r` turns shuffle on/off, the algorithm is a per-user setting, and "shuffle the whole library" as a context played lazily | [SHUFFLE](design/SHUFFLE.md) |
+| G-224 | partial | M3 | C | Shuffle controls (owner, 2026-12-11): `r` turns shuffle on/off, the algorithm is a per-user setting, and "shuffle the whole library" as a context played lazily (built session 013 except the lazy part: the library is sent as one sampled ≤10 000-track context) | [SHUFFLE](design/SHUFFLE.md) |
 | G-225 | missing | M3 | C | The client-core audit: move what every client needs out of the TUI into client-core (REFACTOR-tui-into-core.md), extend the TUI-uses-only-core check (owner, 2026-12-11) | [ROADMAP](ROADMAP.md) |
 | G-226 | missing | M3 | C | TUI Library control: filters (loved, rated, format, added) and the Library's sort options ahead of G-118 (owner, 2026-12-11: "the library needs more control") | [TUI](design/TUI.md) |
 | G-227 | missing | M2 | A | YouTube Music listening history import from Google Takeout (owner, session 009: receiving YouTube Music and Spotify plays "is important"; only the `import_source` value exists) | [AUDIT](AUDIT-owner-requests.md) |
@@ -315,3 +315,4 @@ _Updated in session-012 — 2026-12-11 (owner-request audit: G-110–G-142, toda
 _Updated in session-013 — 2026-12-11 (G-190–G-199: the tag writer, renamer and reorganiser design; G-134 and G-135 point at it)._
 _Updated in session-013 — 2026-12-11 (phase B design: G-160–G-189; G-142 done)._
 _Updated in session-013 — 2026-12-11 (G-200–G-218: the gaps the capability matrix found, one web gap per area)._
+_Updated in session-013 — 2026-12-11 (G-222 and G-079 done, G-224 partial)._
