@@ -1085,3 +1085,4 @@ Phase B's work, one row per item. Status and phase are in [GAPS.md](../GAPS.md).
 
 _Written in session-013 — 2026-12-11 (the phase B design, applying the owner's three rounds of answers)._
 _Updated in session-013 — 2026-12-11 (the owner's second-round answers, G-219)._
+_Updated in session-013 — 2026-12-11 (§8: the preparation script as built, the extras, schema details; G-172)._
