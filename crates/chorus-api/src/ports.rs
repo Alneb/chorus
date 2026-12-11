@@ -5,7 +5,7 @@
 //! them through these traits; tests plug in fakes.
 //!
 //! [`Ports`] also keeps the two flows' in-memory state: Last.fm web-auths in progress and the
-//! listen imports of this process (see [`crate::imports`]).
+//! listen imports (see [`crate::imports`]; their state is in the database since G-002).
 
 use std::collections::HashMap;
 use std::fmt::Debug;
@@ -20,7 +20,7 @@ use chorus_domain::listen::ImportFormat;
 use chorus_domain::outbox::{BaseUrl, Sink};
 use chorus_domain::secret::Secret;
 use chorus_domain::time::UnixMs;
-use chorus_wire::imports::{ImportFileReport, ImportId, ImportStatus};
+use chorus_wire::imports::ImportFileReport;
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -125,16 +125,6 @@ impl ListenImports for Unwired {
 
 /// Last.fm's request tokens live 60 minutes.
 const LASTFM_TOKEN_LIFE: Duration = Duration::from_secs(60 * 60);
-/// Finished imports kept for their reports (the oldest go first), per process.
-const KEPT_IMPORTS: usize = 100;
-
-/// One listen import of this process.
-#[derive(Debug, Clone)]
-pub(crate) struct ImportJob {
-    pub user: UserId,
-    pub status: ImportStatus,
-}
-
 /// A Last.fm web-auth in progress: who started it, for which server, and what it starts with.
 #[derive(Debug, Clone)]
 pub(crate) struct PendingLastFm {
@@ -154,28 +144,6 @@ pub struct Ports {
     pub spool: PathBuf,
     /// Last.fm web-auths started, by request token.
     lastfm_pending: Mutex<HashMap<String, PendingLastFm>>,
-    jobs: Mutex<Jobs>,
-}
-
-#[derive(Debug, Default)]
-pub(crate) struct Jobs {
-    next: ImportId,
-    pub by_id: std::collections::BTreeMap<ImportId, ImportJob>,
-}
-
-impl Jobs {
-    /// A new job's id; the oldest finished ones beyond [`KEPT_IMPORTS`] are forgotten.
-    pub fn add(&mut self, user: UserId, mut status: ImportStatus) -> ImportId {
-        self.next += 1;
-        status.id = self.next;
-        self.by_id.insert(self.next, ImportJob { user, status });
-        let finished: Vec<ImportId> =
-            self.by_id.iter().filter(|(_, j)| j.status.finished_at.is_some()).map(|(id, _)| *id).collect();
-        for id in finished.iter().take(finished.len().saturating_sub(KEPT_IMPORTS)) {
-            self.by_id.remove(id);
-        }
-        self.next
-    }
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -185,13 +153,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Ports {
     pub fn new(links: Arc<dyn SinkLinks>, imports: Arc<dyn ListenImports>) -> Self {
-        Self {
-            links,
-            imports,
-            spool: std::env::temp_dir().join("chorus-imports"),
-            lastfm_pending: Mutex::default(),
-            jobs: Mutex::default(),
-        }
+        Self { links, imports, spool: std::env::temp_dir().join("chorus-imports"), lastfm_pending: Mutex::default() }
     }
 
     /// Spool uploads under `dir` instead of the system temp dir.
@@ -220,9 +182,5 @@ impl Ports {
 
     pub(crate) fn lastfm_done(&self, token: &str) {
         lock(&self.lastfm_pending).remove(token);
-    }
-
-    pub(crate) fn jobs(&self) -> MutexGuard<'_, Jobs> {
-        lock(&self.jobs)
     }
 }

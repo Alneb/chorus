@@ -3,7 +3,7 @@
 //! The reports are opaque JSON here (the API's `ImportFileReport`): the store keeps them, the
 //! adapter that wrote them reads them back.
 
-use chorus_domain::id::{Id, ImportJobId, ImportUid, Uid, UserId};
+use chorus_domain::id::{Id, ImportJobId, ImportJobUid, Uid, UserId};
 use chorus_domain::listen::ImportFormat;
 use chorus_domain::time::UnixMs;
 
@@ -54,7 +54,7 @@ pub struct ImportFileRow {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImportJobRow {
     pub id: ImportJobId,
-    pub uid: ImportUid,
+    pub uid: ImportJobUid,
     pub user: UserId,
     pub format: ImportFormat,
     pub state: ImportJobState,
@@ -100,7 +100,7 @@ impl Store {
     }
 
     /// One of `user`'s imports (another user's is `None`).
-    pub async fn import_job(&self, user: UserId, uid: ImportUid) -> Result<Option<ImportJobRow>> {
+    pub async fn import_job(&self, user: UserId, uid: ImportJobUid) -> Result<Option<ImportJobRow>> {
         let (u, id) = (user.raw(), uid.to_string());
         let head = sqlx::query_as!(
             JobHead,
@@ -167,7 +167,7 @@ impl WriteTx {
         user: UserId,
         format: ImportFormat,
         names: &[String],
-    ) -> Result<(ImportJobId, ImportUid)> {
+    ) -> Result<(ImportJobId, ImportJobUid)> {
         let (u, f, now) = (user.raw(), format.as_str(), self.now().0);
         let uuid = crate::library::public_id();
         let id = match sqlx::query_scalar!(

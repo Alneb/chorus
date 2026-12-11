@@ -373,6 +373,8 @@ async fn serve(
     });
     let sealer = chorus_auth::seal::Sealer::for_sinks(&ServerKey::load_or_create(&key_file)?);
     let background = Background::start(store, &scrobbles, sealer, &sink_config, &settings, musicbrainz, &lrclib)?;
+    // Listen imports a restart interrupted continue in the background (G-002).
+    chorus_api::imports::resume(&api).await;
     let lb = Arc::new(chorus_lb::LbState { scrobbles });
     // The span records the method and *path* only: Subsonic puts credentials in the query
     // string (p=, t=, s=, apiKey=), so the URI must never reach a log, at any level.

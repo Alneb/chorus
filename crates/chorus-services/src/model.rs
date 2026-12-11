@@ -23,6 +23,7 @@ pub use chorus_store::{
 };
 // playlists
 pub use chorus_store::{EntryEdit, EntryRow, NewEntry, Place, PlaylistEditRow, PlaylistRow, TransferBy};
+pub use chorus_store::{ImportEnd, ImportFileRow, ImportJobRow, ImportJobState};
 // per-user marks, copy rules
 pub use chorus_store::{CopyPin, CopyRuleRow, Mark, MarkEvent, Personal};
 // listens, links, scrobble accounts
