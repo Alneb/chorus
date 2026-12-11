@@ -40,6 +40,10 @@ METHODS = ("get", "post", "put", "patch", "delete")
 FN_RE = re.compile(r"^\s*(?:pub(?:\([a-z]+\))?\s+)?(?:const\s+)?(?:async\s+)?(?:unsafe\s+)?fn\s+([a-z_][a-z0-9_]*)")
 ROUTE_RE = re.compile(r'"(/?api/[^"?]*)')
 WEB_ROUTE_RE = re.compile(r"""['"`](/api/[^'"`?]*)""")
+# `impl Api {`, `impl Reads for Mirror {`, `impl<T> Foo<T> {`: the type methods belong to.
+IMPL_RE = re.compile(r"^impl(?:<[^>]*>)?\s+(?:[\w:]+(?:<[^>]*>)?\s+for\s+)?(?:[\w:]+::)?(\w+)")
+# Receivers whose type is known by shape: `client.api()` is an `Api`, `client.reads()` the `Mirror`.
+RECEIVERS = {"api()": "Api", "reads()": "Mirror", "mirror": "Mirror", "library": "Library", "client": "Client"}
 # The method a statement uses: `Method::PUT`, `.post(`, `self.get(` (the helper is a GET).
 METHOD_RE = re.compile(r"Method::([A-Z]+)|\.(get|post|put|patch|delete)\(")
 
@@ -50,7 +54,13 @@ class Fn:
     file: str
     public: bool
     test: bool
+    # The `impl` type it is a method of, else its module (the file stem): `Api`, `explore`.
+    owner: str = ""
     body: str = ""
+
+    @property
+    def key(self) -> str:
+        return f"{self.owner}::{self.name}"
 
 
 @dataclass
@@ -90,12 +100,19 @@ def rust_fns(root: Path) -> list[Fn]:
         lines = path.read_text().splitlines()
         in_test = False
         cur: Fn | None = None
+        module = "lib" if path.stem == "mod" else path.stem
+        owner = module
         for line in lines:
             if line.startswith("#[cfg(test)]"):
                 in_test = True
+            im = IMPL_RE.match(line)
+            if im:
+                owner = im.group(1)
+            elif line.startswith("}"):
+                owner = module
             m = FN_RE.match(line)
             if m:
-                cur = Fn(m.group(1), str(path.relative_to(ROOT)), line.lstrip().startswith("pub"), in_test)
+                cur = Fn(m.group(1), str(path.relative_to(ROOT)), line.lstrip().startswith("pub"), in_test, owner)
                 fns.append(cur)
             if cur is not None:
                 cur.body += line + "\n"
@@ -131,29 +148,63 @@ def load_ops() -> list[Op]:
     return ops
 
 
+def edges(text: str, owner: str, module: str, by_name: dict[str, list[Fn]], keys: set[str]) -> tuple[set[str], set[str]]:
+    """The functions a body calls: (resolved, ambiguous). Resolved: `self.f(`/`Self::f(` in its
+    own type, `Type::f(` / `module::f(`, a bare `f(` in its module, a receiver of known type
+    (`.api().f(`), or a name defined once. Ambiguous: `.f(` on an unknown receiver with several
+    definitions of `f`."""
+    sure: set[str] = set()
+    maybe: set[str] = set()
+    for m in CALL_RE.finditer(text):
+        recv, path_owner, name = m.group(1), m.group(2), m.group(3)
+        if name not in by_name:
+            continue
+        cands = [f.key for f in by_name[name]]
+        if path_owner:
+            want = owner if path_owner == "Self" else path_owner.split("::")[-1]
+            sure.update(k for k in cands if k == f"{want}::{name}")
+        elif recv is not None:
+            known = "self" if recv.endswith("self") else next((t for r, t in RECEIVERS.items() if recv.endswith(r)), None)
+            want = owner if known == "self" else known
+            if want and f"{want}::{name}" in keys:
+                sure.add(f"{want}::{name}")
+            elif len(cands) == 1:
+                sure.update(cands)
+            else:
+                maybe.update(cands)
+        else:
+            sure.update(k for k in cands if k == f"{module}::{name}")
+    return sure, maybe - sure
+
+
+# `recv.f(`, `Path::f(`, bare `f(`; turbofish allowed.
+CALL_RE = re.compile(r"(?:([\w.()]*?)\.|\b([A-Z]\w*|[a-z_]\w*(?:::\w+)*)::|(?<![\w.:]))([a-z_]\w*)(?:::<[^>]*>)?\(")
+
+
 def reachable_from_tui(core: list[Fn], certain: bool) -> tuple[set[str], set[str]]:
-    """Client-core functions the TUI reaches (by name, transitively), and the ambiguous names:
-    defined twice in client-core, or also defined in chorus-tui (`App::track` vs `Api::track`).
-    `certain` leaves the ambiguous names out (a lower bound); otherwise they count (an upper bound)."""
-    tui_text = "\n".join(p.read_text() for p in TUI.rglob("*.rs"))
-    tui_names = {f.name for f in rust_fns(TUI)}
-    defs: dict[str, list[Fn]] = {}
-    for f in core:
-        if not f.test:
-            defs.setdefault(f.name, []).append(f)
-    ambiguous = {n for n, fs in defs.items() if len(fs) > 1 or n in tui_names}
-    if certain:
-        defs = {n: fs for n, fs in defs.items() if n not in ambiguous}
-    called = lambda text, name: re.search(rf"(?:\.|::|\b){name}(?:::<[^>]*>)?\(", text) is not None
-    seen = {n for n in defs if called(tui_text, n)}
+    """Client-core functions (`Owner::name`) the TUI reaches, transitively. `certain` follows only
+    resolved calls (a lower bound); otherwise ambiguous ones too (an upper bound). Also returns the
+    ambiguous names (several definitions)."""
+    live = [f for f in core if not f.test]
+    by_name: dict[str, list[Fn]] = {}
+    for f in live:
+        by_name.setdefault(f.name, []).append(f)
+    keys = {f.key for f in live}
+    by_key = {f.key: f for f in live}
+    seen: set[str] = set()
+    for p in TUI.rglob("*.rs"):
+        sure, maybe = edges(p.read_text(), "", "", by_name, keys)
+        seen |= sure if certain else sure | maybe
     todo = list(seen)
     while todo:
-        n = todo.pop()
-        for f in defs[n]:
-            for other in defs:
-                if other not in seen and called(f.body, other):
-                    seen.add(other)
-                    todo.append(other)
+        f = by_key.get(todo.pop())
+        if f is None:
+            continue
+        sure, maybe = edges(f.body, f.owner, Path(f.file).stem, by_name, keys)
+        for k in (sure if certain else sure | maybe) - seen:
+            seen.add(k)
+            todo.append(k)
+    ambiguous = {n for n, fs in by_name.items() if len(fs) > 1}
     return seen, ambiguous
 
 
@@ -165,8 +216,8 @@ def measure() -> tuple[list[Op], dict]:
             continue
         for method, segs in routes_in(f.body):
             for op in ops:
-                if op.method == method and matches(norm(op.path), segs) and f.name not in op.core:
-                    op.core.append(f.name)
+                if op.method == method and matches(norm(op.path), segs) and f.key not in op.core:
+                    op.core.append(f.key)
     tui_seen, dupes = reachable_from_tui(core, certain=True)
     tui_upper, _ = reachable_from_tui(core, certain=False)
     for op in ops:
@@ -197,10 +248,10 @@ def measure() -> tuple[list[Op], dict]:
         "core": sum(1 for o in ops if o.core),
         "tui": sum(1 for o in ops if o.tui),
         "tui_upper": sum(1 for o in ops if o.tui or o.tui_maybe),
-        "core_pub_tui_upper": len({f.name for f in public if f.name in tui_upper}),
+        "core_pub_tui_upper": len({f.key for f in public if f.key in tui_upper}),
         "web": sum(1 for o in ops if o.web),
-        "core_pub": len({f.name for f in public}),
-        "core_pub_tui": len({f.name for f in public if f.name in tui_seen}),
+        "core_pub": len({f.key for f in public}),
+        "core_pub_tui": len({f.key for f in public if f.key in tui_seen}),
         "dupes": sorted(dupes),
         "core_lines": core_lines,
         "tui_lines": sum(tui_lines.values()),
