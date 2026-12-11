@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 19:37:12 CET
+Last regenerated: 2026-12-11 19:37:43 CET
 
 ## Summary
 
-- Commits: 610
+- Commits: 612
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 19:37:12 CET
 ## Graph
 
 ```
-* f9a384b 2026-12-11 alneb  (HEAD -> main) docs: owner's stream-matching decisions; G-257 listens keep where they were played (ListenBrainz origin_url)
+* 456d5a1 2026-12-11 alneb  (HEAD -> main) docs(gaps): G-257 — Pano Scrobbler sends no player/service/URL (measured on the owner's 2026-12-11 export)
+* af34ec1 2026-12-11 alneb  docs: history
+* f9a384b 2026-12-11 alneb  docs: owner's stream-matching decisions; G-257 listens keep where they were played (ListenBrainz origin_url)
 * 874b282 2026-12-11 alneb  docs: history
 * 4b8056d 2026-12-11 alneb  docs: owner decisions (deno + QuickJS fallback, fan uploads with strict matching, catalogue ≥ 1 default, Subsonic chat/avatar won't); G-256 SponsorBlock
 * 103b3ec 2026-12-11 alneb  docs: history
@@ -1011,6 +1013,22 @@ Last regenerated: 2026-12-11 19:37:12 CET
 ```
 
 ## Commits with stats
+
+### 456d5a1 — docs(gaps): G-257 — Pano Scrobbler sends no player/service/URL (measured on the owner's 2026-12-11 export)
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/GAPS.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+### af34ec1 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 73 +++++++++++++++++++++++++++++++++++++--------------------
+ 1 file changed, 47 insertions(+), 26 deletions(-)
 
 ### f9a384b — docs: owner's stream-matching decisions; G-257 listens keep where they were played (ListenBrainz origin_url)
 
@@ -9528,6 +9546,6 @@ Last regenerated: 2026-12-11 19:37:12 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 265]
+## main...origin/main [adelante 267]
  M docs/HISTORY.md
 ```
