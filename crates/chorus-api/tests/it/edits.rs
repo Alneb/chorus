@@ -1,0 +1,614 @@
+//! Manual edits over the native API (docs/design/MANUAL-EDITS.md): every edit lands, survives a
+//! rescan (the lock), shows in the journal and undoes; bad values and missing rights are refused.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use crate::common;
+use std::sync::Arc;
+
+use axum::Router;
+use axum::http::StatusCode;
+use chorus_api::mode::Deployment;
+use chorus_api::router;
+use chorus_auth::register_device;
+use chorus_domain::audio::Codec;
+use chorus_domain::device::DeviceKind;
+use chorus_domain::id::Mbid;
+use chorus_store::testutil::{add_file, artist, file, store};
+use chorus_store::{NewLocalFile, Store};
+use common::req;
+use serde_json::{Value, json};
+
+/// Untrue's tracks as the scan reads them (tagged with the album's MusicBrainz group, so a
+/// reissue joins it).
+fn untrue(n: u32, title: &str) -> NewLocalFile {
+    let mut f = file(&format!("Sync/Burial/Untrue/0{n}.opus"), title, n, Codec::Opus);
+    f.tags.edition.group_mbid = Some(Mbid::parse("6f0d7d8f-1111-4222-8333-944455566677").unwrap());
+    f
+}
+
+struct World {
+    app: Router,
+    store: Store,
+    admin: String,
+    friend: String,
+    /// Files a test added beside Untrue (rescans read them too).
+    extra: std::sync::Mutex<Vec<NewLocalFile>>,
+    _dir: tempfile::TempDir,
+}
+
+impl World {
+    async fn new() -> Self {
+        let (store, dir) = store().await;
+        for (n, title) in [(1, "Archangel"), (2, "Near Dark")] {
+            add_file(&store, &untrue(n, title)).await;
+        }
+        let mut tx = store.write().await.unwrap();
+        let admin = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
+        let friend = tx.create_user(&chorus_domain::user::UserName::parse("friend").unwrap(), false).await.unwrap();
+        tx.commit().await.unwrap();
+        let admin_key = common::session(&store, admin).await;
+        let friend_key =
+            register_device(&store, friend, "phone", DeviceKind::ChorusApp).await.unwrap().api_key.expose().to_owned();
+        let app = router(Arc::new(common::state(store.clone(), dir.path(), Deployment::local(), false)));
+        Self { app, store, admin: admin_key, friend: friend_key, extra: std::sync::Mutex::default(), _dir: dir }
+    }
+
+    async fn call(&self, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
+        self.call_as(&self.admin, method, uri, body).await
+    }
+
+    async fn call_as(&self, key: &str, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
+        let (status, text) = common::call(&self.app, req(method, uri, key, body.as_ref())).await;
+        (status, if text.is_empty() { Value::Null } else { serde_json::from_str(&text).unwrap_or(Value::String(text)) })
+    }
+
+    async fn ok(&self, method: &str, uri: &str, body: Option<Value>) -> Value {
+        let (status, v) = self.call(method, uri, body).await;
+        assert_eq!(status, StatusCode::OK, "{method} {uri}: {v}");
+        v
+    }
+
+    /// Rescan the two files as they are (what a periodic scan does).
+    async fn rescan(&self) {
+        let scan = self.store.begin_scan(chorus_store::testutil::DIR).await.unwrap();
+        let mut tx = self.store.write().await.unwrap();
+        for (n, title) in [(1, "Archangel"), (2, "Near Dark")] {
+            tx.upsert_local_file(&untrue(n, title), scan).await.unwrap();
+        }
+        let extra = self.extra.lock().unwrap().clone();
+        for f in &extra {
+            tx.upsert_local_file(f, scan).await.unwrap();
+        }
+        tx.mark_missing(scan).await.unwrap();
+        tx.settle_library().await.unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    /// Add a file to the library, as a scan finding it would.
+    async fn add(&self, f: NewLocalFile) {
+        self.extra.lock().unwrap().push(f);
+        self.rescan().await;
+    }
+
+    /// The newest journal event of `kind`.
+    async fn last_event(&self, kind: &str) -> Value {
+        let page = self.ok("GET", &format!("/api/history?kind={kind}&limit=1"), None).await;
+        page["items"][0].clone()
+    }
+
+    async fn undo(&self, event: &Value) {
+        let id = event["id"].as_str().unwrap();
+        self.ok("POST", &format!("/api/history/{id}/undo"), None).await;
+    }
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one story per entity kind, sharing the world
+async fn edits_land_survive_rescans_and_undo() {
+    let w = World::new().await;
+    let groups = w.ok("GET", "/api/library/release-groups", None).await;
+    let group = groups["items"][0]["id"].as_str().unwrap().to_owned();
+    let artist = groups["items"][0]["credit"][0]["artist"].as_str().unwrap().to_owned();
+    let gp = w.ok("GET", &format!("/api/library/release-groups/{group}"), None).await;
+    let edition = gp["default"]["rule_pick"].as_str().unwrap().to_owned();
+    let ep = w.ok("GET", &format!("/api/library/releases/{edition}"), None).await;
+    let rec = ep["media"][0]["tracks"][0]["recording"].as_str().unwrap().to_owned();
+
+    // An edition: several fields, one event each.
+    let body = json!({"title": "Untrue (Hyperdub)", "date": "2007-11-05", "country": "GB", "status": "official", "barcode": "5055869540106"});
+    let page = w.ok("PATCH", &format!("/api/library/releases/{edition}"), Some(body)).await;
+    let e = &page["edition"];
+    assert_eq!(
+        (e["title"].as_str(), e["date"].as_str(), e["country"].as_str()),
+        (Some("Untrue (Hyperdub)"), Some("2007-11-05"), Some("GB"))
+    );
+    assert_eq!(e["status"], "official");
+    w.rescan().await;
+    let page = w.ok("GET", &format!("/api/library/releases/{edition}"), None).await;
+    assert_eq!(page["edition"]["title"], "Untrue (Hyperdub)", "a rescan keeps the user's title");
+    assert_eq!(page["edition"]["date"], "2007-11-05", "a rescan keeps the user's date");
+    let rename = w.last_event("rename").await;
+    assert_eq!((rename["kind"].as_str(), rename["undoable"].as_bool()), (Some("rename"), Some(true)));
+    w.undo(&rename).await;
+    let page = w.ok("GET", &format!("/api/library/releases/{edition}"), None).await;
+    assert_eq!(page["edition"]["title"], "Untrue", "undo restores the tag's title");
+    assert_eq!(page["edition"]["date"], "2007-11-05", "the other fields' events stand");
+    w.ok("PATCH", &format!("/api/library/releases/{edition}"), Some(json!({"country": null}))).await;
+    let page = w.ok("GET", &format!("/api/library/releases/{edition}"), None).await;
+    assert_eq!(page["edition"]["country"], Value::Null, "null clears");
+
+    // Refusals: bad values, nothing to change, no `curate`.
+    for bad in [json!({"date": "2007-13"}), json!({"country": "gb"}), json!({}), json!({"barcode": " "})] {
+        let (status, v) = w.call("PATCH", &format!("/api/library/releases/{edition}"), Some(bad.clone())).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}: {v}");
+    }
+    let (status, _) = w
+        .call("PATCH", &format!("/api/library/recordings/{}", uuid::Uuid::now_v7()), Some(json!({"title": "x"})))
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) =
+        w.call_as(&w.friend, "PATCH", &format!("/api/library/releases/{edition}"), Some(json!({"title": "x"}))).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "a non-curator can't edit");
+
+    // An artist: rename keeps the old name as an alias; kind and sort name.
+    let body = json!({"name": "Burial (UK)", "kind": "person", "sort_name": "Burial"});
+    let prof = w.ok("PATCH", &format!("/api/library/artists/{artist}"), Some(body)).await;
+    assert_eq!(
+        (prof["name"].as_str(), prof["kind"].as_str(), prof["sort_name"].as_str()),
+        (Some("Burial (UK)"), Some("person"), Some("Burial"))
+    );
+    let aliases: Vec<&str> = prof["aliases"].as_array().unwrap().iter().filter_map(|a| a["text"].as_str()).collect();
+    assert!(aliases.contains(&"Burial"), "{aliases:?}");
+    w.rescan().await;
+    let prof = w.ok("GET", &format!("/api/library/artists/{artist}/profile"), None).await;
+    assert_eq!(prof["name"], "Burial (UK)", "the files still say Burial: the rename stands, the files still match");
+    let (status, v) =
+        w.call("PATCH", &format!("/api/library/artists/{artist}"), Some(json!({"name": "Burial (UK)"}))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "same name again: {v}");
+
+    // An album's primary type, set then cleared.
+    let gp = w.ok("PATCH", &format!("/api/library/release-groups/{group}"), Some(json!({"primary_type": "ep"}))).await;
+    assert_eq!(gp["group"]["primary_type"], "ep");
+    let gp = w.ok("PATCH", &format!("/api/library/release-groups/{group}"), Some(json!({"primary_type": null}))).await;
+    assert_eq!(gp["group"]["primary_type"], Value::Null);
+
+    // A recording: version, then hidden (locked through a rescan), then the hide undone.
+    let rp = w.ok("PATCH", &format!("/api/library/recordings/{rec}"), Some(json!({"version": "edit"}))).await;
+    assert_eq!(rp["version"], "edit");
+    let rp = w.ok("PATCH", &format!("/api/library/recordings/{rec}"), Some(json!({"hidden": true}))).await;
+    assert_eq!(rp["id"].as_str(), Some(rec.as_str()), "answered although now hidden");
+    let (status, _) = w.call("GET", &format!("/api/library/recordings/{rec}"), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "hidden reads as gone");
+    w.rescan().await;
+    let (status, _) = w.call("GET", &format!("/api/library/recordings/{rec}"), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "a rescan finds the file but the lock holds");
+    let hide = w.last_event("set_override").await;
+    w.undo(&hide).await;
+    w.ok("GET", &format!("/api/library/recordings/{rec}"), None).await;
+    // And by the edit's own way back: hide, then unhide.
+    w.ok("PATCH", &format!("/api/library/recordings/{rec}"), Some(json!({"hidden": true}))).await;
+    w.ok("PATCH", &format!("/api/library/recordings/{rec}"), Some(json!({"hidden": false}))).await;
+    w.ok("GET", &format!("/api/library/recordings/{rec}"), None).await;
+
+    // A copy's provenance, kept through a rescan.
+    let copies = w.ok("GET", &format!("/api/library/recordings/{rec}/copies"), None).await;
+    let copy = copies["copies"][0]["id"].as_str().unwrap().to_owned();
+    let list = w.ok("PATCH", &format!("/api/library/copies/{copy}"), Some(json!({"provenance": "rip"}))).await;
+    assert_eq!(list["copies"][0]["provenance"], "rip");
+    w.rescan().await;
+    let list = w.ok("GET", &format!("/api/library/recordings/{rec}/copies"), None).await;
+    assert_eq!(list["copies"][0]["provenance"], "rip");
+
+    // Clients hear about it: the edits are in the change log.
+    let page = w.ok("GET", "/api/sync?since=0&limit=5000", None).await;
+    let entities: Vec<&str> = page["changes"].as_array().unwrap().iter().filter_map(|c| c["entity"].as_str()).collect();
+    for e in ["artist", "release", "recording", "assets"] {
+        assert!(entities.contains(&e), "{e} missing from {entities:?}");
+    }
+}
+
+/// Two editions of one album and a second album: pin, keep through a rescan, refuse a foreign
+/// edition, undo, unpin.
+#[tokio::test]
+async fn the_default_edition_pins_and_unpins() {
+    let w = World::new().await;
+    let mut deluxe = untrue(1, "Archangel");
+    deluxe.path = chorus_domain::path::LibPath::existing("Sync/Burial/Untrue Deluxe/01.opus").unwrap();
+    // A deluxe reissue: another edition of the same group (the MusicBrainz group joins them).
+    deluxe.tags.album = "Untrue (Deluxe)".into();
+    w.add(deluxe).await;
+    let mut other = file("Sync/Burial/Kindred/01.opus", "Kindred", 1, Codec::Opus);
+    other.tags.album = "Kindred".into();
+    w.add(other).await;
+
+    let groups = w.ok("GET", "/api/library/release-groups", None).await;
+    let id_of = |title: &str| {
+        let g = groups["items"].as_array().unwrap().iter().find(|g| g["title"] == title).unwrap();
+        g["id"].as_str().unwrap().to_owned()
+    };
+    let (untrue, kindred) = (id_of("Untrue"), id_of("Kindred"));
+    let gp = w.ok("GET", &format!("/api/library/release-groups/{untrue}"), None).await;
+    assert_eq!(gp["editions"].as_array().unwrap().len(), 2, "{gp}");
+    let pick = gp["default"]["rule_pick"].as_str().unwrap().to_owned();
+    let other_ed = gp["editions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["id"].as_str().unwrap())
+        .find(|e| *e != pick)
+        .unwrap()
+        .to_owned();
+
+    let gp = w
+        .ok("PATCH", &format!("/api/library/release-groups/{untrue}"), Some(json!({"default_edition": other_ed})))
+        .await;
+    assert_eq!(
+        (gp["default"]["edition"].as_str(), gp["default"]["reason"].as_str()),
+        (Some(other_ed.as_str()), Some("pinned"))
+    );
+    w.rescan().await;
+    let gp = w.ok("GET", &format!("/api/library/release-groups/{untrue}"), None).await;
+    assert_eq!(gp["default"]["edition"].as_str(), Some(other_ed.as_str()), "a rescan keeps the pin");
+
+    let kp = w.ok("GET", &format!("/api/library/release-groups/{kindred}"), None).await;
+    let foreign = kp["default"]["rule_pick"].as_str().unwrap();
+    let (status, v) = w
+        .call("PATCH", &format!("/api/library/release-groups/{untrue}"), Some(json!({"default_edition": foreign})))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "another album's edition: {v}");
+
+    let pin = w.last_event("set_override").await;
+    w.undo(&pin).await;
+    let gp = w.ok("GET", &format!("/api/library/release-groups/{untrue}"), None).await;
+    assert_eq!(gp["default"]["edition"].as_str(), Some(pick.as_str()), "undo: the rule picks again");
+    assert_ne!(gp["default"]["reason"], "pinned");
+
+    w.ok("PATCH", &format!("/api/library/release-groups/{untrue}"), Some(json!({"default_edition": other_ed}))).await;
+    let gp =
+        w.ok("PATCH", &format!("/api/library/release-groups/{untrue}"), Some(json!({"default_edition": null}))).await;
+    assert_eq!(gp["default"]["edition"].as_str(), Some(pick.as_str()), "unpinned: the rule picks again");
+}
+
+/// A misspelt artist merged into the right one by hand: its songs follow, its old id leads to
+/// the survivor, the journal names both, a rescan keeps them one, and undo splits them again.
+#[tokio::test]
+async fn artists_merge_by_hand_and_split_again() {
+    let w = World::new().await;
+    let mut typo = file("Sync/Bvrial/Kindred/01.opus", "Kindred", 1, Codec::Opus);
+    typo.tags.album = "Kindred".into();
+    (typo.tags.artists, typo.tags.album_artists) = (vec![artist("Bvrial")], vec![artist("Bvrial")]);
+    w.add(typo).await;
+    let artists = w.ok("GET", "/api/library/artists?limit=10", None).await;
+    let id_of = |name: &str| {
+        let a = artists["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["name"] == name)
+            .unwrap_or_else(|| panic!("{name}: {artists}"));
+        a["id"].as_str().unwrap().to_owned()
+    };
+    let (burial, misspelt) = (id_of("Burial"), id_of("Bvrial"));
+
+    let body = json!({"from": {"kind": "artist", "id": misspelt}, "into": {"kind": "artist", "id": burial}});
+    let (status, event) = w.call("POST", "/api/merges", Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{event}");
+    assert_eq!(
+        (event["from"]["id"].as_str(), event["into"]["id"].as_str()),
+        (Some(misspelt.as_str()), Some(burial.as_str())),
+        "{event}"
+    );
+    let (status, _) = w.call("GET", &format!("/api/library/artists/{misspelt}/profile"), None).await;
+    assert_eq!(status, StatusCode::PERMANENT_REDIRECT, "the old id leads to the survivor");
+    let prof = w.ok("GET", &format!("/api/library/artists/{burial}/profile"), None).await;
+    let names: Vec<&str> = prof["aliases"].as_array().unwrap().iter().filter_map(|a| a["text"].as_str()).collect();
+    assert!(names.contains(&"Bvrial"), "the misspelling stays a name of the survivor: {names:?}");
+    w.rescan().await;
+    let artists = w.ok("GET", "/api/library/artists?limit=10", None).await;
+    assert_eq!(artists["items"].as_array().unwrap().len(), 1, "a rescan finds the survivor by the old name: {artists}");
+
+    w.undo(&event).await;
+    w.ok("GET", &format!("/api/library/artists/{misspelt}/profile"), None).await;
+}
+
+/// A track filed under the wrong album moved by hand: it lands at the end of the disc, a
+/// rescan keeps it there, a new disc is made and cleaned up, and undo puts everything back.
+#[tokio::test]
+async fn a_track_moves_to_another_edition_and_back() {
+    let w = World::new().await;
+    let mut kindred = file("Sync/Burial/Kindred/01.opus", "Kindred", 1, Codec::Opus);
+    kindred.tags.album = "Kindred".into();
+    w.add(kindred).await;
+    let groups = w.ok("GET", "/api/library/release-groups", None).await;
+    let edition_of = async |title: &str| {
+        let g = groups["items"].as_array().unwrap().iter().find(|g| g["title"] == title).unwrap();
+        let gp = w.ok("GET", &format!("/api/library/release-groups/{}", g["id"].as_str().unwrap()), None).await;
+        gp["default"]["rule_pick"].as_str().unwrap().to_owned()
+    };
+    let (untrue, kindred) = (edition_of("Untrue").await, edition_of("Kindred").await);
+    let titles = async |edition: &str| -> Vec<(u64, String)> {
+        let ep = w.ok("GET", &format!("/api/library/releases/{edition}"), None).await;
+        ep["media"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|m| {
+                let disc = m["position"].as_u64().unwrap();
+                m["tracks"].as_array().unwrap().iter().map(move |t| (disc, t["title"].as_str().unwrap().to_owned()))
+            })
+            .collect()
+    };
+    let ep = w.ok("GET", &format!("/api/library/releases/{untrue}"), None).await;
+    let near_dark = ep["media"][0]["tracks"].as_array().unwrap().iter().find(|t| t["title"] == "Near Dark").unwrap();
+    let track = near_dark["id"].as_str().unwrap().to_owned();
+    let mv = format!("/api/library/tracks/{track}/move");
+
+    let page = w.ok("POST", &mv, Some(json!({"release": kindred}))).await;
+    let moved =
+        page["media"][0]["tracks"].as_array().unwrap().iter().find(|t| t["title"] == "Near Dark").unwrap().clone();
+    assert_eq!((moved["position"].as_u64(), moved["id"].as_str()), (Some(2), Some(track.as_str())), "{page}");
+    assert_eq!(titles(&untrue).await, [(1, "Archangel".to_owned())]);
+    w.rescan().await;
+    assert_eq!(
+        titles(&kindred).await,
+        [(1, "Kindred".to_owned()), (1, "Near Dark".to_owned())],
+        "a rescan keeps the move"
+    );
+    assert_eq!(titles(&untrue).await, [(1, "Archangel".to_owned())]);
+
+    // To a disc the edition doesn't have yet: made, then gone again with the undo.
+    w.ok("POST", &mv, Some(json!({"release": kindred, "disc": 2, "position": 1}))).await;
+    assert_eq!(titles(&kindred).await, [(1, "Kindred".to_owned()), (2, "Near Dark".to_owned())]);
+    let second = w.last_event("set_override").await;
+    w.undo(&second).await;
+    assert_eq!(
+        titles(&kindred).await,
+        [(1, "Kindred".to_owned()), (1, "Near Dark".to_owned())],
+        "back on disc 1, disc 2 gone"
+    );
+
+    for (bad, want) in [
+        (json!({"release": kindred, "disc": 0}), StatusCode::BAD_REQUEST),
+        (json!({"release": uuid::Uuid::now_v7()}), StatusCode::NOT_FOUND),
+    ] {
+        let (status, v) = w.call("POST", &mv, Some(bad.clone())).await;
+        assert_eq!(status, want, "{bad}: {v}");
+    }
+    let (status, _) = w.call_as(&w.friend, "POST", &mv, Some(json!({"release": untrue}))).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let first = w.ok("GET", "/api/history?kind=set_override&limit=5", None).await;
+    let first = first["items"].as_array().unwrap().iter().find(|e| e["undoable"] == true).unwrap().clone();
+    w.undo(&first).await;
+    assert_eq!(titles(&untrue).await, [(1, "Archangel".to_owned()), (1, "Near Dark".to_owned())], "undo: home again");
+    w.rescan().await;
+    assert_eq!(titles(&untrue).await, [(1, "Archangel".to_owned()), (1, "Near Dark".to_owned())], "and the tags agree");
+    assert_eq!(titles(&kindred).await, [(1, "Kindred".to_owned())]);
+}
+
+/// Credit rules: a duo printed as one name split into its two artists (one already known), kept
+/// through a rescan and undone; a band name the scan cut at " / " joined back into one.
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn credit_rules_split_and_join_printed_credits() {
+    let w = World::new().await;
+    let by = |path: &str, title: &str, album: &str, who: Vec<chorus_store::TagArtist>| {
+        let mut f = file(path, title, 1, Codec::Opus);
+        f.tags.album = album.into();
+        (f.tags.artists, f.tags.album_artists) = (who.clone(), who);
+        f
+    };
+    w.add(by("Sync/Duo/Moth/01.opus", "Moth", "Moth", vec![artist("Burial & Four Tet")])).await;
+    let names = async || -> Vec<String> {
+        let page = w.ok("GET", "/api/library/artists?limit=50", None).await;
+        let mut n: Vec<String> =
+            page["items"].as_array().unwrap().iter().map(|a| a["name"].as_str().unwrap().to_owned()).collect();
+        n.sort();
+        n
+    };
+    let credit_of = async |title: &str| -> Vec<(String, String)> {
+        let groups = w.ok("GET", "/api/library/release-groups", None).await;
+        let g = groups["items"].as_array().unwrap().iter().find(|g| g["title"] == title).unwrap().clone();
+        let gp = w.ok("GET", &format!("/api/library/release-groups/{}", g["id"].as_str().unwrap()), None).await;
+        let ep =
+            w.ok("GET", &format!("/api/library/releases/{}", gp["default"]["rule_pick"].as_str().unwrap()), None).await;
+        let rec = ep["media"][0]["tracks"][0]["recording"].as_str().unwrap().to_owned();
+        let rp = w.ok("GET", &format!("/api/library/recordings/{rec}"), None).await;
+        rp["credit"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| (p["credited_as"].as_str().unwrap().to_owned(), p["join"].as_str().unwrap().to_owned()))
+            .collect()
+    };
+    assert_eq!(names().await, ["Burial", "Burial & Four Tet"]);
+
+    let rule = json!({"text": "Burial & Four Tet", "parts": [{"name": "Burial", "join": " & "}, {"name": "Four Tet"}]});
+    let out = w.ok("PUT", "/api/library/credit-rules", Some(rule)).await;
+    assert!(out["credits_changed"].as_u64().unwrap() >= 1, "{out}");
+    let split = [("Burial".to_owned(), " & ".to_owned()), ("Four Tet".to_owned(), String::new())];
+    assert_eq!(credit_of("Moth").await, split);
+    assert_eq!(names().await, ["Burial", "Four Tet"], "the duo's one-name artist is hidden, Four Tet is new");
+    w.rescan().await;
+    assert_eq!(credit_of("Moth").await, split, "a rescan reads the tags through the rule");
+    assert_eq!(names().await, ["Burial", "Four Tet"]);
+    let rules = w.ok("GET", "/api/library/credit-rules", None).await;
+    assert_eq!(rules.as_array().unwrap().len(), 1, "{rules}");
+
+    for bad in [
+        json!({"text": "Burial & Four Tet", "parts": [{"name": "Burial", "join": " and "}, {"name": "Four Tet"}]}),
+        json!({"text": "Burial & Four Tet", "parts": []}),
+        json!({"text": "Burial", "parts": [{"name": "Burial", "join": " "}]}),
+    ] {
+        let (status, v) = w.call("PUT", "/api/library/credit-rules", Some(bad.clone())).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}: {v}");
+    }
+    let (status, _) = w.call_as(&w.friend, "GET", "/api/library/credit-rules", None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let event = json!({"id": out["event"]});
+    w.undo(&event).await;
+    assert_eq!(credit_of("Moth").await, [("Burial & Four Tet".to_owned(), String::new())], "undo: one name again");
+    assert_eq!(names().await, ["Burial", "Burial & Four Tet"], "the artist the rule made is gone");
+    w.rescan().await;
+    assert_eq!(credit_of("Moth").await, [("Burial & Four Tet".to_owned(), String::new())], "and the rule with it");
+
+    // A join: " / " always splits in the scan; this band's name has one.
+    let band = vec![chorus_store::TagArtist { join: " / ".into(), ..artist("Bob") }, artist("Alice")];
+    w.add(by("Sync/Band/Ep/01.opus", "Song", "Ep", band)).await;
+    assert_eq!(credit_of("Ep").await, [("Bob".to_owned(), " / ".to_owned()), ("Alice".to_owned(), String::new())]);
+    let rule = json!({"text": "Bob / Alice", "parts": [{"name": "Bob / Alice"}]});
+    w.ok("PUT", "/api/library/credit-rules", Some(rule)).await;
+    assert_eq!(credit_of("Ep").await, [("Bob / Alice".to_owned(), String::new())]);
+    w.rescan().await;
+    assert_eq!(credit_of("Ep").await, [("Bob / Alice".to_owned(), String::new())]);
+    assert!(names().await.contains(&"Bob / Alice".to_owned()));
+}
+
+/// The group page of the album titled `title`, by its uuid.
+async fn group_id(w: &World, title: &str) -> String {
+    let groups = w.ok("GET", "/api/library/release-groups?limit=50", None).await;
+    let g = groups["items"].as_array().unwrap().iter().find(|g| g["title"] == title);
+    g.unwrap_or_else(|| panic!("{title}: {groups}"))["id"].as_str().unwrap().to_owned()
+}
+
+/// The (track, recording) uuids of the edition's tracks, by title.
+async fn tracks_of(w: &World, edition: &str) -> Vec<(String, String, String)> {
+    let ep = w.ok("GET", &format!("/api/library/releases/{edition}"), None).await;
+    ep["media"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|m| m["tracks"].as_array().unwrap().clone())
+        .map(|t| {
+            (
+                t["title"].as_str().unwrap().to_owned(),
+                t["id"].as_str().unwrap().to_owned(),
+                t["recording"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+async fn default_edition(w: &World, group: &str) -> String {
+    let gp = w.ok("GET", &format!("/api/library/release-groups/{group}"), None).await;
+    gp["default"]["rule_pick"].as_str().unwrap().to_owned()
+}
+
+/// Two different songs that share an ISRC by mistake are joined into one recording by the scan;
+/// splitting one track off makes it its own, a rescan and the identify rules keep them apart,
+/// the journal shows it, and undo joins them again (refused while the new one is liked).
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn a_recording_that_is_two_songs_splits() {
+    let w = World::new().await;
+    let isrc = chorus_domain::id::Isrc::parse("GBAAA0700001").unwrap();
+    for (dir, title) in [("Kindred", "Kindred"), ("Rival Dealer", "Rival Dealer")] {
+        let mut f = file(&format!("Sync/Burial/{dir}/01.opus"), title, 1, Codec::Opus);
+        f.tags.album = dir.into();
+        f.tags.isrcs = vec![isrc.clone()];
+        w.extra.lock().unwrap().push(f);
+    }
+    w.rescan().await;
+    let kindred = default_edition(&w, &group_id(&w, "Kindred").await).await;
+    let rival = default_edition(&w, &group_id(&w, "Rival Dealer").await).await;
+    let (k, r) = (tracks_of(&w, &kindred).await, tracks_of(&w, &rival).await);
+    assert_eq!(k[0].2, r[0].2, "the shared ISRC joined the two songs");
+    let joined = k[0].2.clone();
+
+    let split = format!("/api/library/recordings/{joined}/split");
+    let (status, page) = w.call("POST", &split, Some(json!({"tracks": [r[0].1]}))).await;
+    assert_eq!(status, StatusCode::CREATED, "{page}");
+    assert_eq!(page["title"], "Rival Dealer", "named as its track prints it: {page}");
+    let new = page["id"].as_str().unwrap().to_owned();
+    assert_ne!(new, joined);
+    assert_eq!(page["appearances"].as_array().unwrap().len(), 1, "{page}");
+    w.rescan().await;
+    assert_eq!(tracks_of(&w, &rival).await[0].2, new, "a rescan keeps the file on the new recording");
+    assert_eq!(tracks_of(&w, &kindred).await[0].2, joined);
+    let mut tx = w.store.write().await.unwrap();
+    tx.identify().await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(tracks_of(&w, &rival).await[0].2, new, "the identify rules don't merge them back");
+
+    let event = w.last_event("separate").await;
+    assert_eq!(event["kind"], "separate", "{event}");
+    for (bad, want) in [
+        (json!({"tracks": []}), StatusCode::BAD_REQUEST),
+        (json!({"tracks": [k[0].1]}), StatusCode::BAD_REQUEST), // the last track stays
+        (json!({"tracks": [uuid::Uuid::now_v7()]}), StatusCode::NOT_FOUND),
+    ] {
+        let (status, v) = w.call("POST", &format!("/api/library/recordings/{joined}/split"), Some(bad.clone())).await;
+        assert_eq!(status, want, "{bad}: {v}");
+    }
+    let (status, _) = w.call_as(&w.friend, "POST", &split, Some(json!({"tracks": [k[0].1]}))).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // Liked since: the undo would delete the like with the recording, so it's refused.
+    w.ok("PUT", &format!("/api/likes/{new}"), Some(json!({"feeling": "love"}))).await;
+    let id = event["id"].as_str().unwrap();
+    let (status, v) = w.call("POST", &format!("/api/history/{id}/undo"), None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{v}");
+    let (status, _) = w.call("DELETE", &format!("/api/likes/{new}"), None).await;
+    assert!(status.is_success());
+    w.undo(&event).await;
+    assert_eq!(tracks_of(&w, &rival).await[0].2, joined, "undo: one recording again");
+    w.rescan().await;
+    assert_eq!(tracks_of(&w, &rival).await[0].2, joined, "and the lock is gone");
+}
+
+/// An edition that is really two: tracks split off into a new edition of the same album, kept
+/// through a rescan, undone.
+#[tokio::test]
+async fn an_edition_splits_and_joins_again() {
+    let w = World::new().await;
+    let group = group_id(&w, "Untrue").await;
+    let untrue = default_edition(&w, &group).await;
+    let t = tracks_of(&w, &untrue).await;
+    let near_dark = t.iter().find(|x| x.0 == "Near Dark").unwrap().1.clone();
+    let (status, page) =
+        w.call("POST", &format!("/api/library/releases/{untrue}/split"), Some(json!({"tracks": [near_dark]}))).await;
+    assert_eq!(status, StatusCode::CREATED, "{page}");
+    let new = page["edition"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(page["edition"]["group"].as_str(), Some(group.as_str()), "same album: {page}");
+    let editions = |gp: &Value| gp["editions"].as_array().unwrap().len();
+    assert_eq!(editions(&w.ok("GET", &format!("/api/library/release-groups/{group}"), None).await), 2);
+    w.rescan().await;
+    let names = |v: Vec<(String, String, String)>| v.into_iter().map(|x| x.0).collect::<Vec<_>>();
+    assert_eq!(names(tracks_of(&w, &new).await), ["Near Dark"], "a rescan keeps the split");
+    assert_eq!(names(tracks_of(&w, &untrue).await), ["Archangel"]);
+    w.undo(&w.last_event("separate").await).await;
+    assert_eq!(names(tracks_of(&w, &untrue).await), ["Archangel", "Near Dark"]);
+    assert_eq!(editions(&w.ok("GET", &format!("/api/library/release-groups/{group}"), None).await), 1);
+    let (status, _) = w.call("GET", &format!("/api/library/releases/{new}"), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "the split-off edition is gone");
+}
+
+/// An album that wrongly groups two editions (a shared group MBID): one splits off into its own
+/// album, a rescan keeps it apart, undo regroups them.
+#[tokio::test]
+async fn an_album_splits_off_an_edition() {
+    let w = World::new().await;
+    let mut other = file("Sync/Burial/Untrue Remixes/01.opus", "Archangel", 1, Codec::Opus);
+    other.tags.edition.group_mbid = untrue(1, "Archangel").tags.edition.group_mbid;
+    other.tags.album = "Untrue Remixes".into();
+    w.add(other).await;
+    let group = group_id(&w, "Untrue").await;
+    let gp = w.ok("GET", &format!("/api/library/release-groups/{group}"), None).await;
+    let eds = gp["editions"].as_array().unwrap();
+    assert_eq!(eds.len(), 2, "the shared MBID grouped them: {gp}");
+    let remixes = eds.iter().find(|e| e["title"] == "Untrue Remixes").unwrap()["id"].as_str().unwrap().to_owned();
+    let (status, page) = w
+        .call("POST", &format!("/api/library/release-groups/{group}/split"), Some(json!({"editions": [remixes]})))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{page}");
+    let new = page["group"]["id"].as_str().unwrap().to_owned();
+    assert_ne!(new, group);
+    w.rescan().await;
+    let count = async |g: &str| {
+        w.ok("GET", &format!("/api/library/release-groups/{g}"), None).await["editions"].as_array().unwrap().len()
+    };
+    assert_eq!((count(&group).await, count(&new).await), (1, 1), "a rescan keeps them apart");
+    w.undo(&w.last_event("separate").await).await;
+    assert_eq!(count(&group).await, 2, "undo: one album again");
+}

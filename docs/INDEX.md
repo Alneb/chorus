@@ -36,7 +36,7 @@
 - [design/SHUFFLE.md](design/SHUFFLE.md) — shuffle and the Spotify two-layer queue: three pickable algorithms (pure random, spread, weighted by taste) with their formulas, constants and measurements on the real library, the queue data model, QueueOps, Connect/Subsonic mapping, the owner's answers
 - [design/COPY-RULES.md](design/COPY-RULES.md) — which copy plays, per user: song pins and rules by format, source or stream, at edition/album/artist/everything, per network
 - [design/OPENAPI.md](design/OPENAPI.md) — the OpenAPI 3.1 document (utoipa, routes and docs registered together), the committed snapshot `api/openapi.json`, the generated TypeScript client with branded ids, three wire bugs it found, why no Kotlin client (yet)
-- [api/openapi.json](api/openapi.json) — the API contract snapshot (generated; `CHORUS_BLESS=1 cargo test -p chorus-api --test openapi`)
+- [api/openapi.json](api/openapi.json) — the API contract snapshot (generated; `CHORUS_BLESS=1 cargo test -p chorus-api --test it openapi::`)
 - [design/PERF.md](design/PERF.md) — the perf harness (`crates/chorus-perf`, `scripts/perf.sh`): synthetic 100k library, budgets vs the real binary, measurements and diagnoses over time
 - [design/SINKS-IMPORTS.md](design/SINKS-IMPORTS.md) — outgoing scrobble sinks (ListenBrainz, Last.fm: batching, signatures, rate limits, error classes) and the streaming history importers (ListenBrainz, Last.fm, Maloja, Spotify) in `chorus-providers`; prior art, failure modes, open questions
 - [design/SEARCH.md](design/SEARCH.md) — search: the in-memory index (`chorus-search`), the ranking criteria and model, freshness; why not FTS5
