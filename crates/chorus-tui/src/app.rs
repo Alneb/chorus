@@ -198,6 +198,8 @@ pub struct App {
     pub lyrics: LyricsView,
     /// tuna's `i`: Enter enqueues instead of replacing the queue.
     pub enqueue_mode: bool,
+    /// The server's alerts, one line each (shown on Settings; a new one is also said once).
+    pub alerts: Vec<String>,
     pub sync: SyncView,
     pub notice: Option<(String, Instant)>,
     /// The volume asked for and not yet in a snapshot (fast `+ + +` adds up).
@@ -253,6 +255,7 @@ impl App {
     pub fn new(services: Services, snapshot: Snapshot, setup: Setup) -> Self {
         services.load_library();
         services.load_settings();
+        services.load_alerts();
         if let Some(v) = setup.config.volume {
             services.player(Command::SetVolume(Volume::new(v)));
         }
@@ -278,6 +281,7 @@ impl App {
             lyrics: LyricsView::default(),
             enqueue_mode: false,
             sync: SyncView::default(),
+            alerts: Vec::new(),
             notice: None,
             pending_volume: setup.config.volume,
             config: setup.config,
@@ -348,6 +352,17 @@ impl App {
                 self.services.load_settings();
             }
             Event::Accounts(a) => self.settings.accounts = Some(a),
+            Event::Alerts(Ok(lines)) => {
+                // A new alert is said once (a notice); all of them stay listed on Settings.
+                if let Some(first) = lines.iter().find(|l| !self.alerts.contains(l)) {
+                    let more = lines.len().saturating_sub(1);
+                    let tail = if more > 0 { format!(" (+{more} more on Settings)") } else { String::new() };
+                    self.say(format!("{first}{tail}"));
+                }
+                self.alerts = lines;
+            }
+            // Offline: keep the last known alerts; the next sync asks again.
+            Event::Alerts(Err(e)) => tracing::debug!(error = %e, "alerts not read; keeping the last ones"),
             Event::DeviceQuality(Err(e)) => {
                 self.say(format!("this device's quality: {e}"));
                 self.settings.device = Some(Err(e));
@@ -360,6 +375,9 @@ impl App {
     pub fn on_sync(&mut self, view: SyncView) {
         if view.generation > self.sync.generation {
             self.services.load_library();
+        }
+        if view.alerts > self.sync.alerts {
+            self.services.load_alerts();
         }
         self.sync = view;
     }

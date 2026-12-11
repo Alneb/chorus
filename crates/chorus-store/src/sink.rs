@@ -7,6 +7,7 @@
 //! broken names the generation that failed, so a credential set in the meantime is never disabled
 //! by a late answer about the old one.
 
+use chorus_domain::change::Change;
 use chorus_domain::id::{Id, ScrobbleAccountId, ScrobbleAccountUid, Uid, UserId};
 use chorus_domain::outbox::{AccountState, BaseUrl, DeliveryState, FailureClass, Sink};
 use chorus_domain::secret::Sealed;
@@ -347,6 +348,8 @@ impl WriteTx {
         .fetch_one(self.conn())
         .await?;
         let account = Id::from_raw(r.id);
+        // A new credential clears a "needs new credentials" alert.
+        self.record(Change::Alerts { user: new.user });
         self.release_held(account).await?;
         if let Some(since) = new.backfill_since {
             let home = (*new.base_url == new.protocol.default_url()).then_some(new.protocol);
@@ -417,7 +420,24 @@ impl WriteTx {
                 .await?
             }
         };
-        Ok(done.rows_affected() > 0)
+        let written = done.rows_affected() > 0;
+        if written && matches!(note, SinkNote::Failed { class: FailureClass::Auth, .. }) {
+            // The account needs new credentials: the user's clients raise the alert.
+            self.alerts_changed(account).await?;
+        }
+        Ok(written)
+    }
+
+    /// Tell the account's owner's clients that their alerts may have changed ([`Change::Alerts`]).
+    async fn alerts_changed(&mut self, account: ScrobbleAccountId) -> Result<()> {
+        let a = account.raw();
+        let user = sqlx::query_scalar!("SELECT user_id FROM scrobble_account WHERE id = ?", a)
+            .fetch_optional(self.conn())
+            .await?;
+        if let Some(user) = user {
+            self.record(Change::Alerts { user: Id::from_raw(user) });
+        }
+        Ok(())
     }
 
     /// Turn the switch back on after a disable or an auth failure the user fixed at the service:
@@ -435,6 +455,7 @@ impl WriteTx {
         if done.rows_affected() == 0 {
             return Ok(false);
         }
+        self.alerts_changed(account).await?;
         self.release_held(account).await?;
         Ok(true)
     }
@@ -445,6 +466,8 @@ impl WriteTx {
         let done = sqlx::query!("UPDATE scrobble_account SET enabled = 0, updated_at = ? WHERE id = ?", now, a)
             .execute(self.conn())
             .await?;
+        // A switched-off account raises no alert.
+        self.alerts_changed(account).await?;
         Ok(done.rows_affected() > 0)
     }
 
@@ -452,6 +475,7 @@ impl WriteTx {
     /// destination"; disabling keeps the queue).
     pub async fn remove_sink_account(&mut self, account: ScrobbleAccountId) -> Result<bool> {
         let a = account.raw();
+        self.alerts_changed(account).await?; // before the row (and its owner) is gone
         let done = sqlx::query!("DELETE FROM scrobble_account WHERE id = ?", a).execute(self.conn()).await?;
         Ok(done.rows_affected() > 0)
     }

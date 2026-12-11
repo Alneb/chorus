@@ -323,6 +323,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's alerts: today, each switched-on scrobble account whose service refused its
+         *     credential.
+         */
+        get: operations["alerts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/device/approve": {
         parameters: {
             query?: never;
@@ -2304,6 +2324,21 @@ export interface components {
         AlbumPage: {
             album: components["schemas"]["AlbumDto"];
             tracks: components["schemas"]["TrackDto"][];
+        };
+        /** @description One alert. Tagged by `kind`; a client that doesn't know a kind shows a generic line. */
+        AlertDto: {
+            account: components["schemas"]["ScrobbleAccountUid"];
+            /** @description The account's name at the service. */
+            account_name: string;
+            base_url: components["schemas"]["BaseUrl"];
+            /** @enum {string} */
+            kind: "sink_needs_credentials";
+            protocol: components["schemas"]["Sink"];
+            since?: components["schemas"]["UnixMs"] | null;
+        };
+        /** @description `GET /api/alerts`. */
+        Alerts: {
+            alerts: components["schemas"]["AlertDto"][];
         };
         /** @description One spelling of an artist's name. */
         AliasDto: {
@@ -4740,6 +4775,9 @@ export interface components {
         } | {
             /** @enum {string} */
             entity: "copy_rules";
+        } | {
+            /** @enum {string} */
+            entity: "alerts";
         };
         SyncPage: {
             changes: components["schemas"]["ChangeDto"][];
@@ -4974,6 +5012,8 @@ export type SchemaActorKind = components['schemas']['ActorKind'];
 export type SchemaAddEntries = components['schemas']['AddEntries'];
 export type SchemaAlbumDto = components['schemas']['AlbumDto'];
 export type SchemaAlbumPage = components['schemas']['AlbumPage'];
+export type SchemaAlertDto = components['schemas']['AlertDto'];
+export type SchemaAlerts = components['schemas']['Alerts'];
 export type SchemaAliasDto = components['schemas']['AliasDto'];
 export type SchemaAliasKind = components['schemas']['AliasKind'];
 export type SchemaAliasSource = components['schemas']['AliasSource'];
@@ -6247,6 +6287,41 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    alerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Alerts"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

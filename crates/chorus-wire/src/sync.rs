@@ -93,6 +93,8 @@ pub enum SyncChange {
     },
     /// The user's copy rules changed: refetch them, and every copy list (`plays_by_default`).
     CopyRules,
+    /// The user's alerts may have changed: fetch `GET /api/alerts` again (online only).
+    Alerts,
 }
 
 /// What a user can rate or exclude, by public id (`chorus_domain::rating::Target` on the wire).

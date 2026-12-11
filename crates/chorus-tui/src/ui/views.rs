@@ -516,6 +516,7 @@ fn settings(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
         }
         Some(Err(e)) => lines.push(info_row("Scrobbling", format!("not available offline ({})", truncate(e, 40)))),
     }
+    lines.extend(app.alerts.iter().enumerate().map(|(i, l)| info_row(if i == 0 { "Alerts" } else { "" }, l.clone())));
     f.render_widget(Paragraph::new(lines), info);
 }
 

@@ -66,6 +66,8 @@ pub enum Event {
     Settings(Result<UserSettingsDto, String>),
     /// The scrobble accounts, one line each.
     Accounts(Result<Vec<String>, String>),
+    /// What the server says needs the user, one line each [G-033] (online only).
+    Alerts(Result<Vec<String>, String>),
     /// This device's stream-quality override (`Ok(None)`: it follows the account's setting).
     DeviceQuality(Result<Option<chorus_domain::quality::StreamQuality>, String>),
 }

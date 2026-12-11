@@ -236,6 +236,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.delete_copy_rule(rule.map_or(fake.cast(), |r| r.id)).await);
     seen.note(&api.my_settings().await);
     seen.note(&api.set_my_settings(&de(json!({}))).await);
+    seen.note(&api.alerts().await);
     // A device key reads and sets its OWN device's stream-quality override (session 013).
     seen.note(&api.set_device_stream_quality(server.device, None).await);
     seen.note(&api.device_stream_quality(server.device).await);

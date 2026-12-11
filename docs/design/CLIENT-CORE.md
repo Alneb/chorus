@@ -264,6 +264,7 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `account_create_device` | `POST /api/devices` | online | — (browser only, or a person's own account action) |
 | `account_device_password` | `GET /api/devices/{id}/password` | online | — (browser only, or a person's own account action) |
 | `account_revoke_device` | `DELETE /api/devices/{id}` | online | — (browser only, or a person's own account action) |
+| `alerts` | `GET /api/alerts` | online | `alerts` (an `alerts` sync change bumps `SyncView::alerts`; apps ask again) [G-033] |
 | `add_entries` | `POST /api/playlists/{id}/entries` | queued | Op::AddEntries (`add_entries` sends it) |
 | `admin_add_library_dir` | `POST /api/admin/library-dirs` | online | `admin_add_library_dir` |
 | `admin_create_user` | `POST /api/admin/users` | online | — (browser only, or a person's own account action) |
@@ -305,7 +306,7 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `device_deny` | `POST /api/auth/device/deny` | online | — (browser only, or a person's own account action) |
 | `device_pending` | `POST /api/auth/device/pending` | online | — (browser only, or a person's own account action) |
 | `device_start` | `POST /api/auth/device/start` | online | `pair_start` |
-| `device_stream_quality` | `GET /api/devices/{id}/stream-quality` | online | — (browser only, or a person's own account action) |
+| `device_stream_quality` | `GET /api/devices/{id}/stream-quality` | online | `device_stream_quality` (this device's own; `account_settings::device_quality`) |
 | `device_token` | `POST /api/auth/device/token` | online | `pair_poll` |
 | `edit` | `POST /api/queue` | queued | queue intents (`queue_sync`) (`edit_queue` sends it) |
 | `edit_artist` | `PATCH /api/library/artists/{id}` | online | `edit_artist` |
@@ -372,7 +373,7 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `set_copy_pin` | `PUT /api/copy-pins/{recording}` | online | `set_copy_pin` |
 | `set_copy_rule` | `PUT /api/copy-rules` | online | `set_copy_rule` |
 | `set_curator` | `PUT /api/admin/users/{user}/curate` | online | — (browser only, or a person's own account action) |
-| `set_device_stream_quality` | `PUT /api/devices/{id}/stream-quality` | online | — (browser only, or a person's own account action) |
+| `set_device_stream_quality` | `PUT /api/devices/{id}/stream-quality` | online | `set_device_stream_quality` (this device's own) |
 | `set_member` | `PUT /api/playlists/{id}/members` | online | `set_member` |
 | `set_my_settings` | `PATCH /api/me/settings` | online | `set_my_settings` |
 | `sink_disable` | `POST /api/sinks/{account}/disable` | online | `set_sink_enabled` |
@@ -492,3 +493,4 @@ _Updated in session-012 — 2026-12-10 (the offline plan, per operation, enforce
 _Updated in session-012 — 2026-12-10 (lyrics: the module, its offline row)._
 _Updated in session-012 — 2026-12-10 (`transfer_playlist`: online)._
 _Updated in session-013 — 2026-12-11 (this device's stream quality: client-core methods and the TUI row)._
+_Updated in session-013 — 2026-12-11 (alerts: `GET /api/alerts`, the `alerts` sync change, `SyncView::alerts`)._

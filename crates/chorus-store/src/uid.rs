@@ -194,7 +194,11 @@ pub(crate) const fn change_subject(change: &Change) -> Option<(&'static str, i64
         Change::Rating { target: t, .. } | Change::Exclusion { target: t, .. } => target(t),
         Change::Device { id, .. } => (chorus_domain::entity::Device::TABLE, id.raw()),
         Change::Listen { id, .. } => (chorus_domain::entity::Listen::TABLE, id.raw()),
-        Change::Queue { .. } | Change::Request { .. } | Change::Settings { .. } | Change::CopyRules { .. } => {
+        Change::Queue { .. }
+        | Change::Request { .. }
+        | Change::Settings { .. }
+        | Change::CopyRules { .. }
+        | Change::Alerts { .. } => {
             return None;
         }
     })

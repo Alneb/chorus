@@ -12,6 +12,7 @@ mod common;
 
 mod accounts;
 mod admin;
+mod alerts;
 mod auth;
 mod connect;
 mod copy_pins;

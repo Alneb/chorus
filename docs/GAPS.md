@@ -57,10 +57,10 @@ would belong to.
 | A: base schema + close-out | 19 | 3 | 18 | 40 |
 | B: discovery (M8 stream tier) | 1 | 0 | 29 | 30 |
 | C: TUI (rest of M3) | 2 | 2 | 34 | 38 |
-| D: web (M6) | 0 | 1 | 20 | 21 |
+| D: web (M6) | 0 | 2 | 19 | 21 |
 | E: clean and complete (M4 + M5) | 0 | 0 | 28 | 28 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 23 | 23 |
-| **all** | 22 | 6 | 152 | 180 |
+| **all** | 22 | 7 | 151 | 180 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -69,7 +69,7 @@ would belong to.
 | M3 | 4 | 3 | 29 | 36 |
 | M4 | 0 | 0 | 11 | 11 |
 | M5 | 0 | 0 | 15 | 15 |
-| M6 | 0 | 0 | 17 | 17 |
+| M6 | 0 | 1 | 16 | 17 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 2 | 0 | 25 | 27 |
 | M9 | 0 | 0 | 5 | 5 |
@@ -116,7 +116,7 @@ would belong to.
 | G-030 | missing | M1 | F | OpenSubsonic bookmarks (`bookmark` table) | [SCHEMA-AUDIT](design/SCHEMA-AUDIT.md) |
 | G-031 | missing | M14 | F | Public share links (`createShare`) | [SCHEMA-AUDIT](design/SCHEMA-AUDIT.md) |
 | G-032 | done | M8 | A | Remote copies in the schema: the provider list, one copy per stream, `stream` provenance (`0001`, session 009) | [SCHEMA-AUDIT](design/SCHEMA-AUDIT.md) |
-| G-033 | missing | M6 | D | In-app alerts (`notification`): a paused Last.fm, an account needing credentials, a review waiting | [SCHEMA-AUDIT](design/SCHEMA-AUDIT.md), [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
+| G-033 | partial | M6 | D | In-app alerts (`notification`): a paused Last.fm, an account needing credentials, a review waiting. **Built (session 013):** `GET /api/alerts` (`AlertDto::SinkNeedsCredentials`), the `alerts` sync change from every sink write that can change it, client-core `Api::alerts` + `SyncView::alerts`, the TUI (a notice once, listed on Settings). Left: a paused Last.fm and reviews waiting as alert kinds, the web display (phase D) | [SCHEMA-AUDIT](design/SCHEMA-AUDIT.md), [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
 | G-034 | missing | M4 | C | A per-copy lyrics timing offset (`lyrics_offset`) and a user's nudge (the text's own `[offset:]` is applied since session 012) | [SCHEMA-AUDIT](design/SCHEMA-AUDIT.md), [LYRICS](design/LYRICS.md) |
 | G-035 | missing | M5 | E | Requests and acquisitions (like-to-own, captures, the want list) | [SCHEMA-AUDIT](design/SCHEMA-AUDIT.md) |
 | G-036 | missing | M9 | F | Radio's audio analysis and embeddings | [SCHEMA-AUDIT](design/SCHEMA-AUDIT.md) |

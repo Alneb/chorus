@@ -181,7 +181,7 @@ fn while_the_first_sync_copies(app: &mut App) {
     p.set(SnapshotKind::Albums, Count { done: 812, total: Some(812) });
     p.set(SnapshotKind::Editions, Count { done: 120, total: Some(823) });
     p.finished = 1;
-    app.on_sync(SyncView { status: SyncStatus::Running, generation: 0, progress: Some(p) });
+    app.on_sync(SyncView { status: SyncStatus::Running, generation: 0, progress: Some(p), ..SyncView::default() });
     app.run(Action::ShowLibrary);
     let lib = show("library while the first sync copies", &screen(app));
     assert!(lib.contains("syncing library… albums 812 · editions 120/823"), "{lib}");

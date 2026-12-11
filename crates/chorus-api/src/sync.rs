@@ -126,7 +126,15 @@ fn visible(p: &Principal, entries: Vec<ChangeEntry>) -> Vec<ChangeDto> {
 fn sync_change(c: Change, uid: Option<Uuid>) -> Option<SyncChange> {
     use SyncChange as S;
     if uid.is_none()
-        && !matches!(c, Change::Listen { .. } | Change::Queue { .. } | Change::Request { .. } | Change::Settings { .. })
+        && !matches!(
+            c,
+            Change::Listen { .. }
+                | Change::Queue { .. }
+                | Change::Request { .. }
+                | Change::Settings { .. }
+                | Change::CopyRules { .. }
+                | Change::Alerts { .. }
+        )
     {
         warn!(?c, "a library change without a uuid; skipped");
     }
@@ -156,6 +164,7 @@ fn sync_change(c: Change, uid: Option<Uuid>) -> Option<SyncChange> {
         Change::Settings { .. } => S::Settings,
         Change::CopyPin { .. } => S::CopyPin { recording: Uid::from_uuid(uid?) },
         Change::CopyRules { .. } => S::CopyRules,
+        Change::Alerts { .. } => S::Alerts,
     })
 }
 

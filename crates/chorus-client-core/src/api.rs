@@ -21,6 +21,7 @@ use chorus_domain::queue::{QueueOp, QueueVersion};
 use chorus_domain::rating::{ExclusionScope, Stars};
 use chorus_domain::secret::Secret;
 use chorus_wire::accounts::DeviceStreamQuality;
+use chorus_wire::alerts::Alerts;
 use chorus_wire::curation::{
     BatchDecided, BatchDecision, Decide, DecideBatch, Decided, EventDto, EventPage, LibraryRef, LibraryStats,
     MergeRequest, ReviewDto, ReviewPage, ScanStatus,
@@ -455,6 +456,11 @@ impl Api {
     /// The user's own settings (shared by all their devices).
     pub async fn my_settings(&self) -> Result<UserSettingsDto, Failure> {
         self.get("api/me/settings").await
+    }
+
+    /// What needs the user now (online only; a `Change::Alerts` says when to ask again) [G-033].
+    pub async fn alerts(&self) -> Result<Alerts, Failure> {
+        self.get("api/alerts").await
     }
 
     /// A device's stream-quality override (`None` inside: it follows the account's setting). A
