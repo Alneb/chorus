@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-12 00:01:32 CET
+Last regenerated: 2026-12-12 00:47:54 CET
 
 ## Summary
 
-- Commits: 660
+- Commits: 662
 - Branch: discovery
 - First commit: 2026-12-08
 - Latest commit: 2026-12-12
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-12 00:01:32 CET
 ## Graph
 
 ```
-* 9d60fe8 2026-12-12 alneb  (HEAD -> discovery) feat(discovery): SponsorBlock skips, server half, in chorus-providers::stream [G-256]
+* a9bdab6 2026-12-12 alneb  (HEAD -> discovery) feat(discovery): hits play, are kept and go in playlist files; skips in the player [G-165, G-166, G-178, G-256, G-007 part]
+* 9d9208c 2026-12-12 alneb  docs: history
+* 9d60fe8 2026-12-12 alneb  feat(discovery): SponsorBlock skips, server half, in chorus-providers::stream [G-256]
 * c7c4a66 2026-12-11 alneb  docs: history
 * 6637722 2026-12-11 alneb  feat(discovery): the owner's three answers, soundtrack wrappers, the metadata ports [G-170]
 * 20f53c4 2026-12-11 alneb  docs: history
@@ -51,7 +53,8 @@ Last regenerated: 2026-12-12 00:01:32 CET
 * | 1e717d6 2026-12-11 alneb  wip(discover B1): search surfaces (G-162): services discover::search (per-provider deadline, late answers fill a 10-min cache), GET /api/discover/search + /api/discover/providers (OpenAPI), chorus-wire DTOs, client-core discover_search/discover_providers + discover::search rows, TUI Discover view on key 5 (type, Enter, rows with source badge, kind, version, duration; a late provider is asked again once); chorusd --extract-* flags start the sidecar under bwrap; canned provider for tests; CAPABILITIES/CLIENT-CORE rows
 * | 8840890 2026-12-11 alneb  wip(discover B1): chorus-domain stream types (ProviderId, StreamRef + validated ids, RemoteRef, ExtractorHealth, warning classes); chorus-providers extract supervisor (bwrap/systemd-run sandbox, deadlines, hang/crash restart with backoff, RSS memory cap, health) and StreamProvider with YouTube Music + YouTube adapters behind breaker + rate bucket; fake-extractor tests
 * | 9095f41 2026-12-11 alneb  wip(discover B1): chorus-extract sidecar — JSON-lines protocol (search/resolve/album/artist/watch/health/version), one ydl_options(), warnings as data, uv lockfile, offline tests
-| | * 4a791cf 2026-12-11 alneb  (metadata) feat(metadata): one fixture for every normal form, the Python ports checked in the docs gate [G-301, MD1.3]
+| | * c54fdc7 2026-12-12 alneb  (metadata) feat(store): claims per source and consensus on commit [G-302, MD1.4 part]
+| | * 4a791cf 2026-12-11 alneb  feat(metadata): one fixture for every normal form, the Python ports checked in the docs gate [G-301, MD1.3]
 | | * fbf2d31 2026-12-11 alneb  docs: history
 | | * d1ad6c4 2026-12-11 alneb  feat(metadata): the chorus-metadata crate, rules only [G-300, MD1.2]
 | | * a66ca53 2026-12-11 alneb  docs: history
@@ -1051,6 +1054,122 @@ Last regenerated: 2026-12-12 00:01:32 CET
 ```
 
 ## Commits with stats
+
+### a9bdab6 — feat(discovery): hits play, are kept and go in playlist files; skips in the player [G-165, G-166, G-178, G-256, G-007 part]
+
+- Author: alneb
+- Date: 2026-12-12
+
+ ...a8bf66868a6de7808d067fa57b9cf8c30677ae7e57.json |  12 +
+ ...d6508128801fbdd17f3a19c8730ce3a686ec00f750.json |  64 ++++
+ ...134773eded01dbbad1fedb6d13501625e2b6e35ec.json} |   4 +-
+ ...56c3b9bc17c0379c1b055a7767cfbb9d19b945e04.json} |   4 +-
+ ...bece59f3c4bcbed8c1c7a9af7b054571beb54db7d.json} |   4 +-
+ ...5d9c89ec0d661f50d6004829057fdf2f736dea812a.json |  21 ++
+ ...a269db44404fc12a5745205f02a50a2330bf24546.json} |   4 +-
+ ...90985d52a45516a6fd38d825d5331c75af29f47e3a.json |  12 -
+ ...ed506284fb1e76de3481c37c0d2a8560cc46ff3e28.json |  26 ++
+ ...982cece57248653df9d02c63b94ab3a8cdd5f41096.json |  12 +
+ ...67cdcbe26b5c2674c8818588fd75fbcb04cb8e99f.json} |   4 +-
+ ...2de51832d735b9f162f34cfc55f41c84ddbd4380ed.json |  38 +++
+ ...f85cd4023eb3e08cd10d53f1c2e4ba55cdfdf99f8.json} |   6 +-
+ ...a8aade1f3cf958017b7061a16d2eec488dc5b4e59.json} |  34 +-
+ ...99959fc389b2b52854a84d8e2e4732f14117fabb06.json |  26 ++
+ ...dcfd5e588f45b8dfce15fbb68462204efe76716ca.json} |   4 +-
+ ...04eab0eaeaaab4879ff337ef5ce910a89c0146cac6.json |  26 ++
+ ...92fd11cec92078133dbf0d8314a1adf2cd9ee178bf.json |  50 +++
+ ...94b272eb560e14cd17c40b01866655e2059322da48.json |  57 ----
+ ...e72f440cb35d24281024426da405064350a8f9d03.json} |  44 ++-
+ ...d8231cd47912e9bcba31eceec4e65b712375a32af.json} |  22 +-
+ Cargo.lock                                         |   4 +
+ crates/chorus-api/Cargo.toml                       |   1 +
+ crates/chorus-api/src/discover.rs                  |  42 ++-
+ crates/chorus-api/src/lib.rs                       |   7 +
+ crates/chorus-api/src/library.rs                   |  42 ++-
+ crates/chorus-api/src/queue.rs                     |  20 +-
+ crates/chorus-api/tests/it/copy_pins.rs            |   6 +-
+ crates/chorus-api/tests/it/discover.rs             |  96 +++++-
+ crates/chorus-auth/Cargo.toml                      |   1 +
+ crates/chorus-auth/src/lib.rs                      |  17 +
+ crates/chorus-client-core/src/api.rs               |  14 +-
+ crates/chorus-client-core/src/discover.rs          |   7 +-
+ crates/chorus-client-core/src/library.rs           |  45 ++-
+ crates/chorus-client-core/src/player.rs            | 283 ++++++----------
+ crates/chorus-client-core/src/player/edits.rs      | 151 +++++++++
+ crates/chorus-client-core/src/player/source.rs     |  95 ++++++
+ crates/chorus-client-core/src/player/tests.rs      |  51 ++-
+ crates/chorus-client-core/src/search.rs            |   3 +-
+ crates/chorus-client-core/tests/it/layers.rs       |   6 +-
+ crates/chorus-client-core/tests/it/parity.rs       |   1 +
+ crates/chorus-client-core/tests/it/support/mod.rs  |  10 +-
+ crates/chorus-domain/src/copy_rule.rs              |  24 +-
+ crates/chorus-domain/src/openapi.rs                |   1 +
+ crates/chorus-domain/src/queue.rs                  |   7 +
+ crates/chorus-domain/src/stream.rs                 |  88 +++++
+ crates/chorus-providers/Cargo.toml                 |   3 +
+ crates/chorus-providers/src/http.rs                |   2 +-
+ crates/chorus-providers/src/stream/bandcamp.rs     |   3 +-
+ crates/chorus-providers/src/stream/canned.rs       |  42 ++-
+ crates/chorus-providers/src/stream/fetch.rs        | 342 ++++++++++++++++++++
+ crates/chorus-providers/src/stream/guard.rs        |   6 +
+ crates/chorus-providers/src/stream/mod.rs          |  14 +
+ .../chorus-providers/src/stream/resolve_cache.rs   |   7 +
+ crates/chorus-providers/src/stream/sidecar.rs      |   3 +-
+ crates/chorus-providers/tests/it/main.rs           |   1 +
+ crates/chorus-providers/tests/it/stream_fetch.rs   | 187 +++++++++++
+ crates/chorus-server/src/main.rs                   |   6 +-
+ crates/chorus-services/src/discover/hits.rs        | 181 +++++++++++
+ crates/chorus-services/src/discover/mod.rs         |  57 +++-
+ crates/chorus-services/src/discover/search.rs      |  28 +-
+ crates/chorus-services/src/library.rs              |  51 ++-
+ crates/chorus-services/src/model.rs                |   4 +-
+ crates/chorus-services/src/playback.rs             | 139 ++++++--
+ crates/chorus-services/src/playlist_files/jspf.rs  |   6 +-
+ crates/chorus-services/src/playlist_files/m3u8.rs  |  27 +-
+ crates/chorus-services/src/playlist_files/mod.rs   |   4 +
+ crates/chorus-services/src/playlist_files/sync.rs  |  73 +++--
+ crates/chorus-services/src/playlist_files/xspf.rs  |   9 +-
+ crates/chorus-services/src/transcode.rs            | 119 ++++++-
+ crates/chorus-store/migrations/0001_schema.sql     |  20 +-
+ crates/chorus-store/src/browse.rs                  |  99 ++++--
+ crates/chorus-store/src/catalog.rs                 |  54 ++--
+ crates/chorus-store/src/identify.rs                |  90 ++++--
+ crates/chorus-store/src/lib.rs                     |   6 +-
+ crates/chorus-store/src/library.rs                 | 140 ++++----
+ crates/chorus-store/src/playlist_mirror.rs         |  15 +-
+ crates/chorus-store/src/queue.rs                   |   7 +-
+ crates/chorus-store/src/remote.rs                  | 355 +++++++++++++++++++++
+ crates/chorus-store/src/write.rs                   |   4 +
+ crates/chorus-subsonic/src/lib.rs                  |  18 +-
+ crates/chorus-subsonic/src/payload.rs              |  38 ++-
+ crates/chorus-subsonic/tests/it/http.rs            |   9 +-
+ crates/chorus-tui/src/app.rs                       |  84 ++++-
+ crates/chorus-tui/src/event.rs                     |  17 +
+ crates/chorus-tui/src/services.rs                  |  30 +-
+ crates/chorus-tui/src/ui/mod.rs                    |   8 +-
+ crates/chorus-tui/src/ui/views.rs                  |   2 +-
+ crates/chorus-tui/tests/render.rs                  |   8 +
+ crates/chorus-wire/src/discover.rs                 |  29 +-
+ crates/chorus-wire/src/library.rs                  |  29 ++
+ docs/DEBT.md                                       | 144 +++++----
+ docs/GAPS.md                                       |  22 +-
+ docs/api/openapi.json                              | 220 ++++++++++++-
+ docs/debt-baseline.json                            |   2 +-
+ docs/design/API-LIBRARY-MODEL.md                   |   4 +-
+ docs/design/CAPABILITIES.md                        |   3 +
+ docs/design/CLIENT-CORE.md                         |   3 +
+ docs/design/DISCOVERY.md                           |  47 ++-
+ docs/design/TUI.md                                 |   5 +-
+ web/src/lib/api/schema.ts                          | 158 ++++++++-
+ 101 files changed, 3776 insertions(+), 704 deletions(-)
+
+### 9d9208c — docs: history
+
+- Author: alneb
+- Date: 2026-12-12
+
+ docs/HISTORY.md | 45 ++++++++++++++++++++++++++++++++++++++++-----
+ 1 file changed, 40 insertions(+), 5 deletions(-)
 
 ### 9d60fe8 — feat(discovery): SponsorBlock skips, server half, in chorus-providers::stream [G-256]
 
