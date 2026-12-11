@@ -5,3 +5,5 @@
 
 #[cfg(test)]
 mod layers;
+#[cfg(test)]
+mod normal_forms;
