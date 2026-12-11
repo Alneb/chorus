@@ -58,16 +58,16 @@ would belong to.
 | B: discovery (M8 stream tier) | 1 | 0 | 30 | 31 |
 | C: TUI (rest of M3) | 7 | 7 | 40 | 54 |
 | D: web (M6) | 1 | 2 | 27 | 30 |
-| E: clean and complete (M4 + M5) | 0 | 1 | 29 | 30 |
+| E: clean and complete (M4 + M5) | 0 | 1 | 30 | 31 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 23 | 23 |
-| **all** | 31 | 15 | 168 | 214 |
+| **all** | 31 | 15 | 169 | 215 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 9 | 1 | 22 | 32 |
 | M2 | 8 | 2 | 14 | 24 |
 | M3 | 9 | 8 | 35 | 52 |
-| M4 | 0 | 1 | 10 | 11 |
+| M4 | 0 | 1 | 11 | 12 |
 | M5 | 0 | 0 | 17 | 17 |
 | M6 | 0 | 1 | 25 | 26 |
 | M7 | 0 | 0 | 1 | 1 |
@@ -298,6 +298,7 @@ would belong to.
 | G-232 | missing | M1 | A | The perf review's open findings (research/16): identify off the writer, a `title_key` column, the TUI window, lazy art sources and blocking probes, the hourly playlist re-match retrying every unresolved entry, single-flight transcodes, perf harness `--mode rescan`/`snapshot` and a wider request mix (the rescan findings closed: the owner says full rescans are rare) | [AUDIT](AUDIT-owner-requests.md) |
 | G-233 | missing | M1 | A | Real-client checks before the deploy: Cast plays a signed stream URL; Symfonium and Feishin play with an apiKey (PLAN §11) | [AUDIT](AUDIT-owner-requests.md) |
 | G-234 | missing | M2 | A | Last.fm without Pro (since 2026-12-01 read methods and `track.love`/`unlove` answer error 33 "Pro Required"; `track.scrobble`, `updateNowPlaying` and `auth.*` stay free; measured with the owner's key 2026-12-11): classify error 33 as its own `ProRequired`, stop queueing loves/unloves to a key without Pro, one alert instead of a failed job per love, the `user.getRecentTracks` backfill refused with a clear message (import the export file instead), Last.fm similar artists off for discovery | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |
+| G-235 | missing | M4 | E | MusicBrainz matching of the owned library: releases, recordings and artists looked up (by the MBIDs and ISRCs the files carry, then by search with the confidence rules), MBIDs stored as evidence with their source, results proposed in the review inbox (tag writes stay manual); feeds relations, works, genres and the Cover Art Archive (found missing 2026-12-11: only listens are looked up today) | [IDENTITY](design/IDENTITY.md) |
 
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._
 
