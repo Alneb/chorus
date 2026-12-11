@@ -61,7 +61,7 @@ as missing.
 | jukebox | `jukeboxControl` | missing [G-122] |
 | lists | `getAlbumList` | built [G-244] |
 | lists | `getAlbumList2` | built |
-| lists | `getRandomSongs` | missing [G-246] |
+| lists | `getRandomSongs` | built [G-246] |
 | lists | `getSongsByGenre` | missing [G-245] |
 | lists | `getNowPlaying` | missing [G-249] |
 | lists | `getStarred` | built |

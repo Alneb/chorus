@@ -54,19 +54,19 @@ would belong to.
 
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: base schema + close-out | 30 | 6 | 20 | 56 |
+| A: base schema + close-out | 31 | 6 | 19 | 56 |
 | B: discovery (M8 stream tier) | 2 | 0 | 31 | 33 |
-| C: TUI (rest of M3) | 12 | 7 | 37 | 56 |
+| C: TUI (rest of M3) | 12 | 7 | 38 | 57 |
 | D: web (M6) | 1 | 2 | 27 | 30 |
 | E: clean and complete (M4 + M5) | 0 | 1 | 34 | 35 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 28 | 28 |
-| **all** | 45 | 16 | 177 | 238 |
+| **all** | 46 | 16 | 177 | 239 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 11 | 2 | 27 | 40 |
+| M1 | 12 | 2 | 26 | 40 |
 | M2 | 8 | 2 | 14 | 24 |
-| M3 | 14 | 8 | 32 | 54 |
+| M3 | 14 | 8 | 33 | 55 |
 | M4 | 0 | 1 | 14 | 15 |
 | M5 | 0 | 0 | 17 | 17 |
 | M6 | 0 | 1 | 25 | 26 |
@@ -309,7 +309,7 @@ would belong to.
 | G-243 | missing | M1 | E | Subsonic folder browsing: `getIndexes`, `getMusicDirectory` over the library folders (folder-mode clients such as DSub and Ultrasonic browse only this way) (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
 | G-244 | done | M1 | A | Subsonic non-ID3 forms: `getAlbumList`, `search`, `search2`, served by the ID3 handlers (owner's inventory request, 2026-12-11) (built in session 016: albums as directories, `search` over songs; `tests/it/http.rs` the_non_id3_forms_list_albums_as_directories) | [18-inventory](research/18-feature-inventory.md) |
 | G-245 | missing | M4 | E | Genre browsing: a native genre list and songs by genre, Subsonic `getGenres`/`getSongsByGenre` (needs the genres of G-057) (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
-| G-246 | missing | M1 | A | Random songs: Subsonic `getRandomSongs` (size, genre, year, folder filters) and its native operation, over the shuffle functions of G-150 (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
+| G-246 | done | M1 | A | Random songs: Subsonic `getRandomSongs` (size, genre, year, folder filters) and its native operation, over the shuffle functions of G-150 (owner's inventory request, 2026-12-11) **Built (session 016):** `chorus_domain::shuffle::mix`, `Store::mix_candidates`, `Library::mix` (the user's shuffler; owner: genre is a clear error until G-057), `getRandomSongs` and `GET /api/library/random-tracks`; client-core/TUI/web are G-259/G-200 | [18-inventory](research/18-feature-inventory.md) |
 | G-247 | missing | M4 | E | Artist and album info: biography, images, MusicBrainz/Wikidata links, similar artists; native API, Subsonic `getArtistInfo(2)`/`getAlbumInfo(2)`, TUI and web pages (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
 | G-248 | missing | M9 | F | Top and similar songs: `getTopSongs` (from listens and ListenBrainz popularity), `getSimilarSongs(2)` and a native radio from a song or artist (instant mix), over the artist graph of G-181 (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
 | G-249 | missing | M1 | F | Now playing: Subsonic `getNowPlaying` and `reportPlayback` (the Playback Report extension) mapped onto the devices' play reports; one user today, so low (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
@@ -322,6 +322,7 @@ would belong to.
 | G-256 | missing | M8 | B | SponsorBlock: skip a video's non-music segments (intro, outro, talk, `music_offtopic`) when a YouTube stream plays; the segments fetched with the resolve and cached with it (owner, 2026-12-11: "sponsorblock for non music parts is important in general") | [18-inventory](research/18-feature-inventory.md) |
 | G-257 | missing | M8 | B | Where a listen was played: keep ListenBrainz's `origin_url`, `music_service` and `media_player` on each listen (imports read them; today only the client name is kept), and send them for chorus's own plays (a remote copy's provider URL, e.g. the YouTube page) so the history says where a song was heard and can play it again from there. ListenBrainz only; Last.fm has no such field. Measured on the owner's export of 2026-12-11: Pano Scrobbler's 13,942 listens carry only the client name, version and duration (no player, service or URL), so only chorus's own plays and Web Scrobbler can fill it (owner, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
 | G-258 | done | M3 | C | TUI: the song page (`I`): the recording's facts, credits with their sources, the editions it is on (Enter opens one), every copy with all its facts; read from the mirror (owner, session 014: "the interesting metadata of the server is all hidden"). **Built (session 015):** `crates/chorus-tui/src/page.rs` `Kind::Song`, client-core `details::song_page`, render test `explore` | [TUI](design/TUI.md) |
+| G-259 | missing | M3 | C | client-core + TUI: a random mix ("play a mix": `GET /api/library/random-tracks` into the queue as a context; the server and Subsonic have it since session 016) | [CAPABILITIES](design/CAPABILITIES.md) |
 
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._
 

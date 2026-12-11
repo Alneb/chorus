@@ -902,6 +902,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/library/random-tracks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A random mix for the caller [G-246]: their shuffler (Settings) over the library, never a song
+         *     they hid from shuffle (and, weighted, never a hated one). Subsonic's `getRandomSongs` is the
+         *     same call.
+         */
+        get: operations["random_tracks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library/recordings/{id}": {
         parameters: {
             query?: never;
@@ -4152,6 +4173,15 @@ export interface components {
          * @description The queue's edit counter.
          */
         QueueVersion: number;
+        /**
+         * @description A random mix (`GET /api/library/random-tracks`) [G-246]: the tracks, and the shuffler and
+         *     seed that picked them (send the seed back to get the same mix while the library is unchanged).
+         */
+        RandomTracks: {
+            algorithm: components["schemas"]["Algorithm"];
+            items: components["schemas"]["TrackDto"][];
+            seed: components["schemas"]["Seed"];
+        };
         /** @description One rating. */
         RatingDto: {
             /** @description When it was last set (Unix ms); the list is ordered by it, oldest first. */
@@ -5376,6 +5406,7 @@ export type SchemaQueueDto = components['schemas']['QueueDto'];
 export type SchemaQueueOp = components['schemas']['QueueOp'];
 export type SchemaQueueRejected = components['schemas']['QueueRejected'];
 export type SchemaQueueVersion = components['schemas']['QueueVersion'];
+export type SchemaRandomTracks = components['schemas']['RandomTracks'];
 export type SchemaRatingDto = components['schemas']['RatingDto'];
 export type SchemaRatingIn = components['schemas']['RatingIn'];
 export type SchemaRatingOut = components['schemas']['RatingOut'];
@@ -8207,6 +8238,42 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    random_tracks: {
+        parameters: {
+            query?: {
+                /** @description How many tracks; default 50, capped at 500. */
+                size?: number;
+                /** @description Only releases from this year on (undated ones are left out when a year is given). */
+                from_year?: number;
+                /** @description Only releases up to this year. */
+                to_year?: number;
+                /** @description Repeat an earlier mix (the `seed` it answered); omitted, a fresh one is drawn. */
+                seed?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RandomTracks"];
+                };
+            };
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

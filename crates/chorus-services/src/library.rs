@@ -6,7 +6,8 @@ use std::path::PathBuf;
 
 use chorus_domain::entity::{Artist, Copy, Release, Track};
 use chorus_domain::id::{Id, UserId};
-use chorus_store::{AlbumOrder, AlbumRow, ArtistRow, Keyset, TrackRow};
+use chorus_domain::shuffle::{self, Algorithm, Seed};
+use chorus_store::{AlbumOrder, AlbumRow, ArtistRow, Keyset, TrackRow, Years};
 
 use crate::art::{self, ArtCache};
 use crate::error::Result;
@@ -64,9 +65,50 @@ impl Library<'_> {
         playback::plan_copy(self.store, transcoder, copy, user, wish).await
     }
 
+    /// A random mix of up to `size` tracks for `user` [G-246]: the shuffler the user picked
+    /// (Settings) over the library within `years`, first `size` of its order. Songs hidden from
+    /// shuffle never appear; weighted never picks a hated one. `seed` repeats a mix; without one,
+    /// a fresh one is drawn (and answered, so the client can repeat it).
+    pub async fn mix(&self, user: UserId, years: Years, size: usize, seed: Option<Seed>) -> Result<Mix> {
+        let algorithm = self.store.user_settings(user).await?.shuffle_algorithm;
+        let seed = seed.unwrap_or_else(fresh_seed);
+        let entries: Vec<shuffle::Entry<i64, i64>> = self
+            .store
+            .mix_candidates(user, years)
+            .await?
+            .into_iter()
+            .map(|c| shuffle::Entry {
+                id: c.track,
+                // Ids of different tables can't collide here: a track with no credit is keyed by
+                // its own negated id, which no artist has.
+                artist: c.artist.unwrap_or(-c.track),
+                album: c.album,
+                weight: c.taste.weight(),
+            })
+            .collect();
+        let ids = shuffle::mix(&entries, size, algorithm, seed);
+        Ok(Mix { algorithm, seed, tracks: self.store.track_rows(&ids).await? })
+    }
+
     /// `album`'s cover as a file in the art cache, if it has one: the embedded front cover, another
     /// embedded picture, then the folder image (`art`). `size`: a thumbnail's longest edge.
     pub async fn cover(&self, art: &ArtCache, album: Id<Release>, size: Option<u32>) -> Result<Option<PathBuf>> {
         Ok(art::cover(self.store, art, album, size).await?)
     }
+}
+
+/// What [`Library::mix`] picked, and how.
+#[derive(Debug, Clone)]
+pub struct Mix {
+    pub algorithm: Algorithm,
+    pub seed: Seed,
+    pub tracks: Vec<TrackRow>,
+}
+
+/// 64 random bits: std's per-process random hash keys (no RNG dependency for one seed).
+fn fresh_seed() -> Seed {
+    use std::hash::{BuildHasher, Hasher};
+    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+    h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos()));
+    Seed(h.finish())
 }

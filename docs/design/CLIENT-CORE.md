@@ -363,6 +363,7 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `post_events` | `POST /api/plays` | queued | the play-event outbox (`post_plays` sends it) |
 | `put` | `PUT /api/likes/{recording}` | queued | Op::Like (`set_like` sends it) |
 | `put_credit_rule` | `PUT /api/library/credit-rules` | online | `put_credit_rule` |
+| `random_tracks` | `GET /api/library/random-tracks` | online | `random_tracks` |
 | `rate` | `PUT /api/ratings/{kind}/{id}` | queued | Op::Rate (`set_rating` sends it) |
 | `ratings` | `GET /api/ratings` | mirror | `ratings` online; `Reads` answers from the mirror offline |
 | `remove_entries` | `POST /api/playlists/{id}/entries/remove` | queued | Op::RemoveEntries (`remove_entries` sends it) |
@@ -495,3 +496,4 @@ _Updated in session-012 — 2026-12-10 (lyrics: the module, its offline row)._
 _Updated in session-012 — 2026-12-10 (`transfer_playlist`: online)._
 _Updated in session-013 — 2026-12-11 (this device's stream quality: client-core methods and the TUI row)._
 _Updated in session-013 — 2026-12-11 (alerts: `GET /api/alerts`, the `alerts` sync change, `SyncView::alerts`)._
+_Updated in session-016 — 2026-12-11 (random_tracks: G-246)._

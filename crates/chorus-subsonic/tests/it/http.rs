@@ -256,6 +256,26 @@ async fn the_non_id3_forms_list_albums_as_directories() {
 }
 
 #[tokio::test]
+async fn random_songs_come_from_the_library_within_the_years_asked() {
+    let (app, _dir, auth, pano) = fixture().await;
+    let (song, _, _) = ids(&app, &auth).await;
+    let songs = |q: &str| {
+        let (app, auth) = (app.clone(), auth.clone());
+        let q = q.to_owned();
+        async move { json(&app, &format!("/rest/getRandomSongs?{auth}{q}")).await }
+    };
+    let mix = songs("").await;
+    assert_eq!(mix["randomSongs"]["song"][0]["id"], song.as_str(), "{mix}");
+    assert_eq!(songs("&fromYear=2010&toYear=2010").await["randomSongs"]["song"].as_array().map(Vec::len), Some(1));
+    let later = songs("&fromYear=2011").await;
+    assert!(later["randomSongs"]["song"].as_array().is_none_or(Vec::is_empty), "Swim is from 2010: {later}");
+    let genre = songs("&genre=Rock").await;
+    assert!(genre["error"]["message"].as_str().is_some_and(|m| m.contains("no genres")), "{genre}");
+    assert_eq!(songs("&fromYear=soon").await["status"], "failed");
+    assert_eq!(json(&app, &format!("/rest/getRandomSongs?{pano}")).await["error"]["code"], 50);
+}
+
+#[tokio::test]
 async fn xml_is_the_default_format() {
     let (app, _dir, auth, _) = fixture().await;
     let auth = auth.replace("&f=json", "");

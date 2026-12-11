@@ -21,9 +21,9 @@ use chorus_domain::entity::{Artist, Release, Track};
 use chorus_domain::id::{ArtistUid, CopyUid, ReleaseUid, TrackUid, Uid};
 use chorus_domain::scope::{LibraryScope, Scope};
 use chorus_domain::time::UnixMs;
-use chorus_services::model::{AlbumOrder, AlbumRow, ArtistRow, TrackRow};
+use chorus_services::model::{AlbumOrder, AlbumRow, ArtistRow, TrackRow, Years};
 use chorus_services::playback::{self, PlaybackError, StreamWish};
-use chorus_wire::library::{AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, SearchResult, TrackDto};
+use chorus_wire::library::{AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, RandomTracks, SearchResult, TrackDto};
 use serde::Deserialize;
 use tracing::warn;
 use utoipa::{IntoParams, ToSchema};
@@ -255,6 +255,44 @@ pub async fn tracks(
     };
     let urls = Urls::for_principal(&auth.principal);
     Ok(Json(p.page(rows.iter().map(|t| track_dto(&state, &urls, t)).collect(), next)))
+}
+
+/// What a random mix draws from.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct MixQuery {
+    /// How many tracks; default 50, capped at 500.
+    pub size: Option<u32>,
+    /// Only releases from this year on (undated ones are left out when a year is given).
+    pub from_year: Option<i32>,
+    /// Only releases up to this year.
+    pub to_year: Option<i32>,
+    /// Repeat an earlier mix (the `seed` it answered); omitted, a fresh one is drawn.
+    pub seed: Option<u64>,
+}
+
+/// A random mix for the caller [G-246]: their shuffler (Settings) over the library, never a song
+/// they hid from shuffle (and, weighted, never a hated one). Subsonic's `getRandomSongs` is the
+/// same call.
+#[utoipa::path(get, path = "/api/library/random-tracks", tag = "library", operation_id = "random_tracks", params(MixQuery),
+    security(("device_key" = ["library"]), ("session" = [])),
+    responses((status = 200, body = RandomTracks), (status = 400, body = ErrorBody)))]
+pub async fn random_tracks(
+    auth: Authed<LibraryScope>,
+    State(state): State<Arc<ApiState>>,
+    Query(q): Query<MixQuery>,
+) -> Result<Json<RandomTracks>, ApiError> {
+    let years = Years { from: q.from_year, to: q.to_year };
+    let size = q.size.unwrap_or(50).min(500) as usize;
+    let user = auth.principal.user().id;
+    let seed = q.seed.map(chorus_domain::shuffle::Seed);
+    let mix = state.svc().library().mix(user, years, size, seed).await.map_err(|e| store_err(&e))?;
+    let urls = Urls::for_principal(&auth.principal);
+    Ok(Json(RandomTracks {
+        algorithm: mix.algorithm,
+        seed: mix.seed,
+        items: mix.tracks.iter().map(|t| track_dto(&state, &urls, t)).collect(),
+    }))
 }
 
 /// One track.

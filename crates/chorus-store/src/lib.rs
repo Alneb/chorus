@@ -80,7 +80,7 @@ pub use merge::{
 };
 pub use playlist::{DeletedImport, EntryRow, FolderRow, MemberRow, NewEntry, Place, PlaylistRow, TransferBy};
 pub use playlist_mirror::{Desired, EditReport, EntryFacts, PlaylistFileRow, PlaylistPlace};
-pub use queue::{QueueRefusal, StoredQueue};
+pub use queue::{MixCandidate, QueueRefusal, StoredQueue, Years};
 pub use review::{Outcome as ReviewOutcome, Verdict as ReviewVerdict, decidable as review_decidable};
 pub use scan::{ScanCounts, ScanId};
 pub use scrobble::{

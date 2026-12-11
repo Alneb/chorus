@@ -3983,6 +3983,89 @@
         ]
       }
     },
+    "/api/library/random-tracks": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "summary": "A random mix for the caller [G-246]: their shuffler (Settings) over the library, never a song\nthey hid from shuffle (and, weighted, never a hated one). Subsonic's `getRandomSongs` is the\nsame call.",
+        "operationId": "random_tracks",
+        "parameters": [
+          {
+            "name": "size",
+            "in": "query",
+            "description": "How many tracks; default 50, capped at 500.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "from_year",
+            "in": "query",
+            "description": "Only releases from this year on (undated ones are left out when a year is given).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "to_year",
+            "in": "query",
+            "description": "Only releases up to this year.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "seed",
+            "in": "query",
+            "description": "Repeat an earlier mix (the `seed` it answered); omitted, a fresh one is drawn.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RandomTracks"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/library/recordings/{id}": {
       "get": {
         "tags": [
@@ -16418,6 +16501,29 @@
         "format": "int64",
         "description": "The queue's edit counter.",
         "minimum": 0
+      },
+      "RandomTracks": {
+        "type": "object",
+        "description": "A random mix (`GET /api/library/random-tracks`) [G-246]: the tracks, and the shuffler and\nseed that picked them (send the seed back to get the same mix while the library is unchanged).",
+        "required": [
+          "algorithm",
+          "seed",
+          "items"
+        ],
+        "properties": {
+          "algorithm": {
+            "$ref": "#/components/schemas/Algorithm"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackDto"
+            }
+          },
+          "seed": {
+            "$ref": "#/components/schemas/Seed"
+          }
+        }
       },
       "RatingDto": {
         "type": "object",

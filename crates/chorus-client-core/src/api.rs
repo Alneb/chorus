@@ -27,7 +27,7 @@ use chorus_wire::curation::{
     MergeRequest, ReviewDto, ReviewPage, ScanStatus,
 };
 use chorus_wire::imports::{ImportId, ImportStatus};
-use chorus_wire::library::{AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, TrackDto};
+use chorus_wire::library::{AlbumDto, AlbumPage, ArtistDto, ArtistPage, Page, RandomTracks, TrackDto};
 use chorus_wire::likes::{LikeDto, LikeIn, LikeOut};
 use chorus_wire::per_user::{
     ExclusionDto, ExclusionOut, MarkEventDto, MarkPage, RatingDto, RatingIn, RatingOut, StarDto, StarOut,
@@ -504,6 +504,13 @@ impl Api {
     pub async fn post_plays(&self, events: &[PlayEventIn]) -> Result<PlayEventsOut, Failure> {
         let body = PlayEventsIn { events: events.to_vec() };
         self.send(Method::POST, "api/plays", Some(&body)).await
+    }
+
+    /// `GET /api/library/random-tracks`: a random mix of `size` tracks by the user's shuffler;
+    /// `seed` repeats one (G-246; the TUI's "play a mix" is G-259).
+    pub async fn random_tracks(&self, size: u32, seed: Option<u64>) -> Result<RandomTracks, Failure> {
+        let seed = seed.map(|s| format!("&seed={s}")).unwrap_or_default();
+        self.get(&format!("api/library/random-tracks?size={size}{seed}")).await
     }
 
     /// `GET /api/library/stats`: library totals and files per codec.
