@@ -8,11 +8,11 @@ and is then used by the TUI and the rest of clients")._
 ## Summary
 - API operations: **151**
 - called by client-core: **117 of 151 (77 %)**
-- reached from the TUI (through client-core): **9 of 151 (6 %)** certain, at most 51 counting ambiguous names
+- reached from the TUI (through client-core): **12 of 151 (8 %)** certain, at most 51 counting ambiguous names
 - called by the web: **144 of 151 (95 %)**
-- client-core public functions the TUI reaches: **56 of 309 (18 %)** certain, at most 212
-- client code: client-core 11,950 lines, chorus-tui 5,138 lines; TUI files that never touch the terminal: 3 (348 lines: lib.rs, login.rs, services.rs), the first candidates for client-core [G-225]
-- ambiguous names (103: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
+- client-core public functions the TUI reaches: **136 of 365 (37 %)** certain, at most 250
+- client code: client-core 11,950 lines, chorus-tui 5,139 lines; TUI files that never touch the terminal: 3 (348 lines: lib.rs, login.rs, services.rs), the first candidates for client-core [G-225]
+- ambiguous names (82: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
 
 How it is measured: a client-core function *calls* an operation when its body holds the route
 literal with the matching method; the TUI *reaches* it when chorus-tui names that function, or
@@ -25,17 +25,17 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `GET /api/admin/devices` | `admin_devices` | — | — | yes |
 | `DELETE /api/admin/devices/{id}` | `admin_revoke_device` | — | — | yes |
 | `GET /api/admin/jobs` | `jobs_status` | — | — | yes |
-| `GET /api/admin/library-dirs` | `admin_library_dirs` | `admin_library_dirs` | — | yes |
-| `POST /api/admin/library-dirs` | `admin_add_library_dir` | `admin_add_library_dir` | — | yes |
-| `DELETE /api/admin/library-dirs/{id}` | `admin_remove_library_dir` | `admin_remove_library_dir` | — | yes |
-| `PATCH /api/admin/library-dirs/{id}` | `admin_set_library_dir` | `admin_set_library_dir` | — | yes |
+| `GET /api/admin/library-dirs` | `admin_library_dirs` | `Api::admin_library_dirs` | — | yes |
+| `POST /api/admin/library-dirs` | `admin_add_library_dir` | `Api::admin_add_library_dir` | — | yes |
+| `DELETE /api/admin/library-dirs/{id}` | `admin_remove_library_dir` | `Api::admin_remove_library_dir` | — | yes |
+| `PATCH /api/admin/library-dirs/{id}` | `admin_set_library_dir` | `Api::admin_set_library_dir` | — | yes |
 | `POST /api/admin/playlist-files/sync` | `admin_sync_playlist_files` | — | — | yes |
 | `POST /api/admin/playlists/imports` | `admin_import_playlist_dir` | — | — | yes |
-| `GET /api/admin/scans` | `scan_status` | `scan_status` | — | yes |
-| `POST /api/admin/scans` | `start_scan` | `start_scan` | — | yes |
-| `GET /api/admin/settings` | `admin_settings` | `admin_settings` | — | yes |
-| `PATCH /api/admin/settings` | `set_admin_settings` | `set_admin_settings` | — | yes |
-| `POST /api/admin/settings/history/{id}/undo` | `undo_admin_setting` | `undo_admin_setting` | — | yes |
+| `GET /api/admin/scans` | `scan_status` | `Api::scan_status` | — | yes |
+| `POST /api/admin/scans` | `start_scan` | `Api::start_scan` | — | yes |
+| `GET /api/admin/settings` | `admin_settings` | `Api::admin_settings` | — | yes |
+| `PATCH /api/admin/settings` | `set_admin_settings` | `Api::set_admin_settings` | — | yes |
+| `POST /api/admin/settings/history/{id}/undo` | `undo_admin_setting` | `Api::undo_admin_setting` | — | yes |
 | `GET /api/admin/sinks` | `admin_sinks` | — | — | yes |
 | `GET /api/admin/users` | `admin_users` | — | — | yes |
 | `POST /api/admin/users` | `admin_create_user` | — | — | yes |
@@ -44,128 +44,128 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `PUT /api/admin/users/{user}/disabled` | `admin_set_disabled` | — | — | yes |
 | `POST /api/admin/users/{user}/logout` | `admin_logout_user` | — | — | yes |
 | `PUT /api/admin/users/{user}/password` | `admin_set_password` | — | — | yes |
-| `GET /api/alerts` | `alerts` | `alerts` | yes | yes |
+| `GET /api/alerts` | `alerts` | `Api::alerts` | yes | yes |
 | `POST /api/auth/device/approve` | `device_approve` | — | — | yes |
 | `POST /api/auth/device/deny` | `device_deny` | — | — | yes |
 | `POST /api/auth/device/pending` | `device_pending` | — | — | yes |
-| `POST /api/auth/device/start` | `device_start` | `pair_start` | yes | yes |
-| `POST /api/auth/device/token` | `device_token` | `pair_poll` | yes | yes |
-| `GET /api/auth/methods` | `methods` | `methods` | yes | yes |
-| `POST /api/auth/oidc/device-exchange` | `oidc_device_exchange` | `idp_exchange` | yes | yes |
-| `POST /api/auth/token` | `token` | `password_token` | — | yes |
-| `GET /api/copy-pins` | `copy_pins` | `copy_pins` | — | yes |
+| `POST /api/auth/device/start` | `device_start` | `Server::pair_start` | yes | yes |
+| `POST /api/auth/device/token` | `device_token` | `Server::pair_poll` | yes | yes |
+| `GET /api/auth/methods` | `methods` | `Server::methods` | yes | yes |
+| `POST /api/auth/oidc/device-exchange` | `oidc_device_exchange` | `Server::idp_exchange` | yes | yes |
+| `POST /api/auth/token` | `token` | `Server::password_token` | — | yes |
+| `GET /api/copy-pins` | `copy_pins` | `Api::copy_pins` | — | yes |
 | `DELETE /api/copy-pins/{recording}` | `clear_copy_pin` | — | — | yes |
-| `PUT /api/copy-pins/{recording}` | `set_copy_pin` | `set_copy_pin` | — | yes |
-| `GET /api/copy-rules` | `copy_rules` | `copy_rules` | maybe | yes |
-| `PUT /api/copy-rules` | `set_copy_rule` | `set_copy_rule` | — | yes |
-| `DELETE /api/copy-rules/{id}` | `delete_copy_rule` | `delete_copy_rule` | — | yes |
+| `PUT /api/copy-pins/{recording}` | `set_copy_pin` | `Api::set_copy_pin` | — | yes |
+| `GET /api/copy-rules` | `copy_rules` | `Api::copy_rules` | maybe | yes |
+| `PUT /api/copy-rules` | `set_copy_rule` | `Api::set_copy_rule` | — | yes |
+| `DELETE /api/copy-rules/{id}` | `delete_copy_rule` | `Api::delete_copy_rule` | — | yes |
 | `GET /api/devices` | `my_devices` | — | — | yes |
 | `POST /api/devices` | `account_create_device` | — | — | yes |
 | `DELETE /api/devices/{id}` | `account_revoke_device` | — | — | yes |
 | `GET /api/devices/{id}/password` | `account_device_password` | — | — | yes |
-| `GET /api/devices/{id}/stream-quality` | `device_stream_quality` | `device_stream_quality` | yes | yes |
-| `PUT /api/devices/{id}/stream-quality` | `set_device_stream_quality` | `set_device_stream_quality` | maybe | yes |
-| `GET /api/events` | `events` | `events` | maybe | yes |
-| `GET /api/exclusions` | `exclusions` | `exclusions` | maybe | yes |
-| `DELETE /api/exclusions/{kind}/{id}` | `include` | `set_exclusion` | maybe | yes |
+| `GET /api/devices/{id}/stream-quality` | `device_stream_quality` | `Api::device_stream_quality` | yes | yes |
+| `PUT /api/devices/{id}/stream-quality` | `set_device_stream_quality` | `Api::set_device_stream_quality` | yes | yes |
+| `GET /api/events` | `events` | `Api::events` | maybe | yes |
+| `GET /api/exclusions` | `exclusions` | `Api::exclusions` | maybe | yes |
+| `DELETE /api/exclusions/{kind}/{id}` | `include` | `Api::set_exclusion` | maybe | yes |
 | `PUT /api/exclusions/{kind}/{id}` | `exclude` | — | — | yes |
-| `GET /api/history` | `list_history` | `history` | — | yes |
-| `POST /api/history/{id}/undo` | `undo_event` | `undo_event` | — | yes |
-| `GET /api/imports` | `import_list` | `start_import`, `imports` | — | yes |
-| `POST /api/imports` | `import_start` | `start_import` | — | yes |
-| `GET /api/imports/{id}` | `import_get` | `import` | — | yes |
-| `GET /api/library/albums` | `albums` | `albums_after` | — | yes |
-| `GET /api/library/albums/{id}` | `album` | `album` | maybe | yes |
-| `GET /api/library/artists` | `artists` | `artists_after` | — | yes |
-| `GET /api/library/artists/{id}` | `artist` | `artist` | maybe | yes |
-| `PATCH /api/library/artists/{id}` | `edit_artist` | `edit_artist` | — | yes |
-| `GET /api/library/artists/{id}/profile` | `get_artist_profile` | `artist`, `artist_profile` | maybe | yes |
-| `PATCH /api/library/copies/{id}` | `edit_copy` | `edit_copy` | — | yes |
-| `GET /api/library/credit-rules` | `list_credit_rules` | `credit_rules` | — | yes |
-| `PUT /api/library/credit-rules` | `put_credit_rule` | `put_credit_rule` | — | yes |
-| `GET /api/library/recordings/{id}` | `get_recording` | `recording` | maybe | yes |
-| `PATCH /api/library/recordings/{id}` | `edit_recording` | `edit_recording` | — | yes |
-| `GET /api/library/recordings/{id}/copies` | `list_recording_copies` | `recording`, `recording_copies` | maybe | yes |
-| `GET /api/library/recordings/{id}/lyrics` | `list_recording_lyrics` | `recording`, `recording_lyrics` | maybe | yes |
-| `POST /api/library/recordings/{id}/lyrics/fetch` | `fetch_recording_lyrics` | `fetch_recording_lyrics` | maybe | yes |
-| `POST /api/library/recordings/{id}/split` | `split_recording` | `split_recording` | — | yes |
-| `GET /api/library/release-groups` | `list_release_groups` | `release_groups`, `release_groups_after` | — | yes |
-| `GET /api/library/release-groups/{id}` | `get_release_group` | `release_group` | maybe | yes |
-| `PATCH /api/library/release-groups/{id}` | `edit_release_group` | `edit_release_group` | — | yes |
-| `POST /api/library/release-groups/{id}/split` | `split_release_group` | `split_release_group` | — | yes |
-| `GET /api/library/releases/{id}` | `get_release` | `release` | maybe | yes |
-| `PATCH /api/library/releases/{id}` | `edit_release` | `edit_release` | — | yes |
-| `POST /api/library/releases/{id}/split` | `split_release` | `split_release` | — | yes |
-| `GET /api/library/stats` | `library_stats` | `library_stats` | yes | yes |
-| `GET /api/library/tracks` | `tracks` | `tracks_after` | — | yes |
-| `GET /api/library/tracks/{id}` | `track` | `track` | maybe | yes |
-| `POST /api/library/tracks/{id}/move` | `move_track` | `move_track` | — | yes |
-| `GET /api/library/{kind}/{id}/history` | `entity_history` | `artist`, `album`, `track`, `entity_history`, `release_group`, `release`, `recording` | maybe | yes |
-| `GET /api/likes` | `list` | `likes` | maybe | yes |
-| `DELETE /api/likes/{recording}` | `delete` | `set_like` | maybe | yes |
-| `PUT /api/likes/{recording}` | `put` | `set_like` | maybe | yes |
-| `GET /api/listens` | `listens` | `listens` | — | yes |
-| `DELETE /api/listens/links/{key}` | `unlink` | `delete_listen`, `unlink_text` | — | yes |
-| `PUT /api/listens/links/{key}` | `link` | `link_text` | — | yes |
-| `POST /api/listens/resolve` | `resolve` | `resolve_listens` | — | yes |
-| `GET /api/listens/suspicious` | `suspicious` | `suspicious` | — | yes |
-| `GET /api/listens/unlinked` | `unlinked` | `unlinked` | — | yes |
-| `DELETE /api/listens/{id}` | `delete_listen` | `delete_listen` | — | yes |
-| `GET /api/me` | `me` | `whoami` | yes | yes |
-| `GET /api/me/journal` | `my_journal` | `my_journal` | — | yes |
-| `POST /api/me/journal/{id}/undo` | `undo_my_change` | `undo_my_change` | — | yes |
+| `GET /api/history` | `list_history` | `Api::history` | — | yes |
+| `POST /api/history/{id}/undo` | `undo_event` | `Api::undo_event` | — | yes |
+| `GET /api/imports` | `import_list` | `Api::start_import`, `Api::imports` | — | yes |
+| `POST /api/imports` | `import_start` | `Api::start_import` | — | yes |
+| `GET /api/imports/{id}` | `import_get` | `Api::import` | — | yes |
+| `GET /api/library/albums` | `albums` | `Api::albums_after` | — | yes |
+| `GET /api/library/albums/{id}` | `album` | `Api::album` | maybe | yes |
+| `GET /api/library/artists` | `artists` | `Api::artists_after` | — | yes |
+| `GET /api/library/artists/{id}` | `artist` | `Api::artist` | maybe | yes |
+| `PATCH /api/library/artists/{id}` | `edit_artist` | `Api::edit_artist` | — | yes |
+| `GET /api/library/artists/{id}/profile` | `get_artist_profile` | `Api::artist`, `Api::artist_profile` | maybe | yes |
+| `PATCH /api/library/copies/{id}` | `edit_copy` | `Api::edit_copy` | — | yes |
+| `GET /api/library/credit-rules` | `list_credit_rules` | `Api::credit_rules` | — | yes |
+| `PUT /api/library/credit-rules` | `put_credit_rule` | `Api::put_credit_rule` | — | yes |
+| `GET /api/library/recordings/{id}` | `get_recording` | `Api::recording` | maybe | yes |
+| `PATCH /api/library/recordings/{id}` | `edit_recording` | `Api::edit_recording` | — | yes |
+| `GET /api/library/recordings/{id}/copies` | `list_recording_copies` | `Api::recording`, `Api::recording_copies` | maybe | yes |
+| `GET /api/library/recordings/{id}/lyrics` | `list_recording_lyrics` | `Api::recording`, `Api::recording_lyrics` | maybe | yes |
+| `POST /api/library/recordings/{id}/lyrics/fetch` | `fetch_recording_lyrics` | `Api::fetch_recording_lyrics` | maybe | yes |
+| `POST /api/library/recordings/{id}/split` | `split_recording` | `Api::split_recording` | — | yes |
+| `GET /api/library/release-groups` | `list_release_groups` | `Api::release_groups`, `Api::release_groups_after` | — | yes |
+| `GET /api/library/release-groups/{id}` | `get_release_group` | `Api::release_group` | maybe | yes |
+| `PATCH /api/library/release-groups/{id}` | `edit_release_group` | `Api::edit_release_group` | — | yes |
+| `POST /api/library/release-groups/{id}/split` | `split_release_group` | `Api::split_release_group` | — | yes |
+| `GET /api/library/releases/{id}` | `get_release` | `Api::release` | maybe | yes |
+| `PATCH /api/library/releases/{id}` | `edit_release` | `Api::edit_release` | — | yes |
+| `POST /api/library/releases/{id}/split` | `split_release` | `Api::split_release` | — | yes |
+| `GET /api/library/stats` | `library_stats` | `Api::library_stats` | yes | yes |
+| `GET /api/library/tracks` | `tracks` | `Api::tracks_after` | — | yes |
+| `GET /api/library/tracks/{id}` | `track` | `Api::track` | maybe | yes |
+| `POST /api/library/tracks/{id}/move` | `move_track` | `Api::move_track` | — | yes |
+| `GET /api/library/{kind}/{id}/history` | `entity_history` | `Api::artist`, `Api::album`, `Api::track`, `Api::entity_history`, `Api::release_group`, `Api::release`, `Api::recording` | maybe | yes |
+| `GET /api/likes` | `list` | `Api::likes` | maybe | yes |
+| `DELETE /api/likes/{recording}` | `delete` | `Api::set_like` | maybe | yes |
+| `PUT /api/likes/{recording}` | `put` | `Api::set_like` | maybe | yes |
+| `GET /api/listens` | `listens` | `Api::listens` | — | yes |
+| `DELETE /api/listens/links/{key}` | `unlink` | `Api::delete_listen`, `Api::unlink_text` | — | yes |
+| `PUT /api/listens/links/{key}` | `link` | `Api::link_text` | — | yes |
+| `POST /api/listens/resolve` | `resolve` | `Api::resolve_listens` | — | yes |
+| `GET /api/listens/suspicious` | `suspicious` | `Api::suspicious` | — | yes |
+| `GET /api/listens/unlinked` | `unlinked` | `Api::unlinked` | — | yes |
+| `DELETE /api/listens/{id}` | `delete_listen` | `Api::delete_listen` | — | yes |
+| `GET /api/me` | `me` | `Server::whoami` | yes | yes |
+| `GET /api/me/journal` | `my_journal` | `Api::my_journal` | — | yes |
+| `POST /api/me/journal/{id}/undo` | `undo_my_change` | `Api::undo_my_change` | — | yes |
 | `POST /api/me/logout` | `logout_everywhere` | — | — | yes |
 | `PUT /api/me/password` | `account_change_password` | — | — | yes |
-| `GET /api/me/settings` | `my_settings` | `my_journal`, `my_settings` | maybe | yes |
-| `PATCH /api/me/settings` | `set_my_settings` | `set_my_settings` | maybe | yes |
-| `POST /api/merges` | `merge_entities` | `merge` | — | yes |
-| `POST /api/playlist-folders` | `create_folder` | `create_folder` | — | yes |
-| `DELETE /api/playlist-folders/{id}` | `delete_folder` | `delete_folder` | — | yes |
-| `PATCH /api/playlist-folders/{id}` | `patch_folder` | `patch_folder` | — | yes |
-| `GET /api/playlists` | `list_playlists` | `playlists` | maybe | yes |
-| `POST /api/playlists` | `create_playlist` | `create_playlist` | — | yes |
-| `GET /api/playlists/deleted-imports` | `deleted_imports` | `playlist`, `deleted_imports` | maybe | yes |
-| `POST /api/playlists/deleted-imports/restore` | `restore_import` | `restore_import` | — | yes |
-| `DELETE /api/playlists/{id}` | `delete_playlist` | `delete_playlist` | — | yes |
-| `GET /api/playlists/{id}` | `get_playlist` | `playlist`, `deleted_imports` | maybe | yes |
-| `PATCH /api/playlists/{id}` | `patch_playlist` | `patch_playlist` | — | yes |
-| `POST /api/playlists/{id}/copy` | `copy_playlist` | `copy_playlist` | — | yes |
-| `POST /api/playlists/{id}/entries` | `add_entries` | `add_entries_as` | maybe | yes |
-| `POST /api/playlists/{id}/entries/match` | `match_entry` | `match_entry` | — | yes |
-| `POST /api/playlists/{id}/entries/move` | `move_entry` | `move_entry` | maybe | yes |
-| `POST /api/playlists/{id}/entries/remove` | `remove_entries` | `remove_entries` | maybe | yes |
-| `GET /api/playlists/{id}/history` | `playlist_history` | `playlist`, `playlist_history` | maybe | yes |
-| `POST /api/playlists/{id}/history/{edit}/undo` | `undo_playlist_edit` | `undo_playlist_edit` | — | yes |
-| `PUT /api/playlists/{id}/members` | `set_member` | `set_member` | — | yes |
-| `PUT /api/playlists/{id}/owner` | `transfer_playlist` | `transfer_playlist` | — | yes |
-| `POST /api/plays` | `post_events` | `post_plays` | maybe | yes |
-| `GET /api/queue` | `get` | `queue`, `edit_queue` | maybe | yes |
-| `POST /api/queue` | `edit` | `edit_queue` | maybe | yes |
-| `GET /api/ratings` | `ratings` | `ratings` | maybe | yes |
+| `GET /api/me/settings` | `my_settings` | `Api::my_journal`, `Api::my_settings` | maybe | yes |
+| `PATCH /api/me/settings` | `set_my_settings` | `Api::set_my_settings` | yes | yes |
+| `POST /api/merges` | `merge_entities` | `Api::merge` | — | yes |
+| `POST /api/playlist-folders` | `create_folder` | `Api::create_folder` | — | yes |
+| `DELETE /api/playlist-folders/{id}` | `delete_folder` | `Api::delete_folder` | — | yes |
+| `PATCH /api/playlist-folders/{id}` | `patch_folder` | `Api::patch_folder` | — | yes |
+| `GET /api/playlists` | `list_playlists` | `Api::playlists` | maybe | yes |
+| `POST /api/playlists` | `create_playlist` | `Api::create_playlist` | — | yes |
+| `GET /api/playlists/deleted-imports` | `deleted_imports` | `Api::playlist`, `Api::deleted_imports` | maybe | yes |
+| `POST /api/playlists/deleted-imports/restore` | `restore_import` | `Api::restore_import` | — | yes |
+| `DELETE /api/playlists/{id}` | `delete_playlist` | `Api::delete_playlist` | — | yes |
+| `GET /api/playlists/{id}` | `get_playlist` | `Api::playlist`, `Api::deleted_imports` | maybe | yes |
+| `PATCH /api/playlists/{id}` | `patch_playlist` | `Api::patch_playlist` | — | yes |
+| `POST /api/playlists/{id}/copy` | `copy_playlist` | `Api::copy_playlist` | — | yes |
+| `POST /api/playlists/{id}/entries` | `add_entries` | `Api::add_entries_as` | maybe | yes |
+| `POST /api/playlists/{id}/entries/match` | `match_entry` | `Api::match_entry` | — | yes |
+| `POST /api/playlists/{id}/entries/move` | `move_entry` | `Api::move_entry` | yes | yes |
+| `POST /api/playlists/{id}/entries/remove` | `remove_entries` | `Api::remove_entries` | maybe | yes |
+| `GET /api/playlists/{id}/history` | `playlist_history` | `Api::playlist`, `Api::playlist_history` | maybe | yes |
+| `POST /api/playlists/{id}/history/{edit}/undo` | `undo_playlist_edit` | `Api::undo_playlist_edit` | — | yes |
+| `PUT /api/playlists/{id}/members` | `set_member` | `Api::set_member` | — | yes |
+| `PUT /api/playlists/{id}/owner` | `transfer_playlist` | `Api::transfer_playlist` | — | yes |
+| `POST /api/plays` | `post_events` | `Api::post_plays` | maybe | yes |
+| `GET /api/queue` | `get` | `Api::queue`, `Api::edit_queue` | maybe | yes |
+| `POST /api/queue` | `edit` | `Api::edit_queue` | maybe | yes |
+| `GET /api/ratings` | `ratings` | `Api::ratings` | maybe | yes |
 | `DELETE /api/ratings/{kind}/{id}` | `unrate` | — | — | yes |
-| `PUT /api/ratings/{kind}/{id}` | `rate` | `set_rating` | maybe | yes |
-| `GET /api/reviews` | `list_reviews` | `reviews` | — | yes |
-| `POST /api/reviews/batch` | `decide_reviews` | `decide_review`, `decide_reviews` | — | yes |
-| `GET /api/reviews/{id}` | `get_review` | `review` | — | yes |
-| `POST /api/reviews/{id}` | `decide_review` | `decide_review`, `decide_reviews` | — | yes |
-| `GET /api/search` | `search` | `search` | maybe | yes |
-| `GET /api/sinks` | `sink_list` | `sinks` | yes | yes |
-| `POST /api/sinks/lastfm/finish` | `sink_lastfm_finish` | `lastfm_finish` | — | yes |
-| `POST /api/sinks/lastfm/start` | `sink_lastfm_start` | `lastfm_start` | — | yes |
-| `PUT /api/sinks/listenbrainz/token` | `sink_set_listenbrainz` | `set_listenbrainz_token` | — | yes |
+| `PUT /api/ratings/{kind}/{id}` | `rate` | `Api::set_rating` | maybe | yes |
+| `GET /api/reviews` | `list_reviews` | `Api::reviews` | — | yes |
+| `POST /api/reviews/batch` | `decide_reviews` | `Api::decide_review`, `Api::decide_reviews` | — | yes |
+| `GET /api/reviews/{id}` | `get_review` | `Api::review` | — | yes |
+| `POST /api/reviews/{id}` | `decide_review` | `Api::decide_review`, `Api::decide_reviews` | — | yes |
+| `GET /api/search` | `search` | `Api::search` | maybe | yes |
+| `GET /api/sinks` | `sink_list` | `Api::sinks` | yes | yes |
+| `POST /api/sinks/lastfm/finish` | `sink_lastfm_finish` | `Api::lastfm_finish` | — | yes |
+| `POST /api/sinks/lastfm/start` | `sink_lastfm_start` | `Api::lastfm_start` | — | yes |
+| `PUT /api/sinks/listenbrainz/token` | `sink_set_listenbrainz` | `Api::set_listenbrainz_token` | — | yes |
 | `DELETE /api/sinks/{account}` | `sink_remove` | — | — | yes |
 | `POST /api/sinks/{account}/disable` | `sink_disable` | — | — | yes |
 | `POST /api/sinks/{account}/enable` | `sink_enable` | — | — | yes |
 | `POST /api/sinks/{account}/retry` | `sink_retry` | — | — | yes |
-| `GET /api/stars` | `stars` | `stars` | maybe | yes |
-| `DELETE /api/stars/{kind}/{id}` | `unstar` | `set_star` | maybe | yes |
+| `GET /api/stars` | `stars` | `Api::stars` | maybe | yes |
+| `DELETE /api/stars/{kind}/{id}` | `unstar` | `Api::set_star` | maybe | yes |
 | `PUT /api/stars/{kind}/{id}` | `star` | — | — | yes |
-| `GET /api/sync` | `changes` | `sync` | maybe | yes |
-| `GET /api/sync/snapshot/artists` | `snapshot_artists` | `snapshot_artists` | maybe | yes |
-| `GET /api/sync/snapshot/recording-copies` | `snapshot_recording_copies` | `snapshot_recording_copies` | maybe | yes |
-| `GET /api/sync/snapshot/recordings` | `snapshot_recordings` | `snapshot_recordings` | maybe | yes |
-| `GET /api/sync/snapshot/release-groups` | `snapshot_release_groups` | `snapshot_release_groups` | maybe | yes |
-| `GET /api/sync/snapshot/releases` | `snapshot_releases` | `snapshot_releases` | maybe | yes |
+| `GET /api/sync` | `changes` | `Api::sync` | maybe | yes |
+| `GET /api/sync/snapshot/artists` | `snapshot_artists` | `Api::snapshot_artists` | maybe | yes |
+| `GET /api/sync/snapshot/recording-copies` | `snapshot_recording_copies` | `Api::snapshot_recording_copies` | maybe | yes |
+| `GET /api/sync/snapshot/recordings` | `snapshot_recordings` | `Api::snapshot_recordings` | maybe | yes |
+| `GET /api/sync/snapshot/release-groups` | `snapshot_release_groups` | `Api::snapshot_release_groups` | maybe | yes |
+| `GET /api/sync/snapshot/releases` | `snapshot_releases` | `Api::snapshot_releases` | maybe | yes |
 | `POST /auth/login` | `password_login` | — | — | — |
 | `POST /auth/logout` | `logout` | — | — | — |
 | `GET /auth/oidc/callback` | `oidc_callback` | — | — | — |
