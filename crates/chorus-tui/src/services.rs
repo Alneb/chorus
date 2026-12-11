@@ -7,7 +7,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use chorus_client_core::account_settings::{self, Net};
+use chorus_client_core::account_settings::{self, Linked, Net};
+use chorus_client_core::api::Failure;
+use chorus_client_core::client::Client;
 use chorus_client_core::explore;
 use chorus_client_core::library::{self, Library};
 use chorus_client_core::lyrics;
@@ -15,7 +17,7 @@ use chorus_client_core::player::Command;
 use chorus_client_core::search::{self, Mode};
 use chorus_client_core::session::{Session, Streams};
 use chorus_client_core::writes::Op;
-use chorus_domain::id::{ArtistUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid};
+use chorus_domain::id::{ArtistUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, ScrobbleAccountUid};
 use chorus_domain::quality::{Quality, StreamQuality};
 use chorus_wire::alerts::AlertDto;
 use chorus_wire::connect::EndpointId;
@@ -203,12 +205,7 @@ impl Services {
     pub fn load_settings(&self) {
         let client = self.session.client.clone();
         self.spawn(async move { Event::Settings(account_settings::current(&client).await.map_err(|e| e.to_string())) });
-        let client = self.session.client.clone();
-        self.spawn(async move {
-            let lines =
-                client.api().sinks().await.map(|l| l.accounts.iter().map(account_settings::account_line).collect());
-            Event::Accounts(lines.map_err(|e| e.to_string()))
-        });
+        self.load_sinks();
         let client = self.session.client.clone();
         self.spawn(async move {
             Event::Stats(client.api().library_stats().await.map(|s| stats_line(&s)).map_err(|e| e.to_string()))
@@ -216,6 +213,79 @@ impl Services {
         let (client, device) = (self.session.client.clone(), self.session.device_id);
         self.spawn(async move {
             Event::DeviceQuality(account_settings::device_quality(&client, device).await.map_err(|e| e.to_string()))
+        });
+    }
+
+    /// The scrobble accounts (online only) [G-215].
+    pub fn load_sinks(&self) {
+        let client = self.session.client.clone();
+        self.spawn(async move { sinks(&client).await });
+    }
+
+    /// Run one account change, say how it went, then re-read the list (every change answers
+    /// with the list as the server now holds it).
+    fn sink_change<F>(&self, work: impl FnOnce(Client) -> F + Send + 'static)
+    where
+        F: Future<Output = Result<String, Failure>> + Send,
+    {
+        let (client, events) = (self.session.client.clone(), self.events.clone());
+        self.spawn(async move {
+            let said = work(client.clone()).await.unwrap_or_else(|e| format!("not done: {e}"));
+            drop(events.send(Event::Notice(said)));
+            sinks(&client).await
+        });
+    }
+
+    pub fn set_sink_enabled(&self, account: ScrobbleAccountUid, on: bool) {
+        self.sink_change(move |c| async move {
+            let s = c.api().set_sink_enabled(account, on).await?;
+            Ok(format!("{}: {}", s.account_name, if s.enabled { "forwarding on" } else { "forwarding off" }))
+        });
+    }
+
+    pub fn retry_sink(&self, account: ScrobbleAccountUid) {
+        self.sink_change(move |c| async move {
+            let r = c.api().retry_sink(account).await?;
+            Ok(format!("{} waiting deliveries go out on the next pass", r.due))
+        });
+    }
+
+    pub fn remove_sink(&self, account: ScrobbleAccountUid) {
+        self.sink_change(move |c| async move {
+            c.api().remove_sink(account).await?;
+            Ok("account removed, with its queue".to_owned())
+        });
+    }
+
+    pub fn connect_listenbrainz(&self, token: String) {
+        self.sink_change(move |c| async move {
+            let s = account_settings::connect_listenbrainz(&c, &token).await?;
+            Ok(format!("ListenBrainz connected as {}", s.account_name))
+        });
+    }
+
+    /// Start a Last.fm link: its page comes back to show (`Event::LastFm`).
+    pub fn start_lastfm(&self) {
+        let client = self.session.client.clone();
+        self.spawn(async move {
+            match account_settings::start_lastfm(&client).await {
+                Ok(started) => Event::LastFm(Some(started)),
+                Err(e) => Event::Notice(format!("Last.fm can't be linked now: {e}")),
+            }
+        });
+    }
+
+    /// Ask whether the link was approved; once it is, the waiting link is cleared.
+    pub fn finish_lastfm(&self, token: String) {
+        let events = self.events.clone();
+        self.sink_change(move |c| async move {
+            match account_settings::finish_lastfm(&c, &token).await? {
+                Linked::Done(s) => {
+                    drop(events.send(Event::LastFm(None)));
+                    Ok(format!("Last.fm linked as {}", s.account_name))
+                }
+                Linked::NotApproved => Ok("not approved yet: approve chorus on that page, then Enter again".to_owned()),
+            }
         });
     }
 
@@ -266,6 +336,10 @@ impl Services {
             }
         });
     }
+}
+
+async fn sinks(client: &Client) -> Event {
+    Event::Sinks(client.api().sinks().await.map_err(|e| e.to_string()))
 }
 
 /// "2,951 artists · 7,723 albums · 100,003 files (flac 61,200 · opus 30,100 · mp3 8,703)" [G-214].

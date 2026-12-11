@@ -5,7 +5,7 @@
 use std::fmt::Write as _;
 
 use chorus_client_core::account_settings::{self, quality_label};
-use chorus_client_core::format::clock;
+use chorus_client_core::format::{clock, plural};
 use chorus_client_core::library::Hit;
 use chorus_client_core::lyrics::current_line;
 use chorus_client_core::search::Source;
@@ -358,13 +358,7 @@ fn library_row(app: &App, theme: Theme, row: Row) -> Line<'static> {
 
 fn playlists(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
     let n = app.library.playlists.len();
-    let rest = header(
-        f,
-        theme,
-        area,
-        "Playlists",
-        &format!("{n} playlist{} · generated mixes come later", if n == 1 { "" } else { "s" }),
-    );
+    let rest = header(f, theme, area, "Playlists", &format!("{} · generated mixes come later", plural(n, "playlist")));
     let items: Vec<ListItem> = app
         .library
         .playlists
@@ -484,6 +478,14 @@ fn setting_items(app: &App) -> Vec<ListItem<'static>> {
                     |u| account_settings::algorithm_label(u.shuffle_algorithm).to_owned(),
                 ),
             ),
+            SettingRow::Scrobbling => row(
+                "Scrobble accounts",
+                match &app.accounts.list {
+                    None => "… · Enter manages".to_owned(),
+                    Some(Ok(l)) => format!("{} · Enter manages", plural(l.accounts.len(), "account")),
+                    Some(Err(_)) => "needs the server".to_owned(),
+                },
+            ),
             SettingRow::Art => row(
                 "Cover art",
                 format!(
@@ -541,15 +543,17 @@ fn info_lines(app: &App) -> Vec<Line<'static>> {
         ),
         info_row("Cover art", art_line(app)),
     ];
-    match &app.settings.accounts {
+    match &app.accounts.list {
         None => lines.push(info_row("Scrobbling", "…".to_owned())),
-        Some(Ok(a)) if a.is_empty() => {
-            lines.push(info_row("Scrobbling", "no accounts (add one in the web UI)".to_owned()));
+        Some(Ok(l)) if l.accounts.is_empty() => {
+            lines.push(info_row("Scrobbling", "no accounts (Scrobble accounts above connects one)".to_owned()));
         }
-        Some(Ok(a)) => {
-            lines
-                .extend(a.iter().enumerate().map(|(i, l)| info_row(if i == 0 { "Scrobbling" } else { "" }, l.clone())));
-        }
+        Some(Ok(l)) => lines.extend(
+            l.accounts
+                .iter()
+                .enumerate()
+                .map(|(i, s)| info_row(if i == 0 { "Scrobbling" } else { "" }, account_settings::account_line(s))),
+        ),
         Some(Err(e)) => lines.push(info_row("Scrobbling", format!("not available offline ({})", truncate(e, 40)))),
     }
     lines.extend(app.alerts.iter().enumerate().map(|(i, l)| info_row(if i == 0 { "Alerts" } else { "" }, l.clone())));
@@ -604,7 +608,7 @@ fn page_lines(app: &App, p: &crate::page::Page) -> (String, Option<String>) {
     match &p.kind {
         Kind::Artist(a) => {
             let n: usize = a.sections.iter().map(|s| s.albums.len()).sum();
-            let mut sub = format!("artist · {n} release{}", if n == 1 { "" } else { "s" });
+            let mut sub = format!("artist · {}", plural(n, "release"));
             if let Some(d) = &a.disambiguation {
                 sub = format!("{sub} · {d}");
             }

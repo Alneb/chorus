@@ -6,8 +6,10 @@
 //!   and keys (with `keys.toml`); [`config`]: `tui.toml`.
 //! * [`ui`]: drawing; [`hit`]: what a tap lands on (built while drawing); [`art`]: covers on
 //!   the terminal; [`run`]: the event loop; [`services`]: client-core calls run in tasks;
-//!   [`tree`]: the Library's open/closed nodes; [`page`]: the explore pages' rows.
+//!   [`tree`]: the Library's open/closed nodes; [`page`]: the explore pages' rows;
+//!   [`accounts`]: the scrobble-accounts popup.
 
+pub mod accounts;
 pub mod action;
 pub mod app;
 pub mod art;

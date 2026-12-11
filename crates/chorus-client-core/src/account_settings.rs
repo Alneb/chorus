@@ -7,12 +7,18 @@
 //! **Per-device quality:** a device key reads and sets its OWN device's override
 //! (`/api/devices/{id}/stream-quality`, owner, session 012): [`device_quality`],
 //! [`set_device_quality`], online only. A settings screen cycles it with [`step_device`].
+//!
+//! **Scrobble accounts** [G-215]: online only (`/api/sinks`, scope `scrobble`); a screen lists
+//! them with [`account_line`] and [`account_detail`], links one with [`connect_listenbrainz`] or
+//! [`start_lastfm`] then [`finish_lastfm`] (which tells "not approved yet" apart from a failure).
 
 use chorus_domain::id::DeviceUid;
+use chorus_domain::outbox::DeliveryState;
 use chorus_domain::quality::{Quality, StreamQuality};
 use chorus_domain::shuffle::Algorithm;
 use chorus_wire::settings::{UserSettingsDto, UserSettingsPatch};
-use chorus_wire::sinks::SinkDto;
+use chorus_wire::sinks::{AccountTarget, SinkDto};
+use reqwest::StatusCode;
 
 use crate::api::Failure;
 use crate::client::Client;
@@ -162,6 +168,53 @@ pub fn account_line(s: &SinkDto) -> String {
     format!("{} · {} at {} · {state}", s.protocol.as_str(), s.account_name, s.base_url)
 }
 
+/// What waits and what went wrong: "12 waiting · 3 held · last error: rate limited (…)";
+/// empty when there is nothing to say.
+pub fn account_detail(s: &SinkDto) -> String {
+    let count = |state| s.listens.iter().chain(&s.jobs).filter(|c| c.state == state).map(|c| c.count).sum::<u64>();
+    let mut parts = Vec::new();
+    for (state, word) in
+        [(DeliveryState::Pending, "waiting"), (DeliveryState::Held, "held"), (DeliveryState::Failed, "failed")]
+    {
+        let n = count(state);
+        if n > 0 {
+            parts.push(format!("{n} {word}"));
+        }
+    }
+    if let Some(e) = &s.last_error {
+        parts.push(format!("last error: {} ({})", e.class.as_str().replace('_', " "), e.text));
+    }
+    parts.join(" · ")
+}
+
+/// Connect a ListenBrainz account at listenbrainz.org (or replace its token); the server checks
+/// the token first.
+pub async fn connect_listenbrainz(client: &Client, token: &str) -> Result<SinkDto, Failure> {
+    client.api().set_listenbrainz_token(token.trim(), AccountTarget::default()).await
+}
+
+/// Start linking Last.fm: the page to approve chorus on, and the token to finish with.
+pub async fn start_lastfm(client: &Client) -> Result<chorus_wire::sinks::LastFmStarted, Failure> {
+    client.api().lastfm_start(AccountTarget::default()).await
+}
+
+/// How finishing a Last.fm link went.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Linked {
+    Done(SinkDto),
+    /// The person hasn't approved it yet: approve on the page, then finish again.
+    NotApproved,
+}
+
+/// Finish linking Last.fm (the server answers 409 until the person approved it).
+pub async fn finish_lastfm(client: &Client, token: &str) -> Result<Linked, Failure> {
+    match client.api().lastfm_finish(token).await {
+        Ok(s) => Ok(Linked::Done(s)),
+        Err(Failure::Status { status, .. }) if status == StatusCode::CONFLICT => Ok(Linked::NotApproved),
+        Err(e) => Err(e),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -193,6 +246,38 @@ mod tests {
         for x in seen {
             assert_eq!(step_algorithm(step_algorithm(x, true), false), x);
         }
+    }
+
+    #[test]
+    fn the_account_detail_names_what_waits_and_the_last_failure() {
+        use chorus_domain::id::ScrobbleAccountUid;
+        use chorus_domain::outbox::{AccountState, BaseUrl, FailureClass, Sink};
+        use chorus_wire::sinks::{SinkFailure, StateCount};
+        let c = |state, count| StateCount { state, count };
+        let mut s = SinkDto {
+            id: ScrobbleAccountUid::new_v7(),
+            protocol: Sink::ListenBrainz,
+            base_url: BaseUrl::parse("https://api.listenbrainz.org").unwrap(),
+            user: "owner".into(),
+            account_name: "alice".into(),
+            enabled: true,
+            state: AccountState::Active,
+            last_error: None,
+            last_ok_at: None,
+            listens: vec![c(DeliveryState::Sent, 900), c(DeliveryState::Pending, 10), c(DeliveryState::Held, 3)],
+            jobs: vec![c(DeliveryState::Pending, 2)],
+        };
+        assert_eq!(account_detail(&s), "12 waiting · 3 held", "sent is not news; listens and jobs add up");
+        s.last_error = Some(SinkFailure {
+            class: FailureClass::RateLimited,
+            text: "slow down".into(),
+            at: chorus_domain::time::UnixMs(0),
+        });
+        assert_eq!(account_detail(&s), "12 waiting · 3 held · last error: rate limited (slow down)");
+        s.listens.clear();
+        s.jobs.clear();
+        s.last_error = None;
+        assert_eq!(account_detail(&s), "");
     }
 
     #[test]

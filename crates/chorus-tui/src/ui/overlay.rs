@@ -7,8 +7,11 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Clear, ListItem, Padding, Paragraph};
 
+use chorus_client_core::account_settings::{account_detail, account_line};
+
 use super::{Theme, dim, list, text};
-use crate::action::Group;
+use crate::accounts::{AccountRow, Accounts};
+use crate::action::{Action, Group, Scope};
 use crate::app::App;
 use crate::hit::Target;
 
@@ -160,6 +163,89 @@ pub fn devices(f: &mut Frame, app: &mut App, theme: Theme) {
         "Enter or tap: play there."
     };
     f.render_widget(Paragraph::new(hint).style(dim()).wrap(ratatui::widgets::Wrap { trim: true }), note);
+}
+
+/// The scrobble accounts and what can be connected [G-215]; under the rows, what the selection
+/// needs: an account's queue and last error, the token box, or the Last.fm page to approve on.
+pub fn accounts(f: &mut Frame, app: &mut App, theme: Theme) {
+    let rows = app.accounts.rows();
+    let n = u16::try_from(rows.len()).unwrap_or(10);
+    // Wide: a Last.fm approval URL is ~100 characters and is copied from here.
+    let inner = popup(f, app, theme, 110, n.max(2) + 9, "Scrobble accounts");
+    let waiting = match &app.accounts.list {
+        None => Some("Reading your accounts…".to_owned()),
+        Some(Err(e)) => Some(format!("Scrobble accounts need the server: {e}")),
+        Some(Ok(_)) => None,
+    };
+    if let Some(w) = waiting {
+        return f.render_widget(Paragraph::new(w).style(dim()).wrap(ratatui::widgets::Wrap { trim: true }), inner);
+    }
+    let items: Vec<ListItem> = rows.iter().map(|r| ListItem::new(account_row(&app.accounts, *r, theme))).collect();
+    let [rows_area, _, note] =
+        Layout::vertical([Constraint::Length(n.max(1)), Constraint::Length(1), Constraint::Min(0)]).areas(inner);
+    list(f, &mut app.hits, theme, rows_area, items, &mut app.accounts.rows);
+    let remove_key = app.keymap.first(Scope::Accounts, Action::AccountRemove).unwrap_or_else(|| "remove".into());
+    let lines = account_note(&app.accounts, theme, &remove_key);
+    f.render_widget(Paragraph::new(lines).wrap(ratatui::widgets::Wrap { trim: false }), note);
+}
+
+fn account_row(a: &Accounts, row: AccountRow, theme: Theme) -> Line<'static> {
+    let action = |s: &'static str| Line::from(Span::styled(s, theme.accent()));
+    match row {
+        AccountRow::Account(i) => {
+            let Some(s) = a.accounts().get(i) else { return Line::default() };
+            let mark = if s.enabled { Span::styled(" ● ", theme.accent()) } else { Span::styled(" ○ ", dim()) };
+            Line::from(vec![mark, Span::styled(account_line(s), text())])
+        }
+        AccountRow::ConnectListenBrainz => action(" + Connect a ListenBrainz account (paste its token)"),
+        AccountRow::LinkLastFm => action(" + Link a Last.fm account"),
+        AccountRow::FinishLastFm => action(" ✓ Finish linking Last.fm (after approving it)"),
+    }
+}
+
+/// What the selected row needs said; the token box while one is typed.
+fn account_note(a: &Accounts, theme: Theme, remove_key: &str) -> Vec<Line<'static>> {
+    let plain = |s: String| Line::from(Span::styled(s, dim()));
+    if let Some(t) = &a.token {
+        // Masked: the token is a password (and screens get shared).
+        let shown = if t.is_empty() {
+            "_".to_owned()
+        } else {
+            format!("{} ({} characters)", "•".repeat(t.chars().count().min(40)), t.chars().count())
+        };
+        return vec![
+            Line::from(Span::styled("ListenBrainz user token (listenbrainz.org/settings): type or paste it", text())),
+            Line::from(Span::styled(format!("› {shown}"), theme.accent())),
+        ];
+    }
+    match a.selected() {
+        Some(AccountRow::Account(_)) => {
+            let Some(s) = a.selected_account() else { return Vec::new() };
+            let detail = account_detail(s);
+            let mut lines = vec![plain(if detail.is_empty() { "nothing waiting".to_owned() } else { detail })];
+            if a.confirm == Some(s.id) {
+                lines.push(Line::from(Span::styled(
+                    format!("{remove_key} again removes {} and its waiting listens", s.account_name),
+                    theme.accent(),
+                )));
+            }
+            lines
+        }
+        Some(AccountRow::ConnectListenBrainz) => {
+            vec![plain("Enter, then paste your user token from listenbrainz.org/settings.".to_owned())]
+        }
+        Some(AccountRow::LinkLastFm) => {
+            vec![plain("Enter shows a Last.fm page to approve chorus on; chorus never sees your password.".to_owned())]
+        }
+        Some(AccountRow::FinishLastFm) => {
+            let url = a.lastfm.as_ref().map(|l| l.url.clone()).unwrap_or_default();
+            vec![
+                plain("Open this page, approve chorus, then Enter here:".to_owned()),
+                Line::from(Span::styled(url, theme.accent())),
+            ]
+        }
+        None => Vec::new(),
+    }
 }
 
 #[cfg(test)]

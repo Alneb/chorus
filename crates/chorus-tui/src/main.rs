@@ -102,6 +102,12 @@ async fn tui(server: Option<String>, audio: Audio, connect: bool) -> anyhow::Res
     // restores it first, so a panic never leaves the shell unusable.
     let mut terminal = ratatui::init();
     let ran = chorus_tui::run::run(&mut terminal, &mut app, &mut inputs).await;
+    // Also after a failed run: `restore` doesn't undo these.
+    let _ = crossterm::execute!(
+        std::io::stdout(),
+        crossterm::event::DisableBracketedPaste,
+        crossterm::event::DisableMouseCapture
+    );
     ratatui::restore();
     services.session.shutdown().await;
     ran

@@ -17,10 +17,12 @@ pub enum Scope {
     Library,
     Queue,
     Settings,
+    /// The scrobble-accounts popup.
+    Accounts,
 }
 
 impl Scope {
-    pub const ALL: [Self; 5] = [Self::Global, Self::List, Self::Library, Self::Queue, Self::Settings];
+    pub const ALL: [Self; 6] = [Self::Global, Self::List, Self::Library, Self::Queue, Self::Settings, Self::Accounts];
 
     pub const fn title(self) -> &'static str {
         match self {
@@ -29,6 +31,7 @@ impl Scope {
             Self::Library => "Library",
             Self::Queue => "Queue",
             Self::Settings => "Settings",
+            Self::Accounts => "Scrobble accounts",
         }
     }
 }
@@ -153,6 +156,8 @@ actions! {
     ShuffleAll = "shuffle-all", "shuffle all the library";
     SettingNext = "setting-next", "next value";
     SettingPrev = "setting-previous", "previous value";
+    AccountRetry = "account-retry", "scrobble account: send what waits now";
+    AccountRemove = "account-remove", "scrobble account: remove (press twice)";
 }
 
 const fn group_of(a: Action) -> Group {
@@ -206,7 +211,7 @@ const fn group_of(a: Action) -> Group {
         | A::EnqueueMode => Group::Lists,
         A::NextArtist | A::PrevArtist => Group::Library,
         A::MoveDown | A::MoveUp | A::Remove | A::ClearQueue => Group::Queue,
-        A::SettingNext | A::SettingPrev => Group::Settings,
+        A::SettingNext | A::SettingPrev | A::AccountRetry | A::AccountRemove => Group::Settings,
         A::ToggleMouse | A::ToggleCover | A::Quit => Group::App,
     }
 }
@@ -343,7 +348,7 @@ const fn k(code: KeyCode) -> Key {
 }
 
 use Action as A;
-use Scope::{Global as G, Library as L, List as Li, Queue as Q, Settings as S};
+use Scope::{Accounts as Ac, Global as G, Library as L, List as Li, Queue as Q, Settings as S};
 
 /// The defaults: tuna's keys (research/07 §1), plus `f`/`F` love/hate, `d` devices, `o` pages,
 /// `R` repeat.
@@ -408,6 +413,8 @@ pub const DEFAULTS: &[DefaultBinding] = &[
     b(G, A::ShuffleAll, &[&[c('g'), c('r')]]),
     b(S, A::SettingNext, &[&[k(KeyCode::Right)], &[c('l')], &[k(KeyCode::Enter)]]),
     b(S, A::SettingPrev, &[&[k(KeyCode::Left)], &[c('h')]]),
+    b(Ac, A::AccountRetry, &[&[c('r')]]),
+    b(Ac, A::AccountRemove, &[&[c('x')], &[k(KeyCode::Delete)]]),
 ];
 
 /// One binding in effect.
