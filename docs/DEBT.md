@@ -17,6 +17,8 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | API operations with no row in the capability matrix | 0 | 0 | a route nobody traced through Subsonic, client-core, the TUI and the web (docs/design/CAPABILITIES.md; the test checks the rows that exist) |
 | Files doing several unrelated jobs (cohesion split candidates) | 9 | 9 | functions that fall into groups sharing almost no calls, fields, types or tables, far more than chance gives: each group is a module waiting to be cut out (docs/scripts/cohesion.py; the groups are in docs/COHESION.md) |
 | Copied blocks in production code (jscpd clones) | 76 | 76 | the same 50+ tokens written twice: a fix made in one copy misses the other; each is a shared helper waiting to be written (docs/scripts/duplicates.py; both places in docs/DUPLICATES.md; generated files and migrations are skipped, test code is counted apart) |
+| Public functions nothing in the workspace names | 6 | 6 | dead code rustc cannot see because it is `pub`: delete it or narrow its visibility (docs/scripts/unused.py, by name, so it can miss some but should not flag live code) |
+| Public functions only tests call | 28 | 28 | production API that exists for tests, or a feature built below the UI and never wired up (in client-core: a TUI screen not written yet) |
 
 Not measured here (yet): test coverage (cargo-llvm-cov), routes without a 2xx test,
 operations missing from the Subsonic parity list, fmt
@@ -433,7 +435,70 @@ None.
 - `crates/chorus-store/src/like.rs:676-681 = crates/chorus-store/src/rating.rs:234-239 (6 lines)`
 - `crates/chorus-store/src/links.rs:381-386 = crates/chorus-store/src/links.rs:401-406 (6 lines)`
 - `crates/chorus-store/src/mark.rs:247-252 = crates/chorus-store/src/rating.rs:17-22 (6 lines)`
-- `docs/scripts/debt.py:303-308 = docs/scripts/gaps.py:398-403 (6 lines)`
+- `docs/scripts/debt.py:317-322 = docs/scripts/gaps.py:431-436 (6 lines)`
+
+</details>
+
+### Public functions nothing in the workspace names (6)
+
+- `details::song_page crates/chorus-client-core/src/details.rs:220`
+- `QueueSync::base_version crates/chorus-client-core/src/queue_sync.rs:86`
+- `Store::key_in_use crates/chorus-store/src/links.rs:260`
+- `SinkAccount::to_ref crates/chorus-store/src/sink.rs:61`
+- `App::page_mut crates/chorus-tui/src/app.rs:583`
+- `Tree::reveal crates/chorus-tui/src/tree.rs:120`
+
+### Public functions only tests call (28)
+
+| File | Count |
+|---|---:|
+| `Api` | 7 |
+| `WriteTx` | 3 |
+| `Uid` | 2 |
+| `lastfm` | 2 |
+| `LastFm` | 2 |
+| `Store` | 2 |
+| `ConnectHandle` | 1 |
+| `connect` | 1 |
+| `Server` | 1 |
+| `SyncEngine` | 1 |
+| `asset` | 1 |
+| `AuthMode` | 1 |
+| `Line` | 1 |
+| `RetryClass` | 1 |
+| `Title` | 1 |
+| `Weights` | 1 |
+
+<details><summary>every location</summary>
+
+- `Api::set_listenbrainz_token crates/chorus-client-core/src/api.rs:597`
+- `Api::set_sink_enabled crates/chorus-client-core/src/api.rs:615`
+- `Api::remove_sink crates/chorus-client-core/src/api.rs:622`
+- `Api::retry_sink crates/chorus-client-core/src/api.rs:627`
+- `Api::start_import crates/chorus-client-core/src/api.rs:635`
+- `ConnectHandle::play_here crates/chorus-client-core/src/connect.rs:92`
+- `connect::follow_sync crates/chorus-client-core/src/connect.rs:120`
+- `Api::unlink_text crates/chorus-client-core/src/listens.rs:57`
+- `Api::resolve_listens crates/chorus-client-core/src/listens.rs:63`
+- `Server::password_token crates/chorus-client-core/src/login.rs:241`
+- `SyncEngine::with_list_page crates/chorus-client-core/src/sync.rs:284`
+- `asset::tier_of crates/chorus-domain/src/asset.rs:224`
+- `Uid::new_v7 crates/chorus-domain/src/id.rs:121`
+- `Uid::cast crates/chorus-domain/src/id.rs:151`
+- `AuthMode::reads_remote_user crates/chorus-domain/src/login.rs:46`
+- `Line::word_at crates/chorus-domain/src/lyrics.rs:223`
+- `RetryClass::cacheable crates/chorus-domain/src/retry.rs:30`
+- `Title::is_remaster crates/chorus-domain/src/title.rs:103`
+- `lastfm::parse_page crates/chorus-providers/src/import/lastfm.rs:63`
+- `lastfm::total_pages crates/chorus-providers/src/import/lastfm.rs:70`
+- `LastFm::get_session crates/chorus-providers/src/lastfm.rs:124`
+- `LastFm::recent_tracks_page crates/chorus-providers/src/lastfm.rs:143`
+- `Weights::importance_max crates/chorus-search/src/model.rs:76`
+- `Store::edition_media crates/chorus-store/src/catalog.rs:615`
+- `Store::has_lyrics crates/chorus-store/src/lyrics.rs:334`
+- `WriteTx::create_generated_playlist crates/chorus-store/src/playlist.rs:457`
+- `WriteTx::refresh_generated_playlist crates/chorus-store/src/playlist.rs:473`
+- `WriteTx::pending_changes crates/chorus-store/src/write.rs:57`
 
 </details>
 
