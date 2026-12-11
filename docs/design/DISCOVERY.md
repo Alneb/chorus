@@ -434,24 +434,41 @@ row group per part, no page index, no bloom filters and unsorted keys, so an ISR
 (owner's fallback): **import popularity ≥ 1**.
 
 **Prepared outside chorus** (owner: "converted outside chorus, a one-off script prepares it"):
-- **The script:** `docs/scripts/catalogue-prepare.py` (Python + DuckDB, run by the admin on any
-  machine with ~25 GB free).
-- **Selecting the tier:** it reads the dataset's `manifest.json`, downloads only what's needed,
-  and resumes per part. The tier is cheap to select because `tracks_ranking` is sorted by
-  popularity: parts 0–172 are exactly popularity ≥ 1.
-- **What it downloads (≈ 13 GB):**
-  - the ranking head;
-  - 7 columns of every tracks part;
-  - the needed album columns;
-  - track–artists, artists, artist genres.
-- **What it writes:** **one SQLite file**, `catalogue-<snapshot>-pop1.db`, with chorus's schema
-  below, name keys computed by the same rules as `chorus_domain::key`, and the indexes built.
-- **Size:** ≈ 45.2M tracks, ≈ 11 GB.
-- **It never touches chorus.db.** The tier is a parameter (`--min-popularity 1`, or 10 for a
-  ≈ 3 GB file).
-- **Name keys** are computed in Python by a port of `key.rs`, checked against a fixture file that
-  the Rust tests generate (the same 200 strings must give the same keys). A mismatch fails the
-  script, so the two can't drift silently.
+- **The script:** `docs/scripts/catalogue-prepare.py` (Python + DuckDB + `regex`, run by the admin
+  on any machine; tests in `docs/scripts/test_catalogue_prepare.py`). Built and run in session 013;
+  the measured tiers are in [research/17](../research/17-catalogue-tiers.md).
+- **How it reads:** DuckDB httpfs range requests for **only the needed column chunks** of each part
+  (one row group per part, no page index: columns can be skipped, rows can't). Nothing large is
+  stored: each part is filtered in memory and only the tier's rows go into a staging DuckDB file
+  in the work dir, so the disk only holds the result (plus a few GB of staging).
+- **Selecting the tier:** `tracks_ranking` is sorted by popularity: parts are read from 0 until the
+  first part that ends below the tier (part 47 for ≥ 10, part 172 for ≥ 1); its rowids and names
+  define the tier. Every tracks part is still read (the tier is spread over all rowids), so both
+  tiers download about the same; only the output differs.
+- **What it downloads** (measured, research/17): ranking head (3 columns), 10 small columns of every
+  tracks part (≈ 7 GB, mostly the Spotify id), the needed albums' columns, track–artists, the
+  credited artists, their genres.
+- **Resumable:** every part is one DuckDB transaction with its `done` row; a crash or Ctrl-C loses
+  only the parts in flight and a rerun with the same `--work` resumes. A staging file belongs to one
+  tier and part limit (`stage-pop<N>.duckdb`; a mismatched rerun is refused). Polite to Hugging
+  Face: 3 parts at a time, retries with exponential backoff, the dataset revision pinned.
+- **What it writes:** **one SQLite file**, `catalogue-<snapshot>-pop<N>.db`, with chorus's schema
+  below, name keys computed by the same rules as `chorus_domain::key`, the indexes built, written as
+  `.partial` and renamed only when complete. Its `meta` table records the tier, dataset revision,
+  snapshot dates, counts and consistency checks.
+- **It never touches chorus.db.** The tier is a parameter (`--min-popularity 1` or `10`).
+- **Name keys** are computed in Python by a port of `key.rs`, checked at start-up against
+  `crates/chorus-domain/tests/fixtures/name-keys.jsonl` (220 real-world strings: the owner's
+  library tags, Spotify names in many scripts, the key's edge cases), which the Rust test
+  `name_key_fixture` also checks. A mismatch stops the script, so the two can't drift silently. A
+  one-off differential run over 67,953 real names matched too (research/17).
+- **Extras** (`--extras`, owner 2026-12-11: "Spotify for metadata and discovery … all in different
+  datasets, in the most effective compressed and fast way to access them"): separate SQLite files
+  next to the catalogue, keyed by its rowids, downloaded once for ≥ 1 and cut per tier locally —
+  `-features.db` (audio features as exact scaled integers), `-trackinfo.db` (languages, has-lyrics,
+  original/version title, credited roles), `-artist-albums.db` (album edges incl. "appears on"),
+  `-images.db` (cover/artist URLs as 12-byte ids + a head dictionary, rebuilt exactly). Schemas
+  and sizes in research/17 §4.
 
 **Imported into chorus:**
 - `chorusd catalogue import <file>` (and `POST /api/admin/catalogue`) checks the file's schema
@@ -466,12 +483,12 @@ row group per part, no page index, no bloom filters and unsorted keys, so an ISR
 
 | Table | Columns (all from the dataset unless noted) | Indexes |
 |---|---|---|
-| `track` | `rowid` (Spotify rowid), `sp_id`, `isrc`, `name`, `name_key` (ours), `duration_ms`, `album`, `disc`, `number`, `popularity`, `explicit` | `isrc`, `sp_id`, `album` |
+| `track` | `rowid` (Spotify rowid), `sp_id`, `isrc` (upper-cased: the dataset mixes cases), `name` (from `tracks_ranking`), `name_key` (ours), `duration_ms`, `album`, `disc`, `number`, `popularity` (the ranking's, which defines the tier), `explicit` | `isrc`, `sp_id`, `album` |
 | `album` | `rowid`, `sp_id`, `upc`, `name`, `name_key`, `type`, `release_date`, `date_precision`, `total_tracks`, `label`, `popularity` | `upc`, `sp_id` |
 | `artist` | `rowid`, `sp_id`, `name`, `name_key`, `popularity`, `followers` | `sp_id`, `name_key` |
-| `track_artist` | `track`, `artist`, `position` | `(track)`, `(artist)` |
-| `artist_genre` | `artist`, `genre` | `(genre)` |
-| `track_fts` | FTS5 over `name_key` of track + main artist (contentless, rowid = track) | — |
+| `track_artist` | `track`, `artist`, `position` (0 = main artist; the dataset's row order within a track) | primary key `(track, position)`, `(artist)` |
+| `artist_genre` | `artist`, `genre` | primary key `(artist, genre)`, `(genre)` |
+| `track_fts` | FTS5 over `name_key` of track (`title`) + main artist (`artist`); contentless, rowid = track, `detail=column`, `unicode61 remove_diacritics 2` | — |
 | `meta` | schema version, snapshot dates, tier, counts, the script's version | — |
 
 **Lookups:**
