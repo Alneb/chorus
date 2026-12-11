@@ -58,3 +58,26 @@ async fn search_answers_provider_rows_and_reports_every_provider() {
     assert_eq!(v["providers"][0]["state"], "ok");
     assert_eq!(v["extractor"], serde_json::Value::Null);
 }
+
+#[tokio::test]
+async fn the_extractor_admin_routes_are_admin_only_and_say_when_updates_are_off() {
+    let (store, dir) = store().await;
+    let mut tx = store.write().await.unwrap();
+    let admin = tx.create_user(&chorus_domain::user::UserName::parse("root").unwrap(), true).await.unwrap();
+    let bob = tx.create_user(&chorus_domain::user::UserName::parse("bob").unwrap(), false).await.unwrap();
+    tx.commit().await.unwrap();
+    let (root, b) = (common::session(&store, admin).await, common::session(&store, bob).await);
+    let app = router(Arc::new(common::state(store.clone(), dir.path(), Deployment::local(), false)));
+
+    let (status, body) = common::call(&app, req("GET", "/api/admin/extractor", &root, None)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let v = json_of(&body);
+    assert_eq!((v["updates"].as_bool(), &v["extractor"]), (Some(false), &serde_json::Value::Null));
+    let (status, _) = common::call(&app, req("GET", "/api/admin/extractor", &b, None)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let hold = serde_json::json!({"hold": true, "reason": "testing"});
+    let (status, _) = common::call(&app, req("POST", "/api/admin/extractor/hold", &root, Some(&hold))).await;
+    assert_eq!(status, StatusCode::CONFLICT, "no updater on this server");
+    let (status, _) = common::call(&app, req("POST", "/api/admin/extractor/check", &b, None)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}

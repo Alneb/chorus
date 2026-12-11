@@ -74,6 +74,7 @@ wire_enum_schema!(
     crate::stream::ProviderId,
     crate::stream::RemoteKind,
     crate::stream::TrackKind,
+    crate::stream::UpdateStage,
     crate::stream::WarningClass,
     crate::queue::Repeat,
     crate::audio::Codec,

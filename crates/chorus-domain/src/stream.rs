@@ -32,6 +32,24 @@ crate::wire_enum! {
     }
 }
 
+crate::wire_enum! {
+    /// The named stages of an extractor update (DISCOVERY.md §5 step 9), as the update history
+    /// logs them.
+    pub enum UpdateStage {
+        Check = "check",
+        Download = "download",
+        Verify = "verify",
+        Install = "install",
+        Canary = "canary",
+        Swap = "swap",
+        Watch = "watch",
+        Rollback = "rollback",
+        Prune = "prune",
+        Hold = "hold",
+        Release = "release",
+    }
+}
+
 impl ProviderId {
     /// A short human name for logs and notices.
     pub const fn display_name(self) -> &'static str {

@@ -116,6 +116,13 @@ enum Cmd {
         #[command(subcommand)]
         cmd: chorus_server::playlists::PlaylistCmd,
     },
+    /// The extractor's automatic updates (admin): status, hold, release, update now.
+    Extract {
+        #[command(flatten)]
+        discover: chorus_server::discover::DiscoverArgs,
+        #[command(subcommand)]
+        cmd: chorus_server::discover::ExtractCmd,
+    },
     /// Import a listening history (never forwarded to ListenBrainz/Last.fm). Safe to run again:
     /// listens already stored are recognised and skipped.
     Import {
@@ -617,6 +624,7 @@ async fn main() -> anyhow::Result<()> {
         Cmd::Stats => print_stats(&store).await?,
         Cmd::Settings { cmd } => chorus_server::admin_cmd::settings(&store, cmd).await?,
         Cmd::Jobs => chorus_server::admin_cmd::jobs(&store).await?,
+        Cmd::Extract { discover, cmd } => chorus_server::discover::extract_cmd(&discover, &cli.db, cmd).await?,
         Cmd::Dir { cmd } => chorus_server::admin_cmd::dirs(&store, cmd).await?,
         Cmd::User { cmd } => user_cmd(&store, cmd).await?,
         Cmd::Device { cmd } => device_cmd(&store, &key_path(&cli.db, cli.server_key.as_deref()), cmd).await?,

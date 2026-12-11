@@ -9,13 +9,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::extract::{Query, State};
-use chorus_domain::scope::LibraryScope;
+use chorus_domain::scope::{AdminScope, LibraryScope};
 use chorus_services::discover::{
-    Kinds, ProviderHealth, ProviderState, ProvidersReport, RemoteHit, SearchAnswer, SearchStatus,
+    Discover, EnvName, ExtractorStatus, HoldChange, Kinds, ProviderHealth, ProviderState, ProvidersReport, RemoteHit,
+    SearchAnswer, SearchStatus, UpdateAlert, UpdateStatus, set_hold,
 };
+use chorus_wire::alerts::{AlertDto, ExtractorUpdateEvent};
 use chorus_wire::discover::{
-    DiscoverSearch, ExtractorStatusDto, ExtractorVersionsDto, ProviderSearchStatus, ProviderStateKind,
-    ProviderStatusDto, ProvidersStatus, RemoteHitDto, SearchOutcome,
+    DiscoverSearch, ExtractorAdmin, ExtractorStatusDto, ExtractorVersionsDto, ProviderSearchStatus, ProviderStateKind,
+    ProviderStatusDto, ProvidersStatus, RemoteHitDto, SearchOutcome, SetExtractorHold, UpdateHoldDto, UpdateStepDto,
 };
 use serde::Deserialize;
 use utoipa::IntoParams;
@@ -139,21 +141,130 @@ fn provider_dto(h: ProviderHealth) -> ProviderStatusDto {
 pub(crate) fn providers_dto(r: ProvidersReport) -> ProvidersStatus {
     ProvidersStatus {
         providers: r.providers.into_iter().map(provider_dto).collect(),
-        extractor: r.extractor.map(|s| ExtractorStatusDto {
-            health: s.health,
-            versions: s.versions.map(|v| ExtractorVersionsDto {
-                python: v.python,
-                yt_dlp: v.yt_dlp,
-                ytmusicapi: v.ytmusicapi,
-                yt_dlp_ejs: v.yt_dlp_ejs,
-                js_runtimes: v.js_runtimes,
-            }),
-            sandbox: s.sandbox.to_owned(),
-            answers: s.counters.answers,
-            failures: s.counters.failures,
-            degraded: s.counters.degraded,
-            restarts: s.counters.restarts,
-            last_error: s.last_error,
-        }),
+        extractor: r.extractor.map(extractor_dto),
     }
+}
+
+fn extractor_dto(s: ExtractorStatus) -> ExtractorStatusDto {
+    ExtractorStatusDto {
+        health: s.health,
+        versions: s.versions.map(|v| ExtractorVersionsDto {
+            python: v.python,
+            yt_dlp: v.yt_dlp,
+            ytmusicapi: v.ytmusicapi,
+            yt_dlp_ejs: v.yt_dlp_ejs,
+            js_runtimes: v.js_runtimes,
+        }),
+        sandbox: s.sandbox.to_owned(),
+        answers: s.counters.answers,
+        failures: s.counters.failures,
+        degraded: s.counters.degraded,
+        restarts: s.counters.restarts,
+        last_error: s.last_error,
+    }
+}
+
+/// The extractor, its environments and its update history [G-161]. Admins only.
+#[utoipa::path(get, operation_id = "admin_extractor", path = "/api/admin/extractor", tag = "admin",
+    security(("device_key" = ["admin"]), ("session" = [])),
+    responses((status = 200, body = ExtractorAdmin), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
+pub async fn admin_extractor(State(state): State<Arc<ApiState>>, _: Authed<AdminScope>) -> Json<ExtractorAdmin> {
+    Json(admin_dto(&state.discover))
+}
+
+fn admin_dto(d: &Discover) -> ExtractorAdmin {
+    let extractor = d.extractor().map(|x| extractor_dto(x.status()));
+    let Some(u) = d.updater() else {
+        return ExtractorAdmin {
+            extractor,
+            updates: false,
+            active: None,
+            previous: None,
+            watching: None,
+            hold: None,
+            failed: Vec::new(),
+            history: Vec::new(),
+        };
+    };
+    let st: UpdateStatus = u.status();
+    let name = |n: EnvName| n.to_string();
+    ExtractorAdmin {
+        extractor,
+        updates: true,
+        active: st.active.map(name),
+        previous: st.previous.map(name),
+        watching: st.watching.map(name),
+        hold: st.hold.map(|h| UpdateHoldDto { since: h.at, by: h.by, reason: h.reason }),
+        failed: st.failed.into_iter().map(name).collect(),
+        history: st
+            .history
+            .into_iter()
+            .map(|s| UpdateStepDto { at: s.at, stage: s.stage, env: s.env.map(name), ok: s.ok, detail: s.detail })
+            .collect(),
+    }
+}
+
+/// Pin the active extractor environment (no automatic update while held), or let updates run
+/// again [G-161].
+#[utoipa::path(post, operation_id = "admin_extractor_hold", path = "/api/admin/extractor/hold", tag = "admin",
+    request_body = SetExtractorHold,
+    security(("device_key" = ["admin"]), ("session" = [])),
+    responses((status = 200, body = ExtractorAdmin), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody),
+        (status = 409, body = ErrorBody, description = "automatic updates are off on this server")))]
+pub async fn admin_extractor_hold(
+    State(state): State<Arc<ApiState>>,
+    auth: Authed<AdminScope>,
+    Json(body): Json<SetExtractorHold>,
+) -> Result<Json<ExtractorAdmin>, ApiError> {
+    let u = state.discover.updater().ok_or_else(|| ApiError::Conflict("automatic updates are off".into()))?;
+    let change = if body.hold { HoldChange::Hold { reason: body.reason } } else { HoldChange::Release };
+    let by = auth.principal.user().name.clone();
+    set_hold(u.layout(), &by, change).map_err(|e| ApiError::Invalid(e.to_string()))?;
+    Ok(Json(admin_dto(&state.discover)))
+}
+
+/// Check for a newer extractor now (the background task runs the update; its steps show in
+/// the history) [G-161].
+#[utoipa::path(post, operation_id = "admin_extractor_check", path = "/api/admin/extractor/check", tag = "admin",
+    security(("device_key" = ["admin"]), ("session" = [])),
+    responses((status = 202, description = "the check is on its way"), (status = 401, body = ErrorBody),
+        (status = 403, body = ErrorBody), (status = 409, body = ErrorBody, description = "automatic updates are off on this server")))]
+pub async fn admin_extractor_check(
+    State(state): State<Arc<ApiState>>,
+    _: Authed<AdminScope>,
+) -> Result<axum::http::StatusCode, ApiError> {
+    let u = state.discover.updater().ok_or_else(|| ApiError::Conflict("automatic updates are off".into()))?;
+    u.check_soon();
+    Ok(axum::http::StatusCode::ACCEPTED)
+}
+
+/// The extractor-update alerts admins see in `/api/alerts`.
+pub(crate) fn admin_alerts(d: &Discover) -> Vec<AlertDto> {
+    let Some(u) = d.updater() else { return Vec::new() };
+    u.alerts()
+        .into_iter()
+        .map(|a| match a {
+            UpdateAlert::CanaryFailed { at, env, failures } => AlertDto::ExtractorUpdate {
+                event: ExtractorUpdateEvent::CanaryFailed,
+                env: Some(env.to_string()),
+                detail: failures.join(" · "),
+                at,
+            },
+            UpdateAlert::RolledBack { at, from, to, reason } => AlertDto::ExtractorUpdate {
+                event: ExtractorUpdateEvent::RolledBack,
+                env: Some(from.to_string()),
+                detail: format!(
+                    "back on {}: {reason}",
+                    to.map_or_else(|| "the baseline".to_owned(), |t| t.to_string())
+                ),
+                at,
+            },
+            UpdateAlert::Held { since, by, reason } => AlertDto::ExtractorUpdate {
+                event: ExtractorUpdateEvent::Held,
+                env: None,
+                detail: format!("by {by}{}", reason.map(|r| format!(": {r}")).unwrap_or_default()),
+                at: since,
+            },
+        })
+        .collect()
 }

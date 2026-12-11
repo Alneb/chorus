@@ -81,22 +81,8 @@ impl fmt::Display for EnvName {
     }
 }
 
-/// The named stages every update logs (§5 step 9).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Stage {
-    Check,
-    Download,
-    Verify,
-    Install,
-    Canary,
-    Swap,
-    Watch,
-    Rollback,
-    Prune,
-    Hold,
-    Release,
-}
+/// The named stages every update logs (§5 step 9); one spelling with the wire.
+pub use chorus_domain::stream::UpdateStage as Stage;
 
 /// One line of the history.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

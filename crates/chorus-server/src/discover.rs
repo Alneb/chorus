@@ -20,6 +20,10 @@ use std::sync::Arc;
 
 use chorus_providers::extract::Extractor;
 use chorus_providers::extract::launch::{DEFAULT_JS, Launch, Sandbox, which};
+use chorus_providers::extract::update::install::Uv;
+use chorus_providers::extract::update::layout::Layout;
+use chorus_providers::extract::update::pypi::Pypi;
+use chorus_providers::extract::update::{Config, HoldChange, Outcome, Updater, set_hold};
 use chorus_providers::stream::StreamProvider;
 use chorus_providers::stream::guard::Guarded;
 use chorus_providers::stream::youtube::YouTube;
@@ -62,6 +66,49 @@ pub struct DiscoverArgs {
     /// The extractor's memory cap, in MiB.
     #[arg(long, env = "CHORUS_EXTRACT_MEMORY_MIB", default_value_t = 512)]
     pub extract_memory_mib: u64,
+    /// Keep the extractor's Python packages current by itself: check PyPI daily, verify, canary,
+    /// swap, watch, roll back (DISCOVERY.md §5). Needs `uv`.
+    #[arg(
+        long,
+        env = "CHORUS_EXTRACT_UPDATES",
+        default_value_t = true,
+        num_args = 0..=1,
+        default_missing_value = "true",
+        action = clap::ArgAction::Set,
+        value_parser = clap::builder::BoolishValueParser::new()
+    )]
+    pub extract_updates: bool,
+    /// The package index the updater asks (PyPI's JSON API).
+    #[arg(long, env = "CHORUS_EXTRACT_INDEX", default_value = Pypi::DEFAULT_INDEX)]
+    pub extract_index: String,
+    /// The `uv` binary the updater builds environments with (default: on `PATH`).
+    #[arg(long, env = "CHORUS_EXTRACT_UV")]
+    pub extract_uv: Option<PathBuf>,
+}
+
+/// `chorusd extract …`: the extractor's updates, by hand (admin). Works whether or not a server
+/// runs: the server reads the same files and follows a swap made here.
+#[derive(Debug, Clone, clap::Subcommand)]
+pub enum ExtractCmd {
+    /// The active, previous and failed environments, the hold, and the recent history.
+    Status,
+    /// Pin the active environment: no automatic update until `release`.
+    Hold {
+        /// Why (shown to admins).
+        #[arg(long)]
+        reason: Option<String>,
+        /// Who holds it (shown to admins).
+        #[arg(long, default_value = "chorusd")]
+        by: String,
+    },
+    /// Let automatic updates run again.
+    Release {
+        #[arg(long, default_value = "chorusd")]
+        by: String,
+    },
+    /// Check PyPI now and, when a newer set exists, install, canary and swap it (a running
+    /// server follows the swap and watches it).
+    Update,
 }
 
 /// The data folder of the extractor: `<folder of the database>/extract`.
@@ -151,5 +198,111 @@ pub fn build(args: &DiscoverArgs, db: &Path) -> anyhow::Result<Discover> {
         "stream providers: YouTube Music, YouTube (the extractor starts on first use)"
     );
     let x = Extractor::new(l);
-    Ok(Discover::new(providers(&x), Some(x)))
+    let updater = if args.extract_updates { updater(args, &data, &env, &source, &x).map(Arc::new) } else { None };
+    if let Some(u) = &updater {
+        tokio::spawn(u.clone().run());
+        info!(stage = "update", "extractor updates are on (a daily check; DISCOVERY.md §5)");
+    } else {
+        info!(stage = "update", "extractor updates are off");
+    }
+    Ok(Discover::with_updater(providers(&x), Some(x), updater))
+}
+
+/// The updater over `x`, when `uv` and the pinned dependencies are found (logged why not).
+fn updater(args: &DiscoverArgs, data: &Path, env: &Path, source: &Path, x: &Extractor) -> Option<Updater> {
+    let Some(uv) = args.extract_uv.clone().or_else(|| which("uv")) else {
+        warn!(stage = "update", "no `uv` found (--extract-uv): automatic extractor updates are off");
+        return None;
+    };
+    let requirements = source.parent().map(|p| p.join("requirements-deps.txt")).filter(|p| p.is_file());
+    let Some(requirements) = requirements else {
+        warn!(stage = "update", "requirements-deps.txt isn't beside the extractor's code: updates are off");
+        return None;
+    };
+    // The base interpreter of the running environment; new environments use the same one.
+    let python = match std::fs::canonicalize(env.join("bin").join("python")) {
+        Ok(p) => p,
+        Err(e) => {
+            warn!(stage = "update", "the environment's python can't be resolved ({e}): updates are off");
+            return None;
+        }
+    };
+    let http = match chorus_providers::http::client() {
+        Ok(c) => c,
+        Err(e) => {
+            warn!(stage = "update", "no HTTP client ({e}): updates are off");
+            return None;
+        }
+    };
+    let installer = Arc::new(Uv { uv, python, requirements, cache: data.join("uv-cache") });
+    let cfg = Config::new(Layout::new(data), Pypi::new(http.clone(), &args.extract_index), installer, http);
+    Some(Updater::new(cfg, x.clone()))
+}
+
+/// `chorusd extract …`.
+pub async fn extract_cmd(args: &DiscoverArgs, db: &Path, cmd: ExtractCmd) -> anyhow::Result<()> {
+    let data = data_dir(db);
+    let layout = Layout::new(&data);
+    match cmd {
+        ExtractCmd::Status => print_status(&layout),
+        ExtractCmd::Hold { reason, by } => {
+            set_hold(&layout, &by, HoldChange::Hold { reason })?;
+            println!("held: no automatic extractor update until `chorusd extract release`");
+        }
+        ExtractCmd::Release { by } => {
+            set_hold(&layout, &by, HoldChange::Release)?;
+            println!("released: automatic extractor updates run again");
+        }
+        ExtractCmd::Update => {
+            let env = find_env(args, &data).ok_or_else(|| anyhow::anyhow!("no extractor environment found"))?;
+            let source = find_source(args).ok_or_else(|| anyhow::anyhow!("the chorus_extract code wasn't found"))?;
+            let x = Extractor::new(launch(args, &env, &source, &data)?);
+            let u = updater(args, &data, &env, &source, &x)
+                .ok_or_else(|| anyhow::anyhow!("updates are off (see the log)"))?;
+            let outcome = u.update_now().await?;
+            x.shutdown().await;
+            println!("{}", outcome_line(&outcome));
+        }
+    }
+    Ok(())
+}
+
+fn outcome_line(o: &Outcome) -> String {
+    match o {
+        Outcome::UpToDate(n) => format!("up to date: {n}"),
+        Outcome::Held(h) => format!("held by {} (`chorusd extract release` lets updates run)", h.by),
+        Outcome::KnownBad(n) => format!("the newest set {n} failed before: waiting for a newer one"),
+        Outcome::CanaryFailed { env, report } => {
+            let why: Vec<String> = report.failures().iter().map(|p| format!("{}: {}", p.probe, p.detail)).collect();
+            format!("{env} failed its canary; the active set stays: {}", why.join(" · "))
+        }
+        Outcome::Swapped { from, to } => format!(
+            "swapped to {to} (from {}); a running server follows and watches it for 30 minutes",
+            from.as_ref().map_or_else(|| "the baseline".to_owned(), ToString::to_string)
+        ),
+    }
+}
+
+fn print_status(layout: &Layout) {
+    let st = layout.load();
+    let show = |n: Option<chorus_providers::extract::update::layout::EnvName>, none: &str| {
+        n.map_or_else(|| none.to_owned(), |n| n.to_string())
+    };
+    println!("active:   {}", show(layout.current(), "(none: the baseline environment)"));
+    println!("previous: {}", show(layout.previous(), "(none)"));
+    match &st.hold {
+        Some(h) => {
+            println!("hold:     by {}{}", h.by, h.reason.as_deref().map(|r| format!(": {r}")).unwrap_or_default());
+        }
+        None => println!("hold:     no"),
+    }
+    let failed: Vec<String> = st.failed.iter().map(ToString::to_string).collect();
+    println!("failed:   {}", if failed.is_empty() { "none".to_owned() } else { failed.join(", ") });
+    println!("history (newest first):");
+    for s in st.history.iter().rev().take(15) {
+        let env = s.env.as_ref().map_or_else(String::new, |e| format!(" {e}"));
+        let at = chrono::DateTime::from_timestamp_millis(s.at.0)
+            .map_or_else(|| s.at.0.to_string(), |t| t.format("%Y-%m-%d %H:%M").to_string());
+        println!("  {at} {:<8}{env} {} {}", s.stage.as_str(), if s.ok { "ok" } else { "FAILED" }, s.detail);
+    }
 }

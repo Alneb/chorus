@@ -91,6 +91,7 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | Library scans (start one, see its progress) | `start_scan`, `scan_status` | — | `start_scan`, `scan_status` | — | — | G-218, G-216, G-204 |
 | Users (create, admin, curator, disable, password, log out) | `admin_users`, `admin_create_user`, `admin_set_admin`, `set_curator`, `admin_set_disabled`, `admin_set_password`, `admin_logout_user` | n/a | n/a (admin is browser-only) | n/a (admin is browser-only) | — | G-206 |
 | Every user's devices (admin) | `admin_devices`, `admin_revoke_device` | n/a | n/a (admin is browser-only) | n/a (admin is browser-only) | — | G-206 |
+| The extractor's automatic updates: status, history, hold, check now (admin) | `admin_extractor`, `admin_extractor_hold`, `admin_extractor_check` | n/a | n/a (admin is browser-only) | n/a (admin is browser-only) | — | G-187 |
 | Background jobs and every user's scrobble accounts (admin) | `jobs_status`, `admin_sinks` | n/a | n/a (admin is browser-only) | n/a (admin is browser-only) | — | G-206 |
 | Server settings, with undo (admin) | `admin_settings`, `set_admin_settings`, `undo_admin_setting` | n/a | `admin_settings`, `set_admin_settings`, `undo_admin_setting` | n/a (admin is browser-only) | — | G-092 |
 | Library folders (admin) | `admin_library_dirs`, `admin_add_library_dir`, `admin_set_library_dir`, `admin_remove_library_dir` | `getMusicFolders` | `admin_library_dirs`, `admin_add_library_dir`, `admin_set_library_dir`, `admin_remove_library_dir` | n/a (admin is browser-only) | — | G-206 |
@@ -150,3 +151,4 @@ inbox + journal, with editing last):
 7. The web, area by area, in phase D (G-200–G-206).
 
 _Updated in session-013 — 2026-12-11 (rows for every API operation, G-200–G-218 registered, the per-layer counts)._
+_Updated in session-013 — 2026-12-11 (discovery B1: provider search and health, the extractor's admin routes)._

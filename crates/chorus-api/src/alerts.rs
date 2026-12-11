@@ -12,15 +12,15 @@ use crate::extract::Json;
 use crate::service_call::service_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
-/// The caller's alerts: today, each switched-on scrobble account whose service refused its
-/// credential.
+/// The caller's alerts: each switched-on scrobble account whose service refused its credential;
+/// for admins, also the extractor's update problems (a failed canary, a rollback, a hold).
 #[utoipa::path(get, operation_id = "alerts", path = "/api/alerts", tag = "personal",
     security(("device_key" = ["library"]), ("session" = [])),
     responses((status = 200, body = Alerts), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
 pub async fn list(State(state): State<Arc<ApiState>>, auth: Authed<LibraryScope>) -> Result<Json<Alerts>, ApiError> {
     let user = auth.principal.user().id;
     let accounts = state.svc().sinks().needing_credentials(user).await.map_err(service_err)?;
-    let alerts = accounts
+    let mut alerts: Vec<AlertDto> = accounts
         .into_iter()
         .map(|s| AlertDto::SinkNeedsCredentials {
             account: s.account.uid,
@@ -30,5 +30,9 @@ pub async fn list(State(state): State<Arc<ApiState>>, auth: Authed<LibraryScope>
             since: s.last_error.map(|e| e.at),
         })
         .collect();
+    // The extractor's update problems are the operators' business [G-161].
+    if auth.principal.user().is_admin {
+        alerts.extend(crate::discover::admin_alerts(&state.discover));
+    }
     Ok(Json(Alerts { alerts }))
 }
