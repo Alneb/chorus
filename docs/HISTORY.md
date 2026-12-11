@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 18:53:39 CET
+Last regenerated: 2026-12-11 18:54:26 CET
 
 ## Summary
 
-- Commits: 586
+- Commits: 588
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 18:53:39 CET
 ## Graph
 
 ```
-* afee44f 2026-12-11 alneb  (HEAD -> main) feat(scripts): duplicates.py [G-237] — jscpd 5.4.3 pinned in docs/scripts/jscpd; generated files (by header) and migrations skipped; 76 production clones ratcheted in debt.py (duplicate_blocks), both places in docs/DUPLICATES.md; the docs gate installs jscpd when missing
+* a42b35b 2026-12-11 alneb  (HEAD -> main) feat(scripts): coupling.py [G-238] — change coupling (code-maat's degree, reimplemented) and commits × lines hotspots from git history → docs/COUPLING.md; 32 coupled pairs, 11 across crates
+* 22967c3 2026-12-11 alneb  docs: history
+* afee44f 2026-12-11 alneb  feat(scripts): duplicates.py [G-237] — jscpd 5.4.3 pinned in docs/scripts/jscpd; generated files (by header) and migrations skipped; 76 production clones ratcheted in debt.py (duplicate_blocks), both places in docs/DUPLICATES.md; the docs gate installs jscpd when missing
 * db9c5de 2026-12-11 alneb  docs: history
 * d4328a2 2026-12-11 alneb  feat(scripts): cohesion.py [G-236] — function groups per file (shared calls, self fields, file types, SQL tables; LCOM4 components + Louvain communities tested against a shuffled null model); 9 split candidates, ratcheted in debt.py and gated by a self-test; docs/COHESION.md; LISTEN-MERGE's stale TODO fixed; session 015 log
 * b071b58 2026-12-11 alneb  docs: history
@@ -977,6 +979,26 @@ Last regenerated: 2026-12-11 18:53:39 CET
 ```
 
 ## Commits with stats
+
+### a42b35b — feat(scripts): coupling.py [G-238] — change coupling (code-maat's degree, reimplemented) and commits × lines hotspots from git history → docs/COUPLING.md; 32 coupled pairs, 11 across crates
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/COUPLING.md         |  99 ++++++++++++++++++++++++
+ docs/CREDITS.md          |   2 +
+ docs/GAPS.md             |   7 +-
+ docs/INDEX.md            |   2 +
+ docs/scripts/coupling.py | 195 +++++++++++++++++++++++++++++++++++++++++++++++
+ 5 files changed, 302 insertions(+), 3 deletions(-)
+
+### 22967c3 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 36 ++++++++++++++++++++++++++++++++----
+ 1 file changed, 32 insertions(+), 4 deletions(-)
 
 ### afee44f — feat(scripts): duplicates.py [G-237] — jscpd 5.4.3 pinned in docs/scripts/jscpd; generated files (by header) and migrations skipped; 76 production clones ratcheted in debt.py (duplicate_blocks), both places in docs/DUPLICATES.md; the docs gate installs jscpd when missing
 
@@ -9254,6 +9276,6 @@ Last regenerated: 2026-12-11 18:53:39 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 241]
+## main...origin/main [adelante 243]
  M docs/HISTORY.md
 ```
