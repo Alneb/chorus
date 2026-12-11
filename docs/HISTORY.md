@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 19:07:53 CET
+Last regenerated: 2026-12-11 19:09:54 CET
 
 ## Summary
 
-- Commits: 600
+- Commits: 602
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 19:07:53 CET
 ## Graph
 
 ```
-* 7cc9542 2026-12-11 alneb  (HEAD -> main) refactor(scripts): one report_cli in rustscan for unused/complexity (their copied main() was jscpd clone #77); duplicate_blocks baseline back to 76
+* edc0774 2026-12-11 alneb  (HEAD -> main) fix(scripts): debt.py --accept names the metrics it raises; bare --accept only adds new metrics (it had silently raised duplicate_blocks with a new metric)
+* 843d32d 2026-12-11 alneb  docs: history
+* 7cc9542 2026-12-11 alneb  refactor(scripts): one report_cli in rustscan for unused/complexity (their copied main() was jscpd clone #77); duplicate_blocks baseline back to 76
 * 4e3f358 2026-12-11 alneb  docs: history
 * c5af325 2026-12-11 alneb  feat(scripts): complexity.py [G-241] — cyclomatic complexity per Rust function (lizard's rules) → docs/COMPLEXITY.md; 42 of 3173 over 15, ratcheted
 * 9c0b549 2026-12-11 alneb  docs: history
@@ -991,6 +993,23 @@ Last regenerated: 2026-12-11 19:07:53 CET
 ```
 
 ## Commits with stats
+
+### edc0774 — fix(scripts): debt.py --accept names the metrics it raises; bare --accept only adds new metrics (it had silently raised duplicate_blocks with a new metric)
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/DEBT.md         |  2 +-
+ docs/scripts/debt.py | 26 +++++++++++++++-----------
+ 2 files changed, 16 insertions(+), 12 deletions(-)
+
+### 843d32d — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 31 +++++++++++++++++++++++++++----
+ 1 file changed, 27 insertions(+), 4 deletions(-)
 
 ### 7cc9542 — refactor(scripts): one report_cli in rustscan for unused/complexity (their copied main() was jscpd clone #77); duplicate_blocks baseline back to 76
 
@@ -9407,6 +9426,6 @@ Last regenerated: 2026-12-11 19:07:53 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 255]
+## main...origin/main [adelante 257]
  M docs/HISTORY.md
 ```
