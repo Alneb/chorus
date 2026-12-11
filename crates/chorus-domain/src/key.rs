@@ -105,8 +105,16 @@ fn words(s: &str) -> Vec<String> {
     for c in folded.chars() {
         if is_apostrophe(c) {
             // Deleted inside a word: "don't" → "dont" (checked first: U+02BC is a letter).
-        } else if c.is_alphanumeric() || is_combining_mark(c) {
+        } else if c.is_alphanumeric() {
             current.push(c);
+        } else if is_combining_mark(c) {
+            // A mark joins the word it follows. An orphan mark (no base letter yet, e.g. the spacing
+            // macron "¯", which NFKC turns into a space + U+0304) is dropped: kept, it could compose
+            // with a letter merged in front of it ("I.¯A" → "i" + "̄a" → "īa" on the next pass) and
+            // keys would stop being fixed points.
+            if !current.is_empty() {
+                current.push(c);
+            }
         } else if c == '&' {
             flush(&mut current, &mut out, &mut gap_has_dot);
             out.push(Word { text: "and".to_owned(), after_dot: false });
@@ -217,6 +225,14 @@ mod tests {
         assert_eq!(sort_key("The Cure", KeyKind::Artist), "cure");
         assert_eq!(sort_key("Ólafur Arnalds", KeyKind::Artist), "olafur arnalds");
         assert_eq!(sort_key("The Wall", KeyKind::Text), "the wall");
+    }
+
+    #[test]
+    fn orphan_combining_mark_is_dropped() {
+        // proptest found it (session 012): a spacing macron after initials broke idempotence.
+        let k = t("I.\u{AF}A[");
+        assert_eq!(k, "ia");
+        assert_eq!(t(&k), k);
     }
 
     proptest! {
