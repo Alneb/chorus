@@ -1607,7 +1607,7 @@
         "tags": [
           "personal"
         ],
-        "summary": "The caller's alerts: each switched-on scrobble account whose service refused its credential;\nfor admins, also the extractor's update problems (a failed canary, a rollback, a hold).",
+        "summary": "The caller's alerts: each switched-on scrobble account whose service refused its credential;\nand, for every user (owner, 2026-12-11), the extractor's problems: broken, a failed canary,\na rollback, a hold.",
         "operationId": "alerts",
         "responses": {
           "200": {
@@ -10564,7 +10564,7 @@
           },
           {
             "type": "object",
-            "description": "Admins only [G-161]: a new extractor environment failed its canary (the old one keeps\nrunning), or was rolled back after its swap, or automatic updates are held.",
+            "description": "Every user [G-161] (owner, 2026-12-11: \"YouTube is broken right now\" is everyone's\nbusiness): the extractor is broken, a new extractor environment failed its canary (the\nold one keeps running), was rolled back after its swap, or automatic updates are held.",
             "required": [
               "event",
               "detail",
@@ -13338,6 +13338,7 @@
         "type": "string",
         "description": "What happened to the extractor's updates.",
         "enum": [
+          "broken",
           "canary_failed",
           "rolled_back",
           "held"
@@ -17210,7 +17211,9 @@
           "a_cappella",
           "karaoke",
           "dj_mix",
-          "other"
+          "other",
+          "cover",
+          "unknown"
         ]
       },
       "RelationDto": {

@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use axum::extract::{Query, State};
 use chorus_domain::scope::{AdminScope, LibraryScope};
+use chorus_domain::stream::ExtractorHealth;
 use chorus_services::discover::{
     Discover, EnvName, ExtractorStatus, HoldChange, Kinds, ProviderHealth, ProviderState, ProvidersReport, RemoteHit,
     SearchAnswer, SearchStatus, UpdateAlert, UpdateStatus, set_hold,
@@ -169,10 +170,10 @@ fn extractor_dto(s: ExtractorStatus) -> ExtractorStatusDto {
     security(("device_key" = ["admin"]), ("session" = [])),
     responses((status = 200, body = ExtractorAdmin), (status = 401, body = ErrorBody), (status = 403, body = ErrorBody)))]
 pub async fn admin_extractor(State(state): State<Arc<ApiState>>, _: Authed<AdminScope>) -> Json<ExtractorAdmin> {
-    Json(admin_dto(&state.discover))
+    Json(admin_dto(&state.discover).await)
 }
 
-fn admin_dto(d: &Discover) -> ExtractorAdmin {
+async fn admin_dto(d: &Discover) -> ExtractorAdmin {
     let extractor = d.extractor().map(|x| extractor_dto(x.status()));
     let Some(u) = d.updater() else {
         return ExtractorAdmin {
@@ -186,7 +187,7 @@ fn admin_dto(d: &Discover) -> ExtractorAdmin {
             history: Vec::new(),
         };
     };
-    let st: UpdateStatus = u.status();
+    let st: UpdateStatus = u.status().await;
     let name = |n: EnvName| n.to_string();
     ExtractorAdmin {
         extractor,
@@ -219,8 +220,8 @@ pub async fn admin_extractor_hold(
     let u = state.discover.updater().ok_or_else(|| ApiError::Conflict("automatic updates are off".into()))?;
     let change = if body.hold { HoldChange::Hold { reason: body.reason } } else { HoldChange::Release };
     let by = auth.principal.user().name.clone();
-    set_hold(u.layout(), &by, change).map_err(|e| ApiError::Invalid(e.to_string()))?;
-    Ok(Json(admin_dto(&state.discover)))
+    set_hold(u.layout(), u.state().as_ref(), &by, change).await.map_err(|e| ApiError::Invalid(e.to_string()))?;
+    Ok(Json(admin_dto(&state.discover).await))
 }
 
 /// Check for a newer extractor now (the background task runs the update; its steps show in
@@ -238,33 +239,45 @@ pub async fn admin_extractor_check(
     Ok(axum::http::StatusCode::ACCEPTED)
 }
 
-/// The extractor-update alerts admins see in `/api/alerts`.
-pub(crate) fn admin_alerts(d: &Discover) -> Vec<AlertDto> {
-    let Some(u) = d.updater() else { return Vec::new() };
-    u.alerts()
-        .into_iter()
-        .map(|a| match a {
-            UpdateAlert::CanaryFailed { at, env, failures } => AlertDto::ExtractorUpdate {
-                event: ExtractorUpdateEvent::CanaryFailed,
-                env: Some(env.to_string()),
-                detail: failures.join(" · "),
-                at,
-            },
-            UpdateAlert::RolledBack { at, from, to, reason } => AlertDto::ExtractorUpdate {
-                event: ExtractorUpdateEvent::RolledBack,
-                env: Some(from.to_string()),
-                detail: format!(
-                    "back on {}: {reason}",
-                    to.map_or_else(|| "the baseline".to_owned(), |t| t.to_string())
-                ),
-                at,
-            },
-            UpdateAlert::Held { since, by, reason } => AlertDto::ExtractorUpdate {
-                event: ExtractorUpdateEvent::Held,
-                env: None,
-                detail: format!("by {by}{}", reason.map(|r| format!(": {r}")).unwrap_or_default()),
-                at: since,
-            },
-        })
-        .collect()
+/// The extractor alerts every user sees in `/api/alerts`: a broken extractor, then the
+/// updater's (a failed canary, a rollback, a hold).
+pub(crate) async fn extractor_alerts(d: &Discover) -> Vec<AlertDto> {
+    let mut out = Vec::new();
+    if let Some(x) = d.extractor() {
+        let st = x.status();
+        if let ExtractorHealth::Broken { error } = st.health {
+            out.push(AlertDto::ExtractorUpdate {
+                event: ExtractorUpdateEvent::Broken,
+                env: st.versions.and_then(|v| v.yt_dlp).map(|v| format!("yt-dlp {v}")),
+                detail: error,
+                at: chorus_domain::time::UnixMs(crate::now_ms()),
+            });
+        }
+    }
+    let Some(u) = d.updater() else { return out };
+    out.extend(u.alerts().await.into_iter().map(update_alert));
+    out
+}
+
+fn update_alert(a: UpdateAlert) -> AlertDto {
+    match a {
+        UpdateAlert::CanaryFailed { at, env, failures } => AlertDto::ExtractorUpdate {
+            event: ExtractorUpdateEvent::CanaryFailed,
+            env: Some(env.to_string()),
+            detail: failures.join(" · "),
+            at,
+        },
+        UpdateAlert::RolledBack { at, from, to, reason } => AlertDto::ExtractorUpdate {
+            event: ExtractorUpdateEvent::RolledBack,
+            env: Some(from.to_string()),
+            detail: format!("back on {}: {reason}", to.map_or_else(|| "the baseline".to_owned(), |t| t.to_string())),
+            at,
+        },
+        UpdateAlert::Held { since, by, reason } => AlertDto::ExtractorUpdate {
+            event: ExtractorUpdateEvent::Held,
+            env: None,
+            detail: format!("by {by}{}", reason.map(|r| format!(": {r}")).unwrap_or_default()),
+            at: since,
+        },
+    }
 }

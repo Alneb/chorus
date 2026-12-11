@@ -20,6 +20,7 @@ mod browse;
 mod catalog;
 mod copy_pin;
 mod copy_rule;
+mod extractor;
 mod identify;
 mod import_job;
 mod jobs;
@@ -63,6 +64,7 @@ pub use catalog::{
 };
 pub use copy_pin::CopyPin;
 pub use copy_rule::CopyRuleRow;
+pub use extractor::{EXTRACTOR_STEPS_KEPT, ExtractorEnvChange, ExtractorEnvRow, ExtractorHoldRow, ExtractorStepRow};
 pub use identify::IdentifyReport;
 pub use import_job::{ImportEnd, ImportFileRow, ImportJobRow, ImportJobState};
 pub use jobs::{ClaimedJob, StoredJob};

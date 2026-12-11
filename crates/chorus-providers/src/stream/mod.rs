@@ -243,8 +243,14 @@ pub(crate) fn hit_from_item(provider: ProviderId, item: &Item) -> Option<RemoteH
     if title.is_empty() {
         return None;
     }
+    // A video's bare title says nothing about its version (it may be a live set or a cover), so
+    // only song rows, whose titles the label wrote, default to `Original`.
+    let version = match (Title::parse(&title).version(), item.kind) {
+        (RecordingVersion::Original, RemoteKind::Video | RemoteKind::Upload) => RecordingVersion::Unknown,
+        (v, _) => v,
+    };
     Some(RemoteHit {
-        version: Title::parse(&title).version(),
+        version,
         title,
         target,
         artists: item.artists.iter().map(|a| a.name.clone()).collect(),
@@ -303,6 +309,8 @@ mod tests {
         assert_eq!(hits[0].duration_ms, Some(264_000));
         assert_eq!(hits[0].version, RecordingVersion::Original);
         assert_eq!(hits[1].version, RecordingVersion::Live);
+        let bare = item(RemoteKind::Video, "tIOBLlehkpA", "Karma Police");
+        assert_eq!(hit_from_item(ProviderId::YouTube, &bare).unwrap().version, RecordingVersion::Unknown);
         assert_eq!(hits[2].target.kind(), RemoteKind::Album);
         // YouTube rows are YouTube streams, and YouTube has no album pages.
         let yt = hits_from_items(ProviderId::YouTube, &items[..2]);

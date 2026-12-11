@@ -201,7 +201,7 @@ CREATE TABLE recording (
     duration_ms  INTEGER CHECK (duration_ms IS NULL OR duration_ms >= 0),
     -- Remasters are the same recording, so `remaster` is not a version (owner + MusicBrainz).
     -- `dj_mix`: a whole mix or concert as one recording, related to its parts by `dj_mix_of`.
-    version      TEXT CHECK (version IN ('original','live','edit','remix','demo','re_recording','acoustic','instrumental','a_cappella','karaoke','dj_mix','other')),
+    version      TEXT CHECK (version IN ('original','live','edit','remix','demo','re_recording','acoustic','instrumental','a_cappella','karaoke','dj_mix','other','cover','unknown')),
     -- Same idea as release.tag_key: normalised (artist credit, title, release key) for
     -- recordings known only from tags.
     tag_key      TEXT,
@@ -1571,3 +1571,41 @@ CREATE TABLE lyrics_lookup (
     looked_up_at  INTEGER NOT NULL,
     PRIMARY KEY (recording_id, source)
 ) STRICT, WITHOUT ROWID;
+
+-- The extractor's update state (DISCOVERY.md §5, G-161; owner, 2026-12-11: "in the DB, no separate
+-- update.json"). The `current`/`previous` links under `<data>/extract/` are what runs; these rows
+-- mirror them and keep what the disk can't say: which sets failed (never retried until a newer
+-- one exists), the canary's verdict, the hold and the named-stage history. `chorusd extract …`
+-- writes them without a running server, and the server reads them on every update run.
+CREATE TABLE extractor_env (
+    name          TEXT    PRIMARY KEY CHECK (length(name) BETWEEN 1 AND 130),
+    yt_dlp        TEXT,
+    ytmusicapi    TEXT,
+    yt_dlp_ejs    TEXT,
+    state         TEXT    NOT NULL CHECK (state IN ('candidate','active','previous','failed','retired')),
+    -- The last canary's one-line summary.
+    canary        TEXT,
+    installed_at  INTEGER NOT NULL,
+    updated_at    INTEGER NOT NULL
+) STRICT;
+CREATE UNIQUE INDEX extractor_env_one_active ON extractor_env(state) WHERE state = 'active';
+
+-- An admin's pin: no automatic update while the row exists (one row at most).
+CREATE TABLE extractor_hold (
+    id        INTEGER PRIMARY KEY CHECK (id = 1),
+    env       TEXT,
+    held_by   TEXT    NOT NULL,
+    reason    TEXT,
+    held_at   INTEGER NOT NULL
+) STRICT;
+
+-- Every named stage an update logged (check, download, verify, install, canary, swap, watch,
+-- rollback, prune, hold, release), oldest first; trimmed to the newest 200 on each write.
+CREATE TABLE extractor_step (
+    id      INTEGER PRIMARY KEY,
+    at      INTEGER NOT NULL,
+    stage   TEXT    NOT NULL CHECK (stage IN ('check','download','verify','install','canary','swap','watch','rollback','prune','hold','release')),
+    env     TEXT,
+    ok      INTEGER NOT NULL CHECK (ok IN (0, 1)),
+    detail  TEXT    NOT NULL
+) STRICT;

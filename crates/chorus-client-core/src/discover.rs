@@ -48,7 +48,8 @@ impl Row {
             artists: h.artists.join(", "),
             album: h.album.clone(),
             duration: h.duration_ms.map(clock),
-            version: (h.version != RecordingVersion::Original).then(|| h.version.as_str()),
+            version: (!matches!(h.version, RecordingVersion::Original | RecordingVersion::Unknown))
+                .then(|| h.version.as_str()),
             provider: h.provider,
             provider_ref: h.provider_ref.clone(),
         }

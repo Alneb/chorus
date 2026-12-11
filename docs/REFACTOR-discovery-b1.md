@@ -151,10 +151,11 @@ history.
 **Where:** `<data>/extract/`, where `<data>` is the database's folder:
 - `envs/<yt-dlp>-<ytmusicapi>-<yt-dlp-ejs>/`;
 - `current`, `previous`;
-- `update.json` (hold, failed sets, the last 200 steps);
+- ~~`update.json`~~ (superseded in session 014: the hold, the failed sets and the history are in
+  the database, see §9);
 - `cache/` (the sidecar's only writable folder), `uv-cache/` and `downloads/`.
 
-**Why a JSON file, not a table:**
+**Why a JSON file, not a table (as first built; the owner chose the table, §9):**
 - The state describes those folders, so it travels with them.
 - `chorusd extract …` changes it without a running server, and the server follows it:
   `follow_disk` relaunches on a `current` that changed underneath it and watches it like its own
@@ -232,13 +233,30 @@ Later phases:
 - B5: merged search and Server-Sent Events;
 - B6: YTM explore.
 
-Open questions for the owner:
-1. Keep the update history in `<data>/extract/update.json` (as built), or move it into the
-   `extractor_env` table the design names, once the branch merges?
-2. `RecordingVersion` stands in for the design's `Version` (no `Cover`/`Unknown`). Add them to
-   it?
-3. Extractor alerts go to admins only. Should every user see "YouTube is broken right now"?
-4. Ship QuickJS in the image (the design's choice), or keep deno as the fallback that works
-   here?
+Open questions for the owner, **answered 2026-12-11** and applied in session 014 (the
+`discovery` branch, after B1):
+1. **The update state moved into the database.** `extractor_env` (each set: versions, state
+   `candidate | active | previous | failed | retired`, the canary's summary; one `active` row by
+   a partial unique index), `extractor_hold` (one row at most) and `extractor_step` (the
+   history, trimmed to 200), folded into `0001_schema.sql` (pre-deploy rule). The updater talks
+   to them through a port, `extract::update::state::StateStore`; chorus-services adapts
+   chorus-store to it (`discover::DbState`), and tests use `MemoryState`. `chorusd extract …`
+   opens the database and works with no server running; the `current`/`previous` links stay
+   what runs, and the rows mirror them. `update.json` is gone.
+2. **`RecordingVersion` gained `Cover` and `Unknown`.** "(Cover)" and "… Cover" decorations parse
+   to `Cover` (the first version word wins, so a live cover is a cover). `Unknown` is never
+   parsed: a YouTube video or upload row whose title has no version word is `Unknown` (it may be
+   a live set or a cover), while song rows default to `Original`. Clients don't print it.
+3. **Extractor alerts go to every user.** `/api/alerts` lists them for everyone, and a new event,
+   `broken`, says when the extractor can't answer ("YouTube Music and YouTube are not working
+   right now").
+4. **QuickJS ships in the image** (`qjs` from quickjs-ng v0.18.0, checked against the release's
+   SHA-256), with python3, bubblewrap, uv and a baseline environment built from the
+   hash-pinned lock (`/usr/lib/chorus/extract/env`, code in `/usr/share/chorus/extract/src`).
+   deno stays the fallback. The runtime stage was built and checked with podman (`qjs` runs,
+   yt-dlp, ytmusicapi and yt-dlp-ejs import). **But see the speed study** ([research/17-stream-speed.md](research/17-stream-speed.md)):
+   measured, QuickJS solves YouTube's challenges several seconds slower than deno.
+5. `ProviderRef` → `StreamRef`: approved (already the code's name).
 
 _Written in session-013 — 2026-12-11 (discovery B1 as built)._
+_Updated in session-014 — 2026-12-11 (the owner's answers applied)._

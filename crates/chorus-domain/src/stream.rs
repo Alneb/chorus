@@ -50,6 +50,24 @@ crate::wire_enum! {
     }
 }
 
+crate::wire_enum! {
+    /// Where one installed extractor environment stands (`extractor_env.state`, DISCOVERY.md §5).
+    /// The `current`/`previous` links on disk are what runs; the table mirrors them and keeps
+    /// what the disk can't say (failed sets, the canary's verdict).
+    pub enum ExtractorEnvState {
+        /// Installed, its canary not passed yet.
+        Candidate = "candidate",
+        /// The running set (at most one row).
+        Active = "active",
+        /// The set a rollback goes back to.
+        Previous = "previous",
+        /// Failed its canary or was rolled back: not retried until a newer set exists.
+        Failed = "failed",
+        /// Pruned from the disk.
+        Retired = "retired",
+    }
+}
+
 impl ProviderId {
     /// A short human name for logs and notices.
     pub const fn display_name(self) -> &'static str {
