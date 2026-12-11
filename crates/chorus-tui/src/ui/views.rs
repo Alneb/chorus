@@ -228,7 +228,9 @@ fn queue(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
         Repeat::All => "repeat all",
         Repeat::One => "repeat one",
     };
-    let mut sub = format!("{} tracks · {repeat}", q.entries().len());
+    let queued = q.user().len();
+    let shuffle = q.shuffle().map_or(String::new(), |a| format!(" · ⇄ {}", a.name()));
+    let mut sub = format!("{} tracks · {queued} next in queue · {repeat}{shuffle}", q.entries().len());
     if app.snapshot.pending_edits > 0 {
         sub.push_str(" · syncing…");
     }
@@ -239,7 +241,14 @@ fn queue(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
         .enumerate()
         .map(|(n, e)| {
             let playing = q.current() == Some(e.id);
-            let mark = if playing { " ▶ " } else { "   " };
+            // `+`: in the user queue ("next in queue": plays before the rest of the context).
+            let mark = if playing {
+                " ▶ "
+            } else if q.user().iter().any(|u| u.id == e.id) {
+                " + "
+            } else {
+                "   "
+            };
             let mut line = track_line(app, e.track, &format!("{mark}{:>3}  ", n + 1));
             if playing {
                 line = line.style(theme.strong());

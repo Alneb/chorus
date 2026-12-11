@@ -110,7 +110,7 @@ actions! {
     MoveUp = "move-up", "move the entry up";
     Remove = "remove", "remove";
     ClearQueue = "clear-queue", "clear the queue";
-    Shuffle = "shuffle", "shuffle: later";
+    Shuffle = "shuffle", "shuffle: off → spread → weighted → random → off";
     SettingNext = "setting-next", "next value";
     SettingPrev = "setting-previous", "previous value";
 }
@@ -305,7 +305,7 @@ pub const DEFAULTS: &[DefaultBinding] = &[
     b(Q, A::MoveUp, &[&[c('K')]]),
     b(Q, A::Remove, &[&[c('x')], &[k(KeyCode::Delete)]]),
     b(Q, A::ClearQueue, &[&[Key::shift(KeyCode::Delete)]]),
-    b(Q, A::Shuffle, &[&[c('r')]]),
+    b(G, A::Shuffle, &[&[c('r')]]),
     b(S, A::SettingNext, &[&[k(KeyCode::Right)], &[c('l')], &[k(KeyCode::Enter)]]),
     b(S, A::SettingPrev, &[&[k(KeyCode::Left)], &[c('h')]]),
 ];

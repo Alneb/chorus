@@ -713,8 +713,7 @@ impl App {
             Action::MoveUp => self.move_entry(false),
             Action::Remove => self.remove_selected(),
             Action::ClearQueue => self.services.player(Command::Edit(QueueOp::Clear)),
-            // The owner's call (session 010): shuffle gets its own design pass first.
-            Action::Shuffle => self.say("shuffle comes later, after its own design pass".into()),
+            Action::Shuffle => self.cycle_shuffle(),
             Action::SettingNext => self.change_setting(true),
             Action::SettingPrev => self.change_setting(false),
         }
@@ -732,6 +731,15 @@ impl App {
 
     fn toggle_cover(&mut self) {
         self.cover_column = if self.cover_shown { CoverColumn::Hidden } else { CoverColumn::Shown };
+    }
+
+    /// Shuffle: off → spread → weighted → random → off (SHUFFLE.md; spread first, the default).
+    /// The user queue is never shuffled; on mid-album, everything but the current track is.
+    fn cycle_shuffle(&mut self) {
+        let next = chorus_domain::shuffle::Algorithm::cycle(self.snapshot.queue.shuffle());
+        let seed = chorus_client_core::playing::new_seed();
+        self.services.player(Command::Edit(QueueOp::SetShuffle { shuffle: next, seed }));
+        self.say(next.map_or_else(|| "shuffle off".to_owned(), |a| format!("shuffle: {}", a.name())));
     }
 
     /// Repeat: off → all → one → off.
