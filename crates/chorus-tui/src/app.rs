@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use chorus_client_core::accent;
-use chorus_client_core::account_settings::{self, DEVICE_OVERRIDE_NOTE, Net};
+use chorus_client_core::account_settings::{self, Net};
 use chorus_client_core::audio::Volume;
 use chorus_client_core::connect::ConnectView;
 use chorus_client_core::explore::CopyRow;
@@ -137,6 +137,8 @@ pub struct SettingsState {
     pub user: Option<UserSettingsDto>,
     /// Scrobble accounts (online only), one line each.
     pub accounts: Option<Result<Vec<String>, String>>,
+    /// This device's stream-quality override (online only; `None` until read).
+    pub device: Option<Result<Option<chorus_domain::quality::StreamQuality>, String>>,
     pub list: ListState,
 }
 
@@ -346,6 +348,11 @@ impl App {
                 self.services.load_settings();
             }
             Event::Accounts(a) => self.settings.accounts = Some(a),
+            Event::DeviceQuality(Err(e)) => {
+                self.say(format!("this device's quality: {e}"));
+                self.settings.device = Some(Err(e));
+            }
+            Event::DeviceQuality(q) => self.settings.device = Some(q),
         }
     }
 
@@ -808,7 +815,15 @@ impl App {
                 };
                 self.services.set_quality(now, net, value);
             }
-            SettingRow::DeviceQuality => self.say(format!("this device's quality: {DEVICE_OVERRIDE_NOTE}")),
+            SettingRow::DeviceQuality => {
+                let Some(Ok(now)) = self.settings.device else {
+                    return self.say("this device's quality needs the server (not read yet)".into());
+                };
+                let next = account_settings::step_device(now, forward);
+                // Shown at once; the server's answer (or a refusal) follows.
+                self.settings.device = Some(Ok(next));
+                self.services.set_device_quality(next);
+            }
             SettingRow::ShowHidden => {
                 let Some(user) = self.settings.user.as_mut() else { return };
                 user.show_hidden = !user.show_hidden;

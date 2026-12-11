@@ -136,6 +136,8 @@ pub struct Session {
     pub server: String,
     pub user: String,
     pub device: String,
+    /// This device's id (its own stream-quality override is set by it: `account_settings`).
+    pub device_id: chorus_domain::id::DeviceUid,
     pub mirror_path: PathBuf,
     pub audio: String,
     player: PlayerHandle,
@@ -222,6 +224,7 @@ pub async fn start(account: &Account, opts: &Options) -> Result<(Session, Stream
         server: account.server.clone(),
         user: user.to_owned(),
         device: account.stored.device_name.clone(),
+        device_id: account.stored.device_id,
         mirror_path: path,
         audio,
         player,

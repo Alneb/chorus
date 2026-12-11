@@ -4,9 +4,11 @@
 //! through `PATCH /api/me/settings` (a late replay could undo a newer change made elsewhere,
 //! the owner's rule for unsafe writes), then a sync pass brings them into the mirror.
 //!
-//! **Per-device quality:** `/api/devices/{id}/stream-quality` takes a browser session only, so
-//! a device key (this client) can't read or set its own override: [`DEVICE_OVERRIDE_NOTE`].
+//! **Per-device quality:** a device key reads and sets its OWN device's override
+//! (`/api/devices/{id}/stream-quality`, owner, session 012): [`device_quality`],
+//! [`set_device_quality`], online only. A settings screen cycles it with [`step_device`].
 
+use chorus_domain::id::DeviceUid;
 use chorus_domain::quality::{Quality, StreamQuality};
 use chorus_wire::settings::{UserSettingsDto, UserSettingsPatch};
 use chorus_wire::sinks::SinkDto;
@@ -14,9 +16,6 @@ use chorus_wire::sinks::SinkDto;
 use crate::api::Failure;
 use crate::client::Client;
 use crate::reads::{ReadError, Reads};
-
-/// What a settings screen says about the per-device override.
-pub const DEVICE_OVERRIDE_NOTE: &str = "set in the web UI (Devices): the server lets only a browser session change it";
 
 /// The two networks a person sets a preset for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,6 +70,41 @@ pub fn step(q: Quality, forward: bool) -> Quality {
     all[if forward { (i + 1) % n } else { (i + n - 1) % n }]
 }
 
+/// This device's override, as a settings row cycles it: following the account's setting, or
+/// one preset for both networks (a device that wants different presets per network sets them
+/// in the web UI's Devices page).
+pub fn device_label(q: Option<StreamQuality>) -> String {
+    match q {
+        None => "follows your setting".to_owned(),
+        Some(q) if q.wifi == q.mobile => quality_label(q.wifi),
+        Some(q) => format!("Wi-Fi {} · mobile {}", quality_label(q.wifi), quality_label(q.mobile)),
+    }
+}
+
+/// The next (or previous) override: "follows your setting", then every preset, wrapping.
+pub fn step_device(q: Option<StreamQuality>, forward: bool) -> Option<StreamQuality> {
+    let all: Vec<Option<Quality>> = std::iter::once(None).chain(Quality::ALL.iter().copied().map(Some)).collect();
+    // A per-network override counts as its Wi-Fi preset for stepping.
+    let now = q.map(|q| q.wifi);
+    let i = all.iter().position(|x| *x == now).unwrap_or(0);
+    let n = all.len();
+    all[if forward { (i + 1) % n } else { (i + n - 1) % n }].map(|v| StreamQuality { wifi: v, mobile: v })
+}
+
+/// This device's own override, read from the server (online only).
+pub async fn device_quality(client: &Client, device: DeviceUid) -> Result<Option<StreamQuality>, Failure> {
+    client.api().device_stream_quality(device).await.map(|d| d.quality)
+}
+
+/// Set or (`None`) clear this device's override; answers it as the server now holds it.
+pub async fn set_device_quality(
+    client: &Client,
+    device: DeviceUid,
+    quality: Option<StreamQuality>,
+) -> Result<Option<StreamQuality>, Failure> {
+    client.api().set_device_stream_quality(device, quality).await.map(|d| d.quality)
+}
+
 /// The settings as mirrored (the defaults before the first sync brought them).
 pub async fn current(client: &Client) -> Result<UserSettingsDto, ReadError> {
     match client.reads().my_settings().await {
@@ -105,6 +139,20 @@ pub fn account_line(s: &SinkDto) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_device_override_cycles_through_follow_and_every_preset() {
+        let mut q = None;
+        let mut seen = vec![device_label(q)];
+        for _ in 0..Quality::ALL.len() {
+            q = step_device(q, true);
+            seen.push(device_label(q));
+        }
+        assert_eq!(seen[0], "follows your setting");
+        assert_eq!(seen.len(), Quality::ALL.len() + 1);
+        assert_eq!(step_device(q, true), None, "wraps back to following");
+        assert_eq!(step_device(None, false), q, "and backwards");
+    }
 
     #[test]
     fn steps_wrap_both_ways() {

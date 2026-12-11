@@ -21,6 +21,8 @@ use chorus_store::testutil::{add_file, file};
 pub struct Server {
     pub url: String,
     pub key: String,
+    /// The device `key` belongs to (a device reads and sets its own stream-quality override).
+    pub device: chorus_domain::id::DeviceUid,
     pub store: Store,
     pub user: UserId,
     /// (track, recording) of the two tracks, in album order.
@@ -108,7 +110,17 @@ pub async fn start_hooked(hook: Option<Hook>) -> Server {
     tokio::spawn(async move {
         axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await.unwrap();
     });
-    Server { url, key: device.api_key.expose().clone(), store, user, tracks, dir, hits, answers }
+    Server {
+        url,
+        key: device.api_key.expose().clone(),
+        device: device.device.uid,
+        store,
+        user,
+        tracks,
+        dir,
+        hits,
+        answers,
+    }
 }
 
 impl Server {

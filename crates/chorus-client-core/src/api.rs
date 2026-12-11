@@ -13,13 +13,14 @@ use std::time::Duration;
 
 use chorus_domain::curation::{ActorKind, EventKind, LibraryEntity, ReviewKind, ReviewState, Verdict};
 use chorus_domain::id::{
-    ArtistUid, EventUid, RecordingUid, ReleaseGroupUid, ReleaseUid, ReviewUid, ScrobbleAccountUid, TrackUid,
+    ArtistUid, DeviceUid, EventUid, RecordingUid, ReleaseGroupUid, ReleaseUid, ReviewUid, ScrobbleAccountUid, TrackUid,
 };
 use chorus_domain::like::Feeling;
 use chorus_domain::listen::ImportFormat;
 use chorus_domain::queue::{QueueOp, QueueVersion};
 use chorus_domain::rating::{ExclusionScope, Stars};
 use chorus_domain::secret::Secret;
+use chorus_wire::accounts::DeviceStreamQuality;
 use chorus_wire::curation::{
     BatchDecided, BatchDecision, Decide, DecideBatch, Decided, EventDto, EventPage, LibraryRef, LibraryStats,
     MergeRequest, ReviewDto, ReviewPage, ScanStatus,
@@ -454,6 +455,22 @@ impl Api {
     /// The user's own settings (shared by all their devices).
     pub async fn my_settings(&self) -> Result<UserSettingsDto, Failure> {
         self.get("api/me/settings").await
+    }
+
+    /// A device's stream-quality override (`None` inside: it follows the account's setting). A
+    /// device key reads its OWN device's only (owner, session 012).
+    pub async fn device_stream_quality(&self, device: DeviceUid) -> Result<DeviceStreamQuality, Failure> {
+        self.get(&format!("api/devices/{device}/stream-quality")).await
+    }
+
+    /// Set (or, with `None`, clear) a device's stream-quality override; this device's only.
+    pub async fn set_device_stream_quality(
+        &self,
+        device: DeviceUid,
+        quality: Option<chorus_domain::quality::StreamQuality>,
+    ) -> Result<DeviceStreamQuality, Failure> {
+        let body = DeviceStreamQuality { quality };
+        self.send(Method::PUT, &format!("api/devices/{device}/stream-quality"), Some(&body)).await
     }
 
     /// Change some of the user's settings; answers all of them.
