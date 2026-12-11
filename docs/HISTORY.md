@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 19:55:20 CET
+Last regenerated: 2026-12-11 21:24:23 CET
 
 ## Summary
 
-- Commits: 616
+- Commits: 618
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 19:55:20 CET
 ## Graph
 
 ```
-* fa9cd0f 2026-12-11 alneb  (HEAD -> main) feat(tui): About sections on artist and album pages (client-core's about facts, built but never drawn) [G-258]; one fact_line for every page
+* fe050f9 2026-12-11 alneb  (HEAD -> main) feat(tui): scrobble accounts popup [G-215] — Settings row opens it; Enter toggles or connects, r retries, x twice removes; ListenBrainz token box (masked, bracketed paste), Last.fm link with typed NotApproved (client-core finish_lastfm); format::plural shared; test_only_pub_fns 28 → 24
+* 52b15a9 2026-12-11 alneb  docs: history
+* fa9cd0f 2026-12-11 alneb  feat(tui): About sections on artist and album pages (client-core's about facts, built but never drawn) [G-258]; one fact_line for every page
 * ff81ecb 2026-12-11 alneb  docs: history
 * c587227 2026-12-11 alneb  feat(tui): the song page [G-258] — I opens the selected (else playing) track's facts, credits, editions (Enter opens one) and every copy with its facts, from client-core details::song_page; complexity kept at 42 (song_rows/song_row, Page::selected_album/shown_edition)
 * 8dfc585 2026-12-11 alneb  docs: history
@@ -74,7 +76,9 @@ Last regenerated: 2026-12-11 19:55:20 CET
 * 0636138 2026-12-11 alneb  wip(shuffle): r toggles shuffle with the user's shuffler (new per-user setting shuffle_algorithm: domain, store, wire, API, client-core, TUI Settings row); g r shuffles the whole library (client-core playing::shuffle_all); Algorithm::cycle removed (G-224) — OpenAPI bless + web types pending
 * c9ae3e6 2026-12-11 alneb  docs: history
 * fd0dee0 2026-12-11 alneb  docs: metadata as a parallel track (MD0–MD8, G-235 MusicBrainz matching of the owned library); roadmap tables regenerated
-| * 2c4be98 2026-12-11 alneb  (discovery) docs: history
+| * b7d17a8 2026-12-11 alneb  (discovery) docs: history
+| * b0a5742 2026-12-11 alneb  feat(eval): search_eval profiles (stream/own), alias book, video-sourced labels, sure-and-right; docs: owner feedback on the misses recorded (research/19, DISCOVERY §10, REFACTOR-discovery-speed, G-170)
+| * 2c4be98 2026-12-11 alneb  docs: history
 | * 297c20e 2026-12-11 alneb  feat(domain): stream_match — MatchProfile {Stream, Own} with length tolerance max(3 s, 1 %) / max(6 s, 2.5 %); one Aliases evidence book (same artist / band member, any source); album weak evidence only; tests; eval: nearest-length dump, alias gathering script
 | * 3fc9599 2026-12-11 alneb  docs: history
 | * c0a1fa3 2026-12-11 alneb  feat(discover): B2 — SoundCloud (its search API via yt-dlp's extractor, DRM/preview rows dropped, HLS resolve via resolve_item) and Bandcamp (native search, album pages and MP3 resolve from data-tralbum, yt-dlp fallback); Bandcamp album/artist refs; canary SoundCloud probe; breaker isolation test; provider_smoke; REFACTOR-discovery-b2
@@ -1021,6 +1025,40 @@ Last regenerated: 2026-12-11 19:55:20 CET
 ```
 
 ## Commits with stats
+
+### fe050f9 — feat(tui): scrobble accounts popup [G-215] — Settings row opens it; Enter toggles or connects, r retries, x twice removes; ListenBrainz token box (masked, bracketed paste), Last.fm link with typed NotApproved (client-core finish_lastfm); format::plural shared; test_only_pub_fns 28 → 24
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-client-core/src/account_settings.rs |  87 +++++++++++-
+ crates/chorus-client-core/src/format.rs           |  12 ++
+ crates/chorus-tui/src/accounts.rs                 | 158 ++++++++++++++++++++++
+ crates/chorus-tui/src/action.rs                   |  13 +-
+ crates/chorus-tui/src/app.rs                      | 132 ++++++++++++++++--
+ crates/chorus-tui/src/event.rs                    |   7 +-
+ crates/chorus-tui/src/lib.rs                      |   4 +-
+ crates/chorus-tui/src/main.rs                     |   6 +
+ crates/chorus-tui/src/run.rs                      |   5 +-
+ crates/chorus-tui/src/services.rs                 |  90 ++++++++++--
+ crates/chorus-tui/src/ui/mod.rs                   |  17 ++-
+ crates/chorus-tui/src/ui/overlay.rs               |  88 +++++++++++-
+ crates/chorus-tui/src/ui/views.rs                 |  36 ++---
+ crates/chorus-tui/tests/render.rs                 | 107 ++++++++++++++-
+ docs/DEBT.md                                      |  40 +++---
+ docs/GAPS.md                                      |   8 +-
+ docs/debt-baseline.json                           |   2 +-
+ docs/design/CAPABILITIES.md                       |  11 +-
+ docs/design/TUI.md                                |  12 +-
+ 19 files changed, 749 insertions(+), 86 deletions(-)
+
+### 52b15a9 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 34 +++++++++++++++++++++++++++++-----
+ 1 file changed, 29 insertions(+), 5 deletions(-)
 
 ### fa9cd0f — feat(tui): About sections on artist and album pages (client-core's about facts, built but never drawn) [G-258]; one fact_line for every page
 
@@ -9604,6 +9642,6 @@ Last regenerated: 2026-12-11 19:55:20 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 271]
+## main...origin/main [adelante 273]
  M docs/HISTORY.md
 ```
