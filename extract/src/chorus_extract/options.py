@@ -7,9 +7,8 @@ sites. The settings come from the environment chorusd sets when it spawns the si
 
 * ``CHORUS_EXTRACT_CACHE``: the only writable directory (yt-dlp's player cache lives here);
 * ``CHORUS_EXTRACT_JS``: the JS runtimes yt-dlp may use for YouTube's challenges, in order of
-  preference, comma-separated (default ``quickjs,deno``: the owner's rule is QuickJS, the smallest
-  runtime with no network of its own; deno is yt-dlp's default and the fallback where QuickJS
-  isn't installed).
+  preference, comma-separated (default ``deno,quickjs``: the owner's rule after the measurement
+  in research/19, deno resolves ~3x faster; QuickJS, the smallest runtime, is the fallback).
 
 PO tokens are not configured (owner, 2026-12-08: not needed by default).
 """
@@ -23,7 +22,7 @@ from typing import Any
 
 # yt-dlp's runtime keys, and the executable each looks for on PATH.
 JS_EXECUTABLES = {"quickjs": "qjs", "deno": "deno", "node": "node", "bun": "bun"}
-DEFAULT_JS = "quickjs,deno"
+DEFAULT_JS = "deno,quickjs"
 
 
 class WarningLog:

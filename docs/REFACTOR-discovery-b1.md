@@ -51,7 +51,7 @@ names the store (the `layers` test still holds).
 - **One `ydl_options()`** builds every yt-dlp option set:
   - `skip_download` and `simulate`: it never downloads;
   - `remote_components: []`;
-  - JS runtimes from `CHORUS_EXTRACT_JS` (default `quickjs,deno`);
+  - JS runtimes from `CHORUS_EXTRACT_JS` (default `deno,quickjs` since session 014: the owner chose deno first after the measurement);
   - PO tokens off;
   - socket timeout 8 s, retries 1.
 - **Warnings are data.** A thread-local logger collects yt-dlp's warning lines and returns them

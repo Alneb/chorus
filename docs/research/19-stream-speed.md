@@ -280,3 +280,19 @@ These are recorded in GAPS (G-170, G-171).
 
 _Written in session-014 — 2026-12-11._
 _Updated in session-014 — 2026-12-11 (search-quality results)._
+
+<a id="answers"></a>
+## The owner's answers (2026-12-11, session 015 on main)
+
+1. **deno first, QuickJS as the fallback.** `CHORUS_EXTRACT_JS` defaults to `deno,quickjs`; the
+   image ships deno 2.9.9 (from its release zip, digest-checked) beside `qjs`.
+2. **Fan uploads may play without asking, marked "upload", with no false positives.**
+   `StreamScore::sure()` holds a video row to the strict match: `exact` (same title and artist by
+   the strict rules, no edit distance) and a known length within 3 s; `fan_upload` marks a match
+   whose artist is only named in the video title. Re-measured: top-1 still 92.2 %, all 461
+   correct top-1 picks sure, 0 confident-wrong. Tests: `an_exact_fan_upload_is_sure_and_marked`,
+   `a_fan_upload_is_never_sure_on_a_weak_match`,
+   `an_official_video_by_the_credited_artist_is_not_a_fan_upload`.
+3. Pre-resolve stays on, top hit only. 4. The DB holds the update state only. 5. DNS: the owner's.
+
+_Updated in session-014 — 2026-12-11 (the owner's answers applied)._
