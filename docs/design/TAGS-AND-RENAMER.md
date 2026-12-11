@@ -136,7 +136,7 @@ re-read against it when the table is written.
 | Loudness | `TXXX:REPLAYGAIN_*` | `REPLAYGAIN_*`; Opus: `R128_TRACK_GAIN`, `R128_ALBUM_GAIN` (RFC 7845, Q7.8 dB) | `----:REPLAYGAIN_*` | one | ReplayGain [G-010] |
 | Cover | `APIC` | FLAC `PICTURE` block; Ogg `METADATA_BLOCK_PICTURE` | `covr` | many | the art the person picks |
 
-- **ID3v2.3** (when chosen, open question 3): `TDRC` becomes `TYER` + `TDAT`, `TDOR` becomes
+- **ID3v2.3** (answered: always 2.4, so only for *reading* 2.3 files before they are upgraded): `TDRC` becomes `TYER` + `TDAT`, `TDOR` becomes
   `TORY` (year only), `TMCL`/`TIPL` become `IPLS`, `TSST`/`TMOO` become `TXXX`, and a multi-value
   text frame is joined with `/` (Picard's default separator) since 2.3 has no NUL-separated values.
 - **APEv2** (Monkey's Audio, WavPack, Musepack): Picard's APE names, mostly the Vorbis key, a few
@@ -144,8 +144,9 @@ re-read against it when the table is written.
 - **Track and disc totals in Vorbis:** both spellings (`TRACKTOTAL` and `TOTALTRACKS`) exist in the
   wild; the writer updates whichever the file already has and writes `TRACKTOTAL`/`DISCTOTAL`
   when it has neither (Picard's choice *(check)*).
-- **Not written:** chorus' own ids (a recording uuid in a custom tag). Files stay tool-neutral;
-  moves done outside chorus are recognised by content instead [G-195] (open question 6).
+- **Written: chorus' own id** (answered, open question 6): `CHORUS_RECORDING_ID` (a Vorbis
+  comment, `TXXX:CHORUS_RECORDING_ID` in ID3, `----:org.chorus:recording_id` in MP4), so moves done
+  outside chorus are followed by id; content matching [G-195] stays the fallback for files without one.
 
 ## Writing a file safely
 One function, `chorus_services::library_files::rewrite_tags(&LibraryWrite, …)`, for every tag
@@ -164,7 +165,7 @@ write (and the undo of one). Each step is logged by name; a failure stops that f
 4. **Write into the copy** with lofty's native tag type for the container, changing only the
    planned items. `WriteOptions`: `lossy_text_encoding(false)` (a character the format can't hold
    is `WouldLoseCharacters`, never a `?`), `implicit_truncation(false)` (`TooLong`, never a cut
-   field), `remove_others(false)`, `respect_read_only(true)`, `use_id3v23` per open question 3,
+   field), `remove_others(false)`, `respect_read_only(true)`, `use_id3v23(false)` (answered: always 2.4),
    padding 4 KiB.
 5. **Verify the copy before it replaces anything:**
    - re-read its raw tags (`rawtags.rs`): every planned field holds the planned value, and every
@@ -180,8 +181,8 @@ write (and the undo of one). Each step is logged by name; a failure stops that f
 8. **mtime is not preserved** (unlike Picard's option): Syncthing and other tools notice a change
    by size and mtime, and the owner syncs the library.
 
-**Backups (open question 5).** Default `tags`: the journal keeps each file's raw tags before and
-after, and every picture the write removed or replaced is kept by content hash in a backup store
+**Backups (open question 5, answered).** Default `tags`: the text tags before a write are already in
+`file_tags` (every version ever seen), so the journal points at those rows instead of copying them; and every picture the write removed or replaced is kept by content hash in a backup store
 **beside the database** (`<db dir>/backup/pictures/`, never in the library), held while its event
 can still be undone. Option `file`: a full copy of each original under `<db dir>/backup/files/`,
 size-capped, oldest undoable events first to go. Option `none` refuses picture removals (they
@@ -257,7 +258,7 @@ condition  := "always" | "root in" list | "type is" release_type | "compilation"
   edition (`release_credit` as credited), the overrides and aliases a person set. For a file
   scanned from its tags and never edited, the printed names *are* the tags, so the template
   reproduces tag-based layouts (checked by the measurement below).
-- **Sanitiser profiles** (`enum Sanitiser`, open question 4): `posix` replaces `/` with a space and
+- **Sanitiser profiles** (`enum Sanitiser`, open question 4; answered: `portable` is the default): `posix` replaces `/` with a space and
   removes NUL and control characters, strips leading dots (no hidden files) and surrounding
   spaces, refuses `.`/`..`; `portable` also replaces `<>:"|?*\` with `_`, trims trailing dots and
   spaces and suffixes Windows' reserved names (`CON`, `NUL`…). Every component is cut to 255
@@ -497,7 +498,30 @@ preview|write`, `chorusd moves preview|apply`, `chorusd templates check`) for th
 **Order:** G-196 is small and stands alone. Then G-190 → G-191 → G-192 → G-197 (tag writes
 usable over the API), G-193 → G-194 (moves), G-198 with them; G-195 when audio hashes exist.
 
-## Open questions (recommended default first)
+## Answered (2026-12-11)
+1. **Layout:** no single target is fixed. Either top-level folders by source with the artist tree
+   inside each, or one tree by artist. Reorganising is a manual, previewed step, so the choice
+   lives in the rules: a rule selects files by a regex or a condition over tags and database
+   values (source, provenance, path) and gives them a template. Until the owner writes rules, the
+   default template applies only to the two downloader trees.
+2. **The 77 YouTube Music inconsistencies:** normalised on the first apply, shown in the preview.
+3. **ID3v2:** always 2.4; older tags are upgraded when a file is written.
+4. **Sanitiser:** `portable` (FAT/exFAT/Windows-safe), the default. Very long titles are also
+   shortened so every path component stays within portable limits (255 bytes per component;
+   the cut is at a character boundary, keeps the extension, and adds a short hash only when two
+   names would collide).
+5. **Backups:** the `file_tags` table already keeps every version of each file's text tags, so it
+   is the text backup. The journal adds only what `file_tags` lacks: embedded pictures a rewrite
+   removes or replaces.
+6. **chorus ids in files:** yes, `CHORUS_RECORDING_ID` is written, so moves done outside chorus
+   are followed by id; G-195's content match stays as the fallback for files without one.
+7. **Moves between library directories:** allowed.
+8. **Playlist files:** imported playlist files are a one-time import and chorus never writes them
+   afterwards. Only chorus's own exported playlists are regenerated after a move.
+9. **Who may apply:** `curate`.
+10. **Order of work:** after smart playlists, as recommended.
+
+## Open questions as asked (recommended default first)
 1. **What should the library look like on disk in a year?** One tree by artist whatever the
    source (`{filed_under}/[{year}] {album}/…`, with the source only in the database as
    provenance), or the source trees kept (`Spotify/`, `YTMusic/`, `CDs/`…)? *Default: the
@@ -510,7 +534,7 @@ usable over the API), G-193 → G-194 (moves), G-198 with them; G-195 when audio
 3. **ID3v2 version for MP3s:** *Default: keep each file's version (2.4 stays 2.4, 2.3 stays 2.3),
    new tags as 2.4 (Picard's default).* Alternatives: always 2.4 (Picard upgrades); always 2.3
    (oldest players).
-4. **Sanitiser:** *Default `posix`* (reproduces the layout; 119 paths hold `:` or `?*<>|"\`).
+4. **Sanitiser:** *Default `posix`* (answered: `portable`) (reproduces the layout; 119 paths hold `:` or `?*<>|"\`).
    Alternative `portable`, needed if the library is ever copied to FAT/exFAT or Windows.
 5. **Backups:** *Default `tags`* (tag blocks and removed pictures beside the database, small).
    Alternatives: `file` (a capped full copy of every rewritten file), `none`.
@@ -530,3 +554,4 @@ usable over the API), G-193 → G-194 (moves), G-198 with them; G-195 when audio
     library normalised before devices download it.
 
 _Written in session-013 — 2026-12-11 (design: the tag writer, renamer and reorganiser, the default template measured on the owner's library, the playlist write toggle)._
+_Updated in session-013 — 2026-12-11 (the owner's answers)._

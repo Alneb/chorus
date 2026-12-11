@@ -998,6 +998,35 @@ Deferred out of phase B:
   - **Recommended: automatic** (your answer), with the 30-minute watch and an admin hold.
   - What's open is whether a rollback should also **notify you** (default: yes, an alert).
 
+### Answered (2026-12-11, second round)
+- **Q1 → a setting.** A plain like does not download by default. Each user gets a `like_owns`
+  setting (default off); an explicit "own" (pin) always downloads.
+- **Q2 → `Downloads/` first, the template later.** Owned downloads go to a `Downloads/` library
+  directory while no renamer template exists. Once one exists (G-193), they are filed by the
+  template into the main tree; provenance keeps telling them apart.
+- **Q3 → the recommended order, plus your Bandcamp purchases.** YouTube Music > SoundCloud >
+  Bandcamp > YouTube video, Bandcamp first on the artist's own page. New: chorus signs in to your
+  Bandcamp account and downloads the FLACs of what you bought [G-219].
+- **Q4 → a wrong version is worse than "not found".** The matcher is strict: when the version is
+  in doubt it offers choices instead of playing a guess. Almost all music is on YouTube, so a
+  miss is usually the matcher's fault. The 90 % top-1 target is a floor to ratchet from, not the
+  goal.
+- **Q5 → run both tiers on the homeserver and compare.** The one-off script runs on the
+  homeserver for popularity ≥ 1 and ≥ 10; the measured sizes and hit rates decide [G-172].
+- **Q6 → opt-in per user.** Discovery uses a user's ListenBrainz token only when that user turns
+  it on; the scrobbling account alone does not imply it.
+- **Q7 → friends, YouTube rabbit holes, soundtracks (games, films).** You want to use Bandcamp
+  more. So the starting weights favour the YouTube Music related/watch graph and soundtrack
+  credits (composer and work links from MusicBrainz), friends' shares come in through captures
+  and similar users, and Bandcamp feeds start at a deliberately raised prior.
+- **Q8 → a visible "familiar ↔ adventurous" dial**, each pick explaining why it was chosen.
+- **Q9 → retire after 12 weeks, keep the data.** Old weekly playlists leave the playlist list
+  but are never deleted: their entries stay queryable (for taste and "what did I get that
+  week"). Yearly ones stay listed forever.
+- **Q10 → automatic rollback and an alert.**
+- **Loose ends:** remote entries use `remote=<provider>:<id>` on the existing `#EXTCHORUS:` line
+  (G-178 as written). The research sample cache is kept.
+
 <a id="registered-gaps"></a>
 ## 20. Registered gaps [G-142]
 
@@ -1035,5 +1064,7 @@ Phase B's work, one row per item. Status and phase are in [GAPS.md](../GAPS.md).
 | G-187 | Web: Discover, merged search with sources, holes, requests (phase D) |
 | G-188 | A YouTube Music account integration (owner: maybe later, separate) |
 | G-189 | Provider and extractor health surfaced to clients (status route, alerts with G-033) |
+| G-219 | Bandcamp purchases: sign in to the user's Bandcamp account and download the FLACs of their collection into the library |
 
 _Written in session-013 — 2026-12-11 (the phase B design, applying the owner's three rounds of answers)._
+_Updated in session-013 — 2026-12-11 (the owner's second-round answers, G-219)._
