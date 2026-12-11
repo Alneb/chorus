@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 19:12:44 CET
+Last regenerated: 2026-12-11 19:27:16 CET
 
 ## Summary
 
-- Commits: 604
+- Commits: 606
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 19:12:44 CET
 ## Graph
 
 ```
-* 524775e 2026-12-11 alneb  (HEAD -> main) docs(research): 18 — missing features and API inventory: all 87 OpenSubsonic endpoints vs the dispatcher (26 built, 58 missing, 3 proposed won't), comparable servers; gaps G-242–G-255
+* a17fc08 2026-12-11 alneb  (HEAD -> main) feat(subsonic): tokenInfo [G-242] and getUser for the caller's own user [G-250]; main's Rust gate green again (rustfmt 1.100 reformat, details.rs format_push_string, views::settings split under 100 lines, the settings test's shuffle_algorithm default, fetch_recording_lyrics in the client-core sweep and offline plan); G-172 done with the catalogue branch's final numbers
+* 27f0e5c 2026-12-11 alneb  docs: history
+* 524775e 2026-12-11 alneb  docs(research): 18 — missing features and API inventory: all 87 OpenSubsonic endpoints vs the dispatcher (26 built, 58 missing, 3 proposed won't), comparable servers; gaps G-242–G-255
 * c56d0f0 2026-12-11 alneb  docs: history
 * edc0774 2026-12-11 alneb  fix(scripts): debt.py --accept names the metrics it raises; bare --accept only adds new metrics (it had silently raised duplicate_blocks with a new metric)
 * 843d32d 2026-12-11 alneb  docs: history
@@ -62,7 +64,9 @@ Last regenerated: 2026-12-11 19:12:44 CET
 * 0636138 2026-12-11 alneb  wip(shuffle): r toggles shuffle with the user's shuffler (new per-user setting shuffle_algorithm: domain, store, wire, API, client-core, TUI Settings row); g r shuffles the whole library (client-core playing::shuffle_all); Algorithm::cycle removed (G-224) — OpenAPI bless + web types pending
 * c9ae3e6 2026-12-11 alneb  docs: history
 * fd0dee0 2026-12-11 alneb  docs: metadata as a parallel track (MD0–MD8, G-235 MusicBrainz matching of the owned library); roadmap tables regenerated
-| * 8b1a302 2026-12-11 alneb  (catalogue) docs: history
+| * f9c3840 2026-12-11 alneb  (catalogue) docs: history
+| * c2432a6 2026-12-11 alneb  docs(catalogue): final files verified and benched — ≥ 10 5.20 GB, ≥ 1 18.80 GB (47.4M tracks, 2.19M rescued, extras merged), coverage 97.2 / 99.2 %, artist-first text search warm p95 0.73 / 2.4 ms; staging and schema-1 files deleted
+| * 8b1a302 2026-12-11 alneb  docs: history
 | * 784b410 2026-12-11 alneb  docs(research/17): schema 2 measured — ≥ 10 3.65 GB (−14 %), ≥ 1 13.24 GB with 2.19M rescued tracks; the rescue's extras round
 | * e66969a 2026-12-11 alneb  docs(research/17): the extras measured; the library songs ≥ 1 missed and why; the rescue as built (68 of 805 parts by footer stats, 2,185,573 tracks); sections for schema 2 and fast search
 | * 23ed3dc 2026-12-11 alneb  docs(catalogue): CATALOGUE.md — the file format (schema 2, encodings, merged extras, meta) and the search paths with measured latency, for the lookup layer; notes for the future metadata API (member credits, ISRC fallback)
@@ -81,7 +85,13 @@ Last regenerated: 2026-12-11 19:12:44 CET
 | * 2720fbb 2026-12-11 alneb  docs: history
 | * 39ffbb1 2026-12-11 alneb  wip: catalogue-prepare.py (G-172): Spotify metadata → catalogue.db by tier, resumable per part; name-key fixture shared by a Rust and a Python test; miniature-dataset tests
 |/  
-| * c2d2d3a 2026-12-11 alneb  (discovery) docs: history
+| * 6c59b0b 2026-12-11 alneb  (discovery) docs: history
+| * 68844ed 2026-12-11 alneb  docs(index): REFACTOR-discovery-speed
+| * c4f1da0 2026-12-11 alneb  docs: history
+| * 8aac6b8 2026-12-11 alneb  feat(domain): stream_match — the stream matcher (G-170 partial) measured on 500 of the owner's songs: top-1 92.2 %, 99.8 % where YouTube Music has the song, 0 confident-wrong; search_capture/search_eval tools, sample script; DISCOVERY §10 target > 95 %; REFACTOR-discovery-speed
+| * ab10edb 2026-12-11 alneb  docs: history
+| * 60126d9 2026-12-11 alneb  feat(discover): speed — native InnerTube search first (sidecar fallback), URL cache + in-flight dedup, pre-resolve of the top hit, boot warm-up, DNS cache; stream_bench; research/19 (Rust vs Python, wrappers and JS engines measured)
+| * c2d2d3a 2026-12-11 alneb  docs: history
 | * cadf373 2026-12-11 alneb  wip(discover speed): native YouTube Music search client (stream::innertube: the InnerTube search POST from Rust, rows parsed by shape, gzip), play counts carried as a popularity hint (sidecar + native), recorded fixtures (session 014)
 | * b089142 2026-12-11 alneb  docs: history
 | * 035b4e8 2026-12-11 alneb  feat(discover): the owner's answers to B1 — extractor update state in the database (extractor_env, extractor_hold, extractor_step behind a StateStore port; chorusd extract works without a server; update.json gone); RecordingVersion gains Cover and Unknown; extractor alerts (new: broken) for every user; the image ships qjs, python3, bwrap, uv and a hash-pinned baseline extractor env (session 014)
@@ -995,6 +1005,38 @@ Last regenerated: 2026-12-11 19:12:44 CET
 ```
 
 ## Commits with stats
+
+### a17fc08 — feat(subsonic): tokenInfo [G-242] and getUser for the caller's own user [G-250]; main's Rust gate green again (rustfmt 1.100 reformat, details.rs format_push_string, views::settings split under 100 lines, the settings test's shuffle_algorithm default, fetch_recording_lyrics in the client-core sweep and offline plan); G-172 done with the catalogue branch's final numbers
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-api/src/lyrics.rs              |  2 +-
+ crates/chorus-api/src/settings.rs            |  6 ++-
+ crates/chorus-api/tests/it/settings.rs       |  2 +-
+ crates/chorus-client-core/src/details.rs     | 13 +++++--
+ crates/chorus-client-core/src/lyrics.rs      |  8 ++--
+ crates/chorus-client-core/src/playing.rs     |  6 ++-
+ crates/chorus-client-core/tests/it/layers.rs |  1 +
+ crates/chorus-server/src/lyrics.rs           |  4 +-
+ crates/chorus-server/src/main.rs             |  8 ++--
+ crates/chorus-store/src/settings.rs          |  4 +-
+ crates/chorus-subsonic/src/lib.rs            | 11 +++++-
+ crates/chorus-subsonic/src/user.rs           | 56 ++++++++++++++++++++++++++++
+ crates/chorus-subsonic/tests/it/http.rs      | 29 ++++++++++++++
+ crates/chorus-tui/src/ui/views.rs            | 23 +++++++++---
+ docs/GAPS.md                                 | 16 ++++----
+ docs/design/CLIENT-CORE.md                   |  1 +
+ docs/research/18-feature-inventory.md        |  6 +--
+ 17 files changed, 160 insertions(+), 36 deletions(-)
+
+### 27f0e5c — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 28 ++++++++++++++++++++++++----
+ 1 file changed, 24 insertions(+), 4 deletions(-)
 
 ### 524775e — docs(research): 18 — missing features and API inventory: all 87 OpenSubsonic endpoints vs the dispatcher (26 built, 58 missing, 3 proposed won't), comparable servers; gaps G-242–G-255
 
@@ -9446,6 +9488,6 @@ Last regenerated: 2026-12-11 19:12:44 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 259]
+## main...origin/main [adelante 261]
  M docs/HISTORY.md
 ```
