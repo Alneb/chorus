@@ -1,0 +1,177 @@
+# 17 — The catalogue tiers measured: popularity ≥ 1 vs ≥ 10 (G-172)
+
+The question (owner, 2026-12-11): run the one-off catalogue preparation on the home server for
+**both** tiers, popularity ≥ 1 and ≥ 10, and compare rows, file size, build time and how many of
+the library's ISRCs each tier covers. Then (same day, mid-run): "we want Spotify for metadata and
+discovery" — keep the extra metadata too (audio features, track info, artist–album links, images),
+"all in different datasets, in the most effective compressed and fast way to access them".
+
+Design: [DISCOVERY §8](../design/DISCOVERY.md) · dataset and remote-query measurement:
+[research/13 §6](13-discovery.md) · script: `docs/scripts/catalogue-prepare.py` · tests:
+`docs/scripts/test_catalogue_prepare.py`, `crates/chorus-domain/tests/name_key_fixture.rs`.
+
+## Contents
+1. [Setup](#1-setup)
+2. [The two tiers](#2-the-two-tiers)
+3. [Library coverage and lookup speed](#3-library-coverage-and-lookup-speed)
+4. [The extras](#4-the-extras)
+5. [The name-key port](#5-the-name-key-port)
+6. [Recommendation](#6-recommendation)
+7. [Failure modes seen and handled](#7-failure-modes-seen-and-handled)
+8. [Open questions](#8-open-questions)
+
+## 1. Setup
+- **Machine:** the home server (4 cores, 15 GB RAM, NixOS). Work area on its SSD data disk (137 GB
+  free at the start; the system disk had 19 GB, too little for both tiers). Nothing installed
+  system-wide: a Python venv (duckdb 2.0.1, pyarrow 26, regex 2026.12.10) with `libstdc++` taken
+  from the Nix store through `LD_LIBRARY_PATH` (the PyPI wheels expect it at a standard path,
+  NixOS has none). Python 3.13, Unicode 15.1.
+- **Source:** the Hugging Face mirror `alpha31476/spotify-metadata-parquet`, pinned to revision
+  `4c86e30f0be01ded0983887a883dd585df671152`.
+- **Politeness and priority:** 3 parts in flight, DuckDB's own HTTP retries plus a per-part retry
+  with exponential backoff, `nice -n 19 ionice -c3`, run detached (`setsid nohup`).
+- **The two runs were independent** (each its own staging file and full download), one after the
+  other, so the times compare fairly. Both used the same script version (1.0.0).
+- **What is read:** only the needed column chunks (DuckDB range requests); rows outside the tier
+  are dropped in memory, so the disk holds only the staging DuckDB file and the result.
+
+## 2. The two tiers
+
+| | popularity ≥ 10 | popularity ≥ 1 | ratio |
+|---|---:|---:|---:|
+| tracks | 12,447,764 | 45,216,197 | 3.6× |
+| albums | 5,406,892 | 15,413,506 | 2.9× |
+| artists (credited on the tier's tracks) | 1,748,325 | 5,142,039 | 2.9× |
+| track–artist credits | 17,491,280 | 64,430,343 | 3.7× |
+| artist–genre rows | 940,409 | 1,721,209 | 1.8× |
+| tracks without an ISRC | 1,236 (0.01 %) | 4,508 (0.01 %) | |
+| ranking parts read (boundary part) | 0–47 (47) | 0–172 (172) | |
+| **catalogue.db size** | **4.26 GB** | **14.68 GB** | 3.4× |
+| staging DuckDB (deletable after the build) | 1.93 GB | 5.83 GB | |
+| download (machine-wide receive counter) | ≈ 12.1 GB | ≈ 12.6 GB | ≈ 1× |
+| download time (all stages) | 25.0 min | 25.4 min | |
+| SQLite build time | 7.1 min | 27.7 min | 3.9× |
+| **total wall time** | **32.4 min** | **53.1 min** | 1.6× |
+
+- **Snapshot:** `fetched_at` runs 2025-03-13 → 2025-11-13 in both tiers, hence the file names
+  `catalogue-2025-11-pop10.db` and `catalogue-2025-11-pop1.db`.
+- **Consistency checks** (stored in each file's `meta`): every ranked track was found in `tracks`,
+  no track of the `tracks` table reaches the tier without being ranked (the two tables agree on
+  popularity), every track has its album and at least one credited artist. So the ranking is a
+  trustworthy definition of the tier.
+- **The tier counts equal research/13's** exactly (12,447,764 and 45,216,197).
+- **Download per stage** (GB, ≥ 10 / ≥ 1): ranking ≈ 0.2 / ≈ 0.7; tracks 7.05 / 7.14 (all 977
+  parts, 10 of 14 columns; the Spotify id column is two thirds of it); albums 2.50 / 2.65 (all 224
+  parts hold needed albums); credits 1.89 / 1.60 (all 1,328 parts); artists 0.46 / 0.46; genres
+  0.01. Both tiers download about the same because the tier is spread over every tracks,
+  albums and credits part: only the ranking head grows with the tier. (Credits differ by 0.3 GB
+  in the wrong direction: the counter is machine-wide, so other traffic on the server counts too.)
+- **Throughput:** ≈ 9.5 MB/s sustained over 3 streams; ≈ 1.3–1.5 tracks parts per second. Three
+  parts in each run stalled ≈ 70–80 s once (a slow CDN response) and then completed; no part
+  needed a retry.
+- **Where the bytes go** (≥ 10, `dbstat`): `track` 1.26 GB, `album` 0.68, `track_by_sp_id` 0.40,
+  `track_artist` 0.28, `track_by_isrc` 0.27, FTS data 0.26 + docsize 0.15, `track_artist_by_artist`
+  0.25, `album_by_sp_id` 0.17, `track_by_album` 0.17, `album_by_upc` 0.12, `artist` 0.11, the rest
+  < 0.1. ≥ 1: `track` 4.73, `album` 1.93, `track_by_sp_id` 1.45, `track_artist` 1.04,
+  `track_by_isrc` 1.00, FTS data 0.95 + docsize 0.55, `track_artist_by_artist` 0.91,
+  `track_by_album` 0.62, `album_by_sp_id` 0.49, `album_by_upc` 0.34, `artist` 0.32, the rest < 0.2.
+  So ≈ 340 B per track all-in, above research/13's 250 B estimate: the albums, the FTS index
+  and the Spotify-id indexes cost more than estimated (hence 14.7 GB for ≥ 1, not 11).
+
+## 3. Library coverage and lookup speed
+
+**ISRC coverage of the owner's library** (the 2,078 distinct ISRCs of the local dev database
+scanned from the owner's music folder, read-only):
+
+| | ≥ 10 | ≥ 1 |
+|---|---:|---:|
+| ISRCs found | **2,020 (97.2 %)** | **2,053 (98.8 %)** |
+| not found | 58 | 25 |
+
+Going from ≥ 10 to ≥ 1 adds 33 of the library's recordings (1.6 points) for 3.4× the disk.
+
+**Lookups** (300 random library recordings; the file cold, read on the server while the extras
+download ran in parallel, so these are pessimistic):
+
+| Lookup | ≥ 10 p50 / p95 | ≥ 1 p50 / p95 |
+|---|---:|---:|
+| by ISRC | 2.5 / 15.7 ms | 0.7 / 10.9 ms |
+| by Spotify id | 0.14 / 3.2 ms | 2.1 / 4.0 ms |
+| by UPC + the album's track list | 2.7 / 6.8 ms | 5.0 / 12.4 ms |
+| FTS5 candidates (title AND main artist, ≤ 200, bm25 order) | 28.7 / 221 ms | 94 / 788 ms |
+
+- Index seeks are cold-cache disk reads here (the design's "< 1 ms" is a warm number); fine for a
+  background linking pass either way.
+- **The FTS candidate step misses the 30 ms p95 budget** (DISCOVERY §8) with `ORDER BY rank` on
+  common words ("love", "the"): bm25 ranks every match. The candidates themselves are good: the
+  library recording's own track (same ISRC) is among the candidates for 221/227 (≥ 10) and
+  224/227 (≥ 1); median 2 candidates; 36 / 32 queries return none (titles with extra decorations
+  or a different main artist). Fixing the ranking cost is B6 work in `chorus-catalogue` (ideas:
+  drop `ORDER BY rank` and rerank the ≤ 200 in Rust; `LIMIT` before ranking; a phrase or prefix
+  query first, the bag of words only as a fallback; measure warm) [G-173].
+
+## 4. The extras
+Downloaded once against the ≥ 1 staging (`--extras --extras-tiers 1,10`), each written as its own
+SQLite file next to the catalogue, keyed by the catalogue's rowids. SQLite rather than Parquet
+because every use is a keyed seek and chorus already links SQLite (Parquet compresses ≈ 2× better
+but has the slow single lookups this whole exercise moved away from); DuckDB can attach the files
+for bulk scans. Compactness comes from encoding:
+
+| File | Contents | Encoding |
+|---|---|---|
+| `…-features.db` | the 12 audio features per track (danceability, energy, speechiness, acousticness, instrumentalness, liveness, valence, loudness, tempo, key, mode, time signature) | unit-interval features as integers in billionths, loudness and tempo in millionths: exact for the dataset's 3-significant-digit values (checked per run: `inexact_values` in meta), 1–4 bytes each instead of 8 for a REAL; `track INTEGER PRIMARY KEY` (no separate index) |
+| `…-trackinfo.db` | languages of performance (`en`, `en,es`; `zxx` = no words), has-lyrics, original title, version title; credited roles (main / featured …) per track | role names in a dictionary table; artists as catalogue rowids, the Spotify id only for artists outside the catalogue |
+| `…-artist-albums.db` | who appears on each of the tier's albums, incl. "appears on" and implicit credits: the artist graph's album edges | `WITHOUT ROWID`, both directions indexed |
+| `…-images.db` | album and artist image URLs (Spotify CDN) | a URL is `https://i.scdn.co/image/` + 16 hex "head" (family + size) + 24 hex picture id; a picture is one row: 12-byte id + a bitmask over a learned head dictionary; other hex URLs as 20 raw bytes; anything else verbatim. Every URL is rebuilt and compared at build time |
+
+Measured sizes and times: see the table below (filled when the run finished).
+
+<!-- extras-results -->
+
+## 5. The name-key port
+- The Python port of `chorus_domain::key` matched the Rust keys on the shared 220-string fixture
+  (`crates/chorus-domain/tests/fixtures/name-keys.jsonl`: the owner's library tags, Spotify names
+  in many scripts, every edge case of `key.rs`'s unit tests incl. Georgian Mtavruli, Cherokee,
+  orphan marks, a Devanagari vowel sign starting a word) and on a one-off differential run over
+  **67,953 real names** (library tags + a 40k-row Spotify sample), under both Unicode 16 (Python
+  3.14, laptop) and Unicode 15.1 (Python 3.13, server).
+- How it stays exact: apostrophes deleted first (they never touch the word or dot state in
+  `key.rs`), then one tokenizer regex with the same Unicode properties Rust uses
+  (`\p{Alphabetic}`/`\p{N}` for `char::is_alphanumeric`, `\p{M}` for `is_combining_mark`, via the
+  `regex` module), then the same initial-merging and article rules.
+- Speed: ≈ 5 µs per key; the ≥ 1 build computes 65.8M keys in a 4-process pool (tracks 420 s
+  including the SQLite inserts).
+
+## 6. Recommendation
+**Import popularity ≥ 1 on the home server; keep ≥ 10 as the light option for small machines.**
+- For the library's own linking the tiers are nearly equal: ≥ 10 already finds **97.2 %** of the
+  library's ISRCs, ≥ 1 adds 1.6 points (33 recordings) for **3.4× the disk** (4.3 → 14.7 GB).
+- But the owner's purpose is **metadata and discovery** ("charts are terrible, we need real ways
+  of discovering music"). The 32.8M tracks that ≥ 1 adds (popularity 1–9) are exactly the long
+  tail that charts never show: obscure scrobbles to match (listened-not-owned), holes in small
+  labels' albums, captured links to little-known tracks, and the tail of the artist graph and the
+  audio-feature space that "more like this" should reach into. A ≥ 10 catalogue would quietly
+  bias discovery towards the already-popular.
+- The cost is affordable on the home server (113 GB free on its SSD after both runs) and the
+  build is a one-off (53 min). The real cost is the slower text-candidate step (§3), which is B6
+  work either way.
+- Keep ≥ 10 as a supported option (`--min-popularity 10`) for installs with little disk: it is
+  the same schema, 4.3 GB, and fine for library linking.
+- Decide with data: DISCOVERY §17's real-data test (listened-not-owned over the owner's
+  ListenBrainz history) can run against both files; if ≥ 1 does not find meaningfully more, fall
+  back to ≥ 10.
+
+## 7. Failure modes seen and handled
+- PyPI wheels on NixOS need `libstdc++.so.6` → taken from the Nix store per run, nothing installed.
+- A part stalling for ≈ 75 s (CDN) → the other workers kept going; no retry needed. A failed part
+  rolls back its transaction and retries with backoff (2–64 s).
+- A tier's staging reused with another `--parts` limit → refused (derived sets would be partial).
+- Test data off the integer grid (float artefacts like 0.00030750000000000005) → the features
+  writer counts such values in `inexact_values`; the real data's 3-significant-digit values fit.
+
+## 8. Open questions
+- Which tier chorus imports by default (recommendation above) [G-172].
+- The FTS candidate step's speed (§3) [G-173].
+- Whether to delete the staging files (1.9 + 5.8 GB) now or keep them for re-cutting extras.
+
+_Written in session-013 — 2026-12-11 (both tiers built and measured on the home server; the extras)._
