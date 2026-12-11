@@ -14,6 +14,39 @@ pub struct LyricsList {
     pub versions: Vec<LyricsDto>,
 }
 
+/// What `POST /api/library/recordings/{id}/lyrics/fetch` did (LYRICS.md §8, G-220).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum LyricsFetchOutcome {
+    /// Asked now: lyrics came back and are in `lyrics`.
+    Found,
+    /// Asked now: the provider says the song has no words.
+    Instrumental,
+    /// Asked now: the provider has nothing for it.
+    NotFound,
+    /// Not asked: a synced version is already there.
+    HasSynced,
+    /// Not asked: the song's files say it is instrumental.
+    InstrumentalFiles,
+    /// Not asked: the provider answered lately (within 30 days); `lyrics` holds that answer.
+    AskedRecently,
+    /// Not asked: no present copy with a duration to match on.
+    NotPlayable,
+    /// The provider couldn't answer now (network, rate limit): try again later.
+    Unavailable,
+    /// Lyrics lookups are off on this server (`--lrclib false`).
+    Off,
+}
+
+/// The fetch's outcome and the recording's versions after it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct LyricsFetchResult {
+    pub outcome: LyricsFetchOutcome,
+    pub lyrics: LyricsList,
+}
+
 /// One version.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
