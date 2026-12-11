@@ -43,7 +43,7 @@ WEB_ROUTE_RE = re.compile(r"""['"`](/api/[^'"`?]*)""")
 # `impl Api {`, `impl Reads for Mirror {`, `impl<T> Foo<T> {`: the type methods belong to.
 IMPL_RE = re.compile(r"^impl(?:<[^>]*>)?\s+(?:[\w:]+(?:<[^>]*>)?\s+for\s+)?(?:[\w:]+::)?(\w+)")
 # Receivers whose type is known by shape: `client.api()` is an `Api`, `client.reads()` the `Mirror`.
-RECEIVERS = {"api()": "Api", "reads()": "Mirror", "mirror": "Mirror", "library": "Library", "client": "Client"}
+RECEIVERS = {"api()": "Api", "api": "Api", "reads()": "Mirror", "mirror": "Mirror", "library": "Library", "client": "Client"}
 # The method a statement uses: `Method::PUT`, `.post(`, `self.get(` (the helper is a GET).
 METHOD_RE = re.compile(r"Method::([A-Z]+)|\.(get|post|put|patch|delete)\(")
 
