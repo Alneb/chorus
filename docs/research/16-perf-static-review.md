@@ -496,6 +496,16 @@ All of these extend `crates/chorus-perf` and `docs/scripts/perf.sh`; none become
 | sqlite3 one-off after the scrobbles mode | 5 | `library_generation` with `.timer on` before and after the partial index |
 | TUI draw timing (log the slowest frame per second) | 13 | frames with 10k / 100k queues |
 
+## Status (session 013)
+- **Done:** 1 (`WriteTx::record` dedups with a `HashSet`); 2, fix 1 (a scan that didn't move
+  `library_generation` skips the relink sweep; the sweep logs its `ms`); 3, the review index
+  (`review_item_by_subjects`); 5, the index (`change_library`, checked with `EXPLAIN QUERY PLAN`: `SCAN
+  change USING INDEX change_library`); 7, fix 1 (only a pass that refetched mirrored documents moves
+  `SyncView::generation`); B1 (one test binary per crate); B3 (`[profile.perf]`, thin LTO, used by
+  `perf.sh`; `PERF_PROFILE=release` measures the deploy build).
+- **Open:** the rest, in the order below; the hourly playlist rematch of finding 2 still retries
+  every unresolved entry.
+
 ## Suggested order
 
 1. The cheap, certain wins: finding 1 (the `HashSet`), 5 (one index), 3's review index, 7's
@@ -511,3 +521,4 @@ Open question for the owner: is a full rescan of an unchanged library expected t
 run; if scans are triggered by every Syncthing change, they move to the top.
 
 _Written in session-013 — 2026-12-11 (cold static performance review)._
+_Updated in session-013 — 2026-12-11 (status: the cheap wins done)._

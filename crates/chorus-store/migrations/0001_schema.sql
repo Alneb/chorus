@@ -444,6 +444,10 @@ CREATE TABLE change (
     uid       TEXT CHECK (uid IS NULL OR length(uid) = 36)
 ) STRICT;
 CREATE INDEX change_by_user ON change(user_id, seq);
+-- Only the shared library changes: `library_generation` (the search index's freshness check, run
+-- after every commit burst and every 5 s) reads one entry here instead of walking back over every
+-- listen, like and queue change (research/16 finding 5; session 013).
+CREATE INDEX change_library ON change(seq) WHERE entity IN ('artist', 'release', 'recording', 'assets');
 
 -- Scanner runs: progress, counts, and the generation number used by `file.seen_scan`.
 CREATE TABLE scan (
@@ -1191,6 +1195,9 @@ CREATE TABLE review_item (
     CHECK ((state = 'open') = (decided_at IS NULL))
 ) STRICT;
 CREATE INDEX review_item_open ON review_item(kind, created_at) WHERE state = 'open';
+-- identify's "is this pair already up for review?" check (`kind` + `subjects`) on every scan, which
+-- otherwise scans every review item of its kind (research/16 finding 3; session 013).
+CREATE INDEX review_item_by_subjects ON review_item(kind, subjects);
 
 -- Training data for the learned scorer: every decision, every undone automatic merge (a negative)
 -- and the hand-labelled holdout (never trained on).

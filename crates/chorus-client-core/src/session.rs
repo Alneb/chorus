@@ -100,7 +100,8 @@ pub enum SyncStatus {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct SyncView {
     pub status: SyncStatus,
-    /// Bumped after every pass that changed the mirror, and during a snapshot after each
+    /// Bumped after every pass that changed mirrored documents (not for skipped changes such as
+    /// listens), and during a snapshot after each
     /// catalogue kind it finished (a `watch` may skip states; a counter can't lose a change).
     pub generation: u64,
     /// A snapshot is copying the catalogue: how far it has got (`None` otherwise).
@@ -312,7 +313,12 @@ async fn sync_loop(
                         restored = adopt_queue(&client, &player, &snapshots, restored).await;
                     }
                     let fresh = client.freshness().await.ok();
-                    (SyncStatus::Done { freshness: fresh }, pass.snapshot || pass.changes > 0, pass.alerts)
+                    // Only a pass that changed mirrored documents moves `generation`: a listen,
+                    // a device or a request change is skipped by the plan and touches nothing an
+                    // app shows from the mirror, so it must not make the TUI re-read its whole
+                    // library after every played track (research/16 finding 7).
+                    let changed = pass.snapshot || pass.refetched > 0;
+                    (SyncStatus::Done { freshness: fresh }, changed, pass.alerts)
                 }
             },
             Err(e) if e.admission() == Admission::HoldForCredentials => (SyncStatus::HeldForCredentials, false, false),
