@@ -7,7 +7,8 @@
 use chorus_domain::change::Change;
 use chorus_domain::entity::{Track, User};
 use chorus_domain::id::{Id, Uid};
-use chorus_domain::queue::{Queue, QueueError, QueueOp, QueueVersion};
+use chorus_domain::queue::{Facts, NoFacts, Queue, QueueError, QueueOp, QueueVersion, TrackFacts};
+use chorus_domain::shuffle::Taste;
 
 use crate::{Result, Store, StoreError, WriteTx};
 
@@ -78,7 +79,11 @@ impl WriteTx {
             return Ok(Err(QueueRefusal::UnknownTracks(missing)));
         }
         let was = queue.current();
-        if let Err(e) = queue.apply(op) {
+        // A shuffle needs each track's artist, album and the user's taste (G-152); read only when
+        // this edit can shuffle (a shuffled context, or shuffle being turned on).
+        let shuffles = queue.shuffle().is_some() || matches!(op, QueueOp::SetShuffle { shuffle: Some(_), .. });
+        let facts = if shuffles { self.shuffle_facts(user, &queue, &op).await? } else { ShuffleFacts::default() };
+        if let Err(e) = queue.apply_with(op, &facts) {
             return Ok(Err(QueueRefusal::Invalid(e)));
         }
         if queue.current() != was {
@@ -115,6 +120,59 @@ impl WriteTx {
         .await?;
         self.record(Change::Queue { user, version: queue.version().0 });
         Ok(())
+    }
+
+    /// Artist, album and taste of every track the queue holds or the op names (SHUFFLE.md
+    /// §Weighted-shuffle inputs). One query over a JSON list (unchecked: `json_each`, as below).
+    async fn shuffle_facts(&mut self, user: Id<User>, queue: &Queue, op: &QueueOp) -> Result<ShuffleFacts> {
+        let mut tracks: Vec<Uid<Track>> = queue.entries().iter().map(|e| e.track).collect();
+        if let QueueOp::PlayContext { tracks: t, .. } | QueueOp::Replace { tracks: t, .. } = op {
+            tracks.extend(t.iter().copied());
+        }
+        tracks.sort_unstable();
+        tracks.dedup();
+        let ids = serde_json::to_string(&tracks).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
+        let rows = sqlx::query(
+            "SELECT t.uuid, a.uuid, rg.uuid,
+               (SELECT feeling FROM liked l WHERE l.user_id = ?2 AND l.recording_id = t.recording_id),
+               (SELECT stars FROM rating r WHERE r.user_id = ?2 AND r.recording_id = t.recording_id),
+               (SELECT stars FROM rating r WHERE r.user_id = ?2 AND r.release_group_id = rel.release_group_id),
+               (SELECT stars FROM rating r WHERE r.user_id = ?2 AND r.artist_id = p.artist_id),
+               EXISTS (SELECT 1 FROM star s WHERE s.user_id = ?2
+                       AND (s.release_group_id = rel.release_group_id OR s.artist_id = p.artist_id)),
+               EXISTS (SELECT 1 FROM exclusion x WHERE x.user_id = ?2 AND x.scope = 'shuffle_radio'
+                       AND (x.recording_id = t.recording_id OR x.release_group_id = rel.release_group_id
+                            OR x.artist_id = p.artist_id))
+             FROM json_each(?1) j JOIN track t ON t.uuid = j.value
+             JOIN release rel ON rel.id = t.release_id
+             JOIN release_group rg ON rg.id = rel.release_group_id
+             LEFT JOIN artist_credit_part p ON p.credit_id = t.credit_id AND p.position = 0
+             LEFT JOIN artist a ON a.id = p.artist_id",
+        )
+        .bind(ids)
+        .bind(user.raw())
+        .fetch_all(self.conn())
+        .await?;
+        let stars = |v: Option<i64>| v.and_then(|s| u8::try_from(s).ok());
+        let mut out = std::collections::HashMap::with_capacity(rows.len());
+        for r in rows {
+            use sqlx::Row;
+            let track = crate::browse::uid_of("track", r.try_get::<String, _>(0)?)?;
+            let artist = r.try_get::<Option<String>, _>(1)?.map(|u| crate::browse::uid_of("artist", u)).transpose()?;
+            let album = crate::browse::uid_of("release_group", r.try_get::<String, _>(2)?)?;
+            let feeling: Option<String> = r.try_get(3)?;
+            let taste = Taste {
+                loved: feeling.as_deref() == Some("love"),
+                hated: feeling.as_deref() == Some("hate"),
+                stars: stars(r.try_get(4)?),
+                album_stars: stars(r.try_get(5)?),
+                artist_stars: stars(r.try_get(6)?),
+                starred: r.try_get(7)?,
+            };
+            let excluded: bool = r.try_get(8)?;
+            out.insert(track, TrackFacts { artist, album: Some(album), weight: taste.weight(), excluded });
+        }
+        Ok(ShuffleFacts(out))
     }
 
     /// The op's track ids that name no track.
@@ -154,6 +212,16 @@ impl WriteTx {
     }
 }
 
+/// [`TrackFacts`] read from the library and the user's marks; a track not found is neutral.
+#[derive(Debug, Default)]
+struct ShuffleFacts(std::collections::HashMap<Uid<Track>, TrackFacts>);
+
+impl Facts for ShuffleFacts {
+    fn facts(&self, track: Uid<Track>) -> TrackFacts {
+        self.0.get(&track).copied().unwrap_or_else(|| NoFacts.facts(track))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use chorus_domain::audio::Codec;
@@ -174,6 +242,39 @@ mod tests {
             .await
             .unwrap();
         (user, Uid::parse(&ids[0]).unwrap(), Uid::parse(&ids[1]).unwrap())
+    }
+
+    /// G-152: a shuffled context reads the user's marks: a song hidden from shuffle (here by
+    /// its recording) is left out of every algorithm's order.
+    #[tokio::test]
+    async fn a_shuffle_leaves_out_what_the_user_hid() {
+        let (store, _dir) = store().await;
+        let (user, a, b) = two_tracks(&store).await;
+        let rec: i64 = sqlx::query_scalar("SELECT recording_id FROM track WHERE uuid = ?")
+            .bind(b.to_string())
+            .fetch_one(store.reader())
+            .await
+            .unwrap();
+        let mut tx = store.write().await.unwrap();
+        let scope = chorus_domain::rating::ExclusionScope::ShuffleRadio;
+        tx.set_exclusion(user, scope, chorus_domain::rating::Target::Recording(Id::from_raw(rec)), true).await.unwrap();
+        for (v, algorithm) in
+            [chorus_domain::shuffle::Algorithm::Pure, chorus_domain::shuffle::Algorithm::Spread].into_iter().enumerate()
+        {
+            let v = u64::try_from(v).unwrap() * 2;
+            let shuffle = QueueOp::SetShuffle { shuffle: Some(algorithm), seed: 1 };
+            tx.edit_queue(user, QueueVersion(v), shuffle).await.unwrap().unwrap();
+            let play = QueueOp::PlayContext {
+                source: chorus_domain::queue::ContextRef::Tracks,
+                tracks: vec![a, b],
+                start: None,
+                seed: 9,
+            };
+            let q = tx.edit_queue(user, QueueVersion(v + 1), play).await.unwrap().unwrap().queue;
+            let order: Vec<_> = q.entries().iter().map(|e| e.track).collect();
+            assert_eq!(order, vec![a], "{algorithm:?}: the hidden song is left out");
+        }
+        tx.commit().await.unwrap();
     }
 
     #[tokio::test]

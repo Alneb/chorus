@@ -81,6 +81,52 @@ impl Weight {
     }
 }
 
+/// The love multiplier (SHUFFLE.md §Weighted-shuffle inputs): a loved song is about 3× likelier.
+pub const W_LOVE: f64 = 3.0;
+/// The rating multipliers, 1★ to 5★ (3★ neutral, symmetric on a log scale around it).
+pub const W_RATING: [f64; 5] = [0.25, 0.5, 1.0, 1.6, 2.5];
+/// The cap, so no single song dominates.
+pub const W_MAX: f64 = 10.0;
+
+/// A song's taste, as the weighted shuffle reads it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Taste {
+    pub loved: bool,
+    pub hated: bool,
+    /// The song's own rating, 1–5.
+    pub stars: Option<u8>,
+    /// Its album's, then its main artist's rating (inherited at square-root strength).
+    pub album_stars: Option<u8>,
+    pub artist_stars: Option<u8>,
+    /// Its album or main artist is starred (inherited love, at square-root strength).
+    pub starred: bool,
+}
+
+impl Taste {
+    /// `L · S`, capped (SHUFFLE.md). Hated → 0 (never). The recency and play-through factors (R, P)
+    /// come with the listen statistics [G-152].
+    pub fn weight(self) -> Weight {
+        if self.hated {
+            return Weight::NEVER;
+        }
+        let rating = |s: u8| W_RATING[usize::from(s.clamp(1, 5) - 1)];
+        let l = if self.loved {
+            W_LOVE
+        } else if self.starred {
+            W_LOVE.sqrt()
+        } else {
+            1.0
+        };
+        let s = match (self.stars, self.album_stars, self.artist_stars) {
+            (Some(own), _, _) => rating(own),
+            (None, Some(album), _) => rating(album).sqrt(),
+            (None, None, Some(artist)) => rating(artist).sqrt(),
+            (None, None, None) => 1.0,
+        };
+        Weight((l * s).min(W_MAX))
+    }
+}
+
 /// One entry of the context to shuffle: its id, its artist and album keys (Spread spreads by
 /// them; every algorithm's no-adjacent pass and the pass boundary use the artist), and its weight
 /// (Weighted only).
@@ -391,6 +437,21 @@ mod tests {
             let both: HashSet<Vec<u32>> = (0..64).map(|s| order(&flat(2), None, a, Seed(s), 0, None).ids).collect();
             assert_eq!(both.len(), 2, "{a:?}: two tracks give both orders across seeds");
         }
+    }
+
+    #[test]
+    fn weight_formula() {
+        let w = |t: Taste| t.weight().get();
+        assert_eq!(w(Taste { hated: true, loved: true, ..Taste::default() }), 0.0, "hated never");
+        assert_eq!(w(Taste::default()), 1.0);
+        assert_eq!(w(Taste { loved: true, ..Taste::default() }), 3.0);
+        assert_eq!(w(Taste { stars: Some(5), ..Taste::default() }), 2.5);
+        assert!(
+            (w(Taste { album_stars: Some(5), ..Taste::default() }) - 2.5f64.sqrt()).abs() < 1e-12,
+            "inherited at √"
+        );
+        assert_eq!(w(Taste { stars: Some(3), album_stars: Some(5), ..Taste::default() }), 1.0, "the song's own wins");
+        assert_eq!(w(Taste { loved: true, stars: Some(5), ..Taste::default() }), 7.5);
     }
 
     #[test]
