@@ -414,6 +414,51 @@ Per kind (client wall time, server walk included), batched server only → with 
 - **How to rerun:** the walks are plain `GET /api/sync/snapshot/{kind}?after=&limit=` timed per page after a warm-up walk; the first sync is `chorus --audio none --no-connect` in a pseudo-terminal with fresh `XDG_*` dirs, then the same again for the second start, with the timings read from `tui.log`.
 
 
+## A7 rerun at 100k (session 013, 2026-12-11)
+The first 100k run since session 004, after the public-ids, lyrics, covers and first-sync work. The
+harness had rotted and was repaired first (research/16 finding 8):
+- it still asked for integer ids (`/api/library/artists/2183`): 600 of 2,200 requests failed. It now
+  samples 2,000 public uuids per kind from the run database (read-only) before the load stage;
+- the synthetic rows lived under a made-up root (`/perf-library`) while the real tone files were
+  under `target/perf/lib`, so their streams 404ed. Generator v3 seeds the real canonical root;
+- it now builds the `perf-release` profile (thin LTO): a 15 s incremental rebuild instead of a
+  ~2.5 min fat-LTO link (research/16 B3). The profile isn't called `perf` because `target/perf/` is the
+  harness's work directory.
+
+Laptop (Fedora 44), loopback, `perf-release` chorusd, 100,003 tracks / 7,723 releases / 2,951 artists:
+
+| endpoint | p50 ms | p95 ms | p99 ms | max ms |
+|---|---:|---:|---:|---:|
+| album | 1.4 | 3.6 | 14.4 | 18.2 |
+| albums page | 4.0 | 20.8 | 28.1 | 31.4 |
+| artist | 0.6 | 1.3 | 6.1 | 15.2 |
+| artists page | 6.3 | 17.0 | 22.1 | 26.5 |
+| queue | 0.2 | 0.4 | 0.5 | 4.4 |
+| search | 4.9 | 16.3 | **787.2** | 803.7 |
+| subsonic album | 2.1 | 4.7 | 16.3 | 18.8 |
+| subsonic albumList2 | 3.0 | 5.0 | 16.4 | 19.8 |
+| subsonic search3 | 6.2 | 17.0 | **780.8** | 792.0 |
+| sync page | 4.1 | 11.5 | 19.6 | 21.1 |
+| track | 0.5 | 0.8 | 4.9 | 14.8 |
+| **all** (2,200 req, 1,184 req/s) | 2.9 | 13.8 | 21.7 | 803.7 |
+
+| budget | limit | measured | |
+|---|---:|---:|---|
+| cold start | 1000 ms | 219 ms | ok |
+| p99 API latency (all) | 30 ms | 21.7 ms | ok |
+| first audio byte, direct | 150 ms | 1.3 ms | ok |
+| first audio byte, transcoded | 400 ms | 108 ms | ok |
+| peak memory (PSS) | 256 MiB | **282 MiB** | missed |
+
+Owner (2026-12-11): **perf budgets are measured only, not a gate.** Two things to look at:
+- **Search tail (~790 ms p99, both APIs):** the p50 is 5–6 ms, so this is a few requests waiting
+  on something. The likely cause is the in-memory index being (re)built while the load runs:
+  the cold start answers before the index is ready, and the first searches wait for the build
+  (SEARCH.md "Building the index": ~0.7 s at 100k). To check: time the first search alone after
+  start-up, and log the index build's end against the run's first search.
+- **Memory 282 MiB PSS (was under 256 in session 004):** grew with the art cache, lyrics and the
+  search index's packed reads. To profile with `heaptrack` before deciding: raise the budget, or cut.
+
 ## RSS vs PSS (why the memory budget is measured as PSS)
 
 The 767 MiB baseline was not chorusd's own memory:
@@ -442,3 +487,4 @@ _Updated in session-004 — 2026-12-09 (scrobbles at 100k: harness mode, propose
 _Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
 _Updated in session-012 — 2026-12-10 (first sync: snapshot pages before/after, whole first sync, time to first visible library)._
 _Updated in session-013 — 2026-12-11 (perf.sh builds the `perf` profile: thin LTO, research/16 B3)._
+_Updated in session-013 — 2026-12-11 (A7 rerun at 100k, harness repaired)._
