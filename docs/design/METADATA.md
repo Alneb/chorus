@@ -280,9 +280,12 @@ and LRCLIB clients' rate gates; the catalogue file and its access paths (CATALOG
 0.02 ms, artist-first text 0.49 / 2.4 ms p50/p95 on ≥ 1).
 
 ## 4. The crate: `chorus-metadata`
-**One crate, as the owner asked** ("in the metadata crate all together"), with the network and
-file adapters behind cargo features so the crates that only need the rules (store, search,
-client-core) don't compile HTTP or the catalogue reader (§17 Q1 offers the two-crate variant).
+**Two crates (owner, session 016, §17 Q1):** `chorus-metadata` holds the rules (everything
+pure below: `normal/`, `model/`, `rules/`, `aliases/`, `consensus/`, `lookup/` and its port
+traits); `chorus-metadata-sources` holds the adapters (the `sources/` tree below, one cargo
+feature each), so the store, search and client-core depend on the rules alone and never compile
+HTTP or the catalogue reader. The layer test (MD1.2) fails if `chorus-metadata` depends on
+`chorus-metadata-sources`. The tree below is drawn as one; `sources/` is the second crate.
 
 ```text
 chorus-metadata
@@ -787,6 +790,26 @@ The owner's data stays private: aggregates in public docs, names only where the 
 Credits: added to docs/CREDITS.md (designs learned from; no code copied in MD0).
 
 ## 17. Questions for the owner
+**Answered (owner, session 016, 2026-12-11):**
+| Q | Answer |
+|---|---|
+| 1 Crate shape | **(b) two crates**: `chorus-metadata` (rules) + `chorus-metadata-sources` (adapters), §4 |
+| 2 Catalogue reader | **(a) MD1.7**: "the code and the database are already there" (catalogue branch) |
+| 3 C-day | **(a) after both `discovery` and `metadata` merge into main**, one move commit |
+| 4 Claim storage | **(a) every source's claims, the file's included**, measured at 100k |
+| 5 Disagreements | **(a) badge on the field, review only when identity is affected; per-field policies as proposed in §5.4** |
+| 6 Merge length rule | already decided (session 006): **the 2 s rule** with the ISRC refinement (different ISRCs merge on name + length only with a remaster word); max(3 s, 1 %) only for linking to outside sources |
+| 7 Offline | **(a) shown values and their source mirrored; claim lists and source records online-only** |
+| 8 MB supplementary data | **(a) use it**: fetched by each server, never redistributed, credited (session 005: non-commercial data is fine as an opt-in extra) |
+| 9 MB auto-linking | **(a) automatic when sure**, database only, undoable (session 005); tags stay manual (2026-12-11) |
+| 10 Reaching MB | the web service at 1 req/s with the record cache; the dump is processed once on the laptop for MD7's training pairs (session 005), not for matching |
+| 11 SongRec | optional, opt-in, rate-limited (session 014); on demand per file is the default; a background setting stays off unless the owner enables it |
+| 12 listen-merge.py | stays an outside tool (session 014), checked against the name fixture (MD1.3) |
+| 13 Band members | **Partly:** "in this Camel case for sure, in general I don't know". So: a library artist set ⊆ the source's, where every extra artist is a **member of the library's band per MusicBrainz membership**, counts as agreement; any other subset goes to **review** (never auto), and its outcomes become `match_label`s; measure on the owner's data before widening the rule |
+| 14 Spotify images | **open** (default until answered: none; MusicBrainz/CAA and fanart.tv only) |
+
+The original options follow, kept for the record.
+
 Each with options; the recommended default comes first.
 
 1. **Crate shape.** (a) **One crate `chorus-metadata`, source adapters behind cargo features**
@@ -864,3 +887,5 @@ plus the existing ones this plan schedules:
   MD1.6).
 
 _Written in session-016 — 2026-12-11 (MD0: the metadata brain, the code inventory on main, catalogue and discovery, the crate, claims and consensus, the rules, the discovery contract, MD1–MD8, questions)._
+
+_Updated in session-016 — 2026-12-11._
