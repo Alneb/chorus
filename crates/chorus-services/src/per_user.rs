@@ -11,6 +11,38 @@ use chorus_store::{ListenRange, Mark, MarkEvent, Personal, StoredLike, StoredLis
 
 use crate::services::{area, pass, pass_write};
 
+/// [`PerUser::personal`], cached per user (research/16 finding 6): Subsonic needs it on every
+/// media request, and it reads every love, star and rating the user has (10–30 ms with 10k
+/// loves). The entry is keyed by the user's newest private change and the library generation,
+/// two single-row index reads, so a like, a star, a rating or a scan makes it stale at once.
+#[derive(Debug, Default)]
+pub struct PersonalCache {
+    by_user: std::sync::Mutex<CachedPersonal>,
+}
+
+/// Each user's marks with the key they were read at: (newest private change, library generation).
+type CachedPersonal = std::collections::HashMap<UserId, ((i64, i64), std::sync::Arc<Personal>)>;
+
+impl PersonalCache {
+    /// The user's marks, from the cache when nothing of theirs (or the library) changed since.
+    pub async fn get(&self, svc: crate::Services<'_>, user: UserId) -> crate::error::Result<std::sync::Arc<Personal>> {
+        let key = (svc.store.user_change_seq(user).await?, svc.store.library_generation().await?);
+        if let Some((k, p)) = self.lock().get(&user)
+            && *k == key
+        {
+            return Ok(p.clone());
+        }
+        let fresh = std::sync::Arc::new(svc.store.personal(user).await?);
+        self.lock().insert(user, (key, fresh.clone()));
+        Ok(fresh)
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, CachedPersonal> {
+        // The map stays consistent between statements, so a panic elsewhere doesn't spoil it.
+        self.by_user.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
 area!(
     /// Stars, ratings, exclusions and one's own marks.
     PerUser,

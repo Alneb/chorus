@@ -158,6 +158,20 @@ impl Store {
         Ok(self.track_listen_facts(Id::from_raw(track)).await?.map(|f| f.text))
     }
 
+    /// The user's newest private change (0 if none): one entry of `change_by_user`. Anything that
+    /// changes [`Self::personal`]'s answer for them logs one (a like, a star, a rating), so it keys
+    /// a cache of it, together with the library generation (a new track of a loved recording).
+    pub async fn user_change_seq(&self, user: UserId) -> Result<i64> {
+        let u = user.raw();
+        Ok(sqlx::query_scalar!(
+            r#"SELECT seq AS "seq!: i64" FROM change WHERE user_id = ? ORDER BY seq DESC LIMIT 1"#,
+            u
+        )
+        .fetch_optional(self.reader())
+        .await?
+        .unwrap_or(0))
+    }
+
     /// Everything the user starred and rated, for Subsonic's `starred` and `userRating` fields
     /// and `getStarred2`.
     pub async fn personal(&self, user: UserId) -> Result<Personal> {

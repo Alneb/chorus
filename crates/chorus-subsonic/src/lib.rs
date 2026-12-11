@@ -59,9 +59,25 @@ pub struct SubsonicState {
     pub art: chorus_services::art::ArtCache,
     /// Listens and "now playing" (chorus-services `scrobble`).
     pub scrobbles: chorus_services::scrobble::Scrobbles,
+    /// Each user's stars, loves and ratings, cached until one of them (or the library) changes.
+    pub personal: chorus_services::per_user::PersonalCache,
 }
 
 impl SubsonicState {
+    /// The state over these parts, with an empty per-user marks cache.
+    pub fn new(
+        store: Store,
+        search: chorus_services::search::Search,
+        root: LibRoot,
+        auth: Authenticator,
+        media: (Transcoder, chorus_services::art::ArtCache),
+        scrobbles: chorus_services::scrobble::Scrobbles,
+    ) -> Self {
+        let (transcoder, art) = media;
+        let personal = chorus_services::per_user::PersonalCache::default();
+        Self { store, search, root, auth, transcoder, art, scrobbles, personal }
+    }
+
     /// The use cases. Every read and write goes through here: this is the only place in the
     /// adapter that touches the store field (`tests/layers.rs` checks; docs/REFACTOR-services.md).
     pub const fn svc(&self) -> Services<'_> {
@@ -339,8 +355,8 @@ async fn dispatch(
     let svc = app.svc();
     // Per-user `starred` dates for whatever is listed (empty for public methods).
     let st = match device {
-        Some(d) if method.lists_media() => svc.per_user().personal(d.user.id).await.map_err(|e| internal(&e))?,
-        _ => Personal::default(),
+        Some(d) if method.lists_media() => app.personal.get(svc, d.user.id).await.map_err(|e| internal(&e))?,
+        _ => std::sync::Arc::default(),
     };
     Ok(match method {
         Method::Ping => ok(f, None, None),
