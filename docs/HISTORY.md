@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 18:58:21 CET
+Last regenerated: 2026-12-11 18:58:47 CET
 
 ## Summary
 
-- Commits: 592
+- Commits: 594
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 18:58:21 CET
 ## Graph
 
 ```
-* bb4a963 2026-12-11 alneb  (HEAD -> main) ci: run the docs gate stage (gap registry + debt ratchet) as its own job; rustscan.scan_file accepts files outside the repo (the cohesion self-test failed in a clean clone with no target/)
+* 1997ab5 2026-12-11 alneb  (HEAD -> main) feat(scripts): gaps.py --check covers source code — a TODO/FIXME/XXX/HACK comment needs a registered G-id (none today; keeps it at zero)
+* 5cf78f6 2026-12-11 alneb  docs: history
+* bb4a963 2026-12-11 alneb  ci: run the docs gate stage (gap registry + debt ratchet) as its own job; rustscan.scan_file accepts files outside the repo (the cohesion self-test failed in a clean clone with no target/)
 * 664992c 2026-12-11 alneb  docs: history
 * d657ae6 2026-12-11 alneb  feat(scripts): gapburn.py [G-239] — the gap registry over time from git (per-version chart, closing commit per gap, open ages) → docs/GAPS-BURNDOWN.md; gaps.py --check requires a done row to name its evidence
 * d01bad9 2026-12-11 alneb  docs: history
@@ -983,6 +985,22 @@ Last regenerated: 2026-12-11 18:58:21 CET
 ```
 
 ## Commits with stats
+
+### 1997ab5 — feat(scripts): gaps.py --check covers source code — a TODO/FIXME/XXX/HACK comment needs a registered G-id (none today; keeps it at zero)
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/scripts/gaps.py | 26 ++++++++++++++++++++++++++
+ 1 file changed, 26 insertions(+)
+
+### 5cf78f6 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 27 +++++++++++++++++++++++----
+ 1 file changed, 23 insertions(+), 4 deletions(-)
 
 ### bb4a963 — ci: run the docs gate stage (gap registry + debt ratchet) as its own job; rustscan.scan_file accepts files outside the repo (the cohesion self-test failed in a clean clone with no target/)
 
@@ -9317,6 +9335,6 @@ Last regenerated: 2026-12-11 18:58:21 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 247]
+## main...origin/main [adelante 249]
  M docs/HISTORY.md
 ```
