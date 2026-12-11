@@ -6,6 +6,7 @@ use std::collections::HashSet;
 use chorus_domain::id::{ArtistUid, ReleaseGroupUid, TrackUid};
 use ratatui::widgets::ListState;
 
+use chorus_client_core::arrange::Arrangement;
 use chorus_client_core::library::Library;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,6 +32,8 @@ pub struct Tree {
     open_albums: HashSet<(ArtistUid, ReleaseGroupUid)>,
     pub rows: Vec<Row>,
     pub list: ListState,
+    /// Which albums show and in what order [G-226].
+    pub arrangement: Arrangement,
 }
 
 impl Tree {
@@ -39,19 +42,19 @@ impl Tree {
     pub fn rebuild(&mut self, library: &Library) {
         let keep = self.selected();
         self.rows.clear();
-        for artist in &library.artists {
-            self.rows.push(Row::Artist(artist.id));
-            if !self.open_artists.contains(&artist.id) {
+        for (artist, albums) in library.arranged(self.arrangement, chorus_client_core::writes::now()) {
+            self.rows.push(Row::Artist(artist));
+            if !self.open_artists.contains(&artist) {
                 continue;
             }
-            for &album in &artist.albums {
-                self.rows.push(Row::Album { artist: artist.id, album });
-                if !self.open_albums.contains(&(artist.id, album)) {
+            for album in albums {
+                self.rows.push(Row::Album { artist, album });
+                if !self.open_albums.contains(&(artist, album)) {
                     continue;
                 }
                 let tracks = library.album(album).map(|a| a.tracks.as_slice()).unwrap_or_default();
                 for (index, &track) in tracks.iter().enumerate() {
-                    self.rows.push(Row::Track { artist: artist.id, album, track, index });
+                    self.rows.push(Row::Track { artist, album, track, index });
                 }
             }
         }
@@ -116,10 +119,14 @@ impl Tree {
         }
     }
 
-    /// Open an artist and select its row (a search hit).
+    /// Open an artist and select its row (a search hit); a filter that hides it is cleared.
     pub fn reveal(&mut self, artist: ArtistUid, library: &Library) {
         self.open_artists.insert(artist);
         self.rebuild(library);
+        if !self.rows.contains(&Row::Artist(artist)) {
+            self.arrangement.filter = chorus_client_core::arrange::Filter::All;
+            self.rebuild(library);
+        }
         self.list.select(self.rows.iter().position(|r| *r == Row::Artist(artist)));
     }
 }

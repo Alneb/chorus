@@ -15,6 +15,7 @@ use chorus_domain::like::Feeling;
 use chorus_domain::lyrics::Lyrics;
 use chorus_domain::queue::Repeat;
 use chorus_domain::time::Position;
+use chorus_wire::settings::UserSettingsDto;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Style};
@@ -313,17 +314,26 @@ fn library(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
         // A first sync is copying: say how far, whatever is already shown.
         (Some(p), _) => syncing_line(&p),
         (None, None) => "reading the library…".to_owned(),
-        (None, Some(_)) => format!(
-            "{} artists · {} albums · {} tracks",
-            app.library.artists.len(),
-            app.library.albums.len(),
-            app.library.tracks.len()
-        ),
+        (None, Some(_)) => {
+            let totals = format!(
+                "{} artists · {} albums · {} tracks",
+                app.library.artists.len(),
+                app.library.albums.len(),
+                app.library.tracks.len()
+            );
+            match app.tree.arrangement.label() {
+                Some(a) => format!("{totals} · {a}"),
+                None => totals,
+            }
+        }
     };
     let rest = header(f, theme, area, "Library", &sub);
     let items: Vec<ListItem> = app.tree.rows.iter().map(|r| ListItem::new(library_row(app, theme, *r))).collect();
     if items.is_empty() && app.sync.progress.is_some() {
         return empty(f, rest, "Copying the library: albums appear here as they arrive.");
+    }
+    if items.is_empty() && app.tree.arrangement.filter != chorus_client_core::arrange::Filter::All {
+        return empty(f, rest, "No album matches this filter: v shows the next one.");
     }
     if items.is_empty() && app.loaded.is_some() {
         return empty(f, rest, "Nothing in the mirror yet: the first sync is still copying, or the library is empty.");
@@ -448,70 +458,95 @@ fn settings(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
 
 /// One list row per setting, with its current value (`…` until the server answers).
 fn setting_items(app: &App) -> Vec<ListItem<'static>> {
-    let user = app.settings.user;
-    let row = |label: &str, value: String| {
-        ListItem::new(Line::from(vec![Span::styled(format!(" {label:<24}"), dim()), Span::styled(value, text())]))
-    };
-    let on = |b: bool| if b { "on".to_owned() } else { "off".to_owned() };
     SettingRow::ALL
         .iter()
-        .map(|r| match r {
-            SettingRow::Quality(net) => row(
-                &format!("Quality on {}", net.title()),
-                user.map_or_else(|| "…".to_owned(), |u| quality_label(net.of(u.stream_quality))),
-            ),
-            SettingRow::DeviceQuality => row(
-                "This device's quality",
-                match &app.settings.device {
-                    None => "…".to_owned(),
-                    Some(Ok(q)) => account_settings::device_label(*q),
-                    Some(Err(_)) => "needs the server".to_owned(),
-                },
-            ),
-            SettingRow::ShowHidden => {
-                row("Show hidden songs", user.map_or_else(|| "…".to_owned(), |u| on(u.show_hidden)))
-            }
-            SettingRow::Shuffler => row(
-                "Shuffle with",
-                user.map_or_else(
-                    || "…".to_owned(),
-                    |u| account_settings::algorithm_label(u.shuffle_algorithm).to_owned(),
-                ),
-            ),
-            SettingRow::Scrobbling => row(
-                "Scrobble accounts",
-                match &app.accounts.list {
-                    None => "… · Enter manages".to_owned(),
-                    Some(Ok(l)) => format!("{} · Enter manages", plural(l.accounts.len(), "account")),
-                    Some(Err(_)) => "needs the server".to_owned(),
-                },
-            ),
-            SettingRow::Art => row(
-                "Cover art",
-                format!(
-                    "{} (now: {})",
-                    match app.config.art {
-                        Art::Auto => "auto",
-                        Art::Sixel => "sixel",
-                        Art::Kitty => "kitty",
-                        Art::Iterm2 => "iTerm2",
-                        Art::Halfblocks => "half-blocks",
-                        Art::Off => "off",
-                    },
-                    app.art.protocol()
-                ),
-            ),
-            SettingRow::Accent => row("Accent from the cover", on(app.config.accent_from_cover)),
-            SettingRow::Theme => row(
-                "Terminal background",
-                match app.config.theme {
-                    ThemeChoice::Dark => "dark".to_owned(),
-                    ThemeChoice::Light => "light".to_owned(),
-                },
-            ),
-            SettingRow::Mouse => row("Mouse and touch", on(app.config.mouse)),
+        .map(|r| {
+            let value = server_setting(app, *r).unwrap_or_else(|| local_setting(app, *r));
+            ListItem::new(Line::from(vec![
+                Span::styled(format!(" {:<24}", setting_label(*r)), dim()),
+                Span::styled(value, text()),
+            ]))
         })
         .collect()
+}
+
+fn setting_label(row: SettingRow) -> String {
+    match row {
+        SettingRow::Quality(net) => format!("Quality on {}", net.title()),
+        SettingRow::DeviceQuality => "This device's quality".into(),
+        SettingRow::ShowHidden => "Show hidden songs".into(),
+        SettingRow::Shuffler => "Shuffle with".into(),
+        SettingRow::Scrobbling => "Scrobble accounts".into(),
+        SettingRow::Imports => "Listen imports".into(),
+        SettingRow::Art => "Cover art".into(),
+        SettingRow::Accent => "Accent from the cover".into(),
+        SettingRow::Theme => "Terminal background".into(),
+        SettingRow::Mouse => "Mouse and touch".into(),
+    }
+}
+
+/// A server-kept setting's value (`…` until read); `None` for this device's own settings.
+fn server_setting(app: &App, row: SettingRow) -> Option<String> {
+    let user = app.settings.user;
+    let of = |f: &dyn Fn(UserSettingsDto) -> String| user.map_or_else(|| "…".to_owned(), f);
+    let manages = |n: Option<&Result<usize, String>>, word: &str, none: &str| match n {
+        None => none.to_owned(),
+        Some(Ok(n)) => format!("{} · Enter manages", plural(*n, word)),
+        Some(Err(_)) => "needs the server".to_owned(),
+    };
+    Some(match row {
+        SettingRow::Quality(net) => of(&|u| quality_label(net.of(u.stream_quality))),
+        SettingRow::DeviceQuality => match &app.settings.device {
+            None => "…".to_owned(),
+            Some(Ok(q)) => account_settings::device_label(*q),
+            Some(Err(_)) => "needs the server".to_owned(),
+        },
+        SettingRow::ShowHidden => of(&|u| on(u.show_hidden)),
+        SettingRow::Shuffler => of(&|u| account_settings::algorithm_label(u.shuffle_algorithm).to_owned()),
+        SettingRow::Scrobbling => {
+            let n = app.accounts.list.as_ref().map(|l| l.as_ref().map(|l| l.accounts.len()).map_err(Clone::clone));
+            manages(n.as_ref(), "account", "… · Enter manages")
+        }
+        SettingRow::Imports => {
+            let n = app.imports.list.as_ref().map(|l| l.as_ref().map(Vec::len).map_err(Clone::clone));
+            manages(n.as_ref(), "import", "Enter imports a history")
+        }
+        SettingRow::Art | SettingRow::Accent | SettingRow::Theme | SettingRow::Mouse => return None,
+    })
+}
+
+/// This device's own settings (`tui.toml`).
+fn local_setting(app: &App, row: SettingRow) -> String {
+    match row {
+        SettingRow::Art => format!(
+            "{} (now: {})",
+            match app.config.art {
+                Art::Auto => "auto",
+                Art::Sixel => "sixel",
+                Art::Kitty => "kitty",
+                Art::Iterm2 => "iTerm2",
+                Art::Halfblocks => "half-blocks",
+                Art::Off => "off",
+            },
+            app.art.protocol()
+        ),
+        SettingRow::Accent => on(app.config.accent_from_cover),
+        SettingRow::Theme => match app.config.theme {
+            ThemeChoice::Dark => "dark".to_owned(),
+            ThemeChoice::Light => "light".to_owned(),
+        },
+        SettingRow::Mouse => on(app.config.mouse),
+        SettingRow::Quality(_)
+        | SettingRow::DeviceQuality
+        | SettingRow::ShowHidden
+        | SettingRow::Shuffler
+        | SettingRow::Scrobbling
+        | SettingRow::Imports => String::new(),
+    }
+}
+
+fn on(b: bool) -> String {
+    if b { "on" } else { "off" }.to_owned()
 }
 
 /// The read-only facts under the settings: server, session, sync, library, scrobbling, alerts.

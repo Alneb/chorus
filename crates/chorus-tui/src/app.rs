@@ -35,6 +35,7 @@ use crate::art::{Art, Detection, Request};
 use crate::config::{Art as ArtChoice, Config, Theme};
 use crate::event::Event;
 use crate::hit::{HitMap, Target};
+use crate::imports::{ImportRow, Imports};
 use crate::page::{self, Page};
 use crate::services::Services;
 use crate::tree::{Row, Tree};
@@ -96,6 +97,8 @@ pub enum Overlay {
     Devices,
     /// The scrobble accounts (opened from Settings) [G-215].
     Accounts,
+    /// The listen imports (opened from Settings) [G-158].
+    Imports,
 }
 
 #[derive(Debug, Default)]
@@ -120,6 +123,8 @@ pub enum SettingRow {
     Shuffler,
     /// Opens the scrobble-accounts popup.
     Scrobbling,
+    /// Opens the listen-imports popup.
+    Imports,
     Art,
     Accent,
     Theme,
@@ -127,13 +132,14 @@ pub enum SettingRow {
 }
 
 impl SettingRow {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Quality(Net::Wifi),
         Self::Quality(Net::Mobile),
         Self::DeviceQuality,
         Self::ShowHidden,
         Self::Shuffler,
         Self::Scrobbling,
+        Self::Imports,
         Self::Art,
         Self::Accent,
         Self::Theme,
@@ -203,6 +209,7 @@ pub struct App {
     page_from: View,
     pub settings: SettingsState,
     pub accounts: Accounts,
+    pub imports: Imports,
     /// Copies of recordings, for the album page's format line.
     pub copies: HashMap<RecordingUid, Vec<CopyRow>>,
     /// The playing recording's lyrics, as Now playing follows them.
@@ -289,6 +296,7 @@ impl App {
             page_from: View::Library,
             settings: SettingsState::default(),
             accounts: Accounts::default(),
+            imports: Imports::default(),
             copies: HashMap::new(),
             lyrics: LyricsView::default(),
             enqueue_mode: false,
@@ -388,6 +396,8 @@ impl App {
                 self.settings.device = Some(Err(e));
             }
             Event::DeviceQuality(q) => self.settings.device = Some(q),
+            Event::Imports(list) => self.imports.arrived(list),
+            Event::Mix(mix) => self.play_mix(mix),
         }
     }
 
@@ -436,7 +446,7 @@ impl App {
         if self.view == View::Search && self.search.typing && self.overlay.is_none() && self.type_key(k) {
             return;
         }
-        if self.overlay == Some(Overlay::Accounts) && self.accounts.token.is_some() && self.type_token(k) {
+        if self.text_box().is_some() && self.type_in_box(k) {
             return;
         }
         let scopes = self.scopes();
@@ -454,6 +464,7 @@ impl App {
             (None, View::Queue) => Some(Scope::Queue),
             (None, View::Settings) => Some(Scope::Settings),
             (Some(Overlay::Accounts), _) => Some(Scope::Accounts),
+            (Some(Overlay::Imports), _) => Some(Scope::Imports),
             (Some(Overlay::Devices), _)
             | (None, View::Now | View::Playlists | View::Discover | View::Search | View::Page) => None,
         };
@@ -478,34 +489,65 @@ impl App {
         true
     }
 
-    /// A key typed into the ListenBrainz token box; `false`: not a text key.
-    fn type_token(&mut self, k: &KeyEvent) -> bool {
-        let Some(token) = self.accounts.token.as_mut() else { return false };
+    /// The popup's text box being typed in, if any: the ListenBrainz token or an import's path.
+    pub fn text_box(&mut self) -> Option<&mut String> {
+        match self.overlay {
+            Some(Overlay::Accounts) => self.accounts.token.as_mut(),
+            Some(Overlay::Imports) => self.imports.path.as_mut(),
+            Some(Overlay::Help | Overlay::Devices) | None => None,
+        }
+    }
+
+    /// What Enter does in the popup's open text box, if one is open ("connect", "import").
+    pub const fn box_label(&self) -> Option<&'static str> {
+        match self.overlay {
+            Some(Overlay::Accounts) if self.accounts.token.is_some() => Some("connect"),
+            Some(Overlay::Imports) if self.imports.path.is_some() => Some("import"),
+            _ => None,
+        }
+    }
+
+    /// A key typed into the open text box; `false`: not a text key, dispatch it normally.
+    fn type_in_box(&mut self, k: &KeyEvent) -> bool {
+        let Some(text) = self.text_box() else { return false };
         match k.code {
-            KeyCode::Char(c) if !k.modifiers.intersects(crossterm::event::KeyModifiers::CONTROL) => token.push(c),
-            KeyCode::Backspace => drop(token.pop()),
-            KeyCode::Esc => self.accounts.token = None,
-            KeyCode::Enter => {
-                let token = self.accounts.token.take().unwrap_or_default();
-                if token.trim().is_empty() {
-                    self.say("no token typed: nothing sent".into());
-                } else {
-                    self.say("checking the token with ListenBrainz…".into());
-                    self.services.connect_listenbrainz(token);
-                }
+            KeyCode::Char(c) if !k.modifiers.intersects(crossterm::event::KeyModifiers::CONTROL) => text.push(c),
+            KeyCode::Backspace => drop(text.pop()),
+            KeyCode::Esc => {
+                self.accounts.token = None;
+                self.imports.path = None;
             }
+            KeyCode::Enter => self.submit_box(),
             _ => return false,
         }
         true
     }
 
+    /// Enter in a text box: send what was typed (an empty box sends nothing).
+    fn submit_box(&mut self) {
+        let (typed, what) = match self.overlay {
+            Some(Overlay::Accounts) => (self.accounts.token.take(), "token"),
+            Some(Overlay::Imports) => (self.imports.path.take(), "path"),
+            Some(Overlay::Help | Overlay::Devices) | None => return,
+        };
+        let typed = typed.unwrap_or_default();
+        if typed.trim().is_empty() {
+            return self.say(format!("no {what} typed: nothing sent"));
+        }
+        if self.overlay == Some(Overlay::Accounts) {
+            self.say("checking the token with ListenBrainz…".into());
+            self.services.connect_listenbrainz(typed);
+        } else {
+            self.say("reading the files…".into());
+            self.services.start_import(self.imports.format, typed);
+        }
+    }
+
     /// Pasted text (bracketed paste) goes to the box being typed in, if any.
     fn paste(&mut self, text: &str) {
         let text = text.trim();
-        if self.overlay == Some(Overlay::Accounts)
-            && let Some(token) = self.accounts.token.as_mut()
-        {
-            token.push_str(text);
+        if let Some(b) = self.text_box() {
+            b.push_str(text);
         } else if self.overlay.is_none() && self.view == View::Search && self.search.typing {
             self.search.input.push_str(text);
             self.rerun_search();
@@ -762,6 +804,8 @@ impl App {
             Action::PlayNext => self.add(true),
             Action::NextArtist => self.tree.jump_artist(true),
             Action::PrevArtist => self.tree.jump_artist(false),
+            Action::LibraryFilter => self.arrange(true),
+            Action::LibrarySort => self.arrange(false),
             Action::Collapse => match self.view {
                 View::Library => self.tree.collapse(&self.library),
                 View::Page => self.back(),
@@ -773,10 +817,13 @@ impl App {
             Action::ClearQueue => self.services.player(Command::Edit(QueueOp::Clear)),
             Action::Shuffle => self.toggle_shuffle(),
             Action::ShuffleAll => self.shuffle_all(),
+            Action::PlayMix => self.ask_mix(),
             Action::SettingNext => self.change_setting(true),
             Action::SettingPrev => self.change_setting(false),
             Action::AccountRetry => self.retry_account(),
             Action::AccountRemove => self.remove_account(),
+            Action::ImportFormatNext => self.step_import_format(true),
+            Action::ImportFormatPrev => self.step_import_format(false),
         }
     }
 
@@ -807,6 +854,26 @@ impl App {
                 }
             }
         }
+    }
+
+    fn open_imports(&mut self) {
+        self.overlay = Some(Overlay::Imports);
+        self.services.watch_imports();
+    }
+
+    /// Enter in the imports popup: on the start row, ask for the path; on an import, re-read.
+    fn activate_import(&mut self) {
+        match self.imports.selected() {
+            Some(ImportRow::Start) => self.imports.path = Some(String::new()),
+            Some(ImportRow::Import(_)) => self.services.watch_imports(),
+            None => {}
+        }
+    }
+
+    fn step_import_format(&mut self, forward: bool) {
+        let f = chorus_client_core::imports::step_format(self.imports.format, forward);
+        self.imports.format = f;
+        self.imports.rows.select(self.imports.rows().iter().position(|r| *r == ImportRow::Start));
     }
 
     fn retry_account(&mut self) {
@@ -865,6 +932,56 @@ impl App {
             self.services.player(Command::Edit(op));
         }
         self.say(format!("shuffling the whole library ({n} songs, {})", algorithm.name()));
+    }
+
+    /// `v` (filter) or `O` (sort) on the Library: the next choice, said and applied.
+    fn arrange(&mut self, filter: bool) {
+        use chorus_client_core::arrange::{Filter, Sort, cycle};
+        let a = &mut self.tree.arrangement;
+        let said = if filter {
+            a.filter = cycle(&Filter::ALL, a.filter, true);
+            format!("showing {} albums", a.filter.label())
+        } else {
+            a.sort = cycle(&Sort::ALL, a.sort, true);
+            format!("sorted by {}", a.sort.label())
+        };
+        self.tree.rebuild(&self.library);
+        if self.tree.rows.is_empty() {
+            return self.say(format!("{said}: none match"));
+        }
+        self.say(said);
+    }
+
+    /// `g m`: ask the server for a mix; it plays when it arrives ([`Self::play_mix`]).
+    fn ask_mix(&mut self) {
+        if self.sync.status == SyncStatus::Offline {
+            let key = self.keymap.first(Scope::Global, Action::ShuffleAll).unwrap_or_else(|| "shuffle all".into());
+            return self.say(format!("a mix needs the server (offline); {key} shuffles this device's library"));
+        }
+        self.say("asking the server for a mix…".into());
+        self.services.mix();
+    }
+
+    /// A mix arrived: play it as the context, in its order (songs this device's library doesn't
+    /// hold yet are left out: there is nothing to show them with).
+    fn play_mix(&mut self, mix: Result<chorus_wire::library::RandomTracks, String>) {
+        let mix = match mix {
+            Ok(m) => m,
+            Err(e) => return self.say(format!("no mix: {e}")),
+        };
+        let tracks: Vec<TrackUid> =
+            mix.items.iter().map(|t| t.id).filter(|t| self.library.tracks.contains_key(t)).collect();
+        if tracks.is_empty() {
+            return self.say("the mix came back empty: nothing in the library to pick from yet".into());
+        }
+        let n = tracks.len();
+        for op in chorus_client_core::playing::play_mix(tracks, mix.seed.0) {
+            self.services.player(Command::Edit(op));
+        }
+        self.say(format!(
+            "playing a mix of {n} songs ({}; shuffle off: the mix is its own order)",
+            mix.algorithm.name()
+        ));
     }
 
     /// Repeat: off → all → one → off.
@@ -1076,6 +1193,7 @@ impl App {
             }
             SettingRow::Mouse => self.set_mouse(!self.config.mouse),
             SettingRow::Scrobbling => self.open_accounts(),
+            SettingRow::Imports => self.open_imports(),
         }
     }
 
@@ -1087,6 +1205,10 @@ impl App {
             Some(Overlay::Accounts) => {
                 let n = self.accounts.rows().len();
                 return Some((&mut self.accounts.rows, n));
+            }
+            Some(Overlay::Imports) => {
+                let n = self.imports.rows().len();
+                return Some((&mut self.imports.rows, n));
             }
             Some(Overlay::Help) | None => {}
         }
@@ -1216,6 +1338,7 @@ impl App {
                 return;
             }
             Some(Overlay::Accounts) => return self.activate_account(),
+            Some(Overlay::Imports) => return self.activate_import(),
             Some(Overlay::Help) | None => {}
         }
         match self.view {

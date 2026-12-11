@@ -44,6 +44,10 @@ pub struct Album {
     pub has_cover: bool,
     /// The default edition's tracks, in disc and track order.
     pub tracks: Vec<TrackUid>,
+    /// When the library first held it (`None` in a mirror synced from an older server).
+    pub added: Option<chorus_domain::time::UnixMs>,
+    /// Some edition has a lossless copy present (the edition rank's `owned_lossless`).
+    pub lossless: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -163,6 +167,8 @@ impl Library {
                     // The group's URL is its default edition's (null until a scan settles one).
                     has_cover: g.group.cover_url.is_some() || g.editions.iter().any(|e| e.cover_url.is_some()),
                     tracks,
+                    added: g.group.added_at,
+                    lossless: g.editions.iter().any(|e| e.rank.owned_lossless),
                 },
             );
         }

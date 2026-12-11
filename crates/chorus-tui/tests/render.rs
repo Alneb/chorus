@@ -218,6 +218,8 @@ async fn every_view_renders_and_taps_work_against_a_real_server() {
     explore(&mut app, &mut inputs).await;
     cover_column_follows_width_and_c(&mut app);
     the_other_views(&mut app, &mut inputs, &srv.url).await;
+    library_control(&mut app);
+    mix_and_imports(&mut app, &mut inputs).await;
     scrobble_accounts(&mut app, &mut inputs, &srv.links).await;
     services.session.shutdown().await;
 }
@@ -422,6 +424,70 @@ async fn the_other_views(app: &mut App, inputs: &mut Inputs, url: &str) {
 
 fn said(app: &App, what: &str) -> bool {
     app.notice.as_ref().is_some_and(|(n, _)| n.contains(what))
+}
+
+/// The Library's filter (`v`) and sort (`O`) [G-226]: the fixture is two lossy (Opus) albums.
+fn library_control(app: &mut App) {
+    app.run(Action::ShowLibrary);
+    key(app, KeyCode::Char('v'));
+    let s = show("library: loved", &screen(app));
+    assert!(s.contains("No album matches this filter") && said(app, "none match"), "{s}");
+    for _ in 0..4 {
+        key(app, KeyCode::Char('v')); // rated, starred, lossless, lossy only
+    }
+    let s = show("library: lossy", &screen(app));
+    assert!(s.contains("· lossy only") && s.contains("Burial") && s.contains("Four Tet"), "{s}");
+    for _ in 0..2 {
+        key(app, KeyCode::Char('v')); // added lately (both, just scanned), then all
+    }
+    assert_eq!(app.tree.arrangement.filter, chorus_client_core::arrange::Filter::All);
+    key(app, KeyCode::Char('O'));
+    let s = show("library: by added", &screen(app));
+    assert!(s.contains("· by recently added") && s.contains("Burial"), "{s}");
+    key(app, KeyCode::Char('O'));
+    key(app, KeyCode::Char('O'));
+    assert_eq!(app.tree.arrangement.label(), None, "back to the default");
+}
+
+/// `g m` plays the server's mix [G-259]; Settings → Listen imports uploads a file and shows the
+/// import's report [G-158] (this server's import port is unwired, so it fails, and says why).
+async fn mix_and_imports(app: &mut App, inputs: &mut Inputs) {
+    key(app, KeyCode::Char('g'));
+    key(app, KeyCode::Char('m'));
+    pump(app, inputs, "a mix playing", |a| {
+        a.snapshot.queue.entries().len() == 4 && said(a, "playing a mix of 4 songs")
+    })
+    .await;
+    assert_eq!(app.snapshot.queue.shuffle(), None, "the mix plays in its own order");
+
+    app.run(Action::Settings);
+    let row = chorus_tui::app::SettingRow::ALL.iter().position(|r| *r == chorus_tui::app::SettingRow::Imports);
+    app.settings.list.select(row);
+    key(app, KeyCode::Enter);
+    pump(app, inputs, "the imports", |a| a.imports.list.is_some()).await;
+    let s = show("imports", &screen(app));
+    assert!(s.contains("Listen imports") && s.contains("‹ ListenBrainz export (zip or JSONL) ›"), "{s}");
+    key(app, KeyCode::Right);
+    assert!(screen(app).contains("‹ Last.fm export ›"));
+    key(app, KeyCode::Left);
+    assert!(!said(app, "seek"), "← → pick the format here");
+
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("listens.jsonl"), b"{}\n").unwrap();
+    key(app, KeyCode::Enter);
+    app.on_terminal(&TermEvent::Paste(dir.path().display().to_string()));
+    let typing = show("import path", &screen(app));
+    assert!(typing.contains(&format!("› {}_", dir.path().display())), "{typing}");
+    key(app, KeyCode::Enter);
+    pump(app, inputs, "the import's end", |a| {
+        a.imports.imports().first().is_some_and(|i| i.state != chorus_wire::imports::ImportState::Running)
+    })
+    .await;
+    key(app, KeyCode::Up);
+    let s = show("import done", &screen(app));
+    assert!(s.contains("listenbrainz · failed · 1 file") && s.contains("not available on this server"), "{s}");
+    key(app, KeyCode::Esc);
+    assert!(app.overlay.is_none());
 }
 
 /// Scrobble accounts [G-215], from Settings: connect ListenBrainz with a pasted token, switch it

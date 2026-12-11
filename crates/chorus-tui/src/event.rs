@@ -75,4 +75,8 @@ pub enum Event {
     Alerts(Result<Vec<String>, String>),
     /// This device's stream-quality override (`Ok(None)`: it follows the account's setting).
     DeviceQuality(Result<Option<chorus_domain::quality::StreamQuality>, String>),
+    /// The user's listen imports, newest first [G-158] (online only).
+    Imports(Result<Vec<chorus_wire::imports::ImportStatus>, String>),
+    /// A random mix the server picked [G-259] (online only).
+    Mix(Result<chorus_wire::library::RandomTracks, String>),
 }

@@ -70,6 +70,8 @@ pub struct GroupRow {
     pub mbid: Option<String>,
     /// Every edition is hidden.
     pub hidden: bool,
+    /// When the library first held it (its row was made: the first scan that found it).
+    pub added: chorus_domain::time::UnixMs,
 }
 
 /// One edition (release) of a group.
@@ -460,7 +462,7 @@ impl Store {
             r#"SELECT g.id AS "id!: i64", g.uuid AS "uid!: String", g.mbid, g.credit_id AS "credit!: i64",
                       g.primary_type, g.secondary_types AS "secondary!: String",
                       g.default_release_id AS "default_id?: i64", dr.uuid AS "default_uid?: String",
-                      g.default_pinned AS "pinned!: i64",
+                      g.default_pinned AS "pinned!: i64", g.created_at AS "added!: i64",
                       (SELECT ra.text FROM release r JOIN release_alias ra ON ra.release_id = r.id AND ra.is_primary = 1
                        WHERE r.release_group_id = g.id ORDER BY (r.id = g.default_release_id) DESC, r.id LIMIT 1) AS "title!: String",
                       (SELECT MIN(r.date_year) FROM release r WHERE r.release_group_id = g.id) AS "first_year?: i64",
@@ -491,6 +493,7 @@ impl Store {
                 pinned: r.pinned == 1,
                 mbid: r.mbid,
                 hidden: r.hidden,
+                added: chorus_domain::time::UnixMs(r.added),
             };
             out.push((r.id, row));
         }

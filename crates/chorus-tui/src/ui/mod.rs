@@ -115,6 +115,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         Some(Overlay::Help) => overlay::help(f, app, theme),
         Some(Overlay::Devices) => overlay::devices(f, app, theme),
         Some(Overlay::Accounts) => overlay::accounts(f, app, theme),
+        Some(Overlay::Imports) => overlay::imports(f, app, theme),
         None => {}
     }
 }
@@ -405,61 +406,12 @@ struct Hint {
     later: bool,
 }
 
+/// A view's or popup's hints: (scope, action, label), in order.
+type Picks = &'static [(Scope, Action, &'static str)];
+
 /// The view's 3–5 most useful keys, then `? keys` (TUI.md §Key hints lists the choice).
 fn hints(app: &App) -> Vec<Hint> {
-    use Action as A;
-    use Scope::{Accounts as Ac, Global as G, List as Li, Queue as Q, Settings as S};
-    let pick: &[(Scope, Action, &'static str)] = match (app.overlay, app.view) {
-        (Some(Overlay::Devices), _) => &[(Li, A::Activate, "play there"), (G, A::Home, "close")],
-        (Some(Overlay::Help), _) => &[(G, A::Home, "close")],
-        (Some(Overlay::Accounts), _) if app.accounts.token.is_some() => &[],
-        (Some(Overlay::Accounts), _) => &[
-            (Li, A::Activate, "on/off · connect"),
-            (Ac, A::AccountRetry, "retry"),
-            (Ac, A::AccountRemove, "remove"),
-            (G, A::Home, "close"),
-        ],
-        (None, View::Now) => &[
-            (G, A::TogglePlay, "play/pause"),
-            (G, A::Next, "next"),
-            (G, A::Shuffle, "shuffle"),
-            (G, A::Devices, "devices"),
-            (G, A::Search, "search"),
-        ],
-        (None, View::Queue) => {
-            &[(Li, A::Activate, "play"), (Q, A::Remove, "remove"), (Q, A::MoveDown, "move"), (G, A::Shuffle, "shuffle")]
-        }
-        (None, View::Library) => &[
-            (Li, A::Activate, "open · play"),
-            (Li, A::OpenPage, "page"),
-            (Li, A::Enqueue, "enqueue"),
-            (G, A::ShuffleAll, "shuffle all"),
-            (G, A::Search, "search"),
-        ],
-        (None, View::Playlists) => {
-            &[(Li, A::Activate, "open"), (Li, A::Enqueue, "enqueue"), (Li, A::PlayNext, "play next")]
-        }
-        (None, View::Discover) => &[(G, A::ShowLibrary, "library"), (G, A::Search, "search")],
-        (None, View::Search) if app.search.typing => &[(G, A::Home, "results")],
-        (None, View::Search) => &[
-            (Li, A::Activate, "play · open"),
-            (Li, A::OpenPage, "page"),
-            (Li, A::Enqueue, "enqueue"),
-            (G, A::Search, "type"),
-        ],
-        (None, View::Settings) => &[(S, A::SettingNext, "change"), (S, A::SettingPrev, "back"), (G, A::Home, "home")],
-        (None, View::Page) => match app.page().map(|p| &p.kind) {
-            Some(crate::page::Kind::Artist(_)) => {
-                &[(Li, A::Activate, "open album"), (Li, A::Enqueue, "enqueue"), (G, A::Home, "back")]
-            }
-            _ => &[
-                (Li, A::Activate, "play from here"),
-                (Li, A::Enqueue, "enqueue"),
-                (Li, A::PlayNext, "play next"),
-                (G, A::Home, "back"),
-            ],
-        },
-    };
+    let pick = app.overlay.map_or_else(|| view_picks(app), |o| overlay_picks(app, o));
     let mut out: Vec<Hint> = pick
         .iter()
         .filter_map(|(scope, action, label)| {
@@ -470,15 +422,81 @@ fn hints(app: &App) -> Vec<Hint> {
     if app.overlay.is_none() && app.view == View::Search && app.search.typing {
         out.insert(0, Hint { key: "type".into(), label: "to search", later: false });
     }
-    // The token box takes every key: Enter and Esc are its own, not the keymap's.
-    if app.overlay == Some(Overlay::Accounts) && app.accounts.token.is_some() {
-        out.push(Hint { key: "Enter".into(), label: "connect", later: false });
+    // A popup's text box takes every key: Enter and Esc are its own, not the keymap's.
+    if let Some(label) = app.box_label() {
+        out.push(Hint { key: "Enter".into(), label, later: false });
         out.push(Hint { key: "Esc".into(), label: "cancel", later: false });
     }
     if app.overlay != Some(Overlay::Help) {
-        out.extend(app.keymap.first(G, A::Help).map(|key| Hint { key, label: "keys", later: false }));
+        out.extend(app.keymap.first(Scope::Global, Action::Help).map(|key| Hint { key, label: "keys", later: false }));
     }
     out
+}
+
+fn overlay_picks(app: &App, overlay: Overlay) -> Picks {
+    use Action as A;
+    use Scope::{Accounts as Ac, Global as G, Imports as Im, List as Li};
+    if app.box_label().is_some() {
+        return &[];
+    }
+    match overlay {
+        Overlay::Devices => &[(Li, A::Activate, "play there"), (G, A::Home, "close")],
+        Overlay::Help => &[(G, A::Home, "close")],
+        Overlay::Imports => {
+            &[(Li, A::Activate, "import · re-read"), (Im, A::ImportFormatNext, "format"), (G, A::Home, "close")]
+        }
+        Overlay::Accounts => &[
+            (Li, A::Activate, "on/off · connect"),
+            (Ac, A::AccountRetry, "retry"),
+            (Ac, A::AccountRemove, "remove"),
+            (G, A::Home, "close"),
+        ],
+    }
+}
+
+fn view_picks(app: &App) -> Picks {
+    use Action as A;
+    use Scope::{Global as G, List as Li, Queue as Q, Settings as S};
+    match app.view {
+        View::Now => &[
+            (G, A::TogglePlay, "play/pause"),
+            (G, A::Next, "next"),
+            (G, A::Shuffle, "shuffle"),
+            (G, A::Devices, "devices"),
+            (G, A::Search, "search"),
+        ],
+        View::Queue => {
+            &[(Li, A::Activate, "play"), (Q, A::Remove, "remove"), (Q, A::MoveDown, "move"), (G, A::Shuffle, "shuffle")]
+        }
+        View::Library => &[
+            (Li, A::Activate, "open · play"),
+            (Li, A::OpenPage, "page"),
+            (Li, A::Enqueue, "enqueue"),
+            (G, A::ShuffleAll, "shuffle all"),
+            (G, A::Search, "search"),
+        ],
+        View::Playlists => &[(Li, A::Activate, "open"), (Li, A::Enqueue, "enqueue"), (Li, A::PlayNext, "play next")],
+        View::Discover => &[(G, A::ShowLibrary, "library"), (G, A::Search, "search")],
+        View::Search if app.search.typing => &[(G, A::Home, "results")],
+        View::Search => &[
+            (Li, A::Activate, "play · open"),
+            (Li, A::OpenPage, "page"),
+            (Li, A::Enqueue, "enqueue"),
+            (G, A::Search, "type"),
+        ],
+        View::Settings => &[(S, A::SettingNext, "change"), (S, A::SettingPrev, "back"), (G, A::Home, "home")],
+        View::Page => match app.page().map(|p| &p.kind) {
+            Some(crate::page::Kind::Artist(_)) => {
+                &[(Li, A::Activate, "open album"), (Li, A::Enqueue, "enqueue"), (G, A::Home, "back")]
+            }
+            _ => &[
+                (Li, A::Activate, "play from here"),
+                (Li, A::Enqueue, "enqueue"),
+                (Li, A::PlayNext, "play next"),
+                (G, A::Home, "back"),
+            ],
+        },
+    }
 }
 
 fn draw_hints(f: &mut Frame, app: &App, theme: Theme, area: Rect) {

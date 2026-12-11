@@ -101,6 +101,9 @@ pub enum ContextRef {
     },
     Library,
     Liked,
+    /// A random mix the server picked with the user's shuffler (`GET /api/library/random-tracks`):
+    /// already in its order, so it plays as it came.
+    Mix,
     /// An ad-hoc list of tracks (`Replace`, a Subsonic save).
     #[default]
     Tracks,
