@@ -202,7 +202,22 @@ def measure() -> list[Metric]:
             for b in sorted(bins):
                 m_testfiles.where.append(rel(b))
 
-    return [m_allow, m_todo, m_ignored, m_unwrap, m_longfn, m_longfile, m_layers, m_testfiles]
+    # The feature-propagation matrix [G-112]: API operations with no row in CAPABILITIES.md yet.
+    m_caps = Metric("capability_gaps", "API operations with no row in the capability matrix",
+                    "a route nobody traced through Subsonic, client-core, the TUI and the web "
+                    "(docs/design/CAPABILITIES.md; the test checks the rows that exist)")
+    spec = json.loads((ROOT / "docs" / "api" / "openapi.json").read_text())
+    ops = sorted({o["operationId"] for item in spec["paths"].values() for o in item.values()
+                  if isinstance(o, dict) and "operationId" in o})
+    caps = (ROOT / "docs" / "design" / "CAPABILITIES.md").read_text().split("## The matrix", 1)[-1]
+    covered = set()
+    for line in caps.splitlines():
+        cells = [c.strip() for c in line.split("|")]
+        if len(cells) == 9 and line.startswith("| ") and not line.startswith("| Feature"):
+            covered |= set(cells[2].split("`")[1::2])
+    m_caps.where = [op for op in ops if op not in covered]
+
+    return [m_allow, m_todo, m_ignored, m_unwrap, m_longfn, m_longfile, m_layers, m_testfiles, m_caps]
 
 
 def full_measurements() -> list[str]:
@@ -239,7 +254,7 @@ def render(metrics: list[Metric], base: dict[str, int], full: list[str] | None) 
     for m in metrics:
         lines.append(f"| {m.title} | {m.value} | {base.get(m.key, '—')} | {m.why} |")
     lines += ["", "Not measured here (yet): test coverage (cargo-llvm-cov), routes without a 2xx test,",
-              "operations missing from the Subsonic parity list, the feature-propagation matrix [G-112], fmt",
+              "operations missing from the Subsonic parity list, fmt",
               "drift (the gate's rustfmt stage already fails on any).", ""]
     if full is not None:
         lines += ["## Slow tools (`--full`, not ratcheted)", ""] + full + [""]

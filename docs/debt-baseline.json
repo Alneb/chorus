@@ -1,4 +1,5 @@
 {
+  "capability_gaps": 137,
   "clippy_allows": 55,
   "ignored_tests": 6,
   "layer_exemptions": 57,

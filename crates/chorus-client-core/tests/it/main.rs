@@ -10,6 +10,7 @@ mod support;
 
 mod admin;
 mod audio;
+mod capabilities;
 mod catalog;
 mod client;
 mod connect;

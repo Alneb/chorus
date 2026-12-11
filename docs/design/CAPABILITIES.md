@@ -27,18 +27,18 @@ So a feature missing from a layer is either a failing check or a registered gap,
 - `n/a (why)`: the layer has no such concept (Subsonic has no playlist ownership transfer).
 - `—`: missing; the row's Gaps cell must hold a registered gap for it.
 
-## The matrix (first rows: to be filled in by the build, session 014+)
+## The matrix
+Rows are added as features are touched; `debt.py` counts the API operations with no row yet
+(`capability_gaps`), and that number may only fall.
+
 | Feature | API | Subsonic | client-core | TUI | Web | Gaps |
 |---|---|---|---|---|---|---|
-| Love / hate a song | `like_put`, `like_delete` | `star`, `unstar` | `set_like` | `Love`, `Hate` | — | G-131 |
-| Rate a song (the rating wins over love/hate) | `rate`, `unrate` | `setRating` | `rate` | — | — | G-131 |
-| This device's stream quality | `device_stream_quality`, `set_device_stream_quality` | n/a (per device by key) | `device_quality`, `set_device_quality` | `view:Settings` | — | G-131 |
+| Love / hate a song | `put`, `delete`, `list` | `star`, `unstar`, `getStarred2` | `set_like`, `likes` | `Love`, `Hate` | — | G-131 |
+| Rate a song, album or artist (a song's rating wins over love/hate) | `rate`, `unrate`, `ratings` | `setRating` | `set_rating`, `ratings` | — | — | G-157, G-131 |
+| This device's stream quality | `device_stream_quality`, `set_device_stream_quality` | n/a (a Subsonic app is a device; its key's override applies) | `device_stream_quality`, `set_device_stream_quality` | `view:Settings` | — | G-131 |
 | Alerts (an account needing credentials) | `alerts` | n/a | `alerts` | `view:Settings` | — | G-033 |
-| Resumable listen imports | `import_start`, `import_list`, `import_get` | n/a | `start_import`, `imports`, `import` | — | — | G-131 |
+| Resumable listen imports | `import_start`, `import_list`, `import_get` | n/a | `start_import`, `imports`, `import` | — | — | G-158, G-131 |
 | Hand a playlist over | `transfer_playlist` | n/a | `transfer_playlist` | — | — | G-133, G-131 |
-
-The names above are written from memory of this session's work and are exactly what the first run of
-the test will verify. Fixing the first run's findings is part of building the check.
 
 ## Why a table in a doc, not code
 - The owner's third pain is docs vs reality. A table the tests read is a doc that can't drift.
