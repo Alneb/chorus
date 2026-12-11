@@ -89,6 +89,16 @@ async fn server() -> Server {
         forwarded_for: chorus_api::client_addr::ForwardedFor::none(),
         ports: chorus_api::ports::Ports::none(),
         server_settings: tokio::sync::watch::Sender::new(chorus_domain::settings::ServerSettings::default()),
+        // A canned stream provider: the Discover view's search, end to end through the server.
+        discover: chorus_services::discover::Discover::new(
+            vec![std::sync::Arc::new(chorus_services::discover::Canned::ytmusic(&[(
+                "4IJI6soiQhI",
+                "Morning Side (Live)",
+                "Four Tet",
+                1234,
+            )]))],
+            None,
+        ),
     };
     let app = chorus_api::router(Arc::new(state));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -333,9 +343,23 @@ async fn the_other_views(app: &mut App, inputs: &mut Inputs, url: &str) {
     let search = show("search", &screen(app));
     assert!(search.contains("artist   Four Tet") && search.contains("ranked by the server"), "{search}");
 
+    // Discover: opens ready to type, Enter asks the server, which asks the (canned) provider.
     app.run(Action::ShowDiscover);
+    pump(app, inputs, "the providers' health", |a| a.discover.providers.is_some()).await;
+    assert!(show("discover", &screen(app)).contains("YouTube Music ok"));
+    for c in "four".chars() {
+        key(app, KeyCode::Char(c));
+    }
+    key(app, KeyCode::Enter);
+    pump(app, inputs, "discover rows", |a| !a.discover.busy && a.discover.answer.is_some()).await;
     let discover = show("discover", &screen(app));
-    assert!(discover.contains("Discover · later") && !discover.contains('╭'), "{discover}");
+    assert!(
+        discover.contains("YTM")
+            && discover.contains("Morning Side (Live) [live]   Four Tet")
+            && discover.contains("20:34")
+            && discover.contains("YouTube Music 1"),
+        "{discover}"
+    );
     app.run(Action::ShowPlaylists);
     assert!(show("playlists", &screen(app)).contains("No playlists on the server yet."));
     app.run(Action::Settings);

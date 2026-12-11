@@ -51,6 +51,8 @@ const MIRRORED: &[&str] = &[
 /// GET operations only the server answers, and why (MIRROR.md, open question 1: the default).
 const ONLINE_ONLY: &[(&str, &str)] = &[
     ("alerts", "alerts are what needs the user NOW; a sync change says when to ask again"),
+    ("discover_search", "the server makes every provider call; remote hits are stateless (DISCOVERY.md §6)"),
+    ("discover_providers", "live provider and extractor health"),
     ("admin_devices", "admin is browser-only"),
     ("admin_sinks", "admin is browser-only"),
     ("admin_users", "admin is browser-only"),

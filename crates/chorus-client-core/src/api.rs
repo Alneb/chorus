@@ -458,6 +458,23 @@ impl Api {
         self.get("api/me/settings").await
     }
 
+    /// Search the stream providers through the server (YouTube Music, YouTube; online only).
+    /// `wait_ms` is how long the server waits for slow providers (it reports the rest `late`).
+    pub async fn discover_search(
+        &self,
+        query: &str,
+        limit: u8,
+        wait_ms: u32,
+    ) -> Result<chorus_wire::discover::DiscoverSearch, Failure> {
+        let params = [("q", query.to_owned()), ("limit", limit.to_string()), ("wait_ms", wait_ms.to_string())];
+        self.with_query::<(), _>(Method::GET, "api/discover/search", &params, None).await
+    }
+
+    /// Each stream provider's state and the extractor's health (online only) [G-189].
+    pub async fn discover_providers(&self) -> Result<chorus_wire::discover::ProvidersStatus, Failure> {
+        self.get("api/discover/providers").await
+    }
+
     /// What needs the user now (online only; a `Change::Alerts` says when to ask again) [G-033].
     pub async fn alerts(&self) -> Result<Alerts, Failure> {
         self.get("api/alerts").await

@@ -46,6 +46,7 @@ pub fn state(store: Store, dir: &std::path::Path, deployment: Deployment, secure
         forwarded_for: chorus_api::client_addr::ForwardedFor::none(),
         ports: chorus_api::ports::Ports::none(),
         server_settings: tokio::sync::watch::Sender::new(chorus_domain::settings::ServerSettings::default()),
+        discover: chorus_services::discover::Discover::none(),
     }
 }
 

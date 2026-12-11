@@ -2707,6 +2707,117 @@
         ]
       }
     },
+    "/api/discover/providers": {
+      "get": {
+        "tags": [
+          "discover"
+        ],
+        "summary": "Each stream provider's state (ok, degraded, paused after failures, broken) and the extractor\nsidecar's health and versions.",
+        "operationId": "discover_providers",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvidersStatus"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/discover/search": {
+      "get": {
+        "tags": [
+          "discover"
+        ],
+        "summary": "Search the stream providers (YouTube Music and YouTube today). Every configured provider is\nlisted in `providers` with how it did; one that failed or is paused never fails the search.",
+        "operationId": "discover_search",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "The words to search for (1–300 characters).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Rows per provider and kind; default 20, at most 50.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "kinds",
+            "in": "query",
+            "description": "Which kinds: `tracks`, `albums`, `artists`, comma-separated; default all three.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "wait_ms",
+            "in": "query",
+            "description": "How long to wait for the providers, in milliseconds: default 1500, at most 10000. A\nprovider still running at the deadline is reported `late`; repeating the search a moment\nlater shows its rows.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscoverSearch"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "device_key": [
+              "library"
+            ]
+          },
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/events": {
       "get": {
         "tags": [
@@ -12025,6 +12136,34 @@
           }
         }
       },
+      "DiscoverSearch": {
+        "type": "object",
+        "description": "`GET /api/discover/search`.",
+        "required": [
+          "query",
+          "hits",
+          "providers"
+        ],
+        "properties": {
+          "hits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemoteHitDto"
+            },
+            "description": "Rows by provider preference (YouTube Music, SoundCloud, Bandcamp, YouTube), each\nprovider's own order kept."
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderSearchStatus"
+            },
+            "description": "Every configured provider, answered or not."
+          },
+          "query": {
+            "type": "string"
+          }
+        }
+      },
       "Edit": {
         "type": "object",
         "required": [
@@ -12804,6 +12943,163 @@
           "recommendations",
           "release_radar"
         ]
+      },
+      "ExtractorHealth": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Answers come back with no degrading warnings.",
+            "required": [
+              "state"
+            ],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "ok"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Answers come back, but with degrading warnings (the measured silent failure: exit 0,\nwarnings only, research/13 §4). The updater runs at once.",
+            "required": [
+              "warnings",
+              "state"
+            ],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "degraded"
+                ]
+              },
+              "warnings": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The extractor can't answer (it won't start, its answers fail as `extractor` errors).",
+            "required": [
+              "error",
+              "state"
+            ],
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "broken"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The extractor's health, as the supervisor and the canary see it (DISCOVERY.md §2)."
+      },
+      "ExtractorStatusDto": {
+        "type": "object",
+        "description": "The extractor sidecar, as the supervisor sees it.",
+        "required": [
+          "health",
+          "sandbox",
+          "answers",
+          "failures",
+          "degraded",
+          "restarts"
+        ],
+        "properties": {
+          "answers": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "degraded": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "failures": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "health": {
+            "$ref": "#/components/schemas/ExtractorHealth"
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "restarts": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "sandbox": {
+            "type": "string",
+            "description": "`bwrap`, `systemd-run` or `none`."
+          },
+          "versions": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ExtractorVersionsDto",
+                "description": "`None` until it has started once."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ExtractorVersionsDto": {
+        "type": "object",
+        "description": "The package versions the running extractor environment has.",
+        "required": [
+          "python",
+          "js_runtimes"
+        ],
+        "properties": {
+          "js_runtimes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The JS runtimes yt-dlp found for YouTube's challenges, in preference order."
+          },
+          "python": {
+            "type": "string"
+          },
+          "yt_dlp": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "yt_dlp_ejs": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ytmusicapi": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
       },
       "FactSource": {
         "type": "string",
@@ -15837,6 +16133,131 @@
           "unknown"
         ]
       },
+      "ProviderId": {
+        "type": "string",
+        "enum": [
+          "ytmusic",
+          "soundcloud",
+          "bandcamp",
+          "youtube"
+        ]
+      },
+      "ProviderSearchStatus": {
+        "type": "object",
+        "required": [
+          "provider",
+          "outcome",
+          "hits"
+        ],
+        "properties": {
+          "hits": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Rows it contributed.",
+            "minimum": 0
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it failed or is paused (no URL, no credential)."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/SearchOutcome"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ProviderId"
+          },
+          "retry_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnixMs"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "took_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "How long it took (absent when it was late or paused).",
+            "minimum": 0
+          }
+        }
+      },
+      "ProviderStateKind": {
+        "type": "string",
+        "description": "A provider's state.",
+        "enum": [
+          "ok",
+          "degraded",
+          "paused",
+          "broken"
+        ]
+      },
+      "ProviderStatusDto": {
+        "type": "object",
+        "required": [
+          "provider",
+          "state"
+        ],
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/ProviderId"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/ProviderStateKind"
+          },
+          "until": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnixMs",
+                "description": "While paused: when it is tried again."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ProvidersStatus": {
+        "type": "object",
+        "description": "`GET /api/discover/providers`.",
+        "required": [
+          "providers"
+        ],
+        "properties": {
+          "extractor": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ExtractorStatusDto",
+                "description": "`None` when this server runs no extractor (no provider needs one, or none is set up)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderStatusDto"
+            }
+          }
+        }
+      },
       "Push": {
         "oneOf": [
           {
@@ -16847,6 +17268,99 @@
         ],
         "description": "Remote control a client may send to another endpoint."
       },
+      "RemoteHitDto": {
+        "type": "object",
+        "description": "One row a provider returned.",
+        "required": [
+          "provider",
+          "kind",
+          "provider_ref",
+          "title",
+          "artists",
+          "explicit",
+          "version"
+        ],
+        "properties": {
+          "album": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "album_type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "\"Album\", \"Single\", \"EP\" for album rows."
+          },
+          "artists": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Every credited artist, in the provider's order."
+          },
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "explicit": {
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RemoteKind"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ProviderId"
+          },
+          "provider_ref": {
+            "type": "string",
+            "description": "The provider's id for it (a video id, a browse id, a URL), as `copy.provider_ref` stores it."
+          },
+          "thumbnail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "$ref": "#/components/schemas/RecordingVersion",
+            "description": "The version words of the title, by the library's rules (\"Live\" → `live`)."
+          },
+          "web_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The provider's public page for it, when the id alone builds one."
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "RemoteKind": {
+        "type": "string",
+        "enum": [
+          "song",
+          "video",
+          "upload",
+          "album",
+          "artist"
+        ]
+      },
       "RemoveEntries": {
         "type": "object",
         "required": [
@@ -17368,6 +17882,16 @@
         "type": "string",
         "format": "uuid",
         "description": "A ScrobbleAccount's public id (a uuid; a merged-away one answers 308 with the survivor)."
+      },
+      "SearchOutcome": {
+        "type": "string",
+        "description": "How one provider did in one search.",
+        "enum": [
+          "ok",
+          "late",
+          "paused",
+          "failed"
+        ]
       },
       "SearchResult": {
         "type": "object",
@@ -19560,6 +20084,10 @@
     {
       "name": "curation",
       "description": "Library-wide changes (scope `curate`: admins and users an admin granted it to): the review inbox, the journal and its undo, merges, scans"
+    },
+    {
+      "name": "discover",
+      "description": "Stream providers (YouTube Music, YouTube): search them through the server, and their health"
     },
     {
       "name": "admin",

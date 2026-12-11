@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use chorus_client_core::account_settings::{self, Net};
+use chorus_client_core::discover;
 use chorus_client_core::explore;
 use chorus_client_core::library::{self, Library};
 use chorus_client_core::lyrics;
@@ -28,6 +29,8 @@ use crate::page::{Kind, Page};
 
 /// A search waits this long for the next keystroke before asking (the server, mostly).
 const SEARCH_DEBOUNCE: Duration = Duration::from_millis(120);
+/// When a Discover search had a late provider, how long before asking again.
+const DISCOVER_RETRY: Duration = Duration::from_secs(3);
 
 #[derive(Debug, Clone)]
 pub struct Services {
@@ -179,6 +182,30 @@ impl Services {
         self.spawn(async move {
             let result = store.load(recording).await.map(|l| lyrics::best(&l)).map_err(|e| e.to_string());
             Event::Lyrics { recording, result }
+        });
+    }
+
+    /// Search the stream providers through the server. When a provider was late, ask once more
+    /// a few seconds later: the server keeps the late answer, so the repeat has its rows.
+    pub fn discover(&self, seq: u64, query: String) {
+        let (client, events) = (self.session.client.clone(), self.events.clone());
+        tokio::spawn(async move {
+            let first = discover::search(client.api(), &query).await.map_err(|e| e.to_string());
+            let again = first.as_ref().is_ok_and(|a| a.incomplete);
+            let _ = events.send(Event::Discover { seq, answer: first });
+            if again {
+                tokio::time::sleep(DISCOVER_RETRY).await;
+                let second = discover::search(client.api(), &query).await.map_err(|e| e.to_string());
+                let _ = events.send(Event::Discover { seq, answer: second });
+            }
+        });
+    }
+
+    /// The stream providers' health line [G-189].
+    pub fn discover_providers(&self) {
+        let client = self.session.client.clone();
+        self.spawn(async move {
+            Event::DiscoverProviders(discover::providers(client.api()).await.map_err(|e| e.to_string()))
         });
     }
 

@@ -9,6 +9,7 @@
 //! The trait is object-safe (boxed futures) so chorus-services holds a list of
 //! `Arc<dyn StreamProvider>` and tests plug in fakes.
 
+pub mod canned;
 pub mod guard;
 pub mod youtube;
 pub mod ytmusic;

@@ -62,7 +62,7 @@ actions! {
     ShowQueue = "view-queue", "Queue";
     ShowLibrary = "view-library", "Library";
     ShowPlaylists = "view-playlists", "Playlists";
-    ShowDiscover = "view-discover", "Discover (later)";
+    ShowDiscover = "view-discover", "Discover: search YouTube Music and YouTube";
     NextView = "next-view", "next view";
     PrevView = "previous-view", "previous view";
     Home = "home", "close · back · home";

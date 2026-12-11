@@ -1,0 +1,189 @@
+//! Discovery for clients (docs/design/DISCOVERY.md §15): searching the stream providers through
+//! the server and turning the answer into rows a client draws as is. Phase B1: provider rows
+//! only (B5 merges owned results in; B3 makes rows playable).
+//!
+//! The server makes every provider call; this module only asks chorusd (online only: offline,
+//! discovery has nothing to show, and says so).
+
+use chorus_domain::stream::ExtractorHealth;
+use chorus_domain::stream::{ProviderId, RemoteKind};
+use chorus_domain::title::RecordingVersion;
+use chorus_wire::discover::{
+    DiscoverSearch, ProviderSearchStatus, ProviderStateKind, ProvidersStatus, RemoteHitDto, SearchOutcome,
+};
+
+use crate::api::{Api, Failure};
+use crate::format::clock;
+
+/// Rows per provider and kind a client asks for.
+pub const LIMIT: u8 = 20;
+/// How long the server waits for slow providers before answering. Longer than its 1.5 s
+/// default, so a cold extractor (a few seconds to start) still answers the first search.
+pub const WAIT_MS: u32 = 4000;
+
+/// One row, ready to draw.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Row {
+    /// `YTM`, `YT`, `SC`, `BC`.
+    pub badge: &'static str,
+    pub kind: RemoteKind,
+    pub title: String,
+    /// Artists joined with ", " (an album row: its artists; an artist row: empty).
+    pub artists: String,
+    pub album: Option<String>,
+    /// `m:ss`, when known.
+    pub duration: Option<String>,
+    /// The version word when it isn't the original ("live", "remix"…).
+    pub version: Option<&'static str>,
+    pub provider: ProviderId,
+    pub provider_ref: String,
+}
+
+impl Row {
+    pub fn of(h: &RemoteHitDto) -> Self {
+        Self {
+            badge: h.badge(),
+            kind: h.kind,
+            title: h.title.clone(),
+            artists: h.artists.join(", "),
+            album: h.album.clone(),
+            duration: h.duration_ms.map(clock),
+            version: (h.version != RecordingVersion::Original).then(|| h.version.as_str()),
+            provider: h.provider,
+            provider_ref: h.provider_ref.clone(),
+        }
+    }
+}
+
+/// A search's rows and one line about the providers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Answer {
+    pub query: String,
+    pub rows: Vec<Row>,
+    /// "YouTube Music 20 · YouTube late": how each provider did.
+    pub providers: String,
+    /// Whether some provider was late: asking again soon may add rows.
+    pub incomplete: bool,
+}
+
+/// One provider's part of the status line.
+fn status(p: &ProviderSearchStatus) -> String {
+    let name = p.provider.display_name();
+    match p.outcome {
+        SearchOutcome::Ok => format!("{name} {}", p.hits),
+        SearchOutcome::Late => format!("{name} late"),
+        SearchOutcome::Paused => format!("{name} paused"),
+        SearchOutcome::Failed => format!("{name} failed"),
+    }
+}
+
+impl Answer {
+    pub fn of(s: &DiscoverSearch) -> Self {
+        Self {
+            query: s.query.clone(),
+            rows: s.hits.iter().map(Row::of).collect(),
+            providers: if s.providers.is_empty() {
+                "no stream providers on this server".to_owned()
+            } else {
+                s.providers.iter().map(status).collect::<Vec<_>>().join(" · ")
+            },
+            incomplete: s.providers.iter().any(|p| p.outcome == SearchOutcome::Late),
+        }
+    }
+}
+
+/// Search the stream providers (through the server) and shape the answer for drawing.
+pub async fn search(api: &Api, query: &str) -> Result<Answer, Failure> {
+    let s = api.discover_search(query, LIMIT, WAIT_MS).await?;
+    Ok(Answer::of(&s))
+}
+
+/// The providers' health as one line: "YouTube Music ok · YouTube paused · extractor ok
+/// (yt-dlp 2026.12.06, bwrap)".
+pub fn providers_line(p: &ProvidersStatus) -> String {
+    if p.providers.is_empty() {
+        return "no stream providers on this server".to_owned();
+    }
+    let mut parts: Vec<String> = p
+        .providers
+        .iter()
+        .map(|s| {
+            let state = match s.state {
+                ProviderStateKind::Ok => "ok",
+                ProviderStateKind::Degraded => "degraded",
+                ProviderStateKind::Paused => "paused",
+                ProviderStateKind::Broken => "broken",
+            };
+            format!("{} {state}", s.provider.display_name())
+        })
+        .collect();
+    if let Some(x) = &p.extractor {
+        let version = x.versions.as_ref().and_then(|v| v.yt_dlp.clone()).map(|v| format!("yt-dlp {v}, "));
+        let health = match &x.health {
+            ExtractorHealth::Ok => "ok",
+            ExtractorHealth::Degraded { .. } => "degraded",
+            ExtractorHealth::Broken { .. } => "broken",
+        };
+        parts.push(format!("extractor {health} ({}{})", version.unwrap_or_default(), x.sandbox));
+    }
+    parts.join(" · ")
+}
+
+/// The providers' health line, from the server.
+pub async fn providers(api: &Api) -> Result<String, Failure> {
+    Ok(providers_line(&api.discover_providers().await?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chorus_wire::discover::RemoteHitDto;
+
+    #[test]
+    fn rows_and_the_status_line() {
+        let hit = RemoteHitDto {
+            provider: ProviderId::YtMusic,
+            kind: RemoteKind::Song,
+            provider_ref: "4IJI6soiQhI".into(),
+            title: "Karma Police (Live)".into(),
+            artists: vec!["Radiohead".into(), "Someone".into()],
+            album: Some("OK Computer".into()),
+            duration_ms: Some(264_000),
+            year: None,
+            thumbnail: None,
+            explicit: false,
+            version: RecordingVersion::Live,
+            album_type: None,
+            web_url: None,
+        };
+        let s = DiscoverSearch {
+            query: "karma".into(),
+            hits: vec![hit],
+            providers: vec![
+                ProviderSearchStatus {
+                    provider: ProviderId::YtMusic,
+                    outcome: SearchOutcome::Ok,
+                    hits: 1,
+                    took_ms: Some(300),
+                    message: None,
+                    retry_at: None,
+                },
+                ProviderSearchStatus {
+                    provider: ProviderId::YouTube,
+                    outcome: SearchOutcome::Late,
+                    hits: 0,
+                    took_ms: None,
+                    message: None,
+                    retry_at: None,
+                },
+            ],
+        };
+        let a = Answer::of(&s);
+        assert_eq!(a.rows[0].badge, "YTM");
+        assert_eq!(a.rows[0].artists, "Radiohead, Someone");
+        assert_eq!(a.rows[0].duration.as_deref(), Some("4:24"));
+        assert_eq!(a.rows[0].version, Some("live"));
+        assert_eq!(a.providers, "YouTube Music 1 · YouTube late");
+        assert!(a.incomplete);
+    }
+}

@@ -412,7 +412,7 @@ fn hints(app: &App) -> Vec<Hint> {
         (None, View::Playlists) => {
             &[(Li, A::Activate, "open"), (Li, A::Enqueue, "enqueue"), (Li, A::PlayNext, "play next")]
         }
-        (None, View::Discover) => &[(G, A::ShowLibrary, "library"), (G, A::Search, "search")],
+        (None, View::Discover) => &[(G, A::Search, "search providers"), (G, A::ShowLibrary, "library")],
         (None, View::Search) if app.search.typing => &[(G, A::Home, "results")],
         (None, View::Search) => &[
             (Li, A::Activate, "play · open"),

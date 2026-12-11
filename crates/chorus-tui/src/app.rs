@@ -106,6 +106,21 @@ pub struct SearchState {
     pub list: ListState,
 }
 
+/// The Discover view (key 5): a search of the stream providers through the server (phase B1;
+/// shelves, badges for owned music and the why line come with B5 and B11).
+#[derive(Debug, Default)]
+pub struct DiscoverState {
+    pub input: String,
+    /// Keys go to the input; `Enter` searches (each search asks the providers, so not per key).
+    pub typing: bool,
+    seq: u64,
+    pub busy: bool,
+    pub answer: Option<chorus_client_core::discover::Answer>,
+    /// The providers' health line, shown until the first search answers.
+    pub providers: Option<String>,
+    pub list: ListState,
+}
+
 /// The Settings screen's rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SettingRow {
@@ -190,6 +205,7 @@ pub struct App {
     pub playlist_list: ListState,
     pub device_list: ListState,
     pub search: SearchState,
+    pub discover: DiscoverState,
     /// Explore pages, newest on top; `page_from` is where Esc goes when the last one closes.
     pub pages: Vec<Page>,
     page_from: View,
@@ -276,6 +292,7 @@ impl App {
             playlist_list: ListState::default(),
             device_list: ListState::default(),
             search: SearchState::default(),
+            discover: DiscoverState::default(),
             pages: Vec::new(),
             page_from: View::Library,
             settings: SettingsState::default(),
@@ -337,7 +354,21 @@ impl App {
                     Err(e) => self.say(format!("search failed: {e}")),
                 }
             }
-            Event::Search { .. } => {}
+            Event::Discover { seq, answer } if seq == self.discover.seq => {
+                self.discover.busy = false;
+                match answer {
+                    Ok(a) => {
+                        clamp(&mut self.discover.list, a.rows.len());
+                        self.discover.answer = Some(a);
+                    }
+                    Err(e) => self.say(format!("discover search failed: {e}")),
+                }
+            }
+            // Answers to a search a newer one replaced.
+            Event::Search { .. } | Event::Discover { .. } => {}
+            Event::DiscoverProviders(line) => {
+                self.discover.providers = Some(line.unwrap_or_else(|e| format!("providers: {e}")));
+            }
             Event::Notice(n) => self.say(n),
             Event::Cover { edition, result } => {
                 self.art.loaded(edition, result);
@@ -419,6 +450,9 @@ impl App {
         if self.view == View::Search && self.search.typing && self.overlay.is_none() && self.type_key(k) {
             return;
         }
+        if self.view == View::Discover && self.discover.typing && self.overlay.is_none() && self.type_discover_key(k) {
+            return;
+        }
         let scopes = self.scopes();
         match self.keymap.press(Key::from_event(k), &scopes) {
             Resolved::Run(a) => self.run(a),
@@ -455,6 +489,37 @@ impl App {
         }
         self.rerun_search();
         true
+    }
+
+    /// A key typed into the Discover box; `false`: not a text key, dispatch it normally.
+    fn type_discover_key(&mut self, k: &KeyEvent) -> bool {
+        match k.code {
+            KeyCode::Char(c) if !k.modifiers.intersects(crossterm::event::KeyModifiers::CONTROL) => {
+                self.discover.input.push(c);
+            }
+            KeyCode::Backspace => drop(self.discover.input.pop()),
+            KeyCode::Enter => {
+                self.discover.typing = false;
+                self.run_discover();
+            }
+            KeyCode::Esc | KeyCode::Down => self.discover.typing = false,
+            _ => return false,
+        }
+        true
+    }
+
+    /// Ask the server to search the stream providers for the Discover input.
+    fn run_discover(&mut self) {
+        let query = self.discover.input.trim().to_owned();
+        if query.is_empty() {
+            return;
+        }
+        if self.sync.status == SyncStatus::Offline {
+            return self.say("discover needs the server: offline".into());
+        }
+        self.discover.seq += 1;
+        self.discover.busy = true;
+        self.services.discover(self.discover.seq, query);
     }
 
     fn rerun_search(&mut self) {
@@ -661,7 +726,12 @@ impl App {
             Action::ShowQueue => self.show(View::Queue),
             Action::ShowLibrary => self.show(View::Library),
             Action::ShowPlaylists => self.show(View::Playlists),
-            Action::ShowDiscover => self.show(View::Discover),
+            Action::ShowDiscover => {
+                self.show(View::Discover);
+                if self.discover.answer.is_none() && self.sync.status != SyncStatus::Offline {
+                    self.services.discover_providers();
+                }
+            }
             Action::NextView => self.show(self.view.cycle(true)),
             Action::PrevView => self.show(self.view.cycle(false)),
             Action::Home => self.home(),
@@ -719,7 +789,13 @@ impl App {
         }
     }
 
+    /// `/`: type a search. In Discover it searches the stream providers; anywhere else, the
+    /// library.
     fn start_search(&mut self) {
+        if self.view == View::Discover && self.overlay.is_none() {
+            self.discover.typing = true;
+            return;
+        }
         self.show(View::Search);
         self.search.typing = true;
     }
@@ -768,6 +844,8 @@ impl App {
         self.overlay = None;
         if view != View::Page {
             self.search.typing = view == View::Search && self.search.typing;
+            // Discover opens ready to type while it has nothing to show.
+            self.discover.typing = view == View::Discover && (self.discover.typing || self.discover.answer.is_none());
         }
         self.view = view;
     }
@@ -957,19 +1035,29 @@ impl App {
             View::Queue => Some((&mut self.queue_list, self.snapshot.queue.entries().len())),
             View::Playlists => Some((&mut self.playlist_list, self.library.playlists.len())),
             View::Search => Some((&mut self.search.list, self.search.hits.len())),
+            View::Discover => {
+                let n = self.discover.answer.as_ref().map_or(0, |a| a.rows.len());
+                Some((&mut self.discover.list, n))
+            }
             View::Settings => Some((&mut self.settings.list, SettingRow::ALL.len())),
             View::Page => self.pages.last_mut().map(|p| {
                 let n = p.rows.len();
                 (&mut p.list, n)
             }),
-            View::Now | View::Discover => None,
+            View::Now => None,
         }
     }
 
     const fn has_list(&self) -> bool {
         match self.view {
-            View::Library | View::Queue | View::Playlists | View::Search | View::Settings | View::Page => true,
-            View::Now | View::Discover => false,
+            View::Library
+            | View::Queue
+            | View::Playlists
+            | View::Search
+            | View::Discover
+            | View::Settings
+            | View::Page => true,
+            View::Now => false,
         }
     }
 
@@ -1107,7 +1195,8 @@ impl App {
                 }
             }
             View::Settings => self.change_setting(true),
-            View::Now | View::Discover => {}
+            View::Discover => self.say("playing a stream comes with discovery's next step (B3)".into()),
+            View::Now => {}
         }
     }
 

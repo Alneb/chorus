@@ -265,6 +265,8 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `account_device_password` | `GET /api/devices/{id}/password` | online | — (browser only, or a person's own account action) |
 | `account_revoke_device` | `DELETE /api/devices/{id}` | online | — (browser only, or a person's own account action) |
 | `alerts` | `GET /api/alerts` | online | `alerts` (an `alerts` sync change bumps `SyncView::alerts`; apps ask again) [G-033] |
+| `discover_search` | `GET /api/discover/search` | online | `discover_search`, `discover::search` (the server makes every provider call; remote hits are stateless, DISCOVERY.md §6) [G-162] |
+| `discover_providers` | `GET /api/discover/providers` | online | `discover_providers`, `discover::providers` (live provider and extractor health) [G-189] |
 | `add_entries` | `POST /api/playlists/{id}/entries` | queued | Op::AddEntries (`add_entries` sends it) |
 | `admin_add_library_dir` | `POST /api/admin/library-dirs` | online | `admin_add_library_dir` |
 | `admin_create_user` | `POST /api/admin/users` | online | — (browser only, or a person's own account action) |
@@ -494,3 +496,4 @@ _Updated in session-012 — 2026-12-10 (lyrics: the module, its offline row)._
 _Updated in session-012 — 2026-12-10 (`transfer_playlist`: online)._
 _Updated in session-013 — 2026-12-11 (this device's stream quality: client-core methods and the TUI row)._
 _Updated in session-013 — 2026-12-11 (alerts: `GET /api/alerts`, the `alerts` sync change, `SyncView::alerts`)._
+_Updated in session-013 — 2026-12-11 (discovery B1: `discover_search` and `discover_providers`, online only)._
