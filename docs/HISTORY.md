@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 13:52:03 CET
+Last regenerated: 2026-12-11 14:01:59 CET
 
 ## Summary
 
-- Commits: 560
+- Commits: 562
 - Branch: discovery
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,12 +13,16 @@ Last regenerated: 2026-12-11 13:52:03 CET
 ## Graph
 
 ```
-* 2407fd0 2026-12-11 alneb  (HEAD -> discovery) wip(discover B1): extractor updater (G-161): PyPI newest + SHA-256-verified wheels (no digest = failure), uv venv per version set with hash-pinned deps, canary in a second sidecar (YTM search, YouTube Opus resolve + ranged GET, degrading warnings; a probe failing on the old set too is excused), atomic current/previous swap with drained relaunch, 30-min watch rolling back on Broken or 2x rates, failed-set memory, prune, hold; fake-PyPI tests
+* 7ebdc7f 2026-12-11 alneb  (HEAD -> discovery) wip(discover B1): extractor updates wired (G-161/G-189): chorusd serve runs the updater's background task (daily check, early on Broken, watch, follows an outside swap; --extract-updates/--extract-index/--extract-uv), chorusd extract status|hold|release|update, GET /api/admin/extractor + POST hold/check (admin, OpenAPI), extractor-update alerts for admins in /api/alerts, UpdateStage wire enum; parity/capability rows
+* 24f6ad6 2026-12-11 alneb  docs: history
+* 2407fd0 2026-12-11 alneb  wip(discover B1): extractor updater (G-161): PyPI newest + SHA-256-verified wheels (no digest = failure), uv venv per version set with hash-pinned deps, canary in a second sidecar (YTM search, YouTube Opus resolve + ranged GET, degrading warnings; a probe failing on the old set too is excused), atomic current/previous swap with drained relaunch, 30-min watch rolling back on Broken or 2x rates, failed-set memory, prune, hold; fake-PyPI tests
 * c5ed747 2026-12-11 alneb  docs: history
 * 1e717d6 2026-12-11 alneb  wip(discover B1): search surfaces (G-162): services discover::search (per-provider deadline, late answers fill a 10-min cache), GET /api/discover/search + /api/discover/providers (OpenAPI), chorus-wire DTOs, client-core discover_search/discover_providers + discover::search rows, TUI Discover view on key 5 (type, Enter, rows with source badge, kind, version, duration; a late provider is asked again once); chorusd --extract-* flags start the sidecar under bwrap; canned provider for tests; CAPABILITIES/CLIENT-CORE rows
 * 8840890 2026-12-11 alneb  wip(discover B1): chorus-domain stream types (ProviderId, StreamRef + validated ids, RemoteRef, ExtractorHealth, warning classes); chorus-providers extract supervisor (bwrap/systemd-run sandbox, deadlines, hang/crash restart with backoff, RSS memory cap, health) and StreamProvider with YouTube Music + YouTube adapters behind breaker + rate bucket; fake-extractor tests
 * 9095f41 2026-12-11 alneb  wip(discover B1): chorus-extract sidecar — JSON-lines protocol (search/resolve/album/artist/watch/health/version), one ydl_options(), warnings as data, uv lockfile, offline tests
-| * d9169d4 2026-12-11 alneb  (catalogue) docs: history
+| * 98d4e5f 2026-12-11 alneb  (catalogue) docs: history
+| * a039bcc 2026-12-11 alneb  docs: G-172 done — GAPS/ROADMAP status, INDEX entry for research/17, CREDITS for the preparation's libraries, DISCOVERY §8 trailer
+| * d9169d4 2026-12-11 alneb  docs: history
 | * 7de5ba7 2026-12-11 alneb  wip: research/17 — both catalogue tiers measured on the home server (rows, sizes, times, library ISRC coverage 97.2 % / 98.8 %, lookup latency); DISCOVERY §8 updated to the built script
 | * aafc229 2026-12-11 alneb  docs: history
 | * 785095b 2026-12-11 alneb  wip: catalogue-prepare.py --extras (owner: Spotify for metadata and discovery): audio features, track info + roles, artist–album edges, images as separate compact SQLite files per tier, cut from one download; tests on the miniature
@@ -933,6 +937,41 @@ Last regenerated: 2026-12-11 13:52:03 CET
 ```
 
 ## Commits with stats
+
+### 7ebdc7f — wip(discover B1): extractor updates wired (G-161/G-189): chorusd serve runs the updater's background task (daily check, early on Broken, watch, follows an outside swap; --extract-updates/--extract-index/--extract-uv), chorusd extract status|hold|release|update, GET /api/admin/extractor + POST hold/check (admin, OpenAPI), extractor-update alerts for admins in /api/alerts, UpdateStage wire enum; parity/capability rows
+
+- Author: alneb
+- Date: 2026-12-11
+
+ Cargo.lock                                         |   1 +
+ crates/chorus-api/src/alerts.rs                    |  10 +-
+ crates/chorus-api/src/discover.rs                  | 149 +++++++--
+ crates/chorus-api/src/lib.rs                       |   3 +
+ crates/chorus-api/tests/it/discover.rs             |  23 ++
+ crates/chorus-client-core/tests/it/layers.rs       |   3 +
+ crates/chorus-client-core/tests/it/parity.rs       |   1 +
+ crates/chorus-domain/src/openapi.rs                |   1 +
+ crates/chorus-domain/src/stream.rs                 |  18 +
+ .../chorus-providers/src/extract/update/layout.rs  |  18 +-
+ crates/chorus-server/src/cli_parity.rs             |   4 +
+ crates/chorus-server/src/discover.rs               | 155 ++++++++-
+ crates/chorus-server/src/main.rs                   |   8 +
+ crates/chorus-services/src/discover/mod.rs         |  21 +-
+ crates/chorus-wire/src/alerts.rs                   |  23 ++
+ crates/chorus-wire/src/discover.rs                 |  52 ++-
+ docs/api/openapi.json                              | 370 ++++++++++++++++++++-
+ docs/design/CAPABILITIES.md                        |   2 +
+ docs/design/CLIENT-CORE.md                         |   5 +-
+ web/src/lib/api/schema.ts                          | 244 +++++++++++++-
+ 20 files changed, 1065 insertions(+), 46 deletions(-)
+
+### 24f6ad6 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 52 +++++++++++++++++++++++++++++++++++++++++++---------
+ 1 file changed, 43 insertions(+), 9 deletions(-)
 
 ### 2407fd0 — wip(discover B1): extractor updater (G-161): PyPI newest + SHA-256-verified wheels (no digest = failure), uv venv per version set with hash-pinned deps, canary in a second sidecar (YTM search, YouTube Opus resolve + ranged GET, degrading warnings; a probe failing on the old set too is excused), atomic current/previous swap with drained relaunch, 30-min watch rolling back on Broken or 2x rates, failed-set memory, prune, hold; fake-PyPI tests
 
@@ -9008,6 +9047,5 @@ Last regenerated: 2026-12-11 13:52:03 CET
 
 ```
 ## discovery
- M Cargo.lock
  M docs/HISTORY.md
 ```
