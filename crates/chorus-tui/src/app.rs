@@ -606,7 +606,9 @@ impl App {
                 match (&page.kind, page.selected()) {
                     (page::Kind::Artist(_), Some(page::Row::Album(g))) => Hit::Album(g),
                     (page::Kind::Artist(a), _) => Hit::Artist(a.id),
-                    (page::Kind::Album(a), _) => return a.shown.map(|e| Subject::Edition(a.id, e)),
+                    (page::Kind::Album(_) | page::Kind::Song(_), _) => {
+                        return page.shown_edition().map(|(g, e)| Subject::Edition(g, e));
+                    }
                     (page::Kind::Playlist(_), _) => Hit::Track(page.selected_track()?),
                 }
             }
@@ -704,6 +706,7 @@ impl App {
             Action::Bottom => self.move_by(isize::MAX),
             Action::Activate => self.activate(),
             Action::OpenPage => self.open_page(),
+            Action::SongPage => self.open_song_page(),
             Action::Enqueue => self.add(false),
             Action::PlayNext => self.add(true),
             Action::NextArtist => self.tree.jump_artist(true),
@@ -1088,9 +1091,12 @@ impl App {
             View::Page => {
                 let page = self.page()?;
                 match page.selected()? {
-                    page::Row::Album(g) => Some((lib.hit_tracks(Hit::Album(g)), 0)),
+                    // An artist page's album; a song page's edition (`e`/`a` add its album, Enter opens it).
+                    page::Row::Album(_) | page::Row::Appearance(_) => {
+                        page.selected_album().map(|g| (lib.hit_tracks(Hit::Album(g)), 0))
+                    }
                     page::Row::Track(_) | page::Row::Entry(_) => page.play_from_selection(),
-                    page::Row::Heading(_) | page::Row::Edition(_) => None,
+                    page::Row::Heading(_) | page::Row::Edition(_) | page::Row::Fact(_) | page::Row::Copy(_) => None,
                 }
             }
             View::Now | View::Discover | View::Settings => None,
@@ -1137,6 +1143,11 @@ impl App {
                     (page::Kind::Album(a), Some(page::Row::Edition(e))) => {
                         self.services.album_page(a.id, Some(e), true);
                     }
+                    (page::Kind::Song(_), _) => {
+                        if let Some((group, edition)) = page.selected_appearance() {
+                            self.services.album_page(group, Some(edition), false);
+                        }
+                    }
                     _ => self.play_selection(),
                 }
             }
@@ -1164,6 +1175,15 @@ impl App {
         };
         if let Some(s) = subject {
             self.open(s);
+        }
+    }
+
+    /// `I`: the song page of the selected track, else the playing one.
+    fn open_song_page(&mut self) {
+        let Some(track) = self.mark_target("show") else { return };
+        match self.track(track).map(|t| t.recording) {
+            Some(recording) => self.services.song_page(recording),
+            None => self.say("that track is not in the library mirror yet".into()),
         }
     }
 

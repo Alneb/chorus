@@ -11,13 +11,12 @@ What to do with an entry: delete it, or make it `pub(crate)`/private so rustc wa
 test-only function usually belongs under `#[cfg(test)]` or in the test module. The count is
 in the debt ratchet (docs/DEBT.md).
 
-**6 unused, 28 test-only.** Unused per crate: chorus-client-core 2, chorus-store 2, chorus-tui 2.
+**5 unused, 28 test-only.** Unused per crate: chorus-store 2, chorus-tui 2, chorus-client-core 1.
 
 ## Unused
 
 | Function | Where | Lines |
 |---|---|---|
-| `details::song_page` | `crates/chorus-client-core/src/details.rs:220` | 9 |
 | `QueueSync::base_version` | `crates/chorus-client-core/src/queue_sync.rs:86` | 3 |
 | `Store::key_in_use` | `crates/chorus-store/src/links.rs:260` | 12 |
 | `SinkAccount::to_ref` | `crates/chorus-store/src/sink.rs:61` | 9 |

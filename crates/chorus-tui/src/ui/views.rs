@@ -24,7 +24,7 @@ use ratatui::widgets::{ListItem, Paragraph, Wrap};
 use super::{Theme, bold, dim, list, text, truncate};
 use crate::app::{App, SettingRow, View};
 use crate::config::{Art, Theme as ThemeChoice};
-use crate::page::{Kind, Row as PageRow};
+use crate::page::{FactAt, Kind, Row as PageRow};
 use crate::tree::Row;
 
 pub fn draw(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
@@ -627,6 +627,7 @@ fn page_lines(app: &App, p: &crate::page::Page) -> (String, Option<String>) {
             };
             (format!("{}{year}{ed}", a.credit), copies)
         }
+        Kind::Song(s) => (format!("song · {}", s.credit), None),
         Kind::Playlist(pl) => {
             let mut sub = format!("playlist · {} · {} entries", pl.owner, pl.entries.len());
             if pl.unresolved > 0 {
@@ -711,6 +712,36 @@ fn page_row(app: &App, p: &crate::page::Page, theme: Theme, row: PageRow) -> Lin
                 spans.push(Span::styled("  not in the library", dim()));
             }
             Line::from(spans)
+        }
+        (_, Kind::Song(s)) => song_row(s, row, theme),
+        _ => Line::default(),
+    }
+}
+
+/// A song page's row: a fact (copy facts one step in), a copy's label, an edition it is on.
+fn song_row(s: &chorus_client_core::details::SongPage, row: PageRow, theme: Theme) -> Line<'static> {
+    match row {
+        PageRow::Fact(at) => {
+            let fact = match at {
+                FactAt::Song(i) => s.facts.get(i),
+                FactAt::Credit(i) => s.credits.get(i),
+                FactAt::Copy(c, j) => s.copies.get(c).and_then(|c| c.facts.get(j)),
+            };
+            let Some(fact) = fact else { return Line::default() };
+            // Copy facts sit one step in, under their copy's label.
+            let indent = if matches!(at, FactAt::Copy(..)) { "      " } else { "   " };
+            Line::from(vec![
+                Span::styled(format!("{indent}{:<18}", fact.label), dim()),
+                Span::styled(fact.value.clone(), text()),
+            ])
+        }
+        PageRow::Copy(i) => {
+            let Some(c) = s.copies.get(i) else { return Line::default() };
+            Line::from(Span::styled(format!("   {}", c.label), theme.accent()))
+        }
+        PageRow::Appearance(i) => {
+            let Some(a) = s.appearances.get(i) else { return Line::default() };
+            Line::from(Span::styled(format!("   {}", a.label), text()))
         }
         _ => Line::default(),
     }

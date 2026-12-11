@@ -1,7 +1,9 @@
 //! The explore pages' view state (TUI.md §Exploring): client-core builds the pages
 //! (`explore`); here they become rows to move through, with section headers that the selection
 //! skips. Pages stack: Enter on an album of an artist page opens the album on top; Esc goes back.
+//! The song page (TUI.md §Details) lists client-core's facts; Enter on an edition opens it.
 
+use chorus_client_core::details::SongPage;
 use chorus_client_core::explore::{AlbumPage, ArtistPage, PlaylistPage};
 use chorus_domain::id::{ReleaseGroupUid, ReleaseUid, TrackUid};
 use ratatui::widgets::ListState;
@@ -17,6 +19,21 @@ pub enum Row {
     Track(usize),
     /// Index into the playlist's entries.
     Entry(usize),
+    /// A label/value line of the song page.
+    Fact(FactAt),
+    /// Index into the song page's copies: the copy's one-line label, its facts below it.
+    Copy(usize),
+    /// Index into the song page's appearances (the editions it is on); Enter opens one.
+    Appearance(usize),
+}
+
+/// Where a song page's fact lives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FactAt {
+    Song(usize),
+    Credit(usize),
+    /// Copy index, fact index.
+    Copy(usize, usize),
 }
 
 impl Row {
@@ -30,6 +47,7 @@ pub enum Kind {
     Artist(ArtistPage),
     Album(AlbumPage),
     Playlist(PlaylistPage),
+    Song(SongPage),
 }
 
 #[derive(Debug, Clone)]
@@ -73,6 +91,7 @@ impl Page {
                 }
             }
             Kind::Playlist(p) => rows.extend((0..p.entries.len()).map(Row::Entry)),
+            Kind::Song(s) => song_rows(s, &mut |text, rows| heading(text, rows), &mut rows),
         }
         let mut page = Self { kind, rows, headings, list: ListState::default() };
         // Start on the first track of an album (what one usually wants), else the first row.
@@ -86,6 +105,7 @@ impl Page {
             Kind::Artist(a) => a.name.clone(),
             Kind::Album(a) => a.title.clone(),
             Kind::Playlist(p) => p.name.clone(),
+            Kind::Song(s) => s.title.clone(),
         }
     }
 
@@ -127,6 +147,32 @@ impl Page {
         }
     }
 
+    /// The edition the selection names on a song page: (album, edition).
+    pub fn selected_appearance(&self) -> Option<(ReleaseGroupUid, ReleaseUid)> {
+        match (&self.kind, self.selected()?) {
+            (Kind::Song(s), Row::Appearance(i)) => s.appearances.get(i).map(|a| (a.group, a.edition)),
+            _ => None,
+        }
+    }
+
+    /// The album the selection names: an artist page's album, a song page's edition.
+    pub fn selected_album(&self) -> Option<ReleaseGroupUid> {
+        match self.selected()? {
+            Row::Album(g) => Some(g),
+            Row::Appearance(_) => self.selected_appearance().map(|(g, _)| g),
+            _ => None,
+        }
+    }
+
+    /// The edition the cover column shows: an album page's, a song page's selected (else first).
+    pub fn shown_edition(&self) -> Option<(ReleaseGroupUid, ReleaseUid)> {
+        match &self.kind {
+            Kind::Album(a) => a.shown.map(|e| (a.id, e)),
+            Kind::Song(s) => self.selected_appearance().or_else(|| s.appearances.first().map(|a| (a.group, a.edition))),
+            Kind::Artist(_) | Kind::Playlist(_) => None,
+        }
+    }
+
     /// What Enter plays here: an album from the selected track, a playlist from the selected entry.
     pub fn play_from_selection(&self) -> Option<(Vec<TrackUid>, usize)> {
         match (&self.kind, self.selected()?) {
@@ -134,6 +180,29 @@ impl Page {
             (Kind::Playlist(p), Row::Entry(i)) => p.play_from(i),
             _ => None,
         }
+    }
+}
+
+/// The song page's rows: About, Credits, On (the editions), then each copy with its facts.
+fn song_rows(s: &SongPage, heading: &mut impl FnMut(String, &mut Vec<Row>), rows: &mut Vec<Row>) {
+    let sections = [
+        ("About", (0..s.facts.len()).map(|i| Row::Fact(FactAt::Song(i))).collect::<Vec<_>>()),
+        ("Credits", (0..s.credits.len()).map(|i| Row::Fact(FactAt::Credit(i))).collect()),
+        ("On", (0..s.appearances.len()).map(Row::Appearance).collect()),
+    ];
+    for (title, section) in sections.into_iter().filter(|(_, r)| !r.is_empty()) {
+        heading(title.to_owned(), rows);
+        rows.extend(section);
+    }
+    let copies = match s.copies.len() {
+        0 => "No copies".to_owned(),
+        1 => "1 copy".to_owned(),
+        n => format!("{n} copies"),
+    };
+    heading(copies, rows);
+    for (i, c) in s.copies.iter().enumerate() {
+        rows.push(Row::Copy(i));
+        rows.extend((0..c.facts.len()).map(|j| Row::Fact(FactAt::Copy(i, j))));
     }
 }
 

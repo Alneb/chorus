@@ -246,6 +246,15 @@ Touch arrives as mouse events (a tap is a click, a swipe is the wheel). Mouse ca
 ### Exploring (owner order: settings, then exploring)
 `o` (or a tap on the cover column) opens a page for the selection; pages stack and `Esc` walks back. **Artist page:** the discography grouped by kind (Albums, EPs, Singles, Compilations, Live, Other; client-core's `explore::Kind`), with year and edition count, and up to three related artists. **Album page:** its editions when there are several (label "2011 · Deluxe · CD · GB"), the shown edition's tracks by disc, and the selected track's **copies** (codec, quality, which one plays by default). **Playlist page:** every entry, matched or not ("N not in the library"); Enter plays from the selected entry (unmatched entries are skipped). Headings are drawn but never selected.
 
+### Details: the song page (session 015) [G-258]
+The owner, session 014: "basically the interesting metadata of the server is all hidden". **`I`** opens the song page of the selected track, or of the playing one when nothing is selected (the same target rule as `f`/`s1`–`s5`). It stacks like every page, and `Esc` goes back. It is read from the mirror (client-core `details::song_page`), so it opens offline too. Every fact comes from client-core's `details` functions, so the web UI and Android will show the same labels.
+- **About:** the recording's own facts (length, version, ISRCs, MusicBrainz ids, when it was added; whatever the server knows).
+- **Credits:** each role with its people and where the fact came from ("you", MusicBrainz, the file's tags, a streaming provider).
+- **On:** every edition the song appears on ("OK Computer · disc 1 · track 6", and `as "…"` when the edition titles it differently). Enter opens that edition's album page; `e`/`a` add the album.
+- **Copies:** each copy's one-line label (accent), then all its facts indented under it: format, length, kind, provenance ("came from"), file path, when it was added, and how it plays (by default, pinned on editions).
+
+Fact rows are selectable so a long page scrolls row by row. The render test (`tests/render.rs`, `explore`) opens it from an album page and checks every section.
+
 ### Search
 Client-core's `search::search`: online, the server's ranked search (`/api/search`, relevance and importance, typo tolerance), bounded by 3 s; offline (or when the server can't answer), the mirror's FTS. The screen says which answered ("ranked by the server" / "offline: matches from this device's copy"). Hits the mirror doesn't hold yet are dropped (nothing to show them with).
 
@@ -346,3 +355,5 @@ _Updated in session-013 — 2026-12-11 (rate, star album, hide keys)._
 
 _Updated in session-013 — 2026-12-11 (owner requests after trying the TUI)._
 _Updated in session-013 — 2026-12-11 (G-222 Now view and help built; G-224 shuffle controls built)._
+
+_Updated in session-015 — 2026-12-11 (the TUI song page)._
