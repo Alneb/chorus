@@ -9,17 +9,16 @@ has to follow. Production code only (`#[cfg(test)]` and tests/ excluded), every 
 
   complexity.py            print the report
   complexity.py --write    write docs/COMPLEXITY.md
-  complexity.py --count    print how many functions exceed LIMIT (for debt.py)
+  complexity.py --count    print how many functions exceed LIMIT
 """
 from __future__ import annotations
 
-import argparse
 import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from rustscan import ROOT, Fn, rust_fns, strip_code  # noqa: E402
+from rustscan import ROOT, Fn, report_cli, rust_fns, strip_code  # noqa: E402
 
 OUT = ROOT / "docs/COMPLEXITY.md"
 LIMIT = 15  # lizard's default warning threshold
@@ -75,21 +74,8 @@ def render(scored: list[tuple[int, Fn]]) -> str:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--write", action="store_true")
-    ap.add_argument("--count", action="store_true")
-    a = ap.parse_args()
     scored = measure()
-    if a.count:
-        print(sum(c > LIMIT for c, _ in scored))
-        return 0
-    text = render(scored)
-    if a.write:
-        OUT.write_text(text)
-        print(f"wrote {OUT.relative_to(ROOT)}: {sum(c > LIMIT for c, _ in scored)} of {len(scored)} over {LIMIT}")
-    else:
-        print(text)
-    return 0
+    return report_cli(__doc__, OUT, lambda: str(sum(c > LIMIT for c, _ in scored)), lambda: render(scored))
 
 
 if __name__ == "__main__":

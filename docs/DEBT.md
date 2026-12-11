@@ -16,7 +16,7 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | Integration-test binaries (one per tests/*.rs) | 8 | 8 | each is a separate crate: 16–28 s to compile and ~140 MB on disk each (REFACTOR-build-setup.md); the target is one binary per crate |
 | API operations with no row in the capability matrix | 0 | 0 | a route nobody traced through Subsonic, client-core, the TUI and the web (docs/design/CAPABILITIES.md; the test checks the rows that exist) |
 | Files doing several unrelated jobs (cohesion split candidates) | 9 | 9 | functions that fall into groups sharing almost no calls, fields, types or tables, far more than chance gives: each group is a module waiting to be cut out (docs/scripts/cohesion.py; the groups are in docs/COHESION.md) |
-| Copied blocks in production code (jscpd clones) | 77 | 77 | the same 50+ tokens written twice: a fix made in one copy misses the other; each is a shared helper waiting to be written (docs/scripts/duplicates.py; both places in docs/DUPLICATES.md; generated files and migrations are skipped, test code is counted apart) |
+| Copied blocks in production code (jscpd clones) | 76 | 76 | the same 50+ tokens written twice: a fix made in one copy misses the other; each is a shared helper waiting to be written (docs/scripts/duplicates.py; both places in docs/DUPLICATES.md; generated files and migrations are skipped, test code is counted apart) |
 | Public functions nothing in the workspace names | 6 | 6 | dead code rustc cannot see because it is `pub`: delete it or narrow its visibility (docs/scripts/unused.py, by name, so it can miss some but should not flag live code) |
 | Public functions only tests call | 28 | 28 | production API that exists for tests, or a feature built below the UI and never wired up (in client-core: a TUI screen not written yet) |
 | Functions with cyclomatic complexity over 15 | 42 | 42 | more independent paths than tests usually cover; decisions that belong in separate functions (docs/scripts/complexity.py, lizard's counting rules) |
@@ -316,7 +316,7 @@ None.
 - `crates/chorus-store/src/journal.rs 673 lines, 2 big groups, z = 6.1`
 - `crates/chorus-lb/src/audioscrobbler.rs 431 lines, 2 big groups, z = 4.2`
 
-### Copied blocks in production code (jscpd clones) (77)
+### Copied blocks in production code (jscpd clones) (76)
 
 | File | Count |
 |---|---:|
@@ -343,7 +343,6 @@ None.
 | `crates/chorus-services/src/scrobble/links.rs` | 1 |
 | `crates/chorus-api/src/sinks.rs` | 1 |
 | `crates/chorus-services/src/scanner.rs` | 1 |
-| `docs/scripts/complexity.py` | 1 |
 | `crates/chorus-api/src/copy_rules.rs` | 1 |
 | `crates/chorus-auth/src/device_flow.rs` | 1 |
 | `crates/chorus-auth/src/lib.rs` | 1 |
@@ -396,7 +395,6 @@ None.
 - `crates/chorus-store/src/jobs.rs:211-218 = crates/chorus-store/src/scrobble.rs:302-309 (8 lines)`
 - `crates/chorus-store/src/merge.rs:952-959 = crates/chorus-store/src/separate.rs:400-407 (8 lines)`
 - `crates/chorus-store/src/merge.rs:985-992 = crates/chorus-store/src/merge.rs:1020-1027 (8 lines)`
-- `docs/scripts/complexity.py:74-81 = docs/scripts/unused.py:106-113 (8 lines)`
 - `crates/chorus-api/src/copy_rules.rs:72-78 = crates/chorus-api/src/playlists.rs:201-207 (7 lines)`
 - `crates/chorus-api/src/likes.rs:10-16 = crates/chorus-api/src/links.rs:16-22 (7 lines)`
 - `crates/chorus-api/src/per_user.rs:150-156 = crates/chorus-api/src/per_user.rs:165-171 (7 lines)`

@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Callable
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -231,3 +232,21 @@ def strip_code(body: str) -> str:
     """A body with literals and comments removed (for identifier matching)."""
     state: dict = {}
     return "\n".join(code_only(l, state) for l in body.splitlines())
+
+
+def report_cli(doc: str, out: Path, count: Callable[[], str], render: Callable[[], str]) -> int:
+    """The shared `[--write | --count]` front of the generated reports: print, write `out`, or count."""
+    import argparse
+
+    ap = argparse.ArgumentParser(description=doc, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--write", action="store_true")
+    ap.add_argument("--count", action="store_true")
+    a = ap.parse_args()
+    if a.count:
+        print(count())
+    elif a.write:
+        out.write_text(render())
+        print(f"wrote {out.relative_to(ROOT)}: {count()}")
+    else:
+        print(render())
+    return 0
