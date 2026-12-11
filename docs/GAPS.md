@@ -54,22 +54,22 @@ would belong to.
 
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: base schema + close-out | 19 | 4 | 17 | 40 |
+| A: base schema + close-out | 20 | 3 | 18 | 41 |
 | B: discovery (M8 stream tier) | 1 | 0 | 29 | 30 |
-| C: TUI (rest of M3) | 2 | 2 | 36 | 40 |
-| D: web (M6) | 1 | 2 | 18 | 21 |
+| C: TUI (rest of M3) | 2 | 2 | 44 | 48 |
+| D: web (M6) | 1 | 2 | 25 | 28 |
 | E: clean and complete (M4 + M5) | 0 | 0 | 28 | 28 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 23 | 23 |
-| **all** | 23 | 8 | 151 | 182 |
+| **all** | 24 | 7 | 167 | 198 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 7 | 1 | 20 | 28 |
+| M1 | 7 | 1 | 21 | 29 |
 | M2 | 8 | 2 | 12 | 22 |
-| M3 | 4 | 3 | 31 | 38 |
+| M3 | 4 | 3 | 39 | 46 |
 | M4 | 0 | 0 | 11 | 11 |
 | M5 | 0 | 0 | 15 | 15 |
-| M6 | 0 | 1 | 16 | 17 |
+| M6 | 0 | 1 | 23 | 24 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 2 | 0 | 25 | 27 |
 | M9 | 0 | 0 | 5 | 5 |
@@ -77,7 +77,7 @@ would belong to.
 | M11 | 0 | 0 | 1 | 1 |
 | M12 | 0 | 0 | 2 | 2 |
 | M14 | 1 | 0 | 3 | 4 |
-| none (cross-cutting) | 1 | 1 | 7 | 9 |
+| none (cross-cutting) | 2 | 0 | 7 | 9 |
 
 <!-- gaps:status:end -->
 
@@ -185,7 +185,7 @@ would belong to.
 | G-102 | missing | M4 | F | Artist images, release-group art and the Cover Art Archive as cover sources | [COVER-ART](design/COVER-ART.md) |
 | G-110 | missing | — | A | Debt measured: a generated `docs/DEBT.md` and a gate ratchet (no number may rise) over code quality (clippy allows, TODOs, ignored or failing tests, long functions and files, fmt drift, layering exemptions), test coverage (cargo-llvm-cov, routes without a 2xx test, operations missing from parity) and dependency health (cargo-deny, cargo-machete, npm audit) (owner, 2026-12-11: step 0, before new features) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-111 | missing | — | A | Debt paid down after it is measured (G-110), before shuffle and the queue (owner, 2026-12-11: "pay it before continuing") | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
-| G-112 | partial | — | A | Feature propagation: a checked capability matrix (service → native API → Subsonic where it applies → client-core → TUI → web), so a feature missing from any layer is a failing check or a registered gap (owner, 2026-12-11: "features in the code propagate to all clients, API etc, and gaps as well"). **Built (session 013):** docs/design/CAPABILITIES.md's table, checked by client-core `tests/it/capabilities.rs` (every name exists; a missing layer needs a registered gap); `debt.py` ratchets `capability_gaps` (137 operations without a row). Left: rows for the rest | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-112 | done | — | A | Feature propagation: a checked capability matrix (service → native API → Subsonic where it applies → client-core → TUI → web), so a feature missing from any layer is a failing check or a registered gap (owner, 2026-12-11: "features in the code propagate to all clients, API etc, and gaps as well"). **Built (session 013):** docs/design/CAPABILITIES.md's table, checked by client-core `tests/it/capabilities.rs` (every name exists; a missing layer needs a registered gap); `debt.py` ratchets `capability_gaps` (137 operations without a row). **Rows (session 013):** every API operation has a row (`capability_gaps` 0); the layers it found missing are G-200–G-218 | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-113 | missing | M3 | C | The two-layer queue (Spotify): the context (album, playlist…) plus the user's own queue on top; Play next = front of the user queue, Add to queue = its end; it plays before the rest of the context, survives a new context, is never shuffled (owner, 2026-12-11) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-114 | missing | M3 | C | Vanilla parity: crossfade (PLAN §7: the engine does it; not built) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-115 | missing | M3 | C | Vanilla parity: a sleep timer | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
@@ -266,6 +266,22 @@ would belong to.
 | G-187 | missing | M6 | D | Web: Discover, merged search with sources, holes, requests | [DISCOVERY](design/DISCOVERY.md) |
 | G-188 | missing | M8 | F | A YouTube Music account integration (owner, 2026-12-11: none now, maybe later, kept separate) | [DISCOVERY](design/DISCOVERY.md) |
 | G-189 | missing | M8 | B | Provider and extractor health surfaced to clients: `/api/discover/providers`, alerts for a failed canary or a rollback (with G-033) (B1) | [DISCOVERY](design/DISCOVERY.md) |
+| G-200 | missing | M6 | D | Web: library browsing (albums and editions, artist pages, a song's details and copies, library totals, covers) and search (API, Subsonic and client-core have them; the capability matrix) | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-201 | missing | M6 | D | Web: the player (a track's stream, lyrics, listens recorded) and the shared queue with Chorus Connect; the device per browser is G-140, shuffle and the two-layer queue G-155 | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-202 | missing | M6 | D | Web: playlists (browse, create, rename, copy, delete, entries, history and undo, members, folders, restoring a deleted import); the transfer control is G-131 | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-203 | missing | M6 | D | Web: a person's marks (love and hate, ratings, stars, hides, the journal with undo, copy pins and copy rules) | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-204 | missing | M6 | D | Web: curation (the review inbox, library history and undo, edits, merges and splits, credit rules, scans) | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-205 | missing | M6 | D | Web: the account page (own devices and app passwords, password change, log out everywhere, personal settings, this device's stream quality); scrobble accounts are G-050 | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-206 | missing | M6 | D | Web: the admin pages (users, every user's devices, library folders, jobs, every user's scrobble accounts, importing a playlist folder, writing playlist files); settings are G-092 | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-210 | missing | M3 | C | TUI: star an album or artist (API, Subsonic and client-core have it) | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-211 | missing | M3 | C | TUI: hide and unhide a song, album or artist (exclusions; API and client-core have them, the Settings view only switches "show hidden") | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-212 | missing | M3 | C | TUI: choose which copy plays (copy pins and copy rules; API and client-core have them, the album page only lists copies) | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-213 | missing | M3 | C | client-core and TUI: play one chosen copy (`/stream/copies/{id}`); the player always streams the track's preferred copy | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-214 | missing | M3 | C | TUI: library totals (files per codec; `GET /api/library/stats`, client-core `library_stats`) | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-215 | missing | M3 | C | TUI: link and manage scrobble accounts (ListenBrainz token, Last.fm link, on/off, retry, remove); Settings lists them read-only (owner: every user-facing action needs a UI) | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-216 | missing | M3 | C | TUI: start a library scan and follow its progress (scope `curate`; client-core has `start_scan`, `scan_status`) | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-217 | missing | M3 | C | TUI: the deleted imported playlists and their restore (client-core `deleted_imports`, `restore_import`) | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-218 | missing | M1 | A | Subsonic: `startScan` and `getScanStatus` (the native API has scans; the dispatcher has no such method) | [CAPABILITIES](design/CAPABILITIES.md) |
 
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._
 
@@ -281,3 +297,4 @@ _Updated in session-012 — 2026-12-11 (owner-request audit: G-110–G-142, toda
 
 _Updated in session-013 — 2026-12-11 (G-190–G-199: the tag writer, renamer and reorganiser design; G-134 and G-135 point at it)._
 _Updated in session-013 — 2026-12-11 (phase B design: G-160–G-189; G-142 done)._
+_Updated in session-013 — 2026-12-11 (G-200–G-218: the gaps the capability matrix found, one web gap per area)._
