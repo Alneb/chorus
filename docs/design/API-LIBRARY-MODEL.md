@@ -127,11 +127,11 @@ their first writer and applies them to these reads ([MANUAL-EDITS.md](MANUAL-EDI
 
 ## Questions for the owner
 
-1. **The old album list:** keep `/api/library/albums` as editions forever, or turn it into a
+1. ~~**The old album list:**~~ **Answered (owner, session 008): keep the flat `/api/library/{albums,artists,tracks}` routes**, at parity like every other route (a classic album/artist/track UI may be built on them). Was: keep `/api/library/albums` as editions forever, or turn it into a
    release-group list once the clients use the new pages? (Default: keep it; nothing breaks.)
-2. **Default copy rule:** should `/stream/{track}` prefer a lossless copy over a higher-bitrate
+2. ~~**Default copy rule:**~~ **Answered (owner, session 007): lossless first**, then by quality; a missing bitrate tag never loses to a lossy copy (built in A6 close-out, G-006; copy rules and pins override it). Was: should `/stream/{track}` prefer a lossless copy over a higher-bitrate
    lossy one (today it ranks by bitrate only)? Or wait for the per-user copy pin?
-3. **308 body:** API-SURFACE.md says "308 plus the new uuid in the body"; `Found` sends the
+3. ~~**308 body:**~~ **Answered (owner, session 007): the survivor's uuid also goes in the body**, `{"error":"merged","into":"<uuid>"}` (built in the A6 close-out). Was: API-SURFACE.md says "308 plus the new uuid in the body"; `Found` sends the
    survivor's URL in `Location` (body is the error JSON). Enough, or add the uuid to the body?
 
 ## Built since this was written
@@ -143,3 +143,5 @@ their first writer and applies them to these reads ([MANUAL-EDITS.md](MANUAL-EDI
 
 _Written in session-007 — 2026-12-09._
 _Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
+
+_Updated in session-012 — 2026-12-11 (owner-request audit: questions 1–3 answered in sessions 007–008, written back)._

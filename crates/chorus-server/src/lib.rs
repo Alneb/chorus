@@ -44,8 +44,8 @@ pub async fn scan_dirs_and_relink(store: &Store) -> anyhow::Result<()> {
 }
 
 /// Read-only library mode: refuse to start when a file chorus writes (the database, the server
-/// key, the transcode cache, the import spool) lies under a library directory, since writing it
-/// would write into the library (design/SETTINGS.md §Read-only library).
+/// key, the transcode and art caches, the import spool) lies under a library directory, since
+/// writing it would write into the library (design/SETTINGS.md §Read-only library).
 ///
 /// # Errors
 /// One of `ours` is inside a library directory, or the directories can't be read.
@@ -55,7 +55,7 @@ pub async fn outside_library(store: &Store, ours: &[std::path::PathBuf]) -> anyh
         let abs = std::path::absolute(path)?;
         if let Some(d) = dirs.iter().find(|d| abs.starts_with(&d.path)) {
             anyhow::bail!(
-                "the library is read-only, but {} is inside the library directory {}: move it out (--db, --server-key, --transcode-cache)",
+                "the library is read-only, but {} is inside the library directory {}: move it out (--db, --server-key, --transcode-cache, --art-cache)",
                 abs.display(),
                 d.path
             );

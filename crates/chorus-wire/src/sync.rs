@@ -119,6 +119,22 @@ pub struct SyncPage {
     pub more: bool,
 }
 
+/// One page of a bulk snapshot (`GET /api/sync/snapshot/{kind}`, MIRROR.md §Bootstrap): the
+/// detail route's answers, in keyset order.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct SnapshotPage<T> {
+    pub items: Vec<T>,
+    /// The `after` of the next page; absent on the last page. An opaque cursor, not an id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<i64>,
+    /// On the first page (`after` = 0) only: how many of this kind the caller sees, for a
+    /// progress display ("albums 120/823"). Rows added or removed during the walk make it a
+    /// close estimate, not a promise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total: Option<u32>,
+}
+
 /// Server → client WebSocket messages (client → server is `ClientMsg`): sync's own, or Chorus
 /// Connect's. Untagged over two `type`-tagged enums, so every message is one flat object with a
 /// `type` (an untagged *variant* would be mis-described by the OpenAPI derive).

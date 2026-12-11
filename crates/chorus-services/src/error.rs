@@ -17,6 +17,10 @@ pub enum ServiceError {
     /// A request the current state refuses; the reason names no secret.
     #[error("refused: {0}")]
     Refused(String),
+    /// How the server was started forbids it (a setting a start flag locks); the reason names
+    /// the flag.
+    #[error("conflict: {0}")]
+    Conflict(String),
     /// Anything unexpected: logged by the adapter, never shown to the caller.
     #[error(transparent)]
     Store(StoreError),
@@ -28,6 +32,7 @@ impl From<StoreError> for ServiceError {
             StoreError::NotFound(what) => Self::NotFound(what),
             StoreError::Forbidden(why) => Self::Forbidden(why),
             StoreError::Refused(why) => Self::Refused(why),
+            StoreError::Conflict(why) => Self::Conflict(why),
             e => Self::Store(e),
         }
     }

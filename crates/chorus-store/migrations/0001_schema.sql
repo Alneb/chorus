@@ -1238,6 +1238,15 @@ CREATE TABLE server_setting (
     event_id    INTEGER REFERENCES event(id)
 ) STRICT, WITHOUT ROWID;
 
+-- The start flags that hold a server setting (`chorus_domain::settings::SettingLock`, checked by
+-- the program): rewritten by every `chorusd serve` start, so a lock lasts until a start without
+-- its flag (owner, session 012). A table of its own, not a column of `server_setting`: undoing a
+-- setting's first write deletes that row, and the lock must not go with it.
+CREATE TABLE server_setting_lock (
+    lock        TEXT    PRIMARY KEY CHECK (length(lock) > 0),
+    since       INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+
 -- A user's own settings (design/SETTINGS.md): one row per key, a missing row is the default.
 -- `key` is a `chorus_domain::settings::SettingKey`, checked by the program (as server settings).
 CREATE TABLE user_setting (

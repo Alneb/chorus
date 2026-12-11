@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT lock AS \"lock!: String\" FROM server_setting_lock ORDER BY lock",
+  "describe": {
+    "columns": [
+      {
+        "name": "lock!: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "server_setting_lock",
+            "name": "lock"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "55487be17f04778903e1d39c234e23250880e429453cf76c0e4a5073bccb4ca6"
+}

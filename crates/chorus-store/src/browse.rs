@@ -116,6 +116,22 @@ impl PlayableFile {
     }
 }
 
+/// A release's file as a cover art source ([`Store::release_art_files`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArtFile {
+    pub dir: LibRoot,
+    pub path: LibPath,
+    /// The `pictures` array of the file's latest raw tags (`[{"kind","mime","hash","size"}]`,
+    /// JSON); `None` when its tags were never read.
+    pub pictures: Option<String>,
+}
+
+impl ArtFile {
+    pub fn abs(&self) -> std::path::PathBuf {
+        self.dir.join(&self.path)
+    }
+}
+
 /// A `library_dir.path` read back (absolute by the schema's CHECK).
 pub(crate) fn lib_dir(path: String) -> Result<LibRoot> {
     LibRoot::new(&path).map_err(|_| StoreError::Corrupt { table: "library_dir", column: "path", value: path })
@@ -487,6 +503,34 @@ impl Store {
         self.copy_file(Id::from_raw(copy)).await
     }
 
+    /// A release's present local audio files in track order, each with the pictures its latest
+    /// raw tags list. Embedded cover art is chosen from these (design/COVER-ART.md); a file that
+    /// backs several tracks (a CUE image) appears once per track.
+    pub async fn release_art_files(&self, id: Id<Release>) -> Result<Vec<ArtFile>> {
+        let raw = id.raw();
+        let rows = sqlx::query!(
+            r#"SELECT d.path AS "dir!: String", f.path AS "path!: String",
+                      (SELECT json_extract(ft.tags, '$.pictures') FROM file_tags ft WHERE ft.file_id = f.id
+                       ORDER BY ft.seen_at DESC LIMIT 1) AS "pictures: String"
+               FROM track t
+               JOIN medium m ON m.id = t.medium_id
+               JOIN copy c ON c.track_id = t.id AND c.kind = 'local' AND c.status = 'present'
+               JOIN file f ON f.id = c.file_id
+               JOIN library_dir d ON d.id = f.dir_id
+               WHERE t.release_id = ?
+               ORDER BY m.position, t.position, c.pick_rank DESC, f.id"#,
+            raw
+        )
+        .fetch_all(self.reader())
+        .await?;
+        let mut out = Vec::with_capacity(rows.len());
+        for r in rows {
+            let Ok(path) = LibPath::existing(r.path) else { continue };
+            out.push(ArtFile { dir: lib_dir(r.dir)?, path, pictures: r.pictures });
+        }
+        Ok(out)
+    }
+
     /// One file of a release, with its directory (its folder is where cover art lives).
     pub async fn release_folder_file(&self, id: Id<Release>) -> Result<Option<(LibRoot, LibPath)>> {
         let raw = id.raw();
@@ -517,100 +561,126 @@ pub(crate) async fn served_copy(
     user: Option<UserId>,
     network: Network,
 ) -> Result<Option<i64>> {
-    let (raw, u) = (track.raw(), user.map(Id::raw));
-    let pin = match u {
-        None => None,
-        Some(u) => {
-            sqlx::query_scalar!(
-                // The pin for this track's edition beats the every-edition pin.
-                r#"SELECT p.copy_id AS "c!: i64" FROM copy_preference p JOIN track t ON t.id = ?1
-               WHERE p.user_id = ?2 AND p.recording_id = t.recording_id
-                 AND (p.release_id IS NULL OR p.release_id = t.release_id)
-               ORDER BY p.release_id IS NULL LIMIT 1"#,
-                raw,
-                u
-            )
-            .fetch_optional(&mut *conn)
-            .await?
+    Ok(served_copies(conn, &[track.raw()], user, network).await?.remove(&track.raw()))
+}
+
+/// [`served_copy`] for many tracks in three queries (pins, candidate copies, rules), whatever
+/// their number: the bulk snapshot's copy lists ask for a page of recordings at once. A track
+/// with nothing to play is absent. [`served_copy`] is this with one track, so the two can't drift.
+pub(crate) async fn served_copies(
+    conn: &mut sqlx::SqliteConnection,
+    tracks: &[i64],
+    user: Option<UserId>,
+    network: Network,
+) -> Result<HashMap<i64, i64>> {
+    if tracks.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let (list, u) = (id_list(tracks)?, user.map(Id::raw));
+    // The pin for a track's edition beats the every-edition pin: the first row per track wins.
+    let mut pins: HashMap<i64, i64> = HashMap::new();
+    if let Some(u) = u {
+        let rows = sqlx::query!(
+            r#"SELECT t.id AS "track!: i64", p.copy_id AS "c!: i64"
+               FROM json_each(?1) j JOIN track t ON t.id = j.value
+               JOIN copy_preference p ON p.user_id = ?2 AND p.recording_id = t.recording_id
+                                     AND (p.release_id IS NULL OR p.release_id = t.release_id)
+               ORDER BY t.id, p.release_id IS NULL"#,
+            list,
+            u
+        )
+        .fetch_all(&mut *conn)
+        .await?;
+        for r in rows {
+            pins.entry(r.track).or_insert(r.c);
         }
-    };
-    // The track's playable copies, and the pinned copy (it may be another track's copy of the
-    // same recording) when it can play.
+    }
+    // Each track's playable copies, and its pinned copy (it may be another track's copy of the
+    // same recording) when that can play.
+    let pairs: Vec<(i64, Option<i64>)> = tracks.iter().map(|t| (*t, pins.get(t).copied())).collect();
+    let pairs = serde_json::to_string(&pairs).map_err(|e| StoreError::Db(sqlx::Error::Encode(Box::new(e))))?;
     let rows = sqlx::query!(
-        r#"SELECT c.id AS "id!: i64", c.codec AS "codec!: String", c.bitrate_kbps, c.provenance AS "provenance!: String",
-                  c.kind AS "kind!: String", c.pick_rank AS "rank!: i64"
-           FROM copy c
-           WHERE (c.track_id = ?1 OR c.id = ?2)
-             AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL"#,
-        raw,
-        pin
+        r#"SELECT json_extract(j.value, '$[0]') AS "track!: i64", c.id AS "id!: i64", c.codec AS "codec!: String",
+                  c.bitrate_kbps, c.provenance AS "provenance!: String", c.kind AS "kind!: String", c.pick_rank AS "rank!: i64"
+           FROM json_each(?1) j
+           JOIN copy c ON (c.track_id = json_extract(j.value, '$[0]') OR c.id = json_extract(j.value, '$[1]'))
+           WHERE c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL
+           ORDER BY 1, c.id"#,
+        pairs
     )
     .fetch_all(&mut *conn)
     .await?;
-    let copies = rows
-        .into_iter()
-        .map(|r| {
-            Ok(Candidate {
-                id: r.id,
-                codec: Codec::parse(&r.codec).ok_or_else(|| corrupt("copy", "codec", &r.codec))?,
-                bitrate_kbps: r.bitrate_kbps.and_then(|k| u32::try_from(k).ok()),
-                provenance: Provenance::parse(&r.provenance)
-                    .ok_or_else(|| corrupt("copy", "provenance", &r.provenance))?,
-                held: if matches!(r.kind.as_str(), "cached" | "remote") { Held::Streamed } else { Held::Owned },
-                rank: r.rank,
-            })
-        })
-        .collect::<Result<Vec<_>>>()?;
-    let rules = match u {
-        None => Vec::new(),
-        Some(u) => copy_rules_for(conn, raw, u).await?,
+    let mut candidates: HashMap<i64, Vec<Candidate>> = HashMap::new();
+    for r in rows {
+        candidates.entry(r.track).or_default().push(Candidate {
+            id: r.id,
+            codec: Codec::parse(&r.codec).ok_or_else(|| corrupt("copy", "codec", &r.codec))?,
+            bitrate_kbps: r.bitrate_kbps.and_then(|k| u32::try_from(k).ok()),
+            provenance: Provenance::parse(&r.provenance).ok_or_else(|| corrupt("copy", "provenance", &r.provenance))?,
+            held: if matches!(r.kind.as_str(), "cached" | "remote") { Held::Streamed } else { Held::Owned },
+            rank: r.rank,
+        });
+    }
+    let mut rules = match u {
+        None => HashMap::new(),
+        Some(u) => copy_rules_for(conn, &list, u).await?,
     };
-    Ok(resolve(&copies, pin, &rules, network))
+    let mut out = HashMap::with_capacity(tracks.len());
+    for t in tracks {
+        let copies = candidates.remove(t).unwrap_or_default();
+        let rules = rules.remove(t).unwrap_or_default();
+        if let Some(c) = resolve(&copies, pins.get(t).copied(), &rules, network) {
+            out.insert(*t, c);
+        }
+    }
+    Ok(out)
 }
 
 fn corrupt(table: &'static str, column: &'static str, value: &str) -> StoreError {
     StoreError::Corrupt { table, column, value: value.to_owned() }
 }
 
-/// `user`'s copy rules that reach `track`: its edition, its album, any artist credited on the
-/// track, its recording or its edition, and the user's rules for everything.
-async fn copy_rules_for(conn: &mut sqlx::SqliteConnection, track: i64, user: i64) -> Result<Vec<Rule>> {
+/// `user`'s copy rules that reach each track (`tracks`: a JSON id list): its edition, its album,
+/// any artist credited on the track, its recording or its edition, and the user's rules for
+/// everything. Keyed by track.
+async fn copy_rules_for(conn: &mut sqlx::SqliteConnection, tracks: &str, user: i64) -> Result<HashMap<i64, Vec<Rule>>> {
     let rows = sqlx::query!(
-        r#"SELECT q.level AS "level!: String", q.network AS "network!: String", q.prefer AS "prefer!: String",
-                  q.codec, q.provenance
-           FROM copy_rule q
-           JOIN track t ON t.id = ?1 JOIN release rl ON rl.id = t.release_id JOIN recording rc ON rc.id = t.recording_id
-           WHERE q.user_id = ?2
+        r#"SELECT t.id AS "track!: i64", q.level AS "level!: String", q.network AS "network!: String",
+                  q.prefer AS "prefer!: String", q.codec, q.provenance
+           FROM json_each(?1) j
+           JOIN track t ON t.id = j.value JOIN release rl ON rl.id = t.release_id JOIN recording rc ON rc.id = t.recording_id
+           JOIN copy_rule q ON q.user_id = ?2
              AND (q.level = 'all'
                OR (q.level = 'edition' AND q.release_id = t.release_id)
                OR (q.level = 'album' AND q.release_group_id = rl.release_group_id)
                OR (q.level = 'artist' AND q.artist_id IN
-                     (SELECT artist_id FROM artist_credit_part WHERE credit_id IN (t.credit_id, rc.credit_id, rl.credit_id))))"#,
-        track,
+                     (SELECT artist_id FROM artist_credit_part WHERE credit_id IN (t.credit_id, rc.credit_id, rl.credit_id))))
+           ORDER BY t.id, q.id"#,
+        tracks,
         user
     )
     .fetch_all(&mut *conn)
     .await?;
-    rows.into_iter()
-        .map(|r| {
-            let bad = |column: &'static str| corrupt("copy_rule", column, "?");
-            let prefer = match r.prefer.as_str() {
-                "codec" => Prefer::Codec(r.codec.as_deref().and_then(Codec::parse).ok_or_else(|| bad("codec"))?),
-                "lossless" => Prefer::Lossless,
-                "smallest" => Prefer::Smallest,
-                "provenance" => Prefer::Provenance(
-                    r.provenance.as_deref().and_then(Provenance::parse).ok_or_else(|| bad("provenance"))?,
-                ),
-                "stream" => Prefer::Stream,
-                other => return Err(corrupt("copy_rule", "prefer", other)),
-            };
-            Ok(Rule {
-                level: RuleLevel::parse(&r.level).ok_or_else(|| bad("level"))?,
-                network: Network::parse(&r.network).ok_or_else(|| bad("network"))?,
-                prefer,
-            })
-        })
-        .collect()
+    let mut out: HashMap<i64, Vec<Rule>> = HashMap::new();
+    for r in rows {
+        let bad = |column: &'static str| corrupt("copy_rule", column, "?");
+        let prefer = match r.prefer.as_str() {
+            "codec" => Prefer::Codec(r.codec.as_deref().and_then(Codec::parse).ok_or_else(|| bad("codec"))?),
+            "lossless" => Prefer::Lossless,
+            "smallest" => Prefer::Smallest,
+            "provenance" => Prefer::Provenance(
+                r.provenance.as_deref().and_then(Provenance::parse).ok_or_else(|| bad("provenance"))?,
+            ),
+            "stream" => Prefer::Stream,
+            other => return Err(corrupt("copy_rule", "prefer", other)),
+        };
+        out.entry(r.track).or_default().push(Rule {
+            level: RuleLevel::parse(&r.level).ok_or_else(|| bad("level"))?,
+            network: Network::parse(&r.network).ok_or_else(|| bad("network"))?,
+            prefer,
+        });
+    }
+    Ok(out)
 }
 
 #[cfg(test)]

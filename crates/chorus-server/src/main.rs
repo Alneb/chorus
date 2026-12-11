@@ -146,6 +146,13 @@ struct ServeArgs {
     /// Transcode cache budget in MiB (least recently used entries are evicted).
     #[arg(long, env = "CHORUS_TRANSCODE_CACHE_MIB", default_value_t = 2048)]
     transcode_cache_mib: u64,
+    /// Where cover art copies and thumbnails are cached (default: `art-cache/` next to the
+    /// database; never inside the library).
+    #[arg(long, env = "CHORUS_ART_CACHE")]
+    art_cache: Option<PathBuf>,
+    /// Art cache budget in MiB (least recently used entries are evicted).
+    #[arg(long, env = "CHORUS_ART_CACHE_MIB", default_value_t = 512)]
+    art_cache_mib: u64,
     /// The ffmpeg binary.
     #[arg(long, env = "CHORUS_FFMPEG", default_value = "ffmpeg")]
     ffmpeg: PathBuf,
@@ -235,12 +242,41 @@ impl OidcArgs {
     }
 }
 
-/// `chorusd serve`: wire the store, auth, transcoder and adapters, then listen until stopped.
 /// A path next to the database file (caches and spools live with the data, not in `/tmp`).
 fn beside_db(db: &std::path::Path, name: &str) -> std::path::PathBuf {
     db.parent().unwrap_or_else(|| std::path::Path::new(".")).join(name)
 }
 
+/// Whose `X-Forwarded-For` is believed: the listed peers plus the trusted proxies (a proxy trusted
+/// to vouch for a person is trusted to report the client's address too; `validate` allowed
+/// --trusted-proxy in proxy-header only).
+fn forwarded_for(
+    from: Vec<std::net::IpAddr>,
+    trusted_proxies: &[std::net::IpAddr],
+) -> anyhow::Result<chorus_api::client_addr::ForwardedFor> {
+    let forwarded_for =
+        chorus_api::client_addr::ForwardedFor::new(from.into_iter().chain(trusted_proxies.iter().copied()))
+            .map_err(|e| anyhow::anyhow!("--forwarded-for-from: {e}"))?;
+    if !forwarded_for.proxies().is_empty() {
+        tracing::info!(proxies = ?forwarded_for.proxies(), "X-Forwarded-For is read from these peers only");
+    }
+    Ok(forwarded_for)
+}
+
+/// The transcode and art caches, each a directory with a budget in MiB.
+fn open_caches(
+    ffmpeg: PathBuf,
+    (transcode, transcode_mib): (&std::path::Path, u64),
+    (art, art_mib): (&std::path::Path, u64),
+) -> anyhow::Result<(Transcoder, chorus_services::art::ArtCache)> {
+    let transcoder = Transcoder::new(ffmpeg, transcode, transcode_mib * 1024 * 1024)
+        .with_context(|| format!("preparing the transcode cache {}", transcode.display()))?;
+    let art_cache = chorus_services::art::ArtCache::new(art, art_mib * 1024 * 1024)
+        .with_context(|| format!("preparing the art cache {}", art.display()))?;
+    Ok((transcoder, art_cache))
+}
+
+/// `chorusd serve`: wire the store, auth, transcoder and adapters, then listen until stopped.
 async fn serve(
     store: &Store,
     db: &std::path::Path,
@@ -255,6 +291,8 @@ async fn serve(
         scan,
         transcode_cache,
         transcode_cache_mib,
+        art_cache,
+        art_cache_mib,
         ffmpeg,
         oidc,
         insecure_cookies,
@@ -277,22 +315,16 @@ async fn serve(
         .with_context(|| format!("--public-url {} must be an http(s) URL", oidc.public_url))?;
     // A dual-stack listener reports IPv4 peers as ::ffff:a.b.c.d; both sides are compared canonical.
     let trusted_proxies: Vec<_> = trusted_proxies.into_iter().map(|ip| ip.to_canonical()).collect();
-    // A proxy trusted to vouch for a person is trusted to report the client's address too
-    // (`validate` allowed --trusted-proxy in proxy-header only).
-    let forwarded_for = chorus_api::client_addr::ForwardedFor::new(
-        forwarded_for_from.into_iter().chain(trusted_proxies.iter().copied()),
-    )
-    .map_err(|e| anyhow::anyhow!("--forwarded-for-from: {e}"))?;
-    if !forwarded_for.proxies().is_empty() {
-        tracing::info!(proxies = ?forwarded_for.proxies(), "X-Forwarded-For is read from these peers only");
-    }
+    let forwarded_for = forwarded_for(forwarded_for_from, &trusted_proxies)?;
     let root = LibRoot::new(root).context("the library root must be an absolute path")?;
     seed_root(store, &root).await?;
     // Settings before the scan: the scan's playlist import and read-only mode read them.
     let settings = seed_settings(store, outbox_interval_secs, playlist_sync_secs, read_only_library).await?;
     let cache = transcode_cache.unwrap_or_else(|| beside_db(db, "transcode-cache"));
+    let art_dir = art_cache.unwrap_or_else(|| beside_db(db, "art-cache"));
     if settings.borrow().library_writes.is_read_only() {
-        let ours = [db.to_owned(), key_path(db, server_key), cache.clone(), beside_db(db, "import-spool")];
+        let ours =
+            [db.to_owned(), key_path(db, server_key), cache.clone(), art_dir.clone(), beside_db(db, "import-spool")];
         chorus_server::outside_library(store, &ours).await?;
     }
     if scan {
@@ -302,8 +334,7 @@ async fn serve(
     tracing::info!(warm_ms, "store warmed up");
     let key_file = key_path(db, server_key);
     let auth = Authenticator { store: store.clone(), key: ServerKey::load_or_create(&key_file)? };
-    let transcoder = Transcoder::new(ffmpeg, &cache, transcode_cache_mib * 1024 * 1024)
-        .with_context(|| format!("preparing the transcode cache {}", cache.display()))?;
+    let (transcoder, art) = open_caches(ffmpeg, (&cache, transcode_cache_mib), (&art_dir, art_cache_mib))?;
     // Builds its first index in the background: serving does not wait for it.
     let search = chorus_services::search::Search::start(store.clone());
     // One scrobble service for every ingress: "now playing" is shared between them.
@@ -314,6 +345,7 @@ async fn serve(
         root: root.clone(),
         auth,
         transcoder: transcoder.clone(),
+        art: art.clone(),
         scrobbles: scrobbles.clone(),
     });
     let public_url = oidc.public_url.clone();
@@ -325,6 +357,7 @@ async fn serve(
         scans: chorus_services::scans::Scans::new(store.clone()),
         root,
         transcoder,
+        art,
         // The same key file, loaded again: `ServerKey` is deliberately not `Clone`.
         key: ServerKey::load_or_create(&key_file)?,
         deployment,
@@ -369,7 +402,7 @@ async fn seed_settings(
     playlist_sync_secs: u64,
     read_only_library: bool,
 ) -> anyhow::Result<tokio::sync::watch::Sender<chorus_domain::settings::ServerSettings>> {
-    use chorus_domain::settings::{ServerSettingKey, ServerSettings, SettingValue};
+    use chorus_domain::settings::{ServerSettingKey, ServerSettings, SettingLock, SettingValue};
     let seed = ServerSettings {
         outbox_interval_secs: u32::try_from(outbox_interval_secs).context("--outbox-interval-secs is too large")?,
         playlist_sync_secs: u32::try_from(playlist_sync_secs).context("--playlist-sync-secs is too large")?,
@@ -383,11 +416,21 @@ async fn seed_settings(
     let mut tx = store.write().await?;
     let mut now = tx.seed_server_settings(&seed).await?;
     // Unlike the seeds, the read-only flag is forced at every start: a safety switch that a
-    // stored "writable" could silently override would be no switch.
-    if read_only_library && !now.library_writes.is_read_only() {
-        let flag = SettingValue::Flag(true);
-        now = tx.set_server_setting(ServerSettingKey::LibraryReadOnly, flag, &chorus_store::Actor::Auto).await?.0;
-        tracing::info!("--read-only-library: library_read_only set");
+    // stored "writable" could silently override would be no switch. It also locks the setting
+    // until a start without the flag (owner, session 012): the API, `chorusd settings set` and
+    // undo refuse to turn it off. A start without the flag lifts every lock.
+    let mut locks = Vec::new();
+    if read_only_library {
+        if !now.library_writes.is_read_only() {
+            let flag = SettingValue::Flag(true);
+            now = tx.set_server_setting(ServerSettingKey::LibraryReadOnly, flag, &chorus_store::Actor::Auto).await?.0;
+            tracing::info!("--read-only-library: library_read_only set");
+        }
+        locks.push(SettingLock::ReadOnlyLibraryFlag);
+    }
+    tx.set_server_setting_locks(&locks).await?;
+    if !locks.is_empty() {
+        tracing::info!(?locks, "settings locked by the command line until a start without these flags");
     }
     tx.commit().await?;
     if now == seed {

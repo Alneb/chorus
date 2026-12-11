@@ -10,7 +10,7 @@ use std::time::Duration;
 use chorus_client_core::credentials::Stored;
 use chorus_client_core::library::{self, Hit, Library};
 use chorus_client_core::player::{Command, Transport};
-use chorus_client_core::session::{self, Account, Audio, Options};
+use chorus_client_core::session::{self, Account, Audio, Options, SyncView};
 use chorus_client_core::writes::Op;
 use chorus_domain::like::Feeling;
 use chorus_domain::queue::QueueOp;
@@ -41,7 +41,7 @@ async fn a_session_syncs_browses_searches_and_plays() {
     let opts = Options { audio: Audio::None, connect: false, data_dir: data.path().to_owned() };
     let (session, streams) = session::start(&account, &opts).await.unwrap();
     assert!(session.mirror_path.starts_with(data.path()) && session.mirror_path.exists());
-    until(&streams.sync, "the first sync", |v| v.generation >= 1).await;
+    until(&streams.sync, "the first sync", SyncView::synced).await;
 
     let lib = Library::load(session.client.reads()).await.unwrap();
     assert_eq!(lib.artists.len(), 1);

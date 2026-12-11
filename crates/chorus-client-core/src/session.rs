@@ -6,7 +6,9 @@
 //! * **Sync loop:** [`Client::sync`] (flush safe writes, then pull) at start, when Connect says
 //!   something changed, and every [`SYNC_EVERY`]. A pass that refetched the queue hands it to
 //!   the player. [`SyncView::generation`] counts passes that changed the mirror: reload what you
-//!   show (e.g. [`crate::library::Library`]) when it moves.
+//!   show (e.g. [`crate::library::Library`]) when it moves. During a snapshot (the first sync)
+//!   it also moves after each catalogue kind lands, and [`SyncView::progress`] counts the copy
+//!   page by page, so a UI shows the library as it arrives instead of an empty screen.
 //! * **Restart** (owner's answer, TUI.md question 4): the mirrored queue is adopted at once and,
 //!   only while nothing plays here, its current entry is loaded paused at the saved position.
 //! * **Commands** go through one ordered channel drained by a task ([`Session::player`]), so a
@@ -33,6 +35,7 @@ use crate::lyrics::LyricsStore;
 use crate::mirror::{Mirror, MirrorError};
 use crate::outbox::Outbox;
 use crate::player::{self, Command, PlayerError, PlayerHandle, PlayerParts, ServerSource, Snapshot, Transport};
+use crate::sync::SnapshotProgress;
 use chorus_domain::time::Position;
 
 /// A sync pass runs at start, on Connect's wake-ups, and at least this often.
@@ -97,9 +100,19 @@ pub enum SyncStatus {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct SyncView {
     pub status: SyncStatus,
-    /// Bumped after every pass that changed the mirror (a `watch` may skip states; a counter
-    /// can't lose a change).
+    /// Bumped after every pass that changed the mirror, and during a snapshot after each
+    /// catalogue kind it finished (a `watch` may skip states; a counter can't lose a change).
     pub generation: u64,
+    /// A snapshot is copying the catalogue: how far it has got (`None` otherwise).
+    pub progress: Option<SnapshotProgress>,
+}
+
+impl SyncView {
+    /// A pass has finished and changed the mirror: the whole first sync is in, not only the
+    /// kinds a snapshot has copied so far (`generation` alone moves mid-snapshot).
+    pub fn synced(&self) -> bool {
+        self.generation >= 1 && matches!(self.status, SyncStatus::Done { .. })
+    }
 }
 
 #[derive(Debug, Error)]
@@ -271,9 +284,21 @@ async fn sync_loop(
     view: watch::Sender<SyncView>,
 ) {
     let mut restored = adopt_queue(&client, &player, &snapshots, false).await;
+    let mut progress = client.progress();
     loop {
         view.send_modify(|v| v.status = SyncStatus::Running);
-        let (status, changed) = match client.sync().await {
+        let pass = client.sync();
+        tokio::pin!(pass);
+        let result = loop {
+            tokio::select! {
+                r = &mut pass => break r,
+                Ok(()) = progress.changed() => {
+                    let now = *progress.borrow_and_update();
+                    view.send_modify(|v| show_progress(v, now));
+                }
+            }
+        };
+        let (status, changed) = match result {
             Ok(report) => match report.pass {
                 None => (SyncStatus::HeldForCredentials, false),
                 Some(pass) => {
@@ -292,6 +317,7 @@ async fn sync_loop(
         view.send_modify(|v| {
             v.status = status;
             v.generation += u64::from(changed);
+            v.progress = None;
         });
         if view.is_closed() {
             return;
@@ -301,6 +327,15 @@ async fn sync_loop(
             () = tokio::time::sleep(SYNC_EVERY) => {}
         }
     }
+}
+
+/// A snapshot's progress into the view; a newly finished kind is a mirror change to reload.
+fn show_progress(v: &mut SyncView, now: Option<SnapshotProgress>) {
+    let before = v.progress.map_or(0, |p| p.finished);
+    if now.is_some_and(|p| p.finished > before) {
+        v.generation += 1;
+    }
+    v.progress = now;
 }
 
 /// Give the player the mirrored queue. The first time, and only while nothing plays here, load
@@ -355,6 +390,23 @@ mod tests {
         assert_eq!(p, Path::new("/d/chorus/music.example.org-8443/owner/mirror.db"));
         let p = mirror_path(Path::new("/d"), "http://127.0.0.1:4533/sub/", "a/b");
         assert_eq!(p, Path::new("/d/chorus/127.0.0.1-4533-sub/a-b/mirror.db"));
+    }
+
+    #[test]
+    fn a_finished_kind_bumps_the_generation_and_page_counts_do_not() {
+        use crate::sync::{Count, SnapshotKind};
+        let mut v = SyncView::default();
+        let mut p = SnapshotProgress::default();
+        p.set(SnapshotKind::Albums, Count { done: 500, total: Some(812) });
+        show_progress(&mut v, Some(p));
+        assert_eq!((v.generation, v.progress), (0, Some(p)), "a page: counts only");
+        p.finished = 1;
+        show_progress(&mut v, Some(p));
+        assert_eq!(v.generation, 1, "albums done: reload");
+        show_progress(&mut v, Some(p));
+        assert_eq!(v.generation, 1, "the same state again: no reload");
+        show_progress(&mut v, None);
+        assert_eq!((v.generation, v.progress), (1, None), "the snapshot ended");
     }
 
     #[test]

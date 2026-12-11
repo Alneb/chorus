@@ -42,11 +42,31 @@ pub struct ServerSettingsDto {
     pub playlist_dir: Option<String>,
     /// Read-only library mode: chorus writes nothing under a library directory (the playlist
     /// file mirror pauses; scans and playlist imports still read). `chorusd serve
-    /// --read-only-library` turns it on at every start.
+    /// --read-only-library` turns it on and locks it (see `locked`).
     pub library_read_only: bool,
     /// Import the playlist files found in the library directories after each scan, as the
     /// oldest enabled admin's playlists (on by default).
     pub playlist_import_at_scan: bool,
+    /// Settings a start flag holds: a change away from their value answers 409 until the
+    /// server restarts without the flag. Show them disabled, naming the flag.
+    #[serde(default)]
+    pub locked: Vec<LockedSettingDto>,
+}
+
+/// A setting held by a `chorusd serve` flag.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct LockedSettingDto {
+    pub key: ServerSettingKey,
+    pub by: chorus_domain::settings::SettingLock,
+    /// The flag as typed on the command line (`--read-only-library`), for display.
+    pub flag: String,
+}
+
+impl From<chorus_domain::settings::SettingLock> for LockedSettingDto {
+    fn from(lock: chorus_domain::settings::SettingLock) -> Self {
+        Self { key: lock.key(), by: lock, flag: lock.flag().to_owned() }
+    }
 }
 
 /// A change to some server settings: a field left out stays as it is; `playlist_dir: null`
@@ -61,8 +81,7 @@ pub struct ServerSettingsPatch {
     /// Must be an existing directory on the server.
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub playlist_dir: Option<Option<String>>,
-    /// Turning it off lasts until the next start with `--read-only-library`, which turns it on
-    /// again.
+    /// Refused (409) while `--read-only-library` locks it on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub library_read_only: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -8,6 +8,7 @@ use chorus_domain::entity::{Artist, Copy, Release, Track};
 use chorus_domain::id::{Id, UserId};
 use chorus_store::{AlbumOrder, AlbumRow, ArtistRow, Keyset, TrackRow};
 
+use crate::art::{self, ArtCache};
 use crate::error::Result;
 use crate::playback::{self, Planned, PlaybackError, StreamWish};
 use crate::services::{area, pass};
@@ -63,8 +64,9 @@ impl Library<'_> {
         playback::plan_copy(self.store, transcoder, copy, user, wish).await
     }
 
-    /// The cover image file of `album`, if it has one.
-    pub async fn cover_path(&self, album: Id<Release>) -> Result<Option<PathBuf>> {
-        Ok(playback::cover_path(self.store, album).await?)
+    /// `album`'s cover as a file in the art cache, if it has one: the embedded front cover, another
+    /// embedded picture, then the folder image (`art`). `size`: a thumbnail's longest edge.
+    pub async fn cover(&self, art: &ArtCache, album: Id<Release>, size: Option<u32>) -> Result<Option<PathBuf>> {
+        Ok(art::cover(self.store, art, album, size).await?)
     }
 }

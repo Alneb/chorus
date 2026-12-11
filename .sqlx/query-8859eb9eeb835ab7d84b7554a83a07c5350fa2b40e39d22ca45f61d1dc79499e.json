@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id AS \"id!: i64\" FROM release WHERE release_group_id = ? ORDER BY id",
+  "query": "SELECT id AS \"id!: i64\" FROM release WHERE release_group_id IN (SELECT value FROM json_each(?1)) ORDER BY id",
   "describe": {
     "columns": [
       {
@@ -22,5 +22,5 @@
       false
     ]
   },
-  "hash": "dbb75863b5e8a3b63dc927d4027794e4b599d343b6ab4c84dddd3fe5a57353aa"
+  "hash": "8859eb9eeb835ab7d84b7554a83a07c5350fa2b40e39d22ca45f61d1dc79499e"
 }
