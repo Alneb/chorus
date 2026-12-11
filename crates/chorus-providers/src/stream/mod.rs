@@ -11,6 +11,7 @@
 
 pub mod canned;
 pub mod guard;
+pub mod innertube;
 pub mod youtube;
 pub mod ytmusic;
 
@@ -84,6 +85,8 @@ pub struct RemoteHit {
     pub version: RecordingVersion,
     /// "Album", "Single", "EP" for album rows.
     pub album_type: Option<String>,
+    /// How often YouTube Music says it was played: a weak popularity prior for ranking.
+    pub plays: Option<u64>,
 }
 
 impl RemoteHit {
@@ -260,6 +263,7 @@ pub(crate) fn hit_from_item(provider: ProviderId, item: &Item) -> Option<RemoteH
         thumbnail: item.thumbnail.clone(),
         explicit: item.explicit,
         album_type: item.album_type.clone(),
+        plays: item.plays,
     })
 }
 
@@ -291,6 +295,7 @@ mod tests {
             thumbnail: None,
             explicit: false,
             album_type: None,
+            plays: None,
         }
     }
 

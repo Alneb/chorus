@@ -17,7 +17,7 @@ hex.workspace = true
 # The extractor updater checks every wheel against the SHA-256 PyPI publishes.
 sha2.workspace = true
 # The same reqwest as chorus-client-core and openidconnect (one HTTP stack in the binary).
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "gzip"] }
 httpdate = "1"
 # The MusicBrainz client's request gate (one request per second).
 # The extractor sidecar (`extract`): a child process with piped stdio.

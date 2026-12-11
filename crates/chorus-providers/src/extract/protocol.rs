@@ -189,6 +189,9 @@ pub struct Item {
     #[serde(default)]
     pub explicit: bool,
     pub album_type: Option<String>,
+    /// How often it was played ("265M plays"), a popularity hint for ranking.
+    #[serde(default)]
+    pub plays: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]

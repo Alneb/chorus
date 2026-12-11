@@ -36,6 +36,7 @@ impl Canned {
                     explicit: false,
                     version: Title::parse(title).version(),
                     album_type: None,
+                    plays: None,
                 })
             })
             .collect();
