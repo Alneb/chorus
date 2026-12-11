@@ -23,7 +23,11 @@ Merge rules (measured on the owner's data, session 014, docs/design/LISTEN-MERGE
   3. The kept listen takes the best of each field: LB first (msid, MBID mapping), then Last.fm (MBIDs, the
      current canonical names), then Spotify (track URI, played time, reason_end/skipped/shuffle/offline).
      `additional_info.chorus_sources` lists every source that saw it.
-  4. Spotify-only rows: podcasts/audiobooks/no-metadata rows dropped; a row counts when played >= 4 min or
+  4. Same play reported twice, sources ignored: same title, starts closer than half the track (>= 30 s).
+     Then different sources within 2 s with similar titles (names corrected later). Then two Last.fm scrobbles
+     one track length apart with a single Spotify play (start- vs end-stamping scrobblers). See same_play,
+     same_second, double_scrobble.
+  5. Spotify-only rows: podcasts/audiobooks/no-metadata rows dropped; a row counts when played >= 4 min or
      >= 50 % of a track length known from the other sources; unknown length -> kept when played >= 30 s and
      tagged `chorus_listen_rule: "unknown_length"` (the server re-judges once linked to a recording).
      Shorter rows are dropped and counted in the report.
@@ -41,6 +45,7 @@ import bisect
 import collections
 import csv
 import dataclasses
+import difflib
 import datetime as dt
 import enum
 import io
@@ -213,15 +218,18 @@ def merge_into(kept: list[Listen], incoming: list[Listen], window: int, windows:
     for j, l in enumerate(incoming):
         cands = by_title.get(norm(l.title), [])
         lo = bisect.bisect_left(cands, (l.start - window, -1))
+        # A Spotify skip (< 30 s) next to the real play must not steal the scrobble: the scrobbler only
+        # reported the real one (seen: a 4 s skip matched, the full play 50 s later left Spotify-only).
+        skip = l.played_ms is not None and l.played_ms < 30_000
         for start, i in cands[lo:]:
             if start > l.start + window:
                 break
             d = abs(start - l.start)
             if artists_compatible(kept[i].artist, l.artist) or d <= 120:
-                pairs.append((d, j, i))
+                pairs.append((skip, d, j, i))
     pairs.sort()
     used_in: set[int] = set()
-    for d, j, i in pairs:
+    for _, d, j, i in pairs:
         if j in used_in or i in claimed:
             continue
         used_in.add(j)
@@ -235,8 +243,8 @@ BASE_CUT = re.compile(r"\s+[-–—]\s+|\s*[(\[]|\s+feat\.?\s|:\s", re.IGNORECAS
 
 
 def base_title(t: str) -> str:
-    """The title before its version suffix: 'Radio Ga Ga - Remastered 2011', 'Spain (Composite Take)' -> 'radiogaga'
-    / 'spain'. Lets Spotify's suffixed titles meet the scrobblers' rewritten ones."""
+    """The title before its version suffix: 'Title - Remastered 2011', 'Title (Alternate Take)' -> 'title'.
+    Lets Spotify's suffixed titles meet the scrobblers' rewritten ones."""
     return norm(BASE_CUT.split(t, maxsplit=1)[0]) or norm(t)
 
 
@@ -282,6 +290,123 @@ def end_stamped_window(a: Listen, b: Listen) -> int:
     """Some scrobblers stamp a listen when it ENDS, so the same play can sit one track-length apart."""
     length = max((x.duration_ms or x.played_ms or 0) for x in (a, b)) // 1000
     return max(300, length + 120) if length else 300
+
+
+def play_length_s(l: Listen) -> int:
+    """Best guess at how long this play lasted: the track length, else the played time."""
+    return (l.duration_ms or l.played_ms or 0) // 1000
+
+
+def priority(l: Listen) -> tuple[int, int]:
+    """Which of two duplicates keeps its record: the best source (LB's object carries msid + mapping), then
+    the one more sources saw."""
+    return min(Source(s).rank for s in l.sources), -len(l.sources)
+
+
+def same_play(listens: list[Listen], windows: collections.Counter) -> list[Listen]:
+    """Third pass, sources IGNORED: one person cannot hear the same song twice at once. Two listens of the
+    same title (compatible artists) whose starts are closer than half the track (at least 30 s) are one play
+    reported twice. Catches what the disjoint-source passes cannot: a scrobbler that double-submitted to
+    Last.fm (both copies then also reach LB through its Last.fm importer), LB holding a direct submission
+    AND its Last.fm-importer copy, and Spotify rows written twice with different `ts`."""
+    groups: dict[str, list[int]] = collections.defaultdict(list)
+    for i, l in enumerate(listens):
+        groups[norm(l.title)].append(i)
+    gone: set[int] = set()
+    for idx in groups.values():
+        idx.sort(key=lambda i: listens[i].start)
+        keep = None
+        for i in idx:
+            if keep is not None:
+                a, b = listens[keep], listens[i]
+                d = b.start - a.start
+                limit = max(30, max(play_length_s(a), play_length_s(b)) // 2)
+                if d < limit and artists_compatible(a.artist, b.artist):
+                    win, lose = (keep, i) if priority(a) <= priority(b) else (i, keep)
+                    w, l = listens[win], listens[lose]
+                    if Source.SPOTIFY.value in w.sources and Source.SPOTIFY.value in l.sources:
+                        w.played_ms = max(w.played_ms or 0, l.played_ms or 0)  # a skip, then the real play
+                    EXAMPLES["collapse:same_play"].append(
+                        f"{d:>4}s  {w.artist} - {w.title} [{'+'.join(sorted(w.sources))}]  <=  "
+                        f"{l.artist} - {l.title}  [{'+'.join(sorted(l.sources))}]")
+                    absorb(w, l, windows, d)
+                    windows["collapse:same_play"] += 1
+                    gone.add(lose)
+                    keep = win
+                    continue
+            keep = i
+    return [l for i, l in enumerate(listens) if i not in gone]
+
+
+def double_scrobble(listens: list[Listen], spotify_span: tuple[int, int], windows: collections.Counter) -> list[Listen]:
+    """Fifth pass: two Last.fm scrobbles of one song exactly one track length apart (+-20 s), only ONE of them
+    matched by a Spotify play, inside the span the Spotify history covers. One scrobbler stamped the start,
+    another the end; a real back-to-back replay on Spotify would have left a second Spotify row. Measured:
+    1,320 pairs, gap = length +-2 s for most; in 514 LB's own direct submission also saw a single play.
+    The kept listen takes the Spotify-backed start (end - played), which is the true one."""
+    sp = Source.SPOTIFY.value
+    groups: dict[str, list[int]] = collections.defaultdict(list)
+    for i, l in enumerate(listens):
+        if Source.LASTFM.value in l.sources and spotify_span[0] <= l.start <= spotify_span[1]:
+            groups[norm(l.title)].append(i)
+    gone: set[int] = set()
+    for idx in groups.values():
+        idx.sort(key=lambda i: listens[i].start)
+        for i, j in zip(idx, idx[1:]):
+            a, b = listens[i], listens[j]
+            if i in gone or (sp in a.sources) == (sp in b.sources) or not artists_compatible(a.artist, b.artist):
+                continue
+            length = (a.duration_ms or b.duration_ms or a.played_ms or b.played_ms or 0) // 1000
+            d = b.start - a.start
+            if not length or abs(d - length) > 20:
+                continue
+            start = (a if sp in a.sources else b).start
+            win, lose = (i, j) if priority(a) <= priority(b) else (j, i)
+            EXAMPLES["collapse:double_scrobble"].append(
+                f"{d:>4}s (track {length}s)  {listens[win].artist} - {listens[win].title} "
+                f"[{'+'.join(sorted(listens[win].sources))}]  <=  [{'+'.join(sorted(listens[lose].sources))}]")
+            absorb(listens[win], listens[lose], windows, d)
+            listens[win].start = start
+            windows["collapse:double_scrobble"] += 1
+            gone.add(lose)
+    return [l for i, l in enumerate(listens) if i not in gone]
+
+
+def similar_titles(a: str, b: str) -> bool:
+    """Renamed after the fact: a leading article added ('X' / 'The X'), a typo fixed, a catalogue number or
+    version suffix appended ('X' / 'X (ABC12)')."""
+    x, y = norm(a), norm(b)
+    if not x or not y:
+        return False
+    return x in y or y in x or base_title(a) == base_title(b) or difflib.SequenceMatcher(None, x, y).ratio() >= 0.8
+
+
+def same_second(listens: list[Listen], windows: collections.Counter) -> list[Listen]:
+    """Fourth pass: listens from DIFFERENT sources stamped within 2 s whose titles are similar are one play
+    whose names one service corrected later (Last.fm rewrites names; LB keeps what was submitted). The artist
+    may differ completely (native script vs romanised). Offline batches put several plays on one second, but
+    those are different songs of one album, so the title test keeps them apart."""
+    order = sorted(range(len(listens)), key=lambda i: listens[i].start)
+    gone: set[int] = set()
+    for x, i in enumerate(order):
+        if i in gone:
+            continue
+        for j in order[x + 1:]:
+            a, b = listens[i], listens[j]
+            if b.start - a.start > 2:
+                break
+            if j in gone or a.sources & b.sources or not similar_titles(a.title, b.title):
+                continue
+            keep, drop = (i, j) if min(Source(s).rank for s in a.sources) <= min(Source(s).rank for s in b.sources) else (j, i)
+            EXAMPLES["collapse:same_second"].append(
+                f"{b.start - a.start:>4}s  {listens[keep].artist} - {listens[keep].title}  <=  "
+                f"{listens[drop].artist} - {listens[drop].title}  [{'+'.join(sorted(listens[drop].sources))}]")
+            absorb(listens[keep], listens[drop], windows, b.start - a.start)
+            windows["collapse:same_second"] += 1
+            gone.add(drop)
+            if drop == i:
+                break
+    return [l for i, l in enumerate(listens) if i not in gone]
 
 
 def judge_spotify_only(listens: list[Listen], report: collections.Counter) -> list[Listen]:
@@ -404,6 +529,14 @@ def main() -> int:
     merged = collapse(merged, lambda l: norm(l.title), end_stamped_window, "collapse:end_stamped", windows)
     log("merge", "second chance B: same base title (version suffix cut: '- Remastered 2011', '(Live)'), within 60 s")
     merged = collapse(merged, lambda l: base_title(l.title), lambda a, b: 60, "collapse:base_title", windows)
+    log("merge", "third pass: the same song started again before half of it could have played -> one play")
+    merged = same_play(merged, windows)
+    log("merge", "fourth pass: different sources, same second (2 s), similar titles -> one play, renamed later")
+    merged = same_second(merged, windows)
+    if spot:
+        span = (min(l.start for l in spot), max(l.start for l in spot))
+        log("merge", "fifth pass: two Last.fm scrobbles one track length apart, Spotify saw one play -> one play")
+        merged = double_scrobble(merged, span, windows)
     log("merge", f"  -> {len(merged)} listens")
     merged = judge_spotify_only(merged, report)
     merged.sort(key=lambda l: l.start)
