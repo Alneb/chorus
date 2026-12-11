@@ -503,7 +503,10 @@ All of these extend `crates/chorus-perf` and `docs/scripts/perf.sh`; none become
   change USING INDEX change_library`); 7, fix 1 (only a pass that refetched mirrored documents moves
   `SyncView::generation`); B1 (one test binary per crate); B3 (`[profile.perf-release]`, thin LTO, used by
   `perf.sh`; `PERF_PROFILE=release` measures the deploy build); 9, the trim (`disk_cache::Budget` keeps
-  the size in memory, walks only when over budget; the lazy sources and the blocking probes remain).
+  the size in memory, walks only when over budget; the lazy sources and the blocking probes remain);
+  6, by a cache (`per_user::PersonalCache`, keyed by the user's newest private change and the library
+  generation) rather than a per-page lookup: same effect on a browse, simpler, and a scan or a mark
+  invalidates it.
 - **Open:** the rest, in the order below; the hourly playlist rematch of finding 2 still retries
   every unresolved entry.
 

@@ -339,15 +339,9 @@ async fn serve(
     let search = chorus_services::search::Search::start(store.clone());
     // One scrobble service for every ingress: "now playing" is shared between them.
     let scrobbles = chorus_services::scrobble::Scrobbles::new(store.clone());
-    let state = Arc::new(SubsonicState {
-        store: store.clone(),
-        search: search.clone(),
-        root: root.clone(),
-        auth,
-        transcoder: transcoder.clone(),
-        art: art.clone(),
-        scrobbles: scrobbles.clone(),
-    });
+    let media = (transcoder.clone(), art.clone());
+    let state =
+        Arc::new(SubsonicState::new(store.clone(), search.clone(), root.clone(), auth, media, scrobbles.clone()));
     let public_url = oidc.public_url.clone();
     let (deployment, idp_device) = deployment(auth_mode, oidc, trusted_proxies, proxy_admin_group).await?;
     tracing::info!(mode = %auth_mode, logins = ?auth_mode.login_methods(), "auth mode");
