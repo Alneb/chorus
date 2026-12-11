@@ -960,6 +960,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/library/recordings/{id}/lyrics/fetch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Look the recording's lyrics up now (LRCLIB), unless it already has a synced version, its
+         *     files say it is instrumental, or the provider answered lately; answers what happened and the
+         *     versions after it. A player calls this when it starts a song without synced lyrics (G-220);
+         *     the background sweep does the same for the whole library, slowly. The lookup sends the song's
+         *     artist, title, album and duration to the lyrics provider (LYRICS.md §8); nothing is written
+         *     to the library.
+         */
+        post: operations["fetch_recording_lyrics"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library/recordings/{id}/split": {
         parameters: {
             query?: never;
@@ -3393,6 +3417,16 @@ export interface components {
             /** @description Which source gave the text (each can be turned off; the UI says which one it was). */
             source: components["schemas"]["LyricsSource"];
         };
+        /**
+         * @description What `POST /api/library/recordings/{id}/lyrics/fetch` did (LYRICS.md §8, G-220).
+         * @enum {string}
+         */
+        LyricsFetchOutcome: "found" | "instrumental" | "not_found" | "has_synced" | "instrumental_files" | "asked_recently" | "not_playable" | "unavailable" | "off";
+        /** @description The fetch's outcome and the recording's versions after it. */
+        LyricsFetchResult: {
+            lyrics: components["schemas"]["LyricsList"];
+            outcome: components["schemas"]["LyricsFetchOutcome"];
+        };
         /** @enum {string} */
         LyricsKind: "original" | "translation" | "romanised";
         /** @description One timed line. */
@@ -5272,6 +5306,8 @@ export type SchemaLoggedOut = components['schemas']['LoggedOut'];
 export type SchemaLoginMethod = components['schemas']['LoginMethod'];
 export type SchemaLyricsContent = components['schemas']['LyricsContent'];
 export type SchemaLyricsDto = components['schemas']['LyricsDto'];
+export type SchemaLyricsFetchOutcome = components['schemas']['LyricsFetchOutcome'];
+export type SchemaLyricsFetchResult = components['schemas']['LyricsFetchResult'];
 export type SchemaLyricsKind = components['schemas']['LyricsKind'];
 export type SchemaLyricsLineDto = components['schemas']['LyricsLineDto'];
 export type SchemaLyricsList = components['schemas']['LyricsList'];
@@ -8323,6 +8359,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LyricsList"];
+                };
+            };
+            /** @description merged: `Location` names the survivor */
+            308: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    fetch_recording_lyrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["RecordingUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LyricsFetchResult"];
                 };
             };
             /** @description merged: `Location` names the survivor */
