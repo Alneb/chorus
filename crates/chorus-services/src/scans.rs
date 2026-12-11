@@ -31,10 +31,27 @@ pub enum ScanAndRelinkError {
 /// Scan the library, then give every unlinked listen another chance to find its recording
 /// (a scan may have added it). Returns the scan's report and the listens linked.
 pub async fn scan_and_relink(scanner: Scanner, store: &Store) -> Result<(ScanReport, u32), ScanAndRelinkError> {
+    let before = store.library_generation().await.map_err(ScanError::from)?;
     let report = scanner.scan().await?;
-    let linked = resolve::link_unlinked_all(store, RELINK_PER_USER).await?;
-    info!(linked, "listens linked after the scan");
+    let linked = relink_if_library_moved(store, before).await?;
     Ok((report, linked))
+}
+
+/// Give unlinked listens another chance, but only when the scan changed the library (its
+/// `library_generation` moved since `before`). The resolver can only find what is new, and a
+/// listen that arrives between scans is resolved when it arrives; re-running it over every
+/// unlinked text after a no-op rescan cost ~13 ms per text, minutes of CPU per scan on a big
+/// history (research/16 finding 2). Returns the listens linked.
+async fn relink_if_library_moved(store: &Store, before: i64) -> Result<u32, ScanAndRelinkError> {
+    let after = store.library_generation().await.map_err(ScanError::from)?;
+    if after == before {
+        info!("the library didn't change: unlinked listens not retried");
+        return Ok(0);
+    }
+    let started = std::time::Instant::now();
+    let linked = resolve::link_unlinked_all(store, RELINK_PER_USER).await?;
+    info!(linked, ms = started.elapsed().as_millis(), "listens linked after the scan");
+    Ok(linked)
 }
 
 /// Scan every enabled library directory in turn (REFACTOR-library-dirs.md), then relink listens
@@ -51,6 +68,7 @@ pub async fn scan_dirs_and_relink(
 ) -> Result<(Vec<ScanReport>, u32), ScanAndRelinkError> {
     // The scanned directories: their playlist files are imported after the scans.
     let (mut reports, mut done_dirs) = (Vec::new(), Vec::new());
+    let before = store.library_generation().await.map_err(ScanError::from)?;
     for dir in store.library_dirs().await.map_err(ScanError::from)? {
         if !dir.enabled {
             info!(dir = %dir.path, "library directory disabled: not scanned");
@@ -73,8 +91,8 @@ pub async fn scan_dirs_and_relink(
         done_dirs.push(root);
     }
     import_playlists(store, &done_dirs).await;
-    let linked = resolve::link_unlinked_all(store, RELINK_PER_USER).await?;
-    info!(dirs = reports.len(), linked, "listens linked after the scans");
+    let linked = relink_if_library_moved(store, before).await?;
+    info!(dirs = reports.len(), linked, "scans done");
     Ok((reports, linked))
 }
 
