@@ -359,6 +359,8 @@ mod tests {
             "Archangel" => "Sync/a/1.opus",
             "Near Dark" => "Sync/a/2.opus",
             "Ghost Hardware" => "Sync/a/3.opus",
+            "Untrue" => "Sync/a/4.opus",
+            "Etched Headplate" => "Sync/a/5.opus",
             other => panic!("no test file titled {other}"),
         };
         let id: i64 =
