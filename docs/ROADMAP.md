@@ -10,6 +10,16 @@ It replaces the earlier roadmaps (kept in [design/plan-history/](design/plan-his
 folds in every decision in memory/decisions_owner.md up to
 2026-12-11 and the owner's requests from trying the TUI that day.
 
+## 0. The order now (owner, 2026-12-11)
+- **Discovery (stage 8) is built now, in parallel**, on its own branch `discovery` in a sibling
+  folder outside the repo (the owner dislikes worktree folders inside it), and merged when its
+  steps are gate-green.
+- **The main line continues as planned: stages 1 → 7**, with **the TUI fixes and client-core
+  first** (owner: "the TUI fixes and client are important").
+- **Clean and complete (stage 10) comes right after discovery**, ahead of the web (stage 9).
+- **The deploy's timing is not important now**; the real gate later is the deploy on the owner's
+  server.
+
 ## 1. How the roadmap got here: the earlier orders, and what they taught
 
 | # | When | The order | What changed it |
@@ -39,7 +49,7 @@ folds in every decision in memory/decisions_owner.md up to
    → "Done = server + native API + client-core + TUI (+ Subsonic where it has a call; web from
    stage 9)", enforced by the capability matrix test.
 6. **The deploy kept moving later** (after A, then after C, and C grew). → A deploy stage with
-   a fixed definition (stage 7), asked to the owner below.
+   a fixed definition (stage 7); the owner says its timing doesn't matter for now.
 
 ## 2. The rules every stage follows (from decisions_owner.md)
 
@@ -181,20 +191,21 @@ Android, M12 desktop, M13 CD, M14 extras.
 - **Design passes** for a later stage (docs only) may run beside a build stage.
 
 ## 6. Every open gap, by stage
-Generated from [GAPS.md](GAPS.md) on 2026-12-11 (177 open: 163 missing, 14 partial); each id is in
+Generated from [GAPS.md](GAPS.md) on 2026-12-11 (183 open: 168 missing, 15 partial); each id is in
 exactly one stage. A new gap is added to a stage here when it is registered.
+
 
 #### Stage 1 Groundwork and debt: its gaps
 
 | Id | Status | M | What |
 |---|---|---|---|
+| G-232 | missing | M1 | The perf review's open findings (research/16): identify off the writer, a `title_key` column, the TUI window, lazy art sources and blocking… |
 | G-223 | missing | M1 | External services inventory: every provider, key or account, who holds it, limits, what clients get through the server, the owner's sign-ups;… |
 | G-110 | partial | — | Debt measured: a generated `docs/DEBT.md` and a gate ratchet (no number may rise) over code quality (clippy allows, TODOs, ignored or failing… |
-| G-111 | missing | — | Debt paid down after it is measured (G-110), before shuffle and the queue (owner, 2026-12-11: "pay it before continuing") |
+| G-111 | partial | — | Debt paid down after it is measured (G-110) (owner, 2026-12-11: "pay it before continuing"); session 013 paid part: clippy allows 99 → 55, test… |
 | G-058 | missing | M1 | `FileLoc`/`LibDirs` newtypes, so forgetting a file's directory is a compile error |
 | G-061 | missing | M1 | `retired_uid` triggers for tracks and copies |
 | G-063 | missing | M1 | Stale comments in the schema and store modules (the tables-only banner, A3 wording, old migration numbers, scanner stage 5) |
-| G-075 | partial | M1 | The services refactor: adapters never touch the store, a test forbids it (in progress on a branch) |
 | G-077 | partial | M3 | Test: every 2xx answer of the API decodes in client-core (`tests/layers.rs::every_2xx_answer_decodes_in_client_core`, session 012; 28 operations… |
 | G-196 | missing | M1 | Playlist file writes behind a `playlist_files` toggle (default on), written when a playlist changes (debounced), `playlist_sync_secs = 0` no… |
 | G-218 | missing | M1 | Subsonic: `startScan` and `getScanStatus` (the native API has scans; the dispatcher has no such method) |
@@ -227,13 +238,13 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 | G-067 | missing | M3 | A track id → document index in the mirror (perf at 100k) |
 | G-068 | missing | M3 | A shared `chorus-testkit` dev crate for the in-process test server |
 | G-070 | missing | M3 | Configurable queue columns in the TUI |
-| G-079 | partial | M3 | The TUI redesign: cover column, accent from the cover, borderless, player bar, popups, touch (in progress on a branch) |
+| G-079 | partial | M3 | The TUI redesign: cover column, accent from the cover, borderless, player bar, popups, touch (merged 319253c, session 012); what is left is the… |
 | G-090 | missing | M3 | TUI search: the server's ranked search (typo tolerance) as the online upgrade |
 | G-091 | partial | M3 | TUI keys and touch: mouse taps and wheel everywhere built (session 012); multi-select and the lyrics keys still missing |
 | G-016 | missing | M3 | Volume as part of Connect's `PlayerView` |
 | G-009 | missing | M3 | Pending queue intents persisted in the mirror (a crash loses unsent offline queue edits) |
 | G-034 | missing | M4 | A per-copy lyrics timing offset (`lyrics_offset`) and a user's nudge (the text's own `[offset:]` is applied since session 012) |
-| G-094 | partial | M4 | Lyrics sidecars other than `.lrc`: `.txt`, `.elrc`, `.ttml`, `.srt` |
+| G-094 | partial | M4 | Lyrics sidecars other than `.lrc`: `.txt` built (session 013, c295e60); `.elrc`, `.ttml`, `.srt` left |
 | G-216 | missing | M3 | TUI: start a library scan and follow its progress (scope `curate`; client-core has `start_scan`, `scan_status`) |
 | G-217 | missing | M3 | TUI: the deleted imported playlists and their restore (client-core `deleted_imports`, `restore_import`) |
 
@@ -267,6 +278,8 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 
 | Id | Status | M | What |
 |---|---|---|---|
+| G-227 | missing | M2 | YouTube Music listening history import from Google Takeout (owner, session 009: receiving YouTube Music and Spotify plays "is important"; only the… |
+| G-234 | missing | M2 | Last.fm without Pro (since 2026-12-01 read methods and `track.love`/`unlove` answer error 33 "Pro Required"; `track.scrobble`, `updateNowPlaying`… |
 | G-055 | missing | M2 | Q21: a Last.fm installation-key error pauses Last.fm server-wide and alerts the admin |
 | G-080 | missing | M2 | Q3: forwarding imported listens is opt-in per import |
 | G-081 | missing | M2 | Q18: matching thresholds tuned on the owner's real history, borderline cases reviewed in a UI |
@@ -290,16 +303,16 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 
 | Id | Status | M | What |
 |---|---|---|---|
+| G-233 | missing | M1 | Real-client checks before the deploy: Cast plays a signed stream URL; Symfonium and Feishin play with an apiKey (PLAN §11) |
 | G-013 | missing | M1 | A bootstrap config file (`chorusd.toml`: database path, listen address, secrets) with flags overriding it (owner, sessions 005 and 007) |
 | G-008 | missing | M1 | The Authelia client for the device grant, untested against Authelia (deploy session) |
-| G-029 | missing | M1 | The 100k-track perf run on the final schema (A7; needs a release rebuild; owner: "not too important now") |
-| G-088 | missing | M1 | Perf budgets decided by the owner (PERF.md's proposals for M1 and M2) |
+| G-029 | partial | M1 | The 100k-track perf run on the final schema (A7): run in session 013, every budget met except peak PSS 282 MiB (budget 256); search p99 is the… |
 | G-028 | missing | M1 | Perf levers not tried: query shape, PGO, `target-cpu`, another allocator |
 | G-043 | missing | M1 | Change-log compaction (the sync window's floor) |
 | G-003 | missing | M1 | Persist the last scan's identify summary (in memory only) |
 | G-004 | missing | M5 | A durable general jobs table; cancelling a scan |
 
-#### Stage 8 Discovery: its gaps
+#### Stage 8 Discovery (now, in parallel): its gaps
 
 | Id | Status | M | What |
 |---|---|---|---|
@@ -315,7 +328,7 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 | G-169 | missing | M8 | Merged search: library + catalogue + providers, deadline streaming, clustering of the same song, ranking rules (owned first on ties,… |
 | G-170 | missing | M8 | Search-quality work item (owner: must beat the 75–80 % of the ytm corpus work): the stream matcher with duration, album, typed version words,… |
 | G-171 | missing | M8 | The search-quality corpus: live runs by hand record the answers, the gate replays them as a ratchet (owner's answer A) (B5) |
-| G-172 | missing | M8 | The one-off catalogue preparation script, outside chorus: popularity ≥ 1 (45.2M tracks, ≈ 13 GB download, ≈ 11 GB file), resumable per part,… |
+| G-172 | missing | M8 | The one-off catalogue preparation script, outside chorus, run on the homeserver for both tiers and compared (owner, 2026-12-11): popularity ≥ 1… |
 | G-173 | missing | M8 | `chorus-catalogue`: import of the prepared `catalogue.db`, read-only lookups by ISRC/Spotify id/UPC, FTS5 candidates, the `catalogue_link` pass (B6) |
 | G-174 | missing | M8 | Spotify CSV (Exportify) → playlist, unmatched rows kept with hints (B7) |
 | G-175 | missing | M8 | The `request` table (like-to-own, pin, capture, want, hole) and its lifecycle; the queue half of G-035 (B8) |
@@ -339,6 +352,8 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 
 | Id | Status | M | What |
 |---|---|---|---|
+| G-228 | missing | M6 | Wrapped (monthly and yearly, shareable cards) and the artist-family stats toggle (owner, sessions 001 and 005: "full stats + Wrapped"; family… |
+| G-231 | missing | M6 | chorusd serves the built web UI, so the `/pair` approval page is reachable without a separate web server (open since session 004) |
 | G-200 | missing | M6 | Web: library browsing (albums and editions, artist pages, a song's details and copies, library totals, covers) and search (API, Subsonic and… |
 | G-201 | missing | M6 | Web: the player (a track's stream, lyrics, listens recorded) and the shared queue with Chorus Connect; the device per browser is G-140, shuffle… |
 | G-202 | missing | M6 | Web: playlists (browse, create, rename, copy, delete, entries, history and undo, members, folders, restoring a deleted import); the transfer… |
@@ -359,15 +374,17 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 | G-001 | missing | M1 | Deleting a user: shared playlists go to the oldest other editor, private ones are deleted (schema audit Q3); listens and scrobble accounts still… |
 | G-023 | missing | M1 | A playlist's history of renames, folder moves and member changes |
 
-#### Stage 10 Clean and complete: its gaps
+#### Stage 10 Clean and complete (right after discovery): its gaps
 
 | Id | Status | M | What |
 |---|---|---|---|
+| G-229 | missing | M5 | The organiser AI: the learned confidence scorer (MusicBrainz-dump pairs extracted once on the laptop, synthetic transcodes, review decisions as… |
+| G-230 | missing | M5 | slskd/Soulseek as a lossless acquisition source (owner, session 001: "slskd, everything") |
 | G-190 | missing | M5 | Tag writer core: the typed Picard-compatible mapping (`TagField` × ID3v2.4/2.3, Vorbis, MP4, APE; typed values) and the native read-modify-write… |
 | G-191 | missing | M5 | Tag write safety: fingerprint + raw-tag-hash precondition, temp copy, verification (raw tags and audio payload hash), fsync + rename + directory… |
 | G-192 | missing | M5 | The library-op intent log (`library_op`, `library_op_item`), start-up crash recovery, `tag_write` journal events and their undo (all-or-nothing… |
 | G-193 | missing | M5 | Path templates: the typed grammar (rules, fields, filters, optional groups), sanitiser profiles, saved named templates, the default that… |
-| G-194 | missing | M5 | Renamer/reorganiser: move planner and dry-run preview with typed refusals, ordering, sidecars (`.lrc`, covers), playlist rewrites, apply as… |
+| G-194 | missing | M5 | Renamer/reorganiser: move planner and dry-run preview with typed refusals, ordering, sidecars (`.lrc`, covers), chorus' playlist rewrites, apply… |
 | G-195 | missing | M5 | The scanner recognises files moved outside chorus by content (size + tags hash, or audio hash) and keeps their file row instead of missing + new |
 | G-197 | missing | M5 | Tag-write and move routes, wire DTOs, OpenAPI, `chorusd tags`, `moves` and `templates` commands and client-core methods |
 | G-198 | missing | M3 | TUI: tag editor (library / file / new columns, several files), write preview and reorganise screens |
@@ -408,13 +425,12 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 | G-039 | missing | M14 | Concerts and setlists as their own tables (owner: later) |
 | G-141 | missing | M14 | Video playback for the Blu-ray concerts (chapters as songs, video in clients with a screen; owner: lowest priority, the very end) |
 | G-036 | missing | M9 | Radio's audio analysis and embeddings |
-| G-069 | missing | M9 | ListenBrainz playlists (an unbuilt feature of the old system) |
+| G-069 | missing | M9 | ListenBrainz playlists beyond the personalised ones G-180 imports: exporting chorus playlists to ListenBrainz and following other users' (an… |
 | G-188 | missing | M8 | A YouTube Music account integration (owner, 2026-12-11: none now, maybe later, kept separate) |
 | G-040 | missing | — | Federation between servers (`domain`, `peer`, activities): interesting, not planned |
 | G-045 | missing | — | Web/WebDAV library locations (`library_dir.kind`) |
-| G-123 | missing | — | Internet radio stations: owner to decide scope (the owner said "no radio stations" in session 005 and "music only, forever" in session 008) |
-| G-124 | missing | — | Podcasts: owner to decide scope (session 008: "music only, forever", no podcasts or audiobooks) |
+| G-123 | missing | — | Internet radio stations: deferred, not refused (owner, 2026-12-11: never used them, "could add them later if needed") |
+| G-124 | missing | — | Podcasts: deferred, not refused (owner, 2026-12-11: "could add them later if needed"; session 008 said "music only, forever") |
 | G-136 | missing | — | CI with the clients: Windows and macOS jobs, an ARM image (native runner), client binaries published in GitHub releases (owner, session 009: all… |
-
 
 _Written in session-013 — 2026-12-11 (v6: one roadmap from the history of v1–v5.2, the owner's 2026-12-11 answers and TUI feedback; every open gap placed)._

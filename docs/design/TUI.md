@@ -217,7 +217,7 @@ Rendered from the action table, so a rebinding in `keys.toml` shows; key in the 
 | View | Hints |
 |---|---|
 | Now playing | `Space` play/pause · `n` next · `d` devices · `/` search |
-| Queue | `Enter` play · `x` remove · `J` move · `r` shuffle: later (dim) |
+| Queue | `Enter` play · `x` remove · `J` move · `r` shuffle on/off (built session 013; G-224 makes it a toggle) |
 | Library | `Enter` open · play · `o` page · `e` enqueue · `/` search |
 | Playlists | `Enter` open · `e` enqueue · `a` play next |
 | Discover | `3` library · `/` search |
@@ -261,7 +261,7 @@ Client-core's `media_keys` (souvlaki over zbus, feature `media-keys`, on by defa
 The Playlists view shows whatever the server's mirror holds, with entries, and plays them. On the real library it was empty because the demo ran `--playlist-sync-secs 0`, which turns the server's `.m3u8` import off; the TUI doesn't work around that (a server read-only mode that still imports is being built separately). The empty view says so: "Playlist files in the library appear here once the server's playlist sync has imported them."
 
 ### Shuffle: not built [G-015]
-Owner, session 010: shuffle gets its own design pass. `r` shows "shuffle: later" (dim); no indicator in the player bar.
+Owner, session 010: shuffle gets its own design pass. *(Built in session 013: `r` and a ⇄ indicator in the player bar; G-224 changes `r` to on/off.)*
 
 ### Prior art for this pass
 | From | Taken | Avoided |

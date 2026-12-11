@@ -145,3 +145,15 @@ _Updated in session-009 — 2026-12-10 (the port is per protocol, submit per acc
 _Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
 
 _Updated in session-012 — 2026-12-11 (owner-request audit: the Maloja split is not built, G-138)._
+
+## Last.fm without Pro (2026-12-11)
+Since 2026-12-01 Last.fm answers most read methods, and loves, with error 33 "Pro Required"
+unless the API key's owner pays for Pro. Measured with the owner's key on 2026-12-11:
+`artist.getInfo` and `user.getInfo` → error 33; `track.updateNowPlaying` → 200 OK. Developer
+reports agree that `track.scrobble`, `updateNowPlaying`, `removeNowPlaying` and `auth.*` stay
+free, while `track.love`/`unlove` and `user.getRecentTracks` need Pro. So **scrobbling to Last.fm
+keeps working with the owner's own key**; loves and the API backfill don't [G-234]. Borrowing
+another app's key (Pano Scrobbler embeds its own) is against Last.fm's API terms and is not an
+option.
+
+_Updated in session-013 — 2026-12-11 (Last.fm Pro change)._

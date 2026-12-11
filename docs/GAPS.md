@@ -54,22 +54,22 @@ would belong to.
 
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: base schema + close-out | 20 | 4 | 18 | 42 |
+| A: base schema + close-out | 22 | 5 | 19 | 46 |
 | B: discovery (M8 stream tier) | 1 | 0 | 30 | 31 |
 | C: TUI (rest of M3) | 7 | 7 | 40 | 54 |
-| D: web (M6) | 1 | 2 | 25 | 28 |
-| E: clean and complete (M4 + M5) | 0 | 1 | 27 | 28 |
+| D: web (M6) | 1 | 2 | 27 | 30 |
+| E: clean and complete (M4 + M5) | 0 | 1 | 29 | 30 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 23 | 23 |
-| **all** | 29 | 14 | 163 | 206 |
+| **all** | 31 | 15 | 168 | 214 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 7 | 1 | 22 | 30 |
-| M2 | 8 | 2 | 12 | 22 |
+| M1 | 9 | 1 | 22 | 32 |
+| M2 | 8 | 2 | 14 | 24 |
 | M3 | 9 | 8 | 35 | 52 |
 | M4 | 0 | 1 | 10 | 11 |
-| M5 | 0 | 0 | 15 | 15 |
-| M6 | 0 | 1 | 23 | 24 |
+| M5 | 0 | 0 | 17 | 17 |
+| M6 | 0 | 1 | 25 | 26 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 2 | 0 | 26 | 28 |
 | M9 | 0 | 0 | 5 | 5 |
@@ -77,7 +77,7 @@ would belong to.
 | M11 | 0 | 0 | 1 | 1 |
 | M12 | 0 | 0 | 2 | 2 |
 | M14 | 1 | 0 | 3 | 4 |
-| none (cross-cutting) | 2 | 1 | 6 | 9 |
+| none (cross-cutting) | 2 | 2 | 5 | 9 |
 
 <!-- gaps:status:end -->
 
@@ -112,7 +112,7 @@ would belong to.
 | G-026 | missing | M12 | F | Re-signing mirrored URLs for the desktop web UI over IPC | [MIRROR](design/MIRROR.md) |
 | G-027 | missing | M3 | C | Offline search over playlists and the user's lists; typo tolerance offline | [MIRROR](design/MIRROR.md) |
 | G-028 | missing | M1 | A | Perf levers not tried: query shape, PGO, `target-cpu`, another allocator | [PERF](design/PERF.md) |
-| G-029 | missing | M1 | A | The 100k-track perf run on the final schema (A7; needs a release rebuild; owner: "not too important now") | [ROADMAP](ROADMAP.md) |
+| G-029 | partial | M1 | A | The 100k-track perf run on the final schema (A7): run in session 013, every budget met except peak PSS 282 MiB (budget 256); search p99 is the first index build after start-up | [ROADMAP](ROADMAP.md) |
 | G-030 | missing | M1 | F | OpenSubsonic bookmarks (`bookmark` table) | [SCHEMA-AUDIT](design/SCHEMA-AUDIT.md) |
 | G-031 | missing | M14 | F | Public share links (`createShare`) | [SCHEMA-AUDIT](design/SCHEMA-AUDIT.md) |
 | G-032 | done | M8 | A | Remote copies in the schema: the provider list, one copy per stream, `stream` provenance (`0001`, session 009) | [SCHEMA-AUDIT](design/SCHEMA-AUDIT.md) |
@@ -152,17 +152,17 @@ would belong to.
 | G-066 | missing | M3 | C | `Mirror::list` takes the kind as a string: a `DocKind` enum | [TUI](design/TUI.md) |
 | G-067 | missing | M3 | C | A track id → document index in the mirror (perf at 100k) | [TUI](design/TUI.md) |
 | G-068 | missing | M3 | C | A shared `chorus-testkit` dev crate for the in-process test server | [TUI](design/TUI.md) |
-| G-069 | missing | M9 | F | ListenBrainz playlists (an unbuilt feature of the old system) | [research/00](research/00-existing-systems.md) |
+| G-069 | missing | M9 | F | ListenBrainz playlists beyond the personalised ones G-180 imports: exporting chorus playlists to ListenBrainz and following other users' (an unbuilt feature of the old system) | [research/00](research/00-existing-systems.md) |
 | G-070 | missing | M3 | C | Configurable queue columns in the TUI | [research/07](research/07-m3-clients.md) |
 | G-071 | missing | M12 | F | Full MPRIS (TrackList, Playlists) for the desktop | [research/07](research/07-m3-clients.md) |
 | G-072 | missing | M5 | E | Remaster vs original: not measured | [research/09](research/09-identity-prior-art.md) |
 | G-073 | missing | M11 | F | Device playlists with the phone's offline sync | [research/12](research/12-playlist-players.md) |
 | G-074 | done | M1 | A | Read-only library mode: one switch, nothing written under the library, playlist import still reads (built session 012; on the admin settings API, a refused sync is a 409) | [ROADMAP](ROADMAP.md), [SETTINGS](design/SETTINGS.md) |
-| G-075 | partial | M1 | A | The services refactor: adapters never touch the store, a test forbids it (in progress on a branch) | [ROADMAP](ROADMAP.md) |
+| G-075 | done | M1 | A | The services refactor: adapters never touch the store, a test forbids it (merged 34ac2bc; chorus-lb behind services bf704dc) | [ROADMAP](ROADMAP.md) |
 | G-076 | done | M3 | A | Test: the TUI depends only on client-core, domain and wire (client-core `tests/tui_deps.rs`, session 012) | [ROADMAP](ROADMAP.md) |
 | G-077 | partial | M3 | A | Test: every 2xx answer of the API decodes in client-core (`tests/layers.rs::every_2xx_answer_decodes_in_client_core`, session 012; 28 operations still get no 2xx from the fixture: `NO_2XX_IN_SWEEP`) | [ROADMAP](ROADMAP.md) |
 | G-078 | done | M3 | A | The offline plan (what works offline, what doesn't), enforced by a test (CLIENT-CORE.md §The offline plan, session 012) | [ROADMAP](ROADMAP.md), [CLIENT-CORE](design/CLIENT-CORE.md) |
-| G-079 | partial | M3 | C | The TUI redesign: cover column, accent from the cover, borderless, player bar, popups, touch (in progress on a branch) | [ROADMAP](ROADMAP.md) |
+| G-079 | partial | M3 | C | The TUI redesign: cover column, accent from the cover, borderless, player bar, popups, touch (merged 319253c, session 012); what is left is the Now view and help rework (G-222) | [ROADMAP](ROADMAP.md) |
 | G-080 | missing | M2 | A | Q3: forwarding imported listens is opt-in per import | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
 | G-081 | missing | M2 | A | Q18: matching thresholds tuned on the owner's real history, borderline cases reviewed in a UI | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
 | G-082 | missing | M2 | A | Q20: a MusicBrainz match for a song not owned feeds LB loves and a "listened but not owned" list | [SCROBBLES](design/SCROBBLES.md), [ROADMAP](ROADMAP.md) |
@@ -171,20 +171,20 @@ would belong to.
 | G-085 | missing | M2 | A | Resolver misses: `feat.` credits against the main artist; Ghost's "Hunter’s Moon" | [research/11](research/11-playlist-libraries.md), [ROADMAP](ROADMAP.md) |
 | G-086 | missing | M6 | D | The scrobble UI: history, stats, link fixing (web, and the TUI where it fits) | [ROADMAP](ROADMAP.md) |
 | G-087 | missing | M2 | D | The installation's Last.fm API key (the owner creates it; mocked until then) | [ROADMAP](ROADMAP.md) |
-| G-088 | missing | M1 | A | Perf budgets decided by the owner (PERF.md's proposals for M1 and M2) | [ROADMAP](ROADMAP.md) |
+| G-088 | done | M1 | A | Perf budgets: the owner decided "measure only, no gate" (2026-12-11); PERF.md keeps the proposals as targets | [ROADMAP](ROADMAP.md) |
 | G-089 | done | M1 | A | Playlist files imported server-side at scan time, as the oldest enabled admin's (session 012) | [ROADMAP](ROADMAP.md), [SETTINGS](design/SETTINGS.md) |
 | G-092 | missing | M6 | D | Server settings not in the DB yet: the transcode cache budget, a scan schedule; the web admin page for settings | [SETTINGS](design/SETTINGS.md) |
 | G-090 | missing | M3 | C | TUI search: the server's ranked search (typo tolerance) as the online upgrade | [TUI](design/TUI.md) |
 | G-091 | partial | M3 | C | TUI keys and touch: mouse taps and wheel everywhere built (session 012); multi-select and the lyrics keys still missing | [TUI](design/TUI.md) |
 | G-093 | missing | M4 | E | Lyrics: songLyrics v2 (`enhanced=true`: kinds, word cues), choosing or hiding a version, a user's own lyrics | [LYRICS](design/LYRICS.md) |
-| G-094 | partial | M4 | E | Lyrics sidecars other than `.lrc`: `.txt`, `.elrc`, `.ttml`, `.srt` | [LYRICS](design/LYRICS.md) |
+| G-094 | partial | M4 | E | Lyrics sidecars other than `.lrc`: `.txt` built (session 013, c295e60); `.elrc`, `.ttml`, `.srt` left | [LYRICS](design/LYRICS.md) |
 | G-095 | missing | M4 | E | ID3 `SYLT` lyrics with MPEG-frame timestamps (skipped with a log line) | [LYRICS](design/LYRICS.md) |
 | G-096 | missing | M6 | D | The LRCLIB on/off switch on the web settings page | [LYRICS](design/LYRICS.md) |
 | G-097 | missing | M4 | E | Musixmatch and Genius lyrics providers (unofficial APIs, last resort, each switchable); NetEase/QQ word-synced lyrics | [LYRICS](design/LYRICS.md) |
 | G-101 | missing | M6 | D | Cover thumbnails as AVIF/WebP with content-addressed `immutable` URLs (JPEG thumbnails at five edges built in session 012) | [COVER-ART](design/COVER-ART.md) |
 | G-102 | missing | M4 | F | Artist images, release-group art and the Cover Art Archive as cover sources | [COVER-ART](design/COVER-ART.md) |
 | G-110 | partial | — | A | Debt measured: a generated `docs/DEBT.md` and a gate ratchet (no number may rise) over code quality (clippy allows, TODOs, ignored or failing tests, long functions and files, fmt drift, layering exemptions), test coverage (cargo-llvm-cov, routes without a 2xx test, operations missing from parity) and dependency health (cargo-deny, cargo-machete, npm audit) (owner, 2026-12-11: step 0, before new features) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
-| G-111 | missing | — | A | Debt paid down after it is measured (G-110), before shuffle and the queue (owner, 2026-12-11: "pay it before continuing") | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-111 | partial | — | A | Debt paid down after it is measured (G-110) (owner, 2026-12-11: "pay it before continuing"); session 013 paid part: clippy allows 99 → 55, test binaries 55 → 8, unwrap allows gone, `App::run` split | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-112 | done | — | A | Feature propagation: a checked capability matrix (service → native API → Subsonic where it applies → client-core → TUI → web), so a feature missing from any layer is a failing check or a registered gap (owner, 2026-12-11: "features in the code propagate to all clients, API etc, and gaps as well"). **Built (session 013):** docs/design/CAPABILITIES.md's table, checked by client-core `tests/it/capabilities.rs` (every name exists; a missing layer needs a registered gap); `debt.py` ratchets `capability_gaps` (137 operations without a row). **Rows (session 013):** every API operation has a row (`capability_gaps` 0); the layers it found missing are G-200–G-218 | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-113 | partial | M3 | C | The two-layer queue (Spotify): the context (album, playlist…) plus the user's own queue on top; Play next = front of the user queue, Add to queue = its end; it plays before the rest of the context, survives a new context, is never shuffled (owner, 2026-12-11) **Built (session 013):** the domain model, the ops, the v1 read path and `QueueDto.state`; left: TUI sections (G-154), Subsonic (G-153), web (G-155) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-114 | missing | M3 | C | Vanilla parity: crossfade (PLAN §7: the engine does it; not built) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
@@ -196,14 +196,14 @@ would belong to.
 | G-120 | missing | M6 | D | Vanilla parity: browse by year and decade | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-121 | missing | M3 | C | Vanilla parity: playback speed | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-122 | missing | M1 | F | Vanilla parity: Subsonic jukebox mode (`jukeboxControl`, the server plays) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
-| G-123 | missing | — | F | Internet radio stations: owner to decide scope (the owner said "no radio stations" in session 005 and "music only, forever" in session 008) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
-| G-124 | missing | — | F | Podcasts: owner to decide scope (session 008: "music only, forever", no podcasts or audiobooks) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-123 | missing | — | F | Internet radio stations: deferred, not refused (owner, 2026-12-11: never used them, "could add them later if needed") | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-124 | missing | — | F | Podcasts: deferred, not refused (owner, 2026-12-11: "could add them later if needed"; session 008 said "music only, forever") | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-125 | missing | M3 | C | Vanilla parity: an equaliser (PLAN §7: the engine does EQ; not built) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-126 | done | M3 | C | Mirror the recent listens offline: decided as not needed (the owner answered "also recent listens" on 2026-12-09, then confirmed the default, online-only, on 2026-12-11) | [MIRROR](design/MIRROR.md) |
 | G-127 | done | M3 | C | First sync "lists first, details on Wi-Fi": decided as not needed (2026-12-09 answer superseded; the owner confirmed the full catalogue everywhere on 2026-12-11) | [MIRROR](design/MIRROR.md) |
 | G-128 | done | — | A | Build times and sizes (owner, 2026-12-10: "we need to do something about build times and build sizes"): one test binary per crate, a `target/` per worktree, automatic pruning, at most two builds at once, and a more general fix (owner: "there must be something more general"); after the lyrics and first-sync branches merge — built in session 013 (sccache, mold, 4 jobs, prune-targets.sh + daily timer, disk floor, 2 build slots, per-worktree target, one test binary per crate: edit loop 162 s → 26 s; REFACTOR-build-setup.md) | [AUDIT](AUDIT-owner-requests.md) |
 | G-129 | done | M1 | A | Playlist ownership transfer: playlists imported at scan time belong to the admin, who can hand them to another user (owner, session 012; built: `PUT /api/playlists/{id}/owner`, `server_setting_lock`) | [AUDIT](AUDIT-owner-requests.md) |
-| G-130 | done | M1 | A | `--read-only-library` locks read-only mode: the settings page shows it locked and refuses changes until a restart without the flag (owner, session 012; built: `PUT /api/playlists/{id}/owner`, `server_setting_lock`) | [AUDIT](AUDIT-owner-requests.md) |
+| G-130 | done | M1 | A | `--read-only-library` locks read-only mode: the settings page shows it locked and refuses changes until a restart without the flag (owner, session 012; built: `server_setting_lock`, the flag seeding and locking `library_read_only`) | [AUDIT](AUDIT-owner-requests.md) |
 | G-131 | missing | M6 | D | The web import page shows the "deleted before" count next to "already there", the playlist page a "Transfer ownership…" control and the settings page the `--read-only-library` lock (owner, session 012; the API is built) | [AUDIT](AUDIT-owner-requests.md) |
 | G-132 | missing | M3 | C | TUI: the review inbox and the journal (moved from A6 to phase C; the owner's TUI order Settings → Exploring → review) | [TUI](design/TUI.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-133 | missing | M3 | C | TUI: editing (library and playlist edits; low priority, the web UI first, "still will need to be done eventually") | [TUI](design/TUI.md), [AUDIT](AUDIT-owner-requests.md) |
@@ -230,7 +230,7 @@ would belong to.
 | G-191 | missing | M5 | E | Tag write safety: fingerprint + raw-tag-hash precondition, temp copy, verification (raw tags and audio payload hash), fsync + rename + directory fsync; one shared `replace_atomic` that the playlist mirror uses too (it has no fsync today) | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-192 | missing | M5 | E | The library-op intent log (`library_op`, `library_op_item`), start-up crash recovery, `tag_write` journal events and their undo (all-or-nothing check, `?files=` for a part) | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-193 | missing | M5 | E | Path templates: the typed grammar (rules, fields, filters, optional groups), sanitiser profiles, saved named templates, the default that reproduces the owner's layout, and its regression test (≥ 2,336 of 2,738 files) | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
-| G-194 | missing | M5 | E | Renamer/reorganiser: move planner and dry-run preview with typed refusals, ordering, sidecars (`.lrc`, covers), playlist rewrites, apply as `file_move` events with file rows updated in place, cross-device moves, undo, the per-directory scan lock | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
+| G-194 | missing | M5 | E | Renamer/reorganiser: move planner and dry-run preview with typed refusals, ordering, sidecars (`.lrc`, covers), chorus' playlist rewrites, apply as `file_move` events with file rows updated in place, cross-device moves, undo, the per-directory scan lock (only chorus' own playlist files are rewritten; imported ones never, owner 2026-12-11) | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-195 | missing | M5 | E | The scanner recognises files moved outside chorus by content (size + tags hash, or audio hash) and keeps their file row instead of missing + new | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-196 | missing | M1 | A | Playlist file writes behind a `playlist_files` toggle (default on), written when a playlist changes (debounced), `playlist_sync_secs = 0` no longer meaning "paused" (owner, 2026-12-11) | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
 | G-197 | missing | M5 | E | Tag-write and move routes, wire DTOs, OpenAPI, `chorusd tags`, `moves` and `templates` commands and client-core methods | [TAGS-AND-RENAMER](design/TAGS-AND-RENAMER.md) |
@@ -248,7 +248,7 @@ would belong to.
 | G-169 | missing | M8 | B | Merged search: library + catalogue + providers, deadline streaming, clustering of the same song, ranking rules (owned first on ties, catalogue-only greyed) (B5) | [DISCOVERY](design/DISCOVERY.md) |
 | G-170 | missing | M8 | B | Search-quality work item (owner: must beat the 75–80 % of the ytm corpus work): the stream matcher with duration, album, typed version words, artist aliases, catalogue ISRC evidence, release alignment; targets top-1 ≥ 90 % tracks and releases, 0 confident-wrong (B5) | [DISCOVERY](design/DISCOVERY.md) |
 | G-171 | missing | M8 | B | The search-quality corpus: live runs by hand record the answers, the gate replays them as a ratchet (owner's answer A) (B5) | [DISCOVERY](design/DISCOVERY.md) |
-| G-172 | missing | M8 | B | The one-off catalogue preparation script, outside chorus: popularity ≥ 1 (45.2M tracks, ≈ 13 GB download, ≈ 11 GB file), resumable per part, shared name-key fixture (B6) | [DISCOVERY](design/DISCOVERY.md) |
+| G-172 | missing | M8 | B | The one-off catalogue preparation script, outside chorus, run on the homeserver for both tiers and compared (owner, 2026-12-11): popularity ≥ 1 (45.2M tracks, ≈ 13 GB download, ≈ 11 GB file) and ≥ 10 (12.4M, ≈ 3 GB); resumable per part, shared name-key fixture (B6) | [DISCOVERY](design/DISCOVERY.md) |
 | G-173 | missing | M8 | B | `chorus-catalogue`: import of the prepared `catalogue.db`, read-only lookups by ISRC/Spotify id/UPC, FTS5 candidates, the `catalogue_link` pass (B6) | [DISCOVERY](design/DISCOVERY.md) |
 | G-174 | missing | M8 | B | Spotify CSV (Exportify) → playlist, unmatched rows kept with hints (B7) | [DISCOVERY](design/DISCOVERY.md) |
 | G-175 | missing | M8 | B | The `request` table (like-to-own, pin, capture, want, hole) and its lifecycle; the queue half of G-035 (B8) | [DISCOVERY](design/DISCOVERY.md) |
@@ -290,6 +290,14 @@ would belong to.
 | G-224 | missing | M3 | C | Shuffle controls (owner, 2026-12-11): `r` turns shuffle on/off, the algorithm is a per-user setting, and "shuffle the whole library" as a context played lazily | [SHUFFLE](design/SHUFFLE.md) |
 | G-225 | missing | M3 | C | The client-core audit: move what every client needs out of the TUI into client-core (REFACTOR-tui-into-core.md), extend the TUI-uses-only-core check (owner, 2026-12-11) | [ROADMAP](ROADMAP.md) |
 | G-226 | missing | M3 | C | TUI Library control: filters (loved, rated, format, added) and the Library's sort options ahead of G-118 (owner, 2026-12-11: "the library needs more control") | [TUI](design/TUI.md) |
+| G-227 | missing | M2 | A | YouTube Music listening history import from Google Takeout (owner, session 009: receiving YouTube Music and Spotify plays "is important"; only the `import_source` value exists) | [AUDIT](AUDIT-owner-requests.md) |
+| G-228 | missing | M6 | D | Wrapped (monthly and yearly, shareable cards) and the artist-family stats toggle (owner, sessions 001 and 005: "full stats + Wrapped"; family stats separate with a toggle) | [AUDIT](AUDIT-owner-requests.md) |
+| G-229 | missing | M5 | E | The organiser AI: the learned confidence scorer (MusicBrainz-dump pairs extracted once on the laptop, synthetic transcodes, review decisions as labels, a hand-labelled holdout) and the local LLM for messy filenames on the homeserver after a benchmark (owner, session 005) | [AUDIT](AUDIT-owner-requests.md) |
+| G-230 | missing | M5 | E | slskd/Soulseek as a lossless acquisition source (owner, session 001: "slskd, everything") | [AUDIT](AUDIT-owner-requests.md) |
+| G-231 | missing | M6 | D | chorusd serves the built web UI, so the `/pair` approval page is reachable without a separate web server (open since session 004) | [AUDIT](AUDIT-owner-requests.md) |
+| G-232 | missing | M1 | A | The perf review's open findings (research/16): identify off the writer, a `title_key` column, the TUI window, lazy art sources and blocking probes, the hourly playlist re-match retrying every unresolved entry, single-flight transcodes, perf harness `--mode rescan`/`snapshot` and a wider request mix (the rescan findings closed: the owner says full rescans are rare) | [AUDIT](AUDIT-owner-requests.md) |
+| G-233 | missing | M1 | A | Real-client checks before the deploy: Cast plays a signed stream URL; Symfonium and Feishin play with an apiKey (PLAN §11) | [AUDIT](AUDIT-owner-requests.md) |
+| G-234 | missing | M2 | A | Last.fm without Pro (since 2026-12-01 read methods and `track.love`/`unlove` answer error 33 "Pro Required"; `track.scrobble`, `updateNowPlaying` and `auth.*` stay free; measured with the owner's key 2026-12-11): classify error 33 as its own `ProRequired`, stop queueing loves/unloves to a key without Pro, one alert instead of a failed job per love, the `user.getRecentTracks` backfill refused with a clear message (import the export file instead), Last.fm similar artists off for discovery | [SINKS-IMPORTS](design/SINKS-IMPORTS.md) |
 
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._
 
