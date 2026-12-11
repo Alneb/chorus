@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 01:24:56 CET
+Last regenerated: 2026-12-11 01:42:30 CET
 
 ## Summary
 
-- Commits: 472
+- Commits: 478
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,13 @@ Last regenerated: 2026-12-11 01:24:56 CET
 ## Graph
 
 ```
-*   4e5a94d 2026-12-11 alneb  (HEAD -> main) Merge the phase B discovery design (research/13, DISCOVERY.md, G-160–G-189)
+* c450066 2026-12-11 alneb  (HEAD -> main) feat(ratings): a song's star rating wins over love/hate (G-143): 5★ love, 1★ hate, 2–4★ clear; native API and Subsonic share Scrobbles::rate_recording
+* b32e11c 2026-12-11 alneb  docs(perf): cold static performance review
+* 27c8d1a 2026-12-11 alneb  fix(domain): drop orphan combining marks in name keys (key::tests::idempotent failed on "I.¯A["); regression test
+* 5db73ee 2026-12-11 alneb  debt: docs/scripts/debt.py measures the debt into a generated docs/DEBT.md; the gate ratchets it (G-110, first slice)
+* fb3290d 2026-12-11 alneb  docs(build): measured before/after; the bottleneck is 28 test crates, not linking
+* 09b8cc6 2026-12-11 alneb  docs: history
+*   4e5a94d 2026-12-11 alneb  Merge the phase B discovery design (research/13, DISCOVERY.md, G-160–G-189)
 |\  
 | * 7b14cbb 2026-12-11 alneb  docs: history
 | * 534c463 2026-12-11 alneb  docs(discovery): DISCOVERY.md (phase B design applying the owner's answers: extractor sidecar with canary + rollback, remote hits, 25 GB cache, owning = library file, local catalogue, merged search and the search-quality target, real discovery without charts, LB playlists, B0–B12); G-160–G-189 registered, G-142 done; ROADMAP §B, INDEX, CREDITS
@@ -25,7 +31,8 @@ Last regenerated: 2026-12-11 01:24:56 CET
 | * | d6bb3b4 2026-12-11 alneb  docs(design): TAGS-AND-RENAMER, the tag writer, renamer and reorganiser; gaps G-190–G-199
 | * | f4f1a15 2026-12-11 alneb  docs(research): 15, prior art for the tag writer, renamer and reorganiser; the owner's layout measured
 | |/  
-| | *   4272692 2026-12-11 alneb  (worktree-agent-ae19dc76045fd97d7) Merge main into lyrics (doc conflicts: kept both sides; GAPS tables regenerated)
+| | * 1867a7f 2026-12-11 alneb  (worktree-agent-ae19dc76045fd97d7) fix(tui): clippy match_same_arms in the lyrics test helper
+| | *   4272692 2026-12-11 alneb  Merge main into lyrics (doc conflicts: kept both sides; GAPS tables regenerated)
 | | |\  
 | |_|/  
 |/| |   
@@ -839,6 +846,66 @@ Last regenerated: 2026-12-11 01:24:56 CET
 ```
 
 ## Commits with stats
+
+### c450066 — feat(ratings): a song's star rating wins over love/hate (G-143): 5★ love, 1★ hate, 2–4★ clear; native API and Subsonic share Scrobbles::rate_recording
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-api/src/per_user.rs            | 11 ++++++-
+ crates/chorus-api/tests/journal.rs           |  9 +++---
+ crates/chorus-api/tests/per_user.rs          | 33 +++++++++++++++++++++
+ crates/chorus-domain/src/rating.rs           | 14 ++++-----
+ crates/chorus-services/src/scrobble/likes.rs | 44 ++++++++++++++++------------
+ crates/chorus-subsonic/src/lib.rs            |  4 +--
+ crates/chorus-subsonic/tests/http.rs         | 14 ++++-----
+ docs/GAPS.md                                 |  8 ++---
+ docs/design/SCROBBLES.md                     |  3 +-
+ 9 files changed, 96 insertions(+), 44 deletions(-)
+
+### b32e11c — docs(perf): cold static performance review
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/research/16-perf-static-review.md | 513 +++++++++++++++++++++++++++++++++
+ 1 file changed, 513 insertions(+)
+
+### 27c8d1a — fix(domain): drop orphan combining marks in name keys (key::tests::idempotent failed on "I.¯A["); regression test
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-domain/src/key.rs | 18 +++++++++++++++++-
+ 1 file changed, 17 insertions(+), 1 deletion(-)
+
+### 5db73ee — debt: docs/scripts/debt.py measures the debt into a generated docs/DEBT.md; the gate ratchets it (G-110, first slice)
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/DEBT.md            | 547 ++++++++++++++++++++++++++++++++++++++++++++++++
+ docs/INDEX.md           |   3 +
+ docs/debt-baseline.json |  10 +
+ docs/scripts/debt.py    | 308 +++++++++++++++++++++++++++
+ docs/scripts/gate.sh    |   2 +
+ 5 files changed, 870 insertions(+)
+
+### fb3290d — docs(build): measured before/after; the bottleneck is 28 test crates, not linking
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/REFACTOR-build-setup.md | 23 +++++++++++++++++------
+ 1 file changed, 17 insertions(+), 6 deletions(-)
+
+### 09b8cc6 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 109 +++++++++++++++++++++++++++++++++++++++++++++++---------
+ 1 file changed, 92 insertions(+), 17 deletions(-)
 
 ### 4e5a94d — Merge the phase B discovery design (research/13, DISCOVERY.md, G-160–G-189)
 
@@ -7753,6 +7820,6 @@ Last regenerated: 2026-12-11 01:24:56 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 127]
+## main...origin/main [adelante 133]
  M docs/HISTORY.md
 ```
