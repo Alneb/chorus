@@ -15,10 +15,13 @@ Design: [DISCOVERY §8](../design/DISCOVERY.md) · dataset and remote-query meas
 2. [The two tiers](#2-the-two-tiers)
 3. [Library coverage and lookup speed](#3-library-coverage-and-lookup-speed)
 4. [The extras](#4-the-extras)
-5. [The name-key port](#5-the-name-key-port)
-6. [Recommendation](#6-recommendation)
-7. [Failure modes seen and handled](#7-failure-modes-seen-and-handled)
-8. [Open questions](#8-open-questions)
+5. [The library songs the ≥ 1 tier missed, and the rescue](#5-the-library-songs-the--1-tier-missed-and-the-rescue)
+6. [Schema 2: the smaller encodings, and the rebuild](#6-schema-2-the-smaller-encodings-and-the-rebuild)
+7. [Fast text search](#7-fast-text-search)
+8. [The name-key port](#8-the-name-key-port)
+9. [Recommendation](#9-recommendation)
+10. [Failure modes seen and handled](#10-failure-modes-seen-and-handled)
+11. [Open questions](#11-open-questions)
 
 ## 1. Setup
 - **Machine:** the home server (4 cores, 15 GB RAM, NixOS). Work area on its SSD data disk (137 GB
@@ -124,11 +127,81 @@ for bulk scans. Compactness comes from encoding:
 | `…-artist-albums.db` | who appears on each of the tier's albums, incl. "appears on" and implicit credits: the artist graph's album edges | `WITHOUT ROWID`, both directions indexed |
 | `…-images.db` | album and artist image URLs (Spotify CDN) | a URL is `https://i.scdn.co/image/` + 16 hex "head" (family + size) + 24 hex picture id; a picture is one row: 12-byte id + a bitmask over a learned head dictionary; other hex URLs as 20 raw bytes; anything else verbatim. Every URL is rebuilt and compared at build time |
 
-Measured sizes and times: see the table below (filled when the run finished).
+**Measured** (the first extras run, schema-1 script, 2026-12-11; one download for both tiers):
 
-<!-- extras-results -->
+| Dataset | download (parts / time / GB) | ≥ 1 rows | ≥ 1 file | ≥ 10 rows | ≥ 10 file |
+|---|---|---:|---:|---:|---:|
+| audio features | 976 / 30 min / 9.59 | 45,059,660 (99.65 % of tracks) | 2.57 GB | 12,382,652 | 0.70 GB |
+| track info + roles | 3,906 / 90 min / 7.11 | 44,921,365 + 19,546,309 roles | 1.42 GB | 12,395,011 + 4,323,970 | 0.34 GB |
+| artist–album edges | 427 / 2.7 min / 0.70 | 32,761,574 | 1.00 GB | 12,041,762 | 0.37 GB |
+| images (album + artist) | 774 / 8.1 min / 1.90 | 57,800,750 URLs = 19,383,478 pictures + 102,069 raw + 18 verbatim | 0.55 GB | 20,544,307 URLs | 0.20 GB |
+| **total** | **≈ 19.3 GB, 2.2 h** | | **5.54 GB** | | **1.61 GB** |
 
-## 5. The name-key port
+- `inexact_values` 0 in both tiers: every feature value sits on the integer grid.
+- Images: 57.8M URLs fit in 0.55 GB (≈ 10 B per URL) because the 3 sizes of a picture share one
+  12-byte id and a bitmask over 12 learned heads.
+- Afterwards the extras are merged into each tier's catalogue (owner: "merge everything into the
+  same db"); the schema-2 rebuild (§6) redid this with the rescued tracks included.
+
+## 5. The library songs the ≥ 1 tier missed, and the rescue
+The owner asked which library songs the ≥ 1 tier misses, what their popularity is, and why —
+answered from the Spotify dataset itself (a scan of the ISRC column of all 977 tracks parts, then
+the ranking rows of the hits), not from MusicBrainz.
+
+| Songs | Count | In the dataset? | Why missing |
+|---|---:|---|---|
+| Wet Leg, *moisturizer* | 9 | yes, popularity 0 | scraped 2025-07-10, released 2025-07-11: no plays yet when fetched (artist popularity 58) |
+| Angine de Poitrine | 6 | no | released 2025-11-28 → 2026-04, after the snapshot |
+| King Crimson, *In the Court…* (1999 remaster ISRCs `GBCTX99…`) | 5 | no | Spotify only carries the 2014 remix (`GBCTX14…`, popularity 49–58) |
+| Jethro Tull, *Thick as a Brick* parts 1–2 (`GBAYK12…`) | 2 | no | part 1 exists as `GBAYK9700043` (popularity 2) on a compilation; part 2 not found |
+| Silver Mt. Zion, a 5.5 s interlude | 1 | yes, popularity 0 | old, short, unplayed |
+| Camel "Echoes" (French reissue `FR6V…`) | 1 | yes, popularity 0 | the reissue is unplayed; the UK original (`GBF077820290`) has popularity 29 |
+| Adriian "Opening Inazuma Eleven" | 1 | yes, popularity 0 | a re-upload; another upload has popularity 37 |
+
+**The rescue** (owner: "keep popularity-0 tracks released during the scrape window (March 2025 on)
+by artists with popularity >= 20"). Estimated from 40 sampled ranking parts before building it:
+
+| Rule for popularity-0 tracks | extra tracks (estimate) |
+|---|---:|
+| artist popularity ≥ 20 | ≈ 61.7M |
+| artist popularity ≥ 40 | ≈ 32.1M |
+| **released ≥ 2025-03 and artist popularity ≥ 20 (chosen)** | ≈ 2.76M |
+| released ≥ 2025-03 and artist popularity ≥ 40 | ≈ 1.25M |
+
+As built (DISCOVERY §8):
+- The ranking orders the popularity-0 rows by release date, so the rows inside the window sit in
+  the last parts. The script does not rely on that order: it reads each part's **Parquet footer
+  statistics** (popularity min/max, release-date max) and reads only the parts that can hold
+  matching rows: **68 of the 805** parts past the tier, 0.30 GB in 26 s (the footer scan itself:
+  805 parts in 310 s).
+- The artist popularity is the highest among the track's credited artists, parsed from the
+  ranking's `"Name (pop),Name (pop)"` text (only a `(digits)` that ends an entry counts, since
+  names contain commas and brackets).
+- **2,185,573 tracks rescued** (the estimate was 2.76M), all found in the tracks table. Fetching
+  their rows, albums, credits, artists (33,990 new) and genres re-read every tracks, albums and
+  credits part: 22 min, ≈ 17 GB on the machine-wide counter (tracks ≈ 10, albums 3.5, credits 2.6,
+  artists 0.5).
+- Only the ≥ 1 tier (owner); ≥ 10 stays the light option.
+- The extras for the rescued tracks come from a second extras round that covers only what joined
+  the tier after the extras were staged (audio features exist for ≈ 99.8 % of 2025 releases:
+  123,323 of 123,544 sampled for 2025-03 → 06, so the round is worth its 17 GB).
+
+**The same song under another ISRC.** Linking by ISRC can't find the King Crimson, Jethro Tull,
+Camel and Adriian cases. A text fallback (same artist name key, within 5 s, judged by the owner's
+remaster rule: different ISRCs merge only with a remaster word in a song or album title,
+otherwise review) gives on these 25: **5 linked** (4 King Crimson through "Expanded & Remastered"
+album titles; Camel through a "Remastered 1989" copy), **2 to review** (Jethro Tull: 4 s apart on
+a compilation without a remaster word; the Adriian re-upload), 18 without a candidate. This rule
+is interim: matching belongs to the future metadata-lookup API (owner, 2026-12-11); the cases and
+the band-member-credit problem they showed are handed over in [CATALOGUE.md §8](../design/CATALOGUE.md).
+
+## 6. Schema 2: the smaller encodings, and the rebuild
+<!-- schema2-results -->
+
+## 7. Fast text search
+<!-- search-results -->
+
+## 8. The name-key port
 - The Python port of `chorus_domain::key` matched the Rust keys on the shared 220-string fixture
   (`crates/chorus-domain/tests/fixtures/name-keys.jsonl`: the owner's library tags, Spotify names
   in many scripts, every edge case of `key.rs`'s unit tests incl. Georgian Mtavruli, Cherokee,
@@ -142,7 +215,7 @@ Measured sizes and times: see the table below (filled when the run finished).
 - Speed: ≈ 5 µs per key; the ≥ 1 build computes 65.8M keys in a 4-process pool (tracks 420 s
   including the SQLite inserts).
 
-## 6. Recommendation
+## 9. Recommendation
 **Import popularity ≥ 1 on the home server; keep ≥ 10 as the light option for small machines.**
 - For the library's own linking the tiers are nearly equal: ≥ 10 already finds **97.2 %** of the
   library's ISRCs, ≥ 1 adds 1.6 points (33 recordings) for **3.4× the disk** (4.3 → 14.7 GB).
@@ -161,7 +234,7 @@ Measured sizes and times: see the table below (filled when the run finished).
   ListenBrainz history) can run against both files; if ≥ 1 does not find meaningfully more, fall
   back to ≥ 10.
 
-## 7. Failure modes seen and handled
+## 10. Failure modes seen and handled
 - PyPI wheels on NixOS need `libstdc++.so.6` → taken from the Nix store per run, nothing installed.
 - A part stalling for ≈ 75 s (CDN) → the other workers kept going; no retry needed. A failed part
   rolls back its transaction and retries with backoff (2–64 s).
@@ -169,7 +242,7 @@ Measured sizes and times: see the table below (filled when the run finished).
 - Test data off the integer grid (float artefacts like 0.00030750000000000005) → the features
   writer counts such values in `inexact_values`; the real data's 3-significant-digit values fit.
 
-## 8. Open questions
+## 11. Open questions
 - Which tier chorus imports by default (recommendation above) [G-172].
 - The FTS candidate step's speed (§3) [G-173].
 - Whether to delete the staging files (1.9 + 5.8 GB) now or keep them for re-cutting extras.
