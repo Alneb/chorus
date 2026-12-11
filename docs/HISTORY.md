@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 11:56:57 CET
+Last regenerated: 2026-12-11 12:11:20 CET
 
 ## Summary
 
-- Commits: 556
+- Commits: 558
 - Branch: catalogue
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,11 +13,18 @@ Last regenerated: 2026-12-11 11:56:57 CET
 ## Graph
 
 ```
-* 39ffbb1 2026-12-11 alneb  (HEAD -> catalogue) wip: catalogue-prepare.py (G-172): Spotify metadata → catalogue.db by tier, resumable per part; name-key fixture shared by a Rust and a Python test; miniature-dataset tests
-| * c9ae3e6 2026-12-11 alneb  (main) docs: history
+* 785095b 2026-12-11 alneb  (HEAD -> catalogue) wip: catalogue-prepare.py --extras (owner: Spotify for metadata and discovery): audio features, track info + roles, artist–album edges, images as separate compact SQLite files per tier, cut from one download; tests on the miniature
+* 2720fbb 2026-12-11 alneb  docs: history
+* 39ffbb1 2026-12-11 alneb  wip: catalogue-prepare.py (G-172): Spotify metadata → catalogue.db by tier, resumable per part; name-key fixture shared by a Rust and a Python test; miniature-dataset tests
+| * 0d4d619 2026-12-11 alneb  (main) docs: history
+| * 542d002 2026-12-11 alneb  feat(tui): Now view and help rework (G-222): the track named once (no caption, bar shows the queue place), Up next under the visualiser, bigger art, Settings as tab 6, help in purpose sections packed into columns; shuffle hints; docs for G-224
+| * cefa9f1 2026-12-11 alneb  feat(shuffle): OpenAPI + web types for the shuffle_algorithm setting (G-224); tests green on domain, store, wire, client-core, tui
+| * 0636138 2026-12-11 alneb  wip(shuffle): r toggles shuffle with the user's shuffler (new per-user setting shuffle_algorithm: domain, store, wire, API, client-core, TUI Settings row); g r shuffles the whole library (client-core playing::shuffle_all); Algorithm::cycle removed (G-224) — OpenAPI bless + web types pending
+| * c9ae3e6 2026-12-11 alneb  docs: history
 | * fd0dee0 2026-12-11 alneb  docs: metadata as a parallel track (MD0–MD8, G-235 MusicBrainz matching of the owned library); roadmap tables regenerated
 |/  
-| * 9095f41 2026-12-11 alneb  (discovery) wip(discover B1): chorus-extract sidecar — JSON-lines protocol (search/resolve/album/artist/watch/health/version), one ydl_options(), warnings as data, uv lockfile, offline tests
+| * 8840890 2026-12-11 alneb  (discovery) wip(discover B1): chorus-domain stream types (ProviderId, StreamRef + validated ids, RemoteRef, ExtractorHealth, warning classes); chorus-providers extract supervisor (bwrap/systemd-run sandbox, deadlines, hang/crash restart with backoff, RSS memory cap, health) and StreamProvider with YouTube Music + YouTube adapters behind breaker + rate bucket; fake-extractor tests
+| * 9095f41 2026-12-11 alneb  wip(discover B1): chorus-extract sidecar — JSON-lines protocol (search/resolve/album/artist/watch/health/version), one ydl_options(), warnings as data, uv lockfile, offline tests
 |/  
 * e43e1bf 2026-12-11 alneb  docs: history
 * f31e957 2026-12-11 alneb  docs: the audit of all 13 sessions applied — session-013 decisions recorded (superseded entries marked), G-227–G-234 (Takeout import, Wrapped, organiser AI, slskd, web UI served, perf findings, real-client checks, Last.fm without Pro), stale gap statuses fixed, roadmap order: discovery in parallel, clean and complete after it
@@ -914,6 +921,23 @@ Last regenerated: 2026-12-11 11:56:57 CET
 ```
 
 ## Commits with stats
+
+### 785095b — wip: catalogue-prepare.py --extras (owner: Spotify for metadata and discovery): audio features, track info + roles, artist–album edges, images as separate compact SQLite files per tier, cut from one download; tests on the miniature
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/scripts/catalogue-prepare.py      | 383 +++++++++++++++++++++++++++++++++
+ docs/scripts/test_catalogue_prepare.py |  93 ++++++++
+ 2 files changed, 476 insertions(+)
+
+### 2720fbb — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 36 +++++++++++++++++++++++++++++++-----
+ 1 file changed, 31 insertions(+), 5 deletions(-)
 
 ### 39ffbb1 — wip: catalogue-prepare.py (G-172): Spotify metadata → catalogue.db by tier, resumable per part; name-key fixture shared by a Rust and a Python test; miniature-dataset tests
 
