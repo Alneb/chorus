@@ -55,23 +55,23 @@ would belong to.
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 31 | 6 | 19 | 56 |
-| B: discovery (M8 stream tier) | 2 | 0 | 31 | 33 |
+| B: discovery (M8 stream tier) | 2 | 0 | 32 | 34 |
 | C: TUI (rest of M3) | 12 | 7 | 38 | 57 |
-| D: web (M6) | 1 | 2 | 27 | 30 |
-| E: clean and complete (M4 + M5) | 0 | 1 | 34 | 35 |
+| D: web (M6) | 1 | 2 | 28 | 31 |
+| E: clean and complete (M4 + M5) | 0 | 1 | 41 | 42 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 28 | 28 |
-| **all** | 46 | 16 | 177 | 239 |
+| **all** | 46 | 16 | 186 | 248 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 12 | 2 | 26 | 40 |
 | M2 | 8 | 2 | 14 | 24 |
-| M3 | 14 | 8 | 33 | 55 |
-| M4 | 0 | 1 | 14 | 15 |
+| M3 | 14 | 8 | 34 | 56 |
+| M4 | 0 | 1 | 20 | 21 |
 | M5 | 0 | 0 | 17 | 17 |
-| M6 | 0 | 1 | 25 | 26 |
+| M6 | 0 | 1 | 26 | 27 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 3 | 0 | 27 | 30 |
+| M8 | 3 | 0 | 28 | 31 |
 | M9 | 0 | 0 | 6 | 6 |
 | M10 | 0 | 0 | 2 | 2 |
 | M11 | 0 | 0 | 1 | 1 |
@@ -249,7 +249,7 @@ would belong to.
 | G-170 | missing | M8 | B | Search-quality work item (owner: must beat the 75–80 % of the ytm corpus work): the stream matcher with duration, album, typed version words, artist aliases, catalogue ISRC evidence, release alignment; targets top-1 ≥ 90 % tracks and releases, 0 confident-wrong (B5) | [DISCOVERY](design/DISCOVERY.md) |
 | G-171 | missing | M8 | B | The search-quality corpus: live runs by hand record the answers, the gate replays them as a ratchet (owner's answer A) (B5) | [DISCOVERY](design/DISCOVERY.md) |
 | G-172 | done | M8 | B | The one-off catalogue preparation script, outside chorus, run on the homeserver for both tiers and compared (owner, 2026-12-11): popularity ≥ 1 (45.2M tracks, ≈ 13 GB download, ≈ 11 GB file) and ≥ 10 (12.4M, ≈ 3 GB); resumable per part, shared name-key fixture (B6) **Built (catalogue branch, session 015; commits 2b7c0fa–c2432a6, not merged yet):** the preparation script and the compact format, rebuilt and checked (`quick_check`) on the home server. ≥ 10: 12.45 M tracks, 5.20 GB with extras, 97.2 % of the library's ISRCs. ≥ 1: 47.40 M tracks (2.19 M new popularity-0 releases by artists with popularity ≥ 20, March 2025 on), 18.80 GB with extras, 99.2 %. Extras: audio features, track info and roles, artist–album links, images. Search: artist first, falling back to unranked full-text; warm p95 0.73 ms (≥ 10), 2.4 ms (≥ 1). Format and search in design/CATALOGUE.md (catalogue branch), measurements in research/17 | [DISCOVERY](design/DISCOVERY.md) |
-| G-173 | missing | M8 | B | `chorus-catalogue`: import of the prepared `catalogue.db`, read-only lookups by ISRC/Spotify id/UPC, FTS5 candidates, the `catalogue_link` pass (B6) | [DISCOVERY](design/DISCOVERY.md) |
+| G-173 | missing | M8 | B | The catalogue reader (re-homed, owner 2026-12-11: a source inside `chorus-metadata`, not its own crate; METADATA.md §9.2): import of the prepared `catalogue.db`, read-only lookups by ISRC/Spotify id/UPC, FTS5 candidates, the `catalogue_link` pass (B6) | [DISCOVERY](design/DISCOVERY.md), [METADATA](design/METADATA.md) |
 | G-174 | missing | M8 | B | Spotify CSV (Exportify) → playlist, unmatched rows kept with hints (B7) | [DISCOVERY](design/DISCOVERY.md) |
 | G-175 | missing | M8 | B | The `request` table (like-to-own, pin, capture, want, hole) and its lifecycle; the queue half of G-035 (B8) | [DISCOVERY](design/DISCOVERY.md) |
 | G-176 | missing | M8 | B | Fill holes from the catalogue's album track lists; lossy-only and transcode-suspect reports (B9) | [DISCOVERY](design/DISCOVERY.md) |
@@ -323,6 +323,15 @@ would belong to.
 | G-257 | missing | M8 | B | Where a listen was played: keep ListenBrainz's `origin_url`, `music_service` and `media_player` on each listen (imports read them; today only the client name is kept), and send them for chorus's own plays (a remote copy's provider URL, e.g. the YouTube page) so the history says where a song was heard and can play it again from there. ListenBrainz only; Last.fm has no such field. Measured on the owner's export of 2026-12-11: Pano Scrobbler's 13,942 listens carry only the client name, version and duration (no player, service or URL), so only chorus's own plays and Web Scrobbler can fill it (owner, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
 | G-258 | done | M3 | C | TUI: the song page (`I`): the recording's facts, credits with their sources, the editions it is on (Enter opens one), every copy with all its facts; read from the mirror (owner, session 014: "the interesting metadata of the server is all hidden"). **Built (session 015):** `crates/chorus-tui/src/page.rs` `Kind::Song`, client-core `details::song_page`, render test `explore` | [TUI](design/TUI.md) |
 | G-259 | missing | M3 | C | client-core + TUI: a random mix ("play a mix": `GET /api/library/random-tracks` into the queue as a context; the server and Subsonic have it since session 016) | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-300 | missing | M4 | E | The `chorus-metadata` crate (owner, 2026-12-11: "the whole brain of our app … everything will go through it"): facades over today's rules, one `Source` enum, observations, claims, field policies, one `Features` extractor, purposes, length profiles, the layer rule (MD1.2) | [METADATA](design/METADATA.md) |
+| G-301 | missing | M4 | E | One name fixture for every normal form (name key, fold, tokens, sort key, title core), generated by the Rust tests; the Python ports (`listen-merge.py`, `identity-report.py`, `catalogue-prepare.py`) checked against it in the docs gate (MD1.3) | [METADATA](design/METADATA.md) |
+| G-302 | missing | M4 | E | Per-field provenance in the store: `source_record`, `claim`, `lookup_cache`, `catalogue_link`; consensus materialised by field policy, `user_override` last; claim volume measured at 100k (MD1.4, C-day) | [METADATA](design/METADATA.md) |
+| G-303 | missing | M4 | E | The sources explorer over the API: per-field values with every source's claim, a source's own record, the on-demand general lookup (`POST /api/metadata/lookup`), link / unlink / use a source's value; wire, OpenAPI, client-core (MD1.8) | [METADATA](design/METADATA.md) |
+| G-304 | missing | M3 | E | TUI: the Sources panel on the song, album and artist pages and the "find the right release" lookup screen (MD1.8) | [METADATA](design/METADATA.md) |
+| G-305 | missing | M6 | D | Web: the sources explorer and the side-by-side release comparison (ours vs MusicBrainz vs the catalogue, track by track) | [METADATA](design/METADATA.md) |
+| G-306 | missing | M4 | E | C-day: the rule files (`key`, `title`, `split`, `identity`, `matching`, release parsers, discovery's `stream_match`) moved into `chorus-metadata` after the discovery and metadata merges; one feature extractor under the four judges, one length table, `lookup_cache` replacing `mb_lookup` and `lyrics_lookup`, the MusicBrainz and LRCLIB clients moved; no verdict may change | [METADATA](design/METADATA.md) |
+| G-307 | missing | M8 | B | The two-way discovery contract: `Wanted` built by metadata (with the catalogue's reading), the `AliasBook` without YouTube channel names (owner, 2026-12-11), `StreamObservation` intake as evidence claims, expected versions and lengths | [METADATA](design/METADATA.md) |
+| G-308 | missing | M4 | E | `docs/scripts/metadata-report.py`: coverage per source, disagreements per field, auto / review / none, the wrong-link audit on the hand-labelled holdout (MD1.9) | [METADATA](design/METADATA.md) |
 
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._
 
@@ -341,3 +350,5 @@ _Updated in session-013 — 2026-12-11 (phase B design: G-160–G-189; G-142 don
 _Updated in session-013 — 2026-12-11 (G-200–G-218: the gaps the capability matrix found, one web gap per area)._
 _Updated in session-013 — 2026-12-11 (G-222 and G-079 done, G-224 partial)._
 _Updated in session-013 — 2026-12-11 (G-220 done)._
+
+_Updated in session-016 — 2026-12-11 (G-300–G-308: the metadata track's work items, design/METADATA.md; G-173 re-homed into chorus-metadata)._
