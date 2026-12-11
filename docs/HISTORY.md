@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 19:09:54 CET
+Last regenerated: 2026-12-11 19:12:44 CET
 
 ## Summary
 
-- Commits: 602
+- Commits: 604
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 19:09:54 CET
 ## Graph
 
 ```
-* edc0774 2026-12-11 alneb  (HEAD -> main) fix(scripts): debt.py --accept names the metrics it raises; bare --accept only adds new metrics (it had silently raised duplicate_blocks with a new metric)
+* 524775e 2026-12-11 alneb  (HEAD -> main) docs(research): 18 — missing features and API inventory: all 87 OpenSubsonic endpoints vs the dispatcher (26 built, 58 missing, 3 proposed won't), comparable servers; gaps G-242–G-255
+* c56d0f0 2026-12-11 alneb  docs: history
+* edc0774 2026-12-11 alneb  fix(scripts): debt.py --accept names the metrics it raises; bare --accept only adds new metrics (it had silently raised duplicate_blocks with a new metric)
 * 843d32d 2026-12-11 alneb  docs: history
 * 7cc9542 2026-12-11 alneb  refactor(scripts): one report_cli in rustscan for unused/complexity (their copied main() was jscpd clone #77); duplicate_blocks baseline back to 76
 * 4e3f358 2026-12-11 alneb  docs: history
@@ -993,6 +995,24 @@ Last regenerated: 2026-12-11 19:09:54 CET
 ```
 
 ## Commits with stats
+
+### 524775e — docs(research): 18 — missing features and API inventory: all 87 OpenSubsonic endpoints vs the dispatcher (26 built, 58 missing, 3 proposed won't), comparable servers; gaps G-242–G-255
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/GAPS.md                          |  34 ++++--
+ docs/INDEX.md                         |   1 +
+ docs/research/18-feature-inventory.md | 191 ++++++++++++++++++++++++++++++++++
+ 3 files changed, 216 insertions(+), 10 deletions(-)
+
+### c56d0f0 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 27 +++++++++++++++++++++++----
+ 1 file changed, 23 insertions(+), 4 deletions(-)
 
 ### edc0774 — fix(scripts): debt.py --accept names the metrics it raises; bare --accept only adds new metrics (it had silently raised duplicate_blocks with a new metric)
 
@@ -9426,6 +9446,6 @@ Last regenerated: 2026-12-11 19:09:54 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 257]
+## main...origin/main [adelante 259]
  M docs/HISTORY.md
 ```
