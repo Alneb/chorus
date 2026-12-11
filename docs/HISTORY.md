@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 00:41:30 CET
+Last regenerated: 2026-12-11 01:13:12 CET
 
 ## Summary
 
-- Commits: 460
+- Commits: 462
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,11 @@ Last regenerated: 2026-12-11 00:41:30 CET
 ## Graph
 
 ```
-* 18b592d 2026-12-11 alneb  (HEAD -> main) docs(gaps): register the shuffle design's G-150–G-156
+* 697f32f 2026-12-11 alneb  (HEAD -> main) docs(shuffle): owner's answers in SHUFFLE.md (skip/completion factor, main-artist exclusion, all-excluded plays in order); link from ROADMAP, INDEX, CONNECT; credits
+| * f4f1a15 2026-12-11 alneb  (worktree-agent-a47a6c3b6299ebfb3) docs(research): 15, prior art for the tag writer, renamer and reorganiser; the owner's layout measured
+|/  
+* 054fd65 2026-12-11 alneb  (worktree-agent-a9ffda5cf944fc2e3) docs: history
+* 18b592d 2026-12-11 alneb  docs(gaps): register the shuffle design's G-150–G-156
 * deb52ce 2026-12-11 alneb  docs: history
 * e9e3918 2026-12-11 alneb  docs(shuffle): SHUFFLE.md draft as written when the agent was stopped (registry/ROADMAP/INDEX left)
 * 6a06b9c 2026-12-11 alneb  docs: history
@@ -819,6 +823,26 @@ Last regenerated: 2026-12-11 00:41:30 CET
 ```
 
 ## Commits with stats
+
+### 697f32f — docs(shuffle): owner's answers in SHUFFLE.md (skip/completion factor, main-artist exclusion, all-excluded plays in order); link from ROADMAP, INDEX, CONNECT; credits
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/CREDITS.md        |   2 +
+ docs/INDEX.md          |   3 ++
+ docs/ROADMAP.md        |   5 ++-
+ docs/design/CONNECT.md |   7 ++--
+ docs/design/SHUFFLE.md | 108 ++++++++++++++++++++-----------------------------
+ 5 files changed, 56 insertions(+), 69 deletions(-)
+
+### 054fd65 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 26 ++++++++++++++++++++++----
+ 1 file changed, 22 insertions(+), 4 deletions(-)
 
 ### 18b592d — docs(gaps): register the shuffle design's G-150–G-156
 
@@ -7632,6 +7656,7 @@ Last regenerated: 2026-12-11 00:41:30 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 115]
+## main...origin/main [adelante 117]
  M docs/HISTORY.md
+?? docs/scripts/prune-targets.sh
 ```
