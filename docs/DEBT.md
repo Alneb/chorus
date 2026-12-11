@@ -185,11 +185,11 @@ None.
 - `crates/chorus-providers/src/import/listenbrainz.rs:39 parse_reader (170 lines)`
 - `crates/chorus-search/src/index.rs:138 build (82 lines)`
 - `crates/chorus-server/src/listens_cmd.rs:90 run (100 lines)`
-- `crates/chorus-server/src/main.rs:280 serve (118 lines)`
+- `crates/chorus-server/src/main.rs:280 serve (112 lines)`
 - `crates/chorus-server/src/sink_cmd.rs:159 run (88 lines)`
 - `crates/chorus-services/src/playlist_files/sync.rs:126 sync_playlist (103 lines)`
 - `crates/chorus-services/src/scanner.rs:129 scan (100 lines)`
-- `crates/chorus-services/src/transcode.rs:159 open (90 lines)`
+- `crates/chorus-services/src/transcode.rs:161 open (91 lines)`
 - `crates/chorus-store/src/catalog.rs:686 recording_details (91 lines)`
 - `crates/chorus-store/src/catalog.rs:939 artist_profiles (88 lines)`
 - `crates/chorus-store/src/edit.rs:244 edit (89 lines)`
@@ -200,7 +200,7 @@ None.
 - `crates/chorus-store/src/review.rs:84 decide_review (97 lines)`
 - `crates/chorus-store/src/scrobble.rs:637 append_play_events (91 lines)`
 - `crates/chorus-store/src/search.rs:146 search_library (98 lines)`
-- `crates/chorus-subsonic/src/lib.rs:331 dispatch (103 lines)`
+- `crates/chorus-subsonic/src/lib.rs:347 dispatch (103 lines)`
 - `crates/chorus-tui/src/ui/mod.rs:251 draw_player (94 lines)`
 - `crates/chorus-tui/src/ui/views.rs:433 settings (89 lines)`
 
@@ -214,7 +214,7 @@ None.
 - `crates/chorus-store/src/merge.rs 1311 lines`
 - `crates/chorus-store/src/playlist.rs 1496 lines`
 - `crates/chorus-store/src/scrobble.rs 1515 lines`
-- `crates/chorus-tui/src/app.rs 1164 lines`
+- `crates/chorus-tui/src/app.rs 1226 lines`
 
 ### Layer exemptions (operations excused from a layer or a 2xx test) (57)
 
