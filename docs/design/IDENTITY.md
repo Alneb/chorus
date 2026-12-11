@@ -123,3 +123,10 @@ _Updated in session-010 — 2026-12-10 (A7: marked what is built, tables only or
 _Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
 
 _Updated in session-012 — 2026-12-11 (owner-request audit: old-copy cleanup tracked as G-135)._
+
+## Gap found 2026-12-11
+The owned library is never matched to MusicBrainz: the scanner keeps the MBIDs and ISRCs the files
+already carry, and the MusicBrainz client only looks up listens the library can't link
+(SCROBBLES.md). Matching releases, recordings and artists of the library itself is [G-235].
+
+_Updated in session-013 — 2026-12-11 (G-235)._

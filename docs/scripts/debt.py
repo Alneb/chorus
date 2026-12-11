@@ -8,7 +8,9 @@ records numbers in DEBT.md without ratcheting them yet, because they need tools 
 
   python3 docs/scripts/debt.py --write   # regenerate docs/DEBT.md and lower the baseline where it fell
   python3 docs/scripts/debt.py --check   # gate: fail if any metric rose above docs/debt-baseline.json
-  python3 docs/scripts/debt.py --accept  # raise the baseline to today's numbers (needs a reason in the commit)
+  python3 docs/scripts/debt.py --accept            # add a baseline for new metrics only
+  python3 docs/scripts/debt.py --accept KEY [KEY …] # raise those metrics to today's numbers (a reason in the commit)
+  A bare --accept never raises an existing metric: it once hid a new copied block behind a new metric.
   python3 docs/scripts/debt.py --full    # also run the slow tools (when installed) into DEBT.md
 
 Every metric is a named Metric with a mandatory `why` (the explanation is part of the type, so a metric
@@ -217,7 +219,50 @@ def measure() -> list[Metric]:
             covered |= set(cells[2].split("`")[1::2])
     m_caps.where = [op for op in ops if op not in covered]
 
-    return [m_allow, m_todo, m_ignored, m_unwrap, m_longfn, m_longfile, m_layers, m_testfiles, m_caps]
+    # Cohesion [G-236]: files whose functions fall into well-separated groups (docs/COHESION.md).
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import cohesion  # noqa: E402 (a sibling script)
+
+    m_split = Metric("split_candidates", "Files doing several unrelated jobs (cohesion split candidates)",
+                     "functions that fall into groups sharing almost no calls, fields, types or tables, "
+                     "far more than chance gives: each group is a module waiting to be cut out "
+                     "(docs/scripts/cohesion.py; the groups are in docs/COHESION.md)")
+    for r in sorted((r for r in cohesion.measure() if r.split), key=lambda r: -r.lines):
+        m_split.where.append(f"{r.file} {r.lines} lines, {len(r.big())} big groups, z = {r.z:.1f}")
+
+    # Copied code [G-237]: jscpd clones in production code (docs/DUPLICATES.md).
+    import duplicates  # noqa: E402 (a sibling script)
+
+    m_dupes = Metric("duplicate_blocks", "Copied blocks in production code (jscpd clones)",
+                     "the same 50+ tokens written twice: a fix made in one copy misses the other; each is a "
+                     "shared helper waiting to be written (docs/scripts/duplicates.py; both places in "
+                     "docs/DUPLICATES.md; generated files and migrations are skipped, test code is counted apart)")
+    clones, _ = duplicates.measure()
+    m_dupes.where = [f"{c.a} = {c.b} ({c.lines} lines)" for c in clones if not c.test]
+
+    # Unused public functions: rustc's dead_code stops at `pub` (docs/UNUSED.md).
+    import unused  # noqa: E402 (a sibling script)
+
+    dead, test_only = unused.measure()
+    m_unused = Metric("unused_pub_fns", "Public functions nothing in the workspace names",
+                      "dead code rustc cannot see because it is `pub`: delete it or narrow its visibility "
+                      "(docs/scripts/unused.py, by name, so it can miss some but should not flag live code)")
+    m_unused.where = [f"{f.key} {f.file}:{f.start}" for f in dead]
+    m_testonly = Metric("test_only_pub_fns", "Public functions only tests call",
+                        "production API that exists for tests, or a feature built below the UI and never "
+                        "wired up (in client-core: a TUI screen not written yet)")
+    m_testonly.where = [f"{f.key} {f.file}:{f.start}" for f in test_only]
+
+    # Cyclomatic complexity [G-241] (docs/COMPLEXITY.md).
+    import complexity  # noqa: E402 (a sibling script)
+
+    m_ccn = Metric("complex_functions", f"Functions with cyclomatic complexity over {complexity.LIMIT}",
+                   "more independent paths than tests usually cover; decisions that belong in separate "
+                   "functions (docs/scripts/complexity.py, lizard's counting rules)")
+    m_ccn.where = [f"{f.key} {f.file}:{f.start} (CCN {c})" for c, f in complexity.measure() if c > complexity.LIMIT]
+
+    return [m_allow, m_todo, m_ignored, m_unwrap, m_longfn, m_longfile, m_layers, m_testfiles, m_caps, m_split, m_dupes,
+            m_unused, m_testonly, m_ccn]
 
 
 def full_measurements() -> list[str]:
@@ -284,7 +329,7 @@ def main() -> int:
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--check", action="store_true")
     g.add_argument("--write", action="store_true")
-    g.add_argument("--accept", action="store_true")
+    g.add_argument("--accept", nargs="*", metavar="KEY", help="metrics to raise; none: only add new metrics")
     ap.add_argument("--full", action="store_true", help="with --write: also run the slow tools")
     a = ap.parse_args()
 
@@ -298,22 +343,24 @@ def main() -> int:
         for m in metrics:
             print(f"debt: {m.key:22} {m.value:5}  (baseline {base.get(m.key, '—')})")
         if missing:
-            print(f"debt: FAIL: metrics without a baseline: {missing} (run --accept once)")
+            print(f"debt: FAIL: metrics without a baseline: {missing} (run --accept)")
             return 1
         if rose:
             for k, b, v in rose:
-                print(f"debt: FAIL: {k} rose {b} → {v}; pay it back, or --accept with a reason in the commit")
+                print(f"debt: FAIL: {k} rose {b} → {v}; pay it back, or --accept {k} with a reason in the commit")
             return 1
         print("debt: ok (nothing rose)")
         return 0
 
-    if a.accept or not base:
-        new_base = now
-    else:  # --write: only ever lowers
-        new_base = {k: min(v, base.get(k, v)) for k, v in now.items()}
-        for k, v in now.items():
-            if k in base and v > base[k]:
-                print(f"debt: {k} rose {base[k]} → {v}: baseline kept; the gate will fail", file=sys.stderr)
+    raise_ = set(a.accept or [])
+    if unknown := raise_ - now.keys():
+        print(f"debt: unknown metric(s) {sorted(unknown)}; known: {sorted(now)}", file=sys.stderr)
+        return 2
+    # Lower where it fell; a new metric takes today's number; only a named metric may rise.
+    new_base = {k: v if k not in base or k in raise_ else min(v, base[k]) for k, v in now.items()}
+    for k, v in now.items():
+        if k in base and v > new_base[k]:
+            print(f"debt: {k} rose {base[k]} → {v}: baseline kept; the gate will fail", file=sys.stderr)
     BASELINE.write_text(json.dumps(new_base, indent=2, sort_keys=True) + "\n")
     full = full_measurements() if a.full else None
     REPORT.write_text(render(metrics, new_base, full))

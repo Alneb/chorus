@@ -24,7 +24,7 @@ use chorus_domain::title::{RecordingVersion, Title};
 use serde::Deserialize;
 use serde_json::json;
 
-use super::soundcloud::resolve_item;
+use super::sidecar::resolve_item;
 use super::{
     BoxFuture, Kinds, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, Resolved, SearchQuery,
     StreamError, StreamProvider,
@@ -72,14 +72,9 @@ pub struct Bandcamp {
 
 impl Bandcamp {
     pub fn new(base: &str, x: Option<Extractor>) -> Result<Self, StreamError> {
-        let http = reqwest::Client::builder()
-            .user_agent(concat!("chorus/", env!("CARGO_PKG_VERSION")))
-            .connect_timeout(Duration::from_secs(10))
-            .timeout(TIMEOUT)
-            .dns_resolver(std::sync::Arc::new(crate::http::CachingResolver::default()))
-            .gzip(true)
-            .build()
-            .map_err(|e| StreamError::Unavailable(ID, e.to_string()))?;
+        let builder = reqwest::Client::builder().user_agent(concat!("chorus/", env!("CARGO_PKG_VERSION")));
+        let http =
+            crate::http::provider_client(builder, TIMEOUT).map_err(|e| StreamError::Unavailable(ID, e.to_string()))?;
         Ok(Self { http, base: base.trim_end_matches('/').to_owned(), x })
     }
 
@@ -269,9 +264,11 @@ fn token_expiry(url: &str) -> Option<UnixMs> {
     Some(UnixMs(secs.saturating_mul(1000)))
 }
 
+/// Seconds as whole milliseconds (rounded); `None` unless positive and under ~4 months.
 fn secs_ms(d: Option<f64>) -> Option<u64> {
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // bounded and positive
-    d.filter(|d| d.is_finite() && *d > 0.0 && *d < 1e7).map(|d| (d * 1000.0).round() as u64)
+    let d = d.filter(|d| *d > 0.0 && *d < 1e7)?;
+    let ms = std::time::Duration::try_from_secs_f64(d + 0.000_5).ok()?.as_millis();
+    u64::try_from(ms).ok()
 }
 
 fn art(t: &Tralbum) -> Option<String> {
@@ -398,7 +395,7 @@ impl StreamProvider for Bandcamp {
     }
 
     fn artist<'a>(&'a self, _: &'a ArtistRef) -> BoxFuture<'a, Result<RemoteArtist, StreamError>> {
-        Box::pin(async { Err(StreamError::Unsupported(ID, "artist pages")) })
+        super::sidecar::unsupported(ID, "artist pages")
     }
 
     fn health(&self) -> BoxFuture<'_, ProviderHealth> {

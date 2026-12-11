@@ -163,6 +163,35 @@ async fn scopes_limit_what_a_device_may_do() {
     assert_eq!(json(&app, &format!("/rest/scrobble?{pano}&id={tr}")).await["status"], "ok");
 }
 
+/// `tokenInfo` names the caller; `getUser` reports the device's scopes as Subsonic roles, and
+/// only for the caller's own user (G-242, G-250).
+#[tokio::test]
+async fn token_info_and_get_user_describe_the_calling_device() {
+    let (app, _dir, auth, pano) = fixture().await;
+    assert_eq!(json(&app, &format!("/rest/tokenInfo?{auth}")).await["tokenInfo"]["username"], "owner");
+
+    let me = json(&app, &format!("/rest/getUser?{auth}&username=owner")).await;
+    let user = &me["user"];
+    assert_eq!(
+        (&user["username"], &user["streamRole"], &user["playlistRole"]),
+        (&json!("owner"), &json!(true), &json!(true)),
+        "{me}"
+    );
+    assert_eq!(user["folder"], json!([1]));
+    // The scrobbler device may scrobble and nothing else.
+    let scrobbler = json(&app, &format!("/rest/getUser?{pano}&username=owner")).await;
+    assert_eq!(
+        (&scrobbler["user"]["scrobblingEnabled"], &scrobbler["user"]["streamRole"]),
+        (&json!(true), &json!(false)),
+        "{scrobbler}"
+    );
+
+    assert_eq!(json(&app, &format!("/rest/getUser?{auth}&username=bob")).await["error"]["code"], 50);
+    assert_eq!(json(&app, &format!("/rest/getUser?{auth}")).await["error"]["code"], 10);
+    // No credentials at all: the dispatcher's one rule for every method (exactly one auth mechanism).
+    assert_eq!(json(&app, "/rest/tokenInfo?f=json&v=1.16.1&c=t").await["error"]["code"], 43);
+}
+
 #[tokio::test]
 async fn scrobble_submissions_are_listens_and_now_playing_is_not() {
     let (app, _dir, auth, _, scrobbles) = fixture_with_scrobbles().await;
@@ -189,6 +218,61 @@ async fn scrobble_submissions_are_listens_and_now_playing_is_not() {
         assert_eq!(r["error"]["code"], 0, "{odd}: {r}");
     }
     assert_eq!(latest().await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn the_non_id3_forms_list_albums_as_directories() {
+    let (app, _dir, auth, pano) = fixture().await;
+    let auth = auth.as_str();
+    let (song, album, artist) = ids(&app, auth).await;
+
+    let list = json(&app, &format!("/rest/getAlbumList?{auth}&type=alphabeticalByName")).await;
+    let dir = &list["albumList"]["album"][0];
+    assert_eq!(dir["id"], album.as_str());
+    assert_eq!((dir["isDir"].as_bool(), dir["title"].as_str()), (Some(true), Some("Swim")));
+    assert_eq!(dir["parent"], artist.as_str(), "an album's folder is its artist's");
+    assert_eq!(dir["songCount"], 1);
+
+    let found = json(&app, &format!("/rest/search2?{auth}&query=swim")).await;
+    let r = &found["searchResult2"];
+    assert_eq!(r["album"][0]["isDir"], true);
+    assert_eq!(r["song"][0]["id"], song.as_str());
+    let found = json(&app, &format!("/rest/search2?{auth}&query=caribou")).await;
+    assert_eq!(found["searchResult2"]["artist"][0]["id"], artist.as_str());
+
+    // `search` (1.0): `any`, or artist/album/title together; songs only.
+    let one = json(&app, &format!("/rest/search?{auth}&any=odessa")).await;
+    assert_eq!(one["searchResult"]["match"][0]["id"], song.as_str());
+    assert_eq!((one["searchResult"]["offset"].as_u64(), one["searchResult"]["totalHits"].as_u64()), (Some(0), Some(1)));
+    let both = json(&app, &format!("/rest/search?{auth}&artist=caribou&title=odessa")).await;
+    assert_eq!(both["searchResult"]["match"][0]["id"], song.as_str());
+    let none = json(&app, &format!("/rest/search?{auth}&artist=caribou&title=nothing")).await;
+    assert!(none["searchResult"]["match"].as_array().is_none_or(Vec::is_empty), "{none}");
+
+    // The scrobbler device can't browse these any more than the ID3 forms.
+    for m in ["getAlbumList?type=newest", "search2?query=", "search?any=x"] {
+        assert_eq!(json(&app, &format!("/rest/{m}&{pano}")).await["error"]["code"], 50, "{m}");
+    }
+}
+
+#[tokio::test]
+async fn random_songs_come_from_the_library_within_the_years_asked() {
+    let (app, _dir, auth, pano) = fixture().await;
+    let (song, _, _) = ids(&app, &auth).await;
+    let songs = |q: &str| {
+        let (app, auth) = (app.clone(), auth.clone());
+        let q = q.to_owned();
+        async move { json(&app, &format!("/rest/getRandomSongs?{auth}{q}")).await }
+    };
+    let mix = songs("").await;
+    assert_eq!(mix["randomSongs"]["song"][0]["id"], song.as_str(), "{mix}");
+    assert_eq!(songs("&fromYear=2010&toYear=2010").await["randomSongs"]["song"].as_array().map(Vec::len), Some(1));
+    let later = songs("&fromYear=2011").await;
+    assert!(later["randomSongs"]["song"].as_array().is_none_or(Vec::is_empty), "Swim is from 2010: {later}");
+    let genre = songs("&genre=Rock").await;
+    assert!(genre["error"]["message"].as_str().is_some_and(|m| m.contains("no genres")), "{genre}");
+    assert_eq!(songs("&fromYear=soon").await["status"], "failed");
+    assert_eq!(json(&app, &format!("/rest/getRandomSongs?{pano}")).await["error"]["code"], 50);
 }
 
 #[tokio::test]

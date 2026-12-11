@@ -88,7 +88,13 @@ pub fn draw(f: &mut Frame, app: &mut App) {
         CoverColumn::Hidden => false,
     };
     let content = if app.cover_shown {
-        let cover_w = (body.width * 3 / 10).clamp(22, 42);
+        // Now playing is about the record: its art gets two fifths of the width (owner,
+        // 2026-12-11: "the art is bigger"); elsewhere the lists get the room.
+        let cover_w = if app.view == View::Now {
+            (body.width * 2 / 5).clamp(22, 72)
+        } else {
+            (body.width * 3 / 10).clamp(22, 42)
+        };
         let [_, cover, _, content, _] = Layout::horizontal([
             Constraint::Length(2),
             Constraint::Length(cover_w),
@@ -108,6 +114,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     match app.overlay {
         Some(Overlay::Help) => overlay::help(f, app, theme),
         Some(Overlay::Devices) => overlay::devices(f, app, theme),
+        Some(Overlay::Accounts) => overlay::accounts(f, app, theme),
         None => {}
     }
 }
@@ -139,7 +146,7 @@ fn draw_tabs(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
         tab(f, app, format!(" {} {} ", n + 1, v.title()), app.view == *v, Some(*v));
     }
     let extra = match app.view {
-        View::Search | View::Settings => Some(app.view.title().to_owned()),
+        View::Search => Some(app.view.title().to_owned()),
         View::Page => app.page().map(crate::page::Page::title),
         _ => None,
     };
@@ -175,12 +182,14 @@ fn sync_label(app: &App) -> String {
 /// cell of the box is painted each frame (art.rs, guard 2).
 fn draw_cover(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
     let subject = app.cover_subject();
-    let caption_h = 3;
+    // On Now playing the view itself names the track (once: owner, 2026-12-11, the title was
+    // shown three times), so the art takes the column's whole height.
+    let caption_h = if app.view == View::Now && subject.is_some_and(|(_, playing)| playing) { 0 } else { 3 };
     let side = area.width;
     // A square image is `side × cell width / cell height` rows (about half: cells are tall).
     let (cw, ch) = app.art.cell().unwrap_or((1, 2));
     let square_h = u16::try_from(u32::from(side) * u32::from(cw) / u32::from(ch.max(1))).unwrap_or(side / 2);
-    let box_h = square_h.min(area.height.saturating_sub(caption_h + 1)).max(1);
+    let box_h = square_h.min(area.height.saturating_sub(if caption_h > 0 { caption_h + 1 } else { 0 })).max(1);
     let cover_box = Rect { height: box_h, ..area };
     f.render_widget(Clear, cover_box);
     let edition = subject.and_then(|(s, _)| app.cover_edition(s));
@@ -212,7 +221,7 @@ fn draw_cover(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
         height: caption_h.min(area.bottom().saturating_sub(cover_box.bottom() + 1)),
         ..area
     };
-    if let Some((s, playing)) = subject {
+    if let Some((s, playing)) = subject.filter(|_| caption_h > 0) {
         let (title, sub) = describe(app, s);
         let mut lines = vec![
             Line::from(Span::styled(truncate(&title, usize::from(side)), bold())),
@@ -234,7 +243,7 @@ fn describe(app: &App, subject: Subject) -> (String, String) {
         Subject::Hit(Hit::Artist(a)) => {
             let Some(a) = lib.artist(a) else { return (String::new(), String::new()) };
             let n = a.albums.len();
-            (a.name.clone(), format!("artist · {n} album{}", if n == 1 { "" } else { "s" }))
+            (a.name.clone(), format!("artist · {}", chorus_client_core::format::plural(n, "album")))
         }
         Subject::Hit(Hit::Album(g)) | Subject::Edition(g, _) => {
             lib.album(g).map(|a| (a.title.clone(), format!("{}{}", a.credit, year(a.year)))).unwrap_or_default()
@@ -257,8 +266,10 @@ fn draw_player(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
         Layout::horizontal([Constraint::Length(side), Constraint::Min(10), Constraint::Length(side)]).areas(bottom);
     let track = app.current_track().and_then(|t| app.track(t)).cloned();
     let transport = app.snapshot.transport;
-    // Left: title, then credit · album (and where it plays, when not here).
+    // Left: title, then credit · album (and where it plays, when not here). On Now playing,
+    // where the view names the track, the bar says where in the queue it is instead.
     let (title, sub) = match &track {
+        Some(_) if app.view == View::Now => queue_place(app),
         Some(t) => (t.title.clone(), format!("{} · {}", t.credit, t.album_title)),
         None if app.snapshot.queue.entries().is_empty() => ("nothing queued".to_owned(), String::new()),
         None => ("stopped".to_owned(), String::new()),
@@ -349,6 +360,13 @@ fn draw_player(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
     }
 }
 
+/// "track 3 of 12 in the queue", for the bar on Now playing (the right side already shows
+/// shuffle and repeat).
+fn queue_place(app: &App) -> (String, String) {
+    let at = app.snapshot.current_index().map_or(0, |i| i + 1);
+    (format!("track {at} of {}", app.snapshot.queue.entries().len()), "in the queue".to_owned())
+}
+
 /// The device that plays when it isn't this one (Connect).
 fn other_player(app: &App) -> Option<String> {
     let id = app.connect.player.active.filter(|_| app.connect.other_active())?;
@@ -390,13 +408,21 @@ struct Hint {
 /// The view's 3–5 most useful keys, then `? keys` (TUI.md §Key hints lists the choice).
 fn hints(app: &App) -> Vec<Hint> {
     use Action as A;
-    use Scope::{Global as G, List as Li, Queue as Q, Settings as S};
+    use Scope::{Accounts as Ac, Global as G, List as Li, Queue as Q, Settings as S};
     let pick: &[(Scope, Action, &'static str)] = match (app.overlay, app.view) {
         (Some(Overlay::Devices), _) => &[(Li, A::Activate, "play there"), (G, A::Home, "close")],
         (Some(Overlay::Help), _) => &[(G, A::Home, "close")],
+        (Some(Overlay::Accounts), _) if app.accounts.token.is_some() => &[],
+        (Some(Overlay::Accounts), _) => &[
+            (Li, A::Activate, "on/off · connect"),
+            (Ac, A::AccountRetry, "retry"),
+            (Ac, A::AccountRemove, "remove"),
+            (G, A::Home, "close"),
+        ],
         (None, View::Now) => &[
             (G, A::TogglePlay, "play/pause"),
             (G, A::Next, "next"),
+            (G, A::Shuffle, "shuffle"),
             (G, A::Devices, "devices"),
             (G, A::Search, "search"),
         ],
@@ -407,6 +433,7 @@ fn hints(app: &App) -> Vec<Hint> {
             (Li, A::Activate, "open · play"),
             (Li, A::OpenPage, "page"),
             (Li, A::Enqueue, "enqueue"),
+            (G, A::ShuffleAll, "shuffle all"),
             (G, A::Search, "search"),
         ],
         (None, View::Playlists) => {
@@ -442,6 +469,11 @@ fn hints(app: &App) -> Vec<Hint> {
         .collect();
     if app.overlay.is_none() && app.view == View::Search && app.search.typing {
         out.insert(0, Hint { key: "type".into(), label: "to search", later: false });
+    }
+    // The token box takes every key: Enter and Esc are its own, not the keymap's.
+    if app.overlay == Some(Overlay::Accounts) && app.accounts.token.is_some() {
+        out.push(Hint { key: "Enter".into(), label: "connect", later: false });
+        out.push(Hint { key: "Esc".into(), label: "cancel", later: false });
     }
     if app.overlay != Some(Overlay::Help) {
         out.extend(app.keymap.first(G, A::Help).map(|key| Hint { key, label: "keys", later: false }));

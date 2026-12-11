@@ -176,10 +176,7 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-pub fn now() -> UnixMs {
-    let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
-    UnixMs(i64::try_from(ms).unwrap_or(i64::MAX))
-}
+pub use crate::http::now;
 
 fn step(stage: Stage, env: Option<&EnvName>, ok: bool, detail: impl Into<String>) -> Step {
     let detail = detail.into();

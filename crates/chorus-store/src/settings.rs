@@ -15,6 +15,9 @@ fn fill(settings: &mut UserSettings, key: &str, value: &str) -> Result<()> {
     match SettingKey::parse(key).ok_or_else(bad)? {
         SettingKey::ShowHidden => settings.show_hidden = parsed.as_bool().ok_or_else(bad)?,
         SettingKey::StreamQuality => settings.stream_quality = serde_json::from_value(parsed).map_err(|_| bad())?,
+        SettingKey::ShuffleAlgorithm => {
+            settings.shuffle_algorithm = serde_json::from_value(parsed).map_err(|_| bad())?;
+        }
     }
     Ok(())
 }
@@ -55,6 +58,13 @@ impl WriteTx {
             current.stream_quality = v;
             writes.push((
                 SettingKey::StreamQuality,
+                serde_json::to_value(v).map_err(|e| sqlx::Error::Encode(Box::new(e)))?,
+            ));
+        }
+        if let Some(v) = patch.shuffle_algorithm.filter(|v| *v != current.shuffle_algorithm) {
+            current.shuffle_algorithm = v;
+            writes.push((
+                SettingKey::ShuffleAlgorithm,
                 serde_json::to_value(v).map_err(|e| sqlx::Error::Encode(Box::new(e)))?,
             ));
         }

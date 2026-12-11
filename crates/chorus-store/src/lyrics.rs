@@ -272,9 +272,16 @@ impl Store {
             .collect()
     }
 
-    /// Recordings a provider should be asked about, oldest first: visible, with a present copy,
-    /// no lyrics version at all (an instrumental verdict counts as one, so the files always win),
-    /// and no answer from `source` since `asked_before`.
+    /// Recordings a provider should be asked about: visible, with a present copy, no **synced**
+    /// version and no instrumental verdict, and no answer from `source` since `asked_before`.
+    /// Songs with no words at all come first, then those with only plain text (owner,
+    /// 2026-12-11: "fetch synced too"; a provider's synced version then ranks above the plain
+    /// file, LYRICS.md §6), each oldest first.
+    ///
+    /// The instrumental verdict is recognised by shape (a short unsynced body saying
+    /// "instrumental", the forms `chorus_domain::lyrics::parse` reads as the verdict), since the
+    /// table stores the text, not the parse; a short plain lyric made of that word alone would be
+    /// skipped too, which is the same answer.
     pub async fn lyrics_candidates(
         &self,
         source: LyricsSource,
@@ -286,10 +293,12 @@ impl Store {
             r#"SELECT r.id AS "id!: i64" FROM recording r
                WHERE r.hidden = 0
                  AND EXISTS (SELECT 1 FROM copy c WHERE c.recording_id = r.id AND c.status = 'present')
-                 AND NOT EXISTS (SELECT 1 FROM lyrics l WHERE l.recording_id = r.id)
+                 AND NOT EXISTS (SELECT 1 FROM lyrics l WHERE l.recording_id = r.id
+                                 AND (l.sync <> 'none'
+                                      OR (length(l.body) < 64 AND lower(l.body) LIKE '%instrumental%')))
                  AND NOT EXISTS (SELECT 1 FROM lyrics_lookup k WHERE k.recording_id = r.id AND k.source = ?1
                                  AND k.looked_up_at >= ?2)
-               ORDER BY r.id LIMIT ?3"#,
+               ORDER BY EXISTS (SELECT 1 FROM lyrics l WHERE l.recording_id = r.id), r.id LIMIT ?3"#,
             src,
             before,
             limit
@@ -297,6 +306,27 @@ impl Store {
         .fetch_all(self.reader())
         .await?;
         Ok(ids.into_iter().map(Id::from_raw).collect())
+    }
+
+    /// `source`'s last answer about the recording and when it came, if any.
+    pub async fn lyrics_lookup(
+        &self,
+        recording: Id<Recording>,
+        source: LyricsSource,
+    ) -> Result<Option<(LookupOutcome, UnixMs)>> {
+        let (rec, src) = (recording.raw(), source.as_str());
+        let row = sqlx::query!(
+            r#"SELECT outcome, looked_up_at FROM lyrics_lookup WHERE recording_id = ? AND source = ?"#,
+            rec,
+            src
+        )
+        .fetch_optional(self.reader())
+        .await?;
+        row.map(|r| {
+            let outcome = LookupOutcome::parse(&r.outcome).ok_or_else(|| corrupt("outcome", r.outcome.clone()))?;
+            Ok((outcome, UnixMs(r.looked_up_at)))
+        })
+        .transpose()
     }
 
     /// Does the recording have any version at all (an instrumental verdict counts)? The
@@ -329,6 +359,8 @@ mod tests {
             "Archangel" => "Sync/a/1.opus",
             "Near Dark" => "Sync/a/2.opus",
             "Ghost Hardware" => "Sync/a/3.opus",
+            "Untrue" => "Sync/a/4.opus",
+            "Etched Headplate" => "Sync/a/5.opus",
             other => panic!("no test file titled {other}"),
         };
         let id: i64 =
@@ -430,7 +462,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn candidates_are_songs_without_lyrics_not_asked_lately() {
+    async fn candidates_are_songs_without_synced_lyrics_not_asked_lately() {
         let (store, _dir) = store().await;
         let scan = store.begin_scan(DIR).await.unwrap();
         let mut tx = store.write().await.unwrap();
@@ -439,17 +471,31 @@ mod tests {
         tx.replace_embedded_lyrics(scan, &with.path, &[v("[au: instrumental]")]).await.unwrap();
         tx.upsert_local_file(&file("Sync/a/2.opus", "Near Dark", 2, Codec::Opus), scan).await.unwrap();
         tx.upsert_local_file(&file("Sync/a/3.opus", "Ghost Hardware", 3, Codec::Opus), scan).await.unwrap();
+        let plain = file("Sync/a/4.opus", "Untrue", 4, Codec::Opus);
+        tx.upsert_local_file(&plain, scan).await.unwrap();
+        tx.replace_embedded_lyrics(scan, &plain.path, &[v("words without stamps")]).await.unwrap();
+        let synced = file("Sync/a/5.opus", "Etched Headplate", 5, Codec::Opus);
+        tx.upsert_local_file(&synced, scan).await.unwrap();
+        tx.replace_embedded_lyrics(scan, &synced.path, &[v("[00:01.00] stamped")]).await.unwrap();
         tx.commit().await.unwrap();
         let (near, ghost) = (rec_of(&store, "Near Dark").await, rec_of(&store, "Ghost Hardware").await);
+        let untrue = rec_of(&store, "Untrue").await;
         let all = store.lyrics_candidates(LyricsSource::Lrclib, UnixMs(0), 10).await.unwrap();
-        assert_eq!(all, [near, ghost], "an instrumental verdict from the files counts as lyrics");
+        assert_eq!(
+            all,
+            [near, ghost, untrue],
+            "no words first, then plain only; an instrumental verdict or a synced version is enough"
+        );
 
         let mut tx = store.write().await.unwrap();
         tx.record_lyrics_lookup(near, LyricsSource::Lrclib, LookupOutcome::NotFound).await.unwrap();
         tx.commit().await.unwrap();
         let recent = store.lyrics_candidates(LyricsSource::Lrclib, UnixMs(0), 10).await.unwrap();
-        assert_eq!(recent, [ghost], "asked lately");
+        assert_eq!(recent, [ghost, untrue], "asked lately");
         let later = store.lyrics_candidates(LyricsSource::Lrclib, UnixMs(i64::MAX), 10).await.unwrap();
-        assert_eq!(later, [near, ghost], "an old answer is asked again");
+        assert_eq!(later, [near, ghost, untrue], "an old answer is asked again");
+        let (outcome, _) = store.lyrics_lookup(near, LyricsSource::Lrclib).await.unwrap().unwrap();
+        assert_eq!(outcome, LookupOutcome::NotFound);
+        assert_eq!(store.lyrics_lookup(ghost, LyricsSource::Lrclib).await.unwrap(), None);
     }
 }

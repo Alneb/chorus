@@ -6,10 +6,12 @@
 
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use chorus_api::ApiState;
 use chorus_api::mode::Deployment;
+use chorus_api::ports::{BoxFuture, LastFmSession, LinkError, Ports, SinkLinks, Unwired};
 use chorus_auth::ServerKey;
 use chorus_client_core::credentials::Stored;
 use chorus_client_core::player::Transport;
@@ -18,7 +20,9 @@ use chorus_client_core::sync::{Count, SnapshotKind, SnapshotProgress};
 use chorus_domain::audio::Codec;
 use chorus_domain::device::DeviceKind;
 use chorus_domain::lyrics::{LyricsKind, LyricsSource, Version};
+use chorus_domain::outbox::{BaseUrl, Sink};
 use chorus_domain::path::LibRoot;
+use chorus_domain::secret::Secret;
 use chorus_services::transcode::Transcoder;
 use chorus_store::testutil::{add_file, artist, file};
 use chorus_tui::action::Action;
@@ -27,7 +31,7 @@ use chorus_tui::art::Detection;
 use chorus_tui::config::Files;
 use chorus_tui::hit::Target;
 use chorus_tui::services::{Inputs, Services};
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+use crossterm::event::{Event as TermEvent, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui_image::picker::Picker;
@@ -36,7 +40,49 @@ struct Server {
     url: String,
     key: String,
     device: chorus_domain::id::DeviceUid,
+    links: Arc<FakeLinks>,
     _dir: tempfile::TempDir,
+}
+
+/// ListenBrainz and Last.fm as the accounts popup needs them: token `good` is lb-name's; the
+/// Last.fm link is approved once `approved` is set.
+#[derive(Debug, Default)]
+struct FakeLinks {
+    approved: AtomicBool,
+}
+
+impl SinkLinks for FakeLinks {
+    fn lastfm_available(&self) -> bool {
+        true
+    }
+
+    fn default_url(&self, protocol: Sink) -> BaseUrl {
+        protocol.default_url()
+    }
+
+    fn check_lb_token<'a>(
+        &'a self,
+        _: &'a BaseUrl,
+        token: &'a Secret<String>,
+    ) -> BoxFuture<'a, Result<String, LinkError>> {
+        let ok = token.expose() == "good";
+        Box::pin(async move { if ok { Ok("lb-name".to_owned()) } else { Err(LinkError::Refused("not valid".into())) } })
+    }
+
+    fn lastfm_start<'a>(&'a self, _: &'a BaseUrl) -> BoxFuture<'a, Result<(String, String), LinkError>> {
+        Box::pin(async { Ok(("tok1".to_owned(), "https://last.fm/api/auth?token=tok1".to_owned())) })
+    }
+
+    fn lastfm_session<'a>(
+        &'a self,
+        _: &'a BaseUrl,
+        _: &'a str,
+    ) -> BoxFuture<'a, Result<Option<LastFmSession>, LinkError>> {
+        let approved = self.approved.load(Ordering::SeqCst);
+        Box::pin(async move {
+            Ok(approved.then(|| LastFmSession { name: "lfm-name".into(), key: Secret::new("sk".into()) }))
+        })
+    }
 }
 
 /// Two artists, an album each, two tracks per album.
@@ -70,6 +116,7 @@ async fn server() -> Server {
     let user = tx.create_user(&chorus_domain::user::UserName::parse("owner").unwrap(), true).await.unwrap();
     tx.commit().await.unwrap();
     let device = chorus_auth::register_device(&store, user, "test TUI", DeviceKind::ChorusApp).await.unwrap();
+    let links = Arc::new(FakeLinks::default());
     let state = ApiState {
         // A real index: online, search is the server's ranked search (client-core's choice).
         search: chorus_services::search::Search::once(store.clone()).await.unwrap(),
@@ -87,7 +134,7 @@ async fn server() -> Server {
         logouts: tokio::sync::watch::Sender::new(0),
         device_login: chorus_api::pairing::DeviceLogin::new(None, None),
         forwarded_for: chorus_api::client_addr::ForwardedFor::none(),
-        ports: chorus_api::ports::Ports::none(),
+        ports: Ports::new(links.clone(), Arc::new(Unwired)),
         server_settings: tokio::sync::watch::Sender::new(chorus_domain::settings::ServerSettings::default()),
         // A canned stream provider: the Discover view's search, end to end through the server.
         discover: chorus_services::discover::Discover::new(
@@ -106,7 +153,7 @@ async fn server() -> Server {
     tokio::spawn(async move {
         axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await.unwrap();
     });
-    Server { url, key: device.api_key.expose().clone(), device: device.device.uid, _dir: dir }
+    Server { url, key: device.api_key.expose().clone(), device: device.device.uid, links, _dir: dir }
 }
 
 /// Feed the app what the event loop would until `done` holds (or fail after 10 s).
@@ -181,6 +228,7 @@ async fn every_view_renders_and_taps_work_against_a_real_server() {
     explore(&mut app, &mut inputs).await;
     cover_column_follows_width_and_c(&mut app);
     the_other_views(&mut app, &mut inputs, &srv.url).await;
+    scrobble_accounts(&mut app, &mut inputs, &srv.links).await;
     services.session.shutdown().await;
 }
 
@@ -254,7 +302,11 @@ async fn browse_and_play(app: &mut App, inputs: &mut Inputs) {
     let now = show("now playing", &screen(app));
     assert!(now.contains("The first line of Near Dark") && now.contains("A line far later"), "{now}");
     assert!(now.contains("Near Dark") && !now.contains("lyrics · soon") && now.contains("visualiser · soon"), "{now}");
-    assert!(now.contains("vol 95%") && now.contains("repeat off") && now.contains("now playing"), "{now}");
+    assert!(now.contains("vol 95%") && now.contains("repeat off"), "{now}");
+    // The track is named once, by the view: no cover caption, and the bar says the queue place
+    // (owner, 2026-12-11: the title was shown three times).
+    assert!(!now.contains("now playing") && now.contains("of 2") && now.contains("in the queue"), "{now}");
+    assert_eq!(now.matches("Untrue").count(), 1, "the album line once: {now}");
     assert_eq!(now.matches("0:00").count(), 1, "the progress shows once (the player bar): {now}");
     assert!(!now.contains('┌') && !now.contains('╭'), "no boxes for unbuilt features: {now}");
 
@@ -308,7 +360,8 @@ async fn taps(app: &mut App, inputs: &mut Inputs) {
     assert!(app.overlay.is_none(), "a tap outside closed the popup");
 }
 
-/// The cover column opens the selected artist's page; Enter walks into an album; Esc back.
+/// The cover column opens the selected artist's page; Enter walks into an album; `I` opens the
+/// selected track's song page; Esc back.
 async fn explore(app: &mut App, inputs: &mut Inputs) {
     // The cover column opens the page of what it shows: select Four Tet (one tap), tap the cover.
     let _ = screen(app);
@@ -324,9 +377,19 @@ async fn explore(app: &mut App, inputs: &mut Inputs) {
     pump(app, inputs, "the album page", |a| a.pages.len() == 2).await;
     let album = show("album page", &screen(app));
     assert!(album.contains("Tracks") && album.contains("Hands") && album.contains("She Moves She"), "{album}");
+    // The shown edition's facts close the page (client-core `details::edition_facts`).
+    assert!(album.contains("About") && album.contains("In the library"), "{album}");
     pump(app, inputs, "the copies line", |a| a.copies.values().any(|c| !c.is_empty())).await;
     let album = show("album page, copies", &screen(app));
     assert!(album.contains("copies: OPUS"), "{album}");
+    // `I`: the selected track's song page (TUI.md §Details), read from the mirror.
+    key(app, KeyCode::Char('I'));
+    pump(app, inputs, "the song page", |a| a.pages.len() == 3).await;
+    let song = show("song page", &screen(app));
+    assert!(song.contains("song · Four Tet") && song.contains("About"), "{song}");
+    assert!(song.contains("On") && song.contains("Rounds"), "the editions it is on: {song}");
+    assert!(song.contains("1 copy") && song.contains("OPUS"), "its copy and the copy's facts: {song}");
+    key(app, KeyCode::Esc);
     key(app, KeyCode::Esc);
     key(app, KeyCode::Esc);
     assert_eq!(app.view, View::Library, "Esc walks back through the pages");
@@ -377,6 +440,59 @@ async fn the_other_views(app: &mut App, inputs: &mut Inputs, url: &str) {
     app.run(Action::Help);
     let help = show("help", &screen(app));
     assert!(help.contains("play / pause") && help.contains("gg Home") && help.contains("Keys"), "{help}");
+    key(app, KeyCode::Esc);
+    assert!(app.overlay.is_none());
+}
+
+fn said(app: &App, what: &str) -> bool {
+    app.notice.as_ref().is_some_and(|(n, _)| n.contains(what))
+}
+
+/// Scrobble accounts [G-215], from Settings: connect ListenBrainz with a pasted token, switch it
+/// off, retry, remove it (two presses), link Last.fm (asked before and after approving).
+async fn scrobble_accounts(app: &mut App, inputs: &mut Inputs, links: &FakeLinks) {
+    let row = chorus_tui::app::SettingRow::ALL.iter().position(|r| *r == chorus_tui::app::SettingRow::Scrobbling);
+    app.settings.list.select(row);
+    key(app, KeyCode::Enter);
+    pump(app, inputs, "the accounts", |a| a.accounts.list.is_some()).await;
+    let s = show("accounts", &screen(app));
+    assert!(
+        s.contains("Scrobble accounts") && s.contains("Connect a ListenBrainz") && s.contains("Link a Last.fm"),
+        "{s}"
+    );
+
+    key(app, KeyCode::Enter);
+    app.on_terminal(&TermEvent::Paste(" good\n".into()));
+    let typing = show("token", &screen(app));
+    assert!(typing.contains("•••• (4 characters)") && !typing.contains("good"), "masked: {typing}");
+    key(app, KeyCode::Enter);
+    pump(app, inputs, "ListenBrainz connected", |a| a.accounts.accounts().len() == 1).await;
+    let s = show("connected", &screen(app));
+    assert!(s.contains("listenbrainz · lb-name at") && s.contains("nothing waiting"), "{s}");
+
+    key(app, KeyCode::Enter);
+    pump(app, inputs, "switched off", |a| a.accounts.accounts().first().is_some_and(|s| !s.enabled)).await;
+    key(app, KeyCode::Char('r'));
+    pump(app, inputs, "retried", |a| said(a, "waiting deliveries")).await;
+    assert!(app.overlay.is_some() && !said(app, "shuffle"), "r is retry here, not shuffle");
+
+    key(app, KeyCode::Char('x'));
+    assert!(show("remove?", &screen(app)).contains("x again removes lb-name"));
+    key(app, KeyCode::Char('x'));
+    pump(app, inputs, "removed", |a| a.accounts.accounts().is_empty()).await;
+
+    key(app, KeyCode::Down);
+    key(app, KeyCode::Enter);
+    pump(app, inputs, "a Last.fm link", |a| a.accounts.lastfm.is_some()).await;
+    let s = show("last.fm", &screen(app));
+    assert!(s.contains("https://last.fm/api/auth?token=tok1") && s.contains("Finish linking"), "{s}");
+    key(app, KeyCode::Enter);
+    pump(app, inputs, "not approved yet", |a| said(a, "not approved yet")).await;
+    links.approved.store(true, Ordering::SeqCst);
+    key(app, KeyCode::Enter);
+    pump(app, inputs, "Last.fm linked", |a| a.accounts.accounts().len() == 1 && a.accounts.lastfm.is_none()).await;
+    assert!(show("linked", &screen(app)).contains("lastfm · lfm-name at"));
+
     key(app, KeyCode::Esc);
     assert!(app.overlay.is_none());
     key(app, KeyCode::Char('q'));

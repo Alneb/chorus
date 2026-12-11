@@ -149,6 +149,8 @@ async fn browse_then_play_and_cover_through_signed_urls() {
 
     keyset_pages_walk_by_id(&app, &key).await;
 
+    a_random_mix_names_its_shuffler_and_seed(&app, &key).await;
+
     a_merged_album_answers_308_to_the_survivor(&app, &store, &key, &f, &album_id).await;
 
     // Search finds it; revoking the device kills its signed URLs immediately.
@@ -238,6 +240,25 @@ async fn keyset_pages_walk_by_id(app: &axum::Router, key: &str) {
     let (_, body) = get(app, "/api/library/tracks?offset=0", Some(key), None).await;
     let page: Value = serde_json::from_slice(&body).unwrap();
     assert_eq!((page["items"][0]["title"].as_str(), page.get("next")), (Some("Odessa"), None), "offset mode");
+}
+
+/// G-246: a random mix says which shuffler picked it and with what seed; the seed repeats it.
+async fn a_random_mix_names_its_shuffler_and_seed(app: &axum::Router, key: &str) {
+    let mix = |q: &str| {
+        let uri = format!("/api/library/random-tracks{q}");
+        async move {
+            let (st, body) = get(app, &uri, Some(key), None).await;
+            assert_eq!(st, StatusCode::OK, "{uri}");
+            serde_json::from_slice::<Value>(&body).unwrap()
+        }
+    };
+    let first = mix("").await;
+    assert_eq!((first["algorithm"].as_str(), first["items"][0]["title"].as_str()), (Some("spread"), Some("Odessa")));
+    let seed = first["seed"].as_u64().expect("the seed is answered");
+    let ids = |m: &Value| m["items"].as_array().unwrap().iter().map(|t| t["id"].clone()).collect::<Vec<_>>();
+    let again = mix(&format!("?seed={seed}")).await;
+    assert_eq!((again["seed"].as_u64(), ids(&again)), (Some(seed), ids(&first)), "the same seed, the same mix");
+    assert_eq!(mix("?from_year=3000").await["items"], serde_json::json!([]));
 }
 
 /// A URL signed for a device that never sent a header (a Cast receiver) marks it seen.

@@ -9,7 +9,7 @@
 //!   ([`StreamError::trips_breaker`]): a "not found" is an answer.
 //! * **Rate:** one token bucket per provider (YouTube Music 5 requests/s, the others 2/s), shared
 //!   by every user. Interactive calls may spend every token; background jobs
-//!   ([`Guarded::for_jobs`]) leave one in reserve, so a discovery job can't starve a search.
+//!   ([`Priority::Background`], for the discovery jobs to come) leave one in reserve, so a discovery job can't starve a search.
 //!
 //! The two state machines are pure (time is passed in) and tested as such; [`Guarded`] wires
 //! them to a provider with the real clock.
@@ -239,13 +239,6 @@ impl<P: StreamProvider> Guarded<P> {
             }),
             priority: Priority::Interactive,
         }
-    }
-
-    /// The same provider (same breaker and bucket) for background jobs: it leaves interactive
-    /// calls a token in reserve.
-    #[must_use]
-    pub fn for_jobs(&self) -> Self {
-        Self { shared: self.shared.clone(), priority: Priority::Background }
     }
 
     pub fn inner(&self) -> &P {

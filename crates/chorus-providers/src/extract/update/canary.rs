@@ -112,73 +112,85 @@ pub async fn run(launch: Launch, probes: &Probes, http: &reqwest::Client) -> Rep
     let x = Extractor::new(launch);
     let mut report = Report::default();
     let mut warnings = Vec::new();
-
     let t = Instant::now();
+    let (passed, detail) = search_probe(&x, probes, &mut warnings).await;
+    report.probes.push(probe(SEARCH_PROBE, passed, detail, t.elapsed()));
+    let t = Instant::now();
+    let (passed, detail) = resolve_probe(&x, probes, http, &mut warnings).await;
+    report.probes.push(probe(RESOLVE_PROBE, passed, detail, t.elapsed()));
+    let t = Instant::now();
+    let (passed, detail) = soundcloud_probe(&x, probes, &mut warnings).await;
+    report.probes.push(probe(SOUNDCLOUD_PROBE, passed, detail, t.elapsed()));
+    let detail = if warnings.is_empty() { "none".into() } else { warnings.join(" | ") };
+    report.probes.push(probe(WARNINGS_PROBE, warnings.is_empty(), detail, Duration::ZERO));
+    x.shutdown().await;
+    report
+}
+
+/// A probe's verdict and what it saw.
+type Verdict = (bool, String);
+
+/// The known YouTube Music song is found, with its artist, album and length.
+async fn search_probe(x: &Extractor, probes: &Probes, warnings: &mut Vec<String>) -> Verdict {
     let search = Search {
         provider: SidecarProvider::YtMusic,
         query: probes.search_query.clone(),
         scope: SearchScope::Songs,
         limit: 10,
     };
-    let (passed, detail) = match x.ask(&search).await {
-        Ok(a) => {
-            warnings.extend(degrading(&a));
-            let want = |s: &str, w: &str| s.eq_ignore_ascii_case(w);
-            let hit = a.value.items.iter().find(|i| {
-                want(&i.title, &probes.search_title)
-                    && i.artists.iter().any(|ar| want(&ar.name, &probes.search_artist))
-                    && i.album.is_some()
-                    && i.duration_s.is_some_and(|d| d.abs_diff(probes.search_duration_s) <= 3)
-            });
-            match hit {
-                Some(i) => (true, format!("found {} ({})", i.title, i.id)),
-                None => (false, format!("no matching row among {}", a.value.items.len())),
-            }
-        }
-        Err(e) => (false, e.to_string()),
+    let a = match x.ask(&search).await {
+        Ok(a) => a,
+        Err(e) => return (false, e.to_string()),
     };
-    report.probes.push(probe(SEARCH_PROBE, passed, detail, t.elapsed()));
+    warnings.extend(degrading(&a));
+    let want = |s: &str, w: &str| s.eq_ignore_ascii_case(w);
+    let hit = a.value.items.iter().find(|i| {
+        want(&i.title, &probes.search_title)
+            && i.artists.iter().any(|ar| want(&ar.name, &probes.search_artist))
+            && i.album.is_some()
+            && i.duration_s.is_some_and(|d| d.abs_diff(probes.search_duration_s) <= 3)
+    });
+    match hit {
+        Some(i) => (true, format!("found {} ({})", i.title, i.id)),
+        None => (false, format!("no matching row among {}", a.value.items.len())),
+    }
+}
 
-    let t = Instant::now();
-    let (passed, detail) = match VideoId::parse(&probes.resolve_video) {
-        Err(e) => (false, format!("canary.json: {e}")),
-        Ok(id) => match x.ask(&Resolve { provider: SidecarProvider::YouTube, video_id: id }).await {
-            Err(e) => (false, e.to_string()),
-            Ok(a) => {
-                warnings.extend(degrading(&a));
-                let r = a.value;
-                if r.acodec.as_deref() == Some("opus") {
-                    wait_until_available(r.available_at).await;
-                    ranged_get(http, &r.url, &r.http_headers).await
-                } else {
-                    (false, format!("no Opus format (got {:?})", r.acodec))
-                }
-            }
-        },
+/// The known video resolves to Opus, and its first bytes download.
+async fn resolve_probe(x: &Extractor, probes: &Probes, http: &reqwest::Client, warnings: &mut Vec<String>) -> Verdict {
+    let id = match VideoId::parse(&probes.resolve_video) {
+        Ok(id) => id,
+        Err(e) => return (false, format!("canary.json: {e}")),
     };
-    report.probes.push(probe(RESOLVE_PROBE, passed, detail, t.elapsed()));
+    let a = match x.ask(&Resolve { provider: SidecarProvider::YouTube, video_id: id }).await {
+        Ok(a) => a,
+        Err(e) => return (false, e.to_string()),
+    };
+    warnings.extend(degrading(&a));
+    let r = a.value;
+    if r.acodec.as_deref() != Some("opus") {
+        return (false, format!("no Opus format (got {:?})", r.acodec));
+    }
+    wait_until_available(r.available_at).await;
+    ranged_get(http, &r.url, &r.http_headers).await
+}
 
-    let t = Instant::now();
+/// SoundCloud's search answers at least one playable row.
+async fn soundcloud_probe(x: &Extractor, probes: &Probes, warnings: &mut Vec<String>) -> Verdict {
     let sc = Search {
         provider: SidecarProvider::SoundCloud,
         query: probes.soundcloud_query.clone(),
         scope: SearchScope::Tracks,
         limit: 5,
     };
-    let (passed, detail) = match x.ask(&sc).await {
+    match x.ask(&sc).await {
         Ok(a) if !a.value.items.is_empty() => {
             warnings.extend(degrading(&a));
             (true, format!("{} playable rows", a.value.items.len()))
         }
         Ok(_) => (false, "no playable row".into()),
         Err(e) => (false, e.to_string()),
-    };
-    report.probes.push(probe(SOUNDCLOUD_PROBE, passed, detail, t.elapsed()));
-
-    let detail = if warnings.is_empty() { "none".into() } else { warnings.join(" | ") };
-    report.probes.push(probe(WARNINGS_PROBE, warnings.is_empty(), detail, Duration::ZERO));
-    x.shutdown().await;
-    report
+    }
 }
 
 fn probe(name: &str, passed: bool, detail: String, took: Duration) -> ProbeResult {

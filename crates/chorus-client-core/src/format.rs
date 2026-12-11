@@ -14,6 +14,11 @@ pub fn clock(ms: u64) -> String {
     if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m}:{s:02}") }
 }
 
+/// "1 album", "3 albums" (English: `word` + s).
+pub fn plural(n: usize, word: &str) -> String {
+    format!("{n} {word}{}", if n == 1 { "" } else { "s" })
+}
+
 /// Key for sorting names case-insensitively ("The" is kept: the server's sort name decides that).
 pub fn sort_key(s: &str) -> String {
     s.to_lowercase()
@@ -30,6 +35,13 @@ mod tests {
         assert_eq!(clock(0), "0:00");
         assert_eq!(clock(83_999), "1:23");
         assert_eq!(clock(3_723_000), "1:02:03");
+    }
+
+    #[test]
+    fn plurals() {
+        assert_eq!(plural(0, "album"), "0 albums");
+        assert_eq!(plural(1, "album"), "1 album");
+        assert_eq!(plural(2, "track"), "2 tracks");
     }
 
     #[test]

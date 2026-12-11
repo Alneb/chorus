@@ -42,4 +42,49 @@ impl UnixMs {
     pub fn since(self, earlier: Self) -> DurationMs {
         DurationMs(u64::try_from(self.0.saturating_sub(earlier.0)).unwrap_or(0))
     }
+
+    /// `YYYY-MM-DDTHH:MM:SS.mmmZ` (UTC; Subsonic's format).
+    pub fn iso8601(self) -> String {
+        let (y, m, d, sod) = self.civil();
+        let millis = self.0.rem_euclid(1000);
+        format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}.{millis:03}Z", sod / 3600, sod % 3600 / 60, sod % 60)
+    }
+
+    /// `YYYY-MM-DD` (UTC): when a copy was added, a listen happened.
+    pub fn date(self) -> String {
+        let (y, m, d, _) = self.civil();
+        format!("{y:04}-{m:02}-{d:02}")
+    }
+
+    /// (year, month, day, second of the day), UTC. Civil-from-days after Howard Hinnant's
+    /// public-domain algorithm, to avoid a date crate for two formats.
+    const fn civil(self) -> (i64, i64, i64, i64) {
+        let secs = self.0.div_euclid(1000);
+        let days = secs.div_euclid(86_400);
+        let sod = secs.rem_euclid(86_400);
+        let z = days + 719_468;
+        let era = z.div_euclid(146_097);
+        let doe = z - era * 146_097;
+        let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        let mp = (5 * doy + 2) / 153;
+        let d = doy - (153 * mp + 2) / 5 + 1;
+        let m = if mp < 10 { mp + 3 } else { mp - 9 };
+        let y = yoe + era * 400 + if m <= 2 { 1 } else { 0 };
+        (y, m, d, sod)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::UnixMs;
+
+    #[test]
+    fn dates() {
+        assert_eq!(UnixMs(0).iso8601(), "1970-01-01T00:00:00.000Z");
+        assert_eq!(UnixMs(1_796_728_400_420).iso8601(), "2026-12-08T11:13:20.420Z");
+        assert_eq!(UnixMs(951_782_400_000).iso8601(), "2000-02-29T00:00:00.000Z"); // leap day
+        assert_eq!(UnixMs(951_782_400_000).date(), "2000-02-29");
+        assert_eq!(UnixMs(-1).date(), "1969-12-31");
+    }
 }

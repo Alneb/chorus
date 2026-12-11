@@ -5,7 +5,7 @@
 use std::fmt::Write as _;
 
 use chorus_client_core::account_settings::{self, quality_label};
-use chorus_client_core::format::clock;
+use chorus_client_core::format::{clock, plural};
 use chorus_client_core::library::Hit;
 use chorus_client_core::lyrics::current_line;
 use chorus_client_core::search::Source;
@@ -24,7 +24,7 @@ use ratatui::widgets::{ListItem, Paragraph, Wrap};
 use super::{Theme, bold, dim, list, text, truncate};
 use crate::app::{App, SettingRow, View};
 use crate::config::{Art, Theme as ThemeChoice};
-use crate::page::{Kind, Row as PageRow};
+use crate::page::{FactAt, Kind, Row as PageRow};
 use crate::tree::Row;
 
 pub fn draw(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
@@ -75,9 +75,8 @@ fn now(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
         lines.push(Line::from(l));
     }
     f.render_widget(Paragraph::new(lines), head);
-    let at = app.snapshot.current_index().map_or(0, |i| i + 1);
-    let mut up =
-        vec![Line::from(Span::styled(format!("Up next   {at} of {}", app.snapshot.queue.entries().len()), dim()))];
+    // Where in the queue this is lives in the player bar on this view.
+    let mut up = vec![Line::from(Span::styled("Up next", dim()))];
     let room = usize::from(next.height.saturating_sub(1));
     for t in app.snapshot.up_next(room) {
         up.push(track_line(app, t, "  "));
@@ -109,23 +108,26 @@ struct NowLayout {
     visualiser: Rect,
 }
 
-/// Title block (3), blank, Up next (title + [`UP_NEXT_ROWS`]), blank, then the lyrics take the
-/// rest above a blank and the visualiser at the bottom (tuna's track view: lyrics `Min(3)`, a
-/// gap, the spectrum `Length(8)`). On a short screen the visualiser shrinks first (to nothing
-/// below 2 rows), the lyrics keep [`LYRICS_MIN_ROWS`].
+/// A margin row above the title, then the title block (3), blank, the lyrics taking the rest,
+/// blank, the visualiser, blank, and Up next (title + [`UP_NEXT_ROWS`]) always at the bottom,
+/// under the visualiser (owner, 2026-12-11; tuna's track view: lyrics `Min(3)`, a gap, the
+/// spectrum `Length(8)`). On a short screen the margin goes first, then the visualiser shrinks
+/// (to nothing below 2 rows); the lyrics keep [`LYRICS_MIN_ROWS`].
 fn now_layout(area: Rect) -> NowLayout {
-    let fixed = 3 + 1 + (1 + UP_NEXT_ROWS) + 1;
-    let rest = area.height.saturating_sub(fixed);
+    let fixed = 3 + 1 + 1 + (1 + UP_NEXT_ROWS);
+    let margin = u16::from(area.height >= fixed + LYRICS_MIN_ROWS + 1 + VISUALISER_ROWS + 2);
+    let rest = area.height.saturating_sub(fixed + margin);
     let vis = rest.saturating_sub(LYRICS_MIN_ROWS + 1).min(VISUALISER_ROWS);
     let vis = if vis < 2 { 0 } else { vis };
-    let [head, _, next, _, lyrics, _, visualiser] = Layout::vertical([
+    let [_, head, _, lyrics, _, visualiser, _, next] = Layout::vertical([
+        Constraint::Length(margin),
         Constraint::Length(3),
-        Constraint::Length(1),
-        Constraint::Length(1 + UP_NEXT_ROWS),
         Constraint::Length(1),
         Constraint::Min(0),
         Constraint::Length(u16::from(vis > 0)),
         Constraint::Length(vis),
+        Constraint::Length(1),
+        Constraint::Length(1 + UP_NEXT_ROWS),
     ])
     .areas(area);
     NowLayout { head, next, lyrics, visualiser }
@@ -352,13 +354,7 @@ fn library_row(app: &App, theme: Theme, row: Row) -> Line<'static> {
 
 fn playlists(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
     let n = app.library.playlists.len();
-    let rest = header(
-        f,
-        theme,
-        area,
-        "Playlists",
-        &format!("{n} playlist{} · generated mixes come later", if n == 1 { "" } else { "s" }),
-    );
+    let rest = header(f, theme, area, "Playlists", &format!("{} · generated mixes come later", plural(n, "playlist")));
     let items: Vec<ListItem> = app
         .library
         .playlists
@@ -491,12 +487,20 @@ fn settings(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
     let rows = u16::try_from(SettingRow::ALL.len()).unwrap_or(8);
     let [rows_area, _, info] =
         Layout::vertical([Constraint::Length(rows), Constraint::Length(1), Constraint::Min(0)]).areas(rest);
+    let items = setting_items(app);
+    list(f, &mut app.hits, theme, rows_area, items, &mut app.settings.list);
+
+    f.render_widget(Paragraph::new(info_lines(app)), info);
+}
+
+/// One list row per setting, with its current value (`…` until the server answers).
+fn setting_items(app: &App) -> Vec<ListItem<'static>> {
     let user = app.settings.user;
     let row = |label: &str, value: String| {
         ListItem::new(Line::from(vec![Span::styled(format!(" {label:<24}"), dim()), Span::styled(value, text())]))
     };
     let on = |b: bool| if b { "on".to_owned() } else { "off".to_owned() };
-    let items: Vec<ListItem> = SettingRow::ALL
+    SettingRow::ALL
         .iter()
         .map(|r| match r {
             SettingRow::Quality(net) => row(
@@ -514,6 +518,21 @@ fn settings(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
             SettingRow::ShowHidden => {
                 row("Show hidden songs", user.map_or_else(|| "…".to_owned(), |u| on(u.show_hidden)))
             }
+            SettingRow::Shuffler => row(
+                "Shuffle with",
+                user.map_or_else(
+                    || "…".to_owned(),
+                    |u| account_settings::algorithm_label(u.shuffle_algorithm).to_owned(),
+                ),
+            ),
+            SettingRow::Scrobbling => row(
+                "Scrobble accounts",
+                match &app.accounts.list {
+                    None => "… · Enter manages".to_owned(),
+                    Some(Ok(l)) => format!("{} · Enter manages", plural(l.accounts.len(), "account")),
+                    Some(Err(_)) => "needs the server".to_owned(),
+                },
+            ),
             SettingRow::Art => row(
                 "Cover art",
                 format!(
@@ -539,9 +558,11 @@ fn settings(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
             ),
             SettingRow::Mouse => row("Mouse and touch", on(app.config.mouse)),
         })
-        .collect();
-    list(f, &mut app.hits, theme, rows_area, items, &mut app.settings.list);
+        .collect()
+}
 
+/// The read-only facts under the settings: server, session, sync, library, scrobbling, alerts.
+fn info_lines(app: &App) -> Vec<Line<'static>> {
     let s = &app.services().session;
     let fresh = match app.sync.status {
         chorus_client_core::session::SyncStatus::Done { freshness: Some(fr) } => {
@@ -569,19 +590,21 @@ fn settings(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
         ),
         info_row("Cover art", art_line(app)),
     ];
-    match &app.settings.accounts {
+    match &app.accounts.list {
         None => lines.push(info_row("Scrobbling", "…".to_owned())),
-        Some(Ok(a)) if a.is_empty() => {
-            lines.push(info_row("Scrobbling", "no accounts (add one in the web UI)".to_owned()));
+        Some(Ok(l)) if l.accounts.is_empty() => {
+            lines.push(info_row("Scrobbling", "no accounts (Scrobble accounts above connects one)".to_owned()));
         }
-        Some(Ok(a)) => {
-            lines
-                .extend(a.iter().enumerate().map(|(i, l)| info_row(if i == 0 { "Scrobbling" } else { "" }, l.clone())));
-        }
+        Some(Ok(l)) => lines.extend(
+            l.accounts
+                .iter()
+                .enumerate()
+                .map(|(i, s)| info_row(if i == 0 { "Scrobbling" } else { "" }, account_settings::account_line(s))),
+        ),
         Some(Err(e)) => lines.push(info_row("Scrobbling", format!("not available offline ({})", truncate(e, 40)))),
     }
     lines.extend(app.alerts.iter().enumerate().map(|(i, l)| info_row(if i == 0 { "Alerts" } else { "" }, l.clone())));
-    f.render_widget(Paragraph::new(lines), info);
+    lines
 }
 
 /// "sixel · 9×19 px cells · Konsole: sixel (…)": what draws covers and why (`art::Reason`).
@@ -632,7 +655,7 @@ fn page_lines(app: &App, p: &crate::page::Page) -> (String, Option<String>) {
     match &p.kind {
         Kind::Artist(a) => {
             let n: usize = a.sections.iter().map(|s| s.albums.len()).sum();
-            let mut sub = format!("artist · {n} release{}", if n == 1 { "" } else { "s" });
+            let mut sub = format!("artist · {}", plural(n, "release"));
             if let Some(d) = &a.disambiguation {
                 sub = format!("{sub} · {d}");
             }
@@ -655,6 +678,7 @@ fn page_lines(app: &App, p: &crate::page::Page) -> (String, Option<String>) {
             };
             (format!("{}{year}{ed}", a.credit), copies)
         }
+        Kind::Song(s) => (format!("song · {}", s.credit), None),
         Kind::Playlist(pl) => {
             let mut sub = format!("playlist · {} · {} entries", pl.owner, pl.entries.len());
             if pl.unresolved > 0 {
@@ -691,18 +715,7 @@ fn page_row(app: &App, p: &crate::page::Page, theme: Theme, row: PageRow) -> Lin
     match (row, &p.kind) {
         (PageRow::Heading(i), _) => Line::from(Span::styled(p.headings.get(i).cloned().unwrap_or_default(), dim())),
         (PageRow::Album(g), Kind::Artist(a)) => {
-            let Some(al) = a.sections.iter().flat_map(|s| &s.albums).find(|al| al.id == g) else {
-                return Line::default();
-            };
-            let mut spans = vec![Span::styled(format!("   {}", al.title), text())];
-            spans.push(Span::styled(al.year.map(|y| format!("   {y}")).unwrap_or_default(), dim()));
-            if al.editions > 1 {
-                spans.push(Span::styled(format!(" · {} editions", al.editions), dim()));
-            }
-            if al.hidden {
-                spans.push(Span::styled(" · hidden", dim()));
-            }
-            Line::from(spans)
+            a.sections.iter().flat_map(|s| &s.albums).find(|al| al.id == g).map_or_else(Line::default, album_line)
         }
         (PageRow::Edition(e), Kind::Album(a)) => {
             let Some(ed) = a.editions.iter().find(|x| x.id == e) else { return Line::default() };
@@ -740,6 +753,45 @@ fn page_row(app: &App, p: &crate::page::Page, theme: Theme, row: PageRow) -> Lin
             }
             Line::from(spans)
         }
+        (PageRow::Fact(at), _) => p.fact(at).map_or_else(Line::default, |f| fact_line(f, at)),
+        (_, Kind::Song(s)) => song_row(s, row, theme),
+        _ => Line::default(),
+    }
+}
+
+/// An artist page's album: title, year, edition count, hidden.
+fn album_line(al: &chorus_client_core::explore::AlbumRow) -> Line<'static> {
+    let mut spans = vec![Span::styled(format!("   {}", al.title), text())];
+    spans.push(Span::styled(al.year.map(|y| format!("   {y}")).unwrap_or_default(), dim()));
+    if al.editions > 1 {
+        spans.push(Span::styled(format!(" · {} editions", al.editions), dim()));
+    }
+    if al.hidden {
+        spans.push(Span::styled(" · hidden", dim()));
+    }
+    Line::from(spans)
+}
+
+/// A label/value fact line; a copy's facts sit one step in, under the copy's label.
+fn fact_line(fact: &chorus_client_core::details::Fact, at: FactAt) -> Line<'static> {
+    let indent = if matches!(at, FactAt::Copy(..)) { "      " } else { "   " };
+    Line::from(vec![
+        Span::styled(format!("{indent}{:<18}", fact.label), dim()),
+        Span::styled(fact.value.clone(), text()),
+    ])
+}
+
+/// A song page's row: a copy's label, an edition it is on (facts are [`fact_line`]).
+fn song_row(s: &chorus_client_core::details::SongPage, row: PageRow, theme: Theme) -> Line<'static> {
+    match row {
+        PageRow::Copy(i) => {
+            let Some(c) = s.copies.get(i) else { return Line::default() };
+            Line::from(Span::styled(format!("   {}", c.label), theme.accent()))
+        }
+        PageRow::Appearance(i) => {
+            let Some(a) = s.appearances.get(i) else { return Line::default() };
+            Line::from(Span::styled(format!("   {}", a.label), text()))
+        }
         _ => Line::default(),
     }
 }
@@ -767,16 +819,18 @@ mod tests {
         now_layout(Rect::new(0, 0, 60, height))
     }
 
-    /// The lyrics and visualiser areas are reserved by height alone: a tall screen gets tuna's
-    /// 8-row visualiser under the lyrics, a short one shrinks the visualiser first, and the
-    /// lyrics never drop under three rows while the screen has room for them.
+    /// The lyrics and visualiser areas are reserved by height alone: a tall screen gets a top
+    /// margin and tuna's 8-row visualiser under the lyrics, Up next always last; a short one
+    /// drops the margin and shrinks the visualiser, and the lyrics never drop under three rows
+    /// while the screen has room for them.
     #[test]
     fn now_playing_reserves_lyrics_and_visualiser() {
         let tall = at(30);
-        assert_eq!((tall.head.height, tall.next.height), (3, 1 + UP_NEXT_ROWS));
+        assert_eq!((tall.head.y, tall.head.height, tall.next.height), (1, 3, 1 + UP_NEXT_ROWS));
         assert_eq!(tall.visualiser.height, VISUALISER_ROWS);
-        assert_eq!(tall.visualiser.bottom(), 30, "the visualiser sits at the bottom");
-        assert_eq!(tall.lyrics.height, 30 - 9 - 1 - VISUALISER_ROWS);
+        assert_eq!(tall.next.bottom(), 30, "Up next sits at the bottom");
+        assert_eq!(tall.visualiser.bottom() + 1, tall.next.y, "under the visualiser, a blank row between");
+        assert_eq!(tall.lyrics.height, 30 - 1 - 9 - 1 - VISUALISER_ROWS);
         assert!(tall.lyrics.bottom() < tall.visualiser.y, "a blank row between them");
         let short = at(16);
         assert_eq!((short.lyrics.height, short.visualiser.height), (LYRICS_MIN_ROWS, 3));

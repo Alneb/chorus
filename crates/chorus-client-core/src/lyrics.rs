@@ -7,15 +7,21 @@
 //!   a later scan's or provider's change is picked up the next time the song plays online.
 //!   Offline (the server unreachable), the cached answer is used; without one, the error is the
 //!   caller's to retry.
+//! * **Look now** (G-220): when the server has no synced version, `load` asks it once per song
+//!   per session to look the song up now (`POST …/lyrics/fetch`; the server's provider, never
+//!   the internet from here: the owner's rule, 2026-12-11), and answers the versions after it.
+//!   A failed look is not retried until the next session; the server's sweep keeps trying.
 //! * **Following:** [`current_line`] is the domain's binary search with the version's offset
 //!   and a small lead ([`LEAD_MS`]), so a line lights up as it starts to be sung, not after.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use chorus_domain::id::RecordingUid;
 use chorus_domain::lyrics::Lyrics;
 use chorus_domain::time::Position;
-use chorus_wire::lyrics::LyricsList;
+use chorus_wire::lyrics::{LyricsFetchResult, LyricsList};
 use thiserror::Error;
 
 use crate::api::{Api, Failure};
@@ -37,6 +43,11 @@ impl Api {
     pub async fn recording_lyrics(&self, id: RecordingUid) -> Result<LyricsList, Failure> {
         self.get(&format!("api/library/recordings/{id}/lyrics")).await
     }
+
+    /// Ask the server to look the recording's lyrics up now; what it did and the versions after.
+    pub async fn fetch_recording_lyrics(&self, id: RecordingUid) -> Result<LyricsFetchResult, Failure> {
+        self.send::<(), _>(reqwest::Method::POST, &format!("api/library/recordings/{id}/lyrics/fetch"), None).await
+    }
 }
 
 /// The lyrics of one server, cached on disk.
@@ -44,11 +55,13 @@ impl Api {
 pub struct LyricsStore {
     api: Api,
     dir: PathBuf,
+    /// Recordings already looked up now this session (shared by clones).
+    asked: Arc<Mutex<HashSet<RecordingUid>>>,
 }
 
 impl LyricsStore {
     pub fn new(api: Api, dir: PathBuf) -> Self {
-        Self { api, dir }
+        Self { api, dir, asked: Arc::default() }
     }
 
     pub fn cached_path(&self, recording: RecordingUid) -> PathBuf {
@@ -61,6 +74,7 @@ impl LyricsStore {
         let path = self.cached_path(recording);
         match self.api.recording_lyrics(recording).await {
             Ok(list) => {
+                let list = self.look_now_if_unsynced(recording, list).await;
                 let json = serde_json::to_vec(&list).map_err(|e| LyricsError::Io(std::io::Error::other(e)))?;
                 write_atomically(&path, &json)?;
                 Ok(list)
@@ -69,6 +83,41 @@ impl LyricsStore {
             Err(f) => Err(f.into()),
         }
     }
+}
+
+impl LyricsStore {
+    /// `list`, or the versions after the server looked the song up now when `list` has nothing
+    /// synced (and this session hasn't asked about it yet).
+    async fn look_now_if_unsynced(&self, recording: RecordingUid, list: LyricsList) -> LyricsList {
+        if !needs_look(&list) {
+            return list;
+        }
+        {
+            let mut asked = self.asked.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            if !asked.insert(recording) {
+                return list;
+            }
+        }
+        match self.api.fetch_recording_lyrics(recording).await {
+            Ok(r) => {
+                tracing::debug!(%recording, outcome = ?r.outcome, "lyrics looked up now");
+                r.lyrics
+            }
+            Err(e) => {
+                tracing::debug!(%recording, error = %e, "lyrics look-up failed; keeping what the server had");
+                list
+            }
+        }
+    }
+}
+
+/// Nothing synced and no instrumental verdict: worth asking the server to look now.
+pub fn needs_look(list: &LyricsList) -> bool {
+    !list
+        .versions
+        .iter()
+        .filter_map(|v| v.content.to_lyrics())
+        .any(|l| matches!(l, Lyrics::Instrumental) || l.sync() != chorus_domain::lyrics::LyricsSync::None)
 }
 
 /// A cached answer; an unreadable one counts as none (it is rewritten on the next fetch).
@@ -110,6 +159,24 @@ mod tests {
         assert_eq!(current_line(&l, 0, Position(999_000)), Some(2), "the last line stays");
         assert_eq!(current_line(&l, 1_000, Position(19_000)), Some(1), "a positive offset is sooner");
         assert_eq!(current_line(&l, -5_000, Position(12_000)), None, "a negative one later");
+    }
+
+    #[test]
+    fn only_songs_without_synced_words_or_a_verdict_are_looked_up() {
+        use chorus_wire::lyrics::{LyricsContent, LyricsDto};
+        let dto = |text: &str| LyricsDto {
+            id: "x".into(),
+            kind: chorus_domain::lyrics::LyricsKind::Original,
+            source: chorus_domain::lyrics::LyricsSource::File,
+            language: None,
+            offset_ms: 0,
+            content: LyricsContent::from(&parse(text).lyrics.unwrap()),
+        };
+        let list = |v: Vec<LyricsDto>| LyricsList { recording: RecordingUid::from_u128(1), versions: v };
+        assert!(needs_look(&list(vec![])), "nothing at all");
+        assert!(needs_look(&list(vec![dto("just words")])), "plain only");
+        assert!(!needs_look(&list(vec![dto("just words"), dto("[00:01.00] timed")])), "a synced one");
+        assert!(!needs_look(&list(vec![dto("[au: instrumental]")])), "a verdict");
     }
 
     #[test]

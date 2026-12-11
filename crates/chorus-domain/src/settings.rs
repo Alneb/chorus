@@ -10,6 +10,9 @@ crate::wire_enum! {
         ShowHidden = "show_hidden",
         /// How streams are delivered on Wi-Fi and on mobile data (`StreamQuality`, JSON).
         StreamQuality = "stream_quality",
+        /// Which shuffler `r` (and every client's shuffle button) turns on (`Algorithm`, a
+        /// string; owner, 2026-12-11: the algorithm is a setting, the key only toggles).
+        ShuffleAlgorithm = "shuffle_algorithm",
     }
 }
 
@@ -19,6 +22,8 @@ pub struct UserSettings {
     pub show_hidden: bool,
     /// Overridden per device (`device_setting`).
     pub stream_quality: crate::quality::StreamQuality,
+    /// The shuffler a client turns on (spread unless the user picked another).
+    pub shuffle_algorithm: crate::shuffle::Algorithm,
 }
 
 impl UserSettings {
@@ -33,6 +38,7 @@ impl UserSettings {
 pub struct SettingsPatch {
     pub show_hidden: Option<bool>,
     pub stream_quality: Option<crate::quality::StreamQuality>,
+    pub shuffle_algorithm: Option<crate::shuffle::Algorithm>,
 }
 
 crate::wire_enum! {

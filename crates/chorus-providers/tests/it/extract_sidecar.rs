@@ -11,7 +11,7 @@ use chorus_providers::extract::launch::{Launch, Sandbox, which};
 use chorus_providers::extract::protocol::{Search, SearchScope, SidecarProvider};
 use chorus_providers::extract::{ExtractError, Extractor};
 use chorus_providers::stream::guard::{BreakerPolicy, Guarded};
-use chorus_providers::stream::youtube::YouTube;
+use chorus_providers::stream::youtube;
 use chorus_providers::stream::ytmusic::YtMusic;
 use chorus_providers::stream::{Kinds, ProviderState, SearchQuery, StreamError, StreamProvider};
 
@@ -154,7 +154,7 @@ async fn the_adapters_turn_answers_into_typed_hits() {
     assert_eq!(hits[0].title, "Karma Police");
     assert_eq!(hits[0].album.as_deref(), Some("OK Computer"));
     assert_eq!(hits[0].provider(), ProviderId::YtMusic);
-    let yt = YouTube::new(x.clone());
+    let yt = youtube::new(x.clone());
     let hits = yt.search(&q, Kinds::ALL).await.unwrap();
     assert!(hits.iter().all(|h| h.provider() == ProviderId::YouTube));
     let r = ytm.resolve(&StreamRef::YtMusic(VideoId::parse("4IJI6soiQhI").unwrap())).await.unwrap();
@@ -171,7 +171,7 @@ async fn a_dead_provider_opens_its_breaker_without_touching_the_other() {
     let mut dead = launch(dir.path());
     dead.python = dir.path().join("no-such-python");
     let policy = BreakerPolicy { failures: 2, window: Duration::from_secs(60), open_for: Duration::from_secs(300) };
-    let broken = Guarded::with_policy(YouTube::new(Extractor::new(dead)), policy, 100);
+    let broken = Guarded::with_policy(youtube::new(Extractor::new(dead)), policy, 100);
     let healthy = Guarded::with_policy(YtMusic::new(Extractor::new(launch(dir.path()))), policy, 100);
     let q = SearchQuery::new("karma police", 5).unwrap();
     for _ in 0..2 {

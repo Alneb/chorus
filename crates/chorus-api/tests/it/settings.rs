@@ -62,7 +62,7 @@ async fn settings_default_patch_sync_and_show_hidden() {
     let w = World::new().await;
     let me = |k: &str| (k.to_owned(), "/api/me/settings");
     let (friend, path) = me(&w.friend);
-    let defaults = json!({"show_hidden": false, "stream_quality": {"wifi": "original", "mobile": "normal"}});
+    let defaults = json!({"show_hidden": false, "shuffle_algorithm": "spread", "stream_quality": {"wifi": "original", "mobile": "normal"}});
     assert_eq!(w.ok(&friend, "GET", path, None).await, defaults, "defaults");
 
     // A curator hides one song: a friend not showing hidden rows gets a 404.

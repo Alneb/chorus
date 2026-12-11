@@ -169,6 +169,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     let copies = api.recording_copies(rec).await.unwrap();
     let copy = copies.copies[0].id;
     seen.note(&api.recording_lyrics(rec).await);
+    seen.note(&api.fetch_recording_lyrics(rec).await);
     let artist = api.snapshot_artists(0, 10).await.unwrap().items[0].id;
     seen.note(&api.artist_profile(artist).await);
     seen.note(&api.snapshot_release_groups(0, 10).await);
@@ -182,6 +183,7 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.tracks_after(0, 10).await);
     seen.note(&api.track(track).await);
     seen.note(&api.library_stats().await);
+    seen.note(&api.random_tracks(5, Some(1)).await);
     seen.note(&api.search("archangel", Some(5)).await);
     seen.note(&api.sync(0, 10).await);
 

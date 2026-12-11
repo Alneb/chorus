@@ -11,6 +11,15 @@ folds in every decision in memory/decisions_owner.md up to
 2026-12-11 and the owner's requests from trying the TUI that day.
 
 ## 0. The order now (owner, 2026-12-11)
+- **Two lines (owner, 2026-12-11, session 014):**
+  - **Line A, the main line (the main session works on it):** stages 1 → 7, **the TUI first**
+    (the owner: "the TUI is missing a lot yet, most options and features are not available").
+    Work order inside it: CAPABILITIES.md's 24 missing TUI rows in its recommended order, then
+    the rest of stages 2–7.
+  - **Line B, run by background agents on their own branches:** discovery (stage 8, `discovery`),
+    metadata (MD0–MD8, `metadata`, starts when the catalogue job ends) and clean and complete
+    (stage 10, which builds on metadata's MD8). Two agents at most at a time; each merges into
+    main when its steps are gate-green.
 - **Discovery (stage 8) is built now, in parallel**, on its own branch `discovery` in a sibling
   folder outside the repo (the owner dislikes worktree folders inside it), and merged when its
   steps are gate-green.
@@ -19,6 +28,16 @@ folds in every decision in memory/decisions_owner.md up to
 - **Clean and complete (stage 10) comes right after discovery**, ahead of the web (stage 9).
 - **The deploy's timing is not important now**; the real gate later is the deploy on the owner's
   server.
+
+- **Metadata is a third parallel track** (owner, 2026-12-11), on its own branch `metadata` in a
+  sibling folder, started when the catalogue job's agent slot frees (two agents at most). Its
+  steps: MD0 design (`docs/design/METADATA.md`) → MD1 MusicBrainz matching of the owned library
+  [G-235] → MD2 covers and artist images [G-102] → MD3 relations, versions, same-name artists
+  [G-018, G-019, G-021] → MD4 genres and tags [G-057] → MD5 fingerprints [G-017] → MD6 more
+  sources and their consensus [G-134] → MD7 the learned scorer [G-229] → MD8 the tag writer and
+  renamer [G-190–G-199]. **The goal is merging sources and their data, and clients that make
+  the sources easy to explore**, both to correct errors and just to explore (every value shows
+  where it came from). Nothing is written into files before MD8, and then only by hand.
 
 ## 1. How the roadmap got here: the earlier orders, and what they taught
 
@@ -191,8 +210,9 @@ Android, M12 desktop, M13 CD, M14 extras.
 - **Design passes** for a later stage (docs only) may run beside a build stage.
 
 ## 6. Every open gap, by stage
-Generated from [GAPS.md](GAPS.md) on 2026-12-11 (183 open: 168 missing, 15 partial); each id is in
+Generated from [GAPS.md](GAPS.md) on 2026-12-11 (184 open: 169 missing, 15 partial); each id is in
 exactly one stage. A new gap is added to a stage here when it is registered.
+
 
 
 #### Stage 1 Groundwork and debt: its gaps
@@ -229,7 +249,7 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 |---|---|---|---|
 | G-225 | missing | M3 | The client-core audit: move what every client needs out of the TUI into client-core (REFACTOR-tui-into-core.md), extend the TUI-uses-only-core… |
 | G-222 | missing | M3 | TUI Now view and help rework (owner's screenshot, 2026-12-11): title/artist/album once, Up next below the visualiser, bigger art and more room, a… |
-| G-220 | missing | M3 | On-demand LRCLIB lookup the client triggers (`POST /api/library/recordings/{id}/lyrics/lookup`, an API port sharing the sweep's rate-limited… |
+| G-220 | done | M3 | On-demand LRCLIB lookup the client triggers (`POST /api/library/recordings/{id}/lyrics/fetch`, an API port sharing the sweep's rate-limited… |
 | G-221 | missing | M3 | TUI lyrics clickable and keyboard-driven: select a line, Enter or a click seeks to it, scrolling pauses auto-follow (owner, 2026-12-11) |
 | G-226 | missing | M3 | TUI Library control: filters (loved, rated, format, added) and the Library's sort options ahead of G-118 (owner, 2026-12-11: "the library needs… |
 | G-064 | missing | M3 | TUI placeholders: Discover, the visualiser, the palette (cover art and synced lyrics built in session 012) |
@@ -378,6 +398,7 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 
 | Id | Status | M | What |
 |---|---|---|---|
+| G-235 | missing | M4 | MusicBrainz matching of the owned library: releases, recordings and artists looked up (by the MBIDs and ISRCs the files carry, then by search with… |
 | G-229 | missing | M5 | The organiser AI: the learned confidence scorer (MusicBrainz-dump pairs extracted once on the laptop, synthetic transcodes, review decisions as… |
 | G-230 | missing | M5 | slskd/Soulseek as a lossless acquisition source (owner, session 001: "slskd, everything") |
 | G-190 | missing | M5 | Tag writer core: the typed Picard-compatible mapping (`TagField` × ID3v2.4/2.3, Vorbis, MP4, APE; typed values) and the native read-modify-write… |
@@ -434,3 +455,5 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 | G-136 | missing | — | CI with the clients: Windows and macOS jobs, an ARM image (native runner), client binaries published in GitHub releases (owner, session 009: all… |
 
 _Written in session-013 — 2026-12-11 (v6: one roadmap from the history of v1–v5.2, the owner's 2026-12-11 answers and TUI feedback; every open gap placed)._
+_Updated in session-013 — 2026-12-11 (G-220 done)._
+_Updated in session-014 — 2026-12-11 (two lines: A main line with the TUI first, B discovery + metadata + clean and complete by agents)._

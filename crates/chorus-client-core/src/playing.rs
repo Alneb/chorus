@@ -3,7 +3,8 @@
 //! renders the actor's state the same way and none keeps its own queue arithmetic.
 
 use chorus_domain::id::TrackUid;
-use chorus_domain::queue::{Queue, QueueOp};
+use chorus_domain::queue::{ContextRef, MAX_ENTRIES, Queue, QueueOp};
+use chorus_domain::shuffle::Algorithm;
 use chorus_domain::time::Position;
 
 use crate::clock::Clock;
@@ -37,6 +38,41 @@ impl Snapshot {
 /// client, so an edit replayed later gives the same order.
 pub fn new_seed() -> u64 {
     uuid::Uuid::new_v4().as_u64_pair().0
+}
+
+/// The shuffle button (`r` in the TUI): off → the user's chosen shuffler, on → off. The
+/// algorithm is a setting, not something the button cycles (owner, 2026-12-11).
+pub fn toggle_shuffle(queue: &Queue, preferred: Algorithm) -> QueueOp {
+    let shuffle = if queue.shuffle().is_some() { None } else { Some(preferred) };
+    QueueOp::SetShuffle { shuffle, seed: new_seed() }
+}
+
+/// "Shuffle the whole library": shuffle on with the user's shuffler, then the library as the
+/// context (one track per song, so an album's two editions don't play the same song twice).
+/// A library over the queue's [`MAX_ENTRIES`] is sampled down by the same seed, so a replayed
+/// offline intent picks the same songs (a lazily played library context is G-224's later half).
+pub fn shuffle_all(songs: impl IntoIterator<Item = TrackUid>, algorithm: Algorithm) -> Vec<QueueOp> {
+    let seed = new_seed();
+    let mut tracks: Vec<TrackUid> = songs.into_iter().collect();
+    tracks.sort_unstable();
+    tracks.dedup();
+    if tracks.len() > MAX_ENTRIES {
+        tracks.sort_by_cached_key(|t| sample_key(seed, *t));
+        tracks.truncate(MAX_ENTRIES);
+    }
+    vec![
+        QueueOp::SetShuffle { shuffle: Some(algorithm), seed },
+        QueueOp::PlayContext { source: ContextRef::Library, tracks, start: None, seed },
+    ]
+}
+
+/// A stable pseudo-random key per (seed, track): SipHash with fixed keys, the same everywhere.
+fn sample_key(seed: u64, t: TrackUid) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    seed.hash(&mut h);
+    t.hash(&mut h);
+    h.finish()
 }
 
 /// Move the entry at `index` (of the flat view) one place down (or up) within the user queue:
@@ -119,5 +155,37 @@ mod tests {
         assert_eq!(move_one(&q, 4, false), None, "nor does the rest of the context");
         assert_eq!(move_one(&q, 1, false), None, "the user queue's first can't go up");
         assert_eq!(move_one(&q, 9, false), None);
+    }
+
+    #[test]
+    fn the_shuffle_button_turns_the_chosen_shuffler_on_and_then_off() {
+        let off = Queue::default();
+        let QueueOp::SetShuffle { shuffle, .. } = toggle_shuffle(&off, Algorithm::Weighted) else { panic!() };
+        assert_eq!(shuffle, Some(Algorithm::Weighted));
+        let mut on = Queue::default();
+        on.apply(QueueOp::SetShuffle { shuffle: Some(Algorithm::Spread), seed: 1 }).unwrap();
+        let QueueOp::SetShuffle { shuffle, .. } = toggle_shuffle(&on, Algorithm::Weighted) else { panic!() };
+        assert_eq!(shuffle, None);
+    }
+
+    #[test]
+    fn shuffle_all_plays_the_library_shuffled_once_per_song() {
+        let a = TrackUid::from_u128(1);
+        let b = TrackUid::from_u128(2);
+        let ops = shuffle_all([a, b, a], Algorithm::Spread);
+        let [
+            QueueOp::SetShuffle { shuffle: Some(Algorithm::Spread), .. },
+            QueueOp::PlayContext { source, tracks, start, .. },
+        ] = ops.as_slice()
+        else {
+            panic!("{ops:?}")
+        };
+        assert_eq!((source, tracks.len(), *start), (&ContextRef::Library, 2, None));
+        let mut q = Queue::default();
+        for op in ops {
+            q.apply(op).unwrap();
+        }
+        assert!(q.current().is_some(), "something plays");
+        assert_eq!(q.shuffle(), Some(Algorithm::Spread));
     }
 }
