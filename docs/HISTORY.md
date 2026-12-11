@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 11:36:11 CET
+Last regenerated: 2026-12-11 11:43:52 CET
 
 ## Summary
 
-- Commits: 552
+- Commits: 554
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 11:36:11 CET
 ## Graph
 
 ```
-* 394a0aa 2026-12-11 alneb  (HEAD -> main) docs: ROADMAP v6 — one order document from the history of every earlier roadmap; every open gap in exactly one stage; G-220–G-226 (owner's TUI feedback, server-held keys, core audit); old roadmap to plan-history
+* f31e957 2026-12-11 alneb  (HEAD -> main) docs: the audit of all 13 sessions applied — session-013 decisions recorded (superseded entries marked), G-227–G-234 (Takeout import, Wrapped, organiser AI, slskd, web UI served, perf findings, real-client checks, Last.fm without Pro), stale gap statuses fixed, roadmap order: discovery in parallel, clean and complete after it
+* d291a95 2026-12-11 alneb  docs: history
+* 394a0aa 2026-12-11 alneb  docs: ROADMAP v6 — one order document from the history of every earlier roadmap; every open gap in exactly one stage; G-220–G-226 (owner's TUI feedback, server-held keys, core audit); old roadmap to plan-history
 * c295e60 2026-12-11 alneb  docs: history
 * e9484ed 2026-12-11 alneb  fix(scan): plain .txt lyrics sidecars are read (stray .txt ignored); chorusd scan --root seeds the root and imports its playlist files, so a CLI-scanned library served without --scan has its playlists
 * 069517b 2026-12-11 alneb  docs: history
@@ -905,6 +907,27 @@ Last regenerated: 2026-12-11 11:36:11 CET
 ```
 
 ## Commits with stats
+
+### f31e957 — docs: the audit of all 13 sessions applied — session-013 decisions recorded (superseded entries marked), G-227–G-234 (Takeout import, Wrapped, organiser AI, slskd, web UI served, perf findings, real-client checks, Last.fm without Pro), stale gap statuses fixed, roadmap order: discovery in parallel, clean and complete after it
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/GAPS.md                    | 50 ++++++++++++++++++++++++-----------------
+ docs/ROADMAP.md                 | 48 ++++++++++++++++++++++++++-------------
+ docs/design/SHUFFLE.md          |  2 +-
+ docs/design/SINKS-IMPORTS.md    | 12 ++++++++++
+ docs/design/TAGS-AND-RENAMER.md |  2 +-
+ docs/design/TUI.md              |  4 ++--
+ 6 files changed, 77 insertions(+), 41 deletions(-)
+
+### d291a95 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 34 ++++++++++++++++++++++++++++++----
+ 1 file changed, 30 insertions(+), 4 deletions(-)
 
 ### 394a0aa — docs: ROADMAP v6 — one order document from the history of every earlier roadmap; every open gap in exactly one stage; G-220–G-226 (owner's TUI feedback, server-held keys, core audit); old roadmap to plan-history
 
@@ -8833,6 +8856,6 @@ Last regenerated: 2026-12-11 11:36:11 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 207]
+## main...origin/main [adelante 209]
  M docs/HISTORY.md
 ```
