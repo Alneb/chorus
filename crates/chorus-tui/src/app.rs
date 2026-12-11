@@ -695,6 +695,14 @@ impl App {
             }
             Action::Love => self.feel(Feeling::Love),
             Action::Hate => self.feel(Feeling::Hate),
+            Action::Rate1 => self.rate(Some(1)),
+            Action::Rate2 => self.rate(Some(2)),
+            Action::Rate3 => self.rate(Some(3)),
+            Action::Rate4 => self.rate(Some(4)),
+            Action::Rate5 => self.rate(Some(5)),
+            Action::Unrate => self.rate(None),
+            Action::StarAlbum => self.star_album(),
+            Action::Hide => self.hide(),
             Action::EnqueueMode => {
                 self.enqueue_mode = !self.enqueue_mode;
                 self.say(
@@ -814,6 +822,43 @@ impl App {
         };
         if let Some(op) = self.library.toggle_feeling(track, feeling) {
             self.services.write(op);
+        }
+    }
+
+    /// The track a mark applies to: the selected one in a list of tracks, else the playing one.
+    fn mark_target(&mut self, what: &str) -> Option<TrackUid> {
+        let t = self.selected_track().or_else(|| self.current_track());
+        if t.is_none() {
+            self.say(format!("nothing to {what}: select or play a track"));
+        }
+        t
+    }
+
+    /// Rate the track (G-157); on the server a song's rating also sets love/hate.
+    fn rate(&mut self, stars: Option<u8>) {
+        let Some(track) = self.mark_target("rate") else { return };
+        let stars = stars.and_then(chorus_domain::rating::Stars::new);
+        if let Some(op) = self.library.rate(track, stars) {
+            self.services.write(op);
+            self.say(stars.map_or_else(|| "rating cleared".to_owned(), |s| format!("rated {}", stars_line(s.get()))));
+        }
+    }
+
+    /// Star or unstar the track's album (G-210).
+    fn star_album(&mut self) {
+        let Some(track) = self.mark_target("star") else { return };
+        if let Some((op, on)) = self.library.toggle_album_star(track) {
+            self.services.write(op);
+            self.say(if on { "album starred" } else { "album unstarred" }.to_owned());
+        }
+    }
+
+    /// Hide the track from shuffle and radio, or show it again (G-211).
+    fn hide(&mut self) {
+        let Some(track) = self.mark_target("hide") else { return };
+        if let Some((op, on)) = self.library.toggle_hidden(track) {
+            self.services.write(op);
+            self.say(if on { "hidden from shuffle and radio" } else { "back in shuffle and radio" }.to_owned());
         }
     }
 
@@ -1161,4 +1206,9 @@ fn clamp(state: &mut ListState, len: usize) {
         (Some(i), n) if i >= n => state.select(Some(n - 1)),
         (Some(_), _) => {}
     }
+}
+
+/// "★★★☆☆".
+fn stars_line(n: u8) -> String {
+    (1..=5).map(|i| if i <= n { '★' } else { '☆' }).collect()
 }
