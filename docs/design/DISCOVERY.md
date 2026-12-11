@@ -171,7 +171,10 @@ owned song, and the playlist file has both.
     `fresh_releases`, CF recommendations, labs similar artists, `lb-radio`;
   - the MusicBrainz additions: release-group browse, artist relationships;
   - Last.fm similar (optional);
-  - `feeds` (RSS/Atom/JSON feeds, Bandcamp tag and fan pages).
+  - `feeds` (RSS/Atom/JSON feeds, Bandcamp tag and fan pages);
+  - `stream::sponsorblock` (G-256): SponsorBlock behind the `stream::skips::SkipSource` port,
+    beside the YouTube code, its category names private there (owner, session 017); chorus-domain
+    has only the general model (`skip::{SkipKind, SkipSegment, skip_target}`).
 - **chorus-catalogue** (new): reads `catalogue.db` (§8) and holds its own read-only pool. It
   answers lookups by ISRC, Spotify id and UPC, gives FTS5 candidates, and runs the import. It is
   a crate of its own so its large-table code and tests compile apart, and chorus.db's store never
@@ -376,6 +379,12 @@ becomes rows, in one write transaction:
   measured.
 - **Pre-resolve:** the next 2 queue items and the top 3 remote hits of a search are resolved
   ahead, which brings the measured 2–3 s resolve off the critical path.
+- **Skipping non-music parts [G-256]:** `Guarded::with_skips` asks a `SkipSource` about a YouTube
+  video while it resolves it (2 s at most) and caches the segments with the URL. A failure is
+  logged and the stream plays whole; it is not retried until the URL expires. `--sponsorblock`
+  (`CHORUS_SPONSORBLOCK`) turns it on; off by default, since the data is CC BY-NC-SA. Only the
+  first 5 hex characters of the video id's SHA-256 are sent. Still to build, with B3's playback:
+  the segments on the wire, and the player jumping by `skip::skip_target`.
 - **Listened-not-owned and catalogue-only entries** have no stream until played. On play, the
   merged search runs for that one entry (§9), the best stream above the auto-accept threshold is
   materialised, and playback starts. Under the threshold, the client gets the candidates to pick
@@ -1221,3 +1230,4 @@ _Updated in session-014 — 2026-12-11 (§10 target raised to > 95 %, the first 
 _Updated in session-014 — 2026-12-11 (B2 as built)._
 _Updated in session-014 — 2026-12-11 (owner feedback: profiles, proportional length, aliases)._
 _Updated in session-016 — 2026-12-11 (the owner's three answers as built, §21 the metadata contract, re-measured)._
+_Updated in session-017 — 2026-12-11 (G-256: SponsorBlock, the server half)._

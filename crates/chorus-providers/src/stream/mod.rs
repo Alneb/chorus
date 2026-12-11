@@ -15,7 +15,9 @@ pub mod guard;
 pub mod innertube;
 pub mod resolve_cache;
 pub mod sidecar;
+pub mod skips;
 pub mod soundcloud;
+pub mod sponsorblock;
 pub mod youtube;
 pub mod ytmusic;
 
@@ -116,6 +118,8 @@ pub struct Resolved {
     /// The URL answers 403 before this: a fetcher waits for it (YouTube, since late 2026).
     pub available_at: Option<UnixMs>,
     pub duration_ms: Option<u64>,
+    /// Parts to skip while it plays ([`skips`]; YouTube only; empty when off or unknown).
+    pub skips: Vec<chorus_domain::skip::SkipSegment>,
 }
 
 /// An album page with its tracks.

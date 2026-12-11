@@ -70,6 +70,7 @@ pub mod scope;
 pub mod secret;
 pub mod settings;
 pub mod shuffle;
+pub mod skip;
 pub mod split;
 pub mod stream;
 pub mod stream_evidence;

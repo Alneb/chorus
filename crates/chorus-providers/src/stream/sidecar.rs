@@ -65,6 +65,7 @@ pub(crate) fn resolved(stream: StreamRef, a: p::Resolved) -> Resolved {
         expires_at: a.expires_at.map(|s| UnixMs(s.saturating_mul(1000))),
         available_at: a.available_at.map(|s| UnixMs(s.saturating_mul(1000))),
         duration_ms: a.duration_ms.filter(|d| *d > 0),
+        skips: Vec::new(),
     }
 }
 

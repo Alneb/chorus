@@ -11,6 +11,9 @@
 //!   by every user. Interactive calls may spend every token; background jobs
 //!   ([`Priority::Background`], for the discovery jobs to come) leave one in reserve, so a discovery job can't starve a search.
 //!
+//! * **Skips:** with [`Guarded::with_skips`], a YouTube resolve also asks for the video's skip
+//!   segments (G-256), at the same time, and both are cached together.
+//!
 //! The two state machines are pure (time is passed in) and tested as such; [`Guarded`] wires
 //! them to a provider with the real clock.
 
@@ -18,10 +21,12 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use chorus_domain::skip::SkipSegment;
 use chorus_domain::stream::{AlbumRef, ArtistRef, ProviderId, StreamRef};
 use chorus_domain::time::UnixMs;
 
 use super::resolve_cache::ResolveCache;
+use super::skips::SkipSource;
 use super::{
     BoxFuture, Kinds, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, Resolved, SearchQuery,
     StreamError, StreamProvider,
@@ -190,6 +195,9 @@ impl RateBucket {
 /// How long an interactive call waits for a token before giving up.
 const MAX_RATE_WAIT: Duration = Duration::from_secs(2);
 
+/// How long a resolve waits for skip segments; later ones are dropped and the stream plays whole.
+const MAX_SKIPS_WAIT: Duration = Duration::from_secs(2);
+
 #[derive(Debug)]
 struct Shared<P> {
     inner: P,
@@ -204,11 +212,12 @@ struct Shared<P> {
 pub struct Guarded<P> {
     shared: Arc<Shared<P>>,
     priority: Priority,
+    skips: Option<Arc<dyn SkipSource>>,
 }
 
 impl<P> Clone for Guarded<P> {
     fn clone(&self) -> Self {
-        Self { shared: self.shared.clone(), priority: self.priority }
+        Self { shared: self.shared.clone(), priority: self.priority, skips: self.skips.clone() }
     }
 }
 
@@ -238,6 +247,34 @@ impl<P: StreamProvider> Guarded<P> {
                 urls: ResolveCache::default(),
             }),
             priority: Priority::Interactive,
+            skips: None,
+        }
+    }
+
+    /// Ask `source` for the skip segments of every YouTube video resolved.
+    #[must_use]
+    pub fn with_skips(mut self, source: Option<Arc<dyn SkipSource>>) -> Self {
+        self.skips = source;
+        self
+    }
+
+    /// What to skip in `r`. Never fails a resolve: no source, no video or no answer is nothing.
+    async fn skips_of(&self, r: &StreamRef) -> Vec<SkipSegment> {
+        let video = match r {
+            StreamRef::YtMusic(v) | StreamRef::YouTube(v) => v,
+            StreamRef::SoundCloud(_) | StreamRef::Bandcamp(_) => return Vec::new(),
+        };
+        let Some(source) = &self.skips else { return Vec::new() };
+        match tokio::time::timeout(MAX_SKIPS_WAIT, source.segments(video)).await {
+            Ok(Ok(segments)) => segments,
+            Ok(Err(e)) => {
+                tracing::warn!(?source, "no skip segments, the stream plays whole: {e}");
+                Vec::new()
+            }
+            Err(_) => {
+                tracing::warn!(?source, "skip segments took too long, the stream plays whole");
+                Vec::new()
+            }
         }
     }
 
@@ -300,7 +337,8 @@ impl<P: StreamProvider> StreamProvider for Guarded<P> {
                 if let Some(hit) = urls.get(r, crate::http::now()) {
                     Ok(hit)
                 } else {
-                    let out = self.guard(self.shared.inner.resolve(r)).await;
+                    let (out, skips) = tokio::join!(self.guard(self.shared.inner.resolve(r)), self.skips_of(r));
+                    let out = out.map(|res| Resolved { skips, ..res });
                     if let Ok(res) = &out {
                         urls.put(res.clone(), crate::http::now());
                     }
@@ -413,6 +451,7 @@ mod tests {
                     expires_at: Some(UnixMs(crate::http::now().0 + 6 * 3_600_000)),
                     available_at: None,
                     duration_ms: None,
+                    skips: Vec::new(),
                 })
             })
         }
@@ -438,5 +477,56 @@ mod tests {
         assert_eq!(a.unwrap(), b.unwrap());
         g.resolve(&r).await.unwrap();
         assert_eq!(g.inner().calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    /// What a [`FakeSkips`] does when asked.
+    #[derive(Debug, Clone, Copy)]
+    enum Script {
+        Answer(SkipSegment),
+        Fail,
+        Hang,
+    }
+
+    /// A skip source that counts its calls.
+    #[derive(Debug)]
+    struct FakeSkips {
+        script: Script,
+        calls: std::sync::atomic::AtomicUsize,
+    }
+
+    impl SkipSource for FakeSkips {
+        fn segments<'a>(
+            &'a self,
+            _: &'a chorus_domain::stream::VideoId,
+        ) -> BoxFuture<'a, Result<Vec<SkipSegment>, crate::stream::skips::SkipError>> {
+            Box::pin(async move {
+                self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                match self.script {
+                    Script::Answer(s) => Ok(vec![s]),
+                    Script::Fail => Err(crate::stream::skips::SkipError::Status(500)),
+                    Script::Hang => std::future::pending().await,
+                }
+            })
+        }
+    }
+
+    /// The skips a resolve of `r` carries (asked twice), and how often the source was called.
+    async fn skips_with(script: Script, r: &StreamRef) -> (Vec<SkipSegment>, usize) {
+        let source = Arc::new(FakeSkips { script, calls: std::sync::atomic::AtomicUsize::new(0) });
+        let g = Guarded::new(Slow::default()).with_skips(Some(source.clone()));
+        let first = g.resolve(r).await.unwrap();
+        assert_eq!(g.resolve(r).await.unwrap(), first);
+        (first.skips, source.calls.load(std::sync::atomic::Ordering::SeqCst))
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn skips_come_and_are_cached_with_the_url_and_never_fail_a_resolve() {
+        let video = StreamRef::YouTube(chorus_domain::stream::VideoId::parse("4IJI6soiQhI").unwrap());
+        let seg = SkipSegment { start_ms: 0, end_ms: 9_000, kind: chorus_domain::skip::SkipKind::Intro };
+        assert_eq!(skips_with(Script::Answer(seg), &video).await, (vec![seg], 1));
+        assert_eq!(skips_with(Script::Fail, &video).await, (Vec::new(), 1));
+        assert_eq!(skips_with(Script::Hang, &video).await, (Vec::new(), 1));
+        let sc = StreamRef::parse(ProviderId::SoundCloud, "123456").unwrap();
+        assert_eq!(skips_with(Script::Answer(seg), &sc).await, (Vec::new(), 0), "only YouTube videos are asked about");
     }
 }

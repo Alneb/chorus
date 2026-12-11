@@ -55,12 +55,12 @@ would belong to.
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 31 | 6 | 19 | 56 |
-| B: discovery (M8 stream tier) | 4 | 7 | 22 | 33 |
+| B: discovery (M8 stream tier) | 4 | 8 | 21 | 33 |
 | C: TUI (rest of M3) | 12 | 7 | 38 | 57 |
 | D: web (M6) | 1 | 2 | 27 | 30 |
 | E: clean and complete (M4 + M5) | 0 | 1 | 34 | 35 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 28 | 28 |
-| **all** | 48 | 23 | 168 | 239 |
+| **all** | 48 | 24 | 167 | 239 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -71,7 +71,7 @@ would belong to.
 | M5 | 0 | 0 | 17 | 17 |
 | M6 | 0 | 1 | 25 | 26 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 5 | 7 | 18 | 30 |
+| M8 | 5 | 8 | 17 | 30 |
 | M9 | 0 | 0 | 6 | 6 |
 | M10 | 0 | 0 | 2 | 2 |
 | M11 | 0 | 0 | 1 | 1 |
@@ -319,7 +319,7 @@ would belong to.
 | G-253 | missing | M4 | E | Library watching: rescan a folder when its files change (inotify/fanotify, Navidrome's watcher), next to the scan schedule of G-092 (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
 | G-254 | missing | M14 | F | Network renderers: a UPnP/DLNA media server and Sonos (Jellyfin, Plex, Lyrion have them); deferred, not refused (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
 | G-255 | missing | M3 | C | Player conveniences in the clients: sleep timer, equalizer, playback speed (Plexamp, Symfonium) (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
-| G-256 | missing | M8 | B | SponsorBlock: skip a video's non-music segments (intro, outro, talk, `music_offtopic`) when a YouTube stream plays; the segments fetched with the resolve and cached with it (owner, 2026-12-11: "sponsorblock for non music parts is important in general") | [18-inventory](research/18-feature-inventory.md) |
+| G-256 | partial | M8 | B | SponsorBlock: skip a video's non-music segments (intro, outro, talk, `music_offtopic`) when a YouTube stream plays; the segments fetched with the resolve and cached with it (owner, 2026-12-11: "sponsorblock for non music parts is important in general"). **Server half built (session 017):** `chorus_providers::stream::sponsorblock` behind `stream::skips::SkipSource`, the segments cached with the resolve, `--sponsorblock` (off by default). Left: the segments on the wire and the player's jump, with B3's playback (G-166); DISCOVERY.md §6 | [18-inventory](research/18-feature-inventory.md) |
 | G-257 | missing | M8 | B | Where a listen was played: keep ListenBrainz's `origin_url`, `music_service` and `media_player` on each listen (imports read them; today only the client name is kept), and send them for chorus's own plays (a remote copy's provider URL, e.g. the YouTube page) so the history says where a song was heard and can play it again from there. ListenBrainz only; Last.fm has no such field. Measured on the owner's export of 2026-12-11: Pano Scrobbler's 13,942 listens carry only the client name, version and duration (no player, service or URL), so only chorus's own plays and Web Scrobbler can fill it (owner, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
 | G-258 | done | M3 | C | TUI: the song page (`I`): the recording's facts, credits with their sources, the editions it is on (Enter opens one), every copy with all its facts; read from the mirror (owner, session 014: "the interesting metadata of the server is all hidden"). **Built (session 015):** `crates/chorus-tui/src/page.rs` `Kind::Song`, client-core `details::song_page`, render test `explore` | [TUI](design/TUI.md) |
 | G-259 | missing | M3 | C | client-core + TUI: a random mix ("play a mix": `GET /api/library/random-tracks` into the queue as a context; the server and Subsonic have it since session 016) | [CAPABILITIES](design/CAPABILITIES.md) |
@@ -346,3 +346,4 @@ _Updated in session-014 — 2026-12-11 (G-170: owner feedback applied)._
 _Updated in session-013 — 2026-12-11 (G-222 and G-079 done, G-224 partial)._
 _Updated in session-013 — 2026-12-11 (G-220 done)._
 _Updated in session-016 — 2026-12-11 (G-170: the owner's three answers, wrappers, metadata ports)._
+_Updated in session-017 — 2026-12-11 (G-256: SponsorBlock, the server half)._
