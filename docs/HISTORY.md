@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 14:14:49 CET
+Last regenerated: 2026-12-11 17:14:10 CET
 
 ## Summary
 
-- Commits: 568
+- Commits: 570
 - Branch: discovery
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 14:14:49 CET
 ## Graph
 
 ```
-* 0cfbd95 2026-12-11 alneb  (HEAD -> discovery) wip(discover B1): client-core test server — the admin-session mapping and the session itself as helpers (too_many_lines)
+* 035b4e8 2026-12-11 alneb  (HEAD -> discovery) feat(discover): the owner's answers to B1 — extractor update state in the database (extractor_env, extractor_hold, extractor_step behind a StateStore port; chorusd extract works without a server; update.json gone); RecordingVersion gains Cover and Unknown; extractor alerts (new: broken) for every user; the image ships qjs, python3, bwrap, uv and a hash-pinned baseline extractor env (session 014)
+* 238f093 2026-12-11 alneb  docs: history
+* 0cfbd95 2026-12-11 alneb  wip(discover B1): client-core test server — the admin-session mapping and the session itself as helpers (too_many_lines)
 * 45106b7 2026-12-11 alneb  wip(discover B1): debt paid back — the sidecar sends whole kbps and milliseconds (no float casts, two clippy allows gone); client-core admin_extractor/set_extractor_hold/check_extractor; the layers sweep also runs as an admin browser session so admin routes' 2xx bodies decode (layer exemptions 60 → 55)
 * 9e4a1e5 2026-12-11 alneb  docs(discover B1): REFACTOR-discovery-b1.md (as built, findings, open questions), DISCOVERY.md B1 as-built notes, GAPS (G-160/G-189 done; G-161/G-162/G-186 partial with what is left), CREDITS (sidecar libraries, uv, bubblewrap, the coldstore ytm_helper port), ARCHITECTURE crate map, INDEX
 * 079b586 2026-12-11 alneb  docs: history
@@ -26,18 +28,21 @@ Last regenerated: 2026-12-11 14:14:49 CET
 * 1e717d6 2026-12-11 alneb  wip(discover B1): search surfaces (G-162): services discover::search (per-provider deadline, late answers fill a 10-min cache), GET /api/discover/search + /api/discover/providers (OpenAPI), chorus-wire DTOs, client-core discover_search/discover_providers + discover::search rows, TUI Discover view on key 5 (type, Enter, rows with source badge, kind, version, duration; a late provider is asked again once); chorusd --extract-* flags start the sidecar under bwrap; canned provider for tests; CAPABILITIES/CLIENT-CORE rows
 * 8840890 2026-12-11 alneb  wip(discover B1): chorus-domain stream types (ProviderId, StreamRef + validated ids, RemoteRef, ExtractorHealth, warning classes); chorus-providers extract supervisor (bwrap/systemd-run sandbox, deadlines, hang/crash restart with backoff, RSS memory cap, health) and StreamProvider with YouTube Music + YouTube adapters behind breaker + rate bucket; fake-extractor tests
 * 9095f41 2026-12-11 alneb  wip(discover B1): chorus-extract sidecar — JSON-lines protocol (search/resolve/album/artist/watch/health/version), one ydl_options(), warnings as data, uv lockfile, offline tests
-| * 0a97276 2026-12-11 alneb  (catalogue) docs: history
-| * a3caf31 2026-12-11 alneb  wip: catalogue schema 2 — compact encodings (Spotify ids as 16-byte blobs, ISRC base-36 integers, UPC/date integers, type/label/genre dictionaries, FTS without columnsize), verbatim fallback counted; extras merged into the tier's catalogue in one transaction; tests
-| * 98d4e5f 2026-12-11 alneb  docs: history
-| * a039bcc 2026-12-11 alneb  docs: G-172 done — GAPS/ROADMAP status, INDEX entry for research/17, CREDITS for the preparation's libraries, DISCOVERY §8 trailer
-| * d9169d4 2026-12-11 alneb  docs: history
-| * 7de5ba7 2026-12-11 alneb  wip: research/17 — both catalogue tiers measured on the home server (rows, sizes, times, library ISRC coverage 97.2 % / 98.8 %, lookup latency); DISCOVERY §8 updated to the built script
-| * aafc229 2026-12-11 alneb  docs: history
-| * 785095b 2026-12-11 alneb  wip: catalogue-prepare.py --extras (owner: Spotify for metadata and discovery): audio features, track info + roles, artist–album edges, images as separate compact SQLite files per tier, cut from one download; tests on the miniature
-| * 2720fbb 2026-12-11 alneb  docs: history
-| * 39ffbb1 2026-12-11 alneb  wip: catalogue-prepare.py (G-172): Spotify metadata → catalogue.db by tier, resumable per part; name-key fixture shared by a Rust and a Python test; miniature-dataset tests
-|/  
-| * 45fd86e 2026-12-11 alneb  (main) docs: history
+| * b962e49 2026-12-11 alneb  (main) docs: history
+| * 05e1d5c 2026-12-11 alneb  feat(scripts): layers.py: receivers named api are Api (the syncer, outbox, player paths); TUI reach 31 certain / 51 upper of 151
+| * 90fbdcf 2026-12-11 alneb  docs: history
+| * 308c4d6 2026-12-11 alneb  feat(scripts): layers.py resolves calls by impl type, module path and known receivers (.api(), .reads()); TUI reach 12 certain / 51 upper of 151 ops; client-core fns reached 136 certain / 250 upper of 365
+| * 4f67b56 2026-12-11 alneb  docs: history
+| * 49c4eda 2026-12-11 alneb  feat(client-core): details — facts about songs, editions, artists and copies (credits with sources, ids, provenance, file, dates); song_page; album/artist pages carry their facts; UnixMs::date/iso8601 shared with Subsonic; docs/scripts/layers.py measures API → client-core → TUI/web reach (owner, session 014)
+| * 182a22e 2026-12-11 alneb  docs: history
+| * c5c3aea 2026-12-11 alneb  docs(roadmap): two lines — A main line (TUI first) by the main session, B discovery + metadata + clean and complete by agents (owner, session 014)
+| * 4e446b7 2026-12-11 alneb  docs: history
+| * 418abdf 2026-12-11 alneb  feat(imports): listen-merge rule 8 — same play reported twice (overlapping starts, renamed at the same second, start- vs end-stamped double scrobbles); Spotify skips no longer steal scrobbles; generic examples in comments (session 014)
+| * 3bb0db7 2026-12-11 alneb  docs: history
+| * d7b209d 2026-12-11 alneb  feat(imports): listen-merge second-chance merges (end-stamped scrobbles, version suffixes), Spotify duplicate rows, merges.txt for review; spotify-playlists-to-jspf.py converts every Spotify playlist export (Exportify, account data, SpotMyBackup) to JSPF (session 014)
+| * db3bb67 2026-12-11 alneb  docs: history
+| * 6414736 2026-12-11 alneb  feat(imports): listen-merge.py merges ListenBrainz + Last.fm CSV + Spotify extended history into one LB-format import zip; LISTEN-MERGE.md documents every export format met and the dedup rules (session 014)
+| * 45fd86e 2026-12-11 alneb  docs: history
 | * 7ef4281 2026-12-11 alneb  feat(lyrics): on-demand LRCLIB lookup done (G-220): services test for lookup_now (asks once, answers stand, transient failures store nothing); LYRICS.md §8 as built; capability row; G-220 done
 | * a17e3f9 2026-12-11 alneb  test(store): name the new lyrics-candidate test files (G-220)
 | * 07b6e47 2026-12-11 alneb  wip(lyrics): Background::start takes the shared LRCLIB client and period (clippy)
@@ -49,6 +54,23 @@ Last regenerated: 2026-12-11 14:14:49 CET
 | * 0636138 2026-12-11 alneb  wip(shuffle): r toggles shuffle with the user's shuffler (new per-user setting shuffle_algorithm: domain, store, wire, API, client-core, TUI Settings row); g r shuffles the whole library (client-core playing::shuffle_all); Algorithm::cycle removed (G-224) — OpenAPI bless + web types pending
 | * c9ae3e6 2026-12-11 alneb  docs: history
 | * fd0dee0 2026-12-11 alneb  docs: metadata as a parallel track (MD0–MD8, G-235 MusicBrainz matching of the owned library); roadmap tables regenerated
+|/  
+| * e66969a 2026-12-11 alneb  (catalogue) docs(research/17): the extras measured; the library songs ≥ 1 missed and why; the rescue as built (68 of 805 parts by footer stats, 2,185,573 tracks); sections for schema 2 and fast search
+| * 23ed3dc 2026-12-11 alneb  docs(catalogue): CATALOGUE.md — the file format (schema 2, encodings, merged extras, meta) and the search paths with measured latency, for the lookup layer; notes for the future metadata API (member credits, ISRC fallback)
+| * c32eaca 2026-12-11 alneb  feat(catalogue): catalogue-bench.py — seek and text-candidate latency on a schema-2 file; artist-first (name key → index) beats FTS bm25 by ~100× at equal recall
+| * 3c81e16 2026-12-11 alneb  docs(discovery): §8 schema 2 encodings, merged extras, the rescue of new releases, the ISRC-mismatch text fallback (G-172)
+| * 4fe26d1 2026-12-11 alneb  feat(catalogue): rescue new popularity-0 releases by known artists (owner, 2026-12-11) — ranking parts chosen from Parquet footer stats, rescue_* stages fetch only the new tracks/albums/credits/artists/genres, an extras round covers what joined the tier after the extras were staged; rule kept in the staging config and meta; 3 tests
+| * 2b7c0fa 2026-12-11 alneb  feat(catalogue): text fallback for library songs whose ISRC the catalogue lacks — identity::best_match over RecordingFacts generic in the artist identity (name keys against the catalogue); the owner's remaster rule checked on the 25 real misses (King Crimson 1999 vs 2014 merge, Jethro Tull and Adriian go to review); catalogue-link-cases.py gathers the fixture
+| * 0a97276 2026-12-11 alneb  docs: history
+| * a3caf31 2026-12-11 alneb  wip: catalogue schema 2 — compact encodings (Spotify ids as 16-byte blobs, ISRC base-36 integers, UPC/date integers, type/label/genre dictionaries, FTS without columnsize), verbatim fallback counted; extras merged into the tier's catalogue in one transaction; tests
+| * 98d4e5f 2026-12-11 alneb  docs: history
+| * a039bcc 2026-12-11 alneb  docs: G-172 done — GAPS/ROADMAP status, INDEX entry for research/17, CREDITS for the preparation's libraries, DISCOVERY §8 trailer
+| * d9169d4 2026-12-11 alneb  docs: history
+| * 7de5ba7 2026-12-11 alneb  wip: research/17 — both catalogue tiers measured on the home server (rows, sizes, times, library ISRC coverage 97.2 % / 98.8 %, lookup latency); DISCOVERY §8 updated to the built script
+| * aafc229 2026-12-11 alneb  docs: history
+| * 785095b 2026-12-11 alneb  wip: catalogue-prepare.py --extras (owner: Spotify for metadata and discovery): audio features, track info + roles, artist–album edges, images as separate compact SQLite files per tier, cut from one download; tests on the miniature
+| * 2720fbb 2026-12-11 alneb  docs: history
+| * 39ffbb1 2026-12-11 alneb  wip: catalogue-prepare.py (G-172): Spotify metadata → catalogue.db by tier, resumable per part; name-key fixture shared by a Rust and a Python test; miniature-dataset tests
 |/  
 * e43e1bf 2026-12-11 alneb  docs: history
 * f31e957 2026-12-11 alneb  docs: the audit of all 13 sessions applied — session-013 decisions recorded (superseded entries marked), G-227–G-234 (Takeout import, Wrapped, organiser AI, slskd, web UI served, perf findings, real-client checks, Last.fm without Pro), stale gap statuses fixed, roadmap order: discovery in parallel, clean and complete after it
@@ -945,6 +967,55 @@ Last regenerated: 2026-12-11 14:14:49 CET
 ```
 
 ## Commits with stats
+
+### 035b4e8 — feat(discover): the owner's answers to B1 — extractor update state in the database (extractor_env, extractor_hold, extractor_step behind a StateStore port; chorusd extract works without a server; update.json gone); RecordingVersion gains Cover and Unknown; extractor alerts (new: broken) for every user; the image ships qjs, python3, bwrap, uv and a hash-pinned baseline extractor env (session 014)
+
+- Author: alneb
+- Date: 2026-12-11
+
+ .dockerignore                                      |   8 +-
+ ...0571d5afc7f461404b35b48e1cc79cada96053d236.json |  12 +
+ ...70f11331fa0e936105d0a51f9ece09796f34238262.json |  12 +
+ ...2e584c68c23dd506f594684bf55340687312b4a5b7.json |  74 ++++++
+ ...adcfc48da330645e56bd778f6f82b849917fb5322d.json |  12 +
+ ...a5aa542f0d27b6f4b74e2bf92105f45d8dce4a120d.json |  12 +
+ ...d387f23d59374b628590f4d5f1cab054ba6eb599f9.json |  12 +
+ ...5ad10b1a230bd985c3b776182d345216156a25faf4.json |  12 +
+ ...00854138d267082324d72e2578132464fc548e86ad.json | 110 +++++++++
+ ...7bbd5e2b0b271e608b75549b1eff0337804ecf89a3.json |  62 +++++
+ ...57e954744cabec06e7a17406eb90c7a76e992dd218.json |  12 +
+ Dockerfile                                         |  27 ++-
+ crates/chorus-api/src/alerts.rs                    |   9 +-
+ crates/chorus-api/src/discover.rs                  |  81 ++++---
+ crates/chorus-client-core/src/discover.rs          |   3 +-
+ crates/chorus-domain/src/stream.rs                 |  18 ++
+ crates/chorus-domain/src/title.rs                  |  12 +
+ .../chorus-providers/src/extract/update/layout.rs  |  83 +------
+ crates/chorus-providers/src/extract/update/mod.rs  | 122 +++++++---
+ .../chorus-providers/src/extract/update/state.rs   | 129 ++++++++++
+ crates/chorus-providers/src/stream/mod.rs          |  10 +-
+ crates/chorus-providers/tests/it/extract_update.rs |  26 +-
+ crates/chorus-server/src/discover.rs               |  37 ++-
+ crates/chorus-server/src/main.rs                   |   4 +-
+ .../src/discover/extractor_state.rs                | 139 +++++++++++
+ crates/chorus-services/src/discover/mod.rs         |   3 +
+ crates/chorus-store/migrations/0001_schema.sql     |  40 +++-
+ crates/chorus-store/src/extractor.rs               | 264 +++++++++++++++++++++
+ crates/chorus-store/src/lib.rs                     |   2 +
+ crates/chorus-wire/src/alerts.rs                   |  11 +-
+ docs/GAPS.md                                       |   2 +-
+ docs/REFACTOR-discovery-b1.md                      |  38 ++-
+ docs/api/openapi.json                              |   9 +-
+ docs/design/DISCOVERY.md                           |  13 +-
+ 34 files changed, 1212 insertions(+), 208 deletions(-)
+
+### 238f093 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 60 +++++++++++++++++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 56 insertions(+), 4 deletions(-)
 
 ### 0cfbd95 — wip(discover B1): client-core test server — the admin-session mapping and the session itself as helpers (too_many_lines)
 
