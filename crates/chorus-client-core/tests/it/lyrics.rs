@@ -1,6 +1,5 @@
 //! Lyrics against a real chorusd: the parsed versions, best first, kept on disk so a song heard
 //! online shows its words with the server gone; the line a player highlights.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::support;
 use chorus_client_core::api::Api;

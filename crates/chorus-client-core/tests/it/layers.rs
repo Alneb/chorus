@@ -8,7 +8,6 @@
 //!
 //! Answers don't matter here (a 403 or 404 still reached the route); what each method returns
 //! is tested where the feature is.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::support;
 use std::collections::{BTreeMap, BTreeSet};

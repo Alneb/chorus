@@ -1,5 +1,4 @@
 //! Play events and listens over the native API.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::common;
 use std::sync::Arc;

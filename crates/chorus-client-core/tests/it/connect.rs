@@ -1,7 +1,6 @@
 //! Queue sync and Chorus Connect against a real chorusd: a stale queue edit replayed on the
 //! server's queue (409), and two clients of one user handing playback back and forth over real
 //! `/api/events` sockets (remote edits followed, remote control, transfer, takeover).
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::support;
 use std::sync::Arc;

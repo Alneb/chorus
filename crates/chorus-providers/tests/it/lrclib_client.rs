@@ -1,6 +1,5 @@
 //! The LRCLIB client against a local mock server (never lrclib.net): the request's shape and
 //! User-Agent, what 404 and an instrumental mean, and a 429 pausing the client locally.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::mock;
 use std::time::Duration;

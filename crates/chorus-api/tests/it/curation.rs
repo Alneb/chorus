@@ -1,6 +1,5 @@
 //! Curation over the native API: every route, seen by an admin (who curates), a plain user (who
 //! doesn't, until an admin grants it) and a scrobbler key (which lacks the scope).
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::common;
 use std::sync::Arc;

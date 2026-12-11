@@ -1,6 +1,5 @@
 //! Chorus Connect end to end: the versioned queue over REST, and presence, remote control and
 //! transfer between two real WebSocket clients.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::net::SocketAddr;
 use std::sync::Arc;

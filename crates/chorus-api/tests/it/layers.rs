@@ -13,7 +13,6 @@
 //!
 //! This file is shared: chorus-subsonic's and chorus-lb's tests/layers.rs include it, so any
 //! adapter crate's tests check all three.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};

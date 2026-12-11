@@ -1,7 +1,6 @@
 //! The Last.fm client against a local mock server (never the real service, never real keys):
 //! signed form posts, batches of 50, per-scrobble ignores, error codes, web auth and the history
 //! fetch.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::mock;
 use std::collections::BTreeMap;

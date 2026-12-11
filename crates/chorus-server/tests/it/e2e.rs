@@ -19,7 +19,6 @@
 //! A third covers linking (never the real MusicBrainz: a mock): with `--musicbrainz`, "resolve"
 //! wakes the sweep, which links a text the library couldn't through MusicBrainz's MBID; a text
 //! MusicBrainz doesn't know stays unlinked until `chorusd listens link` links it by hand.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::mock;
 

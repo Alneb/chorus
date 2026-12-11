@@ -1,6 +1,5 @@
 //! A user's own settings (`/api/me/settings`, design/SETTINGS.md): defaults, a patch, the sync
 //! change only that user sees, and "show hidden" honoured by the catalogue reads.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::common;
 use std::sync::Arc;

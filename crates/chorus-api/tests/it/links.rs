@@ -1,6 +1,5 @@
 //! Link management over the native API: unlinked texts, possibly wrong links, a person's link
 //! and unlink, and resolving now.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::common;
 use common::{json_of, req};

@@ -1,5 +1,4 @@
 //! The native library API over HTTP, with signed stream and cover URLs.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::sync::Arc;
 

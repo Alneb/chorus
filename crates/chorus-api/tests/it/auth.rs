@@ -1,5 +1,4 @@
 //! The `Authed<S>` extractor over real HTTP: bearer device keys, session cookies, scopes, logout.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::common;
 use std::sync::Arc;

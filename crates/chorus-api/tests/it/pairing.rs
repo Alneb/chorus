@@ -1,6 +1,5 @@
 //! Device logins over real HTTP: native pairing (RFC 8628 shape) and the IdP device flow's
 //! ID-token exchange, each ending in a device key that works as a bearer on `/api/me`.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::common;
 use std::sync::Arc;

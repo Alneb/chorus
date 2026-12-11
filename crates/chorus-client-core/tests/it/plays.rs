@@ -1,6 +1,5 @@
 //! Play events end to end against a real chorusd: the outbox (offline, revoked, a refused play
 //! set aside), and the player actor producing events that the server counts as one listen.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::support;
 use std::sync::Arc;

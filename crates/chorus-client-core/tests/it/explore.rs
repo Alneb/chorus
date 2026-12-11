@@ -1,7 +1,6 @@
 //! What a UI shows beyond lists, against a real chorusd: the search choice (server online, the
 //! mirror offline or when the server can't answer), artist and album pages from the mirror,
 //! covers (a cover the server doesn't have is remembered), the account settings round trip.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::support;
 use std::time::Duration;

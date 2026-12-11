@@ -1,5 +1,4 @@
 //! Likes and listen deletes over the native API.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::common;
 use common::{json_of, req};

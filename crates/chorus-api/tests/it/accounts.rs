@@ -1,7 +1,6 @@
 //! One's own account over the native API: password, "log out everywhere", devices, sink
 //! accounts and listen imports. Each route is called by its owner, by another user (404) and,
 //! for the session-only ones, with a device key (403). Credentials never come back out.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::fmt::Write as _;
 

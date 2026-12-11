@@ -1,7 +1,6 @@
 //! The write outbox against a real chorusd: ops queued with the server unreachable show in the
 //! mirror at once, survive a sync that brings other changes, flush in order, replay without
 //! duplicates, and end with the mirror equal to the server. A refused op is set aside.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::support;
 use chorus_client_core::api::{Admission, Api};

@@ -1,6 +1,5 @@
 //! End-to-end over HTTP (in process): the requests Pano Scrobbler, Web Scrobbler and
 //! multi-scrobbler send, against a real temporary store.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::sync::Arc;
 

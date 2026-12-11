@@ -1,6 +1,5 @@
 //! `Client`: freshness before and after the first sync, a write made offline waits and is
 //! shown, and the next online sync sends it first.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::support;
 use chorus_client_core::api::{Admission, Api};

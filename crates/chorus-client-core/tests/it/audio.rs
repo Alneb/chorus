@@ -1,7 +1,6 @@
 //! The audio engine against a real chorusd: signed stream URLs read over HTTP (with Range for
 //! seeking), decoded, joined gaplessly and rendered to a WAV file that is then checked sample by
 //! sample. No sound device needed.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::support;
 use std::time::{Duration, Instant};
