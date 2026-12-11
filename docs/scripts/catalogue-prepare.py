@@ -217,6 +217,12 @@ class Dataset:
         "track_artists": "spotify_clean.sqlite3",
         "artists": "spotify_clean.sqlite3",
         "artist_genres": "spotify_clean.sqlite3",
+        # --extras only (separate files, see EXTRAS below)
+        "track_audio_features": "spotify_clean_audio_features.sqlite3",
+        "track_files": "spotify_clean_track_files.sqlite3",
+        "artist_albums": "spotify_clean.sqlite3",
+        "album_images": "spotify_clean.sqlite3",
+        "artist_images": "spotify_clean.sqlite3",
     }
 
     def __init__(self, base: str, manifest: dict):
@@ -307,6 +313,12 @@ class Stage(enum.Enum):
     CREDITS = "credits"
     ARTISTS = "artists"
     GENRES = "genres"
+    # --extras
+    FEATURES = "features"
+    TRACKINFO = "trackinfo"
+    ARTIST_ALBUMS = "artist_albums"
+    ALBUM_IMAGES = "album_images"
+    ARTIST_IMAGES = "artist_images"
 
 
 @dataclasses.dataclass
@@ -323,6 +335,9 @@ class Config:
     fixture: Path
     isrc_list: Path | None
     stop_after_parts: int | None = None  # tests: stop cleanly after N parts, as a Ctrl-C would
+    extras: bool = False  # also write the extra datasets (audio features, track info, artist–album, images)
+    extras_tiers: tuple[int, ...] = ()  # the tiers to write extras for (each ≥ min_popularity)
+    image_head_min: int = 1000  # a URL head enters the image dictionary from this many uses
 
 
 class Stopped(Exception):
@@ -714,6 +729,9 @@ def build(cfg: Config, stager: Stager, fixture_cases: int, fixture_sha: str) -> 
     span = con.execute("SELECT min(fetched_at), max(fetched_at) FROM track WHERE in_rank").fetchone()
     snap_from, snap_to = (dt.datetime.fromtimestamp(x / (1000 if x > 1e11 else 1), dt.UTC).date().isoformat() if x else "unknown" for x in span)
     out = cfg.out or cfg.work / f"catalogue-{snap_to[:7]}-pop{n}.db"
+    if out.exists():
+        log.info("stage=build %s already exists: kept (delete it to rebuild)", out)
+        return out
     # ≈ 250 B per track all-in (research/13 §6): refuse to start a build the disk can't hold.
     check_disk(cfg, need_bytes=counts["track"] * 260, what="the SQLite build")
     partial = out.with_name(out.name + ".partial")
@@ -844,6 +862,352 @@ def coverage(db_path: Path, isrc_list: Path) -> dict:
 
 
 # ─────────────────────────────────────────────────────────────────────────────────────────────────
+# Extras (--extras; owner, 2026-12-11: "Spotify for metadata and discovery … all in different
+# datasets, in the most effective compressed and fast way to access them"). Each extra is its own
+# SQLite file next to the catalogue, keyed by the catalogue's rowids, so chorus attaches only what
+# a feature needs and the catalogue's schema stays version 1. SQLite, not Parquet: every use is an
+# index seek (< 1 ms) and chorus already links SQLite; DuckDB can ATTACH these for bulk scans.
+# Compactness comes from the encoding, not a codec: floats as exact scaled integers (SQLite stores
+# small integers in 1–4 bytes, a REAL always in 8), image URLs as 12-byte ids plus a dictionary.
+#
+# The extras are downloaded ONCE, for the staging's tier (run them with --min-popularity 1), and a
+# file per tier in --extras-tiers is cut from that staging locally (≥ 10 is a subset of ≥ 1).
+# ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+EXTRAS_STAGE_SCHEMA = """
+CREATE TABLE IF NOT EXISTS ext_feature (track BIGINT, danceability DOUBLE, energy DOUBLE, speechiness DOUBLE,
+    acousticness DOUBLE, instrumentalness DOUBLE, liveness DOUBLE, valence DOUBLE, loudness DOUBLE, tempo DOUBLE,
+    key INTEGER, mode INTEGER, time_signature INTEGER);
+CREATE TABLE IF NOT EXISTS ext_trackinfo (track BIGINT, languages TEXT, has_lyrics INTEGER, original_title TEXT,
+    version_title TEXT, artist_roles TEXT);
+CREATE TABLE IF NOT EXISTS ext_artist_album (artist BIGINT, album BIGINT, appears_on INTEGER, implicit INTEGER, idx INTEGER);
+CREATE TABLE IF NOT EXISTS ext_image (kind INTEGER, owner BIGINT, width INTEGER, height INTEGER, url TEXT);
+"""
+
+# Audio features: the 7 unit-interval features × 1e9 and loudness/tempo × 1e6, as integers. The
+# values have 3 significant digits (0.00643, 1.23e-05, -15.858), so these grids hold them exactly;
+# the build counts any value that doesn't round-trip (meta `inexact_values`, expected 0).
+UNIT_FEATURES = ("danceability", "energy", "speechiness", "acousticness", "instrumentalness", "liveness", "valence")
+UNIT_SCALE = 1_000_000_000
+DB_SCALE = 1_000_000  # loudness (dB) and tempo (BPM)
+
+IMAGE_PREFIX = "https://i.scdn.co/image/"
+IMAGE_KINDS = {0: "album", 1: "artist"}
+
+
+def stage_extras(stager: Stager) -> None:
+    """Download the extras for the staging's tier (each table's parts resumable as usual)."""
+    con = stager.con
+    con.execute(EXTRAS_STAGE_SCHEMA)
+    # Audio features and track files are keyed by the Spotify track id: join on a sorted copy.
+    stager.sorted_table("tier_sp", "SELECT sp_id, rowid FROM track WHERE in_rank ORDER BY sp_id")
+    stager.sorted_table("tier_albums", "SELECT DISTINCT rowid FROM need WHERE kind = 'album' ORDER BY 1")
+    stager.sorted_table("tier_artists", "SELECT DISTINCT rowid FROM need WHERE kind = 'artist' ORDER BY 1")
+    ds = stager.dataset
+    f_cols = ", ".join(f"f.{c}" for c in (*UNIT_FEATURES, "loudness", "tempo", "key", "mode", "time_signature"))
+    stager.run_parts(
+        Stage.FEATURES,
+        stager.limit(ds.parts["track_audio_features"]),
+        lambda p: f"""INSERT INTO ext_feature SELECT t.rowid, {f_cols}
+                      FROM {stager.src(p)} f JOIN tier_sp t ON t.sp_id = f.track_id WHERE f.null_response = 0""",
+    )
+    stager.run_parts(
+        Stage.TRACKINFO,
+        stager.limit(ds.parts["track_files"]),
+        lambda p: f"""INSERT INTO ext_trackinfo
+                      SELECT t.rowid, f.language_of_performance, f.has_lyrics, f.original_title, f.version_title, f.artist_roles
+                      FROM {stager.src(p)} f JOIN tier_sp t ON t.sp_id = f.track_id
+                      WHERE coalesce(f.language_of_performance, f.original_title, f.version_title, f.artist_roles) IS NOT NULL
+                         OR f.has_lyrics IS NOT NULL""",
+    )
+    stager.run_parts(
+        Stage.ARTIST_ALBUMS,
+        stager.limit(ds.parts["artist_albums"]),
+        lambda p: f"""INSERT INTO ext_artist_album
+                      SELECT s.artist_rowid, s.album_rowid, s.is_appears_on, s.is_implicit_appears_on, s.index_in_album
+                      FROM {stager.src(p)} s JOIN tier_albums a ON a.rowid = s.album_rowid""",
+    )
+    stager.run_parts(
+        Stage.ALBUM_IMAGES,
+        stager.limit(ds.parts["album_images"]),
+        lambda p: f"""INSERT INTO ext_image SELECT 0, s.album_rowid, s.width, s.height, s.url
+                      FROM {stager.src(p)} s JOIN tier_albums a ON a.rowid = s.album_rowid""",
+    )
+    stager.run_parts(
+        Stage.ARTIST_IMAGES,
+        stager.limit(ds.parts["artist_images"]),
+        lambda p: f"""INSERT INTO ext_image SELECT 1, s.artist_rowid, s.width, s.height, s.url
+                      FROM {stager.src(p)} s JOIN tier_artists a ON a.rowid = s.artist_rowid""",
+    )
+    if STOP.is_set():
+        raise Stopped("stopped by a signal")
+
+
+def tier_sets(con, tier: int) -> None:
+    """(Re)create the rowid sets of one tier, cut from the staging: its tracks, their albums, the
+    artists credited on them. They equal what a staging run at that tier would have fetched."""
+    con.execute(f"""CREATE OR REPLACE TABLE x_tracks AS
+                    SELECT t.rowid FROM track t JOIN rank r ON r.track_rowid = t.rowid
+                    WHERE t.in_rank AND r.popularity >= {tier} ORDER BY 1""")
+    con.execute("CREATE OR REPLACE TABLE x_albums AS SELECT DISTINCT t.album AS rowid FROM track t JOIN x_tracks USING (rowid) ORDER BY 1")
+    con.execute("""CREATE OR REPLACE TABLE x_artists AS
+                   SELECT DISTINCT ta.artist AS rowid FROM track_artist ta JOIN x_tracks x ON x.rowid = ta.track ORDER BY 1""")
+
+
+def write_sqlite(path: Path, schema: str, loads: list[tuple[str, str, str]], con, meta: dict, finish: Iterable[str] = ()) -> dict[str, int]:
+    """One extras file: schema, then each (table, DuckDB query, INSERT) streamed in batches, then
+    `finish` statements (indexes), meta, ANALYZE; written to .partial and renamed when complete."""
+    partial = path.with_name(path.name + ".partial")
+    partial.unlink(missing_ok=True)
+    db = sqlite3.connect(partial, isolation_level=None)
+    for pragma in ("journal_mode = OFF", "synchronous = OFF", "cache_size = -500000"):
+        db.execute(f"PRAGMA {pragma}")
+    db.executescript("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;\n" + schema)
+    counts = {}
+    for table, sql, insert in loads:
+        t0 = time.monotonic()
+        total = 0
+        db.execute("BEGIN")
+        for rows in batches(con, sql):
+            db.executemany(insert, rows)
+            total += len(rows)
+        db.execute("COMMIT")
+        counts[table] = counts.get(table, 0) + total
+        log.info("stage=extras %s: %s +%d rows (%.0f s)", path.name, table, total, time.monotonic() - t0)
+    for stmt in finish:
+        db.execute(stmt)
+    full = {**meta, **{f"count_{k}": v for k, v in counts.items()}}
+    db.executemany("INSERT INTO meta VALUES (?, ?)", [(k, str(v)) for k, v in full.items()])
+    db.execute("ANALYZE")
+    db.close()
+    partial.rename(path)
+    log.info("stage=extras wrote %s (%.2f GB)", path, path.stat().st_size / 1e9)
+    return counts
+
+
+def write_extras(cfg: Config, stager: Stager, catalogue: Path) -> list[Path]:
+    con = stager.con
+    written = []
+    for tier in cfg.extras_tiers:
+        tier_sets(con, tier)
+        # Named after the tier's catalogue file: catalogue-<snapshot>-pop<tier>-<dataset>.db
+        stem = catalogue.name.removesuffix(".db").rsplit("-pop", 1)[0] + f"-pop{tier}"
+        base_meta = {
+            "schema_version": SCHEMA_VERSION,
+            "script_version": SCRIPT_VERSION,
+            "dataset": DATASET,
+            "dataset_revision": cfg.revision,
+            "tier_min_popularity": tier,
+            "catalogue": f"{stem}.db",
+            "built_at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
+            "keys": "track/album/artist = the catalogue's rowids (the dataset's SQLite rowids)",
+        }
+        check_disk(cfg, need_bytes=con.execute("SELECT count(*) FROM x_tracks").fetchone()[0] * 80, what=f"the extras for tier {tier}")
+        written += [
+            write_features(cfg, con, stem, base_meta),
+            write_trackinfo(cfg, con, stem, base_meta),
+            write_artist_albums(cfg, con, stem, base_meta),
+            write_images(cfg, con, stem, base_meta),
+        ]
+    return written
+
+
+def extras_path(cfg: Config, stem: str, name: str) -> Path | None:
+    path = (cfg.out.parent if cfg.out else cfg.work) / f"{stem}-{name}.db"
+    if path.exists():
+        log.info("stage=extras %s already exists: kept (delete it to rebuild)", path)
+        return None
+    return path
+
+
+def write_features(cfg: Config, con, stem: str, base_meta: dict) -> Path:
+    path = extras_path(cfg, stem, "features")
+    if path is None:
+        return (cfg.out.parent if cfg.out else cfg.work) / f"{stem}-features.db"
+    unit = ", ".join(f"CAST(round(f.{c} * {UNIT_SCALE}) AS BIGINT)" for c in UNIT_FEATURES)
+    inexact = " + ".join(
+        [f"count(*) FILTER (WHERE round(f.{c} * {UNIT_SCALE}) / {UNIT_SCALE} <> f.{c})" for c in UNIT_FEATURES]
+        + [f"count(*) FILTER (WHERE round(f.{c} * {DB_SCALE}) / {DB_SCALE} <> f.{c})" for c in ("loudness", "tempo")]
+    )
+    bad = con.execute(f"SELECT {inexact} FROM ext_feature f JOIN x_tracks x ON x.rowid = f.track").fetchone()[0]
+    log.info("stage=extras features: %d values off the integer grid (expected 0)", bad)
+    schema = f"""
+-- One row per catalogue track that Spotify analysed. Unit-interval features are integers in
+-- billionths (value = column / {UNIT_SCALE}); loudness (dB) and tempo (BPM) in millionths
+-- (/ {DB_SCALE}). key: 0–11 pitch class (-1 = none), mode: 1 major / 0 minor.
+CREATE TABLE feature (
+    track INTEGER PRIMARY KEY,
+    {", ".join(f"{c} INTEGER" for c in UNIT_FEATURES)},
+    loudness INTEGER, tempo INTEGER, key INTEGER, mode INTEGER, time_signature INTEGER
+);"""
+    write_sqlite(
+        path, schema,
+        [("feature",
+          f"""SELECT f.track, {unit}, CAST(round(f.loudness * {DB_SCALE}) AS BIGINT), CAST(round(f.tempo * {DB_SCALE}) AS BIGINT),
+                     f.key, f.mode, f.time_signature
+              FROM ext_feature f JOIN x_tracks x ON x.rowid = f.track
+              QUALIFY row_number() OVER (PARTITION BY f.track) = 1 ORDER BY f.track""",
+          f"INSERT INTO feature VALUES ({', '.join('?' * 13)})")],
+        con, {**base_meta, "unit_scale": UNIT_SCALE, "db_scale": DB_SCALE, "inexact_values": bad},
+    )
+    return path
+
+
+def write_trackinfo(cfg: Config, con, stem: str, base_meta: dict) -> Path:
+    """track_files' small columns: languages ('en', 'en,es'; '' when the list is empty, which
+    Spotify uses for "declared, none"), has_lyrics, original/version title, artist roles."""
+    path = extras_path(cfg, stem, "trackinfo")
+    if path is None:
+        return (cfg.out.parent if cfg.out else cfg.work) / f"{stem}-trackinfo.db"
+    schema = """
+CREATE TABLE track_info (
+    track          INTEGER PRIMARY KEY,
+    languages      TEXT,     -- ISO 639 codes, comma-joined; 'zxx' = no linguistic content
+    has_lyrics     INTEGER,
+    original_title TEXT,
+    version_title  TEXT
+);
+-- Spotify's credited roles in order. artist = the catalogue's artist rowid when the artist is in
+-- the catalogue, else NULL with the Spotify id kept in sp_id.
+CREATE TABLE role (code INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE);
+CREATE TABLE track_role (
+    track    INTEGER NOT NULL,
+    position INTEGER NOT NULL,
+    artist   INTEGER,
+    sp_id    TEXT,
+    role     INTEGER NOT NULL REFERENCES role(code),
+    PRIMARY KEY (track, position)
+) WITHOUT ROWID;"""
+    # unnest and generate_subscripts in one select list run in lockstep: element n with index n.
+    con.execute("""CREATE OR REPLACE TABLE x_roles AS
+        SELECT track, pos - 1 AS position, e.id AS sp_id, e.role AS role FROM (
+            SELECT track, unnest(j) AS e, generate_subscripts(j, 1) AS pos FROM (
+                SELECT DISTINCT ON (i.track) i.track, from_json(i.artist_roles, '[{"id":"VARCHAR","role":"VARCHAR"}]') AS j
+                FROM ext_trackinfo i JOIN x_tracks x ON x.rowid = i.track
+                WHERE i.artist_roles IS NOT NULL ORDER BY i.track))""")
+    con.execute("CREATE OR REPLACE TABLE x_role_names AS SELECT row_number() OVER (ORDER BY role) AS code, role FROM (SELECT DISTINCT role FROM x_roles WHERE role IS NOT NULL)")
+    write_sqlite(
+        path, schema,
+        [("track_info",
+          """SELECT i.track,
+                    CASE WHEN i.languages IS NULL THEN NULL
+                         ELSE array_to_string(from_json(i.languages, '["VARCHAR"]'), ',') END,
+                    i.has_lyrics, i.original_title, nullif(i.version_title, '')
+             FROM (SELECT DISTINCT ON (track) * FROM ext_trackinfo i JOIN x_tracks x ON x.rowid = i.track ORDER BY track) i
+             ORDER BY i.track""",
+          "INSERT INTO track_info VALUES (?,?,?,?,?)"),
+         ("role", "SELECT code, role FROM x_role_names ORDER BY code", "INSERT INTO role VALUES (?,?)"),
+         ("track_role",
+          """SELECT r.track, r.position, a.rowid, CASE WHEN a.rowid IS NULL THEN r.sp_id END, n.code
+             FROM x_roles r JOIN x_role_names n ON n.role = r.role LEFT JOIN artist a ON a.sp_id = r.sp_id
+             ORDER BY r.track, r.position""",
+          "INSERT INTO track_role VALUES (?,?,?,?,?)")],
+        con, base_meta,
+        finish=["CREATE INDEX track_role_by_artist ON track_role(artist) WHERE artist IS NOT NULL"],
+    )
+    return path
+
+
+def write_artist_albums(cfg: Config, con, stem: str, base_meta: dict) -> Path:
+    """Who appears on the tier's albums, including "appears on" credits (compilations, features):
+    the artist graph's album edges. artist may be outside the catalogue's artist table."""
+    path = extras_path(cfg, stem, "artist-albums")
+    if path is None:
+        return (cfg.out.parent if cfg.out else cfg.work) / f"{stem}-artist-albums.db"
+    schema = """
+CREATE TABLE artist_album (
+    album      INTEGER NOT NULL,
+    artist     INTEGER NOT NULL,
+    appears_on INTEGER NOT NULL,  -- 1: the artist appears on it (not one of its album artists)
+    implicit   INTEGER NOT NULL,  -- 1: inferred by Spotify from track credits
+    idx        INTEGER,           -- the dataset's index_in_album
+    PRIMARY KEY (album, artist)
+) WITHOUT ROWID;"""
+    write_sqlite(
+        path, schema,
+        [("artist_album",
+          """SELECT s.album, s.artist, min(s.appears_on), min(s.implicit), min(s.idx)
+             FROM ext_artist_album s JOIN x_albums x ON x.rowid = s.album
+             GROUP BY s.album, s.artist ORDER BY s.album, s.artist""",
+          "INSERT INTO artist_album VALUES (?,?,?,?,?)")],
+        con, base_meta,
+        finish=["CREATE INDEX artist_album_by_artist ON artist_album(artist, album)"],
+    )
+    return path
+
+
+def write_images(cfg: Config, con, stem: str, base_meta: dict) -> Path:
+    """Image URLs, rebuilt exactly on read. A Spotify CDN URL is IMAGE_PREFIX + 40 hex; the first
+    16 hex ("head") encode the image family and size (e.g. ab67616d0000b273 = album 640×640) and
+    the last 24 identify the picture, shared by its sizes. So a picture is one row: a 12-byte id
+    plus a bitmask over the `image_head` dictionary (heads seen ≥ 1000 times with one size). URLs
+    of any other shape are kept as 20 raw bytes (`image_raw`) or, failing that, verbatim (`image_url`)."""
+    path = extras_path(cfg, stem, "images")
+    if path is None:
+        return (cfg.out.parent if cfg.out else cfg.work) / f"{stem}-images.db"
+    hexurl = f"regexp_matches(url, '^{IMAGE_PREFIX.replace('.', '[.]')}[0-9a-f]{{40}}$')"
+    con.execute(f"""CREATE OR REPLACE TABLE x_img AS
+        SELECT DISTINCT i.kind, i.owner, i.width, i.height, i.url FROM ext_image i
+        WHERE (i.kind = 0 AND i.owner IN (SELECT rowid FROM x_albums)) OR (i.kind = 1 AND i.owner IN (SELECT rowid FROM x_artists))""")
+    # The dictionary: frequent heads whose size never varies; at most 62 so a bitmask fits.
+    con.execute(f"""CREATE OR REPLACE TABLE x_heads AS
+        SELECT row_number() OVER (ORDER BY n DESC, head) - 1 AS code, head, width, height FROM (
+            SELECT substr(url, {len(IMAGE_PREFIX) + 1}, 16) AS head, min(width) AS width, min(height) AS height, count(*) AS n
+            FROM x_img WHERE {hexurl}
+            GROUP BY 1 HAVING count(DISTINCT (width, height)) = 1 AND count(*) >= {cfg.image_head_min})
+        QUALIFY code < 62""")
+    tail = f"substr(i.url, {len(IMAGE_PREFIX) + 17}, 24)"
+    con.execute(f"""CREATE OR REPLACE TABLE x_img_coded AS
+        SELECT i.*, h.code FROM x_img i LEFT JOIN x_heads h ON {hexurl} AND h.head = substr(i.url, {len(IMAGE_PREFIX) + 1}, 16)""")
+    total = con.execute("SELECT count(*) FROM x_img").fetchone()[0]
+    schema = f"""
+-- URL = '{IMAGE_PREFIX}' || head || hex(id), one URL per bit set in `heads` (bit n = code n).
+CREATE TABLE image_head (code INTEGER PRIMARY KEY, head TEXT NOT NULL, width INTEGER, height INTEGER);
+CREATE TABLE image (
+    kind  INTEGER NOT NULL,  -- 0 album, 1 artist
+    owner INTEGER NOT NULL,  -- the album's or artist's rowid
+    id    BLOB    NOT NULL,  -- 12 bytes: the URL's last 24 hex
+    heads INTEGER NOT NULL,  -- bitmask over image_head.code
+    PRIMARY KEY (kind, owner, id)
+) WITHOUT ROWID;
+-- Hex URLs with a head outside the dictionary: URL = prefix || hex(hash).
+CREATE TABLE image_raw (kind INTEGER NOT NULL, owner INTEGER NOT NULL, hash BLOB NOT NULL, width INTEGER, height INTEGER,
+                        PRIMARY KEY (kind, owner, hash)) WITHOUT ROWID;
+-- Anything else, verbatim.
+CREATE TABLE image_url (kind INTEGER NOT NULL, owner INTEGER NOT NULL, url TEXT NOT NULL, width INTEGER, height INTEGER,
+                        PRIMARY KEY (kind, owner, url)) WITHOUT ROWID;"""
+    counts = write_sqlite(
+        path, schema,
+        [("image_head", "SELECT code, head, width, height FROM x_heads ORDER BY code", "INSERT INTO image_head VALUES (?,?,?,?)"),
+         ("image",
+          f"""SELECT i.kind, i.owner, unhex({tail}), CAST(bit_or(CAST(1 AS BIGINT) << i.code) AS BIGINT)
+              FROM x_img_coded i WHERE i.code IS NOT NULL GROUP BY i.kind, i.owner, {tail} ORDER BY 1, 2, 3""",
+          "INSERT INTO image VALUES (?,?,?,?)"),
+         ("image_raw",
+          f"""SELECT i.kind, i.owner, unhex(substr(i.url, {len(IMAGE_PREFIX) + 1}, 40)), min(i.width), min(i.height)
+              FROM x_img_coded i WHERE i.code IS NULL AND {hexurl.replace('url', 'i.url')} GROUP BY 1, 2, 3 ORDER BY 1, 2, 3""",
+          "INSERT INTO image_raw VALUES (?,?,?,?,?)"),
+         ("image_url",
+          f"""SELECT i.kind, i.owner, i.url, min(i.width), min(i.height) FROM x_img_coded i
+              WHERE i.code IS NULL AND NOT {hexurl.replace('url', 'i.url')} GROUP BY 1, 2, 3 ORDER BY 1, 2, 3""",
+          "INSERT INTO image_url VALUES (?,?,?,?,?)")],
+        con, {**base_meta, "image_prefix": IMAGE_PREFIX, "source_urls": total},
+    )
+    # Exactness: rebuild every URL from the file and compare with the source set.
+    db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    rebuilt = db.execute(
+        """SELECT (SELECT count(*) FROM image i JOIN image_head h ON (i.heads >> h.code) & 1)
+                + (SELECT count(*) FROM image_raw) + (SELECT count(*) FROM image_url)"""
+    ).fetchone()[0]
+    db.close()
+    if rebuilt != total:
+        raise SystemExit(f"images: {rebuilt} URLs rebuilt from {path.name}, the source has {total}")
+    log.info("stage=extras images: %d URLs stored as %d pictures + %d raw + %d verbatim, all rebuilt exactly",
+             total, counts.get("image", 0), counts.get("image_raw", 0), counts.get("image_url", 0))
+    return path
+
+
+# ─────────────────────────────────────────────────────────────────────────────────────────────────
 
 
 def parse_args(argv: Sequence[str] | None) -> Config:
@@ -859,6 +1223,11 @@ def parse_args(argv: Sequence[str] | None) -> Config:
     ap.add_argument("--revision", default=DEFAULT_REVISION, help="dataset revision (git sha or 'main')")
     ap.add_argument("--key-fixture", type=Path, default=None, help="the name-key fixture (default: found from the repo layout)")
     ap.add_argument("--isrc-list", type=Path, help="after the build, report how many of these ISRCs (one per line) are covered")
+    ap.add_argument("--extras", action="store_true",
+                    help="also download the extra datasets (audio features, track info, artist–album links, images) and write them as separate files")
+    ap.add_argument("--extras-tiers", default=None,
+                    help="comma-separated tiers to write extras files for (default: --min-popularity); each must be ≥ it")
+    ap.add_argument("--image-head-min", type=int, default=1000, help=argparse.SUPPRESS)  # tests: small dictionaries
     ap.add_argument("--stop-after-parts", type=int, help=argparse.SUPPRESS)  # tests: simulate an interruption
     a = ap.parse_args(argv)
     base = a.base or f"https://huggingface.co/datasets/{DATASET}/resolve/{a.revision}"
@@ -875,7 +1244,17 @@ def parse_args(argv: Sequence[str] | None) -> Config:
         fixture=a.key_fixture or default_fixture_path(),
         isrc_list=a.isrc_list,
         stop_after_parts=a.stop_after_parts,
+        extras=a.extras,
+        image_head_min=a.image_head_min,
+        extras_tiers=extras_tiers(a.extras_tiers, a.min_popularity),
     )
+
+
+def extras_tiers(spec: str | None, staged: int) -> tuple[int, ...]:
+    tiers = tuple(sorted({int(x) for x in spec.split(",")})) if spec else (staged,)
+    if any(t < staged for t in tiers):
+        raise SystemExit(f"--extras-tiers {spec}: a tier below the staged {staged} would need rows that were never downloaded")
+    return tiers
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -901,6 +1280,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         for stage in (stager.ranking, stager.tracks, stager.albums, stager.credits, stager.artists, stager.genres):
             stage()
         out = build(cfg, stager, cases, sha)
+        if cfg.extras:
+            stage_extras(stager)
+            for path in write_extras(cfg, stager, out):
+                log.info("stage=extras ready: %s", path)
         stager.con.close()
         if cfg.isrc_list:
             coverage(out, cfg.isrc_list)
