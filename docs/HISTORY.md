@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 19:24:23 CET
+Last regenerated: 2026-12-11 19:33:08 CET
 
 ## Summary
 
-- Commits: 578
+- Commits: 580
 - Branch: discovery
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 19:24:23 CET
 ## Graph
 
 ```
-* 68844ed 2026-12-11 alneb  (HEAD -> discovery) docs(index): REFACTOR-discovery-speed
+* dbfa578 2026-12-11 alneb  (HEAD -> discovery) feat(discover): the owner's answers — deno first with QuickJS fallback (deno shipped in the image); a fan upload is sure only on the strict match (exact title/artist, length within 3 s) and is marked fan_upload; tests
+* 6c59b0b 2026-12-11 alneb  docs: history
+* 68844ed 2026-12-11 alneb  docs(index): REFACTOR-discovery-speed
 * c4f1da0 2026-12-11 alneb  docs: history
 * 8aac6b8 2026-12-11 alneb  feat(domain): stream_match — the stream matcher (G-170 partial) measured on 500 of the owner's songs: top-1 92.2 %, 99.8 % where YouTube Music has the song, 0 confident-wrong; search_capture/search_eval tools, sample script; DISCOVERY §10 target > 95 %; REFACTOR-discovery-speed
 * ab10edb 2026-12-11 alneb  docs: history
@@ -36,7 +38,11 @@ Last regenerated: 2026-12-11 19:24:23 CET
 * 1e717d6 2026-12-11 alneb  wip(discover B1): search surfaces (G-162): services discover::search (per-provider deadline, late answers fill a 10-min cache), GET /api/discover/search + /api/discover/providers (OpenAPI), chorus-wire DTOs, client-core discover_search/discover_providers + discover::search rows, TUI Discover view on key 5 (type, Enter, rows with source badge, kind, version, duration; a late provider is asked again once); chorusd --extract-* flags start the sidecar under bwrap; canned provider for tests; CAPABILITIES/CLIENT-CORE rows
 * 8840890 2026-12-11 alneb  wip(discover B1): chorus-domain stream types (ProviderId, StreamRef + validated ids, RemoteRef, ExtractorHealth, warning classes); chorus-providers extract supervisor (bwrap/systemd-run sandbox, deadlines, hang/crash restart with backoff, RSS memory cap, health) and StreamProvider with YouTube Music + YouTube adapters behind breaker + rate bucket; fake-extractor tests
 * 9095f41 2026-12-11 alneb  wip(discover B1): chorus-extract sidecar — JSON-lines protocol (search/resolve/album/artist/watch/health/version), one ydl_options(), warnings as data, uv lockfile, offline tests
-| * 27f0e5c 2026-12-11 alneb  (main) docs: history
+| * 874b282 2026-12-11 alneb  (main) docs: history
+| * 4b8056d 2026-12-11 alneb  docs: owner decisions (deno + QuickJS fallback, fan uploads with strict matching, catalogue ≥ 1 default, Subsonic chat/avatar won't); G-256 SponsorBlock
+| * 103b3ec 2026-12-11 alneb  docs: history
+| * a17fc08 2026-12-11 alneb  feat(subsonic): tokenInfo [G-242] and getUser for the caller's own user [G-250]; main's Rust gate green again (rustfmt 1.100 reformat, details.rs format_push_string, views::settings split under 100 lines, the settings test's shuffle_algorithm default, fetch_recording_lyrics in the client-core sweep and offline plan); G-172 done with the catalogue branch's final numbers
+| * 27f0e5c 2026-12-11 alneb  docs: history
 | * 524775e 2026-12-11 alneb  docs(research): 18 — missing features and API inventory: all 87 OpenSubsonic endpoints vs the dispatcher (26 built, 58 missing, 3 proposed won't), comparable servers; gaps G-242–G-255
 | * c56d0f0 2026-12-11 alneb  docs: history
 | * edc0774 2026-12-11 alneb  fix(scripts): debt.py --accept names the metrics it raises; bare --accept only adds new metrics (it had silently raised duplicate_blocks with a new metric)
@@ -87,7 +93,9 @@ Last regenerated: 2026-12-11 19:24:23 CET
 | * c9ae3e6 2026-12-11 alneb  docs: history
 | * fd0dee0 2026-12-11 alneb  docs: metadata as a parallel track (MD0–MD8, G-235 MusicBrainz matching of the owned library); roadmap tables regenerated
 |/  
-| * 8b1a302 2026-12-11 alneb  (catalogue) docs: history
+| * f9c3840 2026-12-11 alneb  (catalogue) docs: history
+| * c2432a6 2026-12-11 alneb  docs(catalogue): final files verified and benched — ≥ 10 5.20 GB, ≥ 1 18.80 GB (47.4M tracks, 2.19M rescued, extras merged), coverage 97.2 / 99.2 %, artist-first text search warm p95 0.73 / 2.4 ms; staging and schema-1 files deleted
+| * 8b1a302 2026-12-11 alneb  docs: history
 | * 784b410 2026-12-11 alneb  docs(research/17): schema 2 measured — ≥ 10 3.65 GB (−14 %), ≥ 1 13.24 GB with 2.19M rescued tracks; the rescue's extras round
 | * e66969a 2026-12-11 alneb  docs(research/17): the extras measured; the library songs ≥ 1 missed and why; the rescue as built (68 of 805 parts by footer stats, 2,185,573 tracks); sections for schema 2 and fast search
 | * 23ed3dc 2026-12-11 alneb  docs(catalogue): CATALOGUE.md — the file format (schema 2, encodings, merged extras, meta) and the search paths with measured latency, for the lookup layer; notes for the future metadata API (member credits, ISRC fallback)
@@ -1001,6 +1009,27 @@ Last regenerated: 2026-12-11 19:24:23 CET
 ```
 
 ## Commits with stats
+
+### dbfa578 — feat(discover): the owner's answers — deno first with QuickJS fallback (deno shipped in the image); a fan upload is sure only on the strict match (exact title/artist, length within 3 s) and is marked fan_upload; tests
+
+- Author: alneb
+- Date: 2026-12-11
+
+ Dockerfile                                    | 16 ++++-
+ crates/chorus-domain/src/stream_match.rs      | 98 +++++++++++++++++++++++++--
+ crates/chorus-providers/src/extract/launch.rs |  4 +-
+ docs/REFACTOR-discovery-b1.md                 |  2 +-
+ docs/research/19-stream-speed.md              | 16 +++++
+ extract/src/chorus_extract/options.py         |  7 +-
+ 6 files changed, 128 insertions(+), 15 deletions(-)
+
+### 6c59b0b — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 24 +++++++++++++++++++++---
+ 1 file changed, 21 insertions(+), 3 deletions(-)
 
 ### 68844ed — docs(index): REFACTOR-discovery-speed
 
