@@ -56,17 +56,17 @@ would belong to.
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 22 | 5 | 19 | 46 |
 | B: discovery (M8 stream tier) | 1 | 0 | 30 | 31 |
-| C: TUI (rest of M3) | 9 | 7 | 38 | 54 |
+| C: TUI (rest of M3) | 10 | 7 | 37 | 54 |
 | D: web (M6) | 1 | 2 | 27 | 30 |
 | E: clean and complete (M4 + M5) | 0 | 1 | 30 | 31 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 23 | 23 |
-| **all** | 33 | 15 | 167 | 215 |
+| **all** | 34 | 15 | 166 | 215 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 9 | 1 | 22 | 32 |
 | M2 | 8 | 2 | 14 | 24 |
-| M3 | 11 | 8 | 33 | 52 |
+| M3 | 12 | 8 | 32 | 52 |
 | M4 | 0 | 1 | 11 | 12 |
 | M5 | 0 | 0 | 17 | 17 |
 | M6 | 0 | 1 | 25 | 26 |
@@ -283,7 +283,7 @@ would belong to.
 | G-217 | missing | M3 | C | TUI: the deleted imported playlists and their restore (client-core `deleted_imports`, `restore_import`) | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-218 | missing | M1 | A | Subsonic: `startScan` and `getScanStatus` (the native API has scans; the dispatcher has no such method) | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-219 | missing | M8 | B | Bandcamp purchases: sign in to the user's Bandcamp account and download the FLACs of their collection into the library (owner, 2026-12-11) | [DISCOVERY](design/DISCOVERY.md) |
-| G-220 | missing | M3 | C | On-demand LRCLIB lookup the client triggers (`POST /api/library/recordings/{id}/lyrics/lookup`, an API port sharing the sweep's rate-limited client, client-core calls it when a song has no synced version); the sweep's gate becomes "no synced version and no instrumental verdict" (owner, 2026-12-11) | [LYRICS](design/LYRICS.md) |
+| G-220 | done | M3 | C | On-demand LRCLIB lookup the client triggers (`POST /api/library/recordings/{id}/lyrics/fetch`, an API port sharing the sweep's rate-limited client, client-core calls it when a song has no synced version); the sweep's gate becomes "no synced version and no instrumental verdict" (owner, 2026-12-11) | [LYRICS](design/LYRICS.md) |
 | G-221 | missing | M3 | C | TUI lyrics clickable and keyboard-driven: select a line, Enter or a click seeks to it, scrolling pauses auto-follow (owner, 2026-12-11) | [LYRICS](design/LYRICS.md) |
 | G-222 | done | M3 | C | TUI Now view and help rework (owner's screenshot, 2026-12-11): title/artist/album once, Up next below the visualiser, bigger art and more room, a legible `?` help generated from the keymap, Settings and lyrics findable | [TUI](design/TUI.md) |
 | G-223 | missing | M1 | A | External services inventory: every provider, key or account, who holds it, limits, what clients get through the server, the owner's sign-ups; rule: the server holds every key, clients talk only to the server (owner, 2026-12-11) | [ROADMAP](ROADMAP.md) |
@@ -316,3 +316,4 @@ _Updated in session-013 — 2026-12-11 (G-190–G-199: the tag writer, renamer a
 _Updated in session-013 — 2026-12-11 (phase B design: G-160–G-189; G-142 done)._
 _Updated in session-013 — 2026-12-11 (G-200–G-218: the gaps the capability matrix found, one web gap per area)._
 _Updated in session-013 — 2026-12-11 (G-222 and G-079 done, G-224 partial)._
+_Updated in session-013 — 2026-12-11 (G-220 done)._

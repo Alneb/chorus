@@ -57,6 +57,7 @@ Every API operation has a row since session 013; new rows come with new routes; 
 | Play one chosen copy of a song | `stream_copy` | n/a (one file per song in Subsonic) | — | — | — | G-213, G-201 |
 | Cover art | `cover` | `getCoverArt` | `load`, `fetch_signed` | `ToggleCover`, `view:Now` | — | G-200 |
 | Lyrics (synced when the file has timings) | `list_recording_lyrics` | `getLyrics`, `getLyricsBySongId` | `recording_lyrics`, `load`, `best`, `current_line` | `view:Now` | — | G-201 |
+| Look a song's lyrics up now (LRCLIB, on demand) | `fetch_recording_lyrics` | n/a (no lookup call; the server's sweep covers Subsonic players) | `fetch_recording_lyrics`, `load` | n/a (automatic: `load` asks once per song per session when nothing is synced) | — | G-201 |
 | Record a listen (scrobble) | `post_events` | `scrobble` | `post_plays`, `push`, `flush`, `spawn_flusher` | n/a (automatic: client-core's player records a play; no user action) | — | G-201 |
 | Listen history (browse, delete a listen) | `listens`, `delete_listen` | n/a (no listen history call) | `listens`, `delete_listen` | — | — | G-086 |
 | Fix listen links (unlinked, suspicious, link, unlink, re-resolve) | `unlinked`, `suspicious`, `link`, `unlink`, `resolve` | n/a | `unlinked`, `suspicious`, `link_text`, `unlink_text`, `resolve_listens` | — | — | G-086 |
@@ -148,3 +149,4 @@ inbox + journal, with editing last):
 7. The web, area by area, in phase D (G-200–G-206).
 
 _Updated in session-013 — 2026-12-11 (rows for every API operation, G-200–G-218 registered, the per-layer counts)._
+_Updated in session-013 — 2026-12-11 (on-demand lyrics lookup row, G-220)._

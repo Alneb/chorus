@@ -240,7 +240,7 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 |---|---|---|---|
 | G-225 | missing | M3 | The client-core audit: move what every client needs out of the TUI into client-core (REFACTOR-tui-into-core.md), extend the TUI-uses-only-core… |
 | G-222 | missing | M3 | TUI Now view and help rework (owner's screenshot, 2026-12-11): title/artist/album once, Up next below the visualiser, bigger art and more room, a… |
-| G-220 | missing | M3 | On-demand LRCLIB lookup the client triggers (`POST /api/library/recordings/{id}/lyrics/lookup`, an API port sharing the sweep's rate-limited… |
+| G-220 | done | M3 | On-demand LRCLIB lookup the client triggers (`POST /api/library/recordings/{id}/lyrics/fetch`, an API port sharing the sweep's rate-limited… |
 | G-221 | missing | M3 | TUI lyrics clickable and keyboard-driven: select a line, Enter or a click seeks to it, scrolling pauses auto-follow (owner, 2026-12-11) |
 | G-226 | missing | M3 | TUI Library control: filters (loved, rated, format, added) and the Library's sort options ahead of G-118 (owner, 2026-12-11: "the library needs… |
 | G-064 | missing | M3 | TUI placeholders: Discover, the visualiser, the palette (cover art and synced lyrics built in session 012) |
@@ -446,3 +446,4 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 | G-136 | missing | — | CI with the clients: Windows and macOS jobs, an ARM image (native runner), client binaries published in GitHub releases (owner, session 009: all… |
 
 _Written in session-013 — 2026-12-11 (v6: one roadmap from the history of v1–v5.2, the owner's 2026-12-11 answers and TUI feedback; every open gap placed)._
+_Updated in session-013 — 2026-12-11 (G-220 done)._
