@@ -1,63 +1,81 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 00:41:30 CET
+Last regenerated: 2026-12-11 01:22:52 CET
 
 ## Summary
 
-- Commits: 460
-- Branch: main
+- Commits: 463
+- Branch: worktree-agent-a9ffda5cf944fc2e3
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
 
 ## Graph
 
 ```
-* 18b592d 2026-12-11 alneb  (HEAD -> main) docs(gaps): register the shuffle design's G-150–G-156
-* deb52ce 2026-12-11 alneb  docs: history
-* e9e3918 2026-12-11 alneb  docs(shuffle): SHUFFLE.md draft as written when the agent was stopped (registry/ROADMAP/INDEX left)
-* 6a06b9c 2026-12-11 alneb  docs: history
-* 266cd26 2026-12-11 alneb  docs(shuffle): prior-art survey for the shuffle algorithms (research/14)
-*   89400ef 2026-12-11 alneb  merge: fast first sync (batched snapshot pages, pipelined 500-row pages, put_many, progressive TUI library) (session 012)
-|\  
-| * 58a4cfe 2026-12-11 alneb  (worktree-agent-ae1414fa16541c593) docs(perf): first sync before/after (snapshot pages, whole sync, first albums on screen, second start)
-| * 4da0bf2 2026-12-11 alneb  docs: first sync speed and progressive display (MIRROR), credits, tui-demo --work keeps the mirror
-| * 573926a 2026-12-11 alneb  perf(client-core): put_many writes a snapshot page in three statements
-| * cf16fa8 2026-12-11 alneb  wip(tui): syncing line in the Library header, progressive reload, render test
-| * 42bd723 2026-12-11 alneb  style: rustfmt the snapshot batching
-| * fec92e4 2026-12-10 alneb  wip(client-core): SyncView::synced (generation moves mid-snapshot now); progress test
-| * 6b955a8 2026-12-10 alneb  wip(client-core): pipelined 500-row snapshot pages, one-statement refs, SnapshotProgress per page
-| * 5567615 2026-12-10 alneb  wip(api): openapi and web types for SnapshotPage
-| * 7204079 2026-12-10 alneb  wip(api): snapshot pages built in one batch per page, SnapshotPage with a total, cap 500, statement-count test
-| * 4fddaab 2026-12-10 alneb  wip(store): batched detail reads for the snapshot pages (fixed statements per page)
-* |   b5ca204 2026-12-11 alneb  merge: owner answers (read-only flag locks the setting, playlist ownership transfer, deleted-before display text; G-093 → G-129–G-131) (session 012)
-|\ \  
-| * | 5b455a8 2026-12-11 alneb  (worktree-agent-a4c04f643d31fa086) docs(scrobbles): how a client shows an import's "deleted before" count; the web import page is G-093
-| * | 7fb2055 2026-12-11 alneb  feat(playlists): the owner hands a playlist over (PUT /api/playlists/{id}/owner); scanned playlists stay the oldest admin's
-| * | d5c935a 2026-12-10 alneb  wip: playlist ownership transfer (store, services, API, client-core); gates pending
-| * | 20d9e01 2026-12-10 alneb  wip: --read-only-library locks the mode (server_setting_lock, 409, settings.locked); gates pending
-* | | d1dbff2 2026-12-11 alneb  docs: history
-* | | 734f004 2026-12-11 alneb  docs(audit): ROADMAP carries the owner's order (debt first, shuffle + queue, offline, sort, recent/most played, smart playlists; B designed in parallel) and the vanilla parity list
-* | | 9f0d7f9 2026-12-11 alneb  docs: history
-* | | a5679a5 2026-12-11 alneb  docs(audit): owner-request audit; G-110–G-143 registered; answers written back (MIRROR, SCROBBLES, API-LIBRARY-MODEL, SCHEMA-AUDIT, TUI)
-* | | 2446dfb 2026-12-11 alneb  docs: history
-* | | f0536a3 2026-12-11 alneb  docs(art): owner decided embedded cover always wins, even over a larger sidecar
-* | | f48ee08 2026-12-11 alneb  docs: history
-* | |   24041c4 2026-12-11 alneb  merge: embedded cover art + server art cache, ?size= thumbnails (session 012)
-|\ \ \  
-| |/ /  
-|/| |   
-| * | 1706a36 2026-12-11 alneb  style: rustfmt the files main brought in unformatted (settings, chorus-lb, scrobble likes, tests)
-| * |   f5c8972 2026-12-10 alneb  merge: main into the cover-art branch (GAPS status table regenerated, both doc trailers kept)
-| |\ \  
-| |/ /  
-|/| |   
-| * | 8e7cdd2 2026-12-10 alneb  refactor(server): forwarded_for and open_caches helpers keep serve() under clippy's line limit
-| * | e9f36b2 2026-12-10 alneb  chore(api): openapi + TS client for the cover size parameter
-| * | a5362b8 2026-12-10 alneb  docs(art): COVER-ART.md (precedence, cache, thumbnails, prior art, real-library numbers); API, SUBSONIC, DEPLOY, SETTINGS, ARCHITECTURE, TUI, CREDITS, GAPS G-101/G-102
-| * | 68afb33 2026-12-10 alneb  feat(art): serve cover art embedded in audio files, from a server-side art cache
+* 534c463 2026-12-11 alneb  (HEAD -> worktree-agent-a9ffda5cf944fc2e3) docs(discovery): DISCOVERY.md (phase B design applying the owner's answers: extractor sidecar with canary + rollback, remote hits, 25 GB cache, owning = library file, local catalogue, merged search and the search-quality target, real discovery without charts, LB playlists, B0–B12); G-160–G-189 registered, G-142 done; ROADMAP §B, INDEX, CREDITS
+* 817a924 2026-12-11 alneb  docs(discovery): B0 survey (research/13): discovery methods, LB playlists and tuna's F8, sources, yt-dlp updates, remote-query measurement of the Spotify Parquet mirror, search-quality baseline
+| *   ffdaae1 2026-12-11 alneb  (main) Merge the tag writer / renamer / reorganiser design (TAGS-AND-RENAMER.md, research/15, G-190–G-199)
+| |\  
+| | * b2abebe 2026-12-11 alneb  docs: history
+| | * 6320531 2026-12-11 alneb  docs: ROADMAP, INDEX and CREDITS for the tag writer and reorganiser design (manual tag writes, G-196 playlist toggle)
+| | * d6bb3b4 2026-12-11 alneb  docs(design): TAGS-AND-RENAMER, the tag writer, renamer and reorganiser; gaps G-190–G-199
+| | * f4f1a15 2026-12-11 alneb  docs(research): 15, prior art for the tag writer, renamer and reorganiser; the owner's layout measured
 | |/  
-| | * 5627aef 2026-12-11 alneb  (worktree-agent-ae19dc76045fd97d7) test(api,subsonic): HTTP tests for the lyrics route, getLyricsBySongId and getLyrics
+|/|   
+| | *   4272692 2026-12-11 alneb  (worktree-agent-ae19dc76045fd97d7) Merge main into lyrics (doc conflicts: kept both sides; GAPS tables regenerated)
+| | |\  
+| | |/  
+| |/|   
+| * | 54652aa 2026-12-11 alneb  docs: history
+| * | 697f32f 2026-12-11 alneb  docs(shuffle): owner's answers in SHUFFLE.md (skip/completion factor, main-artist exclusion, all-excluded plays in order); link from ROADMAP, INDEX, CONNECT; credits
+|/ /  
+* | 054fd65 2026-12-11 alneb  docs: history
+* | 18b592d 2026-12-11 alneb  docs(gaps): register the shuffle design's G-150–G-156
+* | deb52ce 2026-12-11 alneb  docs: history
+* | e9e3918 2026-12-11 alneb  docs(shuffle): SHUFFLE.md draft as written when the agent was stopped (registry/ROADMAP/INDEX left)
+* | 6a06b9c 2026-12-11 alneb  docs: history
+* | 266cd26 2026-12-11 alneb  docs(shuffle): prior-art survey for the shuffle algorithms (research/14)
+* |   89400ef 2026-12-11 alneb  merge: fast first sync (batched snapshot pages, pipelined 500-row pages, put_many, progressive TUI library) (session 012)
+|\ \  
+| * | 58a4cfe 2026-12-11 alneb  docs(perf): first sync before/after (snapshot pages, whole sync, first albums on screen, second start)
+| * | 4da0bf2 2026-12-11 alneb  docs: first sync speed and progressive display (MIRROR), credits, tui-demo --work keeps the mirror
+| * | 573926a 2026-12-11 alneb  perf(client-core): put_many writes a snapshot page in three statements
+| * | cf16fa8 2026-12-11 alneb  wip(tui): syncing line in the Library header, progressive reload, render test
+| * | 42bd723 2026-12-11 alneb  style: rustfmt the snapshot batching
+| * | fec92e4 2026-12-10 alneb  wip(client-core): SyncView::synced (generation moves mid-snapshot now); progress test
+| * | 6b955a8 2026-12-10 alneb  wip(client-core): pipelined 500-row snapshot pages, one-statement refs, SnapshotProgress per page
+| * | 5567615 2026-12-10 alneb  wip(api): openapi and web types for SnapshotPage
+| * | 7204079 2026-12-10 alneb  wip(api): snapshot pages built in one batch per page, SnapshotPage with a total, cap 500, statement-count test
+| * | 4fddaab 2026-12-10 alneb  wip(store): batched detail reads for the snapshot pages (fixed statements per page)
+* | |   b5ca204 2026-12-11 alneb  merge: owner answers (read-only flag locks the setting, playlist ownership transfer, deleted-before display text; G-093 → G-129–G-131) (session 012)
+|\ \ \  
+| * | | 5b455a8 2026-12-11 alneb  docs(scrobbles): how a client shows an import's "deleted before" count; the web import page is G-093
+| * | | 7fb2055 2026-12-11 alneb  feat(playlists): the owner hands a playlist over (PUT /api/playlists/{id}/owner); scanned playlists stay the oldest admin's
+| * | | d5c935a 2026-12-10 alneb  wip: playlist ownership transfer (store, services, API, client-core); gates pending
+| * | | 20d9e01 2026-12-10 alneb  wip: --read-only-library locks the mode (server_setting_lock, 409, settings.locked); gates pending
+* | | | d1dbff2 2026-12-11 alneb  docs: history
+* | | | 734f004 2026-12-11 alneb  docs(audit): ROADMAP carries the owner's order (debt first, shuffle + queue, offline, sort, recent/most played, smart playlists; B designed in parallel) and the vanilla parity list
+* | | | 9f0d7f9 2026-12-11 alneb  docs: history
+* | | | a5679a5 2026-12-11 alneb  docs(audit): owner-request audit; G-110–G-143 registered; answers written back (MIRROR, SCROBBLES, API-LIBRARY-MODEL, SCHEMA-AUDIT, TUI)
+* | | | 2446dfb 2026-12-11 alneb  docs: history
+* | | | f0536a3 2026-12-11 alneb  docs(art): owner decided embedded cover always wins, even over a larger sidecar
+* | | | f48ee08 2026-12-11 alneb  docs: history
+* | | |   24041c4 2026-12-11 alneb  merge: embedded cover art + server art cache, ?size= thumbnails (session 012)
+|\ \ \ \  
+| |/ / /  
+|/| | |   
+| * | | 1706a36 2026-12-11 alneb  style: rustfmt the files main brought in unformatted (settings, chorus-lb, scrobble likes, tests)
+| * | |   f5c8972 2026-12-10 alneb  merge: main into the cover-art branch (GAPS status table regenerated, both doc trailers kept)
+| |\ \ \  
+| |/ / /  
+|/| | |   
+| * | | 8e7cdd2 2026-12-10 alneb  refactor(server): forwarded_for and open_caches helpers keep serve() under clippy's line limit
+| * | | e9f36b2 2026-12-10 alneb  chore(api): openapi + TS client for the cover size parameter
+| * | | a5362b8 2026-12-10 alneb  docs(art): COVER-ART.md (precedence, cache, thumbnails, prior art, real-library numbers); API, SUBSONIC, DEPLOY, SETTINGS, ARCHITECTURE, TUI, CREDITS, GAPS G-101/G-102
+| * | | 68afb33 2026-12-10 alneb  feat(art): serve cover art embedded in audio files, from a server-side art cache
+| |/ /  
+| | * 5627aef 2026-12-11 alneb  test(api,subsonic): HTTP tests for the lyrics route, getLyricsBySongId and getLyrics
 | | * 6079960 2026-12-11 alneb  test: assert_eq on empty lyrics (clippy assert_is_empty)
 | | * 09e7c7b 2026-12-11 alneb  feat(api): lyrics in the OpenAPI snapshot and the web client types
 | | * 7a9c14b 2026-12-11 alneb  fix(services): clippy pedantic on the lyrics scan (LyricsKey enum, let-else, scanner stage doc)
@@ -819,6 +837,34 @@ Last regenerated: 2026-12-11 00:41:30 CET
 ```
 
 ## Commits with stats
+
+### 534c463 — docs(discovery): DISCOVERY.md (phase B design applying the owner's answers: extractor sidecar with canary + rollback, remote hits, 25 GB cache, owning = library file, local catalogue, merged search and the search-quality target, real discovery without charts, LB playlists, B0–B12); G-160–G-189 registered, G-142 done; ROADMAP §B, INDEX, CREDITS
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/CREDITS.md          |   10 +
+ docs/GAPS.md             |   51 ++-
+ docs/INDEX.md            |    3 +
+ docs/ROADMAP.md          |   80 ++--
+ docs/design/DISCOVERY.md | 1039 ++++++++++++++++++++++++++++++++++++++++++++++
+ 5 files changed, 1148 insertions(+), 35 deletions(-)
+
+### 817a924 — docs(discovery): B0 survey (research/13): discovery methods, LB playlists and tuna's F8, sources, yt-dlp updates, remote-query measurement of the Spotify Parquet mirror, search-quality baseline
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/research/13-discovery.md | 653 ++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 653 insertions(+)
+
+### 054fd65 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 26 ++++++++++++++++++++++----
+ 1 file changed, 22 insertions(+), 4 deletions(-)
 
 ### 18b592d — docs(gaps): register the shuffle design's G-150–G-156
 
@@ -7632,6 +7678,6 @@ Last regenerated: 2026-12-11 00:41:30 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 115]
+## worktree-agent-a9ffda5cf944fc2e3
  M docs/HISTORY.md
 ```
