@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 19:49:17 CET
+Last regenerated: 2026-12-11 19:55:20 CET
 
 ## Summary
 
-- Commits: 614
+- Commits: 616
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 19:49:17 CET
 ## Graph
 
 ```
-* c587227 2026-12-11 alneb  (HEAD -> main) feat(tui): the song page [G-258] — I opens the selected (else playing) track's facts, credits, editions (Enter opens one) and every copy with its facts, from client-core details::song_page; complexity kept at 42 (song_rows/song_row, Page::selected_album/shown_edition)
+* fa9cd0f 2026-12-11 alneb  (HEAD -> main) feat(tui): About sections on artist and album pages (client-core's about facts, built but never drawn) [G-258]; one fact_line for every page
+* ff81ecb 2026-12-11 alneb  docs: history
+* c587227 2026-12-11 alneb  feat(tui): the song page [G-258] — I opens the selected (else playing) track's facts, credits, editions (Enter opens one) and every copy with its facts, from client-core details::song_page; complexity kept at 42 (song_rows/song_row, Page::selected_album/shown_edition)
 * 8dfc585 2026-12-11 alneb  docs: history
 * 456d5a1 2026-12-11 alneb  docs(gaps): G-257 — Pano Scrobbler sends no player/service/URL (measured on the owner's 2026-12-11 export)
 * af34ec1 2026-12-11 alneb  docs: history
@@ -72,7 +74,9 @@ Last regenerated: 2026-12-11 19:49:17 CET
 * 0636138 2026-12-11 alneb  wip(shuffle): r toggles shuffle with the user's shuffler (new per-user setting shuffle_algorithm: domain, store, wire, API, client-core, TUI Settings row); g r shuffles the whole library (client-core playing::shuffle_all); Algorithm::cycle removed (G-224) — OpenAPI bless + web types pending
 * c9ae3e6 2026-12-11 alneb  docs: history
 * fd0dee0 2026-12-11 alneb  docs: metadata as a parallel track (MD0–MD8, G-235 MusicBrainz matching of the owned library); roadmap tables regenerated
-| * 3fc9599 2026-12-11 alneb  (discovery) docs: history
+| * 2c4be98 2026-12-11 alneb  (discovery) docs: history
+| * 297c20e 2026-12-11 alneb  feat(domain): stream_match — MatchProfile {Stream, Own} with length tolerance max(3 s, 1 %) / max(6 s, 2.5 %); one Aliases evidence book (same artist / band member, any source); album weak evidence only; tests; eval: nearest-length dump, alias gathering script
+| * 3fc9599 2026-12-11 alneb  docs: history
 | * c0a1fa3 2026-12-11 alneb  feat(discover): B2 — SoundCloud (its search API via yt-dlp's extractor, DRM/preview rows dropped, HLS resolve via resolve_item) and Bandcamp (native search, album pages and MP3 resolve from data-tralbum, yt-dlp fallback); Bandcamp album/artist refs; canary SoundCloud probe; breaker isolation test; provider_smoke; REFACTOR-discovery-b2
 | * fc8d9b0 2026-12-11 alneb  docs: history
 | * dbfa578 2026-12-11 alneb  feat(discover): the owner's answers — deno first with QuickJS fallback (deno shipped in the image); a fan upload is sure only on the strict match (exact title/artist, length within 3 s) and is marked fan_upload; tests
@@ -1017,6 +1021,26 @@ Last regenerated: 2026-12-11 19:49:17 CET
 ```
 
 ## Commits with stats
+
+### fa9cd0f — feat(tui): About sections on artist and album pages (client-core's about facts, built but never drawn) [G-258]; one fact_line for every page
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-tui/src/page.rs     | 26 +++++++++++++++++++-
+ crates/chorus-tui/src/ui/views.rs | 52 +++++++++++++++++++--------------------
+ crates/chorus-tui/tests/render.rs |  2 ++
+ docs/COMPLEXITY.md                |  4 +--
+ docs/design/TUI.md                |  2 +-
+ 5 files changed, 55 insertions(+), 31 deletions(-)
+
+### ff81ecb — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 44 +++++++++++++++++++++++++++++++++++++++-----
+ 1 file changed, 39 insertions(+), 5 deletions(-)
 
 ### c587227 — feat(tui): the song page [G-258] — I opens the selected (else playing) track's facts, credits, editions (Enter opens one) and every copy with its facts, from client-core details::song_page; complexity kept at 42 (song_rows/song_row, Page::selected_album/shown_edition)
 
@@ -9580,6 +9604,6 @@ Last regenerated: 2026-12-11 19:49:17 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 269]
+## main...origin/main [adelante 271]
  M docs/HISTORY.md
 ```
