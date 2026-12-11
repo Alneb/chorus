@@ -3,7 +3,7 @@
 //! skips. Pages stack: Enter on an album of an artist page opens the album on top; Esc goes back.
 //! The song page (TUI.md §Details) lists client-core's facts; Enter on an edition opens it.
 
-use chorus_client_core::details::SongPage;
+use chorus_client_core::details::{Fact, SongPage};
 use chorus_client_core::explore::{AlbumPage, ArtistPage, PlaylistPage};
 use chorus_domain::id::{ReleaseGroupUid, ReleaseUid, TrackUid};
 use ratatui::widgets::ListState;
@@ -30,6 +30,8 @@ pub enum Row {
 /// Where a song page's fact lives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FactAt {
+    /// An artist's or an album's "About" (its `about` facts).
+    About(usize),
     Song(usize),
     Credit(usize),
     /// Copy index, fact index.
@@ -93,6 +95,16 @@ impl Page {
             Kind::Playlist(p) => rows.extend((0..p.entries.len()).map(Row::Entry)),
             Kind::Song(s) => song_rows(s, &mut |text, rows| heading(text, rows), &mut rows),
         }
+        // An artist's or album's facts come last: what one opens the page for is listed first.
+        let about = match &kind {
+            Kind::Artist(a) => a.about.len(),
+            Kind::Album(a) => a.about.len(),
+            Kind::Playlist(_) | Kind::Song(_) => 0,
+        };
+        if about > 0 {
+            heading("About".to_owned(), &mut rows);
+            rows.extend((0..about).map(|i| Row::Fact(FactAt::About(i))));
+        }
         let mut page = Self { kind, rows, headings, list: ListState::default() };
         // Start on the first track of an album (what one usually wants), else the first row.
         let first_track = page.rows.iter().position(|r| matches!(r, Row::Track(_)));
@@ -143,6 +155,18 @@ impl Page {
         match (&self.kind, self.selected()?) {
             (Kind::Album(a), Row::Track(i)) => a.tracks.get(i).map(|t| t.id),
             (Kind::Playlist(p), Row::Entry(i)) => p.entries.get(i)?.track,
+            _ => None,
+        }
+    }
+
+    /// The fact a row names, on any page.
+    pub fn fact(&self, at: FactAt) -> Option<&Fact> {
+        match (&self.kind, at) {
+            (Kind::Artist(a), FactAt::About(i)) => a.about.get(i),
+            (Kind::Album(a), FactAt::About(i)) => a.about.get(i),
+            (Kind::Song(s), FactAt::Song(i)) => s.facts.get(i),
+            (Kind::Song(s), FactAt::Credit(i)) => s.credits.get(i),
+            (Kind::Song(s), FactAt::Copy(c, j)) => s.copies.get(c).and_then(|c| c.facts.get(j)),
             _ => None,
         }
     }

@@ -319,6 +319,8 @@ async fn explore(app: &mut App, inputs: &mut Inputs) {
     pump(app, inputs, "the album page", |a| a.pages.len() == 2).await;
     let album = show("album page", &screen(app));
     assert!(album.contains("Tracks") && album.contains("Hands") && album.contains("She Moves She"), "{album}");
+    // The shown edition's facts close the page (client-core `details::edition_facts`).
+    assert!(album.contains("About") && album.contains("In the library"), "{album}");
     pump(app, inputs, "the copies line", |a| a.copies.values().any(|c| !c.is_empty())).await;
     let album = show("album page, copies", &screen(app));
     assert!(album.contains("copies: OPUS"), "{album}");

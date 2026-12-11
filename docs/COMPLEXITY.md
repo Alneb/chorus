@@ -7,13 +7,13 @@ number of independent paths a test suite needs to cover; past 15 (lizard's defau
 usually mixes decisions that belong in separate functions. The count over the limit is in the
 debt ratchet (docs/DEBT.md); long functions (lines) are a separate metric there.
 
-**3184 functions; 42 over 15.**
+**3187 functions; 42 over 15.**
 
 ## Distribution
 
 | CCN | Functions |
 |---|---|
-| 1–5 | 2749 |
+| 1–5 | 2752 |
 | 6–10 | 300 |
 | 11–15 | 93 |
 | 16–25 | 35 |
