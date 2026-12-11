@@ -717,8 +717,7 @@ mod tests {
         rows.iter()
             .map(|r| match r {
                 LyricsRow::Blank => "",
-                LyricsRow::Sung(t) => t,
-                LyricsRow::Other(t) => t,
+                LyricsRow::Sung(t) | LyricsRow::Other(t) => t,
             })
             .collect()
     }
