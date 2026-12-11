@@ -173,8 +173,10 @@ mod tests {
         let a = TrackUid::from_u128(1);
         let b = TrackUid::from_u128(2);
         let ops = shuffle_all([a, b, a], Algorithm::Spread);
-        let [QueueOp::SetShuffle { shuffle: Some(Algorithm::Spread), .. }, QueueOp::PlayContext { source, tracks, start, .. }] =
-            ops.as_slice()
+        let [
+            QueueOp::SetShuffle { shuffle: Some(Algorithm::Spread), .. },
+            QueueOp::PlayContext { source, tracks, start, .. },
+        ] = ops.as_slice()
         else {
             panic!("{ops:?}")
         };

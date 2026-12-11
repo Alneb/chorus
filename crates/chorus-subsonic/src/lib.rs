@@ -24,6 +24,7 @@ mod lyrics;
 mod payload;
 mod playlists;
 pub mod response;
+mod user;
 
 use std::sync::Arc;
 
@@ -119,6 +120,8 @@ enum Method {
     DeletePlaylist,
     GetLyrics,
     GetLyricsBySongId,
+    TokenInfo,
+    GetUser,
 }
 
 impl Method {
@@ -150,6 +153,8 @@ impl Method {
             "deletePlaylist" => Self::DeletePlaylist,
             "getLyrics" => Self::GetLyrics,
             "getLyricsBySongId" => Self::GetLyricsBySongId,
+            "tokenInfo" => Self::TokenInfo,
+            "getUser" => Self::GetUser,
             _ => return None,
         })
     }
@@ -159,7 +164,7 @@ impl Method {
         match self {
             // OpenSubsonic: extensions are listed without authentication.
             Self::GetOpenSubsonicExtensions => Access::Public,
-            Self::Ping | Self::GetLicense => Access::AnyDevice,
+            Self::Ping | Self::GetLicense | Self::TokenInfo | Self::GetUser => Access::AnyDevice,
             Self::GetMusicFolders
             | Self::GetArtists
             | Self::GetArtist
@@ -202,6 +207,8 @@ impl Method {
             | Self::CreatePlaylist => true,
             Self::Ping
             | Self::GetLicense
+            | Self::TokenInfo
+            | Self::GetUser
             | Self::GetOpenSubsonicExtensions
             | Self::GetMusicFolders
             | Self::Stream
@@ -445,6 +452,8 @@ async fn dispatch(
         Method::GetCoverArt => cover(app, p, req).await?,
         Method::GetLyricsBySongId => lyrics::by_song_id(svc, p, f).await?,
         Method::GetLyrics => lyrics::by_name(svc, &app.search, p, f).await?,
+        Method::TokenInfo => user::token_info(need_device(device, "tokenInfo needs credentials")?, f)?,
+        Method::GetUser => user::get_user(need_device(device, "getUser needs credentials")?, p, f)?,
     })
 }
 

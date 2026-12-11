@@ -364,14 +364,14 @@ async fn serve(
         device_login: DeviceLogin::new(Some(public_url), idp_device),
         scrobbles: scrobbles.clone(),
         forwarded_for,
-        ports: chorus_server::api_ports::ports(&sink_config, &scrobbles, beside_db(db, "import-spool"))
-            .with_lyrics(Arc::new(chorus_server::lyrics::OnDemand { store: store.clone(), lookup: lrclib_client.clone() })),
+        ports: chorus_server::api_ports::ports(&sink_config, &scrobbles, beside_db(db, "import-spool")).with_lyrics(
+            Arc::new(chorus_server::lyrics::OnDemand { store: store.clone(), lookup: lrclib_client.clone() }),
+        ),
         server_settings: settings.clone(),
     });
     let sealer = chorus_auth::seal::Sealer::for_sinks(&ServerKey::load_or_create(&key_file)?);
     let lrclib_sweep = lrclib_client.map(|c| (c, secs(lrclib.lrclib_sweep_secs)));
-    let background =
-        Background::start(store, &scrobbles, sealer, &sink_config, &settings, musicbrainz, lrclib_sweep)?;
+    let background = Background::start(store, &scrobbles, sealer, &sink_config, &settings, musicbrainz, lrclib_sweep)?;
     // Listen imports a restart interrupted continue in the background (G-002).
     chorus_api::imports::resume(&api).await;
     let lb = Arc::new(chorus_lb::LbState { scrobbles });

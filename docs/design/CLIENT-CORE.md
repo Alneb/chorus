@@ -339,6 +339,7 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `list_playlists` | `GET /api/playlists` | mirror | `playlists` online; `Reads` answers from the mirror offline |
 | `list_recording_copies` | `GET /api/library/recordings/{id}/copies` | mirror | `recording_copies` online; `Reads` answers from the mirror offline |
 | `list_recording_lyrics` | `GET /api/library/recordings/{id}/lyrics` | online | `recording_lyrics`; `lyrics::LyricsStore` keeps each answer on disk, so a song heard online shows its words offline (LYRICS.md §9) |
+| `fetch_recording_lyrics` | `POST /api/library/recordings/{id}/lyrics/fetch` | online | `fetch_recording_lyrics`; `LyricsStore` asks once per song per session when it has nothing synced (the server's provider looks it up now; G-220) |
 | `list_release_groups` | `GET /api/library/release-groups` | mirror | `release_groups, release_groups_after` online; `Reads` answers from the mirror offline |
 | `list_reviews` | `GET /api/reviews` | online | `reviews` |
 | `logout` | `POST /auth/logout` | online | — (browser only, or a person's own account action) |

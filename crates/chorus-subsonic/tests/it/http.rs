@@ -163,6 +163,35 @@ async fn scopes_limit_what_a_device_may_do() {
     assert_eq!(json(&app, &format!("/rest/scrobble?{pano}&id={tr}")).await["status"], "ok");
 }
 
+/// `tokenInfo` names the caller; `getUser` reports the device's scopes as Subsonic roles, and
+/// only for the caller's own user (G-242, G-250).
+#[tokio::test]
+async fn token_info_and_get_user_describe_the_calling_device() {
+    let (app, _dir, auth, pano) = fixture().await;
+    assert_eq!(json(&app, &format!("/rest/tokenInfo?{auth}")).await["tokenInfo"]["username"], "owner");
+
+    let me = json(&app, &format!("/rest/getUser?{auth}&username=owner")).await;
+    let user = &me["user"];
+    assert_eq!(
+        (&user["username"], &user["streamRole"], &user["playlistRole"]),
+        (&json!("owner"), &json!(true), &json!(true)),
+        "{me}"
+    );
+    assert_eq!(user["folder"], json!([1]));
+    // The scrobbler device may scrobble and nothing else.
+    let scrobbler = json(&app, &format!("/rest/getUser?{pano}&username=owner")).await;
+    assert_eq!(
+        (&scrobbler["user"]["scrobblingEnabled"], &scrobbler["user"]["streamRole"]),
+        (&json!(true), &json!(false)),
+        "{scrobbler}"
+    );
+
+    assert_eq!(json(&app, &format!("/rest/getUser?{auth}&username=bob")).await["error"]["code"], 50);
+    assert_eq!(json(&app, &format!("/rest/getUser?{auth}")).await["error"]["code"], 10);
+    // No credentials at all: the dispatcher's one rule for every method (exactly one auth mechanism).
+    assert_eq!(json(&app, "/rest/tokenInfo?f=json&v=1.16.1&c=t").await["error"]["code"], 43);
+}
+
 #[tokio::test]
 async fn scrobble_submissions_are_listens_and_now_playing_is_not() {
     let (app, _dir, auth, _, scrobbles) = fixture_with_scrobbles().await;

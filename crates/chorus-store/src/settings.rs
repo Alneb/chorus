@@ -15,7 +15,9 @@ fn fill(settings: &mut UserSettings, key: &str, value: &str) -> Result<()> {
     match SettingKey::parse(key).ok_or_else(bad)? {
         SettingKey::ShowHidden => settings.show_hidden = parsed.as_bool().ok_or_else(bad)?,
         SettingKey::StreamQuality => settings.stream_quality = serde_json::from_value(parsed).map_err(|_| bad())?,
-        SettingKey::ShuffleAlgorithm => settings.shuffle_algorithm = serde_json::from_value(parsed).map_err(|_| bad())?,
+        SettingKey::ShuffleAlgorithm => {
+            settings.shuffle_algorithm = serde_json::from_value(parsed).map_err(|_| bad())?;
+        }
     }
     Ok(())
 }
