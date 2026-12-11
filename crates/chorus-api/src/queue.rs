@@ -29,6 +29,7 @@ fn queue_dto(queue: &Queue, position_ms: u64) -> QueueDto {
         current: queue.current(),
         repeat: queue.repeat(),
         position_ms,
+        state: Some(Box::new(queue.clone())),
     }
 }
 

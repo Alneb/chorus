@@ -2341,6 +2341,11 @@ export interface components {
         Alerts: {
             alerts: components["schemas"]["AlertDto"][];
         };
+        /**
+         * @description Which shuffler. Spread is the default (owner, 2026-12-11).
+         * @enum {string}
+         */
+        Algorithm: "pure" | "spread" | "weighted";
         /** @description One spelling of an artist's name. */
         AliasDto: {
             kind: components["schemas"]["AliasKind"];
@@ -2521,6 +2526,48 @@ export interface components {
             from: components["schemas"]["EndpointId"];
             /** @enum {string} */
             type: "command";
+        };
+        /** @description The context layer (see the module docs). */
+        Context: {
+            entries: components["schemas"]["Entry"][];
+            order?: components["schemas"]["ShuffleOrder"] | null;
+            /**
+             * Format: int32
+             * @description Index into the play order of the last context track started; `None` before the first.
+             */
+            position?: number | null;
+            source: components["schemas"]["ContextRef"];
+        };
+        /** @description What a context was started from: "Next from: <name>" in a client, and Subsonic's view. */
+        ContextRef: {
+            id: components["schemas"]["ReleaseUid"];
+            /** @enum {string} */
+            kind: "album";
+        } | {
+            id: components["schemas"]["ReleaseGroupUid"];
+            /** @enum {string} */
+            kind: "album_group";
+        } | {
+            id: components["schemas"]["PlaylistUid"];
+            /** @enum {string} */
+            kind: "playlist";
+        } | {
+            id: components["schemas"]["ArtistUid"];
+            /** @enum {string} */
+            kind: "artist";
+        } | {
+            /** @enum {string} */
+            kind: "search";
+            query: string;
+        } | {
+            /** @enum {string} */
+            kind: "library";
+        } | {
+            /** @enum {string} */
+            kind: "liked";
+        } | {
+            /** @enum {string} */
+            kind: "tracks";
         };
         /** @description One copy of a recording: a row of the format selector. */
         CopyDto: {
@@ -3163,6 +3210,11 @@ export interface components {
             url: string;
         };
         /**
+         * @description Which layer an entry played from.
+         * @enum {string}
+         */
+        Layer: "context" | "user";
+        /**
          * @description A ListenBrainz-protocol user token (listenbrainz.org/settings, or the server's own page).
          *     Checked with the server before it is saved.
          */
@@ -3520,6 +3572,17 @@ export interface components {
             /** @description Optional first password (mode `local`); without one the user signs in another way. */
             password?: string | null;
         };
+        /** @description What plays now. */
+        Now: {
+            /** @enum {string} */
+            layer: "context";
+            /** Format: int32 */
+            slot: number;
+        } | {
+            entry: components["schemas"]["Entry"];
+            /** @enum {string} */
+            layer: "user";
+        };
         /**
          * @description What happened to an entity.
          * @enum {string}
@@ -3750,6 +3813,10 @@ export interface components {
             new_listens: components["schemas"]["ListenUid"][];
             play: string;
         };
+        Played: {
+            entry: components["schemas"]["Entry"];
+            from: components["schemas"]["Layer"];
+        };
         /** @description The player as everyone sees it. */
         PlayerView: {
             active?: components["schemas"]["EndpointId"] | null;
@@ -3942,6 +4009,22 @@ export interface components {
         Push: components["schemas"]["SyncPush"] | components["schemas"]["ConnectOut"];
         /** @enum {string} */
         Quality: "low" | "medium" | "high" | "exact";
+        /** @description The queue (see the module docs). */
+        Queue: {
+            context?: components["schemas"]["Context"] | null;
+            /** @description The last played entries, oldest first (a list on the wire). */
+            history: components["schemas"]["Played"][];
+            /**
+             * Format: int64
+             * @description The next entry id to hand out.
+             */
+            next_id: number;
+            now?: components["schemas"]["Now"] | null;
+            repeat: components["schemas"]["Repeat"];
+            shuffle?: components["schemas"]["Algorithm"] | null;
+            user: components["schemas"]["Entry"][];
+            version: components["schemas"]["QueueVersion"];
+        };
         /** @description 409: the edit was made against an old version. Nothing changed; re-apply on top of `queue`. */
         QueueConflict: {
             error: string;
@@ -3956,10 +4039,22 @@ export interface components {
              */
             position_ms: number;
             repeat: components["schemas"]["Repeat"];
+            state?: components["schemas"]["Queue"] | null;
             version: components["schemas"]["QueueVersion"];
         };
         /** @description An edit (see [`Queue::apply`]). */
         QueueOp: {
+            /** @enum {string} */
+            op: "play_context";
+            /**
+             * Format: int64
+             * @description 64 random bits from the client (the same order when an offline intent is replayed).
+             */
+            seed?: number;
+            source?: components["schemas"]["ContextRef"];
+            start?: number | null;
+            tracks: components["schemas"]["TrackUid"][];
+        } | {
             /** @enum {string} */
             op: "replace";
             start: number;
@@ -3985,6 +4080,23 @@ export interface components {
             entry: components["schemas"]["EntryId"];
             /** @enum {string} */
             op: "jump";
+        } | {
+            from?: components["schemas"]["EntryId"] | null;
+            /** @enum {string} */
+            op: "advance";
+        } | {
+            from?: components["schemas"]["EntryId"] | null;
+            /** @enum {string} */
+            op: "previous";
+        } | {
+            /** @enum {string} */
+            op: "set_shuffle";
+            /** Format: int64 */
+            seed?: number;
+            shuffle?: components["schemas"]["Algorithm"] | null;
+        } | {
+            /** @enum {string} */
+            op: "clear_user_queue";
         } | {
             /** @enum {string} */
             op: "clear";
@@ -4313,6 +4425,12 @@ export interface components {
         };
         /** @enum {string} */
         SecondaryType: "compilation" | "soundtrack" | "spokenword" | "interview" | "audiobook" | "audio_drama" | "live" | "remix" | "dj_mix" | "mixtape" | "demo" | "field_recording";
+        /**
+         * Format: int64
+         * @description A shuffle's seed: 64 random bits chosen by the client that turned shuffle on (so a queued
+         *     offline intent gives the same order when the server replays it).
+         */
+        Seed: number;
         /** @enum {string} */
         ServerSettingKey: "outbox_interval_secs" | "playlist_sync_secs" | "playlist_dir" | "library_read_only" | "playlist_import_at_scan";
         /** @description The server's runtime settings (`/api/admin/settings`): admin-edited, journaled, applied live. */
@@ -4422,6 +4540,14 @@ export interface components {
          *     a flag, a number, or an optional path (`null` = unset).
          */
         SettingValue: boolean | number | (string | null);
+        /** @description A shuffled context's play order: `slots` index the context's entries. */
+        ShuffleOrder: {
+            algorithm: components["schemas"]["Algorithm"];
+            /** Format: int32 */
+            cycle: number;
+            seed: components["schemas"]["Seed"];
+            slots: number[];
+        };
         /** @description One side of a review item, as the library holds it today. */
         SideDto: {
             now?: components["schemas"]["SideFacts"] | null;
@@ -5017,6 +5143,7 @@ export type SchemaAlbumDto = components['schemas']['AlbumDto'];
 export type SchemaAlbumPage = components['schemas']['AlbumPage'];
 export type SchemaAlertDto = components['schemas']['AlertDto'];
 export type SchemaAlerts = components['schemas']['Alerts'];
+export type SchemaAlgorithm = components['schemas']['Algorithm'];
 export type SchemaAliasDto = components['schemas']['AliasDto'];
 export type SchemaAliasKind = components['schemas']['AliasKind'];
 export type SchemaAliasSource = components['schemas']['AliasSource'];
@@ -5041,6 +5168,8 @@ export type SchemaCodec = components['schemas']['Codec'];
 export type SchemaCodecCount = components['schemas']['CodecCount'];
 export type SchemaCommand = components['schemas']['Command'];
 export type SchemaConnectOut = components['schemas']['ConnectOut'];
+export type SchemaContext = components['schemas']['Context'];
+export type SchemaContextRef = components['schemas']['ContextRef'];
 export type SchemaCopyDto = components['schemas']['CopyDto'];
 export type SchemaCopyEdit = components['schemas']['CopyEdit'];
 export type SchemaCopyKind = components['schemas']['CopyKind'];
@@ -5118,6 +5247,7 @@ export type SchemaImportUpload = components['schemas']['ImportUpload'];
 export type SchemaJobsStatus = components['schemas']['JobsStatus'];
 export type SchemaLastFmFinish = components['schemas']['LastFmFinish'];
 export type SchemaLastFmStarted = components['schemas']['LastFmStarted'];
+export type SchemaLayer = components['schemas']['Layer'];
 export type SchemaLbToken = components['schemas']['LbToken'];
 export type SchemaLibraryDirDto = components['schemas']['LibraryDirDto'];
 export type SchemaLibraryDirPatch = components['schemas']['LibraryDirPatch'];
@@ -5164,6 +5294,7 @@ export type SchemaNewFolder = components['schemas']['NewFolder'];
 export type SchemaNewLibraryDir = components['schemas']['NewLibraryDir'];
 export type SchemaNewPlaylist = components['schemas']['NewPlaylist'];
 export type SchemaNewUser = components['schemas']['NewUser'];
+export type SchemaNow = components['schemas']['Now'];
 export type SchemaOp = components['schemas']['Op'];
 export type SchemaOriginKind = components['schemas']['OriginKind'];
 export type SchemaOutboxCountDto = components['schemas']['OutboxCountDto'];
@@ -5178,6 +5309,7 @@ export type SchemaPlayEventKind = components['schemas']['PlayEventKind'];
 export type SchemaPlayEventsIn = components['schemas']['PlayEventsIn'];
 export type SchemaPlayEventsOut = components['schemas']['PlayEventsOut'];
 export type SchemaPlayOut = components['schemas']['PlayOut'];
+export type SchemaPlayed = components['schemas']['Played'];
 export type SchemaPlayerView = components['schemas']['PlayerView'];
 export type SchemaPlaylistDetail = components['schemas']['PlaylistDetail'];
 export type SchemaPlaylistDirImport = components['schemas']['PlaylistDirImport'];
@@ -5199,6 +5331,7 @@ export type SchemaPrimaryType = components['schemas']['PrimaryType'];
 export type SchemaProvenance = components['schemas']['Provenance'];
 export type SchemaPush = components['schemas']['Push'];
 export type SchemaQuality = components['schemas']['Quality'];
+export type SchemaQueue = components['schemas']['Queue'];
 export type SchemaQueueConflict = components['schemas']['QueueConflict'];
 export type SchemaQueueDto = components['schemas']['QueueDto'];
 export type SchemaQueueOp = components['schemas']['QueueOp'];
@@ -5245,6 +5378,7 @@ export type SchemaScope = components['schemas']['Scope'];
 export type SchemaScrobbleAccountUid = components['schemas']['ScrobbleAccountUid'];
 export type SchemaSearchResult = components['schemas']['SearchResult'];
 export type SchemaSecondaryType = components['schemas']['SecondaryType'];
+export type SchemaSeed = components['schemas']['Seed'];
 export type SchemaServerSettingKey = components['schemas']['ServerSettingKey'];
 export type SchemaServerSettingsDto = components['schemas']['ServerSettingsDto'];
 export type SchemaServerSettingsPage = components['schemas']['ServerSettingsPage'];
@@ -5258,6 +5392,7 @@ export type SchemaSettingChangeDto = components['schemas']['SettingChangeDto'];
 export type SchemaSettingEventDto = components['schemas']['SettingEventDto'];
 export type SchemaSettingLock = components['schemas']['SettingLock'];
 export type SchemaSettingValue = components['schemas']['SettingValue'];
+export type SchemaShuffleOrder = components['schemas']['ShuffleOrder'];
 export type SchemaSideDto = components['schemas']['SideDto'];
 export type SchemaSideFacts = components['schemas']['SideFacts'];
 export type SchemaSink = components['schemas']['Sink'];
