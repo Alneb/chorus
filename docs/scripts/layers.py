@@ -30,37 +30,19 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from rustscan import ROOT, Fn, resolve, rust_fns  # noqa: E402
+
 CORE = ROOT / "crates/chorus-client-core/src"
 TUI = ROOT / "crates/chorus-tui/src"
 WEB = ROOT / "web/src"
 OUT = ROOT / "docs/LAYERS.md"
 METHODS = ("get", "post", "put", "patch", "delete")
 
-FN_RE = re.compile(r"^\s*(?:pub(?:\([a-z]+\))?\s+)?(?:const\s+)?(?:async\s+)?(?:unsafe\s+)?fn\s+([a-z_][a-z0-9_]*)")
 ROUTE_RE = re.compile(r'"(/?api/[^"?]*)')
 WEB_ROUTE_RE = re.compile(r"""['"`](/api/[^'"`?]*)""")
-# `impl Api {`, `impl Reads for Mirror {`, `impl<T> Foo<T> {`: the type methods belong to.
-IMPL_RE = re.compile(r"^impl(?:<[^>]*>)?\s+(?:[\w:]+(?:<[^>]*>)?\s+for\s+)?(?:[\w:]+::)?(\w+)")
-# Receivers whose type is known by shape: `client.api()` is an `Api`, `client.reads()` the `Mirror`.
-RECEIVERS = {"api()": "Api", "api": "Api", "reads()": "Mirror", "mirror": "Mirror", "library": "Library", "client": "Client"}
 # The method a statement uses: `Method::PUT`, `.post(`, `self.get(` (the helper is a GET).
 METHOD_RE = re.compile(r"Method::([A-Z]+)|\.(get|post|put|patch|delete)\(")
-
-
-@dataclass
-class Fn:
-    name: str
-    file: str
-    public: bool
-    test: bool
-    # The `impl` type it is a method of, else its module (the file stem): `Api`, `explore`.
-    owner: str = ""
-    body: str = ""
-
-    @property
-    def key(self) -> str:
-        return f"{self.owner}::{self.name}"
 
 
 @dataclass
@@ -92,33 +74,6 @@ def matches(template: list[str], called: list[str]) -> bool:
     return False
 
 
-def rust_fns(root: Path) -> list[Fn]:
-    """Every fn in a tree, with its body (the lines up to the next fn). `#[cfg(test)]` modules and
-    `tests/` are marked as tests."""
-    fns: list[Fn] = []
-    for path in sorted(root.rglob("*.rs")):
-        lines = path.read_text().splitlines()
-        in_test = False
-        cur: Fn | None = None
-        module = "lib" if path.stem == "mod" else path.stem
-        owner = module
-        for line in lines:
-            if line.startswith("#[cfg(test)]"):
-                in_test = True
-            im = IMPL_RE.match(line)
-            if im:
-                owner = im.group(1)
-            elif line.startswith("}"):
-                owner = module
-            m = FN_RE.match(line)
-            if m:
-                cur = Fn(m.group(1), str(path.relative_to(ROOT)), line.lstrip().startswith("pub"), in_test, owner)
-                fns.append(cur)
-            if cur is not None:
-                cur.body += line + "\n"
-    return fns
-
-
 def routes_in(body: str) -> list[tuple[str, list[str]]]:
     """(method, path) for each route literal in a body. The method is the closest one named before
     it on the same line or the two before; a literal bound first (`let path = format!(…)`) takes
@@ -148,39 +103,6 @@ def load_ops() -> list[Op]:
     return ops
 
 
-def edges(text: str, owner: str, module: str, by_name: dict[str, list[Fn]], keys: set[str]) -> tuple[set[str], set[str]]:
-    """The functions a body calls: (resolved, ambiguous). Resolved: `self.f(`/`Self::f(` in its
-    own type, `Type::f(` / `module::f(`, a bare `f(` in its module, a receiver of known type
-    (`.api().f(`), or a name defined once. Ambiguous: `.f(` on an unknown receiver with several
-    definitions of `f`."""
-    sure: set[str] = set()
-    maybe: set[str] = set()
-    for m in CALL_RE.finditer(text):
-        recv, path_owner, name = m.group(1), m.group(2), m.group(3)
-        if name not in by_name:
-            continue
-        cands = [f.key for f in by_name[name]]
-        if path_owner:
-            want = owner if path_owner == "Self" else path_owner.split("::")[-1]
-            sure.update(k for k in cands if k == f"{want}::{name}")
-        elif recv is not None:
-            known = "self" if recv.endswith("self") else next((t for r, t in RECEIVERS.items() if recv.endswith(r)), None)
-            want = owner if known == "self" else known
-            if want and f"{want}::{name}" in keys:
-                sure.add(f"{want}::{name}")
-            elif len(cands) == 1:
-                sure.update(cands)
-            else:
-                maybe.update(cands)
-        else:
-            sure.update(k for k in cands if k == f"{module}::{name}")
-    return sure, maybe - sure
-
-
-# `recv.f(`, `Path::f(`, bare `f(`; turbofish allowed.
-CALL_RE = re.compile(r"(?:([\w.()]*?)\.|\b([A-Z]\w*|[a-z_]\w*(?:::\w+)*)::|(?<![\w.:]))([a-z_]\w*)(?:::<[^>]*>)?\(")
-
-
 def reachable_from_tui(core: list[Fn], certain: bool) -> tuple[set[str], set[str]]:
     """Client-core functions (`Owner::name`) the TUI reaches, transitively. `certain` follows only
     resolved calls (a lower bound); otherwise ambiguous ones too (an upper bound). Also returns the
@@ -193,14 +115,14 @@ def reachable_from_tui(core: list[Fn], certain: bool) -> tuple[set[str], set[str
     by_key = {f.key: f for f in live}
     seen: set[str] = set()
     for p in TUI.rglob("*.rs"):
-        sure, maybe = edges(p.read_text(), "", "", by_name, keys)
+        sure, maybe = resolve(p.read_text(), "", "", by_name, keys)
         seen |= sure if certain else sure | maybe
     todo = list(seen)
     while todo:
         f = by_key.get(todo.pop())
         if f is None:
             continue
-        sure, maybe = edges(f.body, f.owner, Path(f.file).stem, by_name, keys)
+        sure, maybe = resolve(f.body, f.owner, Path(f.file).stem, by_name, keys)
         for k in (sure if certain else sure | maybe) - seen:
             seen.add(k)
             todo.append(k)
