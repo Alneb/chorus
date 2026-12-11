@@ -44,12 +44,6 @@ const EXEMPT: &[(&str, &str)] = &[
     ("account_create_device", "a person's action: browser session only"),
     ("account_revoke_device", "a person's action: browser session only"),
     ("account_device_password", "a person's action: browser session only"),
-    // A device key holding `stream` may read and set its OWN device's quality (owner, session
-    // 012; chorus-api tests/settings.rs), but client-core has no method for it yet: the TUI's
-    // settings screen still points to the web UI (`account_settings::DEVICE_OVERRIDE_NOTE`).
-    // Remove both once a client method calls them with the device's own id.
-    ("device_stream_quality", "no client-core method yet (a device key may read its own device's)"),
-    ("set_device_stream_quality", "no client-core method yet (a device key may set its own device's)"),
     ("logout_everywhere", "a person's action: browser session only"),
     ("account_change_password", "a person's action: browser session only"),
     // The browser's half of pairing and of sign-in.
@@ -242,6 +236,9 @@ async fn call_every_method(server: &support::Server) -> Seen {
     seen.note(&api.delete_copy_rule(rule.map_or(fake.cast(), |r| r.id)).await);
     seen.note(&api.my_settings().await);
     seen.note(&api.set_my_settings(&de(json!({}))).await);
+    // A device key reads and sets its OWN device's stream-quality override (session 013).
+    seen.note(&api.set_device_stream_quality(server.device, None).await);
+    seen.note(&api.device_stream_quality(server.device).await);
     seen.note(&api.admin_settings().await);
     seen.note(&api.set_admin_settings(&de(json!({}))).await);
     seen.note(&api.undo_admin_setting(&fake.to_string()).await);

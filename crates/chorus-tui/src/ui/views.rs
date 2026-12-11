@@ -4,7 +4,7 @@
 
 use std::fmt::Write as _;
 
-use chorus_client_core::account_settings::quality_label;
+use chorus_client_core::account_settings::{self, quality_label};
 use chorus_client_core::format::clock;
 use chorus_client_core::library::Hit;
 use chorus_client_core::lyrics::current_line;
@@ -447,8 +447,14 @@ fn settings(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
                 &format!("Quality on {}", net.title()),
                 user.map_or_else(|| "…".to_owned(), |u| quality_label(net.of(u.stream_quality))),
             ),
-            // The full why is the notice Enter shows (`DEVICE_OVERRIDE_NOTE`).
-            SettingRow::DeviceQuality => row("This device's quality", "set in the web UI · Enter: why".to_owned()),
+            SettingRow::DeviceQuality => row(
+                "This device's quality",
+                match &app.settings.device {
+                    None => "…".to_owned(),
+                    Some(Ok(q)) => account_settings::device_label(*q),
+                    Some(Err(_)) => "needs the server".to_owned(),
+                },
+            ),
             SettingRow::ShowHidden => {
                 row("Show hidden songs", user.map_or_else(|| "…".to_owned(), |u| on(u.show_hidden)))
             }

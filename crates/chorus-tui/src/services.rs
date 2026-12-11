@@ -190,6 +190,19 @@ impl Services {
                 client.api().sinks().await.map(|l| l.accounts.iter().map(account_settings::account_line).collect());
             Event::Accounts(lines.map_err(|e| e.to_string()))
         });
+        let (client, device) = (self.session.client.clone(), self.session.device_id);
+        self.spawn(async move {
+            Event::DeviceQuality(account_settings::device_quality(&client, device).await.map_err(|e| e.to_string()))
+        });
+    }
+
+    /// This device's own override (online only; no sync needed: the server applies it per stream).
+    pub fn set_device_quality(&self, quality: Option<StreamQuality>) {
+        let (client, device) = (self.session.client.clone(), self.session.device_id);
+        self.spawn(async move {
+            let r = account_settings::set_device_quality(&client, device, quality).await;
+            Event::DeviceQuality(r.map_err(|e| format!("not saved (needs the server): {e}")))
+        });
     }
 
     /// Online-only writes; a sync pass then brings the change into the mirror.
