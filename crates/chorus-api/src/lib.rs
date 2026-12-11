@@ -17,6 +17,7 @@ pub mod client_addr;
 mod copy_pins;
 mod copy_rules;
 pub mod curation;
+pub mod discover;
 pub mod edits;
 pub mod extract;
 pub mod found;
@@ -107,6 +108,9 @@ pub struct ApiState {
     pub ports: ports::Ports,
     /// The server settings in force; the background loops watch it (see [`settings`]).
     pub server_settings: tokio::sync::watch::Sender<chorus_domain::settings::ServerSettings>,
+    /// The stream providers and the extractor (chorus-services `discover`; `Discover::none()`
+    /// when this server runs no discovery).
+    pub discover: chorus_services::discover::Discover,
 }
 
 /// The origin (`scheme://host[:port]`, lowercase) of an `http(s)` URL; `None` if it isn't one.
@@ -225,6 +229,8 @@ fn documented() -> OpenApiRouter<Arc<ApiState>> {
         .routes(routes!(library::stream_copy))
         .routes(routes!(library::cover))
         .merge(curation_routes())
+        .routes(routes!(discover::search))
+        .routes(routes!(discover::providers))
 }
 
 /// Accounts, devices, scrobble sinks and imports (A6).

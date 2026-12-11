@@ -193,6 +193,8 @@ struct ServeArgs {
     read_only_library: bool,
     #[command(flatten)]
     lrclib: LrclibArgs,
+    #[command(flatten)]
+    discover: chorus_server::discover::DiscoverArgs,
 }
 
 /// OpenID Connect login (`--auth-mode oidc` and `oidc-gated`).
@@ -304,6 +306,7 @@ async fn serve(
         playlist_sync_secs,
         read_only_library,
         lrclib,
+        discover,
     } = args;
     chorus_api::mode::validate(auth_mode, oidc.oidc_issuer.is_some(), &trusted_proxies).map_err(anyhow::Error::msg)?;
     // Plain cookies are for development on this machine only: refused anywhere else.
@@ -342,6 +345,9 @@ async fn serve(
     let media = (transcoder.clone(), art.clone());
     let state =
         Arc::new(SubsonicState::new(store.clone(), search.clone(), root.clone(), auth, media, scrobbles.clone()));
+    // Stream providers over the supervised extractor sidecar (DISCOVERY.md §2); off, with the
+    // reason logged, when no extractor environment is found.
+    let discover = chorus_server::discover::build(&discover, db)?;
     let public_url = oidc.public_url.clone();
     let (deployment, idp_device) = deployment(auth_mode, oidc, trusted_proxies, proxy_admin_group).await?;
     tracing::info!(mode = %auth_mode, logins = ?auth_mode.login_methods(), "auth mode");
@@ -364,6 +370,7 @@ async fn serve(
         forwarded_for,
         ports: chorus_server::api_ports::ports(&sink_config, &scrobbles, beside_db(db, "import-spool")),
         server_settings: settings.clone(),
+        discover,
     });
     let sealer = chorus_auth::seal::Sealer::for_sinks(&ServerKey::load_or_create(&key_file)?);
     let background = Background::start(store, &scrobbles, sealer, &sink_config, &settings, musicbrainz, &lrclib)?;

@@ -37,6 +37,14 @@ pub enum Event {
         seq: u64,
         answer: Result<Answer, String>,
     },
+    /// Answers to Discover search number `seq` (a second one may follow when a provider was
+    /// late).
+    Discover {
+        seq: u64,
+        answer: Result<chorus_client_core::discover::Answer, String>,
+    },
+    /// The stream providers' health, one line (Discover's header before a search).
+    DiscoverProviders(Result<String, String>),
     /// One line for the status bar.
     Notice(String),
     Cover {
