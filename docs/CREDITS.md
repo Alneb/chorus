@@ -34,7 +34,8 @@ LICENSE file at the moment code is copied.
 | Discovery fetch/match | Explo | MIT | M8 |
 | Stream extraction (a Python dependency of the `chorus-extract` sidecar) | [yt-dlp](https://github.com/yt-dlp/yt-dlp), [yt-dlp-ejs](https://github.com/yt-dlp/ejs) | Unlicense | M8 (phase B1) |
 | YouTube Music metadata (sidecar dependency) | [ytmusicapi](https://github.com/sigma67/ytmusicapi) | MIT | M8 (phase B1) |
-| JS runtime for yt-dlp's challenge solver | [QuickJS](https://bellard.org/quickjs/) | MIT | M8 (phase B1) |
+| JS runtime for yt-dlp's challenge solver | [QuickJS-ng](https://github.com/quickjs-ng/quickjs) 0.18.0 (`qjs` shipped in the image) | MIT | M8 (phase B1) |
+| Native YouTube Music search (`stream::innertube`) | request shape and parsing rules ported from [ytmusicapi](https://github.com/sigma67/ytmusicapi) | MIT | M8 (session 014) |
 | CSV → YouTube Music matching rules (name + duration within 3 s) | [spotify_to_ytmusic](https://github.com/sigma67/spotify_to_ytmusic) | MIT | M8 (phase B7) |
 | The search corpus tool (live captures + replay) | coldstore `tools/music-ytm-corpus.py` (our own project) | ours | M8 (phase B5) |
 | ListenBrainz personalised playlist sync (createdfor → JSPF → resolve, weekly folders) | tuna `src/sync.rs` (the owner's project) | ours | M8 (phase B10) |
@@ -131,3 +132,5 @@ _Updated in session-013 — 2026-12-11 (shuffle design credits)._
 _Updated in session-013 — 2026-12-11 (tag writer, renamer and reorganiser: designs learned from)._
 _Updated in session-013 — 2026-12-11 (phase B: planned sources and designs learned from)._
 _Updated in session-013 — 2026-12-11 (discovery B1: the sidecar's libraries, uv, bubblewrap, the coldstore ytm_helper port)._
+- **Discovery speed (session 014; research/19-stream-speed.md):** `stream::innertube` ports ytmusicapi's (MIT) search request (the `WEB_REMIX` context, the filter params, the `SOCS` consent cookie) and its row-parsing rules, rewritten as a shape-based parser; [ytmapi-rs](https://github.com/nick42d/youtui) (MIT), `yt-dlp` (GPL-3.0-only) and `youtube_dl` (MIT) crates measured, not used. The stream matcher (`chorus_domain::stream_match`) reuses chorus's ListenBrainz-derived folding and beets/Picard-style weighting.
+_Updated in session-014 — 2026-12-11 (native search, QuickJS-ng, the stream matcher)._

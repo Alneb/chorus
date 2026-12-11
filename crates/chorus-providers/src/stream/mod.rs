@@ -12,6 +12,7 @@
 pub mod canned;
 pub mod guard;
 pub mod innertube;
+pub mod resolve_cache;
 pub mod youtube;
 pub mod ytmusic;
 
@@ -268,7 +269,7 @@ pub(crate) fn hit_from_item(provider: ProviderId, item: &Item) -> Option<RemoteH
 }
 
 /// Rows as hits, logging how many were dropped.
-pub(crate) fn hits_from_items(provider: ProviderId, items: &[Item]) -> Vec<RemoteHit> {
+pub fn hits_from_items(provider: ProviderId, items: &[Item]) -> Vec<RemoteHit> {
     let hits: Vec<RemoteHit> = items.iter().filter_map(|i| hit_from_item(provider, i)).collect();
     if hits.len() < items.len() {
         tracing::debug!(provider = %provider, dropped = items.len() - hits.len(), "rows without a valid id dropped");
