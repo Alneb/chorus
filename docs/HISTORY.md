@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 19:27:16 CET
+Last regenerated: 2026-12-11 19:30:08 CET
 
 ## Summary
 
-- Commits: 606
+- Commits: 608
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 19:27:16 CET
 ## Graph
 
 ```
-* a17fc08 2026-12-11 alneb  (HEAD -> main) feat(subsonic): tokenInfo [G-242] and getUser for the caller's own user [G-250]; main's Rust gate green again (rustfmt 1.100 reformat, details.rs format_push_string, views::settings split under 100 lines, the settings test's shuffle_algorithm default, fetch_recording_lyrics in the client-core sweep and offline plan); G-172 done with the catalogue branch's final numbers
+* 4b8056d 2026-12-11 alneb  (HEAD -> main) docs: owner decisions (deno + QuickJS fallback, fan uploads with strict matching, catalogue ≥ 1 default, Subsonic chat/avatar won't); G-256 SponsorBlock
+* 103b3ec 2026-12-11 alneb  docs: history
+* a17fc08 2026-12-11 alneb  feat(subsonic): tokenInfo [G-242] and getUser for the caller's own user [G-250]; main's Rust gate green again (rustfmt 1.100 reformat, details.rs format_push_string, views::settings split under 100 lines, the settings test's shuffle_algorithm default, fetch_recording_lyrics in the client-core sweep and offline plan); G-172 done with the catalogue branch's final numbers
 * 27f0e5c 2026-12-11 alneb  docs: history
 * 524775e 2026-12-11 alneb  docs(research): 18 — missing features and API inventory: all 87 OpenSubsonic endpoints vs the dispatcher (26 built, 58 missing, 3 proposed won't), comparable servers; gaps G-242–G-255
 * c56d0f0 2026-12-11 alneb  docs: history
@@ -1005,6 +1007,23 @@ Last regenerated: 2026-12-11 19:27:16 CET
 ```
 
 ## Commits with stats
+
+### 4b8056d — docs: owner decisions (deno + QuickJS fallback, fan uploads with strict matching, catalogue ≥ 1 default, Subsonic chat/avatar won't); G-256 SponsorBlock
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/GAPS.md                          |  7 ++++---
+ docs/research/18-feature-inventory.md | 12 +++++++-----
+ 2 files changed, 11 insertions(+), 8 deletions(-)
+
+### 103b3ec — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 54 ++++++++++++++++++++++++++++++++++++++++++++++++------
+ 1 file changed, 48 insertions(+), 6 deletions(-)
 
 ### a17fc08 — feat(subsonic): tokenInfo [G-242] and getUser for the caller's own user [G-250]; main's Rust gate green again (rustfmt 1.100 reformat, details.rs format_push_string, views::settings split under 100 lines, the settings test's shuffle_algorithm default, fetch_recording_lyrics in the client-core sweep and offline plan); G-172 done with the catalogue branch's final numbers
 
@@ -9488,6 +9507,6 @@ Last regenerated: 2026-12-11 19:27:16 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 261]
+## main...origin/main [adelante 263]
  M docs/HISTORY.md
 ```
