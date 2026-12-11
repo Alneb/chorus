@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 21:40:23 CET
+Last regenerated: 2026-12-11 22:05:08 CET
 
 ## Summary
 
-- Commits: 620
+- Commits: 622
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 21:40:23 CET
 ## Graph
 
 ```
-* b40d531 2026-12-11 alneb  (HEAD -> main) feat(subsonic): getAlbumList, search2 and search, the non-ID3 forms [G-244] — same reads as the ID3 handlers, albums as directories (isDir, parent = album artist); search (1.0) lists songs from any or artist+album+title; Method::kind() is the one exhaustive method list (access and lists_media derive from it), list methods nested in Listing
+* a99d1bd 2026-12-11 alneb  (HEAD -> main) feat: random mixes [G-246] — getRandomSongs and GET /api/library/random-tracks pick by the user's shuffler (shuffle::mix over Store::mix_candidates; the taste SQL shared with the queue's facts via taste_columns!/taste_at); genre is a clear error until G-057 (owner); the seed is answered and repeats a mix; client-core random_tracks (online-only); TUI/client play-a-mix registered as G-259
+* 4a07178 2026-12-11 alneb  docs: history
+* b40d531 2026-12-11 alneb  feat(subsonic): getAlbumList, search2 and search, the non-ID3 forms [G-244] — same reads as the ID3 handlers, albums as directories (isDir, parent = album artist); search (1.0) lists songs from any or artist+album+title; Method::kind() is the one exhaustive method list (access and lists_media derive from it), list methods nested in Listing
 * d04132e 2026-12-11 alneb  docs: history
 * fe050f9 2026-12-11 alneb  feat(tui): scrobble accounts popup [G-215] — Settings row opens it; Enter toggles or connects, r retries, x twice removes; ListenBrainz token box (masked, bracketed paste), Last.fm link with typed NotApproved (client-core finish_lastfm); format::plural shared; test_only_pub_fns 28 → 24
 * 52b15a9 2026-12-11 alneb  docs: history
@@ -1027,6 +1029,44 @@ Last regenerated: 2026-12-11 21:40:23 CET
 ```
 
 ## Commits with stats
+
+### a99d1bd — feat: random mixes [G-246] — getRandomSongs and GET /api/library/random-tracks pick by the user's shuffler (shuffle::mix over Store::mix_candidates; the taste SQL shared with the queue's facts via taste_columns!/taste_at); genre is a clear error until G-057 (owner); the seed is answered and repeats a mix; client-core random_tracks (online-only); TUI/client play-a-mix registered as G-259
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-api/src/lib.rs                 |   1 +
+ crates/chorus-api/src/library.rs             |  42 +++++++-
+ crates/chorus-api/tests/it/library.rs        |  21 ++++
+ crates/chorus-client-core/src/api.rs         |   9 +-
+ crates/chorus-client-core/tests/it/layers.rs |   1 +
+ crates/chorus-client-core/tests/it/parity.rs |   1 +
+ crates/chorus-domain/src/shuffle.rs          |  34 ++++++
+ crates/chorus-services/src/library.rs        |  44 +++++++-
+ crates/chorus-services/src/model.rs          |   2 +-
+ crates/chorus-store/src/lib.rs               |   2 +-
+ crates/chorus-store/src/queue.rs             | 153 ++++++++++++++++++++++-----
+ crates/chorus-subsonic/src/lib.rs            |  38 ++++++-
+ crates/chorus-subsonic/tests/it/http.rs      |  20 ++++
+ crates/chorus-wire/src/library.rs            |  11 ++
+ docs/GAPS.md                                 |  13 +--
+ docs/api/openapi.json                        | 106 +++++++++++++++++++
+ docs/design/API.md                           |   2 +
+ docs/design/CAPABILITIES.md                  |   1 +
+ docs/design/CLIENT-CORE.md                   |   2 +
+ docs/design/SHUFFLE.md                       |  23 ++++
+ docs/design/SUBSONIC.md                      |   2 +
+ docs/research/18-feature-inventory.md        |   2 +-
+ web/src/lib/api/schema.ts                    |  67 ++++++++++++
+ 23 files changed, 557 insertions(+), 40 deletions(-)
+
+### 4a07178 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 32 ++++++++++++++++++++++++++++----
+ 1 file changed, 28 insertions(+), 4 deletions(-)
 
 ### b40d531 — feat(subsonic): getAlbumList, search2 and search, the non-ID3 forms [G-244] — same reads as the ID3 handlers, albums as directories (isDir, parent = album artist); search (1.0) lists songs from any or artist+album+title; Method::kind() is the one exhaustive method list (access and lists_media derive from it), list methods nested in Listing
 
@@ -9666,6 +9706,6 @@ Last regenerated: 2026-12-11 21:40:23 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 275]
+## main...origin/main [adelante 277]
  M docs/HISTORY.md
 ```
