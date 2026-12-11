@@ -64,6 +64,9 @@ superseded units were older than a day; 7.9 GB counting today's.
 - **CPU default 400 %** to match `jobs = 4` (memory default unchanged: 4 GB max, 3 GB high). When the
   owner is away: `CAP_MEM=8G CAP_MEM_HIGH=7G CAP_CPU=800%`.
 - Callers still wrap it in the per-target lock: `flock target/.build.lock docs/scripts/capped.sh cargo …`.
+- **capped.sh is git-ignored** (machine-specific), so worktrees don't have it: call the main checkout's copy
+  by absolute path from inside the worktree. It builds, prunes and locks the caller's checkout (`git
+  rev-parse --show-toplevel` of the cwd).
 
 ### A `target/` per worktree
 Agent worktrees used to build into the main checkout's `target/` (`CARGO_TARGET_DIR`). That caused the
@@ -79,12 +82,20 @@ scratchpad's `measure.sh`). "before" = jobs 2, CPU 200 %, default linker, no scc
 
 | Step | before | after |
 |---|---|---|
-| warm rebuild after main moved | 182 s | (full rebuild after the flag change) |
-| no-op | – | |
-| edit chorus-services → chorus-api + its 28 test binaries | 162 s | |
-| edit chorus-api | 163 s | |
-| edit one test file | 7 s | |
-| `target/debug/build` size | 16 GB | |
+| warm rebuild after main moved / after the flag change (full, sccache cold) | 182 s | 313 s (cargo 301 s) |
+| no-op | ~1 s | 1.0 s (13 s while capped.sh pruned on every run: now hourly) |
+| edit chorus-services → chorus-api + its 28 test binaries | 162 s | 159 s (cargo 147 s) |
+| edit chorus-api | 163 s | 147 s (cargo 137 s) |
+| edit one test file | 7 s | 13 s (12 s of it the unthrottled prune) |
+| `target/debug/build` size | 16 GB | 19 GB (before the next prune) |
+
+**What the numbers say:** jobs 4 and mold barely moved the edit loop. `cargo build --timings` on the
+"edit chorus-api" step shows why: the 29 units built are chorus-api's lib and its **28 integration-test
+crates, each 16–28 s of compile** (sum 457 s over 4 jobs ≈ 137 s wall). Each test file is its own crate:
+it recompiles `tests/common` and monomorphises the whole axum/router/service stack again. Linking is
+not the bottleneck; the crate count is. sccache helps fresh worktrees and flag changes (dependencies),
+not this loop. **The fix is one integration-test binary per crate** (below), expected to turn 28 × ~20 s
+into one compile of roughly the size of the largest.
 
 ## Still to do
 - **One integration-test binary per crate** (after the lyrics branch merges): chorus-api has 28 test files
