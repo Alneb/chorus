@@ -1,7 +1,7 @@
 {
   "clippy_allows": 55,
   "ignored_tests": 6,
-  "layer_exemptions": 114,
+  "layer_exemptions": 57,
   "long_files": 7,
   "long_functions": 26,
   "test_binaries": 8,
