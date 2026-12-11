@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 13:42:09 CET
+Last regenerated: 2026-12-11 13:47:18 CET
 
 ## Summary
 
-- Commits: 565
+- Commits: 566
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,8 @@ Last regenerated: 2026-12-11 13:42:09 CET
 ## Graph
 
 ```
-* a17e3f9 2026-12-11 alneb  (HEAD -> main) test(store): name the new lyrics-candidate test files (G-220)
+* 7ef4281 2026-12-11 alneb  (HEAD -> main) feat(lyrics): on-demand LRCLIB lookup done (G-220): services test for lookup_now (asks once, answers stand, transient failures store nothing); LYRICS.md §8 as built; capability row; G-220 done
+* a17e3f9 2026-12-11 alneb  test(store): name the new lyrics-candidate test files (G-220)
 * 07b6e47 2026-12-11 alneb  wip(lyrics): Background::start takes the shared LRCLIB client and period (clippy)
 * c3be792 2026-12-11 alneb  wip(lyrics): client-core LyricsStore asks the server to look a song up now when it has nothing synced, once per song per session (G-220); OpenAPI + web types for the fetch route
 * d725a7b 2026-12-11 alneb  wip(lyrics): on-demand LRCLIB lookup (G-220): POST /api/library/recordings/{id}/lyrics/fetch through an API port sharing the sweep's client; sweep gate now 'no synced version and no instrumental verdict' (plain-only songs asked after wordless ones); store lyrics_lookup reader — OpenAPI bless, client-core call, tests pending
@@ -23,7 +24,8 @@ Last regenerated: 2026-12-11 13:42:09 CET
 * 0636138 2026-12-11 alneb  wip(shuffle): r toggles shuffle with the user's shuffler (new per-user setting shuffle_algorithm: domain, store, wire, API, client-core, TUI Settings row); g r shuffles the whole library (client-core playing::shuffle_all); Algorithm::cycle removed (G-224) — OpenAPI bless + web types pending
 * c9ae3e6 2026-12-11 alneb  docs: history
 * fd0dee0 2026-12-11 alneb  docs: metadata as a parallel track (MD0–MD8, G-235 MusicBrainz matching of the owned library); roadmap tables regenerated
-| * 1e717d6 2026-12-11 alneb  (discovery) wip(discover B1): search surfaces (G-162): services discover::search (per-provider deadline, late answers fill a 10-min cache), GET /api/discover/search + /api/discover/providers (OpenAPI), chorus-wire DTOs, client-core discover_search/discover_providers + discover::search rows, TUI Discover view on key 5 (type, Enter, rows with source badge, kind, version, duration; a late provider is asked again once); chorusd --extract-* flags start the sidecar under bwrap; canned provider for tests; CAPABILITIES/CLIENT-CORE rows
+| * c5ed747 2026-12-11 alneb  (discovery) docs: history
+| * 1e717d6 2026-12-11 alneb  wip(discover B1): search surfaces (G-162): services discover::search (per-provider deadline, late answers fill a 10-min cache), GET /api/discover/search + /api/discover/providers (OpenAPI), chorus-wire DTOs, client-core discover_search/discover_providers + discover::search rows, TUI Discover view on key 5 (type, Enter, rows with source badge, kind, version, duration; a late provider is asked again once); chorusd --extract-* flags start the sidecar under bwrap; canned provider for tests; CAPABILITIES/CLIENT-CORE rows
 | * 8840890 2026-12-11 alneb  wip(discover B1): chorus-domain stream types (ProviderId, StreamRef + validated ids, RemoteRef, ExtractorHealth, warning classes); chorus-providers extract supervisor (bwrap/systemd-run sandbox, deadlines, hang/crash restart with backoff, RSS memory cap, health) and StreamProvider with YouTube Music + YouTube adapters behind breaker + rate bucket; fake-extractor tests
 | * 9095f41 2026-12-11 alneb  wip(discover B1): chorus-extract sidecar — JSON-lines protocol (search/resolve/album/artist/watch/health/version), one ydl_options(), warnings as data, uv lockfile, offline tests
 |/  
@@ -927,6 +929,19 @@ Last regenerated: 2026-12-11 13:42:09 CET
 ```
 
 ## Commits with stats
+
+### 7ef4281 — feat(lyrics): on-demand LRCLIB lookup done (G-220): services test for lookup_now (asks once, answers stand, transient failures store nothing); LYRICS.md §8 as built; capability row; G-220 done
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-services/src/lyrics_fetch.rs | 34 ++++++++++++++
+ docs/GAPS.md                               |  9 ++--
+ docs/HISTORY.md                            | 71 +++++++++++++++++++++++++++---
+ docs/ROADMAP.md                            |  3 +-
+ docs/design/CAPABILITIES.md                |  2 +
+ docs/design/LYRICS.md                      | 25 +++++++++--
+ 6 files changed, 129 insertions(+), 15 deletions(-)
 
 ### a17e3f9 — test(store): name the new lyrics-candidate test files (G-220)
 
@@ -8996,6 +9011,6 @@ Last regenerated: 2026-12-11 13:42:09 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 220]
+## main...origin/main [adelante 221]
  M docs/HISTORY.md
 ```
