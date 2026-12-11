@@ -11,6 +11,15 @@ folds in every decision in memory/decisions_owner.md up to
 2026-12-11 and the owner's requests from trying the TUI that day.
 
 ## 0. The order now (owner, 2026-12-11)
+- **Two lines (owner, 2026-12-11, session 014):**
+  - **Line A, the main line (the main session works on it):** stages 1 → 7, **the TUI first**
+    (the owner: "the TUI is missing a lot yet, most options and features are not available").
+    Work order inside it: CAPABILITIES.md's 24 missing TUI rows in its recommended order, then
+    the rest of stages 2–7.
+  - **Line B, run by background agents on their own branches:** discovery (stage 8, `discovery`),
+    metadata (MD0–MD8, `metadata`, starts when the catalogue job ends) and clean and complete
+    (stage 10, which builds on metadata's MD8). Two agents at most at a time; each merges into
+    main when its steps are gate-green.
 - **Discovery (stage 8) is built now, in parallel**, on its own branch `discovery` in a sibling
   folder outside the repo (the owner dislikes worktree folders inside it), and merged when its
   steps are gate-green.
@@ -447,3 +456,4 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 
 _Written in session-013 — 2026-12-11 (v6: one roadmap from the history of v1–v5.2, the owner's 2026-12-11 answers and TUI feedback; every open gap placed)._
 _Updated in session-013 — 2026-12-11 (G-220 done)._
+_Updated in session-014 — 2026-12-11 (two lines: A main line with the TUI first, B discovery + metadata + clean and complete by agents)._
