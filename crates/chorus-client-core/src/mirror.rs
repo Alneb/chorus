@@ -472,6 +472,22 @@ impl Mirror {
             .collect()
     }
 
+    /// Every stored document of `kind`, by its sort column then id, in one ordered read of
+    /// `doc_by_sort` (paging with OFFSET walked the index again for every page: quadratic at
+    /// 100k documents; research/16 finding 7).
+    pub async fn list_all<T: DeserializeOwned>(&self, kind: &str) -> Result<Vec<T>> {
+        let rows = sqlx::query("SELECT id, body FROM doc WHERE kind = ? ORDER BY sort COLLATE NOCASE, id")
+            .bind(kind)
+            .fetch_all(&self.pool)
+            .await?;
+        rows.iter()
+            .map(|r| {
+                let key = DocKey::parse(kind, r.try_get(0)?)?;
+                decode(key, r.try_get(1)?)
+            })
+            .collect()
+    }
+
     /// The server's queue as last fetched.
     pub async fn queue(&self) -> Result<Option<QueueDto>> {
         self.get(DocKey::Queue).await
