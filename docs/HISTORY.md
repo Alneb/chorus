@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 19:05:55 CET
+Last regenerated: 2026-12-11 19:07:53 CET
 
 ## Summary
 
-- Commits: 598
+- Commits: 600
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 19:05:55 CET
 ## Graph
 
 ```
-* c5af325 2026-12-11 alneb  (HEAD -> main) feat(scripts): complexity.py [G-241] — cyclomatic complexity per Rust function (lizard's rules) → docs/COMPLEXITY.md; 42 of 3173 over 15, ratcheted
+* 7cc9542 2026-12-11 alneb  (HEAD -> main) refactor(scripts): one report_cli in rustscan for unused/complexity (their copied main() was jscpd clone #77); duplicate_blocks baseline back to 76
+* 4e3f358 2026-12-11 alneb  docs: history
+* c5af325 2026-12-11 alneb  feat(scripts): complexity.py [G-241] — cyclomatic complexity per Rust function (lizard's rules) → docs/COMPLEXITY.md; 42 of 3173 over 15, ratcheted
 * 9c0b549 2026-12-11 alneb  docs: history
 * b8601f9 2026-12-11 alneb  feat(scripts): unused.py [G-240] — bare-pub Rust fns nothing names (6) or only tests call (28) → docs/UNUSED.md; both ratcheted in debt.py
 * a588314 2026-12-11 alneb  docs: history
@@ -989,6 +991,27 @@ Last regenerated: 2026-12-11 19:05:55 CET
 ```
 
 ## Commits with stats
+
+### 7cc9542 — refactor(scripts): one report_cli in rustscan for unused/complexity (their copied main() was jscpd clone #77); duplicate_blocks baseline back to 76
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/DEBT.md               |  6 ++----
+ docs/DUPLICATES.md         |  9 +++++----
+ docs/debt-baseline.json    |  2 +-
+ docs/scripts/complexity.py | 20 +++-----------------
+ docs/scripts/rustscan.py   | 19 +++++++++++++++++++
+ docs/scripts/unused.py     | 20 +++-----------------
+ 6 files changed, 33 insertions(+), 43 deletions(-)
+
+### 4e3f358 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 33 +++++++++++++++++++++++++++++----
+ 1 file changed, 29 insertions(+), 4 deletions(-)
 
 ### c5af325 — feat(scripts): complexity.py [G-241] — cyclomatic complexity per Rust function (lizard's rules) → docs/COMPLEXITY.md; 42 of 3173 over 15, ratcheted
 
@@ -9384,6 +9407,6 @@ Last regenerated: 2026-12-11 19:05:55 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 253]
+## main...origin/main [adelante 255]
  M docs/HISTORY.md
 ```
