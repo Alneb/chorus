@@ -80,6 +80,8 @@ LICENSE file at the moment code is copied.
 
 - **Cohesion measure (`docs/scripts/cohesion.py`, session 015).** LCOM4: M. Hitz and B. Montazeri, "Measuring Coupling and Cohesion in Object-Oriented Systems" (1995): cohesion as the number of connected components of methods linked by shared fields and calls, adapted from a class to a Rust file. Louvain: V. Blondel, J.-L. Guillaume, R. Lambiotte, E. Lefebvre, "Fast unfolding of communities in large networks" (2008), reimplemented in ~40 lines (stdlib only, as the gate's scripts are; networkx, BSD-3, was the alternative). Modularity and its null model: M. Newman, "Modularity and community structure in networks" (2006); the bipartite configuration-model shuffle follows the same idea for significance. No code copied.
 
+- **Change coupling and hotspots (`docs/scripts/coupling.py`, session 015).** Adam Tornhill's code-maat (GPL-3, Clojure) and "Your Code as a Crime Scene" (2015): coupling degree = shared commits / average revisions, its min-revs / min-shared / max-changeset filters, and commits × size hotspots. Reimplemented in Python from the description; no code copied.
+
 ## Reimplemented from specifications (no code copied)
 - ListenBrainz API (`/1/submit-listens`, `validate-token`, `user/{u}/listens`, `user/{u}/playing-now`): request shapes, limits and error texts from its documentation (ListenBrainz server is GPL-2.0-or-later; behaviour studied, no code used). Session 004.
 - Last.fm scrobble API 2.0 (`auth.getMobileSession`, `track.scrobble`, `track.updateNowPlaying`, error and ignored codes) from its documentation (via the lastfm-docs mirror). Session 004.
