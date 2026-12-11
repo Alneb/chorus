@@ -54,29 +54,29 @@ would belong to.
 
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| A: base schema + close-out | 28 | 5 | 19 | 52 |
+| A: base schema + close-out | 28 | 5 | 23 | 56 |
 | B: discovery (M8 stream tier) | 1 | 0 | 30 | 31 |
-| C: TUI (rest of M3) | 10 | 7 | 37 | 54 |
+| C: TUI (rest of M3) | 10 | 7 | 38 | 55 |
 | D: web (M6) | 1 | 2 | 27 | 30 |
-| E: clean and complete (M4 + M5) | 0 | 1 | 30 | 31 |
-| F: later milestones (M7, M9–M14) | 0 | 0 | 23 | 23 |
-| **all** | 40 | 15 | 166 | 221 |
+| E: clean and complete (M4 + M5) | 0 | 1 | 34 | 35 |
+| F: later milestones (M7, M9–M14) | 0 | 0 | 28 | 28 |
+| **all** | 40 | 15 | 180 | 235 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
-| M1 | 9 | 1 | 22 | 32 |
+| M1 | 9 | 1 | 30 | 40 |
 | M2 | 8 | 2 | 14 | 24 |
-| M3 | 12 | 8 | 32 | 52 |
-| M4 | 0 | 1 | 11 | 12 |
+| M3 | 12 | 8 | 33 | 53 |
+| M4 | 0 | 1 | 14 | 15 |
 | M5 | 0 | 0 | 17 | 17 |
 | M6 | 0 | 1 | 25 | 26 |
 | M7 | 0 | 0 | 1 | 1 |
 | M8 | 2 | 0 | 26 | 28 |
-| M9 | 0 | 0 | 5 | 5 |
+| M9 | 0 | 0 | 6 | 6 |
 | M10 | 0 | 0 | 2 | 2 |
 | M11 | 0 | 0 | 1 | 1 |
 | M12 | 0 | 0 | 2 | 2 |
-| M14 | 1 | 0 | 3 | 4 |
+| M14 | 1 | 0 | 4 | 5 |
 | none (cross-cutting) | 8 | 2 | 5 | 15 |
 
 <!-- gaps:status:end -->
@@ -305,6 +305,20 @@ would belong to.
 | G-239 | done | — | A | Gap age and burn-down: every version of GAPS.md read from git (renames followed): first seen, status changes and the closing commit per gap, a per-version chart and open-gap ages in docs/GAPS-BURNDOWN.md; gaps.py --check requires a `done` row to name its evidence (owner, 2026-12-11). **Built (session 015):** docs/scripts/gapburn.py | [GAPS-BURNDOWN](GAPS-BURNDOWN.md) |
 | G-240 | done | — | A | Unused public functions: rustc's dead_code stops at `pub`, so a by-name scan of the workspace finds bare-`pub` fns nothing names (6) and those only tests call (28, mostly client-core calls the TUI has no screen for yet); both counts ratcheted in debt.py (owner, 2026-12-11). **Built (session 015):** docs/scripts/unused.py | [UNUSED](UNUSED.md) |
 | G-241 | done | — | A | Complexity per function: cyclomatic complexity (lizard's rules, `?` not counted) of every production Rust fn; 42 of 3173 over 15, ratcheted in debt.py as `complex_functions` (owner, 2026-12-11). **Built (session 015):** docs/scripts/complexity.py | [COMPLEXITY](COMPLEXITY.md) |
+| G-242 | missing | M1 | A | Subsonic `tokenInfo` (the API-key extension's check: whose key this is); `apiKey` is accepted, the endpoint is missing (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
+| G-243 | missing | M1 | E | Subsonic folder browsing: `getIndexes`, `getMusicDirectory` over the library folders (folder-mode clients such as DSub and Ultrasonic browse only this way) (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
+| G-244 | missing | M1 | A | Subsonic non-ID3 forms: `getAlbumList`, `search`, `search2`, served by the ID3 handlers (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
+| G-245 | missing | M4 | E | Genre browsing: a native genre list and songs by genre, Subsonic `getGenres`/`getSongsByGenre` (needs the genres of G-057) (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
+| G-246 | missing | M1 | A | Random songs: Subsonic `getRandomSongs` (size, genre, year, folder filters) and its native operation, over the shuffle functions of G-150 (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
+| G-247 | missing | M4 | E | Artist and album info: biography, images, MusicBrainz/Wikidata links, similar artists; native API, Subsonic `getArtistInfo(2)`/`getAlbumInfo(2)`, TUI and web pages (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
+| G-248 | missing | M9 | F | Top and similar songs: `getTopSongs` (from listens and ListenBrainz popularity), `getSimilarSongs(2)` and a native radio from a song or artist (instant mix), over the artist graph of G-181 (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
+| G-249 | missing | M1 | F | Now playing: Subsonic `getNowPlaying` and `reportPlayback` (the Playback Report extension) mapped onto the devices' play reports; one user today, so low (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
+| G-250 | missing | M1 | A | Subsonic user calls: `getUser` (clients read their roles on start), then `getUsers`/`createUser`/`updateUser`/`deleteUser`/`changePassword` mapped onto the admin and account API (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
+| G-251 | missing | M1 | F | OpenSubsonic Transcoding extension: `getTranscodeDecision`/`getTranscodeStream` over the device stream quality; the Transcode Offset extension (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
+| G-252 | missing | M1 | F | Download an album or playlist as one archive (Subsonic `download` of an album/playlist id; the native API and web) (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
+| G-253 | missing | M4 | E | Library watching: rescan a folder when its files change (inotify/fanotify, Navidrome's watcher), next to the scan schedule of G-092 (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
+| G-254 | missing | M14 | F | Network renderers: a UPnP/DLNA media server and Sonos (Jellyfin, Plex, Lyrion have them); deferred, not refused (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
+| G-255 | missing | M3 | C | Player conveniences in the clients: sleep timer, equalizer, playback speed (Plexamp, Symfonium) (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
 
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._
 
