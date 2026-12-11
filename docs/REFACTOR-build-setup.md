@@ -80,14 +80,17 @@ per-run prune, the daily timer and the floor.
 The edit→test loop: time `cargo test -p chorus-api --no-run` after touching a source file (the
 scratchpad's `measure.sh`). "before" = jobs 2, CPU 200 %, default linker, no sccache.
 
-| Step | before | after |
-|---|---|---|
-| warm rebuild after main moved / after the flag change (full, sccache cold) | 182 s | 313 s (cargo 301 s) |
-| no-op | ~1 s | 1.0 s (13 s while capped.sh pruned on every run: now hourly) |
-| edit chorus-services → chorus-api + its 28 test binaries | 162 s | 159 s (cargo 147 s) |
-| edit chorus-api | 163 s | 147 s (cargo 137 s) |
-| edit one test file | 7 s | 13 s (12 s of it the unthrottled prune) |
-| `target/debug/build` size | 16 GB | 19 GB (before the next prune) |
+| Step | before | sccache + mold + 4 jobs | + one test binary per crate |
+|---|---|---|---|
+| warm rebuild after main moved / after the flag change (full, sccache cold) | 182 s | 313 s (cargo 301 s) | – |
+| no-op | ~1 s | 1.0 s (13 s while capped.sh pruned on every run: now hourly) | 0 s |
+| edit chorus-services → chorus-api + its tests | 162 s | 159 s (cargo 147 s) | **26 s** |
+| edit chorus-api | 163 s | 147 s (cargo 137 s) | **32 s** |
+| edit one test file | 7 s | 13 s (12 s of it the unthrottled prune) | **4 s** |
+| `target/debug/build` size | 16 GB | 19 GB (before the next prune) | **7.7 GB** |
+| whole workspace `cargo test` (overnight caps, after clippy) | – | – | 60 s |
+
+All at the daytime caps (4 GB, 400 %) except the last row. The edit→test loop is **~5–6× faster**.
 
 **What the numbers say:** jobs 4 and mold barely moved the edit loop. `cargo build --timings` on the
 "edit chorus-api" step shows why: the 29 units built are chorus-api's lib and its **28 integration-test
@@ -97,9 +100,26 @@ not the bottleneck; the crate count is. sccache helps fresh worktrees and flag c
 not this loop. **The fix is one integration-test binary per crate** (below), expected to turn 28 × ~20 s
 into one compile of roughly the size of the largest.
 
+## One integration-test binary per crate (done, session 013)
+chorus-api (27 files), client-core (16), providers (5), server (4), subsonic (2) and lb (2) now each have
+`tests/it/main.rs`: the helpers (`common`, `support`, `mock`) are declared once there and every former test
+file is a module (`mod likes;`). Converted by a one-off script: `git mv` into `tests/it/`, `mod common;` in a
+file → `use crate::common;`, `#[path]` includes one level deeper, `include_str!` paths prefixed `../`.
+- Run one former file: `cargo test -p chorus-api --test it likes::`. The OpenAPI bless is now
+  `CHORUS_BLESS=1 cargo test -p chorus-api --test it openapi::`; the e2e run `cargo test -p chorus-server --test it e2e::`.
+- **Exception:** `chorus-api/tests/snapshot_queries.rs` stays its own binary: it installs a process-wide
+  tracing subscriber to count SQL statements, and other tests in the same process would disturb the count.
+- **Watch out:** tests now share one process. Anything process-global (env vars, a global subscriber, a
+  static) needs its own binary or a lock. clippy's `duplicate_mod` and `module_inception` fire on
+  includes made twice or nested (subsonic and lb include chorus-api's `layers.rs` from `main.rs`).
+- The per-file `#![allow(clippy::unwrap_used, clippy::expect_used)]` lines went (47 of them): the
+  crate root allows both once.
+- New test files go in `tests/it/` with a `mod` line in `main.rs`; the debt ratchet counts test binaries
+  (55 → 8), so a stray `tests/foo.rs` fails the gate.
+
 ## Still to do
-- **One integration-test binary per crate** (after the lyrics branch merges): chorus-api has 28 test files
-  and client-core 16, each its own ~140 MB binary that relinks on every change. The fix is the usual
-  `tests/it/main.rs` with `mod` per file. That is one link instead of 28, and one binary on disk.
+- A separate perf profile so `perf.sh` doesn't wait on a fat-LTO release build (research/16).
+- sccache's hit rate across worktrees, once agents use per-worktree targets again.
 
 _Written in session-013 — 2026-12-11._
+_Updated in session-013 — 2026-12-11 (one test binary per crate: measured)._
