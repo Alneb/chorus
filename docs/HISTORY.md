@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 18:54:26 CET
+Last regenerated: 2026-12-11 18:56:05 CET
 
 ## Summary
 
-- Commits: 588
+- Commits: 590
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 18:54:26 CET
 ## Graph
 
 ```
-* a42b35b 2026-12-11 alneb  (HEAD -> main) feat(scripts): coupling.py [G-238] — change coupling (code-maat's degree, reimplemented) and commits × lines hotspots from git history → docs/COUPLING.md; 32 coupled pairs, 11 across crates
+* d657ae6 2026-12-11 alneb  (HEAD -> main) feat(scripts): gapburn.py [G-239] — the gap registry over time from git (per-version chart, closing commit per gap, open ages) → docs/GAPS-BURNDOWN.md; gaps.py --check requires a done row to name its evidence
+* d01bad9 2026-12-11 alneb  docs: history
+* a42b35b 2026-12-11 alneb  feat(scripts): coupling.py [G-238] — change coupling (code-maat's degree, reimplemented) and commits × lines hotspots from git history → docs/COUPLING.md; 32 coupled pairs, 11 across crates
 * 22967c3 2026-12-11 alneb  docs: history
 * afee44f 2026-12-11 alneb  feat(scripts): duplicates.py [G-237] — jscpd 5.4.3 pinned in docs/scripts/jscpd; generated files (by header) and migrations skipped; 76 production clones ratcheted in debt.py (duplicate_blocks), both places in docs/DUPLICATES.md; the docs gate installs jscpd when missing
 * db9c5de 2026-12-11 alneb  docs: history
@@ -979,6 +981,26 @@ Last regenerated: 2026-12-11 18:54:26 CET
 ```
 
 ## Commits with stats
+
+### d657ae6 — feat(scripts): gapburn.py [G-239] — the gap registry over time from git (per-version chart, closing commit per gap, open ages) → docs/GAPS-BURNDOWN.md; gaps.py --check requires a done row to name its evidence
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/GAPS-BURNDOWN.md   | 249 ++++++++++++++++++++++++++++++++++++++++++++++++
+ docs/GAPS.md            |  11 ++-
+ docs/INDEX.md           |   2 +
+ docs/scripts/gapburn.py | 184 +++++++++++++++++++++++++++++++++++
+ docs/scripts/gaps.py    |   7 ++
+ 5 files changed, 448 insertions(+), 5 deletions(-)
+
+### d01bad9 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 30 ++++++++++++++++++++++++++----
+ 1 file changed, 26 insertions(+), 4 deletions(-)
 
 ### a42b35b — feat(scripts): coupling.py [G-238] — change coupling (code-maat's degree, reimplemented) and commits × lines hotspots from git history → docs/COUPLING.md; 32 coupled pairs, 11 across crates
 
@@ -9276,6 +9298,6 @@ Last regenerated: 2026-12-11 18:54:26 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 243]
+## main...origin/main [adelante 245]
  M docs/HISTORY.md
 ```
