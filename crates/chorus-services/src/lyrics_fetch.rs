@@ -313,4 +313,38 @@ mod tests {
         assert_eq!(shown[0].stored.source, LyricsSource::Lrclib);
         assert_eq!(shown[0].lyrics.sync(), chorus_domain::lyrics::LyricsSync::Line);
     }
+
+    #[tokio::test]
+    async fn lookup_now_asks_once_and_then_answers_from_the_store() {
+        let (store, _dir) = store().await;
+        let scan = store.begin_scan(DIR).await.unwrap();
+        let mut tx = store.write().await.unwrap();
+        for (n, t) in ["Archangel", "Near Dark", "Busy"].iter().enumerate() {
+            let n = u32::try_from(n).unwrap() + 1;
+            tx.upsert_local_file(&file(&format!("Sync/a/{n}.opus"), t, n, Codec::Opus), scan).await.unwrap();
+        }
+        tx.commit().await.unwrap();
+        let tracks = store.tracks_page(10, 0).await.unwrap();
+        let rec = |title: &str| tracks.iter().find(|t| t.title == title).unwrap().recording;
+        let fake = Fake(Mutex::new(Vec::new()));
+        let asked = || fake.0.lock().unwrap().len();
+
+        // Found: stored as synced, so the next call doesn't ask.
+        assert_eq!(lookup_now(&store, &fake, rec("Archangel")).await.unwrap(), LookupNow::Asked(LookupOutcome::Found));
+        assert_eq!(lookup_now(&store, &fake, rec("Archangel")).await.unwrap(), LookupNow::HasSynced);
+        assert_eq!(asked(), 1);
+
+        // Not found: the answer stands for ASK_AGAIN_AFTER_MS.
+        let near = rec("Near Dark");
+        assert_eq!(lookup_now(&store, &fake, near).await.unwrap(), LookupNow::Asked(LookupOutcome::NotFound));
+        assert_eq!(lookup_now(&store, &fake, near).await.unwrap(), LookupNow::AskedRecently(LookupOutcome::NotFound));
+        assert_eq!(asked(), 2);
+
+        // A transient failure stores nothing: the next call asks again.
+        let busy = rec("Busy");
+        assert_eq!(lookup_now(&store, &fake, busy).await.unwrap(), LookupNow::Unavailable("timeout".into()));
+        assert!(matches!(lookup_now(&store, &fake, busy).await.unwrap(), LookupNow::Unavailable(_)));
+        assert_eq!(asked(), 4);
+        assert_eq!(store.lyrics_lookup(busy, LyricsSource::Lrclib).await.unwrap(), None);
+    }
 }
