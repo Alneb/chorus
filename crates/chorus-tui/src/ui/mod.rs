@@ -114,6 +114,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     match app.overlay {
         Some(Overlay::Help) => overlay::help(f, app, theme),
         Some(Overlay::Devices) => overlay::devices(f, app, theme),
+        Some(Overlay::Accounts) => overlay::accounts(f, app, theme),
         None => {}
     }
 }
@@ -242,7 +243,7 @@ fn describe(app: &App, subject: Subject) -> (String, String) {
         Subject::Hit(Hit::Artist(a)) => {
             let Some(a) = lib.artist(a) else { return (String::new(), String::new()) };
             let n = a.albums.len();
-            (a.name.clone(), format!("artist · {n} album{}", if n == 1 { "" } else { "s" }))
+            (a.name.clone(), format!("artist · {}", chorus_client_core::format::plural(n, "album")))
         }
         Subject::Hit(Hit::Album(g)) | Subject::Edition(g, _) => {
             lib.album(g).map(|a| (a.title.clone(), format!("{}{}", a.credit, year(a.year)))).unwrap_or_default()
@@ -407,10 +408,17 @@ struct Hint {
 /// The view's 3–5 most useful keys, then `? keys` (TUI.md §Key hints lists the choice).
 fn hints(app: &App) -> Vec<Hint> {
     use Action as A;
-    use Scope::{Global as G, List as Li, Queue as Q, Settings as S};
+    use Scope::{Accounts as Ac, Global as G, List as Li, Queue as Q, Settings as S};
     let pick: &[(Scope, Action, &'static str)] = match (app.overlay, app.view) {
         (Some(Overlay::Devices), _) => &[(Li, A::Activate, "play there"), (G, A::Home, "close")],
         (Some(Overlay::Help), _) => &[(G, A::Home, "close")],
+        (Some(Overlay::Accounts), _) if app.accounts.token.is_some() => &[],
+        (Some(Overlay::Accounts), _) => &[
+            (Li, A::Activate, "on/off · connect"),
+            (Ac, A::AccountRetry, "retry"),
+            (Ac, A::AccountRemove, "remove"),
+            (G, A::Home, "close"),
+        ],
         (None, View::Now) => &[
             (G, A::TogglePlay, "play/pause"),
             (G, A::Next, "next"),
@@ -461,6 +469,11 @@ fn hints(app: &App) -> Vec<Hint> {
         .collect();
     if app.overlay.is_none() && app.view == View::Search && app.search.typing {
         out.insert(0, Hint { key: "type".into(), label: "to search", later: false });
+    }
+    // The token box takes every key: Enter and Esc are its own, not the keymap's.
+    if app.overlay == Some(Overlay::Accounts) && app.accounts.token.is_some() {
+        out.push(Hint { key: "Enter".into(), label: "connect", later: false });
+        out.push(Hint { key: "Esc".into(), label: "cancel", later: false });
     }
     if app.overlay != Some(Overlay::Help) {
         out.extend(app.keymap.first(G, A::Help).map(|key| Hint { key, label: "keys", later: false }));

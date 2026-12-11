@@ -29,6 +29,7 @@ use ratatui::layout::Rect;
 use ratatui::style::Color;
 use ratatui::widgets::ListState;
 
+use crate::accounts::{AccountRow, Accounts, Removal};
 use crate::action::{Action, Key, Keymap, Resolved, Scope};
 use crate::art::{Art, Detection, Request};
 use crate::config::{Art as ArtChoice, Config, Theme};
@@ -93,6 +94,8 @@ impl View {
 pub enum Overlay {
     Help,
     Devices,
+    /// The scrobble accounts (opened from Settings) [G-215].
+    Accounts,
 }
 
 #[derive(Debug, Default)]
@@ -115,6 +118,8 @@ pub enum SettingRow {
     DeviceQuality,
     ShowHidden,
     Shuffler,
+    /// Opens the scrobble-accounts popup.
+    Scrobbling,
     Art,
     Accent,
     Theme,
@@ -122,12 +127,13 @@ pub enum SettingRow {
 }
 
 impl SettingRow {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Quality(Net::Wifi),
         Self::Quality(Net::Mobile),
         Self::DeviceQuality,
         Self::ShowHidden,
         Self::Shuffler,
+        Self::Scrobbling,
         Self::Art,
         Self::Accent,
         Self::Theme,
@@ -139,8 +145,6 @@ impl SettingRow {
 pub struct SettingsState {
     /// The user's settings (mirrored; `None` until read).
     pub user: Option<UserSettingsDto>,
-    /// Scrobble accounts (online only), one line each.
-    pub accounts: Option<Result<Vec<String>, String>>,
     /// The library's totals, one line (online only; `None` until read) [G-214].
     pub stats: Option<Result<String, String>>,
     /// This device's stream-quality override (online only; `None` until read).
@@ -198,6 +202,7 @@ pub struct App {
     pub pages: Vec<Page>,
     page_from: View,
     pub settings: SettingsState,
+    pub accounts: Accounts,
     /// Copies of recordings, for the album page's format line.
     pub copies: HashMap<RecordingUid, Vec<CopyRow>>,
     /// The playing recording's lyrics, as Now playing follows them.
@@ -283,6 +288,7 @@ impl App {
             pages: Vec::new(),
             page_from: View::Library,
             settings: SettingsState::default(),
+            accounts: Accounts::default(),
             copies: HashMap::new(),
             lyrics: LyricsView::default(),
             enqueue_mode: false,
@@ -313,6 +319,7 @@ impl App {
             TermEvent::Key(k) if k.kind != KeyEventKind::Release => self.on_key(k),
             TermEvent::Mouse(m) if self.config.mouse => self.on_mouse(*m),
             TermEvent::Resize(..) => self.art.resized(),
+            TermEvent::Paste(text) => self.paste(text),
             _ => {}
         }
     }
@@ -357,7 +364,13 @@ impl App {
                 self.say(e);
                 self.services.load_settings();
             }
-            Event::Accounts(a) => self.settings.accounts = Some(a),
+            Event::Sinks(list) => self.accounts.arrived(list),
+            Event::LastFm(started) => {
+                if started.is_some() {
+                    self.say("open the Last.fm page shown, approve chorus, then Enter".into());
+                }
+                self.accounts.lastfm = started;
+            }
             Event::Stats(s) => self.settings.stats = Some(s),
             Event::Alerts(Ok(lines)) => {
                 // A new alert is said once (a notice); all of them stay listed on Settings.
@@ -423,6 +436,9 @@ impl App {
         if self.view == View::Search && self.search.typing && self.overlay.is_none() && self.type_key(k) {
             return;
         }
+        if self.overlay == Some(Overlay::Accounts) && self.accounts.token.is_some() && self.type_token(k) {
+            return;
+        }
         let scopes = self.scopes();
         match self.keymap.press(Key::from_event(k), &scopes) {
             Resolved::Run(a) => self.run(a),
@@ -437,6 +453,7 @@ impl App {
             (None, View::Library) => Some(Scope::Library),
             (None, View::Queue) => Some(Scope::Queue),
             (None, View::Settings) => Some(Scope::Settings),
+            (Some(Overlay::Accounts), _) => Some(Scope::Accounts),
             (Some(Overlay::Devices), _)
             | (None, View::Now | View::Playlists | View::Discover | View::Search | View::Page) => None,
         };
@@ -459,6 +476,40 @@ impl App {
         }
         self.rerun_search();
         true
+    }
+
+    /// A key typed into the ListenBrainz token box; `false`: not a text key.
+    fn type_token(&mut self, k: &KeyEvent) -> bool {
+        let Some(token) = self.accounts.token.as_mut() else { return false };
+        match k.code {
+            KeyCode::Char(c) if !k.modifiers.intersects(crossterm::event::KeyModifiers::CONTROL) => token.push(c),
+            KeyCode::Backspace => drop(token.pop()),
+            KeyCode::Esc => self.accounts.token = None,
+            KeyCode::Enter => {
+                let token = self.accounts.token.take().unwrap_or_default();
+                if token.trim().is_empty() {
+                    self.say("no token typed: nothing sent".into());
+                } else {
+                    self.say("checking the token with ListenBrainz…".into());
+                    self.services.connect_listenbrainz(token);
+                }
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// Pasted text (bracketed paste) goes to the box being typed in, if any.
+    fn paste(&mut self, text: &str) {
+        let text = text.trim();
+        if self.overlay == Some(Overlay::Accounts)
+            && let Some(token) = self.accounts.token.as_mut()
+        {
+            token.push_str(text);
+        } else if self.overlay.is_none() && self.view == View::Search && self.search.typing {
+            self.search.input.push_str(text);
+            self.rerun_search();
+        }
     }
 
     fn rerun_search(&mut self) {
@@ -724,12 +775,56 @@ impl App {
             Action::ShuffleAll => self.shuffle_all(),
             Action::SettingNext => self.change_setting(true),
             Action::SettingPrev => self.change_setting(false),
+            Action::AccountRetry => self.retry_account(),
+            Action::AccountRemove => self.remove_account(),
         }
     }
 
     fn start_search(&mut self) {
         self.show(View::Search);
         self.search.typing = true;
+    }
+
+    fn open_accounts(&mut self) {
+        self.overlay = Some(Overlay::Accounts);
+        self.accounts.confirm = None;
+        self.services.load_sinks();
+    }
+
+    /// Enter in the accounts popup: switch an account on/off, or start connecting one.
+    fn activate_account(&mut self) {
+        let Some(row) = self.accounts.selected() else { return };
+        match row {
+            AccountRow::Account(_) => {
+                let Some(s) = self.accounts.selected_account() else { return };
+                self.services.set_sink_enabled(s.id, !s.enabled);
+            }
+            AccountRow::ConnectListenBrainz => self.accounts.token = Some(String::new()),
+            AccountRow::LinkLastFm => self.services.start_lastfm(),
+            AccountRow::FinishLastFm => {
+                if let Some(l) = &self.accounts.lastfm {
+                    self.services.finish_lastfm(l.token.clone());
+                }
+            }
+        }
+    }
+
+    fn retry_account(&mut self) {
+        match self.accounts.selected_account() {
+            Some(s) => self.services.retry_sink(s.id),
+            None => self.say("select an account to retry".into()),
+        }
+    }
+
+    fn remove_account(&mut self) {
+        match self.accounts.remove_pressed() {
+            Removal::NotAnAccount => self.say("select an account to remove".into()),
+            Removal::Armed => {
+                let key = self.keymap.first(Scope::Accounts, Action::AccountRemove).unwrap_or_else(|| "remove".into());
+                self.say(format!("{key} again removes this account and its waiting listens"));
+            }
+            Removal::Confirmed(id) => self.services.remove_sink(id),
+        }
     }
 
     fn open_settings(&mut self) {
@@ -980,14 +1075,20 @@ impl App {
                 self.services.save_config(self.config.clone());
             }
             SettingRow::Mouse => self.set_mouse(!self.config.mouse),
+            SettingRow::Scrobbling => self.open_accounts(),
         }
     }
 
     // ---- lists ----
 
     fn list(&mut self) -> Option<(&mut ListState, usize)> {
-        if self.overlay == Some(Overlay::Devices) {
-            return Some((&mut self.device_list, self.connect.devices.len()));
+        match self.overlay {
+            Some(Overlay::Devices) => return Some((&mut self.device_list, self.connect.devices.len())),
+            Some(Overlay::Accounts) => {
+                let n = self.accounts.rows().len();
+                return Some((&mut self.accounts.rows, n));
+            }
+            Some(Overlay::Help) | None => {}
         }
         match self.view {
             View::Library => Some((&mut self.tree.list, self.tree.rows.len())),
@@ -1107,11 +1208,15 @@ impl App {
     /// Enter (and a second tap): per view (TUI.md: expand a closed node first; on an open one,
     /// play it all; pages open what the row names).
     fn activate(&mut self) {
-        if self.overlay == Some(Overlay::Devices) {
-            if let Some(d) = self.device_list.selected().and_then(|i| self.connect.devices.get(i)) {
-                self.services.transfer(d.id);
+        match self.overlay {
+            Some(Overlay::Devices) => {
+                if let Some(d) = self.device_list.selected().and_then(|i| self.connect.devices.get(i)) {
+                    self.services.transfer(d.id);
+                }
+                return;
             }
-            return;
+            Some(Overlay::Accounts) => return self.activate_account(),
+            Some(Overlay::Help) | None => {}
         }
         match self.view {
             View::Library => {
@@ -1231,11 +1336,8 @@ impl App {
         let n = tracks.len();
         let op = if next { QueueOp::PlayNext { tracks } } else { QueueOp::Append { tracks } };
         self.services.player(Command::Edit(op));
-        self.say(format!(
-            "{} {n} track{}",
-            if next { "playing next:" } else { "queued" },
-            if n == 1 { "" } else { "s" }
-        ));
+        let what = if next { "playing next:" } else { "queued" };
+        self.say(format!("{what} {}", chorus_client_core::format::plural(n, "track")));
     }
 
     /// Queue `J`/`K`: move the selected entry one place and keep it selected.

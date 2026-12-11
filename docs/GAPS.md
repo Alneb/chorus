@@ -56,17 +56,17 @@ would belong to.
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 29 | 6 | 21 | 56 |
 | B: discovery (M8 stream tier) | 2 | 0 | 31 | 33 |
-| C: TUI (rest of M3) | 11 | 7 | 38 | 56 |
+| C: TUI (rest of M3) | 12 | 7 | 37 | 56 |
 | D: web (M6) | 1 | 2 | 27 | 30 |
 | E: clean and complete (M4 + M5) | 0 | 1 | 34 | 35 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 28 | 28 |
-| **all** | 43 | 16 | 179 | 238 |
+| **all** | 44 | 16 | 178 | 238 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 10 | 2 | 28 | 40 |
 | M2 | 8 | 2 | 14 | 24 |
-| M3 | 13 | 8 | 33 | 54 |
+| M3 | 14 | 8 | 32 | 54 |
 | M4 | 0 | 1 | 14 | 15 |
 | M5 | 0 | 0 | 17 | 17 |
 | M6 | 0 | 1 | 25 | 26 |
@@ -278,7 +278,7 @@ would belong to.
 | G-212 | missing | M3 | C | TUI: choose which copy plays (copy pins and copy rules; API and client-core have them, the album page only lists copies) | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-213 | missing | M3 | C | client-core and TUI: play one chosen copy (`/stream/copies/{id}`); the player always streams the track's preferred copy | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-214 | done | M3 | C | TUI: library totals (files per codec; `GET /api/library/stats`, client-core `library_stats`) (built in session 013: a "Library" line on Settings) | [CAPABILITIES](design/CAPABILITIES.md) |
-| G-215 | missing | M3 | C | TUI: link and manage scrobble accounts (ListenBrainz token, Last.fm link, on/off, retry, remove); Settings lists them read-only (owner: every user-facing action needs a UI) | [CAPABILITIES](design/CAPABILITIES.md) |
+| G-215 | done | M3 | C | TUI: link and manage scrobble accounts (ListenBrainz token, Last.fm link, on/off, retry, remove); Settings lists them read-only (owner: every user-facing action needs a UI) **Built (session 016):** `crates/chorus-tui/src/accounts.rs` + `overlay::accounts`, client-core `account_settings::finish_lastfm`, render test `scrobble_accounts` | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-216 | missing | M3 | C | TUI: start a library scan and follow its progress (scope `curate`; client-core has `start_scan`, `scan_status`) | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-217 | missing | M3 | C | TUI: the deleted imported playlists and their restore (client-core `deleted_imports`, `restore_import`) | [CAPABILITIES](design/CAPABILITIES.md) |
 | G-218 | missing | M1 | A | Subsonic: `startScan` and `getScanStatus` (the native API has scans; the dispatcher has no such method) | [CAPABILITIES](design/CAPABILITIES.md) |

@@ -6,7 +6,7 @@
 
 use std::time::Duration;
 
-use crossterm::event::{DisableMouseCapture, EnableMouseCapture, EventStream};
+use crossterm::event::{DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture, EventStream};
 use crossterm::execute;
 use futures_util::StreamExt;
 use ratatui::DefaultTerminal;
@@ -26,6 +26,9 @@ pub async fn run(terminal: &mut DefaultTerminal, app: &mut App, inputs: &mut Inp
     let mut term = signal(SignalKind::terminate())?;
     let mut hangup = signal(SignalKind::hangup())?;
     let mut mouse = None;
+    // Pasting a token (or a search) arrives as one event instead of a stream of keys; main
+    // turns it off on every way out.
+    execute!(std::io::stdout(), EnableBracketedPaste)?;
     let s = &mut inputs.streams;
     while !app.quit {
         // Mouse capture follows the setting (F9 hands the mouse back to the terminal).
