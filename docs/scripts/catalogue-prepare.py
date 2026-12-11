@@ -62,8 +62,8 @@ from typing import Callable, Iterable, Iterator, Sequence
 
 import regex  # third-party: Unicode property classes (\p{Alphabetic}); `re` has none
 
-SCRIPT_VERSION = "1.0.0"
-SCHEMA_VERSION = 1
+SCRIPT_VERSION = "2.0.0"
+SCHEMA_VERSION = 2  # 2: compact encodings (see ENCODINGS); 1: plain text ids
 DATASET = "alpha31476/spotify-metadata-parquet"
 # The dataset revision the measurements in research/13 §6 and research/17 were made against. A new
 # revision may re-part the tables; pinning keeps reruns and resumes consistent (--revision main to
@@ -151,13 +151,105 @@ def artist_key(s: str | None) -> str | None:
     return None if s is None else name_key(s, KeyKind.ARTIST)
 
 
-def text_keys(names: Sequence[str | None]) -> list[str | None]:
-    """Batch form for the process pool (one pickled list per chunk, not one call per name)."""
-    return [text_key(n) for n in names]
+# ─────────────────────────────────────────────────────────────────────────────────────────────────
+# Compact encodings (schema 2; owner 2026-12-11: "do the smaller encodings"). Each is exact and
+# shape-checked: a value that doesn't have the expected shape is stored as its original TEXT (SQLite
+# columns take either), so nothing is lost and the build counts such values (meta `verbatim_*`).
+# chorus encodes a lookup key the same way before querying (`WHERE isrc = ?` with the integer).
+# ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Spotify ids are base62 renderings of a 128-bit id (librespot's alphabet), always 22 chars.
+BASE62 = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+_B62 = {c: i for i, c in enumerate(BASE62)}
+_ISRC = regex.compile(r"^[0-9A-Z]{12}$")
+_UPC = regex.compile(r"^[0-9]{1,17}$")
+_DATE = regex.compile(r"^([0-9]{4})(?:-([0-9]{2})(?:-([0-9]{2}))?)?$")
+DATE_PRECISION = {"year": 0, "month": 1, "day": 2}
+
+ENCODINGS = {
+    "sp_id": "BLOB: the 22-char base62 id (alphabet 0-9a-zA-Z) as a 16-byte big-endian integer; TEXT when not that shape",
+    "isrc": "INTEGER: the upper-cased 12-char ISRC read as a base-36 number (0-9A-Z); TEXT when not that shape",
+    "upc": "INTEGER: the digits with a leading 1 (keeps leading zeros: '0094' → 10094); TEXT when not 1–17 digits",
+    "release_date": "INTEGER YYYYMMDD, missing month/day as 00; TEXT when not YYYY[-MM[-DD]]; date_precision 0 year, 1 month, 2 day",
+    "album.type, album.label, artist_genre.genre": "INTEGER codes into album_type, label, genre",
+}
 
 
-def artist_keys(names: Sequence[str | None]) -> list[str | None]:
-    return [artist_key(n) for n in names]
+def sp_id_encode(s: str | None) -> bytes | str | None:
+    if s is None or len(s) != 22:
+        return s
+    n = 0
+    for c in s:
+        d = _B62.get(c)
+        if d is None:
+            return s
+        n = n * 62 + d
+    return n.to_bytes(16, "big") if n < 1 << 128 else s
+
+
+def sp_id_decode(v: bytes | str | None) -> str | None:
+    if not isinstance(v, bytes):
+        return v
+    n = int.from_bytes(v, "big")
+    out = []
+    for _ in range(22):
+        n, d = divmod(n, 62)
+        out.append(BASE62[d])
+    return "".join(reversed(out))
+
+
+def isrc_encode(s: str | None) -> int | str | None:
+    if s is None:
+        return None
+    s = s.strip().upper()
+    if not s:
+        return None
+    return int(s, 36) if _ISRC.match(s) else s
+
+
+def isrc_decode(v: int | str | None) -> str | None:
+    if not isinstance(v, int):
+        return v
+    out = []
+    for _ in range(12):
+        v, d = divmod(v, 36)
+        out.append("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"[d])
+    return "".join(reversed(out))
+
+
+def upc_encode(s: str | None) -> int | str | None:
+    return int("1" + s) if s is not None and _UPC.match(s) else s
+
+
+def upc_decode(v: int | str | None) -> str | None:
+    return str(v)[1:] if isinstance(v, int) else v
+
+
+def date_encode(s: str | None) -> int | str | None:
+    m = _DATE.match(s) if s is not None else None
+    if not m:
+        return s
+    y, mo, d = m.groups()
+    return int(y) * 10000 + int(mo or 0) * 100 + int(d or 0)
+
+
+def artist_rows(rows: Sequence[tuple]) -> list[tuple]:
+    """Staging artist rows (rowid, sp_id, name, popularity, followers) → catalogue rows."""
+    return [(r[0], sp_id_encode(r[1]), r[2], name_key(r[2], KeyKind.ARTIST), r[3], r[4]) for r in rows]
+
+
+def album_rows(rows: Sequence[tuple]) -> list[tuple]:
+    """(rowid, sp_id, upc, name, type code, release_date, precision, total_tracks, label code, popularity)."""
+    return [
+        (r[0], sp_id_encode(r[1]), upc_encode(r[2]), r[3], name_key(r[3], KeyKind.TEXT), r[4], date_encode(r[5]),
+         DATE_PRECISION.get(r[6], r[6]), r[7], r[8], r[9])
+        for r in rows
+    ]
+
+
+def track_rows(rows: Sequence[tuple]) -> list[tuple]:
+    """(rowid, sp_id, isrc, name, duration, album, disc, number, popularity, explicit)."""
+    return [(r[0], sp_id_encode(r[1]), isrc_encode(r[2]), r[3], name_key(r[3], KeyKind.TEXT), *r[4:]) for r in rows]
 
 
 def default_fixture_path() -> Path:
@@ -338,6 +430,7 @@ class Config:
     extras: bool = False  # also write the extra datasets (audio features, track info, artist–album, images)
     extras_tiers: tuple[int, ...] = ()  # the tiers to write extras for (each ≥ min_popularity)
     image_head_min: int = 1000  # a URL head enters the image dictionary from this many uses
+    merge_extras: bool = True  # copy the extras into the tier's catalogue file (False: keep separate files)
 
 
 class Stopped(Exception):
@@ -623,12 +716,13 @@ class Stager:
 
 CATALOGUE_SCHEMA = """
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
--- rowid = the dataset's SQLite rowid (stable inside one snapshot). isrc is upper-cased and trimmed
--- (the dataset mixes cases); popularity is tracks_ranking's, the table that defines the tier.
+-- rowid = the dataset's SQLite rowid (stable inside one snapshot). sp_id, isrc, upc, release_date
+-- use the compact encodings in meta `encoding.*` (script: ENCODINGS); popularity is
+-- tracks_ranking's, the table that defines the tier.
 CREATE TABLE track (
     rowid        INTEGER PRIMARY KEY,
-    sp_id        TEXT    NOT NULL,
-    isrc         TEXT,
+    sp_id        BLOB    NOT NULL,
+    isrc         ANY,
     name         TEXT    NOT NULL,
     name_key     TEXT    NOT NULL,
     duration_ms  INTEGER NOT NULL,
@@ -638,22 +732,24 @@ CREATE TABLE track (
     popularity   INTEGER NOT NULL,
     explicit     INTEGER NOT NULL
 );
+CREATE TABLE album_type (code INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE);
+CREATE TABLE label (code INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE);
 CREATE TABLE album (
     rowid           INTEGER PRIMARY KEY,
-    sp_id           TEXT    NOT NULL,
-    upc             TEXT,
+    sp_id           BLOB    NOT NULL,
+    upc             ANY,
     name            TEXT    NOT NULL,
     name_key        TEXT    NOT NULL,
-    type            TEXT    NOT NULL,
-    release_date    TEXT    NOT NULL,
-    date_precision  TEXT    NOT NULL,
+    type            INTEGER NOT NULL REFERENCES album_type(code),
+    release_date    ANY     NOT NULL,
+    date_precision  INTEGER NOT NULL,
     total_tracks    INTEGER NOT NULL,
-    label           TEXT,
+    label           INTEGER REFERENCES label(code),
     popularity      INTEGER NOT NULL
 );
 CREATE TABLE artist (
     rowid       INTEGER PRIMARY KEY,
-    sp_id       TEXT    NOT NULL,
+    sp_id       BLOB    NOT NULL,
     name        TEXT    NOT NULL,
     name_key    TEXT    NOT NULL,
     popularity  INTEGER NOT NULL,
@@ -666,14 +762,16 @@ CREATE TABLE track_artist (
     position  INTEGER NOT NULL,
     PRIMARY KEY (track, position)
 ) WITHOUT ROWID;
+CREATE TABLE genre (code INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE);
 CREATE TABLE artist_genre (
     artist  INTEGER NOT NULL,
-    genre   TEXT    NOT NULL,
+    genre   INTEGER NOT NULL REFERENCES genre(code),
     PRIMARY KEY (artist, genre)
 ) WITHOUT ROWID;
 -- Candidate step for text lookups: contentless (rowid = track rowid), keys are already folded.
--- detail=column keeps column filters (title: … artist: …) without storing positions.
-CREATE VIRTUAL TABLE track_fts USING fts5(title, artist, content='', detail=column,
+-- detail=column keeps column filters (title: … artist: …) without storing positions;
+-- columnsize=0 drops the per-row size table (bm25 still works, reading sizes from the index).
+CREATE VIRTUAL TABLE track_fts USING fts5(title, artist, content='', detail=column, columnsize=0,
                                           tokenize='unicode61 remove_diacritics 2');
 """
 
@@ -687,6 +785,7 @@ CATALOGUE_INDEXES = [
     "CREATE INDEX artist_by_name_key ON artist(name_key)",
     "CREATE INDEX track_artist_by_artist ON track_artist(artist)",
     "CREATE INDEX artist_genre_by_genre ON artist_genre(genre)",
+    "CREATE INDEX album_by_label ON album(label)",
 ]
 
 BATCH = 50_000
@@ -704,19 +803,17 @@ def batches(con, sql: str) -> Iterator[list[tuple]]:
     cur.close()
 
 
-def keyed_batches(pool, con, sql: str, name_col: int, keyer: Callable, window: int = 16) -> Iterator[list[tuple]]:
-    """Batches with a name key appended, computed in the process pool (keys are the CPU cost of
-    the build: NFKC + case fold + regex per name). At most `window` batches are in flight, so a
-    45M-row query never sits in memory; results come back in submission order."""
+def transformed_batches(pool, con, sql: str, transform: Callable, window: int = 16) -> Iterator[list[tuple]]:
+    """Batches mapped by `transform` (name keys + encodings: the CPU cost of the build) in the
+    process pool. At most `window` batches are in flight, so a 45M-row query never sits in memory;
+    results come back in submission order."""
     pending: collections.deque = collections.deque()
     for rows in batches(con, sql):
-        pending.append((rows, pool.apply_async(keyer, ([r[name_col] for r in rows],))))
+        pending.append(pool.apply_async(transform, (rows,)))
         if len(pending) >= window:
-            rows0, res = pending.popleft()
-            yield [r + (k,) for r, k in zip(rows0, res.get())]
+            yield pending.popleft().get()
     while pending:
-        rows0, res = pending.popleft()
-        yield [r + (k,) for r, k in zip(rows0, res.get())]
+        yield pending.popleft().get()
 
 
 def build(cfg: Config, stager: Stager, fixture_cases: int, fixture_sha: str) -> Path:
@@ -744,11 +841,11 @@ def build(cfg: Config, stager: Stager, fixture_cases: int, fixture_sha: str) -> 
     db.executescript(CATALOGUE_SCHEMA)
     t_build = time.monotonic()
 
-    def load(table: str, sql: str, insert: str, keyer: Callable | None = None, name_col: int = 0) -> int:
+    def load(table: str, sql: str, insert: str, transform: Callable | None = None) -> int:
         t0 = time.monotonic()
         total = 0
         db.execute("BEGIN")
-        src = keyed_batches(pool, con, sql, name_col, keyer) if keyer else batches(con, sql)
+        src = transformed_batches(pool, con, sql, transform) if transform else batches(con, sql)
         for rows in src:
             db.executemany(insert, rows)
             total += len(rows)
@@ -758,30 +855,36 @@ def build(cfg: Config, stager: Stager, fixture_cases: int, fixture_sha: str) -> 
         log.info("stage=build %s: %d rows in %.0f s", table, total, time.monotonic() - t0)
         return total
 
+    # Dictionaries (codes ordered by name, so a rebuild gives the same codes).
+    for table, sql in (
+        ("album_type", "SELECT DISTINCT type FROM album WHERE type IS NOT NULL"),
+        ("label", "SELECT DISTINCT label FROM album WHERE label IS NOT NULL"),
+        ("genre", "SELECT DISTINCT genre FROM artist_genre"),
+    ):
+        con.execute(f"CREATE OR REPLACE TABLE dict_{table} AS SELECT row_number() OVER (ORDER BY v) AS code, v FROM ({sql}) t(v)")
+        counts[table] = load(table, f"SELECT code, v FROM dict_{table} ORDER BY code", f"INSERT INTO {table} VALUES (?,?)")
+
     ctx = multiprocessing.get_context("spawn")  # never fork a process that holds DuckDB threads
     with ctx.Pool(max(1, os.cpu_count() or 1)) as pool:
         counts["artist"] = load(
             "artist",
             "SELECT rowid, sp_id, name, popularity, followers FROM artist ORDER BY rowid",
-            "INSERT INTO artist (rowid, sp_id, name, popularity, followers, name_key) VALUES (?,?,?,?,?,?)",
-            artist_keys,
-            2,
+            "INSERT INTO artist (rowid, sp_id, name, name_key, popularity, followers) VALUES (?,?,?,?,?,?)",
+            artist_rows,
         )
         counts["album"] = load(
             "album",
-            "SELECT rowid, sp_id, upc, name, type, release_date, date_precision, total_tracks, label, popularity FROM album ORDER BY rowid",
-            "INSERT INTO album (rowid, sp_id, upc, name, type, release_date, date_precision, total_tracks, label, popularity, name_key) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-            text_keys,
-            3,
+            """SELECT a.rowid, a.sp_id, a.upc, a.name, t.code, a.release_date, a.date_precision, a.total_tracks, l.code, a.popularity
+               FROM album a JOIN dict_album_type t ON t.v = a.type LEFT JOIN dict_label l ON l.v = a.label ORDER BY a.rowid""",
+            "INSERT INTO album (rowid, sp_id, upc, name, name_key, type, release_date, date_precision, total_tracks, label, popularity) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            album_rows,
         )
         counts["track"] = load(
             "track",
-            """SELECT t.rowid, t.sp_id, nullif(upper(trim(t.isrc)), ''), r.name, t.duration_ms, t.album, t.disc, t.number,
-                      r.popularity, t.explicit
+            """SELECT t.rowid, t.sp_id, t.isrc, r.name, t.duration_ms, t.album, t.disc, t.number, r.popularity, t.explicit
                FROM track t JOIN rank r ON r.track_rowid = t.rowid WHERE t.in_rank ORDER BY t.rowid""",
-            "INSERT INTO track (rowid, sp_id, isrc, name, duration_ms, album, disc, number, popularity, explicit, name_key) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-            text_keys,
-            3,
+            "INSERT INTO track (rowid, sp_id, isrc, name, name_key, duration_ms, album, disc, number, popularity, explicit) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            track_rows,
         )
     counts["track_artist"] = load(
         "track_artist",
@@ -791,7 +894,7 @@ def build(cfg: Config, stager: Stager, fixture_cases: int, fixture_sha: str) -> 
     )
     counts["artist_genre"] = load(
         "artist_genre",
-        "SELECT DISTINCT artist, genre FROM artist_genre ORDER BY 1, 2",
+        "SELECT DISTINCT g.artist, d.code FROM artist_genre g JOIN dict_genre d ON d.v = g.genre ORDER BY 1, 2",
         "INSERT INTO artist_genre VALUES (?,?)",
     )
 
@@ -818,6 +921,13 @@ def build(cfg: Config, stager: Stager, fixture_cases: int, fixture_sha: str) -> 
         tracks_without_album=db.execute("SELECT count(*) FROM track t WHERE NOT EXISTS (SELECT 1 FROM album a WHERE a.rowid = t.album)").fetchone()[0],
         tracks_without_artist=db.execute("SELECT count(*) FROM track t WHERE NOT EXISTS (SELECT 1 FROM track_artist ta WHERE ta.track = t.rowid)").fetchone()[0],
         tracks_without_isrc=db.execute("SELECT count(*) FROM track WHERE isrc IS NULL").fetchone()[0],
+        # values kept verbatim because they didn't have the encoded shape (expected ≈ 0)
+        verbatim_track_sp_id=db.execute("SELECT count(*) FROM track WHERE typeof(sp_id) = 'text'").fetchone()[0],
+        verbatim_track_isrc=db.execute("SELECT count(*) FROM track WHERE typeof(isrc) = 'text'").fetchone()[0],
+        verbatim_album_sp_id=db.execute("SELECT count(*) FROM album WHERE typeof(sp_id) = 'text'").fetchone()[0],
+        verbatim_album_upc=db.execute("SELECT count(*) FROM album WHERE typeof(upc) = 'text'").fetchone()[0],
+        verbatim_album_release_date=db.execute("SELECT count(*) FROM album WHERE typeof(release_date) = 'text'").fetchone()[0],
+        verbatim_artist_sp_id=db.execute("SELECT count(*) FROM artist WHERE typeof(sp_id) = 'text'").fetchone()[0],
     )
     for k, v in diag.items():
         log.info("stage=build check %s = %d", k, v)
@@ -836,6 +946,7 @@ def build(cfg: Config, stager: Stager, fixture_cases: int, fixture_sha: str) -> 
         "parts_limit": cfg.parts_limit if cfg.parts_limit is not None else "none",
         **{f"count_{k}": v for k, v in counts.items() if k != "rank"},
         **{f"check_{k}": v for k, v in diag.items()},
+        **{f"encoding.{k}": v for k, v in ENCODINGS.items()},
     }
     db.executemany("INSERT INTO meta VALUES (?, ?)", [(k, str(v)) for k, v in meta.items()])
     log.info("stage=build ANALYZE")
@@ -853,7 +964,7 @@ def coverage(db_path: Path, isrc_list: Path) -> dict:
     db = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     hit = 0
     for isrc in isrcs:
-        if db.execute("SELECT 1 FROM track WHERE isrc = ? LIMIT 1", [isrc]).fetchone():
+        if db.execute("SELECT 1 FROM track WHERE isrc = ? LIMIT 1", [isrc_encode(isrc)]).fetchone():
             hit += 1
     db.close()
     res = {"isrcs": len(isrcs), "covered": hit, "share": round(hit / len(isrcs), 4) if isrcs else 0.0}
@@ -989,6 +1100,10 @@ def write_extras(cfg: Config, stager: Stager, catalogue: Path) -> list[Path]:
     con = stager.con
     written = []
     for tier in cfg.extras_tiers:
+        target = catalogue.with_name(catalogue.name.removesuffix(".db").rsplit("-pop", 1)[0] + f"-pop{tier}.db")
+        if cfg.merge_extras and target.exists() and already_merged(target):
+            log.info("stage=extras %s already holds the extras: skipped", target.name)
+            continue
         tier_sets(con, tier)
         # Named after the tier's catalogue file: catalogue-<snapshot>-pop<tier>-<dataset>.db
         stem = catalogue.name.removesuffix(".db").rsplit("-pop", 1)[0] + f"-pop{tier}"
@@ -1003,13 +1118,65 @@ def write_extras(cfg: Config, stager: Stager, catalogue: Path) -> list[Path]:
             "keys": "track/album/artist = the catalogue's rowids (the dataset's SQLite rowids)",
         }
         check_disk(cfg, need_bytes=con.execute("SELECT count(*) FROM x_tracks").fetchone()[0] * 80, what=f"the extras for tier {tier}")
-        written += [
+        files = [
             write_features(cfg, con, stem, base_meta),
             write_trackinfo(cfg, con, stem, base_meta),
             write_artist_albums(cfg, con, stem, base_meta),
             write_images(cfg, con, stem, base_meta),
         ]
+        if cfg.merge_extras:
+            merge_extras(catalogue.with_name(f"{stem}.db"), files)
+        written += files
     return written
+
+
+def already_merged(catalogue: Path) -> bool:
+    db = sqlite3.connect(f"file:{catalogue}?mode=ro", uri=True)
+    try:
+        return db.execute("SELECT 1 FROM meta WHERE key = 'extras'").fetchone() is not None
+    finally:
+        db.close()
+
+
+def merge_extras(catalogue: Path, extras: Sequence[Path]) -> None:
+    """Copy each extras file's tables (and indexes) into its tier's catalogue (owner: "merge
+    everything into the same db"), in ONE transaction: a crash rolls back and leaves the catalogue
+    as it was, and the extras files are deleted only after the commit. Their meta rows join the
+    catalogue's meta prefixed with the dataset name ("features.count_feature")."""
+    if not catalogue.exists():
+        log.warning("stage=merge %s not found: the extras stay separate files", catalogue)
+        return
+    db = sqlite3.connect(catalogue, isolation_level=None)
+    have = {r[0] for r in db.execute("SELECT name FROM sqlite_master")}
+    todo = [e for e in extras if e.exists()]
+    if not todo:
+        return
+    t0 = time.monotonic()
+    db.execute("BEGIN IMMEDIATE")
+    for i, path in enumerate(todo):
+        name = path.name.removesuffix(".db").rsplit("-pop", 1)[1].split("-", 1)[1]  # e.g. "features"
+        db.execute(f"ATTACH DATABASE ? AS x{i}", [str(path)])
+        objs = db.execute(f"SELECT type, name, sql FROM x{i}.sqlite_master WHERE sql IS NOT NULL AND name <> 'meta' AND substr(name, 1, 7) <> 'sqlite_' ORDER BY type = 'index'").fetchall()
+        for kind, obj, sql in objs:
+            if obj in have:
+                raise SystemExit(f"stage=merge {catalogue.name} already has a {kind} named {obj}: refusing to merge {path.name}")
+            db.execute(sql)  # CREATE TABLE / CREATE INDEX, same definition
+            if kind == "table":
+                db.execute(f'INSERT INTO main."{obj}" SELECT * FROM x{i}."{obj}"')
+            have.add(obj)
+        db.executemany("INSERT OR REPLACE INTO meta VALUES (?, ?)",
+                       [(f"{name}.{k}", v) for k, v in db.execute(f"SELECT key, value FROM x{i}.meta")])
+        log.info("stage=merge %s: %d tables/indexes from %s", catalogue.name, len(objs), path.name)
+    db.execute("INSERT OR REPLACE INTO meta VALUES ('extras', ?)",
+               [",".join(p.name.removesuffix(".db").rsplit("-pop", 1)[1].split("-", 1)[1] for p in todo)])
+    db.execute("COMMIT")
+    for i in range(len(todo)):
+        db.execute(f"DETACH DATABASE x{i}")
+    db.execute("ANALYZE")
+    db.close()
+    for path in todo:
+        path.unlink()
+    log.info("stage=merge %s: done in %.0f s, now %.2f GB", catalogue.name, time.monotonic() - t0, catalogue.stat().st_size / 1e9)
 
 
 def extras_path(cfg: Config, stem: str, name: str) -> Path | None:
@@ -1227,6 +1394,7 @@ def parse_args(argv: Sequence[str] | None) -> Config:
                     help="also download the extra datasets (audio features, track info, artist–album links, images) and write them as separate files")
     ap.add_argument("--extras-tiers", default=None,
                     help="comma-separated tiers to write extras files for (default: --min-popularity); each must be ≥ it")
+    ap.add_argument("--separate-extras", action="store_true", help="keep the extras as separate files instead of merging them into the catalogue")
     ap.add_argument("--image-head-min", type=int, default=1000, help=argparse.SUPPRESS)  # tests: small dictionaries
     ap.add_argument("--stop-after-parts", type=int, help=argparse.SUPPRESS)  # tests: simulate an interruption
     a = ap.parse_args(argv)
@@ -1246,6 +1414,7 @@ def parse_args(argv: Sequence[str] | None) -> Config:
         stop_after_parts=a.stop_after_parts,
         extras=a.extras,
         image_head_min=a.image_head_min,
+        merge_extras=not a.separate_extras,
         extras_tiers=extras_tiers(a.extras_tiers, a.min_popularity),
     )
 
@@ -1283,7 +1452,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if cfg.extras:
             stage_extras(stager)
             for path in write_extras(cfg, stager, out):
-                log.info("stage=extras ready: %s", path)
+                log.info("stage=extras %s: %s", "merged" if cfg.merge_extras else "ready", path)
         stager.con.close()
         if cfg.isrc_list:
             coverage(out, cfg.isrc_list)

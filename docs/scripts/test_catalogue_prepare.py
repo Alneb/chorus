@@ -48,7 +48,7 @@ cp = load_script()
 
 ARTISTS = [
     # rowid, id, name, followers, popularity
-    (i + 1, f"ar{i + 1:020d}", name, 1000 * (i + 1), 10 + i)
+    (i + 1, f"{i + 1:022d}" if i != 3 else "not-a-spotify-id", name, 1000 * (i + 1), 10 + i)
     for i, name in enumerate(
         ["The Beatles", "Sigur Rós", "R.E.M.", "King Gizzard & The Lizard Wizard", "米津玄師", "Beatles, The",
          "AC/DC", "Guns N' Roses", "Mötley Crüe", "Unused Artist", "ΣΊΣΥΦΟΣ", "t.A.T.u."]
@@ -56,7 +56,9 @@ ARTISTS = [
 ]
 ALBUMS = [
     # rowid, id, name, album_type, upc, label, popularity, release_date, precision, total_tracks
-    (i + 1, f"al{i + 1:020d}", f"Album № {i + 1} (Deluxe)", "album", f"00{i + 1:010d}", f"Label {i % 2}", 20 + i, f"20{10 + i}-01-02", "day", 4)
+    (i + 1, f"6rqhFgbbKwnb9MLmUQDhG{i + 1}", f"Album № {i + 1} (Deluxe)", "single" if i % 3 == 0 else "album",
+     f"00{i + 1:010d}" if i != 4 else "N/A-UPC", f"Label {i % 2}", 20 + i,
+     ("2010", "2011-03", f"20{10 + i}-01-02")[i % 3], ("year", "month", "day")[i % 3], 4)
     for i in range(9)
 ]
 # rowid, id, name, album_rowid, track_number, isrc, popularity(tracks table), disc, duration, explicit
@@ -64,7 +66,7 @@ TRACKS = []
 for i in range(30):
     rowid = i + 1
     isrc = None if rowid == 7 else (f"usabc{rowid:07d}" if rowid % 3 == 0 else f"GBXYZ{rowid:07d}")
-    TRACKS.append((rowid, f"tr{rowid:020d}", f"Song {rowid}: Don’t Stop", 1 + i % 9, 1 + i % 4, isrc, (rowid * 7) % 40, 1, 180_000 + rowid, rowid % 2))
+    TRACKS.append((rowid, f"7zzzzzzzzzzzzzzzzzzz{rowid:02d}"[-22:] if rowid != 3 else "0" * 21 + "1", f"Song {rowid}: Don’t Stop", 1 + i % 9, 1 + i % 4, isrc, (rowid * 7) % 40, 1, 180_000 + rowid, rowid % 2))
 # tracks_ranking popularity: equal to the tracks table's except one disagreement (track 5: the
 # ranking says 8, the tracks table says 35) to exercise the diagnostics.
 RANK_POP = {t[0]: (8 if t[0] == 5 else t[6]) for t in TRACKS}
@@ -165,13 +167,40 @@ def expected() -> dict[str, list[tuple]]:
     used_artists = {a for v in credits.values() for a in v}
     used_albums = {t[3] for t in tier}
     tk, ak = cp.text_key, cp.artist_key
-    return {
+    return {  # decoded values (the file stores schema 2's compact encodings; `decoded` undoes them)
         "track": [(t[0], t[1], t[5].upper() if t[5] else None, t[2], tk(t[2]), t[8], t[3], t[7], t[4], RANK_POP[t[0]], t[9]) for t in tier],
         "album": [(a[0], a[1], a[4], a[2], tk(a[2]), a[3], a[7], a[8], a[9], a[5], a[6]) for a in ALBUMS if a[0] in used_albums],
         "artist": [(a[0], a[1], a[2], ak(a[2]), a[4], a[3]) for a in ARTISTS if a[0] in used_artists],
         "track_artist": sorted((t, a, pos) for t, v in credits.items() for pos, a in enumerate(v)),
         "artist_genre": sorted(g for g in GENRES if g[0] in used_artists),
     }
+
+
+PRECISION = {0: "year", 1: "month", 2: "day"}
+
+
+def decoded(db: sqlite3.Connection, table: str) -> list[tuple]:
+    """A catalogue table read back with schema 2's encodings undone (the inverse functions chorus
+    will port to Rust in G-173)."""
+    if table == "track":
+        return [(r[0], cp.sp_id_decode(r[1]), cp.isrc_decode(r[2]), *r[3:]) for r in db.execute(
+            "SELECT rowid, sp_id, isrc, name, name_key, duration_ms, album, disc, number, popularity, explicit FROM track ORDER BY 1")]
+    if table == "album":
+        def date(v, p):
+            if not isinstance(v, int):
+                return v
+            y, m, d = v // 10000, v // 100 % 100, v % 100
+            return f"{y:04d}" + (f"-{m:02d}" if p >= 1 else "") + (f"-{d:02d}" if p >= 2 else "")
+        return [(r[0], cp.sp_id_decode(r[1]), cp.upc_decode(r[2]), r[3], r[4], r[5], date(r[6], r[7]), PRECISION[r[7]], r[8], r[9], r[10])
+                for r in db.execute("""SELECT a.rowid, a.sp_id, a.upc, a.name, a.name_key, t.name, a.release_date, a.date_precision,
+                                              a.total_tracks, l.name, a.popularity
+                                       FROM album a JOIN album_type t ON t.code = a.type LEFT JOIN label l ON l.code = a.label ORDER BY 1""")]
+    if table == "artist":
+        return [(r[0], cp.sp_id_decode(r[1]), *r[2:]) for r in db.execute(
+            "SELECT rowid, sp_id, name, name_key, popularity, followers FROM artist ORDER BY 1")]
+    if table == "artist_genre":
+        return db.execute("SELECT g.artist, n.name FROM artist_genre g JOIN genre n ON n.code = g.genre ORDER BY 1, 2").fetchall()
+    return db.execute("SELECT track, artist, position FROM track_artist ORDER BY 1, 2").fetchall()
 
 
 COLUMNS = {
@@ -217,11 +246,16 @@ class Miniature(unittest.TestCase):
     def check_catalogue(self, db_path: Path) -> None:
         db = sqlite3.connect(db_path)
         want = expected()
-        for table, cols in COLUMNS.items():
-            got = db.execute(f"SELECT {cols} FROM {table} ORDER BY 1, 2").fetchall()
-            self.assertEqual(got, sorted(want[table], key=lambda r: (r[0], r[1])), table)
+        for table in COLUMNS:
+            self.assertEqual(decoded(db, table), sorted(want[table], key=lambda r: (r[0], r[1])), table)
+        # the encodings are really used, and odd shapes are kept verbatim and counted
+        self.assertEqual(db.execute("SELECT typeof(sp_id) FROM track ORDER BY rowid LIMIT 1").fetchone()[0], "blob")
+        self.assertEqual(db.execute("SELECT count(*) FROM track WHERE typeof(isrc) = 'integer'").fetchone()[0],
+                         sum(1 for t in want["track"] if t[2]))
         meta = dict(db.execute("SELECT key, value FROM meta"))
-        self.assertEqual(meta["schema_version"], "1")
+        self.assertEqual(meta["schema_version"], "2")
+        self.assertEqual(meta["check_verbatim_artist_sp_id"], str(sum(1 for a in want["artist"] if a[1] == "not-a-spotify-id")))
+        self.assertEqual(meta["check_verbatim_album_upc"], str(sum(1 for a in want["album"] if a[2] == "N/A-UPC")))
         self.assertEqual(meta["tier_min_popularity"], str(MIN_POP))
         self.assertEqual(int(meta["count_track"]), len(want["track"]))
         self.assertEqual(meta["check_tracks_popular_not_ranked"], "1")  # track 5
@@ -255,7 +289,7 @@ class Miniature(unittest.TestCase):
         self.assertIn("was staged with", res.stderr)
 
     def test_extras_are_exact_and_cut_per_tier(self):
-        res = self.prepare("x", "--extras", "--extras-tiers", f"{MIN_POP},30", "--image-head-min", "3")
+        res = self.prepare("x", "--extras", "--extras-tiers", f"{MIN_POP},30", "--image-head-min", "3", "--separate-extras")
         self.assertEqual(res.returncode, 0, res.stderr)
         want = expected()
         for tier in (MIN_POP, 30):
@@ -306,6 +340,41 @@ class Miniature(unittest.TestCase):
             self.assertGreater(db.execute("SELECT count(*) FROM image").fetchone()[0], 0)  # the dictionary was used
             db.close()
         self.assertLess(len({t for t in TRACKS if RANK_POP[t[0]] >= 30}), len(want["track"]))  # the cut is a real subset
+
+    def test_extras_merge_into_the_catalogue(self):
+        # default output names (no --out) so each tier's catalogue is found next to the extras
+        args = ("--min-popularity", str(MIN_POP), "--base", str(self.data), "--work", str(self.root / "m"),
+                "--workers", "2", "--min-free-gb", "0", "--image-head-min", "3")
+        self.assertEqual(run(*args).returncode, 0)
+        res = run(*args, "--extras")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        (cat,) = (self.root / "m").glob("catalogue-*-pop10.db")
+        self.assertEqual(sorted(p.name for p in (self.root / "m").glob("*.db")), [cat.name])  # extras files gone
+        db = sqlite3.connect(cat)
+        names = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        self.assertTrue({"track", "feature", "track_info", "track_role", "artist_album", "image", "image_head"} <= names)
+        meta = dict(db.execute("SELECT key, value FROM meta"))
+        self.assertEqual(meta["extras"], "features,trackinfo,artist-albums,images")
+        self.assertEqual(meta["features.inexact_values"], "0")
+        self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+        db.close()
+        again = run(*args, "--extras")  # a rerun neither re-merges nor fails
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertIn("already holds the extras", again.stderr)
+
+    def test_encodings_round_trip(self):
+        for sp in ("6rqhFgbbKwnb9MLmUQDhG6", "0000000000000000000000", "7zzzzzzzzzzzzzzzzzzzzz"[:22]):
+            enc = cp.sp_id_encode(sp)
+            self.assertEqual((type(enc), len(enc), cp.sp_id_decode(enc)), (bytes, 16, sp))
+        self.assertEqual(cp.sp_id_encode("zzzzzzzzzzzzzzzzzzzzzz"), "zzzzzzzzzzzzzzzzzzzzzz")  # ≥ 2^128: verbatim
+        for isrc in ("USRC17607839", "GBAYK1200121", "000000000000", "ZZZZZZZZZZZZ"):
+            self.assertEqual(cp.isrc_decode(cp.isrc_encode(isrc.lower())), isrc)
+        self.assertEqual(cp.isrc_encode("US-RC1-76-07839"), "US-RC1-76-07839")
+        self.assertLess(cp.isrc_encode("ZZZZZZZZZZZZ"), 1 << 63)  # fits SQLite's 64-bit integers
+        for upc in ("0094638246824", "5", "00000000000000000"):
+            self.assertEqual(cp.upc_decode(cp.upc_encode(upc)), upc)
+        self.assertEqual((cp.date_encode("1969-10-10"), cp.date_encode("1978"), cp.date_encode("0000"), cp.date_encode("n/a")),
+                         (19691010, 19780000, 0, "n/a"))
 
     def test_extras_below_the_staged_tier_are_refused(self):
         res = self.prepare("y", "--extras", "--extras-tiers", "5")
