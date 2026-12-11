@@ -38,6 +38,7 @@ pub mod format;
 pub mod library;
 pub mod listens;
 pub mod login;
+pub mod lyrics;
 #[cfg(feature = "media-keys")]
 pub mod media_keys;
 pub mod mirror;

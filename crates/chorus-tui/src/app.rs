@@ -20,6 +20,7 @@ use chorus_client_core::search::{Mode, Source};
 use chorus_client_core::session::{SyncStatus, SyncView};
 use chorus_domain::id::{RecordingUid, ReleaseGroupUid, ReleaseUid, TrackUid};
 use chorus_domain::like::Feeling;
+use chorus_domain::lyrics::Lyrics;
 use chorus_domain::queue::{EntryId, QueueOp, Repeat};
 use chorus_domain::time::Position;
 use chorus_wire::settings::UserSettingsDto;
@@ -191,6 +192,8 @@ pub struct App {
     pub settings: SettingsState,
     /// Copies of recordings, for the album page's format line.
     pub copies: HashMap<RecordingUid, Vec<CopyRow>>,
+    /// The playing recording's lyrics, as Now playing follows them.
+    pub lyrics: LyricsView,
     /// tuna's `i`: Enter enqueues instead of replacing the queue.
     pub enqueue_mode: bool,
     pub sync: SyncView,
@@ -208,6 +211,28 @@ pub struct App {
     pub cover_shown: bool,
     #[cfg(feature = "media-keys")]
     media: Option<MediaKeys>,
+}
+
+/// The lyrics Now playing shows: whose, and what arrived (`None` while loading, or when the
+/// song has none or they couldn't be read: blank in every case, never a box).
+#[derive(Debug, Default)]
+pub struct LyricsView {
+    pub recording: Option<RecordingUid>,
+    pub shown: Option<(Lyrics, i64)>,
+}
+
+impl LyricsView {
+    /// An answer; one for a song no longer playing is dropped. A failure is logged, not shown
+    /// (offline without a cached copy is normal; the space just stays blank).
+    fn arrived(&mut self, recording: RecordingUid, result: Result<Option<(Lyrics, i64)>, String>) {
+        if self.recording != Some(recording) {
+            return;
+        }
+        match result {
+            Ok(l) => self.shown = l,
+            Err(e) => tracing::info!(%recording, error = %e, "lyrics not available"),
+        }
+    }
 }
 
 /// The cover column's mode (owner, session 012: hide on narrow terminals, a key shows it).
@@ -248,6 +273,7 @@ impl App {
             page_from: View::Library,
             settings: SettingsState::default(),
             copies: HashMap::new(),
+            lyrics: LyricsView::default(),
             enqueue_mode: false,
             sync: SyncView::default(),
             notice: None,
@@ -288,6 +314,7 @@ impl App {
                 clamp(&mut self.playlist_list, self.library.playlists.len());
                 self.rerun_search();
                 self.publish_media();
+                self.follow_lyrics();
             }
             Event::Library(Err(e)) => self.say(format!("can't read the library: {e}")),
             Event::Likes(likes) => Arc::make_mut(&mut self.library).likes = likes,
@@ -312,6 +339,7 @@ impl App {
             Event::Page { page: Ok(p), replace } => self.push_page(p, replace),
             Event::Page { page: Err(e), .. } => self.say(format!("can't open that page: {e}")),
             Event::Copies { recording, rows } => drop(self.copies.insert(recording, rows)),
+            Event::Lyrics { recording, result } => self.lyrics.arrived(recording, result),
             Event::Settings(Ok(s)) => self.settings.user = Some(s),
             Event::Settings(Err(e)) => {
                 self.say(e);
@@ -339,6 +367,19 @@ impl App {
         clamp(&mut self.queue_list, snap.queue.entries().len());
         self.snapshot = snap;
         self.publish_media();
+        self.follow_lyrics();
+    }
+
+    /// Ask for the playing recording's lyrics when it changes (once per song; a song without
+    /// lyrics stays blank).
+    fn follow_lyrics(&mut self) {
+        let playing = self.current_track().and_then(|t| self.track(t)).map(|t| t.recording);
+        if playing != self.lyrics.recording {
+            self.lyrics = LyricsView { recording: playing, shown: None };
+            if let Some(r) = playing {
+                self.services.lyrics(r);
+            }
+        }
     }
 
     pub fn on_connect(&mut self, view: ConnectView) {

@@ -198,12 +198,18 @@ Discover, the review inbox and editing are one dim, borderless line each; no out
                                                                 (blank)
   Up next   2 of 12               title + 3 tracks              (4 rows)
                                                                 (blank)
-                lyrics · soon     lyrics: all the rest, ≥ 3 rows
+           the sung line          lyrics: all the rest, ≥ 3 rows
                                                                 (blank)
                                   visualiser: 8 rows
               visualiser · soon   (its bottom row)
 ```
-The split is tuna's track view (lyrics `Min(3)` above a blank row and an 8-row spectrum). On a short screen the visualiser shrinks first (and disappears below 2 rows), the lyrics keep 3. Both areas are blank but for one small dim note; `draw_lyrics(f, area)` and `draw_visualiser(f, area)` are the stubs the lyrics and visualiser work fill in (they get the whole area; `app`/`theme` arguments get added then). A unit test pins the heights at 30, 16 and 13 rows. "Up next" is now a fixed title + 3 rows (the Queue view has the rest).
+The split is tuna's track view (lyrics `Min(3)` above a blank row and an 8-row spectrum). On a short screen the visualiser shrinks first (and disappears below 2 rows), the lyrics keep 3. The visualiser area is blank but for one small dim note; `draw_visualiser(f, area)` is the stub the visualiser work fills in. A unit test pins the heights at 30, 16 and 13 rows. "Up next" is now a fixed title + 3 rows (the Queue view has the rest).
+
+**Synced lyrics on Now playing** (session 012, [LYRICS.md](LYRICS.md) §9). When the playing recording changes (`App::follow_lyrics`, from every snapshot and library load) the TUI asks client-core's `LyricsStore` once: the server's versions, else the copy cached on disk (`<mirror dir>/lyrics/`), so lyrics heard once work offline. It follows the best version (`lyrics::best`: original before translations, synced before plain, the owner's files before LRCLIB). `views::lyrics_rows` (pure, unit-tested) decides the rows, `draw_lyrics` paints them centred:
+- **synced:** the sung line (`lyrics::current_line`: the last stamp reached, 200 ms early, the version's offset applied) sits on the area's middle row in the accent (bold), the lines around it dim; the text moves up one row per line, so the eye never has to search. Before the first stamp the first line waits on the middle row, unlit;
+- **plain:** dim, a window that slides from the top to the bottom over the song's length;
+- **instrumental, none, still loading, offline without a cached copy:** the area stays blank (owner: blank space, not boxes); a failure is logged, never shown.
+Long lines are cut with `…` at the area's width. Not built yet: the keys (scrub `↑↓` + `Enter` to seek, select, copy) [G-091], word-by-word highlight for enhanced LRC and choosing another version (translation, romanised) [G-093].
 
 ### Key hints (3–5 per view, then `? keys`)
 Rendered from the action table, so a rebinding in `keys.toml` shows; key in the accent, label dim; a notice replaces them for 5 s.
@@ -271,7 +277,7 @@ Owner, session 010: shuffle gets its own design pass. `r` shows "shuffle: later"
 No code was copied from any of these.
 
 ### What's left
-- Synced lyrics (needs the server's lyrics, M4) and the visualiser (an FFT tap on the cpal output): the remaining two of the owner's four "switch from tuna" features.
+- The visualiser (an FFT tap on the cpal output): the last of the owner's four "switch from tuna" features (synced lyrics: session 012; their keys: G-091).
 - Shuffle (its own design pass), the palette (`:`), multi-select.
 - Artist images (the column uses an album cover until the server has them); the accent computed once on the server (DESIGN-UI §6) instead of per client.
 - Per-device quality from the TUI needs a server change (below).
@@ -292,7 +298,7 @@ No code was copied from any of these.
 ## Next (after the answers)
 1. ~~The skeleton app: tabs, footer, Now playing + Queue + Library over the mirror and the player.~~ Done (session 010, §As built).
 2. ~~MPRIS (souvlaki); the server's ranked search when online.~~ Done (session 012).
-3. ~~Art~~, ~~keymap file, help~~ (session 012); lyrics, visualiser, palette.
+3. ~~Art~~, ~~keymap file, help~~, ~~lyrics~~ (session 012); visualiser, palette.
 
 _Updated in session-004 — 2026-12-09 (M3 design)._
 _Updated in session-005 — 2026-12-09 (owner answered the M3 open questions)._
@@ -302,6 +308,7 @@ _Updated in session-012 — 2026-12-10 (TUI redesign: cover column, player bar, 
 _Updated in session-012 — 2026-12-10 (cover column hides below 90 columns; `c` toggles it)._
 _Updated in session-012 — 2026-12-10 (the server side of "this device's quality": a device key may now set its own)._
 _Updated in session-012 — 2026-12-10 (cover art: Konsole sixel detection with reasons, timings, work limits, MPRIS art; lyrics and visualiser space on Now playing)._
+_Updated in session-012 — 2026-12-10 (synced lyrics on Now playing: follow rules, blank when none)._
 _Updated in session-012 — 2026-12-10 (the coverless albums: fixed on the server, COVER-ART.md)._
 
 _Updated in session-012 — 2026-12-11 (owner-request audit: the review inbox and editing views registered, G-132 and G-133; Enter on a track answered; the paused visualiser)._

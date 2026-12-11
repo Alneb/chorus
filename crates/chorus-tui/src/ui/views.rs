@@ -7,11 +7,14 @@ use std::fmt::Write as _;
 use chorus_client_core::account_settings::quality_label;
 use chorus_client_core::format::clock;
 use chorus_client_core::library::Hit;
+use chorus_client_core::lyrics::current_line;
 use chorus_client_core::search::Source;
 use chorus_client_core::sync::{SnapshotKind, SnapshotProgress};
 use chorus_domain::id::TrackUid;
 use chorus_domain::like::Feeling;
+use chorus_domain::lyrics::Lyrics;
 use chorus_domain::queue::Repeat;
+use chorus_domain::time::Position;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Style};
@@ -87,7 +90,8 @@ fn now(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
         up.push(Line::from(Span::styled("  the end of the queue", dim())));
     }
     f.render_widget(Paragraph::new(up), next);
-    draw_lyrics(f, lyrics);
+    let duration = t.as_ref().and_then(|t| t.duration_ms);
+    draw_lyrics(f, app, theme, lyrics, duration);
     draw_visualiser(f, visualiser);
 }
 
@@ -131,15 +135,81 @@ fn now_layout(area: Rect) -> NowLayout {
     NowLayout { head, next, lyrics, visualiser }
 }
 
-/// The synced-lyrics area: blank, with one small dim note in its middle until lyrics exist
-/// [G-064]. The lyrics work fills this in (it gets the whole area; `app`/`theme` arguments get
-/// added then).
-fn draw_lyrics(f: &mut Frame, area: Rect) {
-    soon(f, Rect { y: area.y + area.height / 2, height: area.height.min(1), ..area }, "lyrics · soon");
+/// The lyrics area (design/LYRICS.md §9). Synced lyrics keep the sung line on the area's middle
+/// row in the accent, the lines around it dim; plain lyrics scroll with the song's progress, all
+/// dim. A song without lyrics, an instrumental, lyrics still loading or unreadable: the area
+/// stays blank (owner: blank space, never a box or a note).
+fn draw_lyrics(f: &mut Frame, app: &App, theme: Theme, area: Rect, duration_ms: Option<u64>) {
+    let Some((lyrics, offset_ms)) = &app.lyrics.shown else { return };
+    let rows = lyrics_rows(lyrics, *offset_ms, app.position_ms(), duration_ms, area.height);
+    let width = usize::from(area.width);
+    let lines: Vec<Line> = rows
+        .into_iter()
+        .map(|row| match row {
+            LyricsRow::Blank => Line::default(),
+            LyricsRow::Sung(t) => Line::from(Span::styled(truncate(t, width), theme.strong())),
+            LyricsRow::Other(t) => Line::from(Span::styled(truncate(t, width), dim())),
+        })
+        .collect();
+    f.render_widget(Paragraph::new(lines).centered(), area);
+}
+
+/// One row of the lyrics area.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LyricsRow<'a> {
+    Blank,
+    /// The line being sung.
+    Sung(&'a str),
+    Other(&'a str),
+}
+
+/// The `height` rows the lyrics area shows at `position_ms` (pure, so the follow rules are
+/// tested without a terminal). Synced: the sung line sits on the middle row, so the text moves
+/// up one row per line and never jumps; before the first stamp the first line waits on the
+/// middle row, not yet lit. Plain: a window that slides from the top to the bottom over the
+/// song's length (no duration: the top).
+fn lyrics_rows(
+    lyrics: &Lyrics,
+    offset_ms: i64,
+    position_ms: u64,
+    duration_ms: Option<u64>,
+    height: u16,
+) -> Vec<LyricsRow<'_>> {
+    let h = usize::from(height);
+    match lyrics {
+        Lyrics::Instrumental => Vec::new(),
+        Lyrics::Synced(s) => {
+            let current = current_line(lyrics, offset_ms, Position(position_ms));
+            let middle = h.saturating_sub(1) / 2;
+            let centre = current.unwrap_or(0);
+            (0..h)
+                .map(|row| {
+                    let Some(i) = (centre + row).checked_sub(middle) else { return LyricsRow::Blank };
+                    match s.lines().get(i) {
+                        None => LyricsRow::Blank,
+                        Some(l) if Some(i) == current => LyricsRow::Sung(l.text()),
+                        Some(l) => LyricsRow::Other(l.text()),
+                    }
+                })
+                .collect()
+        }
+        Lyrics::Plain(p) => {
+            let lines = p.lines();
+            let hidden = lines.len().saturating_sub(h);
+            let start = match duration_ms {
+                Some(d) if d > 0 && hidden > 0 => {
+                    let at = u128::from(position_ms.min(d)) * hidden as u128 / u128::from(d);
+                    usize::try_from(at).unwrap_or(hidden)
+                }
+                _ => 0,
+            };
+            lines.iter().skip(start).take(h).map(|l| LyricsRow::Other(l)).collect()
+        }
+    }
 }
 
 /// The visualiser area: blank, with a small dim note on its bottom row until it is built
-/// [G-064]. Same contract as [`draw_lyrics`].
+/// [G-064]. It gets the whole area, like [`draw_lyrics`].
 fn draw_visualiser(f: &mut Frame, area: Rect) {
     soon(f, Rect { y: area.bottom().saturating_sub(1), height: area.height.min(1), ..area }, "visualiser · soon");
 }
@@ -641,5 +711,50 @@ mod tests {
         assert_eq!((short.lyrics.height, short.visualiser.height), (LYRICS_MIN_ROWS, 3));
         let tiny = at(13);
         assert_eq!((tiny.lyrics.height, tiny.visualiser.height), (4, 0), "no 1-row visualiser");
+    }
+
+    fn texts<'a>(rows: &[LyricsRow<'a>]) -> Vec<&'a str> {
+        rows.iter()
+            .map(|r| match r {
+                LyricsRow::Blank => "",
+                LyricsRow::Sung(t) | LyricsRow::Other(t) => t,
+            })
+            .collect()
+    }
+
+    /// The sung line stays on the middle row and the text moves up one row per line; before
+    /// the first stamp the first line waits there unlit; past the end the last stays lit.
+    #[test]
+    fn synced_lyrics_keep_the_sung_line_in_the_middle() {
+        let l = chorus_domain::lyrics::parse("[00:01.00]one\n[00:02.00]two\n[00:03.00]three\n[00:04.00]four")
+            .lyrics
+            .unwrap();
+        let before = lyrics_rows(&l, 0, 0, None, 5);
+        assert_eq!(texts(&before), ["", "", "one", "two", "three"]);
+        assert!(!before.iter().any(|r| matches!(r, LyricsRow::Sung(_))), "nothing lit before the first stamp");
+        let second = lyrics_rows(&l, 0, 2_000, None, 5);
+        assert_eq!(texts(&second), ["", "one", "two", "three", "four"]);
+        assert_eq!(second[2], LyricsRow::Sung("two"));
+        // client-core's lead: a line lights 200 ms before its stamp; the offset moves it too.
+        assert_eq!(lyrics_rows(&l, 0, 2_850, None, 5)[2], LyricsRow::Sung("three"));
+        assert_eq!(lyrics_rows(&l, 1_000, 2_000, None, 5)[2], LyricsRow::Sung("three"));
+        let end = lyrics_rows(&l, 0, 60_000, None, 4);
+        assert_eq!(texts(&end), ["three", "four", "", ""], "an even height puts the line above centre");
+        assert_eq!(end[1], LyricsRow::Sung("four"));
+    }
+
+    /// Plain lyrics slide from top to bottom over the song; no duration keeps the top;
+    /// instrumental and lyrics shorter than the area never move.
+    #[test]
+    fn plain_lyrics_scroll_with_the_progress() {
+        let l = chorus_domain::lyrics::parse("a\nb\nc\nd\ne\nf").lyrics.unwrap();
+        assert_eq!(texts(&lyrics_rows(&l, 0, 0, Some(100_000), 2)), ["a", "b"]);
+        assert_eq!(texts(&lyrics_rows(&l, 0, 50_000, Some(100_000), 2)), ["c", "d"]);
+        assert_eq!(texts(&lyrics_rows(&l, 0, 100_000, Some(100_000), 2)), ["e", "f"]);
+        assert_eq!(texts(&lyrics_rows(&l, 0, 500_000, Some(100_000), 2)), ["e", "f"], "past the end: the end");
+        assert_eq!(texts(&lyrics_rows(&l, 0, 50_000, None, 2)), ["a", "b"]);
+        assert_eq!(texts(&lyrics_rows(&l, 0, 50_000, Some(100_000), 10)).len(), 6);
+        assert_eq!(lyrics_rows(&Lyrics::Instrumental, 0, 0, None, 5), Vec::new());
+        assert!(!lyrics_rows(&l, 0, 0, None, 5).iter().any(|r| matches!(r, LyricsRow::Sung(_))));
     }
 }

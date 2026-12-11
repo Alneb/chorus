@@ -22,6 +22,7 @@ pub fn extensions() -> Vec<Extension> {
     vec![
         Extension { name: "apiKeyAuthentication", versions: vec![1] },
         Extension { name: "transcodeOffset", versions: vec![1] },
+        Extension { name: "songLyrics", versions: vec![1] },
     ]
 }
 

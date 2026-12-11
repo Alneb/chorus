@@ -31,3 +31,5 @@ pub use chorus_store::{
 };
 // queue and sync
 pub use chorus_store::{ChangeEntry, QueueRefusal, StoredQueue};
+// lyrics
+pub use chorus_store::StoredLyrics;
