@@ -25,7 +25,7 @@ ownership transfer [G-129], the `--read-only-library` lock [G-130], on a branch)
    client-core, the TUI and the web [G-112]; then pay it down [G-111]. Build times and sizes go
    with it [G-128].
 1. **Shuffle and the two-layer queue.** Several shufflers, pickable: pure random, spread/balanced,
-   weighted by taste [G-015] (design in progress by another agent); the Spotify two-layer queue,
+   weighted by taste [G-015] (designed: [design/SHUFFLE.md](design/SHUFFLE.md), owner's answers in; gaps G-150–G-156); the Spotify two-layer queue,
    Play next and Add to queue [G-113]. Enter on a track makes its album the context.
 2. **Offline downloads:** the offline manager, pins and download workers [G-012] (ROADMAP C1).
 3. **Sort options** on every list in every client [G-118].
@@ -92,7 +92,7 @@ Ids are [GAPS.md](GAPS.md)'s; its table has each one's status.
   - the **services refactor** (adapters never touch the store; a test forbids it) [G-075];
   - tests that the **TUI uses only client-core** [G-076], and that **every 2xx answer decodes** in client-core [G-077];
   - a **written offline plan** (what works offline, what doesn't), enforced by a test [G-078];
-  - **shuffle: its own design pass first** (owner: "pay attention to how we do the shuffle"): how it's modelled in the shared queue, how exclusions, ratings and smart orders play in, prior art. A later task [G-015].
+  - **shuffle: its own design pass first** (owner: "pay attention to how we do the shuffle"): how it's modelled in the shared queue, how exclusions, ratings and smart orders play in, prior art. Designed in [design/SHUFFLE.md](design/SHUFFLE.md) (session 012–013) [G-015, G-150–G-156].
   - the 100k-track perf run (A7; owner: "not too important now") [G-029] and the budgets [G-088].
 - **Scrobbles (M2), answered but not built:**
   - Q17: MusicBrainz lookups on by default [G-054];
@@ -239,3 +239,4 @@ _Updated in session-010 — 2026-12-10 (A6 and the schema phase done; A7 started
 _Updated in session-010 — 2026-12-10 (close-out list from the decisions audit)._
 _Updated in session-012 — 2026-12-10 (gap ids from GAPS.md; build rules; B0 file name)._
 _Updated in session-012 — 2026-12-11 (owner-request audit: the owner's new order, vanilla parity, G-134, G-141, G-142)._
+_Updated in session-013 — 2026-12-11 (shuffle design linked; owner's answers in SHUFFLE.md)._
