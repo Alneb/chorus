@@ -1,34 +1,36 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 01:22:52 CET
+Last regenerated: 2026-12-11 01:24:56 CET
 
 ## Summary
 
-- Commits: 463
-- Branch: worktree-agent-a9ffda5cf944fc2e3
+- Commits: 472
+- Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
 
 ## Graph
 
 ```
-* 534c463 2026-12-11 alneb  (HEAD -> worktree-agent-a9ffda5cf944fc2e3) docs(discovery): DISCOVERY.md (phase B design applying the owner's answers: extractor sidecar with canary + rollback, remote hits, 25 GB cache, owning = library file, local catalogue, merged search and the search-quality target, real discovery without charts, LB playlists, B0–B12); G-160–G-189 registered, G-142 done; ROADMAP §B, INDEX, CREDITS
-* 817a924 2026-12-11 alneb  docs(discovery): B0 survey (research/13): discovery methods, LB playlists and tuna's F8, sources, yt-dlp updates, remote-query measurement of the Spotify Parquet mirror, search-quality baseline
-| *   ffdaae1 2026-12-11 alneb  (main) Merge the tag writer / renamer / reorganiser design (TAGS-AND-RENAMER.md, research/15, G-190–G-199)
-| |\  
-| | * b2abebe 2026-12-11 alneb  docs: history
-| | * 6320531 2026-12-11 alneb  docs: ROADMAP, INDEX and CREDITS for the tag writer and reorganiser design (manual tag writes, G-196 playlist toggle)
-| | * d6bb3b4 2026-12-11 alneb  docs(design): TAGS-AND-RENAMER, the tag writer, renamer and reorganiser; gaps G-190–G-199
-| | * f4f1a15 2026-12-11 alneb  docs(research): 15, prior art for the tag writer, renamer and reorganiser; the owner's layout measured
+*   4e5a94d 2026-12-11 alneb  (HEAD -> main) Merge the phase B discovery design (research/13, DISCOVERY.md, G-160–G-189)
+|\  
+| * 7b14cbb 2026-12-11 alneb  docs: history
+| * 534c463 2026-12-11 alneb  docs(discovery): DISCOVERY.md (phase B design applying the owner's answers: extractor sidecar with canary + rollback, remote hits, 25 GB cache, owning = library file, local catalogue, merged search and the search-quality target, real discovery without charts, LB playlists, B0–B12); G-160–G-189 registered, G-142 done; ROADMAP §B, INDEX, CREDITS
+| * 817a924 2026-12-11 alneb  docs(discovery): B0 survey (research/13): discovery methods, LB playlists and tuna's F8, sources, yt-dlp updates, remote-query measurement of the Spotify Parquet mirror, search-quality baseline
+* |   ffdaae1 2026-12-11 alneb  Merge the tag writer / renamer / reorganiser design (TAGS-AND-RENAMER.md, research/15, G-190–G-199)
+|\ \  
+| * | b2abebe 2026-12-11 alneb  docs: history
+| * | 6320531 2026-12-11 alneb  docs: ROADMAP, INDEX and CREDITS for the tag writer and reorganiser design (manual tag writes, G-196 playlist toggle)
+| * | d6bb3b4 2026-12-11 alneb  docs(design): TAGS-AND-RENAMER, the tag writer, renamer and reorganiser; gaps G-190–G-199
+| * | f4f1a15 2026-12-11 alneb  docs(research): 15, prior art for the tag writer, renamer and reorganiser; the owner's layout measured
 | |/  
-|/|   
 | | *   4272692 2026-12-11 alneb  (worktree-agent-ae19dc76045fd97d7) Merge main into lyrics (doc conflicts: kept both sides; GAPS tables regenerated)
 | | |\  
-| | |/  
-| |/|   
-| * | 54652aa 2026-12-11 alneb  docs: history
-| * | 697f32f 2026-12-11 alneb  docs(shuffle): owner's answers in SHUFFLE.md (skip/completion factor, main-artist exclusion, all-excluded plays in order); link from ROADMAP, INDEX, CONNECT; credits
+| |_|/  
+|/| |   
+* | | 54652aa 2026-12-11 alneb  docs: history
+* | | 697f32f 2026-12-11 alneb  docs(shuffle): owner's answers in SHUFFLE.md (skip/completion factor, main-artist exclusion, all-excluded plays in order); link from ROADMAP, INDEX, CONNECT; credits
 |/ /  
 * | 054fd65 2026-12-11 alneb  docs: history
 * | 18b592d 2026-12-11 alneb  docs(gaps): register the shuffle design's G-150–G-156
@@ -838,6 +840,19 @@ Last regenerated: 2026-12-11 01:22:52 CET
 
 ## Commits with stats
 
+### 4e5a94d — Merge the phase B discovery design (research/13, DISCOVERY.md, G-160–G-189)
+
+- Author: alneb
+- Date: 2026-12-11
+
+### 7b14cbb — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 138 +++++++++++++++++++++++++++++++++++++-------------------
+ 1 file changed, 92 insertions(+), 46 deletions(-)
+
 ### 534c463 — docs(discovery): DISCOVERY.md (phase B design applying the owner's answers: extractor sidecar with canary + rollback, remote hits, 25 GB cache, owning = library file, local catalogue, merged search and the search-quality target, real discovery without charts, LB playlists, B0–B12); G-160–G-189 registered, G-142 done; ROADMAP §B, INDEX, CREDITS
 
 - Author: alneb
@@ -850,6 +865,38 @@ Last regenerated: 2026-12-11 01:22:52 CET
  docs/design/DISCOVERY.md | 1039 ++++++++++++++++++++++++++++++++++++++++++++++
  5 files changed, 1148 insertions(+), 35 deletions(-)
 
+### ffdaae1 — Merge the tag writer / renamer / reorganiser design (TAGS-AND-RENAMER.md, research/15, G-190–G-199)
+
+- Author: alneb
+- Date: 2026-12-11
+
+### b2abebe — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 237 ++++++++++++++++++++++++++++++++++----------------------
+ 1 file changed, 143 insertions(+), 94 deletions(-)
+
+### 6320531 — docs: ROADMAP, INDEX and CREDITS for the tag writer and reorganiser design (manual tag writes, G-196 playlist toggle)
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/CREDITS.md |  2 ++
+ docs/INDEX.md   |  3 +++
+ docs/ROADMAP.md | 13 +++++++++++--
+ 3 files changed, 16 insertions(+), 2 deletions(-)
+
+### d6bb3b4 — docs(design): TAGS-AND-RENAMER, the tag writer, renamer and reorganiser; gaps G-190–G-199
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/GAPS.md                    |  30 ++-
+ docs/design/TAGS-AND-RENAMER.md | 532 ++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 553 insertions(+), 9 deletions(-)
+
 ### 817a924 — docs(discovery): B0 survey (research/13): discovery methods, LB playlists and tuna's F8, sources, yt-dlp updates, remote-query measurement of the Spotify Parquet mirror, search-quality baseline
 
 - Author: alneb
@@ -857,6 +904,34 @@ Last regenerated: 2026-12-11 01:22:52 CET
 
  docs/research/13-discovery.md | 653 ++++++++++++++++++++++++++++++++++++++++++
  1 file changed, 653 insertions(+)
+
+### 54652aa — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 33 +++++++++++++++++++++++++++++----
+ 1 file changed, 29 insertions(+), 4 deletions(-)
+
+### 697f32f — docs(shuffle): owner's answers in SHUFFLE.md (skip/completion factor, main-artist exclusion, all-excluded plays in order); link from ROADMAP, INDEX, CONNECT; credits
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/CREDITS.md        |   2 +
+ docs/INDEX.md          |   3 ++
+ docs/ROADMAP.md        |   5 ++-
+ docs/design/CONNECT.md |   7 ++--
+ docs/design/SHUFFLE.md | 108 ++++++++++++++++++++-----------------------------
+ 5 files changed, 56 insertions(+), 69 deletions(-)
+
+### f4f1a15 — docs(research): 15, prior art for the tag writer, renamer and reorganiser; the owner's layout measured
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/research/15-tag-writing-renaming.md | 263 +++++++++++++++++++++++++++++++
+ 1 file changed, 263 insertions(+)
 
 ### 054fd65 — docs: history
 
@@ -7678,6 +7753,6 @@ Last regenerated: 2026-12-11 01:22:52 CET
 ## Working tree status at generation time
 
 ```
-## worktree-agent-a9ffda5cf944fc2e3
+## main...origin/main [adelante 127]
  M docs/HISTORY.md
 ```
