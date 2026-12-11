@@ -45,6 +45,9 @@ LICENSE file at the moment code is copied.
 | CD | cdtoc (WTFPL), discid (LGPL), cyanrip (LGPL-2.1+) | | M13 |
 | Android base | [Subtracks](https://github.com/austinried/subtracks) | GPL-3.0 | M11 |
 
+## Development tools (not shipped)
+- **jscpd** 5.4.3 (MIT, github.com/kucherenko/jscpd), pinned in `docs/scripts/jscpd/`: the copied-code detector behind `docs/scripts/duplicates.py` (session 015, the owner's choice over a home-made finder).
+
 ## Crates used for security-sensitive work (dependencies, not copied code)
 | What | Crate | Licence | Since |
 |---|---|---|---|

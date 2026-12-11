@@ -33,6 +33,7 @@
 - [design/CONNECT.md](design/CONNECT.md) — Chorus Connect: the versioned per-user queue (REST, 409 on stale), the live hub (presence, takeover, transfer, remote control) on the events socket, the owner's Spotify-style choices
 - [DEBT.md](DEBT.md) — generated technical-debt report (`docs/scripts/debt.py`): allows, ignored tests, long functions and files, layer exemptions, test binaries; cohesion split candidates; the gate ratchets every number (none may rise) against `debt-baseline.json`
 - [LAYERS.md](LAYERS.md) — generated (`docs/scripts/layers.py`): which API operations client-core calls, the TUI reaches (certain / upper bound) and the web calls, per operation
+- [DUPLICATES.md](DUPLICATES.md) — generated (`docs/scripts/duplicates.py`, jscpd): copied blocks in production code with both places, test-code clones per file
 - [COHESION.md](COHESION.md) — generated (`docs/scripts/cohesion.py`): function groups per source file (shared calls, fields, types, SQL tables; LCOM4 components and Louvain communities against a shuffled null model); the split candidates and where to cut them
 - [REFACTOR-build-setup.md](REFACTOR-build-setup.md) — the build setup of session 013: sccache, mold, 4 jobs, `prune-targets.sh` + the daily timer (cargo 1.100's per-unit layout), capped.sh's disk floor and 2 build slots, a target/ per worktree; before/after measurements and why the test-crate count is the real bottleneck
 - [design/CAPABILITIES.md](design/CAPABILITIES.md) — the feature-propagation matrix [G-112]: one row per feature, one column per layer (API, Subsonic, client-core, TUI, web), parsed by a test so a missing layer is a failing check or a registered gap
@@ -98,6 +99,7 @@ decision itself is always restated in the public document.
 ## Scripts
 - `scripts/rustscan.py` — the light Rust scan the measurement scripts share: each fn, its owner, exact body and span; calls resolved by name, owner and receiver
 - `scripts/layers.py` — API reach per client layer → LAYERS.md
+- `scripts/duplicates.py` — runs jscpd (pinned in `scripts/jscpd/`), sorts clones into production and test code → DUPLICATES.md and debt.py's `duplicate_blocks`
 - `scripts/cohesion.py` — function groups per file, split candidates → COHESION.md and debt.py's `split_candidates`
 - `scripts/ci-annotate.mjs` — runs a CI step and turns a failure into GitHub annotations (the failed gate stage, compile errors, failing tests)
 - `scripts/identity-goals.py` — measures research/08's identity goals on scan databases side by side (read-only)
