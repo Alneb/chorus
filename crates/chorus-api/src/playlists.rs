@@ -18,8 +18,8 @@ use axum::http::StatusCode;
 use chorus_domain::entity::{Playlist, PlaylistEntry, PlaylistFolder, Recording};
 use chorus_domain::id::{EventUid, Id, PlaylistFolderUid, PlaylistUid, Uid, UserId};
 use chorus_domain::playlist::FolderContents;
-use chorus_domain::scope::PlaylistsScope;
-use chorus_services::model::{EntryEdit, EntryRow, HasUid, Place, PlaylistEditRow, PlaylistRow};
+use chorus_domain::scope::{PlaylistsScope, Scope};
+use chorus_services::model::{EntryEdit, EntryRow, HasUid, Place, PlaylistEditRow, PlaylistRow, TransferBy};
 use chorus_wire::playlists::{
     AddEntries, CopyPlaylist, DeletedImportDto, EntriesAdded, EntryDto, FolderDto, FolderPatch, MatchEntry, MemberDto,
     Members, MoveEntry, NewFolder, NewPlaylist, PlaylistDetail, PlaylistDto, PlaylistEditDto, PlaylistEditOp,
@@ -407,11 +407,12 @@ pub async fn set_member(
     Ok(Json(Members { changed, members: members(&state, user, id).await? }))
 }
 
-/// Hand the playlist to another user (owner only; owner decision, session 012). The new owner
-/// must be an enabled user; the caller stays on as an editor, the new owner stops being a
-/// member, and the playlist leaves the caller's folder. Every member's next sync sees it. A
-/// playlist chorus generates can't be handed over (400; save a copy). The answer is the playlist
-/// as the caller now sees it.
+/// Hand the playlist to another user: its owner may, and so may an admin, for any user's
+/// playlist (owner decisions, session 012 and 2026-12-11; admin power needs a browser session,
+/// as every admin route). The new owner must be an enabled user; the previous owner stays on as
+/// an editor, the new owner stops being a member, and the playlist leaves the previous owner's
+/// folder. Every member's next sync sees it. A playlist chorus generates can't be handed over
+/// (400; save a copy). The answer is the playlist as the caller now sees it.
 #[utoipa::path(put, path = "/api/playlists/{id}/owner", tag = "playlists", operation_id = "transfer_playlist",
     params(("id" = PlaylistUid, Path)), request_body = TransferPlaylist, security(("device_key" = ["playlists"]), ("session" = [])),
     responses((status = 200, body = PlaylistDto), (status = 400, body = ErrorBody, description = "to themselves, a disabled account, or a generated playlist"),
@@ -423,7 +424,14 @@ pub async fn transfer(
     Json(body): Json<TransferPlaylist>,
 ) -> Result<Json<PlaylistDto>, ApiError> {
     let user = me(&auth);
-    require_owner(&state, user, id, "only the owner hands a playlist over").await?;
+    // An admin may move any playlist (no membership needed, so no access check: a stranger
+    // admin learns nothing an admin can't already see). Everyone else must own it.
+    let by = if auth.principal.allows(Scope::Admin) {
+        TransferBy::Admin
+    } else {
+        require_owner(&state, user, id, "only the owner (or an admin) hands a playlist over").await?;
+        TransferBy::Owner(user)
+    };
     let to = state
         .svc()
         .accounts()
@@ -431,7 +439,7 @@ pub async fn transfer(
         .await
         .map_err(service_err)?
         .ok_or(ApiError::NotFound("user"))?;
-    state.svc().playlists().transfer_playlist(user, id, to.id).await.map_err(service_err)?;
+    state.svc().playlists().transfer_playlist(by, id, to.id).await.map_err(service_err)?;
     Ok(Json(playlist_dto(&state, user, id).await?))
 }
 

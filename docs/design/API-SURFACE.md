@@ -136,7 +136,7 @@ Scope `playlists`. Ids in paths and bodies are uuids: playlists, folders and ent
 | `POST /api/playlists/{id}/entries/remove` `{entries: [uuid]}` | editor+ | `remove_playlist_entries` |
 | `POST /api/playlists/{id}/entries/match` `{entry, recording}` | editor+ | `set_entry_match` (the "fix an unmatched entry" action; the access check is the route's) |
 | `PUT /api/playlists/{id}/members` `{user, role: editor\|viewer\|null}` | owner | `set_playlist_member` |
-| `PUT /api/playlists/{id}/owner` `{user}` | owner | `transfer_playlist` (session 012; §Handing a playlist over) |
+| `PUT /api/playlists/{id}/owner` `{user}` | owner, or an admin (browser session) | `transfer_playlist` (session 012; §Handing a playlist over) |
 | `GET /api/playlist-folders`, `POST`, `PATCH /{id}` `{name?, parent?}`, `DELETE /{id}` | the folder's owner | `create_playlist_folder`, `rename_playlist_folder`/`move_playlist_folder`/`delete_playlist_folder` (new) |
 | `GET /api/playlists/deleted-imports`, `POST /api/playlists/deleted-imports/restore` `{source}` | the owner | `deleted_imports`, `restore_deleted_import` |
 
@@ -157,7 +157,7 @@ Scope `playlists`. Ids in paths and bodies are uuids: playlists, folders and ent
 - **Members are named by user name.** Only the owner learns whether a name exists: the access check runs before the user lookup, so a stranger gets the playlist's 404.
 - **A role refusal is `ApiError::NotAllowed` (403 with the reason).** `ApiError::Forbidden` stays for a missing scope.
 
-**Handing a playlist over (owner decision, session 012).** Playlists found by a scan are the oldest enabled admin's (SETTINGS.md question 1; `chorus-services` `scans::oldest_admin`, tested by `scanned_playlists_go_to_the_oldest_enabled_admin`), and the owner of any playlist can hand it to another user: `PUT /api/playlists/{id}/owner` `{user}`.
+**Handing a playlist over (owner decision, session 012).** Playlists found by a scan are the oldest enabled admin's (SETTINGS.md question 1; `chorus-services` `scans::oldest_admin`, tested by `scanned_playlists_go_to_the_oldest_enabled_admin`), and the owner of any playlist can hand it to another user: `PUT /api/playlists/{id}/owner` `{user}`. **An admin may hand over any user's playlist too** (owner, 2026-12-11; built in session 013: store `TransferBy::{Owner, Admin}`, admin power only with a browser session like every admin route; the previous owner, not the admin, stays on as an editor; tests `an_admin_hands_any_playlist_over` in the API and store).
 - **Who:** the owner only. A stranger gets the playlist's 404 and a member a 403 *before* the user name is looked up, so only the owner learns whether a name exists (the same check as `…/members`, now one helper, `require_owner`).
 - **To whom:** an existing, enabled user other than the owner (unknown: 404; disabled or oneself: 400).
 - **The old owner stays on as an editor** (the default taken; question for the owner below). The new owner stops being a member if they were one; the other members keep their roles.
@@ -170,7 +170,7 @@ Scope `playlists`. Ids in paths and bodies are uuids: playlists, folders and ent
 - **Web:** the "Transfer ownership…" control waits for the web playlist page ([G-131]).
 - **Tests:** chorus-store `an_owner_transfers_a_playlist_and_stays_an_editor` (refusals, the change log reaches all three users, folder cleared, roles after, handing back, generated refused); chorus-api `the_owner_hands_a_playlist_over_and_stays_an_editor` (404/403/404/400, the answer as the caller now sees it, the old owner edits entries but can't delete); client-core `playlists.rs` and the route sweep in `layers.rs`.
 - **Prior art (no code copied):** Google Drive's ownership transfer leaves the previous owner as an editor, which is the shape taken here. Navidrome (GPL-3.0) lets an admin change a playlist's owner in its edit form; chorus lets the owner do it instead, as the owner decided. Nextcloud's `occ files:transfer-ownership` moves files into a "transferred from …" folder of the receiver; we take the simpler "top level" since playlists are not files. Jellyfin playlists have an owner plus shares, no transfer.
-- **Question for the owner:** should the old owner stay on as an *editor* (taken), become a *viewer*, or leave entirely? And should admins also be able to hand over any user's playlist (Navidrome's rule)?
+- **Answered (owner, 2026-12-11):** the old owner stays on as an *editor* ("you choose": kept as built), and admins may hand over any user's playlist (Navidrome's rule): built in session 013.
 
 **Not routes:** importing a directory of files (`chorusd playlist import`) reads the server's disk. It becomes an admin route with the scan routes (a root plus a relative directory), not here.
 
@@ -202,3 +202,4 @@ _Updated in session-007 — 2026-12-09 (cross-cutting checks built; admin browse
 _Updated in session-009 — 2026-12-10 (generated playlists read-only, save a copy, the hand-over on user delete)._
 _Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
 _Updated in session-012 — 2026-12-10 (handing a playlist over: `PUT /api/playlists/{id}/owner`)._
+_Updated in session-013 — 2026-12-11 (admins may hand over any playlist)._

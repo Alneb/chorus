@@ -22,7 +22,7 @@ pub use chorus_store::{
     ReviewFilter, ReviewOutcome, ReviewRow, ScanRow, Separate, SideFacts,
 };
 // playlists
-pub use chorus_store::{EntryEdit, EntryRow, NewEntry, Place, PlaylistEditRow, PlaylistRow};
+pub use chorus_store::{EntryEdit, EntryRow, NewEntry, Place, PlaylistEditRow, PlaylistRow, TransferBy};
 // per-user marks, copy rules
 pub use chorus_store::{CopyPin, CopyRuleRow, Mark, MarkEvent, Personal};
 // listens, links, scrobble accounts

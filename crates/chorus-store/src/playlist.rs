@@ -140,6 +140,16 @@ fn access_of(user: UserId, owner: i64, role: Option<&str>) -> Result<Option<Acce
     }
 }
 
+/// Who hands a playlist over (owner decision 2026-12-11: admins may transfer any user's playlist).
+/// Either way the previous owner stays on as an editor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransferBy {
+    /// The owner (or a user who manages it) hands it over.
+    Owner(UserId),
+    /// An admin moves someone else's playlist; no membership needed.
+    Admin,
+}
+
 impl Store {
     /// What `user` may do with a playlist; `None` when they can't see it (or it doesn't exist).
     pub async fn playlist_access(&self, user: UserId, playlist: PlaylistId) -> Result<Option<Access>> {
@@ -810,18 +820,26 @@ impl WriteTx {
         Ok(changed)
     }
 
-    /// Hand `playlist` to `to` (owner only; owner decision, session 012). `to` must be an
-    /// enabled user other than the owner; the old owner stays on as an editor, `to` stops being
-    /// a member, and the playlist goes to the top level (folders are per owner). A playlist
-    /// chorus generates for its owner is refused. The revision moves, so every member's client
-    /// syncs it and the file mirror rewrites it under the new owner (as the hand-over when a
-    /// user is deleted does). Not journaled, like member changes ([G-023]).
-    pub async fn transfer_playlist(&mut self, user: UserId, playlist: PlaylistId, to: UserId) -> Result<()> {
-        self.require(user, playlist, Access::manages).await?;
-        if to == user {
+    /// Hand `playlist` to `to`, by its owner or by an admin for any owner ([`TransferBy`]; owner
+    /// decisions, session 012 and 2026-12-11). `to` must be an enabled user other than the
+    /// owner; the old owner stays on as an editor, `to` stops being a member, and the playlist
+    /// goes to the top level (folders are per owner). A playlist chorus generates for its owner
+    /// is refused. The revision moves, so every member's client syncs it and the file mirror
+    /// rewrites it under the new owner (as the hand-over when a user is deleted does). Not
+    /// journaled, like member changes ([G-023]).
+    pub async fn transfer_playlist(&mut self, by: TransferBy, playlist: PlaylistId, to: UserId) -> Result<()> {
+        if let TransferBy::Owner(user) = by {
+            self.require(user, playlist, Access::manages).await?;
+        }
+        let p = playlist.raw();
+        let owner = sqlx::query_scalar!("SELECT owner_id FROM playlist WHERE id = ?", p)
+            .fetch_optional(self.conn())
+            .await?
+            .ok_or(StoreError::NotFound("playlist"))?;
+        if to.raw() == owner {
             return Err(StoreError::Refused("they already own this playlist".into()));
         }
-        let (p, t, u, now) = (playlist.raw(), to.raw(), user.raw(), self.now().0);
+        let (t, u, now) = (to.raw(), owner, self.now().0);
         let kind = sqlx::query_scalar!("SELECT kind FROM playlist WHERE id = ?", p).fetch_one(self.conn()).await?;
         if PlaylistKind::parse(&kind) == Some(PlaylistKind::Generated) {
             return Err(StoreError::Refused(
@@ -1182,14 +1200,23 @@ mod tests {
 
         // Not the owner: refused; to oneself, to nobody: refused.
         let mut tx = w.store.write().await.unwrap();
-        assert!(matches!(tx.transfer_playlist(w.friend, night, w.friend).await, Err(StoreError::Forbidden(_))));
-        assert!(matches!(tx.transfer_playlist(w.owner, night, w.owner).await, Err(StoreError::Refused(_))));
+        assert!(matches!(
+            tx.transfer_playlist(TransferBy::Owner(w.friend), night, w.friend).await,
+            Err(StoreError::Forbidden(_))
+        ));
+        assert!(matches!(
+            tx.transfer_playlist(TransferBy::Owner(w.owner), night, w.owner).await,
+            Err(StoreError::Refused(_))
+        ));
         let nobody = Id::from_raw(9999);
-        assert!(matches!(tx.transfer_playlist(w.owner, night, nobody).await, Err(StoreError::NotFound("user"))));
+        assert!(matches!(
+            tx.transfer_playlist(TransferBy::Owner(w.owner), night, nobody).await,
+            Err(StoreError::NotFound("user"))
+        ));
         drop(tx);
 
         let mut tx = w.store.write().await.unwrap();
-        tx.transfer_playlist(w.owner, night, w.friend).await.unwrap();
+        tx.transfer_playlist(TransferBy::Owner(w.owner), night, w.friend).await.unwrap();
         let seq = tx.commit().await.unwrap().expect("the change log has entries");
         let mut told: Vec<Option<i64>> =
             sqlx::query_scalar("SELECT user_id FROM change WHERE seq <= ? AND entity = 'playlist' AND seq > ? - 3")
@@ -1213,9 +1240,27 @@ mod tests {
 
         // The new owner can hand it back; a generated playlist can't be handed over.
         let mut tx = w.store.write().await.unwrap();
-        tx.transfer_playlist(w.friend, night, w.owner).await.unwrap();
+        tx.transfer_playlist(TransferBy::Owner(w.friend), night, w.owner).await.unwrap();
         let radar = tx.create_generated_playlist(w.owner, Generator::ReleaseRadar, "Release Radar").await.unwrap();
-        assert!(matches!(tx.transfer_playlist(w.owner, radar, w.friend).await, Err(StoreError::Refused(_))));
+        assert!(matches!(
+            tx.transfer_playlist(TransferBy::Owner(w.owner), radar, w.friend).await,
+            Err(StoreError::Refused(_))
+        ));
+        // An admin moves anyone's playlist without being a member; the previous owner (here
+        // "owner") stays on as an editor; to its current owner is refused; a missing playlist is 404.
+        tx.transfer_playlist(TransferBy::Admin, night, w.stranger).await.unwrap();
+        assert!(matches!(
+            tx.transfer_playlist(TransferBy::Admin, night, w.stranger).await,
+            Err(StoreError::Refused(_))
+        ));
+        let gone = Id::from_raw(9999);
+        assert!(matches!(
+            tx.transfer_playlist(TransferBy::Admin, gone, w.friend).await,
+            Err(StoreError::NotFound("playlist"))
+        ));
+        tx.commit().await.unwrap();
+        assert_eq!(w.store.playlist(w.stranger, night).await.unwrap().access, Access::Owner);
+        assert_eq!(w.store.playlist(w.owner, night).await.unwrap().access, Access::Editor);
     }
 
     /// Audit answer 7 (owner, session 009): chorus-made playlists are read-only; "save a copy"

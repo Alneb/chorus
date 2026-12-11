@@ -1679,11 +1679,12 @@ export interface paths {
         };
         get?: never;
         /**
-         * Hand the playlist to another user (owner only; owner decision, session 012). The new owner
-         *     must be an enabled user; the caller stays on as an editor, the new owner stops being a
-         *     member, and the playlist leaves the caller's folder. Every member's next sync sees it. A
-         *     playlist chorus generates can't be handed over (400; save a copy). The answer is the playlist
-         *     as the caller now sees it.
+         * Hand the playlist to another user: its owner may, and so may an admin, for any user's
+         *     playlist (owner decisions, session 012 and 2026-12-11; admin power needs a browser session,
+         *     as every admin route). The new owner must be an enabled user; the previous owner stays on as
+         *     an editor, the new owner stops being a member, and the playlist leaves the previous owner's
+         *     folder. Every member's next sync sees it. A playlist chorus generates can't be handed over
+         *     (400; save a copy). The answer is the playlist as the caller now sees it.
          */
         put: operations["transfer_playlist"];
         post?: never;

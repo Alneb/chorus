@@ -430,3 +430,30 @@ async fn the_owner_hands_a_playlist_over_and_stays_an_editor() {
     assert_eq!(w.call("POST", &format!("{url}/entries"), &w.keys.owner, add).await.0, StatusCode::OK);
     assert_eq!(w.call("DELETE", &url, &w.keys.owner, None).await.0, StatusCode::FORBIDDEN);
 }
+
+/// Owner decision 2026-12-11: an admin may hand ANY user's playlist over, with a browser session
+/// (admin power is browser-only); the previous owner stays on as an editor. With a device key
+/// the same admin is just a user.
+#[tokio::test]
+async fn an_admin_hands_any_playlist_over() {
+    let w = World::new().await;
+    let url = w.night().await;
+    let owner_url = format!("{url}/owner");
+    let to = |name: &str| Some(json!({"user": name}));
+    // "owner" (an admin) gives Night to friend; now it is friend's.
+    assert_eq!(w.call("PUT", &owner_url, &w.keys.owner, to("friend")).await.0, StatusCode::OK);
+
+    // The admin's device key holds no admin power: as an editor, they may not move it.
+    let (status, _) = w.call("PUT", &owner_url, &w.keys.owner, to("stranger")).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    // Their browser session does: friend's playlist goes to stranger, friend stays an editor.
+    let admin = common::session(&w.store, w.owner).await;
+    let (status, out) = w.call("PUT", &owner_url, &admin, to("stranger")).await;
+    assert_eq!((status, &out["owner"]), (StatusCode::OK, &json!("stranger")), "{out}");
+    let (_, detail) = w.call("GET", &url, &w.keys.stranger, None).await;
+    assert_eq!(detail["playlist"]["access"], json!("owner"), "{detail}");
+    let members = detail["members"].as_array().unwrap();
+    assert!(members.contains(&json!({"user": "friend", "role": "editor"})), "{detail}");
+    // To its current owner: refused.
+    assert_eq!(w.call("PUT", &owner_url, &admin, to("stranger")).await.0, StatusCode::BAD_REQUEST);
+}
