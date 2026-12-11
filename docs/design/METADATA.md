@@ -676,7 +676,7 @@ MD, the owner's rule), committed, with its measurement written down here or in a
 | Step | What | Done when |
 |---|---|---|
 | MD1.1 | merge `catalogue` into `metadata`; resolve docs | gate green; `catalogue_link_cases` passes |
-| MD1.2 | `chorus-metadata` crate: facades, `Source` (in chorus-domain) with `From` for the narrow enums, `Observation`, `Claim`, `FieldId`, `FieldPolicy` table, `Features`, `Purpose`, `LengthProfile`, `Judgement`; layer rule in `layers.py` and `tests/layers.rs` [G-300] | a test: every `FieldId` has a policy, every `Source` a kind; the layer test fails if store depends on a source feature |
+| MD1.2 | `chorus-metadata` crate: facades, `Source` (in chorus-domain) with `From` for the narrow enums, `Observation`, `Claim`, `FieldId`, `FieldPolicy` table, `Features`, `Purpose`, `LengthProfile`, `Judgement`; layer rule in `crates/chorus-metadata/tests/it/layers.rs` (not `layers.py`: that script measures API reach per client) [G-300]. **Done (session 017)** | a test: every `FieldId` has a policy, every `Source` a kind; the layer test fails if store depends on a source feature |
 | MD1.3 | the normaliser fixture: Rust generates it; `listen-merge.py`, `identity-report.py`, `catalogue-prepare.py` checked against it in the docs gate [G-301] | the gate fails on a planted difference |
 | MD1.4 | schema: `source_record`, `claim`, `catalogue_link`; file claims written by the scan for the `FileFirst`/`Printed` fields; consensus materialised; measured at 100k with `perf.sh` [G-302] | rescan of the owner's library: same entities as before (identity-goals.py unchanged), claims counted |
 | MD1.5 | the MusicBrainz source: the client moved behind `MetadataSource`, release/recording/artist calls, one shared gate with the listen sweep, `source_record` cache [G-235] | mock-server tests; a real run fetches the owner's tagged releases' records |
@@ -889,3 +889,4 @@ plus the existing ones this plan schedules:
 _Written in session-016 — 2026-12-11 (MD0: the metadata brain, the code inventory on main, catalogue and discovery, the crate, claims and consensus, the rules, the discovery contract, MD1–MD8, questions)._
 
 _Updated in session-016 — 2026-12-11._
+_Updated in session-017 — 2026-12-11 (MD1.2 done)._

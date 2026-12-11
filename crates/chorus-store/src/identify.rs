@@ -14,8 +14,8 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use chorus_domain::identity::{self, Evidence, GroupFacts, RecordingFacts, Verdict};
 use chorus_domain::title::{Title, mentions_remaster};
+use chorus_metadata::rules::{self as identity, Evidence, GroupFacts, RecordingFacts, Verdict};
 use serde_json::Value;
 
 use crate::merge::{Actor, Decision, MergeKind};
@@ -193,7 +193,7 @@ impl WriteTx {
                 features: Some(serde_json::to_value(&evidence).unwrap_or_default()),
                 evidence: evidence.clone(),
                 confidence: Some(TAGLESS_CONFIDENCE),
-                scorer: Some(identity::SCORER),
+                scorer: Some(identity::RULE_SET),
             };
             let event = self.merge(MergeKind::Release, g.id, target.id, &why).await?;
             let (evidence, now) = (serde_json::to_string(&evidence).unwrap_or_default(), self.now().0);
@@ -205,7 +205,7 @@ impl WriteTx {
                 subj,
                 evidence,
                 evidence,
-                identity::SCORER,
+                identity::RULE_SET,
                 TAGLESS_CONFIDENCE,
                 now,
                 event
@@ -388,7 +388,7 @@ impl WriteTx {
                     features: Some(serde_json::to_value(&evidence).unwrap_or_default()),
                     evidence,
                     confidence: Some(confidence),
-                    scorer: Some(identity::SCORER),
+                    scorer: Some(identity::RULE_SET),
                 };
                 self.merge(kind, cands[m].id, cands[survivor].id, &why).await?;
                 merged_away.insert(m);
@@ -412,7 +412,7 @@ impl WriteTx {
                 subj,
                 evidence,
                 evidence,
-                identity::SCORER,
+                identity::RULE_SET,
                 confidence,
                 now,
                 review_kind,

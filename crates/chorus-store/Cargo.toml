@@ -8,6 +8,8 @@ license.workspace = true
 
 [dependencies]
 chorus-domain.workspace = true
+# The metadata brain's rules (no adapters: the layer test in chorus-metadata).
+chorus-metadata.workspace = true
 chorus-search.workspace = true
 sqlx.workspace = true
 tokio.workspace = true

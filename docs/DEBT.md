@@ -13,7 +13,7 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | Functions over 80 lines (production code) | 25 | 25 | long functions mix responsibilities and are hard to test (owner: no spaghetti) |
 | Files over 1000 lines | 7 | 7 | big files collect unrelated code; split by responsibility |
 | Layer exemptions (operations excused from a layer or a 2xx test) | 57 | 57 | entries of the `&[(op, why)]` exemption lists in the layering/parity tests: an API operation client-core has no method for, or no test answers with 2xx [G-112] |
-| Integration-test binaries (one per tests/*.rs) | 9 | 9 | each is a separate crate: 16–28 s to compile and ~140 MB on disk each (REFACTOR-build-setup.md); the target is one binary per crate |
+| Integration-test binaries (one per tests/*.rs) | 10 | 10 | each is a separate crate: 16–28 s to compile and ~140 MB on disk each (REFACTOR-build-setup.md); the target is one binary per crate |
 | API operations with no row in the capability matrix | 0 | 0 | a route nobody traced through Subsonic, client-core, the TUI and the web (docs/design/CAPABILITIES.md; the test checks the rows that exist) |
 | Files doing several unrelated jobs (cohesion split candidates) | 9 | 9 | functions that fall into groups sharing almost no calls, fields, types or tables, far more than chance gives: each group is a module waiting to be cut out (docs/scripts/cohesion.py; the groups are in docs/COHESION.md) |
 | Copied blocks in production code (jscpd clones) | 76 | 76 | the same 50+ tokens written twice: a fix made in one copy misses the other; each is a shared helper waiting to be written (docs/scripts/duplicates.py; both places in docs/DUPLICATES.md; generated files and migrations are skipped, test code is counted apart) |
@@ -287,13 +287,14 @@ None.
 
 </details>
 
-### Integration-test binaries (one per tests/*.rs) (9)
+### Integration-test binaries (one per tests/*.rs) (10)
 
 - `crates/chorus-api/tests/it/main.rs`
 - `crates/chorus-api/tests/snapshot_queries.rs`
 - `crates/chorus-client-core/tests/it/main.rs`
 - `crates/chorus-domain/tests/it/main.rs`
 - `crates/chorus-lb/tests/it/main.rs`
+- `crates/chorus-metadata/tests/it/main.rs`
 - `crates/chorus-providers/tests/it/main.rs`
 - `crates/chorus-server/tests/it/main.rs`
 - `crates/chorus-subsonic/tests/it/main.rs`
@@ -462,11 +463,11 @@ None.
 | `Server` | 1 |
 | `SyncEngine` | 1 |
 | `asset` | 1 |
-| `identity` | 1 |
 | `AuthMode` | 1 |
 | `Line` | 1 |
 | `RetryClass` | 1 |
 | `Title` | 1 |
+| `AliasBook` | 1 |
 | `Weights` | 1 |
 
 <details><summary>every location</summary>
@@ -481,11 +482,11 @@ None.
 - `asset::tier_of crates/chorus-domain/src/asset.rs:224`
 - `Uid::new_v7 crates/chorus-domain/src/id.rs:121`
 - `Uid::cast crates/chorus-domain/src/id.rs:151`
-- `identity::best_match crates/chorus-domain/src/identity.rs:156`
 - `AuthMode::reads_remote_user crates/chorus-domain/src/login.rs:46`
 - `Line::word_at crates/chorus-domain/src/lyrics.rs:223`
 - `RetryClass::cacheable crates/chorus-domain/src/retry.rs:30`
 - `Title::is_remaster crates/chorus-domain/src/title.rs:103`
+- `AliasBook::agreement crates/chorus-metadata/src/aliases.rs:78`
 - `lastfm::parse_page crates/chorus-providers/src/import/lastfm.rs:63`
 - `lastfm::total_pages crates/chorus-providers/src/import/lastfm.rs:70`
 - `LastFm::get_session crates/chorus-providers/src/lastfm.rs:124`
