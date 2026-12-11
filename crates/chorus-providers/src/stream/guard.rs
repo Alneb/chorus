@@ -21,6 +21,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use chorus_domain::stream::{AlbumRef, ArtistRef, ProviderId, StreamRef};
 use chorus_domain::time::UnixMs;
 
+use super::resolve_cache::ResolveCache;
 use super::{
     BoxFuture, Kinds, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, Resolved, SearchQuery,
     StreamError, StreamProvider,
@@ -194,6 +195,8 @@ struct Shared<P> {
     inner: P,
     breaker: Mutex<Breaker>,
     bucket: Mutex<RateBucket>,
+    /// Resolved URLs until shortly before they expire; a cached answer spends no token.
+    urls: ResolveCache,
 }
 
 /// A provider behind its breaker and bucket. Clones share both.
@@ -232,6 +235,7 @@ impl<P: StreamProvider> Guarded<P> {
                 inner,
                 breaker: Mutex::new(Breaker::new(policy)),
                 bucket: Mutex::new(RateBucket::new(per_second, Instant::now())),
+                urls: ResolveCache::default(),
             }),
             priority: Priority::Interactive,
         }
@@ -291,7 +295,29 @@ impl<P: StreamProvider> StreamProvider for Guarded<P> {
     }
 
     fn resolve<'a>(&'a self, r: &'a StreamRef) -> BoxFuture<'a, Result<Resolved, StreamError>> {
-        Box::pin(self.guard(self.shared.inner.resolve(r)))
+        Box::pin(async move {
+            let urls = &self.shared.urls;
+            if let Some(hit) = urls.get(r, crate::http::now()) {
+                return Ok(hit);
+            }
+            let flight = urls.flight(r);
+            let out = {
+                let _one = flight.lock().await;
+                // Whoever held the lock before us may have resolved it.
+                if let Some(hit) = urls.get(r, crate::http::now()) {
+                    Ok(hit)
+                } else {
+                    let out = self.guard(self.shared.inner.resolve(r)).await;
+                    if let Ok(res) = &out {
+                        urls.put(res.clone(), crate::http::now());
+                    }
+                    out
+                }
+            };
+            drop(flight);
+            urls.land(r);
+            out
+        })
     }
 
     fn album<'a>(&'a self, r: &'a AlbumRef) -> BoxFuture<'a, Result<RemoteAlbum, StreamError>> {
@@ -362,5 +388,62 @@ mod tests {
         let later = t0 + Duration::from_secs(60);
         assert!((0..2).all(|_| r.take(later, Priority::Interactive).is_ok()));
         assert!(r.take(later, Priority::Interactive).is_err());
+    }
+
+    /// A provider whose resolve is slow and counted.
+    #[derive(Debug, Default)]
+    struct Slow {
+        calls: std::sync::atomic::AtomicUsize,
+    }
+
+    impl StreamProvider for Slow {
+        fn id(&self) -> ProviderId {
+            ProviderId::YtMusic
+        }
+        fn search<'a>(&'a self, _: &'a SearchQuery, _: Kinds) -> BoxFuture<'a, Result<Vec<RemoteHit>, StreamError>> {
+            Box::pin(async { Ok(Vec::new()) })
+        }
+        fn resolve<'a>(&'a self, r: &'a StreamRef) -> BoxFuture<'a, Result<Resolved, StreamError>> {
+            Box::pin(async move {
+                self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                Ok(Resolved {
+                    stream: r.clone(),
+                    url: "https://example.invalid/a".into(),
+                    format_id: None,
+                    container: None,
+                    codec: None,
+                    bitrate_kbps: None,
+                    sample_rate: None,
+                    size: None,
+                    headers: Vec::new(),
+                    expires_at: Some(UnixMs(crate::http::now().0 + 6 * 3_600_000)),
+                    available_at: None,
+                    duration_ms: None,
+                })
+            })
+        }
+        fn album<'a>(&'a self, _: &'a AlbumRef) -> BoxFuture<'a, Result<RemoteAlbum, StreamError>> {
+            Box::pin(async { Err(StreamError::NotFound) })
+        }
+        fn artist<'a>(&'a self, _: &'a ArtistRef) -> BoxFuture<'a, Result<RemoteArtist, StreamError>> {
+            Box::pin(async { Err(StreamError::NotFound) })
+        }
+        fn health(&self) -> BoxFuture<'_, ProviderHealth> {
+            Box::pin(async {
+                ProviderHealth { provider: ProviderId::YtMusic, state: ProviderState::Ok, extractor: None }
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn a_url_is_resolved_once_while_it_is_good() {
+        let g = Guarded::new(Slow::default());
+        let r = StreamRef::YtMusic(chorus_domain::stream::VideoId::parse("4IJI6soiQhI").unwrap());
+        // The pre-resolve and the play at once: one call.
+        let (a, b) = tokio::join!(g.resolve(&r), g.resolve(&r));
+        assert_eq!(a.unwrap(), b.unwrap());
+        g.resolve(&r).await.unwrap();
+        assert_eq!(g.inner().calls.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 }

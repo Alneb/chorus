@@ -390,6 +390,22 @@ here so the design can cite them.
 ytmusicapi; Bandcamp search is plain HTTP from Rust. One extractor process serves every provider
 yt-dlp covers. When YouTube breaks (monthly), the fix is a `pip` version, not a chorus release.
 
+**Re-measured 2026-12-11 (session 014; [research/19](19-stream-speed.md#results)).** The owner
+asked to keep yt-dlp and pointed at the Rust wrappers. Both maintained ones were benchmarked
+against the sidecar on the same 12 resolves, same yt-dlp, warm caches:
+
+| Path | p50 ms | p95 ms |
+|---|---:|---:|
+| the sidecar (yt-dlp as a library, one process kept warm) | 2602 | 3330 |
+| `youtube_dl` 0.10.0 (MIT, 2024-04; spawns `yt-dlp -J` per call) | 3629 | 4155 |
+| `yt-dlp` 2.11.0 (GPL-3.0-only, 2026-12-07; spawns the binary per call) | 4165 | 4526 |
+
+Both pay a Python start and yt-dlp's imports on every call (+1.0–1.6 s); neither can host
+ytmusicapi. Also measured: ytmapi-rs 0.4.0 (now released 2026-12-11) searches at the same speed
+as ytmusicapi (~370 ms, network-bound) but fails out of the box in the EU (consent redirect).
+The verdict stands: yt-dlp stays in the sidecar; search moved to a native Rust InnerTube client
+(research/19 §4).
+
 <a id="keeping-yt-dlp-current"></a>
 ## 5. Keeping yt-dlp and ytmusicapi current: auto-update, test, rollback
 
@@ -651,3 +667,4 @@ The owner's own prior art:
     optional import, and chorus never ships or redistributes it.
 
 _Written in session-013 — 2026-12-11 (B0 survey: discovery methods, LB playlists, sources, updates, the remote-query measurement, search-quality baseline)._
+_Updated in session-014 — 2026-12-11 (Rust wrappers re-benchmarked)._

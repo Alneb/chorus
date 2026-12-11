@@ -68,6 +68,25 @@ enum Started {
     Running(Pending),
 }
 
+/// Resolve the first song row in the background: the provider keeps its URL until shortly
+/// before it expires, and a play that starts meanwhile joins this resolve instead of starting
+/// its own. Only the top one: each resolve costs YouTube three requests and a JS challenge.
+fn pre_resolve(p: &std::sync::Arc<dyn chorus_providers::stream::StreamProvider>, hits: &[RemoteHit]) {
+    use chorus_domain::stream::{RemoteRef, TrackKind};
+    let Some(stream) = hits.iter().find_map(|h| match &h.target {
+        RemoteRef::Track { stream, kind: TrackKind::Song } => Some(stream.clone()),
+        _ => None,
+    }) else {
+        return;
+    };
+    let p = p.clone();
+    tokio::spawn(async move {
+        let t = Instant::now();
+        let out = p.resolve(&stream).await;
+        debug!(provider = %p.id(), took_ms = t.elapsed().as_millis(), ok = out.is_ok(), "top hit pre-resolved");
+    });
+}
+
 impl Discover {
     /// Search every provider for `text`, waiting at most `deadline` (clamped to
     /// [`MAX_DEADLINE`]). `limit` rows per provider and kind.
@@ -90,6 +109,9 @@ impl Discover {
                 let out = p.search(&q, kinds).await;
                 if let Ok(hits) = &out {
                     me.inner.cache.put(key, hits.clone());
+                    if me.pre_resolve() {
+                        pre_resolve(&p, hits);
+                    }
                 }
                 let took = t.elapsed();
                 debug!(provider = %p.id(), took_ms = took.as_millis(), ok = out.is_ok(), "provider search answered");
@@ -143,6 +165,7 @@ mod tests {
         id: ProviderId,
         delay: Duration,
         fail: bool,
+        resolved: std::sync::atomic::AtomicUsize,
     }
 
     fn hit(id: ProviderId) -> RemoteHit {
@@ -178,6 +201,7 @@ mod tests {
             })
         }
         fn resolve<'a>(&'a self, _: &'a StreamRef) -> BoxFuture<'a, std::result::Result<Resolved, StreamError>> {
+            self.resolved.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             Box::pin(async { Err(StreamError::NotFound) })
         }
         fn album<'a>(&'a self, _: &'a AlbumRef) -> BoxFuture<'a, std::result::Result<RemoteAlbum, StreamError>> {
@@ -196,9 +220,24 @@ mod tests {
         let ms = Duration::from_millis;
         let d = Discover::new(
             vec![
-                Arc::new(Fake { id: ProviderId::YouTube, delay: ms(400), fail: false }),
-                Arc::new(Fake { id: ProviderId::YtMusic, delay: ms(10), fail: false }),
-                Arc::new(Fake { id: ProviderId::SoundCloud, delay: ms(10), fail: true }),
+                Arc::new(Fake {
+                    id: ProviderId::YouTube,
+                    delay: ms(400),
+                    fail: false,
+                    resolved: std::sync::atomic::AtomicUsize::default(),
+                }),
+                Arc::new(Fake {
+                    id: ProviderId::YtMusic,
+                    delay: ms(10),
+                    fail: false,
+                    resolved: std::sync::atomic::AtomicUsize::default(),
+                }),
+                Arc::new(Fake {
+                    id: ProviderId::SoundCloud,
+                    delay: ms(10),
+                    fail: true,
+                    resolved: std::sync::atomic::AtomicUsize::default(),
+                }),
             ],
             None,
         );
@@ -216,5 +255,24 @@ mod tests {
         assert!(matches!(a.providers[2].status, SearchStatus::Ok { cached: true, .. }));
         assert_eq!(a.hits.len(), 2);
         assert!(matches!(d.search("  ", Kinds::ALL, 5, ms(10)).await, Err(ServiceError::Refused(_))));
+    }
+
+    #[tokio::test]
+    async fn the_top_song_is_pre_resolved_when_asked() {
+        let ms = Duration::from_millis;
+        let fake = Arc::new(Fake {
+            id: ProviderId::YtMusic,
+            delay: ms(1),
+            fail: false,
+            resolved: std::sync::atomic::AtomicUsize::default(),
+        });
+        let d = Discover::new(vec![fake.clone()], None);
+        d.search("karma police", Kinds::ALL, 5, ms(200)).await.unwrap();
+        tokio::time::sleep(ms(20)).await;
+        assert_eq!(fake.resolved.load(std::sync::atomic::Ordering::SeqCst), 0, "off by default");
+        d.set_pre_resolve(true);
+        d.search("teardrop", Kinds::ALL, 5, ms(200)).await.unwrap();
+        tokio::time::sleep(ms(20)).await;
+        assert_eq!(fake.resolved.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 }

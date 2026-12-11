@@ -57,6 +57,7 @@
 - [research/12-playlist-players.md](research/12-playlist-players.md): what Spotify, Jellyfin, VLC, foobar2000, Strawberry, Rhythmbox, Android players do with M3U8/XSPF; the fixes chorus took and a hand test plan.
 - [research/15-tag-writing-renaming.md](research/15-tag-writing-renaming.md): prior art for writing tags and renaming: Picard's tag mapping and naming scripts, beets' path formats and `beet move --pretend`, Mp3tag, puddletag, f2/brename undo logs, lofty's write path and its defaults to override, atomic writes, journals; the owner's layout and sidecars measured
 - [research/13-discovery.md](research/13-discovery.md): B0 survey: a broad survey of discovery methods (CF and ListenBrainz's ALS, the artist graph, release radar, human curation, audio content, serendipity) with what we take and avoid; tuna's LB playlist sync; YouTube Music/yt-dlp/Bandcamp/SoundCloud measured; the Rust `yt-dlp` crate vs our update + canary + rollback; **the Spotify Parquet mirror measured: remote lookups not viable** (6.5 GiB per ISRC lookup; tier sizes exact); the search-quality baseline.
+- [research/19-stream-speed.md](research/19-stream-speed.md): how fast search and resolve are (p50/p95, cold/warm), Rust vs Python (PyO3, ytmapi-rs, the `yt-dlp` and `youtube_dl` crates, deno vs QuickJS measured), the decision (native InnerTube search, yt-dlp sidecar for resolve, URL cache, pre-resolve, warm-up), and the search-quality eval on the owner's history.
 - [REFACTOR-base-schema.md](REFACTOR-base-schema.md) — the base schema redesign (identity, copies with segments, journal/redirects, playlists, credits/works, raw tag history): the design, §13's corrections to IDENTITY.md, §14's steps with A2–A5 "as built" notes
 - [REFACTOR-public-ids.md](REFACTOR-public-ids.md) — A6 step 1: uuids on the wire (API and Subsonic), 308 for merged ids, `retired_uid` so deletes still name their uuid
 - [REFACTOR-scrobble-accounts.md](REFACTOR-scrobble-accounts.md) — several scrobble accounts per person, each a protocol at an address (listenbrainz.org, Koito, Libre.fm…), optional backfill: design, decisions while building, tests
@@ -120,3 +121,4 @@ _Updated in session-013 — 2026-12-11 (research/13 and DISCOVERY.md added)._
 _Updated in session-013 — 2026-12-11 (DEBT.md, REFACTOR-build-setup.md)._
 _Updated in session-013 — 2026-12-11 (research/16 perf review)._
 _Updated in session-013 — 2026-12-11 (REFACTOR-discovery-b1.md)._
+_Updated in session-014 — 2026-12-11 (research/19 stream speed)._
