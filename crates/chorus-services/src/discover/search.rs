@@ -275,4 +275,29 @@ mod tests {
         tokio::time::sleep(ms(20)).await;
         assert_eq!(fake.resolved.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
+
+    #[tokio::test]
+    async fn a_dead_provider_is_paused_by_its_breaker_and_the_others_keep_answering() {
+        use chorus_providers::stream::guard::Guarded;
+        let ms = Duration::from_millis;
+        let fake = |id, fail| Fake { id, delay: ms(1), fail, resolved: std::sync::atomic::AtomicUsize::default() };
+        let d = Discover::new(
+            vec![
+                Arc::new(Guarded::new(fake(ProviderId::YtMusic, false))),
+                Arc::new(Guarded::new(fake(ProviderId::SoundCloud, true))),
+                Arc::new(Guarded::new(fake(ProviderId::Bandcamp, false))),
+            ],
+            None,
+        );
+        // Different queries, so no answer comes from the cache.
+        for q in ["a", "b", "c"] {
+            let a = d.search(q, Kinds::ALL, 5, ms(500)).await.unwrap();
+            assert!(matches!(a.providers[1].status, SearchStatus::Failed { .. }), "{q}: {:?}", a.providers[1]);
+        }
+        let a = d.search("d", Kinds::ALL, 5, ms(500)).await.unwrap();
+        assert!(matches!(a.providers[1].status, SearchStatus::Paused { .. }), "{:?}", a.providers[1]);
+        assert!(matches!(a.providers[0].status, SearchStatus::Ok { .. }));
+        assert!(matches!(a.providers[2].status, SearchStatus::Ok { .. }));
+        assert_eq!(a.hits.len(), 2);
+    }
 }

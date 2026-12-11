@@ -120,7 +120,8 @@ fn client_version() -> String {
 /// The filter of each page (ytmusicapi's `get_search_params`, no ignore-spelling).
 const fn filter_params(scope: SearchScope) -> &'static str {
     match scope {
-        SearchScope::Songs => "EgWKAQIIAWoMEA4QChADEAQQCRAF",
+        // `Tracks` is SoundCloud's scope; on YouTube Music it means songs.
+        SearchScope::Songs | SearchScope::Tracks => "EgWKAQIIAWoMEA4QChADEAQQCRAF",
         SearchScope::Videos => "EgWKAQIQAWoMEA4QChADEAQQCRAF",
         SearchScope::Albums => "EgWKAQIYAWoMEA4QChADEAQQCRAF",
         SearchScope::Artists => "EgWKAQIgAWoMEA4QChADEAQQCRAF",
@@ -304,7 +305,7 @@ fn row(r: &Value, scope: SearchScope) -> Option<Item> {
         item.plays = item.plays.or_else(|| plays(&c.iter().map(|r| r.text).collect::<String>()));
     }
     match scope {
-        SearchScope::Songs | SearchScope::Videos => {
+        SearchScope::Songs | SearchScope::Videos | SearchScope::Tracks => {
             r.pointer("/playlistItemData/videoId")
                 .or_else(|| r.pointer("/overlay/musicItemThumbnailOverlayRenderer/content/musicPlayButtonRenderer/playNavigationEndpoint/watchEndpoint/videoId"))
                 .and_then(Value::as_str)?

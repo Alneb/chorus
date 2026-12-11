@@ -210,6 +210,52 @@ impl BandcampItemUrl {
         (host_ok && kind_ok && slug_ok && parts.next().is_none()).then(|| Self(s.to_owned())).ok_or(RefError::Bandcamp)
     }
 
+    /// A track page only (a stream).
+    pub fn parse_track(s: &str) -> Result<Self, RefError> {
+        Self::parse(s).ok().filter(|u| u.kind() == BandcampItem::Track).ok_or(RefError::Bandcamp)
+    }
+
+    /// An album page only.
+    pub fn parse_album(s: &str) -> Result<Self, RefError> {
+        Self::parse(s).ok().filter(|u| u.kind() == BandcampItem::Album).ok_or(RefError::Bandcamp)
+    }
+
+    pub fn kind(&self) -> BandcampItem {
+        if self.0.split('/').nth(3) == Some("track") { BandcampItem::Track } else { BandcampItem::Album }
+    }
+
+    /// `https://<host>`: the artist's page, where relative track links resolve.
+    pub fn root(&self) -> &str {
+        let end = self.0["https://".len()..].find('/').map_or(self.0.len(), |i| i + "https://".len());
+        &self.0[..end]
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// What a Bandcamp item page is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BandcampItem {
+    Track,
+    Album,
+}
+
+/// A Bandcamp artist (band or label) page: `https://<host>`, no path.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
+#[serde(transparent)]
+pub struct BandcampBandUrl(String);
+
+impl BandcampBandUrl {
+    pub fn parse(s: &str) -> Result<Self, RefError> {
+        let host = s.strip_prefix("https://").ok_or(RefError::Bandcamp)?.trim_end_matches('/');
+        let ok = host.contains('.')
+            && host.len() <= 253
+            && host.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-');
+        ok.then(|| Self(format!("https://{host}"))).ok_or(RefError::Bandcamp)
+    }
+
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -231,7 +277,7 @@ impl StreamRef {
             ProviderId::YtMusic => Self::YtMusic(VideoId::parse(s)?),
             ProviderId::YouTube => Self::YouTube(VideoId::parse(s)?),
             ProviderId::SoundCloud => Self::SoundCloud(SoundCloudTrackId::parse(s)?),
-            ProviderId::Bandcamp => Self::Bandcamp(BandcampItemUrl::parse(s)?),
+            ProviderId::Bandcamp => Self::Bandcamp(BandcampItemUrl::parse_track(s)?),
         })
     }
 
@@ -285,52 +331,62 @@ impl fmt::Display for StreamRef {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum AlbumRef {
     YtMusic(BrowseId),
+    /// A Bandcamp album page.
+    Bandcamp(BandcampItemUrl),
 }
 
 impl AlbumRef {
     pub const fn provider(&self) -> ProviderId {
         match self {
             Self::YtMusic(_) => ProviderId::YtMusic,
+            Self::Bandcamp(_) => ProviderId::Bandcamp,
         }
     }
 
     pub fn key(&self) -> &str {
         match self {
             Self::YtMusic(b) => b.as_str(),
+            Self::Bandcamp(u) => u.as_str(),
         }
     }
 
     pub fn parse(provider: ProviderId, s: &str) -> Result<Self, RefError> {
         match provider {
             ProviderId::YtMusic => Ok(Self::YtMusic(BrowseId::parse(s)?)),
-            ProviderId::YouTube | ProviderId::SoundCloud | ProviderId::Bandcamp => Err(RefError::BrowseId),
+            ProviderId::Bandcamp => Ok(Self::Bandcamp(BandcampItemUrl::parse_album(s)?)),
+            ProviderId::YouTube | ProviderId::SoundCloud => Err(RefError::BrowseId),
         }
     }
 }
 
-/// An artist page at a provider (a YouTube Music channel). B2 adds SoundCloud and Bandcamp.
+/// An artist page at a provider (a YouTube Music channel, a Bandcamp band page).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ArtistRef {
     YtMusic(BrowseId),
+    /// A Bandcamp band or label page.
+    Bandcamp(BandcampBandUrl),
 }
 
 impl ArtistRef {
     pub const fn provider(&self) -> ProviderId {
         match self {
             Self::YtMusic(_) => ProviderId::YtMusic,
+            Self::Bandcamp(_) => ProviderId::Bandcamp,
         }
     }
 
     pub fn key(&self) -> &str {
         match self {
             Self::YtMusic(b) => b.as_str(),
+            Self::Bandcamp(u) => u.as_str(),
         }
     }
 
     pub fn parse(provider: ProviderId, s: &str) -> Result<Self, RefError> {
         match provider {
             ProviderId::YtMusic => Ok(Self::YtMusic(BrowseId::parse(s)?)),
-            ProviderId::YouTube | ProviderId::SoundCloud | ProviderId::Bandcamp => Err(RefError::BrowseId),
+            ProviderId::Bandcamp => Ok(Self::Bandcamp(BandcampBandUrl::parse(s)?)),
+            ProviderId::YouTube | ProviderId::SoundCloud => Err(RefError::BrowseId),
         }
     }
 }
@@ -502,6 +558,21 @@ mod tests {
         ] {
             assert!(BandcampItemUrl::parse(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn bandcamp_pages_are_told_apart() {
+        let t = BandcampItemUrl::parse("https://artist.bandcamp.com/track/a-song").unwrap();
+        assert_eq!((t.kind(), t.root()), (BandcampItem::Track, "https://artist.bandcamp.com"));
+        assert!(
+            StreamRef::parse(ProviderId::Bandcamp, "https://a.bandcamp.com/album/b").is_err(),
+            "an album is no stream"
+        );
+        assert!(AlbumRef::parse(ProviderId::Bandcamp, "https://a.bandcamp.com/album/b").is_ok());
+        assert!(AlbumRef::parse(ProviderId::Bandcamp, "https://a.bandcamp.com/track/b").is_err());
+        assert_eq!(BandcampBandUrl::parse("https://a.bandcamp.com/").unwrap().as_str(), "https://a.bandcamp.com");
+        assert!(BandcampBandUrl::parse("http://a.bandcamp.com").is_err());
+        assert!(BandcampBandUrl::parse("https://a.bandcamp.com/music").is_err());
     }
 
     #[test]

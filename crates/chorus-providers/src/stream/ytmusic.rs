@@ -115,7 +115,9 @@ impl StreamProvider for YtMusic {
 
     fn album<'a>(&'a self, r: &'a AlbumRef) -> BoxFuture<'a, Result<RemoteAlbum, StreamError>> {
         Box::pin(async move {
-            let AlbumRef::YtMusic(browse) = r;
+            let AlbumRef::YtMusic(browse) = r else {
+                return Err(StreamError::BadRequest(format!("not a YouTube Music album: {}", r.key())));
+            };
             let a = self
                 .x
                 .ask(&p::Album { browse_id: browse.clone() })
@@ -136,7 +138,9 @@ impl StreamProvider for YtMusic {
 
     fn artist<'a>(&'a self, r: &'a ArtistRef) -> BoxFuture<'a, Result<RemoteArtist, StreamError>> {
         Box::pin(async move {
-            let ArtistRef::YtMusic(channel) = r;
+            let ArtistRef::YtMusic(channel) = r else {
+                return Err(StreamError::BadRequest(format!("not a YouTube Music artist: {}", r.key())));
+            };
             let a = self
                 .x
                 .ask(&p::Artist { channel_id: channel.clone() })

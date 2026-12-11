@@ -9,10 +9,12 @@
 //! The trait is object-safe (boxed futures) so chorus-services holds a list of
 //! `Arc<dyn StreamProvider>` and tests plug in fakes.
 
+pub mod bandcamp;
 pub mod canned;
 pub mod guard;
 pub mod innertube;
 pub mod resolve_cache;
+pub mod soundcloud;
 pub mod youtube;
 pub mod ytmusic;
 
@@ -227,11 +229,10 @@ pub(crate) fn hit_from_item(provider: ProviderId, item: &Item) -> Option<RemoteH
     use chorus_domain::stream::{RemoteKind, TrackKind, VideoId};
     let target = match item.kind {
         RemoteKind::Song | RemoteKind::Video | RemoteKind::Upload => {
-            let id = VideoId::parse(&item.id).ok()?;
             let stream = match provider {
-                ProviderId::YtMusic => StreamRef::YtMusic(id),
-                ProviderId::YouTube => StreamRef::YouTube(id),
-                ProviderId::SoundCloud | ProviderId::Bandcamp => return None,
+                ProviderId::YtMusic => StreamRef::YtMusic(VideoId::parse(&item.id).ok()?),
+                ProviderId::YouTube => StreamRef::YouTube(VideoId::parse(&item.id).ok()?),
+                ProviderId::SoundCloud | ProviderId::Bandcamp => StreamRef::parse(provider, &item.id).ok()?,
             };
             let kind = match item.kind {
                 RemoteKind::Song => TrackKind::Song,

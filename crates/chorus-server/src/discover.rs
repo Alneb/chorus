@@ -26,8 +26,10 @@ use chorus_providers::extract::update::pypi::Pypi;
 use chorus_providers::extract::update::state::StateStore;
 use chorus_providers::extract::update::{Config, HoldChange, Outcome, Updater, set_hold};
 use chorus_providers::stream::StreamProvider;
+use chorus_providers::stream::bandcamp::{self, Bandcamp};
 use chorus_providers::stream::guard::Guarded;
 use chorus_providers::stream::innertube::{self, Innertube};
+use chorus_providers::stream::soundcloud::SoundCloud;
 use chorus_providers::stream::youtube::YouTube;
 use chorus_providers::stream::ytmusic::YtMusic;
 use chorus_services::discover::{DbState, Discover};
@@ -193,7 +195,8 @@ pub fn launch(args: &DiscoverArgs, env: &Path, source: &Path, data: &Path) -> an
     Ok(l)
 }
 
-/// The providers over one extractor, in the owner's order, each behind its breaker and bucket.
+/// The providers in the owner's order (YouTube Music, SoundCloud, Bandcamp, YouTube), each
+/// behind its breaker and bucket.
 /// YouTube Music searches natively when `native` (and the client builds).
 pub fn providers(x: &Extractor, native: bool) -> Vec<Arc<dyn StreamProvider>> {
     let ytm = match native.then(|| Innertube::new(innertube::DEFAULT_BASE)) {
@@ -212,7 +215,15 @@ pub fn providers(x: &Extractor, native: bool) -> Vec<Arc<dyn StreamProvider>> {
         }
         None => YtMusic::new(x.clone()),
     };
-    vec![Arc::new(Guarded::new(ytm)), Arc::new(Guarded::new(YouTube::new(x.clone())))]
+    let mut out: Vec<Arc<dyn StreamProvider>> =
+        vec![Arc::new(Guarded::new(ytm)), Arc::new(Guarded::new(SoundCloud::new(x.clone())))];
+    // Bandcamp is native; yt-dlp answers the pages it can't read.
+    match Bandcamp::new(bandcamp::DEFAULT_BASE, Some(x.clone())) {
+        Ok(b) => out.push(Arc::new(Guarded::new(b))),
+        Err(e) => warn!(stage = "discover", "the Bandcamp client didn't build ({e}): Bandcamp is off"),
+    }
+    out.push(Arc::new(Guarded::new(YouTube::new(x.clone()))));
+    out
 }
 
 /// Start the sidecar now, in the background, so the first resolve doesn't pay its start

@@ -268,8 +268,8 @@ pub trait StreamProvider: Send + Sync {
 |---|---|---|---|---|
 | YouTube Music | **native Rust InnerTube client** (`stream::innertube`, p50 390 ms; session 014), ytmusicapi in the sidecar as the fallback; filtered `songs`, `albums`, `artists` pages | yt-dlp in-process (p50 2.6 s with deno; a URL cache until 10 min before expiry; the top song pre-resolved) | Opus 251 (~135 kbps, webm), served untouched | always the filtered pages: unfiltered rows lack album and duration |
 | YouTube | yt-dlp `ytsearchN:`, the last tier only | same | Opus 251 | uploads that aren't on YouTube Music (rips, live sets); ranked below songs |
-| SoundCloud | yt-dlp `scsearchN:` (6.3 s from the CLI; in-process to be measured in B2) | in-process (0.74–0.79 s) | AAC 160 over HLS, remuxed to `.m4a` with `-c copy` | key on the numeric track id |
-| Bandcamp | direct HTTP `bcsearch_public_api/1/autocomplete_elastic` (0.37 s) | yt-dlp (0.9–1.7 s) | MP3 128 | the stream is a preview-quality copy; a purchase is the real one (M5) |
+| SoundCloud | its search API through yt-dlp's extractor in the sidecar (0.2–0.35 s warm, B2) | in-process (0.7–1.2 s) | AAC 160 over HLS, remuxed to `.m4a` with `-c copy` | key on the numeric track id |
+| Bandcamp | direct HTTP `bcsearch_public_api/1/autocomplete_elastic` (0.37 s) | native: the track page's `data-tralbum` (1.1 s); yt-dlp as the fallback | MP3 128 | the stream is a preview-quality copy; a purchase is the real one (M5) |
 
 - **Speed** (session 014, measured in [research/19](../research/19-stream-speed.md)): search is
   native Rust first (no Python start, no queue behind resolves: 8 concurrent searches p50 0.96 s
@@ -852,6 +852,13 @@ Revised from session 012's B0–B11. Each step is done only with server + native
 | **B11** | The recommender (generators, ranker, diversity, feedback) and human curation feeds; Discover home | G-183, G-184, G-186 | Discover home shows ≥ 4 sources, each item with a reason; dismissals and skips move the source priors |
 | **B12** | Atlas captures | G-185 | a captured URL and a `♪ a – t` line land in "Captured"; `♪!` opens a request |
 
+**B2 as built** (session 014; [REFACTOR-discovery-b2.md](../REFACTOR-discovery-b2.md)): SoundCloud
+through the sidecar (its search API via yt-dlp's extractor; DRM and 30 s preview tracks dropped;
+HLS AAC 160 resolve) and Bandcamp natively (autocomplete search; album pages and MP3 128 resolve
+from the page's `data-tralbum`; yt-dlp fallback). Both "done when" checks hold: live search and
+resolve through the guarded adapters (`examples/provider_smoke.rs`), and a dead provider's
+breaker pauses it while the others answer (a test).
+
 **Speed and search quality** (session 014, between B1 and B2; [REFACTOR-discovery-speed.md](../REFACTOR-discovery-speed.md)):
 native search, the URL cache, pre-resolve, warm-up; `chorus_domain::stream_match` (the first
 part of B5's G-170) measured on 500 of the owner's songs: top-1 92.2 %, 99.8 % where YouTube
@@ -1112,3 +1119,4 @@ _Written in session-013 — 2026-12-11 (the phase B design, applying the owner's
 _Updated in session-013 — 2026-12-11 (the owner's second-round answers, G-219)._
 _Updated in session-013 — 2026-12-11 (B1 as built: the sidecar, providers, search, updates; the `available_at` finding)._
 _Updated in session-014 — 2026-12-11 (§10 target raised to > 95 %, the first measurement; speed: research/19)._
+_Updated in session-014 — 2026-12-11 (B2 as built)._
