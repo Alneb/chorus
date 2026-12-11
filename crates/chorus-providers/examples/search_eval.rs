@@ -3,7 +3,8 @@
 //! re-measured without asking YouTube again.
 //!
 //! ```text
-//! cargo run --release -p chorus-providers --example search_eval -- SAMPLE.jsonl CAPTURES_DIR [--out RESULTS.jsonl]
+//! cargo run --release -p chorus-providers --example search_eval -- SAMPLE.jsonl CAPTURES_DIR \
+//!     [--out RESULTS.jsonl] [--profile stream|own] [--aliases ALIASES.json] [--labels LABELS.json]
 //! ```
 //!
 //! **The judge** is strict and separate from the ranker's weights. A row is *correct* when all
@@ -14,7 +15,14 @@
 //! * **version**: the typed versions agree (`Unknown` on the row counts as agreeing);
 //! * **artist**: `stream_match::same_artist`: one part of the wanted credit equals one part of a
 //!   row's credit, or is a whole-word run of it ("Ana Ruiz" in "The Ana Ruiz Quartet");
-//! * **length**: within 3 s (a second count allows 10 s: "close").
+//! * **length**: within the profile's tolerance (`MatchProfile::length_tolerance_ms`: owning
+//!   max(3 s, 1 %), streaming max(6 s, 2.5 %)); "close" is the streaming one.
+//!
+//! `--aliases` loads `search-eval-aliases.py`'s evidence (MusicBrainz aliases and band
+//! membership, ListenBrainz names) into one `stream_match::Aliases`, used by the ranker and the
+//! judge alike. `--labels` (`{"video_sourced": [n, …]}`) marks songs the owner first heard as
+//! YouTube videos: for them a video row with the right title and length is correct whoever
+//! uploaded it.
 //!
 //! It reports top-1 and top-3 for the provider's own order and for chorus's ranker
 //! (`chorus_domain::stream_match`), with songs whose page has no correct row counted apart
@@ -30,7 +38,8 @@ use std::path::PathBuf;
 
 use chorus_domain::stream::{RemoteRef, TrackKind};
 use chorus_domain::stream_match::{
-    self, MatchProfile, Offer, OfferKind, VersionAgreement, Wanted, credit_parts, same_artist, same_title, upload_names,
+    self, AliasRelation, AliasSource, Aliases, MatchProfile, Offer, OfferKind, VersionAgreement, Wanted, credit_parts,
+    same_artist_with, same_title, upload_names,
 };
 use chorus_domain::title::RecordingVersion;
 use chorus_providers::extract::protocol::Item;
@@ -63,8 +72,16 @@ struct Song {
     duration_ms: u64,
 }
 
-/// What a row fails, judged strictly; `exact` asks 3 s, otherwise 10 s.
-fn judge(s: &Song, h: &RemoteHit, exact: bool) -> Vec<Fail> {
+/// How the judge reads the evidence.
+struct Judge {
+    profile: MatchProfile,
+    aliases: Aliases,
+    video_sourced: std::collections::HashSet<u64>,
+}
+
+/// What a row fails, judged strictly; `exact` asks the profile's tolerance, otherwise the
+/// streaming one.
+fn judge(j: &Judge, s: &Song, h: &RemoteHit, exact: bool) -> Vec<Fail> {
     let mut f = Vec::new();
     let mut credits = h.artists.clone();
     credits.extend(credit_parts(&s.artist));
@@ -76,11 +93,13 @@ fn judge(s: &Song, h: &RemoteHit, exact: bool) -> Vec<Fail> {
     if !(want_v == h.version || h.version == RecordingVersion::Unknown) {
         f.push(Fail::Version);
     }
-    let uploaded = is_video(h) && upload_names(&s.artist, s.album.as_deref(), &h.title);
-    if !(same_artist(&s.artist, &h.artists) || uploaded) {
+    let uploaded =
+        is_video(h) && (j.video_sourced.contains(&s.n) || upload_names(&s.artist, s.album.as_deref(), &h.title));
+    if !(same_artist_with(&s.artist, &h.artists, &j.aliases) || uploaded) {
         f.push(Fail::Artist);
     }
-    let grace = if exact { 3_000 } else { 10_000 };
+    let profile = if exact { j.profile } else { MatchProfile::Stream };
+    let grace = profile.length_tolerance_ms(s.duration_ms);
     if h.duration_ms.is_none_or(|d| d.abs_diff(s.duration_ms) > grace) {
         f.push(Fail::Length);
     }
@@ -119,6 +138,8 @@ struct Tally {
     misses: BTreeMap<String, usize>,
     absent_why: BTreeMap<String, usize>,
     confident_wrong: usize,
+    /// The ranker's top row sure (taken without asking) and correct.
+    sure_right: usize,
 }
 
 fn pct(a: usize, b: usize) -> String {
@@ -130,12 +151,34 @@ fn main() {
     let sample = PathBuf::from(args.next().expect("SAMPLE.jsonl"));
     let captures = PathBuf::from(args.next().expect("CAPTURES_DIR"));
     let mut out = None;
+    let (mut profile, mut aliases, mut video_sourced) =
+        (MatchProfile::Stream, Aliases::default(), std::collections::HashSet::new());
     while let Some(k) = args.next() {
         match k.as_str() {
             "--out" => out = Some(PathBuf::from(args.next().expect("FILE"))),
+            "--profile" => {
+                profile = match args.next().expect("stream|own").as_str() {
+                    "stream" => MatchProfile::Stream,
+                    "own" => MatchProfile::Own,
+                    other => panic!("unknown profile {other}"),
+                }
+            }
+            "--aliases" => aliases = load_aliases(&PathBuf::from(args.next().expect("FILE"))),
+            "--labels" => {
+                let v: serde_json::Value =
+                    serde_json::from_slice(&std::fs::read(args.next().expect("FILE")).expect("labels")).expect("JSON");
+                video_sourced =
+                    v["video_sourced"].as_array().into_iter().flatten().filter_map(serde_json::Value::as_u64).collect();
+            }
             other => panic!("unknown argument {other}"),
         }
     }
+    let j = Judge { profile, aliases, video_sourced };
+    println!(
+        "profile: {profile:?}; aliases: {}; songs labelled video-sourced: {}",
+        if j.aliases.is_empty() { "none" } else { "loaded" },
+        j.video_sourced.len()
+    );
     let mut per_song = String::new();
     let (mut base, mut ranked) = (Tally::default(), Tally::default());
     let (mut missing, mut parser_rows, mut parser_same) = (0usize, 0usize, 0usize);
@@ -173,7 +216,7 @@ fn main() {
         // The fallback: when no song row is sure, the videos page is asked too (if captured).
         let want0 =
             Wanted { title: &s.title, artist: &s.artist, album: s.album.as_deref(), duration_ms: Some(s.duration_ms) };
-        let sure_song = hits.iter().any(|h| stream_match::score(&want0, &offer(h)).sure(MatchProfile::Stream));
+        let sure_song = hits.iter().any(|h| stream_match::score_with(&want0, &offer(h), &j.aliases).sure(j.profile));
         let mut used_videos = false;
         if !sure_song && let Ok(raw) = std::fs::read(captures.join(format!("{}.videos.json", s.n))) {
             let v: Vec<Item> = serde_json::from_slice(&raw).expect("captured video rows");
@@ -188,10 +231,10 @@ fn main() {
             Wanted { title: &s.title, artist: &s.artist, album: s.album.as_deref(), duration_ms: Some(s.duration_ms) };
         let offers: Vec<Offer<'_>> = hits.iter().map(offer).collect();
         let order_base: Vec<usize> = (0..hits.len()).collect();
-        let scored = stream_match::rank(&want, &offers);
+        let scored = stream_match::rank_with(&want, &offers, &j.aliases);
         let order_ranked: Vec<usize> = scored.iter().map(|(i, _)| *i).collect();
-        let fails: Vec<Vec<Fail>> = hits.iter().map(|h| judge(&s, h, true)).collect();
-        let close: Vec<bool> = hits.iter().map(|h| judge(&s, h, false).is_empty()).collect();
+        let fails: Vec<Vec<Fail>> = hits.iter().map(|h| judge(&j, &s, h, true)).collect();
+        let close: Vec<bool> = hits.iter().map(|h| judge(&j, &s, h, false).is_empty()).collect();
         let any_correct = fails.iter().any(Vec::is_empty);
         // The nearest length among rows right on everything else (for choosing the tolerance).
         let nearest_ms = (0..hits.len())
@@ -222,10 +265,11 @@ fn main() {
             }
             if name == "chorus" {
                 let (i, sc) = scored.first().map_or((usize::MAX, None), |(i, sc)| (*i, Some(*sc)));
-                let sure = sc.is_some_and(|sc| sc.sure(MatchProfile::Stream));
+                let sure = sc.is_some_and(|sc| sc.sure(j.profile));
                 if sure && !fails[i].is_empty() {
                     t.confident_wrong += 1;
                 }
+                t.sure_right += usize::from(sure && fails[i].is_empty());
                 song_line["chorus_top1"] = serde_json::json!({
                     "ok": top1_ok, "top3": top3_ok, "sure": sure,
                     "score": sc.map(|x| x.total), "fails": fails.get(i).map(|f| f.iter().map(|x| format!("{x:?}")).collect::<Vec<_>>()),
@@ -255,18 +299,19 @@ fn main() {
     }
     println!();
     println!(
-        "| order | top-1 | top-3 | top-1 (±10 s) | top-1 of songs present | top-3 of songs present | confident-wrong |"
+        "| order | top-1 | top-3 | top-1 (streaming tolerance) | top-1 of songs present | top-3 of songs present | sure and right | confident-wrong |"
     );
-    println!("|---|---:|---:|---:|---:|---:|---:|");
+    println!("|---|---:|---:|---:|---:|---:|---:|---:|");
     for (name, t) in [("YouTube Music's order", &base), ("chorus's ranker", &ranked)] {
         let present = t.songs - t.absent;
         println!(
-            "| {name} | {} | {} | {} | {} | {} | {} |",
+            "| {name} | {} | {} | {} | {} | {} | {} | {} |",
             pct(t.top1, t.songs),
             pct(t.top3, t.songs),
             pct(t.top1_close, t.songs),
             pct(t.top1, present),
             pct(t.top3, present),
+            if name.starts_with("chorus") { pct(t.sure_right, t.songs) } else { "-".into() },
             if name.starts_with("chorus") { t.confident_wrong.to_string() } else { "-".into() }
         );
     }
@@ -289,4 +334,24 @@ fn main() {
             println!("| {k} | {v} |");
         }
     }
+}
+
+/// `search-eval-aliases.py`'s file as one alias book.
+fn load_aliases(path: &std::path::Path) -> Aliases {
+    let v: serde_json::Value = serde_json::from_slice(&std::fs::read(path).expect("the aliases")).expect("JSON");
+    let mut book = Aliases::default();
+    let names = |x: &serde_json::Value, k: &str| -> Vec<String> {
+        x[k].as_array().into_iter().flatten().filter_map(|n| n.as_str().map(str::to_owned)).collect()
+    };
+    for (artist, ev) in v.as_object().expect("an object") {
+        let mb = names(ev, "sources").iter().any(|s| s == "musicbrainz");
+        let source = if mb { AliasSource::MusicBrainz } else { AliasSource::ListenBrainz };
+        for n in names(ev, "same") {
+            book.add(artist, &n, AliasRelation::Same, source);
+        }
+        for n in names(ev, "member_of").into_iter().chain(names(ev, "members")) {
+            book.add(artist, &n, AliasRelation::BandMember, AliasSource::MusicBrainz);
+        }
+    }
+    book
 }

@@ -30,7 +30,7 @@ from pathlib import Path
 
 MB = "https://musicbrainz.org/ws/2/artist/{}?inc=aliases+artist-rels&fmt=json"
 AGENT = "chorus-search-eval/0.1 (https://musicbrainz.org/doc/MusicBrainz_API)"
-PAUSE_S = 1.1
+PAUSE_S = 1.5
 
 
 def fold(s: str) -> str:
@@ -67,15 +67,17 @@ def lookup(mbid: str, cache: Path) -> dict:
     if f.exists():
         return json.loads(f.read_text())
     req = urllib.request.Request(MB.format(mbid), headers={"User-Agent": AGENT, "Accept": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=20) as r:
-            data = json.load(r)
-    except Exception as e:  # noqa: BLE001 - a miss is recorded, the run goes on
-        print(f"  {mbid}: {e}", file=sys.stderr)
-        data = {}
-    time.sleep(PAUSE_S)
-    f.write_text(json.dumps(data))
-    return data
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                data = json.load(r)
+            time.sleep(PAUSE_S)
+            f.write_text(json.dumps(data))
+            return data
+        except Exception as e:  # noqa: BLE001 - a miss is reported, not cached; the run goes on
+            print(f"  {mbid}: attempt {attempt + 1}: {e}", file=sys.stderr)
+            time.sleep(PAUSE_S * 3 * (attempt + 1))
+    return {}
 
 
 def main() -> None:
