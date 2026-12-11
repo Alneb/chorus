@@ -160,11 +160,89 @@ instant. A cold resolve of something else is 2.2–3.3 s with deno, 7.6–9.4 s 
 ## 5. Search quality
 
 The owner's target: **top-1 above 95 %** (raised from DISCOVERY.md §10's 90 %; the §10 metrics,
-the corpus and the zero-confident-wrong rule stay). The measurement: [§5 results are added by
-the evaluation, below](#quality-results).
+the corpus and the zero-confident-wrong rule stay). Measured on the owner's own listening history,
+2026-12-11.
 
-<a id="quality-results"></a>
-_(Filled in by the search-quality run; see the next commit.)_
+**Privacy.** The sample, the captures and the per-song results stay in
+`~/Projects/data/music-history/eval/` (outside every repository). Only aggregate numbers are
+written here; the tools hold no song names.
+
+**Method.**
+1. **Sample** (`docs/scripts/search-eval-sample.py`): the listens archive of 2026-12-11 holds
+   11,313 distinct songs (folded artist + title); 3,057 have a duration. 500 were drawn uniformly
+   (seed 14) from those, so every answer can be judged on length. Each song keeps its most common
+   duration and album.
+2. **Capture** (`examples/search_capture.rs`): "artist title" through the native client, the
+   songs page (20 rows), paced at 0.6 s (under 2 requests a second); the first 100 also through
+   the sidecar (ytmusicapi) to check the native parser. Songs with no sure song row also had
+   their videos page captured (51 songs): the fallback chorus applies.
+3. **Score** (`examples/search_eval.rs`, offline, re-run after every ranking change): top-1 and
+   top-3 in YouTube Music's own order and in chorus's ranker (`chorus_domain::stream_match`).
+   - A row is **correct** when the title matches (`same_title`: equal cores, no edit distance),
+     the typed version agrees (`Unknown` agrees), the artist matches (`same_artist`, or for a
+     video row the uploaders' convention: the wanted artist or album named in the video title),
+     and the length is within 3 s. A song with no correct row on its pages is **absent**.
+   - **Confident-wrong**: chorus's top row is `sure()` (would be played without asking) and is
+     not correct.
+
+**The native parser against ytmusicapi:** 1,692 of 1,693 rows present in both are identical in
+id, title, artists, album and duration (99.9 %; the one difference is an album name). The two
+requests order rows differently (YouTube varies the order between calls); rows are paired by id.
+
+**Results** (500 songs):
+
+| Order | top-1 | top-3 | top-1 within 10 s | top-1 of songs present | confident-wrong |
+|---|---:|---:|---:|---:|---:|
+| YouTube Music's own order | 88.4 % | 89.8 % | 89.8 % | 95.7 % | n/a |
+| chorus's ranker, first version (v1, songs page only) | 89.0 % | 89.0 % | 90.0 % | 100.0 % | 0 |
+| **chorus's ranker, final (v6, + videos fallback)** | **92.2 %** | **92.4 %** | **92.8 %** | **99.8 %** | **0** |
+
+- Of the v6 correct top-1 rows, 12 are videos/uploads: songs that are not on YouTube Music as
+  songs at all (mostly game soundtracks).
+- **Absent: 38 of 500 (7.6 %)**, counted apart as asked. The nearest row on their pages fails on:
+
+| Nearest row fails on | Songs |
+|---|---:|
+| duration off only | 8 |
+| title only | 4 |
+| title + duration | 6 |
+| title + artist (± duration) | 9 |
+| artist only | 4 |
+| artist + duration | 6 |
+| version only | 1 |
+
+  Read by hand (privately), the absent songs are: tracks of fan-made or small-label game
+  soundtrack albums (the largest group; YouTube Music has other recordings of the same pieces),
+  a live recording whose album is not on YouTube Music, a romanised artist whose rows carry
+  only the Japanese name (needs aliases), listen durations several seconds away from every version YouTube
+  has, and translated titles.
+- **Top-1 misses with a correct row on the page:** YouTube Music's order 20 (duration 10,
+  artist 5, title 3, version 2); chorus's ranker **1** (duration).
+
+**What moved the numbers** (the examples here are invented with the same shapes; the real cases stay private. each rule is a named, tested function in `stream_match`, shared by
+the ranker and the judge's strict comparisons, and each was checked by hand on the cases it
+changed):
+- Title: classical numbering ("IV." = "4."), a leading "Composer:" when the composer is
+  credited, catalogue numbers dropped ("Op. 29 No. 2, H 118"), "Pt. II" = "Part Two" = "part 2",
+  middle dots ("A・B" = "A.B"), a "/" lost upstream ("HomeStay" = "Home/Stay"), "A - B" titles
+  compared side by side (bilingual titles, style suffixes), "(…)" groups that only list credits
+  or name the album, a leading "The", Hepburn long vowels ("Shoujo" = "Shojo"), mojibake
+  ("jardÃ­n" = "jardín"); different numbers in titles halve the similarity ("Level 1" is not
+  "Level 3").
+- Artist: every part of a credit ("A; B & C feat. D"), a name contained word-aligned ("Ana
+  Ruiz" in "The Ana Ruiz Quartet"), uploads naming the artist or album.
+- Version: typed on both sides; the wanted version is Live when the title or album says
+  "live at/in" or ends in "Live" (not an album titled "Live Wire …").
+- Length weighs more than the album (0.25 vs 0.05), within 3 s is full marks, nothing at 10 s;
+  `sure()` needs the length to agree within 3 s.
+- The fallback: when no song row is sure, the videos page is asked too.
+
+**The 95 % target is not reached overall (92.2 %).** On songs that YouTube Music has, the ranker
+is at 99.8 % top-1 with no confident-wrong pick. What is left is coverage, not ranking:
+- **B2's Bandcamp and SoundCloud** are where many of the absent soundtrack albums live;
+- **artist aliases** (MusicBrainz `artist_alias`, romanised names) for the alias misses;
+- **a second query** without the album-less artist (e.g. "title album") for soundtrack tracks.
+These are recorded in GAPS (G-170, G-171).
 
 <a id="found"></a>
 ## 6. Found on the way
@@ -192,8 +270,13 @@ _(Filled in by the search-quality run; see the next commit.)_
    - QuickJS first, as decided: smaller image, no network-capable runtime, ~3.4× slower resolves;
      the URL cache and the pre-resolve hide part of it.
    - Bun or Node: not measured; similar to deno in size.
-2. **Pre-resolve more than the top hit?** The design said the top 3. Recommended: keep 1 until
+2. **Is a fan upload ever "sure"?** Today a video row whose title names the artist or album, with
+   the same title and length, can be played without asking (12 of the 500 songs were found only
+   that way). Recommended: keep it sure, since the audio is the same recording, but show "upload" on the row.
+   Alternative: never auto-accept a video row; ask.
+3. **Pre-resolve more than the top hit?** The design said the top 3. Recommended: keep 1 until
    the quality work shows how often the top hit is the one played (each resolve is three requests
    to YouTube, and bot checks are the risk).
 
 _Written in session-014 — 2026-12-11._
+_Updated in session-014 — 2026-12-11 (search-quality results)._

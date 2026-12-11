@@ -161,20 +161,20 @@ pub struct Envelope<'a, A: Ask> {
 
 // ---- answers ----
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ItemArtist {
     pub name: String,
     pub id: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ItemAlbum {
     pub name: String,
     pub id: Option<String>,
 }
 
 /// One row, as the sidecar normalises them (`items.py`).
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Item {
     pub kind: RemoteKind,
     pub id: String,

@@ -105,7 +105,7 @@ Earlier decisions this design respects:
 
 | Measure | Target |
 |---|---|
-| Search quality on the corpus (§10) | top-1 correct ≥ 90 % for tracks, ≥ 90 % for releases (the baseline was 55–67 % top-1 and 75 % found for tracks, 58–80 % for releases) |
+| Search quality on the corpus (§10) | top-1 correct **> 95 %** for tracks, ≥ 90 % for releases, 0 confident-wrong (the baseline was 55–67 % top-1 and 75 % found for tracks, 58–80 % for releases; owner, 2026-12-11: above 95 %) |
 | Merged search, first answer (library + catalogue) | ≤ 150 ms p95 |
 | Merged search, providers | stream in within a 1.5 s deadline |
 | Time to audio for a remote hit | ≤ 3.5 s p95 cold (resolve 2.1–3.1 s measured, plus the first bytes); ≤ 300 ms when pre-resolved or cached |
@@ -266,11 +266,18 @@ pub trait StreamProvider: Send + Sync {
 
 | Provider | Search | Resolve | Format served | Notes |
 |---|---|---|---|---|
-| YouTube Music | ytmusicapi `search(filter="songs")`, and `"albums"`, `"artists"` (308–371 ms) | yt-dlp in-process (2.1–3.1 s) | Opus 251 (~135 kbps, webm), served untouched | always the filtered pages: unfiltered rows lack album and duration |
+| YouTube Music | **native Rust InnerTube client** (`stream::innertube`, p50 390 ms; session 014), ytmusicapi in the sidecar as the fallback; filtered `songs`, `albums`, `artists` pages | yt-dlp in-process (p50 2.6 s with deno; a URL cache until 10 min before expiry; the top song pre-resolved) | Opus 251 (~135 kbps, webm), served untouched | always the filtered pages: unfiltered rows lack album and duration |
 | YouTube | yt-dlp `ytsearchN:`, the last tier only | same | Opus 251 | uploads that aren't on YouTube Music (rips, live sets); ranked below songs |
 | SoundCloud | yt-dlp `scsearchN:` (6.3 s from the CLI; in-process to be measured in B2) | in-process (0.74–0.79 s) | AAC 160 over HLS, remuxed to `.m4a` with `-c copy` | key on the numeric track id |
 | Bandcamp | direct HTTP `bcsearch_public_api/1/autocomplete_elastic` (0.37 s) | yt-dlp (0.9–1.7 s) | MP3 128 | the stream is a preview-quality copy; a purchase is the real one (M5) |
 
+- **Speed** (session 014, measured in [research/19](../research/19-stream-speed.md)): search is
+  native Rust first (no Python start, no queue behind resolves: 8 concurrent searches p50 0.96 s
+  against the sidecar's 2.7 s); resolve stays in yt-dlp (the JS challenge and the page are the
+  cost, and they churn). Resolved URLs are cached until 10 minutes before they expire, two
+  resolves of one id share a call, each search pre-resolves its top song, and the sidecar and the
+  native client warm up at boot. PyO3 and the Rust `yt-dlp`/`youtube_dl` wrappers were measured
+  and rejected (the wrappers are 1.0–1.6 s slower per resolve).
 - **Isolation:** each adapter has its own circuit breaker (3 failures in 60 s → open for 5
   minutes, then half-open). An open breaker drops the provider from merged search with a
   `ProviderStatus` in the answer, so the client can show "SoundCloud unavailable". It never
@@ -536,17 +543,17 @@ corpus work. The baseline (research/13 §7):
 - the misses: unfiltered video rows, translated titles, live/medley rows, composer vs performer
   credits, accent variants and look-alike artists, album suffixes, different track splits.
 
-**The target** (to confirm, Q4), measured on the corpus below:
+**The target** (Q4; the owner raised top-1 to **above 95 %** on 2026-12-11), measured on the corpus below:
 
 | Metric | Baseline | Target |
 |---|---:|---:|
-| tracks: top-1 correct (right recording *and* version) | 55–67 % | **≥ 90 %** |
+| tracks: top-1 correct (right recording *and* version) | 55–67 % | **> 95 %** |
 | tracks: in the first 3 | 70 % | ≥ 97 % |
 | releases: matched (top-1 release row whose track list covers the owner's tracks) | 58–80 % | **≥ 90 %** |
 | wrong version at top (live/remix where the studio song was wanted, or the reverse) | not measured | ≤ 3 % |
 | confident-wrong (a result above the auto-accept threshold that is wrong) | not measured | **0** on the gate's sample |
 
-**The work item** [G-170]: one scorer, `chorus_domain::matching::stream`, used by clustering,
+**The work item** [G-170]: one scorer, `chorus_domain::stream_match` (as built, session 014), used by clustering,
 on-play lookup, LB playlist import, the CSV import and captures. Its features, each a named
 constant weight (learnable by M5's scorer):
 - **title similarity** after `name_key` and stripping of noise words; **version words** parsed
@@ -569,6 +576,15 @@ constant weight (learnable by M5's scorer):
   way the corpus opens releases. That alignment is what fixes translated soundtracks;
 - **split releases:** a release whose total duration matches but whose tracks are split
   differently is reported as `split_differently` rather than as missing tracks.
+
+**First measurement (session 014, [research/19 §5](../research/19-stream-speed.md#quality)):**
+500 songs drawn from the owner's listening history (private; aggregates only), YouTube Music's
+songs page plus the videos page when no song row is sure:
+- top-1 **92.2 %**, top-3 92.4 %, **0 confident-wrong**; YouTube Music's own order: 88.4 %;
+- on the 462 songs that have a correct row anywhere on the pages: top-1 **99.8 %**;
+- 38 songs (7.6 %) have no correct row at all (mostly fan or small-label soundtrack albums, a
+  live album, alias-only artist names), counted apart. The remaining gap to 95 % is coverage
+  (B2's Bandcamp/SoundCloud, aliases, a second query), not ranking.
 
 **The check** (owner: live runs by hand, recorded answers replayed in the gate) [G-171]:
 - `docs/scripts/search-corpus.sh` (the corpus tool ported from coldstore, calling **chorusd's own
@@ -836,6 +852,11 @@ Revised from session 012's B0–B11. Each step is done only with server + native
 | **B11** | The recommender (generators, ranker, diversity, feedback) and human curation feeds; Discover home | G-183, G-184, G-186 | Discover home shows ≥ 4 sources, each item with a reason; dismissals and skips move the source priors |
 | **B12** | Atlas captures | G-185 | a captured URL and a `♪ a – t` line land in "Captured"; `♪!` opens a request |
 
+**Speed and search quality** (session 014, between B1 and B2; [REFACTOR-discovery-speed.md](../REFACTOR-discovery-speed.md)):
+native search, the URL cache, pre-resolve, warm-up; `chorus_domain::stream_match` (the first
+part of B5's G-170) measured on 500 of the owner's songs: top-1 92.2 %, 99.8 % where YouTube
+Music has the song, 0 confident-wrong.
+
 **B1 as built** (session 013, the `discovery` branch; the full record is
 [REFACTOR-discovery-b1.md](../REFACTOR-discovery-b1.md)):
 - Its three "done when" checks hold.
@@ -1031,7 +1052,7 @@ Deferred out of phase B:
 - **Q4 → a wrong version is worse than "not found".** The matcher is strict: when the version is
   in doubt it offers choices instead of playing a guess. Almost all music is on YouTube, so a
   miss is usually the matcher's fault. The 90 % top-1 target is a floor to ratchet from, not the
-  goal.
+  goal. (2026-12-11: the owner raised it to **above 95 %**.)
 - **Q5 → run both tiers on the homeserver and compare.** The one-off script runs on the
   homeserver for popularity ≥ 1 and ≥ 10; the measured sizes and hit rates decide [G-172].
 - **Q6 → opt-in per user.** Discovery uses a user's ListenBrainz token only when that user turns
@@ -1090,3 +1111,4 @@ Phase B's work, one row per item. Status and phase are in [GAPS.md](../GAPS.md).
 _Written in session-013 — 2026-12-11 (the phase B design, applying the owner's three rounds of answers)._
 _Updated in session-013 — 2026-12-11 (the owner's second-round answers, G-219)._
 _Updated in session-013 — 2026-12-11 (B1 as built: the sidecar, providers, search, updates; the `available_at` finding)._
+_Updated in session-014 — 2026-12-11 (§10 target raised to > 95 %, the first measurement; speed: research/19)._
