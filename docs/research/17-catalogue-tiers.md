@@ -196,7 +196,28 @@ is interim: matching belongs to the future metadata-lookup API (owner, 2026-12-1
 the band-member-credit problem they showed are handed over in [CATALOGUE.md §8](../design/CATALOGUE.md).
 
 ## 6. Schema 2: the smaller encodings, and the rebuild
-<!-- schema2-results -->
+The owner ruled out filesystem compression ("dont do the zsdt on btrfs do the smaller
+encodings"), so schema 2 shrinks the values themselves (CATALOGUE.md §3): Spotify ids as 16-byte
+blobs, ISRCs as base-36 integers, UPCs and dates as integers, type/label/genre as dictionary
+codes, FTS without its per-row size table. Every encoded column keeps odd values verbatim, counted.
+
+| | ≥ 10 v1 | ≥ 10 v2 | ≥ 1 v1 | ≥ 1 v2 (+ rescue) |
+|---|---:|---:|---:|---:|
+| tracks | 12,447,764 | 12,447,764 | 45,216,197 | **47,401,770** (2,185,573 rescued) |
+| catalogue file, before the extras | 4.26 GB | **3.65 GB** (−14 %) | 14.68 GB | **13.24 GB** (−10 % with 4.8 % more tracks) |
+| build time | 7.1 min | 9.6 min | 27.7 min | 38.7 min |
+| library ISRC coverage | 97.2 % | 97.2 % | 98.8 % | <!-- pop1 coverage --> |
+
+- Where the ≥ 10 bytes went (`dbstat`, GB, v1 → v2): `track` 1.26 → 1.13, `album` 0.68 → 0.47,
+  `track_by_sp_id` 0.40 → 0.32, `track_by_isrc` 0.27 → 0.22, `album_by_sp_id` 0.17 → 0.14,
+  `album_by_upc` 0.12 → 0.09, FTS docsize 0.15 → 0 (`columnsize=0`); `album_by_label` +0.07 (new).
+  What is left is mostly text the lookups need (`name`, `name_key`) and the indexes.
+- Checks (≥ 10): every consistency check 0; `verbatim_track_isrc` = 13,492 (ISRCs with dashes or
+  the wrong length, kept as text), `verbatim_album_upc` = 322; no other verbatim values.
+- The rescue's extras round (the extras were staged before the rescue): 2,185,573 tracks, 340,242
+  albums, 33,990 artists to cover; features 12 min (≈ 9.0 GB), track info 33 min (≈ 6.1 GB),
+  artist–album 2 min, images 6 min: 53 min, ≈ 17.8 GB. Features afterwards: 47,223,258 rows
+  (99.6 % of the ≥ 1 tracks), 0 values off the integer grid; track info 46,051,860 rows.
 
 ## 7. Fast text search
 <!-- search-results -->
