@@ -159,6 +159,7 @@ mod tests {
             explicit: false,
             version: RecordingVersion::Original,
             album_type: None,
+            plays: None,
         }
     }
 

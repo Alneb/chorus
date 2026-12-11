@@ -13,7 +13,8 @@ An item::
      "artists": [{"name": str, "id": str|null}],
      "album": {"name": str, "id": str|null} | null,
      "duration_s": int|null, "year": int|null, "track": int|null,
-     "thumbnail": str|null, "explicit": bool, "album_type": str|null}
+     "thumbnail": str|null, "explicit": bool, "album_type": str|null,
+     "plays": int|null}         # how often it was played ("265M plays")
 
 Rows without an id are dropped: a row chorus can't play or open is noise.
 """
@@ -79,6 +80,19 @@ def year(x: Row) -> int | None:
     return y if 1000 <= y <= 3000 else None
 
 
+def plays(x: Row) -> int | None:
+    """ytmusicapi's ``views`` ("265M", "4.2K", "698") as a count: a popularity hint."""
+    v = x.get("views")
+    if not isinstance(v, str) or not v:
+        return None
+    word = v.split()[0].replace(",", "")
+    mult = {"K": 1e3, "M": 1e6, "B": 1e9}.get(word[-1:], 1)
+    try:
+        return round(float(word[:-1] if mult != 1 else word) * mult)
+    except ValueError:
+        return None
+
+
 def _item(kind: str, id_: str | None, x: Row, **over: Any) -> Row | None:
     if not id_:
         return None
@@ -94,6 +108,7 @@ def _item(kind: str, id_: str | None, x: Row, **over: Any) -> Row | None:
         "thumbnail": thumbnail(x),
         "explicit": bool(x.get("isExplicit")),
         "album_type": None,
+        "plays": plays(x),
     }
     item.update(over)
     return item
