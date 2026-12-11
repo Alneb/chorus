@@ -33,6 +33,7 @@ pub mod clock;
 pub mod connect;
 pub mod cover;
 pub mod credentials;
+pub mod details;
 pub mod explore;
 pub mod format;
 pub mod library;

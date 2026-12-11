@@ -157,6 +157,7 @@ mod tests {
                 S { kind: Section::Single, albums: vec![row(12)] },
             ],
             related: vec![],
+            about: vec![],
         };
         let mut p = Page::new(Kind::Artist(artist));
         assert_eq!(p.rows.len(), 5);
