@@ -125,7 +125,8 @@ def scan_file(path: Path) -> FileScan:
     `#[cfg(test)]` modules (and everything under `tests/`) are marked as tests."""
     text = path.read_text()
     raw = text.splitlines()
-    rel = str(path.relative_to(ROOT))
+    # a file outside the repo (the self-tests' samples, in a fresh clone with no target/) is not a test file
+    rel = str(path.relative_to(ROOT)) if path.is_relative_to(ROOT) else path.name
     module = module_of(path)
     scan = FileScan(path, len(raw))
     state: dict = {}
