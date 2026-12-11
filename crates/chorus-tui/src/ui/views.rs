@@ -503,6 +503,14 @@ fn settings(f: &mut Frame, app: &mut App, theme: Theme, area: Rect) {
         info_row("Sync", fresh),
         info_row("Connect", format!("{connect} · {} devices", app.connect.devices.len())),
         info_row("Mirror", s.mirror_path.display().to_string()),
+        info_row(
+            "Library",
+            match &app.settings.stats {
+                None => "…".to_owned(),
+                Some(Ok(line)) => line.clone(),
+                Some(Err(_)) => "totals need the server".to_owned(),
+            },
+        ),
         info_row("Cover art", art_line(app)),
     ];
     match &app.settings.accounts {

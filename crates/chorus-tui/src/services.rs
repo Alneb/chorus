@@ -200,6 +200,10 @@ impl Services {
                 client.api().sinks().await.map(|l| l.accounts.iter().map(account_settings::account_line).collect());
             Event::Accounts(lines.map_err(|e| e.to_string()))
         });
+        let client = self.session.client.clone();
+        self.spawn(async move {
+            Event::Stats(client.api().library_stats().await.map(|s| stats_line(&s)).map_err(|e| e.to_string()))
+        });
         let (client, device) = (self.session.client.clone(), self.session.device_id);
         self.spawn(async move {
             Event::DeviceQuality(account_settings::device_quality(&client, device).await.map_err(|e| e.to_string()))
@@ -243,5 +247,50 @@ impl Services {
                 let _ = events.send(Event::Notice(format!("couldn't save the settings: {e}")));
             }
         });
+    }
+}
+
+/// "2,951 artists · 7,723 albums · 100,003 files (flac 61,200 · opus 30,100 · mp3 8,703)" [G-214].
+fn stats_line(s: &chorus_wire::curation::LibraryStats) -> String {
+    let n = |v: u64| {
+        let d = v.to_string();
+        let mut out = String::new();
+        for (i, ch) in d.chars().enumerate() {
+            if i > 0 && (d.len() - i).is_multiple_of(3) {
+                out.push(',');
+            }
+            out.push(ch);
+        }
+        out
+    };
+    let codecs: Vec<String> = s.by_codec.iter().take(3).map(|c| format!("{} {}", c.codec, n(c.files))).collect();
+    format!(
+        "{} artists · {} albums · {} songs · {} files ({})",
+        n(s.artists),
+        n(s.releases),
+        n(s.recordings),
+        n(s.files),
+        codecs.join(" · ")
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use chorus_wire::curation::{CodecCount, LibraryStats};
+
+    #[test]
+    fn the_stats_line_groups_thousands_and_names_the_top_codecs() {
+        let c = |codec: &str, files| CodecCount { codec: codec.into(), files };
+        let s = LibraryStats {
+            artists: 597,
+            releases: 825,
+            recordings: 2731,
+            files: 1_002_739,
+            by_codec: vec![c("flac", 1_000_000), c("opus", 2000), c("mp3", 739), c("aac", 1)],
+        };
+        assert_eq!(
+            super::stats_line(&s),
+            "597 artists · 825 albums · 2,731 songs · 1,002,739 files (flac 1,000,000 · opus 2,000 · mp3 739)"
+        );
     }
 }
