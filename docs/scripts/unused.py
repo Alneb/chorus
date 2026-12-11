@@ -9,18 +9,17 @@ hides it. It errs toward missing a dead function, never toward flagging a live o
 
   unused.py            print the report
   unused.py --write    write docs/UNUSED.md
-  unused.py --count    print "<unused> <test_only>" (for debt.py)
+  unused.py --count    print "<unused> <test_only>"
 """
 from __future__ import annotations
 
-import argparse
 import re
 import sys
 from collections import defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from rustscan import ROOT, Fn, code_only, scan_tree  # noqa: E402
+from rustscan import ROOT, Fn, code_only, report_cli, scan_tree  # noqa: E402
 
 OUT = ROOT / "docs/UNUSED.md"
 WORD = re.compile(r"[A-Za-z_]\w*")
@@ -107,21 +106,8 @@ def render(unused: list[Fn], test_only: list[Fn]) -> str:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--write", action="store_true")
-    ap.add_argument("--count", action="store_true")
-    a = ap.parse_args()
     unused, test_only = measure()
-    if a.count:
-        print(len(unused), len(test_only))
-        return 0
-    text = render(unused, test_only)
-    if a.write:
-        OUT.write_text(text)
-        print(f"wrote {OUT.relative_to(ROOT)}: {len(unused)} unused, {len(test_only)} test-only")
-    else:
-        print(text)
-    return 0
+    return report_cli(__doc__, OUT, lambda: f"{len(unused)} {len(test_only)}", lambda: render(unused, test_only))
 
 
 if __name__ == "__main__":
