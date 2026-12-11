@@ -2,7 +2,6 @@
 //! (which imports the library's playlist files), a playlist edit, mirror passes, a forced sync
 //! and a playlist folder change leave the library tree byte-identical, yet the playlists exist.
 //! The same passes with writes allowed do write, so the comparison can fail.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

@@ -1,6 +1,5 @@
 //! Password login (`POST /auth/login`) and the token exchange (`POST /api/auth/token`) over HTTP:
 //! only in mode `local`, rate-limited, and the issued key works like any device key.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::common;
 use std::sync::Arc;

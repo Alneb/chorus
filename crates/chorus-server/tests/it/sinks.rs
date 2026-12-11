@@ -1,6 +1,5 @@
 //! The account adapter (`AccountSink`) between the core's outbox and the per-account clients,
 //! against local mock services (never the real ListenBrainz or Last.fm, never real credentials).
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::mock;
 

@@ -1,6 +1,5 @@
 //! The ListenBrainz sink against a local mock server (never the real service, never a real
 //! token): request shapes, batching and bisecting, and how every failure is classified.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::mock;
 use axum::http::StatusCode;

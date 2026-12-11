@@ -8,7 +8,6 @@
 //! * afterwards alice's things are exactly as they were.
 //!
 //! A new route is covered the moment it is described.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::common;
 use std::sync::Arc;

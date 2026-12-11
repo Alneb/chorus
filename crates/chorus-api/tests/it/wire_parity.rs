@@ -3,7 +3,6 @@
 //! `chorus-domain` (ids and enums that cross the wire as they are): a type declared only in
 //! `chorus-api` would reach the web client's generated types but not client-core's, and the two
 //! clients would drift. Generic instances (`Page_AlbumDto`) count as their generic (`Page`).
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::collections::BTreeSet;
 use std::path::Path;

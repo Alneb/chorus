@@ -5,7 +5,6 @@
 //! added in any form (path, `workspace = true`, a renamed key) is seen.
 //!
 //! Here and not in chorus-tui so the check stays when the TUI is rewritten.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::collections::BTreeSet;
 use std::process::Command;

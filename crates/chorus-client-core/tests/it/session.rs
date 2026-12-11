@@ -1,7 +1,6 @@
 //! A whole `session` against a real chorusd: the first sync fills a fresh mirror (the generation
 //! moves), the `Library` built from it browses, searches and plays, a like toggles, and a
 //! command through the ordered port plays on the (fake) output.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::support;
 use std::time::Duration;

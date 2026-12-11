@@ -1,6 +1,5 @@
 //! Playlists over the native API: every route, with an owner, an invited friend (viewer, then
 //! editor) and a stranger, so each access rule is seen from both sides.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::common;
 use std::sync::Arc;

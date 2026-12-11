@@ -1,6 +1,5 @@
 //! A user's own marks over the native API (stars, ratings, exclusions): every route, from two
 //! users' sides (user B never sees or changes user A's rows), with refused scopes and ids.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::common;
 use std::sync::Arc;

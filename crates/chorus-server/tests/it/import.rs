@@ -1,7 +1,6 @@
 //! `chorusd import`'s core: every format's fixture (chorus-providers' synthetic test data, no
 //! real history) imported twice gives the same listens, and nothing is ever queued for the
 //! services. The API's import report counts the listens deleted before.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::path::PathBuf;
 

@@ -1,6 +1,5 @@
 //! Copy pins (`/api/copy-pins`): a user's choice of which copy plays, over the default pick
 //! (lossless first), per user, synced, honoured by the stream.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::common;
 use std::sync::Arc;

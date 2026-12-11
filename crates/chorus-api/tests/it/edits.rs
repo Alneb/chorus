@@ -1,6 +1,5 @@
 //! Manual edits over the native API (docs/design/MANUAL-EDITS.md): every edit lands, survives a
 //! rescan (the lock), shows in the journal and undoes; bad values and missing rights are refused.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::common;
 use std::sync::Arc;

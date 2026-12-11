@@ -1,6 +1,5 @@
 //! The client core's playlist calls against a real chorusd: every method once, so a route or
 //! wire change that breaks a client fails here.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::support;
 use chorus_domain::playlist::FolderContents;

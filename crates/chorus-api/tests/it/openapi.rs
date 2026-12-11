@@ -3,7 +3,6 @@
 //!
 //! After an intended API change: `CHORUS_BLESS=1 cargo test -p chorus-api --test it openapi::`, then
 //! review the diff of `docs/api/openapi.json` like code.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::path::PathBuf;
 

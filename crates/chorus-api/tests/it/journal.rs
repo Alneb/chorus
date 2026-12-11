@@ -1,6 +1,5 @@
 //! The per-user journal (`/api/me/journal`, MANUAL-EDITS.md): a user's own like, star, rating
 //! and exclusion changes, private to them, each undoable while nothing changed it since.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::common;
 use std::sync::Arc;

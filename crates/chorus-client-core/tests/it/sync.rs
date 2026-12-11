@@ -1,7 +1,6 @@
 //! The sync engine against a real chorusd: first snapshot, incremental pages (a track joins
 //! and leaves an album, a new album, a like, a queue edit), and a reset after a foreign cursor.
 //! The mirror is read through `Reads`, as a UI would.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::support;
 use chorus_client_core::mirror::Mirror;

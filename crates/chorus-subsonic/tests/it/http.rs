@@ -1,5 +1,4 @@
 //! End-to-end: a store with one indexed file, the `/rest` router, real HTTP requests (in process).
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::sync::Arc;
 

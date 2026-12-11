@@ -6,7 +6,6 @@
 //!
 //! Answers are compared as JSON with signed URLs cut at `?` (`mirror::unsigned`): signatures
 //! expire, paths don't.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::support;
 use std::collections::{BTreeMap, BTreeSet};

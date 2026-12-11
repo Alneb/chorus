@@ -1,7 +1,6 @@
 //! Answers are read bounded (`http::read_body`, docs/design/SINKS-IMPORTS.md §Bounded answers):
 //! an oversized success body is an error of its call kind's class, an oversized error body is cut
 //! and classified by its status. Every oversized body is generated here, against local servers.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::mock;
 use std::sync::Arc;

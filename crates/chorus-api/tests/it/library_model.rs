@@ -2,7 +2,6 @@
 //! their editions and the default's reason, an edition's media, a recording with its copies and
 //! the copy stream, artist profiles; merged-away uuids answer 308, hidden rows 404, and a key
 //! without the `library` scope is refused.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::common;
 use std::sync::Arc;

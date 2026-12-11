@@ -1,5 +1,4 @@
 //! The client's per-user calls (stars, ratings, exclusions) against a real chorusd.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::support;
 use chorus_client_core::api::{MarkOn, StarOn};

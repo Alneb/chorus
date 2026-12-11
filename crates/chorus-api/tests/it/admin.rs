@@ -1,7 +1,6 @@
 //! The admin routes: users, everyone's devices, every account's outbox and the playlist-file
 //! sync. An admin's session may; a non-admin's session and a device key (no `admin` scope) get
 //! 403 on every one of them.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::common;
 use std::sync::Arc;

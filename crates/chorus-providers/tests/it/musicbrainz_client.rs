@@ -1,6 +1,5 @@
 //! The MusicBrainz client against a local mock server (never the real service): request shapes,
 //! the User-Agent, the one-request-per-interval gate, 503 retries and how failures are classified.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::mock;
 use std::sync::{Arc, Mutex};

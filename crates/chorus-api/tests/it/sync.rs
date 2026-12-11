@@ -1,6 +1,5 @@
 //! Sync over real HTTP: `/api/sync` paging, privacy and resets; `/api/events` pushes and closes
 //! when the device is revoked.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::net::SocketAddr;
 use std::sync::Arc;

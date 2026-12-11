@@ -1,6 +1,5 @@
 //! Every deployment mode over HTTP: what `/api/auth/methods` says, which login routes answer,
 //! whether `Remote-User` is read, and that device keys work in all of them.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::common;
 use std::sync::Arc;

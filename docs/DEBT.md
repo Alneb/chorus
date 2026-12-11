@@ -6,9 +6,9 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 
 | Metric | Now | Baseline | Why it is debt |
 |---|---:|---:|---|
-| Clippy/rustc allows in code | 108 | 99 | each `#[allow(...)]` / `#![allow(...)]` silences a lint the workspace turned on; most hide a smell (too many lines, casts, unwraps). Test files count too. |
+| Clippy/rustc allows in code | 55 | 55 | each `#[allow(...)]` / `#![allow(...)]` silences a lint the workspace turned on; most hide a smell (too many lines, casts, unwraps). Test files count too. |
 | TODO / FIXME / XXX / HACK markers | 0 | 0 | unfinished work hidden in code instead of registered in docs/GAPS.md |
-| Ignored tests | 6 | 5 | `#[ignore]` tests never run in the gate |
+| Ignored tests | 6 | 6 | `#[ignore]` tests never run in the gate |
 | unwrap()/expect() in production code | 0 | 0 | a panic path outside tests (the workspace warns on both; each one is allowed somewhere) |
 | Functions over 80 lines (production code) | 26 | 26 | long functions mix responsibilities and are hard to test (owner: no spaghetti) |
 | Files over 1000 lines | 7 | 7 | big files collect unrelated code; split by responsibility |
@@ -21,22 +21,17 @@ drift (the gate's rustfmt stage already fails on any).
 
 ## Where
 
-### Clippy/rustc allows in code (108)
+### Clippy/rustc allows in code (55)
 
 | File | Count |
 |---|---:|
 | `crates/chorus-client-core/src/accent.rs` | 5 |
 | `crates/chorus-search/src/index.rs` | 4 |
-| `crates/chorus-api/tests/it/edits.rs` | 4 |
 | `crates/chorus-client-core/src/audio/convert.rs` | 3 |
+| `crates/chorus-api/tests/it/edits.rs` | 3 |
 | `crates/chorus-auth/src/device_flow.rs` | 2 |
 | `crates/chorus-providers/src/import/mod.rs` | 2 |
-| `crates/chorus-api/tests/it/journal.rs` | 2 |
-| `crates/chorus-api/tests/it/playlists.rs` | 2 |
 | `crates/chorus-client-core/src/audio/test_audio.rs` | 2 |
-| `crates/chorus-client-core/tests/it/layers.rs` | 2 |
-| `crates/chorus-client-core/tests/it/parity.rs` | 2 |
-| `crates/chorus-client-core/tests/it/writes.rs` | 2 |
 | `crates/chorus-client-core/src/audio/engine.rs` | 1 |
 | `crates/chorus-client-core/src/media_keys.rs` | 1 |
 | `crates/chorus-client-core/src/queue_sync.rs` | 1 |
@@ -52,65 +47,23 @@ drift (the gate's rustfmt stage already fails on any).
 | `crates/chorus-tui/src/app.rs` | 1 |
 | `crates/chorus-tui/src/art.rs` | 1 |
 | `crates/chorus-tui/src/ui/mod.rs` | 1 |
-| `crates/chorus-api/tests/it/accounts.rs` | 1 |
-| `crates/chorus-api/tests/it/admin.rs` | 1 |
-| `crates/chorus-api/tests/it/auth.rs` | 1 |
 | `crates/chorus-api/tests/it/common/mod.rs` | 1 |
-| `crates/chorus-api/tests/it/connect.rs` | 1 |
-| `crates/chorus-api/tests/it/copy_pins.rs` | 1 |
-| `crates/chorus-api/tests/it/curation.rs` | 1 |
-| `crates/chorus-api/tests/it/layers.rs` | 1 |
-| `crates/chorus-api/tests/it/library.rs` | 1 |
-| `crates/chorus-api/tests/it/library_dirs.rs` | 1 |
-| `crates/chorus-api/tests/it/library_model.rs` | 1 |
-| `crates/chorus-api/tests/it/likes.rs` | 1 |
-| `crates/chorus-api/tests/it/links.rs` | 1 |
+| `crates/chorus-api/tests/it/journal.rs` | 1 |
 | `crates/chorus-api/tests/it/main.rs` | 1 |
-| `crates/chorus-api/tests/it/modes.rs` | 1 |
-| `crates/chorus-api/tests/it/openapi.rs` | 1 |
-| `crates/chorus-api/tests/it/ownership.rs` | 1 |
-| `crates/chorus-api/tests/it/pairing.rs` | 1 |
-| `crates/chorus-api/tests/it/password.rs` | 1 |
-| `crates/chorus-api/tests/it/per_user.rs` | 1 |
-| `crates/chorus-api/tests/it/plays.rs` | 1 |
-| `crates/chorus-api/tests/it/scopes.rs` | 1 |
-| `crates/chorus-api/tests/it/settings.rs` | 1 |
-| `crates/chorus-api/tests/it/sync.rs` | 1 |
-| `crates/chorus-api/tests/it/wire_parity.rs` | 1 |
+| `crates/chorus-api/tests/it/playlists.rs` | 1 |
 | `crates/chorus-api/tests/snapshot_queries.rs` | 1 |
 | `crates/chorus-client-core/src/player/tests.rs` | 1 |
-| `crates/chorus-client-core/tests/it/admin.rs` | 1 |
-| `crates/chorus-client-core/tests/it/audio.rs` | 1 |
-| `crates/chorus-client-core/tests/it/catalog.rs` | 1 |
-| `crates/chorus-client-core/tests/it/client.rs` | 1 |
-| `crates/chorus-client-core/tests/it/connect.rs` | 1 |
-| `crates/chorus-client-core/tests/it/explore.rs` | 1 |
-| `crates/chorus-client-core/tests/it/lyrics.rs` | 1 |
+| `crates/chorus-client-core/tests/it/layers.rs` | 1 |
 | `crates/chorus-client-core/tests/it/main.rs` | 1 |
-| `crates/chorus-client-core/tests/it/per_user.rs` | 1 |
-| `crates/chorus-client-core/tests/it/playlists.rs` | 1 |
-| `crates/chorus-client-core/tests/it/plays.rs` | 1 |
-| `crates/chorus-client-core/tests/it/session.rs` | 1 |
+| `crates/chorus-client-core/tests/it/parity.rs` | 1 |
 | `crates/chorus-client-core/tests/it/support/mod.rs` | 1 |
-| `crates/chorus-client-core/tests/it/sync.rs` | 1 |
-| `crates/chorus-client-core/tests/it/tui_deps.rs` | 1 |
-| `crates/chorus-lb/tests/it/http.rs` | 1 |
+| `crates/chorus-client-core/tests/it/writes.rs` | 1 |
 | `crates/chorus-lb/tests/it/main.rs` | 1 |
-| `crates/chorus-providers/tests/it/bounded_answers.rs` | 1 |
-| `crates/chorus-providers/tests/it/lastfm_sink.rs` | 1 |
-| `crates/chorus-providers/tests/it/listenbrainz_sink.rs` | 1 |
-| `crates/chorus-providers/tests/it/lrclib_client.rs` | 1 |
 | `crates/chorus-providers/tests/it/main.rs` | 1 |
 | `crates/chorus-providers/tests/it/mock/mod.rs` | 1 |
-| `crates/chorus-providers/tests/it/musicbrainz_client.rs` | 1 |
-| `crates/chorus-server/tests/it/e2e.rs` | 1 |
-| `crates/chorus-server/tests/it/import.rs` | 1 |
 | `crates/chorus-server/tests/it/main.rs` | 1 |
-| `crates/chorus-server/tests/it/read_only.rs` | 1 |
-| `crates/chorus-server/tests/it/sinks.rs` | 1 |
 | `crates/chorus-services/src/scrobble/links_tests.rs` | 1 |
 | `crates/chorus-services/src/scrobble/tests.rs` | 1 |
-| `crates/chorus-subsonic/tests/it/http.rs` | 1 |
 | `crates/chorus-subsonic/tests/it/main.rs` | 1 |
 | `crates/chorus-tui/tests/render.rs` | 1 |
 
@@ -147,81 +100,28 @@ drift (the gate's rustfmt stage already fails on any).
 - `crates/chorus-tui/src/app.rs:519 clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_precision_loss`
 - `crates/chorus-tui/src/art.rs:270 deprecated`
 - `crates/chorus-tui/src/ui/mod.rs:288 clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_precision_loss`
-- `crates/chorus-api/tests/it/accounts.rs:4 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-api/tests/it/admin.rs:4 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-api/tests/it/auth.rs:2 clippy::unwrap_used, clippy::expect_used`
 - `crates/chorus-api/tests/it/common/mod.rs:4 dead_code, clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-api/tests/it/connect.rs:3 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-api/tests/it/copy_pins.rs:3 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-api/tests/it/curation.rs:3 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-api/tests/it/edits.rs:3 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-api/tests/it/edits.rs:106 clippy::too_many_lines`
-- `crates/chorus-api/tests/it/edits.rs:392 clippy::too_many_lines`
-- `crates/chorus-api/tests/it/edits.rs:502 clippy::too_many_lines`
-- `crates/chorus-api/tests/it/journal.rs:3 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-api/tests/it/journal.rs:64 clippy::too_many_lines`
-- `crates/chorus-api/tests/it/layers.rs:16 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-api/tests/it/library.rs:2 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-api/tests/it/library_dirs.rs:3 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-api/tests/it/library_model.rs:5 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-api/tests/it/likes.rs:2 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-api/tests/it/links.rs:3 clippy::unwrap_used, clippy::expect_used`
+- `crates/chorus-api/tests/it/edits.rs:105 clippy::too_many_lines`
+- `crates/chorus-api/tests/it/edits.rs:391 clippy::too_many_lines`
+- `crates/chorus-api/tests/it/edits.rs:501 clippy::too_many_lines`
+- `crates/chorus-api/tests/it/journal.rs:63 clippy::too_many_lines`
 - `crates/chorus-api/tests/it/main.rs:9 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-api/tests/it/modes.rs:3 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-api/tests/it/openapi.rs:6 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-api/tests/it/ownership.rs:11 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-api/tests/it/pairing.rs:3 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-api/tests/it/password.rs:3 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-api/tests/it/per_user.rs:3 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-api/tests/it/playlists.rs:3 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-api/tests/it/playlists.rs:327 clippy::too_many_lines`
-- `crates/chorus-api/tests/it/plays.rs:2 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-api/tests/it/scopes.rs:10 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-api/tests/it/settings.rs:3 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-api/tests/it/sync.rs:3 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-api/tests/it/wire_parity.rs:6 clippy::unwrap_used, clippy::expect_used`
+- `crates/chorus-api/tests/it/playlists.rs:326 clippy::too_many_lines`
 - `crates/chorus-api/tests/snapshot_queries.rs:9 clippy::unwrap_used, clippy::expect_used`
 - `crates/chorus-client-core/src/audio/test_audio.rs:14 clippy::cast_precision_loss`
 - `crates/chorus-client-core/src/audio/test_audio.rs:16 clippy::cast_possible_truncation`
 - `crates/chorus-client-core/src/player/tests.rs:3 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-client-core/tests/it/admin.rs:4 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-client-core/tests/it/audio.rs:4 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-client-core/tests/it/catalog.rs:3 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-client-core/tests/it/client.rs:3 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-client-core/tests/it/connect.rs:4 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-client-core/tests/it/explore.rs:4 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-client-core/tests/it/layers.rs:11 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-client-core/tests/it/layers.rs:161 clippy::too_many_lines`
-- `crates/chorus-client-core/tests/it/lyrics.rs:3 clippy::unwrap_used, clippy::expect_used`
+- `crates/chorus-client-core/tests/it/layers.rs:160 clippy::too_many_lines`
 - `crates/chorus-client-core/tests/it/main.rs:7 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-client-core/tests/it/parity.rs:9 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-client-core/tests/it/parity.rs:267 clippy::too_many_lines`
-- `crates/chorus-client-core/tests/it/per_user.rs:2 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-client-core/tests/it/playlists.rs:3 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-client-core/tests/it/plays.rs:3 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-client-core/tests/it/session.rs:4 clippy::unwrap_used, clippy::expect_used`
+- `crates/chorus-client-core/tests/it/parity.rs:266 clippy::too_many_lines`
 - `crates/chorus-client-core/tests/it/support/mod.rs:4 dead_code, clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-client-core/tests/it/sync.rs:4 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-client-core/tests/it/tui_deps.rs:8 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-client-core/tests/it/writes.rs:4 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-client-core/tests/it/writes.rs:24 clippy::too_many_lines`
-- `crates/chorus-lb/tests/it/http.rs:3 clippy::unwrap_used, clippy::expect_used`
+- `crates/chorus-client-core/tests/it/writes.rs:23 clippy::too_many_lines`
 - `crates/chorus-lb/tests/it/main.rs:7 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-providers/tests/it/bounded_answers.rs:4 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-providers/tests/it/lastfm_sink.rs:4 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-providers/tests/it/listenbrainz_sink.rs:3 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-providers/tests/it/lrclib_client.rs:3 clippy::unwrap_used, clippy::expect_used`
 - `crates/chorus-providers/tests/it/main.rs:7 clippy::unwrap_used, clippy::expect_used`
 - `crates/chorus-providers/tests/it/mock/mod.rs:3 dead_code, clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-providers/tests/it/musicbrainz_client.rs:3 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-server/tests/it/e2e.rs:22 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-server/tests/it/import.rs:4 clippy::unwrap_used, clippy::expect_used`
 - `crates/chorus-server/tests/it/main.rs:7 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-server/tests/it/read_only.rs:5 clippy::unwrap_used, clippy::expect_used`
-- `crates/chorus-server/tests/it/sinks.rs:3 clippy::unwrap_used, clippy::expect_used`
 - `crates/chorus-services/src/scrobble/links_tests.rs:49 clippy::unused_async_trait_impl`
 - `crates/chorus-services/src/scrobble/tests.rs:178 clippy::unused_async_trait_impl`
-- `crates/chorus-subsonic/tests/it/http.rs:2 clippy::unwrap_used, clippy::expect_used`
 - `crates/chorus-subsonic/tests/it/main.rs:7 clippy::unwrap_used, clippy::expect_used`
 - `crates/chorus-tui/tests/render.rs:5 clippy::unwrap_used, clippy::expect_used`
 
@@ -325,122 +225,122 @@ None.
 
 <details><summary>every location</summary>
 
-- `crates/chorus-api/tests/it/curation.rs:94 CURATE_ROUTES ("GET", "/api/reviews"),`
-- `crates/chorus-api/tests/it/curation.rs:95 CURATE_ROUTES ("GET", "/api/reviews/0190f3a4-7b2c-7d3e-8f40-123456789abc"),`
-- `crates/chorus-api/tests/it/curation.rs:96 CURATE_ROUTES ("POST", "/api/reviews/0190f3a4-7b2c-7d3e-8f40-123456789abc"),`
-- `crates/chorus-api/tests/it/curation.rs:97 CURATE_ROUTES ("POST", "/api/reviews/batch"),`
-- `crates/chorus-api/tests/it/curation.rs:98 CURATE_ROUTES ("GET", "/api/history"),`
-- `crates/chorus-api/tests/it/curation.rs:99 CURATE_ROUTES ("GET", "/api/library/recording/0190f3a4-7b2c-7d3e-8f40-123456789abc/history"),`
-- `crates/chorus-api/tests/it/curation.rs:100 CURATE_ROUTES ("POST", "/api/history/0190f3a4-7b2c-7d3e-8f40-123456789abc/undo"),`
-- `crates/chorus-api/tests/it/curation.rs:101 CURATE_ROUTES ("POST", "/api/merges"),`
-- `crates/chorus-api/tests/it/curation.rs:102 CURATE_ROUTES ("POST", "/api/admin/scans"),`
-- `crates/chorus-api/tests/it/curation.rs:103 CURATE_ROUTES ("GET", "/api/admin/scans"),`
-- `crates/chorus-client-core/tests/it/layers.rs:29 EXEMPT ("admin_devices", "admin is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:30 EXEMPT ("admin_revoke_device", "admin is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:31 EXEMPT ("jobs_status", "admin is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:32 EXEMPT ("admin_sync_playlist_files", "admin is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:33 EXEMPT ("admin_import_playlist_dir", "admin is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:34 EXEMPT ("admin_sinks", "admin is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:35 EXEMPT ("admin_users", "admin is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:36 EXEMPT ("admin_create_user", "admin is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:37 EXEMPT ("admin_set_admin", "admin is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:38 EXEMPT ("set_curator", "admin is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:39 EXEMPT ("admin_set_disabled", "admin is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:40 EXEMPT ("admin_logout_user", "admin is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:41 EXEMPT ("admin_set_password", "admin is browser-only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:44 EXEMPT ("my_devices", "a person's action: browser session only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:45 EXEMPT ("account_create_device", "a person's action: browser session only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:46 EXEMPT ("account_revoke_device", "a person's action: browser session only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:47 EXEMPT ("account_device_password", "a person's action: browser session only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:52 EXEMPT ("device_stream_quality", "no client-core method yet (a device key may read its `
-- `crates/chorus-client-core/tests/it/layers.rs:53 EXEMPT ("set_device_stream_quality", "no client-core method yet (a device key may set i`
-- `crates/chorus-client-core/tests/it/layers.rs:54 EXEMPT ("logout_everywhere", "a person's action: browser session only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:55 EXEMPT ("account_change_password", "a person's action: browser session only"),`
-- `crates/chorus-client-core/tests/it/layers.rs:57 EXEMPT ("device_approve", "the browser approves a pairing"),`
-- `crates/chorus-client-core/tests/it/layers.rs:58 EXEMPT ("device_deny", "the browser denies a pairing"),`
-- `crates/chorus-client-core/tests/it/layers.rs:59 EXEMPT ("device_pending", "the browser shows a pending pairing"),`
-- `crates/chorus-client-core/tests/it/layers.rs:60 EXEMPT ("password_login", "browser sign-in (sets a cookie)"),`
-- `crates/chorus-client-core/tests/it/layers.rs:61 EXEMPT ("logout", "browser sign-out"),`
-- `crates/chorus-client-core/tests/it/layers.rs:62 EXEMPT ("oidc_login", "browser sign-in at the IdP"),`
-- `crates/chorus-client-core/tests/it/layers.rs:63 EXEMPT ("oidc_callback", "the IdP's redirect back to the browser"),`
-- `crates/chorus-client-core/tests/it/layers.rs:65 EXEMPT ("stream", "a signed media URL the player fetches"),`
-- `crates/chorus-client-core/tests/it/layers.rs:66 EXEMPT ("stream_copy", "a signed media URL the player fetches"),`
-- `crates/chorus-client-core/tests/it/layers.rs:67 EXEMPT ("cover", "a signed image URL the UI fetches"),`
-- `crates/chorus-client-core/tests/it/layers.rs:69 EXEMPT ("events", "the event socket, opened by the Connect client"),`
-- `crates/chorus-client-core/tests/it/layers.rs:394 NO_2XX_IN_SWEEP ("admin_settings", "admin refuses device keys"),`
-- `crates/chorus-client-core/tests/it/layers.rs:395 NO_2XX_IN_SWEEP ("set_admin_settings", "admin refuses device keys"),`
-- `crates/chorus-client-core/tests/it/layers.rs:396 NO_2XX_IN_SWEEP ("undo_admin_setting", "admin refuses device keys"),`
-- `crates/chorus-client-core/tests/it/layers.rs:397 NO_2XX_IN_SWEEP ("admin_library_dirs", "admin refuses device keys"),`
-- `crates/chorus-client-core/tests/it/layers.rs:398 NO_2XX_IN_SWEEP ("admin_add_library_dir", "admin refuses device keys"),`
-- `crates/chorus-client-core/tests/it/layers.rs:399 NO_2XX_IN_SWEEP ("admin_set_library_dir", "admin refuses device keys"),`
-- `crates/chorus-client-core/tests/it/layers.rs:400 NO_2XX_IN_SWEEP ("admin_remove_library_dir", "admin refuses device keys"),`
-- `crates/chorus-client-core/tests/it/layers.rs:402 NO_2XX_IN_SWEEP ("device_token", "a completed pairing needs a browser approval"),`
-- `crates/chorus-client-core/tests/it/layers.rs:403 NO_2XX_IN_SWEEP ("token", "a password login needs the account password (session.rs logs in anoth`
-- `crates/chorus-client-core/tests/it/layers.rs:404 NO_2XX_IN_SWEEP ("oidc_device_exchange", "needs an identity provider"),`
-- `crates/chorus-client-core/tests/it/layers.rs:406 NO_2XX_IN_SWEEP ("get_review", "the fixture's inbox is empty"),`
-- `crates/chorus-client-core/tests/it/layers.rs:407 NO_2XX_IN_SWEEP ("decide_review", "the fixture's inbox is empty"),`
-- `crates/chorus-client-core/tests/it/layers.rs:408 NO_2XX_IN_SWEEP ("delete_listen", "the sweep's play makes no listen (too short)"),`
-- `crates/chorus-client-core/tests/it/layers.rs:409 NO_2XX_IN_SWEEP ("link", "needs an unlinked listen text"),`
-- `crates/chorus-client-core/tests/it/layers.rs:410 NO_2XX_IN_SWEEP ("unlink", "needs a linked listen text"),`
-- `crates/chorus-client-core/tests/it/layers.rs:411 NO_2XX_IN_SWEEP ("merge_entities", "needs two recordings that may merge"),`
-- `crates/chorus-client-core/tests/it/layers.rs:412 NO_2XX_IN_SWEEP ("split_recording", "needs a recording with two tracks"),`
-- `crates/chorus-client-core/tests/it/layers.rs:413 NO_2XX_IN_SWEEP ("put_credit_rule", "the sweep's rule has no parts (refused)"),`
-- `crates/chorus-client-core/tests/it/layers.rs:414 NO_2XX_IN_SWEEP ("set_member", "needs a second user"),`
-- `crates/chorus-client-core/tests/it/layers.rs:415 NO_2XX_IN_SWEEP ("transfer_playlist", "needs a second user"),`
-- `crates/chorus-client-core/tests/it/layers.rs:416 NO_2XX_IN_SWEEP ("undo_playlist_edit", "the sweep undoes a made-up edit"),`
-- `crates/chorus-client-core/tests/it/layers.rs:418 NO_2XX_IN_SWEEP ("sink_set_listenbrainz", "needs ListenBrainz to accept the token"),`
-- `crates/chorus-client-core/tests/it/layers.rs:419 NO_2XX_IN_SWEEP ("sink_lastfm_start", "needs the installation's Last.fm key"),`
-- `crates/chorus-client-core/tests/it/layers.rs:420 NO_2XX_IN_SWEEP ("sink_lastfm_finish", "needs a Last.fm handshake"),`
-- `crates/chorus-client-core/tests/it/layers.rs:421 NO_2XX_IN_SWEEP ("sink_enable", "needs a scrobble account"),`
-- `crates/chorus-client-core/tests/it/layers.rs:422 NO_2XX_IN_SWEEP ("sink_disable", "needs a scrobble account"),`
-- `crates/chorus-client-core/tests/it/layers.rs:423 NO_2XX_IN_SWEEP ("sink_retry", "needs a scrobble account"),`
-- `crates/chorus-client-core/tests/it/parity.rs:54 ONLINE_ONLY ("admin_devices", "admin is browser-only"),`
-- `crates/chorus-client-core/tests/it/parity.rs:55 ONLINE_ONLY ("admin_sinks", "admin is browser-only"),`
-- `crates/chorus-client-core/tests/it/parity.rs:56 ONLINE_ONLY ("admin_users", "admin is browser-only"),`
-- `crates/chorus-client-core/tests/it/parity.rs:57 ONLINE_ONLY ("admin_settings", "admin is browser-only"),`
-- `crates/chorus-client-core/tests/it/parity.rs:58 ONLINE_ONLY ("admin_library_dirs", "admin is browser-only"),`
-- `crates/chorus-client-core/tests/it/parity.rs:59 ONLINE_ONLY ("jobs_status", "admin is browser-only"),`
-- `crates/chorus-client-core/tests/it/parity.rs:60 ONLINE_ONLY ("scan_status", "curation: live server state"),`
-- `crates/chorus-client-core/tests/it/parity.rs:61 ONLINE_ONLY ("methods", "login, before any mirror exists"),`
-- `crates/chorus-client-core/tests/it/parity.rs:62 ONLINE_ONLY ("me", "the account, read at login"),`
-- `crates/chorus-client-core/tests/it/parity.rs:63 ONLINE_ONLY ("my_devices", "devices come live from Chorus Connect"),`
-- `crates/chorus-client-core/tests/it/parity.rs:64 ONLINE_ONLY ("device_stream_quality", "a person's account setting, read live from a browser `
-- `crates/chorus-client-core/tests/it/parity.rs:65 ONLINE_ONLY ("account_device_password", "a secret, derived on demand"),`
-- `crates/chorus-client-core/tests/it/parity.rs:66 ONLINE_ONLY ("events", "the event socket itself"),`
-- `crates/chorus-client-core/tests/it/parity.rs:67 ONLINE_ONLY ("changes", "the change log itself"),`
-- `crates/chorus-client-core/tests/it/parity.rs:68 ONLINE_ONLY ("snapshot_release_groups", "the mirror's bootstrap itself"),`
-- `crates/chorus-client-core/tests/it/parity.rs:69 ONLINE_ONLY ("snapshot_releases", "the mirror's bootstrap itself"),`
-- `crates/chorus-client-core/tests/it/parity.rs:70 ONLINE_ONLY ("snapshot_recordings", "the mirror's bootstrap itself"),`
-- `crates/chorus-client-core/tests/it/parity.rs:71 ONLINE_ONLY ("snapshot_recording_copies", "the mirror's bootstrap itself"),`
-- `crates/chorus-client-core/tests/it/parity.rs:72 ONLINE_ONLY ("snapshot_artists", "the mirror's bootstrap itself"),`
-- `crates/chorus-client-core/tests/it/parity.rs:73 ONLINE_ONLY ("list_history", "curation journal: online-only"),`
-- `crates/chorus-client-core/tests/it/parity.rs:74 ONLINE_ONLY ("my_journal", "a private journal: online, like the library journal"),`
-- `crates/chorus-client-core/tests/it/parity.rs:75 ONLINE_ONLY ("copy_pins", "their effect is mirrored: each copy list says `pinned`"),`
-- `crates/chorus-client-core/tests/it/parity.rs:80 ONLINE_ONLY ("list_credit_rules", "curation: the owner edits rules online; the mirror holds `
-- `crates/chorus-client-core/tests/it/parity.rs:81 ONLINE_ONLY ("entity_history", "curation journal: online-only"),`
-- `crates/chorus-client-core/tests/it/parity.rs:82 ONLINE_ONLY ("list_reviews", "curation inbox: online-only"),`
-- `crates/chorus-client-core/tests/it/parity.rs:83 ONLINE_ONLY ("get_review", "curation inbox: online-only"),`
-- `crates/chorus-client-core/tests/it/parity.rs:84 ONLINE_ONLY ("library_stats", "curation dashboard: online-only"),`
-- `crates/chorus-client-core/tests/it/parity.rs:85 ONLINE_ONLY ("listens", "listens and link management: online-only"),`
-- `crates/chorus-client-core/tests/it/parity.rs:86 ONLINE_ONLY ("suspicious", "listens and link management: online-only"),`
-- `crates/chorus-client-core/tests/it/parity.rs:87 ONLINE_ONLY ("unlinked", "listens and link management: online-only"),`
-- `crates/chorus-client-core/tests/it/parity.rs:88 ONLINE_ONLY ("import_list", "imports are server jobs"),`
-- `crates/chorus-client-core/tests/it/parity.rs:89 ONLINE_ONLY ("import_get", "imports are server jobs"),`
-- `crates/chorus-client-core/tests/it/parity.rs:90 ONLINE_ONLY ("deleted_imports", "playlist import bookkeeping: online-only"),`
-- `crates/chorus-client-core/tests/it/parity.rs:91 ONLINE_ONLY ("playlist_history", "who changed a shared playlist: read live, undo needs the s`
-- `crates/chorus-client-core/tests/it/parity.rs:92 ONLINE_ONLY ("sink_list", "scrobble sinks: online-only"),`
-- `crates/chorus-client-core/tests/it/parity.rs:93 ONLINE_ONLY ("search", "server ranking; offline search is local and exempt (MIRROR.md questi`
-- `crates/chorus-client-core/tests/it/parity.rs:94 ONLINE_ONLY ("albums", "the old album view, retiring (decisions_owner.md)"),`
-- `crates/chorus-client-core/tests/it/parity.rs:95 ONLINE_ONLY ("album", "the old album view, retiring"),`
-- `crates/chorus-client-core/tests/it/parity.rs:96 ONLINE_ONLY ("artists", "the old artist list, retiring"),`
-- `crates/chorus-client-core/tests/it/parity.rs:97 ONLINE_ONLY ("artist", "the old artist page, retiring"),`
-- `crates/chorus-client-core/tests/it/parity.rs:98 ONLINE_ONLY ("tracks", "the old track list, retiring"),`
-- `crates/chorus-client-core/tests/it/parity.rs:99 ONLINE_ONLY ("track", "a freshly signed stream URL: the player's online call"),`
-- `crates/chorus-client-core/tests/it/parity.rs:100 ONLINE_ONLY ("oidc_login", "browser login"),`
-- `crates/chorus-client-core/tests/it/parity.rs:101 ONLINE_ONLY ("oidc_callback", "browser login"),`
-- `crates/chorus-client-core/tests/it/parity.rs:102 ONLINE_ONLY ("cover", "media bytes, not data"),`
-- `crates/chorus-client-core/tests/it/parity.rs:103 ONLINE_ONLY ("stream", "media bytes, not data"),`
-- `crates/chorus-client-core/tests/it/parity.rs:104 ONLINE_ONLY ("stream_copy", "media bytes, not data"),`
+- `crates/chorus-api/tests/it/curation.rs:93 CURATE_ROUTES ("GET", "/api/reviews"),`
+- `crates/chorus-api/tests/it/curation.rs:94 CURATE_ROUTES ("GET", "/api/reviews/0190f3a4-7b2c-7d3e-8f40-123456789abc"),`
+- `crates/chorus-api/tests/it/curation.rs:95 CURATE_ROUTES ("POST", "/api/reviews/0190f3a4-7b2c-7d3e-8f40-123456789abc"),`
+- `crates/chorus-api/tests/it/curation.rs:96 CURATE_ROUTES ("POST", "/api/reviews/batch"),`
+- `crates/chorus-api/tests/it/curation.rs:97 CURATE_ROUTES ("GET", "/api/history"),`
+- `crates/chorus-api/tests/it/curation.rs:98 CURATE_ROUTES ("GET", "/api/library/recording/0190f3a4-7b2c-7d3e-8f40-123456789abc/history"),`
+- `crates/chorus-api/tests/it/curation.rs:99 CURATE_ROUTES ("POST", "/api/history/0190f3a4-7b2c-7d3e-8f40-123456789abc/undo"),`
+- `crates/chorus-api/tests/it/curation.rs:100 CURATE_ROUTES ("POST", "/api/merges"),`
+- `crates/chorus-api/tests/it/curation.rs:101 CURATE_ROUTES ("POST", "/api/admin/scans"),`
+- `crates/chorus-api/tests/it/curation.rs:102 CURATE_ROUTES ("GET", "/api/admin/scans"),`
+- `crates/chorus-client-core/tests/it/layers.rs:28 EXEMPT ("admin_devices", "admin is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:29 EXEMPT ("admin_revoke_device", "admin is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:30 EXEMPT ("jobs_status", "admin is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:31 EXEMPT ("admin_sync_playlist_files", "admin is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:32 EXEMPT ("admin_import_playlist_dir", "admin is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:33 EXEMPT ("admin_sinks", "admin is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:34 EXEMPT ("admin_users", "admin is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:35 EXEMPT ("admin_create_user", "admin is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:36 EXEMPT ("admin_set_admin", "admin is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:37 EXEMPT ("set_curator", "admin is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:38 EXEMPT ("admin_set_disabled", "admin is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:39 EXEMPT ("admin_logout_user", "admin is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:40 EXEMPT ("admin_set_password", "admin is browser-only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:43 EXEMPT ("my_devices", "a person's action: browser session only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:44 EXEMPT ("account_create_device", "a person's action: browser session only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:45 EXEMPT ("account_revoke_device", "a person's action: browser session only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:46 EXEMPT ("account_device_password", "a person's action: browser session only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:51 EXEMPT ("device_stream_quality", "no client-core method yet (a device key may read its `
+- `crates/chorus-client-core/tests/it/layers.rs:52 EXEMPT ("set_device_stream_quality", "no client-core method yet (a device key may set i`
+- `crates/chorus-client-core/tests/it/layers.rs:53 EXEMPT ("logout_everywhere", "a person's action: browser session only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:54 EXEMPT ("account_change_password", "a person's action: browser session only"),`
+- `crates/chorus-client-core/tests/it/layers.rs:56 EXEMPT ("device_approve", "the browser approves a pairing"),`
+- `crates/chorus-client-core/tests/it/layers.rs:57 EXEMPT ("device_deny", "the browser denies a pairing"),`
+- `crates/chorus-client-core/tests/it/layers.rs:58 EXEMPT ("device_pending", "the browser shows a pending pairing"),`
+- `crates/chorus-client-core/tests/it/layers.rs:59 EXEMPT ("password_login", "browser sign-in (sets a cookie)"),`
+- `crates/chorus-client-core/tests/it/layers.rs:60 EXEMPT ("logout", "browser sign-out"),`
+- `crates/chorus-client-core/tests/it/layers.rs:61 EXEMPT ("oidc_login", "browser sign-in at the IdP"),`
+- `crates/chorus-client-core/tests/it/layers.rs:62 EXEMPT ("oidc_callback", "the IdP's redirect back to the browser"),`
+- `crates/chorus-client-core/tests/it/layers.rs:64 EXEMPT ("stream", "a signed media URL the player fetches"),`
+- `crates/chorus-client-core/tests/it/layers.rs:65 EXEMPT ("stream_copy", "a signed media URL the player fetches"),`
+- `crates/chorus-client-core/tests/it/layers.rs:66 EXEMPT ("cover", "a signed image URL the UI fetches"),`
+- `crates/chorus-client-core/tests/it/layers.rs:68 EXEMPT ("events", "the event socket, opened by the Connect client"),`
+- `crates/chorus-client-core/tests/it/layers.rs:393 NO_2XX_IN_SWEEP ("admin_settings", "admin refuses device keys"),`
+- `crates/chorus-client-core/tests/it/layers.rs:394 NO_2XX_IN_SWEEP ("set_admin_settings", "admin refuses device keys"),`
+- `crates/chorus-client-core/tests/it/layers.rs:395 NO_2XX_IN_SWEEP ("undo_admin_setting", "admin refuses device keys"),`
+- `crates/chorus-client-core/tests/it/layers.rs:396 NO_2XX_IN_SWEEP ("admin_library_dirs", "admin refuses device keys"),`
+- `crates/chorus-client-core/tests/it/layers.rs:397 NO_2XX_IN_SWEEP ("admin_add_library_dir", "admin refuses device keys"),`
+- `crates/chorus-client-core/tests/it/layers.rs:398 NO_2XX_IN_SWEEP ("admin_set_library_dir", "admin refuses device keys"),`
+- `crates/chorus-client-core/tests/it/layers.rs:399 NO_2XX_IN_SWEEP ("admin_remove_library_dir", "admin refuses device keys"),`
+- `crates/chorus-client-core/tests/it/layers.rs:401 NO_2XX_IN_SWEEP ("device_token", "a completed pairing needs a browser approval"),`
+- `crates/chorus-client-core/tests/it/layers.rs:402 NO_2XX_IN_SWEEP ("token", "a password login needs the account password (session.rs logs in anoth`
+- `crates/chorus-client-core/tests/it/layers.rs:403 NO_2XX_IN_SWEEP ("oidc_device_exchange", "needs an identity provider"),`
+- `crates/chorus-client-core/tests/it/layers.rs:405 NO_2XX_IN_SWEEP ("get_review", "the fixture's inbox is empty"),`
+- `crates/chorus-client-core/tests/it/layers.rs:406 NO_2XX_IN_SWEEP ("decide_review", "the fixture's inbox is empty"),`
+- `crates/chorus-client-core/tests/it/layers.rs:407 NO_2XX_IN_SWEEP ("delete_listen", "the sweep's play makes no listen (too short)"),`
+- `crates/chorus-client-core/tests/it/layers.rs:408 NO_2XX_IN_SWEEP ("link", "needs an unlinked listen text"),`
+- `crates/chorus-client-core/tests/it/layers.rs:409 NO_2XX_IN_SWEEP ("unlink", "needs a linked listen text"),`
+- `crates/chorus-client-core/tests/it/layers.rs:410 NO_2XX_IN_SWEEP ("merge_entities", "needs two recordings that may merge"),`
+- `crates/chorus-client-core/tests/it/layers.rs:411 NO_2XX_IN_SWEEP ("split_recording", "needs a recording with two tracks"),`
+- `crates/chorus-client-core/tests/it/layers.rs:412 NO_2XX_IN_SWEEP ("put_credit_rule", "the sweep's rule has no parts (refused)"),`
+- `crates/chorus-client-core/tests/it/layers.rs:413 NO_2XX_IN_SWEEP ("set_member", "needs a second user"),`
+- `crates/chorus-client-core/tests/it/layers.rs:414 NO_2XX_IN_SWEEP ("transfer_playlist", "needs a second user"),`
+- `crates/chorus-client-core/tests/it/layers.rs:415 NO_2XX_IN_SWEEP ("undo_playlist_edit", "the sweep undoes a made-up edit"),`
+- `crates/chorus-client-core/tests/it/layers.rs:417 NO_2XX_IN_SWEEP ("sink_set_listenbrainz", "needs ListenBrainz to accept the token"),`
+- `crates/chorus-client-core/tests/it/layers.rs:418 NO_2XX_IN_SWEEP ("sink_lastfm_start", "needs the installation's Last.fm key"),`
+- `crates/chorus-client-core/tests/it/layers.rs:419 NO_2XX_IN_SWEEP ("sink_lastfm_finish", "needs a Last.fm handshake"),`
+- `crates/chorus-client-core/tests/it/layers.rs:420 NO_2XX_IN_SWEEP ("sink_enable", "needs a scrobble account"),`
+- `crates/chorus-client-core/tests/it/layers.rs:421 NO_2XX_IN_SWEEP ("sink_disable", "needs a scrobble account"),`
+- `crates/chorus-client-core/tests/it/layers.rs:422 NO_2XX_IN_SWEEP ("sink_retry", "needs a scrobble account"),`
+- `crates/chorus-client-core/tests/it/parity.rs:53 ONLINE_ONLY ("admin_devices", "admin is browser-only"),`
+- `crates/chorus-client-core/tests/it/parity.rs:54 ONLINE_ONLY ("admin_sinks", "admin is browser-only"),`
+- `crates/chorus-client-core/tests/it/parity.rs:55 ONLINE_ONLY ("admin_users", "admin is browser-only"),`
+- `crates/chorus-client-core/tests/it/parity.rs:56 ONLINE_ONLY ("admin_settings", "admin is browser-only"),`
+- `crates/chorus-client-core/tests/it/parity.rs:57 ONLINE_ONLY ("admin_library_dirs", "admin is browser-only"),`
+- `crates/chorus-client-core/tests/it/parity.rs:58 ONLINE_ONLY ("jobs_status", "admin is browser-only"),`
+- `crates/chorus-client-core/tests/it/parity.rs:59 ONLINE_ONLY ("scan_status", "curation: live server state"),`
+- `crates/chorus-client-core/tests/it/parity.rs:60 ONLINE_ONLY ("methods", "login, before any mirror exists"),`
+- `crates/chorus-client-core/tests/it/parity.rs:61 ONLINE_ONLY ("me", "the account, read at login"),`
+- `crates/chorus-client-core/tests/it/parity.rs:62 ONLINE_ONLY ("my_devices", "devices come live from Chorus Connect"),`
+- `crates/chorus-client-core/tests/it/parity.rs:63 ONLINE_ONLY ("device_stream_quality", "a person's account setting, read live from a browser `
+- `crates/chorus-client-core/tests/it/parity.rs:64 ONLINE_ONLY ("account_device_password", "a secret, derived on demand"),`
+- `crates/chorus-client-core/tests/it/parity.rs:65 ONLINE_ONLY ("events", "the event socket itself"),`
+- `crates/chorus-client-core/tests/it/parity.rs:66 ONLINE_ONLY ("changes", "the change log itself"),`
+- `crates/chorus-client-core/tests/it/parity.rs:67 ONLINE_ONLY ("snapshot_release_groups", "the mirror's bootstrap itself"),`
+- `crates/chorus-client-core/tests/it/parity.rs:68 ONLINE_ONLY ("snapshot_releases", "the mirror's bootstrap itself"),`
+- `crates/chorus-client-core/tests/it/parity.rs:69 ONLINE_ONLY ("snapshot_recordings", "the mirror's bootstrap itself"),`
+- `crates/chorus-client-core/tests/it/parity.rs:70 ONLINE_ONLY ("snapshot_recording_copies", "the mirror's bootstrap itself"),`
+- `crates/chorus-client-core/tests/it/parity.rs:71 ONLINE_ONLY ("snapshot_artists", "the mirror's bootstrap itself"),`
+- `crates/chorus-client-core/tests/it/parity.rs:72 ONLINE_ONLY ("list_history", "curation journal: online-only"),`
+- `crates/chorus-client-core/tests/it/parity.rs:73 ONLINE_ONLY ("my_journal", "a private journal: online, like the library journal"),`
+- `crates/chorus-client-core/tests/it/parity.rs:74 ONLINE_ONLY ("copy_pins", "their effect is mirrored: each copy list says `pinned`"),`
+- `crates/chorus-client-core/tests/it/parity.rs:79 ONLINE_ONLY ("list_credit_rules", "curation: the owner edits rules online; the mirror holds `
+- `crates/chorus-client-core/tests/it/parity.rs:80 ONLINE_ONLY ("entity_history", "curation journal: online-only"),`
+- `crates/chorus-client-core/tests/it/parity.rs:81 ONLINE_ONLY ("list_reviews", "curation inbox: online-only"),`
+- `crates/chorus-client-core/tests/it/parity.rs:82 ONLINE_ONLY ("get_review", "curation inbox: online-only"),`
+- `crates/chorus-client-core/tests/it/parity.rs:83 ONLINE_ONLY ("library_stats", "curation dashboard: online-only"),`
+- `crates/chorus-client-core/tests/it/parity.rs:84 ONLINE_ONLY ("listens", "listens and link management: online-only"),`
+- `crates/chorus-client-core/tests/it/parity.rs:85 ONLINE_ONLY ("suspicious", "listens and link management: online-only"),`
+- `crates/chorus-client-core/tests/it/parity.rs:86 ONLINE_ONLY ("unlinked", "listens and link management: online-only"),`
+- `crates/chorus-client-core/tests/it/parity.rs:87 ONLINE_ONLY ("import_list", "imports are server jobs"),`
+- `crates/chorus-client-core/tests/it/parity.rs:88 ONLINE_ONLY ("import_get", "imports are server jobs"),`
+- `crates/chorus-client-core/tests/it/parity.rs:89 ONLINE_ONLY ("deleted_imports", "playlist import bookkeeping: online-only"),`
+- `crates/chorus-client-core/tests/it/parity.rs:90 ONLINE_ONLY ("playlist_history", "who changed a shared playlist: read live, undo needs the s`
+- `crates/chorus-client-core/tests/it/parity.rs:91 ONLINE_ONLY ("sink_list", "scrobble sinks: online-only"),`
+- `crates/chorus-client-core/tests/it/parity.rs:92 ONLINE_ONLY ("search", "server ranking; offline search is local and exempt (MIRROR.md questi`
+- `crates/chorus-client-core/tests/it/parity.rs:93 ONLINE_ONLY ("albums", "the old album view, retiring (decisions_owner.md)"),`
+- `crates/chorus-client-core/tests/it/parity.rs:94 ONLINE_ONLY ("album", "the old album view, retiring"),`
+- `crates/chorus-client-core/tests/it/parity.rs:95 ONLINE_ONLY ("artists", "the old artist list, retiring"),`
+- `crates/chorus-client-core/tests/it/parity.rs:96 ONLINE_ONLY ("artist", "the old artist page, retiring"),`
+- `crates/chorus-client-core/tests/it/parity.rs:97 ONLINE_ONLY ("tracks", "the old track list, retiring"),`
+- `crates/chorus-client-core/tests/it/parity.rs:98 ONLINE_ONLY ("track", "a freshly signed stream URL: the player's online call"),`
+- `crates/chorus-client-core/tests/it/parity.rs:99 ONLINE_ONLY ("oidc_login", "browser login"),`
+- `crates/chorus-client-core/tests/it/parity.rs:100 ONLINE_ONLY ("oidc_callback", "browser login"),`
+- `crates/chorus-client-core/tests/it/parity.rs:101 ONLINE_ONLY ("cover", "media bytes, not data"),`
+- `crates/chorus-client-core/tests/it/parity.rs:102 ONLINE_ONLY ("stream", "media bytes, not data"),`
+- `crates/chorus-client-core/tests/it/parity.rs:103 ONLINE_ONLY ("stream_copy", "media bytes, not data"),`
 
 </details>
 

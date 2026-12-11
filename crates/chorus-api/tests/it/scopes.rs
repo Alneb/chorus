@@ -7,7 +7,6 @@
 //! * a session-only route called with a device key (all scopes) → 403;
 //! * `admin` routes: a non-admin's session → 403, and no device key carries `admin` at all;
 //! * `curate` routes: a session of a user who is neither curator nor admin → 403.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::common;
 use std::sync::Arc;

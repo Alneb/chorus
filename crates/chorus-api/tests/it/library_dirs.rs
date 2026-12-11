@@ -1,6 +1,5 @@
 //! Library directories, admin (REFACTOR-library-dirs.md): list, add, change, remove (with and
 //! without forget); a second directory's file streams from that directory.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::common;
 use std::sync::Arc;
