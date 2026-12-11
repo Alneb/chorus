@@ -38,6 +38,13 @@ folds in every decision in memory/decisions_owner.md up to
   renamer [G-190–G-199]. **The goal is merging sources and their data, and clients that make
   the sources easy to explore**, both to correct errors and just to explore (every value shows
   where it came from). Nothing is written into files before MD8, and then only by hand.
+  **MD0 is written** ([design/METADATA.md](design/METADATA.md), session 016): metadata is
+  "the whole brain of our app" (owner, 2026-12-11): every inflow (scanner, scrobbles, imports,
+  playlists, discovery, outside sources, manual edits) passes through one crate,
+  `chorus-metadata`, with one normaliser, one judge with a policy per purpose, per-field claims
+  with their sources and a consensus by field policy [G-300–G-308]. The catalogue branch merges
+  into `metadata` first; the rule files move into the crate only after `discovery` and `metadata`
+  are merged (facade first, move last, METADATA.md §12). Its questions for the owner: §17.
 
 ## 1. How the roadmap got here: the earlier orders, and what they taught
 
@@ -350,6 +357,7 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 | G-171 | missing | M8 | The search-quality corpus: live runs by hand record the answers, the gate replays them as a ratchet (owner's answer A) (B5) |
 | G-172 | missing | M8 | The one-off catalogue preparation script, outside chorus, run on the homeserver for both tiers and compared (owner, 2026-12-11): popularity ≥ 1… |
 | G-173 | missing | M8 | `chorus-catalogue`: import of the prepared `catalogue.db`, read-only lookups by ISRC/Spotify id/UPC, FTS5 candidates, the `catalogue_link` pass (B6) |
+| G-307 | missing | M8 | The two-way discovery contract: `Wanted`, the alias book without channel names, stream evidence as claims (METADATA §8) |
 | G-174 | missing | M8 | Spotify CSV (Exportify) → playlist, unmatched rows kept with hints (B7) |
 | G-175 | missing | M8 | The `request` table (like-to-own, pin, capture, want, hole) and its lifecycle; the queue half of G-035 (B8) |
 | G-176 | missing | M8 | Fill holes from the catalogue's album track lists; lossy-only and transcode-suspect reports (B9) |
@@ -383,6 +391,7 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 | G-206 | missing | M6 | Web: the admin pages (users, every user's devices, library folders, jobs, every user's scrobble accounts, importing a playlist folder, writing… |
 | G-155 | missing | M6 | Web: shuffle and the two-layer queue UI |
 | G-187 | missing | M6 | Web: Discover, merged search with sources, holes, requests |
+| G-305 | missing | M6 | Web: the sources explorer and the side-by-side release comparison (METADATA §11) |
 | G-140 | missing | M6 | The web player registers one device per browser on its first play (Q5) |
 | G-131 | missing | M6 | The web import page shows the "deleted before" count next to "already there", the playlist page a "Transfer ownership…" control and the settings… |
 | G-096 | missing | M6 | The LRCLIB on/off switch on the web settings page |
@@ -399,6 +408,13 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 | Id | Status | M | What |
 |---|---|---|---|
 | G-235 | missing | M4 | MusicBrainz matching of the owned library: releases, recordings and artists looked up (by the MBIDs and ISRCs the files carry, then by search with… |
+| G-300 | missing | M4 | The `chorus-metadata` crate: facades, one `Source` enum, observations, claims, field policies, one feature extractor, purposes, length profiles (METADATA MD1.2) |
+| G-301 | missing | M4 | One name fixture for every normal form; the Python ports checked in the gate (MD1.3) |
+| G-302 | missing | M4 | Per-field provenance: `source_record`, `claim`, `lookup_cache`, `catalogue_link`, consensus materialised (MD1.4) |
+| G-303 | missing | M4 | The sources explorer API: per-field sources, source records, on-demand lookup, link / unlink / use a source's value (MD1.8) |
+| G-304 | missing | M3 | TUI: the Sources panel and the lookup screen (MD1.8) |
+| G-306 | missing | M4 | C-day: the rule files moved into `chorus-metadata` after the discovery and metadata merges; no verdict may change |
+| G-308 | missing | M4 | `metadata-report.py`: coverage, disagreements, auto / review / none, the wrong-link audit (MD1.9) |
 | G-229 | missing | M5 | The organiser AI: the learned confidence scorer (MusicBrainz-dump pairs extracted once on the laptop, synthetic transcodes, review decisions as… |
 | G-230 | missing | M5 | slskd/Soulseek as a lossless acquisition source (owner, session 001: "slskd, everything") |
 | G-190 | missing | M5 | Tag writer core: the typed Picard-compatible mapping (`TagField` × ID3v2.4/2.3, Vorbis, MP4, APE; typed values) and the native read-modify-write… |
@@ -457,3 +473,4 @@ exactly one stage. A new gap is added to a stage here when it is registered.
 _Written in session-013 — 2026-12-11 (v6: one roadmap from the history of v1–v5.2, the owner's 2026-12-11 answers and TUI feedback; every open gap placed)._
 _Updated in session-013 — 2026-12-11 (G-220 done)._
 _Updated in session-014 — 2026-12-11 (two lines: A main line with the TUI first, B discovery + metadata + clean and complete by agents)._
+_Updated in session-016 — 2026-12-11 (MD0 written: design/METADATA.md; G-300–G-308 placed)._
