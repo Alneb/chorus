@@ -96,7 +96,7 @@ The ListenBrainz/Last.fm clients and the listen-import pipeline live in chorus-s
 1. ~~**Granting `curate`.**~~ **Answered by the curation step (session 007): a per-user `curator` flag an admin sets (`PUT /api/admin/users/{name}/curate`); `curate` needs the scope and the flag (or admin).** Original question: Scopes are per device, not per user: every first-party device already gets `curate` (`presets::FIRST_PARTY`), so there is no per-user grant to expose. Options: (a, default) leave as is; (b) add a per-user `can_curate` flag the admin toggles, which first-party devices then respect; (c) let `POST /api/devices` take a scope list so a person can mint a device without `curate`.
 2. ~~**Users and devices by name/integer id.**~~ **Answered (session 007): uuids for both; built in session 008.** Original question: Keep names and integer ids (default; they are what the CLI shows), or give users and devices public uuids before release?
 3. ~~**Playlist folder import scope.**~~ **Answered (session 007): admin only**, moved to `/api/admin/playlists/imports` with an optional `owner`.
-4. **Import status durability.** In memory (default) or an `import_job` table so progress survives a restart? [G-002]
+4. ~~**Import status durability.**~~ **Answered (owner, 2026-12-11): imports are resumable: progress in the DB, continued after a restart** (§Resumable imports, session 013). Original question: In memory (default) or an `import_job` table so progress survives a restart? [G-002]
 5. ~~**Admin disabling a user.**~~ **Answered (session 007): a `disabled` flag now (login refused, sessions and devices revoked, data kept); deleting later.** Original question: The store has no "disabled" flag; today an admin can log a user out and revoke their devices. Add a disable flag?
 
 6. ~~**Admin from the TUI/desktop.**~~ **Answered (session 007): browser only.** No device key carries `admin` (enforced in `Principal::allows`), and chorus-client-core's admin methods were removed. Original question: Should an admin be able to mint a device with the `admin` scope (e.g. `POST /api/devices` with `admin: true`, session-only)? Default: no, admin work happens in a browser session; client-core's admin methods wait for that decision.
@@ -104,6 +104,29 @@ The ListenBrainz/Last.fm clients and the listen-import pipeline live in chorus-s
 ## Built since this was written
 - Disabling a user (question 5): the `disabled` flag, session 008 (`PUT /api/admin/users/{user}/disabled`).
 - A per-user curate grant (question 1): the `curator` flag (`PUT /api/admin/users/{user}/curate`).
+
+## Resumable imports (design, session 013) [G-002]
+Owner (2026-12-11): an import continues after a restart. The unit of resumption is the **file**:
+importing a file is already idempotent (a listen already stored is counted `already_there`, a
+deleted one stays deleted), so re-running an interrupted file can't store anything twice, and
+row-level checkpoints aren't needed.
+
+- **Tables** (in `0001_schema.sql` while the schema is still mutable): `import_job` (id, `uuid`
+  public id, user, format, `state` ∈ running/done/failed, file count, started/finished, error) and
+  `import_file` (job, ordinal, uploaded name, `report` JSON once read). A file with a report is
+  done.
+- **Spool:** the uploads go to `<spool>/import-<job uuid>/<ordinal>` (no longer a `TempDir` dropped
+  with the task), so they outlive a restart. The directory goes when the job ends (done or failed).
+- **Start-up:** the server resumes every `running` job: the files without a report are imported in
+  order, the reports already stored stay. If the spool is gone (a wiped disk), the job fails
+  with "the uploaded files are gone: upload them again (nothing is stored twice)".
+- **API:** the id becomes the job's public uuid (`ImportUid`; the old number was valid only until
+  a restart). `GET /api/imports` lists the caller's jobs from the database (newest first, the last
+  50), not only those since start-up. One running import per user, checked in the database.
+- **Layers:** the store owns the rows; chorus-services' `Imports` area runs a job (spool → files →
+  reports) through the `ListenImports` port, so the API and the start-up resume share one loop.
+- **Test:** a job whose first file is done and whose second isn't, "restarted" (a new state over the
+  same database and spool), ends `done` with both reports and the first file not imported twice.
 
 ## Not built
 - Deleting a user [G-001]. Partly decided (schema audit question 3, session 009): their shared playlists go to the oldest other editor and their private ones are deleted; what happens to their listens and scrobble accounts is still to design.
@@ -113,3 +136,4 @@ _Written in session-007 — 2026-12-09._
 _Updated in session-007 — 2026-12-09 (playlist folder import is admin-only; admin is browser-only, so chorus-client-core has no admin methods)._
 _Updated in session-009 — 2026-12-10 (sink routes by account uuid; url and backfill_since)._
 _Updated in session-012 — 2026-12-10 (gap registry ids; stale "not built" items corrected)._
+_Updated in session-013 — 2026-12-11 (question 4 answered: resumable imports designed)._
