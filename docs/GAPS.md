@@ -55,12 +55,12 @@ would belong to.
 | Phase | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 29 | 6 | 21 | 56 |
-| B: discovery (M8 stream tier) | 2 | 0 | 30 | 32 |
+| B: discovery (M8 stream tier) | 2 | 0 | 31 | 33 |
 | C: TUI (rest of M3) | 10 | 7 | 38 | 55 |
 | D: web (M6) | 1 | 2 | 27 | 30 |
 | E: clean and complete (M4 + M5) | 0 | 1 | 34 | 35 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 28 | 28 |
-| **all** | 42 | 16 | 178 | 236 |
+| **all** | 42 | 16 | 179 | 237 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
@@ -71,7 +71,7 @@ would belong to.
 | M5 | 0 | 0 | 17 | 17 |
 | M6 | 0 | 1 | 25 | 26 |
 | M7 | 0 | 0 | 1 | 1 |
-| M8 | 3 | 0 | 26 | 29 |
+| M8 | 3 | 0 | 27 | 30 |
 | M9 | 0 | 0 | 6 | 6 |
 | M10 | 0 | 0 | 2 | 2 |
 | M11 | 0 | 0 | 1 | 1 |
@@ -320,6 +320,7 @@ would belong to.
 | G-254 | missing | M14 | F | Network renderers: a UPnP/DLNA media server and Sonos (Jellyfin, Plex, Lyrion have them); deferred, not refused (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
 | G-255 | missing | M3 | C | Player conveniences in the clients: sleep timer, equalizer, playback speed (Plexamp, Symfonium) (owner's inventory request, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
 | G-256 | missing | M8 | B | SponsorBlock: skip a video's non-music segments (intro, outro, talk, `music_offtopic`) when a YouTube stream plays; the segments fetched with the resolve and cached with it (owner, 2026-12-11: "sponsorblock for non music parts is important in general") | [18-inventory](research/18-feature-inventory.md) |
+| G-257 | missing | M8 | B | Where a listen was played: keep ListenBrainz's `origin_url`, `music_service` and `media_player` on each listen (imports read them; today only the client name is kept), and send them for chorus's own plays (a remote copy's provider URL, e.g. the YouTube page) so the history says where a song was heard and can play it again from there. ListenBrainz only; Last.fm has no such field (owner, 2026-12-11) | [18-inventory](research/18-feature-inventory.md) |
 
 _Written in session-012 — 2026-12-10 (the registry, its check and the generated status table)._
 

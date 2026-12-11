@@ -189,5 +189,6 @@ The capability matrix ([design/CAPABILITIES.md](../design/CAPABILITIES.md)) trac
 across layers.
 
 - Discovery streams skip non-music video parts with SponsorBlock [G-256] (owner, 2026-12-11).
+- Listens keep where they were played (ListenBrainz `origin_url`, `music_service`) [G-257] (owner, 2026-12-11).
 
 _Updated in session-015 — 2026-12-11._
