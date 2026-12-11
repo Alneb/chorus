@@ -1002,7 +1002,7 @@ impl App {
     }
 
     fn selected_entry(&self) -> Option<EntryId> {
-        self.queue_list.selected().and_then(|i| self.snapshot.queue.entries().get(i)).map(|e| e.id)
+        self.queue_list.selected().and_then(|i| self.snapshot.queue.entries().get(i).copied()).map(|e| e.id)
     }
 
     /// The single track the selection names, in views whose rows can be tracks.
@@ -1017,7 +1017,7 @@ impl App {
                 Hit::Artist(_) | Hit::Album(_) => None,
             },
             View::Queue => {
-                self.queue_list.selected().and_then(|i| self.snapshot.queue.entries().get(i)).map(|e| e.track)
+                self.queue_list.selected().and_then(|i| self.snapshot.queue.entries().get(i).copied()).map(|e| e.track)
             }
             View::Page => self.page()?.selected_track(),
             View::Now | View::Playlists | View::Discover | View::Settings => None,
