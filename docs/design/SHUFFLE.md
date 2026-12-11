@@ -202,7 +202,8 @@ apart; inside an artist, its albums spread the same way.
   - It is **memoryless:** re-racing the unplayed tail keeps the distribution exact. That is what
     an edit in the middle of a pass uses (§Tracks added mid-play).
 - **Complexity:** O(n log n).
-- **Small sets:** if every weight is 0 (everything hated or excluded), see §Questions, Q3.
+- **Small sets:** if every weight is 0 (everything hated or excluded), the context plays **in order**, with a
+  one-line notice (owner, Q3).
   Otherwise the same as pure random, with weights.
 - **One-artist sets:** the no-adjacent pass is a no-op there (there is no other artist), so the
   order is the plain race.
@@ -243,7 +244,8 @@ apart; inside an artist, its albums spread the same way.
     user-queue track is played again from the history.
   - In the first track of pass `c > 0`, previous goes to the last track of pass `c − 1`, which is
     regenerated from `(seed, c − 1)`. Nothing has to be stored for it.
-- **A skip is not a taste signal** in this design (Q7).
+- **A skip is a small taste signal** (owner, Q7): weighted gives songs played through a mild boost and early
+  skips a slight penalty (factor `P`, §Weighted-shuffle inputs). Skip and back themselves never reorder the pass.
 
 ### Repeat-all: a new permutation per pass (recommended)
 - **Repeat-all with shuffle draws a new permutation for every pass**, from `(seed, cycle + 1)`.
@@ -618,8 +620,8 @@ flat `entries`. Then OpenAPI is re-blessed and the TypeScript client regenerated
 For user `u` and track `t` (recording `r`, release group `g`, credited artists `A`):
 ```
 w(t) = 0                                   if hated(u, r)
-                                           or excluded(u, shuffle_radio, r | g | any a ∈ A)
-     = min(W_MAX, L · S · R)               otherwise
+                                           or excluded(u, shuffle_radio, r | g | main artist of t)
+     = min(W_MAX, L · S · R · P)           otherwise
 L = W_LOVE                                 if loved(u, r)
   = sqrt(W_LOVE)                           else if starred(u, g) or starred(u, primary artist)
   = 1
@@ -628,7 +630,15 @@ S = W_RATING[stars(u, r)]                  if the recording is rated
   = sqrt(W_RATING[stars(u, primary artist)]) else if the artist is rated
   = 1
 R = 1 − (1 − R_FLOOR) · exp(−age / TAU)    age = now − the user's last counted listen of r; R = 1 if never
+P = min(P_MAX, 1 + P_DONE · ln(1 + done)) · max(P_MIN, P_SKIP ^ skips)
+                                           done  = the user's plays of r heard to the end in the last P_WINDOW
+                                           skips = plays of r skipped before P_EARLY in the last P_WINDOW
 ```
+- **Skips and completions (owner, 2026-12-11):** "a small signal, mostly positive". Played-through songs get a
+  logarithmic boost capped at `P_MAX`; early skips cost a little each, floored at `P_MIN`, so a song skipped
+  because it didn't fit the moment is never buried. Both counts come from play events (not counted listens).
+- **Exclusion matches the MAIN artist only** (owner, Q10): an excluded artist's own songs never shuffle; songs
+  where they only feature still do.
 - **Inherited signals** (an album or artist star, or rating) count at **square-root strength.** A
   5-star album lifts its songs ×1.58, not ×2.5, and the song's own rating wins when there is one.
 - **"Recently played" uses counted listens** (`listen` linked to the recording through
@@ -643,74 +653,43 @@ R = 1 − (1 − R_FLOOR) · exp(−age / TAU)    age = now − the user's last 
 | `W_RATING` | 1★ 0.25 · 2★ 0.5 · 3★ 1.0 · 4★ 1.6 · 5★ 2.5 | 3★ is neutral; symmetric on a log scale around it, with 5★ a little under a love |
 | `R_FLOOR` | 0.05 | a song played a minute ago is 20× less likely, never impossible (impossible is the exclusion flag's job) |
 | `TAU` | 7 days | measured: among the first 100 of a library shuffle, plays from the last 3 days fall from 0.99 to 0.27 and from the last 7 days from 2.73 to 1.24; 3 days was too weak (0.47 / 1.94), 14+ days starts to bury a week's favourites |
+| `P_DONE` | 0.15 | played to the end: 1 play ×1.10, 5 plays ×1.27, 20 plays ×1.46 (to measure on the owner's data) |
+| `P_MAX` | 1.5 | completions alone never outweigh a rating step |
+| `P_SKIP` | 0.95 | each early skip −5 % |
+| `P_MIN` | 0.8 | skips alone never cost more than −20 % |
+| `P_EARLY` | 30 s | a skip after 30 s is a change of mood, not a verdict |
+| `P_WINDOW` | 90 days | old habits fade |
 | `W_MAX` | 10.0 | a cap so no single song dominates, if constants are tuned up later (today's maximum is 3 × 2.5 = 7.5) |
 
 ### The "never" cases and an explicit context
-- **Hated or excluded (at any level):** weight 0, left out of a weighted order in every context.
+- **Hated or excluded (song, album, or the song's main artist):** weight 0, left out of a weighted order in every context.
   Excluded is also left out by pure random and spread (§Exclusions in an explicit context).
 - **The user taps a weight-0 song:** it plays, as `first`. An explicit pick beats a shuffle rule;
   the rest of the context is still weighted.
 - **Shuffling a playlist that contains an excluded song** (the owner's example): the song is
   skipped in shuffle and plays in order. Why, in one line: the flag is "exclude from shuffle", and
   a playlist on shuffle is a shuffle.
-- **Every track has weight 0:** see Q3.
+- **Every track has weight 0:** the context plays in order with a one-line notice ("everything here is excluded
+  from shuffle: playing in order") (owner, Q3).
 
-## Questions for the owner
-Each has a recommended default (first) and the trade-offs.
+## Owner's answers (2026-12-11)
+The eleven questions of the first draft, answered. Where the answer differs from the draft's recommendation,
+the body above has been changed to match.
 
-1. **Do hated songs also stay out of pure random and spread?**
-   - **Recommended: no, only weighted skips them.** You said "hated never" for weighted, and pure
-     random should be pure.
-   - The alternative, skipping hated songs in every shuffle, matches Spotify's "hide song". But then
-     "pure random" isn't, and hate becomes a second exclusion flag.
-2. **Snapshot or live contexts?** When a playing playlist is edited (by you, or by a collaborator on
-   a shared one), does what plays change?
-   - **Recommended: snapshot** at start. It is predictable, it keeps the permutation stable, and it
-     is simpler to sync.
-   - Live (Spotify follows playlist edits) needs the insertion rules of §Tracks added mid-play and
-     a sync from playlist changes into every queue that plays that playlist.
-3. **A shuffle that leaves nothing** (every track of a context excluded, or hated under weighted):
-   - **Recommended: play the whole context in that algorithm, ignoring the "never" rules, with a
-     one-line notice** ("everything here is excluded from shuffle: playing anyway"). Pressing play
-     should play.
-   - Alternatives: refuse with a message, or fall back to ordered play.
-4. **Turning shuffle on mid-context: shuffle everything else, or only what hasn't played yet?**
-   - **Recommended: everything else** (Spotify): "shuffle this album" means the album.
-   - "Only the unplayed rest" avoids hearing a song twice in one sitting, but it surprises when you
-     turn shuffle on at track 9 of 10.
-5. **Should the weighted and pure random orders also avoid the same artist twice in a row?**
-   - **Recommended: weighted yes, pure random no.** Measured, the pass removes all ~30 adjacent
-     pairs of a weighted library order and leaves the weighting intact. Pure random stays uniform
-     by definition.
-   - The alternative is three strictly separate algorithms: weighted without the pass sounds
-     clumpier.
-6. **The default algorithm** when you first press shuffle (`r`, ⇄):
-   - **Recommended: spread.** It is what makes a shuffle *feel* random (research/14 §perception),
-     and Spotify's default has spread artists since 2014.
-   - Weighted is the "my music, freshest first" choice; pure random is the honest baseline.
-   - The choice is remembered per user, and every device shows it.
-7. **Should skips count as a taste signal for weighted?** For example, a song skipped in its first
-   30 s three times in a month gets ×0.5.
-   - **Recommended: not now.** Skips are noisy (you skip a good song because it doesn't fit the
-     moment). Love, hate, ratings and the exclusion flag are explicit.
-   - Revisit once the stats work (G-086) shows how often you skip.
-8. **Recency per artist, too?** Should having played an artist a lot today lower *their other
-   songs* in weighted?
-   - **Recommended: no for now;** spread already keeps them apart.
-   - Yes would make weighted feel fresher on artist-heavy days, at the price of one more constant
-     to tune.
-9. **Repeat-all with shuffle:** a new order every pass?
-   - **Recommended: yes**, with the boundary rule (measured: no track repeats within `g` across
-     the seam).
-   - The alternative, replaying the same order, is the "it always plays the same sequence"
-     complaint.
-10. **Exclude-from-shuffle on an artist: does it match featured credits?**
-    - **Recommended: yes, any credited artist.** If you don't want them in a shuffle, you don't want
-      them as a feature either.
-    - Matching only the primary artist keeps songs where they merely guest.
-11. **Weighted taste for a shared household:** each user has their own queue, so the weights are
-    always the queue owner's. Nothing to decide unless you want a "household" weighted mode later
-    (not recommended: it needs a shared-queue concept Connect doesn't have).
+1. **Hated songs in pure random and spread:** no — **only weighted skips hated songs** (as recommended).
+2. **Snapshot or live contexts:** **snapshot** at start (as recommended).
+3. **A shuffle that leaves nothing** (every track excluded, or hated under weighted): **play the context anyway,
+   IN ORDER, with a one-line notice.** (Differs from the draft, which played it in the chosen algorithm.)
+4. **Shuffle on mid-context:** **shuffle everything else** (as recommended).
+5. **Same artist twice in a row:** **weighted avoids it too** (the no-adjacent pass); pure random stays uniform.
+6. **Default algorithm:** **spread** (as recommended), remembered per user.
+7. **Skips as a taste signal:** **yes, a small one, mostly positive**: songs played through get a boost, early
+   skips a slight penalty (factor `P`). (Differs from the draft's "not now".)
+8. **Recency per artist:** not asked again; the draft's default stands (no; spread keeps artists apart).
+9. **Repeat-all:** **a new order every pass**, with the boundary rule (as recommended).
+10. **Artist exclusion and featured credits:** **the MAIN artist only**; songs where the artist only features
+    still play. (Differs from the draft's "any credited artist".)
+11. **Household mode:** **none**; weights are always the queue owner's.
 
 ## Registered gaps [G-015]
 | Id | What |
@@ -719,10 +698,11 @@ Each has a recommended default (first) and the trade-offs.
 | G-113 | The two-layer queue (context + user queue), the new QueueOps and the v1 → v2 read path |
 | G-150 | `chorus-domain::shuffle`: the three algorithms, `Weight`, the generator and the golden vector, the no-adjacent pass, the repeat-all boundary rule, and their tests |
 | G-151 | The queue's shuffle state end to end: `SetShuffle`, `PlayContext`, `Advance`/`Previous`, stored permutation and seed, the wire DTO, OpenAPI, client-core's player and `queue_sync` |
-| G-152 | The taste snapshot service: weights from loves, hates, stars, ratings (with inheritance), exclusions (any level) and last counted listens, on the server and from the client mirror |
+| G-152 | The taste snapshot service: weights from loves, hates, stars, ratings (with inheritance), exclusions (song, album, main artist), play-through and early-skip counts and last counted listens, on the server and from the client mirror |
 | G-153 | Subsonic `getPlayQueue`/`savePlayQueue` and the OpenSubsonic `indexBasedQueue` extension, with the flattening of §Subsonic |
 | G-154 | TUI: the Queue view's three sections, `r`/`R`, the player-bar indicator, removing upcoming context rows |
 | G-155 | Web: the ⇄ menu with the three algorithms, the queue panel's headings, the per-track *why* for weighted |
 | G-156 | A read-only `chorusd` dev command that prints this document's metrics for a real database (the Python simulation made permanent) |
 
 _Written in session-012 — 2026-12-11 (shuffle design)._
+_Updated in session-013 — 2026-12-11 (the owner's answers written in: skip/completion factor P, main-artist exclusion, all-excluded plays in order)._
