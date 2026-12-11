@@ -18,7 +18,7 @@ it, pay it before new features). When a number falls, `--write` lowers the basel
 | Files doing several unrelated jobs (cohesion split candidates) | 8 | 8 | functions that fall into groups sharing almost no calls, fields, types or tables, far more than chance gives: each group is a module waiting to be cut out (docs/scripts/cohesion.py; the groups are in docs/COHESION.md) |
 | Copied blocks in production code (jscpd clones) | 76 | 76 | the same 50+ tokens written twice: a fix made in one copy misses the other; each is a shared helper waiting to be written (docs/scripts/duplicates.py; both places in docs/DUPLICATES.md; generated files and migrations are skipped, test code is counted apart) |
 | Public functions nothing in the workspace names | 5 | 5 | dead code rustc cannot see because it is `pub`: delete it or narrow its visibility (docs/scripts/unused.py, by name, so it can miss some but should not flag live code) |
-| Public functions only tests call | 25 | 25 | production API that exists for tests, or a feature built below the UI and never wired up (in client-core: a TUI screen not written yet) |
+| Public functions only tests call | 24 | 24 | production API that exists for tests, or a feature built below the UI and never wired up (in client-core: a TUI screen not written yet) |
 | Functions with cyclomatic complexity over 15 | 42 | 42 | more independent paths than tests usually cover; decisions that belong in separate functions (docs/scripts/complexity.py, lizard's counting rules) |
 
 Not measured here (yet): test coverage (cargo-llvm-cov), routes without a 2xx test,
@@ -443,7 +443,7 @@ None.
 - `App::page_mut crates/chorus-tui/src/app.rs:701`
 - `Tree::reveal crates/chorus-tui/src/tree.rs:120`
 
-### Public functions only tests call (25)
+### Public functions only tests call (24)
 
 | File | Count |
 |---|---:|
@@ -460,7 +460,6 @@ None.
 | `AuthMode` | 1 |
 | `Line` | 1 |
 | `RetryClass` | 1 |
-| `StreamRef` | 1 |
 | `Title` | 1 |
 | `lastfm` | 1 |
 | `Weights` | 1 |
@@ -481,7 +480,6 @@ None.
 - `AuthMode::reads_remote_user crates/chorus-domain/src/login.rs:46`
 - `Line::word_at crates/chorus-domain/src/lyrics.rs:223`
 - `RetryClass::cacheable crates/chorus-domain/src/retry.rs:30`
-- `StreamRef::to_provider_ref crates/chorus-domain/src/stream.rs:314`
 - `Title::is_remaster crates/chorus-domain/src/title.rs:109`
 - `lastfm::total_pages crates/chorus-providers/src/import/lastfm.rs:70`
 - `LastFm::get_session crates/chorus-providers/src/lastfm.rs:124`

@@ -295,10 +295,11 @@ _Updated in session-014 — 2026-12-11 (search-quality results)._
    `Own`. A fan upload passes the same strict rule in each profile.
 3. **One alias evidence book** (`stream_match::Aliases`): pairs of names with a relation (`Same`,
    or `BandMember`, capped at 0.9) and the source that vouches for them (`AliasSource`:
-   MusicBrainz, Catalogue, Library, Listens, ListenBrainz, YouTube). The scorer weighs the
+   MusicBrainz, Catalogue, Library, Listens, ListenBrainz; YouTube was removed in session 016,
+   see below). The scorer weighs the
    relation, never the source; `sources()` explains a pick. Offline: the library's tags and MB
    data, the listen history, the ListenBrainz mapping once fetched, the catalogue once imported.
-   Online: the MusicBrainz API, YouTube's channel and artist names at search time. Feeding it
+   Online: the MusicBrainz API (channel names: never, owner, session 016). Feeding it
    from the store and the catalogue in chorusd is B5 work (G-170). The eval fills it from the
    history's MBIDs through `docs/scripts/search-eval-aliases.py` (MusicBrainz at ≤ 1 req/s).
 4. **A different album is weak negative evidence only** (5 % weight, never a veto); test
@@ -336,3 +337,45 @@ gathering was still running at the checkpoint, slowed by 503s).
 
 _Updated in session-014 — 2026-12-11 (the owner's answers applied)._
 _Updated in session-014 — 2026-12-11 (owner feedback on the misses: profiles, proportional length, aliases, labels)._
+
+<a id="session-016"></a>
+## Session 016 (2026-12-11): the owner's three answers, wrappers, MusicBrainz aliases
+
+**The answers** (asked in §Owner feedback's follow-up): (1) a video-sourced song from any
+uploader plays without asking, and is kept as a file only when the user confirms that one match;
+(2) the length tolerances stay; (3) YouTube channel names never feed the alias book. Built as
+`SongOrigin`, `ArtistBasis`, `Pick::{Take, Confirm, Ask}`, `OwnPermit` + `UserConfirmation`, and
+the removal of `AliasSource::YouTube` (DISCOVERY.md §10, §21).
+
+**Wrappers.** Read by hand, the labelled misses had three shapes (names changed in the tests):
+"<work> OST: 1-11 <title>", "<work> OST - 2-18 - <title>", a bare "30 <title>", and on the wanted
+side "<title> (<game title>)". Each is a shape rule in `stream_match` (`without_wrapper`:
+a head ending in a soundtrack marker word, then a disc-track or track number with its separator;
+`without_source_group`: a trailing group of two or more words with no number). They add forms to
+compare, never remove one, and the numbers rule still holds ("99 Balloons" keeps its number, a
+year or "(Part 2)" keeps its group). Test: `soundtrack_wrappers_and_source_groups_are_decorations`.
+
+**MusicBrainz aliases.** `search-eval-aliases.py` re-run with Retry-After and backoff (MusicBrainz
+answered 503 from its *global* zone, the whole server busy, not our rate) and a generic client
+name: 277 artists, 263 with aliases or relations; 198 ids fetched, 187 cached, 96 retries, none
+given up.
+
+**Re-measured** (500 songs, the 19 labels; the eval passes the labels to the ranker as
+`SongOrigin::Video` through the `MatchKnowledge` port):
+
+| Profile | aliases | chorus top-1 | top-3 | sure and right | confirm first (right) | confident-wrong | absent |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Stream | none | 94.4 % | 94.4 % | 94.4 % | – | 0 | 28 |
+| Stream | MusicBrainz | **94.6 %** | 94.6 % | 94.6 % | – | 0 | 27 |
+| Own | none | 93.0 % | 93.4 % | 92.2 % | 4 | 0 | 33 |
+| Own | MusicBrainz | **93.2 %** | 93.6 % | 92.4 % | 4 | 0 | 32 |
+
+Before (same captures, same labels): Stream 93.4 / 93.6 %, Own 92.2 / 92.4 %. Five songs moved
+from absent or wrong to right (three soundtrack rips, one bare track number, one video-origin
+pick); every change was checked by hand against the captured rows. The aliases add 0.2 points:
+the sample's alias-only misses are few. **The target (> 95 %) is still missed by 0.4 points
+(stream)**; what is left is coverage: 27 songs with no right row on YouTube Music's pages (fan
+arrangements of game music, lengths several seconds off every row, translated titles). The next
+measurement should capture B2's SoundCloud and Bandcamp rows too.
+
+_Updated in session-016 — 2026-12-11 (the owner's three answers, wrappers, MusicBrainz aliases, re-measured)._

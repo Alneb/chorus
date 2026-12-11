@@ -59,6 +59,19 @@ cargo run … --example search_capture -- $EVAL/sample-500.jsonl $EVAL/captures 
 - Tests: `the_length_tolerance_grows_with_the_length_and_streaming_is_looser`,
   `a_different_album_never_vetoes_a_sure_match`, `aliases_from_any_source_combine_into_one_lookup`.
 
+## 3c. The owner's answers (session 016)
+
+- `stream_match` is a module directory: `mod.rs` (scoring), `aliases.rs` (the book and the
+  `NameEvidence` port), `pick.rs` (`SongOrigin`, `ArtistBasis`, `Pick`, `ConfirmWhy`, `OwnPermit`,
+  `UserConfirmation`, `OwnBasis`), `tests.rs`.
+- `StreamScore::pick(profile)`; `sure` = `pick == Take`; `fan_upload: bool` became
+  `basis: ArtistBasis`. `Wanted.origin`. `AliasSource::YouTube` removed.
+- `chorus_domain::stream_evidence`: `MatchKnowledge`, `Reading`, `StreamObservation`
+  (`of_match`, `external_ref`), `ObservedRow`, `Availability`, `EvidenceSink`.
+- Title forms without soundtrack wrappers and trailing source groups.
+- `search_eval --evidence FILE`; the confirm-first count; labels reach the ranker as
+  `SongOrigin::Video`. Numbers: research/19 § session 016.
+
 ## 4. Failure modes
 
 - **InnerTube changes shape:** `parse_search` returns `Shape`, the sidecar answers, a warning is
@@ -81,3 +94,4 @@ cargo run … --example search_capture -- $EVAL/sample-500.jsonl $EVAL/captures 
 
 _Written in session-014 — 2026-12-11._
 _Updated in session-014 — 2026-12-11 (profiles, proportional length, aliases)._
+_Updated in session-016 — 2026-12-11 (the owner's answers, the metadata port, wrappers)._
