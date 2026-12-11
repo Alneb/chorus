@@ -137,6 +137,8 @@ pub struct SettingsState {
     pub user: Option<UserSettingsDto>,
     /// Scrobble accounts (online only), one line each.
     pub accounts: Option<Result<Vec<String>, String>>,
+    /// The library's totals, one line (online only; `None` until read) [G-214].
+    pub stats: Option<Result<String, String>>,
     /// This device's stream-quality override (online only; `None` until read).
     pub device: Option<Result<Option<chorus_domain::quality::StreamQuality>, String>>,
     pub list: ListState,
@@ -352,6 +354,7 @@ impl App {
                 self.services.load_settings();
             }
             Event::Accounts(a) => self.settings.accounts = Some(a),
+            Event::Stats(s) => self.settings.stats = Some(s),
             Event::Alerts(Ok(lines)) => {
                 // A new alert is said once (a notice); all of them stay listed on Settings.
                 if let Some(first) = lines.iter().find(|l| !self.alerts.contains(l)) {
