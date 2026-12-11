@@ -15,10 +15,10 @@ PLAN §3.5 promises these budgets at **100k tracks**:
 ## The harness (`crates/chorus-perf`)
 
 ```sh
-bash docs/scripts/perf.sh                 # `perf` profile build (release opt, thin LTO) + 100k-track run; exit 1 if a budget is missed
+bash docs/scripts/perf.sh                 # `perf-release` profile build (release opt, thin LTO) + 100k-track run; exit 1 if a budget is missed
 PERF_PROFILE=release bash docs/scripts/perf.sh   # the deploy build (fat LTO, ~2.5 min more to build)
 bash docs/scripts/perf.sh --tracks 5000   # a quick shakedown
-./target/perf/chorus-perf --help          # --requests, --concurrency, --rebuild, --work-dir, --chorusd
+./target/perf-release/chorus-perf --help       # --requests, --concurrency, --rebuild, --work-dir, --chorusd
 ```
 
 **Why not criterion** (which the plan named): criterion benchmarks functions inside one
