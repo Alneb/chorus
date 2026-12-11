@@ -34,7 +34,8 @@ This file says how it fits together and why. Decisions are recorded one per file
  │ redirects, read models                                                                    │
  └──────────────────────────────────────────────────────────────────────────────────────────┘
    chorus-auth: server key, devices, API keys, sessions, passwords, OIDC, sealed credentials
-   chorus-providers: ListenBrainz, Last.fm, MusicBrainz, LRCLIB clients; history importers
+   chorus-providers: ListenBrainz, Last.fm, MusicBrainz, LRCLIB clients; history importers;
+                     the chorus-extract sidecar supervisor + updater; stream providers (YTM, YouTube)
    chorus-wire: the /api DTOs, shared by chorus-api and chorus-client-core
    chorus-domain: pure types and rules (no IO), used by every crate
    chorus-server (`chorusd`): wires all of the above, runs the background tasks, the admin CLI
@@ -59,8 +60,8 @@ This file says how it fits together and why. Decisions are recorded one per file
 | `chorus-store` | store | the SQLite schema (`migrations/0001_schema.sql`), the single writer, `WriteTx` and the change log, merges and the journal, every query ([design/STORE.md](design/STORE.md)) | domain, search |
 | `chorus-search` | core | the in-memory search index and its ranking model ([design/SEARCH.md](design/SEARCH.md)). Pure | — |
 | `chorus-auth` | services | the server key, API keys, derived Subsonic app passwords, signed URLs, argon2id passwords, OIDC, device pairing and the IdP device flow, sealed service credentials ([design/AUTH.md](design/AUTH.md)) | domain, store |
-| `chorus-services` | services | the scanner and background scans (lyrics sidecars and tags included), lyrics reads and the provider sweep ([design/LYRICS.md](design/LYRICS.md)), playback and the transcode cache, scrobbles (the rule, the resolver, the outbox pass, likes and links), Chorus Connect, the search index's life cycle, the playlist file mirror and imports | domain, wire, store, search |
-| `chorus-providers` | adapters (outgoing) | HTTP clients for ListenBrainz, Last.fm, MusicBrainz and LRCLIB behind capability traits, and the streaming history importers ([design/SINKS-IMPORTS.md](design/SINKS-IMPORTS.md)) | domain |
+| `chorus-services` | services | the scanner and background scans (lyrics sidecars and tags included), lyrics reads and the provider sweep ([design/LYRICS.md](design/LYRICS.md)), playback and the transcode cache, scrobbles (the rule, the resolver, the outbox pass, likes and links), Chorus Connect, the search index's life cycle, the playlist file mirror and imports; discovery's provider search with its answer cache (`discover`, [design/DISCOVERY.md](design/DISCOVERY.md)) | domain, wire, store, search, providers |
+| `chorus-providers` | adapters (outgoing) | HTTP clients for ListenBrainz, Last.fm, MusicBrainz and LRCLIB behind capability traits, the streaming history importers ([design/SINKS-IMPORTS.md](design/SINKS-IMPORTS.md)), and discovery's stream side: the `chorus-extract` sidecar's supervisor (`extract`), its updater (`extract::update`) and the `StreamProvider` adapters with their breaker and rate bucket (`stream`; [design/DISCOVERY.md](design/DISCOVERY.md)) | domain |
 | `chorus-wire` | adapters (shared) | every `/api` body and event-socket message | domain |
 | `chorus-api` | adapters (incoming) | the native API: about 110 routes under `/api`, the `/api/events` WebSocket, signed `/stream` and cover URLs, login routes per deployment mode, `Authed<S>` scope extractors, the OpenAPI document ([design/API.md](design/API.md), [design/API-SURFACE.md](design/API-SURFACE.md)) | domain, wire, auth, services (store: tests only) |
 | `chorus-subsonic` | adapters (incoming) | OpenSubsonic under `/rest` for third-party players ([design/SUBSONIC.md](design/SUBSONIC.md)) | domain, auth, services (store: tests only) |
@@ -159,3 +160,4 @@ _Updated in session-010 — 2026-12-10 (A7: crate map and data flows as built; t
 _Updated in session-012 — 2026-12-10 (services refactor: chorus-api and chorus-subsonic go through chorus-services, enforced by the dependency graph and tests/layers.rs)._
 _Updated in session-012 — 2026-12-10 (synced lyrics: scanner, services, LRCLIB client and sweep)._
 _Updated in session-012 — 2026-12-10 (the art cache: embedded cover art and thumbnails)._
+_Updated in session-013 — 2026-12-11 (discovery B1: the extractor sidecar, its updater and the stream providers in the crate map; services now depend on providers)._
