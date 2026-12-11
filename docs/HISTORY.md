@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 08:26:48 CET
+Last regenerated: 2026-12-11 08:33:16 CET
 
 ## Summary
 
-- Commits: 533
+- Commits: 537
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,11 @@ Last regenerated: 2026-12-11 08:26:48 CET
 ## Graph
 
 ```
-* afd7623 2026-12-11 alneb  (HEAD -> main) feat(tui): rate (s1–s5, s0), star the album (S), hide from shuffle (H) — G-157, G-210, G-211; client-core Library marks + rate/toggle ops
+* 78182ec 2026-12-11 alneb  (HEAD -> main) feat(shuffle): chorus-domain::shuffle — pure, spread and weighted shufflers as seeded pure functions, the no-adjacent pass, the repeat-all boundary rule, Weight; golden vector + property and seeded statistical tests (G-150)
+* 30c837a 2026-12-11 alneb  feat(tui): library totals on Settings (G-214)
+* 93f2034 2026-12-11 alneb  refactor(tui): App::run dispatches to named methods (repeat, enqueue mode, remove, search, settings, cover); long functions back to 26
+* 5f28803 2026-12-11 alneb  docs: history
+* afd7623 2026-12-11 alneb  feat(tui): rate (s1–s5, s0), star the album (S), hide from shuffle (H) — G-157, G-210, G-211; client-core Library marks + rate/toggle ops
 * d90551d 2026-12-11 alneb  docs: history
 *   f716183 2026-12-11 alneb  Merge branch 'worktree-agent-a0e0518cb83ece16f'
 |\  
@@ -886,6 +890,50 @@ Last regenerated: 2026-12-11 08:26:48 CET
 ```
 
 ## Commits with stats
+
+### 78182ec — feat(shuffle): chorus-domain::shuffle — pure, spread and weighted shufflers as seeded pure functions, the no-adjacent pass, the repeat-all boundary rule, Weight; golden vector + property and seeded statistical tests (G-150)
+
+- Author: alneb
+- Date: 2026-12-11
+
+ Cargo.lock                          |   1 +
+ crates/chorus-domain/Cargo.toml     |   2 +
+ crates/chorus-domain/src/lib.rs     |   1 +
+ crates/chorus-domain/src/shuffle.rs | 509 ++++++++++++++++++++++++++++++++++++
+ docs/CREDITS.md                     |   2 +-
+ docs/GAPS.md                        |   8 +-
+ docs/design/SHUFFLE.md              |   5 +-
+ 7 files changed, 521 insertions(+), 7 deletions(-)
+
+### 30c837a — feat(tui): library totals on Settings (G-214)
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-tui/src/app.rs      |  3 +++
+ crates/chorus-tui/src/event.rs    |  2 ++
+ crates/chorus-tui/src/services.rs | 49 +++++++++++++++++++++++++++++++++++++++
+ crates/chorus-tui/src/ui/views.rs |  8 +++++++
+ docs/GAPS.md                      |  8 +++----
+ docs/design/CAPABILITIES.md       |  2 +-
+ 6 files changed, 67 insertions(+), 5 deletions(-)
+
+### 93f2034 — refactor(tui): App::run dispatches to named methods (repeat, enqueue mode, remove, search, settings, cover); long functions back to 26
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-tui/src/app.rs | 72 ++++++++++++++++++++++++++------------------
+ docs/DEBT.md                 |  8 ++---
+ 2 files changed, 46 insertions(+), 34 deletions(-)
+
+### 5f28803 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 32 ++++++++++++++++++++++++++++----
+ 1 file changed, 28 insertions(+), 4 deletions(-)
 
 ### afd7623 — feat(tui): rate (s1–s5, s0), star the album (S), hide from shuffle (H) — G-157, G-210, G-211; client-core Library marks + rate/toggle ops
 
@@ -8608,6 +8656,6 @@ Last regenerated: 2026-12-11 08:26:48 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 188]
+## main...origin/main [adelante 192]
  M docs/HISTORY.md
 ```
