@@ -31,6 +31,8 @@
 - [design/COVER-ART.md](design/COVER-ART.md) — cover art on the server: embedded pictures first (the owner's rule), then the folder image; the art cache (keys, invalidation, budget), thumbnails, prior art, real-library numbers
 - [design/SYNC.md](design/SYNC.md) — sync: change notifications, `GET /api/sync` cursors and resets, the `/api/events` WebSocket push (privacy, coalescing, 4401 on revocation), measurements
 - [design/CONNECT.md](design/CONNECT.md) — Chorus Connect: the versioned per-user queue (REST, 409 on stale), the live hub (presence, takeover, transfer, remote control) on the events socket, the owner's Spotify-style choices
+- [DEBT.md](DEBT.md) — generated technical-debt report (`docs/scripts/debt.py`): allows, ignored tests, long functions and files, layer exemptions, test binaries; the gate ratchets every number (none may rise) against `debt-baseline.json`
+- [REFACTOR-build-setup.md](REFACTOR-build-setup.md) — the build setup of session 013: sccache, mold, 4 jobs, `prune-targets.sh` + the daily timer (cargo 1.100's per-unit layout), capped.sh's disk floor and 2 build slots, a target/ per worktree; before/after measurements and why the test-crate count is the real bottleneck
 - [design/SHUFFLE.md](design/SHUFFLE.md) — shuffle and the Spotify two-layer queue: three pickable algorithms (pure random, spread, weighted by taste) with their formulas, constants and measurements on the real library, the queue data model, QueueOps, Connect/Subsonic mapping, the owner's answers
 - [design/COPY-RULES.md](design/COPY-RULES.md) — which copy plays, per user: song pins and rules by format, source or stream, at edition/album/artist/everything, per network
 - [design/OPENAPI.md](design/OPENAPI.md) — the OpenAPI 3.1 document (utoipa, routes and docs registered together), the committed snapshot `api/openapi.json`, the generated TypeScript client with branded ids, three wire bugs it found, why no Kotlin client (yet)
@@ -110,3 +112,4 @@ _Updated in session-012 — 2026-12-11 (owner-request audit added)._
 _Updated in session-013 — 2026-12-11 (shuffle design linked; owner's answers in SHUFFLE.md)._
 _Updated in session-013 — 2026-12-11 (TAGS-AND-RENAMER.md, research/15)._
 _Updated in session-013 — 2026-12-11 (research/13 and DISCOVERY.md added)._
+_Updated in session-013 — 2026-12-11 (DEBT.md, REFACTOR-build-setup.md)._
