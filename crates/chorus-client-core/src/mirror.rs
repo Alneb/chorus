@@ -742,8 +742,14 @@ mod tests {
     async fn the_queue_round_trips_and_foreign_files_are_refused() {
         let dir = tempfile::tempdir().unwrap();
         let m = open(dir.path()).await;
-        let q =
-            QueueDto { version: QueueVersion(3), entries: vec![], current: None, repeat: Repeat::All, position_ms: 5 };
+        let q = QueueDto {
+            version: QueueVersion(3),
+            entries: vec![],
+            current: None,
+            repeat: Repeat::All,
+            position_ms: 5,
+            state: None,
+        };
         let mut tx = m.write().await.unwrap();
         tx.put(&Doc::Queue(q.clone())).await.unwrap();
         tx.commit().await.unwrap();

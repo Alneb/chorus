@@ -56,17 +56,17 @@ would belong to.
 |---|---:|---:|---:|---:|
 | A: base schema + close-out | 20 | 3 | 18 | 41 |
 | B: discovery (M8 stream tier) | 1 | 0 | 29 | 30 |
-| C: TUI (rest of M3) | 7 | 2 | 39 | 48 |
+| C: TUI (rest of M3) | 7 | 4 | 37 | 48 |
 | D: web (M6) | 1 | 2 | 25 | 28 |
 | E: clean and complete (M4 + M5) | 0 | 0 | 28 | 28 |
 | F: later milestones (M7, M9–M14) | 0 | 0 | 23 | 23 |
-| **all** | 29 | 7 | 162 | 198 |
+| **all** | 29 | 9 | 160 | 198 |
 
 | Milestone | done | partial | missing | total |
 |---|---:|---:|---:|---:|
 | M1 | 7 | 1 | 21 | 29 |
 | M2 | 8 | 2 | 12 | 22 |
-| M3 | 9 | 3 | 34 | 46 |
+| M3 | 9 | 5 | 32 | 46 |
 | M4 | 0 | 0 | 11 | 11 |
 | M5 | 0 | 0 | 15 | 15 |
 | M6 | 0 | 1 | 23 | 24 |
@@ -186,7 +186,7 @@ would belong to.
 | G-110 | missing | — | A | Debt measured: a generated `docs/DEBT.md` and a gate ratchet (no number may rise) over code quality (clippy allows, TODOs, ignored or failing tests, long functions and files, fmt drift, layering exemptions), test coverage (cargo-llvm-cov, routes without a 2xx test, operations missing from parity) and dependency health (cargo-deny, cargo-machete, npm audit) (owner, 2026-12-11: step 0, before new features) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-111 | missing | — | A | Debt paid down after it is measured (G-110), before shuffle and the queue (owner, 2026-12-11: "pay it before continuing") | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-112 | done | — | A | Feature propagation: a checked capability matrix (service → native API → Subsonic where it applies → client-core → TUI → web), so a feature missing from any layer is a failing check or a registered gap (owner, 2026-12-11: "features in the code propagate to all clients, API etc, and gaps as well"). **Built (session 013):** docs/design/CAPABILITIES.md's table, checked by client-core `tests/it/capabilities.rs` (every name exists; a missing layer needs a registered gap); `debt.py` ratchets `capability_gaps` (137 operations without a row). **Rows (session 013):** every API operation has a row (`capability_gaps` 0); the layers it found missing are G-200–G-218 | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
-| G-113 | missing | M3 | C | The two-layer queue (Spotify): the context (album, playlist…) plus the user's own queue on top; Play next = front of the user queue, Add to queue = its end; it plays before the rest of the context, survives a new context, is never shuffled (owner, 2026-12-11) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
+| G-113 | partial | M3 | C | The two-layer queue (Spotify): the context (album, playlist…) plus the user's own queue on top; Play next = front of the user queue, Add to queue = its end; it plays before the rest of the context, survives a new context, is never shuffled (owner, 2026-12-11) **Built (session 013):** the domain model, the ops, the v1 read path and `QueueDto.state`; left: TUI sections (G-154), Subsonic (G-153), web (G-155) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-114 | missing | M3 | C | Vanilla parity: crossfade (PLAN §7: the engine does it; not built) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-115 | missing | M3 | C | Vanilla parity: a sleep timer | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-116 | missing | M6 | C | Vanilla parity: recently played and most played lists (owner's order: step 4) | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md) |
@@ -218,7 +218,7 @@ would belong to.
 | G-142 | done | M8 | B | Phase B designed properly before it is built (owner, 2026-12-11): the B0 survey ([research/13](research/13-discovery.md)) and the design ([DISCOVERY](design/DISCOVERY.md)) are written (session 013); the build is G-160–G-189 | [ROADMAP](ROADMAP.md), [AUDIT](AUDIT-owner-requests.md), [DISCOVERY](design/DISCOVERY.md) |
 | G-143 | done | M2 | A | A star rating wins over love/hate (owner, 2026-12-11, reversing the earlier "independent" default): 5★ = love, 1★ = hate, 2–4★ clears love/hate; built in session 013: `Scrobbles::rate_recording`, used by the native API and Subsonic `setRating` | [SCROBBLES](design/SCROBBLES.md), [AUDIT](AUDIT-owner-requests.md) |
 | G-150 | done | M3 | C | The three shuffle algorithms (pure random, spread, weighted) as pure seeded functions in chorus-domain (built in session 013: `chorus-domain/src/shuffle.rs`) | [SHUFFLE](design/SHUFFLE.md) |
-| G-151 | missing | M3 | C | Shuffle state in the shared queue end to end (SetShuffle, permutation, repeat-all boundary rule) | [SHUFFLE](design/SHUFFLE.md) |
+| G-151 | partial | M3 | C | Shuffle state in the shared queue end to end (SetShuffle, permutation, repeat-all boundary rule) **Built (session 013):** SetShuffle, the stored order + seed + cycle, the boundary rule, the wire DTO (`state`), client-core replay; left: the player sending `Advance`, the server applying with real track facts (G-152) | [SHUFFLE](design/SHUFFLE.md) |
 | G-152 | missing | M3 | C | Taste weights for weighted shuffle (love, ratings, recency) computed on the server | [SHUFFLE](design/SHUFFLE.md) |
 | G-153 | missing | M1 | C | Subsonic play queue mapping for the two-layer queue (savePlayQueue/getPlayQueue) | [SHUFFLE](design/SHUFFLE.md) |
 | G-154 | missing | M3 | C | TUI: shuffle toggle, algorithm picker, "Next in queue" vs "Next from" | [SHUFFLE](design/SHUFFLE.md) |

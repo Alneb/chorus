@@ -109,6 +109,7 @@ pub enum ContextRef {
 /// Which layer an entry played from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum Layer {
     Context,
     User,
@@ -238,7 +239,8 @@ pub enum QueueError {
 
 /// A shuffled context's play order: `slots` index the context's entries.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-struct ShuffleOrder {
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct ShuffleOrder {
     algorithm: Algorithm,
     seed: Seed,
     cycle: u32,
@@ -247,7 +249,8 @@ struct ShuffleOrder {
 
 /// The context layer (see the module docs).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-struct Context {
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Context {
     source: ContextRef,
     entries: Vec<Entry>,
     order: Option<ShuffleOrder>,
@@ -272,7 +275,8 @@ impl Context {
 /// What plays now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "layer", rename_all = "snake_case")]
-enum Now {
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub enum Now {
     Context {
         slot: u32,
     },
@@ -283,7 +287,8 @@ enum Now {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-struct Played {
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Played {
     entry: Entry,
     from: Layer,
 }
@@ -296,6 +301,7 @@ pub struct Applied {
 
 /// The queue (see the module docs).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Queue {
     version: QueueVersion,
     /// The next entry id to hand out.
@@ -306,6 +312,8 @@ pub struct Queue {
     now: Option<Now>,
     user: Vec<Entry>,
     context: Option<Context>,
+    /// The last played entries, oldest first (a list on the wire).
+    #[cfg_attr(feature = "openapi", schema(value_type = Vec<Played>))]
     history: VecDeque<Played>,
 }
 
@@ -340,7 +348,12 @@ impl<'de> Deserialize<'de> for Queue {
             }
             Stored::V1 { version, entries, current, repeat, next_id } => {
                 let position = current.and_then(|c| entries.iter().position(|e| e.id == c));
-                let now = position.map(|p| Now::Context { slot: u32::try_from(p).unwrap_or(u32::MAX) });
+                // A `current` that names no entry stays visibly wrong (slot past the end), so
+                // `validate` reports it instead of the read quietly dropping it.
+                let now = match (current, position) {
+                    (Some(_), None) => Some(Now::Context { slot: u32::MAX }),
+                    (_, p) => p.map(|p| Now::Context { slot: u32::try_from(p).unwrap_or(u32::MAX) }),
+                };
                 let context = (!entries.is_empty()).then(|| Context {
                     source: ContextRef::Tracks,
                     entries,

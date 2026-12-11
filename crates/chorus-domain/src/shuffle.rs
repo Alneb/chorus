@@ -34,6 +34,7 @@ pub enum Algorithm {
 /// A shuffle's seed: 64 random bits chosen by the client that turned shuffle on (so a queued
 /// offline intent gives the same order when the server replays it).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Seed(pub u64);
 
 /// A taste weight: finite and ≥ 0; 0 means "never" (hated, or excluded from shuffle).

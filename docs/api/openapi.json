@@ -10301,6 +10301,15 @@
           }
         }
       },
+      "Algorithm": {
+        "type": "string",
+        "description": "Which shuffler. Spread is the default (owner, 2026-12-11).",
+        "enum": [
+          "pure",
+          "spread",
+          "weighted"
+        ]
+      },
       "AliasDto": {
         "type": "object",
         "description": "One spelling of an artist's name.",
@@ -10965,6 +10974,182 @@
           }
         ],
         "description": "Server → client."
+      },
+      "Context": {
+        "type": "object",
+        "description": "The context layer (see the module docs).",
+        "required": [
+          "source",
+          "entries"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Entry"
+            }
+          },
+          "order": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ShuffleOrder"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "position": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Index into the play order of the last context track started; `None` before the first.",
+            "minimum": 0
+          },
+          "source": {
+            "$ref": "#/components/schemas/ContextRef"
+          }
+        }
+      },
+      "ContextRef": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "kind"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/components/schemas/ReleaseUid"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "album"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "kind"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/components/schemas/ReleaseGroupUid"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "album_group"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "kind"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/components/schemas/PlaylistUid"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "playlist"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "kind"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/components/schemas/ArtistUid"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "artist"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "query",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "search"
+                ]
+              },
+              "query": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "library"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "liked"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "An ad-hoc list of tracks (`Replace`, a Subsonic save).",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "tracks"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What a context was started from: \"Next from: <name>\" in a client, and Subsonic's view."
       },
       "CopyDto": {
         "type": "object",
@@ -13034,6 +13219,14 @@
           }
         }
       },
+      "Layer": {
+        "type": "string",
+        "description": "Which layer an entry played from.",
+        "enum": [
+          "context",
+          "user"
+        ]
+      },
       "LbToken": {
         "allOf": [
           {
@@ -14331,6 +14524,50 @@
           }
         }
       },
+      "Now": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "slot",
+              "layer"
+            ],
+            "properties": {
+              "layer": {
+                "type": "string",
+                "enum": [
+                  "context"
+                ]
+              },
+              "slot": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A user entry leaves the user queue when it starts.",
+            "required": [
+              "entry",
+              "layer"
+            ],
+            "properties": {
+              "entry": {
+                "$ref": "#/components/schemas/Entry"
+              },
+              "layer": {
+                "type": "string",
+                "enum": [
+                  "user"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What plays now."
+      },
       "Op": {
         "type": "string",
         "description": "What happened to an entity.",
@@ -15025,6 +15262,21 @@
           }
         }
       },
+      "Played": {
+        "type": "object",
+        "required": [
+          "entry",
+          "from"
+        ],
+        "properties": {
+          "entry": {
+            "$ref": "#/components/schemas/Entry"
+          },
+          "from": {
+            "$ref": "#/components/schemas/Layer"
+          }
+        }
+      },
       "PlayerView": {
         "type": "object",
         "description": "The player as everyone sees it.",
@@ -15606,6 +15858,75 @@
           "exact"
         ]
       },
+      "Queue": {
+        "type": "object",
+        "description": "The queue (see the module docs).",
+        "required": [
+          "version",
+          "next_id",
+          "repeat",
+          "user",
+          "history"
+        ],
+        "properties": {
+          "context": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Context"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Played"
+            },
+            "description": "The last played entries, oldest first (a list on the wire)."
+          },
+          "next_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The next entry id to hand out.",
+            "minimum": 0
+          },
+          "now": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Now"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "repeat": {
+            "$ref": "#/components/schemas/Repeat"
+          },
+          "shuffle": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Algorithm",
+                "description": "The user's shuffle preference; it survives a new context (Spotify)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "user": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Entry"
+            }
+          },
+          "version": {
+            "$ref": "#/components/schemas/QueueVersion"
+          }
+        }
+      },
       "QueueConflict": {
         "type": "object",
         "description": "409: the edit was made against an old version. Nothing changed; re-apply on top of `queue`.",
@@ -15656,6 +15977,17 @@
           "repeat": {
             "$ref": "#/components/schemas/Repeat"
           },
+          "state": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Queue",
+                "description": "The whole two-layer queue (context, user queue, shuffle order, history: docs/design/\nSHUFFLE.md), so a client's provisional copy applies edits exactly as the server does.\n`entries` and `current` are its flat view, for clients that only show it. Absent from\nservers before the two layers."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "version": {
             "$ref": "#/components/schemas/QueueVersion"
           }
@@ -15665,7 +15997,45 @@
         "oneOf": [
           {
             "type": "object",
-            "description": "Play these tracks, starting at index `start` (an album from its third track).",
+            "description": "Start a context (the user queue stays). With shuffle on, `seed` shuffles it and `start` (if\nany) plays first; with shuffle off, it plays from `start` (or the first track).",
+            "required": [
+              "tracks",
+              "op"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "play_context"
+                ]
+              },
+              "seed": {
+                "type": "integer",
+                "format": "int64",
+                "description": "64 random bits from the client (the same order when an offline intent is replayed).",
+                "minimum": 0
+              },
+              "source": {
+                "$ref": "#/components/schemas/ContextRef"
+              },
+              "start": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "tracks": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TrackUid"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Play these tracks, starting at index `start` (an album from its third track): a context of\n[`ContextRef::Tracks`] in order. Kept for clients that predate `PlayContext`.",
             "required": [
               "tracks",
               "start",
@@ -15692,7 +16062,7 @@
           },
           {
             "type": "object",
-            "description": "Add to the end.",
+            "description": "Add to the end of the user queue (\"Add to queue\").",
             "required": [
               "tracks",
               "op"
@@ -15714,7 +16084,7 @@
           },
           {
             "type": "object",
-            "description": "Insert right after the current entry (at the front when nothing is current).",
+            "description": "Add to the front of the user queue (\"Play next\").",
             "required": [
               "tracks",
               "op"
@@ -15736,7 +16106,7 @@
           },
           {
             "type": "object",
-            "description": "Remove entries. If the current one goes, the next surviving entry becomes current.",
+            "description": "Remove entries, from either layer. If the current one goes, what would play next starts.",
             "required": [
               "entries",
               "op"
@@ -15758,7 +16128,7 @@
           },
           {
             "type": "object",
-            "description": "Move an entry before another one (`before: None` = to the end).",
+            "description": "Move an entry of the user queue before another one (`before: None` = to its end). A context\nentry moved here is promoted into the user queue (Spotify's drag into the queue); the\ncontext's own order can't be edited.",
             "required": [
               "entry",
               "op"
@@ -15787,7 +16157,7 @@
           },
           {
             "type": "object",
-            "description": "Make an entry current (the player advancing, or the user tapping a row).",
+            "description": "Make an entry current: a context entry moves the context there; a user entry plays now and\nthe user entries before it are dropped (Spotify).",
             "required": [
               "entry",
               "op"
@@ -15806,7 +16176,102 @@
           },
           {
             "type": "object",
-            "description": "Empty the queue.",
+            "description": "The player finished or skipped `from`: the next user entry, else the next context track,\nelse (repeat all) a new pass, else stop. Refused if `from` isn't what plays now, so a\nreplayed or doubled advance can't skip twice.",
+            "required": [
+              "op"
+            ],
+            "properties": {
+              "from": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/EntryId"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "advance"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Back to what played before `from` (conditional like `Advance`).",
+            "required": [
+              "op"
+            ],
+            "properties": {
+              "from": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/EntryId"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "previous"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Shuffle on (an algorithm), another algorithm, or off (`None`). On mid-context, everything\nbut the current track is shuffled; off continues in context order after the current one.",
+            "required": [
+              "op"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "set_shuffle"
+                ]
+              },
+              "seed": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "shuffle": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Algorithm"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Empty the user queue.",
+            "required": [
+              "op"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "clear_user_queue"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Empty both layers and the history.",
             "required": [
               "op"
             ],
@@ -16949,6 +17414,12 @@
           "field_recording"
         ]
       },
+      "Seed": {
+        "type": "integer",
+        "format": "int64",
+        "description": "A shuffle's seed: 64 random bits chosen by the client that turned shuffle on (so a queued\noffline intent gives the same order when the server replays it).",
+        "minimum": 0
+      },
       "ServerSettingKey": {
         "type": "string",
         "enum": [
@@ -17225,6 +17696,37 @@
           }
         ],
         "description": "One server setting's value, as stored (`server_setting.value`, JSON) and journaled:\na flag, a number, or an optional path (`null` = unset)."
+      },
+      "ShuffleOrder": {
+        "type": "object",
+        "description": "A shuffled context's play order: `slots` index the context's entries.",
+        "required": [
+          "algorithm",
+          "seed",
+          "cycle",
+          "slots"
+        ],
+        "properties": {
+          "algorithm": {
+            "$ref": "#/components/schemas/Algorithm"
+          },
+          "cycle": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "seed": {
+            "$ref": "#/components/schemas/Seed"
+          },
+          "slots": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        }
       },
       "SideDto": {
         "type": "object",

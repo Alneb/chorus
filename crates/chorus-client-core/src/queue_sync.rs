@@ -24,6 +24,10 @@ use chorus_wire::queue::QueueDto;
 /// A queue from the server's DTO. The DTO has no id counter; the next id after the largest is
 /// enough for a client (ids it mints are provisional until the server answers).
 pub fn queue_of(dto: &QueueDto) -> Result<Queue, QueueError> {
+    // A server with the two layers sends the whole document: take it as is (validated).
+    if let Some(state) = &dto.state {
+        return (**state).clone().validate();
+    }
     let next_id = dto.entries.iter().map(|e| e.id).max().map_or(Ok(0), |id| {
         serde_json::to_value(id)
             .ok()
@@ -230,6 +234,7 @@ mod tests {
             current: q.current(),
             repeat: q.repeat(),
             position_ms: 0,
+            state: None,
         };
         let back = queue_of(&dto).unwrap();
         assert_eq!((back.entries(), back.version(), back.repeat()), (q.entries(), q.version(), Repeat::All));
@@ -278,8 +283,14 @@ mod tests {
         let mut srv = server(&[QueueOp::Append { tracks: t(&[1, 2]) }]);
         let gone = srv.entries();
         srv.apply(QueueOp::Remove { entries: gone.iter().map(|e| e.id).collect() }).unwrap();
-        let dto =
-            QueueDto { version: srv.version(), entries: vec![], current: None, repeat: Repeat::Off, position_ms: 0 };
+        let dto = QueueDto {
+            version: srv.version(),
+            entries: vec![],
+            current: None,
+            repeat: Repeat::Off,
+            position_ms: 0,
+            state: None,
+        };
         let mut s = QueueSync::new(queue_of(&dto).unwrap());
         s.edit(QueueOp::Append { tracks: t(&[7]) }).unwrap();
         let mine = s.local().entries()[0].id;

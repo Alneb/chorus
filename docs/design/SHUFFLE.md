@@ -1,6 +1,6 @@
 # Shuffle and the two-layer queue
 
-Design (session 012, 2026-12-11). **Built so far (session 013): G-150, the three algorithms in `chorus-domain/src/shuffle.rs`** (pure seeded functions, the no-adjacent pass, the repeat-all boundary rule, `Weight`, the golden vector and the property/statistical tests); the queue model and the plumbing are not built yet; the
+Design (session 012, 2026-12-11). **Built so far (session 013): G-150, the three algorithms in `chorus-domain/src/shuffle.rs`** (pure seeded functions, the no-adjacent pass, the repeat-all boundary rule, `Weight`, the golden vector and the property/statistical tests); **and the two-layer queue in `chorus-domain/src/queue.rs`** (context + user queue, `PlayContext`/`Advance`/`Previous`/`SetShuffle`/`ClearUserQueue`, promotion by `Move`, the v1 read path, `QueueDto.state` carrying the whole document so clients replay edits exactly; 16 tests incl. a proptest over every op). **Not yet:** the server's track facts for spread and weighted (it applies with `NoFacts` today: each track its own artist, neutral weights) [G-152], the player sending `Advance` instead of `Jump`, the TUI's two sections and `r`/`R` [G-154], Subsonic's play queue [G-153], the web [G-155]; the
 work is registered in [GAPS.md](../GAPS.md) under G-015, G-113 and G-150 to G-156
 (§Registered gaps). The prior-art survey is
 [research/14-shuffle.md](../research/14-shuffle.md).
@@ -707,3 +707,4 @@ the body above has been changed to match.
 _Written in session-012 — 2026-12-11 (shuffle design)._
 _Updated in session-013 — 2026-12-11 (the owner's answers written in: skip/completion factor P, main-artist exclusion, all-excluded plays in order)._
 _Updated in session-013 — 2026-12-11 (G-150 built: chorus-domain::shuffle)._
+_Updated in session-013 — 2026-12-11 (the two-layer queue built in chorus-domain; what is left)._

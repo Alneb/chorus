@@ -123,12 +123,13 @@ async fn two_clients_hand_playback_over() {
     until(&b.view, "b sees a playing", |v| v.player.active == Some(ea) && v.player.playing).await;
     until(&b.snaps, "b's player knows another plays", |s| s.queue.entries().len() == 2).await;
 
-    // B (a remote) adds a track: it only edits; A follows the server's queue.
-    b.player.send(Command::Edit(QueueOp::Append { tracks: vec![t1] })).await.unwrap();
+    // B (a remote) adds a track to the user queue: it only edits; A follows the server's queue.
+    // (Two layers: the queued track plays next, before the album's own t2.)
+    b.player.send(Command::Edit(QueueOp::Append { tracks: vec![t2] })).await.unwrap();
     until(&a.snaps, "a got b's edit", |s| s.queue.entries().len() == 3).await;
     assert_eq!(b.snaps.borrow().transport, Transport::Idle, "a remote's edit doesn't play there");
 
-    // Remote control: B skips; A plays t2 and reports it.
+    // Remote control: B skips; A plays the queued t2 and reports it.
     b.connect.command(None, Remote::Next).await;
     until(&a.snaps, "a plays t2", |s| playing(s, t2)).await;
     until(&b.view, "b sees a on t2", |v| v.player.entry == a.snaps.borrow().queue.current()).await;
