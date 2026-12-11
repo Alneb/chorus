@@ -8,9 +8,9 @@ and is then used by the TUI and the rest of clients")._
 ## Summary
 - API operations: **151**
 - called by client-core: **117 of 151 (77 %)**
-- reached from the TUI (through client-core): **12 of 151 (8 %)** certain, at most 51 counting ambiguous names
+- reached from the TUI (through client-core): **31 of 151 (21 %)** certain, at most 51 counting ambiguous names
 - called by the web: **144 of 151 (95 %)**
-- client-core public functions the TUI reaches: **136 of 365 (37 %)** certain, at most 250
+- client-core public functions the TUI reaches: **151 of 365 (41 %)** certain, at most 250
 - client code: client-core 11,950 lines, chorus-tui 5,139 lines; TUI files that never touch the terminal: 3 (348 lines: lib.rs, login.rs, services.rs), the first candidates for client-core [G-225]
 - ambiguous names (82: defined twice in client-core, or also in chorus-tui; the call graph can't tell them apart, so they only count toward the upper bounds; a TUI cell `maybe` is reached only through one of them)
 
@@ -56,7 +56,7 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `GET /api/copy-pins` | `copy_pins` | `Api::copy_pins` | — | yes |
 | `DELETE /api/copy-pins/{recording}` | `clear_copy_pin` | — | — | yes |
 | `PUT /api/copy-pins/{recording}` | `set_copy_pin` | `Api::set_copy_pin` | — | yes |
-| `GET /api/copy-rules` | `copy_rules` | `Api::copy_rules` | maybe | yes |
+| `GET /api/copy-rules` | `copy_rules` | `Api::copy_rules` | yes | yes |
 | `PUT /api/copy-rules` | `set_copy_rule` | `Api::set_copy_rule` | — | yes |
 | `DELETE /api/copy-rules/{id}` | `delete_copy_rule` | `Api::delete_copy_rule` | — | yes |
 | `GET /api/devices` | `my_devices` | — | — | yes |
@@ -65,8 +65,8 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `GET /api/devices/{id}/password` | `account_device_password` | — | — | yes |
 | `GET /api/devices/{id}/stream-quality` | `device_stream_quality` | `Api::device_stream_quality` | yes | yes |
 | `PUT /api/devices/{id}/stream-quality` | `set_device_stream_quality` | `Api::set_device_stream_quality` | yes | yes |
-| `GET /api/events` | `events` | `Api::events` | maybe | yes |
-| `GET /api/exclusions` | `exclusions` | `Api::exclusions` | maybe | yes |
+| `GET /api/events` | `events` | `Api::events` | yes | yes |
+| `GET /api/exclusions` | `exclusions` | `Api::exclusions` | yes | yes |
 | `DELETE /api/exclusions/{kind}/{id}` | `include` | `Api::set_exclusion` | maybe | yes |
 | `PUT /api/exclusions/{kind}/{id}` | `exclude` | — | — | yes |
 | `GET /api/history` | `list_history` | `Api::history` | — | yes |
@@ -79,29 +79,29 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `GET /api/library/artists` | `artists` | `Api::artists_after` | — | yes |
 | `GET /api/library/artists/{id}` | `artist` | `Api::artist` | maybe | yes |
 | `PATCH /api/library/artists/{id}` | `edit_artist` | `Api::edit_artist` | — | yes |
-| `GET /api/library/artists/{id}/profile` | `get_artist_profile` | `Api::artist`, `Api::artist_profile` | maybe | yes |
+| `GET /api/library/artists/{id}/profile` | `get_artist_profile` | `Api::artist`, `Api::artist_profile` | yes | yes |
 | `PATCH /api/library/copies/{id}` | `edit_copy` | `Api::edit_copy` | — | yes |
 | `GET /api/library/credit-rules` | `list_credit_rules` | `Api::credit_rules` | — | yes |
 | `PUT /api/library/credit-rules` | `put_credit_rule` | `Api::put_credit_rule` | — | yes |
-| `GET /api/library/recordings/{id}` | `get_recording` | `Api::recording` | maybe | yes |
+| `GET /api/library/recordings/{id}` | `get_recording` | `Api::recording` | yes | yes |
 | `PATCH /api/library/recordings/{id}` | `edit_recording` | `Api::edit_recording` | — | yes |
-| `GET /api/library/recordings/{id}/copies` | `list_recording_copies` | `Api::recording`, `Api::recording_copies` | maybe | yes |
-| `GET /api/library/recordings/{id}/lyrics` | `list_recording_lyrics` | `Api::recording`, `Api::recording_lyrics` | maybe | yes |
+| `GET /api/library/recordings/{id}/copies` | `list_recording_copies` | `Api::recording`, `Api::recording_copies` | yes | yes |
+| `GET /api/library/recordings/{id}/lyrics` | `list_recording_lyrics` | `Api::recording`, `Api::recording_lyrics` | yes | yes |
 | `POST /api/library/recordings/{id}/lyrics/fetch` | `fetch_recording_lyrics` | `Api::fetch_recording_lyrics` | maybe | yes |
 | `POST /api/library/recordings/{id}/split` | `split_recording` | `Api::split_recording` | — | yes |
 | `GET /api/library/release-groups` | `list_release_groups` | `Api::release_groups`, `Api::release_groups_after` | — | yes |
-| `GET /api/library/release-groups/{id}` | `get_release_group` | `Api::release_group` | maybe | yes |
+| `GET /api/library/release-groups/{id}` | `get_release_group` | `Api::release_group` | yes | yes |
 | `PATCH /api/library/release-groups/{id}` | `edit_release_group` | `Api::edit_release_group` | — | yes |
 | `POST /api/library/release-groups/{id}/split` | `split_release_group` | `Api::split_release_group` | — | yes |
-| `GET /api/library/releases/{id}` | `get_release` | `Api::release` | maybe | yes |
+| `GET /api/library/releases/{id}` | `get_release` | `Api::release` | yes | yes |
 | `PATCH /api/library/releases/{id}` | `edit_release` | `Api::edit_release` | — | yes |
 | `POST /api/library/releases/{id}/split` | `split_release` | `Api::split_release` | — | yes |
 | `GET /api/library/stats` | `library_stats` | `Api::library_stats` | yes | yes |
 | `GET /api/library/tracks` | `tracks` | `Api::tracks_after` | — | yes |
 | `GET /api/library/tracks/{id}` | `track` | `Api::track` | maybe | yes |
 | `POST /api/library/tracks/{id}/move` | `move_track` | `Api::move_track` | — | yes |
-| `GET /api/library/{kind}/{id}/history` | `entity_history` | `Api::artist`, `Api::album`, `Api::track`, `Api::entity_history`, `Api::release_group`, `Api::release`, `Api::recording` | maybe | yes |
-| `GET /api/likes` | `list` | `Api::likes` | maybe | yes |
+| `GET /api/library/{kind}/{id}/history` | `entity_history` | `Api::artist`, `Api::album`, `Api::track`, `Api::entity_history`, `Api::release_group`, `Api::release`, `Api::recording` | yes | yes |
+| `GET /api/likes` | `list` | `Api::likes` | yes | yes |
 | `DELETE /api/likes/{recording}` | `delete` | `Api::set_like` | maybe | yes |
 | `PUT /api/likes/{recording}` | `put` | `Api::set_like` | maybe | yes |
 | `GET /api/listens` | `listens` | `Api::listens` | — | yes |
@@ -116,32 +116,32 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `POST /api/me/journal/{id}/undo` | `undo_my_change` | `Api::undo_my_change` | — | yes |
 | `POST /api/me/logout` | `logout_everywhere` | — | — | yes |
 | `PUT /api/me/password` | `account_change_password` | — | — | yes |
-| `GET /api/me/settings` | `my_settings` | `Api::my_journal`, `Api::my_settings` | maybe | yes |
+| `GET /api/me/settings` | `my_settings` | `Api::my_journal`, `Api::my_settings` | yes | yes |
 | `PATCH /api/me/settings` | `set_my_settings` | `Api::set_my_settings` | yes | yes |
 | `POST /api/merges` | `merge_entities` | `Api::merge` | — | yes |
 | `POST /api/playlist-folders` | `create_folder` | `Api::create_folder` | — | yes |
 | `DELETE /api/playlist-folders/{id}` | `delete_folder` | `Api::delete_folder` | — | yes |
 | `PATCH /api/playlist-folders/{id}` | `patch_folder` | `Api::patch_folder` | — | yes |
-| `GET /api/playlists` | `list_playlists` | `Api::playlists` | maybe | yes |
+| `GET /api/playlists` | `list_playlists` | `Api::playlists` | yes | yes |
 | `POST /api/playlists` | `create_playlist` | `Api::create_playlist` | — | yes |
-| `GET /api/playlists/deleted-imports` | `deleted_imports` | `Api::playlist`, `Api::deleted_imports` | maybe | yes |
+| `GET /api/playlists/deleted-imports` | `deleted_imports` | `Api::playlist`, `Api::deleted_imports` | yes | yes |
 | `POST /api/playlists/deleted-imports/restore` | `restore_import` | `Api::restore_import` | — | yes |
 | `DELETE /api/playlists/{id}` | `delete_playlist` | `Api::delete_playlist` | — | yes |
-| `GET /api/playlists/{id}` | `get_playlist` | `Api::playlist`, `Api::deleted_imports` | maybe | yes |
+| `GET /api/playlists/{id}` | `get_playlist` | `Api::playlist`, `Api::deleted_imports` | yes | yes |
 | `PATCH /api/playlists/{id}` | `patch_playlist` | `Api::patch_playlist` | — | yes |
 | `POST /api/playlists/{id}/copy` | `copy_playlist` | `Api::copy_playlist` | — | yes |
 | `POST /api/playlists/{id}/entries` | `add_entries` | `Api::add_entries_as` | maybe | yes |
 | `POST /api/playlists/{id}/entries/match` | `match_entry` | `Api::match_entry` | — | yes |
 | `POST /api/playlists/{id}/entries/move` | `move_entry` | `Api::move_entry` | yes | yes |
 | `POST /api/playlists/{id}/entries/remove` | `remove_entries` | `Api::remove_entries` | maybe | yes |
-| `GET /api/playlists/{id}/history` | `playlist_history` | `Api::playlist`, `Api::playlist_history` | maybe | yes |
+| `GET /api/playlists/{id}/history` | `playlist_history` | `Api::playlist`, `Api::playlist_history` | yes | yes |
 | `POST /api/playlists/{id}/history/{edit}/undo` | `undo_playlist_edit` | `Api::undo_playlist_edit` | — | yes |
 | `PUT /api/playlists/{id}/members` | `set_member` | `Api::set_member` | — | yes |
 | `PUT /api/playlists/{id}/owner` | `transfer_playlist` | `Api::transfer_playlist` | — | yes |
 | `POST /api/plays` | `post_events` | `Api::post_plays` | maybe | yes |
-| `GET /api/queue` | `get` | `Api::queue`, `Api::edit_queue` | maybe | yes |
+| `GET /api/queue` | `get` | `Api::queue`, `Api::edit_queue` | yes | yes |
 | `POST /api/queue` | `edit` | `Api::edit_queue` | maybe | yes |
-| `GET /api/ratings` | `ratings` | `Api::ratings` | maybe | yes |
+| `GET /api/ratings` | `ratings` | `Api::ratings` | yes | yes |
 | `DELETE /api/ratings/{kind}/{id}` | `unrate` | — | — | yes |
 | `PUT /api/ratings/{kind}/{id}` | `rate` | `Api::set_rating` | maybe | yes |
 | `GET /api/reviews` | `list_reviews` | `Api::reviews` | — | yes |
@@ -157,7 +157,7 @@ a client-core function that (transitively) names it. The web calls the API direc
 | `POST /api/sinks/{account}/disable` | `sink_disable` | — | — | yes |
 | `POST /api/sinks/{account}/enable` | `sink_enable` | — | — | yes |
 | `POST /api/sinks/{account}/retry` | `sink_retry` | — | — | yes |
-| `GET /api/stars` | `stars` | `Api::stars` | maybe | yes |
+| `GET /api/stars` | `stars` | `Api::stars` | yes | yes |
 | `DELETE /api/stars/{kind}/{id}` | `unstar` | `Api::set_star` | maybe | yes |
 | `PUT /api/stars/{kind}/{id}` | `star` | — | — | yes |
 | `GET /api/sync` | `changes` | `Api::sync` | maybe | yes |
