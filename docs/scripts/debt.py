@@ -186,7 +186,9 @@ def measure() -> list[Metric]:
         for n, line in enumerate(lines, 1):
             mt = re.match(r"\s*(pub\s+)?(const|static)\s+(\w+)\s*:\s*&\[\(&str,\s*&str\)\]\s*=\s*&\[", line)
             if mt:
-                in_list = mt.group(3)
+                # Only excuse lists are debt (EXEMPT, NO_2XX_…); ONLINE_ONLY and the like record
+                # decisions (an operation that is online by design), not gaps.
+                in_list = mt.group(3) if re.search(r"EXEMPT|NO_2XX", mt.group(3)) else None
                 continue
             if in_list and line.strip().startswith("];"):
                 in_list = None
