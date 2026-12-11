@@ -18,7 +18,9 @@ use chorus_client_core::player::Command;
 use chorus_client_core::search::{self, Mode};
 use chorus_client_core::session::{Session, Streams};
 use chorus_client_core::writes::Op;
-use chorus_domain::id::{ArtistUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, ScrobbleAccountUid};
+use chorus_domain::id::{
+    ArtistUid, PlaylistUid, RecordingUid, ReleaseGroupUid, ReleaseUid, ScrobbleAccountUid, TrackUid,
+};
 use chorus_domain::quality::{Quality, StreamQuality};
 use chorus_wire::alerts::AlertDto;
 use chorus_wire::connect::EndpointId;
@@ -26,7 +28,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 use crate::art::{self, Request};
 use crate::config::{Config, Files};
-use crate::event::{Encoded, Event};
+use crate::event::{Encoded, Event, HitUse};
 use crate::page::{Kind, Page};
 
 /// A search waits this long for the next keystroke before asking (the server, mostly).
@@ -209,6 +211,30 @@ impl Services {
                 let second = discover::search(client.api(), &query).await.map_err(|e| e.to_string());
                 let _ = events.send(Event::Discover { seq, answer: second });
             }
+        });
+    }
+
+    /// Give a Discover row a track, then do `then` with it.
+    pub fn use_hit(&self, hit: String, then: HitUse) {
+        let client = self.session.client.clone();
+        self.spawn(async move {
+            let placed = client.api().materialise(&hit).await;
+            Event::Materialised { track: placed.map(|m| Box::new(m.track)).map_err(|e| e.to_string()), then }
+        });
+    }
+
+    /// What the server calls these tracks, which the mirror lacks.
+    pub fn name_tracks(&self, ids: Vec<TrackUid>) {
+        let client = self.session.client.clone();
+        self.spawn(async move {
+            let mut found = Vec::new();
+            for id in ids {
+                match client.api().track(id).await {
+                    Ok(t) => found.push(t),
+                    Err(e) => tracing::warn!(error = %e, %id, "a queued track has no name"),
+                }
+            }
+            Event::Outside(found)
         });
     }
 

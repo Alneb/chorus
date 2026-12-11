@@ -118,7 +118,7 @@ async fn a_pin_chooses_the_copy_for_its_user_only() {
     let chorus_store::Resolved::Live(track) = track else { panic!("{track:?}") };
     let heard = |u| {
         let s = w.store.clone();
-        async move { s.best_file(track, u, chorus_domain::copy_rule::Network::Any).await.unwrap().unwrap().codec }
+        async move { s.best_source(track, u, chorus_domain::copy_rule::Network::Any).await.unwrap().unwrap().codec() }
     };
     assert_eq!((heard(Some(friend_id)).await, heard(None).await), (Codec::Opus, Codec::Flac));
 
@@ -154,7 +154,7 @@ async fn copy_rules_pick_by_level_and_network() {
     let friend = w.store.user_by_name("friend").await.unwrap().unwrap().id;
     let heard = |net| {
         let s = w.store.clone();
-        async move { s.best_file(track, Some(friend), net).await.unwrap().unwrap().codec }
+        async move { s.best_source(track, Some(friend), net).await.unwrap().unwrap().codec() }
     };
     let plays = async |key: &str| w.copies(key, &rec).await.into_iter().find(|c| c.1).map(|c| c.0).unwrap();
     let changes = async |key: &str| {
@@ -261,7 +261,7 @@ async fn an_edition_pin_beats_the_every_edition_pin_on_its_edition_only() {
     assert_ne!(untrue, best);
     let elsewhere = copies(&kindred).await["copies"][0]["found_on_edition"].as_str().unwrap().to_owned();
     let friend = w.store.user_by_name("friend").await.unwrap().unwrap().id;
-    let heard = async |track| w.store.best_file(track, Some(friend), Network::Any).await.unwrap().unwrap().codec;
+    let heard = async |track| w.store.best_source(track, Some(friend), Network::Any).await.unwrap().unwrap().codec();
     assert_eq!((heard(untrue_track).await, heard(best_track).await), (Codec::Flac, Codec::Opus), "each its own");
 
     // Every edition: the FLAC, even where the song plays from the compilation.

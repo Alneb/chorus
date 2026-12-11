@@ -69,6 +69,11 @@ impl ResolveCache {
         g.urls.insert(res.stream.clone(), (res, good_until));
     }
 
+    /// Drop `r`'s URL: it stopped working before its time.
+    pub fn forget(&self, r: &StreamRef) {
+        self.lock().urls.remove(r);
+    }
+
     /// The lock of `r`'s resolve (held while resolving it).
     pub fn flight(&self, r: &StreamRef) -> Arc<tokio::sync::Mutex<()>> {
         self.lock().flights.entry(r.clone()).or_default().clone()
@@ -94,6 +99,7 @@ impl ResolveCache {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::stream::Transport;
     use chorus_domain::stream::VideoId;
 
     fn res(id: &str, expires: Option<i64>) -> Resolved {
@@ -106,6 +112,7 @@ mod tests {
             bitrate_kbps: None,
             sample_rate: None,
             size: None,
+            transport: Transport::File,
             headers: Vec::new(),
             expires_at: expires.map(UnixMs),
             available_at: None,

@@ -440,6 +440,13 @@ impl Queue {
         out
     }
 
+    /// The playing entry's track and those after it, `n` at most.
+    pub fn upcoming(&self, n: usize) -> Vec<Uid<Track>> {
+        let entries = self.entries();
+        let at = self.current().and_then(|c| entries.iter().position(|e| e.id == c)).unwrap_or(0);
+        entries.iter().skip(at).take(n).map(|e| e.track).collect()
+    }
+
     /// Apply an edit with no track facts ([`NoFacts`]): a shuffle treats each track as its own
     /// artist and album. The server uses [`Self::apply_with`].
     pub fn apply(&mut self, op: QueueOp) -> Result<Applied, QueueError> {

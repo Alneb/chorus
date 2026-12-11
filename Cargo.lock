@@ -717,6 +717,7 @@ dependencies = [
  "tokio",
  "tokio-tungstenite",
  "tower",
+ "tower-http 0.7.1",
  "tracing",
  "utoipa",
  "utoipa-axum",
@@ -728,6 +729,7 @@ name = "chorus-auth"
 version = "0.0.1"
 dependencies = [
  "argon2",
+ "base64 0.22.1",
  "blake3",
  "chacha20poly1305",
  "chorus-domain",
@@ -850,6 +852,7 @@ name = "chorus-providers"
 version = "0.0.1"
 dependencies = [
  "axum",
+ "bytes",
  "chorus-domain",
  "chrono",
  "hex",
@@ -862,6 +865,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-stream",
  "tracing",
  "zip",
 ]

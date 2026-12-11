@@ -1,17 +1,24 @@
 //! Discovery over the native API (docs/design/DISCOVERY.md §15): searching the stream providers
 //! and their health. Phase B1: providers only (`/api/discover/search` answers YouTube Music and
-//! YouTube rows); B5 merges the library and the catalogue into the same answer, B3 adds signed
-//! hit ids for playing and materialising.
+//! YouTube rows); B5 merges the library and the catalogue into the same answer. B3: a playable
+//! row has a signed id, and [`Materialise`] gives it a place in the library to play, love or
+//! playlist it.
 
 use chorus_domain::stream::{ExtractorHealth, ProviderId, RemoteKind, UpdateStage};
 use chorus_domain::time::UnixMs;
 use chorus_domain::title::RecordingVersion;
 use serde::{Deserialize, Serialize};
 
+use crate::library::TrackDto;
+
 /// One row a provider returned.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct RemoteHitDto {
+    /// Send it to `POST /api/discover/materialise` to play or keep the row. Opaque, good for 24 h;
+    /// absent on albums and artists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hit: Option<String>,
     pub provider: ProviderId,
     pub kind: RemoteKind,
     /// The provider's id for it (a video id, a browse id, a URL), as `copy.provider_ref` stores it.
@@ -30,6 +37,24 @@ pub struct RemoteHitDto {
     pub album_type: Option<String>,
     /// The provider's public page for it, when the id alone builds one.
     pub web_url: Option<String>,
+}
+
+/// `POST /api/discover/materialise`: a search row somebody wants to play or keep.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Materialise {
+    /// The row's `hit`.
+    pub hit: String,
+}
+
+/// The row's place in the library: a track like any other (queue, like, playlist it). It shows
+/// among the library's songs only once somebody loves it, stars its album or puts it in a playlist.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Materialised {
+    pub track: TrackDto,
+    /// The library had the song already: the track is that song, and may play from its own file.
+    pub owned_song: bool,
 }
 
 /// How one provider did in one search.

@@ -1,10 +1,10 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT d.path AS \"dir!: String\", f.path AS \"path!: String\", c.codec AS \"codec!: String\", f.size AS \"size!: i64\", f.mtime_ms AS \"mtime!: i64\", c.bitrate_kbps\n               FROM copy c JOIN file f ON f.id = c.file_id JOIN library_dir d ON d.id = f.dir_id\n               WHERE c.id = ? AND c.kind = 'local' AND c.status = 'present' AND c.segment_start_ms IS NULL",
+  "query": "SELECT d.path AS \"dir?: String\", f.path AS \"path?: String\", c.codec AS \"codec!: String\", f.size AS \"size?: i64\", f.mtime_ms AS \"mtime?: i64\", c.bitrate_kbps,\n                      c.provider, c.provider_ref\n               FROM copy c LEFT JOIN file f ON f.id = c.file_id LEFT JOIN library_dir d ON d.id = f.dir_id\n               WHERE c.id = ? AND c.playable = 1",
   "describe": {
     "columns": [
       {
-        "name": "dir!: String",
+        "name": "dir?: String",
         "ordinal": 0,
         "type_info": "Text",
         "origin": {
@@ -15,7 +15,7 @@
         }
       },
       {
-        "name": "path!: String",
+        "name": "path?: String",
         "ordinal": 1,
         "type_info": "Text",
         "origin": {
@@ -37,7 +37,7 @@
         }
       },
       {
-        "name": "size!: i64",
+        "name": "size?: i64",
         "ordinal": 3,
         "type_info": "Integer",
         "origin": {
@@ -48,7 +48,7 @@
         }
       },
       {
-        "name": "mtime!: i64",
+        "name": "mtime?: i64",
         "ordinal": 4,
         "type_info": "Integer",
         "origin": {
@@ -68,19 +68,43 @@
             "name": "bitrate_kbps"
           }
         }
+      },
+      {
+        "name": "provider",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "provider"
+          }
+        }
+      },
+      {
+        "name": "provider_ref",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copy",
+            "name": "provider_ref"
+          }
+        }
       }
     ],
     "parameters": {
       "Right": 1
     },
     "nullable": [
+      true,
+      true,
       false,
-      false,
-      false,
-      false,
-      false,
+      true,
+      true,
+      true,
+      true,
       true
     ]
   },
-  "hash": "8723cfef955fcfd1c432c6461b39a8b3867f4c0c63264ed9d6af931f99394b1f"
+  "hash": "e7854a25eb8f6ecd67c10fee72f440cb35d24281024426da405064350a8f9d03"
 }

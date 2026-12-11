@@ -340,11 +340,11 @@ Python environment" (research/13 §5).
 **Hits are stateless.** A search result from a provider becomes a `RemoteHitDto` whose id is:
 
 ```text
-HitId = base64url( provider | provider_ref | metadata digest | issued_at ) + "." + HMAC-SHA256(server key)[..16]
+HitId = base64url( provider:key | kind | title | artists | album | duration | year | issued_at ) + "." + hex(HMAC-SHA256(server key, "remote-hit")[..20])
 ```
 
-It carries everything needed to show and play the hit (title, artists, album, duration, version
-words, thumbnail, source kind `song | video | upload`) and expires after 24 h. No row is written
+It carries everything needed to give the hit a place in the library, so a client can't invent
+songs, and expires after 24 h. Only playable rows (`song | video | upload`) have one. No row is written
 for a hit nobody touches.
 
 **Materialising.** On **play, like, star, add to a playlist, pin, or a scrobble of it**, the hit
@@ -377,14 +377,17 @@ becomes rows, in one write transaction:
 - **Seeking before the tee has the range:** a ranged request to the provider.
 - **URL expiry:** an expired URL during playback is re-resolved transparently; the 6 h expiry is
   measured.
+- **As built (B3, session 017):** see [§B3 as built](#b3-as-built); the tee is B4's.
 - **Pre-resolve:** the next 2 queue items and the top 3 remote hits of a search are resolved
   ahead, which brings the measured 2–3 s resolve off the critical path.
 - **Skipping non-music parts [G-256]:** `Guarded::with_skips` asks a `SkipSource` about a YouTube
   video while it resolves it (2 s at most) and caches the segments with the URL. A failure is
   logged and the stream plays whole; it is not retried until the URL expires. `--sponsorblock`
   (`CHORUS_SPONSORBLOCK`) turns it on; off by default, since the data is CC BY-NC-SA. Only the
-  first 5 hex characters of the video id's SHA-256 are sent. Still to build, with B3's playback:
-  the segments on the wire, and the player jumping by `skip::skip_target`.
+  first 5 hex characters of the video id's SHA-256 are sent. `GET
+  /api/library/tracks/{id}/skips` gives them; client-core's player asks when a track is
+  `streamed` and jumps by `skip::skip_target`, each part once per play (going back plays it). A
+  skip to the end lands 0.5 s before it, so the track ends by itself and stays gapless.
 - **Listened-not-owned and catalogue-only entries** have no stream until played. On play, the
   merged search runs for that one entry (§9), the best stream above the auto-accept threshold is
   materialised, and playback starts. Under the threshold, the client gets the candidates to pick
@@ -830,8 +833,8 @@ https://music.youtube.com/watch?v=<video id>
   which copy it was.
 - **When a local copy appears,** the next write switches the location to the relative file path
   and drops `remote=`.
-- **XSPF** gets the same in its chorus `<meta>` and the URL in `<location>`; **JSPF** puts the URL
-  in `identifier`.
+- **XSPF** gets the same in its chorus `<meta>` (`https://chorus.invalid/ns/remote`) and the URL in
+  `<location>`; **JSPF** has a `remote` field in its chorus extension.
 - **On read:**
   - a `remote=` entry is matched to the copy by `copy_one_per_stream`;
   - a bare provider URL without the key (a playlist written by another tool) is recognised by
@@ -845,7 +848,8 @@ https://music.youtube.com/watch?v=<video id>
 | Route | What |
 |---|---|
 | `GET /api/discover/search` | merged search (SSE, or JSON at the deadline) |
-| `POST /api/discover/hits/{hit}/materialise` | play / like / add: returns the recording and copy (scope `write`) |
+| `POST /api/discover/materialise` | body `{hit}` (a path would land in the logs): the row's track, to queue, like or playlist like any (scope `stream`) |
+| `GET /api/library/tracks/{id}/skips` | the parts of a streamed track that aren't music [G-256] (scope `stream`) |
 | `GET /api/discover/home` | Discover shelves with their whys |
 | `POST /api/discover/items/{id}/feedback` | `dismissed` / `not_interested` (scope `write`) |
 | `GET /api/discover/artists/{id}/related` | the graph, with sources |
@@ -898,6 +902,31 @@ Revised from session 012's B0–B11. Each step is done only with server + native
 | **B10** | ListenBrainz personalised playlists; artist graph; release radar | G-180, G-181, G-182 | Weekly Exploration appears as an external playlist; radar lists a fresh release of a followed artist |
 | **B11** | The recommender (generators, ranker, diversity, feedback) and human curation feeds; Discover home | G-183, G-184, G-186 | Discover home shows ≥ 4 sources, each item with a reason; dismissals and skips move the source priors |
 | **B12** | Atlas captures | G-185 | a captured URL and a `♪ a – t` line land in "Captured"; `♪!` opens a request |
+
+<a id="b3-as-built"></a>
+**B3 as built** (session 017, the `discovery` branch). Its bar is a test
+(`chorus-api tests/it/discover.rs::a_hit_plays_is_liked_and_shares_a_playlist_with_an_owned_song`):
+search, materialise, play whole and by range, love, playlist beside an owned song, both in the
+`.m3u8`, and the bare URL found again after another player rewrote the file.
+- **Where:** `services::discover::hits` (signing), `store::remote` (rows), `providers::stream::fetch`
+  (bytes), `services::playback::deliver_stream`, `playlist_files` (entries), client-core
+  `player` and `library::note`, TUI Discover rows (Enter, `e`, `a`, love).
+- **A hit is a track like any other** once materialised, so the queue, likes, playlists, Subsonic
+  and scrobbles needed no second kind of song. `Materialised` says when it attached to an owned
+  song (which then plays its own file).
+- **Kept or hidden:** the view `recording_shown` holds the rule. A stream-only recording shows when
+  somebody loved it, starred its album or put it in a playlist; a play alone leaves it hidden. The
+  rule is per household so far, not per user [G-310].
+- **Fetching:** the server asks for 10 MiB parts (YouTube slows longer ones), waits for
+  `available_at`, resolves again on 403/404/410, and continues a cut connection where it stopped.
+  It passes the bytes on untouched; HLS is remuxed to `.m4a` by ffmpeg with `-c copy`, and a client
+  that asked for another format gets the ordinary transcode, with the URL as its source.
+- **Pre-resolve:** the playing and the next two queue entries on every queue edit; the top rows of a
+  search; a hit as soon as it is materialised.
+- **An "Artist - Title" video** gives its artist from the title, not from the channel (owner: no
+  channel names as artists).
+- **Limits, registered:** per-user showing [G-310], cover art for streams [G-311], clearing streams
+  nobody kept [G-312], "(Official Video)" in a kept video's title [G-313].
 
 **B2 as built** (session 014; [REFACTOR-discovery-b2.md](../REFACTOR-discovery-b2.md)): SoundCloud
 through the sidecar (its search API via yt-dlp's extractor; DRM and 30 s preview tracks dropped;
@@ -1230,4 +1259,4 @@ _Updated in session-014 — 2026-12-11 (§10 target raised to > 95 %, the first 
 _Updated in session-014 — 2026-12-11 (B2 as built)._
 _Updated in session-014 — 2026-12-11 (owner feedback: profiles, proportional length, aliases)._
 _Updated in session-016 — 2026-12-11 (the owner's three answers as built, §21 the metadata contract, re-measured)._
-_Updated in session-017 — 2026-12-11 (G-256: SponsorBlock, the server half)._
+_Updated in session-017 — 2026-12-12 (B3 as built: hits, streaming, playlist entries, skips; G-256)._

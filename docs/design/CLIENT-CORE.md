@@ -266,6 +266,8 @@ queued, by the owner's rule above. Nothing was copied; only the behaviour was lo
 | `account_revoke_device` | `DELETE /api/devices/{id}` | online | — (browser only, or a person's own account action) |
 | `alerts` | `GET /api/alerts` | online | `alerts` (an `alerts` sync change bumps `SyncView::alerts`; apps ask again) [G-033] |
 | `discover_search` | `GET /api/discover/search` | online | `discover_search`, `discover::search` (the server makes every provider call; remote hits are stateless, DISCOVERY.md §6) [G-162] |
+| `discover_materialise` | `POST /api/discover/materialise` | online | `materialise` (a `discover::Row`'s `hit` becomes a track; `Library::note` names it until the mirror has it) [G-165] |
+| `track_skips` | `GET /api/library/tracks/{id}/skips` | online | `track_skips` (the player asks for a `streamed` track and jumps over the parts) [G-256] |
 | `discover_providers` | `GET /api/discover/providers` | online | `discover_providers`, `discover::providers` (live provider and extractor health) [G-189] |
 | `add_entries` | `POST /api/playlists/{id}/entries` | queued | Op::AddEntries (`add_entries` sends it) |
 | `admin_add_library_dir` | `POST /api/admin/library-dirs` | online | `admin_add_library_dir` |
@@ -503,3 +505,4 @@ _Updated in session-013 — 2026-12-11 (this device's stream quality: client-cor
 _Updated in session-013 — 2026-12-11 (alerts: `GET /api/alerts`, the `alerts` sync change, `SyncView::alerts`)._
 _Updated in session-013 — 2026-12-11 (discovery B1: `discover_search` and `discover_providers`, online only; the extractor's admin routes)._
 _Updated in session-016 — 2026-12-11 (random_tracks: G-246)._
+_Updated in session-017 — 2026-12-12 (discover_materialise and track_skips: G-165, G-256)._

@@ -697,6 +697,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/discover/materialise": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give a search row a place in the library, so it can be queued, loved or put in a playlist like
+         *     any song [G-165]. Asking twice gives the same track. The song stays out of the library's lists
+         *     until somebody keeps it.
+         */
+        post: operations["discover_materialise"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/discover/providers": {
         parameters: {
             query?: never;
@@ -1279,6 +1300,27 @@ export interface paths {
         put?: never;
         /** Move a track (with its copies) to a disc of an edition, or reorder it within its own. */
         post: operations["move_track"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/library/tracks/{id}/skips": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a player jumps over in a track that streams from a provider (talk, intros, sponsors)
+         *     [G-256]. Empty for a file, and when no source is on or knows any. May take as long as resolving
+         *     the stream; ask while it plays.
+         */
+        get: operations["track_skips"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3689,6 +3731,20 @@ export interface components {
             entry: components["schemas"]["PlaylistEntryUid"];
             recording: components["schemas"]["RecordingUid"];
         };
+        /** @description `POST /api/discover/materialise`: a search row somebody wants to play or keep. */
+        Materialise: {
+            /** @description The row's `hit`. */
+            hit: string;
+        };
+        /**
+         * @description The row's place in the library: a track like any other (queue, like, playlist it). It shows
+         *     among the library's songs only once somebody loves it, stars its album or puts it in a playlist.
+         */
+        Materialised: {
+            /** @description The library had the song already: the track is that song, and may play from its own file. */
+            owned_song: boolean;
+            track: components["schemas"]["TrackDto"];
+        };
         /** @description The MusicBrainz lookup cache (the resolver's background job). */
         MbLookups: {
             /**
@@ -3940,6 +3996,7 @@ export interface components {
                 recording: components["schemas"]["RecordingUid"];
                 /** @description Signed; append `&format=opus&max_kbps=96` to ask for a transcode. `None` without `stream`. */
                 stream_url?: string | null;
+                streamed?: components["schemas"]["ProviderId"] | null;
                 title: string;
                 /** Format: int32 */
                 year?: number | null;
@@ -4544,6 +4601,11 @@ export interface components {
             /** Format: int64 */
             duration_ms?: number | null;
             explicit: boolean;
+            /**
+             * @description Send it to `POST /api/discover/materialise` to play or keep the row. Opaque, good for 24 h;
+             *     absent on albums and artists.
+             */
+            hit?: string | null;
             kind: components["schemas"]["RemoteKind"];
             provider: components["schemas"]["ProviderId"];
             /** @description The provider's id for it (a video id, a browse id, a URL), as `copy.provider_ref` stores it. */
@@ -4927,6 +4989,16 @@ export interface components {
              */
             reason: string;
         };
+        /** @description A part of a stream that isn't the music: players jump over it [G-256]. */
+        SkipDto: {
+            /** Format: int64 */
+            end_ms: number;
+            kind: components["schemas"]["SkipKind"];
+            /** Format: int64 */
+            start_ms: number;
+        };
+        /** @enum {string} */
+        SkipKind: "non_music" | "sponsor" | "self_promo" | "interaction" | "intro" | "outro" | "preview" | "filler";
         /**
          * @description One page of a bulk snapshot (`GET /api/sync/snapshot/{kind}`, MIRROR.md §Bootstrap): the
          *     detail route's answers, in keyset order.
@@ -5336,6 +5408,7 @@ export interface components {
             recording: components["schemas"]["RecordingUid"];
             /** @description Signed; append `&format=opus&max_kbps=96` to ask for a transcode. `None` without `stream`. */
             stream_url?: string | null;
+            streamed?: components["schemas"]["ProviderId"] | null;
             title: string;
             /** Format: int32 */
             year?: number | null;
@@ -5616,6 +5689,8 @@ export type SchemaMarkDto = components['schemas']['MarkDto'];
 export type SchemaMarkEventDto = components['schemas']['MarkEventDto'];
 export type SchemaMarkPage = components['schemas']['MarkPage'];
 export type SchemaMatchEntry = components['schemas']['MatchEntry'];
+export type SchemaMaterialise = components['schemas']['Materialise'];
+export type SchemaMaterialised = components['schemas']['Materialised'];
 export type SchemaMbLookups = components['schemas']['MbLookups'];
 export type SchemaMe = components['schemas']['Me'];
 export type SchemaMediumDto = components['schemas']['MediumDto'];
@@ -5748,6 +5823,8 @@ export type SchemaSinkDto = components['schemas']['SinkDto'];
 export type SchemaSinkFailure = components['schemas']['SinkFailure'];
 export type SchemaSinkList = components['schemas']['SinkList'];
 export type SchemaSkipCount = components['schemas']['SkipCount'];
+export type SchemaSkipDto = components['schemas']['SkipDto'];
+export type SchemaSkipKind = components['schemas']['SkipKind'];
 export type SchemaSnapshotPageArtistProfile = components['schemas']['SnapshotPage_ArtistProfile'];
 export type SchemaSnapshotPageCopyList = components['schemas']['SnapshotPage_CopyList'];
 export type SchemaSnapshotPageEditionPage = components['schemas']['SnapshotPage_EditionPage'];
@@ -7851,6 +7928,38 @@ export interface operations {
             };
         };
     };
+    discover_materialise: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Materialise"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Materialised"];
+                };
+            };
+            /** @description not a hit of this server, or expired */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     discover_providers: {
         parameters: {
             query?: never;
@@ -9473,6 +9582,44 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    track_skips: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["TrackUid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkipDto"][];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description the provider didn't answer */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12544,8 +12691,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description no such copy, or one that can't be streamed (missing, a segment, remote) */
+            /** @description no such copy, or one that can't be streamed (missing, a segment) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description the provider didn't give the stream */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

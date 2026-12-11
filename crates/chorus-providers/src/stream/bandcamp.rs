@@ -27,7 +27,7 @@ use serde_json::json;
 use super::sidecar::resolve_item;
 use super::{
     BoxFuture, Kinds, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, Resolved, SearchQuery,
-    StreamError, StreamProvider,
+    StreamError, StreamProvider, Transport,
 };
 use crate::extract::Extractor;
 use crate::http::{Answer, read_body};
@@ -336,6 +336,7 @@ fn resolved_of(stream: &StreamRef, t: &Tralbum) -> Result<Resolved, PageError> {
         bitrate_kbps: Some(128),
         sample_rate: None,
         size: None,
+        transport: Transport::File,
         headers: Vec::new(),
         available_at: None,
         duration_ms: secs_ms(ti.duration),

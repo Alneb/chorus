@@ -12,7 +12,7 @@
 
 use std::time::{Duration, Instant};
 
-use chorus_domain::stream::ProviderId;
+use chorus_domain::stream::{ProviderId, RemoteRef, StreamRef, TrackKind};
 use chorus_domain::time::UnixMs;
 use chorus_providers::stream::{Kinds, RemoteHit, SearchQuery, StreamError};
 use tokio::sync::oneshot;
@@ -68,23 +68,13 @@ enum Started {
     Running(Pending),
 }
 
-/// Resolve the first song row in the background: the provider keeps its URL until shortly
-/// before it expires, and a play that starts meanwhile joins this resolve instead of starting
-/// its own. Only the top one: each resolve costs YouTube three requests and a JS challenge.
-fn pre_resolve(p: &std::sync::Arc<dyn chorus_providers::stream::StreamProvider>, hits: &[RemoteHit]) {
-    use chorus_domain::stream::{RemoteRef, TrackKind};
-    let Some(stream) = hits.iter().find_map(|h| match &h.target {
+/// The first song row: the one a listener plays most often, worth resolving ahead. Only the top
+/// one: each resolve costs YouTube three requests and a JS challenge.
+fn top_song(hits: &[RemoteHit]) -> Option<StreamRef> {
+    hits.iter().find_map(|h| match &h.target {
         RemoteRef::Track { stream, kind: TrackKind::Song } => Some(stream.clone()),
         _ => None,
-    }) else {
-        return;
-    };
-    let p = p.clone();
-    tokio::spawn(async move {
-        let t = Instant::now();
-        let out = p.resolve(&stream).await;
-        debug!(provider = %p.id(), took_ms = t.elapsed().as_millis(), ok = out.is_ok(), "top hit pre-resolved");
-    });
+    })
 }
 
 impl Discover {
@@ -109,9 +99,7 @@ impl Discover {
                 let out = p.search(&q, kinds).await;
                 if let Ok(hits) = &out {
                     me.inner.cache.put(key, hits.clone());
-                    if me.pre_resolve() {
-                        pre_resolve(&p, hits);
-                    }
+                    me.prepare(top_song(hits).into_iter().collect());
                 }
                 let took = t.elapsed();
                 debug!(provider = %p.id(), took_ms = took.as_millis(), ok = out.is_ok(), "provider search answered");
@@ -151,7 +139,7 @@ impl Discover {
 mod tests {
     use std::sync::Arc;
 
-    use chorus_domain::stream::{AlbumRef, ArtistRef, RemoteRef, StreamRef, TrackKind, VideoId};
+    use chorus_domain::stream::{AlbumRef, ArtistRef, VideoId};
     use chorus_domain::title::RecordingVersion;
     use chorus_providers::stream::{
         BoxFuture, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, Resolved, StreamProvider,

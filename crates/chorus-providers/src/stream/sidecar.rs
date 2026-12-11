@@ -7,7 +7,7 @@ use chorus_domain::time::UnixMs;
 
 use super::{
     BoxFuture, Kinds, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, Resolved, SearchQuery,
-    StreamError, StreamProvider, hits_from_items,
+    StreamError, StreamProvider, Transport, hits_from_items,
 };
 use crate::extract::Extractor;
 use crate::extract::protocol::{self as p, ResolveItem, SearchScope, SidecarProvider};
@@ -61,6 +61,7 @@ pub(crate) fn resolved(stream: StreamRef, a: p::Resolved) -> Resolved {
         bitrate_kbps: a.abr.filter(|b| *b > 0),
         sample_rate: a.asr,
         size: a.filesize,
+        transport: if a.protocol.is_some_and(|p| p.contains("m3u8")) { Transport::Hls } else { Transport::File },
         headers: a.http_headers.into_iter().collect(),
         expires_at: a.expires_at.map(|s| UnixMs(s.saturating_mul(1000))),
         available_at: a.available_at.map(|s| UnixMs(s.saturating_mul(1000))),

@@ -9,21 +9,25 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::extract::{Query, State};
-use chorus_domain::scope::{AdminScope, LibraryScope};
+use chorus_domain::scope::{AdminScope, LibraryScope, StreamScope};
 use chorus_domain::stream::ExtractorHealth;
+use chorus_services::discover::hits::sign_hit;
 use chorus_services::discover::{
     Discover, EnvName, ExtractorStatus, HoldChange, Kinds, ProviderHealth, ProviderState, ProvidersReport, RemoteHit,
     SearchAnswer, SearchStatus, UpdateAlert, UpdateStatus, set_hold,
 };
+use chorus_services::model::RowSource;
 use chorus_wire::alerts::{AlertDto, ExtractorUpdateEvent};
 use chorus_wire::discover::{
-    DiscoverSearch, ExtractorAdmin, ExtractorStatusDto, ExtractorVersionsDto, ProviderSearchStatus, ProviderStateKind,
-    ProviderStatusDto, ProvidersStatus, RemoteHitDto, SearchOutcome, SetExtractorHold, UpdateHoldDto, UpdateStepDto,
+    DiscoverSearch, ExtractorAdmin, ExtractorStatusDto, ExtractorVersionsDto, Materialise, Materialised,
+    ProviderSearchStatus, ProviderStateKind, ProviderStatusDto, ProvidersStatus, RemoteHitDto, SearchOutcome,
+    SetExtractorHold, UpdateHoldDto, UpdateStepDto,
 };
 use serde::Deserialize;
 use utoipa::IntoParams;
 
 use crate::extract::Json;
+use crate::library::{Urls, track_dto};
 use crate::service_call::service_err;
 use crate::{ApiError, ApiState, Authed, ErrorBody};
 
@@ -72,13 +76,14 @@ pub async fn search(
     let kinds = kinds(q.kinds.as_deref())?;
     let wait = Duration::from_millis(u64::from(q.wait_ms.unwrap_or(1500).clamp(100, 10_000)));
     let answer = state.discover.search(&q.q, kinds, q.limit.unwrap_or(20), wait).await.map_err(service_err)?;
-    Ok(Json(search_dto(answer)))
+    let now = chorus_domain::time::UnixMs(crate::now_ms());
+    Ok(Json(search_dto(answer, |h| sign_hit(&state.key, h, now))))
 }
 
-fn search_dto(a: SearchAnswer) -> DiscoverSearch {
+fn search_dto(a: SearchAnswer, sign: impl Fn(&RemoteHit) -> Option<String>) -> DiscoverSearch {
     DiscoverSearch {
         query: a.query,
-        hits: a.hits.iter().map(hit_dto).collect(),
+        hits: a.hits.iter().map(|h| hit_dto(h, sign(h))).collect(),
         providers: a
             .providers
             .into_iter()
@@ -98,9 +103,32 @@ fn search_dto(a: SearchAnswer) -> DiscoverSearch {
     }
 }
 
-pub(crate) fn hit_dto(h: &RemoteHit) -> RemoteHitDto {
+/// Give a search row a place in the library, so it can be queued, loved or put in a playlist like
+/// any song [G-165]. Asking twice gives the same track. The song stays out of the library's lists
+/// until somebody keeps it.
+#[utoipa::path(post, path = "/api/discover/materialise", tag = "discover", operation_id = "discover_materialise",
+    request_body = Materialise,
+    security(("device_key" = ["stream"]), ("session" = [])),
+    responses((status = 200, body = Materialised), (status = 400, body = ErrorBody, description = "not a hit of this server, or expired")))]
+pub async fn materialise(
+    auth: Authed<StreamScope>,
+    State(state): State<Arc<ApiState>>,
+    Json(body): Json<Materialise>,
+) -> Result<Json<Materialised>, ApiError> {
+    let now = chorus_domain::time::UnixMs(crate::now_ms());
+    let m =
+        state.svc().library().materialise(&state.discover, &state.key, &body.hit, now).await.map_err(service_err)?;
+    let row = state.svc().library().track(m.track).await.map_err(service_err)?.ok_or(ApiError::NotFound("track"))?;
+    Ok(Json(Materialised {
+        owned_song: matches!(row.source, RowSource::File { .. }),
+        track: track_dto(&state, &Urls::for_principal(&auth.principal), &row),
+    }))
+}
+
+fn hit_dto(h: &RemoteHit, hit: Option<String>) -> RemoteHitDto {
     use chorus_domain::stream::RemoteRef;
     RemoteHitDto {
+        hit,
         provider: h.provider(),
         kind: h.target.kind(),
         provider_ref: h.target.key(),

@@ -1,0 +1,342 @@
+//! Fetching a stream's bytes for a listener (docs/design/DISCOVERY.md §6): the provider's URL
+//! behind one steady, seekable body.
+//!
+//! [`RemoteAudio::open`] answers one client range and hides what providers do to a plain proxy:
+//! * a YouTube URL refuses (403) until `available_at`: the fetch waits for it;
+//! * a URL that stopped working (403, 404, 410: expired early, or the server's address changed) is
+//!   forgotten and resolved again, also in the middle of a song;
+//! * YouTube slows one long download: the body is asked for in ranges of [`PART`] bytes;
+//! * a connection cut half-way goes on from the byte it stopped at.
+//!
+//! Nothing is stored here (the cache is B4's).
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use bytes::Bytes;
+use chorus_domain::stream::StreamRef;
+pub use reqwest::Client;
+use reqwest::header::{CONTENT_RANGE, CONTENT_TYPE, HeaderName, HeaderValue, RANGE};
+use reqwest::{Response, StatusCode};
+use tokio::sync::mpsc;
+
+use super::{Resolved, StreamError, StreamProvider};
+use crate::http::{CONNECT_TIMEOUT, ProviderError, USER_AGENT, now};
+
+/// The most bytes asked for in one request (what yt-dlp uses; more is throttled).
+pub const PART: u64 = 10 * 1024 * 1024;
+/// The longest wait for a URL to become available (measured: a few seconds).
+const MAX_WAIT: Duration = Duration::from_secs(30);
+/// No byte for this long: the connection is dead (the read continues on a new one).
+const STALL: Duration = Duration::from_secs(20);
+/// Requests in a row without a single new byte before the listener gets an error.
+const MAX_FRUITLESS: u32 = 3;
+/// Pieces waiting for a slow listener (16 KiB or so each).
+const BUFFER: usize = 32;
+
+/// The part of a file a client asked for (one HTTP `Range`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ByteRange {
+    /// From `start` up to `end` (inclusive, as HTTP says it), or to the end of the file.
+    From { start: u64, end: Option<u64> },
+    /// The last `n` bytes.
+    Last(u64),
+}
+
+impl ByteRange {
+    pub const WHOLE: Self = Self::From { start: 0, end: None };
+
+    /// A `Range` header with one range; `None` for anything else (HTTP: then ignore it).
+    pub fn parse(header: &str) -> Option<Self> {
+        let (start, end) = header.trim().strip_prefix("bytes=")?.split_once('-')?;
+        let end = end.trim();
+        match (start.trim(), end) {
+            ("", n) => Some(Self::Last(n.parse().ok().filter(|n| *n > 0)?)),
+            (s, "") => Some(Self::From { start: s.parse().ok()?, end: None }),
+            (s, e) => {
+                let (start, end) = (s.parse().ok()?, e.parse().ok()?);
+                (start <= end).then_some(Self::From { start, end: Some(end) })
+            }
+        }
+    }
+
+    /// The header of the first request for it, [`PART`] bytes at most.
+    fn first_part(self) -> String {
+        match self {
+            Self::From { start, end } => part(start, end.map(|e| e.saturating_add(1))),
+            Self::Last(n) => format!("bytes=-{n}"),
+        }
+    }
+}
+
+/// `bytes=a-b` for the next part from `pos`, up to `stop` (exclusive) when it is known.
+fn part(pos: u64, stop: Option<u64>) -> String {
+    let last = stop.unwrap_or(u64::MAX).min(pos.saturating_add(PART)).saturating_sub(1);
+    format!("bytes={pos}-{last}")
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum FetchError {
+    #[error(transparent)]
+    Resolve(#[from] StreamError),
+    /// The client's range starts past the end of the file.
+    #[error("the range is past the end")]
+    PastEnd { total: Option<u64> },
+    #[error("the provider refused the stream ({0})")]
+    Refused(StatusCode),
+    #[error(transparent)]
+    Transport(ProviderError),
+}
+
+impl From<FetchError> for std::io::Error {
+    fn from(e: FetchError) -> Self {
+        Self::other(e.to_string())
+    }
+}
+
+/// The HTTP client for audio: no limit on the whole answer (a song is fetched as fast as it is
+/// listened to), only on silence; redirects followed, as YouTube's edges send them.
+pub fn client() -> Result<Client, ProviderError> {
+    Client::builder()
+        .user_agent(USER_AGENT)
+        .redirect(reqwest::redirect::Policy::limited(5))
+        .connect_timeout(CONNECT_TIMEOUT)
+        .read_timeout(STALL)
+        .build()
+        .map_err(|e| ProviderError::from_transport(&e, "building the audio client"))
+}
+
+/// A resolved stream, ready to be read (see the module docs).
+#[derive(Debug, Clone)]
+pub struct RemoteAudio {
+    provider: Arc<dyn StreamProvider>,
+    client: Client,
+    resolved: Resolved,
+}
+
+/// One answer: which bytes follow, and the bytes.
+#[derive(Debug)]
+pub struct Opened {
+    pub start: u64,
+    /// One past the last byte; `None` when the provider doesn't say how long the file is.
+    pub end: Option<u64>,
+    /// The whole file's length.
+    pub total: Option<u64>,
+    pub content_type: &'static str,
+    pub body: mpsc::Receiver<std::io::Result<Bytes>>,
+}
+
+/// Where an answer's body starts in the file, and the file's length.
+struct Place {
+    start: u64,
+    total: Option<u64>,
+}
+
+impl Place {
+    fn of(r: &Response) -> Self {
+        // `bytes 0-99/1234`; a server that ignores `Range` answers 200 with the whole file.
+        let part = (r.status() == StatusCode::PARTIAL_CONTENT)
+            .then(|| r.headers().get(CONTENT_RANGE)?.to_str().ok()?.strip_prefix("bytes ")?.split_once('/'))
+            .flatten();
+        match part {
+            Some((range, total)) => Self {
+                start: range.split('-').next().and_then(|s| s.parse().ok()).unwrap_or(0),
+                total: total.parse().ok(),
+            },
+            None => Self { start: 0, total: r.content_length() },
+        }
+    }
+}
+
+impl RemoteAudio {
+    /// `stream`, resolved at `provider` (from its cache when it was resolved before).
+    pub async fn resolve(
+        provider: Arc<dyn StreamProvider>,
+        client: Client,
+        stream: &StreamRef,
+    ) -> Result<Self, StreamError> {
+        let resolved = provider.resolve(stream).await?;
+        Ok(Self { provider, client, resolved })
+    }
+
+    pub const fn resolved(&self) -> &Resolved {
+        &self.resolved
+    }
+
+    /// Wait until the URL answers (for readers that open it themselves, like ffmpeg).
+    pub async fn wait_available(&self) {
+        if let Some(at) = self.resolved.available_at {
+            let ms = u64::try_from(at.0.saturating_sub(now().0)).unwrap_or(0);
+            tokio::time::sleep(Duration::from_millis(ms).min(MAX_WAIT)).await;
+        }
+    }
+
+    /// Start reading `range` (see the module docs). Answers once the provider has.
+    pub async fn open(mut self, range: ByteRange) -> Result<Opened, FetchError> {
+        let first = self.ask(&range.first_part()).await?;
+        let place = Place::of(&first);
+        let (start, stop) = match range {
+            ByteRange::From { start, end } => (start, end.map(|e| e.saturating_add(1))),
+            // A server without ranges sent the whole file: the tail starts inside it.
+            ByteRange::Last(n) => (place.start.max(place.total.map_or(0, |t| t.saturating_sub(n))), None),
+        };
+        let end = match (stop, place.total) {
+            (Some(s), Some(t)) => Some(s.min(t)),
+            (s, t) => s.or(t),
+        };
+        if place.total.is_some_and(|t| start >= t) {
+            return Err(FetchError::PastEnd { total: place.total });
+        }
+        let content_type = content_type(&self.resolved, &first);
+        let (tx, body) = mpsc::channel(BUFFER);
+        tokio::spawn(async move { self.pump(first, start, end, &tx).await });
+        Ok(Opened { start, end, total: place.total, content_type, body })
+    }
+
+    /// Send the bytes from `pos` to `end`, asking for part after part.
+    async fn pump(
+        mut self,
+        first: Response,
+        mut pos: u64,
+        end: Option<u64>,
+        tx: &mpsc::Sender<std::io::Result<Bytes>>,
+    ) {
+        let mut answer = first;
+        let mut fruitless = 0;
+        loop {
+            let before = pos;
+            let Ok(clean) = copy_part(answer, &mut pos, end, tx).await else { return }; // the listener left
+            if end.is_some_and(|e| pos >= e) || (end.is_none() && clean) {
+                return;
+            }
+            fruitless = if pos > before { 0 } else { fruitless + 1 };
+            if fruitless >= MAX_FRUITLESS {
+                let _ = tx.send(Err(std::io::Error::other("the provider stopped sending the stream"))).await;
+                return;
+            }
+            answer = match self.ask(&part(pos, end)).await {
+                Ok(r) => r,
+                Err(e) => {
+                    tracing::warn!(stream = %self.resolved.stream, pos, "stream broke off: {e}");
+                    let _ = tx.send(Err(e.into())).await;
+                    return;
+                }
+            };
+        }
+    }
+
+    /// One request, with a fresh URL when this one has stopped working.
+    async fn ask(&mut self, range: &str) -> Result<Response, FetchError> {
+        let first = self.send(range).await;
+        let stale = match &first {
+            Ok(r) => matches!(r.status(), StatusCode::FORBIDDEN | StatusCode::NOT_FOUND | StatusCode::GONE),
+            Err(_) => false,
+        };
+        let answer = match first {
+            Ok(_) if stale => {
+                tracing::info!(stream = %self.resolved.stream, "the stream's URL stopped working: resolving again");
+                self.provider.forget(&self.resolved.stream);
+                self.resolved = self.provider.resolve(&self.resolved.stream).await?;
+                self.send(range).await
+            }
+            Ok(r) if !r.status().is_server_error() => Ok(r),
+            // A hiccup (a refused connection, a 5xx): once more.
+            _ => {
+                tokio::time::sleep(Duration::from_millis(300)).await;
+                self.send(range).await
+            }
+        }
+        .map_err(|e| FetchError::Transport(ProviderError::from_transport(&e, "the audio server")))?;
+        match answer.status() {
+            s if s.is_success() => Ok(answer),
+            StatusCode::RANGE_NOT_SATISFIABLE => {
+                let total =
+                    answer.headers().get(CONTENT_RANGE).and_then(|v| v.to_str().ok()?.rsplit('/').next()?.parse().ok());
+                Err(FetchError::PastEnd { total })
+            }
+            s => Err(FetchError::Refused(s)),
+        }
+    }
+
+    async fn send(&self, range: &str) -> Result<Response, reqwest::Error> {
+        self.wait_available().await;
+        let mut req = self.client.get(&self.resolved.url);
+        for (k, v) in &self.resolved.headers {
+            // Ours are the range and the encoding: a compressed body would have other offsets.
+            if let (Ok(k), Ok(v)) = (HeaderName::try_from(k.as_str()), HeaderValue::try_from(v.as_str()))
+                && k != RANGE
+                && k != reqwest::header::ACCEPT_ENCODING
+            {
+                req = req.header(k, v);
+            }
+        }
+        req.header(reqwest::header::ACCEPT_ENCODING, "identity").header(RANGE, range).send().await
+    }
+}
+
+/// Forward one answer's bytes that lie in `pos..end`, moving `pos` along. `Ok(true)`: the body
+/// ended properly. `Err(())`: nobody listens any more.
+async fn copy_part(
+    mut answer: Response,
+    pos: &mut u64,
+    end: Option<u64>,
+    tx: &mpsc::Sender<std::io::Result<Bytes>>,
+) -> Result<bool, ()> {
+    let mut at = Place::of(&answer).start;
+    if at > *pos {
+        return Ok(false); // bytes from further on are no use: ask again
+    }
+    loop {
+        let piece = match answer.chunk().await {
+            Ok(Some(b)) => b,
+            Ok(None) => return Ok(true),
+            Err(_) => return Ok(false),
+        };
+        let len = piece.len() as u64;
+        let from = pos.saturating_sub(at).min(len);
+        let to = end.map_or(len, |e| e.saturating_sub(at).min(len));
+        at += len;
+        if from < to {
+            *pos += to - from;
+            let range = usize::try_from(from).unwrap_or(0)..usize::try_from(to).unwrap_or(0);
+            tx.send(Ok(piece.slice(range))).await.map_err(drop)?;
+        }
+        if end.is_some_and(|e| *pos >= e) {
+            return Ok(true);
+        }
+    }
+}
+
+/// What the bytes are: the container the provider named, else what its server says.
+fn content_type(r: &Resolved, answer: &Response) -> &'static str {
+    let says = answer.headers().get(CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or_default();
+    match r.container.as_deref() {
+        Some("webm") => "audio/webm",
+        Some("m4a" | "mp4") => "audio/mp4",
+        Some("mp3") => "audio/mpeg",
+        Some("opus" | "ogg") => "audio/ogg",
+        _ if says.contains("webm") => "audio/webm",
+        _ if says.contains("mp4") => "audio/mp4",
+        _ if says.contains("ogg") => "audio/ogg",
+        _ if says.contains("mpeg") => "audio/mpeg",
+        _ => "application/octet-stream",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ranges_are_read_as_http_writes_them() {
+        assert_eq!(ByteRange::parse("bytes=0-"), Some(ByteRange::WHOLE));
+        assert_eq!(ByteRange::parse("bytes=5-9"), Some(ByteRange::From { start: 5, end: Some(9) }));
+        assert_eq!(ByteRange::parse("bytes=-100"), Some(ByteRange::Last(100)));
+        for bad in ["bytes=9-5", "bytes=-0", "bytes=a-", "items=0-1", "bytes=0-1,5-6", ""] {
+            assert_eq!(ByteRange::parse(bad), None, "{bad}");
+        }
+        assert_eq!(part(0, Some(5)), "bytes=0-4");
+        assert_eq!(part(10, None), format!("bytes=10-{}", 10 + PART - 1));
+        assert_eq!(ByteRange::From { start: 0, end: Some(PART * 2) }.first_part(), format!("bytes=0-{}", PART - 1));
+    }
+}

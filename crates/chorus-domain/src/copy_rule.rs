@@ -128,10 +128,16 @@ const fn level_order(l: RuleLevel) -> u8 {
 
 /// The copy that plays: the pin when it can play, else the first rule (narrowest level; at a
 /// level, this network's rule before an "any" one) that matches a copy, else the default pick.
+/// While the track has an owned copy, only a `Stream` rule (or a pin) plays a stream: "prefer Opus"
+/// chooses among the user's files, not against them.
 /// `copies` are the track's playable copies; `None` when there are none.
 pub fn resolve(copies: &[Candidate], pin: Option<i64>, rules: &[Rule], network: Network) -> Option<i64> {
     if let Some(p) = pin.filter(|p| copies.iter().any(|c| c.id == *p)) {
         return Some(p);
+    }
+    let mut own: Vec<Candidate> = copies.iter().filter(|c| c.held == Held::Owned).cloned().collect();
+    if own.is_empty() {
+        own = copies.to_vec();
     }
     let mut applicable: Vec<&Rule> = rules
         .iter()
@@ -140,8 +146,8 @@ pub fn resolve(copies: &[Candidate], pin: Option<i64>, rules: &[Rule], network: 
     applicable.sort_by_key(|r| (level_order(r.level), r.network == Network::Any));
     applicable
         .iter()
-        .find_map(|r| r.prefer.pick(copies))
-        .or_else(|| copies.iter().max_by_key(|c| (c.rank, std::cmp::Reverse(c.id))).map(|c| c.id))
+        .find_map(|r| r.prefer.pick(if r.prefer == Prefer::Stream { copies } else { &own }))
+        .or_else(|| own.iter().max_by_key(|c| (c.rank, std::cmp::Reverse(c.id))).map(|c| c.id))
 }
 
 #[cfg(test)]
@@ -163,6 +169,20 @@ mod tests {
             copy(2, Codec::Flac, None, Provenance::Rip),
             copy(3, Codec::Mp3, Some(320), Provenance::Purchase),
         ]
+    }
+
+    #[test]
+    fn a_stream_plays_only_when_asked_for_or_alone() {
+        let stream = Candidate { held: Held::Streamed, ..copy(9, Codec::Opus, Some(900), Provenance::Stream) };
+        let flac = copy(2, Codec::Flac, None, Provenance::Rip);
+        let both = [stream.clone(), flac];
+        let all = |prefer| [rule(RuleLevel::All, Network::Any, prefer)];
+        assert_eq!(resolve(&both, None, &[], Network::Any), Some(2));
+        assert_eq!(resolve(&both, None, &all(Prefer::Codec(Codec::Opus)), Network::Any), Some(2));
+        assert_eq!(resolve(&both, None, &all(Prefer::Smallest), Network::Any), Some(2));
+        assert_eq!(resolve(&both, None, &all(Prefer::Stream), Network::Any), Some(9));
+        assert_eq!(resolve(&both, Some(9), &[], Network::Any), Some(9));
+        assert_eq!(resolve(&[stream], None, &[], Network::Any), Some(9));
     }
 
     #[test]

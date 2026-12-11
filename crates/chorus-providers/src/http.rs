@@ -23,7 +23,7 @@ use chorus_domain::time::UnixMs;
 use reqwest::header::{HeaderMap, RETRY_AFTER};
 
 pub const USER_AGENT: &str = concat!("chorus/", env!("CARGO_PKG_VERSION"));
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// Error texts from services are cut to this many characters (logs and the UI, never bodies).
 const MAX_MESSAGE: usize = 200;

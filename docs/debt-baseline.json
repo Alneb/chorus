@@ -9,7 +9,7 @@
   "long_functions": 25,
   "split_candidates": 8,
   "test_binaries": 8,
-  "test_only_pub_fns": 25,
+  "test_only_pub_fns": 24,
   "todos": 0,
   "unused_pub_fns": 5,
   "unwraps_in_src": 0
