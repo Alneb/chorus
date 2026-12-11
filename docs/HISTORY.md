@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 16:36:45 CET
+Last regenerated: 2026-12-11 16:55:59 CET
 
 ## Summary
 
-- Commits: 572
+- Commits: 574
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 16:36:45 CET
 ## Graph
 
 ```
-* 418abdf 2026-12-11 alneb  (HEAD -> main) feat(imports): listen-merge rule 8 — same play reported twice (overlapping starts, renamed at the same second, start- vs end-stamped double scrobbles); Spotify skips no longer steal scrobbles; generic examples in comments (session 014)
+* c5c3aea 2026-12-11 alneb  (HEAD -> main) docs(roadmap): two lines — A main line (TUI first) by the main session, B discovery + metadata + clean and complete by agents (owner, session 014)
+* 4e446b7 2026-12-11 alneb  docs: history
+* 418abdf 2026-12-11 alneb  feat(imports): listen-merge rule 8 — same play reported twice (overlapping starts, renamed at the same second, start- vs end-stamped double scrobbles); Spotify skips no longer steal scrobbles; generic examples in comments (session 014)
 * 3bb0db7 2026-12-11 alneb  docs: history
 * d7b209d 2026-12-11 alneb  feat(imports): listen-merge second-chance merges (end-stamped scrobbles, version suffixes), Spotify duplicate rows, merges.txt for review; spotify-playlists-to-jspf.py converts every Spotify playlist export (Exportify, account data, SpotMyBackup) to JSPF (session 014)
 * db3bb67 2026-12-11 alneb  docs: history
@@ -30,7 +32,8 @@ Last regenerated: 2026-12-11 16:36:45 CET
 * 0636138 2026-12-11 alneb  wip(shuffle): r toggles shuffle with the user's shuffler (new per-user setting shuffle_algorithm: domain, store, wire, API, client-core, TUI Settings row); g r shuffles the whole library (client-core playing::shuffle_all); Algorithm::cycle removed (G-224) — OpenAPI bless + web types pending
 * c9ae3e6 2026-12-11 alneb  docs: history
 * fd0dee0 2026-12-11 alneb  docs: metadata as a parallel track (MD0–MD8, G-235 MusicBrainz matching of the owned library); roadmap tables regenerated
-| * c32eaca 2026-12-11 alneb  (catalogue) feat(catalogue): catalogue-bench.py — seek and text-candidate latency on a schema-2 file; artist-first (name key → index) beats FTS bm25 by ~100× at equal recall
+| * 23ed3dc 2026-12-11 alneb  (catalogue) docs(catalogue): CATALOGUE.md — the file format (schema 2, encodings, merged extras, meta) and the search paths with measured latency, for the lookup layer; notes for the future metadata API (member credits, ISRC fallback)
+| * c32eaca 2026-12-11 alneb  feat(catalogue): catalogue-bench.py — seek and text-candidate latency on a schema-2 file; artist-first (name key → index) beats FTS bm25 by ~100× at equal recall
 | * 3c81e16 2026-12-11 alneb  docs(discovery): §8 schema 2 encodings, merged extras, the rescue of new releases, the ISRC-mismatch text fallback (G-172)
 | * 4fe26d1 2026-12-11 alneb  feat(catalogue): rescue new popularity-0 releases by known artists (owner, 2026-12-11) — ranking parts chosen from Parquet footer stats, rescue_* stages fetch only the new tracks/albums/credits/artists/genres, an extras round covers what joined the tier after the extras were staged; rule kept in the staging config and meta; 3 tests
 | * 2b7c0fa 2026-12-11 alneb  feat(catalogue): text fallback for library songs whose ISRC the catalogue lacks — identity::best_match over RecordingFacts generic in the artist identity (name keys against the catalogue); the owner's remaster rule checked on the 25 real misses (King Crimson 1999 vs 2014 merge, Jethro Tull and Adriian go to review); catalogue-link-cases.py gathers the fixture
@@ -955,6 +958,22 @@ Last regenerated: 2026-12-11 16:36:45 CET
 ```
 
 ## Commits with stats
+
+### c5c3aea — docs(roadmap): two lines — A main line (TUI first) by the main session, B discovery + metadata + clean and complete by agents (owner, session 014)
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/ROADMAP.md | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+### 4e446b7 — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 31 ++++++++++++++++++++++++++-----
+ 1 file changed, 26 insertions(+), 5 deletions(-)
 
 ### 418abdf — feat(imports): listen-merge rule 8 — same play reported twice (overlapping starts, renamed at the same second, start- vs end-stamped double scrobbles); Spotify skips no longer steal scrobbles; generic examples in comments (session 014)
 
@@ -9090,6 +9109,6 @@ Last regenerated: 2026-12-11 16:36:45 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 227]
+## main...origin/main [adelante 229]
  M docs/HISTORY.md
 ```
