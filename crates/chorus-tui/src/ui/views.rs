@@ -664,18 +664,7 @@ fn page_row(app: &App, p: &crate::page::Page, theme: Theme, row: PageRow) -> Lin
     match (row, &p.kind) {
         (PageRow::Heading(i), _) => Line::from(Span::styled(p.headings.get(i).cloned().unwrap_or_default(), dim())),
         (PageRow::Album(g), Kind::Artist(a)) => {
-            let Some(al) = a.sections.iter().flat_map(|s| &s.albums).find(|al| al.id == g) else {
-                return Line::default();
-            };
-            let mut spans = vec![Span::styled(format!("   {}", al.title), text())];
-            spans.push(Span::styled(al.year.map(|y| format!("   {y}")).unwrap_or_default(), dim()));
-            if al.editions > 1 {
-                spans.push(Span::styled(format!(" · {} editions", al.editions), dim()));
-            }
-            if al.hidden {
-                spans.push(Span::styled(" · hidden", dim()));
-            }
-            Line::from(spans)
+            a.sections.iter().flat_map(|s| &s.albums).find(|al| al.id == g).map_or_else(Line::default, album_line)
         }
         (PageRow::Edition(e), Kind::Album(a)) => {
             let Some(ed) = a.editions.iter().find(|x| x.id == e) else { return Line::default() };
@@ -713,28 +702,37 @@ fn page_row(app: &App, p: &crate::page::Page, theme: Theme, row: PageRow) -> Lin
             }
             Line::from(spans)
         }
+        (PageRow::Fact(at), _) => p.fact(at).map_or_else(Line::default, |f| fact_line(f, at)),
         (_, Kind::Song(s)) => song_row(s, row, theme),
         _ => Line::default(),
     }
 }
 
-/// A song page's row: a fact (copy facts one step in), a copy's label, an edition it is on.
+/// An artist page's album: title, year, edition count, hidden.
+fn album_line(al: &chorus_client_core::explore::AlbumRow) -> Line<'static> {
+    let mut spans = vec![Span::styled(format!("   {}", al.title), text())];
+    spans.push(Span::styled(al.year.map(|y| format!("   {y}")).unwrap_or_default(), dim()));
+    if al.editions > 1 {
+        spans.push(Span::styled(format!(" · {} editions", al.editions), dim()));
+    }
+    if al.hidden {
+        spans.push(Span::styled(" · hidden", dim()));
+    }
+    Line::from(spans)
+}
+
+/// A label/value fact line; a copy's facts sit one step in, under the copy's label.
+fn fact_line(fact: &chorus_client_core::details::Fact, at: FactAt) -> Line<'static> {
+    let indent = if matches!(at, FactAt::Copy(..)) { "      " } else { "   " };
+    Line::from(vec![
+        Span::styled(format!("{indent}{:<18}", fact.label), dim()),
+        Span::styled(fact.value.clone(), text()),
+    ])
+}
+
+/// A song page's row: a copy's label, an edition it is on (facts are [`fact_line`]).
 fn song_row(s: &chorus_client_core::details::SongPage, row: PageRow, theme: Theme) -> Line<'static> {
     match row {
-        PageRow::Fact(at) => {
-            let fact = match at {
-                FactAt::Song(i) => s.facts.get(i),
-                FactAt::Credit(i) => s.credits.get(i),
-                FactAt::Copy(c, j) => s.copies.get(c).and_then(|c| c.facts.get(j)),
-            };
-            let Some(fact) = fact else { return Line::default() };
-            // Copy facts sit one step in, under their copy's label.
-            let indent = if matches!(at, FactAt::Copy(..)) { "      " } else { "   " };
-            Line::from(vec![
-                Span::styled(format!("{indent}{:<18}", fact.label), dim()),
-                Span::styled(fact.value.clone(), text()),
-            ])
-        }
         PageRow::Copy(i) => {
             let Some(c) = s.copies.get(i) else { return Line::default() };
             Line::from(Span::styled(format!("   {}", c.label), theme.accent()))
