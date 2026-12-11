@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 16:55:59 CET
+Last regenerated: 2026-12-11 17:10:47 CET
 
 ## Summary
 
-- Commits: 574
+- Commits: 576
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 16:55:59 CET
 ## Graph
 
 ```
-* c5c3aea 2026-12-11 alneb  (HEAD -> main) docs(roadmap): two lines — A main line (TUI first) by the main session, B discovery + metadata + clean and complete by agents (owner, session 014)
+* 49c4eda 2026-12-11 alneb  (HEAD -> main) feat(client-core): details — facts about songs, editions, artists and copies (credits with sources, ids, provenance, file, dates); song_page; album/artist pages carry their facts; UnixMs::date/iso8601 shared with Subsonic; docs/scripts/layers.py measures API → client-core → TUI/web reach (owner, session 014)
+* 182a22e 2026-12-11 alneb  docs: history
+* c5c3aea 2026-12-11 alneb  docs(roadmap): two lines — A main line (TUI first) by the main session, B discovery + metadata + clean and complete by agents (owner, session 014)
 * 4e446b7 2026-12-11 alneb  docs: history
 * 418abdf 2026-12-11 alneb  feat(imports): listen-merge rule 8 — same play reported twice (overlapping starts, renamed at the same second, start- vs end-stamped double scrobbles); Spotify skips no longer steal scrobbles; generic examples in comments (session 014)
 * 3bb0db7 2026-12-11 alneb  docs: history
@@ -32,7 +34,8 @@ Last regenerated: 2026-12-11 16:55:59 CET
 * 0636138 2026-12-11 alneb  wip(shuffle): r toggles shuffle with the user's shuffler (new per-user setting shuffle_algorithm: domain, store, wire, API, client-core, TUI Settings row); g r shuffles the whole library (client-core playing::shuffle_all); Algorithm::cycle removed (G-224) — OpenAPI bless + web types pending
 * c9ae3e6 2026-12-11 alneb  docs: history
 * fd0dee0 2026-12-11 alneb  docs: metadata as a parallel track (MD0–MD8, G-235 MusicBrainz matching of the owned library); roadmap tables regenerated
-| * 23ed3dc 2026-12-11 alneb  (catalogue) docs(catalogue): CATALOGUE.md — the file format (schema 2, encodings, merged extras, meta) and the search paths with measured latency, for the lookup layer; notes for the future metadata API (member credits, ISRC fallback)
+| * e66969a 2026-12-11 alneb  (catalogue) docs(research/17): the extras measured; the library songs ≥ 1 missed and why; the rescue as built (68 of 805 parts by footer stats, 2,185,573 tracks); sections for schema 2 and fast search
+| * 23ed3dc 2026-12-11 alneb  docs(catalogue): CATALOGUE.md — the file format (schema 2, encodings, merged extras, meta) and the search paths with measured latency, for the lookup layer; notes for the future metadata API (member credits, ISRC fallback)
 | * c32eaca 2026-12-11 alneb  feat(catalogue): catalogue-bench.py — seek and text-candidate latency on a schema-2 file; artist-first (name key → index) beats FTS bm25 by ~100× at equal recall
 | * 3c81e16 2026-12-11 alneb  docs(discovery): §8 schema 2 encodings, merged extras, the rescue of new releases, the ISRC-mismatch text fallback (G-172)
 | * 4fe26d1 2026-12-11 alneb  feat(catalogue): rescue new popularity-0 releases by known artists (owner, 2026-12-11) — ranking parts chosen from Parquet footer stats, rescue_* stages fetch only the new tracks/albums/credits/artists/genres, an extras round covers what joined the tier after the extras were staged; rule kept in the staging config and meta; 3 tests
@@ -958,6 +961,29 @@ Last regenerated: 2026-12-11 16:55:59 CET
 ```
 
 ## Commits with stats
+
+### 49c4eda — feat(client-core): details — facts about songs, editions, artists and copies (credits with sources, ids, provenance, file, dates); song_page; album/artist pages carry their facts; UnixMs::date/iso8601 shared with Subsonic; docs/scripts/layers.py measures API → client-core → TUI/web reach (owner, session 014)
+
+- Author: alneb
+- Date: 2026-12-11
+
+ crates/chorus-client-core/src/details.rs | 320 +++++++++++++++++++++++++++++++
+ crates/chorus-client-core/src/explore.rs |  17 +-
+ crates/chorus-client-core/src/lib.rs     |   1 +
+ crates/chorus-domain/src/time.rs         |  45 +++++
+ crates/chorus-subsonic/src/payload.rs    |  18 +-
+ crates/chorus-tui/src/page.rs            |   1 +
+ docs/LAYERS.md                           | 175 +++++++++++++++++
+ docs/scripts/layers.py                   | 279 +++++++++++++++++++++++++++
+ 8 files changed, 839 insertions(+), 17 deletions(-)
+
+### 182a22e — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 29 ++++++++++++++++++++++++-----
+ 1 file changed, 24 insertions(+), 5 deletions(-)
 
 ### c5c3aea — docs(roadmap): two lines — A main line (TUI first) by the main session, B discovery + metadata + clean and complete by agents (owner, session 014)
 
@@ -9109,6 +9135,6 @@ Last regenerated: 2026-12-11 16:55:59 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 229]
+## main...origin/main [adelante 231]
  M docs/HISTORY.md
 ```
