@@ -1,0 +1,136 @@
+//! YouTube Music through the sidecar's ytmusicapi (no account, DISCOVERY.md A7).
+//!
+//! Searches always ask the **filtered** pages (`songs`, `albums`, `artists`): the unfiltered
+//! page's song rows carry no album and no duration (research/13 §4, coldstore §157w), and those
+//! two fields are the matcher's best evidence. The pages asked for run in parallel (~350 ms
+//! each); a page that fails is logged and the others still answer. Streams resolve through
+//! yt-dlp in the same process.
+
+use chorus_domain::stream::{AlbumRef, ArtistRef, ProviderId, StreamRef, VideoId};
+
+use super::{
+    BoxFuture, Kinds, ProviderHealth, RemoteAlbum, RemoteArtist, RemoteHit, Resolved, SearchQuery, StreamError,
+    StreamProvider, hits_from_items,
+};
+use crate::extract::Extractor;
+use crate::extract::protocol::{self as p, SearchScope, SidecarProvider};
+
+const ID: ProviderId = ProviderId::YtMusic;
+
+#[derive(Debug, Clone)]
+pub struct YtMusic {
+    x: Extractor,
+}
+
+impl YtMusic {
+    pub const fn new(x: Extractor) -> Self {
+        Self { x }
+    }
+
+    async fn page(&self, q: &SearchQuery, scope: SearchScope) -> Result<Vec<RemoteHit>, StreamError> {
+        let req = p::Search { provider: SidecarProvider::YtMusic, query: q.text().to_owned(), scope, limit: q.limit() };
+        let a = self.x.ask(&req).await.map_err(|e| StreamError::from_extract(ID, e))?;
+        Ok(hits_from_items(ID, &a.value.items))
+    }
+
+    /// A song's radio: YouTube Music's watch playlist (G-036's `Radio` source uses it).
+    pub async fn watch(&self, video: &VideoId, limit: u8) -> Result<Vec<RemoteHit>, StreamError> {
+        let req = p::Watch { video_id: video.clone(), limit: limit.clamp(1, p::MAX_LIMIT) };
+        let a = self.x.ask(&req).await.map_err(|e| StreamError::from_extract(ID, e))?;
+        Ok(hits_from_items(ID, &a.value.tracks))
+    }
+}
+
+/// Partial answers from parallel pages: what answered, or the first failure when none did.
+pub(crate) fn merge_pages(
+    provider: ProviderId,
+    pages: Vec<Result<Vec<RemoteHit>, StreamError>>,
+) -> Result<Vec<RemoteHit>, StreamError> {
+    let mut hits = Vec::new();
+    let mut first_err = None;
+    let mut answered = false;
+    for page in pages {
+        match page {
+            Ok(h) => {
+                answered = true;
+                hits.extend(h);
+            }
+            Err(e) => {
+                tracing::warn!(provider = %provider, error = %e, "one search page failed; the others still answer");
+                first_err.get_or_insert(e);
+            }
+        }
+    }
+    match first_err {
+        Some(e) if !answered => Err(e),
+        _ => Ok(hits),
+    }
+}
+
+impl StreamProvider for YtMusic {
+    fn id(&self) -> ProviderId {
+        ID
+    }
+
+    fn search<'a>(&'a self, q: &'a SearchQuery, kinds: Kinds) -> BoxFuture<'a, Result<Vec<RemoteHit>, StreamError>> {
+        Box::pin(async move {
+            let ask = |on: bool, scope| async move { if on { Some(self.page(q, scope).await) } else { None } };
+            let (songs, albums, artists) = tokio::join!(
+                ask(kinds.tracks, SearchScope::Songs),
+                ask(kinds.albums, SearchScope::Albums),
+                ask(kinds.artists, SearchScope::Artists),
+            );
+            merge_pages(ID, [songs, albums, artists].into_iter().flatten().collect())
+        })
+    }
+
+    fn resolve<'a>(&'a self, r: &'a StreamRef) -> BoxFuture<'a, Result<Resolved, StreamError>> {
+        Box::pin(super::youtube::resolve_video(&self.x, ID, r))
+    }
+
+    fn album<'a>(&'a self, r: &'a AlbumRef) -> BoxFuture<'a, Result<RemoteAlbum, StreamError>> {
+        Box::pin(async move {
+            let AlbumRef::YtMusic(browse) = r;
+            let a = self
+                .x
+                .ask(&p::Album { browse_id: browse.clone() })
+                .await
+                .map_err(|e| StreamError::from_extract(ID, e))?;
+            let a = a.value;
+            Ok(RemoteAlbum {
+                target: r.clone(),
+                title: a.title,
+                artists: a.artists.into_iter().map(|x| x.name).collect(),
+                year: a.year,
+                album_type: a.album_type,
+                thumbnail: a.thumbnail,
+                tracks: hits_from_items(ID, &a.tracks),
+            })
+        })
+    }
+
+    fn artist<'a>(&'a self, r: &'a ArtistRef) -> BoxFuture<'a, Result<RemoteArtist, StreamError>> {
+        Box::pin(async move {
+            let ArtistRef::YtMusic(channel) = r;
+            let a = self
+                .x
+                .ask(&p::Artist { channel_id: channel.clone() })
+                .await
+                .map_err(|e| StreamError::from_extract(ID, e))?;
+            let a = a.value;
+            Ok(RemoteArtist {
+                target: r.clone(),
+                name: a.name,
+                thumbnail: a.thumbnail,
+                songs: hits_from_items(ID, &a.songs),
+                albums: hits_from_items(ID, &a.albums),
+                singles: hits_from_items(ID, &a.singles),
+                related: hits_from_items(ID, &a.related),
+            })
+        })
+    }
+
+    fn health(&self) -> BoxFuture<'_, ProviderHealth> {
+        Box::pin(async move { super::youtube::extractor_health(&self.x, ID) })
+    }
+}

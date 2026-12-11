@@ -1,0 +1,366 @@
+//! Per-provider isolation (DISCOVERY.md §4): a circuit breaker and a rate bucket around each
+//! [`StreamProvider`], so one provider down or throttled never breaks search or playback of the
+//! others.
+//!
+//! * **Breaker:** 3 failures within 60 s open it for 5 minutes; then one call is let through
+//!   (half-open): its success closes the breaker, its failure opens it again. While open, calls
+//!   fail at once with [`StreamError::CircuitOpen`] and merged search reports the provider as
+//!   paused. Only failures that say something about the provider count
+//!   ([`StreamError::trips_breaker`]): a "not found" is an answer.
+//! * **Rate:** one token bucket per provider (YouTube Music 5 requests/s, the others 2/s), shared
+//!   by every user. Interactive calls may spend every token; background jobs
+//!   ([`Guarded::for_jobs`]) leave one in reserve, so a discovery job can't starve a search.
+//!
+//! The two state machines are pure (time is passed in) and tested as such; [`Guarded`] wires
+//! them to a provider with the real clock.
+
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use chorus_domain::stream::{AlbumRef, ArtistRef, ProviderId, StreamRef};
+use chorus_domain::time::UnixMs;
+
+use super::{
+    BoxFuture, Kinds, ProviderHealth, ProviderState, RemoteAlbum, RemoteArtist, RemoteHit, Resolved, SearchQuery,
+    StreamError, StreamProvider,
+};
+
+/// When a breaker opens and for how long.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BreakerPolicy {
+    pub failures: usize,
+    pub window: Duration,
+    pub open_for: Duration,
+}
+
+impl Default for BreakerPolicy {
+    fn default() -> Self {
+        Self { failures: 3, window: Duration::from_secs(60), open_for: Duration::from_secs(5 * 60) }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum BreakerState {
+    Closed {
+        recent: VecDeque<Instant>,
+    },
+    Open {
+        until: Instant,
+    },
+    /// One probe is out (or may go out when `probing` is false).
+    HalfOpen {
+        probing: bool,
+    },
+}
+
+/// What the breaker says about a call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Admit {
+    Go,
+    /// The half-open probe: its outcome decides the breaker.
+    Probe,
+    Refuse {
+        until: Instant,
+    },
+}
+
+/// A call's outcome as the breaker sees it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    Success,
+    Failure,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Breaker {
+    policy: BreakerPolicy,
+    state: BreakerState,
+    last_failure: Option<String>,
+}
+
+impl Breaker {
+    pub const fn new(policy: BreakerPolicy) -> Self {
+        Self { policy, state: BreakerState::Closed { recent: VecDeque::new() }, last_failure: None }
+    }
+
+    pub fn admit(&mut self, now: Instant) -> Admit {
+        match &mut self.state {
+            BreakerState::Closed { .. } => Admit::Go,
+            BreakerState::Open { until } if now < *until => Admit::Refuse { until: *until },
+            BreakerState::Open { .. } | BreakerState::HalfOpen { probing: false } => {
+                self.state = BreakerState::HalfOpen { probing: true };
+                Admit::Probe
+            }
+            // A probe is out: everyone else waits for its answer.
+            BreakerState::HalfOpen { probing: true } => Admit::Refuse { until: now + Duration::from_secs(1) },
+        }
+    }
+
+    pub fn record(&mut self, now: Instant, outcome: Outcome, why: Option<&str>) {
+        if let Some(w) = why {
+            self.last_failure = Some(w.to_owned());
+        }
+        let policy = self.policy;
+        self.state = match (std::mem::replace(&mut self.state, BreakerState::HalfOpen { probing: false }), outcome) {
+            (BreakerState::Closed { mut recent }, Outcome::Failure) => {
+                recent.push_back(now);
+                while recent.front().is_some_and(|t| now.saturating_duration_since(*t) > policy.window) {
+                    recent.pop_front();
+                }
+                if recent.len() >= policy.failures {
+                    BreakerState::Open { until: now + policy.open_for }
+                } else {
+                    BreakerState::Closed { recent }
+                }
+            }
+            (BreakerState::Closed { recent }, Outcome::Success) => BreakerState::Closed { recent },
+            (BreakerState::HalfOpen { .. }, Outcome::Success) => BreakerState::Closed { recent: VecDeque::new() },
+            (BreakerState::HalfOpen { .. }, Outcome::Failure) => BreakerState::Open { until: now + policy.open_for },
+            // A late answer from before the breaker opened changes nothing.
+            (open @ BreakerState::Open { .. }, _) => open,
+        };
+    }
+
+    /// `Some(until)` while the breaker refuses calls.
+    pub fn open_until(&self, now: Instant) -> Option<Instant> {
+        match self.state {
+            BreakerState::Open { until } if now < until => Some(until),
+            _ => None,
+        }
+    }
+
+    pub fn last_failure(&self) -> Option<&str> {
+        self.last_failure.as_deref()
+    }
+}
+
+/// Who is asking: a person waiting, or a background job.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Priority {
+    Interactive,
+    Background,
+}
+
+/// A token bucket: `per_second` tokens a second, holding at most `per_second` (one second of
+/// burst).
+#[derive(Debug, Clone, PartialEq)]
+pub struct RateBucket {
+    per_second: f64,
+    tokens: f64,
+    at: Instant,
+}
+
+/// Tokens a background call leaves for interactive ones.
+const RESERVE: f64 = 1.0;
+
+impl RateBucket {
+    pub fn new(per_second: u32, now: Instant) -> Self {
+        let r = f64::from(per_second.max(1));
+        Self { per_second: r, tokens: r, at: now }
+    }
+
+    /// The owner's per-provider rates (§4): YouTube Music 5 requests/s, the others 2/s.
+    pub const fn rate_for(provider: ProviderId) -> u32 {
+        match provider {
+            ProviderId::YtMusic => 5,
+            ProviderId::YouTube | ProviderId::SoundCloud | ProviderId::Bandcamp => 2,
+        }
+    }
+
+    /// Take a token, or say how long until one is free for this priority.
+    pub fn take(&mut self, now: Instant, priority: Priority) -> Result<(), Duration> {
+        let elapsed = now.saturating_duration_since(self.at).as_secs_f64();
+        self.tokens = (self.tokens + elapsed * self.per_second).min(self.per_second);
+        self.at = now;
+        let need = match priority {
+            Priority::Interactive => 1.0,
+            Priority::Background => 1.0 + RESERVE,
+        };
+        if self.tokens >= need {
+            self.tokens -= 1.0;
+            Ok(())
+        } else {
+            Err(Duration::from_secs_f64((need - self.tokens) / self.per_second))
+        }
+    }
+}
+
+/// How long an interactive call waits for a token before giving up.
+const MAX_RATE_WAIT: Duration = Duration::from_secs(2);
+
+#[derive(Debug)]
+struct Shared<P> {
+    inner: P,
+    breaker: Mutex<Breaker>,
+    bucket: Mutex<RateBucket>,
+}
+
+/// A provider behind its breaker and bucket. Clones share both.
+#[derive(Debug)]
+pub struct Guarded<P> {
+    shared: Arc<Shared<P>>,
+    priority: Priority,
+}
+
+impl<P> Clone for Guarded<P> {
+    fn clone(&self) -> Self {
+        Self { shared: self.shared.clone(), priority: self.priority }
+    }
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// An `Instant` in the future as wall-clock time, for answers.
+fn wall(at: Instant) -> UnixMs {
+    let ahead = at.saturating_duration_since(Instant::now());
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    UnixMs(i64::try_from((now + ahead).as_millis()).unwrap_or(i64::MAX))
+}
+
+impl<P: StreamProvider> Guarded<P> {
+    pub fn new(inner: P) -> Self {
+        let rate = RateBucket::rate_for(inner.id());
+        Self::with_policy(inner, BreakerPolicy::default(), rate)
+    }
+
+    pub fn with_policy(inner: P, policy: BreakerPolicy, per_second: u32) -> Self {
+        Self {
+            shared: Arc::new(Shared {
+                inner,
+                breaker: Mutex::new(Breaker::new(policy)),
+                bucket: Mutex::new(RateBucket::new(per_second, Instant::now())),
+            }),
+            priority: Priority::Interactive,
+        }
+    }
+
+    /// The same provider (same breaker and bucket) for background jobs: it leaves interactive
+    /// calls a token in reserve.
+    #[must_use]
+    pub fn for_jobs(&self) -> Self {
+        Self { shared: self.shared.clone(), priority: Priority::Background }
+    }
+
+    pub fn inner(&self) -> &P {
+        &self.shared.inner
+    }
+
+    /// Run `call` through the breaker and the bucket.
+    async fn guard<T>(&self, call: impl Future<Output = Result<T, StreamError>>) -> Result<T, StreamError> {
+        let id = self.shared.inner.id();
+        if let Admit::Refuse { until } = lock(&self.shared.breaker).admit(Instant::now()) {
+            return Err(StreamError::CircuitOpen(id, wall(until)));
+        }
+        let waited_from = Instant::now();
+        loop {
+            let wait = match lock(&self.shared.bucket).take(Instant::now(), self.priority) {
+                Ok(()) => break,
+                Err(wait) => wait,
+            };
+            if self.priority == Priority::Interactive && waited_from.elapsed() + wait > MAX_RATE_WAIT {
+                // Not a provider failure: the breaker isn't told.
+                return Err(StreamError::Unavailable(id, "too many requests right now".into()));
+            }
+            tokio::time::sleep(wait).await;
+        }
+        let out = call.await;
+        let outcome = match &out {
+            Err(e) if e.trips_breaker() => Outcome::Failure,
+            _ => Outcome::Success,
+        };
+        let why = out.as_ref().err().filter(|e| e.trips_breaker()).map(ToString::to_string);
+        let mut b = lock(&self.shared.breaker);
+        b.record(Instant::now(), outcome, why.as_deref());
+        if outcome == Outcome::Failure && b.open_until(Instant::now()).is_some() {
+            tracing::warn!(provider = %id, reason = why.as_deref().unwrap_or(""), "circuit open: calls to this provider pause");
+        }
+        out
+    }
+}
+
+impl<P: StreamProvider> StreamProvider for Guarded<P> {
+    fn id(&self) -> ProviderId {
+        self.shared.inner.id()
+    }
+
+    fn search<'a>(&'a self, q: &'a SearchQuery, kinds: Kinds) -> BoxFuture<'a, Result<Vec<RemoteHit>, StreamError>> {
+        Box::pin(self.guard(self.shared.inner.search(q, kinds)))
+    }
+
+    fn resolve<'a>(&'a self, r: &'a StreamRef) -> BoxFuture<'a, Result<Resolved, StreamError>> {
+        Box::pin(self.guard(self.shared.inner.resolve(r)))
+    }
+
+    fn album<'a>(&'a self, r: &'a AlbumRef) -> BoxFuture<'a, Result<RemoteAlbum, StreamError>> {
+        Box::pin(self.guard(self.shared.inner.album(r)))
+    }
+
+    fn artist<'a>(&'a self, r: &'a ArtistRef) -> BoxFuture<'a, Result<RemoteArtist, StreamError>> {
+        Box::pin(self.guard(self.shared.inner.artist(r)))
+    }
+
+    fn health(&self) -> BoxFuture<'_, ProviderHealth> {
+        Box::pin(async move {
+            let mut h = self.shared.inner.health().await;
+            let b = lock(&self.shared.breaker).clone();
+            if let Some(until) = b.open_until(Instant::now()) {
+                h.state = ProviderState::Paused {
+                    until: wall(until),
+                    reason: b.last_failure().unwrap_or("repeated failures").to_owned(),
+                };
+            }
+            h
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn three_failures_in_a_minute_open_the_breaker_then_one_probe_decides() {
+        let t0 = Instant::now();
+        let s = Duration::from_secs;
+        let mut b = Breaker::new(BreakerPolicy::default());
+        for i in 0..2 {
+            assert_eq!(b.admit(t0 + s(i)), Admit::Go);
+            b.record(t0 + s(i), Outcome::Failure, Some("down"));
+        }
+        // A failure that has left the window doesn't count.
+        b.record(t0 + s(70), Outcome::Failure, Some("down"));
+        assert_eq!(b.admit(t0 + s(70)), Admit::Go);
+        b.record(t0 + s(71), Outcome::Failure, Some("down"));
+        b.record(t0 + s(72), Outcome::Failure, Some("down"));
+        assert_eq!(b.admit(t0 + s(73)), Admit::Refuse { until: t0 + s(72) + s(300) });
+        assert_eq!(b.last_failure(), Some("down"));
+        // After five minutes: one probe; others wait for it.
+        assert_eq!(b.admit(t0 + s(373)), Admit::Probe);
+        assert!(matches!(b.admit(t0 + s(373)), Admit::Refuse { .. }));
+        b.record(t0 + s(374), Outcome::Failure, None);
+        assert!(b.open_until(t0 + s(375)).is_some(), "a failed probe opens it again");
+        assert_eq!(b.admit(t0 + s(700)), Admit::Probe);
+        b.record(t0 + s(701), Outcome::Success, None);
+        assert_eq!(b.admit(t0 + s(702)), Admit::Go);
+    }
+
+    #[test]
+    fn the_bucket_keeps_a_token_for_interactive_calls() {
+        let t0 = Instant::now();
+        let mut r = RateBucket::new(2, t0);
+        assert_eq!(r.take(t0, Priority::Background), Ok(()));
+        // One token left: a background call waits, an interactive one takes it.
+        assert!(r.take(t0, Priority::Background).is_err());
+        assert_eq!(r.take(t0, Priority::Interactive), Ok(()));
+        let wait = r.take(t0, Priority::Interactive).unwrap_err();
+        assert_eq!(wait, Duration::from_millis(500));
+        assert_eq!(r.take(t0 + wait, Priority::Interactive), Ok(()));
+        // Never more than one second's worth of burst.
+        let later = t0 + Duration::from_secs(60);
+        assert!((0..2).all(|_| r.take(later, Priority::Interactive).is_ok()));
+        assert!(r.take(later, Priority::Interactive).is_err());
+    }
+}
