@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 18:49:06 CET
+Last regenerated: 2026-12-11 18:53:39 CET
 
 ## Summary
 
-- Commits: 584
+- Commits: 586
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,9 @@ Last regenerated: 2026-12-11 18:49:06 CET
 ## Graph
 
 ```
-* d4328a2 2026-12-11 alneb  (HEAD -> main) feat(scripts): cohesion.py [G-236] — function groups per file (shared calls, self fields, file types, SQL tables; LCOM4 components + Louvain communities tested against a shuffled null model); 9 split candidates, ratcheted in debt.py and gated by a self-test; docs/COHESION.md; LISTEN-MERGE's stale TODO fixed; session 015 log
+* afee44f 2026-12-11 alneb  (HEAD -> main) feat(scripts): duplicates.py [G-237] — jscpd 5.4.3 pinned in docs/scripts/jscpd; generated files (by header) and migrations skipped; 76 production clones ratcheted in debt.py (duplicate_blocks), both places in docs/DUPLICATES.md; the docs gate installs jscpd when missing
+* db9c5de 2026-12-11 alneb  docs: history
+* d4328a2 2026-12-11 alneb  feat(scripts): cohesion.py [G-236] — function groups per file (shared calls, self fields, file types, SQL tables; LCOM4 components + Louvain communities tested against a shuffled null model); 9 split candidates, ratcheted in debt.py and gated by a self-test; docs/COHESION.md; LISTEN-MERGE's stale TODO fixed; session 015 log
 * b071b58 2026-12-11 alneb  docs: history
 * 9c6fa82 2026-12-11 alneb  refactor(scripts): rustscan.py, the Rust scan shared by the measurement scripts; bodies end at their closing brace (a small lexer skips strings, chars, comments), line spans, file items; a #[cfg(test)] on one fn now marks it test
 * b962e49 2026-12-11 alneb  docs: history
@@ -975,6 +977,32 @@ Last regenerated: 2026-12-11 18:49:06 CET
 ```
 
 ## Commits with stats
+
+### afee44f — feat(scripts): duplicates.py [G-237] — jscpd 5.4.3 pinned in docs/scripts/jscpd; generated files (by header) and migrations skipped; 76 production clones ratcheted in debt.py (duplicate_blocks), both places in docs/DUPLICATES.md; the docs gate installs jscpd when missing
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/CREDITS.md                      |   3 +
+ docs/DEBT.md                         | 125 ++++++++++++++++++++++
+ docs/DUPLICATES.md                   | 159 ++++++++++++++++++++++++++++
+ docs/GAPS.md                         |   7 +-
+ docs/INDEX.md                        |   2 +
+ docs/debt-baseline.json              |   1 +
+ docs/scripts/debt.py                 |  12 ++-
+ docs/scripts/duplicates.py           | 195 +++++++++++++++++++++++++++++++++++
+ docs/scripts/gate.sh                 |   1 +
+ docs/scripts/jscpd/package-lock.json | 164 +++++++++++++++++++++++++++++
+ docs/scripts/jscpd/package.json      |   9 ++
+ 11 files changed, 674 insertions(+), 4 deletions(-)
+
+### db9c5de — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 71 ++++++++++++++++++++++++++++++++++++++++-----------------
+ 1 file changed, 50 insertions(+), 21 deletions(-)
 
 ### d4328a2 — feat(scripts): cohesion.py [G-236] — function groups per file (shared calls, self fields, file types, SQL tables; LCOM4 components + Louvain communities tested against a shuffled null model); 9 split candidates, ratcheted in debt.py and gated by a self-test; docs/COHESION.md; LISTEN-MERGE's stale TODO fixed; session 015 log
 
@@ -9226,6 +9254,6 @@ Last regenerated: 2026-12-11 18:49:06 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 239]
+## main...origin/main [adelante 241]
  M docs/HISTORY.md
 ```
