@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 02:23:08 CET
+Last regenerated: 2026-12-11 02:29:22 CET
 
 ## Summary
 
-- Commits: 510
+- Commits: 513
 - Branch: main
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,7 +13,10 @@ Last regenerated: 2026-12-11 02:23:08 CET
 ## Graph
 
 ```
-* 347c0ee 2026-12-11 alneb  (HEAD -> main) feat(alerts): the server raises alerts (G-033): GET /api/alerts (a scrobble account needing new credentials), an 'alerts' sync change from sink writes, client-core Api::alerts + SyncView::alerts, the TUI shows them
+* b163694 2026-12-11 alneb  (HEAD -> main) perf: change_library and review_item_by_subjects indexes; skip the relink sweep after a scan that didn't change the library; the TUI reloads only when mirrored documents changed; [profile.perf] for perf.sh (research/16 #2, #3, #5, #7, B3)
+* 0862ae5 2026-12-11 alneb  debt: layer exemptions count only the excuse lists (EXEMPT, NO_2XX_*), not ONLINE_ONLY decisions: 57
+* 48a846d 2026-12-11 alneb  docs: history
+* 347c0ee 2026-12-11 alneb  feat(alerts): the server raises alerts (G-033): GET /api/alerts (a scrobble account needing new credentials), an 'alerts' sync change from sink writes, client-core Api::alerts + SyncView::alerts, the TUI shows them
 * 2f0953c 2026-12-11 alneb  feat(client-core, tui): this device's own stream quality: Api::{device_stream_quality, set_device_stream_quality}, account_settings::{device_quality, set_device_quality, step_device}, a cycling TUI Settings row; two layer exemptions gone
 * 5661ab8 2026-12-11 alneb  docs: history
 * b877c84 2026-12-11 alneb  feat(playlists): admins may hand over any user's playlist (browser session); store TransferBy::{Owner, Admin}; the previous owner stays an editor
@@ -861,6 +864,39 @@ Last regenerated: 2026-12-11 02:23:08 CET
 ```
 
 ## Commits with stats
+
+### b163694 — perf: change_library and review_item_by_subjects indexes; skip the relink sweep after a scan that didn't change the library; the TUI reloads only when mirrored documents changed; [profile.perf] for perf.sh (research/16 #2, #3, #5, #7, B3)
+
+- Author: alneb
+- Date: 2026-12-11
+
+ Cargo.toml                                     |  9 +++++++++
+ crates/chorus-client-core/src/session.rs       | 10 ++++++++--
+ crates/chorus-services/src/scans.rs            | 26 ++++++++++++++++++++++----
+ crates/chorus-store/migrations/0001_schema.sql |  7 +++++++
+ crates/chorus-store/src/search.rs              |  5 +++--
+ docs/design/PERF.md                            |  6 ++++--
+ docs/research/16-perf-static-review.md         | 11 +++++++++++
+ docs/scripts/perf.sh                           |  9 ++++++---
+ 8 files changed, 70 insertions(+), 13 deletions(-)
+
+### 0862ae5 — debt: layer exemptions count only the excuse lists (EXEMPT, NO_2XX_*), not ONLINE_ONLY decisions: 57
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/DEBT.md            | 129 +++++++++++++-----------------------------------
+ docs/debt-baseline.json |   2 +-
+ docs/scripts/debt.py    |   4 +-
+ 3 files changed, 39 insertions(+), 96 deletions(-)
+
+### 48a846d — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 74 +++++++++++++++++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 70 insertions(+), 4 deletions(-)
 
 ### 347c0ee — feat(alerts): the server raises alerts (G-033): GET /api/alerts (a scrobble account needing new credentials), an 'alerts' sync change from sink writes, client-core Api::alerts + SyncView::alerts, the TUI shows them
 
@@ -8332,6 +8368,6 @@ Last regenerated: 2026-12-11 02:23:08 CET
 ## Working tree status at generation time
 
 ```
-## main...origin/main [adelante 165]
+## main...origin/main [adelante 168]
  M docs/HISTORY.md
 ```
