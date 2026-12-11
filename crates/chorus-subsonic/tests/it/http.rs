@@ -221,6 +221,41 @@ async fn scrobble_submissions_are_listens_and_now_playing_is_not() {
 }
 
 #[tokio::test]
+async fn the_non_id3_forms_list_albums_as_directories() {
+    let (app, _dir, auth, pano) = fixture().await;
+    let auth = auth.as_str();
+    let (song, album, artist) = ids(&app, auth).await;
+
+    let list = json(&app, &format!("/rest/getAlbumList?{auth}&type=alphabeticalByName")).await;
+    let dir = &list["albumList"]["album"][0];
+    assert_eq!(dir["id"], album.as_str());
+    assert_eq!((dir["isDir"].as_bool(), dir["title"].as_str()), (Some(true), Some("Swim")));
+    assert_eq!(dir["parent"], artist.as_str(), "an album's folder is its artist's");
+    assert_eq!(dir["songCount"], 1);
+
+    let found = json(&app, &format!("/rest/search2?{auth}&query=swim")).await;
+    let r = &found["searchResult2"];
+    assert_eq!(r["album"][0]["isDir"], true);
+    assert_eq!(r["song"][0]["id"], song.as_str());
+    let found = json(&app, &format!("/rest/search2?{auth}&query=caribou")).await;
+    assert_eq!(found["searchResult2"]["artist"][0]["id"], artist.as_str());
+
+    // `search` (1.0): `any`, or artist/album/title together; songs only.
+    let one = json(&app, &format!("/rest/search?{auth}&any=odessa")).await;
+    assert_eq!(one["searchResult"]["match"][0]["id"], song.as_str());
+    assert_eq!((one["searchResult"]["offset"].as_u64(), one["searchResult"]["totalHits"].as_u64()), (Some(0), Some(1)));
+    let both = json(&app, &format!("/rest/search?{auth}&artist=caribou&title=odessa")).await;
+    assert_eq!(both["searchResult"]["match"][0]["id"], song.as_str());
+    let none = json(&app, &format!("/rest/search?{auth}&artist=caribou&title=nothing")).await;
+    assert!(none["searchResult"]["match"].as_array().is_none_or(Vec::is_empty), "{none}");
+
+    // The scrobbler device can't browse these any more than the ID3 forms.
+    for m in ["getAlbumList?type=newest", "search2?query=", "search?any=x"] {
+        assert_eq!(json(&app, &format!("/rest/{m}&{pano}")).await["error"]["code"], 50, "{m}");
+    }
+}
+
+#[tokio::test]
 async fn xml_is_the_default_format() {
     let (app, _dir, auth, _) = fixture().await;
     let auth = auth.replace("&f=json", "");

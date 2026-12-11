@@ -10,6 +10,7 @@ _Built in session 001 (2026-12-08) after the owner chose "OpenSubsonic first". T
 | `getArtists`, `getArtist` | ID3 model. Indexed by letter, ignoring articles (The/El/La/Los/Las/Le/Les/Il/Die); non-letters under `#` |
 | `getAlbum`, `getSong`, `getAlbumList2` | album lists: `newest`/`recent`, `alphabeticalByName`, `alphabeticalByArtist`, `random`, `starred`. Other types return a clear error (they need listens, ratings, genres: M2+) |
 | `search3` | FTS5 (see STORE.md §Search): every word must match as a prefix, accents ignored. **An empty query returns everything**, paged, which is how Symfonium syncs |
+| `getAlbumList`, `search2`, `search` | the older non-ID3 forms (G-244, session 016), answered by the same reads: albums come as directories (`isDir`, `title`, `parent` = the album artist, as on Navidrome); `search2` takes `search3`'s parameters; `search` (1.0) lists songs as `match`, searching `any` or `artist`+`album`+`title` together, paged by `count`/`offset`; `totalHits` is offset plus the page (chorus doesn't count the whole result); `newerThan` is ignored |
 | `stream` | the original (`ServeFile`: Range → 206, conditional requests), or an ffmpeg transcode when `maxBitRate`/`format` ask for it (see Transcoding). `timeOffset` supported (extension `transcodeOffset`) |
 | `download` | always the original file |
 | `getCoverArt` | the embedded front cover of the album's tracks, else another embedded picture, else the folder's `cover|folder|front.{jpg,jpeg,png,webp}`, served from the server's art cache; `size` gives a JPEG thumbnail rounded up to 64/128/256/512/1024 px (never upscaled); `Cache-Control: public, max-age=86400`. See design/COVER-ART.md |
@@ -99,3 +100,4 @@ becomes "what this person may see", still one entry per person.
 _Updated in session-010 — 2026-12-10 (one virtual music folder, by design)._
 _Updated in session-012 — 2026-12-10 (lyrics: getLyricsBySongId with songLyrics, getLyrics)._
 _Updated in session-012 — 2026-12-10 (getCoverArt: embedded art first, the art cache, `size` thumbnails)._
+_Updated in session-016 — 2026-12-11 (getAlbumList, search2, search: G-244)._
