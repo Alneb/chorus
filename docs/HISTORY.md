@@ -1,11 +1,11 @@
 # History
 
 Generated from the git log by `docs/scripts/update-history.sh`.
-Last regenerated: 2026-12-11 13:52:25 CET
+Last regenerated: 2026-12-11 14:09:35 CET
 
 ## Summary
 
-- Commits: 562
+- Commits: 564
 - Branch: catalogue
 - First commit: 2026-12-08
 - Latest commit: 2026-12-11
@@ -13,14 +13,20 @@ Last regenerated: 2026-12-11 13:52:25 CET
 ## Graph
 
 ```
-* a039bcc 2026-12-11 alneb  (HEAD -> catalogue) docs: G-172 done — GAPS/ROADMAP status, INDEX entry for research/17, CREDITS for the preparation's libraries, DISCOVERY §8 trailer
+* a3caf31 2026-12-11 alneb  (HEAD -> catalogue) wip: catalogue schema 2 — compact encodings (Spotify ids as 16-byte blobs, ISRC base-36 integers, UPC/date integers, type/label/genre dictionaries, FTS without columnsize), verbatim fallback counted; extras merged into the tier's catalogue in one transaction; tests
+* 98d4e5f 2026-12-11 alneb  docs: history
+* a039bcc 2026-12-11 alneb  docs: G-172 done — GAPS/ROADMAP status, INDEX entry for research/17, CREDITS for the preparation's libraries, DISCOVERY §8 trailer
 * d9169d4 2026-12-11 alneb  docs: history
 * 7de5ba7 2026-12-11 alneb  wip: research/17 — both catalogue tiers measured on the home server (rows, sizes, times, library ISRC coverage 97.2 % / 98.8 %, lookup latency); DISCOVERY §8 updated to the built script
 * aafc229 2026-12-11 alneb  docs: history
 * 785095b 2026-12-11 alneb  wip: catalogue-prepare.py --extras (owner: Spotify for metadata and discovery): audio features, track info + roles, artist–album edges, images as separate compact SQLite files per tier, cut from one download; tests on the miniature
 * 2720fbb 2026-12-11 alneb  docs: history
 * 39ffbb1 2026-12-11 alneb  wip: catalogue-prepare.py (G-172): Spotify metadata → catalogue.db by tier, resumable per part; name-key fixture shared by a Rust and a Python test; miniature-dataset tests
-| * 24f6ad6 2026-12-11 alneb  (discovery) docs: history
+| * 079b586 2026-12-11 alneb  (discovery) docs: history
+| * e33b973 2026-12-11 alneb  wip(discover B1): YouTube URLs answer 403 until 'available_at' (yt-dlp sleeps for it): the sidecar returns it, Resolved carries it, the canary waits before its ranged GET; the canary shares the live cache and logs a per-probe summary with excused probes marked (found by a real update run)
+| * 18e2cfc 2026-12-11 alneb  docs: history
+| * 7ebdc7f 2026-12-11 alneb  wip(discover B1): extractor updates wired (G-161/G-189): chorusd serve runs the updater's background task (daily check, early on Broken, watch, follows an outside swap; --extract-updates/--extract-index/--extract-uv), chorusd extract status|hold|release|update, GET /api/admin/extractor + POST hold/check (admin, OpenAPI), extractor-update alerts for admins in /api/alerts, UpdateStage wire enum; parity/capability rows
+| * 24f6ad6 2026-12-11 alneb  docs: history
 | * 2407fd0 2026-12-11 alneb  wip(discover B1): extractor updater (G-161): PyPI newest + SHA-256-verified wheels (no digest = failure), uv venv per version set with hash-pinned deps, canary in a second sidecar (YTM search, YouTube Opus resolve + ranged GET, degrading warnings; a probe failing on the old set too is excused), atomic current/previous swap with drained relaunch, 30-min watch rolling back on Broken or 2x rates, failed-set memory, prune, hold; fake-PyPI tests
 | * c5ed747 2026-12-11 alneb  docs: history
 | * 1e717d6 2026-12-11 alneb  wip(discover B1): search surfaces (G-162): services discover::search (per-provider deadline, late answers fill a 10-min cache), GET /api/discover/search + /api/discover/providers (OpenAPI), chorus-wire DTOs, client-core discover_search/discover_providers + discover::search rows, TUI Discover view on key 5 (type, Enter, rows with source badge, kind, version, duration; a late provider is asked again once); chorusd --extract-* flags start the sidecar under bwrap; canned provider for tests; CAPABILITIES/CLIENT-CORE rows
@@ -935,6 +941,23 @@ Last regenerated: 2026-12-11 13:52:25 CET
 ```
 
 ## Commits with stats
+
+### a3caf31 — wip: catalogue schema 2 — compact encodings (Spotify ids as 16-byte blobs, ISRC base-36 integers, UPC/date integers, type/label/genre dictionaries, FTS without columnsize), verbatim fallback counted; extras merged into the tier's catalogue in one transaction; tests
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/scripts/catalogue-prepare.py      | 265 +++++++++++++++++++++++++++------
+ docs/scripts/test_catalogue_prepare.py |  87 +++++++++--
+ 2 files changed, 295 insertions(+), 57 deletions(-)
+
+### 98d4e5f — docs: history
+
+- Author: alneb
+- Date: 2026-12-11
+
+ docs/HISTORY.md | 40 ++++++++++++++++++++++++++++++++--------
+ 1 file changed, 32 insertions(+), 8 deletions(-)
 
 ### a039bcc — docs: G-172 done — GAPS/ROADMAP status, INDEX entry for research/17, CREDITS for the preparation's libraries, DISCOVERY §8 trailer
 
